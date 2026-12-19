@@ -27,6 +27,7 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
   const utf8 = new TextDecoder("utf-8", { fatal: true });
   let onFrame: ((line: string) => void) | undefined;
   let onClose: ((reason: string) => void) | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
   const channel = new SecureChannel({
     send: (bytes) => ws.send(bytes),
     onMessage(receive) {
@@ -39,7 +40,7 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
     },
   }, {
     role: "client", staticSecretKey: secretKey, name: hostname(),
-    clientId: Buffer.from(publicKeyOf(secretKey)).toString("base64url"),
+    clientId: "desktop-" + Buffer.from(publicKeyOf(secretKey)).toString("hex", 0, 12),
     ...target,
     onReady: ready.resolve,
     onFrame: (bytes) => onFrame?.(utf8.decode(bytes)),
@@ -57,6 +58,7 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
     }
   });
   ws.once("close", () => {
+    clearInterval(heartbeat);
     channel.close();
     ready.reject(new Error("远端连接已断开"));
     onClose?.("远端连接已断开");
@@ -68,7 +70,15 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
       start(receive, closed) {
         onFrame = receive;
         onClose = closed;
-        if (ws.readyState !== WebSocket.OPEN) closed("远端连接已断开");
+        if (ws.readyState !== WebSocket.OPEN) return closed("远端连接已断开");
+        // Wi-Fi 切换或对端休眠时 TCP 不一定立即报告断开。
+        let alive = true;
+        ws.on("pong", () => { alive = true; });
+        heartbeat = setInterval(() => {
+          if (!alive) return ws.terminate();
+          alive = false;
+          ws.ping();
+        }, 15_000);
       },
       send: (line) => channel.sendFrame(Buffer.from(line)),
       close() {

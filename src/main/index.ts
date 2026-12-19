@@ -1,5 +1,5 @@
 import { join, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from "electron";
 import { Channels, type HostInfo, type HostResult } from "../shared/bridge";
 import { closeAllLinks, openTransport, pairHost } from "./daemon-link";
@@ -92,10 +92,10 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     // 仅允许应用资源和开发服务器。网络连接和 userData 下的文件均由主进程管理。
     const dev = process.env.ELECTRON_RENDERER_URL;
-    const renderer = join(__dirname, "../renderer") + sep;
+    const renderer = pathToFileURL(join(__dirname, "../renderer") + sep).href;
     session.defaultSession.webRequest.onBeforeRequest(({ url }, done) => {
       const target = new URL(url);
-      if (target.protocol === "file:") return done({ cancel: !fileURLToPath(target).startsWith(renderer) });
+      if (target.protocol === "file:") return done({ cancel: !target.href.startsWith(renderer) });
       if (["http:", "https:", "ws:", "wss:"].includes(target.protocol)) {
         return done({ cancel: !dev || target.host !== new URL(dev).host });
       }

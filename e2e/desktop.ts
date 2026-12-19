@@ -20,7 +20,7 @@ export function tenon(home: string, ...args: string[]) {
 export async function shot(page: Page, name: string) {
   await page.screenshot({
     path: join(artifacts, name + ".png"), scale: "css",
-    mask: [page.getByLabel("生成的配对链接")],
+    animations: "disabled", mask: [page.getByLabel("生成的配对链接")], maskColor: "#dedede",
   });
 }
 

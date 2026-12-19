@@ -1,22 +1,22 @@
 # desktop
 
-Tenon 的桌面客户端（`tenon-desktop`）：Electron + React。连接本机 daemon，显示会话、消息流、工具调用和审批。体验对标 Kettu，见根仓库 tenon 的 `docs/references.md`；决策见根仓库的 `docs/decisions.md`。
+Tenon 的桌面客户端（`tenon-desktop`）：Electron + React。连接本机或已配对的远端 daemon，显示会话、消息流、工具调用和审批。体验对标 Kettu，见根仓库 tenon 的 `docs/references.md`；决策见根仓库的 `docs/decisions.md`。
 
 ## 在本机运行
 
 使用 macOS、Node 24 和 pnpm 12，先确认有三个仓库的 GitHub SSH 读权限。在终端里安装并登录要用的 Claude Code 和 Codex CLI，确认 `claude --version` 和 `codex --version` 能运行。daemon 启动时从 PATH 发现 Runtime。
 
-1. 将三个仓库并排检出。下面以 `~/Developer/tenon-ci/t5` 为例。
+1. 将三个仓库并排检出。下面以 `~/Developer/tenon-ci/t6b` 为例。
 
 ```sh
-mkdir -p ~/Developer/tenon-ci/t5
-cd ~/Developer/tenon-ci/t5
+mkdir -p ~/Developer/tenon-ci/t6b
+cd ~/Developer/tenon-ci/t6b
 git clone git@github.com:TenonADE/tenon-protocol.git protocol
 git clone git@github.com:TenonADE/tenon-daemon.git daemon
 git clone git@github.com:TenonADE/tenon-desktop.git desktop
 ```
 
-2. 先构建协议包，再安装和构建 daemon、desktop。desktop 安装时会下载 Electron。若项目登记和端到端测试尚未合入主分支，先执行 `git -C daemon switch fix/e2e` 和 `git -C desktop switch feat/e2e`。
+2. 先构建协议包，再安装和构建 daemon、desktop。desktop 安装时会下载 Electron。
 
 ```sh
 (cd protocol && pnpm install && pnpm build)
@@ -33,25 +33,40 @@ cd desktop
 pnpm dev
 ```
 
-桌面端会自动拉起旁边的 daemon。项目保存在 `$TENON_HOME/config.json`（默认 `~/.tenon/config.json`）。再次启动只需在 desktop 目录运行 `pnpm dev`。如需隔离数据，先在同一终端设置 `export TENON_HOME="$PWD/.tenon"`，再登记项目和启动桌面端。已打开的窗口可按 ⌘R 刷新项目。退出桌面端后 daemon 仍在运行，可在 desktop 目录用 `node ../daemon/dist/cli.js daemon stop` 停止。
+首次启动默认连接本机，按需拉起旁边的 daemon。项目保存在 `$TENON_HOME/config.json`（默认 `~/.tenon/config.json`）。再次启动只需在 desktop 目录运行 `pnpm dev`。如需隔离数据，先在同一终端设置 `export TENON_HOME="$PWD/.tenon"`，再登记项目和启动桌面端。已打开的窗口可按 ⌘R 刷新项目。退出桌面端后 daemon 仍在运行，可在 desktop 目录用 `node ../daemon/dist/cli.js daemon stop` 停止。
 
-### 端到端测试
+## 连接另一台机器
+
+主机是保存项目并运行 Runtime 的机器。先在主机上登记可信目录，确认已登录要用的 CLI。两台机器都要在同一可信局域网内，允许本地网络访问和所选 TCP 端口。源码运行时，在三个仓库的父目录执行 `node daemon/dist/cli.js` 代替 `tenon`。
+
+1. 在主机执行 `tenon lan enable`。默认端口 43127，可用 `--port N` 更改。
+2. 重启 daemon。先关闭正在连接本机的桌面端，再执行 `tenon daemon stop` 和 `tenon daemon start --detach`。
+3. 执行 `tenon pair`，复制 JSON 的 `link` 值。也可以在主机的桌面端选择“本机”，展开侧栏顶部的主机菜单，点“生成配对链接”并复制。链接限用一次，5 分钟内有效。重新生成会使旧链接失效，只通过可信途径传递。
+4. 在另一台机器运行 `pnpm dev` 打开桌面端，展开侧栏顶部的主机菜单，点“添加主机”，粘贴链接并点“配对并连接”。配对成功后会切换到这台主机。看不到 mDNS 广播时也可以直接粘贴链接。
+
+每次只连接一台主机。切换后看到的是该主机上的项目、Runtime 和会话。发消息、运行工具和处理审批都会作用于所选主机。退出重开会恢复上次选择。需要切回本机时，在主机菜单选择“本机”。
+
+在主机执行 `tenon clients list` 查看已配对客户端，执行 `tenon clients revoke <clientId>` 可立即撤销并断开该客户端。用 `tenon lan disable` 并重启 daemon 关闭局域网监听。
+
+## 端到端测试
 
 在已登录图形桌面的 macOS 上，从 desktop 目录运行。Playwright 直接启动仓库内的 Electron，无需安装浏览器。
 
 ```sh
-pnpm e2e                    # 自动构建 desktop，只跑模拟流程
+pnpm e2e                    # 已构建 daemon 后运行，自动构建 desktop，使用模拟 Runtime
 TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemon 并登录两个 CLI
 ```
 
-每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`。真实测试每个 Runtime 发三条短消息，会消耗额度并留下原生会话记录。测试只在核对操作与临时路径后点击“允许”，Claude 写入 `proof.txt`，Codex 执行 `touch tenon-e2e-ok`。为稳定触发人工审批，测试仅给本次 Codex app-server 指定只读沙箱和按需审批，不写外部配置。测试会强制结束自己的 daemon，检查重连补推，重新打开桌面端验证历史和原生续接。
+每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`，生成的配对链接会遮挡。局域网用例要求测试机有 `10.0.0.x` 网卡地址，运行两个隔离的 daemon，用模拟 Runtime 验证加密聊天、审批、断线补推、重新打开和撤销。mDNS 可用时还会在远端重启时更换端口，验证地址更新。
+
+真实测试每个 Runtime 发三条短消息，会消耗额度并留下原生会话记录。测试只在核对操作与临时路径后点击“允许”，Claude 写入 `proof.txt`，Codex 执行 `touch tenon-e2e-ok`。为稳定触发人工审批，测试仅给本次 Codex app-server 指定只读沙箱和按需审批，不写外部配置。测试会强制结束自己的 daemon，检查重连补推，重新打开桌面端验证历史和原生续接。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
 | `src/main/` | 主进程：窗口、单实例、开发菜单；`daemon-link.ts` 连接 daemon 并透传给渲染层 |
-| `src/preload/` | 只暴露 `openTransport()` 和 `platform` |
+| `src/preload/` | 暴露平台、主机列表、切换、配对和打开 MessagePort 的接口 |
 | `src/shared/bridge.ts` | 主进程、preload、渲染层共用的通道常量和桥接类型 |
 | `src/renderer/lib/` | `Transport` 接口、MessagePort 版和模拟版连接、协议客户端 `client.ts`、`smoothStream`、行状态、工具分组等纯函数 |
 | `src/renderer/lib/mock/` | 渲染层内的模拟 daemon 和演示数据 |
@@ -63,19 +78,20 @@ TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemo
 ## 进程结构
 
 - 渲染层开启 sandbox 和 contextIsolation，关闭 nodeIntegration。
-- 主进程连接 `$TENON_HOME/run/daemon.sock`，按行切分后经 `MessageChannelMain` 透传给渲染层，本身不解析业务消息。页面刷新、崩溃或关闭时断开对应连接。
+- 主进程把本机 Unix socket 或远端安全通道接到同一套 `MessageChannelMain`，透传协议帧。页面刷新、崩溃、关闭或切换主机时断开对应连接。
+- 只有主进程访问 Electron `userData` 下的 `client.key` 和 `paired-hosts.json`，文件权限均为 0600。配对后保存主机 ID、名称、公钥、地址和当前选择。私钥留在主进程，配对链接和 PSK 不写入信任库。
 - 协议客户端跑在渲染层：握手、按 `requestId` 关联请求、带 cursor 订阅、用 `Credit` 控制背压、断线后按 cursor 重连补推、收到 `SnapshotRequired` 时拉快照。消息类型和解码全部来自 `@tenonade/protocol`。
 - 系统能力走 `desktop:<域>:<动作>` 通道，常量在 `src/shared/bridge.ts`。
 
 ## 和 daemon 的约定
 
 - 数据目录 `TENON_HOME`，默认 `~/.tenon`；socket 在 `$TENON_HOME/run/daemon.sock`。
-- 帧格式：UTF-8 NDJSON，每行一条 protocol `Message`，单行上限 1 MiB（超出时断开连接）。连接后先握手（Hello / Welcome / Reject）。
+- 本机使用 UTF-8 NDJSON；远端使用 WebSocket 二进制消息和 Noise 加密通道。每帧一条 protocol `Message`，明文上限 1 MiB。连接后先握手（Hello / Welcome / Reject）。
 - 连不上 socket（`ENOENT` 或 `ECONNREFUSED`）时运行 `node <entry> daemon start --detach`，等它退出（daemon 就绪后父进程才退出），再重试连接。daemon 入口依次取：
   1. 环境变量 `TENON_DAEMON_ENTRY`；
   2. desktop 仓库旁边的 `../daemon/dist/cli.js`（开发期）。
 - daemon 用 PATH 里的 `node` 运行，不借 Electron 自带的 Node。关闭窗口或退出应用都不会停止 daemon。
-- 渲染层断线后会按 250ms、500ms、1s、2s、5s 的间隔重连，每次重连都会走一遍上面的连接和拉起流程。daemon 返回 `Reject` 或版本不一致时停止重连。
+- 断线后按 250ms、500ms、1s、2s、5s 的间隔重连。选择远端时只尝试配对时保存的地址和 mDNS 新发现的地址，始终核对原公钥，绝不拉起本机 daemon。daemon 返回 `Reject` 或版本不一致时停止重连。
 
 ## 模拟模式
 

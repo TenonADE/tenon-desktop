@@ -19,10 +19,10 @@ export function ConnectionBanner() {
 
   const failed = status === "rejected" || status === "closed";
   const text = {
-    connecting: `正在连接${name}…`,
-    reconnecting: `与${name}的连接已断开，正在重连…`,
-    rejected: `${name}拒绝了连接`,
-    closed: `已断开与${name}的连接`,
+    connecting: `正在连接 ${name}…`,
+    reconnecting: `与 ${name} 的连接已断开，正在重连…`,
+    rejected: `${name} 拒绝了连接`,
+    closed: `已断开与 ${name} 的连接`,
   }[status];
 
   return (

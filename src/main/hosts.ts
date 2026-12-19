@@ -32,11 +32,13 @@ function info(host: Host): HostInfo {
 }
 
 // TXT 只用来找地址。即使广播与已配对主机同名，也不能更改本地信任或选中目标。
-export function discoveredHosts(services: Bonjour.Service[], localPort?: number): Host[] {
+function discoveredHosts(services: Bonjour.Service[], localPort?: number): Host[] {
   const local = new Set(Object.values(networkInterfaces()).flatMap((items) => items?.map((i) => i.address) ?? []));
-  return services.flatMap(({ txt, addresses, port }) => {
+  return services.flatMap(({ txt, addresses, referer, port }) => {
     if (!Number.isInteger(port) || port < 1 || port > 65535) return [];
-    const ips = addresses?.filter((ip) => isIPv4(ip) && !ip.startsWith("127.")) ?? [];
+    const candidates = new Set(addresses);
+    if (referer) candidates.add(referer.address);
+    const ips = [...candidates].filter((ip) => isIPv4(ip) && !ip.startsWith("127."));
     if (!ips.length || (port === localPort && ips.some((ip) => local.has(ip)))) return [];
     try {
       const { deviceId, name, advertisedPublicKey } = parseMdnsTxt(txt);
@@ -55,7 +57,7 @@ export class HostDirectory {
   private readonly hostsFile: string;
   private saved: Saved;
   private readonly bonjour: Bonjour;
-  private readonly browser: Bonjour.Browser;
+  private browser: Bonjour.Browser;
 
   constructor(directory: string) {
     this.keyFile = join(directory, "client.key");
@@ -132,13 +134,21 @@ export class HostDirectory {
 
   async connect(id: string, signal: AbortSignal) {
     const host = this.lookup(id);
-    this.browser.update();
     const found = discoveredHosts(this.browser.services)
       .filter((h) => h.deviceId === host.deviceId && h.publicKey === host.publicKey);
     const addresses = [...host.addresses, ...found.flatMap((h) => h.addresses)];
     const trustedHost = { deviceId: host.deviceId, publicKey: Buffer.from(host.publicKey, "base64url") };
-    const { link } = await openRemote(addresses, this.identity(), { trustedHost }, signal);
-    return link;
+    try {
+      const { link } = await openRemote(addresses, this.identity(), { trustedHost }, signal);
+      return link;
+    } catch (error) {
+      // bonjour-service 对仅 A 记录变化的服务会保留旧地址。重试前重新查询。
+      if (!signal.aborted) {
+        this.browser.stop();
+        this.browser = this.bonjour.find({ type: "tenon", protocol: "tcp" });
+      }
+      throw error;
+    }
   }
 
   close() {

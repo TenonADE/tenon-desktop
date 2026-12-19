@@ -63,6 +63,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       const found = page.getByRole("menuitem", { name: hostname(), exact: true });
       const discovered = await found.waitFor({ timeout: 6000 }).then(() => true, () => false);
       if (discovered) {
+        await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
         await shot(page, "lan-discovery");
         await found.click();
         await expect(page.getByText(/运行 tenon pair/)).toBeVisible();
@@ -91,6 +92,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       await expect(switcher).toHaveText(hostname());
       await switcher.click();
       await expect(page.getByRole("menuitemradio", { name: hostname() })).toBeVisible();
+      await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
       await expect(page.getByRole("menuitem", { name: "生成配对链接" })).toHaveCount(0);
       await shot(page, "lan-hosts");
       await page.keyboard.press("Escape");
@@ -171,7 +173,9 @@ test("本机 · 只在运行中的局域网监听开启时生成配对链接", a
     await expect(output).toBeVisible();
     expect(await output.evaluate((field: HTMLTextAreaElement) => field.value.startsWith("tenon://pair?"))).toBe(true);
     await expect(page.getByRole("button", { name: "复制链接" })).toBeEnabled();
-    await expect(page.getByText(/\d:\d\d 后过期/)).toBeVisible();
+    const countdown = page.getByText(/\d:\d\d 后过期/);
+    await expect(countdown).toBeVisible();
+    await expect(countdown).not.toHaveText(await countdown.innerText());
     await shot(page, "lan-offer");
   });
 });

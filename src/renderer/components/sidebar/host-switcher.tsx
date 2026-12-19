@@ -32,7 +32,7 @@ function Offer({ offer }: { offer: PairingOfferResult }) {
   return (
     <div className="flex flex-col gap-3">
       <textarea
-        readOnly aria-label="生成的配对链接" value={offer.link} rows={4}
+        readOnly spellCheck={false} aria-label="生成的配对链接" value={offer.link} rows={4}
         className="selectable resize-none rounded-md border border-line bg-sunken p-2 font-mono text-xs break-all"
       />
       <div className="flex items-center justify-between">
@@ -62,8 +62,14 @@ export function HostSwitcher() {
     if (!menu) return;
     let active = true;
     const update = async () => {
-      const next = await window.tenon!.listHosts(localPort);
-      if (active) setHosts(next);
+      try {
+        const next = await window.tenon!.listHosts(localPort);
+        if (active) setHosts(next);
+      } catch {
+        if (!active) return;
+        setMenu(false);
+        toastError("无法读取主机列表");
+      }
     };
     void update();
     const timer = setInterval(() => void update(), 2000);
@@ -89,6 +95,8 @@ export function HostSwitcher() {
       dismiss();
       setHosts(undefined);
       startClient(false, result.current);
+    } catch {
+      toastError("切换主机失败");
     } finally {
       setBusy(false);
     }
@@ -149,7 +157,7 @@ export function HostSwitcher() {
         ) : (
           <DialogPopup
             title="添加主机"
-            description={`在${target}上运行 tenon pair，或在那台机器的桌面端点击“生成配对链接”。`}
+            description={`在 ${target ?? "另一台主机"} 上运行 tenon pair，或在那台机器的桌面端点击“生成配对链接”。`}
           >
             <form className="flex flex-col gap-3" onSubmit={(event) => {
               event.preventDefault();
