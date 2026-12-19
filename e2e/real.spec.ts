@@ -106,11 +106,12 @@ for (const harness of ["claude", "codex"]) {
       await shot(page, harness + "-sending");
       const first = await completed(page, 1);
       const run = first.find((e) => e.type === "RunStarted")!.run;
-      const reply = first.find((e) => e.type === "MessageFinal");
-      const deltas = first.filter((e) => e.type === "TextDelta");
-      expect(deltas.map((e) => e.delta).join("").trim()).toBe(number);
-      expect(reply).toMatchObject({ role: "assistant", messageId: deltas[0]?.messageId });
+      // 同一轮可以有多条原生消息，只拼接最终回复自己的增量。
+      const reply = first.filter((e) => e.type === "MessageFinal").at(-1);
+      expect(reply?.role).toBe("assistant");
       expect(reply?.text.trim()).toBe(number);
+      const deltas = first.filter((e) => e.type === "TextDelta").filter((e) => e.messageId === reply?.messageId);
+      expect(deltas.map((e) => e.delta).join("").trim()).toBe(number);
       await expect(page.getByText(number, { exact: true })).toBeVisible();
       await expect(page.getByRole("navigation").getByText(title)).toBeVisible();
       await shot(page, harness + "-reply");
