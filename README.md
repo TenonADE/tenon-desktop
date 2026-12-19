@@ -2,6 +2,50 @@
 
 Tenon 的桌面客户端（`tenon-desktop`）：Electron + React。连接本机 daemon，显示会话、消息流、工具调用和审批。体验对标 Kettu，见根仓库 tenon 的 `docs/references.md`；决策见根仓库的 `docs/decisions.md`。
 
+## 在本机运行
+
+使用 macOS、Node 24 和 pnpm 12，先确认有三个仓库的 GitHub SSH 读权限。在终端里安装并登录要用的 Claude Code 和 Codex CLI，确认 `claude --version` 和 `codex --version` 能运行。daemon 启动时从 PATH 发现 Runtime。
+
+1. 将三个仓库并排检出。下面以 `~/Developer/tenon-ci/t5` 为例。
+
+```sh
+mkdir -p ~/Developer/tenon-ci/t5
+cd ~/Developer/tenon-ci/t5
+git clone git@github.com:TenonADE/tenon-protocol.git protocol
+git clone git@github.com:TenonADE/tenon-daemon.git daemon
+git clone git@github.com:TenonADE/tenon-desktop.git desktop
+```
+
+2. 先构建协议包，再安装和构建 daemon、desktop。desktop 安装时会下载 Electron。若项目登记和端到端测试尚未合入主分支，先执行 `git -C daemon switch fix/e2e` 和 `git -C desktop switch feat/e2e`。
+
+```sh
+(cd protocol && pnpm install && pnpm build)
+(cd daemon && pnpm install && pnpm build)
+(cd desktop && pnpm install && pnpm build)
+```
+
+3. 用 `tenon project add <path>` 登记可信目录。源码检出后直接调用 CLI 入口，无需全局安装。下面登记的是三个仓库的父目录。
+
+```sh
+node daemon/dist/cli.js project add "$PWD"
+node daemon/dist/cli.js project list
+cd desktop
+pnpm dev
+```
+
+桌面端会自动拉起旁边的 daemon。项目保存在 `$TENON_HOME/config.json`（默认 `~/.tenon/config.json`）。再次启动只需在 desktop 目录运行 `pnpm dev`。如需隔离数据，先在同一终端设置 `export TENON_HOME="$PWD/.tenon"`，再登记项目和启动桌面端。已打开的窗口可按 ⌘R 刷新项目。退出桌面端后 daemon 仍在运行，可在 desktop 目录用 `node ../daemon/dist/cli.js daemon stop` 停止。
+
+### 端到端测试
+
+在已登录图形桌面的 macOS 上，从 desktop 目录运行。Playwright 直接启动仓库内的 Electron，无需安装浏览器。
+
+```sh
+pnpm e2e                    # 自动构建 desktop，只跑模拟流程
+TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemon 并登录两个 CLI
+```
+
+每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`。真实测试每个 Runtime 发三条短消息，会消耗额度并留下原生会话记录。测试只在核对操作与临时路径后点击“允许”，Claude 写入 `proof.txt`，Codex 执行 `touch tenon-e2e-ok`。为稳定触发人工审批，测试仅给本次 Codex app-server 指定只读沙箱和按需审批，不写外部配置。测试会强制结束自己的 daemon，检查重连补推，重新打开桌面端验证历史和原生续接。
+
 ## 目录
 
 | 路径 | 内容 |
@@ -44,22 +88,14 @@ Tenon 的桌面客户端（`tenon-desktop`）：Electron + React。连接本机 
 
 ## 开发
 
-需要 Node 24 和 pnpm。`@tenonade/protocol` 通过 `link:../protocol/ts` 引用，所以要把 protocol 仓库检出在本仓库旁边，并先构建：
-
-```sh
-# 目录布局：<dir>/protocol 与 <dir>/desktop 并排
-cd ../protocol && pnpm install && pnpm build
-cd ../desktop && pnpm install    # postinstall 会下载 Electron 二进制
-```
-
-`link:` 是符号链接，protocol 重新构建后无需重装。已在 pnpm 12 上实测可用。
+`@tenonade/protocol` 通过符号链接 `link:../protocol/ts` 引用，protocol 重新构建后无需重装。
 
 | 命令 | 作用 |
 | --- | --- |
 | `pnpm dev` / `pnpm dev:mock` | 开发模式（带热更新），后者使用模拟 daemon |
 | `pnpm build` | electron-vite 构建到 `out/` |
 | `pnpm start` | 运行 `out/` 中的构建结果 |
-| `pnpm typecheck` | 分别检查主进程、preload、渲染层 |
+| `pnpm typecheck` | 分别检查主进程、preload、渲染层和端到端测试 |
 | `pnpm lint` | Oxlint |
 | `pnpm test` | Vitest：行状态、平滑输出、工具分组、Markdown 分块、协议客户端（cursor 补推、去重、背压、快照、版本拒绝） |
 | `pnpm gen` / `pnpm gen:check` | 由 `tokens/` 生成 / 检查 `tokens.gen.css` |

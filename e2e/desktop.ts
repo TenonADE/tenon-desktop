@@ -1,0 +1,87 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
+
+const artifacts = resolve("e2e/artifacts");
+const entry = resolve("../daemon/dist/cli.js");
+
+export function tenon(home: string, ...args: string[]) {
+  const stdout = execFileSync(process.execPath, [entry, ...args], {
+    env: { ...process.env, TENON_HOME: home },
+    encoding: "utf8",
+    timeout: 20_000,
+  });
+  return JSON.parse(stdout);
+}
+
+export async function shot(page: Page, name: string) {
+  await page.screenshot({ path: join(artifacts, name + ".png"), scale: "css" });
+}
+
+export async function withDesktop(
+  name: string,
+  run: (start: () => Promise<Page>, home: string) => Promise<void>,
+) {
+  mkdirSync(artifacts, { recursive: true });
+  const home = mkdtempSync(join(artifacts, "run-"));
+  const mock = name === "mock";
+  const env = {
+    ...process.env, PATH: process.env.PATH ?? "",
+    TENON_HOME: home, TENON_DAEMON_ENTRY: entry, TENON_MOCK: mock ? "1" : "0",
+  };
+  let app: ElectronApplication | undefined;
+  async function start() {
+    await app?.close();
+    app = await _electron.launch({
+      args: ["--user-data-dir=" + join(home, "profile"), process.cwd()],
+      env,
+      timeout: 20_000,
+    });
+    return app.firstWindow();
+  }
+  try {
+    // 本机若允许任意写入，touch 不会触发审批。只为本次真实 app-server 收紧沙箱。
+    if (name === "codex") {
+      const bin = join(home, "bin");
+      mkdirSync(bin);
+      writeFileSync(join(bin, "codex"), `#!/bin/sh
+export PATH="\${PATH#*:}"
+exec codex -c 'sandbox_mode="read-only"' -c 'approval_policy="on-request"' "$@"
+`, { mode: 0o700 });
+      env.PATH = bin + ":" + env.PATH;
+    }
+    await run(start, home);
+  } catch (error) {
+    const page = app?.windows()[0];
+    if (page) await shot(page, name + "-failure").catch(() => {});
+    throw error;
+  } finally {
+    await app?.close();
+    if (!mock) tenon(home, "daemon", "stop");
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+export async function chooseRuntime(page: Page, name: string, account: string) {
+  await page.getByRole("button", { name: "Claude", exact: true }).click();
+  const items = page.getByRole("menuitemradio");
+  await expect(items).toHaveText(["claude/" + account, "codex/" + account]);
+  await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
+  await shot(page, account === "personal" ? "mock-runtimes" : name + "-runtimes");
+  await page.getByRole("menuitemradio", { name: name + "/" + account, exact: true }).click();
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page.getByRole("button", { name: new RegExp("^" + name + "$", "i") })).toBeVisible();
+}
+
+export async function send(page: Page, text: string) {
+  await page.getByRole("textbox").fill(text);
+  await page.getByRole("button", { name: "发送" }).click();
+}
+
+export async function disconnected(page: Page, name: string) {
+  const banner = page.getByRole("status").filter({ hasText: "正在重连" });
+  await expect(banner).toBeVisible();
+  await shot(page, name + "-disconnected");
+  await expect(banner).toBeHidden();
+}
