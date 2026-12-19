@@ -1,17 +1,21 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type Bonjour from "bonjour-service";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { HostDirectory } from "./hosts";
 import { openRemote } from "./remote-link";
 
-const { find } = vi.hoisted(() => ({ find: vi.fn() }));
+type Browser = Pick<Bonjour.Browser, "update" | "expire" | "stop"> & {
+  services: Pick<Bonjour.Service, "txt" | "port" | "addresses">[];
+};
+const { find } = vi.hoisted(() => ({ find: vi.fn<() => Browser>() }));
 vi.mock("bonjour-service", () => ({
   default: class {
     find = find;
     destroy() {}
   },
 }));
-vi.mock("./remote-link", () => ({ openRemote: vi.fn() }));
+vi.mock("./remote-link", () => ({ openRemote: vi.fn<typeof openRemote>() }));
 
 it("重连优先尝试配对地址，只用与已固定公钥匹配的发现记录补充地址", async () => {
   const dir = mkdtempSync(join(process.cwd(), ".hosts-"));
