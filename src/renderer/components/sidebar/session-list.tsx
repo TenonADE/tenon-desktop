@@ -31,7 +31,7 @@ export function SessionList() {
   const projectOf = useApp(
     useShallow((state) => state.sessionOrder.map((id) => state.sessions[id]?.session?.projectId ?? "")),
   );
-  const byProject = new Map<string, string[]>();
+  const byProject = new Map<string, string[]>(projects.map((project) => [project.id, []]));
   order.forEach((id, index) => {
     const projectId = projectOf[index] ?? "";
     byProject.set(projectId, [...(byProject.get(projectId) ?? []), id]);

@@ -54,6 +54,19 @@ describe("ProtocolClient", () => {
     client.stop();
   });
 
+  it("重启客户端后写请求不会复用旧的幂等回执", async () => {
+    const daemon = new MockDaemon();
+    for (let n = 0; n < 2; n++) {
+      const client = new ProtocolClient({ open: daemon.open });
+      client.start();
+      await settle();
+      await client.request({ type: "CreateSession", projectId: "p", runtimeId: "rt" });
+      client.stop();
+    }
+    const requests = daemon.received.filter((message) => message.type === "Request");
+    expect(new Set(requests.map((request) => request.requestId)).size).toBe(2);
+  });
+
   it("断线后按 cursor 重新订阅，只补推之后的事件", async () => {
     const { client, daemon, session, events, handlers, say, commands, statuses } = setup();
     client.start();

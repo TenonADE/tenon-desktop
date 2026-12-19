@@ -30,7 +30,7 @@ function Picker({
         <MenuLabel>{title}</MenuLabel>
         <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as string)}>
           {options.map((option) => (
-            <MenuRadioItem key={option.id} value={option.id}>
+            <MenuRadioItem key={option.id} value={option.id} closeOnClick>
               {option.name}
             </MenuRadioItem>
           ))}
@@ -90,7 +90,7 @@ export function Composer() {
                 title="Runtime"
                 label={runtimeLabel(runtimes, draft.runtimeId)}
                 value={draft.runtimeId}
-                options={runtimes.map((runtime) => ({ id: runtime.id, name: runtimeLabel(runtimes, runtime.id) }))}
+                options={runtimes.map(({ id, harness, accountId }) => ({ id, name: `${harness}/${accountId}` }))}
                 onChange={(runtimeId) => setDraft({ runtimeId })}
               />
             </>

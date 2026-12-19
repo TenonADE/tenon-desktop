@@ -105,7 +105,6 @@ export class ProtocolClient {
   private stopped = false;
   private attempt = 0;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
-  private nextRequestId = 0;
   private readonly pending = new Map<string, Pending>();
   private readonly subscriptions = new Map<string, Subscription>();
   private readonly streams = new Map<string, Subscription>();
@@ -131,7 +130,8 @@ export class ProtocolClient {
 
   request<C extends Command>(command: C): Promise<ResultMap[C["type"]]> {
     if (!this.transport || !this.ready) return Promise.reject(new Error("daemon 未连接"));
-    const requestId = `r${++this.nextRequestId}`;
+    // daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。
+    const requestId = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       this.pending.set(requestId, {
         expected: RESULT_TYPE[command.type],

@@ -19,8 +19,8 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalEntry; session
     const allowed = item.decision === "allow";
     return (
       <div className="flex h-7 items-center gap-2 px-1.5 text-fg-muted">
-        {allowed ? <Check className="size-3.5 text-status-success" /> : <X className="size-3.5 text-status-error" />}
-        <span className="text-fg">{allowed ? "已允许" : "已拒绝"}</span>
+        {allowed ? <Check className="size-3.5 shrink-0 text-status-success" /> : <X className="size-3.5 shrink-0 text-status-error" />}
+        <span className="shrink-0 text-fg">{allowed ? "已允许" : "已拒绝"}</span>
         <span className="min-w-0 truncate text-xs">{item.prompt}</span>
       </div>
     );
