@@ -1,0 +1,153 @@
+@import "tailwindcss";
+@import "./tokens.gen.css";
+
+/* 设计 token（tokens.gen.css 中的 --tn-*）映射到 Tailwind 的主题变量。 */
+@theme inline {
+  --color-app: var(--tn-surface-app);
+  --color-sidebar: var(--tn-surface-sidebar);
+  --color-raised: var(--tn-surface-raised);
+  --color-sunken: var(--tn-surface-sunken);
+  --color-hover: var(--tn-surface-hover);
+  --color-selected: var(--tn-surface-selected);
+  --color-code: var(--tn-surface-code);
+  --color-overlay: var(--tn-surface-overlay);
+
+  --color-fg: var(--tn-text-primary);
+  --color-fg-muted: var(--tn-text-secondary);
+  --color-fg-subtle: var(--tn-text-tertiary);
+  --color-fg-inverse: var(--tn-text-inverse);
+
+  --color-line-subtle: var(--tn-border-subtle);
+  --color-line: var(--tn-border-default);
+  --color-line-strong: var(--tn-border-strong);
+
+  --color-accent: var(--tn-accent-default);
+  --color-accent-fg: var(--tn-accent-text);
+  --color-focus: var(--tn-accent-focus);
+
+  --color-status-waiting: var(--tn-status-waiting);
+  --color-status-waiting-surface: var(--tn-status-waiting-surface);
+  --color-status-error: var(--tn-status-error);
+  --color-status-error-surface: var(--tn-status-error-surface);
+  --color-status-running: var(--tn-status-running);
+  --color-status-success: var(--tn-status-success);
+  --color-status-interrupted: var(--tn-status-interrupted);
+  --color-status-background: var(--tn-status-background);
+  --color-status-starting: var(--tn-status-starting);
+  --color-status-unread: var(--tn-status-unread);
+
+  --radius-sm: var(--tn-radius-sm);
+  --radius-md: var(--tn-radius-md);
+  --radius-lg: var(--tn-radius-lg);
+  --radius-xl: var(--tn-radius-xl);
+
+  --font-sans: var(--tn-font-sans);
+  --font-mono: var(--tn-font-mono);
+
+  --default-transition-duration: var(--tn-duration-base);
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--tn-surface-app);
+  color: var(--tn-text-primary);
+  font-family: var(--tn-font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* 可选中的内容区域。 */
+.selectable {
+  user-select: text;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* shiki 双主题：按系统明暗取对应颜色。 */
+.shiki,
+.shiki span {
+  color: var(--shiki-light);
+}
+@media (prefers-color-scheme: dark) {
+  .shiki,
+  .shiki span {
+    color: var(--shiki-dark);
+  }
+}
+
+/* Markdown 正文排版。 */
+.prose-tn > * + * {
+  margin-top: 0.6em;
+}
+.prose-tn h1,
+.prose-tn h2,
+.prose-tn h3 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1em;
+}
+.prose-tn h1 {
+  font-size: 1.3em;
+}
+.prose-tn h2 {
+  font-size: 1.15em;
+}
+.prose-tn h3 {
+  font-size: 1em;
+}
+.prose-tn ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.prose-tn ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.prose-tn a {
+  color: var(--tn-status-running);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-tn :not(pre) > code {
+  font-family: var(--tn-font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: var(--tn-radius-sm);
+  background: var(--tn-surface-hover);
+}
+.prose-tn blockquote {
+  border-left: 2px solid var(--tn-border-strong);
+  padding-left: 0.8em;
+  color: var(--tn-text-secondary);
+}
+.prose-tn table {
+  border-collapse: collapse;
+}
+.prose-tn th,
+.prose-tn td {
+  border: 1px solid var(--tn-border-default);
+  padding: 0.25em 0.6em;
+}
+
+@keyframes tn-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}

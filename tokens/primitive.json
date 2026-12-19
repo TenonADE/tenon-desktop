@@ -1,0 +1,215 @@
+{
+  "palette": {
+    "gray": {
+      "0": {
+        "$type": "color",
+        "$value": "#ffffff"
+      },
+      "25": {
+        "$type": "color",
+        "$value": "#fbfbfa"
+      },
+      "50": {
+        "$type": "color",
+        "$value": "#f6f6f4"
+      },
+      "100": {
+        "$type": "color",
+        "$value": "#eeeeeb"
+      },
+      "150": {
+        "$type": "color",
+        "$value": "#e4e4e0"
+      },
+      "200": {
+        "$type": "color",
+        "$value": "#d6d6d1"
+      },
+      "300": {
+        "$type": "color",
+        "$value": "#b9b9b3"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#8f8f89"
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#6b6b66"
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#52524e"
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#3b3b38"
+      },
+      "800": {
+        "$type": "color",
+        "$value": "#272725"
+      },
+      "850": {
+        "$type": "color",
+        "$value": "#1f1f1d"
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#181817"
+      },
+      "950": {
+        "$type": "color",
+        "$value": "#111110"
+      }
+    },
+    "blue": {
+      "300": {
+        "$type": "color",
+        "$value": "#8ab4f8"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#5b93ee"
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#3a76d8"
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#2b5fb8"
+      }
+    },
+    "green": {
+      "400": {
+        "$type": "color",
+        "$value": "#4fb57a"
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#2f9a5e"
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#237a4a"
+      }
+    },
+    "red": {
+      "300": {
+        "$type": "color",
+        "$value": "#f2a29b"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#e5675c"
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#d0473b"
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#ad3328"
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#3a1714"
+      },
+      "50": {
+        "$type": "color",
+        "$value": "#fdf0ee"
+      }
+    },
+    "orange": {
+      "50": {
+        "$type": "color",
+        "$value": "#fff3e8"
+      },
+      "300": {
+        "$type": "color",
+        "$value": "#ffb36b"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#ff9433"
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#f07a12"
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#c86208"
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#3b2210"
+      }
+    },
+    "violet": {
+      "400": {
+        "$type": "color",
+        "$value": "#9a87e8"
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#7c66d9"
+      }
+    }
+  },
+  "radius": {
+    "sm": {
+      "$type": "dimension",
+      "$value": "4px"
+    },
+    "md": {
+      "$type": "dimension",
+      "$value": "6px"
+    },
+    "lg": {
+      "$type": "dimension",
+      "$value": "10px"
+    },
+    "xl": {
+      "$type": "dimension",
+      "$value": "14px"
+    }
+  },
+  "duration": {
+    "fast": {
+      "$type": "duration",
+      "$value": "120ms"
+    },
+    "base": {
+      "$type": "duration",
+      "$value": "180ms"
+    },
+    "slow": {
+      "$type": "duration",
+      "$value": "280ms"
+    }
+  },
+  "font": {
+    "sans": {
+      "$type": "fontFamily",
+      "$value": [
+        "-apple-system",
+        "BlinkMacSystemFont",
+        "Inter",
+        "Segoe UI",
+        "PingFang SC",
+        "sans-serif"
+      ]
+    },
+    "mono": {
+      "$type": "fontFamily",
+      "$value": [
+        "SF Mono",
+        "JetBrains Mono",
+        "Menlo",
+        "Consolas",
+        "monospace"
+      ]
+    }
+  }
+}

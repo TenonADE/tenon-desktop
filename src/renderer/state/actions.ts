@@ -1,0 +1,142 @@
+// 界面动作：通过协议客户端发命令，把事件流接进 store。
+import type { ApprovalDecision, Session } from "@tenonade/protocol";
+import { toastError } from "../components/ui/toast";
+import { ProtocolClient } from "../lib/client";
+import type { MockDaemon } from "../lib/mock/mock-daemon";
+import { createDemoDaemon } from "../lib/mock/scenario";
+import { openPortTransport } from "../lib/port-transport";
+import { emptySlice, reduceSession, sliceFromSnapshot } from "./session-reducer";
+import { markRead, updateSlice, useApp } from "./store";
+
+let client: ProtocolClient | undefined;
+let demo: MockDaemon | undefined;
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** 启动协议客户端。mock 为 true 时连渲染层内的模拟 daemon。 */
+export function startClient(mock: boolean): void {
+  useApp.setState({ mock });
+  demo = mock ? createDemoDaemon() : undefined;
+  client = new ProtocolClient({
+    open: demo ? demo.open : openPortTransport,
+    onStatus: (status, detail) => {
+      useApp.setState({ connection: { status, ...(detail ? { detail } : {}) } });
+      if (status === "open") void refresh();
+    },
+  });
+  client.start();
+}
+
+/** 只在模拟模式下用：让模拟 daemon 断线，检查横幅、重连和补推。 */
+export function simulateDisconnect(): void {
+  demo?.dropConnections();
+}
+
+function must(): ProtocolClient {
+  if (!client) throw new Error("客户端未启动");
+  return client;
+}
+
+function follow(id: string): void {
+  const c = must();
+  if (c.cursorOf(id) !== undefined) return;
+  c.subscribe(
+    id,
+    {
+      onEvent: (event) => {
+        updateSlice(id, (slice) => reduceSession(slice, event));
+        // 正在看的会话，新完成的回复直接算已读。
+        if (event.type === "TurnEnded" && useApp.getState().selectedId === id) markRead(id);
+      },
+      onSnapshot: (snapshot) => updateSlice(id, () => sliceFromSnapshot(snapshot)),
+    },
+    useApp.getState().sessions[id]?.cursor ?? 0,
+  );
+}
+
+function addSession(session: Session): void {
+  useApp.setState((state) => ({
+    sessionOrder: state.sessionOrder.includes(session.id) ? state.sessionOrder : [session.id, ...state.sessionOrder],
+    sessions: { ...state.sessions, [session.id]: { ...(state.sessions[session.id] ?? emptySlice(session.id)), session } },
+  }));
+  follow(session.id);
+}
+
+async function refresh(): Promise<void> {
+  const c = must();
+  try {
+    const [projects, runtimes, sessions] = await Promise.all([
+      c.request({ type: "ListProjects" }),
+      c.request({ type: "ListRuntimes" }),
+      c.request({ type: "ListSessions" }),
+    ]);
+    useApp.setState((state) => ({
+      projects: projects.projects,
+      runtimes: runtimes.runtimes,
+      sessionOrder: sessions.sessions.map((s) => s.id),
+      draft: {
+        projectId: state.draft.projectId ?? projects.projects[0]?.id,
+        runtimeId: state.draft.runtimeId ?? runtimes.runtimes[0]?.id,
+      },
+    }));
+    for (const session of sessions.sessions) addSession(session);
+  } catch (error) {
+    toastError("读取会话列表失败", errorText(error));
+  }
+}
+
+export function selectSession(id: string | null): void {
+  useApp.setState({ selectedId: id });
+  if (id) markRead(id);
+}
+
+export function setDraft(draft: { projectId?: string; runtimeId?: string }): void {
+  useApp.setState((state) => ({ draft: { ...state.draft, ...draft } }));
+}
+
+export async function sendMessage(text: string): Promise<void> {
+  const c = must();
+  let id = useApp.getState().selectedId;
+  try {
+    if (!id) {
+      const { projectId, runtimeId } = useApp.getState().draft;
+      if (!projectId || !runtimeId) throw new Error("先选择项目和 Runtime");
+      const session = await c.request({ type: "CreateSession", projectId, runtimeId, title: text.slice(0, 40) });
+      addSession(session);
+      selectSession(session.id);
+      id = session.id;
+    }
+    const sessionId = id;
+    updateSlice(sessionId, (slice) => ({ ...slice, sending: true }));
+    await c.request({ type: "SendTurn", sessionId, text });
+  } catch (error) {
+    if (id) updateSlice(id, (slice) => ({ ...slice, sending: false }));
+    toastError("发送失败", errorText(error));
+  }
+}
+
+export async function stopTurn(sessionId: string): Promise<void> {
+  const turnId = useApp.getState().sessions[sessionId]?.activeTurnId;
+  if (!turnId) return;
+  try {
+    await must().request({ type: "CancelTurn", sessionId, turnId });
+  } catch (error) {
+    toastError("停止失败", errorText(error));
+  }
+}
+
+export async function decideApproval(sessionId: string, approvalId: string, decision: ApprovalDecision): Promise<void> {
+  try {
+    await must().request({ type: "DecideApproval", sessionId, approvalId, decision });
+  } catch (error) {
+    toastError("审批提交失败", errorText(error));
+  }
+}
+
+export async function answerQuestion(sessionId: string, questionId: string, answer: string): Promise<void> {
+  try {
+    await must().request({ type: "AnswerQuestion", sessionId, questionId, answer });
+  } catch (error) {
+    toastError("回答提交失败", errorText(error));
+  }
+}

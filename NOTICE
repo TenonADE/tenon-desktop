@@ -1,0 +1,8 @@
+Tenon Desktop
+Copyright 2026 Tenon contributors
+
+This product includes software adapted from Paseo
+(https://github.com/getpaseo/paseo), licensed under the Apache License 2.0:
+  Copyright (c) 2025-present Mohamed Boudra
+  - src/main/daemon-link.ts: tying daemon connections to the page lifecycle
+    (adapted from packages/desktop/src/daemon/local-transport.ts)

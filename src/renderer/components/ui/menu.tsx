@@ -1,0 +1,44 @@
+import { Menu as BaseMenu } from "@base-ui/react/menu";
+import { Check } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+import { cn } from "@/lib/cn";
+
+export const Menu = BaseMenu.Root;
+export const MenuTrigger = BaseMenu.Trigger;
+export const MenuRadioGroup = BaseMenu.RadioGroup;
+
+export function MenuPopup({ children, align = "start" }: { children: ReactNode; align?: "start" | "center" | "end" }) {
+  return (
+    <BaseMenu.Portal>
+      <BaseMenu.Positioner align={align} sideOffset={4} className="z-50 outline-none">
+        <BaseMenu.Popup className="min-w-44 rounded-lg border border-line bg-raised p-1 text-[13px] shadow-lg outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          {children}
+        </BaseMenu.Popup>
+      </BaseMenu.Positioner>
+    </BaseMenu.Portal>
+  );
+}
+
+const itemClass =
+  "flex h-7 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-[highlighted]:bg-hover";
+
+export function MenuItem({ className, ...props }: ComponentProps<typeof BaseMenu.Item>) {
+  return <BaseMenu.Item className={cn(itemClass, className as string)} {...props} />;
+}
+
+export function MenuRadioItem({ children, className, ...props }: ComponentProps<typeof BaseMenu.RadioItem>) {
+  return (
+    <BaseMenu.RadioItem className={cn(itemClass, "pr-7", className as string)} {...props}>
+      <span className="flex size-3.5 items-center justify-center">
+        <BaseMenu.RadioItemIndicator>
+          <Check className="size-3.5" />
+        </BaseMenu.RadioItemIndicator>
+      </span>
+      {children}
+    </BaseMenu.RadioItem>
+  );
+}
+
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return <div className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-fg-subtle">{children}</div>;
+}

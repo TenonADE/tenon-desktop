@@ -1,0 +1,3 @@
+# electron 45 不再带安装脚本，二进制由本仓库的 postinstall（install-electron）下载；electron-builder 带的 Windows 安装器不需要。
+allowBuilds:
+  electron-winstaller: false

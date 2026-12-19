@@ -1,0 +1,14 @@
+appId: ade.tenon.desktop
+productName: Tenon
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+asar: true
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: [arm64]
