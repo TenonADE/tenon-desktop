@@ -75,7 +75,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       await input.fill("invalid");
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(page.getByRole("alert")).toHaveText("配对链接格式无效");
-      await expect(nav.getByText("tenon-local")).toBeVisible();
+      await expect(page.locator("nav").getByText("tenon-local")).toBeVisible();
 
       // 只保留真实网卡地址，避免回环地址或其他虚拟网卡让测试误通过。
       const url = new URL(tenon(remote, "pair").link);
