@@ -7,6 +7,7 @@ import { selectSession, simulateDisconnect } from "@/state/actions";
 import { runtimeLabel, useApp } from "@/state/store";
 import { Composer } from "./composer";
 import { ConnectionBanner } from "./connection-banner";
+import { HostSwitcher } from "./sidebar/host-switcher";
 import { SessionList } from "./sidebar/session-list";
 import { Thread } from "./thread/thread";
 import { TurnStatus } from "./thread/turn-status";
@@ -31,6 +32,7 @@ function Sidebar() {
           </Button>
         </Tooltip>
       </div>
+      {!mock && <HostSwitcher />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SessionList />
       </div>
@@ -73,10 +75,11 @@ function DraftEmpty() {
 
 export function AppShell() {
   const selectedId = useApp((state) => state.selectedId);
+  const hostId = useApp((state) => state.host?.id);
   return (
     <div className="flex h-full">
       <Sidebar />
-      <main className="flex min-w-0 flex-1 flex-col bg-app">
+      <main key={hostId ?? "local"} className="flex min-w-0 flex-1 flex-col bg-app">
         <Header />
         <ConnectionBanner />
         {selectedId ? <Thread sessionId={selectedId} /> : <DraftEmpty />}

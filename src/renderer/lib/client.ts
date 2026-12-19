@@ -6,11 +6,14 @@ import {
   PROTOCOL_VERSIONS,
   type Command,
   type CommandResult,
+  type LanStatus,
+  type ListTrustedClientsResult,
   type ListProjectsResult,
   type ListRuntimesResult,
   type ListSessionsResult,
   type Message,
   type Ok,
+  type PairingOfferResult,
   type ProtocolError,
   type Receipt,
   type Session,
@@ -22,6 +25,10 @@ import {
 import type { OpenTransport, Transport } from "./transport";
 
 type ResultMap = {
+  GetLanStatus: LanStatus;
+  CreatePairingOffer: PairingOfferResult;
+  ListTrustedClients: ListTrustedClientsResult;
+  RevokeTrustedClient: Ok;
   ListProjects: ListProjectsResult;
   ListRuntimes: ListRuntimesResult;
   ListSessions: ListSessionsResult;
@@ -40,6 +47,10 @@ type ResultMap = {
 
 // 见 protocol 的 docs/compatibility.md「请求与流」。
 const RESULT_TYPE: { [K in Command["type"]]: ResultMap[K]["type"] } = {
+  GetLanStatus: "LanStatus",
+  CreatePairingOffer: "PairingOfferResult",
+  ListTrustedClients: "ListTrustedClientsResult",
+  RevokeTrustedClient: "Ok",
   ListProjects: "ListProjectsResult",
   ListRuntimes: "ListRuntimesResult",
   ListSessions: "ListSessionsResult",
@@ -280,8 +291,8 @@ export class ProtocolClient {
     let message: Message | undefined;
     try {
       message = decodeMessage(JSON.parse(line));
-    } catch (error) {
-      console.warn("忽略无法解码的消息", error, line.slice(0, 200));
+    } catch {
+      console.warn("忽略无法解码的消息");
       return;
     }
     if (!message) return; // 未知变体，按兼容规则跳过。

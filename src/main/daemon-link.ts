@@ -1,5 +1,4 @@
-// 连接本机 daemon 的 Unix socket，并把字节流按行透传到渲染层的 MessagePort。
-// 主进程只负责分帧（NDJSON，单行上限 1 MiB），不解析业务消息。
+// 本机按 NDJSON 分帧，远端由 SecureChannel 交付整帧。两者共用 MessagePort。
 //
 // 连接生命周期跟随页面（导航、渲染进程退出、销毁时断开）的做法改编自 Paseo 的
 // packages/desktop/src/daemon/local-transport.ts：
@@ -9,6 +8,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, type Socket } from "node:net";
 import { app, MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
+import type { HostDirectory } from "./hosts";
+import type { DaemonLink } from "./remote-link";
 import { Channels, MAX_LINE_BYTES, type LinkClosed, type TransportOpenResult } from "../shared/bridge";
 
 const START_TIMEOUT_MS = 15_000;
@@ -99,57 +100,32 @@ export async function connectDaemon(): Promise<Socket> {
   throw lastError;
 }
 
-/** 把 socket 和 MessagePort 双向接起来。任一端断开都关闭另一端；返回主动关闭的函数。 */
-export function pipeSocketToPort(
-  socket: Socket,
-  port: MessagePortMain,
-  onClosed: () => void,
-): (reason: string) => void {
-  let pending: Buffer[] = [];
-  let pendingBytes = 0;
-  let closed = false;
-
-  const close = (reason: string) => {
-    if (closed) return;
-    closed = true;
-    const signal: LinkClosed = { link: "closed", reason };
-    try {
-      port.postMessage(signal);
-    } catch {
-      // 对端已经关闭时无需通知。
-    }
-    port.close();
-    socket.destroy();
-    onClosed();
+function localLink(socket: Socket): DaemonLink {
+  return {
+    start(receive, closed) {
+      let pending: Buffer[] = [];
+      let pendingBytes = 0;
+      socket.on("data", (chunk: Buffer) => {
+        let start = 0;
+        for (let end = chunk.indexOf(0x0a); end !== -1; end = chunk.indexOf(0x0a, start)) {
+          if (pendingBytes + end - start > MAX_LINE_BYTES) return closed("daemon 发送的单行超过 1 MiB");
+          pending.push(chunk.subarray(start, end));
+          const line = Buffer.concat(pending).toString("utf8");
+          pending = [];
+          pendingBytes = 0;
+          start = end + 1;
+          if (line.length > 0) receive(line);
+        }
+        pending.push(chunk.subarray(start));
+        pendingBytes += chunk.length - start;
+        if (pendingBytes > MAX_LINE_BYTES) closed("daemon 发送的单行超过 1 MiB");
+      });
+      socket.on("close", () => closed("daemon 连接已断开"));
+      socket.on("error", (error) => closed(error.message));
+    },
+    send: (line) => socket.write(line + "\n"),
+    close: () => socket.destroy(),
   };
-
-  socket.on("data", (chunk: Buffer) => {
-    let start = 0;
-    for (let end = chunk.indexOf(0x0a); end !== -1; end = chunk.indexOf(0x0a, start)) {
-      if (pendingBytes + end - start > MAX_LINE_BYTES) return close("daemon 发送的单行超过 1 MiB");
-      pending.push(chunk.subarray(start, end));
-      const line = Buffer.concat(pending).toString("utf8");
-      pending = [];
-      pendingBytes = 0;
-      start = end + 1;
-      if (line.length > 0) port.postMessage(line);
-    }
-    pending.push(chunk.subarray(start));
-    pendingBytes += chunk.length - start;
-    if (pendingBytes > MAX_LINE_BYTES) close("daemon 发送的单行超过 1 MiB");
-  });
-  socket.on("close", () => close("daemon 连接已断开"));
-  socket.on("error", (error) => close(error.message));
-
-  port.on("message", ({ data }) => {
-    if (typeof data !== "string" || closed) return;
-    if (Buffer.byteLength(data) > MAX_LINE_BYTES) return close("发往 daemon 的单行超过 1 MiB");
-    socket.write(`${data}\n`);
-  });
-  port.on("close", () => close("渲染层已关闭端口"));
-  port.start();
-
-  return close;
 }
 
 const linksByContents = new Map<number, Set<(reason: string) => void>>();
@@ -174,28 +150,70 @@ function linksOf(contents: WebContents): Set<(reason: string) => void> {
   return links;
 }
 
-/** 处理渲染层的 openTransport：连接 daemon，建 MessageChannel，把一端交给页面。 */
-export async function openTransport(contents: WebContents): Promise<TransportOpenResult> {
-  let socket: Socket;
-  try {
-    socket = await connectDaemon();
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
-  }
-  if (contents.isDestroyed()) {
-    socket.destroy();
-    return { ok: false, error: "窗口已关闭" };
-  }
-  const { port1, port2 } = new MessageChannelMain();
+export async function pairHost(contents: WebContents, hosts: HostDirectory, link: string) {
+  const abort = new AbortController();
+  const cancel = () => abort.abort();
   const links = linksOf(contents);
-  const close = pipeSocketToPort(socket, port1, () => links.delete(close));
-  links.add(close);
-  contents.postMessage(Channels.transportPort, null, [port2]);
-  return { ok: true };
+  links.add(cancel);
+  try {
+    return await hosts.pair(link, abort.signal);
+  } finally {
+    links.delete(cancel);
+  }
 }
 
-export function closeAllLinks(): void {
+export async function openTransport(
+  contents: WebContents, hosts: HostDirectory, hostId: string | null, requestId: string,
+): Promise<TransportOpenResult> {
+  if (hostId !== hosts.selected) return { ok: false, error: "主机已切换" };
+  const links = linksOf(contents);
+  const abort = new AbortController();
+  let link: DaemonLink | undefined;
+  let port: MessagePortMain | undefined;
+  function close(reason: string) {
+    if (abort.signal.aborted) return;
+    abort.abort();
+    links.delete(close);
+    link?.close();
+    if (port) {
+      const signal: LinkClosed = { link: "closed", reason };
+      port.postMessage(signal);
+      port.close();
+    }
+  }
+  links.add(close);
+  try {
+    link = hostId === null
+      ? localLink(await connectDaemon())
+      : await hosts.connect(hostId, abort.signal);
+    if (abort.signal.aborted || contents.isDestroyed() || hosts.selected !== hostId) {
+      link.close();
+      return { ok: false, error: "已离开当前主机" };
+    }
+    const { port1, port2 } = new MessageChannelMain();
+    port = port1;
+    port.on("message", ({ data }) => {
+      if (typeof data !== "string" || abort.signal.aborted) return;
+      if (Buffer.byteLength(data) > MAX_LINE_BYTES) return close("发往 daemon 的帧超过 1 MiB");
+      try {
+        link?.send(data);
+      } catch {
+        close("发送失败");
+      }
+    });
+    port.on("close", () => close("渲染层已关闭端口"));
+    port.start();
+    contents.postMessage(Channels.transportPort, requestId, [port2]);
+    link.start((line) => port1.postMessage(line), close);
+    return { ok: true };
+  } catch (error) {
+    close("连接失败");
+    return { ok: false, error: error instanceof Error ? error.message : "连接失败" };
+  }
+}
+
+export function closeAllLinks(reason: string): void {
   for (const links of linksByContents.values()) {
-    for (const close of [...links]) close("应用退出");
+    for (const close of [...links]) close(reason);
   }
 }

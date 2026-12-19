@@ -18,7 +18,7 @@ async function observe(page: Page) {
   await page.addInitScript((tag) => {
     window.received = [];
     window.addEventListener("message", ({ data: marker, ports }) => {
-      if (marker !== tag) return;
+      if (marker?.type !== tag) return;
       ports[0]?.addEventListener("message", ({ data }) => {
         if (typeof data !== "string") return;
         const frame: Message = JSON.parse(data);

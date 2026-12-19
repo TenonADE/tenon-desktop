@@ -1,12 +1,13 @@
-// 经主进程透传的本机 daemon 连接：主进程把 socket 接到 MessagePort，这里只收发行。
+// 本机和远端都由主进程接到 MessagePort，这里只收发完整的协议帧。
 import { TRANSPORT_PORT_MESSAGE, type PortFrame } from "../../shared/bridge";
-import type { OpenTransport } from "./transport";
+import type { Transport, TransportHandlers } from "./transport";
 
-function nextPort(signal: AbortSignal): Promise<MessagePort> {
+function nextPort(signal: AbortSignal, requestId: string): Promise<MessagePort> {
   return new Promise((resolve) => {
     const onMessage = (event: MessageEvent) => {
       const [port] = event.ports;
-      if (event.source !== window || event.data !== TRANSPORT_PORT_MESSAGE || !port) return;
+      if (event.source !== window || event.data?.type !== TRANSPORT_PORT_MESSAGE ||
+        event.data.requestId !== requestId || !port) return;
       window.removeEventListener("message", onMessage);
       resolve(port);
     };
@@ -15,18 +16,22 @@ function nextPort(signal: AbortSignal): Promise<MessagePort> {
   });
 }
 
-export const openPortTransport: OpenTransport = async (handlers) => {
+export async function openPortTransport(hostId: string | null, handlers: TransportHandlers): Promise<Transport> {
   const bridge = window.tenon;
-  if (!bridge) throw new Error("不在桌面端内运行，无法连接本机 daemon");
+  if (!bridge) throw new Error("不在桌面端内运行，无法连接 daemon");
 
   const abort = new AbortController();
-  const port = nextPort(abort.signal);
-  const result = await bridge.openTransport();
-  if (!result.ok) {
+  // 切换主机时旧连接可能还在拨号，只接收本次请求的端口。
+  const requestId = crypto.randomUUID();
+  const port = nextPort(abort.signal, requestId);
+  let messagePort: MessagePort;
+  try {
+    const result = await bridge.openTransport(hostId, requestId);
+    if (!result.ok) throw new Error(result.error);
+    messagePort = await port;
+  } finally {
     abort.abort();
-    throw new Error(result.error);
   }
-  const messagePort = await port;
 
   let closed = false;
   messagePort.onmessage = (event: MessageEvent<PortFrame>) => {
@@ -46,4 +51,4 @@ export const openPortTransport: OpenTransport = async (handlers) => {
       messagePort.close();
     },
   };
-};
+}

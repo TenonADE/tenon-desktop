@@ -3,18 +3,23 @@ import {
   Channels,
   TRANSPORT_PORT_MESSAGE,
   type DesktopBridge,
+  type HostResult,
+  type Hosts,
   type TransportOpenResult,
 } from "../shared/bridge";
 
 // MessagePort 不能经 contextBridge 传递，改由 window.postMessage 转交到页面主世界。
-ipcRenderer.on(Channels.transportPort, (event) => {
+ipcRenderer.on(Channels.transportPort, (event, requestId: string) => {
   const [port] = event.ports;
-  if (port) window.postMessage(TRANSPORT_PORT_MESSAGE, "*", [port]);
+  if (port) window.postMessage({ type: TRANSPORT_PORT_MESSAGE, requestId }, "*", [port]);
 });
 
 const bridge: DesktopBridge = {
   platform: process.platform,
-  openTransport: () => ipcRenderer.invoke(Channels.transportOpen) as Promise<TransportOpenResult>,
+  openTransport: (id, requestId) => ipcRenderer.invoke(Channels.transportOpen, id, requestId) as Promise<TransportOpenResult>,
+  listHosts: (localPort) => ipcRenderer.invoke(Channels.hostsList, localPort) as Promise<Hosts>,
+  selectHost: (id) => ipcRenderer.invoke(Channels.hostsSelect, id) as Promise<HostResult>,
+  pairHost: (link) => ipcRenderer.invoke(Channels.hostsPair, link) as Promise<HostResult>,
 };
 
 contextBridge.exposeInMainWorld("tenon", bridge);

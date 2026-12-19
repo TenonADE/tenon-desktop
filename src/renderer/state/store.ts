@@ -1,15 +1,18 @@
 // 全局状态。会话按 id 分片存放，每个会话只在自己的事件到达时换新对象，选择器取得越窄越少重渲染。
 import type { Project, Runtime } from "@tenonade/protocol";
 import { create } from "zustand";
+import type { HostInfo } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { rowFacts, deriveRowStatus, type RowStatus } from "../lib/row-status";
 import { emptySlice, type SessionSlice } from "./session-reducer";
 
-const READ_KEY = "tenon:read-seq";
+function readKey(host: HostInfo | null) {
+  return host ? "tenon:read-seq:" + host.id : "tenon:read-seq";
+}
 
-function loadReadSeq(): Record<string, number> {
+export function loadReadSeq(host: HostInfo | null): Record<string, number> {
   try {
-    return JSON.parse(localStorage.getItem(READ_KEY) ?? "{}") as Record<string, number>;
+    return JSON.parse(localStorage.getItem(readKey(host)) ?? "{}") as Record<string, number>;
   } catch {
     return {};
   }
@@ -17,6 +20,8 @@ function loadReadSeq(): Record<string, number> {
 
 export interface AppState {
   mock: boolean;
+  host: HostInfo | null;
+  localPort?: number;
   connection: { status: ConnectionStatus; detail?: string };
   projects: Project[];
   runtimes: Runtime[];
@@ -31,6 +36,8 @@ export interface AppState {
 
 export const useApp = create<AppState>(() => ({
   mock: false,
+  host: null,
+  localPort: undefined,
   connection: { status: "connecting" },
   projects: [],
   runtimes: [],
@@ -38,7 +45,7 @@ export const useApp = create<AppState>(() => ({
   sessions: {},
   selectedId: null,
   draft: {},
-  readSeq: loadReadSeq(),
+  readSeq: {},
 }));
 
 export function updateSlice(id: string, change: (slice: SessionSlice) => SessionSlice): void {
@@ -52,7 +59,7 @@ export function markRead(id: string): void {
   if ((useApp.getState().readSeq[id] ?? -1) >= cursor) return;
   useApp.setState((state) => {
     const readSeq = { ...state.readSeq, [id]: cursor };
-    localStorage.setItem(READ_KEY, JSON.stringify(readSeq));
+    localStorage.setItem(readKey(state.host), JSON.stringify(readSeq));
     return { readSeq };
   });
 }

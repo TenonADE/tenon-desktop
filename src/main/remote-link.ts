@@ -1,0 +1,104 @@
+import { hostname } from "node:os";
+import {
+  ConnectionRejected, MAX_FRAME_BYTES, protectedRecordByteLength, publicKeyOf, SecureChannel,
+  type HostPeer,
+} from "@tenonade/protocol/connection";
+import WebSocket from "ws";
+
+export interface DaemonLink {
+  start(receive: (line: string) => void, closed: (reason: string) => void): void;
+  send(line: string): void;
+  close(): void;
+}
+
+type Target = { pairingLink: string } | { trustedHost: { deviceId: string; publicKey: Uint8Array } };
+
+async function dial(address: string, secretKey: Uint8Array, target: Target, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const ws = new WebSocket("ws://" + address, {
+    perMessageDeflate: false,
+    maxPayload: protectedRecordByteLength(MAX_FRAME_BYTES),
+    handshakeTimeout: 3000,
+  });
+  const ready = Promise.withResolvers<HostPeer>();
+  const timeout = setTimeout(() => ws.terminate(), 10_000);
+  const abort = () => ws.terminate();
+  signal.addEventListener("abort", abort, { once: true });
+  const utf8 = new TextDecoder("utf-8", { fatal: true });
+  let onFrame: ((line: string) => void) | undefined;
+  let onClose: ((reason: string) => void) | undefined;
+  const channel = new SecureChannel({
+    send: (bytes) => ws.send(bytes),
+    onMessage(receive) {
+      function message(data: Buffer, binary: boolean) {
+        if (!binary) return ws.terminate();
+        receive(data);
+      }
+      ws.on("message", message);
+      return () => ws.off("message", message);
+    },
+  }, {
+    role: "client", staticSecretKey: secretKey, name: hostname(),
+    clientId: Buffer.from(publicKeyOf(secretKey)).toString("base64url"),
+    ...target,
+    onReady: ready.resolve,
+    onFrame: (bytes) => onFrame?.(utf8.decode(bytes)),
+    onError(error) {
+      ready.reject(error);
+      ws.terminate();
+    },
+  });
+  ws.on("error", abort);
+  ws.once("open", () => {
+    try {
+      channel.start();
+    } catch {
+      ws.terminate();
+    }
+  });
+  ws.once("close", () => {
+    channel.close();
+    ready.reject(new Error("远端连接已断开"));
+    onClose?.("远端连接已断开");
+  });
+
+  try {
+    const host = await ready.promise;
+    const link: DaemonLink = {
+      start(receive, closed) {
+        onFrame = receive;
+        onClose = closed;
+        if (ws.readyState !== WebSocket.OPEN) closed("远端连接已断开");
+      },
+      send: (line) => channel.sendFrame(Buffer.from(line)),
+      close() {
+        channel.close();
+        ws.terminate();
+      },
+    };
+    return { host, link };
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+export async function openRemote(addresses: string[], secretKey: Uint8Array, target: Target, signal: AbortSignal) {
+  for (const address of new Set(addresses)) {
+    try {
+      return await dial(address, secretKey, target, signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof ConnectionRejected) {
+        const reasons = {
+          unknown_client: "这台主机未信任此客户端，请重新配对",
+          pairing_expired: "配对链接已过期，请生成新链接",
+          pairing_used: "配对链接已使用，请生成新链接",
+          version: "双方协议版本不兼容",
+        };
+        throw new Error(reasons[error.reason]);
+      }
+    }
+  }
+  throw new Error("无法建立加密连接，请检查主机、网络或配对信息");
+}

@@ -8,6 +8,7 @@ import { useApp } from "@/state/store";
 /** daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
 export function ConnectionBanner() {
   const { status, detail } = useApp((state) => state.connection);
+  const name = useApp((state) => state.host?.name ?? "本机");
   // 启动后的首次连接给 600ms，连得上就不显示。
   const [patient, setPatient] = useState(true);
   useEffect(() => {
@@ -18,10 +19,10 @@ export function ConnectionBanner() {
 
   const failed = status === "rejected" || status === "closed";
   const text = {
-    connecting: "正在连接本机 daemon…",
-    reconnecting: "与 daemon 的连接已断开，正在重连…",
-    rejected: "daemon 拒绝了连接",
-    closed: "已断开与 daemon 的连接",
+    connecting: `正在连接${name}…`,
+    reconnecting: `与${name}的连接已断开，正在重连…`,
+    rejected: `${name}拒绝了连接`,
+    closed: `已断开与${name}的连接`,
   }[status];
 
   return (

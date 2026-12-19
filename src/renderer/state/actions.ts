@@ -1,12 +1,13 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import type { ApprovalDecision, Session } from "@tenonade/protocol";
+import type { HostInfo } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
 import { ProtocolClient } from "../lib/client";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoDaemon } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import { emptySlice, reduceSession, sliceFromSnapshot } from "./session-reducer";
-import { markRead, updateSlice, useApp } from "./store";
+import { loadReadSeq, markRead, updateSlice, useApp } from "./store";
 
 let client: ProtocolClient | undefined;
 let demo: MockDaemon | undefined;
@@ -14,17 +15,37 @@ let demo: MockDaemon | undefined;
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** 启动协议客户端。mock 为 true 时连渲染层内的模拟 daemon。 */
-export function startClient(mock: boolean): void {
-  useApp.setState({ mock });
+export function startClient(mock: boolean, host: HostInfo | null): void {
+  client?.stop();
+  useApp.setState({ ...useApp.getInitialState(), mock, host, readSeq: loadReadSeq(host) });
   demo = mock ? createDemoDaemon() : undefined;
   client = new ProtocolClient({
-    open: demo ? demo.open : openPortTransport,
+    open: demo ? demo.open : (handlers) => openPortTransport(host?.id ?? null, handlers),
     onStatus: (status, detail) => {
-      useApp.setState({ connection: { status, ...(detail ? { detail } : {}) } });
-      if (status === "open") void refresh();
+      useApp.setState({ connection: { status, ...(detail ? { detail } : {}) }, localPort: undefined });
+      if (status === "open") {
+        void refresh();
+        if (!mock && !host) void refreshLanStatus();
+      }
     },
   });
   client.start();
+}
+
+async function refreshLanStatus() {
+  const c = must();
+  try {
+    const { enabled, port } = await c.request({ type: "GetLanStatus" });
+    if (client === c && enabled) useApp.setState({ localPort: port });
+  } catch (error) {
+    if (client === c && useApp.getState().connection.status === "open") {
+      toastError("查询局域网状态失败", errorText(error));
+    }
+  }
+}
+
+export function createPairingOffer() {
+  return must().request({ type: "CreatePairingOffer" });
 }
 
 /** 只在模拟模式下用：让模拟 daemon 断线，检查横幅、重连和补推。 */
@@ -70,6 +91,7 @@ async function refresh(): Promise<void> {
       c.request({ type: "ListRuntimes" }),
       c.request({ type: "ListSessions" }),
     ]);
+    if (c !== client) return;
     useApp.setState((state) => ({
       projects: projects.projects,
       runtimes: runtimes.runtimes,
@@ -81,7 +103,7 @@ async function refresh(): Promise<void> {
     }));
     for (const session of sessions.sessions) addSession(session);
   } catch (error) {
-    toastError("读取会话列表失败", errorText(error));
+    if (c === client) toastError("读取会话列表失败", errorText(error));
   }
 }
 
@@ -102,6 +124,7 @@ export async function sendMessage(text: string): Promise<void> {
       const { projectId, runtimeId } = useApp.getState().draft;
       if (!projectId || !runtimeId) throw new Error("先选择项目和 Runtime");
       const session = await c.request({ type: "CreateSession", projectId, runtimeId, title: text.slice(0, 40) });
+      if (c !== client) return;
       addSession(session);
       selectSession(session.id);
       id = session.id;
@@ -110,6 +133,7 @@ export async function sendMessage(text: string): Promise<void> {
     updateSlice(sessionId, (slice) => ({ ...slice, sending: true }));
     await c.request({ type: "SendTurn", sessionId, text });
   } catch (error) {
+    if (c !== client) return;
     if (id) updateSlice(id, (slice) => ({ ...slice, sending: false }));
     toastError("发送失败", errorText(error));
   }
