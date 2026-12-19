@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
+import type { Message, SessionEvent } from "@tenonade/protocol";
+import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge";
 
 const artifacts = resolve("e2e/artifacts");
 const entry = resolve("../daemon/dist/cli.js");
@@ -16,7 +18,34 @@ export function tenon(home: string, ...args: string[]) {
 }
 
 export async function shot(page: Page, name: string) {
-  await page.screenshot({ path: join(artifacts, name + ".png"), scale: "css" });
+  await page.screenshot({
+    path: join(artifacts, name + ".png"), scale: "css",
+    mask: [page.getByLabel("生成的配对链接")],
+  });
+}
+
+declare global {
+  interface Window {
+    received: SessionEvent[];
+  }
+}
+
+// 等首屏实际连上后刷新一次，旁听渲染层收到的原始事件。这里不改帧、不代发协议请求。
+export async function observe(page: Page, project = "sample") {
+  await expect(page.getByRole("navigation").getByText(project)).toBeVisible();
+  await page.addInitScript((tag) => {
+    window.received = [];
+    window.addEventListener("message", ({ data: marker, ports }) => {
+      if (marker?.type !== tag) return;
+      ports[0]?.addEventListener("message", ({ data }) => {
+        if (typeof data !== "string") return;
+        const frame: Message = JSON.parse(data);
+        if (frame.type === "StreamData") window.received.push(frame.event);
+      });
+    });
+  }, TRANSPORT_PORT_MESSAGE);
+  await page.reload();
+  await expect(page.getByRole("navigation").getByText(project)).toBeVisible();
 }
 
 export async function withDesktop(

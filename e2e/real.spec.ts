@@ -2,33 +2,7 @@ import { randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import type { Message, SessionEvent } from "@tenonade/protocol";
-import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge";
-import { chooseRuntime, disconnected, send, shot, tenon, withDesktop } from "./desktop";
-
-declare global {
-  interface Window {
-    received: SessionEvent[];
-  }
-}
-
-// 等首屏实际连上后刷新一次，旁听渲染层收到的原始事件。这里不改帧、不代发协议请求。
-async function observe(page: Page) {
-  await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
-  await page.addInitScript((tag) => {
-    window.received = [];
-    window.addEventListener("message", ({ data: marker, ports }) => {
-      if (marker?.type !== tag) return;
-      ports[0]?.addEventListener("message", ({ data }) => {
-        if (typeof data !== "string") return;
-        const frame: Message = JSON.parse(data);
-        if (frame.type === "StreamData") window.received.push(frame.event);
-      });
-    });
-  }, TRANSPORT_PORT_MESSAGE);
-  await page.reload();
-  await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
-}
+import { chooseRuntime, disconnected, observe, send, shot, tenon, withDesktop } from "./desktop";
 
 async function completed(page: Page, turns: number) {
   await page.waitForFunction((count) =>

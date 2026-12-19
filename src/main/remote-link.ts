@@ -96,7 +96,7 @@ export async function openRemote(addresses: string[], secretKey: Uint8Array, tar
           pairing_used: "配对链接已使用，请生成新链接",
           version: "双方协议版本不兼容",
         };
-        throw new Error(reasons[error.reason]);
+        throw new Error(reasons[error.reason], { cause: error });
       }
     }
   }
