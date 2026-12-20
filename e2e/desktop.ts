@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
 import type { Message, SessionEvent } from "@tenonade/protocol";
@@ -53,7 +54,8 @@ export async function withDesktop(
   run: (start: () => Promise<Page>, home: string) => Promise<void>,
 ) {
   mkdirSync(artifacts, { recursive: true });
-  const home = mkdtempSync(join(artifacts, "run-"));
+  // socket 路径不能超过 104 字节，数据目录不随检出位置变长。取真实路径，和 harness 上报的 cwd 一致。
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "tenon-e2e-")));
   const mock = name === "mock";
   const env = {
     ...process.env, PATH: process.env.PATH ?? "",
