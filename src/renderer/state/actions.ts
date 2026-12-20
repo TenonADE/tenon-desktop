@@ -1,14 +1,21 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
-import type { ApprovalDecision, ForkPoint, QuestionAnswer, Runtime, Session } from "@tenonade/protocol";
-import type { HostInfo } from "../../shared/bridge";
+import { decodeCommand } from "@tenonade/protocol";
+import type {
+  ApprovalDecision, DelegatedFrom, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, ProjectGrant,
+  QuestionAnswer, Runtime, Session,
+} from "@tenonade/protocol";
+import type { HostInfo, HostResult } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
+import { peerErrorHint } from "../lib/peers";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoDaemon } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import { emptySlice, reduceSession, sliceFromSnapshot } from "./session-reducer";
-import { isScratch, loadReadSeq, markRead, updateSlice, useApp } from "./store";
+import {
+  cacheLocalPeer, cachedLocalPeer, isScratch, loadReadSeq, markRead, updateSlice, useApp, type ConnectHostRequest,
+} from "./store";
 
 let client: ProtocolClient | undefined;
 let demo: MockDaemon | undefined;
@@ -17,6 +24,12 @@ export function errorText(error: unknown): string {
   if (error instanceof RequestError && error.error.type === "UnsupportedCapability") {
     return error.error.message ?? `Runtime 不支持 ${error.error.capability}`;
   }
+  if (error instanceof RequestError && error.error.type === "CommandError") {
+    const { code, message } = error.error;
+    if (code === "PermissionDenied") return `权限不足：${message ?? "超出授权范围"}`;
+    const hint = peerErrorHint(code);
+    if (hint) return hint;
+  }
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -24,12 +37,12 @@ export function errorText(error: unknown): string {
 export const errorCode = (error: unknown) =>
   error instanceof RequestError && error.error.type === "CommandError" ? error.error.code : undefined;
 
-/** 启动协议客户端。mock 为 true 时连渲染层内的模拟 daemon。 */
-export function startClient(mock: boolean, host: HostInfo | null): void {
+/** 启动协议客户端。mock 为 true 时连渲染层内的模拟 daemon。openId 是连上后要打开的会话。 */
+export function startClient(mock: boolean, host: HostInfo | null, openId?: string): void {
   client?.stop();
-  useApp.setState({ ...useApp.getInitialState(), mock, host, readSeq: loadReadSeq(host) });
+  useApp.setState({ ...useApp.getInitialState(), mock, host, readSeq: loadReadSeq(host), pendingOpen: openId });
   demo = mock ? createDemoDaemon() : undefined;
-  client = new ProtocolClient({
+  const c: ProtocolClient = new ProtocolClient({
     open: demo ? demo.open : (handlers) => openPortTransport(host?.id ?? null, handlers),
     onRuntimes: (update) => useApp.setState((state) => ({
       runtimes: update.type === "ListRuntimesResult" ? update.runtimes
@@ -37,15 +50,20 @@ export function startClient(mock: boolean, host: HostInfo | null): void {
           ? state.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime)
           : [...state.runtimes, update.runtime],
     })),
+    onPeer: (peer) => useApp.setState((state) => ({ peers: putPeer(state.peers, peer) })),
     onStatus: (status, detail) => {
-      useApp.setState({ connection: { status, ...(detail ? { detail } : {}) }, localPort: undefined });
+      useApp.setState({
+        connection: { status, ...(detail ? { detail } : {}) }, localPort: undefined, features: c.features,
+      });
       if (status === "open") {
         void refresh();
         if (!mock && !host) void refreshLanStatus();
+        if (!mock && !host && c.features.peerBinding) void loadPeers();
       }
     },
   });
-  client.start();
+  client = c;
+  c.start();
 }
 
 async function refreshLanStatus() {
@@ -122,6 +140,11 @@ async function refresh(): Promise<void> {
       },
     }));
     for (const session of sessions.sessions) addSession(session);
+    const pending = useApp.getState().pendingOpen;
+    if (pending) {
+      useApp.setState({ pendingOpen: undefined });
+      openSession(pending);
+    }
   } catch (error) {
     if (c === client) toastError("读取会话列表失败", errorText(error));
   }
@@ -139,6 +162,149 @@ export function openSession(id: string): void {
     follow(id);
   }
   selectSession(id);
+}
+
+// —— 跨机委派：主机切换与跳转 ——
+
+/** 切换主机（null 为本机），连上后打开 openId。沿用现有的单连接切换，旧主机的界面状态随之清空。 */
+export async function switchHost(hostId: string | null, openId?: string): Promise<boolean> {
+  return applyHostResult(await window.tenon!.selectHost(hostId), openId);
+}
+
+function applyHostResult(result: HostResult, openId?: string): boolean {
+  if (!result.ok) {
+    toastError("切换主机失败", result.error);
+    return false;
+  }
+  startClient(false, result.current, openId);
+  return true;
+}
+
+async function pairedHost(hostId: string): Promise<HostInfo | undefined> {
+  const { paired } = await window.tenon!.listHosts();
+  return paired.find((host) => host.id === hostId);
+}
+
+/** 打开跨主机会话：已配对就切过去；没配对时只给出连接引导，不借 daemon 之间的授权替桌面端取得访问权限。 */
+async function openAcross(request: ConnectHostRequest): Promise<void> {
+  if (useApp.getState().host?.id === request.hostId) return openSession(request.sessionId);
+  try {
+    if (await pairedHost(request.hostId)) await switchHost(request.hostId, request.sessionId);
+    else useApp.setState({ connectHost: request });
+  } catch {
+    toastError("无法读取主机列表");
+  }
+}
+
+/** 点委派卡片：本机委派直接打开受托会话，跨机委派切到目标机再打开。 */
+export function openDelegation(item: DelegationItem): void {
+  const { delegation } = item;
+  const child = delegation.childSessionId;
+  if (!child) return;
+  if (!delegation.targetPeerId) return openSession(child);
+  const name = useApp.getState().peers.find((peer) => peer.peerId === delegation.targetPeerId)?.name ?? delegation.deviceId;
+  void openAcross({ hostId: delegation.targetPeerId, name, sessionId: child, role: "target" });
+}
+
+/** 受托会话的来源条：跨机委派按 delegatedFrom.peerId 回到发起机。本机就是发起机时切回本机。 */
+export function openDelegatedFrom(from: DelegatedFrom): void {
+  if (!from.peerId) return openSession(from.sessionId);
+  if (from.peerId === cachedLocalPeer()) {
+    if (useApp.getState().host === null) return openSession(from.sessionId);
+    void switchHost(null, from.sessionId);
+    return;
+  }
+  void openAcross({ hostId: from.peerId, name: from.deviceId ?? "发起机", sessionId: from.sessionId, role: "source" });
+}
+
+export function closeConnectHost(): void {
+  useApp.setState({ connectHost: undefined });
+}
+
+/** 在连接引导里配对目标主机。配对成功后桌面端切到它；身份不符时不打开会话。返回错误文字。 */
+export async function pairAndOpen(link: string): Promise<string | undefined> {
+  const request = useApp.getState().connectHost;
+  if (!request) return;
+  const result = await window.tenon!.pairHost(link);
+  if (!result.ok) return result.error;
+  const matched = result.current?.id === request.hostId;
+  useApp.setState({ connectHost: undefined });
+  applyHostResult(result, matched ? request.sessionId : undefined);
+  if (!matched) toastError("配对的不是目标主机", `已连接 ${result.current?.name ?? "新主机"}，但它不是 ${request.name}`);
+}
+
+export async function cancelDelegation(sessionId: string, delegationId: string): Promise<void> {
+  try {
+    await must().request({ type: "CancelDelegation", sessionId, delegationId });
+  } catch (error) {
+    toastError("取消委派失败", errorText(error));
+  }
+}
+
+// —— 跨机委派：本机配对与授权，只在连本机 daemon 时可用 ——
+
+function putPeer(peers: PeerTarget[], peer: PeerTarget): PeerTarget[] {
+  return peers.some((item) => item.peerId === peer.peerId)
+    ? peers.map((item) => (item.peerId === peer.peerId ? peer : item))
+    : [...peers, peer];
+}
+
+export async function loadPeers(): Promise<void> {
+  const c = must();
+  try {
+    const [identity, list] = await Promise.all([
+      c.request({ type: "GetPeerIdentity" }),
+      c.request({ type: "ListPeers", subscribe: true }),
+    ]);
+    if (c !== client) return;
+    cacheLocalPeer(identity.peerId);
+    useApp.setState({ peerIdentity: identity, peers: list.peers });
+  } catch (error) {
+    if (c === client) toastError("读取跨机配对失败", errorText(error));
+  }
+}
+
+/** 邀请只在这次请求里经过，不保存、不记日志。格式错误的命令会让 daemon 断开连接，发送前先按协议校验。 */
+export async function pairPeer(link: string): Promise<PeerTarget> {
+  try {
+    decodeCommand({ type: "PairPeer", link });
+  } catch {
+    throw new Error("邀请格式无效。请复制目标机生成的完整邀请");
+  }
+  const c = must();
+  const peer = await c.request({ type: "PairPeer", link });
+  if (c === client) useApp.setState((state) => ({ peers: putPeer(state.peers, peer) }));
+  return peer;
+}
+
+export async function setPeerEnabled(peerId: string, enabled: boolean): Promise<void> {
+  const c = must();
+  const peer = await c.request({ type: "SetPeerEnabled", peerId, enabled });
+  if (c === client) useApp.setState((state) => ({ peers: putPeer(state.peers, peer) }));
+}
+
+/** 不是来源机器时返回 null。 */
+export async function getPeerGrant(peerId: string): Promise<PeerGrant | null> {
+  try {
+    return await must().request({ type: "GetPeerGrant", peerId });
+  } catch (error) {
+    if (errorCode(error) === "NotFound") return null;
+    throw error;
+  }
+}
+
+export function setPeerGrant(
+  peerId: string, change: { enabled?: boolean; access?: PeerAccess; projectOverrides?: ProjectGrant[] },
+): Promise<PeerGrant> {
+  return must().request({ type: "SetPeerGrant", peerId, ...change });
+}
+
+export async function forgetPeer(peerId: string): Promise<void> {
+  const c = must();
+  await c.request({ type: "ForgetPeer", peerId });
+  if (c !== client) return;
+  const { peers } = await c.request({ type: "ListPeers" });
+  if (c === client) useApp.setState({ peers });
 }
 
 export function setDraft(draft: { projectId?: string; runtimeId?: string }): void {
@@ -232,7 +398,10 @@ export async function setGlobalDelegationTools(enabled: boolean): Promise<void> 
 
 export function setSettingsOpen(settingsOpen: boolean): void {
   useApp.setState({ settingsOpen });
-  if (settingsOpen) void loadGlobalDelegationTools();
+  if (!settingsOpen) return;
+  void loadGlobalDelegationTools();
+  const { mock, host, features } = useApp.getState();
+  if (!mock && !host && features.peerBinding) void loadPeers();
 }
 
 // 刷新类命令返回完整 Runtime，客户端已按收帧顺序写进目录；这里只把失败交给调用方显示。

@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { selectSession, setSettingsOpen, simulateDisconnect } from "@/state/actions";
 import { runtimeLabel, useApp } from "@/state/store";
 import { Composer } from "./composer";
+import { ConnectHostDialog } from "./connect-host-dialog";
 import { ConnectionBanner } from "./connection-banner";
 import { SessionSettings } from "./settings/session-settings";
 import { SettingsDialog } from "./settings/settings-dialog";
@@ -104,6 +105,7 @@ export function AppShell() {
         <Composer />
       </main>
       <SettingsDialog />
+      <ConnectHostDialog />
     </div>
   );
 }

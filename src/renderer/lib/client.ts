@@ -1,106 +1,37 @@
 // 协议客户端：握手、按 requestId 关联请求、带 cursor 订阅会话事件、用 Credit 控制背压、
 // 断线后按 cursor 重连补推、收到 SnapshotRequired 时拉快照。消息类型和解码都来自 @tenonade/protocol。
 import {
+  commandResultTypes,
   decodeMessage,
+  negotiatePeerFeatures,
   negotiateVersion,
   PROTOCOL_VERSIONS,
   type Command,
   type CommandResult,
-  type Delegation,
-  type DelegationTree,
-  type GlobalDelegationTools,
-  type HistoryPage,
-  type LanStatus,
-  type ListTrustedClientsResult,
-  type ListProjectsResult,
   type ListRuntimesResult,
-  type ListSessionsResult,
   type Message,
-  type Ok,
-  type PairingOfferResult,
+  type PeerFeatures,
+  type PeerTarget,
   type ProtocolError,
-  type Runtime,
   type RuntimeUpdated,
-  type RuntimeUpdateInfo,
-  type Session,
-  type SessionInjections,
   type SessionEvent,
   type Snapshot,
   type Subscribed,
-  type Turn,
 } from "@tenonade/protocol";
 import type { OpenTransport, Transport } from "./transport";
 
-type ResultMap = {
-  GetLanStatus: LanStatus;
-  CreatePairingOffer: PairingOfferResult;
-  ListTrustedClients: ListTrustedClientsResult;
-  RevokeTrustedClient: Ok;
-  ListProjects: ListProjectsResult;
-  ListRuntimes: ListRuntimesResult;
-  RefreshRuntime: Runtime;
-  RefreshQuota: Runtime;
-  CheckRuntimeUpdate: RuntimeUpdateInfo;
-  UpdateRuntime: Runtime;
-  ListSessions: ListSessionsResult;
-  CreateSession: Session;
-  ForkSession: Session;
-  SetUnattended: Session;
-  SendTurn: Turn;
-  SteerTurn: Ok;
-  CancelTurn: Ok;
-  CancelSession: Ok;
-  DecideApproval: Ok;
-  AnswerQuestion: Ok;
-  Handoff: Ok;
-  ReadHistory: HistoryPage;
-  Unsubscribe: Ok;
-  Subscribe: Subscribed;
-  GetSnapshot: Snapshot;
-  Delegate: Delegation;
-  CancelDelegation: Ok;
-  GetDelegationTree: DelegationTree;
-  SetDelegationTools: SessionInjections;
-  GetGlobalDelegationTools: GlobalDelegationTools;
-  SetGlobalDelegationTools: GlobalDelegationTools;
-  GetSessionInjections: SessionInjections;
+/** 命令对应的成功结果，按协议的 commandResultTypes 推出。 */
+type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof commandResultTypes)[C["type"]] }>;
+
+/** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。 */
+export const DESKTOP_FEATURES: Required<PeerFeatures> = {
+  peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true,
 };
 
-// 见 protocol 的 docs/compatibility.md「请求与流」。
-const RESULT_TYPE: { [K in Command["type"]]: ResultMap[K]["type"] } = {
-  GetLanStatus: "LanStatus",
-  CreatePairingOffer: "PairingOfferResult",
-  ListTrustedClients: "ListTrustedClientsResult",
-  RevokeTrustedClient: "Ok",
-  ListProjects: "ListProjectsResult",
-  ListRuntimes: "ListRuntimesResult",
-  RefreshRuntime: "Runtime",
-  RefreshQuota: "Runtime",
-  CheckRuntimeUpdate: "RuntimeUpdateInfo",
-  UpdateRuntime: "Runtime",
-  ListSessions: "ListSessionsResult",
-  CreateSession: "Session",
-  ForkSession: "Session",
-  SetUnattended: "Session",
-  SendTurn: "Turn",
-  SteerTurn: "Ok",
-  CancelTurn: "Ok",
-  CancelSession: "Ok",
-  DecideApproval: "Ok",
-  AnswerQuestion: "Ok",
-  Handoff: "Ok",
-  ReadHistory: "HistoryPage",
-  Unsubscribe: "Ok",
-  Subscribe: "Subscribed",
-  GetSnapshot: "Snapshot",
-  Delegate: "Delegation",
-  CancelDelegation: "Ok",
-  GetDelegationTree: "DelegationTree",
-  SetDelegationTools: "SessionInjections",
-  GetGlobalDelegationTools: "GlobalDelegationTools",
-  SetGlobalDelegationTools: "GlobalDelegationTools",
-  GetSessionInjections: "SessionInjections",
-};
+// 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
+const PEER_COMMANDS = new Set<Command["type"]>([
+  "GetPeerIdentity", "PairPeer", "ListPeers", "SetPeerEnabled", "GetPeerGrant", "SetPeerGrant", "ForgetPeer",
+]);
 
 export type ConnectionStatus = "connecting" | "open" | "reconnecting" | "rejected" | "closed";
 
@@ -121,6 +52,8 @@ export interface ClientOptions {
   onStatus?(status: ConnectionStatus, detail?: string): void;
   /** 按收帧顺序交付目录和更新（含刷新命令返回的完整 Runtime），避免慢请求结束后旧目录覆盖新状态。 */
   onRuntimes?(update: ListRuntimesResult | RuntimeUpdated): void;
+  /** 已订阅 ListPeers 时，对端状态和授权摘要的变化。 */
+  onPeer?(peer: PeerTarget): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
   creditWindow?: number;
   /** 第 n 次重连前的等待时间，超出后取最后一项。 */
@@ -146,6 +79,8 @@ interface Pending {
 
 export class ProtocolClient {
   readonly creditWindow: number;
+  /** 本次连接协商出的跨机能力，握手前全部为 false。 */
+  features: Required<PeerFeatures> = negotiatePeerFeatures();
   private readonly reconnectDelays: number[];
   private transport?: Transport;
   private ready = false;
@@ -176,13 +111,18 @@ export class ProtocolClient {
     this.setStatus("closed");
   }
 
-  request<C extends Command>(command: C): Promise<ResultMap[C["type"]]> {
+  request<C extends Command>(command: C): Promise<ResultOf<C>> {
     if (!this.transport || !this.ready) return Promise.reject(new Error("daemon 未连接"));
+    if (PEER_COMMANDS.has(command.type) && !this.features.peerBinding) {
+      return Promise.reject(new RequestError({
+        type: "CommandError", code: "PeerUnsupported", message: "daemon 版本过旧，不支持跨机配对",
+      }));
+    }
     // daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。
     const requestId = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       this.pending.set(requestId, {
-        expected: RESULT_TYPE[command.type],
+        expected: commandResultTypes[command.type],
         resolve: resolve as (result: CommandResult) => void,
         reject,
       });
@@ -295,7 +235,7 @@ export class ProtocolClient {
     }
     if (this.stopped) return transport.close();
     this.transport = transport;
-    this.send({ type: "Hello", versions: PROTOCOL_VERSIONS });
+    this.send({ type: "Hello", versions: PROTOCOL_VERSIONS, features: DESKTOP_FEATURES });
   }
 
   private onClose(reason: string): void {
@@ -306,6 +246,7 @@ export class ProtocolClient {
   private dropConnection(reason: string): void {
     this.transport = undefined;
     this.ready = false;
+    this.features = negotiatePeerFeatures();
     for (const request of this.pending.values()) request.reject(new Error(`连接已断开：${reason}`));
     this.pending.clear();
     this.streams.clear();
@@ -356,6 +297,8 @@ export class ProtocolClient {
       }
       case "RuntimeUpdated":
         return this.options.onRuntimes?.(message);
+      case "PeerUpdated":
+        return this.options.onPeer?.(message.peer);
       case "StreamData":
         return this.onStreamData(message.streamId, message.event);
       case "StreamEnd": {
@@ -394,6 +337,7 @@ export class ProtocolClient {
       this.setStatus("rejected", `握手版本不一致：daemon 选择 ${message.version}，本端计算为 ${chosen}`);
       return;
     }
+    this.features = negotiatePeerFeatures(DESKTOP_FEATURES, message.features);
     this.ready = true;
     this.everOpened = true;
     this.attempt = 0;

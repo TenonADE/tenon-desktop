@@ -8,7 +8,7 @@ import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { errorText, getSessionInjections, setDelegationTools, setUnattended } from "@/state/actions";
 import { useApp } from "@/state/store";
-import { Toggle } from "./settings-dialog";
+import { Toggle } from "@/components/ui/toggle";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
 

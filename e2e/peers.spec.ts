@@ -1,0 +1,241 @@
+import { execFileSync, fork, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join, resolve } from "node:path";
+import { _electron, expect, test } from "@playwright/test";
+import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, Project } from "@tenonade/protocol";
+import { entry, requireDaemonV4, send, shot, tenon, withDesktop } from "./desktop";
+
+const SECRET = "s3cr3t-7x9Q";
+
+const git = (cwd: string, ...args: string[]) => execFileSync("git", [
+  "-c", "user.name=E2E", "-c", "user.email=e2e@example.org", "-c", "commit.gpgSign=false", ...args,
+], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+
+async function freePort() {
+  const server = createServer().listen(0);
+  await once(server, "listening");
+  const address = server.address();
+  server.close();
+  await once(server, "close");
+  if (!address || typeof address === "string") throw new Error("Missing port");
+  return address.port;
+}
+
+async function peerDaemon(home: string, device: string, role: "lead" | "worker") {
+  const child = fork(resolve("e2e/peer-daemon.mjs"), [role], { env: { ...process.env, TENON_HOME: home, E2E_DEVICE: device } });
+  try {
+    await once(child, "message", { signal: AbortSignal.timeout(10_000) });
+    return child;
+  } catch (error) {
+    child.kill("SIGKILL");
+    throw error;
+  }
+}
+
+async function stop(child: ChildProcess, signal: NodeJS.Signals) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const done = once(child, "exit");
+  child.kill(signal);
+  await done;
+}
+
+/** 目录下所有文件里是否出现 text。跳过 skip 中的子目录。 */
+function contains(dir: string, text: string, skip: string[]): boolean {
+  return readdirSync(dir, { withFileTypes: true }).some((file) => {
+    const path = join(dir, file.name);
+    if (skip.includes(path)) return false;
+    if (file.isDirectory()) return contains(path, text, skip);
+    return file.isFile() && readFileSync(path).includes(text);
+  });
+}
+
+test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、两轮回执、单侧断线与重启", async () => {
+  requireDaemonV4();
+  test.setTimeout(240_000);
+  await withDesktop("peers", async (start, home) => {
+    // A 是桌面端所在的发起机，B 是同一台机器上另一个 TENON_HOME 和端口的目标机。
+    const homeB = join(home, "b");
+    const repo = join(home, "work");
+    mkdirSync(repo);
+    mkdirSync(homeB);
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "commit", "-q", "--allow-empty", "-m", "init");
+    const head = git(repo, "rev-parse", "HEAD");
+    const clone = join(homeB, "work");
+    git(home, "clone", "-q", "--no-local", repo, clone);
+    tenon(home, "project", "add", repo);
+    const projectB: Project = tenon(homeB, "project", "add", clone);
+    const port = await freePort();
+    tenon(homeB, "lan", "enable", "--port", String(port));
+    let b = await peerDaemon(homeB, "b-host", "worker");
+    const a = await peerDaemon(home, "a-host", "lead");
+    // 邀请只用回环地址，同一时间只有一份有效邀请。
+    const invite = () => {
+      const url = new URL(tenon(homeB, "pair").link);
+      url.searchParams.set("addr", "127.0.0.1:" + port);
+      return url.toString();
+    };
+    try {
+      const { peerId: peerA }: PeerIdentity = tenon(home, "peer", "identity");
+      const { peerId: peerB }: PeerIdentity = tenon(homeB, "peer", "identity");
+
+      // A：查看本机身份，粘贴 B 的邀请。配对不打开任何开关，开出站后提示 B 尚未授权。
+      const page = await start();
+      const nav = page.getByRole("navigation");
+      await expect(nav.getByText("work")).toBeVisible();
+      await page.getByRole("button", { name: "设置" }).click();
+      const settings = page.getByRole("dialog", { name: "设置" });
+      await expect(settings.getByLabel("本机公钥", { exact: true })).toHaveText(peerA);
+      const pairInput = settings.getByLabel("目标机邀请");
+      await pairInput.fill("tenon://pair?invalid");
+      await settings.getByRole("button", { name: "配对", exact: true }).click();
+      await expect(settings.getByRole("alert")).toHaveText("邀请格式无效。请复制目标机生成的完整邀请");
+      await pairInput.fill(invite());
+      await settings.getByRole("button", { name: "配对", exact: true }).click();
+      await expect(settings.getByRole("status")).toContainText("已配对 b-host");
+      const rowB = settings.getByRole("listitem", { name: "机器 b-host" });
+      await expect(rowB.getByLabel("b-host 的公钥", { exact: true })).toHaveText(peerB);
+      const outbound = rowB.getByRole("checkbox", { name: "向此机器委派" });
+      await expect(outbound).not.toBeChecked();
+      await outbound.click();
+      await expect(outbound).toBeChecked();
+      await expect(rowB.getByRole("alert")).toContainText("目标机尚未授权本机");
+      await shot(page, "peers-a-unauthorized");
+
+      // B 的桌面端：来源 A 默认关闭；开启时先看风险说明，默认完全档，再调到协作并试一次按项目调低。
+      const appB = await _electron.launch({
+        args: ["--user-data-dir=" + join(homeB, "profile"), process.cwd()],
+        env: { ...process.env, TENON_HOME: homeB, TENON_DAEMON_ENTRY: entry, TENON_MOCK: "0" },
+        timeout: 20_000,
+      });
+      try {
+        const pageB = await appB.firstWindow();
+        await expect(pageB.getByRole("navigation").getByText("work")).toBeVisible();
+        await pageB.getByRole("button", { name: "设置" }).click();
+        const rowA = pageB.getByRole("listitem", { name: "机器 a-host" });
+        const allow = rowA.getByRole("checkbox", { name: "允许这台机器向本机委派" });
+        await expect(allow).not.toBeChecked();
+        await allow.click();
+        const confirm = pageB.getByRole("dialog", { name: "允许 a-host 向本机委派" });
+        await expect(confirm).toContainText("将使用完全档");
+        await expect(confirm).toContainText("不提供操作系统级隔离");
+        await shot(pageB, "peers-b-risk");
+        await confirm.getByRole("button", { name: "允许委派" }).click();
+        await expect(allow).toBeChecked();
+        await expect(rowA.getByRole("radio", { name: "完全" })).toBeChecked();
+        await rowA.getByRole("radio", { name: "协作" }).click();
+        await expect(rowA.getByRole("radio", { name: "协作" })).toBeChecked();
+        const projectGrant = rowA.getByLabel("work 的授权");
+        await projectGrant.selectOption("read-only");
+        await expect.poll(() => (tenon(homeB, "peer", "grant", "--", peerA) as PeerGrant).projectOverrides)
+          .toEqual([{ projectId: projectB.id, access: "read-only" }]);
+        await projectGrant.selectOption("");
+        await expect.poll(() => tenon(homeB, "peer", "grant", "--", peerA))
+          .toMatchObject({ enabled: true, access: "collaborate", projectOverrides: [] });
+        await shot(pageB, "peers-b-grant");
+      } finally {
+        await appB.close();
+      }
+
+      // A：B 授权后自动重连。
+      await expect(rowB.getByText("在线")).toBeVisible({ timeout: 40_000 });
+      await shot(page, "peers-a-online");
+      await page.keyboard.press("Escape");
+      await expect(settings).toBeHidden();
+
+      await send(page, "请 B 机核对测试命令");
+      await expect(page.getByText("完成：请 B 机核对测试命令", { exact: true })).toBeVisible();
+      const { sessions }: ListSessionsResult = tenon(home, "session", "list");
+      const parent = sessions.find((session) => session.title === "请 B 机核对测试命令")!;
+      const { runtimes }: ListRuntimesResult = tenon(homeB, "runtime", "list");
+      tenon(home, "delegate", "--from", parent.id, "--id", "check", "--peer", peerB, "--runtime", runtimes[0]!.id,
+        "--project", projectB.id, "--task", "需要审批：核对 B 机测试命令");
+
+      // 父卡片显示目标机、实际权限、授权档、基线短号和待办数量，不显示审批原文。
+      const card = page.getByRole("button", { name: "委派给 Worker · b-host" });
+      for (const text of ["等待输入", "权限：自动", "授权：协作", head.slice(0, 7), "待审批 1", "到 b-host 上处理"]) {
+        await expect(card).toContainText(text);
+      }
+      await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
+      await shot(page, "peers-card-pending");
+
+      // 桌面端没连过 B：给出连接引导，配对后切到 B 并打开受托会话，在 B 上审批和回答。
+      await card.click();
+      const guide = page.getByRole("dialog", { name: "连接 b-host" });
+      await expect(guide).toContainText("不能代替桌面端访问");
+      await shot(page, "peers-connect-guide");
+      await guide.getByLabel("配对链接").fill(invite());
+      await guide.getByRole("button", { name: "配对并打开" }).click();
+      const switcher = page.getByRole("button", { name: /^切换主机/ });
+      await expect(switcher).toHaveText("b-host");
+      await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toBeVisible();
+      const back = page.getByRole("button", { name: "来自 本机 的委派，点击回到发起会话" });
+      await expect(back).toBeVisible();
+      await shot(page, "peers-child-approval");
+      await page.getByRole("button", { name: /^本次允许/ }).click();
+      await page.getByLabel("回答").fill(SECRET);
+      await page.getByRole("button", { name: "提交" }).click();
+      await expect(page.getByText("完成：需要审批：核对 B 机测试命令（已收到口令）", { exact: true })).toBeVisible();
+
+      // 来源条回到 A 的发起会话，回执 #1 已到。
+      await back.click();
+      await expect(switcher).toHaveText("本机");
+      await expect(card).toContainText("回执 #1：完成：需要审批：核对 B 机测试命令（已收到口令）");
+      await expect(card).not.toContainText("待审批");
+
+      // 已配对 B：点卡片直接切过去续聊，第二轮回执回到 A。
+      await card.click();
+      await expect(switcher).toHaveText("b-host");
+      await expect(back).toBeVisible();
+      await send(page, "再核对一次构建命令");
+      await expect(page.getByText("完成：再核对一次构建命令", { exact: true })).toBeVisible();
+      await back.click();
+      await expect(card).toContainText("回执 #2：完成：再核对一次构建命令");
+      await shot(page, "peers-card-receipt");
+      // 密文只经过 B，A 的 daemon 数据里没有。
+      expect(contains(home, SECRET, [homeB, join(home, "profile")])).toBe(false);
+
+      // 单侧断线：在 B 上等审批时 B 退出。界面保留内容并置灰，禁止审批和续聊。
+      await card.click();
+      await expect(switcher).toHaveText("b-host");
+      await send(page, "需要审批：第三轮");
+      const approve = page.getByRole("button", { name: /^本次允许/ });
+      await expect(approve).toBeVisible();
+      await stop(b, "SIGKILL");
+      await expect(page.getByRole("status").filter({ hasText: "正在重连" })).toContainText("b-host");
+      await expect(approve).toBeDisabled();
+      await expect(page.getByRole("textbox", { name: "消息" })).toBeDisabled();
+      await expect(switcher).toHaveText("b-host");
+      await shot(page, "peers-child-offline");
+
+      // 回到 A：结果不明、目标机离线都有说明；取消请求等目标机确认。
+      await back.click();
+      await expect(switcher).toHaveText("本机");
+      await expect(card).toContainText("状态未知");
+      await expect(card).toContainText("结果不明");
+      await expect(card).toContainText("目标机离线");
+      await shot(page, "peers-card-unknown");
+      await page.getByRole("button", { name: "取消委派" }).click();
+      await expect(card).toContainText("取消待确认");
+      await shot(page, "peers-card-cancel-pending");
+
+      // B 重启后 A 自动重连并到 B 核对，卡片离开 unknown。
+      b = await peerDaemon(homeB, "b-host", "worker");
+      await expect(card).not.toContainText("状态未知", { timeout: 60_000 });
+      await expect(card).not.toContainText("取消待确认");
+      await shot(page, "peers-card-reconciled");
+
+      // 桌面端重启后卡片从 daemon 恢复。
+      const reopened = await start();
+      await reopened.getByRole("navigation").getByText("请 B 机核对测试命令").click();
+      await expect(reopened.getByRole("button", { name: "委派给 Worker · b-host" })).toContainText("回执 #");
+      expect(contains(home, SECRET, [homeB, join(home, "profile")])).toBe(false);
+    } finally {
+      await stop(b, "SIGTERM");
+      await stop(a, "SIGTERM");
+    }
+  });
+});

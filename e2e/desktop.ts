@@ -7,7 +7,7 @@ import type { Message, SessionEvent } from "@tenonade/protocol";
 import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge";
 
 const artifacts = resolve("e2e/artifacts");
-const entry = resolve("../daemon/dist/cli.js");
+export const entry = resolve("../daemon/dist/cli.js");
 
 export function tenon(home: string, ...args: string[]) {
   const stdout = execFileSync(process.execPath, [entry, ...args], {

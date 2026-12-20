@@ -1,6 +1,8 @@
 // 模拟模式的演示数据：直接装入 protocol 的 fixtures/events 样例，另有几个按脚本播放的会话，
 // 以及收到消息后播放的一轮回复。
 import type {
+  Delegation,
+  DelegationItem,
   Device,
   Project,
   QuestionItem,
@@ -13,6 +15,7 @@ import type {
   ToolItem,
   ToolKind,
 } from "@tenonade/protocol";
+import { delegationItemStatus } from "@tenonade/protocol";
 import { fixture } from "./fixtures";
 import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
@@ -404,6 +407,37 @@ export function createDemoDaemon(): MockDaemon {
   });
   d.append(f, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId: turn.id, status: "completed", text: "已委派，跑完会回报。" } });
   d.endTurn(f, turn.id, "completed");
+
+  // 跨机委派：目标机 b-host 上的受托会话。发起机只有委派记录、回执和待办引用，没有正文。
+  const remote = history("p-tenon", "rt-claude", "跨机委派（卡片状态）");
+  const remoteTurn = d.startTurn(remote, "把测试和构建交给 b-host 跑", undefined, false).turn;
+  const remoteCard = (id: string, text: string, fields: Partial<Delegation>, extra: Partial<DelegationItem> = {}) => {
+    const delegation: Delegation = {
+      type: "Delegation", id, rootSessionId: remote, parentSessionId: remote, childSessionId: "remote-" + id, depth: 1,
+      deviceId: "b-host", runtimeId: "b-host:codex:work", projectId: "p-remote", state: "running", revision: 0,
+      targetPeerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", parentDeviceId: device.id, rootDeviceId: device.id,
+      permissionMode: "auto", effectiveAccess: "collaborate",
+      base: { type: "Branch", value: "main", resolvedCommit: "4f2a9c1e0b7d3a6f5e8c2b1d0a9f8e7d6c5b4a39" },
+      ...fields,
+    };
+    d.append(remote, {
+      type: "ItemAdded",
+      item: {
+        type: "delegation", id: d.id("work"), turnId: remoteTurn.id, status: delegationItemStatus(delegation.state),
+        task: text, notification: "after_turn", delegation, ...extra,
+      },
+    });
+  };
+  const ref = (itemId: string, kind: string) =>
+    ({ deviceId: "b-host", sessionId: "remote-test", itemId, turnId: "t1", kind, status: "pending" as const });
+  remoteCard("test", "在 b-host 上运行 pnpm test 并汇报失败用例。", { state: "awaiting_input" },
+    { pending: [ref("a1", "approval"), ref("q1", "question"), ref("a2", "approval")] });
+  remoteCard("build", "在 b-host 上运行 pnpm build。", { state: "unknown" }, { reason: "Remote connection lost" });
+  remoteCard("lint", "在 b-host 上运行 pnpm lint。", { state: "unknown", cancelPending: true });
+  remoteCard("docs", "核对 README 的安装步骤。", { state: "completed", revision: 2, effectiveAccess: "full", permissionMode: "full-access" }, {
+    receipt: { turnId: "t2", revision: 2, status: "completed", text: "README 的安装步骤与 package.json 一致。" },
+  });
+  d.endTurn(remote, remoteTurn.id, "completed");
 
   // 无人值守已开启：两条审批自动通过，“总是允许”由用户处理；MCP 表单和网址确认仍等你。
   const mcp = sample("elicitation", asClaude);

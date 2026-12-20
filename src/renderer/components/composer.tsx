@@ -103,8 +103,10 @@ export function Composer() {
           }}
           rows={1}
           aria-label="消息"
-          disabled={readOnly}
-          placeholder={readOnly ? "子 agent 会话只读，不能发送消息" : selectedId ? "继续对话…" : "描述要做的事，开始一个新会话…"}
+          disabled={readOnly || (!!selectedId && !connected)}
+          placeholder={readOnly ? "子 agent 会话只读，不能发送消息"
+            : selectedId && !connected ? "连接已断开，恢复后才能续聊"
+              : selectedId ? "继续对话…" : "描述要做的事，开始一个新会话…"}
           className="selectable block max-h-52 min-h-10 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 outline-none [field-sizing:content] placeholder:text-fg-subtle"
         />
         <div className="flex items-center gap-1 px-2 pb-2">
@@ -137,7 +139,7 @@ export function Composer() {
             <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> 换行
           </span>
           {running && selectedId ? (
-            <Button variant="secondary" size="icon-sm" aria-label="停止" onClick={() => void stopTurn(selectedId)}>
+            <Button variant="secondary" size="icon-sm" aria-label="停止" disabled={!connected} onClick={() => void stopTurn(selectedId)}>
               <Square className="fill-current" />
             </Button>
           ) : (

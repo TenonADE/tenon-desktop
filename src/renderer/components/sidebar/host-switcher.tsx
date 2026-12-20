@@ -7,7 +7,7 @@ import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import {
   Menu, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger,
 } from "@/components/ui/menu";
-import { Spinner } from "@/components/ui/spinner";
+import { PairLinkForm } from "@/components/pair-link-form";
 import { toastError } from "@/components/ui/toast";
 import { createPairingOffer, startClient } from "@/state/actions";
 import { useApp } from "@/state/store";
@@ -54,9 +54,7 @@ export function HostSwitcher() {
   const [hosts, setHosts] = useState<Hosts>();
   const [target, setTarget] = useState<string>();
   const [offer, setOffer] = useState<PairingOfferResult>();
-  const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!menu) return;
@@ -79,8 +77,6 @@ export function HostSwitcher() {
   function dismiss() {
     setTarget(undefined);
     setOffer(undefined);
-    setLink("");
-    setError("");
   }
 
   async function change(action: Promise<HostResult>) {
@@ -88,8 +84,7 @@ export function HostSwitcher() {
     try {
       const result = await action;
       if (!result.ok) {
-        if (target) setError(result.error);
-        else toastError("切换主机失败", result.error);
+        toastError("切换主机失败", result.error);
         return;
       }
       dismiss();
@@ -100,6 +95,14 @@ export function HostSwitcher() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function pair(link: string) {
+    const result = await window.tenon!.pairHost(link);
+    if (!result.ok) return result.error;
+    dismiss();
+    setHosts(undefined);
+    startClient(false, result.current);
   }
 
   async function generate() {
@@ -159,20 +162,7 @@ export function HostSwitcher() {
             title="添加主机"
             description={`在 ${target ?? "另一台主机"} 上运行 tenon pair，或在那台机器的桌面端点击“生成配对链接”。`}
           >
-            <form className="flex flex-col gap-3" onSubmit={(event) => {
-              event.preventDefault();
-              if (link.trim() && !busy) void change(window.tenon!.pairHost(link.trim()));
-            }}>
-              <input
-                aria-label="配对链接" type="password" autoComplete="off" placeholder="在这里粘贴配对链接"
-                className="selectable h-9 rounded-md border border-line bg-sunken px-2.5 outline-none placeholder:text-fg-subtle focus:border-line-strong"
-                value={link} disabled={busy} onChange={(event) => { setLink(event.target.value); setError(""); }}
-              />
-              {error && <p role="alert" className="text-xs text-status-error">{error}</p>}
-              <Button type="submit" variant="primary" className="self-end" disabled={busy || !link.trim()}>
-                {busy && <Spinner />}{busy ? "正在配对…" : "配对并连接"}
-              </Button>
-            </form>
+            <PairLinkForm submitLabel="配对并连接" onSubmit={pair} />
           </DialogPopup>
         )}
       </Dialog>

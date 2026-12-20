@@ -16,6 +16,7 @@ import {
   type ForkSession,
   type Injection,
   type Message,
+  type PeerFeatures,
   type Project,
   type ProtocolError,
   type QuestionItem,
@@ -88,6 +89,8 @@ interface Connection {
 
 export interface MockDaemonOptions {
   device?: Device;
+  /** Welcome 里返回的跨机能力；省略时模拟不支持跨机的旧 daemon。 */
+  features?: PeerFeatures;
   projects?: Project[];
   runtimes?: Runtime[];
   /** 收到 SendTurn 后要播放的内容；不提供时只记录 TurnStarted 和用户消息。 */
@@ -175,6 +178,11 @@ export class MockDaemon {
   };
 
   /** 模拟 daemon 断线：所有连接收到 onClose。 */
+  /** 向所有已握手的连接推送一条连接级消息，例如 PeerUpdated。 */
+  broadcast(message: Message): void {
+    for (const connection of this.connections) if (connection.greeted) this.deliver(connection, message);
+  }
+
   dropConnections(reason = "模拟断线"): void {
     for (const connection of this.connections) {
       connection.open = false;
@@ -424,6 +432,7 @@ export class MockDaemon {
         versions: PROTOCOL_VERSIONS,
         version: PROTOCOL_VERSIONS.max,
         ...(this.options.device ? { device: this.options.device } : {}),
+        ...(this.options.features ? { features: this.options.features } : {}),
       });
       return;
     }

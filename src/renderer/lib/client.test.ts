@@ -1,9 +1,9 @@
 import {
   PROTOCOL_VERSIONS, type Credit, type ListRuntimesResult, type Request, type Runtime, type RuntimeUpdated, type SessionEvent,
-  type Snapshot, type Subscribe,
+  type PeerTarget, type Snapshot, type Subscribe,
 } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { ProtocolClient, type ConnectionStatus } from "./client";
+import { DESKTOP_FEATURES, ProtocolClient, type ConnectionStatus } from "./client";
 import { MockDaemon } from "./mock/mock-daemon";
 import { RequestError } from "./client";
 
@@ -279,5 +279,35 @@ describe("协议 v4", () => {
       delegationToolsEnabled: false, sessionDelegationTools: true, globalDelegationTools: false, totalEstimatedTokens: 0,
     });
     client.stop();
+  });
+});
+
+describe("跨机能力协商", () => {
+  it("Hello 声明全部能力，按 Welcome 取交集；旧 daemon 缺省时全部关闭且不试发配对命令", async () => {
+    const old = new MockDaemon();
+    const { client } = await connect(old);
+    expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
+    expect(client.features).toEqual({ peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false });
+    await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
+      error: { type: "CommandError", code: "PeerUnsupported" },
+    });
+    expect(old.received.some((m) => m.type === "Request" && m.command.type === "PairPeer")).toBe(false);
+    client.stop();
+
+    const partial = new MockDaemon({ features: { peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true } });
+    const peers: PeerTarget[] = [];
+    const second = new ProtocolClient({ open: partial.open, onPeer: (peer) => peers.push(peer) });
+    second.start();
+    await settle();
+    expect(second.features).toEqual({ peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true });
+    const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
+    partial.broadcast({ type: "PeerUpdated", peer });
+    await settle();
+    expect(peers).toEqual([peer]);
+    // 断线后能力清零，重连时重新协商。
+    partial.dropConnections();
+    await settle();
+    expect(second.features.peerBinding).toBe(false);
+    second.stop();
   });
 });

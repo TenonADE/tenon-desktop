@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Pill } from "@/components/ui/pill";
 import { decideApproval } from "@/state/actions";
+import { useApp } from "@/state/store";
 import { Markdown } from "./markdown";
 
 const OPTION_LABEL: Record<ApprovalDecision, string> = {
@@ -31,6 +32,7 @@ const isAllow = (decision: ApprovalDecision) => decision.startsWith("allow");
 export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionId: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const pending = item.status === "pending";
+  const online = useApp((state) => state.connection.status === "open");
 
   useEffect(() => {
     if (pending && document.activeElement?.tagName !== "TEXTAREA") ref.current?.focus();
@@ -50,7 +52,7 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
   }
 
   const decide = (decision: ApprovalDecision) => {
-    if (item.options.includes(decision)) void decideApproval(sessionId, item.id, decision);
+    if (online && item.options.includes(decision)) void decideApproval(sessionId, item.id, decision);
   };
   // 拒绝类靠左，允许类靠右，主按钮“本次允许”在最右。
   const options = [...item.options].sort((a, b) => ORDER[a] - ORDER[b]);

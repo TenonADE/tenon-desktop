@@ -1,0 +1,65 @@
+// 独立的测试进程，模拟跨机委派的一端（参数 lead 为发起机，worker 为目标机）。只有 Runtime 是模拟的，
+// 配对、授权、委派、回执和审批都经实际 daemon。同一台机器上用 E2E_DEVICE 区分两端的设备 ID。
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+
+const role = process.argv[2];
+if (!process.send || !process.env.TENON_HOME || !process.env.E2E_DEVICE || !["lead", "worker"].includes(role)) {
+  throw new Error("Expected an isolated test daemon");
+}
+const { device } = await import(resolve("../daemon/dist/paths.js"));
+device.id = device.name = process.env.E2E_DEVICE;
+const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
+const { Items, tool } = await import(resolve("../daemon/dist/runtime/items.js"));
+
+function session(nativeSessionId = randomUUID()) {
+  return {
+    nativeSessionId,
+    async *sendTurn(turn, callbacks) {
+      const items = new Items();
+      const first = turn.text.trim().split("\n", 1)[0];
+      let suffix = "";
+      // 目标机上含“需要审批”的轮次先请求审批，再问一个密文口令。原文只留在目标机。
+      if (role === "worker" && turn.text.includes("需要审批")) {
+        const call = { ...tool(turn.id + "-read", "read", "Read README.md", { file_path: "README.md" }), locations: [{ path: "README.md" }] };
+        const decision = await callbacks.requestPermission({
+          prompt: "允许读取 B 机的 README.md 吗？", tool: call, options: ["allowOnce", "deny"],
+        });
+        yield items.put({ ...call, status: decision === "allowOnce" ? "completed" : "failed" });
+        const { text } = await callbacks.askQuestion({
+          tool: tool(turn.id + "-ask", "other", "口令", null), prompt: "请输入部署口令",
+          secret: true, multiSelect: false, allowFreeText: true, options: [],
+        });
+        suffix = text ? "（已收到口令）" : "（未收到口令）";
+      }
+      const text = "完成：" + first + suffix;
+      const messageId = randomUUID();
+      yield* items.text(messageId, "agentMessage", text);
+      yield items.put({ type: "agentMessage", id: messageId, status: "completed", text });
+      yield { type: "TurnEnded", status: "completed" };
+    },
+    async cancelTurn() {},
+    async close() {},
+  };
+}
+
+const daemon = await startDaemon({ drivers: [{
+  harness: role, accountId: "e2e",
+  capabilities: {
+    resume: true, steer: false, sessionMcp: false, disableBuiltinTools: false,
+    nativeRemoteExec: false, permissionRequest: true, subSessions: false, usageReport: false,
+    reasoning: false, plan: false, planMode: false, subagents: false, fork: false,
+    contextCompaction: false, imageInput: false,
+    // 发起会话的权限必须可判定，目标机受托会话按协作档取 auto。
+    permissionModes: role === "lead" ? ["approval-required", "auto", "full-access"] : ["approval-required", "auto"],
+    ...(role === "lead" ? { defaultPermissionMode: "full-access" } : {}),
+  },
+  async startSession() { return session(); },
+  async resumeSession(_, id) { return session(id); },
+}] });
+process.once("SIGTERM", async () => {
+  await daemon.close();
+  process.disconnect();
+});
+process.once("disconnect", () => void daemon.close());
+process.send("ready");

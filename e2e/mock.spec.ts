@@ -89,6 +89,22 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await running.click();
     await expect(page.getByRole("button", { name: "来自「并行跑基准」的委派" })).toBeVisible();
 
+    // 跨机委派卡片：目标机、授权、基线短号和待办数量；结果不明、取消待确认都有说明，A 上不提供代答入口。
+    await nav.getByText("跨机委派（卡片状态）").click();
+    const remote = page.getByRole("button", { name: "委派给 Codex · b-host" });
+    await expect(remote).toHaveCount(4);
+    for (const text of ["等待输入", "权限：自动", "授权：协作", "main@4f2a9c1", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
+      await expect(remote.nth(0)).toContainText(text);
+    }
+    await expect(remote.nth(1)).toContainText("状态未知");
+    await expect(remote.nth(1)).toContainText("结果不明");
+    await expect(remote.nth(2)).toContainText("取消待确认");
+    await expect(remote.nth(2)).toContainText("等待目标机确认");
+    await expect(remote.nth(3)).toContainText("回执 #2：README 的安装步骤与 package.json 一致。");
+    await expect(page.getByRole("button", { name: "取消委派" })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
+    await shot(page, "mock-remote-delegation");
+
     // 交接留在同一会话，标题栏的 Runtime 跟随最后一次交接。
     await nav.getByText("整理发布检查表（交接）").click();
     await expect(page.getByText("交接 · Claude → Codex · 原生续接")).toBeVisible();

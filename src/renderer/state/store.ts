@@ -1,5 +1,5 @@
 // 全局状态。会话按 id 分片存放，每个会话只在自己的事件到达时换新对象，选择器取得越窄越少重渲染。
-import type { Project, Runtime } from "@tenonade/protocol";
+import type { PeerFeatures, PeerIdentity, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { create } from "zustand";
 import type { HostInfo } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
@@ -18,11 +18,39 @@ export function loadReadSeq(host: HostInfo | null): Record<string, number> {
   }
 }
 
+const LOCAL_PEER_KEY = "tenon:local-peer";
+
+/** 本机 daemon 的跨机身份。连到远端主机时无法查询，用上次连本机时记下的值找回发起会话。 */
+export function cachedLocalPeer(): string | undefined {
+  return localStorage.getItem(LOCAL_PEER_KEY) ?? undefined;
+}
+
+export function cacheLocalPeer(peerId: string): void {
+  localStorage.setItem(LOCAL_PEER_KEY, peerId);
+}
+
+/** 点委派卡片或来源条时要连接的主机还没和桌面端配对。 */
+export interface ConnectHostRequest {
+  hostId: string;
+  name: string;
+  sessionId: string;
+  /** source 表示回到发起会话所在的主机，target 表示去目标机。 */
+  role: "target" | "source";
+}
+
 export interface AppState {
   mock: boolean;
   host: HostInfo | null;
   localPort?: number;
   connection: { status: ConnectionStatus; detail?: string };
+  /** 与当前主机协商出的跨机能力。 */
+  features: Required<PeerFeatures>;
+  /** 当前为本机且 daemon 支持配对时才有。 */
+  peerIdentity?: PeerIdentity;
+  peers: PeerTarget[];
+  /** 切换主机后，会话列表读到时要打开的会话。 */
+  pendingOpen?: string;
+  connectHost?: ConnectHostRequest;
   projects: Project[];
   runtimes: Runtime[];
   sessionOrder: string[];
@@ -42,6 +70,11 @@ export const useApp = create<AppState>(() => ({
   host: null,
   localPort: undefined,
   connection: { status: "connecting" },
+  features: { peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false },
+  peerIdentity: undefined,
+  peers: [],
+  pendingOpen: undefined,
+  connectHost: undefined,
   projects: [],
   runtimes: [],
   sessionOrder: [],
@@ -86,7 +119,19 @@ export function selectRowStatus(state: AppState, id: string): RowStatus {
   return deriveRowStatus(rowFacts(slice, state.readSeq[id] ?? 0));
 }
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** 不在本机目录里的 Runtime（例如跨机委派的目标）按 daemon 的 `设备:harness:账号` 编号取 harness。 */
 export function runtimeLabel(runtimes: Runtime[], id: string | undefined): string {
   const runtime = runtimes.find((item) => item.id === id);
-  return runtime ? runtime.harness.charAt(0).toUpperCase() + runtime.harness.slice(1) : (id ?? "未选择");
+  if (runtime) return capitalize(runtime.harness);
+  const parts = id?.split(":");
+  if (parts?.length === 3 && parts[1]) {
+    try {
+      return capitalize(decodeURIComponent(parts[1]));
+    } catch {
+      // 编号不合规时原样显示。
+    }
+  }
+  return id ?? "未选择";
 }
