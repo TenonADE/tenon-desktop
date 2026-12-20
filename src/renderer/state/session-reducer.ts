@@ -7,6 +7,7 @@ import {
   type SessionEvent,
   type SessionItem,
   type Snapshot,
+  type Turn,
 } from "@tenonade/protocol";
 
 export interface SessionSlice {
@@ -24,7 +25,6 @@ export interface SessionSlice {
   lastTurn?: { status: EndStatus; reason?: string; seq: number };
   /** 待回答的审批和提问条目 ID。 */
   pendingRequests: string[];
-  delegations: Record<string, { revision: number; state: DelegationState }>;
   usage?: { inputTokens: number; outputTokens: number };
 }
 
@@ -37,7 +37,6 @@ export function emptySlice(id: string): SessionSlice {
     runStarted: false,
     sending: false,
     pendingRequests: [],
-    delegations: {},
   };
 }
 
@@ -69,7 +68,12 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
     case "SessionCreated":
       return { ...slice, session: event.session };
     case "RunStarted":
-      return { ...slice, runStarted: true };
+      // 交接后新 Run 换到目标 Runtime，Session.runtimeId 随之更新。
+      return {
+        ...slice,
+        runStarted: true,
+        ...(slice.session ? { session: { ...slice.session, runtimeId: event.run.runtimeId } } : {}),
+      };
     case "RunEnded": {
       if (event.status !== "failed") return slice;
       // 轮次内已写过同样的错误条目时不再重复显示。
@@ -100,20 +104,8 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
         return slice;
       }
     }
-    case "HandoffStarted":
-      return put(slice, { type: "notice", id: `local:handoff:${event.seq}`, status: "completed", text: `开始交接到 ${event.toRuntimeId}` });
-    case "HandoffCompleted":
-      return put(slice, { type: "notice", id: `local:handoff:${event.seq}`, status: "completed", text: "交接完成" });
     case "UsageUpdated":
       return { ...slice, usage: { inputTokens: event.inputTokens, outputTokens: event.outputTokens } };
-    case "DelegationStateChanged": {
-      const known = slice.delegations[event.delegationId];
-      if (known && known.revision >= event.revision) return slice;
-      return {
-        ...slice,
-        delegations: { ...slice.delegations, [event.delegationId]: { revision: event.revision, state: event.state } },
-      };
-    }
     case "SnapshotRequired":
     case "unknown-event":
       return slice;
@@ -129,19 +121,21 @@ export function sliceFromSnapshot(snapshot: Snapshot): SessionSlice {
     if (entity.type === "Session" && entity.id === snapshot.sessionId) slice.session = entity;
     if (entity.type === "Run" && entity.sessionId === snapshot.sessionId) runIds.add(entity.id);
   }
-  const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && runIds.has(entity.runId));
+  const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && runIds.has(entity.runId)) as Turn[];
   const turn = turns.at(-1);
-  if (turn?.type === "Turn") {
-    if (turn.status === "running") slice.activeTurnId = turn.id;
-    else slice.lastTurn = { status: turn.status, seq: snapshot.cursor, ...(turn.reason ? { reason: turn.reason } : {}) };
+  if (turn?.status === "running") slice.activeTurnId = turn.id;
+  // 与逐条折叠一致：新一轮进行中时仍保留上一轮的结束状态。
+  const ended = turns.findLast((entity): entity is Turn & { status: EndStatus } => entity.status !== "running");
+  if (ended) {
+    slice.lastTurn = { status: ended.status, seq: snapshot.cursor, ...(ended.reason ? { reason: ended.reason } : {}) };
   }
-  for (const event of snapshot.delegations ?? []) slice = reduceSession(slice, event);
   if (snapshot.usage) slice = reduceSession(slice, snapshot.usage);
   return { ...slice, runStarted: runIds.size > 0, cursor: snapshot.cursor };
 }
 
 const BUSY_DELEGATION: DelegationState[] = ["queued", "accepted", "running", "awaiting_input", "reported"];
 
+/** 本会话派出的委派里还有没结束的。 */
 export function hasBackgroundWork(slice: SessionSlice): boolean {
-  return Object.values(slice.delegations).some((d) => BUSY_DELEGATION.includes(d.state));
+  return slice.items.some((item) => item.type === "delegation" && BUSY_DELEGATION.includes(item.delegation.state));
 }

@@ -9,7 +9,7 @@ import {
   type Command,
   type CommandResult,
   type DecideApproval,
-  type DelegationStateChanged,
+  type DelegatedFrom,
   type Device,
   type EndStatus,
   type Entity,
@@ -80,25 +80,26 @@ export function itemsOf(log: readonly SessionEvent[]): SessionItem[] {
   return [...items.values()];
 }
 
-/** 按日志生成快照：条目、会话及历次 Run 和轮次的最新状态、最近一次用量、各委派的最高 revision。 */
+/** 按日志生成快照：条目、会话及历次 Run 和轮次的最新状态、最近一次用量。委派和交接随条目恢复。 */
 export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Snapshot {
   const entities = new Map<string, Entity>();
   let usage: UsageUpdated | undefined;
-  const delegations = new Map<string, DelegationStateChanged>();
   const end = (key: string, status: EndStatus, reason?: string) => {
     const entity = entities.get(key) as Run | Turn;
     entities.set(key, { ...entity, status, ...(reason ? { reason } : {}) });
   };
   for (const event of log) {
     if (event.type === "SessionCreated") entities.set("session", event.session);
-    if (event.type === "RunStarted") entities.set(`run:${event.run.id}`, event.run);
+    if (event.type === "RunStarted") {
+      entities.set(`run:${event.run.id}`, event.run);
+      // 交接后 Session.runtimeId 跟随新 Run。
+      const session = entities.get("session") as Session;
+      entities.set("session", { ...session, runtimeId: event.run.runtimeId });
+    }
     if (event.type === "RunEnded") end(`run:${event.runId}`, event.status, event.reason);
     if (event.type === "TurnStarted") entities.set(`turn:${event.turn.id}`, event.turn);
     if (event.type === "TurnEnded") end(`turn:${event.turnId}`, event.status, event.reason);
     if (event.type === "UsageUpdated") usage = event;
-    if (event.type === "DelegationStateChanged" && (delegations.get(event.delegationId)?.revision ?? -1) < event.revision) {
-      delegations.set(event.delegationId, event);
-    }
   }
   return {
     type: "Snapshot",
@@ -107,7 +108,6 @@ export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Sna
     entities: [...entities.values()],
     items: itemsOf(log),
     ...(usage ? { usage } : {}),
-    ...(delegations.size > 0 ? { delegations: [...delegations.values()] } : {}),
   };
 }
 
@@ -146,7 +146,13 @@ export class MockDaemon {
     this.connections.clear();
   }
 
-  createSession(projectId: string, runtimeId: string, title?: string, config: SessionConfig = {}): Session {
+  createSession(
+    projectId: string,
+    runtimeId: string,
+    title?: string,
+    config: SessionConfig = {},
+    delegatedFrom?: DelegatedFrom,
+  ): Session {
     const id = this.id("s");
     const session: Session = {
       type: "Session",
@@ -157,6 +163,7 @@ export class MockDaemon {
       readOnly: false,
       config,
       ...(title ? { title } : {}),
+      ...(delegatedFrom ? { delegatedFrom } : {}),
     };
     this.sessions.set(id, { session, run: this.newRun(session), runStarted: false, log: [], compactedThrough: 0, waiters: new Map() });
     this.append(id, { type: "SessionCreated", session });
@@ -210,7 +217,8 @@ export class MockDaemon {
   endTurn(sessionId: string, turnId: string, status: EndStatus, reason?: string): void {
     const s = this.must(sessionId);
     for (const item of itemsOf(s.log)) {
-      if (item.turnId !== turnId) continue;
+      // 委派卡片的状态跟随受托会话，不随发起轮结束。
+      if (item.turnId !== turnId || item.type === "delegation") continue;
       if ((item.type === "approval" || item.type === "question") && item.status === "pending") {
         s.waiters.delete(item.id);
         this.append(sessionId, { type: "ItemUpdated", item: { ...item, status: "expired" } });
@@ -396,7 +404,7 @@ export class MockDaemon {
           stream.queue.push(...s.log.slice(Math.max(0, command.cursor - this.replayOverlap)));
         }
         connection.streams.set(stream.id, stream);
-        return { type: "Subscribed", streamId: stream.id };
+        return { type: "Subscribed", streamId: stream.id, highWater: s.log.length };
       }
       case "Unsubscribe": {
         connection.streams.delete(command.streamId);

@@ -9,6 +9,7 @@ import { Composer } from "./composer";
 import { ConnectionBanner } from "./connection-banner";
 import { HostSwitcher } from "./sidebar/host-switcher";
 import { SessionList } from "./sidebar/session-list";
+import { DelegatedFrom } from "./thread/delegation-entries";
 import { Thread } from "./thread/thread";
 import { TurnStatus } from "./thread/turn-status";
 
@@ -82,6 +83,7 @@ export function AppShell() {
       <main key={hostId ?? "local"} className="flex min-w-0 flex-1 flex-col bg-app">
         <Header />
         <ConnectionBanner />
+        {selectedId && <DelegatedFrom sessionId={selectedId} />}
         {selectedId ? <Thread sessionId={selectedId} /> : <DraftEmpty />}
         {selectedId && <TurnStatus sessionId={selectedId} />}
         <Composer />

@@ -2,7 +2,7 @@ import { decodeEvent, type SessionEvent } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_NAMES, fixture } from "../lib/mock/fixtures";
 import { snapshotOf } from "../lib/mock/mock-daemon";
-import { emptySlice, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+import { emptySlice, hasBackgroundWork, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 
 // 与协议客户端一致：先解码校验，再交给 reducer。
 const decoded = (name: string) => fixture(name).map((event) => decodeEvent(event) as SessionEvent);
@@ -70,6 +70,28 @@ describe("reduceSession", () => {
 
   it("只读子会话保留会话类型", () => {
     expect(fold(decoded("subagent-child")).session).toMatchObject({ kind: "subagent", readOnly: true });
+  });
+
+  it("委派卡片按回执原位更新，未结束时算作后台工作", () => {
+    const events = decoded("delegation-parent");
+    const running = fold(events.slice(0, 7));
+    expect(hasBackgroundWork(running)).toBe(true);
+    const done = fold(events);
+    const cards = done.items.filter((item) => item.type === "delegation");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({
+      status: "completed",
+      delegation: { state: "completed", revision: 2, childSessionId: "s-worker" },
+      receipt: { revision: 2, text: "构建命令是 `pnpm build`。" },
+    });
+    expect(hasBackgroundWork(done)).toBe(false);
+    expect(fold(decoded("delegation-child")).session?.delegatedFrom).toEqual({ sessionId: "s-root", delegationId: "d1" });
+  });
+
+  it("交接后会话的 Runtime 跟随新 Run，并留下交接条目", () => {
+    const slice = fold(decoded("handoff"));
+    expect(slice.session?.runtimeId).toBe("r3");
+    expect(slice.items.flatMap((item) => (item.type === "handoff" ? [item.method] : []))).toEqual(["native", "replay"]);
   });
 });
 

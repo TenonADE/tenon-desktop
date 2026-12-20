@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { chooseRuntime, disconnected, send, shot, withDesktop } from "./desktop";
 
-test("模拟 daemon · 新会话、流式消息、工具审批、自由回答与断线补推", async () => {
+test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、断线补推、委派与交接", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const nav = page.getByRole("navigation");
@@ -65,5 +65,35 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答与
     await expect(page.getByText(/子 agent · 已完成 · 只读检查 README.md 中的测试命令。/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
     await shot(page, "mock-subagent");
+
+    // 委派卡片显示目标、状态和最新回执，点击进入受托会话，来源条回到发起会话。
+    await nav.getByText("请同事核对测试和构建命令").click();
+    const card = page.getByRole("button", { name: "委派给 Codex" });
+    await expect(card).toContainText("已完成");
+    await expect(card).toContainText("回执 #2：构建命令是 `pnpm build`。");
+    await shot(page, "mock-delegation");
+    await card.click();
+    const source = page.getByRole("button", { name: "来自「请同事核对测试和构建命令」的委派" });
+    await expect(source).toBeVisible();
+    await expect(page.getByText("构建命令是 pnpm build。")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
+    await shot(page, "mock-delegated");
+    await source.click();
+    await expect(card).toBeVisible();
+
+    // 进行中的委派带实际权限档位。
+    await nav.getByText("并行跑基准").click();
+    const running = page.getByRole("button", { name: "委派给 Codex" });
+    await expect(running).toContainText("进行中");
+    await expect(running).toContainText("权限：完全访问");
+    await running.click();
+    await expect(page.getByRole("button", { name: "来自「并行跑基准」的委派" })).toBeVisible();
+
+    // 交接留在同一会话，标题栏的 Runtime 跟随最后一次交接。
+    await nav.getByText("整理发布检查表（交接）").click();
+    await expect(page.getByText("交接 · Claude → Codex · 原生续接")).toBeVisible();
+    await expect(page.getByText("交接 · Codex → Claude · 回放 12 / 16 tokens")).toBeVisible();
+    await expect(page.locator("header").getByText("Claude")).toBeVisible();
+    await shot(page, "mock-handoff");
   });
 });

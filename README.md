@@ -57,7 +57,7 @@ pnpm e2e                    # 已构建 daemon 后运行，自动构建 desktop�
 TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemon 并登录两个 CLI
 ```
 
-每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`，生成的配对链接会遮挡。局域网用例要求测试机有 `10.0.0.x` 网卡地址，运行两个隔离的 daemon，用模拟 Runtime 验证加密聊天、审批、断线补推、重新打开和撤销。mDNS 可用时还会在远端重启时更换端口，验证地址更新。
+每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`，生成的配对链接会遮挡。委派用例先起一个带两个模拟 Runtime 的 daemon，用 CLI 发起委派和交接，检查委派卡片、受托会话的来源条和交接条目。局域网用例要求测试机有 `10.0.0.x` 网卡地址，运行两个隔离的 daemon，用模拟 Runtime 验证加密聊天、审批、断线补推、重新打开和撤销。mDNS 可用时还会在远端重启时更换端口，验证地址更新。
 
 真实测试每个 Runtime 发三条短消息，会消耗额度并留下原生会话记录。测试只在核对操作与临时路径后点击“允许”，Claude 写入 `proof.txt`，Codex 执行 `touch tenon-e2e-ok`。为稳定触发人工审批，测试仅给本次进程指定需要审批的模式：Claude 用 `--permission-mode default`，Codex app-server 用只读沙箱和按需审批，不写外部配置。测试会强制结束自己的 daemon，检查重连补推，重新打开桌面端验证历史和原生续接。
 
@@ -95,7 +95,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemo
 
 ## 模拟模式
 
-不连真实 daemon，在渲染层内模拟一个 daemon，按协议事件 v2 推送会话条目。演示数据直接装入并排检出的 protocol 仓库 `fixtures/events/` 样例（流式回复、命令、diff、计划、压缩、子 agent、中断），其中审批、提问和密文提问停在待答状态，回答后接着播放；另有中断、后台委派、运行中几种状态。新发的消息会播放一轮带审批和自由回答提问的回复。
+不连真实 daemon，在渲染层内模拟一个 daemon，按协议 v3（会话事件 v2 条目模型）推送会话条目。演示数据直接装入并排检出的 protocol 仓库 `fixtures/events/` 样例（流式回复、命令、diff、计划、压缩、子 agent、中断、委派与受托会话、交接），其中审批、提问和密文提问停在待答状态，回答后接着播放；另有中断、后台委派、运行中几种状态。新发的消息会播放一轮带审批和自由回答提问的回复。
 
 - 启动时打开：`pnpm dev:mock`（即 `TENON_MOCK=1 pnpm dev`），或 `TENON_MOCK=1 pnpm start`。
 - 运行中切换：菜单 Developer → Mock daemon。

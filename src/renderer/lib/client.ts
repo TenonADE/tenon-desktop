@@ -6,6 +6,9 @@ import {
   PROTOCOL_VERSIONS,
   type Command,
   type CommandResult,
+  type Delegation,
+  type DelegationTree,
+  type HistoryPage,
   type LanStatus,
   type ListTrustedClientsResult,
   type ListProjectsResult,
@@ -15,8 +18,8 @@ import {
   type Ok,
   type PairingOfferResult,
   type ProtocolError,
-  type Receipt,
   type Session,
+  type SessionInjections,
   type SessionEvent,
   type Snapshot,
   type Subscribed,
@@ -36,13 +39,19 @@ type ResultMap = {
   SendTurn: Turn;
   SteerTurn: Ok;
   CancelTurn: Ok;
+  CancelSession: Ok;
   DecideApproval: Ok;
   AnswerQuestion: Ok;
   Handoff: Ok;
+  ReadHistory: HistoryPage;
   Unsubscribe: Ok;
   Subscribe: Subscribed;
   GetSnapshot: Snapshot;
-  Delegate: Receipt;
+  Delegate: Delegation;
+  CancelDelegation: Ok;
+  GetDelegationTree: DelegationTree;
+  SetDelegationTools: SessionInjections;
+  GetSessionInjections: SessionInjections;
 };
 
 // 见 protocol 的 docs/compatibility.md「请求与流」。
@@ -58,13 +67,19 @@ const RESULT_TYPE: { [K in Command["type"]]: ResultMap[K]["type"] } = {
   SendTurn: "Turn",
   SteerTurn: "Ok",
   CancelTurn: "Ok",
+  CancelSession: "Ok",
   DecideApproval: "Ok",
   AnswerQuestion: "Ok",
   Handoff: "Ok",
+  ReadHistory: "HistoryPage",
   Unsubscribe: "Ok",
   Subscribe: "Subscribed",
   GetSnapshot: "Snapshot",
-  Delegate: "Receipt",
+  Delegate: "Delegation",
+  CancelDelegation: "Ok",
+  GetDelegationTree: "DelegationTree",
+  SetDelegationTools: "SessionInjections",
+  GetSessionInjections: "SessionInjections",
 };
 
 export type ConnectionStatus = "connecting" | "open" | "reconnecting" | "rejected" | "closed";

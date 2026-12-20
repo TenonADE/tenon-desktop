@@ -112,6 +112,15 @@ export function selectSession(id: string | null): void {
   if (id) markRead(id);
 }
 
+/** 跳到委派链接指向的会话。列表里还没有它时（例如连上后才派出的受托会话）先加入并订阅。 */
+export function openSession(id: string): void {
+  if (!useApp.getState().sessionOrder.includes(id)) {
+    useApp.setState((state) => ({ sessionOrder: [id, ...state.sessionOrder] }));
+    follow(id);
+  }
+  selectSession(id);
+}
+
 export function setDraft(draft: { projectId?: string; runtimeId?: string }): void {
   useApp.setState((state) => ({ draft: { ...state.draft, ...draft } }));
 }

@@ -7,6 +7,7 @@ import type {
   Runtime,
   RuntimeCapabilities,
   Session,
+  SessionEvent,
   ToolItem,
   ToolKind,
 } from "@tenonade/protocol";
@@ -201,11 +202,19 @@ function liveReply(text: string): Step[] {
   ];
 }
 
+const RUNTIME_KEYS = new Set(["runtimeId", "fromRuntimeId", "toRuntimeId"]);
+
+/** 读取样例，把其中的 Runtime ID 换成模拟 Runtime，委派和交接卡片才能显示名称。 */
+function sample(name: string, ids: Record<string, string>): SessionEvent[] {
+  return JSON.parse(JSON.stringify(fixture(name)), (key, value: unknown) =>
+    RUNTIME_KEYS.has(key) && typeof value === "string" ? (ids[value] ?? value) : value,
+  ) as SessionEvent[];
+}
+
 /** 装入样例，停在第 pauseAt 条（待答请求）之后；回答后跳过样例里的回答，接着播放剩余部分。 */
-function loadPaused(d: MockDaemon, name: string, pauseAt: number, patch: Partial<Session>) {
-  const events = fixture(name);
+function loadPaused(d: MockDaemon, events: SessionEvent[], pauseAt: number, patch: Partial<Session>) {
   const request = events[pauseAt - 1];
-  if (request?.type !== "ItemAdded") throw new Error(`mock: ${name} 第 ${pauseAt} 条不是请求`);
+  if (request?.type !== "ItemAdded") throw new Error(`mock: 第 ${pauseAt} 条不是请求`);
   const sessionId = d.load(events.slice(0, pauseAt), patch);
   d.onReply(sessionId, request.item.id, (reply: Reply) => {
     const allowed = reply.type === "AnswerQuestion" || reply.decision.startsWith("allow");
@@ -225,20 +234,30 @@ export function createDemoDaemon(): MockDaemon {
   });
   const claude = { projectId: "p-tenon", runtimeId: "rt-claude" };
   const codex = { projectId: "p-site", runtimeId: "rt-codex" };
+  const asClaude = { r1: "rt-claude" };
+  const asCodex = { r1: "rt-codex" };
 
   // 协议样例：历史会话。
-  d.load(fixture("streaming"), { ...claude, title: "总结这个项目" });
-  d.load(fixture("edit"), { ...claude, title: "更新 README 标题和测试命令" });
-  d.load(fixture("execute"), { ...codex, title: "运行测试" });
-  d.load(fixture("plan"), { ...claude, title: "核对开发流程" });
-  d.load(fixture("compaction"), { ...codex, title: "整理现有上下文" });
-  d.load(fixture("interrupted"), { ...codex, title: "读取测试配置（进程退出）" });
-  d.load(fixture("subagent-parent"), { ...claude, title: "请子 agent 核对测试命令" });
-  d.load(fixture("subagent-child"), { ...claude, title: "子 agent：检查测试命令" });
+  d.load(sample("streaming", asClaude), { ...claude, title: "总结这个项目" });
+  d.load(sample("edit", asClaude), { ...claude, title: "更新 README 标题和测试命令" });
+  d.load(sample("execute", asCodex), { ...codex, title: "运行测试" });
+  d.load(sample("plan", asClaude), { ...claude, title: "核对开发流程" });
+  d.load(sample("compaction", asCodex), { ...codex, title: "整理现有上下文" });
+  d.load(sample("interrupted", asCodex), { ...codex, title: "读取测试配置（进程退出）" });
+  d.load(sample("subagent-parent", asClaude), { ...claude, title: "请子 agent 核对测试命令" });
+  d.load(sample("subagent-child", asClaude), { ...claude, title: "子 agent：检查测试命令" });
+  // 委派：发起会话里一张多轮回执的卡片，受托会话可续聊。交接：同一会话先原生续接，再按预算回放。
+  const delegated = { r1: "rt-claude", r2: "rt-codex" };
+  d.load(sample("delegation-parent", delegated), { projectId: "p-tenon", title: "请同事核对测试和构建命令" });
+  d.load(sample("delegation-child", delegated), { projectId: "p-tenon", title: "受托：核对 README 测试命令" });
+  d.load(sample("handoff", { r1: "rt-claude", r2: "rt-codex", r3: "rt-claude" }), {
+    projectId: "p-tenon",
+    title: "整理发布检查表（交接）",
+  });
   // 协议样例：停在待答请求上，回答后接着播放。
-  loadPaused(d, "approval", 6, { ...claude, title: "查看测试配置" });
-  loadPaused(d, "question", 6, { ...claude, title: "准备报告" });
-  loadPaused(d, "secret", 6, { ...codex, title: "完成身份确认" });
+  loadPaused(d, sample("approval", asClaude), 6, { ...claude, title: "查看测试配置" });
+  loadPaused(d, sample("question", asClaude), 6, { ...claude, title: "准备报告" });
+  loadPaused(d, sample("secret", asCodex), 6, { ...codex, title: "完成身份确认" });
 
   const history = (projectId: string, runtimeId: string, title: string) => {
     const session = d.createSession(projectId, runtimeId, title);
@@ -256,11 +275,43 @@ export function createDemoDaemon(): MockDaemon {
     end: { status: "cancelled", reason: "用户停止" },
   });
 
-  // 后台委派仍在运行。
-  const f = history("p-tenon", "rt-codex", "并行跑基准");
-  void seed(f, "把基准测试委派给 Codex 跑", [{ say: "已委派，跑完会回报。" }]).then(() =>
-    d.append(f, { type: "DelegationStateChanged", delegationId: "dl-1", revision: 2, state: "running" }),
-  );
+  // 后台委派仍在运行：发起轮已结束，受托会话的首轮还在跑。
+  const f = history("p-tenon", "rt-claude", "并行跑基准");
+  const task = "跑一遍 pnpm bench，汇总各用例的耗时。";
+  const { turn } = d.startTurn(f, "把基准测试委派给 Codex 跑", undefined, false);
+  const worker = d.createSession("p-tenon", "rt-codex", "受托：跑基准", { permissionMode: "full-access" }, {
+    sessionId: f,
+    delegationId: "dl-bench",
+  });
+  d.startRun(worker.id);
+  d.startTurn(worker.id, task, undefined, false);
+  d.append(f, {
+    type: "ItemAdded",
+    item: {
+      type: "delegation",
+      id: d.id("work"),
+      turnId: turn.id,
+      status: "running",
+      delegation: {
+        type: "Delegation",
+        id: "dl-bench",
+        rootSessionId: f,
+        parentSessionId: f,
+        childSessionId: worker.id,
+        depth: 1,
+        deviceId: device.id,
+        runtimeId: "rt-codex",
+        projectId: "p-tenon",
+        state: "running",
+        permissionMode: "full-access",
+        revision: 0,
+      },
+      task,
+      notification: "after_turn",
+    },
+  });
+  d.append(f, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId: turn.id, status: "completed", text: "已委派，跑完会回报。" } });
+  d.endTurn(f, turn.id, "completed");
 
   // 正在运行，跑完后变成未读。
   const g = history("p-tenon", "rt-claude", "设计 token 明暗主题");

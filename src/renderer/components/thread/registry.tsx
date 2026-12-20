@@ -2,6 +2,7 @@
 import type { ComponentType } from "react";
 import type { ThreadItem } from "@/lib/group-timeline";
 import { ApprovalCard } from "./approval-card";
+import { DelegationCard, HandoffRow } from "./delegation-entries";
 import { MessageEntry } from "./message-entry";
 import { CompactionRow, NoticeRow, PlanBlock, QuestionCard, ReasoningRow, SubagentRow } from "./misc-entries";
 import { ToolCard, ToolGroup } from "./tool-card";
@@ -16,6 +17,8 @@ export const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProp
   tool: ToolCard,
   "tool-group": ToolGroup,
   subagent: SubagentRow,
+  delegation: DelegationCard,
+  handoff: HandoffRow,
   compaction: CompactionRow,
   error: NoticeRow,
   notice: NoticeRow,
