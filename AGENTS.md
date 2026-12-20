@@ -1,0 +1,26 @@
+# Tenon 桌面端
+
+本仓库是 Tenon 的 Electron 桌面端，连接本机或已配对的远端 daemon，展示会话、消息流和工具调用，并处理审批。
+
+## 目录与入口
+
+- `src/main/index.ts`：主进程入口，创建窗口并管理 daemon 连接。
+- `src/preload/index.ts`：通过 `contextBridge` 暴露 `window.tenon`，接口定义见 `src/shared/bridge.ts`。
+- `src/renderer/index.html`：加载 `main.tsx` 挂载 React 应用；CSP 在该 HTML 的 `<meta>` 中设置。
+- `e2e/`：Playwright 端到端测试，包含模拟和真实 daemon 场景。
+- `tokens/`：设计 token 源文件；`scripts/build-tokens.mjs` 负责生成样式。
+
+## 依赖与约定
+
+- 将 `tenon-protocol` 仓库放在与本仓库同级的 `protocol/`，先构建协议包；`@tenonade/protocol` 通过 `link:../protocol/ts` 引用。
+- 跨端类型只从 `protocol` 生成，不在本仓库手写重复定义。
+- 窗口启用了沙箱，`electron.vite.config.ts` 将 preload 构建为单个 CommonJS 文件，主进程加载 `index.cjs`。
+
+## 常用命令
+
+- `pnpm dev` 启动开发环境；`pnpm dev:mock` 使用内置模拟 daemon，无需启动真实 daemon 即可调试界面。
+- 修改 `tokens/*.json` 后运行 `pnpm gen`，不要手改 `src/renderer/styles/tokens.gen.css`。
+- 改完代码至少运行 `pnpm test`、`pnpm typecheck`、`pnpm build` 和 `pnpm gen:check`。
+- `pnpm e2e` 先构建桌面端，再运行 Playwright 测试。
+
+本仓库属于 Tenon，跨仓库规则和决策见上级目录的 `../AGENTS.md` 和 `../docs/decisions.md`。
