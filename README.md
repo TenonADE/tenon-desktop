@@ -46,6 +46,8 @@ pnpm dev
 
 每次只连接一台主机。切换后看到的是该主机上的项目、Runtime 和会话。发消息、运行工具和处理审批都会作用于所选主机。退出重开会恢复上次选择。需要切回本机时，在主机菜单选择“本机”。
 
+新会话的 Runtime 选择器会标出“探测中”或“探测失败”，失败时菜单中显示原因。探测完成后自动更新，不影响选择其他 Runtime。使用探测失败的 Runtime 时，daemon 会重新探测。
+
 在主机执行 `tenon clients list` 查看已配对客户端，执行 `tenon clients revoke <clientId>` 可立即撤销并断开该客户端。用 `tenon lan disable` 并重启 daemon 关闭局域网监听。
 
 ## 端到端测试

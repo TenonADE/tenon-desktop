@@ -21,6 +21,14 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
 
       const page = await start();
       await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
+      const picker = page.getByRole("button", { name: "Lead", exact: true });
+      await picker.click();
+      const target = page.getByRole("menuitemradio", { name: /^worker\/e2e/ });
+      await expect(target).toContainText("探测中");
+      daemon.send("fail-discovery");
+      await expect(target).toContainText("探测失败");
+      await expect(target).toContainText("worker offline");
+      await page.keyboard.press("Escape");
       await send(page, "请同事核对测试命令");
       await expect(page.getByText("完成：请同事核对测试命令", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
@@ -51,6 +59,9 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       await expect(page.getByText("交接 · Lead → Worker · 回放", { exact: false })).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();
       await shot(page, "delegation-handoff");
+      await page.getByRole("button", { name: "新会话" }).click();
+      await picker.click();
+      await expect(target).toHaveText("worker/e2e");
     } finally {
       if (daemon.exitCode === null && daemon.signalCode === null) {
         const exited = once(daemon, "exit");

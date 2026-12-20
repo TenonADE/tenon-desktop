@@ -1,3 +1,4 @@
+import type { Runtime } from "@tenonade/protocol";
 import { ArrowUp, ChevronDown, Square } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,12 @@ import { Menu, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger 
 import { Pill } from "@/components/ui/pill";
 import { sendMessage, setDraft, stopTurn } from "@/state/actions";
 import { runtimeLabel, useApp } from "@/state/store";
+
+function discoveryLabel(runtime?: Runtime) {
+  if (runtime?.discoveryStatus === "discovering") return " · 探测中";
+  if (runtime?.discoveryStatus === "failed") return " · 探测失败";
+  return "";
+}
 
 function Picker({
   label,
@@ -17,7 +24,7 @@ function Picker({
   label: string;
   title: string;
   value: string | undefined;
-  options: { id: string; name: string }[];
+  options: { id: string; name: string; detail?: string }[];
   onChange: (id: string) => void;
 }) {
   return (
@@ -30,8 +37,9 @@ function Picker({
         <MenuLabel>{title}</MenuLabel>
         <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as string)}>
           {options.map((option) => (
-            <MenuRadioItem key={option.id} value={option.id} closeOnClick>
+            <MenuRadioItem key={option.id} value={option.id} title={option.detail} closeOnClick>
               {option.name}
+              {option.detail && <span className="max-w-60 truncate text-fg-muted">{option.detail}</span>}
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
@@ -48,6 +56,7 @@ export function Composer() {
   const projects = useApp((state) => state.projects);
   const runtimes = useApp((state) => state.runtimes);
   const draft = useApp((state) => state.draft);
+  const draftRuntime = runtimes.find((runtime) => runtime.id === draft.runtimeId);
   const sessionRuntime = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.runtimeId : undefined));
   const running = useApp((state) => (selectedId ? state.sessions[selectedId]?.activeTurnId !== undefined : false));
   // harness 子 agent 的会话只读，由 harness 驱动。
@@ -92,9 +101,13 @@ export function Composer() {
               />
               <Picker
                 title="Runtime"
-                label={runtimeLabel(runtimes, draft.runtimeId)}
+                label={runtimeLabel(runtimes, draft.runtimeId) + discoveryLabel(draftRuntime)}
                 value={draft.runtimeId}
-                options={runtimes.map(({ id, harness, accountId }) => ({ id, name: `${harness}/${accountId}` }))}
+                options={runtimes.map((runtime) => ({
+                  id: runtime.id,
+                  name: `${runtime.harness}/${runtime.accountId}${discoveryLabel(runtime)}`,
+                  detail: runtime.discoveryError,
+                }))}
                 onChange={(runtimeId) => setDraft({ runtimeId })}
               />
             </>

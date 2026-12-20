@@ -21,6 +21,10 @@ export function startClient(mock: boolean, host: HostInfo | null): void {
   demo = mock ? createDemoDaemon() : undefined;
   client = new ProtocolClient({
     open: demo ? demo.open : (handlers) => openPortTransport(host?.id ?? null, handlers),
+    onRuntimes: (update) => useApp.setState((state) => ({
+      runtimes: update.type === "ListRuntimesResult" ? update.runtimes
+        : state.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime),
+    })),
     onStatus: (status, detail) => {
       useApp.setState({ connection: { status, ...(detail ? { detail } : {}) }, localPort: undefined });
       if (status === "open") {
@@ -86,19 +90,18 @@ function addSession(session: Session): void {
 async function refresh(): Promise<void> {
   const c = must();
   try {
-    const [projects, runtimes, sessions] = await Promise.all([
+    const [projects, sessions] = await Promise.all([
       c.request({ type: "ListProjects" }),
-      c.request({ type: "ListRuntimes" }),
       c.request({ type: "ListSessions" }),
+      c.request({ type: "ListRuntimes", subscribe: true }),
     ]);
     if (c !== client) return;
     useApp.setState((state) => ({
       projects: projects.projects,
-      runtimes: runtimes.runtimes,
       sessionOrder: sessions.sessions.map((s) => s.id),
       draft: {
         projectId: state.draft.projectId ?? projects.projects[0]?.id,
-        runtimeId: state.draft.runtimeId ?? runtimes.runtimes[0]?.id,
+        runtimeId: state.draft.runtimeId ?? state.runtimes[0]?.id,
       },
     }));
     for (const session of sessions.sessions) addSession(session);

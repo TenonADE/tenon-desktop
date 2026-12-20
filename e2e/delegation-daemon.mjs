@@ -1,5 +1,6 @@
 // 独立的测试进程。两个模拟 Runtime 直接回复首行输入，委派、回执与交接都经实际 daemon。
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { resolve } from "node:path";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
@@ -34,7 +35,14 @@ const driver = (harness) => ({
   async resumeSession(_, id) { return session(id); },
 });
 
-const daemon = await startDaemon({ drivers: [driver("lead"), driver("worker")] });
+const worker = driver("worker");
+// 首次探测由界面测试释放，委派触发的重试立即成功。
+worker.discover = async () => {
+  worker.discover = async () => ({ models: [] });
+  await once(process, "message");
+  throw new Error("worker offline");
+};
+const daemon = await startDaemon({ drivers: [driver("lead"), worker] });
 process.once("SIGTERM", async () => {
   await daemon.close();
   process.disconnect();

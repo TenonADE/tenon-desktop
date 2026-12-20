@@ -18,6 +18,7 @@ import {
   type Ok,
   type PairingOfferResult,
   type ProtocolError,
+  type RuntimeUpdated,
   type Session,
   type SessionInjections,
   type SessionEvent,
@@ -99,6 +100,8 @@ export interface StreamHandlers {
 export interface ClientOptions {
   open: OpenTransport;
   onStatus?(status: ConnectionStatus, detail?: string): void;
+  /** 按收帧顺序交付目录和更新，避免慢请求结束后旧目录覆盖新状态。 */
+  onRuntimes?(update: ListRuntimesResult | RuntimeUpdated): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
   creditWindow?: number;
   /** 第 n 次重连前的等待时间，超出后取最后一项。 */
@@ -318,8 +321,10 @@ export class ProtocolClient {
         const request = this.pending.get(message.requestId);
         if (!request) return;
         this.pending.delete(message.requestId);
-        if (message.result.type === request.expected) request.resolve(message.result);
-        else request.reject(new Error(`响应类型不符：期望 ${request.expected}，收到 ${message.result.type}`));
+        if (message.result.type === request.expected) {
+          if (message.result.type === "ListRuntimesResult") this.options.onRuntimes?.(message.result);
+          request.resolve(message.result);
+        } else request.reject(new Error(`响应类型不符：期望 ${request.expected}，收到 ${message.result.type}`));
         return;
       }
       case "Error": {
@@ -329,6 +334,8 @@ export class ProtocolClient {
         request.reject(new RequestError(message.error));
         return;
       }
+      case "RuntimeUpdated":
+        return this.options.onRuntimes?.(message);
       case "StreamData":
         return this.onStreamData(message.streamId, message.event);
       case "StreamEnd": {
