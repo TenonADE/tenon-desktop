@@ -1,47 +1,47 @@
 // 把连续的工具调用折叠成一组，组内只显示一行摘要。
-import type { TimelineEntry, ToolEntry } from "../state/session-reducer";
+import type { SessionItem, ToolItem } from "@tenonade/protocol";
 
-export type ToolGroupItem = { kind: "tool-group"; key: string; tools: ToolEntry[] };
-export type ThreadItem = TimelineEntry | ToolGroupItem;
+export type ToolGroupItem = { type: "tool-group"; id: string; tools: ToolItem[] };
+export type ThreadItem = SessionItem | ToolGroupItem;
 
 /** 连续两个及以上的工具调用合成一组；单个工具保持原样。 */
-export function groupTimeline(entries: readonly TimelineEntry[]): ThreadItem[] {
-  const items: ThreadItem[] = [];
-  let run: ToolEntry[] = [];
+export function groupTimeline(items: readonly SessionItem[]): ThreadItem[] {
+  const out: ThreadItem[] = [];
+  let run: ToolItem[] = [];
   const flush = () => {
-    if (run.length === 1) items.push(run[0]!);
-    if (run.length > 1) items.push({ kind: "tool-group", key: `group:${run[0]!.key}`, tools: run });
+    if (run.length === 1) out.push(run[0]!);
+    if (run.length > 1) out.push({ type: "tool-group", id: `group:${run[0]!.id}`, tools: run });
     run = [];
   };
-  for (const entry of entries) {
-    if (entry.kind === "tool") {
-      run.push(entry);
+  for (const item of items) {
+    if (item.type === "tool") {
+      run.push(item);
       continue;
     }
     flush();
-    items.push(entry);
+    out.push(item);
   }
   flush();
-  return items;
+  return out;
 }
 
 export interface ToolGroupSummary {
-  /** 例如 "Read ×2 · Grep"，按首次出现的顺序。 */
+  /** 例如 "read ×2 · search"，按首次出现的顺序。 */
   label: string;
   total: number;
   running: number;
   failed: number;
 }
 
-export function summarizeTools(tools: readonly ToolEntry[]): ToolGroupSummary {
+export function summarizeTools(tools: readonly ToolItem[]): ToolGroupSummary {
   const counts = new Map<string, number>();
   let running = 0;
   let failed = 0;
   for (const tool of tools) {
-    counts.set(tool.name, (counts.get(tool.name) ?? 0) + 1);
-    if (tool.status === "running") running++;
+    counts.set(tool.kind, (counts.get(tool.kind) ?? 0) + 1);
+    if (tool.status === "pending" || tool.status === "running") running++;
     if (tool.status === "failed") failed++;
   }
-  const label = [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(" · ");
+  const label = [...counts].map(([kind, count]) => (count > 1 ? `${kind} ×${count}` : kind)).join(" · ");
   return { label, total: tools.length, running, failed };
 }

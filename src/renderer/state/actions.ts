@@ -1,5 +1,5 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
-import type { ApprovalDecision, Session } from "@tenonade/protocol";
+import type { ApprovalDecision, QuestionAnswer, Session } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
 import { ProtocolClient } from "../lib/client";
@@ -157,7 +157,7 @@ export async function decideApproval(sessionId: string, approvalId: string, deci
   }
 }
 
-export async function answerQuestion(sessionId: string, questionId: string, answer: string): Promise<void> {
+export async function answerQuestion(sessionId: string, questionId: string, answer: QuestionAnswer): Promise<void> {
   try {
     await must().request({ type: "AnswerQuestion", sessionId, questionId, answer });
   } catch (error) {

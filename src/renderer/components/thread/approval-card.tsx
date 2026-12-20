@@ -1,30 +1,57 @@
+import type { ApprovalDecision, ApprovalItem } from "@tenonade/protocol";
 import { Check, ShieldQuestion, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { decideApproval } from "@/state/actions";
-import type { ApprovalEntry } from "@/state/session-reducer";
 import { Markdown } from "./markdown";
 
-/** 内联在消息流里的审批卡。待处理时聚焦自身，Enter 允许、Esc 拒绝；处理完折叠成一行摘要。 */
-export function ApprovalCard({ item, sessionId }: { item: ApprovalEntry; sessionId: string }) {
+const OPTION_LABEL: Record<ApprovalDecision, string> = {
+  allowOnce: "本次允许",
+  allowSession: "本会话允许",
+  allowAlways: "总是允许",
+  deny: "拒绝",
+  cancel: "取消",
+};
+
+const DECIDED_LABEL: Record<ApprovalDecision, string> = {
+  allowOnce: "已允许（本次）",
+  allowSession: "已允许（本会话）",
+  allowAlways: "已总是允许",
+  deny: "已拒绝",
+  cancel: "已取消",
+};
+
+const ORDER: Record<ApprovalDecision, number> = { cancel: 0, deny: 1, allowAlways: 2, allowSession: 3, allowOnce: 4 };
+
+const isAllow = (decision: ApprovalDecision) => decision.startsWith("allow");
+
+/** 内联在消息流里的审批卡，只列出 harness 提供的选项。待处理时聚焦自身，Enter 本次允许、Esc 拒绝；处理完折叠成一行摘要。 */
+export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionId: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const pending = item.decision === undefined;
+  const pending = item.status === "pending";
 
   useEffect(() => {
     if (pending && document.activeElement?.tagName !== "TEXTAREA") ref.current?.focus();
   }, [pending]);
 
   if (!pending) {
-    const allowed = item.decision === "allow";
+    const decision = item.decision;
+    const allowed = decision !== undefined && isAllow(decision);
     return (
       <div className="flex h-7 items-center gap-2 px-1.5 text-fg-muted">
         {allowed ? <Check className="size-3.5 shrink-0 text-status-success" /> : <X className="size-3.5 shrink-0 text-status-error" />}
-        <span className="shrink-0 text-fg">{allowed ? "已允许" : "已拒绝"}</span>
+        <span className="shrink-0 text-fg">{decision ? DECIDED_LABEL[decision] : "已失效"}</span>
         <span className="min-w-0 truncate text-xs">{item.prompt}</span>
       </div>
     );
   }
+
+  const decide = (decision: ApprovalDecision) => {
+    if (item.options.includes(decision)) void decideApproval(sessionId, item.id, decision);
+  };
+  // 拒绝类靠左，允许类靠右，主按钮“本次允许”在最右。
+  const options = [...item.options].sort((a, b) => ORDER[a] - ORDER[b]);
 
   return (
     <div className="py-1.5">
@@ -34,8 +61,8 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalEntry; session
         onKeyDown={(event) => {
           // 焦点在按钮上时交给按钮自己处理，避免一次按键触发两个决定。
           if (event.target !== event.currentTarget) return;
-          if (event.key === "Enter") void decideApproval(sessionId, item.approvalId, "allow");
-          if (event.key === "Escape") void decideApproval(sessionId, item.approvalId, "deny");
+          if (event.key === "Enter") decide("allowOnce");
+          if (event.key === "Escape") decide("deny");
         }}
         className="rounded-lg border border-status-waiting bg-status-waiting-surface p-3 outline-none focus-visible:ring-2 focus-visible:ring-status-waiting/40"
       >
@@ -44,13 +71,19 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalEntry; session
           等待你审批
         </div>
         <Markdown text={item.prompt} />
-        <div className="mt-3 flex justify-end gap-2">
-          <Button size="sm" onClick={() => void decideApproval(sessionId, item.approvalId, "deny")}>
-            拒绝 <Kbd>Esc</Kbd>
-          </Button>
-          <Button size="sm" variant="primary" onClick={() => void decideApproval(sessionId, item.approvalId, "allow")}>
-            允许 <Kbd>Enter</Kbd>
-          </Button>
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          {options.map((option) => (
+            <Button
+              key={option}
+              size="sm"
+              variant={option === "allowOnce" ? "primary" : "secondary"}
+              onClick={() => decide(option)}
+            >
+              {OPTION_LABEL[option]}
+              {option === "allowOnce" && <Kbd>Enter</Kbd>}
+              {option === "deny" && <Kbd>Esc</Kbd>}
+            </Button>
+          ))}
         </div>
       </div>
     </div>

@@ -1,0 +1,86 @@
+import { decodeEvent, type SessionEvent } from "@tenonade/protocol";
+import { describe, expect, it } from "vitest";
+import { FIXTURE_NAMES, fixture } from "../lib/mock/fixtures";
+import { snapshotOf } from "../lib/mock/mock-daemon";
+import { emptySlice, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+
+// 与协议客户端一致：先解码校验，再交给 reducer。
+const decoded = (name: string) => fixture(name).map((event) => decodeEvent(event) as SessionEvent);
+const fold = (events: readonly SessionEvent[]) => events.reduce(reduceSession, emptySlice(events[0]!.sessionId));
+const view = ({ items, pendingRequests, activeTurnId, runStarted, usage, lastTurn, session }: SessionSlice) => ({
+  items,
+  pendingRequests,
+  activeTurnId,
+  runStarted,
+  usage,
+  lastTurn: lastTurn?.status,
+  session,
+});
+
+describe("reduceSession", () => {
+  it("增量在原条目上拼接，更新整条替换，每个条目只占一个位置", () => {
+    const events = decoded("streaming");
+    const partial = fold(events.slice(0, 10));
+    expect(partial.items.map((item) => item.id)).toEqual(["u1", "r1", "m1"]);
+    expect(partial.items[2]).toMatchObject({ status: "running", text: "Tenon 管理跨设备会话。" });
+    expect(partial.activeTurnId).toBe("turn-streaming");
+
+    const done = fold(events);
+    expect(done.items.map((item) => item.type)).toEqual(["userMessage", "reasoning", "agentMessage"]);
+    expect(done.items[2]).toMatchObject({ status: "completed", text: "Tenon 管理跨设备会话。" });
+    expect(done.activeTurnId).toBeUndefined();
+    expect(done.lastTurn).toMatchObject({ status: "completed", seq: 13 });
+    expect(done.usage).toEqual({ inputTokens: 120, outputTokens: 18 });
+  });
+
+  it("待答的审批和提问计入 pendingRequests，回答或失效后移除", () => {
+    const approval = decoded("approval");
+    expect(fold(approval.slice(0, 6)).pendingRequests).toEqual(["a1"]);
+    expect(fold(approval.slice(0, 7)).pendingRequests).toEqual([]);
+    const interrupted = decoded("interrupted");
+    expect(fold(interrupted.slice(0, 7)).pendingRequests).toEqual(["a1"]);
+    expect(fold(interrupted.slice(0, 8)).pendingRequests).toEqual([]);
+  });
+
+  it("Run 失败的原因与刚写入的错误条目相同时不重复显示", () => {
+    const slice = fold(decoded("interrupted"));
+    expect(slice.items.filter((item) => item.type === "error")).toHaveLength(1);
+    expect(slice.lastTurn).toMatchObject({ status: "failed", reason: "原生进程已退出。" });
+  });
+
+  it("Run 单独失败时补一条错误", () => {
+    const base = fold(decoded("streaming").slice(0, 13));
+    const slice = reduceSession(base, {
+      type: "RunEnded",
+      sessionId: "s-stream",
+      seq: 14,
+      runId: "run-streaming",
+      status: "failed",
+      reason: "Daemon interrupted",
+    });
+    expect(slice.items.at(-1)).toMatchObject({ type: "error", message: "Daemon interrupted" });
+  });
+
+  it("目标条目不存在或不在运行中时跳过增量", () => {
+    const slice = fold(decoded("streaming"));
+    const delta = { type: "ItemDelta", sessionId: "s-stream", seq: 20, field: "text", delta: "x" } as const;
+    expect(reduceSession(slice, { ...delta, itemId: "missing" }).items).toBe(slice.items);
+    expect(reduceSession(slice, { ...delta, itemId: "m1" }).items).toBe(slice.items);
+  });
+
+  it("只读子会话保留会话类型", () => {
+    expect(fold(decoded("subagent-child")).session).toMatchObject({ kind: "subagent", readOnly: true });
+  });
+});
+
+describe("sliceFromSnapshot", () => {
+  it.each(FIXTURE_NAMES)("%s：任意水位的快照与逐条折叠的结果一致", (name) => {
+    const events = decoded(name);
+    for (let cursor = 1; cursor <= events.length; cursor++) {
+      const log = events.slice(0, cursor);
+      const restored = sliceFromSnapshot(snapshotOf(log[0]!.sessionId, log));
+      expect(view(restored)).toEqual(view(fold(log)));
+      expect(restored.cursor).toBe(cursor);
+    }
+  });
+});

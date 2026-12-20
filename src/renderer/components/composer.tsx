@@ -50,8 +50,10 @@ export function Composer() {
   const draft = useApp((state) => state.draft);
   const sessionRuntime = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.runtimeId : undefined));
   const running = useApp((state) => (selectedId ? state.sessions[selectedId]?.activeTurnId !== undefined : false));
+  // harness 子 agent 的会话只读，由 harness 驱动。
+  const readOnly = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.readOnly === true : false));
 
-  const canSend = connected && text.trim().length > 0 && !running;
+  const canSend = connected && text.trim().length > 0 && !running && !readOnly;
   const submit = () => {
     if (!canSend) return;
     void sendMessage(text.trim());
@@ -71,7 +73,9 @@ export function Composer() {
             }
           }}
           rows={1}
-          placeholder={selectedId ? "继续对话…" : "描述要做的事，开始一个新会话…"}
+          aria-label="消息"
+          disabled={readOnly}
+          placeholder={readOnly ? "子 agent 会话只读，不能发送消息" : selectedId ? "继续对话…" : "描述要做的事，开始一个新会话…"}
           className="selectable block max-h-52 min-h-10 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 outline-none [field-sizing:content] placeholder:text-fg-subtle"
         />
         <div className="flex items-center gap-1 px-2 pb-2">

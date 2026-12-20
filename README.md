@@ -95,7 +95,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemo
 
 ## 模拟模式
 
-不连真实 daemon，在渲染层内模拟一个 daemon，按协议推送会话、流式文本、工具调用和审批请求。演示数据包含等待审批、运行中、出错、中断、后台委派、未读几种状态。
+不连真实 daemon，在渲染层内模拟一个 daemon，按协议事件 v2 推送会话条目。演示数据直接装入并排检出的 protocol 仓库 `fixtures/events/` 样例（流式回复、命令、diff、计划、压缩、子 agent、中断），其中审批、提问和密文提问停在待答状态，回答后接着播放；另有中断、后台委派、运行中几种状态。新发的消息会播放一轮带审批和自由回答提问的回复。
 
 - 启动时打开：`pnpm dev:mock`（即 `TENON_MOCK=1 pnpm dev`），或 `TENON_MOCK=1 pnpm start`。
 - 运行中切换：菜单 Developer → Mock daemon。
@@ -113,7 +113,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemo
 | `pnpm start` | 运行 `out/` 中的构建结果 |
 | `pnpm typecheck` | 分别检查主进程、preload、渲染层和端到端测试 |
 | `pnpm lint` | Oxlint |
-| `pnpm test` | Vitest：行状态、平滑输出、工具分组、Markdown 分块、协议客户端（cursor 补推、去重、背压、快照、版本拒绝） |
+| `pnpm test` | Vitest：会话条目 reducer（按 protocol 样例逐条折叠并与快照比对）、行状态、平滑输出、工具分组和输出、Markdown 分块、协议客户端（cursor 补推、去重、背压、快照、版本拒绝） |
 | `pnpm gen` / `pnpm gen:check` | 由 `tokens/` 生成 / 检查 `tokens.gen.css` |
 | `pnpm dist` | 构建并用 electron-builder 打包（`electron-builder.yml`） |
 

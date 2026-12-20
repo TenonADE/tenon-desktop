@@ -1,32 +1,49 @@
 // 渲染层内的模拟 daemon：按协议收发 NDJSON 行，实现握手、请求、带 cursor 的事件流、
 // Credit 背压和快照。界面开发（TENON_MOCK=1）和协议客户端测试都用它。
-import type {
-  ApprovalDecision,
-  Command,
-  CommandResult,
-  Device,
-  Message,
-  Project,
-  Run,
-  Runtime,
-  Session,
-  SessionEvent,
-  Turn,
-  UnknownEvent,
+import {
+  applyItemDelta,
+  canRespondToItem,
+  PROTOCOL_VERSIONS,
+  type AnswerQuestion,
+  type ApprovalItem,
+  type Command,
+  type CommandResult,
+  type DecideApproval,
+  type DelegationStateChanged,
+  type Device,
+  type EndStatus,
+  type Entity,
+  type Message,
+  type Project,
+  type QuestionItem,
+  type Run,
+  type Runtime,
+  type Session,
+  type SessionConfig,
+  type SessionEvent,
+  type SessionItem,
+  type Snapshot,
+  type Turn,
+  type UnknownEvent,
+  type UsageUpdated,
 } from "@tenonade/protocol";
 import type { OpenTransport, TransportHandlers } from "../transport";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EventInput = DistributiveOmit<Exclude<SessionEvent, UnknownEvent>, "sessionId" | "seq">;
+export type Reply = DecideApproval | AnswerQuestion;
 
 interface MockSession {
   session: Session;
-  run: Run;
+  /** 当前或最近一次 Run。新会话先建好 Run，延迟到 startRun 才写 RunStarted。 */
+  run?: Run;
+  runStarted: boolean;
   log: SessionEvent[];
   /** 这个序号及之前的事件不能再补推，订阅更早的 cursor 会收到 SnapshotRequired。 */
   compactedThrough: number;
   activeTurn?: { id: string; abort: AbortController };
-  approvals: Map<string, (decision: ApprovalDecision) => void>;
+  /** 等待回答的审批和提问：条目 ID → 收到回答后继续播放。 */
+  waiters: Map<string, (reply: Reply) => void>;
 }
 
 interface Stream {
@@ -47,10 +64,51 @@ export interface MockDaemonOptions {
   device?: Device;
   projects?: Project[];
   runtimes?: Runtime[];
-  /** 收到 SendTurn 后要播放的内容；不提供时只记录 TurnStarted。 */
+  /** 收到 SendTurn 后要播放的内容；不提供时只记录 TurnStarted 和用户消息。 */
   onTurn?(sessionId: string, turn: Turn, signal: AbortSignal): void;
   /** 新会话的 RunStarted 延迟多久出现，用来展示“启动中”。 */
   runStartDelayMs?: number;
+}
+
+/** 按日志折叠出每个条目的最新值，保持首次出现的顺序。 */
+export function itemsOf(log: readonly SessionEvent[]): SessionItem[] {
+  const items = new Map<string, SessionItem>();
+  for (const event of log) {
+    if (event.type === "ItemAdded" || event.type === "ItemUpdated") items.set(event.item.id, event.item);
+    if (event.type === "ItemDelta") items.set(event.itemId, applyItemDelta(items.get(event.itemId)!, event));
+  }
+  return [...items.values()];
+}
+
+/** 按日志生成快照：条目、会话及历次 Run 和轮次的最新状态、最近一次用量、各委派的最高 revision。 */
+export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Snapshot {
+  const entities = new Map<string, Entity>();
+  let usage: UsageUpdated | undefined;
+  const delegations = new Map<string, DelegationStateChanged>();
+  const end = (key: string, status: EndStatus, reason?: string) => {
+    const entity = entities.get(key) as Run | Turn;
+    entities.set(key, { ...entity, status, ...(reason ? { reason } : {}) });
+  };
+  for (const event of log) {
+    if (event.type === "SessionCreated") entities.set("session", event.session);
+    if (event.type === "RunStarted") entities.set(`run:${event.run.id}`, event.run);
+    if (event.type === "RunEnded") end(`run:${event.runId}`, event.status, event.reason);
+    if (event.type === "TurnStarted") entities.set(`turn:${event.turn.id}`, event.turn);
+    if (event.type === "TurnEnded") end(`turn:${event.turnId}`, event.status, event.reason);
+    if (event.type === "UsageUpdated") usage = event;
+    if (event.type === "DelegationStateChanged" && (delegations.get(event.delegationId)?.revision ?? -1) < event.revision) {
+      delegations.set(event.delegationId, event);
+    }
+  }
+  return {
+    type: "Snapshot",
+    sessionId,
+    cursor: log.length,
+    entities: [...entities.values()],
+    items: itemsOf(log),
+    ...(usage ? { usage } : {}),
+    ...(delegations.size > 0 ? { delegations: [...delegations.values()] } : {}),
+  };
 }
 
 export class MockDaemon {
@@ -88,58 +146,106 @@ export class MockDaemon {
     this.connections.clear();
   }
 
-  createSession(projectId: string, runtimeId: string, title?: string): Session {
+  createSession(projectId: string, runtimeId: string, title?: string, config: SessionConfig = {}): Session {
     const id = this.id("s");
-    const session: Session = { type: "Session", id, projectId, runtimeId, ...(title ? { title } : {}) };
-    const run: Run = { type: "Run", id: this.id("run"), sessionId: id, runtimeId, nativeSessionId: this.id("native") };
-    this.sessions.set(id, { session, run, log: [], compactedThrough: 0, approvals: new Map() });
+    const session: Session = {
+      type: "Session",
+      id,
+      projectId,
+      runtimeId,
+      kind: "main",
+      readOnly: false,
+      config,
+      ...(title ? { title } : {}),
+    };
+    this.sessions.set(id, { session, run: this.newRun(session), runStarted: false, log: [], compactedThrough: 0, waiters: new Map() });
     this.append(id, { type: "SessionCreated", session });
     return session;
   }
 
+  /** 原样装入一段事件日志（例如 protocol 的 fixtures/events），patch 覆盖会话的标题、项目等字段。 */
+  load(events: readonly SessionEvent[], patch: Partial<Session> = {}): string {
+    const first = events[0];
+    if (first?.type !== "SessionCreated") throw new Error("mock: 日志要以 SessionCreated 开头");
+    const session = { ...first.session, ...patch };
+    this.sessions.set(session.id, { session, runStarted: false, log: [], compactedThrough: 0, waiters: new Map() });
+    this.append(session.id, { type: "SessionCreated", session });
+    this.replay(events.slice(1));
+    return session.id;
+  }
+
+  /** 按原序号追加事件，用于在 load 之后接着播放同一份日志的后半段。 */
+  replay(events: readonly SessionEvent[]): void {
+    for (const event of events) this.append(event.sessionId, event as EventInput);
+  }
+
   startRun(sessionId: string): void {
     const s = this.must(sessionId);
+    if (s.runStarted && s.run?.status === "running") return;
+    if (!s.run || s.run.status !== "running") s.run = this.newRun(s.session);
     this.append(sessionId, { type: "RunStarted", run: s.run });
   }
 
-  /** 开始一轮；autoplay 为 true 时交给 onTurn 播放回复。 */
-  startTurn(sessionId: string, text: string, autoplay = true): { turn: Turn; signal: AbortSignal } {
+  /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
+  startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
-    const turn: Turn = { type: "Turn", id: this.id("turn"), runId: s.run.id, text };
-    const abort = new AbortController();
-    s.activeTurn = { id: turn.id, abort };
+    if (!s.run || s.run.status !== "running") this.startRun(sessionId);
+    const turn: Turn = {
+      type: "Turn",
+      id: this.id("turn"),
+      runId: s.run!.id,
+      text,
+      config: config ?? s.session.config,
+      status: "running",
+    };
     this.append(sessionId, { type: "TurnStarted", turn });
-    if (autoplay) this.options.onTurn?.(sessionId, turn, abort.signal);
-    return { turn, signal: abort.signal };
+    this.append(sessionId, { type: "ItemAdded", item: { type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text } });
+    const signal = s.activeTurn!.abort.signal;
+    if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
+    return { turn, signal };
   }
 
-  endTurn(sessionId: string, turnId: string, status: "completed" | "cancelled" | "failed", reason?: string): void {
+  /** 结束一轮：先收尾这一轮还没结束的条目，待答请求标为失效。 */
+  endTurn(sessionId: string, turnId: string, status: EndStatus, reason?: string): void {
     const s = this.must(sessionId);
-    if (s.activeTurn?.id === turnId) s.activeTurn = undefined;
+    for (const item of itemsOf(s.log)) {
+      if (item.turnId !== turnId) continue;
+      if ((item.type === "approval" || item.type === "question") && item.status === "pending") {
+        s.waiters.delete(item.id);
+        this.append(sessionId, { type: "ItemUpdated", item: { ...item, status: "expired" } });
+      } else if (item.status === "pending" || item.status === "running") {
+        this.append(sessionId, { type: "ItemUpdated", item: { ...item, status: "cancelled" } as SessionItem });
+      }
+    }
     this.append(sessionId, { type: "TurnEnded", turnId, status, ...(reason ? { reason } : {}) });
   }
 
-  /** 发出审批请求并等待客户端的 DecideApproval。 */
-  requestApproval(sessionId: string, turnId: string, prompt: string, toolCallId?: string): Promise<ApprovalDecision> {
+  /** 写入一个待答的审批或提问，等待客户端回答。 */
+  request(sessionId: string, item: ApprovalItem | QuestionItem): Promise<Reply> {
     const s = this.must(sessionId);
-    const approvalId = this.id("ap");
     return new Promise((resolve) => {
-      s.approvals.set(approvalId, resolve);
-      this.append(sessionId, {
-        type: "ApprovalRequested",
-        turnId,
-        approvalId,
-        prompt,
-        ...(toolCallId ? { toolCallId } : {}),
-      });
+      s.waiters.set(item.id, resolve);
+      this.append(sessionId, { type: "ItemAdded", item });
     });
+  }
+
+  /** 已写入日志的条目在被回答后继续播放。 */
+  onReply(sessionId: string, itemId: string, then: (reply: Reply) => void): void {
+    this.must(sessionId).waiters.set(itemId, then);
   }
 
   append(sessionId: string, input: EventInput): SessionEvent {
     const s = this.must(sessionId);
     const event = { ...input, sessionId, seq: s.log.length + 1 } as SessionEvent;
     s.log.push(event);
+    if (event.type === "RunStarted") {
+      s.run = event.run;
+      s.runStarted = true;
+    }
+    if (event.type === "RunEnded" && s.run?.id === event.runId) s.run = { ...s.run, status: event.status };
+    if (event.type === "TurnStarted") s.activeTurn = { id: event.turn.id, abort: new AbortController() };
+    if (event.type === "TurnEnded" && s.activeTurn?.id === event.turnId) s.activeTurn = undefined;
     for (const connection of this.connections) {
       for (const stream of connection.streams.values()) {
         if (stream.sessionId !== sessionId) continue;
@@ -157,6 +263,17 @@ export class MockDaemon {
 
   id(prefix: string): string {
     return `${prefix}-${++this.nextId}`;
+  }
+
+  private newRun(session: Session): Run {
+    return {
+      type: "Run",
+      id: this.id("run"),
+      sessionId: session.id,
+      runtimeId: session.runtimeId,
+      nativeSessionId: this.id("native"),
+      status: "running",
+    };
   }
 
   private must(sessionId: string): MockSession {
@@ -186,8 +303,8 @@ export class MockDaemon {
       connection.greeted = true;
       this.deliver(connection, {
         type: "Welcome",
-        versions: { min: 1, max: 1 },
-        version: 1,
+        versions: PROTOCOL_VERSIONS,
+        version: PROTOCOL_VERSIONS.max,
         ...(this.options.device ? { device: this.options.device } : {}),
       });
       return;
@@ -212,6 +329,29 @@ export class MockDaemon {
     }
   }
 
+  /** 核对回答后原子写入 answered，密文问题不记录答案。 */
+  private answer(command: Reply): CommandResult {
+    const s = this.must(command.sessionId);
+    const id = command.type === "DecideApproval" ? command.approvalId : command.questionId;
+    const item = itemsOf(s.log).find((entry) => entry.id === id);
+    if (!item || (item.type !== "approval" && item.type !== "question") || !canRespondToItem(item, command)) {
+      throw new Error("请求不存在、已处理或回答无效");
+    }
+    if (item.type === "approval" && command.type === "DecideApproval") {
+      this.append(command.sessionId, { type: "ItemUpdated", item: { ...item, status: "answered", decision: command.decision } });
+    }
+    if (item.type === "question" && command.type === "AnswerQuestion") {
+      this.append(command.sessionId, {
+        type: "ItemUpdated",
+        item: { ...item, status: "answered", ...(item.secret ? {} : { answer: command.answer }) },
+      });
+    }
+    const then = s.waiters.get(id);
+    s.waiters.delete(id);
+    then?.(command);
+    return { type: "Ok" };
+  }
+
   private handle(connection: Connection, command: Command): CommandResult {
     switch (command.type) {
       case "ListProjects":
@@ -227,12 +367,14 @@ export class MockDaemon {
             .reverse(),
         };
       case "CreateSession": {
-        const session = this.createSession(command.projectId, command.runtimeId, command.title);
+        const session = this.createSession(command.projectId, command.runtimeId, command.title, command.config);
         setTimeout(() => this.startRun(session.id), this.options.runStartDelayMs ?? 0);
         return session;
       }
-      case "SendTurn":
-        return this.startTurn(command.sessionId, command.text).turn;
+      case "SendTurn": {
+        if (this.must(command.sessionId).session.readOnly) throw new Error("只读会话不能发送消息");
+        return this.startTurn(command.sessionId, command.text, command.config).turn;
+      }
       case "CancelTurn": {
         const s = this.must(command.sessionId);
         if (s.activeTurn?.id !== command.turnId) throw new Error("这一轮已经结束");
@@ -240,19 +382,9 @@ export class MockDaemon {
         this.endTurn(command.sessionId, command.turnId, "cancelled", "用户停止");
         return { type: "Ok" };
       }
-      case "DecideApproval": {
-        const s = this.must(command.sessionId);
-        const resolve = s.approvals.get(command.approvalId);
-        if (!resolve) throw new Error("审批不存在或已处理");
-        s.approvals.delete(command.approvalId);
-        this.append(command.sessionId, {
-          type: "ApprovalDecided",
-          approvalId: command.approvalId,
-          decision: command.decision,
-        });
-        resolve(command.decision);
-        return { type: "Ok" };
-      }
+      case "DecideApproval":
+      case "AnswerQuestion":
+        return this.answer(command);
       case "SteerTurn":
         return { type: "Ok" };
       case "Subscribe": {
@@ -270,16 +402,8 @@ export class MockDaemon {
         connection.streams.delete(command.streamId);
         return { type: "Ok" };
       }
-      case "GetSnapshot": {
-        const s = this.must(command.sessionId);
-        return {
-          type: "Snapshot",
-          sessionId: command.sessionId,
-          cursor: s.log.length,
-          entities: [s.session, s.run],
-          events: [...s.log],
-        };
-      }
+      case "GetSnapshot":
+        return snapshotOf(command.sessionId, this.must(command.sessionId).log);
       default:
         throw new Error(`模拟 daemon 不支持 ${command.type}`);
     }

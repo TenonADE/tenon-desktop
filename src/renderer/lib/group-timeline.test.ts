@@ -1,44 +1,57 @@
+import type { SessionItem, ToolItem, ToolKind } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import type { TimelineEntry, ToolEntry } from "../state/session-reducer";
 import { groupTimeline, summarizeTools } from "./group-timeline";
 
-const tool = (id: string, name: string, status: ToolEntry["status"] = "success"): ToolEntry => ({
-  kind: "tool",
-  key: `tool:${id}`,
-  toolCallId: id,
-  name,
+const tool = (id: string, kind: ToolKind, status: ToolItem["status"] = "completed"): ToolItem => ({
+  type: "tool",
+  id,
+  turnId: "t",
   status,
+  kind,
+  title: id,
+  rawInput: null,
+  locations: [],
+  content: [],
 });
-const say = (id: string): TimelineEntry => ({ kind: "message", key: id, role: "assistant", text: id, streaming: false });
+const say = (id: string): SessionItem => ({ type: "agentMessage", id, turnId: "t", status: "completed", text: id });
 
 describe("groupTimeline", () => {
   it("连续两个及以上的工具合成一组，单个工具保持原样", () => {
-    const items = groupTimeline([say("m1"), tool("a", "Read"), tool("b", "Grep"), say("m2"), tool("c", "Bash")]);
-    expect(items.map((item) => item.kind)).toEqual(["message", "tool-group", "message", "tool"]);
-    expect(items[1]).toMatchObject({ key: "group:tool:a", tools: [{ toolCallId: "a" }, { toolCallId: "b" }] });
+    const items = groupTimeline([say("m1"), tool("a", "read"), tool("b", "search"), say("m2"), tool("c", "execute")]);
+    expect(items.map((item) => item.type)).toEqual(["agentMessage", "tool-group", "agentMessage", "tool"]);
+    expect(items[1]).toMatchObject({ id: "group:a", tools: [{ id: "a" }, { id: "b" }] });
   });
 
   it("审批卡打断分组", () => {
-    const approval: TimelineEntry = { kind: "approval", key: "ap", approvalId: "ap", prompt: "run" };
-    const items = groupTimeline([tool("a", "Read"), tool("b", "Read"), approval, tool("c", "Bash"), tool("d", "Bash")]);
-    expect(items.map((item) => item.kind)).toEqual(["tool-group", "approval", "tool-group"]);
+    const approval: SessionItem = {
+      type: "approval",
+      id: "ap",
+      turnId: "t",
+      parentItemId: "b",
+      status: "pending",
+      prompt: "run",
+      options: ["allowOnce", "deny"],
+    };
+    const items = groupTimeline([tool("a", "read"), tool("b", "read"), approval, tool("c", "execute"), tool("d", "execute")]);
+    expect(items.map((item) => item.type)).toEqual(["tool-group", "approval", "tool-group"]);
   });
 
-  it("组的 key 在追加工具时保持不变", () => {
-    const first = groupTimeline([tool("a", "Read"), tool("b", "Read")]);
-    const second = groupTimeline([tool("a", "Read"), tool("b", "Read"), tool("c", "Edit")]);
-    expect(first[0]?.key).toBe(second[0]?.key);
+  it("组的 id 在追加工具时保持不变", () => {
+    const first = groupTimeline([tool("a", "read"), tool("b", "read")]);
+    const second = groupTimeline([tool("a", "read"), tool("b", "read"), tool("c", "edit")]);
+    expect(first[0]?.id).toBe(second[0]?.id);
   });
 });
 
 describe("summarizeTools", () => {
-  it("按首次出现的顺序计数，并统计运行中和失败", () => {
+  it("按首次出现的顺序计数，等待和运行中都算进行中", () => {
     const summary = summarizeTools([
-      tool("a", "Read"),
-      tool("b", "Grep"),
-      tool("c", "Read", "failed"),
-      tool("d", "Bash", "running"),
+      tool("a", "read"),
+      tool("b", "search"),
+      tool("c", "read", "failed"),
+      tool("d", "execute", "running"),
+      tool("e", "execute", "pending"),
     ]);
-    expect(summary).toEqual({ label: "Read ×2 · Grep · Bash", total: 4, running: 1, failed: 1 });
+    expect(summary).toEqual({ label: "read ×2 · search · execute ×2", total: 5, running: 2, failed: 1 });
   });
 });

@@ -104,7 +104,7 @@ export async function chooseRuntime(page: Page, name: string, account: string) {
 }
 
 export async function send(page: Page, text: string) {
-  await page.getByRole("textbox").fill(text);
+  await page.getByRole("textbox", { name: "消息" }).fill(text);
   await page.getByRole("button", { name: "发送" }).click();
 }
 

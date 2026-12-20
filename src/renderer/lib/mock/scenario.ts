@@ -1,6 +1,17 @@
-// 模拟模式的演示数据：几个处在不同状态的会话，以及收到消息后播放的一轮回复。
-import type { Device, Project, Runtime } from "@tenonade/protocol";
-import { MockDaemon } from "./mock-daemon";
+// 模拟模式的演示数据：直接装入 protocol 的 fixtures/events 样例，另有几个按脚本播放的会话，
+// 以及收到消息后播放的一轮回复。
+import type {
+  Device,
+  Project,
+  QuestionOption,
+  Runtime,
+  RuntimeCapabilities,
+  Session,
+  ToolItem,
+  ToolKind,
+} from "@tenonade/protocol";
+import { fixture } from "./fixtures";
+import { MockDaemon, type Reply } from "./mock-daemon";
 
 const device: Device = { type: "Device", id: "dev-local", name: "本机（模拟）" };
 
@@ -9,7 +20,7 @@ const projects: Project[] = [
   { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "~/Developer/website" },
 ];
 
-const capabilities = {
+const capabilities: RuntimeCapabilities = {
   resume: true,
   steer: true,
   sessionMcp: true,
@@ -18,19 +29,28 @@ const capabilities = {
   permissionRequest: true,
   subSessions: false,
   usageReport: true,
+  reasoning: true,
+  plan: true,
+  planMode: true,
+  subagents: true,
+  fork: false,
+  contextCompaction: true,
+  imageInput: false,
+  permissionModes: ["approval-required", "auto-accept-edits", "full-access"],
 };
 
 const runtimes: Runtime[] = [
-  { type: "Runtime", id: "rt-claude", deviceId: device.id, harness: "claude", accountId: "personal", capabilities },
-  { type: "Runtime", id: "rt-codex", deviceId: device.id, harness: "codex", accountId: "personal", capabilities },
+  { type: "Runtime", id: "rt-claude", deviceId: device.id, harness: "claude", accountId: "personal", models: [], capabilities },
+  { type: "Runtime", id: "rt-codex", deviceId: device.id, harness: "codex", accountId: "personal", models: [], capabilities },
 ];
 
 type Step =
   | { say: string }
-  | { tool: string; input: string; output: string; ms?: number; fail?: boolean; approval?: string };
+  | { tool: ToolKind; title: string; path?: string; command?: string; output: string; ms?: number; fail?: boolean; approval?: string }
+  | { ask: string; options?: QuestionOption[] };
 
 interface PlayOptions {
-  /** 为 true 时不等待，直接写完；遇到审批后转为实时播放。 */
+  /** 为 true 时不等待，直接写完；遇到审批或提问后转为实时播放。 */
   instant?: boolean;
   signal?: AbortSignal;
   end?: { status: "completed" | "failed" | "cancelled"; reason?: string };
@@ -41,73 +61,157 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Step[], options: PlayOptions = {}) {
   let instant = options.instant ?? false;
   const aborted = () => options.signal?.aborted ?? false;
-  let messageId: string | undefined;
-  let messageText = "";
 
-  const finishMessage = () => {
-    if (!messageId) return;
-    d.append(sessionId, { type: "MessageFinal", turnId, messageId, role: "assistant", text: messageText });
-    messageId = undefined;
-    messageText = "";
+  const say = async (text: string) => {
+    const id = d.id("msg");
+    if (instant) {
+      d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id, turnId, status: "completed", text } });
+      return;
+    }
+    d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id, turnId, status: "running", text: "" } });
+    let offset = 0;
+    while (offset < text.length) {
+      if (aborted()) return;
+      // 偶尔整段涌入，覆盖平滑输出的快档。
+      const burst = Math.random() < 0.08;
+      const size = burst ? 60 + Math.floor(Math.random() * 60) : 2 + Math.floor(Math.random() * 6);
+      d.append(sessionId, { type: "ItemDelta", itemId: id, field: "text", delta: text.slice(offset, offset + size) });
+      offset += size;
+      await sleep(25 + Math.random() * 30);
+    }
+    d.append(sessionId, { type: "ItemUpdated", item: { type: "agentMessage", id, turnId, status: "completed", text } });
   };
 
   for (const step of steps) {
     if (aborted()) return;
     if ("say" in step) {
-      messageId ??= d.id("msg");
-      let offset = 0;
-      while (offset < step.say.length) {
-        if (aborted()) return;
-        // 偶尔整段涌入，覆盖平滑输出的快档。
-        const burst = !instant && Math.random() < 0.08;
-        const size = burst ? 60 + Math.floor(Math.random() * 60) : 2 + Math.floor(Math.random() * 6);
-        const delta = step.say.slice(offset, offset + size);
-        offset += size;
-        messageText += delta;
-        d.append(sessionId, { type: "TextDelta", turnId, messageId, delta });
-        if (!instant) await sleep(25 + Math.random() * 30);
-      }
+      await say(step.say);
       continue;
     }
-    finishMessage();
-    const toolCallId = d.id("tool");
-    d.append(sessionId, { type: "ToolStarted", turnId, toolCallId, name: step.tool, input: step.input });
+    if ("ask" in step) {
+      const toolId = d.id("tool");
+      const tool: Omit<ToolItem, "status"> = {
+        type: "tool",
+        id: toolId,
+        turnId,
+        kind: "other",
+        title: "向你确认",
+        rawInput: null,
+        locations: [],
+        content: [],
+      };
+      d.append(sessionId, { type: "ItemAdded", item: { ...tool, status: "running" } });
+      const reply = await d.request(sessionId, {
+        type: "question",
+        id: d.id("q"),
+        turnId,
+        parentItemId: toolId,
+        status: "pending",
+        prompt: step.ask,
+        options: step.options ?? [],
+        multiSelect: false,
+        allowFreeText: true,
+        secret: false,
+      });
+      instant = false;
+      if (aborted() || reply.type !== "AnswerQuestion") return;
+      d.append(sessionId, { type: "ItemUpdated", item: { ...tool, status: "completed" } });
+      const picked = reply.answer.selected.map((id) => step.options?.find((option) => option.id === id)?.label ?? id);
+      await say(`好的：${[...picked, reply.answer.text].filter(Boolean).join("，")}。这一轮先到这里。`);
+      continue;
+    }
+    const toolId = d.id("tool");
+    const execute = step.tool === "execute";
+    const base: Omit<ToolItem, "status"> = {
+      type: "tool",
+      id: toolId,
+      turnId,
+      kind: step.tool,
+      title: step.title,
+      rawInput: execute ? { command: step.command ?? "" } : step.path ? { path: step.path } : null,
+      locations: step.path ? [{ path: step.path }] : [],
+      content: [],
+      ...(execute ? { command: step.command ?? "", output: "" } : {}),
+    };
+    d.append(sessionId, { type: "ItemAdded", item: { ...base, status: step.approval ? "pending" : "running" } });
     if (step.approval) {
-      const decision = await d.requestApproval(sessionId, turnId, step.approval, toolCallId);
+      const reply = await d.request(sessionId, {
+        type: "approval",
+        id: d.id("ap"),
+        turnId,
+        parentItemId: toolId,
+        status: "pending",
+        prompt: step.approval,
+        options: ["allowOnce", "allowSession", "deny"],
+      });
       instant = false;
       if (aborted()) return;
-      if (decision === "deny") {
-        d.append(sessionId, { type: "ToolFinished", turnId, toolCallId, success: false, output: "用户拒绝执行" });
-        messageId = d.id("msg");
-        messageText = "好的，这一步先不执行。";
-        d.append(sessionId, { type: "TextDelta", turnId, messageId, delta: messageText });
+      if (reply.type !== "DecideApproval" || !reply.decision.startsWith("allow")) {
+        d.append(sessionId, {
+          type: "ItemUpdated",
+          item: { ...base, status: "failed", content: [{ type: "markdown", text: "用户拒绝执行" }] },
+        });
+        await say("好的，这一步先不执行。");
         break;
       }
+      d.append(sessionId, { type: "ItemUpdated", item: { ...base, status: "running" } });
     }
     if (!instant) await sleep(step.ms ?? 600);
     if (aborted()) return;
-    d.append(sessionId, { type: "ToolFinished", turnId, toolCallId, success: !step.fail, output: step.output });
+    const status = step.fail ? "failed" : "completed";
+    if (execute) {
+      d.append(sessionId, { type: "ItemDelta", itemId: toolId, field: "output", delta: step.output, endStatus: status, exitCode: step.fail ? 1 : 0 });
+    } else {
+      d.append(sessionId, { type: "ItemUpdated", item: { ...base, status, content: [{ type: "markdown", text: step.output }] } });
+    }
   }
-  finishMessage();
+  if (aborted()) return;
   const end = options.end ?? { status: "completed" };
+  if (end.status === "failed") {
+    d.append(sessionId, {
+      type: "ItemAdded",
+      item: { type: "error", id: d.id("err"), turnId, status: "failed", message: end.reason ?? "这一轮失败了", retryable: true },
+    });
+  }
   d.endTurn(sessionId, turnId, end.status, end.reason);
 }
 
 function liveReply(text: string): Step[] {
   return [
     { say: `收到：「${text.slice(0, 40)}」。先看一下相关代码。\n\n` },
-    { tool: "Read", input: "src/renderer/lib/client.ts", output: "312 行", ms: 500 },
-    { tool: "Grep", input: "Credit", output: "client.ts: 6 处\nmock-daemon.ts: 4 处", ms: 400 },
-    { tool: "Read", input: "src/renderer/lib/mock/mock-daemon.ts", output: "268 行", ms: 450 },
+    { tool: "read", title: "读取 client.ts", path: "src/renderer/lib/client.ts", output: "371 行", ms: 500 },
+    { tool: "search", title: "搜索 Credit", output: "client.ts: 6 处\nmock-daemon.ts: 4 处", ms: 400 },
+    { tool: "read", title: "读取 mock-daemon.ts", path: "src/renderer/lib/mock/mock-daemon.ts", output: "330 行", ms: 450 },
     {
       say:
         "## 结论\n\n客户端在**处理完事件之后**才补发额度，所以消费跟不上时 daemon 会自然停下来：\n\n" +
         "```ts\nif (sub.consumed >= this.creditWindow / 2) {\n  this.send({ type: \"Credit\", streamId, credit: sub.consumed });\n  sub.consumed = 0;\n}\n```\n\n" +
         "接下来跑一遍测试确认。\n",
     },
-    { tool: "Bash", input: "pnpm test", output: "Test Files  6 passed\nTests  31 passed", ms: 1400, approval: "运行 `pnpm test`" },
+    {
+      tool: "execute",
+      title: "运行测试",
+      command: "pnpm test",
+      output: "Test Files  6 passed\nTests  31 passed\n",
+      ms: 1400,
+      approval: "运行 `pnpm test`",
+    },
     { say: "测试全部通过。需要的话我可以再补一个断线重连的用例。" },
+    { ask: "还需要我补充什么？直接写下来就行。" },
   ];
+}
+
+/** 装入样例，停在第 pauseAt 条（待答请求）之后；回答后跳过样例里的回答，接着播放剩余部分。 */
+function loadPaused(d: MockDaemon, name: string, pauseAt: number, patch: Partial<Session>) {
+  const events = fixture(name);
+  const request = events[pauseAt - 1];
+  if (request?.type !== "ItemAdded") throw new Error(`mock: ${name} 第 ${pauseAt} 条不是请求`);
+  const sessionId = d.load(events.slice(0, pauseAt), patch);
+  d.onReply(sessionId, request.item.id, (reply: Reply) => {
+    const allowed = reply.type === "AnswerQuestion" || reply.decision.startsWith("allow");
+    if (allowed) d.replay(events.slice(pauseAt + 1));
+    else d.endTurn(sessionId, request.item.turnId!, "completed");
+  });
 }
 
 /** 建一个带演示数据的模拟 daemon。 */
@@ -119,6 +223,22 @@ export function createDemoDaemon(): MockDaemon {
     runStartDelayMs: 900,
     onTurn: (sessionId, turn, signal) => void play(d, sessionId, turn.id, liveReply(turn.text), { signal }),
   });
+  const claude = { projectId: "p-tenon", runtimeId: "rt-claude" };
+  const codex = { projectId: "p-site", runtimeId: "rt-codex" };
+
+  // 协议样例：历史会话。
+  d.load(fixture("streaming"), { ...claude, title: "总结这个项目" });
+  d.load(fixture("edit"), { ...claude, title: "更新 README 标题和测试命令" });
+  d.load(fixture("execute"), { ...codex, title: "运行测试" });
+  d.load(fixture("plan"), { ...claude, title: "核对开发流程" });
+  d.load(fixture("compaction"), { ...codex, title: "整理现有上下文" });
+  d.load(fixture("interrupted"), { ...codex, title: "读取测试配置（进程退出）" });
+  d.load(fixture("subagent-parent"), { ...claude, title: "请子 agent 核对测试命令" });
+  d.load(fixture("subagent-child"), { ...claude, title: "子 agent：检查测试命令" });
+  // 协议样例：停在待答请求上，回答后接着播放。
+  loadPaused(d, "approval", 6, { ...claude, title: "查看测试配置" });
+  loadPaused(d, "question", 6, { ...claude, title: "准备报告" });
+  loadPaused(d, "secret", 6, { ...codex, title: "完成身份确认" });
 
   const history = (projectId: string, runtimeId: string, title: string) => {
     const session = d.createSession(projectId, runtimeId, title);
@@ -126,54 +246,9 @@ export function createDemoDaemon(): MockDaemon {
     return session.id;
   };
   const seed = (sessionId: string, text: string, steps: Step[], options: PlayOptions = {}) => {
-    const { turn, signal } = d.startTurn(sessionId, text, false);
+    const { turn, signal } = d.startTurn(sessionId, text, undefined, false);
     return play(d, sessionId, turn.id, steps, { ...options, instant: true, signal });
   };
-
-  // 已完成，未读。
-  const a = history("p-tenon", "rt-claude", "daemon-link 重连改成指数退避");
-  void seed(
-    a,
-    "把 daemon-link 的重连改成指数退避，上限 5 秒",
-    [
-      { say: "先找到现在的重连逻辑。\n" },
-      { tool: "Grep", input: "reconnect", output: "src/renderer/lib/client.ts:212" },
-      { tool: "Read", input: "src/renderer/lib/client.ts", output: "312 行" },
-      { tool: "Edit", input: "src/renderer/lib/client.ts", output: "+6 −3" },
-      {
-        say:
-          "改好了，等待时间依次是 **250ms → 500ms → 1s → 2s → 5s**，之后一直按 5 秒重试：\n\n" +
-          "```ts\nconst delay = delays[Math.min(attempt, delays.length - 1)];\n```\n\n" +
-          "- 握手成功后计数清零\n- 版本被拒绝时不再重试\n",
-      },
-    ],
-  );
-
-  // 等待你审批。
-  const b = history("p-tenon", "rt-claude", "给 smoothStream 补测试");
-  void seed(
-    b,
-    "给 smoothStream 补几个测试，覆盖快档和收尾",
-    [
-      { say: "我会覆盖三种情况：慢速输入、突发输入切到快档、流结束时一次吐完。\n" },
-      { tool: "Read", input: "src/renderer/lib/smooth-stream.ts", output: "96 行" },
-      { tool: "Write", input: "src/renderer/lib/smooth-stream.test.ts", output: "+74" },
-      { tool: "Bash", input: "pnpm vitest run smooth-stream", output: "Tests  5 passed", approval: "运行 `pnpm vitest run smooth-stream`" },
-      { say: "5 个用例全部通过。" },
-    ],
-  );
-
-  // 出错。
-  const c = history("p-site", "rt-codex", "排查 CI 偶发失败");
-  void seed(
-    c,
-    "CI 上 e2e 偶尔超时，帮我看看",
-    [
-      { say: "先复现一下。\n" },
-      { tool: "Bash", input: "pnpm e2e --repeat 5", output: "3 failed: timeout after 30000ms", fail: true, ms: 0 },
-    ],
-    { end: { status: "failed", reason: "Bash 退出码 1：3 个用例超时" } },
-  );
 
   // 中断。
   const e = history("p-site", "rt-claude", "整理 README");

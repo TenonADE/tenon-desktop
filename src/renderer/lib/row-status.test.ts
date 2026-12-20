@@ -37,7 +37,7 @@ describe("rowFacts", () => {
   });
 
   it("有待审批时为等待你，即使这一轮仍在运行", () => {
-    const slice = { ...emptySlice("s"), runStarted: true, activeTurnId: "t", pendingApprovals: ["a"] };
+    const slice = { ...emptySlice("s"), runStarted: true, activeTurnId: "t", pendingRequests: ["a"] };
     expect(deriveRowStatus(rowFacts(slice, 0))).toBe("waiting");
   });
 

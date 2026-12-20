@@ -36,7 +36,7 @@ export function rowFacts(slice: SessionSlice, readSeq: number): RowFacts {
   const running = slice.activeTurnId !== undefined;
   const ended = !running ? slice.lastTurn : undefined;
   return {
-    waiting: slice.pendingApprovals.length > 0 || slice.pendingQuestions.length > 0,
+    waiting: slice.pendingRequests.length > 0,
     failed: ended?.status === "failed",
     running,
     interrupted: ended?.status === "cancelled",

@@ -23,7 +23,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
   const activeTurnId = slice.activeTurnId;
 
   let content;
-  if (slice.pendingApprovals.length > 0 || slice.pendingQuestions.length > 0) {
+  if (slice.pendingRequests.length > 0) {
     content = (
       <>
         <StatusDot tone="waiting" />

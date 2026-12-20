@@ -1,4 +1,4 @@
-import type { Credit, Request, SessionEvent, Snapshot, Subscribe } from "@tenonade/protocol";
+import { PROTOCOL_VERSIONS, type Credit, type Request, type SessionEvent, type Snapshot, type Subscribe } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { ProtocolClient, type ConnectionStatus } from "./client";
 import { MockDaemon } from "./mock/mock-daemon";
@@ -18,7 +18,8 @@ function setup(options: { creditWindow?: number } = {}) {
   const events: SessionEvent[] = [];
   const snapshots: Snapshot[] = [];
   const handlers = { onEvent: (e: SessionEvent) => events.push(e), onSnapshot: (s: Snapshot) => snapshots.push(s) };
-  const say = (delta: string) => daemon.append(session.id, { type: "TextDelta", turnId: "t", messageId: "m", delta });
+  const say = (text: string) =>
+    daemon.append(session.id, { type: "ItemAdded", item: { type: "notice", id: daemon.id("n"), status: "completed", text } });
   const commands = <T extends Request["command"]["type"]>(type: T) =>
     daemon.received
       .filter((m): m is Request => m.type === "Request" && m.command.type === type)
@@ -32,7 +33,7 @@ describe("ProtocolClient", () => {
     const { client, daemon, statuses } = setup();
     client.start();
     await settle();
-    expect(daemon.received[0]).toMatchObject({ type: "Hello", versions: { min: 1, max: 1 } });
+    expect(daemon.received[0]).toMatchObject({ type: "Hello", versions: PROTOCOL_VERSIONS });
     expect(statuses.at(-1)).toBe("open");
     const [sessions, runtimes] = await Promise.all([
       client.request({ type: "ListSessions" }),

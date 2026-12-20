@@ -113,14 +113,16 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       await expect(page.getByText("等待你审批")).toBeVisible();
       await expect(page.getByText("允许读取远端项目的 README.md 吗？")).toBeVisible();
       await shot(page, "lan-approval");
-      await page.getByRole("button", { name: /^允许/ }).click();
-      await expect(page.getByText("已允许")).toBeVisible();
+      await page.getByRole("button", { name: /^本次允许/ }).click();
+      await expect(page.getByText("已允许（本次）")).toBeVisible();
       await expect(page.getByText(/即可启动开发服务器/)).toBeVisible();
       await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
       await shot(page, "lan-reply");
       const before = await page.evaluate(() => window.received);
       expect(before.at(-1)).toMatchObject({ type: "TurnEnded", status: "completed" });
-      expect(before).toContainEqual(expect.objectContaining({ type: "ApprovalDecided", decision: "allow" }));
+      expect(before).toContainEqual(expect.objectContaining({
+        type: "ItemUpdated", item: expect.objectContaining({ type: "approval", status: "answered", decision: "allowOnce" }),
+      }));
       expect(tenon(remote, "session", "list").sessions).toMatchObject([{ title }]);
 
       await stop(daemon, "SIGKILL");
@@ -136,14 +138,14 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       expect(after).toHaveLength(before.length + 1);
       expect(after.at(-1)).toMatchObject({ type: "RunEnded", status: "failed" });
       expect(after.map((event) => event.seq)).toEqual(after.map((_, index) => index + 1));
-      await expect(page.getByText("已允许")).toHaveCount(1);
+      await expect(page.getByText("已允许（本次）")).toHaveCount(1);
       await shot(page, "lan-reconnected");
 
       const reopened = await start();
       await expect(reopened.getByRole("navigation").getByText(title)).toBeVisible();
       await reopened.getByRole("navigation").getByText(title).click();
       await expect(reopened.getByText(/即可启动开发服务器/)).toHaveCount(1);
-      await expect(reopened.getByText("已允许")).toHaveCount(1);
+      await expect(reopened.getByText("已允许（本次）")).toHaveCount(1);
       expect(tenon(home, "daemon", "status").running).toBe(false);
       expect(tenon(remote, "clients", "list").clients).toEqual(clients);
       await shot(reopened, "lan-reopened");

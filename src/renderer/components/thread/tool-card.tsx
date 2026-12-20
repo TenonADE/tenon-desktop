@@ -1,19 +1,22 @@
+import type { ItemStatus, ToolItem } from "@tenonade/protocol";
 import { Check, ChevronRight, X } from "lucide-react";
 import { useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { summarizeTools, type ToolGroupItem } from "@/lib/group-timeline";
-import type { ToolEntry } from "@/state/session-reducer";
+import { toolOutput } from "@/lib/tool-output";
 
-function ToolStatusIcon({ status }: { status: ToolEntry["status"] }) {
-  if (status === "running") return <Spinner className="size-3 text-status-running" />;
+function ToolStatusIcon({ status }: { status: ItemStatus }) {
+  if (status === "pending" || status === "running") return <Spinner className="size-3 text-status-running" />;
   if (status === "failed") return <X className="size-3.5 text-status-error" />;
+  if (status === "cancelled") return <X className="size-3.5 text-fg-subtle" />;
   return <Check className="size-3.5 text-status-success" />;
 }
 
-export function ToolCard({ item }: { item: ToolEntry }) {
+export function ToolCard({ item }: { item: ToolItem }) {
   const [open, setOpen] = useState(false);
-  const canOpen = Boolean(item.output);
+  const output = toolOutput(item);
+  const canOpen = output.length > 0;
   return (
     <div className="py-0.5">
       <button
@@ -23,13 +26,13 @@ export function ToolCard({ item }: { item: ToolEntry }) {
         className="group flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-fg-muted hover:bg-hover disabled:hover:bg-transparent"
       >
         <ToolStatusIcon status={item.status} />
-        <span className="font-medium text-fg">{item.name}</span>
-        {item.input && <span className="min-w-0 flex-1 truncate font-mono text-xs">{item.input}</span>}
+        <span className="min-w-0 truncate font-medium text-fg">{item.title}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs">{item.kind}</span>
         {canOpen && <ChevronRight className={cn("ml-auto size-3.5 shrink-0 transition-transform", open && "rotate-90")} />}
       </button>
-      {open && item.output && (
+      {open && canOpen && (
         <pre className="selectable mt-1 mb-1 ml-6 max-h-64 overflow-auto rounded-md bg-code px-3 py-2 font-mono text-xs whitespace-pre-wrap text-fg-muted">
-          {item.output}
+          {output}
         </pre>
       )}
     </div>
@@ -50,7 +53,7 @@ export function ToolGroup({ item }: { item: ToolGroupItem }) {
         {summary.running > 0 ? (
           <Spinner className="size-3 text-status-running" />
         ) : (
-          <ToolStatusIcon status={summary.failed > 0 ? "failed" : "success"} />
+          <ToolStatusIcon status={summary.failed > 0 ? "failed" : "completed"} />
         )}
         <span className="font-medium text-fg">{summary.total} 个工具调用</span>
         <span className="min-w-0 flex-1 truncate text-xs">{summary.label}</span>
@@ -60,7 +63,7 @@ export function ToolGroup({ item }: { item: ToolGroupItem }) {
       {open && (
         <div className="ml-3 border-l border-line pl-2">
           {item.tools.map((tool) => (
-            <ToolCard key={tool.key} item={tool} />
+            <ToolCard key={tool.id} item={tool} />
           ))}
         </div>
       )}
