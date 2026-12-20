@@ -72,13 +72,17 @@ export async function withDesktop(
     return app.firstWindow();
   }
   try {
-    // 本机若允许任意写入，touch 不会触发审批。只为本次真实 app-server 收紧沙箱。
-    if (name === "codex") {
+    // 本机的原生设置可能自动放行写入，审批就不会出现。只为本次真实进程指定需要审批的模式。
+    const strict: Record<string, string> = {
+      codex: `codex -c 'sandbox_mode="read-only"' -c 'approval_policy="on-request"'`,
+      claude: "claude --permission-mode default",
+    };
+    if (strict[name]) {
       const bin = join(home, "bin");
       mkdirSync(bin);
-      writeFileSync(join(bin, "codex"), `#!/bin/sh
+      writeFileSync(join(bin, name), `#!/bin/sh
 export PATH="\${PATH#*:}"
-exec codex -c 'sandbox_mode="read-only"' -c 'approval_policy="on-request"' "$@"
+exec ${strict[name]} "$@"
 `, { mode: 0o700 });
       env.PATH = bin + ":" + env.PATH;
     }

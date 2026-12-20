@@ -59,7 +59,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemo
 
 每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`，生成的配对链接会遮挡。局域网用例要求测试机有 `10.0.0.x` 网卡地址，运行两个隔离的 daemon，用模拟 Runtime 验证加密聊天、审批、断线补推、重新打开和撤销。mDNS 可用时还会在远端重启时更换端口，验证地址更新。
 
-真实测试每个 Runtime 发三条短消息，会消耗额度并留下原生会话记录。测试只在核对操作与临时路径后点击“允许”，Claude 写入 `proof.txt`，Codex 执行 `touch tenon-e2e-ok`。为稳定触发人工审批，测试仅给本次 Codex app-server 指定只读沙箱和按需审批，不写外部配置。测试会强制结束自己的 daemon，检查重连补推，重新打开桌面端验证历史和原生续接。
+真实测试每个 Runtime 发三条短消息，会消耗额度并留下原生会话记录。测试只在核对操作与临时路径后点击“允许”，Claude 写入 `proof.txt`，Codex 执行 `touch tenon-e2e-ok`。为稳定触发人工审批，测试仅给本次进程指定需要审批的模式：Claude 用 `--permission-mode default`，Codex app-server 用只读沙箱和按需审批，不写外部配置。测试会强制结束自己的 daemon，检查重连补推，重新打开桌面端验证历史和原生续接。
 
 ## 目录
 
