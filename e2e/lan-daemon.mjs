@@ -4,20 +4,27 @@ import { resolve } from "node:path";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
 const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
+const { Items, tool } = await import(resolve("../daemon/dist/runtime/items.js"));
 
 function session(nativeSessionId = randomUUID()) {
   return {
     nativeSessionId,
     async *sendTurn(turn, callbacks) {
-      const toolCallId = turn.id;
-      yield { type: "ToolStarted", toolCallId, name: "Read", input: "README.md" };
-      const decision = await callbacks.requestPermission({ toolCallId, prompt: "允许读取远端项目的 README.md 吗？" });
-      const success = decision === "allow";
-      yield { type: "ToolFinished", toolCallId, success, output: success ? "pnpm dev" : "" };
+      const items = new Items();
+      const call = { ...tool(turn.id, "read", "Read README.md", { file_path: "README.md" }, "pending"),
+        locations: [{ path: "README.md" }] };
+      yield items.put(call);
+      const decision = await callbacks.requestPermission({
+        prompt: "允许读取远端项目的 README.md 吗？", tool: call, options: ["allowOnce", "deny"],
+      });
+      const success = decision === "allowOnce";
+      yield items.put(success
+        ? { ...call, status: "completed", content: [{ type: "markdown", text: "pnpm dev" }] }
+        : { ...call, status: "failed" });
       const text = success ? "在远端项目目录运行 `pnpm dev` 即可启动开发服务器。" : "已取消读取。";
       const messageId = randomUUID();
-      yield { type: "TextDelta", messageId, delta: text };
-      yield { type: "MessageFinal", messageId, role: "assistant", text };
+      yield* items.text(messageId, "agentMessage", text);
+      yield items.put({ type: "agentMessage", id: messageId, status: "completed", text });
       yield { type: "TurnEnded", status: "completed" };
     },
     async cancelTurn() {},
@@ -30,6 +37,8 @@ const daemon = await startDaemon({ drivers: [{
   capabilities: {
     resume: true, steer: false, sessionMcp: false, disableBuiltinTools: false,
     nativeRemoteExec: false, permissionRequest: true, subSessions: false, usageReport: false,
+    reasoning: false, plan: false, planMode: false, subagents: false, fork: false,
+    contextCompaction: false, imageInput: false, permissionModes: ["approval-required"],
   },
   async startSession() { return session(); },
   async resumeSession(_, id) { return session(id); },
