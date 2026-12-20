@@ -37,9 +37,9 @@ const driver = (harness) => ({
 
 const worker = driver("worker");
 // 首次探测由界面测试释放，委派触发的重试立即成功。
-worker.discover = async () => {
+worker.discover = async signal => {
   worker.discover = async () => ({ models: [] });
-  await once(process, "message");
+  await once(process, "message", { signal });
   throw new Error("worker offline");
 };
 const daemon = await startDaemon({ drivers: [driver("lead"), worker] });
