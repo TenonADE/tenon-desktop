@@ -4,26 +4,31 @@ import {
   applyItemDelta,
   canRespondToItem,
   PROTOCOL_VERSIONS,
+  unattendedDecision,
   type AnswerQuestion,
   type ApprovalItem,
   type Command,
   type CommandResult,
   type DecideApproval,
-  type DelegatedFrom,
   type Device,
   type EndStatus,
   type Entity,
+  type ForkSession,
+  type Injection,
   type Message,
   type Project,
+  type ProtocolError,
   type QuestionItem,
   type Run,
   type Runtime,
   type Session,
   type SessionConfig,
   type SessionEvent,
+  type SessionInjections,
   type SessionItem,
   type Snapshot,
   type Turn,
+  type TurnError,
   type UnknownEvent,
   type UsageUpdated,
 } from "@tenonade/protocol";
@@ -32,6 +37,23 @@ import type { OpenTransport, TransportHandlers } from "../transport";
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EventInput = DistributiveOmit<Exclude<SessionEvent, UnknownEvent>, "sessionId" | "seq">;
 export type Reply = DecideApproval | AnswerQuestion;
+type Handler<T extends Command["type"]> = (command: Extract<Command, { type: T }>) => CommandResult | Promise<CommandResult>;
+export type CommandHandlers = { [T in Command["type"]]?: Handler<T> };
+
+/** 带协议错误体的失败，例如 UnsupportedCapability 或带错误码的 CommandError。 */
+export class MockError extends Error {
+  constructor(readonly error: ProtocolError) {
+    super(error.message ?? error.type);
+  }
+}
+
+export const commandError = (code: string, message: string) => new MockError({ type: "CommandError", code, message });
+
+/** 委派工具的估算注入量，合计约 520 tokens。 */
+const DELEGATION_TOOLS: Injection[] = [
+  ["delegate", 145], ["list_runtimes", 38], ["get_delegation", 52], ["list_delegations", 60],
+  ["cancel_delegation", 41], ["steer_delegation", 74], ["read_receipt", 110],
+].map(([name, estimatedTokens]) => ({ kind: "mcpTool", source: "tenon", name: name as string, estimatedTokens: estimatedTokens as number }));
 
 interface MockSession {
   session: Session;
@@ -44,6 +66,8 @@ interface MockSession {
   activeTurn?: { id: string; abort: AbortController };
   /** 等待回答的审批和提问：条目 ID → 收到回答后继续播放。 */
   waiters: Map<string, (reply: Reply) => void>;
+  /** 本会话的委派工具注入偏好。 */
+  delegationTools: boolean;
 }
 
 interface Stream {
@@ -58,6 +82,8 @@ interface Connection {
   streams: Map<string, Stream>;
   open: boolean;
   greeted: boolean;
+  /** 已用 ListRuntimes(subscribe) 订阅目录变更。 */
+  runtimes: boolean;
 }
 
 export interface MockDaemonOptions {
@@ -68,6 +94,8 @@ export interface MockDaemonOptions {
   onTurn?(sessionId: string, turn: Turn, signal: AbortSignal): void;
   /** 新会话的 RunStarted 延迟多久出现，用来展示“启动中”。 */
   runStartDelayMs?: number;
+  /** 场景自定义的命令处理，例如 Runtime 刷新、额度和 CLI 更新。 */
+  commands?: CommandHandlers;
 }
 
 /** 按日志折叠出每个条目的最新值，保持首次出现的顺序。 */
@@ -84,12 +112,15 @@ export function itemsOf(log: readonly SessionEvent[]): SessionItem[] {
 export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Snapshot {
   const entities = new Map<string, Entity>();
   let usage: UsageUpdated | undefined;
-  const end = (key: string, status: EndStatus, reason?: string) => {
+  const end = (key: string, status: EndStatus, reason?: string, error?: TurnError) => {
     const entity = entities.get(key) as Run | Turn;
-    entities.set(key, { ...entity, status, ...(reason ? { reason } : {}) });
+    entities.set(key, { ...entity, status, ...(reason ? { reason } : {}), ...(error ? { error } : {}) });
   };
   for (const event of log) {
     if (event.type === "SessionCreated") entities.set("session", event.session);
+    if (event.type === "UnattendedChanged") {
+      entities.set("session", { ...(entities.get("session") as Session), unattended: event.enabled });
+    }
     if (event.type === "RunStarted") {
       entities.set(`run:${event.run.id}`, event.run);
       // 交接后 Session.runtimeId 跟随新 Run。
@@ -98,7 +129,7 @@ export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Sna
     }
     if (event.type === "RunEnded") end(`run:${event.runId}`, event.status, event.reason);
     if (event.type === "TurnStarted") entities.set(`turn:${event.turn.id}`, event.turn);
-    if (event.type === "TurnEnded") end(`turn:${event.turnId}`, event.status, event.reason);
+    if (event.type === "TurnEnded") end(`turn:${event.turnId}`, event.status, event.reason, event.error);
     if (event.type === "UsageUpdated") usage = event;
   }
   return {
@@ -115,15 +146,21 @@ export class MockDaemon {
   /** 所有连接收到的客户端消息，测试用来检查 Subscribe 的 cursor 和 Credit。 */
   readonly received: Message[] = [];
   readonly sessions = new Map<string, MockSession>();
+  readonly projects: Project[];
+  readonly runtimes: Runtime[];
+  globalDelegationTools = true;
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
   replayOverlap = 0;
   private readonly connections = new Set<Connection>();
   private nextId = 0;
 
-  constructor(private readonly options: MockDaemonOptions = {}) {}
+  constructor(private readonly options: MockDaemonOptions = {}) {
+    this.projects = [...(options.projects ?? [])];
+    this.runtimes = [...(options.runtimes ?? [])];
+  }
 
   open: OpenTransport = async (handlers) => {
-    const connection: Connection = { handlers, streams: new Map(), open: true, greeted: false };
+    const connection: Connection = { handlers, streams: new Map(), open: true, greeted: false, runtimes: false };
     this.connections.add(connection);
     return {
       send: (line) => {
@@ -149,25 +186,33 @@ export class MockDaemon {
   createSession(
     projectId: string,
     runtimeId: string,
-    title?: string,
-    config: SessionConfig = {},
-    delegatedFrom?: DelegatedFrom,
+    extra: Partial<Omit<Session, "type" | "id" | "projectId" | "runtimeId">> = {},
+    delegationTools = true,
   ): Session {
     const id = this.id("s");
-    const session: Session = {
-      type: "Session",
-      id,
-      projectId,
-      runtimeId,
-      kind: "main",
-      readOnly: false,
-      config,
-      ...(title ? { title } : {}),
-      ...(delegatedFrom ? { delegatedFrom } : {}),
-    };
-    this.sessions.set(id, { session, run: this.newRun(session), runStarted: false, log: [], compactedThrough: 0, waiters: new Map() });
+    const session: Session = { type: "Session", id, projectId, runtimeId, kind: "main", readOnly: false, canDelegate: true, config: {}, ...extra };
+    this.sessions.set(id, {
+      session, run: this.newRun(session), runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), delegationTools,
+    });
     this.append(id, { type: "SessionCreated", session });
     return session;
+  }
+
+  /** 替换一个 Runtime，推给已订阅目录的连接。 */
+  setRuntime(runtime: Runtime): Runtime {
+    const at = this.runtimes.findIndex((item) => item.id === runtime.id);
+    if (at < 0) this.runtimes.push(runtime);
+    else this.runtimes[at] = runtime;
+    for (const connection of this.connections) {
+      if (connection.runtimes) this.deliver(connection, { type: "RuntimeUpdated", runtime });
+    }
+    return runtime;
+  }
+
+  runtime(id: string): Runtime {
+    const runtime = this.runtimes.find((item) => item.id === id);
+    if (!runtime) throw commandError("NotFound", `没有 Runtime ${id}`);
+    return runtime;
   }
 
   /** 原样装入一段事件日志（例如 protocol 的 fixtures/events），patch 覆盖会话的标题、项目等字段。 */
@@ -175,7 +220,7 @@ export class MockDaemon {
     const first = events[0];
     if (first?.type !== "SessionCreated") throw new Error("mock: 日志要以 SessionCreated 开头");
     const session = { ...first.session, ...patch };
-    this.sessions.set(session.id, { session, runStarted: false, log: [], compactedThrough: 0, waiters: new Map() });
+    this.sessions.set(session.id, { session, runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), delegationTools: true });
     this.append(session.id, { type: "SessionCreated", session });
     this.replay(events.slice(1));
     return session.id;
@@ -214,7 +259,7 @@ export class MockDaemon {
   }
 
   /** 结束一轮：先收尾这一轮还没结束的条目，待答请求标为失效。 */
-  endTurn(sessionId: string, turnId: string, status: EndStatus, reason?: string): void {
+  endTurn(sessionId: string, turnId: string, status: EndStatus, reason?: string, error?: TurnError): void {
     const s = this.must(sessionId);
     for (const item of itemsOf(s.log)) {
       // 委派卡片的状态跟随受托会话，不随发起轮结束。
@@ -226,16 +271,80 @@ export class MockDaemon {
         this.append(sessionId, { type: "ItemUpdated", item: { ...item, status: "cancelled" } as SessionItem });
       }
     }
-    this.append(sessionId, { type: "TurnEnded", turnId, status, ...(reason ? { reason } : {}) });
+    this.append(sessionId, { type: "TurnEnded", turnId, status, ...(reason ? { reason } : {}), ...(error ? { error } : {}) });
   }
 
-  /** 写入一个待答的审批或提问，等待客户端回答。 */
+  /** 写入一个待答的审批或提问，等待客户端回答。无人值守时有临时许可的审批直接写成已通过。 */
   request(sessionId: string, item: ApprovalItem | QuestionItem): Promise<Reply> {
     const s = this.must(sessionId);
+    const decision = item.type === "approval" && s.session.unattended ? unattendedDecision(item.options) : undefined;
+    if (item.type === "approval" && decision) {
+      this.append(sessionId, { type: "ItemAdded", item: { ...item, status: "answered", decision, decidedBy: "unattended" } });
+      return Promise.resolve({ type: "DecideApproval", sessionId, approvalId: item.id, decision });
+    }
     return new Promise((resolve) => {
       s.waiters.set(item.id, resolve);
       this.append(sessionId, { type: "ItemAdded", item });
     });
+  }
+
+  /** 开启无人值守后，结算本会话仍在等待、带临时许可的审批。 */
+  private settleUnattended(sessionId: string): void {
+    const s = this.must(sessionId);
+    for (const item of itemsOf(s.log)) {
+      if (item.type !== "approval" || item.status !== "pending") continue;
+      const decision = unattendedDecision(item.options);
+      if (!decision) continue;
+      this.append(sessionId, { type: "ItemUpdated", item: { ...item, status: "answered", decision, decidedBy: "unattended" } });
+      const then = s.waiters.get(item.id);
+      s.waiters.delete(item.id);
+      then?.({ type: "DecideApproval", sessionId, approvalId: item.id, decision });
+    }
+  }
+
+  private injections(sessionId: string): SessionInjections {
+    const s = this.must(sessionId);
+    const enabled = !s.session.readOnly && s.session.canDelegate && this.globalDelegationTools && s.delegationTools;
+    const items = enabled ? DELEGATION_TOOLS : [];
+    return {
+      type: "SessionInjections",
+      sessionId,
+      delegationToolsEnabled: enabled,
+      sessionDelegationTools: s.delegationTools,
+      globalDelegationTools: this.globalDelegationTools,
+      estimated: true,
+      items,
+      totalEstimatedTokens: items.reduce((sum, item) => sum + item.estimatedTokens, 0),
+    };
+  }
+
+  /** 从可写、空闲会话的轮次或条目处分叉：新会话只带来源链接，按回放记录方法。 */
+  fork(command: ForkSession): Session {
+    const s = this.must(command.sessionId);
+    if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能分叉");
+    if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再分叉");
+    const { at } = command;
+    const terminal = (item: SessionItem) => !["pending", "running"].includes(item.status);
+    const throughSeq = at.kind === "turn"
+      ? s.log.find((event) => event.type === "TurnEnded" && event.turnId === at.id)?.seq
+      : s.log.find((event) => (event.type === "ItemAdded" || event.type === "ItemUpdated")
+        && event.item.id === at.id && terminal(event.item))?.seq;
+    if (throughSeq === undefined) throw commandError("InvalidForkPoint", "分叉点不存在或还没结束");
+    const budget = command.replayBudgetTokens ?? 16_000;
+    const chars = itemsOf(s.log.slice(0, throughSeq))
+      .reduce((sum, item) => sum + (item.type === "userMessage" || item.type === "agentMessage" ? item.text.length : 0), 0);
+    const { projectId, runtimeId, config, canDelegate, title } = s.session;
+    const session = this.createSession(projectId, runtimeId, {
+      config,
+      canDelegate,
+      title: command.title ?? `${title ?? "未命名会话"}（分叉）`,
+      forkedFrom: {
+        sessionId: s.session.id, at, throughSeq, method: "replay",
+        replayedTokens: Math.min(Math.ceil(chars / 4), budget), replayBudgetTokens: budget,
+      },
+    }, s.delegationTools);
+    setTimeout(() => this.startRun(session.id), this.options.runStartDelayMs ?? 0);
+    return session;
   }
 
   /** 已写入日志的条目在被回答后继续播放。 */
@@ -247,6 +356,7 @@ export class MockDaemon {
     const s = this.must(sessionId);
     const event = { ...input, sessionId, seq: s.log.length + 1 } as SessionEvent;
     s.log.push(event);
+    if (event.type === "UnattendedChanged") s.session = { ...s.session, unattended: event.enabled };
     if (event.type === "RunStarted") {
       s.run = event.run;
       s.runStarted = true;
@@ -325,15 +435,20 @@ export class MockDaemon {
       return;
     }
     if (message.type !== "Request") return;
+    const { requestId } = message;
+    const fail = (error: unknown) => this.deliver(connection, {
+      type: "Error",
+      requestId,
+      error: error instanceof MockError ? error.error
+        : { type: "CommandError", code: "mock", message: error instanceof Error ? error.message : String(error) },
+    });
     try {
       const result = this.handle(connection, message.command);
-      this.deliver(connection, { type: "Response", requestId: message.requestId, result });
+      if (result instanceof Promise) {
+        result.then((value) => this.deliver(connection, { type: "Response", requestId, result: value }), fail);
+      } else this.deliver(connection, { type: "Response", requestId, result });
     } catch (error) {
-      this.deliver(connection, {
-        type: "Error",
-        requestId: message.requestId,
-        error: { type: "CommandError", code: "mock", message: error instanceof Error ? error.message : String(error) },
-      });
+      fail(error);
     }
   }
 
@@ -346,7 +461,9 @@ export class MockDaemon {
       throw new Error("请求不存在、已处理或回答无效");
     }
     if (item.type === "approval" && command.type === "DecideApproval") {
-      this.append(command.sessionId, { type: "ItemUpdated", item: { ...item, status: "answered", decision: command.decision } });
+      this.append(command.sessionId, {
+        type: "ItemUpdated", item: { ...item, status: "answered", decision: command.decision, decidedBy: "user" },
+      });
     }
     if (item.type === "question" && command.type === "AnswerQuestion") {
       this.append(command.sessionId, {
@@ -360,12 +477,15 @@ export class MockDaemon {
     return { type: "Ok" };
   }
 
-  private handle(connection: Connection, command: Command): CommandResult {
+  private handle(connection: Connection, command: Command): CommandResult | Promise<CommandResult> {
+    const custom = this.options.commands?.[command.type] as Handler<typeof command.type> | undefined;
+    if (custom) return custom(command as never);
     switch (command.type) {
       case "ListProjects":
-        return { type: "ListProjectsResult", projects: this.options.projects ?? [] };
+        return { type: "ListProjectsResult", projects: [...this.projects] };
       case "ListRuntimes":
-        return { type: "ListRuntimesResult", runtimes: this.options.runtimes ?? [] };
+        if (command.subscribe !== undefined) connection.runtimes = command.subscribe;
+        return { type: "ListRuntimesResult", runtimes: [...this.runtimes] };
       case "ListSessions":
         return {
           type: "ListSessionsResult",
@@ -375,10 +495,51 @@ export class MockDaemon {
             .reverse(),
         };
       case "CreateSession": {
-        const session = this.createSession(command.projectId, command.runtimeId, command.title, command.config);
+        let projectId = command.projectId;
+        if (!projectId) {
+          // 省略项目时分配一个私有的临时工作区。
+          projectId = this.id("scratch");
+          this.projects.push({
+            type: "Project", kind: "scratch", id: projectId, deviceId: this.options.device?.id ?? "dev-local",
+            name: "临时工作区", path: `~/.tenon/scratch/${projectId}`,
+          });
+        }
+        const session = this.createSession(projectId, command.runtimeId, {
+          canDelegate: command.canDelegate ?? true,
+          ...(command.unattended ? { unattended: true } : {}),
+          ...(command.title ? { title: command.title } : {}),
+          config: command.config ?? {},
+        }, command.delegationTools ?? true);
         setTimeout(() => this.startRun(session.id), this.options.runStartDelayMs ?? 0);
         return session;
       }
+      case "ForkSession":
+        return this.fork(command);
+      case "SetUnattended": {
+        const s = this.must(command.sessionId);
+        if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话跟随所属会话");
+        if ((s.session.unattended ?? false) !== command.enabled) {
+          this.append(command.sessionId, { type: "UnattendedChanged", enabled: command.enabled });
+          if (command.enabled) this.settleUnattended(command.sessionId);
+        }
+        return s.session;
+      }
+      case "GetSessionInjections":
+        return this.injections(command.sessionId);
+      case "SetDelegationTools": {
+        const s = this.must(command.sessionId);
+        if (command.enabled && (!s.session.canDelegate || s.session.readOnly)) {
+          throw commandError("DelegationNotAllowed", "这个会话没有委派授权");
+        }
+        if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再改");
+        s.delegationTools = command.enabled;
+        return this.injections(command.sessionId);
+      }
+      case "GetGlobalDelegationTools":
+        return { type: "GlobalDelegationTools", enabled: this.globalDelegationTools };
+      case "SetGlobalDelegationTools":
+        this.globalDelegationTools = command.enabled;
+        return { type: "GlobalDelegationTools", enabled: command.enabled };
       case "SendTurn": {
         if (this.must(command.sessionId).session.readOnly) throw new Error("只读会话不能发送消息");
         return this.startTurn(command.sessionId, command.text, command.config).turn;

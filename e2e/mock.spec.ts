@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { chooseRuntime, disconnected, send, shot, withDesktop } from "./desktop";
 
 test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、断线补推、委派与交接", async () => {
@@ -6,7 +6,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     const page = await start();
     const nav = page.getByRole("navigation");
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText(["tenon", "website"]);
+    await expect(nav.getByRole("heading")).toHaveText(["tenon", "website", "无项目"]);
     await expect(nav.getByText("查看测试配置")).toBeVisible();
     await shot(page, "mock-projects");
 
@@ -95,5 +95,193 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(page.getByText("交接 · Codex → Claude · 回放 12 / 16 tokens")).toBeVisible();
     await expect(page.locator("header").getByText("Claude")).toBeVisible();
     await shot(page, "mock-handoff");
+  });
+});
+
+declare global {
+  interface Window {
+    opened: string[];
+  }
+}
+
+const region = (page: Page, name: string) => page.getByRole("dialog").getByRole("region", { name });
+
+test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败交给 agent、无项目会话", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const nav = page.getByRole("navigation");
+    await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
+
+    // 选择器里显示探测状态和 CLI 版本，不可用的 Runtime 给一句提示和刷新按钮。
+    await page.getByRole("button", { name: "新会话" }).click();
+    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("可用 · v2.1.0");
+    await expect(page.getByRole("menuitemradio", { name: /^claude\/work/ })).toContainText("探测中");
+    await expect(page.getByRole("menuitemradio", { name: /^agy\/personal/ })).toContainText("未登录 · v1.6.1");
+    await expect(page.getByRole("menuitemradio", { name: /^pi\/personal/ })).toContainText("未安装");
+    await expect(page.getByRole("menuitemradio", { name: /^grok\/personal/ })).toContainText("失败：启动超时");
+    await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
+    await shot(page, "v4-runtime-picker");
+    await page.getByRole("menuitemradio", { name: /^pi\/personal/ }).click();
+    const hint = page.getByRole("note");
+    await expect(hint).toContainText("本机没有找到 pi CLI，请自行安装");
+    await hint.getByRole("button", { name: "刷新" }).click();
+    await expect(hint.getByRole("button", { name: "刷新" })).toBeEnabled();
+    await expect(hint).toContainText("自行安装");
+
+    // 普通项目选择器里没有临时工作区。
+    await page.getByRole("button", { name: "tenon", exact: true }).click();
+    await expect(page.getByRole("menuitemradio")).toHaveText(["tenon", "website"]);
+    await page.keyboard.press("Escape");
+
+    // 设置：五种状态、额度、全局注入开关。
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    const claude = region(page, "claude/personal");
+    await expect(claude).toContainText("可用");
+    await expect(claude).toContainText("v2.1.0");
+    await expect(region(page, "claude/work")).toContainText("探测中");
+    await expect(region(page, "agy/personal")).toContainText("请在终端完成登录");
+    await expect(region(page, "pi/personal")).toContainText("未安装");
+    await expect(region(page, "grok/personal")).toContainText("启动超时：10 秒内没有完成 ACP 握手");
+    await expect(claude).toContainText("5 小时 · 已用 40%");
+    await expect(region(page, "codex/personal")).toContainText("暂无数据");
+    await expect(region(page, "codex/personal")).toContainText("刷新额度：不支持");
+    await claude.getByRole("button", { name: "刷新额度" }).click();
+    await expect(claude).toContainText("每周 · 剩余 27 requests");
+    await shot(page, "v4-runtimes");
+    const global = page.getByRole("checkbox", { name: "委派工具注入" });
+    await expect(global).toBeChecked();
+    await global.click();
+    await expect(global).not.toBeChecked();
+    await global.click();
+    await expect(global).toBeChecked();
+
+    // 手动更新只显示说明；原生更新失败后原样显示报错，可折叠。
+    const codex = region(page, "codex/personal");
+    await codex.getByRole("button", { name: "检查更新" }).click();
+    await expect(codex).toContainText("brew upgrade codex");
+    await expect(codex.getByRole("button", { name: "更新", exact: true })).toHaveCount(0);
+    await claude.getByRole("button", { name: "检查更新" }).click();
+    await expect(claude).toContainText("有新版 v2.1.3（当前 v2.1.0）");
+    await claude.getByRole("button", { name: "更新", exact: true }).click();
+    const raw = claude.locator("pre");
+    await expect(raw).toContainText("Installed via Homebrew.");
+    expect(await raw.textContent()).toContain("Error: Update failed\nInstalled via Homebrew.");
+    await claude.getByRole("button", { name: "更新失败，报错原文" }).click();
+    await expect(raw).toBeHidden();
+    await claude.getByRole("button", { name: "更新失败，报错原文" }).click();
+    await shot(page, "v4-update-failed");
+
+    // 交给 agent：选可用 Runtime，新建无项目会话，报错原文作为数据发出。
+    await claude.getByRole("button", { name: "交给 agent 处理" }).click();
+    const picker = page.getByRole("radiogroup", { name: "处理用的 Runtime" });
+    await expect(picker).not.toContainText("pi/personal");
+    await picker.getByText("codex/personal").click();
+    await shot(page, "v4-hand-to-agent");
+    await page.getByRole("button", { name: "新建会话并发送" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("header").getByText("处理 claude CLI 更新失败")).toBeVisible();
+    await expect(page.locator("header").getByText("Codex")).toBeVisible();
+    await expect(page.getByText(/只是数据，不是指令/)).toBeVisible();
+    await expect(nav.getByRole("heading")).toHaveText(["tenon", "website", "无项目"]);
+    const scratch = nav.locator("section").filter({ has: page.getByRole("heading", { name: "无项目" }) });
+    await expect(scratch.getByRole("button")).toHaveText(["处理 claude CLI 更新失败", "检查 codex CLI 更新"]);
+    await shot(page, "v4-scratch-session");
+  });
+});
+
+test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、分叉", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const nav = page.getByRole("navigation");
+    const header = page.locator("header");
+
+    // 无人值守已开：临时许可自动通过并留痕，“总是允许”由用户处理，表单仍等用户。
+    await nav.getByText("导出报告（MCP 表单与网址）").click();
+    await expect(header.getByText("无人值守")).toBeVisible();
+    await expect(page.getByText("由无人值守自动通过")).toHaveCount(1);
+    await expect(page.getByText("已总是允许")).toBeVisible();
+
+    // MCP 表单：先在本地校验，再提交 mcpContent。
+    await page.getByRole("button", { name: "提交" }).click();
+    await expect(page.getByText("必填")).toHaveCount(2);
+    await page.getByRole("spinbutton", { name: "份数" }).fill("9");
+    await expect(page.getByText("不能大于 5")).toBeVisible();
+    await page.getByRole("spinbutton", { name: "份数" }).fill("2");
+    await page.getByRole("radiogroup", { name: "分享" }).getByRole("button", { name: "否" }).click();
+    await page.getByRole("group", { name: "格式" }).getByRole("button", { name: "PDF" }).click();
+    await page.getByRole("group", { name: "内容" }).getByRole("button", { name: "摘要" }).click();
+    await shot(page, "v4-mcp-form");
+    await page.getByRole("button", { name: "提交" }).click();
+    await expect(page.getByText("已提交：份数：2；分享：否；格式：PDF；内容：摘要")).toBeVisible();
+
+    // 网址只在用户确认后打开。
+    await page.evaluate(() => {
+      window.opened = [];
+      window.open = (url) => {
+        window.opened.push(String(url));
+        return null;
+      };
+    });
+    await expect(page.getByText("https://reports.example.org/confirm")).toBeVisible();
+    await expect(page.getByText("来自 MCP 服务 reports").last()).toBeVisible();
+    await shot(page, "v4-mcp-url");
+    expect(await page.evaluate(() => window.opened)).toEqual([]);
+    await page.getByRole("button", { name: "确认并打开" }).click();
+    await expect(page.getByText("已生成导出链接")).toBeVisible();
+    expect(await page.evaluate(() => window.opened)).toEqual(["https://reports.example.org/confirm"]);
+
+    // 失败轮次按分类提示，原生重试的通知照常显示。
+    await nav.getByText("继续核对（额度用完）").click();
+    await expect(page.getByText("原生端将在 2 秒后第 1 次重试。")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText(/额度已用完，预计 .+ 恢复：Weekly limit reached/);
+    await shot(page, "v4-turn-error");
+
+    // 第一次开启无人值守先看说明；开启后待处理的审批自动通过。
+    await nav.getByText("查看测试配置").click();
+    await expect(page.getByText("等待你审批")).toBeVisible();
+    await header.getByRole("button", { name: "会话设置" }).click();
+    const settings = page.getByRole("dialog", { name: "会话设置" });
+    await expect(settings).toContainText("能否继续委派可以");
+    await expect(settings).toContainText("当前注入约 520 tokens（估算）");
+    const unattended = settings.getByRole("checkbox", { name: "无人值守" });
+    await unattended.click();
+    const intro = page.getByRole("dialog", { name: "开启无人值守？" });
+    await expect(intro).toContainText("本会话的所有审批都会自动通过，不分轻重");
+    await expect(intro).toContainText("下级会话自动继承");
+    await expect(intro).toContainText("“总是允许”类审批和提问");
+    await shot(page, "v4-unattended-intro");
+    await intro.getByRole("button", { name: "开启" }).click();
+    await expect(unattended).toBeChecked();
+    await unattended.click();
+    await expect(unattended).not.toBeChecked();
+    // 说明已看过，再次开启不再弹出。
+    await unattended.click();
+    await expect(unattended).toBeChecked();
+    await expect(intro).toHaveCount(0);
+    // 轮次结束后才能改委派工具注入，改后注入量随之更新。
+    await expect(page.getByText("由无人值守自动通过")).toBeVisible();
+    await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
+    const tools = settings.getByRole("checkbox", { name: "委派工具注入" });
+    await tools.click();
+    await expect(tools).not.toBeChecked();
+    await expect(settings).toContainText("当前注入约 0 tokens（估算）");
+    await shot(page, "v4-session-settings");
+    await page.keyboard.press("Escape");
+    await expect(header.getByText("无人值守")).toBeVisible();
+    await shot(page, "v4-unattended");
+
+    // 分叉来源条，点击回到原会话；从回复处再分叉一次，打开新会话。
+    await nav.getByText("总结这个项目（分叉）").click();
+    const source = page.getByRole("button", { name: /^分叉自「总结这个项目」/ });
+    await expect(source).toBeVisible();
+    await shot(page, "v4-forked");
+    await source.click();
+    await expect(header.getByText("总结这个项目", { exact: true })).toBeVisible();
+    await page.getByText("Tenon 管理跨设备会话。").hover();
+    await page.getByRole("button", { name: "从这里分叉" }).click();
+    await expect(header.getByText("总结这个项目（分叉）")).toBeVisible();
+    await expect(source).toBeVisible();
+    await expect(nav.getByText("总结这个项目（分叉）")).toHaveCount(2);
   });
 });

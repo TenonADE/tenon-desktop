@@ -8,6 +8,7 @@ import {
   type CommandResult,
   type Delegation,
   type DelegationTree,
+  type GlobalDelegationTools,
   type HistoryPage,
   type LanStatus,
   type ListTrustedClientsResult,
@@ -18,7 +19,9 @@ import {
   type Ok,
   type PairingOfferResult,
   type ProtocolError,
+  type Runtime,
   type RuntimeUpdated,
+  type RuntimeUpdateInfo,
   type Session,
   type SessionInjections,
   type SessionEvent,
@@ -35,8 +38,14 @@ type ResultMap = {
   RevokeTrustedClient: Ok;
   ListProjects: ListProjectsResult;
   ListRuntimes: ListRuntimesResult;
+  RefreshRuntime: Runtime;
+  RefreshQuota: Runtime;
+  CheckRuntimeUpdate: RuntimeUpdateInfo;
+  UpdateRuntime: Runtime;
   ListSessions: ListSessionsResult;
   CreateSession: Session;
+  ForkSession: Session;
+  SetUnattended: Session;
   SendTurn: Turn;
   SteerTurn: Ok;
   CancelTurn: Ok;
@@ -52,6 +61,8 @@ type ResultMap = {
   CancelDelegation: Ok;
   GetDelegationTree: DelegationTree;
   SetDelegationTools: SessionInjections;
+  GetGlobalDelegationTools: GlobalDelegationTools;
+  SetGlobalDelegationTools: GlobalDelegationTools;
   GetSessionInjections: SessionInjections;
 };
 
@@ -63,8 +74,14 @@ const RESULT_TYPE: { [K in Command["type"]]: ResultMap[K]["type"] } = {
   RevokeTrustedClient: "Ok",
   ListProjects: "ListProjectsResult",
   ListRuntimes: "ListRuntimesResult",
+  RefreshRuntime: "Runtime",
+  RefreshQuota: "Runtime",
+  CheckRuntimeUpdate: "RuntimeUpdateInfo",
+  UpdateRuntime: "Runtime",
   ListSessions: "ListSessionsResult",
   CreateSession: "Session",
+  ForkSession: "Session",
+  SetUnattended: "Session",
   SendTurn: "Turn",
   SteerTurn: "Ok",
   CancelTurn: "Ok",
@@ -80,6 +97,8 @@ const RESULT_TYPE: { [K in Command["type"]]: ResultMap[K]["type"] } = {
   CancelDelegation: "Ok",
   GetDelegationTree: "DelegationTree",
   SetDelegationTools: "SessionInjections",
+  GetGlobalDelegationTools: "GlobalDelegationTools",
+  SetGlobalDelegationTools: "GlobalDelegationTools",
   GetSessionInjections: "SessionInjections",
 };
 
@@ -100,7 +119,7 @@ export interface StreamHandlers {
 export interface ClientOptions {
   open: OpenTransport;
   onStatus?(status: ConnectionStatus, detail?: string): void;
-  /** 按收帧顺序交付目录和更新，避免慢请求结束后旧目录覆盖新状态。 */
+  /** 按收帧顺序交付目录和更新（含刷新命令返回的完整 Runtime），避免慢请求结束后旧目录覆盖新状态。 */
   onRuntimes?(update: ListRuntimesResult | RuntimeUpdated): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
   creditWindow?: number;
@@ -323,6 +342,7 @@ export class ProtocolClient {
         this.pending.delete(message.requestId);
         if (message.result.type === request.expected) {
           if (message.result.type === "ListRuntimesResult") this.options.onRuntimes?.(message.result);
+          if (message.result.type === "Runtime") this.options.onRuntimes?.({ type: "RuntimeUpdated", runtime: message.result });
           request.resolve(message.result);
         } else request.reject(new Error(`响应类型不符：期望 ${request.expected}，收到 ${message.result.type}`));
         return;

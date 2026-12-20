@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
+import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { Message, SessionEvent } from "@tenonade/protocol";
 import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge";
 
@@ -16,6 +16,11 @@ export function tenon(home: string, ...args: string[]) {
     timeout: 20_000,
   });
   return JSON.parse(stdout);
+}
+
+/** daemon 实现协议 v4 之前，依赖真实 daemon 的用例先跳过。 */
+export function requireDaemonV4() {
+  test.skip(process.env.TENON_E2E_DAEMON_V4 !== "1", "daemon 尚未实现协议 v4，接入后设 TENON_E2E_DAEMON_V4=1 运行");
 }
 
 export async function shot(page: Page, name: string) {
@@ -100,11 +105,12 @@ exec ${strict[name]} "$@"
 
 export async function chooseRuntime(page: Page, name: string, account: string) {
   await page.getByRole("button", { name: "Claude", exact: true }).click();
-  const items = page.getByRole("menuitemradio");
-  await expect(items).toHaveText(["claude/" + account, "codex/" + account]);
+  // 选项名后面跟着探测状态和 CLI 版本。
+  const item = page.getByRole("menuitemradio", { name: new RegExp("^" + name + "/" + account) });
+  await expect(item).toContainText("可用");
   await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
   await shot(page, account === "personal" ? "mock-runtimes" : name + "-runtimes");
-  await page.getByRole("menuitemradio", { name: name + "/" + account, exact: true }).click();
+  await item.click();
   await expect(page.getByRole("menu")).toBeHidden();
   await expect(page.getByRole("button", { name: new RegExp("^" + name + "$", "i") })).toBeVisible();
 }

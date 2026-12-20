@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { hostname, networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { observe, send, shot, tenon, withDesktop } from "./desktop";
+import { observe, requireDaemonV4, send, shot, tenon, withDesktop } from "./desktop";
 
 async function freePort() {
   const server = createServer().listen(0);
@@ -39,6 +39,7 @@ async function stop(child: ChildProcess, signal: NodeJS.Signals) {
 }
 
 test("局域网 · 配对、远端会话与审批、断线补推、重启和切换主机", async () => {
+  requireDaemonV4();
   test.setTimeout(90_000);
   const ip = Object.values(networkInterfaces()).flatMap((items) => items ?? [])
     .find((item) => !item.internal && item.family === "IPv4" && item.address.startsWith("10.0.0."))?.address;
@@ -165,6 +166,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
 });
 
 test("本机 · 只在运行中的局域网监听开启时生成配对链接", async () => {
+  requireDaemonV4();
   await withDesktop("lan-offer", async (start, home) => {
     const port = await freePort();
     tenon(home, "lan", "enable", "--port", String(port));

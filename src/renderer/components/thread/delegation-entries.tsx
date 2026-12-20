@@ -1,6 +1,6 @@
 // 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话。
 import type { DelegationItem, DelegationPermissionMode, DelegationState, HandoffItem } from "@tenonade/protocol";
-import { ArrowRightLeft, ChevronRight, CornerUpLeft, Send } from "lucide-react";
+import { ArrowRightLeft, ChevronRight, CornerUpLeft, GitBranch, Send } from "lucide-react";
 import { Pill } from "@/components/ui/pill";
 import { openSession } from "@/state/actions";
 import { runtimeLabel, useApp } from "@/state/store";
@@ -100,6 +100,25 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
     >
       <CornerUpLeft className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">来自「{title || from.sessionId}」的委派</span>
+    </button>
+  );
+}
+
+/** 分叉出的会话顶部：来自哪个会话，点击回到原会话。 */
+export function ForkedFrom({ sessionId }: { sessionId: string }) {
+  const from = useApp((state) => state.sessions[sessionId]?.session?.forkedFrom);
+  const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
+  if (!from) return null;
+  const method = from.method === "native" ? "原生分叉" : `回放 ${from.replayedTokens} / ${from.replayBudgetTokens ?? "?"} tokens`;
+  return (
+    <button
+      type="button"
+      onClick={() => openSession(from.sessionId)}
+      className="flex h-8 shrink-0 items-center gap-1.5 border-b border-line-subtle px-4 text-left text-xs text-fg-muted hover:bg-hover hover:text-fg"
+    >
+      <GitBranch className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">分叉自「{title || from.sessionId}」</span>
+      <span className="shrink-0 text-fg-subtle">· {method}</span>
     </button>
   );
 }

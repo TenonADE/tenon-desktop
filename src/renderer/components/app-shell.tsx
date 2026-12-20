@@ -1,15 +1,17 @@
-import { PenSquare, Unplug } from "lucide-react";
+import { PenSquare, Settings, ShieldCheck, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
-import { selectSession, simulateDisconnect } from "@/state/actions";
+import { selectSession, setSettingsOpen, simulateDisconnect } from "@/state/actions";
 import { runtimeLabel, useApp } from "@/state/store";
 import { Composer } from "./composer";
 import { ConnectionBanner } from "./connection-banner";
+import { SessionSettings } from "./settings/session-settings";
+import { SettingsDialog } from "./settings/settings-dialog";
 import { HostSwitcher } from "./sidebar/host-switcher";
 import { SessionList } from "./sidebar/session-list";
-import { DelegatedFrom } from "./thread/delegation-entries";
+import { DelegatedFrom, ForkedFrom } from "./thread/delegation-entries";
 import { Thread } from "./thread/thread";
 import { TurnStatus } from "./thread/turn-status";
 
@@ -37,16 +39,23 @@ function Sidebar() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SessionList />
       </div>
-      {mock && (
-        <div className="flex items-center gap-2 border-t border-line-subtle px-3 py-2">
-          <Pill>模拟 daemon</Pill>
-          <Tooltip content="模拟断线，检查重连与补推">
-            <Button variant="ghost" size="icon-sm" aria-label="模拟断线" onClick={simulateDisconnect}>
-              <Unplug />
-            </Button>
-          </Tooltip>
-        </div>
-      )}
+      <div className="flex items-center gap-2 border-t border-line-subtle px-3 py-2">
+        <Tooltip content="设置">
+          <Button variant="ghost" size="icon-sm" aria-label="设置" onClick={() => setSettingsOpen(true)}>
+            <Settings />
+          </Button>
+        </Tooltip>
+        {mock && (
+          <>
+            <Pill>模拟 daemon</Pill>
+            <Tooltip content="模拟断线，检查重连与补推">
+              <Button variant="ghost" size="icon-sm" aria-label="模拟断线" onClick={simulateDisconnect}>
+                <Unplug />
+              </Button>
+            </Tooltip>
+          </>
+        )}
+      </div>
     </aside>
   );
 }
@@ -57,10 +66,15 @@ function Header() {
   const runtime = useApp((state) =>
     selectedId ? runtimeLabel(state.runtimes, state.sessions[selectedId]?.session?.runtimeId) : undefined,
   );
+  const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line-subtle px-4">
       <h1 className="min-w-0 truncate text-[13px] font-semibold">{selectedId ? title || "未命名会话" : "新会话"}</h1>
       {runtime && <Pill>{runtime}</Pill>}
+      {unattended && (
+        <Pill className="border-status-waiting text-status-waiting"><ShieldCheck />无人值守</Pill>
+      )}
+      {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
     </header>
   );
 }
@@ -84,10 +98,12 @@ export function AppShell() {
         <Header />
         <ConnectionBanner />
         {selectedId && <DelegatedFrom sessionId={selectedId} />}
+        {selectedId && <ForkedFrom sessionId={selectedId} />}
         {selectedId ? <Thread sessionId={selectedId} /> : <DraftEmpty />}
         {selectedId && <TurnStatus sessionId={selectedId} />}
         <Composer />
       </main>
+      <SettingsDialog />
     </div>
   );
 }

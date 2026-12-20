@@ -1,18 +1,28 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
-import type { ApprovalDecision, QuestionAnswer, Session } from "@tenonade/protocol";
+import type { ApprovalDecision, ForkPoint, QuestionAnswer, Runtime, Session } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
-import { ProtocolClient } from "../lib/client";
+import { ProtocolClient, RequestError } from "../lib/client";
+import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoDaemon } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import { emptySlice, reduceSession, sliceFromSnapshot } from "./session-reducer";
-import { loadReadSeq, markRead, updateSlice, useApp } from "./store";
+import { isScratch, loadReadSeq, markRead, updateSlice, useApp } from "./store";
 
 let client: ProtocolClient | undefined;
 let demo: MockDaemon | undefined;
 
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+export function errorText(error: unknown): string {
+  if (error instanceof RequestError && error.error.type === "UnsupportedCapability") {
+    return error.error.message ?? `Runtime 不支持 ${error.error.capability}`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** 命令失败时的错误码，非协议错误返回 undefined。 */
+export const errorCode = (error: unknown) =>
+  error instanceof RequestError && error.error.type === "CommandError" ? error.error.code : undefined;
 
 /** 启动协议客户端。mock 为 true 时连渲染层内的模拟 daemon。 */
 export function startClient(mock: boolean, host: HostInfo | null): void {
@@ -23,7 +33,9 @@ export function startClient(mock: boolean, host: HostInfo | null): void {
     open: demo ? demo.open : (handlers) => openPortTransport(host?.id ?? null, handlers),
     onRuntimes: (update) => useApp.setState((state) => ({
       runtimes: update.type === "ListRuntimesResult" ? update.runtimes
-        : state.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime),
+        : state.runtimes.some((runtime) => runtime.id === update.runtime.id)
+          ? state.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime)
+          : [...state.runtimes, update.runtime],
     })),
     onStatus: (status, detail) => {
       useApp.setState({ connection: { status, ...(detail ? { detail } : {}) }, localPort: undefined });
@@ -79,6 +91,11 @@ function follow(id: string): void {
   );
 }
 
+/** 用命令返回的 Session 更新本地记录，例如无人值守开关。 */
+function putSession(session: Session): void {
+  updateSlice(session.id, (slice) => ({ ...slice, session }));
+}
+
 function addSession(session: Session): void {
   useApp.setState((state) => ({
     sessionOrder: state.sessionOrder.includes(session.id) ? state.sessionOrder : [session.id, ...state.sessionOrder],
@@ -100,7 +117,7 @@ async function refresh(): Promise<void> {
       projects: projects.projects,
       sessionOrder: sessions.sessions.map((s) => s.id),
       draft: {
-        projectId: state.draft.projectId ?? projects.projects[0]?.id,
+        projectId: state.draft.projectId ?? projects.projects.find((project) => !isScratch(project))?.id,
         runtimeId: state.draft.runtimeId ?? state.runtimes[0]?.id,
       },
     }));
@@ -169,10 +186,98 @@ export async function decideApproval(sessionId: string, approvalId: string, deci
   }
 }
 
-export async function answerQuestion(sessionId: string, questionId: string, answer: QuestionAnswer): Promise<void> {
+export async function answerQuestion(sessionId: string, questionId: string, answer: QuestionAnswer): Promise<boolean> {
   try {
     await must().request({ type: "AnswerQuestion", sessionId, questionId, answer });
+    return true;
   } catch (error) {
     toastError("回答提交失败", errorText(error));
+    return false;
+  }
+}
+
+export async function setUnattended(sessionId: string, enabled: boolean): Promise<void> {
+  try {
+    putSession(await must().request({ type: "SetUnattended", sessionId, enabled }));
+  } catch (error) {
+    toastError(enabled ? "开启无人值守失败" : "关闭无人值守失败", errorText(error));
+  }
+}
+
+export function getSessionInjections(sessionId: string) {
+  return must().request({ type: "GetSessionInjections", sessionId });
+}
+
+export function setDelegationTools(sessionId: string, enabled: boolean) {
+  return must().request({ type: "SetDelegationTools", sessionId, enabled });
+}
+
+export async function loadGlobalDelegationTools(): Promise<void> {
+  try {
+    const { enabled } = await must().request({ type: "GetGlobalDelegationTools" });
+    useApp.setState({ globalDelegationTools: enabled });
+  } catch (error) {
+    toastError("读取委派工具设置失败", errorText(error));
+  }
+}
+
+export async function setGlobalDelegationTools(enabled: boolean): Promise<void> {
+  try {
+    const result = await must().request({ type: "SetGlobalDelegationTools", enabled });
+    useApp.setState({ globalDelegationTools: result.enabled });
+  } catch (error) {
+    toastError("修改委派工具设置失败", errorText(error));
+  }
+}
+
+export function setSettingsOpen(settingsOpen: boolean): void {
+  useApp.setState({ settingsOpen });
+  if (settingsOpen) void loadGlobalDelegationTools();
+}
+
+// 刷新类命令返回完整 Runtime，客户端已按收帧顺序写进目录；这里只把失败交给调用方显示。
+export const refreshRuntime = (runtimeId: string) => must().request({ type: "RefreshRuntime", runtimeId });
+export const refreshQuota = (runtimeId: string) => must().request({ type: "RefreshQuota", runtimeId });
+export const checkRuntimeUpdate = (runtimeId: string) => must().request({ type: "CheckRuntimeUpdate", runtimeId });
+export const updateRuntime = (runtimeId: string) => must().request({ type: "UpdateRuntime", runtimeId });
+
+async function refreshProjects(c: ProtocolClient): Promise<void> {
+  const { projects } = await c.request({ type: "ListProjects" });
+  if (c === client) useApp.setState({ projects });
+}
+
+export async function forkSession(sessionId: string, at: ForkPoint): Promise<void> {
+  const c = must();
+  try {
+    const session = await c.request({ type: "ForkSession", sessionId, at });
+    if (c !== client) return;
+    addSession(session);
+    selectSession(session.id);
+  } catch (error) {
+    toastError("分叉失败", errorText(error));
+  }
+}
+
+/** 新建无项目会话处理 CLI 更新失败：发出处理目标后打开它，不自动执行任何命令。 */
+export async function handUpdateFailureToAgent(failed: Runtime, runtimeId: string, message: string): Promise<boolean> {
+  const c = must();
+  let sessionId: string | undefined;
+  try {
+    const session = await c.request({
+      type: "CreateSession", runtimeId, delegationTools: false, title: `处理 ${failed.harness} CLI 更新失败`,
+    });
+    if (c !== client) return false;
+    sessionId = session.id;
+    addSession(session);
+    await refreshProjects(c);
+    selectSession(session.id);
+    updateSlice(session.id, (slice) => ({ ...slice, sending: true }));
+    await c.request({ type: "SendTurn", sessionId: session.id, text: updateFailureTask(failed, message) });
+    return true;
+  } catch (error) {
+    if (c !== client) return false;
+    if (sessionId) updateSlice(sessionId, (slice) => ({ ...slice, sending: false }));
+    toastError("交给 agent 失败", errorText(error));
+    return false;
   }
 }

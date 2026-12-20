@@ -32,6 +32,9 @@ export interface AppState {
   draft: { projectId?: string; runtimeId?: string };
   /** 每个会话用户上次看过时的 cursor，用来判断未读。 */
   readSeq: Record<string, number>;
+  /** 全局委派工具注入开关，打开设置时读取。 */
+  globalDelegationTools?: boolean;
+  settingsOpen: boolean;
 }
 
 export const useApp = create<AppState>(() => ({
@@ -46,7 +49,12 @@ export const useApp = create<AppState>(() => ({
   selectedId: null,
   draft: {},
   readSeq: {},
+  globalDelegationTools: undefined,
+  settingsOpen: false,
 }));
+
+/** 省略项目创建的会话落在 daemon 分配的临时工作区里。 */
+export const isScratch = (project: Project | undefined) => project?.kind === "scratch";
 
 export function updateSlice(id: string, change: (slice: SessionSlice) => SessionSlice): void {
   useApp.setState((state) => ({

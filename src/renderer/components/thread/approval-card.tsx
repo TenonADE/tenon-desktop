@@ -3,6 +3,7 @@ import { Check, ShieldQuestion, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { Pill } from "@/components/ui/pill";
 import { decideApproval } from "@/state/actions";
 import { Markdown } from "./markdown";
 
@@ -42,6 +43,7 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
       <div className="flex h-7 items-center gap-2 px-1.5 text-fg-muted">
         {allowed ? <Check className="size-3.5 shrink-0 text-status-success" /> : <X className="size-3.5 shrink-0 text-status-error" />}
         <span className="shrink-0 text-fg">{decision ? DECIDED_LABEL[decision] : "已失效"}</span>
+        {item.decidedBy === "unattended" && <Pill className="shrink-0">由无人值守自动通过</Pill>}
         <span className="min-w-0 truncate text-xs">{item.prompt}</span>
       </div>
     );
@@ -69,6 +71,7 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
         <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-status-waiting">
           <ShieldQuestion className="size-3.5" />
           等待你审批
+          {item.mcpServerName && <span className="font-normal text-fg-muted">· 来自 MCP 服务 {item.mcpServerName}</span>}
         </div>
         <Markdown text={item.prompt} />
         <div className="mt-3 flex flex-wrap justify-end gap-2">

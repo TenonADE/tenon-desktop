@@ -3,7 +3,9 @@
 import type {
   Device,
   Project,
+  QuestionItem,
   QuestionOption,
+  QuotaWindow,
   Runtime,
   RuntimeCapabilities,
   Session,
@@ -12,13 +14,14 @@ import type {
   ToolKind,
 } from "@tenonade/protocol";
 import { fixture } from "./fixtures";
-import { MockDaemon, type Reply } from "./mock-daemon";
+import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
 const device: Device = { type: "Device", id: "dev-local", name: "本机（模拟）" };
 
 const projects: Project[] = [
   { type: "Project", id: "p-tenon", deviceId: device.id, name: "tenon", path: "~/Developer/tenon" },
   { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "~/Developer/website" },
+  { type: "Project", kind: "scratch", id: "p-scratch-demo", deviceId: device.id, name: "临时工作区", path: "~/.tenon/scratch/demo" },
 ];
 
 const capabilities: RuntimeCapabilities = {
@@ -40,10 +43,45 @@ const capabilities: RuntimeCapabilities = {
   permissionModes: ["approval-required", "auto-accept-edits", "full-access"],
 };
 
-const runtimes: Runtime[] = [
-  { type: "Runtime", id: "rt-claude", deviceId: device.id, harness: "claude", accountId: "personal", models: [], capabilities },
-  { type: "Runtime", id: "rt-codex", deviceId: device.id, harness: "codex", accountId: "personal", models: [], capabilities },
-];
+const HOUR = 3_600_000;
+
+/** 未就绪的 Runtime 只有静态能力，没有额度和更新能力。 */
+const bare: RuntimeCapabilities = {
+  ...capabilities, quotaReport: false, refreshQuota: false, checkCliUpdate: false, updateCli: false,
+};
+
+const runtime = (id: string, harness: string, extra: Partial<Runtime>): Runtime => ({
+  type: "Runtime", id, deviceId: device.id, harness, accountId: "personal", models: [], capabilities: bare, ...extra,
+});
+
+/** 五种探测状态各有一个：可用（带额度）、探测中、未登录、未安装、失败。 */
+function demoRuntimes(now: number): Runtime[] {
+  return [
+    runtime("rt-claude", "claude", {
+      discoveryStatus: "ready", cliVersion: "2.1.0",
+      capabilities: { ...capabilities, quotaReport: true, refreshQuota: true, checkCliUpdate: true, updateCli: true },
+      quota: { windows: [{ id: "5h", label: "5 小时", durationMinutes: 300, usedRatio: 0.4, resetsAt: now + 3 * HOUR, source: "response", updatedAt: now }] },
+    }),
+    runtime("rt-codex", "codex", {
+      discoveryStatus: "ready", cliVersion: "0.177.4",
+      capabilities: { ...capabilities, quotaReport: true, refreshQuota: false, checkCliUpdate: true, updateCli: false },
+    }),
+    runtime("rt-claude-work", "claude", { accountId: "work", discoveryStatus: "discovering" }),
+    runtime("rt-agy", "agy", { discoveryStatus: "not-logged-in", cliVersion: "1.6.1" }),
+    runtime("rt-pi", "pi", { discoveryStatus: "not-installed" }),
+    runtime("rt-grok", "grok", { discoveryStatus: "failed", cliVersion: "1.0.116", discoveryError: "启动超时：10 秒内没有完成 ACP 握手" }),
+  ];
+}
+
+const unsupported = (runtimeId: string, capability: "refreshQuota" | "checkCliUpdate" | "updateCli") =>
+  new MockError({ type: "UnsupportedCapability", runtimeId, capability });
+
+const UPDATE_FAILURE = `Error: Update failed
+Installed via Homebrew. Run \`brew upgrade --cask claude-code\` instead.
+
+  at checkInstallMethod (/opt/homebrew/lib/claude/cli.js:2011:13)
+  exit code 1
+`;
 
 type Step =
   | { say: string }
@@ -225,13 +263,66 @@ function loadPaused(d: MockDaemon, events: SessionEvent[], pauseAt: number, patc
 
 /** 建一个带演示数据的模拟 daemon。 */
 export function createDemoDaemon(): MockDaemon {
+  const now = Date.now();
+  // 模型调用返回后按 ID 合并 response 窗口，推送完整 Runtime。
+  const reportQuota = (runtimeId: string) => {
+    const current = d.runtime(runtimeId);
+    if (!current.capabilities.quotaReport || !current.quota) return;
+    const windows = current.quota.windows.map((window): QuotaWindow => window.source === "response" && window.usedRatio !== undefined
+      ? { ...window, usedRatio: Math.min(1, Math.round((window.usedRatio + 0.05) * 100) / 100), updatedAt: Date.now() }
+      : window);
+    d.setRuntime({ ...current, quota: { windows } });
+  };
   const d: MockDaemon = new MockDaemon({
     device,
     projects,
-    runtimes,
+    runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
-    onTurn: (sessionId, turn, signal) => void play(d, sessionId, turn.id, liveReply(turn.text), { signal }),
+    onTurn: (sessionId, turn, signal) => void play(d, sessionId, turn.id, liveReply(turn.text), { signal })
+      .then(() => reportQuota(d.sessions.get(sessionId)!.session.runtimeId)),
+    commands: {
+      // 先推“探测中”，再推结果。用户没去安装或登录时，结果保持原状态。
+      RefreshRuntime: async ({ runtimeId }) => {
+        const before = d.runtime(runtimeId);
+        const { discoveryError: _, ...rest } = before;
+        d.setRuntime({ ...rest, discoveryStatus: "discovering" });
+        await sleep(700);
+        return d.setRuntime(before.discoveryStatus === "discovering"
+          ? { ...rest, discoveryStatus: "ready", cliVersion: "2.1.0", capabilities } : before);
+      },
+      RefreshQuota: async ({ runtimeId }) => {
+        const current = d.runtime(runtimeId);
+        if (!current.capabilities.refreshQuota) throw unsupported(runtimeId, "refreshQuota");
+        await sleep(500);
+        const latest = d.runtime(runtimeId);
+        const weekly: QuotaWindow = {
+          id: "weekly", label: "每周", durationMinutes: 10_080, remaining: 27, unit: "requests",
+          resetsAt: Date.now() + 96 * HOUR, source: "query", updatedAt: Date.now(),
+        };
+        const windows = [...(latest.quota?.windows ?? []).filter((window) => window.id !== weekly.id), weekly];
+        return d.setRuntime({ ...latest, quota: { windows } });
+      },
+      CheckRuntimeUpdate: async ({ runtimeId }) => {
+        const current = d.runtime(runtimeId);
+        if (!current.capabilities.checkCliUpdate) throw unsupported(runtimeId, "checkCliUpdate");
+        await sleep(400);
+        return current.capabilities.updateCli
+          ? { type: "RuntimeUpdateInfo", runtimeId, currentVersion: current.cliVersion!, latestVersion: "2.1.3", canUpdate: true, method: "native", instructions: "claude update" }
+          : { type: "RuntimeUpdateInfo", runtimeId, currentVersion: current.cliVersion!, latestVersion: "0.178.0", canUpdate: false, method: "manual", instructions: "通过 Homebrew 安装，请在终端运行 brew upgrade codex。" };
+      },
+      // 原生更新失败：报错原文原样返回，保留换行。
+      UpdateRuntime: async ({ runtimeId }) => {
+        if (!d.runtime(runtimeId).capabilities.updateCli) throw unsupported(runtimeId, "updateCli");
+        await sleep(1200);
+        throw commandError("RuntimeUpdateFailed", UPDATE_FAILURE);
+      },
+    },
   });
+  // 第二个账号的首次探测较慢，结束后推送更新。
+  setTimeout(() => {
+    const work = d.runtime("rt-claude-work");
+    if (work.discoveryStatus === "discovering") d.setRuntime({ ...work, discoveryStatus: "ready", cliVersion: "2.1.0", capabilities });
+  }, 30_000);
   const claude = { projectId: "p-tenon", runtimeId: "rt-claude" };
   const codex = { projectId: "p-site", runtimeId: "rt-codex" };
   const asClaude = { r1: "rt-claude" };
@@ -260,7 +351,7 @@ export function createDemoDaemon(): MockDaemon {
   loadPaused(d, sample("secret", asCodex), 6, { ...codex, title: "完成身份确认" });
 
   const history = (projectId: string, runtimeId: string, title: string) => {
-    const session = d.createSession(projectId, runtimeId, title);
+    const session = d.createSession(projectId, runtimeId, { title });
     d.startRun(session.id);
     return session.id;
   };
@@ -279,9 +370,10 @@ export function createDemoDaemon(): MockDaemon {
   const f = history("p-tenon", "rt-claude", "并行跑基准");
   const task = "跑一遍 pnpm bench，汇总各用例的耗时。";
   const { turn } = d.startTurn(f, "把基准测试委派给 Codex 跑", undefined, false);
-  const worker = d.createSession("p-tenon", "rt-codex", "受托：跑基准", { permissionMode: "full-access" }, {
-    sessionId: f,
-    delegationId: "dl-bench",
+  const worker = d.createSession("p-tenon", "rt-codex", {
+    title: "受托：跑基准",
+    config: { permissionMode: "full-access" },
+    delegatedFrom: { sessionId: f, delegationId: "dl-bench" },
   });
   d.startRun(worker.id);
   d.startTurn(worker.id, task, undefined, false);
@@ -312,6 +404,43 @@ export function createDemoDaemon(): MockDaemon {
   });
   d.append(f, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId: turn.id, status: "completed", text: "已委派，跑完会回报。" } });
   d.endTurn(f, turn.id, "completed");
+
+  // 无人值守已开启：两条审批自动通过，“总是允许”由用户处理；MCP 表单和网址确认仍等你。
+  const mcp = sample("elicitation", asClaude);
+  const mcpId = d.load(mcp.slice(0, 12), { ...claude, title: "导出报告（MCP 表单与网址）" });
+  const form = mcp[11]!;
+  const url = mcp[13]!;
+  if (form.type !== "ItemAdded" || url.type !== "ItemAdded" || url.item.type !== "question") throw new Error("mock: 样例结构变了");
+  const urlItem = url.item;
+  d.onReply(mcpId, form.item.id, async (reply) => {
+    const turnId = form.item.turnId!;
+    if (reply.type !== "AnswerQuestion" || reply.answer.selected[0] !== "accept") {
+      d.endTurn(mcpId, turnId, "completed");
+      return;
+    }
+    const answer = await d.request(mcpId, urlItem as QuestionItem);
+    const tool = mcp[4]!;
+    if (tool.type === "ItemAdded") {
+      d.append(mcpId, { type: "ItemUpdated", item: { ...tool.item, status: "completed" } as ToolItem });
+    }
+    const went = answer.type === "AnswerQuestion" && answer.answer.selected[0] === "accept";
+    d.append(mcpId, {
+      type: "ItemAdded",
+      item: { type: "agentMessage", id: d.id("msg"), turnId, status: "completed", text: went ? "已生成导出链接，在浏览器里确认即可。" : "好的，不前往导出页面。" },
+    });
+    d.endTurn(mcpId, turnId, "completed");
+  });
+
+  // 额度用完：原生重试的提示照常显示，失败轮次按分类提示恢复时间。
+  d.load(sample("quota-error", asClaude), { ...claude, title: "继续核对（额度用完）" });
+
+  // 无项目会话：显示在“无项目”分组，普通项目选择器里看不到。
+  const scratch = history("p-scratch-demo", "rt-codex", "检查 codex CLI 更新");
+  void seed(scratch, "codex 显示有新版，怎么升级？", [{ say: "codex 通过 Homebrew 安装，在终端运行 `brew upgrade codex` 即可。" }]);
+
+  // 分叉：从“总结这个项目”的回复处分出的新会话，顶部显示来源。
+  const summary = [...d.sessions.values()].find((s) => s.session.title === "总结这个项目")!.session.id;
+  d.fork({ type: "ForkSession", sessionId: summary, at: { kind: "item", id: "m1" }, title: "总结这个项目（分叉）" });
 
   // 正在运行，跑完后变成未读。
   const g = history("p-tenon", "rt-claude", "设计 token 明暗主题");

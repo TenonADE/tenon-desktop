@@ -1,7 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { selectSession } from "@/state/actions";
-import { selectRowStatus, useApp } from "@/state/store";
+import { isScratch, selectRowStatus, useApp } from "@/state/store";
 import { StatusSlot } from "./status-slot";
 
 export function SessionRow({ id }: { id: string }) {
@@ -24,6 +24,9 @@ export function SessionRow({ id }: { id: string }) {
   );
 }
 
+/** “无项目”分组的键，不会和项目 ID 冲突。 */
+const SCRATCH = "\u0000scratch";
+
 /** 按项目分组的会话列表。 */
 export function SessionList() {
   const projects = useApp((state) => state.projects);
@@ -31,18 +34,23 @@ export function SessionList() {
   const projectOf = useApp(
     useShallow((state) => state.sessionOrder.map((id) => state.sessions[id]?.session?.projectId ?? "")),
   );
-  const byProject = new Map<string, string[]>(projects.map((project) => [project.id, []]));
+  // 临时工作区的会话合并到“无项目”分组，放在最后。
+  const scratch = new Set(projects.filter(isScratch).map((project) => project.id));
+  const byProject = new Map<string, string[]>(projects.filter((project) => !isScratch(project)).map((project) => [project.id, []]));
   order.forEach((id, index) => {
-    const projectId = projectOf[index] ?? "";
+    const projectId = scratch.has(projectOf[index] ?? "") ? SCRATCH : (projectOf[index] ?? "");
     byProject.set(projectId, [...(byProject.get(projectId) ?? []), id]);
   });
+  const scratchIds = byProject.get(SCRATCH);
+  byProject.delete(SCRATCH);
+  if (scratchIds) byProject.set(SCRATCH, scratchIds);
 
   return (
     <nav className="flex flex-col gap-3 px-2 pb-3">
       {[...byProject].map(([projectId, ids]) => (
         <section key={projectId}>
           <h3 className="px-2.5 pb-1 text-[11px] font-medium text-fg-subtle">
-            {projects.find((project) => project.id === projectId)?.name ?? "其他"}
+            {projectId === SCRATCH ? "无项目" : (projects.find((project) => project.id === projectId)?.name ?? "其他")}
           </h3>
           <div className="flex flex-col gap-px">
             {ids.map((id) => (

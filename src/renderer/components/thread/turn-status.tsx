@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
+import { turnErrorText } from "@/lib/runtime-status";
 import { useApp } from "@/state/store";
 
 /** 从挂载起计时；换一轮时用 key 重新挂载。协议事件不带时间戳，只能按本端看到的时间算。 */
@@ -45,10 +46,15 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
       </>
     );
   } else if (slice.lastTurn?.status === "failed") {
+    const { error, reason } = slice.lastTurn;
+    // 有分类时显示对应提示，原生原因放在后面供核对。
     content = (
       <>
         <StatusDot tone="error" />
-        <span className="truncate text-status-error">这一轮失败了{slice.lastTurn.reason ? `：${slice.lastTurn.reason}` : ""}</span>
+        <span role="alert" className="truncate text-status-error" title={reason}>
+          {error ? turnErrorText(error) : "这一轮失败了"}
+          {reason ? `：${reason}` : ""}
+        </span>
       </>
     );
   } else if (slice.lastTurn?.status === "cancelled") {

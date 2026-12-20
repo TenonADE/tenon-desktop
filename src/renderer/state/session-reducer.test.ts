@@ -13,7 +13,7 @@ const view = ({ items, pendingRequests, activeTurnId, runStarted, usage, lastTur
   activeTurnId,
   runStarted,
   usage,
-  lastTurn: lastTurn?.status,
+  lastTurn: lastTurn && { status: lastTurn.status, error: lastTurn.error },
   session,
 });
 
@@ -92,6 +92,22 @@ describe("reduceSession", () => {
     const slice = fold(decoded("handoff"));
     expect(slice.session?.runtimeId).toBe("r3");
     expect(slice.items.flatMap((item) => (item.type === "handoff" ? [item.method] : []))).toEqual(["native", "replay"]);
+  });
+});
+
+describe("v4 会话状态", () => {
+  it("无人值守开关折叠进会话，自动通过的审批保留来源", () => {
+    const events = decoded("elicitation");
+    expect(fold(events.slice(0, 7)).session?.unattended).toBe(true);
+    const slice = fold(events);
+    expect(slice.session?.unattended).toBe(false);
+    expect(slice.items.find((item) => item.id === "grant")).toMatchObject({ decision: "allowOnce", decidedBy: "unattended" });
+  });
+
+  it("失败轮次带错误分类和恢复时间", () => {
+    const slice = fold(decoded("quota-error"));
+    expect(slice.lastTurn).toMatchObject({ status: "failed", error: { kind: "quota_exhausted", retryAt: 1800604800000 } });
+    expect(slice.items.map((item) => item.type)).toEqual(["userMessage", "notice", "error"]);
   });
 });
 

@@ -1,18 +1,14 @@
-import type { Runtime } from "@tenonade/protocol";
-import { ArrowUp, ChevronDown, Square } from "lucide-react";
+import { ArrowUp, ChevronDown, RefreshCw, Square } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Pill } from "@/components/ui/pill";
-import { sendMessage, setDraft, stopTurn } from "@/state/actions";
-import { runtimeLabel, useApp } from "@/state/store";
-
-function discoveryLabel(runtime?: Runtime) {
-  if (runtime?.discoveryStatus === "discovering") return " · 探测中";
-  if (runtime?.discoveryStatus === "failed") return " · 探测失败";
-  return "";
-}
+import { Spinner } from "@/components/ui/spinner";
+import { toastError } from "@/components/ui/toast";
+import { DISCOVERY_LABEL, discoveryHint, discoveryOf, runtimeDetail } from "@/lib/runtime-status";
+import { errorText, refreshRuntime, sendMessage, setDraft, stopTurn } from "@/state/actions";
+import { isScratch, runtimeLabel, useApp } from "@/state/store";
 
 function Picker({
   label,
@@ -53,7 +49,10 @@ export function Composer() {
   const [text, setText] = useState("");
   const selectedId = useApp((state) => state.selectedId);
   const connected = useApp((state) => state.connection.status === "open");
-  const projects = useApp((state) => state.projects);
+  const allProjects = useApp((state) => state.projects);
+  // 临时工作区只在侧栏“无项目”下出现，不能当普通项目选。
+  const projects = allProjects.filter((project) => !isScratch(project));
+  const [refreshing, setRefreshing] = useState(false);
   const runtimes = useApp((state) => state.runtimes);
   const draft = useApp((state) => state.draft);
   const draftRuntime = runtimes.find((runtime) => runtime.id === draft.runtimeId);
@@ -63,6 +62,19 @@ export function Composer() {
   const readOnly = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.readOnly === true : false));
 
   const canSend = connected && text.trim().length > 0 && !running && !readOnly;
+  const draftStatus = draftRuntime && discoveryOf(draftRuntime);
+  const hint = !selectedId && draftRuntime ? discoveryHint(draftRuntime) : undefined;
+  const refresh = async () => {
+    if (!draftRuntime) return;
+    setRefreshing(true);
+    try {
+      await refreshRuntime(draftRuntime.id);
+    } catch (error) {
+      toastError("刷新失败", errorText(error));
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const submit = () => {
     if (!canSend) return;
     void sendMessage(text.trim());
@@ -71,6 +83,14 @@ export function Composer() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-6 pb-4">
+      {hint && draftStatus && (
+        <div role="note" className="mb-2 flex items-center gap-2 rounded-lg border border-line bg-sunken px-3 py-1.5 text-xs text-fg-muted">
+          <span className="min-w-0 flex-1">{draftStatus === "failed" ? `探测失败：${hint}` : hint}</span>
+          <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void refresh()}>
+            {refreshing ? <Spinner /> : <RefreshCw />}刷新
+          </Button>
+        </div>
+      )}
       <div className="rounded-xl border border-line bg-raised shadow-sm focus-within:border-line-strong">
         <textarea
           value={text}
@@ -101,12 +121,13 @@ export function Composer() {
               />
               <Picker
                 title="Runtime"
-                label={runtimeLabel(runtimes, draft.runtimeId) + discoveryLabel(draftRuntime)}
+                label={runtimeLabel(runtimes, draft.runtimeId)
+                  + (draftStatus && draftStatus !== "ready" ? ` · ${DISCOVERY_LABEL[draftStatus]}` : "")}
                 value={draft.runtimeId}
                 options={runtimes.map((runtime) => ({
                   id: runtime.id,
-                  name: `${runtime.harness}/${runtime.accountId}${discoveryLabel(runtime)}`,
-                  detail: runtime.discoveryError,
+                  name: `${runtime.harness}/${runtime.accountId}`,
+                  detail: runtimeDetail(runtime),
                 }))}
                 onChange={(runtimeId) => setDraft({ runtimeId })}
               />

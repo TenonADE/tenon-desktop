@@ -14,6 +14,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { answerQuestion } from "@/state/actions";
+import { ElicitationCard } from "./elicitation-card";
 
 const STATUS_LABEL: Record<ItemStatus, string> = {
   pending: "等待中",
@@ -87,8 +88,13 @@ function answerText(item: QuestionItem): string {
   return `已回答：${[...labels, item.answer.text].filter(Boolean).join("；")}`;
 }
 
-/** 提问卡：选项（单选或多选）和自由输入可以同时使用。密文问题用密码框，提交后不再保留输入。 */
+/** 提问卡：选项（单选或多选）和自由输入可以同时使用。密文问题用密码框，提交后不再保留输入。MCP 表单和网址另行渲染。 */
 export function QuestionCard({ item, sessionId }: { item: QuestionItem; sessionId: string }) {
+  if (item.elicitation) return <ElicitationCard item={item} sessionId={sessionId} />;
+  return <PlainQuestion item={item} sessionId={sessionId} />;
+}
+
+function PlainQuestion({ item, sessionId }: { item: QuestionItem; sessionId: string }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [text, setText] = useState("");
   // 密文原样提交，不裁剪空白。

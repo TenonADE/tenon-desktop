@@ -8,6 +8,7 @@ import {
   type SessionItem,
   type Snapshot,
   type Turn,
+  type TurnError,
 } from "@tenonade/protocol";
 
 export interface SessionSlice {
@@ -22,7 +23,7 @@ export interface SessionSlice {
   activeTurnId?: string;
   /** 已发出 SendTurn、还没收到 TurnStarted。 */
   sending: boolean;
-  lastTurn?: { status: EndStatus; reason?: string; seq: number };
+  lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
   /** 待回答的审批和提问条目 ID。 */
   pendingRequests: string[];
   usage?: { inputTokens: number; outputTokens: number };
@@ -67,6 +68,8 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
   switch (event.type) {
     case "SessionCreated":
       return { ...slice, session: event.session };
+    case "UnattendedChanged":
+      return slice.session ? { ...slice, session: { ...slice.session, unattended: event.enabled } } : slice;
     case "RunStarted":
       // 交接后新 Run 换到目标 Runtime，Session.runtimeId 随之更新。
       return {
@@ -88,7 +91,12 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
       return {
         ...slice,
         activeTurnId: slice.activeTurnId === event.turnId ? undefined : slice.activeTurnId,
-        lastTurn: { status: event.status, seq: event.seq, ...(event.reason ? { reason: event.reason } : {}) },
+        lastTurn: {
+          status: event.status,
+          seq: event.seq,
+          ...(event.reason ? { reason: event.reason } : {}),
+          ...(event.error ? { error: event.error } : {}),
+        },
       };
     case "ItemAdded":
     case "ItemUpdated":
@@ -127,7 +135,12 @@ export function sliceFromSnapshot(snapshot: Snapshot): SessionSlice {
   // 与逐条折叠一致：新一轮进行中时仍保留上一轮的结束状态。
   const ended = turns.findLast((entity): entity is Turn & { status: EndStatus } => entity.status !== "running");
   if (ended) {
-    slice.lastTurn = { status: ended.status, seq: snapshot.cursor, ...(ended.reason ? { reason: ended.reason } : {}) };
+    slice.lastTurn = {
+      status: ended.status,
+      seq: snapshot.cursor,
+      ...(ended.reason ? { reason: ended.reason } : {}),
+      ...(ended.error ? { error: ended.error } : {}),
+    };
   }
   if (snapshot.usage) slice = reduceSession(slice, snapshot.usage);
   return { ...slice, runStarted: runIds.size > 0, cursor: snapshot.cursor };

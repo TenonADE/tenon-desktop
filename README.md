@@ -46,7 +46,7 @@ pnpm dev
 
 每次只连接一台主机。切换后看到的是该主机上的项目、Runtime 和会话。发消息、运行工具和处理审批都会作用于所选主机。退出重开会恢复上次选择。需要切回本机时，在主机菜单选择“本机”。
 
-新会话的 Runtime 选择器会标出“探测中”或“探测失败”，失败时菜单中显示原因。探测完成后自动更新，不影响选择其他 Runtime。使用探测失败的 Runtime 时，daemon 会重新探测。
+新会话的 Runtime 选择器在每项后面显示探测状态（可用、探测中、未登录、未安装、失败及原因）和 CLI 版本，状态变化由 daemon 推送。选中未就绪的 Runtime 时，输入框上方给一句提示和“刷新”按钮。未安装、未登录需要用户自行处理，桌面端不代为安装或登录。
 
 在主机执行 `tenon clients list` 查看已配对客户端，执行 `tenon clients revoke <clientId>` 可立即撤销并断开该客户端。用 `tenon lan disable` 并重启 daemon 关闭局域网监听。
 
@@ -55,9 +55,12 @@ pnpm dev
 在已登录图形桌面的 macOS 上，从 desktop 目录运行。Playwright 直接启动仓库内的 Electron，无需安装浏览器。
 
 ```sh
-pnpm e2e                    # 已构建 daemon 后运行，自动构建 desktop，使用模拟 Runtime
-TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemon 并登录两个 CLI
+pnpm e2e                    # 自动构建 desktop；模拟 daemon 用例无需 daemon
+TENON_E2E_DAEMON_V4=1 pnpm e2e                    # 另跑依赖真实 daemon 的用例，需已构建支持协议 v4 的 daemon
+TENON_E2E_DAEMON_V4=1 TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CLI
 ```
+
+daemon 实现协议 v4 之前，委派、局域网和真实 Runtime 用例默认跳过。
 
 每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`，生成的配对链接会遮挡。委派用例先起一个带两个模拟 Runtime 的 daemon，用 CLI 发起委派和交接，检查委派卡片、受托会话的来源条和交接条目。局域网用例要求测试机有 `10.0.0.x` 网卡地址，运行两个隔离的 daemon，用模拟 Runtime 验证加密聊天、审批、断线补推、重新打开和撤销。mDNS 可用时还会在远端重启时更换端口，验证地址更新。
 
@@ -97,7 +100,16 @@ TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemo
 
 ## 模拟模式
 
-不连真实 daemon，在渲染层内模拟一个 daemon，按协议 v3（会话事件 v2 条目模型）推送会话条目。演示数据直接装入并排检出的 protocol 仓库 `fixtures/events/` 样例（流式回复、命令、diff、计划、压缩、子 agent、中断、委派与受托会话、交接），其中审批、提问和密文提问停在待答状态，回答后接着播放；另有中断、后台委派、运行中几种状态。新发的消息会播放一轮带审批和自由回答提问的回复。
+不连真实 daemon，在渲染层内模拟一个 daemon，按协议 v4（会话事件 v2 条目模型）推送会话条目。演示数据直接装入并排检出的 protocol 仓库 `fixtures/events/` 样例（流式回复、命令、diff、计划、压缩、子 agent、中断、委派与受托会话、交接、额度用完），其中审批、提问和密文提问停在待答状态，回答后接着播放；另有中断、后台委派、运行中几种状态。新发的消息会播放一轮带审批和自由回答提问的回复。
+
+协议 v4 的场景：
+
+- 设置（侧栏左下角齿轮）：委派工具注入总开关；Runtime 的五种探测状态（可用、探测中、未登录、未安装、失败）与刷新；claude 有额度窗口和“刷新额度”，codex 只报告额度；claude 检查更新后点“更新”会失败，可把报错原文“交给 agent 处理”，codex 只显示手动更新说明。
+- 会话设置（标题栏右侧）：无人值守开关（首次开启弹出说明，看过的记录存在 `localStorage`）、能否继续委派、委派工具注入和注入量。“查看测试配置”里开启无人值守，待处理的审批会自动通过。
+- “导出报告（MCP 表单与网址）”：无人值守已开，审批显示“由无人值守自动通过”；MCP 表单校验后提交，网址确认后才打开。
+- “继续核对（额度用完）”：失败轮次按错误分类提示恢复时间，原生重试的通知照常显示。
+- “总结这个项目（分叉）”：顶部的来源条可回到原会话。已完成的回复悬停时可“从这里分叉”。
+- 侧栏“无项目”分组放临时工作区里的会话，普通项目选择器不显示它们。
 
 - 启动时打开：`pnpm dev:mock`（即 `TENON_MOCK=1 pnpm dev`），或 `TENON_MOCK=1 pnpm start`。
 - 运行中切换：菜单 Developer → Mock daemon。
@@ -115,7 +127,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 另跑真实 Claude 和 Codex，需已构建 daemo
 | `pnpm start` | 运行 `out/` 中的构建结果 |
 | `pnpm typecheck` | 分别检查主进程、preload、渲染层和端到端测试 |
 | `pnpm lint` | Oxlint |
-| `pnpm test` | Vitest：会话条目 reducer（按 protocol 样例逐条折叠并与快照比对）、行状态、平滑输出、工具分组和输出、Markdown 分块、协议客户端（cursor 补推、去重、背压、快照、版本拒绝） |
+| `pnpm test` | Vitest：会话条目 reducer（按 protocol 样例逐条折叠并与快照比对）、行状态、平滑输出、工具分组和输出、Markdown 分块、协议客户端（cursor 补推、去重、背压、快照、版本拒绝）、v4 的 Runtime 推送、无人值守、分叉、无项目会话、注入开关、额度和错误分类文案、MCP 表单校验 |
 | `pnpm gen` / `pnpm gen:check` | 由 `tokens/` 生成 / 检查 `tokens.gen.css` |
 | `pnpm dist` | 构建并用 electron-builder 打包（`electron-builder.yml`） |
 

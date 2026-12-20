@@ -4,9 +4,10 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult } from "@tenonade/protocol";
-import { send, shot, tenon, withDesktop } from "./desktop";
+import { requireDaemonV4, send, shot, tenon, withDesktop } from "./desktop";
 
 test("真实 daemon · 委派卡片、受托会话来源与交接", async () => {
+  requireDaemonV4();
   test.setTimeout(90_000);
   await withDesktop("delegation", async (start, home) => {
     const project = join(home, "sample");
@@ -26,8 +27,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       const target = page.getByRole("menuitemradio", { name: /^worker\/e2e/ });
       await expect(target).toContainText("探测中");
       daemon.send("fail-discovery");
-      await expect(target).toContainText("探测失败");
-      await expect(target).toContainText("worker offline");
+      await expect(target).toContainText("失败：worker offline");
       await page.keyboard.press("Escape");
       await send(page, "请同事核对测试命令");
       await expect(page.getByText("完成：请同事核对测试命令", { exact: true })).toBeVisible();
@@ -61,7 +61,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       await shot(page, "delegation-handoff");
       await page.getByRole("button", { name: "新会话" }).click();
       await picker.click();
-      await expect(target).toHaveText("worker/e2e");
+      await expect(target).toHaveText("worker/e2e可用");
     } finally {
       if (daemon.exitCode === null && daemon.signalCode === null) {
         const exited = once(daemon, "exit");

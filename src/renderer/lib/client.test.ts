@@ -1,7 +1,11 @@
-import { PROTOCOL_VERSIONS, type Credit, type Request, type SessionEvent, type Snapshot, type Subscribe } from "@tenonade/protocol";
+import {
+  PROTOCOL_VERSIONS, type Credit, type ListRuntimesResult, type Request, type Runtime, type RuntimeUpdated, type SessionEvent,
+  type Snapshot, type Subscribe,
+} from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { ProtocolClient, type ConnectionStatus } from "./client";
 import { MockDaemon } from "./mock/mock-daemon";
+import { RequestError } from "./client";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -188,5 +192,92 @@ describe("ProtocolClient", () => {
     await settle();
     expect(statuses.at(-1)).toBe("rejected");
     expect(opened).toBe(1);
+  });
+});
+
+const rt = (discoveryStatus: Runtime["discoveryStatus"]): Runtime => ({
+  type: "Runtime", id: "rt", deviceId: "d", harness: "demo", accountId: "local", models: [], discoveryStatus,
+  capabilities: {
+    resume: false, steer: false, sessionMcp: false, disableBuiltinTools: false, nativeRemoteExec: false, permissionRequest: true,
+    subSessions: false, usageReport: false, reasoning: false, plan: false, planMode: false, subagents: false, fork: false,
+    contextCompaction: false, imageInput: false, permissionModes: [],
+  },
+});
+
+async function connect(daemon: MockDaemon) {
+  const updates: (ListRuntimesResult | RuntimeUpdated)[] = [];
+  const client = new ProtocolClient({ open: daemon.open, onRuntimes: (update) => updates.push(update) });
+  client.start();
+  await settle();
+  return { client, updates };
+}
+
+describe("协议 v4", () => {
+  it("目录推送和刷新返回的 Runtime 按收帧顺序交给 onRuntimes", async () => {
+    const daemon: MockDaemon = new MockDaemon({
+      runtimes: [rt("not-installed")],
+      commands: {
+        RefreshRuntime: async () => {
+          daemon.setRuntime(rt("discovering"));
+          await settle();
+          return daemon.setRuntime(rt("ready"));
+        },
+      },
+    });
+    const { client, updates } = await connect(daemon);
+    await client.request({ type: "ListRuntimes", subscribe: true });
+    const result = await client.request({ type: "RefreshRuntime", runtimeId: "rt" });
+    expect(result.discoveryStatus).toBe("ready");
+    expect(updates.map((u) => u.type === "ListRuntimesResult" ? "list" : u.runtime.discoveryStatus))
+      .toEqual(["list", "discovering", "ready", "ready"]);
+    client.stop();
+  });
+
+  it("无人值守只自动选临时许可，“总是允许”仍等用户", async () => {
+    const daemon = new MockDaemon();
+    const session = daemon.createSession("p", "rt");
+    const { client } = await connect(daemon);
+    const updated = await client.request({ type: "SetUnattended", sessionId: session.id, enabled: true });
+    expect(updated.unattended).toBe(true);
+    const base = { type: "approval", turnId: "t", parentItemId: "tool", status: "pending", prompt: "?" } as const;
+    void daemon.request(session.id, { ...base, id: "once", options: ["allowSession", "allowOnce", "deny"] });
+    void daemon.request(session.id, { ...base, id: "always", options: ["allowAlways", "deny"] });
+    const { items } = await client.request({ type: "GetSnapshot", sessionId: session.id });
+    expect(items).toEqual([
+      expect.objectContaining({ id: "once", status: "answered", decision: "allowOnce", decidedBy: "unattended" }),
+      expect.objectContaining({ id: "always", status: "pending" }),
+    ]);
+    client.stop();
+  });
+
+  it("省略项目时分配临时工作区；分叉只接受空闲会话并记录来源", async () => {
+    const daemon = new MockDaemon();
+    const { client } = await connect(daemon);
+    const session = await client.request({ type: "CreateSession", runtimeId: "rt", title: "修复" });
+    const { projects } = await client.request({ type: "ListProjects" });
+    expect(projects).toEqual([expect.objectContaining({ id: session.projectId, kind: "scratch" })]);
+
+    const { turn } = daemon.startTurn(session.id, "你好", undefined, false);
+    const at = { kind: "turn", id: turn.id } as const;
+    await expect(client.request({ type: "ForkSession", sessionId: session.id, at })).rejects.toBeInstanceOf(RequestError);
+    daemon.endTurn(session.id, turn.id, "completed");
+    const fork = await client.request({ type: "ForkSession", sessionId: session.id, at });
+    expect(fork).toMatchObject({ projectId: session.projectId, title: "修复（分叉）", forkedFrom: { sessionId: session.id, at, method: "replay" } });
+    client.stop();
+  });
+
+  it("委派工具注入同时受会话授权、会话开关和全局开关约束", async () => {
+    const daemon = new MockDaemon();
+    const { client } = await connect(daemon);
+    const open = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "rt" });
+    const denied = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "rt", canDelegate: false });
+    expect((await client.request({ type: "GetSessionInjections", sessionId: open.id })).totalEstimatedTokens).toBe(520);
+    await expect(client.request({ type: "SetDelegationTools", sessionId: denied.id, enabled: true }))
+      .rejects.toMatchObject({ error: { code: "DelegationNotAllowed" } });
+    await client.request({ type: "SetGlobalDelegationTools", enabled: false });
+    expect(await client.request({ type: "GetSessionInjections", sessionId: open.id })).toMatchObject({
+      delegationToolsEnabled: false, sessionDelegationTools: true, globalDelegationTools: false, totalEstimatedTokens: 0,
+    });
+    client.stop();
   });
 });
