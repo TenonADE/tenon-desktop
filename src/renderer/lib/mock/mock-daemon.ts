@@ -75,6 +75,8 @@ interface MockSession {
   waiters: Map<string, (reply: Reply) => void>;
   /** 本会话的委派工具注入偏好。 */
   delegationTools: boolean;
+  /** load 时给样例会话改的标题、项目等字段，样例里后到的 SessionUpdated 同样套用。 */
+  patch?: Partial<Session>;
 }
 
 /** 与 daemon 相同的估算：码点数除以 4 向上取整，工具按紧凑 JSON 逐个取整。 */
@@ -283,7 +285,7 @@ export class MockDaemon {
     const first = events[0];
     if (first?.type !== "SessionCreated") throw new Error("mock: 日志要以 SessionCreated 开头");
     const session = { ...first.session, ...patch };
-    this.sessions.set(session.id, { session, runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), delegationTools: true });
+    this.sessions.set(session.id, { session, runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), delegationTools: true, patch });
     this.append(session.id, { type: "SessionCreated", session });
     this.replay(events.slice(1));
     return session.id;
@@ -291,7 +293,10 @@ export class MockDaemon {
 
   /** 按原序号追加事件，用于在 load 之后接着播放同一份日志的后半段。 */
   replay(events: readonly SessionEvent[]): void {
-    for (const event of events) this.append(event.sessionId, event as EventInput);
+    for (const event of events) {
+      const patch = this.sessions.get(event.sessionId)?.patch;
+      this.append(event.sessionId, (event.type === "SessionUpdated" && patch ? { ...event, session: { ...event.session, ...patch } } : event) as EventInput);
+    }
   }
 
   startRun(sessionId: string): void {

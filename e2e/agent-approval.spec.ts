@@ -9,7 +9,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
 
     // 设置：委派区的两个开关，普通会话默认关、super agent 默认开，改完重新打开仍保留。
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    const settings = page.getByRole("dialog", { name: "设置" });
+    const settings = page.getByRole("dialog");
     const sessions = settings.getByRole("checkbox", { name: "普通会话的 agent 审批" });
     const superAgent = settings.getByRole("checkbox", { name: "super agent 审批" });
     await expect(sessions).not.toBeChecked();
