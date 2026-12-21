@@ -84,13 +84,13 @@ describe("会话绑定", () => {
 });
 
 describe("bindableIds", () => {
-  const info = (id: string, workspaceProvider?: boolean): PluginInfo => ({
+  const plugin = (id: string, workspaceProvider?: boolean): PluginInfo => ({
     type: "PluginInfo", enabled: true, peer: false, status: "running",
     manifest: { ...FULL, id, contributes: workspaceProvider ? { workspaceProvider } : {} },
   });
 
   it("排除工作区提供者，保留已绑定但本机没有的插件", () => {
-    const plugins = [info("a"), info("provider", true), info("b")];
+    const plugins = [plugin("a"), plugin("provider", true), plugin("b")];
     expect(bindableIds(plugins, [{ pluginId: "b" }, { pluginId: "gone" }])).toEqual(["a", "b", "gone"]);
   });
 });
