@@ -5,6 +5,9 @@ import { Channels, type HostInfo, type HostResult } from "../shared/bridge";
 import { closeAllLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
 
+const background = process.argv.includes("--background");
+if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
+
 // 一台机器只跑一个桌面端实例；第二次启动时聚焦已有窗口。
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -42,7 +45,10 @@ if (!app.requestSingleInstanceLock()) {
         nodeIntegration: false,
       },
     });
-    window.once("ready-to-show", () => window.show());
+    window.once("ready-to-show", () => {
+      if (background) window.showInactive();
+      else window.show();
+    });
     // 外部链接交给系统浏览器，页面本身不跳转。
     window.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//.test(url)) void shell.openExternal(url);

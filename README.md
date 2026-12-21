@@ -67,7 +67,7 @@ A 上的跨机委派卡片显示目标机、Runtime、实际权限、授权档�
 
 ## 端到端测试
 
-在已登录图形桌面的 macOS 上，从 desktop 目录运行。Playwright 直接启动仓库内的 Electron，无需安装浏览器。
+在已登录图形桌面的 macOS 上，从 desktop 目录运行。Playwright 直接启动仓库内的 Electron，无需安装浏览器。e2e 使用 `--background` 启动桌面端，不抢焦点。
 
 ```sh
 (cd ../daemon && pnpm install && pnpm build)  # 先构建 daemon，缺少入口时依赖它的用例会失败

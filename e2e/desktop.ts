@@ -68,7 +68,7 @@ export async function withDesktop(
   async function start() {
     await app?.close();
     app = await _electron.launch({
-      args: ["--user-data-dir=" + join(home, "profile"), process.cwd()],
+      args: ["--user-data-dir=" + join(home, "profile"), process.cwd(), "--background"],
       env,
       timeout: 20_000,
     });
