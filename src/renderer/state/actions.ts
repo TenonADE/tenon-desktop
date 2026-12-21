@@ -481,10 +481,33 @@ export async function setGlobalDelegationTools(enabled: boolean): Promise<void> 
   }
 }
 
+/** 读取或修改上级 agent 审批开关。无权限时开关只读，其他失败弹出提示。 */
+async function agentApprovalRequest(command: { type: "GetAgentApproval" } | { type: "SetAgentApproval"; sessions: boolean; superAgent: boolean }): Promise<void> {
+  const current = useApp.getState().agentApproval;
+  try {
+    const { sessions, superAgent } = await must().request(command);
+    useApp.setState({ agentApproval: { sessions, superAgent, readOnly: false } });
+  } catch (error) {
+    if (errorCode(error) === "PermissionDenied") {
+      useApp.setState({ agentApproval: { sessions: current?.sessions ?? false, superAgent: current?.superAgent ?? true, readOnly: true } });
+    } else {
+      toastError(t(command.type === "GetAgentApproval" ? "error.readAgentApproval" : "error.setAgentApproval"), errorText(error));
+    }
+  }
+}
+
+export const loadAgentApproval = () => agentApprovalRequest({ type: "GetAgentApproval" });
+
+export const setAgentApproval = (change: Partial<{ sessions: boolean; superAgent: boolean }>) => {
+  const { sessions = false, superAgent = true } = { ...useApp.getState().agentApproval, ...change };
+  return agentApprovalRequest({ type: "SetAgentApproval", sessions, superAgent });
+};
+
 export function setSettingsOpen(settingsOpen: boolean): void {
   useApp.setState({ settingsOpen });
   if (!settingsOpen) return;
   void loadGlobalDelegationTools();
+  if (useApp.getState().features.agentApproval) void loadAgentApproval();
   const { mock, host, features } = useApp.getState();
   if (!mock && !host && features.peerBinding) void loadPeers();
 }

@@ -1,4 +1,4 @@
-// 会话设置：无人值守开关（首次开启先看说明）、委派授权（只读）、委派工具注入、交接、插件绑定与代批，以及当前注入量。
+// 会话设置：无人值守开关（首次开启先看说明）、委派授权（只读）、委派工具注入、交接、插件绑定，以及当前注入量。
 import type { SessionInjections } from "@tenonade/protocol";
 import { Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { bindingBlocked, pluginStatusLabel, setAutoApprove, toggleBinding } from "@/lib/plugins";
+import { bindingBlocked, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
 import { handoffChoices, peerName } from "@/lib/remote";
 import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
@@ -91,27 +91,15 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
       {ids.length === 0 && <p className="text-xs text-fg-subtle">{t("session.noPlugins")}</p>}
       {ids.map((id) => {
         const info = plugins.find((plugin) => plugin.manifest.id === id);
-        const binding = bound.find((item) => item.pluginId === id);
         return (
           <div key={id}>
             <Toggle
               label={t("session.bind", { name: pluginName(plugins, id) })}
               description={info ? (info.enabled ? undefined : t("session.pluginInactive", { status: pluginStatusLabel(info.status) })) : t("session.pluginMissing")}
-              checked={!!binding}
+              checked={bound.some((item) => item.pluginId === id)}
               disabled={busy || !!blocked}
               onChange={(on) => void change(toggleBinding(bound, id, on))}
             />
-            {binding && info?.manifest.contributes.approvalReview && (
-              <div className="ml-6">
-                <Toggle
-                  label={t("session.autoApproveLabel")}
-                  description={t("session.autoApprove")}
-                  checked={binding.autoApprove}
-                  disabled={busy || !!blocked}
-                  onChange={(on) => void change(setAutoApprove(bound, id, on))}
-                />
-              </div>
-            )}
           </div>
         );
       })}

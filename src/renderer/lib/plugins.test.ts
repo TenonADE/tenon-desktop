@@ -1,7 +1,7 @@
 import type { PluginInfo, PluginManifest } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { emptySlice } from "../state/session-reducer";
-import { applyPlugins, bindingBlocked, contributionRows, fieldDefault, setAutoApprove, toggleBinding } from "./plugins";
+import { applyPlugins, bindingBlocked, contributionRows, fieldDefault, toggleBinding } from "./plugins";
 
 /** 声明了全部贡献种类的清单。 */
 const FULL: PluginManifest = {
@@ -10,7 +10,7 @@ const FULL: PluginManifest = {
     workspaceProvider: true,
     turnHooks: ["starting", "ending"],
     peer: true,
-    approvalReview: true,
+    coordinator: true,
     sessionMessages: true,
     session: {
       instructions: "【说明】只做交代的事。",
@@ -33,7 +33,7 @@ describe("contributionRows", () => {
       "工作区提供者",
       "轮次钩子：轮次开始前、轮次结束前",
       "跨机通道",
-      "审批判断",
+      "协调角色",
       "向绑定会话发消息",
       "会话说明",
       "会话工具 tool_a",
@@ -76,13 +76,10 @@ describe("会话绑定", () => {
     expect(bindingBlocked(emptySlice("s"))).toBeDefined();
   });
 
-  it("新绑定的代批默认关闭，打开后只改对应插件", () => {
+  it("绑定只增减对应插件", () => {
     const bound = toggleBinding(toggleBinding([], "a", true), "b", true);
-    expect(bound).toEqual([{ pluginId: "a", autoApprove: false }, { pluginId: "b", autoApprove: false }]);
-    expect(setAutoApprove(bound, "b", true)).toEqual([{ pluginId: "a", autoApprove: false }, { pluginId: "b", autoApprove: true }]);
-    // 解绑后再绑定，代批回到关闭。
-    expect(toggleBinding(toggleBinding(setAutoApprove(bound, "a", true), "a", false), "a", true))
-      .toContainEqual({ pluginId: "a", autoApprove: false });
+    expect(bound).toEqual([{ pluginId: "a" }, { pluginId: "b" }]);
+    expect(toggleBinding(bound, "a", false)).toEqual([{ pluginId: "b" }]);
   });
 });
 

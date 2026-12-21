@@ -4,7 +4,7 @@ import type { ThreadItem } from "@/lib/group-timeline";
 import { ApprovalCard } from "./approval-card";
 import { DelegationCard, HandoffRow } from "./delegation-entries";
 import { MessageEntry } from "./message-entry";
-import { CompactionRow, NoticeRow, PlanBlock, QuestionCard, ReasoningRow, SubagentRow } from "./misc-entries";
+import { CompactionRow, NoticeRow, PlanBlock, PluginActivityRow, QuestionCard, ReasoningRow, SubagentRow } from "./misc-entries";
 import { ToolCard, ToolGroup } from "./tool-card";
 
 type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string };
@@ -14,6 +14,7 @@ export const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProp
   agentMessage: MessageEntry,
   reasoning: ReasoningRow,
   plan: PlanBlock,
+  pluginActivity: PluginActivityRow,
   tool: ToolCard,
   "tool-group": ToolGroup,
   subagent: SubagentRow,

@@ -6,8 +6,8 @@ import type { MessageKey } from "../../../shared/i18n";
 import { Kbd } from "@/components/ui/kbd";
 import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
-import { decideApproval } from "@/state/actions";
-import { pluginName, useApp } from "@/state/store";
+import { decideApproval, openSession } from "@/state/actions";
+import { useApp } from "@/state/store";
 import { Markdown } from "./markdown";
 import { useT } from "@/i18n";
 
@@ -33,15 +33,15 @@ const isAllow = (decision: ApprovalDecision) => decision.startsWith("allow");
 
 /**
  * 内联在消息流里的审批卡，只列出 harness 提供的选项。待处理时聚焦自身，Enter 本次允许、Esc 拒绝；处理完折叠成一行摘要。
- * 插件判断中时照常可答；由插件代批时摘要带插件名和原因。
+ * 上级会话判断中时照常可答；由上级批准时摘要带上级会话标题（可点击跳转）和原因。
  */
 export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionId: string }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const pending = item.status === "pending";
   const online = useApp((state) => state.connection.status === "open");
-  const plugins = useApp((state) => state.plugins);
-  const byPlugin = item.decidedBy === "plugin" ? item.decidedByPlugin : undefined;
+  const byAgent = item.decidedBy === "agent" ? item.decidedByAgent : undefined;
+  const agentTitle = useApp((state) => (byAgent ? state.sessions[byAgent.sessionId]?.session?.title : undefined));
 
   useEffect(() => {
     if (pending && document.activeElement?.tagName !== "TEXTAREA") ref.current?.focus();
@@ -55,10 +55,16 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
         {allowed ? <Check className="size-3.5 shrink-0 text-status-success" /> : <X className="size-3.5 shrink-0 text-status-error" />}
         <span className="shrink-0 text-fg">{decision ? t(DECIDED_LABEL[decision]) : t("common.expired")}</span>
         {item.decidedBy === "unattended" && <Pill className="shrink-0">{t("approval.byUnattended")}</Pill>}
-        {item.decidedBy === "plugin" && (
-          <Pill className="shrink-0">{t("approval.byPlugin", { name: byPlugin ? pluginName(plugins, byPlugin.pluginId) : t("approval.pluginFallback") })}</Pill>
+        {byAgent && (
+          <button
+            type="button"
+            onClick={() => openSession(byAgent.sessionId)}
+            className="max-w-[40%] shrink-0 truncate rounded-md border border-line-subtle px-1.5 text-xs hover:bg-hover hover:text-fg"
+          >
+            {t("approval.byAgent", { name: agentTitle || t("approval.agentFallback") })}
+          </button>
         )}
-        <span className="min-w-0 truncate text-xs" title={byPlugin?.reason}>{byPlugin ? `${byPlugin.reason} · ${item.prompt}` : item.prompt}</span>
+        <span className="min-w-0 truncate text-xs" title={byAgent?.reason}>{byAgent ? `${byAgent.reason} · ${item.prompt}` : item.prompt}</span>
       </div>
     );
   }
@@ -86,9 +92,9 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
           <ShieldQuestion className="size-3.5" />
           {t("approval.waiting")}
           {item.mcpServerName && <span className="font-normal text-fg-muted">· {t("mcp.from", { name: item.mcpServerName })}</span>}
-          {item.reviewingPlugin && (
+          {item.reviewingSession && (
             <span className="flex items-center gap-1 font-normal text-fg-muted">
-              · <Spinner className="size-2.5" />{t("approval.reviewing", { name: pluginName(plugins, item.reviewingPlugin) })}
+              · <Spinner className="size-2.5" />{t("approval.reviewing")}
             </span>
           )}
         </div>

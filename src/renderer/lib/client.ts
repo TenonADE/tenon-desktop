@@ -29,7 +29,7 @@ type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof comman
 /** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。pluginPeer 只在 daemon 之间使用。 */
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
-  remoteRun: true, pluginPeer: false,
+  remoteRun: true, pluginPeer: false, agentApproval: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。

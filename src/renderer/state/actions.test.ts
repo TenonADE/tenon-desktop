@@ -1,6 +1,6 @@
 // 界面动作连模拟 daemon（演示场景，已协商 remoteRun）：新会话和交接带上所选的远端目标。
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { handoff, sendMessage, setDraft, startClient, stopTurn } from "./actions";
+import { handoff, loadAgentApproval, sendMessage, setAgentApproval, setDraft, startClient, stopTurn } from "./actions";
 import { currentPeer } from "./session-reducer";
 import { useApp } from "./store";
 
@@ -44,5 +44,16 @@ describe("远端 Run 的界面动作", () => {
     expect(await handoff(id, "MacBook:claude:personal", onMacbook)).toBe(true);
     await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "MacBook:claude:personal");
     expect(currentPeer(useApp.getState().sessions[id]!)).toBe(MACBOOK);
+  });
+});
+
+describe("agent 审批开关", () => {
+  it("读到默认值，修改一项时带上另一项的当前值", async () => {
+    await loadAgentApproval();
+    expect(useApp.getState().agentApproval).toEqual({ sessions: false, superAgent: true, readOnly: false });
+    await setAgentApproval({ sessions: true });
+    expect(useApp.getState().agentApproval).toEqual({ sessions: true, superAgent: true, readOnly: false });
+    await setAgentApproval({ superAgent: false });
+    expect(useApp.getState().agentApproval).toEqual({ sessions: true, superAgent: false, readOnly: false });
   });
 });

@@ -80,6 +80,8 @@ export interface AppState {
   readSeq: Record<string, number>;
   /** 全局委派工具注入开关，打开设置时读取。 */
   globalDelegationTools?: boolean;
+  /** 上级 agent 审批的全局开关，打开设置时读取。readOnly 表示当前连接没有修改权限。 */
+  agentApproval?: { sessions: boolean; superAgent: boolean; readOnly: boolean };
   settingsOpen: boolean;
 }
 
@@ -90,7 +92,7 @@ export const useApp = create<AppState>(() => ({
   connection: { status: "connecting" },
   features: {
     peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
-    remoteRun: false, pluginPeer: false,
+    remoteRun: false, pluginPeer: false, agentApproval: false,
   },
   peerIdentity: undefined,
   peers: [],
@@ -107,6 +109,7 @@ export const useApp = create<AppState>(() => ({
   draft: {},
   readSeq: {},
   globalDelegationTools: undefined,
+  agentApproval: undefined,
   settingsOpen: false,
 }));
 

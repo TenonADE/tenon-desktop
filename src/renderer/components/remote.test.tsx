@@ -36,13 +36,13 @@ const message: UserMessageItem = { type: "userMessage", id: "u", turnId: "t2", s
 
 describe("镜像会话", () => {
   it("标题处标明在哪台电脑上运行，Runtime 按远端目录取名", () => {
-    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runId: "run", runPeers: { run: PEER } }) } });
+    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runPeers: { run: PEER } }) } });
     expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toContain("在 MacBook 上运行 · 镜像");
     expect(renderToStaticMarkup(<Composer />)).toContain(">Codex</span>");
   });
 
   it("交回本机后不再标明；普通会话也不标", () => {
-    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runId: "run2", runPeers: { run: PEER } }) } });
+    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, session: { ...mirror, remote: undefined }, runPeers: { run: PEER } }) } });
     expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toBe("");
     seed({ sessions: { s: slice({ session: { ...mirror, remote: undefined } }) } });
     expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toBe("");
@@ -56,7 +56,7 @@ describe("镜像会话", () => {
   });
 
   it("交接显示当前所在；轮次进行中不能交接", () => {
-    seed({ ...online, features: { ...initial.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runId: "run", runPeers: { run: PEER } }) } });
+    seed({ ...online, features: { ...initial.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runPeers: { run: PEER } }) } });
     const html = renderToStaticMarkup(<SessionHandoff sessionId="s" />);
     expect(html).toContain("当前 Codex · 在 MacBook 上运行（镜像）");
     expect(html).toContain("选择目标");

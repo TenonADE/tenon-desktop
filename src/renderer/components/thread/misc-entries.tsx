@@ -5,15 +5,17 @@ import {
   type ItemStatus,
   type NoticeItem,
   type PlanItem,
+  type PluginActivityItem,
   type QuestionItem,
   type ReasoningItem,
   type SubagentItem,
 } from "@tenonade/protocol";
-import { Bot, Brain, Check, ListTodo, MessageCircleQuestion, Minimize2 } from "lucide-react";
+import { Bot, Brain, Check, ListTodo, MessageCircleQuestion, Minimize2, Puzzle } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { answerQuestion } from "@/state/actions";
+import { pluginName, useApp } from "@/state/store";
 import { ElicitationCard } from "./elicitation-card";
 import { useT } from "@/i18n";
 import type { Translate } from "../../../shared/i18n";
@@ -37,6 +39,16 @@ function InfoRow({ icon, title, children }: { icon: ReactNode; title: ReactNode;
       </div>
       {children && <div className="selectable ml-7 text-xs whitespace-pre-wrap text-fg-subtle">{children}</div>}
     </div>
+  );
+}
+
+/** 插件在准备工作区或轮次钩子里的活动：一行显示插件名、阶段、状态和最新进度。 */
+export function PluginActivityRow({ item }: { item: PluginActivityItem }) {
+  const t = useT();
+  const name = useApp((state) => pluginName(state.plugins, item.pluginId));
+  const parts = [name, t(`pluginActivity.${item.phase}`), t(`pluginActivity.${item.status}`), item.message].filter(Boolean);
+  return (
+    <InfoRow icon={<Puzzle className={item.status === "failed" ? "text-status-error" : undefined} />} title={parts.join(" · ")} />
   );
 }
 

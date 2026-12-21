@@ -148,19 +148,8 @@ export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Sna
     entities.set(key, { ...entity, status, ...(reason ? { reason } : {}), ...(error ? { error } : {}) });
   };
   for (const event of log) {
-    if (event.type === "SessionCreated") entities.set("session", event.session);
-    if (event.type === "UnattendedChanged") {
-      entities.set("session", { ...(entities.get("session") as Session), unattended: event.enabled });
-    }
-    if (event.type === "RunStarted") {
-      entities.set(`run:${event.run.id}`, event.run);
-      // 交接后 Session.runtimeId 跟随新 Run，回本机时清除 remote。
-      const { remote, ...session } = entities.get("session") as Session;
-      entities.set("session", {
-        ...session, runtimeId: event.run.runtimeId,
-        ...(event.run.peerId && remote ? { remote: { ...remote, peerId: event.run.peerId } } : {}),
-      });
-    }
+    if (event.type === "SessionCreated" || event.type === "SessionUpdated") entities.set("session", event.session);
+    if (event.type === "RunStarted") entities.set(`run:${event.run.id}`, event.run);
     if (event.type === "RunEnded") end(`run:${event.runId}`, event.status, event.reason);
     if (event.type === "TurnStarted") entities.set(`turn:${event.turn.id}`, event.turn);
     if (event.type === "TurnEnded") end(`turn:${event.turnId}`, event.status, event.reason, event.error);
@@ -183,6 +172,7 @@ export class MockDaemon {
   readonly projects: Project[];
   readonly runtimes: Runtime[];
   globalDelegationTools = true;
+  agentApproval = { sessions: false, superAgent: true };
   readonly plugins = new Map<string, PluginInfo>();
   readonly pluginViews = new Map<string, PluginViewItem[]>();
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
@@ -433,7 +423,7 @@ export class MockDaemon {
     const s = this.must(sessionId);
     const event = { ...input, sessionId, seq: s.log.length + 1 } as SessionEvent;
     s.log.push(event);
-    if (event.type === "UnattendedChanged") s.session = { ...s.session, unattended: event.enabled };
+    if (event.type === "SessionUpdated") s.session = event.session;
     if (event.type === "RunStarted") {
       s.run = event.run;
       s.runStarted = true;
@@ -495,8 +485,8 @@ export class MockDaemon {
       throw commandError("InvalidHandoffTarget", "目标与当前 Runtime 相同");
     }
     const { remote: _, ...rest } = from;
-    s.session = { ...rest, runtimeId: command.toRuntimeId, ...(command.remote ? { remote: command.remote } : {}) };
     if (s.run?.status === "running") this.append(command.sessionId, { type: "RunEnded", runId: s.run.id, status: "completed" });
+    this.update(command.sessionId, { ...rest, runtimeId: command.toRuntimeId, ...(command.remote ? { remote: command.remote } : {}) });
     this.append(command.sessionId, { type: "RunStarted", run: this.newRun(s.session) });
     this.append(command.sessionId, {
       type: "ItemAdded",
@@ -506,6 +496,12 @@ export class MockDaemon {
       },
     });
     return { type: "Ok" };
+  }
+
+  /** 会话属性变化：用完整实体写 SessionUpdated，省略的可选字段随之清除。 */
+  update(sessionId: string, session: Session): Session {
+    this.append(sessionId, { type: "SessionUpdated", session });
+    return session;
   }
 
   private must(sessionId: string): MockSession {
@@ -576,8 +572,8 @@ export class MockDaemon {
       throw new Error("请求不存在、已处理或回答无效");
     }
     if (item.type === "approval" && command.type === "DecideApproval") {
-      // 人先作答时插件的判断作废，判断中标记随之清除。
-      const { reviewingPlugin: _, ...rest } = item;
+      // 人先作答时上级会话的判断作废，判断中标记随之清除。
+      const { reviewingSession: _, ...rest } = item;
       this.append(command.sessionId, {
         type: "ItemUpdated", item: { ...rest, status: "answered", decision: command.decision, decidedBy: "user" },
       });
@@ -647,6 +643,8 @@ export class MockDaemon {
         const s = this.must(command.sessionId);
         if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话跟随所属会话");
         if ((s.session.unattended ?? false) !== command.enabled) {
+          const { unattended: _, ...rest } = s.session;
+          this.update(command.sessionId, { ...rest, ...(command.enabled ? { unattended: true } : {}) });
           this.append(command.sessionId, { type: "UnattendedChanged", enabled: command.enabled });
           if (command.enabled) this.settleUnattended(command.sessionId);
         }
@@ -668,6 +666,11 @@ export class MockDaemon {
       case "SetGlobalDelegationTools":
         this.globalDelegationTools = command.enabled;
         return { type: "GlobalDelegationTools", enabled: command.enabled };
+      case "GetAgentApproval":
+        return { type: "AgentApproval", ...this.agentApproval };
+      case "SetAgentApproval":
+        this.agentApproval = { sessions: command.sessions, superAgent: command.superAgent };
+        return { type: "AgentApproval", ...this.agentApproval };
       case "SendTurn": {
         if (this.must(command.sessionId).session.readOnly) throw new Error("只读会话不能发送消息");
         return this.startTurn(command.sessionId, command.text, command.config).turn;
@@ -742,8 +745,7 @@ export class MockDaemon {
         const s = this.must(command.sessionId);
         if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能绑定插件");
         if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再改");
-        s.session = { ...s.session, plugins: command.plugins };
-        return s.session;
+        return this.update(command.sessionId, { ...s.session, plugins: command.plugins });
       }
       default:
         throw new Error(`模拟 daemon 不支持 ${command.type}`);

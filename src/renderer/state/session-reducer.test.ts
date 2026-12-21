@@ -94,7 +94,7 @@ describe("reduceSession", () => {
     expect(fold(decoded("delegation-child")).session?.delegatedFrom).toEqual({ sessionId: "s-root", delegationId: "d1" });
   });
 
-  it("交接后会话的 Runtime 跟随新 Run，并留下交接条目", () => {
+  it("交接后会话的 Runtime 跟随 SessionUpdated，并留下交接条目", () => {
     const slice = fold(decoded("handoff"));
     expect(slice.session?.runtimeId).toBe("r3");
     expect(slice.items.flatMap((item) => (item.type === "handoff" ? [item.method] : []))).toEqual(["native", "replay"]);
@@ -102,9 +102,11 @@ describe("reduceSession", () => {
 });
 
 describe("v4 会话状态", () => {
-  it("无人值守开关折叠进会话，自动通过的审批保留来源", () => {
+  it("无人值守随 SessionUpdated 折叠进会话，自动通过的审批保留来源", () => {
     const events = decoded("elicitation");
-    expect(fold(events.slice(0, 7)).session?.unattended).toBe(true);
+    // 只有通知、实体还没到时不改会话；SessionUpdated 到达后整体替换。
+    expect(fold(events.slice(0, 7)).session?.unattended).toBeUndefined();
+    expect(fold(events.slice(0, 8)).session?.unattended).toBe(true);
     const slice = fold(events);
     expect(slice.session?.unattended).toBe(false);
     expect(slice.items.find((item) => item.id === "grant")).toMatchObject({ decision: "allowOnce", decidedBy: "unattended" });
@@ -121,7 +123,7 @@ describe("插件", () => {
   it("插件唤醒的轮次按 turnId 记下插件，失败轮次带 plugin 分类", () => {
     const slice = fold(decoded("plugin-wake"));
     expect(slice.pluginTurns).toEqual({ wake: { pluginId: "super-agent", runId: "run2", base: { inputTokens: 0, outputTokens: 0 } } });
-    expect(slice.session?.plugins).toEqual([{ pluginId: "super-agent", autoApprove: true }]);
+    expect(slice.session?.plugins).toEqual([{ pluginId: "super-agent" }]);
     expect(slice.lastTurn).toMatchObject({ status: "failed", error: { kind: "plugin" }, reason: "插件已退出" });
     // 普通轮次不记来源。
     expect(fold(decoded("approval")).pluginTurns).toEqual({});
@@ -147,12 +149,12 @@ describe("插件", () => {
     expect(slice.pluginTurns.t1).toBeUndefined();
   });
 
-  it("审批的判断中标记和代批记录随条目更新", () => {
-    const events = decoded("plugin-approval");
-    expect(fold(events.slice(0, 7)).items.find((item) => item.id === "a1")).toMatchObject({ status: "pending", reviewingPlugin: "super-agent" });
+  it("审批的判断中标记和上级批准记录随条目更新", () => {
+    const events = decoded("agent-approval");
+    expect(fold(events.slice(0, 7)).items.find((item) => item.id === "a1")).toMatchObject({ status: "pending", reviewingSession: "root" });
     const done = fold(events.slice(0, 8)).items.find((item) => item.id === "a1");
-    expect(done).toMatchObject({ decidedBy: "plugin", decidedByPlugin: { pluginId: "super-agent", reason: "只读测试配置，在任务范围内。" } });
-    expect(done).not.toHaveProperty("reviewingPlugin");
+    expect(done).toMatchObject({ decidedBy: "agent", decidedByAgent: { sessionId: "root", reason: "Reading the test configuration is in scope." } });
+    expect(done).not.toHaveProperty("reviewingSession");
   });
 });
 
@@ -164,6 +166,15 @@ describe("远端 Run", () => {
     expect(slice.runPeers).toEqual({ "mirror-run": peer });
     expect(currentPeer(slice)).toBe(peer);
     expect(slice.placeChanges).toEqual({ t: peer });
+  });
+
+  it("SessionUpdated 整体替换会话：回到本机后清除 remote，Run 的 peer 仍留作历史", () => {
+    const events = decoded("remote-mirror");
+    const { remote: _, ...local } = (events[0] as Extract<SessionEvent, { type: "SessionCreated" }>).session;
+    const slice = fold([...events, { type: "SessionUpdated", sessionId: "mirror", seq: 99, session: local }]);
+    expect(slice.session).toEqual(local);
+    expect(currentPeer(slice)).toBeUndefined();
+    expect(Object.keys(slice.runPeers)).toEqual(["mirror-run"]);
   });
 
   it("交接换机器时标出新的一段，回到本机记 null；本机会话不标", () => {

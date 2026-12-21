@@ -24,7 +24,7 @@ export function contributionRows(manifest: PluginManifest): ContributionRow[] {
     });
   }
   if (c.peer) rows.push({ label: t("contribution.peer"), detail: t("contribution.peerDetail") });
-  if (c.approvalReview) rows.push({ label: t("contribution.approvalReview"), detail: t("contribution.approvalReviewDetail") });
+  if (c.coordinator) rows.push({ label: t("contribution.coordinator"), detail: t("contribution.coordinatorDetail") });
   if (c.sessionMessages) rows.push({ label: t("contribution.sessionMessages"), detail: t("contribution.sessionMessagesDetail") });
   if (c.session?.instructions) rows.push({ label: t("contribution.instructions"), detail: c.session.instructions });
   for (const tool of c.session?.tools ?? []) rows.push({ label: t("contribution.tool", { name: tool.name }), detail: tool.description });
@@ -61,14 +61,10 @@ export function bindingBlocked(slice: SessionSlice | undefined): string | undefi
   return undefined;
 }
 
-/** 绑定或解绑一个插件。新绑定的代批一律关闭。 */
+/** 绑定或解绑一个插件。 */
 export function toggleBinding(plugins: SessionPlugin[], pluginId: string, bound: boolean): SessionPlugin[] {
   const others = plugins.filter((plugin) => plugin.pluginId !== pluginId);
-  return bound ? [...others, { pluginId, autoApprove: false }] : others;
-}
-
-export function setAutoApprove(plugins: SessionPlugin[], pluginId: string, autoApprove: boolean): SessionPlugin[] {
-  return plugins.map((plugin) => (plugin.pluginId === pluginId ? { ...plugin, autoApprove } : plugin));
+  return bound ? [...others, { pluginId }] : others;
 }
 
 /** 动作表单的初值：文本为空，布尔为否，枚举取第一项，选择器等用户选。 */

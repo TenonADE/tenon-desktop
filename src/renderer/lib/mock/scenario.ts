@@ -4,6 +4,7 @@ import type {
   Delegation,
   DelegationItem,
   Device,
+  PluginActivityItem,
   PluginInfo,
   PluginManifest,
   PluginTool,
@@ -282,15 +283,13 @@ const superAgent: PluginManifest = {
   id: "super-agent", name: "Super agent", version: "0.1.0", api: 1, entry: "dist/main.mjs",
   restart: { max: 3, windowSec: 60 },
   contributes: {
-    approvalReview: true,
+    coordinator: true,
     sessionMessages: true,
     session: {
       instructions: "【协调】你在用户交代的范围内用 delegate 派活，用 task 记录任务和版本，不扩大范围。范围不清、额度用完或要换 harness 时先问用户。\n",
       tools: [
         pluginTool("task", "维护任务账本。upsert 新建或修订任务，修订须带 expectedVersion；list 查看任务、委派与待处理事项；close 结束任务。",
           { op: { type: "string", enum: ["list", "upsert", "close"] }, taskId: nonEmpty }, ["op"]),
-        pluginTool("approve", "代用户允许一次该审批。仅在有把握且不涉及底线事项时使用。", { approvalId: nonEmpty, reason: nonEmpty }, ["approvalId", "reason"]),
-        pluginTool("escalate", "把该审批交给人处理，写明原因。", { approvalId: nonEmpty, reason: nonEmpty }, ["approvalId", "reason"]),
       ],
     },
     actions: [{
@@ -363,7 +362,7 @@ export function createDemoDaemon(): MockDaemon {
     projects,
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
-    features: { plugins: true, remoteRun: true },
+    features: { plugins: true, remoteRun: true, agentApproval: true },
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
@@ -527,9 +526,9 @@ export function createDemoDaemon(): MockDaemon {
 
   // 无人值守已开启：两条审批自动通过，“总是允许”由用户处理；MCP 表单和网址确认仍等你。
   const mcp = sample("elicitation", asClaude);
-  const mcpId = d.load(mcp.slice(0, 12), { ...claude, title: "导出报告（MCP 表单与网址）" });
-  const form = mcp[11]!;
-  const url = mcp[13]!;
+  const mcpId = d.load(mcp.slice(0, 13), { ...claude, title: "导出报告（MCP 表单与网址）" });
+  const form = mcp[12]!;
+  const url = mcp[14]!;
   if (form.type !== "ItemAdded" || url.type !== "ItemAdded" || url.item.type !== "question") throw new Error("mock: 样例结构变了");
   const urlItem = url.item;
   d.onReply(mcpId, form.item.id, async (reply) => {
@@ -569,14 +568,14 @@ export function createDemoDaemon(): MockDaemon {
     { title: "等你：受托会话运行迁移", detail: "审批 · 涉及数据库，交给你处理" },
     { title: "等 agent：核对测试命令", detail: "Codex · 进行中" },
   ]);
-  // 唤醒轮：绑定 Super agent 的根会话被审批唤醒；代批记录：受托会话的审批由插件允许一次。
+  // 唤醒轮：绑定 Super agent 的根会话（root）被审批唤醒；上级批准记录：受托会话的审批由 root 允许一次。
   d.load(sample("plugin-wake", asClaude), { projectId: "p-tenon", title: "Super agent 协调（唤醒）" });
-  d.load(sample("plugin-approval", asCodex, { "s-approval": "s-plugin-approval" }), {
-    projectId: "p-tenon", title: "受托：读取配置（已代批）",
+  d.load(sample("agent-approval", asCodex, { "s-approval": "s-agent-approval" }), {
+    projectId: "p-tenon", title: "受托：读取配置（上级已批准）",
   });
-  // 判断中：审批卡立即出现，插件判断期间你仍可直接作答。
+  // 判断中：审批卡立即出现，上级会话判断期间你仍可直接作答。
   const review = d.createSession("p-tenon", "rt-codex", {
-    title: "受托：运行迁移（代批判断中）", delegatedFrom: { sessionId: "root", delegationId: "d2" },
+    title: "受托：运行迁移（上级判断中）", delegatedFrom: { sessionId: "root", delegationId: "d2" },
   });
   d.startRun(review.id);
   const reviewTurn = d.startTurn(review.id, "运行数据库迁移脚本", undefined, false).turn;
@@ -587,36 +586,37 @@ export function createDemoDaemon(): MockDaemon {
   d.append(review.id, { type: "ItemAdded", item: { ...migrate, status: "pending" } });
   void d.request(review.id, {
     type: "approval", id: d.id("ap"), turnId: reviewTurn.id, parentItemId: migrate.id, status: "pending",
-    prompt: "运行 `pnpm migrate`", options: ["allowOnce", "allowSession", "deny"], reviewingPlugin: superAgent.id,
+    prompt: "运行 `pnpm migrate`", options: ["allowOnce", "allowSession", "deny"], reviewingSession: "root",
   }).then((reply) => {
     const allowed = reply.type === "DecideApproval" && reply.decision.startsWith("allow");
     d.append(review.id, { type: "ItemUpdated", item: { ...migrate, status: allowed ? "completed" : "failed" } });
     d.endTurn(review.id, reviewTurn.id, "completed");
   });
 
-  // 远端 Run：会话在本机项目里，Run 在 MacBook 上。轮次钩子照常显示为工具条目，写回失败时本轮记插件错误。
+  // 远端 Run：会话在本机项目里，Run 在 MacBook 上。准备工作区和轮次钩子显示为插件活动，写回失败时本轮记插件错误。
   const reply = (sessionId: string, turnId: string, text: string) =>
     d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId, status: "completed", text } });
-  const hook = (sessionId: string, turnId: string, method: string, status: "completed" | "failed") => {
-    const item: ToolItem = {
-      type: "tool", id: d.id("hook"), turnId, status: "running", kind: "other", title: `remote-hand · ${method}`,
-      rawInput: null, locations: [], content: [],
-    };
+  const activity = (
+    sessionId: string, phase: PluginActivityItem["phase"], status: "completed" | "failed", messages: string[], turnId?: string,
+  ) => {
+    const item: PluginActivityItem = { type: "pluginActivity", id: d.id("activity"), pluginId: remoteHand.id, phase, status: "running", ...(turnId ? { turnId } : {}) };
     d.append(sessionId, { type: "ItemAdded", item });
-    d.append(sessionId, { type: "ItemUpdated", item: { ...item, status } });
+    for (const message of messages) d.append(sessionId, { type: "ItemUpdated", item: { ...item, message } });
+    d.append(sessionId, { type: "ItemUpdated", item: { ...item, status, ...(messages.length ? { message: messages.at(-1)! } : {}) } });
   };
   const mirrorTurn = (sessionId: string, text: string, answer: string, ending: "completed" | "failed" = "completed") => {
     const turnId = d.startTurn(sessionId, text, undefined, false).turn.id;
-    hook(sessionId, turnId, "turn.starting", "completed");
+    activity(sessionId, "turnStarting", "completed", ["同步镜像"], turnId);
     reply(sessionId, turnId, answer);
-    hook(sessionId, turnId, "turn.ending", ending);
+    activity(sessionId, "turnEnding", ending, [ending === "completed" ? "写回完成" : "写回冲突：src/login.css"], turnId);
     if (ending === "completed") d.endTurn(sessionId, turnId, "completed");
     else d.endTurn(sessionId, turnId, "failed", "remote-hand · turn.ending: 写回冲突：src/login.css 两边都改了，模型已完成，不要重跑", { kind: "plugin" });
   };
   const mirror = d.createSession("p-tenon", "MacBook:claude:personal", {
-    title: "镜像：修复登录页暗色样式", remote: onMacbook, plugins: [{ pluginId: "remote-hand", autoApprove: false }],
+    title: "镜像：修复登录页暗色样式", remote: onMacbook, plugins: [{ pluginId: "remote-hand" }],
   });
   d.startRun(mirror.id);
+  activity(mirror.id, "prepare", "completed", ["正在准备镜像", "镜像就绪"]);
   mirrorTurn(mirror.id, "登录页按钮在暗色主题下看不清，修一下", "已把按钮前景色改为 `--fg-on-accent`，暗色下对比度 7.1:1。");
   mirrorTurn(mirror.id, "顺便把输入框边框也调一下", "边框改用 `--line-strong`。", "failed");
 
@@ -634,7 +634,7 @@ export function createDemoDaemon(): MockDaemon {
 
   // 唤醒轮 token：本轮前后同一 Run 的累计用量之差。
   const coord = d.createSession("p-tenon", "rt-claude", {
-    title: "Super agent 协调（唤醒 token）", plugins: [{ pluginId: superAgent.id, autoApprove: true }],
+    title: "Super agent 协调（唤醒 token）", plugins: [{ pluginId: superAgent.id }],
   });
   d.startRun(coord.id);
   const runId = d.sessions.get(coord.id)!.run!.id;

@@ -35,8 +35,6 @@ export interface SessionSlice {
   latestTurn?: { id: string; runId: string };
   /** 在其他电脑上跑的 Run：runId → peerId。本机 Run 不记。 */
   runPeers: Record<string, string>;
-  /** 最近一个 Run 的 ID。 */
-  runId?: string;
   /** 换了运行机器的轮次：turnId → peerId，回到本机为 null。会话第一轮在本机时不记。 */
   placeChanges: Record<string, string | null>;
 }
@@ -103,17 +101,12 @@ export function reduceSession(slice: SessionSlice, event: SessionEvent): Session
 
 function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
   switch (event.type) {
+    // 会话的当前属性（remote、插件绑定、无人值守、配置、Runtime）只取自完整实体，不从 Run 或 Turn 推断。
     case "SessionCreated":
+    case "SessionUpdated":
       return { ...slice, session: event.session };
-    case "UnattendedChanged":
-      return slice.session ? { ...slice, session: { ...slice.session, unattended: event.enabled } } : slice;
     case "RunStarted":
-      // 交接后新 Run 换到目标 Runtime，Session.runtimeId 随之更新。
-      return {
-        ...addRun(slice, event.run),
-        runStarted: true,
-        ...(slice.session ? { session: { ...slice.session, runtimeId: event.run.runtimeId } } : {}),
-      };
+      return { ...addRun(slice, event.run), runStarted: true };
     case "RunEnded":
       return event.status === "failed" ? runFailed(slice, event.runId, event.reason) : slice;
     case "TurnStarted":
@@ -154,6 +147,8 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
       };
       return { ...slice, usage, pluginTurns: { ...slice.pluginTurns, [id]: { ...wake, tokens } } };
     }
+    // 无人值守的变化已随 SessionUpdated 到达，通知本身不再改状态。
+    case "UnattendedChanged":
     case "SnapshotRequired":
     case "unknown-event":
       return slice;
@@ -161,12 +156,12 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
 }
 
 function addRun(slice: SessionSlice, run: Run): SessionSlice {
-  return { ...slice, runId: run.id, runPeers: run.peerId ? { ...slice.runPeers, [run.id]: run.peerId } : slice.runPeers };
+  return run.peerId ? { ...slice, runPeers: { ...slice.runPeers, [run.id]: run.peerId } } : slice;
 }
 
-/** 会话当前在哪台机器运行：已有 Run 时以最近的 Run 为准，否则看 Session.remote。undefined 为本机。 */
+/** 会话当前在哪台机器运行，取自 Session.remote。undefined 为本机。 */
 export function currentPeer(slice: SessionSlice): string | undefined {
-  return slice.runId ? slice.runPeers[slice.runId] : slice.session?.remote?.peerId;
+  return slice.session?.remote?.peerId;
 }
 
 /** 本轮在哪台机器跑：与上一轮不同时记下来。live 为 true 时以当前累计用量作为唤醒轮的起点。 */

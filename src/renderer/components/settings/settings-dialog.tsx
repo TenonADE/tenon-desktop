@@ -1,8 +1,9 @@
-// 全局设置：委派工具注入总开关、跨机委派的配对与授权、插件（协商到 plugins 时）和 Runtime 列表。
+// 全局设置：委派工具注入总开关、上级 agent 审批开关、跨机委派的配对与授权、插件（协商到 plugins 时）和 Runtime 列表。
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { Toggle } from "@/components/ui/toggle";
 import { setGlobalDelegationTools, setSettingsOpen } from "@/state/actions";
 import { useApp } from "@/state/store";
+import { AgentApprovalSettings } from "./agent-approval-settings";
 import { LanguageSetting } from "./language-setting";
 import { PeerPanel } from "./peer-panel";
 import { PluginPanel } from "./plugin-panel";
@@ -31,6 +32,7 @@ export function SettingsDialog() {
               checked={global}
               onChange={(enabled) => void setGlobalDelegationTools(enabled)}
             />
+            <AgentApprovalSettings />
           </section>
           {!mock && (
             <section>

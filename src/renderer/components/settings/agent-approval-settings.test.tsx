@@ -1,0 +1,39 @@
+// 设置里的 agent 审批开关：协商后才显示，只读连接下不能改。
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it } from "vitest";
+import { useApp, type AppState } from "@/state/store";
+import { AgentApprovalSettings } from "./agent-approval-settings";
+
+const initial = { ...useApp.getInitialState() };
+const seed = (patch: Partial<AppState>) => Object.assign(useApp.getInitialState(), patch);
+afterEach(() => {
+  Object.assign(useApp.getInitialState(), initial);
+});
+
+const open = { features: { ...initial.features, agentApproval: true } };
+const toggle = (html: string, label: string) => html.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0];
+
+describe("agent 审批开关", () => {
+  it("未协商 agentApproval 时不显示", () => {
+    seed({ ...open, features: { ...open.features, agentApproval: false } });
+    expect(renderToStaticMarkup(<AgentApprovalSettings />)).not.toContain("super agent 审批");
+  });
+
+  it("显示普通会话和 super agent 两项及说明，按当前值勾选", () => {
+    seed({ ...open, agentApproval: { sessions: false, superAgent: true, readOnly: false } });
+    const html = renderToStaticMarkup(<AgentApprovalSettings />);
+    expect(html).toContain("提问、密文、表单和网址确认始终交给你");
+    expect(toggle(html, "普通会话的 agent 审批")).not.toContain("checked");
+    expect(toggle(html, "super agent 审批")).toContain("checked");
+    expect(toggle(html, "super agent 审批")).not.toContain("disabled");
+  });
+
+  it("读取前开关不可用，没有修改权限时只读并说明", () => {
+    seed(open);
+    expect(toggle(renderToStaticMarkup(<AgentApprovalSettings />), "super agent 审批")).toContain("disabled");
+    seed({ agentApproval: { sessions: false, superAgent: true, readOnly: true } });
+    const html = renderToStaticMarkup(<AgentApprovalSettings />);
+    expect(toggle(html, "普通会话的 agent 审批")).toContain("disabled");
+    expect(html).toContain("只能查看");
+  });
+});

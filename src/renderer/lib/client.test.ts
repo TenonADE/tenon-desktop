@@ -289,7 +289,7 @@ describe("跨机能力协商", () => {
     expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
-      remoteRun: false, pluginPeer: false,
+      remoteRun: false, pluginPeer: false, agentApproval: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -304,7 +304,7 @@ describe("跨机能力协商", () => {
     await settle();
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
-      remoteRun: false, pluginPeer: false,
+      remoteRun: false, pluginPeer: false, agentApproval: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -394,6 +394,39 @@ describe("远端 Run", () => {
     expect(sent(old).filter((command) => command.type === "ListRemoteRuntimes" || "remote" in command)).toEqual([]);
     // 不带 remote 的普通创建照常发送。
     await expect(client.request({ type: "CreateSession", projectId: "p", runtimeId: "local" })).resolves.toMatchObject({ type: "Session" });
+    client.stop();
+  });
+
+  it("协商 agentApproval 后可读写 agent 审批开关，默认普通会话关、super agent 开", async () => {
+    const daemon = new MockDaemon({ features: { agentApproval: true } });
+    const { client } = await connect(daemon);
+    expect(client.features.agentApproval).toBe(true);
+    expect(await client.request({ type: "GetAgentApproval" })).toEqual({ type: "AgentApproval", sessions: false, superAgent: true });
+    expect(await client.request({ type: "SetAgentApproval", sessions: true, superAgent: false }))
+      .toEqual({ type: "AgentApproval", sessions: true, superAgent: false });
+    expect(await client.request({ type: "GetAgentApproval" })).toMatchObject({ sessions: true, superAgent: false });
+    client.stop();
+  });
+
+  it("会话属性变化用 SessionUpdated 推整份 Session，快照里也是最新值", async () => {
+    const daemon = new MockDaemon({ features: { plugins: true }, runtimes: [{ ...runtime, id: "local" }, { ...runtime, id: "other" }] });
+    const { client } = await connect(daemon);
+    const session = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "local" });
+    const events: SessionEvent[] = [];
+    client.subscribe(session.id, { onEvent: (event) => events.push(event), onSnapshot: () => {} });
+    await settle();
+    await client.request({ type: "SetSessionPlugins", sessionId: session.id, plugins: [{ pluginId: "super-agent" }] });
+    await client.request({ type: "SetUnattended", sessionId: session.id, enabled: true });
+    await client.request({ type: "Handoff", sessionId: session.id, toRuntimeId: "other" });
+    await settle();
+    const updates = events.filter((event) => event.type === "SessionUpdated");
+    expect(updates.map((event) => event.session)).toEqual([
+      expect.objectContaining({ plugins: [{ pluginId: "super-agent" }] }),
+      expect.objectContaining({ plugins: [{ pluginId: "super-agent" }], unattended: true }),
+      expect.objectContaining({ runtimeId: "other", unattended: true }),
+    ]);
+    const snapshot = await client.request({ type: "GetSnapshot", sessionId: session.id });
+    expect(snapshot.entities.find((entity) => entity.type === "Session")).toMatchObject({ runtimeId: "other", unattended: true });
     client.stop();
   });
 
