@@ -1,5 +1,6 @@
 // 设置里的插件页：从本地目录预览并安装，列表里启停、重试、移除和跨机开关，展开后看贡献、视图和动作。
-// 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。安装、启停和移除只限本机。
+// 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。安装、启停、重试、跨机开关和移除只限本机，
+// 连远端主机时插件页只读，视图和动作照常。
 import type {
   PluginAction, PluginActionField, PluginInfo, PluginManifest, PluginPreview,
 } from "@tenonade/protocol";
@@ -239,24 +240,28 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
       </div>
       {plugin.error && <p role="alert" className="mt-1 ml-8 text-xs text-status-error">{plugin.error}</p>}
 
-      <div className="ml-6">
-        <Toggle
-          label="启用"
-          description={local ? "启用后插件以独立进程运行，绑定它的会话才会注入它的工具和说明。" : "只能在本机启停插件。"}
-          checked={plugin.enabled}
-          disabled={!local || busy}
-          onChange={(enabled) => void enable(enabled)}
-        />
-        {manifest.contributes.peer && (
+      {local ? (
+        <div className="ml-6">
           <Toggle
-            label="跨机通道"
-            description={plugin.peer ? PEER_MEANING : "默认关闭。打开前会说明含义。"}
-            checked={plugin.peer}
-            disabled={!local || busy}
-            onChange={(peer) => (peer ? setConfirm("peer") : void enable(plugin.enabled, false))}
+            label="启用"
+            description="启用后插件以独立进程运行，绑定它的会话才会注入它的工具和说明。"
+            checked={plugin.enabled}
+            disabled={busy}
+            onChange={(enabled) => void enable(enabled)}
           />
-        )}
-      </div>
+          {manifest.contributes.peer && (
+            <Toggle
+              label="跨机通道"
+              description={plugin.peer ? PEER_MEANING : "默认关闭。打开前会说明含义。"}
+              checked={plugin.peer}
+              disabled={busy}
+              onChange={(peer) => (peer ? setConfirm("peer") : void enable(plugin.enabled, false))}
+            />
+          )}
+        </div>
+      ) : (
+        manifest.contributes.peer && <p className="mt-1 ml-8 text-xs text-fg-muted">跨机通道{plugin.peer ? "已打开" : "已关闭"}</p>
+      )}
 
       {expanded && (
         <div className="mt-2 ml-8 flex flex-col gap-3 border-t border-line-subtle pt-2">
@@ -322,7 +327,7 @@ export function PluginPanel() {
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-fg-muted">安装、启停和移除只能在本机进行。这里只能查看插件、视图和动作。</p>
+        <p role="note" className="text-xs text-fg-muted">插件只能在该主机本机上安装和启停。这里可以查看插件、视图和使用动作。</p>
       )}
       {plugins.length ? (
         <ul aria-label="已安装的插件" className="flex flex-col gap-2">

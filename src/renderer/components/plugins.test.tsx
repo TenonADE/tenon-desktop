@@ -6,7 +6,7 @@ import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { useApp, type AppState } from "@/state/store";
 import { Composer } from "./composer";
 import { SessionPlugins } from "./settings/session-settings";
-import { Contributions } from "./settings/plugin-panel";
+import { Contributions, PluginPanel } from "./settings/plugin-panel";
 import { ApprovalCard } from "./thread/approval-card";
 import { MessageEntry } from "./thread/message-entry";
 
@@ -52,6 +52,28 @@ describe("插件入口", () => {
     expect(renderToStaticMarkup(<Composer />)).not.toContain(">插件<");
     seed({ features: { ...initial.features, plugins: true } });
     expect(renderToStaticMarkup(<Composer />)).toContain(">插件<");
+  });
+});
+
+describe("插件页", () => {
+  const remoteHand: PluginInfo = {
+    type: "PluginInfo", enabled: true, peer: false, status: "failed", error: "进程退出",
+    manifest: { ...superAgent, id: "remote-hand", name: "Remote hand", contributes: { peer: true } },
+  };
+  const controls = ["从目录安装", "重试", "移除", 'aria-label="启用"', 'aria-label="跨机通道"'];
+
+  it("本机可以安装、启停、重试、移除和开跨机通道", () => {
+    seed({ ...online, host: null, plugins: [installed, remoteHand] });
+    const html = renderToStaticMarkup(<PluginPanel />);
+    for (const text of controls) expect(html).toContain(text);
+  });
+
+  it("连远端主机时只读：列表和状态照常，没有安装、启停、重试、跨机开关和移除", () => {
+    seed({ ...online, host: { id: "b-host", name: "B" }, plugins: [installed, remoteHand] });
+    const html = renderToStaticMarkup(<PluginPanel />);
+    expect(html).toContain("插件只能在该主机本机上安装和启停");
+    for (const text of ["Super agent", "运行中", "Remote hand", "失败", "进程退出", "跨机通道已关闭"]) expect(html).toContain(text);
+    for (const text of controls) expect(html).not.toContain(text);
   });
 });
 
