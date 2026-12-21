@@ -17,6 +17,9 @@ import {
   type Injection,
   type Message,
   type PeerFeatures,
+  type PluginInfo,
+  type PluginManifest,
+  type PluginViewItem,
   type Project,
   type ProtocolError,
   type QuestionItem,
@@ -71,6 +74,20 @@ interface MockSession {
   delegationTools: boolean;
 }
 
+/** 与 daemon 相同的估算：码点数除以 4 向上取整，工具按紧凑 JSON 逐个取整。 */
+const estimate = (text: string) => Math.ceil([...text].length / 4);
+
+function pluginInjections(manifest: PluginManifest): Injection[] {
+  const source = `plugin:${manifest.id}`;
+  const { instructions, tools = [] } = manifest.contributes.session ?? {};
+  return [
+    ...(instructions ? [{ kind: "instructions", source, name: "说明", estimatedTokens: estimate(instructions) }] : []),
+    ...tools.map((tool) => ({ kind: "mcpTool", source, name: tool.name, estimatedTokens: estimate(JSON.stringify(tool)) })),
+  ];
+}
+
+const digestOf = (path: string) => "sha256:" + [...path].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(64, "0");
+
 interface Stream {
   id: string;
   sessionId: string;
@@ -85,6 +102,10 @@ interface Connection {
   greeted: boolean;
   /** 已用 ListRuntimes(subscribe) 订阅目录变更。 */
   runtimes: boolean;
+  /** 已用 ListPlugins(subscribe) 订阅插件变更。 */
+  plugins: boolean;
+  /** 已订阅视图变化的插件。 */
+  views: Set<string>;
 }
 
 export interface MockDaemonOptions {
@@ -99,6 +120,8 @@ export interface MockDaemonOptions {
   runStartDelayMs?: number;
   /** 场景自定义的命令处理，例如 Runtime 刷新、额度和 CLI 更新。 */
   commands?: CommandHandlers;
+  /** InspectPlugin 读本地目录得到的清单，undefined 表示目录里没有清单。 */
+  pluginSource?(path: string): PluginManifest | undefined;
 }
 
 /** 按日志折叠出每个条目的最新值，保持首次出现的顺序。 */
@@ -152,6 +175,8 @@ export class MockDaemon {
   readonly projects: Project[];
   readonly runtimes: Runtime[];
   globalDelegationTools = true;
+  readonly plugins = new Map<string, PluginInfo>();
+  readonly pluginViews = new Map<string, PluginViewItem[]>();
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
   replayOverlap = 0;
   private readonly connections = new Set<Connection>();
@@ -163,7 +188,9 @@ export class MockDaemon {
   }
 
   open: OpenTransport = async (handlers) => {
-    const connection: Connection = { handlers, streams: new Map(), open: true, greeted: false, runtimes: false };
+    const connection: Connection = {
+      handlers, streams: new Map(), open: true, greeted: false, runtimes: false, plugins: false, views: new Set(),
+    };
     this.connections.add(connection);
     return {
       send: (line) => {
@@ -215,6 +242,36 @@ export class MockDaemon {
       if (connection.runtimes) this.deliver(connection, { type: "RuntimeUpdated", runtime });
     }
     return runtime;
+  }
+
+  /** 替换或移除（plugin 省略）一个插件，推给已订阅插件列表的连接。 */
+  setPlugin(pluginId: string, plugin?: PluginInfo): PluginInfo | undefined {
+    if (plugin) this.plugins.set(pluginId, plugin);
+    else this.plugins.delete(pluginId);
+    for (const connection of this.connections) {
+      if (connection.plugins) this.deliver(connection, { type: "PluginUpdated", pluginId, ...(plugin ? { plugin } : {}) });
+    }
+    return plugin;
+  }
+
+  /** 改写插件视图，通知已订阅的连接重新读取。 */
+  setPluginView(pluginId: string, items: PluginViewItem[]): void {
+    this.pluginViews.set(pluginId, items);
+    for (const connection of this.connections) {
+      if (connection.views.has(pluginId)) this.deliver(connection, { type: "PluginViewChanged", pluginId });
+    }
+  }
+
+  plugin(id: string): PluginInfo {
+    const plugin = this.plugins.get(id);
+    if (!plugin) throw commandError("NotFound", `没有插件 ${id}`);
+    return plugin;
+  }
+
+  private pluginSource(path: string): PluginManifest {
+    const manifest = this.options.pluginSource?.(path);
+    if (!manifest) throw commandError("InvalidPlugin", `${path} 下没有 tenon-plugin.json`);
+    return manifest;
   }
 
   runtime(id: string): Runtime {
@@ -313,7 +370,11 @@ export class MockDaemon {
   private injections(sessionId: string): SessionInjections {
     const s = this.must(sessionId);
     const enabled = !s.session.readOnly && s.session.canDelegate && this.globalDelegationTools && s.delegationTools;
-    const items = enabled ? DELEGATION_TOOLS : [];
+    const plugins = (s.session.plugins ?? []).flatMap(({ pluginId }) => {
+      const plugin = this.plugins.get(pluginId);
+      return plugin?.enabled ? pluginInjections(plugin.manifest) : [];
+    });
+    const items = [...(enabled ? DELEGATION_TOOLS : []), ...plugins];
     return {
       type: "SessionInjections",
       sessionId,
@@ -470,8 +531,10 @@ export class MockDaemon {
       throw new Error("请求不存在、已处理或回答无效");
     }
     if (item.type === "approval" && command.type === "DecideApproval") {
+      // 人先作答时插件的判断作废，判断中标记随之清除。
+      const { reviewingPlugin: _, ...rest } = item;
       this.append(command.sessionId, {
-        type: "ItemUpdated", item: { ...item, status: "answered", decision: command.decision, decidedBy: "user" },
+        type: "ItemUpdated", item: { ...rest, status: "answered", decision: command.decision, decidedBy: "user" },
       });
     }
     if (item.type === "question" && command.type === "AnswerQuestion") {
@@ -517,6 +580,7 @@ export class MockDaemon {
           canDelegate: command.canDelegate ?? true,
           ...(command.unattended ? { unattended: true } : {}),
           ...(command.title ? { title: command.title } : {}),
+          ...(command.plugins ? { plugins: command.plugins } : {}),
           config: command.config ?? {},
         }, command.delegationTools ?? true);
         setTimeout(() => this.startRun(session.id), this.options.runStartDelayMs ?? 0);
@@ -582,6 +646,50 @@ export class MockDaemon {
       }
       case "GetSnapshot":
         return snapshotOf(command.sessionId, this.must(command.sessionId).log);
+      case "InspectPlugin": {
+        const manifest = this.pluginSource(command.path);
+        const estimatedTokens = pluginInjections(manifest).reduce((sum, item) => sum + item.estimatedTokens, 0);
+        return { type: "PluginPreview", manifest, digest: digestOf(command.path), estimatedTokens };
+      }
+      case "InstallPlugin": {
+        const manifest = this.pluginSource(command.path);
+        if (command.digest !== digestOf(command.path)) throw commandError("DigestMismatch", "目录内容已变化，请重新预览");
+        if (this.plugins.has(manifest.id)) throw commandError("AlreadyInstalled", `已安装 ${manifest.id}`);
+        return this.setPlugin(manifest.id, { type: "PluginInfo", manifest, enabled: false, peer: false, status: "disabled" })!;
+      }
+      case "SetPluginEnabled": {
+        const { error: _, ...plugin } = this.plugin(command.pluginId);
+        return this.setPlugin(command.pluginId, {
+          ...plugin, enabled: command.enabled, peer: command.peer ?? plugin.peer, status: command.enabled ? "running" : "disabled",
+        })!;
+      }
+      case "RemovePlugin":
+        this.plugin(command.pluginId);
+        this.setPlugin(command.pluginId);
+        return { type: "Ok" };
+      case "ListPlugins":
+        if (command.subscribe !== undefined) connection.plugins = command.subscribe;
+        return { type: "PluginList", plugins: [...this.plugins.values()] };
+      case "GetPluginView":
+        this.plugin(command.pluginId);
+        if (command.subscribe === true) connection.views.add(command.pluginId);
+        if (command.subscribe === false) connection.views.delete(command.pluginId);
+        return { type: "PluginView", pluginId: command.pluginId, items: this.pluginViews.get(command.pluginId) ?? [] };
+      case "InvokePluginAction": {
+        // 通用回显：把填写的值写成结果和一条视图记录。
+        const action = this.plugin(command.pluginId).manifest.contributes.actions?.find((item) => item.id === command.actionId);
+        if (!action) throw commandError("NotFound", `没有动作 ${command.actionId}`);
+        const text = Object.values(command.values).map(String).filter(Boolean).join(" · ") || `${action.title}完成`;
+        this.setPluginView(command.pluginId, [{ title: action.title, detail: text }, ...(this.pluginViews.get(command.pluginId) ?? [])]);
+        return { type: "PluginActionResult", text };
+      }
+      case "SetSessionPlugins": {
+        const s = this.must(command.sessionId);
+        if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能绑定插件");
+        if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再改");
+        s.session = { ...s.session, plugins: command.plugins };
+        return s.session;
+      }
       default:
         throw new Error(`模拟 daemon 不支持 ${command.type}`);
     }

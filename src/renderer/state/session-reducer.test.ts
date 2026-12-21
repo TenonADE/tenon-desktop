@@ -7,8 +7,9 @@ import { emptySlice, hasBackgroundWork, reduceSession, sliceFromSnapshot, type S
 // 与协议客户端一致：先解码校验，再交给 reducer。
 const decoded = (name: string) => fixture(name).map((event) => decodeEvent(event) as SessionEvent);
 const fold = (events: readonly SessionEvent[]) => events.reduce(reduceSession, emptySlice(events[0]!.sessionId));
-const view = ({ items, pendingRequests, activeTurnId, runStarted, usage, lastTurn, session }: SessionSlice) => ({
+const view = ({ items, pendingRequests, activeTurnId, runStarted, usage, lastTurn, session, pluginTurns }: SessionSlice) => ({
   items,
+  pluginTurns,
   pendingRequests,
   activeTurnId,
   runStarted,
@@ -108,6 +109,25 @@ describe("v4 会话状态", () => {
     const slice = fold(decoded("quota-error"));
     expect(slice.lastTurn).toMatchObject({ status: "failed", error: { kind: "quota_exhausted", retryAt: 1800604800000 } });
     expect(slice.items.map((item) => item.type)).toEqual(["userMessage", "notice", "error"]);
+  });
+});
+
+describe("插件", () => {
+  it("插件唤醒的轮次按 turnId 记下插件，失败轮次带 plugin 分类", () => {
+    const slice = fold(decoded("plugin-wake"));
+    expect(slice.pluginTurns).toEqual({ wake: "super-agent" });
+    expect(slice.session?.plugins).toEqual([{ pluginId: "super-agent", autoApprove: true }]);
+    expect(slice.lastTurn).toMatchObject({ status: "failed", error: { kind: "plugin" }, reason: "插件已退出" });
+    // 普通轮次不记来源。
+    expect(fold(decoded("approval")).pluginTurns).toEqual({});
+  });
+
+  it("审批的判断中标记和代批记录随条目更新", () => {
+    const events = decoded("plugin-approval");
+    expect(fold(events.slice(0, 7)).items.find((item) => item.id === "a1")).toMatchObject({ status: "pending", reviewingPlugin: "super-agent" });
+    const done = fold(events.slice(0, 8)).items.find((item) => item.id === "a1");
+    expect(done).toMatchObject({ decidedBy: "plugin", decidedByPlugin: { pluginId: "super-agent", reason: "只读测试配置，在任务范围内。" } });
+    expect(done).not.toHaveProperty("reviewingPlugin");
   });
 });
 

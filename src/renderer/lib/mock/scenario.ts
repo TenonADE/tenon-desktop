@@ -4,6 +4,9 @@ import type {
   Delegation,
   DelegationItem,
   Device,
+  PluginInfo,
+  PluginManifest,
+  PluginTool,
   Project,
   QuestionItem,
   QuestionOption,
@@ -244,13 +247,79 @@ function liveReply(text: string): Step[] {
 }
 
 const RUNTIME_KEYS = new Set(["runtimeId", "fromRuntimeId", "toRuntimeId"]);
+const SESSION_KEYS = new Set(["sessionId", "id"]);
 
-/** 读取样例，把其中的 Runtime ID 换成模拟 Runtime，委派和交接卡片才能显示名称。 */
-function sample(name: string, ids: Record<string, string>): SessionEvent[] {
-  return JSON.parse(JSON.stringify(fixture(name)), (key, value: unknown) =>
-    RUNTIME_KEYS.has(key) && typeof value === "string" ? (ids[value] ?? value) : value,
-  ) as SessionEvent[];
+/** 读取样例，把其中的 Runtime ID 换成模拟 Runtime，委派和交接卡片才能显示名称。sessions 用来给重名的样例会话改 ID。 */
+function sample(name: string, ids: Record<string, string>, sessions: Record<string, string> = {}): SessionEvent[] {
+  return JSON.parse(JSON.stringify(fixture(name)), (key, value: unknown) => {
+    if (typeof value !== "string") return value;
+    if (RUNTIME_KEYS.has(key)) return ids[value] ?? value;
+    return SESSION_KEYS.has(key) ? (sessions[value] ?? value) : value;
+  }) as SessionEvent[];
 }
+
+// —— 插件演示：清单只用于渲染，模拟 daemon 不运行任何代码 ——
+
+const pluginTool = (name: string, description: string, properties: Record<string, unknown>, required: string[]): PluginTool => ({
+  name, description, inputSchema: { type: "object", properties, required, additionalProperties: false },
+});
+const nonEmpty = { type: "string", minLength: 1 };
+
+const superAgent: PluginManifest = {
+  id: "super-agent", name: "Super agent", version: "0.1.0", api: 1, entry: "dist/main.mjs",
+  restart: { max: 3, windowSec: 60 },
+  contributes: {
+    approvalReview: true,
+    sessionMessages: true,
+    session: {
+      instructions: "【协调】你在用户交代的范围内用 delegate 派活，用 task 记录任务和版本，不扩大范围。范围不清、额度用完或要换 harness 时先问用户。\n",
+      tools: [
+        pluginTool("task", "维护任务账本。upsert 新建或修订任务，修订须带 expectedVersion；list 查看任务、委派与待处理事项；close 结束任务。",
+          { op: { type: "string", enum: ["list", "upsert", "close"] }, taskId: nonEmpty }, ["op"]),
+        pluginTool("approve", "代用户允许一次该审批。仅在有把握且不涉及底线事项时使用。", { approvalId: nonEmpty, reason: nonEmpty }, ["approvalId", "reason"]),
+        pluginTool("escalate", "把该审批交给人处理，写明原因。", { approvalId: nonEmpty, reason: nonEmpty }, ["approvalId", "reason"]),
+      ],
+    },
+    actions: [{
+      id: "policy", title: "更新策略",
+      fields: [
+        { id: "quota", title: "额度用完时", type: "enum", options: ["先问我", "自动换 Runtime"] },
+        { id: "notify", title: "唤醒时通知我", type: "boolean" },
+        { id: "session", title: "协调会话", type: "selector", source: "session" },
+        { id: "note", title: "备注", type: "text" },
+      ],
+    }],
+    view: { title: "注意力队列" },
+  },
+};
+
+const remoteHand: PluginManifest = {
+  id: "remote-hand", name: "Remote hand", version: "0.1.0", api: 1, entry: "dist/main.mjs",
+  restart: { max: 3, windowSec: 60 },
+  contributes: {
+    workspaceProvider: true,
+    turnHooks: ["starting", "ending"],
+    peer: true,
+    session: {
+      tools: [pluginTool("hand_exec", "在源电脑的项目目录执行命令（git、构建、测试）。超过 wait 秒转后台并返回 jobId。", { command: nonEmpty, cwd: nonEmpty }, ["command"])],
+    },
+    actions: [{ id: "cleanup", title: "清理镜像", fields: [{ id: "peer", title: "机器", type: "selector", source: "peer" }] }],
+    view: { title: "镜像" },
+  },
+};
+
+/** 与 protocol 样例 plugins.ndjson 相同的探针插件，供“从目录安装”预览。 */
+const probe: PluginManifest = {
+  id: "probe", name: "Probe", version: "0.1.0", api: 1, entry: "dist/main.mjs",
+  contributes: {
+    session: { tools: [pluginTool("probe_echo", "原样返回一段文字。", { text: { type: "string", minLength: 1 } }, ["text"])] },
+    actions: [{ id: "echo", title: "回显", fields: [{ id: "text", title: "内容", type: "text" }] }],
+    view: { title: "最近消息" },
+  },
+};
+
+const installed = (manifest: PluginManifest, extra: Partial<PluginInfo>): PluginInfo =>
+  ({ type: "PluginInfo", manifest, enabled: true, peer: false, status: "running", ...extra });
 
 /** 装入样例，停在第 pauseAt 条（待答请求）之后；回答后跳过样例里的回答，接着播放剩余部分。 */
 function loadPaused(d: MockDaemon, events: SessionEvent[], pauseAt: number, patch: Partial<Session>) {
@@ -281,6 +350,9 @@ export function createDemoDaemon(): MockDaemon {
     projects,
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
+    features: { plugins: true },
+    // 任选一个目录都预览为 Probe。
+    pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => void play(d, sessionId, turn.id, liveReply(turn.text), { signal })
       .then(() => reportQuota(d.sessions.get(sessionId)!.session.runtimeId)),
     commands: {
@@ -475,6 +547,38 @@ export function createDemoDaemon(): MockDaemon {
   // 分叉：从“总结这个项目”的回复处分出的新会话，顶部显示来源。
   const summary = [...d.sessions.values()].find((s) => s.session.title === "总结这个项目")!.session.id;
   d.fork({ type: "ForkSession", sessionId: summary, at: { kind: "item", id: "m1" }, title: "总结这个项目（分叉）" });
+
+  // 插件：Super agent 运行中，Remote hand 重启超限后停下等重试。
+  d.setPlugin(superAgent.id, installed(superAgent, {}));
+  d.setPlugin(remoteHand.id, installed(remoteHand, { status: "failed", error: "进程退出（code 1），60 秒内已重启 3 次，等你重试" }));
+  d.setPluginView(superAgent.id, [
+    { title: "等你：受托会话运行迁移", detail: "审批 · 涉及数据库，交给你处理" },
+    { title: "等 agent：核对测试命令", detail: "Codex · 进行中" },
+  ]);
+  // 唤醒轮：绑定 Super agent 的根会话被审批唤醒；代批记录：受托会话的审批由插件允许一次。
+  d.load(sample("plugin-wake", asClaude), { projectId: "p-tenon", title: "Super agent 协调（唤醒）" });
+  d.load(sample("plugin-approval", asCodex, { "s-approval": "s-plugin-approval" }), {
+    projectId: "p-tenon", title: "受托：读取配置（已代批）",
+  });
+  // 判断中：审批卡立即出现，插件判断期间你仍可直接作答。
+  const review = d.createSession("p-tenon", "rt-codex", {
+    title: "受托：运行迁移（代批判断中）", delegatedFrom: { sessionId: "root", delegationId: "d2" },
+  });
+  d.startRun(review.id);
+  const reviewTurn = d.startTurn(review.id, "运行数据库迁移脚本", undefined, false).turn;
+  const migrate: Omit<ToolItem, "status"> = {
+    type: "tool", id: d.id("tool"), turnId: reviewTurn.id, kind: "execute", title: "运行迁移",
+    rawInput: { command: "pnpm migrate" }, locations: [], content: [], command: "pnpm migrate", output: "",
+  };
+  d.append(review.id, { type: "ItemAdded", item: { ...migrate, status: "pending" } });
+  void d.request(review.id, {
+    type: "approval", id: d.id("ap"), turnId: reviewTurn.id, parentItemId: migrate.id, status: "pending",
+    prompt: "运行 `pnpm migrate`", options: ["allowOnce", "allowSession", "deny"], reviewingPlugin: superAgent.id,
+  }).then((reply) => {
+    const allowed = reply.type === "DecideApproval" && reply.decision.startsWith("allow");
+    d.append(review.id, { type: "ItemUpdated", item: { ...migrate, status: allowed ? "completed" : "failed" } });
+    d.endTurn(review.id, reviewTurn.id, "completed");
+  });
 
   // 正在运行，跑完后变成未读。
   const g = history("p-tenon", "rt-claude", "设计 token 明暗主题");

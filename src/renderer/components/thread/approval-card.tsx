@@ -4,8 +4,9 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Pill } from "@/components/ui/pill";
+import { Spinner } from "@/components/ui/spinner";
 import { decideApproval } from "@/state/actions";
-import { useApp } from "@/state/store";
+import { pluginName, useApp } from "@/state/store";
 import { Markdown } from "./markdown";
 
 const OPTION_LABEL: Record<ApprovalDecision, string> = {
@@ -28,11 +29,16 @@ const ORDER: Record<ApprovalDecision, number> = { cancel: 0, deny: 1, allowAlway
 
 const isAllow = (decision: ApprovalDecision) => decision.startsWith("allow");
 
-/** 内联在消息流里的审批卡，只列出 harness 提供的选项。待处理时聚焦自身，Enter 本次允许、Esc 拒绝；处理完折叠成一行摘要。 */
+/**
+ * 内联在消息流里的审批卡，只列出 harness 提供的选项。待处理时聚焦自身，Enter 本次允许、Esc 拒绝；处理完折叠成一行摘要。
+ * 插件判断中时照常可答；由插件代批时摘要带插件名和原因。
+ */
 export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionId: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const pending = item.status === "pending";
   const online = useApp((state) => state.connection.status === "open");
+  const plugins = useApp((state) => state.plugins);
+  const byPlugin = item.decidedBy === "plugin" ? item.decidedByPlugin : undefined;
 
   useEffect(() => {
     if (pending && document.activeElement?.tagName !== "TEXTAREA") ref.current?.focus();
@@ -46,7 +52,10 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
         {allowed ? <Check className="size-3.5 shrink-0 text-status-success" /> : <X className="size-3.5 shrink-0 text-status-error" />}
         <span className="shrink-0 text-fg">{decision ? DECIDED_LABEL[decision] : "已失效"}</span>
         {item.decidedBy === "unattended" && <Pill className="shrink-0">由无人值守自动通过</Pill>}
-        <span className="min-w-0 truncate text-xs">{item.prompt}</span>
+        {item.decidedBy === "plugin" && (
+          <Pill className="shrink-0">由 {byPlugin ? pluginName(plugins, byPlugin.pluginId) : "插件"} 代批</Pill>
+        )}
+        <span className="min-w-0 truncate text-xs" title={byPlugin?.reason}>{byPlugin ? `${byPlugin.reason} · ${item.prompt}` : item.prompt}</span>
       </div>
     );
   }
@@ -74,6 +83,11 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
           <ShieldQuestion className="size-3.5" />
           等待你审批
           {item.mcpServerName && <span className="font-normal text-fg-muted">· 来自 MCP 服务 {item.mcpServerName}</span>}
+          {item.reviewingPlugin && (
+            <span className="flex items-center gap-1 font-normal text-fg-muted">
+              · <Spinner className="size-2.5" />{pluginName(plugins, item.reviewingPlugin)} 判断中，你仍可直接作答
+            </span>
+          )}
         </div>
         <Markdown text={item.prompt} />
         <div className="mt-3 flex flex-wrap justify-end gap-2">

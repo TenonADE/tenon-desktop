@@ -63,6 +63,7 @@ const ERROR_TEXT: Record<TurnError["kind"], string> = {
   model_not_found: "模型不存在，请换一个模型",
   overloaded: "服务繁忙",
   transport: "连接中断",
+  plugin: "插件出错",
   other: "这一轮失败了",
 };
 

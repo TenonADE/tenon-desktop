@@ -20,6 +20,7 @@ const bridge: DesktopBridge = {
   listHosts: () => ipcRenderer.invoke(Channels.hostsList) as Promise<Hosts>,
   selectHost: (id) => ipcRenderer.invoke(Channels.hostsSelect, id) as Promise<HostResult>,
   pairHost: (link) => ipcRenderer.invoke(Channels.hostsPair, link) as Promise<HostResult>,
+  pickDirectory: (title) => ipcRenderer.invoke(Channels.dialogPickDirectory, title) as Promise<string | null>,
 };
 
 contextBridge.exposeInMainWorld("tenon", bridge);

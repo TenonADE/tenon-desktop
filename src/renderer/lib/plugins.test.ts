@@ -1,0 +1,96 @@
+import type { PluginInfo, PluginManifest } from "@tenonade/protocol";
+import { describe, expect, it } from "vitest";
+import { emptySlice } from "../state/session-reducer";
+import { applyPlugins, bindingBlocked, contributionRows, fieldDefault, setAutoApprove, toggleBinding } from "./plugins";
+
+/** 声明了全部贡献种类的清单。 */
+const FULL: PluginManifest = {
+  id: "full", name: "Full", version: "1.0.0", api: 1, entry: "dist/main.mjs",
+  contributes: {
+    workspaceProvider: true,
+    turnHooks: ["starting", "ending"],
+    peer: true,
+    approvalReview: true,
+    sessionMessages: true,
+    session: {
+      instructions: "【说明】只做交代的事。",
+      tools: [
+        { name: "tool_a", description: "工具甲", inputSchema: { type: "object" } },
+        { name: "tool_b", description: "工具乙", inputSchema: { type: "object" } },
+      ],
+    },
+    actions: [{ id: "go", title: "执行", fields: [{ id: "x", title: "参数", type: "text" }] }],
+    view: { title: "队列" },
+  },
+};
+
+const info = (manifest: PluginManifest, status: PluginInfo["status"] = "disabled"): PluginInfo =>
+  ({ type: "PluginInfo", manifest, enabled: status !== "disabled", peer: false, status });
+
+describe("contributionRows", () => {
+  it("逐项列出全部贡献，每个工具单独一行", () => {
+    expect(contributionRows(FULL).map((row) => row.label)).toEqual([
+      "工作区提供者",
+      "轮次钩子：轮次开始前、轮次结束前",
+      "跨机通道",
+      "审批判断",
+      "向绑定会话发消息",
+      "会话说明",
+      "会话工具 tool_a",
+      "会话工具 tool_b",
+      "动作「执行」",
+      "视图「队列」",
+    ]);
+    expect(contributionRows(FULL).find((row) => row.label === "会话说明")?.detail).toBe("【说明】只做交代的事。");
+  });
+
+  it("没有贡献时为空", () => {
+    expect(contributionRows({ ...FULL, contributes: {} })).toEqual([]);
+  });
+});
+
+describe("applyPlugins", () => {
+  it("列表整体替换，单项按 ID 原位替换或追加，省略 plugin 表示移除", () => {
+    const a = info({ ...FULL, id: "a" });
+    const b = info({ ...FULL, id: "b" });
+    let plugins = applyPlugins([], { type: "PluginList", plugins: [a, b] });
+    const running = info({ ...FULL, id: "a" }, "running");
+    plugins = applyPlugins(plugins, { type: "PluginUpdated", pluginId: "a", plugin: running });
+    expect(plugins).toEqual([running, b]);
+    const c = info({ ...FULL, id: "c" });
+    plugins = applyPlugins(plugins, { type: "PluginUpdated", pluginId: "c", plugin: c });
+    expect(plugins.map((plugin) => plugin.manifest.id)).toEqual(["a", "b", "c"]);
+    expect(applyPlugins(plugins, { type: "PluginUpdated", pluginId: "b" }).map((plugin) => plugin.manifest.id)).toEqual(["a", "c"]);
+  });
+});
+
+describe("会话绑定", () => {
+  const session = { type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {} } as const;
+  const idle = { ...emptySlice("s"), session };
+
+  it("只能在轮次之间修改", () => {
+    expect(bindingBlocked(idle)).toBeUndefined();
+    expect(bindingBlocked({ ...idle, activeTurnId: "t1" })).toBe("这一轮结束后才能修改");
+    expect(bindingBlocked({ ...idle, sending: true })).toBe("这一轮结束后才能修改");
+    expect(bindingBlocked({ ...idle, session: { ...session, readOnly: true } })).toBe("只读会话不能绑定插件");
+    expect(bindingBlocked(emptySlice("s"))).toBeDefined();
+  });
+
+  it("新绑定的代批默认关闭，打开后只改对应插件", () => {
+    const bound = toggleBinding(toggleBinding([], "a", true), "b", true);
+    expect(bound).toEqual([{ pluginId: "a", autoApprove: false }, { pluginId: "b", autoApprove: false }]);
+    expect(setAutoApprove(bound, "b", true)).toEqual([{ pluginId: "a", autoApprove: false }, { pluginId: "b", autoApprove: true }]);
+    // 解绑后再绑定，代批回到关闭。
+    expect(toggleBinding(toggleBinding(setAutoApprove(bound, "a", true), "a", false), "a", true))
+      .toContainEqual({ pluginId: "a", autoApprove: false });
+  });
+});
+
+describe("fieldDefault", () => {
+  it("文本为空，布尔为否，枚举取第一项，选择器等用户选", () => {
+    expect(fieldDefault({ id: "t", title: "t", type: "text" })).toBe("");
+    expect(fieldDefault({ id: "b", title: "b", type: "boolean" })).toBe(false);
+    expect(fieldDefault({ id: "e", title: "e", type: "enum", options: ["x", "y"] })).toBe("x");
+    expect(fieldDefault({ id: "s", title: "s", type: "selector", source: "session" })).toBe("");
+  });
+});

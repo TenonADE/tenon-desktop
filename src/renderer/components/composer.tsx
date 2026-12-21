@@ -2,10 +2,13 @@ import { ArrowUp, ChevronDown, RefreshCw, Square } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { Menu, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+import {
+  Menu, MenuCheckboxItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger,
+} from "@/components/ui/menu";
 import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
+import { toggleBinding } from "@/lib/plugins";
 import { DISCOVERY_LABEL, discoveryHint, discoveryOf, runtimeDetail } from "@/lib/runtime-status";
 import { errorText, refreshRuntime, sendMessage, setDraft, stopTurn } from "@/state/actions";
 import { isScratch, runtimeLabel, useApp } from "@/state/store";
@@ -44,7 +47,35 @@ function Picker({
   );
 }
 
-/** 输入框：草稿时选择项目和 Runtime；会话运行中时发送按钮变为停止。 */
+/** 新会话可选绑定的插件，默认不绑定，代批一律关闭，在会话设置里再打开。 */
+function PluginPicker() {
+  const supported = useApp((state) => state.features.plugins);
+  const plugins = useApp((state) => state.plugins);
+  const bound = useApp((state) => state.draft.plugins) ?? [];
+  if (!supported || plugins.length === 0) return null;
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" size="sm" />}>
+        {bound.length ? `插件 · ${bound.length}` : "插件"}
+        <ChevronDown />
+      </MenuTrigger>
+      <MenuPopup>
+        <MenuLabel>绑定插件</MenuLabel>
+        {plugins.map(({ manifest }) => (
+          <MenuCheckboxItem
+            key={manifest.id}
+            checked={bound.some((item) => item.pluginId === manifest.id)}
+            onCheckedChange={(checked) => setDraft({ plugins: toggleBinding(bound, manifest.id, checked) })}
+          >
+            {manifest.name}
+          </MenuCheckboxItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** 输入框：草稿时选择项目、Runtime 和插件；会话运行中时发送按钮变为停止。 */
 export function Composer() {
   const [text, setText] = useState("");
   const selectedId = useApp((state) => state.selectedId);
@@ -133,6 +164,7 @@ export function Composer() {
                 }))}
                 onChange={(runtimeId) => setDraft({ runtimeId })}
               />
+              <PluginPicker />
             </>
           )}
           <span className="ml-auto flex items-center gap-1 pr-1 text-[11px] text-fg-subtle">

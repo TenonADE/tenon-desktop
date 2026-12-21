@@ -1,5 +1,7 @@
 // 全局状态。会话按 id 分片存放，每个会话只在自己的事件到达时换新对象，选择器取得越窄越少重渲染。
-import type { PeerFeatures, PeerIdentity, PeerTarget, Project, Runtime } from "@tenonade/protocol";
+import type {
+  PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewItem, Project, Runtime, SessionPlugin,
+} from "@tenonade/protocol";
 import { create } from "zustand";
 import type { HostInfo } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
@@ -48,6 +50,10 @@ export interface AppState {
   /** 当前为本机且 daemon 支持配对时才有。 */
   peerIdentity?: PeerIdentity;
   peers: PeerTarget[];
+  /** 已安装的插件，协商到 plugins 时订阅。 */
+  plugins: PluginInfo[];
+  /** 打开过的插件视图，收到 PluginViewChanged 后重新读取。 */
+  pluginViews: Record<string, PluginViewItem[]>;
   /** 切换主机后，会话列表读到时要打开的会话。 */
   pendingOpen?: string;
   connectHost?: ConnectHostRequest;
@@ -57,7 +63,7 @@ export interface AppState {
   sessions: Record<string, SessionSlice>;
   /** null 表示新会话草稿。 */
   selectedId: string | null;
-  draft: { projectId?: string; runtimeId?: string };
+  draft: { projectId?: string; runtimeId?: string; plugins?: SessionPlugin[] };
   /** 每个会话用户上次看过时的 cursor，用来判断未读。 */
   readSeq: Record<string, number>;
   /** 全局委派工具注入开关，打开设置时读取。 */
@@ -70,9 +76,11 @@ export const useApp = create<AppState>(() => ({
   host: null,
   localPort: undefined,
   connection: { status: "connecting" },
-  features: { peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false },
+  features: { peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false },
   peerIdentity: undefined,
   peers: [],
+  plugins: [],
+  pluginViews: {},
   pendingOpen: undefined,
   connectHost: undefined,
   projects: [],
@@ -134,4 +142,9 @@ export function runtimeLabel(runtimes: Runtime[], id: string | undefined): strin
     }
   }
   return id ?? "未选择";
+}
+
+/** 插件显示名，列表里没有时（例如目标机上的插件）用 ID。 */
+export function pluginName(plugins: PluginInfo[], id: string): string {
+  return plugins.find((plugin) => plugin.manifest.id === id)?.manifest.name ?? id;
 }

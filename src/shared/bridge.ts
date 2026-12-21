@@ -8,6 +8,8 @@ export const Channels = {
   hostsList: "desktop:hosts:list",
   hostsPair: "desktop:hosts:pair",
   hostsSelect: "desktop:hosts:select",
+  /** 选本地目录，例如安装插件。取消时返回 null。 */
+  dialogPickDirectory: "desktop:dialog:pick-directory",
 } as const;
 
 /** preload 把 MessagePort 转交给页面主世界时用的 window.postMessage 标记。 */
@@ -45,6 +47,7 @@ export interface DesktopBridge {
   listHosts(): Promise<Hosts>;
   selectHost(hostId: string | null): Promise<HostResult>;
   pairHost(link: string): Promise<HostResult>;
+  pickDirectory(title: string): Promise<string | null>;
 }
 
 declare global {

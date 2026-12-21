@@ -1,6 +1,6 @@
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from "electron";
 import { Channels, type HostInfo, type HostResult } from "../shared/bridge";
 import { closeAllLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
@@ -107,10 +107,14 @@ if (!app.requestSingleInstanceLock()) {
       }
       done({});
     });
-    function hosts(event: IpcMainInvokeEvent) {
-      if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    function checkSender(event: IpcMainInvokeEvent): BrowserWindow {
+      if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
         throw new Error("无效的页面");
       }
+      return mainWindow;
+    }
+    function hosts(event: IpcMainInvokeEvent) {
+      checkSender(event);
       return directory ??= new HostDirectory(app.getPath("userData"));
     }
     async function changeHost(change: () => HostInfo | null | Promise<HostInfo>): Promise<HostResult> {
@@ -127,6 +131,10 @@ if (!app.requestSingleInstanceLock()) {
       changeHost(() => pairHost(event.sender, hosts(event), link)));
     ipcMain.handle(Channels.hostsSelect, (event, id: string | null) =>
       changeHost(() => hosts(event).select(id)));
+    ipcMain.handle(Channels.dialogPickDirectory, async (event, title: string) => {
+      const result = await dialog.showOpenDialog(checkSender(event), { title, properties: ["openDirectory"] });
+      return result.canceled ? null : (result.filePaths[0] ?? null);
+    });
     ipcMain.handle(Channels.transportOpen, (event, id: string | null, requestId: string) =>
       openTransport(event.sender, hosts(event), id, requestId));
     buildMenu();

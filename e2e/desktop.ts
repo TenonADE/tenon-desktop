@@ -51,7 +51,7 @@ export async function observe(page: Page, project = "sample") {
 
 export async function withDesktop(
   name: string,
-  run: (start: () => Promise<Page>, home: string) => Promise<void>,
+  run: (start: () => Promise<Page>, home: string, electron: () => ElectronApplication) => Promise<void>,
 ) {
   const mock = name === "mock";
   if (!mock && !existsSync(entry)) {
@@ -89,7 +89,7 @@ exec ${strict[name]} "$@"
 `, { mode: 0o700 });
       env.PATH = bin + ":" + env.PATH;
     }
-    await run(start, home);
+    await run(start, home, () => app!);
   } catch (error) {
     const page = app?.windows()[0];
     if (page) await shot(page, name + "-failure").catch(() => {});

@@ -12,6 +12,8 @@ import {
   type Message,
   type PeerFeatures,
   type PeerTarget,
+  type PluginList,
+  type PluginUpdated,
   type ProtocolError,
   type RuntimeUpdated,
   type SessionEvent,
@@ -25,12 +27,18 @@ type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof comman
 
 /** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。 */
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
-  peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true,
+  peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
 const PEER_COMMANDS = new Set<Command["type"]>([
   "GetPeerIdentity", "PairPeer", "ListPeers", "SetPeerEnabled", "GetPeerGrant", "SetPeerGrant", "ForgetPeer",
+]);
+
+// 插件命令和推送只在双方都协商了 plugins 时使用。
+const PLUGIN_COMMANDS = new Set<Command["type"]>([
+  "InspectPlugin", "InstallPlugin", "SetPluginEnabled", "RemovePlugin", "ListPlugins", "GetPluginView",
+  "InvokePluginAction", "SetSessionPlugins",
 ]);
 
 export type ConnectionStatus = "connecting" | "open" | "reconnecting" | "rejected" | "closed";
@@ -54,6 +62,10 @@ export interface ClientOptions {
   onRuntimes?(update: ListRuntimesResult | RuntimeUpdated): void;
   /** 已订阅 ListPeers 时，对端状态和授权摘要的变化。 */
   onPeer?(peer: PeerTarget): void;
+  /** 插件列表和单项更新，按收帧顺序交付（含命令返回的 PluginInfo）。 */
+  onPlugins?(update: PluginList | PluginUpdated): void;
+  /** 已订阅的插件视图有变化，需要重新读取。 */
+  onPluginView?(pluginId: string): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
   creditWindow?: number;
   /** 第 n 次重连前的等待时间，超出后取最后一项。 */
@@ -116,6 +128,11 @@ export class ProtocolClient {
     if (PEER_COMMANDS.has(command.type) && !this.features.peerBinding) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: "daemon 版本过旧，不支持跨机配对",
+      }));
+    }
+    if (PLUGIN_COMMANDS.has(command.type) && !this.features.plugins) {
+      return Promise.reject(new RequestError({
+        type: "CommandError", code: "PluginsUnsupported", message: "daemon 版本过旧，不支持插件",
       }));
     }
     // daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。
@@ -284,6 +301,11 @@ export class ProtocolClient {
         if (message.result.type === request.expected) {
           if (message.result.type === "ListRuntimesResult") this.options.onRuntimes?.(message.result);
           if (message.result.type === "Runtime") this.options.onRuntimes?.({ type: "RuntimeUpdated", runtime: message.result });
+          if (message.result.type === "PluginList") this.options.onPlugins?.(message.result);
+          if (message.result.type === "PluginInfo") {
+            const plugin = message.result;
+            this.options.onPlugins?.({ type: "PluginUpdated", pluginId: plugin.manifest.id, plugin });
+          }
           request.resolve(message.result);
         } else request.reject(new Error(`响应类型不符：期望 ${request.expected}，收到 ${message.result.type}`));
         return;
@@ -299,6 +321,10 @@ export class ProtocolClient {
         return this.options.onRuntimes?.(message);
       case "PeerUpdated":
         return this.options.onPeer?.(message.peer);
+      case "PluginUpdated":
+        return this.options.onPlugins?.(message);
+      case "PluginViewChanged":
+        return this.options.onPluginView?.(message.pluginId);
       case "StreamData":
         return this.onStreamData(message.streamId, message.event);
       case "StreamEnd": {

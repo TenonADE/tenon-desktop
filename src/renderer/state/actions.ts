@@ -1,13 +1,14 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
 import type {
-  ApprovalDecision, DelegatedFrom, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, ProjectGrant,
-  QuestionAnswer, Runtime, Session,
+  ApprovalDecision, DelegatedFrom, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, PluginActionValues,
+  ProjectGrant, QuestionAnswer, Runtime, Session, SessionPlugin,
 } from "@tenonade/protocol";
 import type { HostInfo, HostResult } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { peerErrorHint } from "../lib/peers";
+import { applyPlugins } from "../lib/plugins";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoDaemon } from "../lib/mock/scenario";
@@ -51,6 +52,8 @@ export function startClient(mock: boolean, host: HostInfo | null, openId?: strin
           : [...state.runtimes, update.runtime],
     })),
     onPeer: (peer) => useApp.setState((state) => ({ peers: putPeer(state.peers, peer) })),
+    onPlugins: (update) => useApp.setState((state) => ({ plugins: applyPlugins(state.plugins, update) })),
+    onPluginView: (pluginId) => void loadPluginView(pluginId),
     onStatus: (status, detail) => {
       useApp.setState({
         connection: { status, ...(detail ? { detail } : {}) }, localPort: undefined, features: c.features,
@@ -59,6 +62,7 @@ export function startClient(mock: boolean, host: HostInfo | null, openId?: strin
         void refresh();
         if (!mock && !host) void refreshLanStatus();
         if (!mock && !host && c.features.peerBinding) void loadPeers();
+        if (c.features.plugins) void loadPlugins();
       }
     },
   });
@@ -307,7 +311,53 @@ export async function forgetPeer(peerId: string): Promise<void> {
   if (c === client) useApp.setState({ peers });
 }
 
-export function setDraft(draft: { projectId?: string; runtimeId?: string }): void {
+// —— 插件：安装、启停和移除只限本机，列表、视图、动作和会话绑定随连接的主机 ——
+
+async function loadPlugins(): Promise<void> {
+  const c = must();
+  try {
+    // 列表经 onPlugins 按收帧顺序写入。
+    await c.request({ type: "ListPlugins", subscribe: true });
+  } catch (error) {
+    if (c === client) toastError("读取插件列表失败", errorText(error));
+  }
+}
+
+/** 只读清单和目录内容，不运行插件代码。 */
+export const inspectPlugin = (path: string) => must().request({ type: "InspectPlugin", path });
+export const installPlugin = (path: string, digest: string) => must().request({ type: "InstallPlugin", path, digest });
+export const setPluginEnabled = (pluginId: string, enabled: boolean, peer?: boolean) =>
+  must().request({ type: "SetPluginEnabled", pluginId, enabled, ...(peer === undefined ? {} : { peer }) });
+
+export async function removePlugin(pluginId: string): Promise<void> {
+  const c = must();
+  await c.request({ type: "RemovePlugin", pluginId });
+  if (c === client) useApp.setState((state) => ({ plugins: applyPlugins(state.plugins, { type: "PluginUpdated", pluginId }) }));
+}
+
+/** 读取插件视图写入 store。subscribe 为 true 时同时订阅变化，同一连接重复订阅只推一次。 */
+export async function loadPluginView(pluginId: string, subscribe?: boolean): Promise<void> {
+  const c = must();
+  try {
+    const view = await c.request({ type: "GetPluginView", pluginId, ...(subscribe === undefined ? {} : { subscribe }) });
+    if (c === client) useApp.setState((state) => ({ pluginViews: { ...state.pluginViews, [pluginId]: view.items } }));
+  } catch (error) {
+    if (c === client) toastError("读取插件视图失败", errorText(error));
+  }
+}
+
+export function unsubscribePluginView(pluginId: string): void {
+  client?.request({ type: "GetPluginView", pluginId, subscribe: false }).catch(() => {});
+}
+export const invokePluginAction = (pluginId: string, actionId: string, values: PluginActionValues) =>
+  must().request({ type: "InvokePluginAction", pluginId, actionId, values });
+
+/** 整体替换会话绑定的插件，daemon 只在轮次之间接受。 */
+export async function setSessionPlugins(sessionId: string, plugins: SessionPlugin[]): Promise<void> {
+  putSession(await must().request({ type: "SetSessionPlugins", sessionId, plugins }));
+}
+
+export function setDraft(draft: { projectId?: string; runtimeId?: string; plugins?: SessionPlugin[] }): void {
   useApp.setState((state) => ({ draft: { ...state.draft, ...draft } }));
 }
 
@@ -316,10 +366,15 @@ export async function sendMessage(text: string): Promise<void> {
   let id = useApp.getState().selectedId;
   try {
     if (!id) {
-      const { projectId, runtimeId } = useApp.getState().draft;
+      const { projectId, runtimeId, plugins } = useApp.getState().draft;
       if (!projectId || !runtimeId) throw new Error("先选择项目和 Runtime");
-      const session = await c.request({ type: "CreateSession", projectId, runtimeId, title: text.slice(0, 40) });
+      const session = await c.request({
+        type: "CreateSession", projectId, runtimeId, title: text.slice(0, 40),
+        ...(c.features.plugins && plugins?.length ? { plugins } : {}),
+      });
       if (c !== client) return;
+      // 插件绑定只对这一个新会话生效，不带到下一个草稿。
+      if (plugins?.length) setDraft({ plugins: [] });
       addSession(session);
       selectSession(session.id);
       id = session.id;

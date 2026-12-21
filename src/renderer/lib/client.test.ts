@@ -287,7 +287,9 @@ describe("跨机能力协商", () => {
     const old = new MockDaemon();
     const { client } = await connect(old);
     expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
-    expect(client.features).toEqual({ peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false });
+    expect(client.features).toEqual({
+      peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
+    });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
     });
@@ -299,7 +301,9 @@ describe("跨机能力协商", () => {
     const second = new ProtocolClient({ open: partial.open, onPeer: (peer) => peers.push(peer) });
     second.start();
     await settle();
-    expect(second.features).toEqual({ peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true });
+    expect(second.features).toEqual({
+      peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
+    });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
     await settle();
@@ -309,5 +313,54 @@ describe("跨机能力协商", () => {
     await settle();
     expect(second.features.peerBinding).toBe(false);
     second.stop();
+  });
+});
+
+describe("插件", () => {
+  it("未协商 plugins 时插件命令在本端拒绝，不发给 daemon", async () => {
+    const old = new MockDaemon();
+    const { client } = await connect(old);
+    expect(client.features.plugins).toBe(false);
+    await expect(client.request({ type: "ListPlugins", subscribe: true })).rejects.toMatchObject({
+      error: { type: "CommandError", code: "PluginsUnsupported" },
+    });
+    await expect(client.request({ type: "SetSessionPlugins", sessionId: "s", plugins: [] })).rejects.toBeInstanceOf(RequestError);
+    expect(old.received.some((m) => m.type === "Request" && m.command.type.includes("Plugin"))).toBe(false);
+    client.stop();
+  });
+
+  it("按收帧顺序交付插件列表、命令结果和推送；绑定只在轮次之间生效", async () => {
+    const manifest = {
+      id: "probe", name: "Probe", version: "0.1.0", api: 1 as const, entry: "dist/main.mjs",
+      contributes: { session: { tools: [{ name: "probe_echo", description: "原样返回一段文字。", inputSchema: { type: "object" as const } }] } },
+    };
+    const daemon = new MockDaemon({ features: { plugins: true }, pluginSource: (path) => (path === "/src/probe" ? manifest : undefined) });
+    const updates: string[] = [];
+    const client = new ProtocolClient({
+      open: daemon.open,
+      onPlugins: (update) => updates.push(update.type === "PluginList"
+        ? `list:${update.plugins.length}` : `${update.pluginId}:${update.plugin?.status ?? "removed"}`),
+    });
+    client.start();
+    await settle();
+    expect(client.features.plugins).toBe(true);
+    await client.request({ type: "ListPlugins", subscribe: true });
+    const preview = await client.request({ type: "InspectPlugin", path: "/src/probe" });
+    expect(preview.estimatedTokens).toBeGreaterThan(0);
+    await client.request({ type: "InstallPlugin", path: "/src/probe", digest: preview.digest });
+    await client.request({ type: "SetPluginEnabled", pluginId: "probe", enabled: true });
+    await settle();
+    // 每个命令结果之外，订阅还会收到一条同样的推送。
+    expect(updates).toEqual(["list:0", "probe:disabled", "probe:disabled", "probe:running", "probe:running"]);
+
+    const session = await client.request({
+      type: "CreateSession", projectId: "p", runtimeId: "rt", plugins: [{ pluginId: "probe", autoApprove: false }],
+    });
+    const injections = await client.request({ type: "GetSessionInjections", sessionId: session.id });
+    expect(injections.items.filter((item) => item.source === "plugin:probe").map((item) => item.name)).toEqual(["probe_echo"]);
+    daemon.startTurn(session.id, "跑一下", undefined, false);
+    await expect(client.request({ type: "SetSessionPlugins", sessionId: session.id, plugins: [] }))
+      .rejects.toMatchObject({ error: { code: "SessionBusy" } });
+    client.stop();
   });
 });

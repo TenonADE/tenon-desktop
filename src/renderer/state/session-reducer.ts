@@ -27,6 +27,8 @@ export interface SessionSlice {
   /** 待回答的审批和提问条目 ID。 */
   pendingRequests: string[];
   usage?: { inputTokens: number; outputTokens: number };
+  /** 插件唤醒的轮次：turnId → 插件 ID。 */
+  pluginTurns: Record<string, string>;
 }
 
 export function emptySlice(id: string): SessionSlice {
@@ -38,6 +40,7 @@ export function emptySlice(id: string): SessionSlice {
     runStarted: false,
     sending: false,
     pendingRequests: [],
+    pluginTurns: {},
   };
 }
 
@@ -60,6 +63,14 @@ function put(slice: SessionSlice, item: SessionItem): SessionSlice {
   return { ...slice, items, index, pendingRequests };
 }
 
+/** Run 失败时补一条错误。轮次内已写过同样的错误条目时不再重复显示。 */
+function runFailed(slice: SessionSlice, runId: string, reason: string | undefined): SessionSlice {
+  const message = reason ?? "运行失败";
+  const last = slice.items.at(-1);
+  if (last?.type === "error" && last.message === message) return slice;
+  return put(slice, { type: "error", id: `local:run:${runId}`, status: "failed", message, retryable: false });
+}
+
 export function reduceSession(slice: SessionSlice, event: SessionEvent): SessionSlice {
   return { ...applyEvent(slice, event), cursor: Math.max(slice.cursor, event.seq) };
 }
@@ -77,16 +88,10 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
         runStarted: true,
         ...(slice.session ? { session: { ...slice.session, runtimeId: event.run.runtimeId } } : {}),
       };
-    case "RunEnded": {
-      if (event.status !== "failed") return slice;
-      // 轮次内已写过同样的错误条目时不再重复显示。
-      const message = event.reason ?? "运行失败";
-      const last = slice.items.at(-1);
-      if (last?.type === "error" && last.message === message) return slice;
-      return put(slice, { type: "error", id: `local:run:${event.runId}`, status: "failed", message, retryable: false });
-    }
+    case "RunEnded":
+      return event.status === "failed" ? runFailed(slice, event.runId, event.reason) : slice;
     case "TurnStarted":
-      return { ...slice, activeTurnId: event.turn.id, sending: false };
+      return { ...withOrigin(slice, event.turn), activeTurnId: event.turn.id, sending: false };
     case "TurnEnded":
       return {
         ...slice,
@@ -120,6 +125,11 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
   }
 }
 
+function withOrigin(slice: SessionSlice, turn: Turn): SessionSlice {
+  if (turn.origin?.kind !== "plugin") return slice;
+  return { ...slice, pluginTurns: { ...slice.pluginTurns, [turn.id]: turn.origin.pluginId } };
+}
+
 /** 用快照重建会话：条目直接装入，实体给出会话、Run 和轮次状态，cursor 取快照的 cursor。 */
 export function sliceFromSnapshot(snapshot: Snapshot): SessionSlice {
   let slice = emptySlice(snapshot.sessionId);
@@ -127,9 +137,13 @@ export function sliceFromSnapshot(snapshot: Snapshot): SessionSlice {
   const runIds = new Set<string>();
   for (const entity of snapshot.entities) {
     if (entity.type === "Session" && entity.id === snapshot.sessionId) slice.session = entity;
-    if (entity.type === "Run" && entity.sessionId === snapshot.sessionId) runIds.add(entity.id);
+    if (entity.type === "Run" && entity.sessionId === snapshot.sessionId) {
+      runIds.add(entity.id);
+      if (entity.status === "failed") slice = runFailed(slice, entity.id, entity.reason);
+    }
   }
   const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && runIds.has(entity.runId)) as Turn[];
+  for (const turn of turns) slice = withOrigin(slice, turn);
   const turn = turns.at(-1);
   if (turn?.status === "running") slice.activeTurnId = turn.id;
   // 与逐条折叠一致：新一轮进行中时仍保留上一轮的结束状态。

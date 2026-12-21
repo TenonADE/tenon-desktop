@@ -39,6 +39,19 @@ export function MenuRadioItem({ children, className, ...props }: ComponentProps<
   );
 }
 
+export function MenuCheckboxItem({ children, className, ...props }: ComponentProps<typeof BaseMenu.CheckboxItem>) {
+  return (
+    <BaseMenu.CheckboxItem className={cn(itemClass, "pr-7", className as string)} {...props}>
+      <span className="flex size-3.5 items-center justify-center">
+        <BaseMenu.CheckboxItemIndicator>
+          <Check className="size-3.5" />
+        </BaseMenu.CheckboxItemIndicator>
+      </span>
+      {children}
+    </BaseMenu.CheckboxItem>
+  );
+}
+
 export function MenuLabel({ children }: { children: ReactNode }) {
   return <div className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-fg-subtle">{children}</div>;
 }
