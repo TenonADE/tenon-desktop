@@ -25,11 +25,12 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await expect(page.getByText(/收到：「在 MacBook 上看一下登录页」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
 
-    // 镜像会话：标题旁标明电脑；钩子照常是工具条目；写回失败按插件错误显示。
+    // 镜像会话：标题旁标明电脑；准备和钩子是插件活动行；写回失败按插件错误显示。
     await nav.getByText("镜像：修复登录页暗色样式").click();
     await expect(header.getByText("在 MacBook 上运行 · 镜像")).toBeVisible();
     await expect(page.getByText("以下在 MacBook 上运行 · 镜像")).toBeVisible();
     await expect(page.getByRole("alert")).toContainText("插件出错：remote-hand · turn.ending: 写回冲突");
+    await expect(page.getByText("Remote hand · 准备工作区 · 已完成 · 镜像就绪")).toBeVisible();
     await shot(page, "remote-mirror-title");
 
     // 交接历史：每段标出运行的机器。
