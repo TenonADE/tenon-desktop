@@ -1,14 +1,14 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
 import type {
-  ApprovalDecision, DelegatedFrom, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, PluginActionValues,
+  ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, PluginActionValues,
   ProjectGrant, QuestionAnswer, RemoteTarget, Runtime, Session, SessionPlugin,
 } from "@tenonade/protocol";
 import type { HostInfo, HostResult } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { peerErrorHint } from "../lib/peers";
-import { applyPlugins } from "../lib/plugins";
+import { applyPlugins, manageProjects, superAgent as agentBinding } from "../lib/plugins";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoDaemon } from "../lib/mock/scenario";
@@ -142,6 +142,7 @@ async function refresh(): Promise<void> {
       projects: projects.projects,
       sessionOrder: sessions.sessions.map((s) => s.id),
       draft: {
+        ...state.draft,
         projectId: state.draft.projectId ?? projects.projects.find((project) => !isScratch(project))?.id,
         runtimeId: state.draft.runtimeId ?? state.runtimes[0]?.id,
       },
@@ -149,8 +150,8 @@ async function refresh(): Promise<void> {
     for (const session of sessions.sessions) addSession(session);
     const pending = useApp.getState().pendingOpen;
     if (pending) {
-      useApp.setState({ pendingOpen: undefined });
       openSession(pending);
+      useApp.setState({ pendingOpen: undefined });
     }
   } catch (error) {
     if (c === client) toastError(t("error.listSessions"), errorText(error));
@@ -361,7 +362,31 @@ export async function setSessionPlugins(sessionId: string, plugins: SessionPlugi
 }
 
 export function setDraft(draft: Draft): void {
-  useApp.setState((state) => ({ draft: { ...state.draft, ...draft } }));
+  useApp.setState((state) => {
+    const next = { ...state.draft, ...draft };
+    const agent = agentBinding(next.plugins);
+    if (state.features.sessionCollaboration && agent && next.projectId) {
+      next.plugins = manageProjects(next.plugins!, agent.pluginId, next.projectId, agent.projectIds ?? []);
+    }
+    return { draft: next };
+  });
+}
+
+export function newDraft(coordinator = false) {
+  const { draft } = useApp.getState();
+  setDraft({ plugins: coordinator ? [{ pluginId: "super-agent" }] : draft.plugins?.filter((p) => p.pluginId !== "super-agent") });
+  selectSession(null);
+}
+
+export async function refreshReferences() {
+  const c = must();
+  try {
+    const { sessions } = await c.request({ type: "ListSessions" });
+    if (c !== client) return;
+    for (const session of sessions) if (!useApp.getState().sessions[session.id]?.session) addSession(session);
+  } catch (error) {
+    if (c === client) toastError(t("error.listSessions"), errorText(error));
+  }
 }
 
 // —— 远端 Run：会话在当前主机，Run 在它的出站 peer 上，桌面端只连当前主机 ——
@@ -389,33 +414,40 @@ export async function handoff(sessionId: string, toRuntimeId: string, remote?: R
   }
 }
 
-export async function sendMessage(text: string): Promise<void> {
+export async function sendMessage(text: string, refs: string[] = []) {
   const c = must();
   let id = useApp.getState().selectedId;
   try {
     if (!id) {
-      const { projectId, runtimeId, remote, plugins } = useApp.getState().draft;
+      const { projectId, runtimeId, remote, plugins, modelId, permissionMode } = useApp.getState().draft;
+      if (agentBinding(plugins) && !useApp.getState().plugins.some((p) => p.manifest.id === "super-agent" && p.enabled)) {
+        throw new Error(t("error.agentDisabled"));
+      }
       if (!projectId || !runtimeId) throw new Error(t("error.pickFirst"));
       // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
       const session = await c.request({
         type: "CreateSession", projectId, runtimeId, title: text.slice(0, 40),
         ...(remote ? { remote } : {}),
-        ...(c.features.plugins && plugins?.length ? { plugins } : {}),
+        ...(plugins?.length ? { plugins } : {}),
+        ...(modelId || permissionMode ? { config: { modelId, permissionMode } } : {}),
       });
       if (c !== client) return;
       // 插件绑定只对这一个新会话生效，不带到下一个草稿。
-      if (plugins?.length) setDraft({ plugins: [] });
+      setDraft({ plugins: [], permissionMode: undefined, modelId: undefined });
       addSession(session);
       selectSession(session.id);
       id = session.id;
     }
     const sessionId = id;
     updateSlice(sessionId, (slice) => ({ ...slice, sending: true }));
-    await c.request({ type: "SendTurn", sessionId, text });
+    const [first, ...rest] = refs;
+    await c.request({ type: "SendTurn", sessionId, text, ...(first ? { references: [first, ...rest] } : {}) });
+    return { sent: true, id };
   } catch (error) {
     if (c !== client) return;
     if (id) updateSlice(id, (slice) => ({ ...slice, sending: false }));
     toastError(t("error.send"), errorText(error));
+    return { sent: false, id };
   }
 }
 
@@ -426,6 +458,14 @@ export async function stopTurn(sessionId: string): Promise<void> {
     await must().request({ type: "CancelTurn", sessionId, turnId });
   } catch (error) {
     toastError(t("error.stop"), errorText(error));
+  }
+}
+
+export async function decideDelegation(sessionId: string, delegationId: string, decision: DelegationDecision) {
+  try {
+    await must().request({ type: "DecideDelegation", sessionId, delegationId, decision });
+  } catch (error) {
+    toastError(t("error.approval"), errorText(error));
   }
 }
 

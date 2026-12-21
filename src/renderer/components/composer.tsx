@@ -8,13 +8,14 @@ import {
 import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
-import { toggleBinding } from "@/lib/plugins";
+import { manageProjects, superAgent, toggleBinding } from "@/lib/plugins";
 import { choiceKey, peerName, runtimeChoices } from "@/lib/remote";
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
-import { errorText, loadRemoteRuntimes, refreshRuntime, sendMessage, setDraft, stopTurn } from "@/state/actions";
+import { errorText, loadRemoteRuntimes, refreshRuntime, setDraft, stopTurn } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
 import { isScratch, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
+import { useMessageInput } from "./session-mentions";
 
 interface Option {
   id: string;
@@ -56,7 +57,7 @@ export function Picker({
   return (
     <Menu onOpenChange={(open) => open && onOpen?.()}>
       <MenuTrigger render={<Button variant="ghost" size="sm" />}>
-        {label}
+        <span className="max-w-44 truncate">{label}</span>
         <ChevronDown />
       </MenuTrigger>
       <MenuPopup>
@@ -95,7 +96,7 @@ function RuntimePicker() {
       {...(remoteRun ? { more: { title: t("composer.remoteGroup"), options: remote }, onOpen: () => void loadRemoteRuntimes() } : {})}
       onChange={(key) => {
         const choice = [...local, ...remote].find((item) => item.id === key);
-        if (choice) setDraft({ runtimeId: choice.runtimeId, remote: choice.remote });
+        if (choice) setDraft({ runtimeId: choice.runtimeId, remote: choice.remote, modelId: undefined, permissionMode: undefined });
       }}
     />
   );
@@ -105,7 +106,7 @@ function RuntimePicker() {
 function PluginPicker() {
   const t = useT();
   const supported = useApp((state) => state.features.plugins);
-  const plugins = useApp((state) => state.plugins);
+  const plugins = useApp((state) => state.plugins).filter((p) => !p.autoBind && !p.manifest.contributes.workspaceProvider);
   const bound = useApp((state) => state.draft.plugins) ?? [];
   if (!supported || plugins.length === 0) return null;
   return (
@@ -116,9 +117,10 @@ function PluginPicker() {
       </MenuTrigger>
       <MenuPopup>
         <MenuLabel>{t("composer.bindPlugins")}</MenuLabel>
-        {plugins.map(({ manifest }) => (
+        {plugins.map(({ manifest, enabled }) => (
           <MenuCheckboxItem
             key={manifest.id}
+            disabled={manifest.contributes.coordinator && !enabled}
             checked={bound.some((item) => item.pluginId === manifest.id)}
             onCheckedChange={(checked) => setDraft({ plugins: toggleBinding(bound, manifest.id, checked) })}
           >
@@ -130,15 +132,76 @@ function PluginPicker() {
   );
 }
 
+function ProjectPicker() {
+  const t = useT();
+  const draft = useApp((state) => state.draft);
+  const projects = useApp((state) => state.projects).filter((p) => !isScratch(p));
+  const agent = superAgent(draft.plugins);
+  const primary = projects.find((p) => p.id === draft.projectId);
+  const label = primary?.name ?? t("composer.selectProject");
+  const supported = useApp((state) => state.features.sessionCollaboration);
+  if (!agent || !primary || !supported) return (
+    <Picker title={t("composer.project")} label={label} value={draft.projectId}
+      options={projects} onChange={(projectId) => setDraft({ projectId })} />
+  );
+  const ids = agent.projectIds ?? [primary.id];
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" size="sm" />} title={t("app.primaryProject", { name: label })}>
+        <span className="max-w-48 truncate">{ids.length > 1 ? t("composer.projectCount", { name: label, count: ids.length }) : label}</span>
+        <ChevronDown />
+      </MenuTrigger>
+      <MenuPopup>
+        <MenuLabel>{t("composer.managed")}</MenuLabel>
+        {projects.map((project) => (
+          <MenuCheckboxItem key={project.id} title={project.path} checked={ids.includes(project.id)} closeOnClick={false}
+            disabled={ids.length === 1 && project.id === primary.id} onCheckedChange={(checked) => {
+              const next = checked ? [...ids, project.id] : ids.filter((id) => id !== project.id);
+              const projectId = next[0]!;
+              setDraft({ projectId, plugins: manageProjects(draft.plugins!, agent.pluginId, projectId, next) });
+            }}>
+            {project.name}
+            {primary.id === project.id && <span className="text-xs text-fg-subtle">{t("composer.primary")}</span>}
+          </MenuCheckboxItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function SessionOptions() {
+  const t = useT();
+  const draft = useApp((state) => state.draft);
+  const runtime = useApp((state) => draft.remote
+    ? state.remoteRuntimes.find((r) => r.peerId === draft.remote?.peerId && r.runtime.id === draft.runtimeId)?.runtime
+    : state.runtimes.find((r) => r.id === draft.runtimeId));
+  if (!runtime) return null;
+  const modes = runtime.capabilities.permissionModes;
+  const mode = draft.permissionMode ?? runtime.capabilities.defaultPermissionMode;
+  return (
+    <>
+      {runtime.models.length > 0 && (
+        <Picker title={t("composer.model")} value={draft.modelId ?? ""}
+          label={runtime.models.find((m) => m.id === draft.modelId)?.label ?? t("composer.modelDefault")}
+          options={[{ id: "", name: t("composer.modelDefault") }, ...runtime.models.map((m) => ({ id: m.id, name: m.label }))]}
+          onChange={(id) => setDraft({ modelId: id || undefined })} />
+      )}
+      {modes.length > 0 && (
+        <Picker title={t("composer.permission")} value={draft.permissionMode ?? ""}
+          label={mode ? t(`delegation.perm.${mode}`) : t("composer.nativeMode")}
+          options={[{ id: "", name: t("composer.nativeMode") }, ...modes.map((id) => ({ id, name: t(`delegation.perm.${id}`) }))]}
+          onChange={(id) => setDraft({ permissionMode: modes.find((item) => item === id) })} />
+      )}
+    </>
+  );
+}
+
 /** 输入框：草稿时选择项目、Runtime 和插件；会话运行中时发送按钮变为停止。 */
 export function Composer() {
   const t = useT();
-  const [text, setText] = useState("");
   const selectedId = useApp((state) => state.selectedId);
+  const opening = useApp((state) => state.pendingOpen !== undefined);
   const connected = useApp((state) => state.connection.status === "open");
-  const allProjects = useApp((state) => state.projects);
-  // 临时工作区只在侧栏“无项目”下出现，不能当普通项目选。
-  const projects = allProjects.filter((project) => !isScratch(project));
   const [refreshing, setRefreshing] = useState(false);
   const runtimes = useApp((state) => state.runtimes);
   const draft = useApp((state) => state.draft);
@@ -151,7 +214,8 @@ export function Composer() {
   // harness 子 agent 的会话只读，由 harness 驱动。
   const readOnly = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.readOnly === true : false));
 
-  const canSend = connected && text.trim().length > 0 && !running && !readOnly;
+  const agent = superAgent(draft.plugins);
+  const input = useMessageInput(selectedId ?? (agent ? "$agent" : "$draft"), connected && !opening && !running && !readOnly);
   const draftStatus = draftRuntime && discoveryOf(draftRuntime);
   const hint = !selectedId && draftRuntime ? discoveryHint(draftRuntime) : undefined;
   const refresh = async () => {
@@ -165,11 +229,6 @@ export function Composer() {
       setRefreshing(false);
     }
   };
-  const submit = () => {
-    if (!canSend) return;
-    void sendMessage(text.trim());
-    setText("");
-  };
 
   return (
     <div className="mx-auto w-full max-w-3xl px-6 pb-4">
@@ -181,37 +240,28 @@ export function Composer() {
           </Button>
         </div>
       )}
-      <div className="rounded-xl border border-line bg-raised shadow-sm focus-within:border-line-strong">
+      <div className="relative rounded-xl border border-line bg-raised shadow-sm focus-within:border-line-strong">
+        {input.popup}
+        {input.links}
         <textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              submit();
-            }
-          }}
+          {...input.field}
           rows={1}
           aria-label={t("composer.messageLabel")}
-          disabled={readOnly || (!!selectedId && !connected)}
+          disabled={opening || readOnly || (!!selectedId && !connected)}
           placeholder={t(readOnly ? "composer.placeholderReadOnly"
             : selectedId && !connected ? "composer.placeholderOffline"
-              : selectedId ? "composer.placeholderContinue" : "composer.placeholderNew")}
+              : selectedId ? "composer.placeholderContinue" : agent ? "composer.superAgentPrompt" : "composer.placeholderNew")}
           className="selectable block max-h-52 min-h-10 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 outline-none [field-sizing:content] placeholder:text-fg-subtle"
         />
-        <div className="flex items-center gap-1 px-2 pb-2">
+        <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
+          {!opening && !readOnly && connected && input.trigger}
           {selectedId ? (
             <Pill>{sessionRuntime}</Pill>
           ) : (
             <>
-              <Picker
-                title={t("composer.project")}
-                label={projects.find((project) => project.id === draft.projectId)?.name ?? t("composer.selectProject")}
-                value={draft.projectId}
-                options={projects}
-                onChange={(projectId) => setDraft({ projectId })}
-              />
+              <ProjectPicker />
               <RuntimePicker />
+              <SessionOptions />
               <PluginPicker />
             </>
           )}
@@ -223,7 +273,7 @@ export function Composer() {
               <Square className="fill-current" />
             </Button>
           ) : (
-            <Button variant="primary" size="icon-sm" aria-label={t("composer.send")} disabled={!canSend} onClick={submit}>
+            <Button variant="primary" size="icon-sm" aria-label={t("composer.send")} disabled={!input.ready} onClick={() => void input.submit()}>
               <ArrowUp />
             </Button>
           )}

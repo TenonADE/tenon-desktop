@@ -3,6 +3,7 @@
 import {
   applyItemDelta,
   canRespondToItem,
+  delegationItemStatus,
   PROTOCOL_VERSIONS,
   unattendedDecision,
   type AnswerQuestion,
@@ -307,7 +308,7 @@ export class MockDaemon {
   }
 
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
-  startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true): { turn: Turn; signal: AbortSignal } {
+  startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
@@ -317,10 +318,11 @@ export class MockDaemon {
       runId: s.run!.id,
       text,
       config: config ?? s.session.config,
+      ...(references && { references }),
       status: "running",
     };
     this.append(sessionId, { type: "TurnStarted", turn });
-    this.append(sessionId, { type: "ItemAdded", item: { type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text } });
+    this.append(sessionId, { type: "ItemAdded", item: { type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text, ...(references && { references }) } });
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
     return { turn, signal };
@@ -373,10 +375,8 @@ export class MockDaemon {
   private injections(sessionId: string): SessionInjections {
     const s = this.must(sessionId);
     const enabled = !s.session.readOnly && s.session.canDelegate && this.globalDelegationTools && s.delegationTools;
-    const plugins = (s.session.plugins ?? []).flatMap(({ pluginId }) => {
-      const plugin = this.plugins.get(pluginId);
-      return plugin?.enabled ? pluginInjections(plugin.manifest) : [];
-    });
+    const plugins = [...this.plugins.values()].flatMap((plugin) => plugin.enabled &&
+      (plugin.autoBind || s.session.plugins?.some((p) => p.pluginId === plugin.manifest.id)) ? pluginInjections(plugin.manifest) : []);
     const items = [...(enabled ? DELEGATION_TOOLS : []), ...plugins];
     return {
       type: "SessionInjections",
@@ -678,7 +678,22 @@ export class MockDaemon {
         return { type: "AgentApproval", ...this.agentApproval };
       case "SendTurn": {
         if (this.must(command.sessionId).session.readOnly) throw new Error("只读会话不能发送消息");
-        return this.startTurn(command.sessionId, command.text, command.config).turn;
+        return this.startTurn(command.sessionId, command.text, command.config, true, command.references).turn;
+      }
+      case "DecideDelegation": {
+        const { sessionId, delegationId, decision } = command;
+        const card = itemsOf(this.must(sessionId).log).find((i) => i.type === "delegation" && i.delegation.id === delegationId);
+        if (card?.type !== "delegation" || card.delegation.state !== "queued" ||
+            !card.delegation.permissionRequest || card.delegation.permissionRequest.decision) throw commandError("NotPending", "授权已处理");
+        const d = card.delegation;
+        const child = decision === "deny" ? undefined : this.createSession(d.projectId, d.runtimeId, {
+          title: card.task, delegatedFrom: { sessionId, delegationId },
+        });
+        if (child) this.startRun(child.id);
+        const delegation = { ...d, permissionRequest: { ...card.delegation.permissionRequest, decision },
+          ...(child ? { state: "running" as const, childSessionId: child.id } : { state: "cancelled" as const }) };
+        this.append(sessionId, { type: "ItemUpdated", item: { ...card, delegation, status: delegationItemStatus(delegation.state) } });
+        return delegation;
       }
       case "CancelTurn": {
         const s = this.must(command.sessionId);

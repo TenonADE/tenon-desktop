@@ -1,6 +1,13 @@
 import { messages } from "../define";
 
 export const thread = messages({
+  "delegation.authorize": "等待授权",
+  "delegation.morePermission": "当前会话为「{from}」。创建 {harness} 会话需要「{to}」。",
+  "delegation.allowOnce": "授权一次",
+  "delegation.allowSession": "允许本会话",
+  "delegation.deny": "拒绝",
+  "delegation.sessionHint": "本会话以后创建更高权限的会话时不再询问。",
+  "delegation.decision": "创建授权 · {decision}",
   "turn.waiting": "等待你处理",
   "turn.starting": "启动中…",
   "turn.running": "运行中",
@@ -102,6 +109,13 @@ export const thread = messages({
   "fork.native": "原生分叉",
   "fork.from": "分叉自「{title}」",
 }, {
+  "delegation.authorize": "Authorization required",
+  "delegation.morePermission": "This session uses {from}. Creating a {harness} session requires {to}.",
+  "delegation.allowOnce": "Allow once",
+  "delegation.allowSession": "Allow for this session",
+  "delegation.deny": "Deny",
+  "delegation.sessionHint": "Skip future prompts to create higher-permission sessions from this session.",
+  "delegation.decision": "Creation permission · {decision}",
   "turn.waiting": "Waiting for you",
   "turn.starting": "Starting…",
   "turn.running": "Running",

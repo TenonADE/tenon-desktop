@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { peerName } from "@/lib/remote";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
-import { forkSession } from "@/state/actions";
+import { forkSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
 import { pluginName, useApp, useSlice } from "@/state/store";
 import { Markdown } from "./markdown";
@@ -74,13 +74,28 @@ function PlaceChange({ peerId }: { peerId: string | null }) {
   );
 }
 
+function SessionLink({ id, reply = false }: { id: string; reply?: boolean }) {
+  const t = useT();
+  const title = useApp((state) => state.sessions[id]?.session?.title) || id;
+  return (
+    <button type="button" title={id} onClick={() => openSession(id)}
+      className="block max-w-full truncate text-left text-xs text-accent hover:underline">
+      {reply ? t("message.replyFrom", { title }) : "@" + title}
+    </button>
+  );
+}
+
 export function MessageEntry({ item, sessionId }: { item: UserMessageItem | AgentMessageItem; sessionId: string }) {
   const wake = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
   if (item.type === "agentMessage") return <AgentMessage item={item} sessionId={sessionId} />;
   const entry = wake ? <PluginWake item={item} wake={wake} /> : (
     <div className="flex justify-end py-1.5">
-      <div className="selectable max-w-[85%] rounded-xl bg-hover px-3 py-2 whitespace-pre-wrap">{item.text}</div>
+      <div className="selectable max-w-[85%] rounded-xl bg-hover px-3 py-2 whitespace-pre-wrap">
+        {item.references?.map((id) => <SessionLink key={id} id={id} />)}
+        {item.replyFrom && <SessionLink id={item.replyFrom} reply />}
+        <span>{item.text}</span>
+      </div>
     </div>
   );
   if (place === undefined) return entry;

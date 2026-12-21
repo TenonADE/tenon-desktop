@@ -50,7 +50,7 @@ const capabilities: RuntimeCapabilities = {
   fork: false,
   contextCompaction: true,
   imageInput: false,
-  permissionModes: ["approval-required", "auto-accept-edits", "full-access"],
+  permissionModes: ["approval-required", "auto-accept-edits", "auto", "full-access"],
 };
 
 const HOUR = 3_600_000;
@@ -362,7 +362,7 @@ export function createDemoDaemon(): MockDaemon {
     projects,
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
-    features: { plugins: true, remoteRun: true, agentApproval: true },
+    features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true },
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
@@ -562,7 +562,15 @@ export function createDemoDaemon(): MockDaemon {
   d.fork({ type: "ForkSession", sessionId: summary, at: { kind: "item", id: "m1" }, title: "总结这个项目（分叉）" });
 
   // 插件：Super agent 运行中，Remote hand 重启超限后停下等重试。
-  d.setPlugin(superAgent.id, installed(superAgent, {}));
+  d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
+  d.setPlugin("memory", installed({
+    id: "memory", name: "Memory", api: 1, entry: "dist/main.mjs", version: "0.1.0",
+    contributes: { session: { tools: [
+      pluginTool("memory_list", "List all memory IDs and contents.", {}, []),
+      pluginTool("memory_search", "Grep memory.", { keyword: nonEmpty }, ["keyword"]),
+      pluginTool("memory_item", "Read or change one memory.", { id: nonEmpty, op: nonEmpty }, ["id", "op"]),
+    ] } },
+  }, { builtin: true, autoBind: true, enabled: false, status: "disabled" }));
   d.setPlugin(remoteHand.id, installed(remoteHand, { status: "failed", error: "进程退出（code 1），60 秒内已重启 3 次，等你重试" }));
   d.setPluginView(superAgent.id, [
     { title: "等你：受托会话运行迁移", detail: "审批 · 涉及数据库，交给你处理" },

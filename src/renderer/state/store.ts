@@ -1,7 +1,7 @@
 // 全局状态。会话按 id 分片存放，每个会话只在自己的事件到达时换新对象，选择器取得越窄越少重渲染。
 import type {
   PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewItem, Project, RemoteRuntime, RemoteTarget, Runtime,
-  SessionPlugin,
+  PermissionMode, SessionPlugin,
 } from "@tenonade/protocol";
 import { create } from "zustand";
 import type { HostInfo } from "../../shared/bridge";
@@ -47,6 +47,8 @@ export interface Draft {
   runtimeId?: string;
   remote?: RemoteTarget;
   plugins?: SessionPlugin[];
+  permissionMode?: PermissionMode;
+  modelId?: string;
 }
 
 export interface AppState {
@@ -92,7 +94,7 @@ export const useApp = create<AppState>(() => ({
   connection: { status: "connecting" },
   features: {
     peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
-    remoteRun: false, pluginPeer: false, agentApproval: false,
+    remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
   },
   peerIdentity: undefined,
   peers: [],

@@ -24,6 +24,8 @@ git clone git@github.com:TenonADE/tenon-desktop.git desktop
 (cd desktop && pnpm install && pnpm build)
 ```
 
+如需使用内置插件，在上述目录下同时检出 `plugins/memory` 与 `plugins/super-agent`，各运行一次 `pnpm install`，然后在 daemon 中执行 `pnpm build:bundled`。这一步也会构建两个插件，桌面端连接该 daemon 后即可看到入口。
+
 3. 用 `tenon project add <path>` 登记可信目录。源码检出后直接调用 CLI 入口，无需全局安装。下面登记的是三个仓库的父目录。
 
 ```sh
@@ -50,7 +52,16 @@ pnpm dev
 
 在主机执行 `tenon clients list` 查看已配对客户端，执行 `tenon clients revoke <clientId>` 可立即撤销并断开该客户端。用 `tenon lan disable` 并重启 daemon 关闭局域网监听。
 
+## 普通会话、Super Agent 和引用
+
+- 普通会话可以选项目、Runtime、模型和权限。权限选项取自当前 Runtime，保留默认值时沿用原生设置。
+- 在侧栏启用 Super Agent 后，每次点“新建 Super Agent”都会创建独立的会话。项目菜单支持多选，第一个项目是工作目录。会话设置中可增减其他负责的项目。不同 Super Agent 可以负责同一个项目，它们的任务账本、注意力队列和私有记忆相互独立。
+- 在任一入口输入 `@` 或按输入框下的 @ 按钮，按标题或会话 ID 在当前主机查找。上下键选择，Enter 或 Tab 确认，Esc 收起。选中后模型可按需回读，用户要求时能向原会话回复。发送后点击引用或回复来源即可跳转。引用仅对当前轮生效，独立于记忆和委派开关。
+- 跨 harness 创建比发起会话权限更高的会话时，委派卡等待用户选择“授权一次”“允许本会话”或“拒绝”。本会话许可适用于此后从该会话发起的委派，切换项目、机器或 harness 仍有效。无人值守和上级 agent 不能代答。
+
 ## 插件
+
+内置记忆默认关闭。在本机“设置 → 插件”里启用 Memory 即可，免逐个会话绑定。模型自行调用工具读写，普通会话共享项目记忆。Super Agent 默认使用自己的私有记忆，也可指定负责的项目。关闭后保留文件。
 
 只有与 daemon 协商到 `plugins` 能力位时才显示插件入口（设置里的“插件”、新会话的“插件”选择、会话设置里的绑定）。桌面端只渲染清单和 daemon 返回的数据，不执行插件代码。
 
@@ -81,6 +92,7 @@ A 上的跨机委派卡片显示目标机、Runtime、实际权限、授权档�
 ```sh
 (cd ../daemon && pnpm install && pnpm build)  # 先构建 daemon，缺少入口时依赖它的用例会失败
 pnpm e2e                    # 自动构建 desktop，默认运行模拟、委派、局域网和跨机委派用例
+pnpm exec playwright test -c e2e collaboration.spec.ts  # 需完整内置插件构建和已构建的 desktop，模拟模型并连接真实 daemon
 TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CLI
 ```
 

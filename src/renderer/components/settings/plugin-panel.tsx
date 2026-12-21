@@ -229,6 +229,7 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
           <ChevronRight className={cn("transition-transform", expanded && "rotate-90")} />
         </Button>
         <span className="min-w-0 truncate font-medium">{manifest.name}</span>
+        {plugin.builtin && <Pill>{t("plugin.builtin")}</Pill>}
         <span className="shrink-0 text-xs text-fg-subtle">v{manifest.version}</span>
         <Pill className={STATUS_TONE[plugin.status]}>
           {plugin.status === "starting" && <Spinner />}{pluginStatusLabel(plugin.status)}
@@ -238,7 +239,7 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
             {plugin.status === "failed" && (
               <Button size="sm" disabled={busy} onClick={() => void enable(true)}>{t("common.retry")}</Button>
             )}
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm("remove")}>{t("common.remove")}</Button>
+            {!plugin.builtin && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm("remove")}>{t("common.remove")}</Button>}
           </span>
         )}
       </div>
@@ -248,7 +249,7 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
         <div className="ml-6">
           <Toggle
             label={t("plugin.enable")}
-            description={t("plugin.enableDesc")}
+            description={t(plugin.autoBind ? "plugin.memoryDesc" : "plugin.enableDesc")}
             checked={plugin.enabled}
             disabled={busy}
             onChange={(enabled) => void enable(enabled)}

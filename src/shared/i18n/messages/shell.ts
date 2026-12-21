@@ -1,6 +1,13 @@
 import { messages } from "../define";
 
 export const shell = messages({
+  "app.newSuperAgent": "新建 Super Agent",
+  "app.enableAgent": "启用 Super Agent",
+  "app.agentHint": "选择它负责的项目，再交给它一个新任务。",
+  "app.superAgent": "Super Agent",
+  "app.primaryProject": "工作目录为 {name}",
+  "client.collaborationOld": "请升级当前主机的 daemon 以使用会话协作功能。",
+  "error.agentDisabled": "请先在插件设置中启用 Super Agent",
   "app.newSession": "新会话",
   "app.settings": "设置",
   "app.mock": "模拟 daemon",
@@ -55,6 +62,13 @@ export const shell = messages({
   "host.addDesc": "在另一台主机上运行 tenon pair，或在那台机器的桌面端点击“生成配对链接”。",
   "host.pairSubmit": "配对并连接",
 }, {
+  "app.newSuperAgent": "New Super Agent",
+  "app.enableAgent": "Enable Super Agent",
+  "app.agentHint": "Select the projects it will manage and give it a task.",
+  "app.superAgent": "Super Agent",
+  "app.primaryProject": "Working directory is {name}",
+  "client.collaborationOld": "Update the daemon on this host to use session collaboration.",
+  "error.agentDisabled": "Enable Super Agent in plugin settings first",
   "app.newSession": "New session",
   "app.settings": "Settings",
   "app.mock": "Mock daemon",

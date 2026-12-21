@@ -9,7 +9,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     const menuLabels = () => electron().evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map((item) => item.label) ?? []);
 
     // 默认中文：主界面、审批卡、设置和菜单。
-    await expect(nav.getByRole("heading")).toHaveText(["tenon", "website", "无项目"]);
+    await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "tenon", "website", "无项目"]);
     await nav.getByText("查看测试配置").click();
     await expect(page.getByText("等待你审批")).toBeVisible();
     await expect(page.getByRole("button", { name: /^本次允许/ })).toBeVisible();
@@ -30,7 +30,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await shot(page, "i18n-settings-en");
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeHidden();
-    await expect(nav.getByRole("heading")).toHaveText(["tenon", "website", "No project"]);
+    await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "tenon", "website", "No project"]);
     await expect(page.getByText("Waiting for your approval")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Allow once/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Deny/ })).toBeVisible();

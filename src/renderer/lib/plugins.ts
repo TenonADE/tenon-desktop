@@ -63,7 +63,7 @@ export function bindingBlocked(slice: SessionSlice | undefined): string | undefi
 
 /** 会话设置里可显式绑定的插件 ID。声明了 workspaceProvider 的插件只经 Session.remote 作用于镜像会话，daemon 拒绝显式绑定，不列出；已绑定但本机没有的仍列出，方便解绑。 */
 export function bindableIds(plugins: PluginInfo[], bound: SessionPlugin[]): string[] {
-  const local = plugins.filter((plugin) => !plugin.manifest.contributes.workspaceProvider).map((plugin) => plugin.manifest.id);
+  const local = plugins.filter((plugin) => !plugin.autoBind && !plugin.manifest.contributes.workspaceProvider).map((plugin) => plugin.manifest.id);
   const missing = bound.map((item) => item.pluginId).filter((id) => !plugins.some((plugin) => plugin.manifest.id === id));
   return [...local, ...missing];
 }
@@ -73,6 +73,15 @@ export function toggleBinding(plugins: SessionPlugin[], pluginId: string, bound:
   const others = plugins.filter((plugin) => plugin.pluginId !== pluginId);
   return bound ? [...others, { pluginId }] : others;
 }
+
+/** 主项目始终是工作目录，也属于负责的项目。 */
+export function manageProjects(bindings: SessionPlugin[], pluginId: string, primary: string, ids: string[]): SessionPlugin[] {
+  return bindings.map((binding) => binding.pluginId === pluginId
+    ? { pluginId, projectIds: [primary, ...ids.filter((id) => id !== primary)] }
+    : binding);
+}
+
+export const superAgent = (bindings?: SessionPlugin[]) => bindings?.find((p) => p.pluginId === "super-agent");
 
 /** 动作表单的初值：文本为空，布尔为否，枚举取第一项，选择器等用户选。 */
 export function fieldDefault(field: PluginActionField): string | boolean {

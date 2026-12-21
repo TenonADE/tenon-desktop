@@ -1,12 +1,13 @@
 // 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派切到目标机再打开，A 上只显示待办数量，审批和回答都到目标机上处理。
-import type { DelegationItem, DelegationState, HandoffItem } from "@tenonade/protocol";
+import { useState } from "react";
+import type { DelegationDecision, DelegationItem, DelegationState, HandoffItem } from "@tenonade/protocol";
 import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
-import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
+import { cancelDelegation, decideDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
 import { cachedLocalPeer, runtimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
@@ -24,6 +25,18 @@ const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
 export function DelegationCard({ item, sessionId }: { item: DelegationItem; sessionId: string }) {
   const t = useT();
   const { delegation, receipt } = item;
+  const [deciding, setDeciding] = useState(false);
+  const ask = delegation.permissionRequest;
+  const waiting = delegation.state === "queued" && ask && !ask.decision;
+  const connected = useApp((state) => state.connection.status === "open" && state.features.sessionCollaboration);
+  async function decide(decision: DelegationDecision) {
+    setDeciding(true);
+    try {
+      await decideDelegation(sessionId, delegation.id, decision);
+    } finally {
+      setDeciding(false);
+    }
+  }
   const runtime = useApp((state) => runtimeLabel(state.runtimes, delegation.runtimeId));
   const peer = useApp((state) => state.peers.find((entry) => entry.peerId === delegation.targetPeerId));
   const view = describeDelegation(item, peer);
@@ -47,9 +60,10 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {view.remote ? <Server className="size-3.5 shrink-0 text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
             <span className="shrink-0 font-medium">{name}</span>
-            <Pill className={STATE_TONE[delegation.state]}>
-              {delegation.cancelPending ? t("delegation.cancelPending") : t(`delegation.${delegation.state}`)}
+            <Pill className={waiting ? "text-status-waiting" : STATE_TONE[delegation.state]}>
+              {waiting ? t("delegation.authorize") : delegation.cancelPending ? t("delegation.cancelPending") : t(`delegation.${delegation.state}`)}
             </Pill>
+            {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
             {permission && <Pill>{t("delegation.permission", { mode: t(`delegation.perm.${permission}`) })}</Pill>}
             {view.access && <Pill>{t("delegation.access", { access: view.access })}</Pill>}
             {view.base && <Pill title={t("delegation.base")}><GitCommitHorizontal />{view.base}</Pill>}
@@ -77,7 +91,23 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
             </div>
           ))}
         </button>
-        {view.cancellable && (
+        {waiting && (
+          <div className="space-y-2 border-t border-line-subtle p-3">
+            <p className="text-[13px]">{t("delegation.morePermission", {
+              from: t(`delegation.perm.${ask.parentMode}`), harness: runtime, to: t(`delegation.perm.${ask.requestedMode}`),
+            })}</p>
+            <div className="flex flex-wrap gap-2">
+              {(["allowOnce", "allowSession", "deny"] as const).map((decision) => (
+                <Button key={decision} variant={decision === "allowOnce" ? "primary" : "secondary"} size="sm"
+                  title={decision === "allowSession" ? t("delegation.sessionHint") : undefined}
+                  disabled={deciding || !connected} onClick={() => void decide(decision)}>
+                  {t(`delegation.${decision}`)}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!waiting && view.cancellable && (
           <div className="flex justify-end border-t border-line-subtle px-2 py-1">
             <Button size="sm" variant="ghost" onClick={() => void cancelDelegation(sessionId, delegation.id)}>
               {t("delegation.cancel")}

@@ -289,7 +289,7 @@ describe("跨机能力协商", () => {
     expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
-      remoteRun: false, pluginPeer: false, agentApproval: false,
+      remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -304,7 +304,7 @@ describe("跨机能力协商", () => {
     await settle();
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
-      remoteRun: false, pluginPeer: false, agentApproval: false,
+      remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -447,4 +447,17 @@ describe("远端 Run", () => {
     ]);
     client.stop();
   });
+});
+
+it("旧 daemon 缺少协作能力时本端拒绝引用、多项目绑定和作答，不能删字段退回普通消息", async () => {
+  const daemon = new MockDaemon({ features: { plugins: true } });
+  const { client } = await connect(daemon);
+  const before = daemon.received.length;
+  const old = { error: { code: "PeerUnsupported" } };
+  await expect(client.request({ type: "SendTurn", sessionId: "s", text: "reply", references: ["old"] })).rejects.toMatchObject(old);
+  await expect(client.request({ type: "DecideDelegation", sessionId: "s", delegationId: "d", decision: "deny" })).rejects.toMatchObject(old);
+  await expect(client.request({ type: "CreateSession", runtimeId: "r", projectId: "p",
+    plugins: [{ pluginId: "super-agent", projectIds: ["p", "q"] }] })).rejects.toMatchObject(old);
+  expect(daemon.received).toHaveLength(before);
+  client.stop();
 });

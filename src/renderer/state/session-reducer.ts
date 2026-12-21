@@ -26,7 +26,7 @@ export interface SessionSlice {
   /** 已发出 SendTurn、还没收到 TurnStarted。 */
   sending: boolean;
   lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
-  /** 待回答的审批和提问条目 ID。 */
+  /** 待回答的审批、委派授权和提问条目 ID。 */
   pendingRequests: string[];
   usage?: Tokens & { runId: string };
   /** 插件唤醒的轮次：turnId → 唤醒它的插件和本轮用量。 */
@@ -80,9 +80,11 @@ function put(slice: SessionSlice, item: SessionItem): SessionSlice {
     items[at] = item;
   }
   let pendingRequests = slice.pendingRequests;
-  if (item.type === "approval" || item.type === "question") {
+  if (item.type === "approval" || item.type === "question" || item.type === "delegation") {
     pendingRequests = pendingRequests.filter((id) => id !== item.id);
-    if (item.status === "pending") pendingRequests = [...pendingRequests, item.id];
+    const waiting = item.type === "delegation" ? item.delegation.state === "queued" &&
+      item.delegation.permissionRequest && !item.delegation.permissionRequest.decision : item.status === "pending";
+    if (waiting) pendingRequests = [...pendingRequests, item.id];
   }
   return { ...slice, items, index, pendingRequests };
 }

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { bindableIds, bindingBlocked, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
+import { bindableIds, bindingBlocked, manageProjects, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
 import { handoffChoices, peerName } from "@/lib/remote";
 import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
@@ -31,6 +31,7 @@ export function UnattendedIntro({ open, onConfirm, onCancel }: { open: boolean; 
           <li>{t("session.introAll")}</li>
           <li>{t("session.introChildren")}</li>
           <li>{t("session.introAlways")}</li>
+          <li>{t("session.elevation")}</li>
         </ul>
         <div className="mt-4 flex justify-end gap-2">
           <Button onClick={onCancel}>{t("common.cancel")}</Button>
@@ -69,7 +70,10 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
   const plugins = useApp((state) => state.plugins);
   const [busy, setBusy] = useState(false);
   const bound = session?.plugins ?? [];
-  const ids = bindableIds(plugins, bound);
+  const collaboration = useApp((state) => state.features.sessionCollaboration);
+  const projects = useApp((state) => state.projects);
+  const ids = bindableIds(plugins, bound).filter((id) => !session?.delegatedFrom ||
+    !plugins.find((p) => p.manifest.id === id)?.manifest.contributes.coordinator);
   const provider = session?.remote?.workspaceProvider;
 
   const change = async (next: typeof bound) => {
@@ -92,6 +96,8 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
       {ids.length === 0 && <p className="text-xs text-fg-subtle">{t("session.noPlugins")}</p>}
       {ids.map((id) => {
         const info = plugins.find((plugin) => plugin.manifest.id === id);
+        const binding = bound.find((p) => p.pluginId === id);
+        const managed: string[] = binding?.projectIds ?? (session ? [session.projectId] : []);
         return (
           <div key={id}>
             <Toggle
@@ -101,6 +107,19 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
               disabled={busy || !!blocked}
               onChange={(on) => void change(toggleBinding(bound, id, on))}
             />
+            {session && collaboration && binding && info?.manifest.contributes.coordinator && (
+              <fieldset className="ml-5 mb-2">
+                <legend className="text-xs text-fg-muted">{t("composer.managed")}</legend>
+                {projects.filter((p) => p.kind !== "scratch").map((project) => (
+                  <Toggle key={project.id} label={project.name} checked={managed.includes(project.id)}
+                    description={project.id === session.projectId ? t("composer.primary") : undefined}
+                    disabled={busy || !!blocked || project.id === session.projectId}
+                    onChange={(on) => void change(manageProjects(bound, id, session.projectId,
+                      on ? [...managed, project.id] : managed.filter((p) => p !== project.id)))}
+                  />
+                ))}
+              </fieldset>
+            )}
           </div>
         );
       })}
