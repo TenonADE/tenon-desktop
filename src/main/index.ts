@@ -116,7 +116,7 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: error instanceof Error ? error.message : "切换主机失败" };
       }
     }
-    ipcMain.handle(Channels.hostsList, (event, localPort?: number) => hosts(event).list(localPort));
+    ipcMain.handle(Channels.hostsList, (event) => hosts(event).list());
     ipcMain.handle(Channels.hostsPair, (event, link: string) =>
       changeHost(() => pairHost(event.sender, hosts(event), link)));
     ipcMain.handle(Channels.hostsSelect, (event, id: string | null) =>

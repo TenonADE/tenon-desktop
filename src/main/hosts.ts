@@ -1,6 +1,5 @@
 import { chmodSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
-import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { generateKeyPair, parseMdnsTxt, parsePairingLink } from "@tenonade/protocol/connection";
 import Bonjour from "bonjour-service";
@@ -32,14 +31,13 @@ function info(host: Host): HostInfo {
 }
 
 // TXT 只用来找地址。即使广播与已配对主机同名，也不能更改本地信任或选中目标。
-function discoveredHosts(services: Bonjour.Service[], localPort?: number): Host[] {
-  const local = new Set(Object.values(networkInterfaces()).flatMap((items) => items?.map((i) => i.address) ?? []));
+function advertisedHosts(services: Bonjour.Service[]): Host[] {
   return services.flatMap(({ txt, addresses, referer, port }) => {
     if (!Number.isInteger(port) || port < 1 || port > 65535) return [];
     const candidates = new Set(addresses);
     if (referer) candidates.add(referer.address);
     const ips = [...candidates].filter((ip) => isIPv4(ip) && !ip.startsWith("127."));
-    if (!ips.length || (port === localPort && ips.some((ip) => local.has(ip)))) return [];
+    if (!ips.length) return [];
     try {
       const { deviceId, name, advertisedPublicKey } = parseMdnsTxt(txt);
       return [{
@@ -96,14 +94,10 @@ export class HostDirectory {
     return this.saved.selected;
   }
 
-  list(localPort?: number): Hosts {
-    this.browser.expire();
-    this.browser.update();
-    const discovered = discoveredHosts(this.browser.services, localPort);
+  list(): Hosts {
     return {
       current: this.selected === null ? null : info(this.lookup(this.selected)),
       paired: this.saved.hosts.map(info),
-      discovered: discovered.filter((host) => !this.saved.hosts.some((h) => h.publicKey === host.publicKey)).map(info),
     };
   }
 
@@ -134,7 +128,7 @@ export class HostDirectory {
 
   async connect(id: string, signal: AbortSignal) {
     const host = this.lookup(id);
-    const found = discoveredHosts(this.browser.services)
+    const found = advertisedHosts(this.browser.services)
       .filter((h) => h.deviceId === host.deviceId && h.publicKey === host.publicKey);
     const addresses = [...host.addresses, ...found.flatMap((h) => h.addresses)];
     const trustedHost = { deviceId: host.deviceId, publicKey: Buffer.from(host.publicKey, "base64url") };

@@ -17,7 +17,7 @@ ipcRenderer.on(Channels.transportPort, (event, requestId: string) => {
 const bridge: DesktopBridge = {
   platform: process.platform,
   openTransport: (id, requestId) => ipcRenderer.invoke(Channels.transportOpen, id, requestId) as Promise<TransportOpenResult>,
-  listHosts: (localPort) => ipcRenderer.invoke(Channels.hostsList, localPort) as Promise<Hosts>,
+  listHosts: () => ipcRenderer.invoke(Channels.hostsList) as Promise<Hosts>,
   selectHost: (id) => ipcRenderer.invoke(Channels.hostsSelect, id) as Promise<HostResult>,
   pairHost: (link) => ipcRenderer.invoke(Channels.hostsPair, link) as Promise<HostResult>,
 };

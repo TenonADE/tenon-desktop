@@ -3,9 +3,12 @@ import { once } from "node:events";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import { hostname, networkInterfaces } from "node:os";
+import Bonjour from "bonjour-service";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { observe, requireDaemonV4, send, shot, tenon, withDesktop } from "./desktop";
+
+const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
 async function freePort() {
   const server = createServer().listen(0);
@@ -31,6 +34,22 @@ async function remoteDaemon(home: string, port: number) {
   }
 }
 
+// 不依赖界面判断本机能否收发 mDNS：在测试进程里查一次 _tenon._tcp，看能否看到指定端口的远端 daemon。
+async function mdnsSees(port: number) {
+  const bonjour = new Bonjour();
+  try {
+    const browser = bonjour.find({ type: "tenon", protocol: "tcp" });
+    const deadline = Date.now() + 6000;
+    while (Date.now() < deadline) {
+      if (browser.services.some((service) => service.port === port)) return true;
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    return false;
+  } finally {
+    bonjour.destroy();
+  }
+}
+
 async function stop(child: ChildProcess, signal: NodeJS.Signals) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const done = once(child, "exit");
@@ -42,8 +61,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
   requireDaemonV4();
   test.setTimeout(90_000);
   const ip = Object.values(networkInterfaces()).flatMap((items) => items ?? [])
-    .find((item) => !item.internal && item.family === "IPv4" && item.address.startsWith("10.0.0."))?.address;
-  test.skip(!ip, "需要测试机的 10.0.0.x 局域网地址");
+    .find((item) => !item.internal && item.family === "IPv4" && PRIVATE_IPV4.test(item.address))?.address;
+  test.skip(!ip, "需要测试机的私网 IPv4 局域网地址");
   await withDesktop("lan", async (start, home) => {
     const remote = join(home, "host");
     const project = join(remote, "tenon-remote");
@@ -59,19 +78,12 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       await observe(page, "tenon-local");
       const nav = page.getByRole("navigation");
       const switcher = page.getByRole("button", { name: /^切换主机/ });
+      const mdns = await mdnsSees(port);
+      console.log("LAN", ip, "mDNS", mdns ? "available" : "unavailable, using pairing address");
+      // 即使远端正在广播，菜单里也只有“添加主机”，配对只能粘贴链接。
       await switcher.click();
       await expect(page.getByRole("menuitem", { name: "生成配对链接" })).toHaveCount(0);
-      const found = page.getByRole("menuitem", { name: hostname(), exact: true });
-      const discovered = await found.waitFor({ timeout: 6000 }).then(() => true, () => false);
-      if (discovered) {
-        await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
-        await shot(page, "lan-discovery");
-        await found.click();
-        await expect(page.getByText(/运行 tenon pair/)).toBeVisible();
-        await page.getByRole("button", { name: "关闭", exact: true }).click();
-        await switcher.click();
-      }
-      console.log("LAN", ip, "mDNS", discovered ? "discovered" : "unavailable, using pairing address");
+      await expect(page.getByRole("menuitem")).toHaveText(["添加主机"]);
       await page.getByRole("menuitem", { name: "添加主机" }).click();
       const input = page.getByLabel("配对链接", { exact: true });
       await input.fill("invalid");
@@ -131,7 +143,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       await expect(banner).toContainText(hostname());
       await shot(page, "lan-disconnected");
       // 组播可用时换端口，旧地址必然失败，必须用 mDNS 找到新地址并用原密钥重连。
-      const restartPort = discovered ? await freePort() : port;
+      const restartPort = mdns ? await freePort() : port;
       daemon = await remoteDaemon(remote, restartPort);
       await expect(banner).toBeHidden();
       await expect(page.getByText("Daemon interrupted", { exact: true })).toBeVisible();

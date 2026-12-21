@@ -39,7 +39,6 @@ it("重连优先尝试配对地址，只用与已固定公钥匹配的发现记�
   expect(directory.list()).toEqual({
     current: { id: publicKey, name: "Mac" },
     paired: [{ id: publicKey, name: "Mac" }],
-    discovered: [{ id: other, name: "Advertised name" }],
   });
   expect(() => directory.select(other)).toThrow("请先配对");
   const dial = vi.mocked(openRemote);

@@ -1,5 +1,5 @@
 import type { PairingOfferResult } from "@tenonade/protocol";
-import { Check, ChevronDown, Copy, Laptop, Link2, Network, Plus, Server } from "lucide-react";
+import { Check, ChevronDown, Copy, Laptop, Link2, Plus, Server } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Hosts, HostResult } from "../../../shared/bridge";
 import { Button } from "@/components/ui/button";
@@ -52,30 +52,25 @@ export function HostSwitcher() {
   const localPort = useApp((state) => state.localPort);
   const [menu, setMenu] = useState(false);
   const [hosts, setHosts] = useState<Hosts>();
-  const [target, setTarget] = useState<string>();
+  const [adding, setAdding] = useState(false);
   const [offer, setOffer] = useState<PairingOfferResult>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!menu) return;
     let active = true;
-    const update = async () => {
-      try {
-        const next = await window.tenon!.listHosts(localPort);
-        if (active) setHosts(next);
-      } catch {
-        if (!active) return;
-        setMenu(false);
-        toastError("无法读取主机列表");
-      }
-    };
-    void update();
-    const timer = setInterval(() => void update(), 2000);
-    return () => { active = false; clearInterval(timer); };
-  }, [menu, localPort]);
+    window.tenon!.listHosts().then((next) => {
+      if (active) setHosts(next);
+    }, () => {
+      if (!active) return;
+      setMenu(false);
+      toastError("无法读取主机列表");
+    });
+    return () => { active = false; };
+  }, [menu]);
 
   function dismiss() {
-    setTarget(undefined);
+    setAdding(false);
     setOffer(undefined);
   }
 
@@ -137,22 +132,15 @@ export function HostSwitcher() {
                 </MenuRadioItem>
               ))}
             </MenuRadioGroup>
-            {!!hosts?.discovered.length && <MenuLabel>局域网中未配对的主机</MenuLabel>}
-            {hosts?.discovered.map((host) => (
-              <MenuItem key={host.id} onClick={() => setTarget(host.name)}>
-                <Network className="size-3.5 shrink-0 text-fg-muted" />
-                <span className="truncate">{host.name}</span>
-              </MenuItem>
-            ))}
             <div className="my-1 border-t border-line-subtle" />
-            <MenuItem onClick={() => setTarget("另一台主机")}><Plus className="size-3.5" />添加主机</MenuItem>
+            <MenuItem onClick={() => setAdding(true)}><Plus className="size-3.5" />添加主机</MenuItem>
             {!current && localPort && (
               <MenuItem onClick={() => void generate()}><Link2 className="size-3.5" />生成配对链接</MenuItem>
             )}
           </div>
         </MenuPopup>
       </Menu>
-      <Dialog open={!!target || !!offer} onOpenChange={(open) => { if (!open && !busy) dismiss(); }}>
+      <Dialog open={adding || !!offer} onOpenChange={(open) => { if (!open && !busy) dismiss(); }}>
         {offer ? (
           <DialogPopup title="本机配对链接" description="只分享给可信的人。链接限用一次，重新生成会使旧链接失效。">
             <Offer offer={offer} />
@@ -160,7 +148,7 @@ export function HostSwitcher() {
         ) : (
           <DialogPopup
             title="添加主机"
-            description={`在 ${target ?? "另一台主机"} 上运行 tenon pair，或在那台机器的桌面端点击“生成配对链接”。`}
+            description="在另一台主机上运行 tenon pair，或在那台机器的桌面端点击“生成配对链接”。"
           >
             <PairLinkForm submitLabel="配对并连接" onSubmit={pair} />
           </DialogPopup>

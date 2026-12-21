@@ -26,7 +26,6 @@ export interface HostInfo {
 export interface Hosts {
   current: HostInfo | null;
   paired: HostInfo[];
-  discovered: HostInfo[];
 }
 
 export type HostResult = { ok: true; current: HostInfo | null } | { ok: false; error: string };
@@ -43,7 +42,7 @@ export type PortFrame = string | LinkClosed;
 export interface DesktopBridge {
   platform: string;
   openTransport(hostId: string | null, requestId: string): Promise<TransportOpenResult>;
-  listHosts(localPort?: number): Promise<Hosts>;
+  listHosts(): Promise<Hosts>;
   selectHost(hostId: string | null): Promise<HostResult>;
   pairHost(link: string): Promise<HostResult>;
 }
