@@ -14,6 +14,7 @@ import {
   type EndStatus,
   type Entity,
   type ForkSession,
+  type Handoff,
   type Injection,
   type Message,
   type PeerFeatures,
@@ -23,6 +24,8 @@ import {
   type Project,
   type ProtocolError,
   type QuestionItem,
+  type RemoteRuntime,
+  type RemoteTarget,
   type Run,
   type Runtime,
   type Session,
@@ -120,6 +123,8 @@ export interface MockDaemonOptions {
   runStartDelayMs?: number;
   /** 场景自定义的命令处理，例如 Runtime 刷新、额度和 CLI 更新。 */
   commands?: CommandHandlers;
+  /** ListRemoteRuntimes 返回的出站 peer 目录。远端 Run 只记录目标，不模拟另一台机器。 */
+  remoteRuntimes?: RemoteRuntime[];
   /** InspectPlugin 读本地目录得到的清单，undefined 表示目录里没有清单。 */
   pluginSource?(path: string): PluginManifest | undefined;
 }
@@ -149,9 +154,12 @@ export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Sna
     }
     if (event.type === "RunStarted") {
       entities.set(`run:${event.run.id}`, event.run);
-      // 交接后 Session.runtimeId 跟随新 Run。
-      const session = entities.get("session") as Session;
-      entities.set("session", { ...session, runtimeId: event.run.runtimeId });
+      // 交接后 Session.runtimeId 跟随新 Run，回本机时清除 remote。
+      const { remote, ...session } = entities.get("session") as Session;
+      entities.set("session", {
+        ...session, runtimeId: event.run.runtimeId,
+        ...(event.run.peerId && remote ? { remote: { ...remote, peerId: event.run.peerId } } : {}),
+      });
     }
     if (event.type === "RunEnded") end(`run:${event.runId}`, event.status, event.reason);
     if (event.type === "TurnStarted") entities.set(`turn:${event.turn.id}`, event.turn);
@@ -458,9 +466,46 @@ export class MockDaemon {
       id: this.id("run"),
       sessionId: session.id,
       runtimeId: session.runtimeId,
+      ...(session.remote ? { peerId: session.remote.peerId } : {}),
       nativeSessionId: this.id("native"),
       status: "running",
     };
+  }
+
+  /** 远端目标须在出站目录里，且该 Runtime 提供所选的工作区提供者、对方不是只读档。 */
+  private checkRemote(runtimeId: string, remote: RemoteTarget): void {
+    if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
+    const target = this.options.remoteRuntimes?.find((item) => item.peerId === remote.peerId && item.runtime.id === runtimeId);
+    if (!target) throw commandError("NotFound", `${remote.peerId} 上没有 Runtime ${runtimeId}`);
+    if (!target.workspaceProviders.includes(remote.workspaceProvider)) {
+      throw commandError("NotFound", `没有工作区提供者 ${remote.workspaceProvider}`);
+    }
+    if (target.access === "read-only") throw commandError("PermissionDenied", "只读档只能查看目录");
+  }
+
+  /** 交接：结束当前 Run，换到目标 Runtime 开新 Run，写一条交接条目。远端目标换成该 peer，回本机清除 remote。 */
+  handoff(command: Handoff): CommandResult {
+    const s = this.must(command.sessionId);
+    if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能交接");
+    if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再交接");
+    if (command.remote) this.checkRemote(command.toRuntimeId, command.remote);
+    else this.runtime(command.toRuntimeId);
+    const from = s.session;
+    if (from.runtimeId === command.toRuntimeId && from.remote?.peerId === command.remote?.peerId) {
+      throw commandError("InvalidHandoffTarget", "目标与当前 Runtime 相同");
+    }
+    const { remote: _, ...rest } = from;
+    s.session = { ...rest, runtimeId: command.toRuntimeId, ...(command.remote ? { remote: command.remote } : {}) };
+    if (s.run?.status === "running") this.append(command.sessionId, { type: "RunEnded", runId: s.run.id, status: "completed" });
+    this.append(command.sessionId, { type: "RunStarted", run: this.newRun(s.session) });
+    this.append(command.sessionId, {
+      type: "ItemAdded",
+      item: {
+        type: "handoff", id: this.id("handoff"), status: "completed", fromRuntimeId: from.runtimeId, toRuntimeId: command.toRuntimeId,
+        method: "replay", replayBudgetTokens: command.replayBudgetTokens ?? 16_000, replayedTokens: 0,
+      },
+    });
+    return { type: "Ok" };
   }
 
   private must(sessionId: string): MockSession {
@@ -567,6 +612,10 @@ export class MockDaemon {
             .reverse(),
         };
       case "CreateSession": {
+        if (command.remote) {
+          this.checkRemote(command.runtimeId, command.remote);
+          if (!command.projectId) throw commandError("InvalidSessionConfig", "镜像会话必须属于本机项目");
+        }
         let projectId = command.projectId;
         if (!projectId) {
           // 省略项目时分配一个私有的临时工作区。
@@ -581,6 +630,7 @@ export class MockDaemon {
           ...(command.unattended ? { unattended: true } : {}),
           ...(command.title ? { title: command.title } : {}),
           ...(command.plugins ? { plugins: command.plugins } : {}),
+          ...(command.remote ? { remote: command.remote } : {}),
           config: command.config ?? {},
         }, command.delegationTools ?? true);
         setTimeout(() => this.startRun(session.id), this.options.runStartDelayMs ?? 0);
@@ -588,6 +638,11 @@ export class MockDaemon {
       }
       case "ForkSession":
         return this.fork(command);
+      case "Handoff":
+        return this.handoff(command);
+      case "ListRemoteRuntimes":
+        if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
+        return { type: "RemoteRuntimes", runtimes: [...(this.options.remoteRuntimes ?? [])] };
       case "SetUnattended": {
         const s = this.must(command.sessionId);
         if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话跟随所属会话");

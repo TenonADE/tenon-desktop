@@ -2,7 +2,7 @@
 import { decodeCommand } from "@tenonade/protocol";
 import type {
   ApprovalDecision, DelegatedFrom, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, PluginActionValues,
-  ProjectGrant, QuestionAnswer, Runtime, Session, SessionPlugin,
+  ProjectGrant, QuestionAnswer, RemoteTarget, Runtime, Session, SessionPlugin,
 } from "@tenonade/protocol";
 import type { HostInfo, HostResult } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
@@ -16,6 +16,7 @@ import { openPortTransport } from "../lib/port-transport";
 import { emptySlice, reduceSession, sliceFromSnapshot } from "./session-reducer";
 import {
   cacheLocalPeer, cachedLocalPeer, isScratch, loadReadSeq, markRead, updateSlice, useApp, type ConnectHostRequest,
+  type Draft,
 } from "./store";
 
 let client: ProtocolClient | undefined;
@@ -63,6 +64,7 @@ export function startClient(mock: boolean, host: HostInfo | null, openId?: strin
         if (!mock && !host) void refreshLanStatus();
         if (!mock && !host && c.features.peerBinding) void loadPeers();
         if (c.features.plugins) void loadPlugins();
+        if (c.features.remoteRun) void loadRemoteRuntimes();
       }
     },
   });
@@ -357,8 +359,33 @@ export async function setSessionPlugins(sessionId: string, plugins: SessionPlugi
   putSession(await must().request({ type: "SetSessionPlugins", sessionId, plugins }));
 }
 
-export function setDraft(draft: { projectId?: string; runtimeId?: string; plugins?: SessionPlugin[] }): void {
+export function setDraft(draft: Draft): void {
   useApp.setState((state) => ({ draft: { ...state.draft, ...draft } }));
+}
+
+// —— 远端 Run：会话在当前主机，Run 在它的出站 peer 上，桌面端只连当前主机 ——
+
+/** 读取当前主机各出站 peer 的 Runtime 目录。目录只供选择，创建和交接时由主机重新授权。 */
+export async function loadRemoteRuntimes(): Promise<void> {
+  const c = must();
+  if (!c.features.remoteRun) return;
+  try {
+    const { runtimes } = await c.request({ type: "ListRemoteRuntimes" });
+    if (c === client) useApp.setState({ remoteRuntimes: runtimes });
+  } catch (error) {
+    if (c === client) toastError("读取其他电脑上的 Runtime 失败", errorText(error));
+  }
+}
+
+/** 把会话交给另一个 Runtime。remote 省略时交回当前主机本机。 */
+export async function handoff(sessionId: string, toRuntimeId: string, remote?: RemoteTarget): Promise<boolean> {
+  try {
+    await must().request({ type: "Handoff", sessionId, toRuntimeId, ...(remote ? { remote } : {}) });
+    return true;
+  } catch (error) {
+    toastError("交接失败", errorText(error));
+    return false;
+  }
 }
 
 export async function sendMessage(text: string): Promise<void> {
@@ -366,10 +393,12 @@ export async function sendMessage(text: string): Promise<void> {
   let id = useApp.getState().selectedId;
   try {
     if (!id) {
-      const { projectId, runtimeId, plugins } = useApp.getState().draft;
+      const { projectId, runtimeId, remote, plugins } = useApp.getState().draft;
       if (!projectId || !runtimeId) throw new Error("先选择项目和 Runtime");
+      // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
       const session = await c.request({
         type: "CreateSession", projectId, runtimeId, title: text.slice(0, 40),
+        ...(remote ? { remote } : {}),
         ...(c.features.plugins && plugins?.length ? { plugins } : {}),
       });
       if (c !== client) return;

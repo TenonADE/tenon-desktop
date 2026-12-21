@@ -1,6 +1,7 @@
 // 全局状态。会话按 id 分片存放，每个会话只在自己的事件到达时换新对象，选择器取得越窄越少重渲染。
 import type {
-  PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewItem, Project, Runtime, SessionPlugin,
+  PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewItem, Project, RemoteRuntime, RemoteTarget, Runtime,
+  SessionPlugin,
 } from "@tenonade/protocol";
 import { create } from "zustand";
 import type { HostInfo } from "../../shared/bridge";
@@ -40,6 +41,13 @@ export interface ConnectHostRequest {
   role: "target" | "source";
 }
 
+export interface Draft {
+  projectId?: string;
+  runtimeId?: string;
+  remote?: RemoteTarget;
+  plugins?: SessionPlugin[];
+}
+
 export interface AppState {
   mock: boolean;
   host: HostInfo | null;
@@ -59,11 +67,14 @@ export interface AppState {
   connectHost?: ConnectHostRequest;
   projects: Project[];
   runtimes: Runtime[];
+  /** 其他电脑上的 Runtime，协商到 remoteRun 时向当前主机读取。 */
+  remoteRuntimes: RemoteRuntime[];
   sessionOrder: string[];
   sessions: Record<string, SessionSlice>;
   /** null 表示新会话草稿。 */
   selectedId: string | null;
-  draft: { projectId?: string; runtimeId?: string; plugins?: SessionPlugin[] };
+  /** remote 表示 runtimeId 是 remote.peerId 上的 Runtime，会话在其他电脑上运行并用镜像。 */
+  draft: Draft;
   /** 每个会话用户上次看过时的 cursor，用来判断未读。 */
   readSeq: Record<string, number>;
   /** 全局委派工具注入开关，打开设置时读取。 */
@@ -76,7 +87,10 @@ export const useApp = create<AppState>(() => ({
   host: null,
   localPort: undefined,
   connection: { status: "connecting" },
-  features: { peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false },
+  features: {
+    peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
+    remoteRun: false, pluginPeer: false,
+  },
   peerIdentity: undefined,
   peers: [],
   plugins: [],
@@ -85,6 +99,7 @@ export const useApp = create<AppState>(() => ({
   connectHost: undefined,
   projects: [],
   runtimes: [],
+  remoteRuntimes: [],
   sessionOrder: [],
   sessions: {},
   selectedId: null,
@@ -142,6 +157,12 @@ export function runtimeLabel(runtimes: Runtime[], id: string | undefined): strin
     }
   }
   return id ?? "未选择";
+}
+
+/** 会话所用 Runtime 的名称。在其他电脑上运行时按 peerId 在远端目录里找，找不到再按编号推断。 */
+export function sessionRuntimeLabel(state: AppState, runtimeId: string | undefined, peerId: string | undefined): string {
+  const remote = peerId ? state.remoteRuntimes.find((item) => item.peerId === peerId && item.runtime.id === runtimeId) : undefined;
+  return remote ? capitalize(remote.runtime.harness) : runtimeLabel(peerId ? [] : state.runtimes, runtimeId);
 }
 
 /** 插件显示名，列表里没有时（例如目标机上的插件）用 ID。 */

@@ -1,4 +1,4 @@
-// 会话设置：无人值守开关（首次开启先看说明）、委派授权（只读）、委派工具注入、插件绑定与代批，以及当前注入量。
+// 会话设置：无人值守开关（首次开启先看说明）、委派授权（只读）、委派工具注入、交接、插件绑定与代批，以及当前注入量。
 import type { SessionInjections } from "@tenonade/protocol";
 import { Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -7,8 +7,13 @@ import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { bindingBlocked, PLUGIN_STATUS_LABEL, setAutoApprove, toggleBinding } from "@/lib/plugins";
-import { errorText, getSessionInjections, setDelegationTools, setSessionPlugins, setUnattended } from "@/state/actions";
-import { pluginName, useApp } from "@/state/store";
+import { handoffChoices, peerName } from "@/lib/remote";
+import {
+  errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
+} from "@/state/actions";
+import { currentPeer } from "@/state/session-reducer";
+import { pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
+import { Picker } from "../composer";
 import { Toggle } from "@/components/ui/toggle";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
@@ -113,6 +118,49 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
   );
 }
 
+/** 交接：换一个本机 Runtime，或换到其他电脑上的 Runtime 用镜像运行（协商到 remoteRun 时）。只在轮次之间可用。 */
+export function SessionHandoff({ sessionId }: { sessionId: string }) {
+  const slice = useApp((state) => state.sessions[sessionId]);
+  const runtimes = useApp((state) => state.runtimes);
+  const remotes = useApp((state) => state.remoteRuntimes);
+  const peers = useApp((state) => state.peers);
+  const remoteRun = useApp((state) => state.features.remoteRun);
+  const peer = slice && currentPeer(slice);
+  const current = useApp((state) => sessionRuntimeLabel(state, slice?.session?.runtimeId, peer));
+  const [busy, setBusy] = useState(false);
+  if (!slice?.session) return null;
+  const session = slice.session;
+  const blocked = session.readOnly ? "只读会话不能交接"
+    : slice.activeTurnId || slice.sending ? "这一轮结束后才能交接" : undefined;
+  const { local, remote } = handoffChoices(session, peer, runtimes, remotes, peers, remoteRun);
+  const go = async (key: string) => {
+    const choice = [...local, ...remote].find((item) => item.id === key);
+    if (!choice) return;
+    setBusy(true);
+    await handoff(sessionId, choice.runtimeId, choice.remote);
+    setBusy(false);
+  };
+  return (
+    <div>
+      <div className="flex items-center gap-2 text-[13px]">
+        <span>交接</span>
+        <span className="text-fg-muted">当前 {current} · {peer ? `在 ${peerName(peer, peers, remotes)} 上运行（镜像）` : "本机"}</span>
+      </div>
+      <p className="text-xs text-fg-muted">{blocked ?? "换一个 Runtime 继续这个会话，历史留在本机。"}</p>
+      {!blocked && (
+        <Picker
+          title="交接到"
+          label={busy ? "交接中…" : "选择目标"}
+          value={undefined}
+          options={local}
+          {...(remoteRun ? { more: { title: "其他电脑上的 Runtime · 镜像", options: remote }, onOpen: () => void loadRemoteRuntimes() } : {})}
+          onChange={(key) => void go(key)}
+        />
+      )}
+    </div>
+  );
+}
+
 export function SessionSettings({ sessionId }: { sessionId: string }) {
   const session = useApp((state) => state.sessions[sessionId]?.session);
   const [open, setOpen] = useState(false);
@@ -182,6 +230,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
               disabled={busy || !session.canDelegate || session.readOnly}
               onChange={(enabled) => void toggleTools(enabled)}
             />
+            <SessionHandoff sessionId={sessionId} />
             {plugins && <SessionPlugins sessionId={sessionId} onChanged={(value) => setInjections(value)} />}
             <Injections value={injections} />
           </div>

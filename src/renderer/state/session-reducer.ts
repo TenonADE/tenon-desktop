@@ -7,6 +7,7 @@ import {
   type SessionEvent,
   type SessionItem,
   type Snapshot,
+  type Run,
   type Turn,
   type TurnError,
 } from "@tenonade/protocol";
@@ -26,9 +27,31 @@ export interface SessionSlice {
   lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
   /** 待回答的审批和提问条目 ID。 */
   pendingRequests: string[];
-  usage?: { inputTokens: number; outputTokens: number };
-  /** 插件唤醒的轮次：turnId → 插件 ID。 */
-  pluginTurns: Record<string, string>;
+  usage?: Tokens & { runId: string };
+  /** 插件唤醒的轮次：turnId → 唤醒它的插件和本轮用量。 */
+  pluginTurns: Record<string, PluginTurn>;
+  /** 最近开始的一轮，它之后的 UsageUpdated 计入这一轮。 */
+  latestTurn?: { id: string; runId: string };
+  /** 在其他电脑上跑的 Run：runId → peerId。本机 Run 不记。 */
+  runPeers: Record<string, string>;
+  /** 最近一个 Run 的 ID。 */
+  runId?: string;
+  /** 换了运行机器的轮次：turnId → peerId，回到本机为 null。会话第一轮在本机时不记。 */
+  placeChanges: Record<string, string | null>;
+}
+
+export interface Tokens {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface PluginTurn {
+  pluginId: string;
+  runId: string;
+  /** 本轮开始前同一 Run 的累计用量。从快照恢复的历史轮次没有逐帧用量，为 undefined。 */
+  base?: Tokens;
+  /** 本轮用量：本轮最后一次 UsageUpdated 与 base 之差。 */
+  tokens?: Tokens;
 }
 
 export function emptySlice(id: string): SessionSlice {
@@ -41,6 +64,8 @@ export function emptySlice(id: string): SessionSlice {
     sending: false,
     pendingRequests: [],
     pluginTurns: {},
+    runPeers: {},
+    placeChanges: {},
   };
 }
 
@@ -84,14 +109,14 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
     case "RunStarted":
       // 交接后新 Run 换到目标 Runtime，Session.runtimeId 随之更新。
       return {
-        ...slice,
+        ...addRun(slice, event.run),
         runStarted: true,
         ...(slice.session ? { session: { ...slice.session, runtimeId: event.run.runtimeId } } : {}),
       };
     case "RunEnded":
       return event.status === "failed" ? runFailed(slice, event.runId, event.reason) : slice;
     case "TurnStarted":
-      return { ...withOrigin(slice, event.turn), activeTurnId: event.turn.id, sending: false };
+      return { ...startTurn(slice, event.turn, true), activeTurnId: event.turn.id, sending: false };
     case "TurnEnded":
       return {
         ...slice,
@@ -117,17 +142,45 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
         return slice;
       }
     }
-    case "UsageUpdated":
-      return { ...slice, usage: { inputTokens: event.inputTokens, outputTokens: event.outputTokens } };
+    case "UsageUpdated": {
+      const usage = { runId: event.runId, inputTokens: event.inputTokens, outputTokens: event.outputTokens };
+      const id = slice.latestTurn?.id;
+      const wake = id ? slice.pluginTurns[id] : undefined;
+      if (!id || !wake?.base || wake.runId !== event.runId) return { ...slice, usage };
+      const tokens = {
+        inputTokens: usage.inputTokens - wake.base.inputTokens,
+        outputTokens: usage.outputTokens - wake.base.outputTokens,
+      };
+      return { ...slice, usage, pluginTurns: { ...slice.pluginTurns, [id]: { ...wake, tokens } } };
+    }
     case "SnapshotRequired":
     case "unknown-event":
       return slice;
   }
 }
 
-function withOrigin(slice: SessionSlice, turn: Turn): SessionSlice {
-  if (turn.origin?.kind !== "plugin") return slice;
-  return { ...slice, pluginTurns: { ...slice.pluginTurns, [turn.id]: turn.origin.pluginId } };
+function addRun(slice: SessionSlice, run: Run): SessionSlice {
+  return { ...slice, runId: run.id, runPeers: run.peerId ? { ...slice.runPeers, [run.id]: run.peerId } : slice.runPeers };
+}
+
+/** 会话当前在哪台机器运行：已有 Run 时以最近的 Run 为准，否则看 Session.remote。undefined 为本机。 */
+export function currentPeer(slice: SessionSlice): string | undefined {
+  return slice.runId ? slice.runPeers[slice.runId] : slice.session?.remote?.peerId;
+}
+
+/** 本轮在哪台机器跑：与上一轮不同时记下来。live 为 true 时以当前累计用量作为唤醒轮的起点。 */
+function startTurn(slice: SessionSlice, turn: Turn, live: boolean): SessionSlice {
+  const peer = slice.runPeers[turn.runId] ?? null;
+  const previous = slice.latestTurn ? (slice.runPeers[slice.latestTurn.runId] ?? null) : null;
+  let next: SessionSlice = { ...slice, latestTurn: { id: turn.id, runId: turn.runId } };
+  if (peer !== previous) next = { ...next, placeChanges: { ...next.placeChanges, [turn.id]: peer } };
+  if (turn.origin?.kind !== "plugin") return next;
+  const usage = slice.usage?.runId === turn.runId ? slice.usage : undefined;
+  const wake: PluginTurn = {
+    pluginId: turn.origin.pluginId, runId: turn.runId,
+    ...(live ? { base: { inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0 } } : {}),
+  };
+  return { ...next, pluginTurns: { ...next.pluginTurns, [turn.id]: wake } };
 }
 
 /** 用快照重建会话：条目直接装入，实体给出会话、Run 和轮次状态，cursor 取快照的 cursor。 */
@@ -139,11 +192,12 @@ export function sliceFromSnapshot(snapshot: Snapshot): SessionSlice {
     if (entity.type === "Session" && entity.id === snapshot.sessionId) slice.session = entity;
     if (entity.type === "Run" && entity.sessionId === snapshot.sessionId) {
       runIds.add(entity.id);
+      slice = addRun(slice, entity);
       if (entity.status === "failed") slice = runFailed(slice, entity.id, entity.reason);
     }
   }
   const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && runIds.has(entity.runId)) as Turn[];
-  for (const turn of turns) slice = withOrigin(slice, turn);
+  for (const turn of turns) slice = startTurn(slice, turn, false);
   const turn = turns.at(-1);
   if (turn?.status === "running") slice.activeTurnId = turn.id;
   // 与逐条折叠一致：新一轮进行中时仍保留上一轮的结束状态。

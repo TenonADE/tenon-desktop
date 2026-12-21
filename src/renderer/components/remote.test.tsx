@@ -1,0 +1,88 @@
+// 远端 Run 相关界面的静态渲染测试：镜像会话标题、按机器分段、交接入口、新会话的远端选择和唤醒轮 token。
+import type { RemoteRuntime, Runtime, Session, UserMessageItem } from "@tenonade/protocol";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it } from "vitest";
+import { emptySlice, type SessionSlice } from "@/state/session-reducer";
+import { useApp, type AppState } from "@/state/store";
+import { Composer } from "./composer";
+import { MirrorPill } from "./mirror-pill";
+import { SessionHandoff } from "./settings/session-settings";
+import { MessageEntry } from "./thread/message-entry";
+
+const initial = { ...useApp.getInitialState() };
+const seed = (patch: Partial<AppState>) => Object.assign(useApp.getInitialState(), patch);
+afterEach(() => {
+  Object.assign(useApp.getInitialState(), initial);
+});
+
+const PEER = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+const remote = { peerId: PEER, workspaceProvider: "remote-hand" };
+const runtime: Runtime = {
+  type: "Runtime", id: "mbp:codex:default", deviceId: "MacBook", harness: "codex", accountId: "default", models: [],
+  capabilities: {
+    resume: true, steer: true, sessionMcp: true, disableBuiltinTools: false, nativeRemoteExec: false, permissionRequest: true,
+    subSessions: true, usageReport: true, reasoning: false, plan: false, planMode: true, subagents: true, fork: false,
+    contextCompaction: false, imageInput: false, permissionModes: ["auto"],
+  },
+};
+const local: Runtime = { ...runtime, id: "a:claude:personal", deviceId: "a", harness: "claude", accountId: "personal" };
+const remoteRuntimes: RemoteRuntime[] = [{ peerId: PEER, runtime, workspaceProviders: ["remote-hand"], access: "full" }];
+const mirror: Session = {
+  type: "Session", id: "s", projectId: "p", runtimeId: runtime.id, kind: "main", readOnly: false, canDelegate: true, config: {}, remote,
+};
+const slice = (patch: Partial<SessionSlice>): SessionSlice => ({ ...emptySlice("s"), session: mirror, ...patch });
+const online = { connection: { status: "open" as const }, runtimes: [local], remoteRuntimes };
+const message: UserMessageItem = { type: "userMessage", id: "u", turnId: "t2", status: "completed", text: "补测试" };
+
+describe("镜像会话", () => {
+  it("标题处标明在哪台电脑上运行，Runtime 按远端目录取名", () => {
+    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runId: "run", runPeers: { run: PEER } }) } });
+    expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toContain("在 MacBook 上运行 · 镜像");
+    expect(renderToStaticMarkup(<Composer />)).toContain(">Codex</span>");
+  });
+
+  it("交回本机后不再标明；普通会话也不标", () => {
+    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runId: "run2", runPeers: { run: PEER } }) } });
+    expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toBe("");
+    seed({ sessions: { s: slice({ session: { ...mirror, remote: undefined } }) } });
+    expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toBe("");
+  });
+
+  it("换了机器的那一轮前标出这一段在哪跑", () => {
+    seed({ ...online, sessions: { s: slice({ placeChanges: { t2: PEER, t3: null } }) } });
+    expect(renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />)).toContain("以下在 MacBook 上运行 · 镜像");
+    expect(renderToStaticMarkup(<MessageEntry item={{ ...message, turnId: "t3" }} sessionId="s" />)).toContain("以下回到本机运行");
+    expect(renderToStaticMarkup(<MessageEntry item={{ ...message, turnId: "t4" }} sessionId="s" />)).not.toContain("以下");
+  });
+
+  it("交接显示当前所在；轮次进行中不能交接", () => {
+    seed({ ...online, features: { ...initial.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runId: "run", runPeers: { run: PEER } }) } });
+    const html = renderToStaticMarkup(<SessionHandoff sessionId="s" />);
+    expect(html).toContain("当前 Codex · 在 MacBook 上运行（镜像）");
+    expect(html).toContain("选择目标");
+    seed({ sessions: { s: slice({ activeTurnId: "t" }) } });
+    expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能交接");
+  });
+});
+
+describe("新会话", () => {
+  it("选中其他电脑上的 Runtime 时按机器显示并标明镜像", () => {
+    seed({ ...online, features: { ...initial.features, remoteRun: true }, draft: { projectId: "p", runtimeId: runtime.id, remote } });
+    expect(renderToStaticMarkup(<Composer />)).toContain("Codex · MacBook · 镜像");
+    seed({ draft: { projectId: "p", runtimeId: local.id } });
+    expect(renderToStaticMarkup(<Composer />)).not.toContain("镜像");
+  });
+});
+
+describe("唤醒轮", () => {
+  it("显示本轮 token；从快照恢复、没有逐帧用量时不显示", () => {
+    const wake = { ...message, turnId: "w" };
+    seed({
+      ...online,
+      sessions: { s: slice({ pluginTurns: { w: { pluginId: "super-agent", runId: "run", base: { inputTokens: 12_000, outputTokens: 800 }, tokens: { inputTokens: 3400, outputTokens: 150 } } } }) },
+    });
+    expect(renderToStaticMarkup(<MessageEntry item={wake} sessionId="s" />)).toContain("本轮输入 3.4k · 输出 150 tokens");
+    seed({ sessions: { s: slice({ pluginTurns: { w: { pluginId: "super-agent", runId: "run" } } }) } });
+    expect(renderToStaticMarkup(<MessageEntry item={wake} sessionId="s" />)).not.toContain("本轮");
+  });
+});

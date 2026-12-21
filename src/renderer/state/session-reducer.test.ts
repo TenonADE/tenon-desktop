@@ -2,14 +2,19 @@ import { decodeEvent, type SessionEvent } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_NAMES, fixture } from "../lib/mock/fixtures";
 import { snapshotOf } from "../lib/mock/mock-daemon";
-import { emptySlice, hasBackgroundWork, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+import { currentPeer, emptySlice, hasBackgroundWork, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 
 // 与协议客户端一致：先解码校验，再交给 reducer。
 const decoded = (name: string) => fixture(name).map((event) => decodeEvent(event) as SessionEvent);
 const fold = (events: readonly SessionEvent[]) => events.reduce(reduceSession, emptySlice(events[0]!.sessionId));
-const view = ({ items, pendingRequests, activeTurnId, runStarted, usage, lastTurn, session, pluginTurns }: SessionSlice) => ({
+// 快照里没有逐帧用量，唤醒轮只比较来源插件。
+const view = ({
+  items, pendingRequests, activeTurnId, runStarted, usage, lastTurn, session, pluginTurns, runPeers, placeChanges,
+}: SessionSlice) => ({
   items,
-  pluginTurns,
+  pluginTurns: Object.fromEntries(Object.entries(pluginTurns).map(([id, wake]) => [id, wake.pluginId])),
+  runPeers,
+  placeChanges,
   pendingRequests,
   activeTurnId,
   runStarted,
@@ -31,7 +36,7 @@ describe("reduceSession", () => {
     expect(done.items[2]).toMatchObject({ status: "completed", text: "Tenon 管理跨设备会话。" });
     expect(done.activeTurnId).toBeUndefined();
     expect(done.lastTurn).toMatchObject({ status: "completed", seq: 13 });
-    expect(done.usage).toEqual({ inputTokens: 120, outputTokens: 18 });
+    expect(done.usage).toMatchObject({ inputTokens: 120, outputTokens: 18 });
   });
 
   it("待答的审批和提问计入 pendingRequests，回答或失效后移除", () => {
@@ -115,11 +120,31 @@ describe("v4 会话状态", () => {
 describe("插件", () => {
   it("插件唤醒的轮次按 turnId 记下插件，失败轮次带 plugin 分类", () => {
     const slice = fold(decoded("plugin-wake"));
-    expect(slice.pluginTurns).toEqual({ wake: "super-agent" });
+    expect(slice.pluginTurns).toEqual({ wake: { pluginId: "super-agent", runId: "run2", base: { inputTokens: 0, outputTokens: 0 } } });
     expect(slice.session?.plugins).toEqual([{ pluginId: "super-agent", autoApprove: true }]);
     expect(slice.lastTurn).toMatchObject({ status: "failed", error: { kind: "plugin" }, reason: "插件已退出" });
     // 普通轮次不记来源。
     expect(fold(decoded("approval")).pluginTurns).toEqual({});
+  });
+
+  it("唤醒轮的 token 是本轮前后同一 Run 累计用量之差，换 Run 后从 0 算起", () => {
+    const at = (seq: number) => ({ sessionId: "s", seq });
+    const turn = (id: string, runId: string, plugin?: string): SessionEvent => ({
+      type: "TurnStarted", ...at(0), turn: {
+        type: "Turn", id, runId, text: "", config: {}, status: "running", ...(plugin ? { origin: { kind: "plugin" as const, pluginId: plugin } } : {}),
+      },
+    });
+    const usage = (runId: string, inputTokens: number, outputTokens: number): SessionEvent =>
+      ({ type: "UsageUpdated", ...at(0), runId, inputTokens, outputTokens });
+    const slice = fold([
+      turn("t1", "run1"), usage("run1", 1000, 100),
+      turn("w1", "run1", "super-agent"), usage("run1", 1500, 130), usage("run1", 1800, 160),
+      turn("t2", "run1"), usage("run1", 2500, 200),
+      turn("w2", "run2", "super-agent"), usage("run2", 300, 20),
+    ]);
+    expect(slice.pluginTurns.w1?.tokens).toEqual({ inputTokens: 800, outputTokens: 60 });
+    expect(slice.pluginTurns.w2?.tokens).toEqual({ inputTokens: 300, outputTokens: 20 });
+    expect(slice.pluginTurns.t1).toBeUndefined();
   });
 
   it("审批的判断中标记和代批记录随条目更新", () => {
@@ -128,6 +153,33 @@ describe("插件", () => {
     const done = fold(events.slice(0, 8)).items.find((item) => item.id === "a1");
     expect(done).toMatchObject({ decidedBy: "plugin", decidedByPlugin: { pluginId: "super-agent", reason: "只读测试配置，在任务范围内。" } });
     expect(done).not.toHaveProperty("reviewingPlugin");
+  });
+});
+
+describe("远端 Run", () => {
+  it("镜像会话记下每个 Run 所在的 peer，第一轮在其他电脑上时标出", () => {
+    const slice = fold(decoded("remote-mirror"));
+    const peer = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+    expect(slice.session?.remote).toEqual({ peerId: peer, workspaceProvider: "remote-hand" });
+    expect(slice.runPeers).toEqual({ "mirror-run": peer });
+    expect(currentPeer(slice)).toBe(peer);
+    expect(slice.placeChanges).toEqual({ t: peer });
+  });
+
+  it("交接换机器时标出新的一段，回到本机记 null；本机会话不标", () => {
+    const run = (id: string, peerId?: string): SessionEvent => ({
+      type: "RunStarted", sessionId: "s", seq: 0,
+      run: { type: "Run", id, sessionId: "s", runtimeId: "r", nativeSessionId: id, status: "running", ...(peerId ? { peerId } : {}) },
+    });
+    const turn = (id: string, runId: string): SessionEvent => ({
+      type: "TurnStarted", sessionId: "s", seq: 0, turn: { type: "Turn", id, runId, text: "", config: {}, status: "running" },
+    });
+    const slice = fold([
+      run("a"), turn("t1", "a"), run("b", "mbp"), turn("t2", "b"), run("c", "mbp"), turn("t3", "c"), run("d"), turn("t4", "d"),
+    ]);
+    expect(slice.placeChanges).toEqual({ t2: "mbp", t4: null });
+    expect(currentPeer(slice)).toBeUndefined();
+    expect(fold(decoded("streaming")).placeChanges).toEqual({});
   });
 });
 

@@ -4,10 +4,12 @@ import { Pill } from "@/components/ui/pill";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { selectSession, setSettingsOpen, simulateDisconnect } from "@/state/actions";
-import { runtimeLabel, useApp } from "@/state/store";
+import { currentPeer } from "@/state/session-reducer";
+import { sessionRuntimeLabel, useApp } from "@/state/store";
 import { Composer } from "./composer";
 import { ConnectHostDialog } from "./connect-host-dialog";
 import { ConnectionBanner } from "./connection-banner";
+import { MirrorPill } from "./mirror-pill";
 import { SessionSettings } from "./settings/session-settings";
 import { SettingsDialog } from "./settings/settings-dialog";
 import { HostSwitcher } from "./sidebar/host-switcher";
@@ -64,14 +66,16 @@ function Sidebar() {
 function Header() {
   const selectedId = useApp((state) => state.selectedId);
   const title = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.title : undefined));
-  const runtime = useApp((state) =>
-    selectedId ? runtimeLabel(state.runtimes, state.sessions[selectedId]?.session?.runtimeId) : undefined,
-  );
+  const runtime = useApp((state) => {
+    const slice = selectedId ? state.sessions[selectedId] : undefined;
+    return slice ? sessionRuntimeLabel(state, slice.session?.runtimeId, currentPeer(slice)) : undefined;
+  });
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line-subtle px-4">
       <h1 className="min-w-0 truncate text-[13px] font-semibold">{selectedId ? title || "未命名会话" : "新会话"}</h1>
       {runtime && <Pill>{runtime}</Pill>}
+      {selectedId && <MirrorPill sessionId={selectedId} />}
       {unattended && (
         <Pill className="border-status-waiting text-status-waiting"><ShieldCheck />无人值守</Pill>
       )}

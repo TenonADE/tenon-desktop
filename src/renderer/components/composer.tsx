@@ -9,25 +9,51 @@ import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { toggleBinding } from "@/lib/plugins";
-import { DISCOVERY_LABEL, discoveryHint, discoveryOf, runtimeDetail } from "@/lib/runtime-status";
-import { errorText, refreshRuntime, sendMessage, setDraft, stopTurn } from "@/state/actions";
-import { isScratch, runtimeLabel, useApp } from "@/state/store";
+import { choiceKey, peerName, runtimeChoices } from "@/lib/remote";
+import { DISCOVERY_LABEL, discoveryHint, discoveryOf } from "@/lib/runtime-status";
+import { errorText, loadRemoteRuntimes, refreshRuntime, sendMessage, setDraft, stopTurn } from "@/state/actions";
+import { currentPeer } from "@/state/session-reducer";
+import { isScratch, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
 
-function Picker({
+interface Option {
+  id: string;
+  name: string;
+  detail?: string;
+  /** 不可选的原因。 */
+  disabled?: string;
+}
+
+export function Picker({
   label,
   title,
   value,
   options,
+  more,
   onChange,
+  onOpen,
 }: {
   label: string;
   title: string;
   value: string | undefined;
-  options: { id: string; name: string; detail?: string }[];
+  options: Option[];
+  /** 同一组单选里另起标题的一段，例如其他电脑上的 Runtime。 */
+  more?: { title: string; options: Option[] };
   onChange: (id: string) => void;
+  onOpen?: () => void;
 }) {
+  const item = (option: Option) => (
+    <MenuRadioItem
+      key={option.id} value={option.id} title={option.disabled ?? option.detail} disabled={!!option.disabled} closeOnClick
+      className="data-[disabled]:opacity-50"
+    >
+      {option.name}
+      {(option.disabled ?? option.detail) && (
+        <span className="max-w-60 truncate text-fg-muted">{option.disabled ?? option.detail}</span>
+      )}
+    </MenuRadioItem>
+  );
   return (
-    <Menu>
+    <Menu onOpenChange={(open) => open && onOpen?.()}>
       <MenuTrigger render={<Button variant="ghost" size="sm" />}>
         {label}
         <ChevronDown />
@@ -35,15 +61,41 @@ function Picker({
       <MenuPopup>
         <MenuLabel>{title}</MenuLabel>
         <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as string)}>
-          {options.map((option) => (
-            <MenuRadioItem key={option.id} value={option.id} title={option.detail} closeOnClick>
-              {option.name}
-              {option.detail && <span className="max-w-60 truncate text-fg-muted">{option.detail}</span>}
-            </MenuRadioItem>
-          ))}
+          {options.map(item)}
+          {more && <MenuLabel>{more.title}</MenuLabel>}
+          {more?.options.map(item)}
         </MenuRadioGroup>
       </MenuPopup>
     </Menu>
+  );
+}
+
+/** 新会话的 Runtime：本机的，以及协商到 remoteRun 时其他电脑上的（会话留在本机项目里，用镜像运行）。 */
+function RuntimePicker() {
+  const runtimes = useApp((state) => state.runtimes);
+  const draft = useApp((state) => state.draft);
+  const remoteRun = useApp((state) => state.features.remoteRun);
+  const remotes = useApp((state) => state.remoteRuntimes);
+  const peers = useApp((state) => state.peers);
+  const { local, remote } = runtimeChoices(runtimes, remotes, peers, remoteRun);
+  const remoteLabel = useApp((state) => draft.remote && sessionRuntimeLabel(state, draft.runtimeId, draft.remote.peerId));
+  const status = !draft.remote && runtimes.find((runtime) => runtime.id === draft.runtimeId);
+  const draftStatus = status ? discoveryOf(status) : undefined;
+  const label = draft.remote
+    ? `${remoteLabel} · ${peerName(draft.remote.peerId, peers, remotes)} · 镜像`
+    : runtimeLabel(runtimes, draft.runtimeId) + (draftStatus && draftStatus !== "ready" ? ` · ${DISCOVERY_LABEL[draftStatus]}` : "");
+  return (
+    <Picker
+      title="Runtime"
+      label={label}
+      value={draft.runtimeId && choiceKey(draft.runtimeId, draft.remote)}
+      options={local}
+      {...(remoteRun ? { more: { title: "其他电脑上的 Runtime · 镜像", options: remote }, onOpen: () => void loadRemoteRuntimes() } : {})}
+      onChange={(key) => {
+        const choice = [...local, ...remote].find((item) => item.id === key);
+        if (choice) setDraft({ runtimeId: choice.runtimeId, remote: choice.remote });
+      }}
+    />
   );
 }
 
@@ -86,8 +138,11 @@ export function Composer() {
   const [refreshing, setRefreshing] = useState(false);
   const runtimes = useApp((state) => state.runtimes);
   const draft = useApp((state) => state.draft);
-  const draftRuntime = runtimes.find((runtime) => runtime.id === draft.runtimeId);
-  const sessionRuntime = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.runtimeId : undefined));
+  const draftRuntime = draft.remote ? undefined : runtimes.find((runtime) => runtime.id === draft.runtimeId);
+  const sessionRuntime = useApp((state) => {
+    const slice = selectedId ? state.sessions[selectedId] : undefined;
+    return sessionRuntimeLabel(state, slice?.session?.runtimeId, slice && currentPeer(slice));
+  });
   const running = useApp((state) => (selectedId ? state.sessions[selectedId]?.activeTurnId !== undefined : false));
   // harness 子 agent 的会话只读，由 harness 驱动。
   const readOnly = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.readOnly === true : false));
@@ -142,7 +197,7 @@ export function Composer() {
         />
         <div className="flex items-center gap-1 px-2 pb-2">
           {selectedId ? (
-            <Pill>{runtimeLabel(runtimes, sessionRuntime)}</Pill>
+            <Pill>{sessionRuntime}</Pill>
           ) : (
             <>
               <Picker
@@ -152,18 +207,7 @@ export function Composer() {
                 options={projects}
                 onChange={(projectId) => setDraft({ projectId })}
               />
-              <Picker
-                title="Runtime"
-                label={runtimeLabel(runtimes, draft.runtimeId)
-                  + (draftStatus && draftStatus !== "ready" ? ` · ${DISCOVERY_LABEL[draftStatus]}` : "")}
-                value={draft.runtimeId}
-                options={runtimes.map((runtime) => ({
-                  id: runtime.id,
-                  name: `${runtime.harness}/${runtime.accountId}`,
-                  detail: runtimeDetail(runtime),
-                }))}
-                onChange={(runtimeId) => setDraft({ runtimeId })}
-              />
+              <RuntimePicker />
               <PluginPicker />
             </>
           )}

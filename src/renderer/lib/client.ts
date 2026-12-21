@@ -25,9 +25,10 @@ import type { OpenTransport, Transport } from "./transport";
 /** 命令对应的成功结果，按协议的 commandResultTypes 推出。 */
 type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof commandResultTypes)[C["type"]] }>;
 
-/** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。 */
+/** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。pluginPeer 只在 daemon 之间使用。 */
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
+  remoteRun: true, pluginPeer: false,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -133,6 +134,12 @@ export class ProtocolClient {
     if (PLUGIN_COMMANDS.has(command.type) && !this.features.plugins) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PluginsUnsupported", message: "daemon 版本过旧，不支持插件",
+      }));
+    }
+    // 远端 Run 的目录和带 remote 的创建、交接只在双方都协商了 remoteRun 时发送，不能退回本机执行。
+    if ((command.type === "ListRemoteRuntimes" || ("remote" in command && command.remote)) && !this.features.remoteRun) {
+      return Promise.reject(new RequestError({
+        type: "CommandError", code: "RemoteRunUnsupported", message: "daemon 版本过旧，不支持在其他电脑上运行",
       }));
     }
     // daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。

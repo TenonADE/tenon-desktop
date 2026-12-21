@@ -72,3 +72,5 @@ export function turnErrorText(error: TurnError, now = Date.now()): string {
   const text = ERROR_TEXT[error.kind] ?? ERROR_TEXT.other;
   return error.retryAt !== undefined ? `${text}，预计 ${formatTime(error.retryAt, now)} 恢复` : text;
 }
+
+export const formatTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));

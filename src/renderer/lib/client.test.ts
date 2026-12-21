@@ -289,6 +289,7 @@ describe("跨机能力协商", () => {
     expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
+      remoteRun: false, pluginPeer: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -303,6 +304,7 @@ describe("跨机能力协商", () => {
     await settle();
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
+      remoteRun: false, pluginPeer: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -361,6 +363,55 @@ describe("插件", () => {
     daemon.startTurn(session.id, "跑一下", undefined, false);
     await expect(client.request({ type: "SetSessionPlugins", sessionId: session.id, plugins: [] }))
       .rejects.toMatchObject({ error: { code: "SessionBusy" } });
+    client.stop();
+  });
+});
+
+describe("远端 Run", () => {
+  const remote = { peerId: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", workspaceProvider: "remote-hand" };
+  const runtime: Runtime = {
+    type: "Runtime", id: "r", deviceId: "host-lab", harness: "codex", accountId: "default", models: [],
+    capabilities: {
+      resume: true, steer: true, sessionMcp: true, disableBuiltinTools: false, nativeRemoteExec: false, permissionRequest: true,
+      subSessions: true, usageReport: true, reasoning: false, plan: false, planMode: true, subagents: true, fork: false,
+      contextCompaction: false, imageInput: false, permissionModes: ["auto"],
+    },
+  };
+  const remoteRuntimes = [{ peerId: remote.peerId, runtime, workspaceProviders: ["remote-hand"], access: "full" as const }];
+  const sent = (daemon: MockDaemon) => daemon.received.flatMap((m) => (m.type === "Request" ? [m.command] : []));
+
+  it("未协商 remoteRun 时不发目录请求，也不发带 remote 的创建和交接", async () => {
+    const old = new MockDaemon({ features: { plugins: true }, remoteRuntimes, runtimes: [{ ...runtime, id: "local" }] });
+    const { client } = await connect(old);
+    expect(client.features.remoteRun).toBe(false);
+    for (const command of [
+      { type: "ListRemoteRuntimes" as const },
+      { type: "CreateSession" as const, projectId: "p", runtimeId: "r", remote },
+      { type: "Handoff" as const, sessionId: "s", toRuntimeId: "r", remote },
+    ]) {
+      await expect(client.request(command)).rejects.toMatchObject({ error: { code: "RemoteRunUnsupported" } });
+    }
+    expect(sent(old).filter((command) => command.type === "ListRemoteRuntimes" || "remote" in command)).toEqual([]);
+    // 不带 remote 的普通创建照常发送。
+    await expect(client.request({ type: "CreateSession", projectId: "p", runtimeId: "local" })).resolves.toMatchObject({ type: "Session" });
+    client.stop();
+  });
+
+  it("协商后列出远端 Runtime，创建和交接带 remote，回本机不带", async () => {
+    const daemon = new MockDaemon({ features: { remoteRun: true }, remoteRuntimes, runtimes: [{ ...runtime, id: "local" }] });
+    const { client } = await connect(daemon);
+    expect(client.features).toMatchObject({ remoteRun: true, pluginPeer: false });
+    expect((await client.request({ type: "ListRemoteRuntimes" })).runtimes).toEqual(remoteRuntimes);
+    const session = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "r", remote });
+    expect(session.remote).toEqual(remote);
+    await settle();
+    expect(daemon.sessions.get(session.id)!.run).toMatchObject({ runtimeId: "r", peerId: remote.peerId });
+    await client.request({ type: "Handoff", sessionId: session.id, toRuntimeId: "local" });
+    await client.request({ type: "Handoff", sessionId: session.id, toRuntimeId: "r", remote });
+    expect(sent(daemon).filter((command) => command.type === "Handoff")).toEqual([
+      { type: "Handoff", sessionId: session.id, toRuntimeId: "local" },
+      { type: "Handoff", sessionId: session.id, toRuntimeId: "r", remote },
+    ]);
     client.stop();
   });
 });

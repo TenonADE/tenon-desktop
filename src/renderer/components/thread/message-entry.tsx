@@ -1,8 +1,11 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
-import { GitBranch, Puzzle } from "lucide-react";
+import { GitBranch, Laptop, Puzzle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { peerName } from "@/lib/remote";
+import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { forkSession } from "@/state/actions";
+import type { PluginTurn } from "@/state/session-reducer";
 import { pluginName, useApp, useSlice } from "@/state/store";
 import { Markdown } from "./markdown";
 
@@ -36,27 +39,51 @@ function AgentMessage({ item, sessionId }: { item: AgentMessageItem; sessionId: 
   );
 }
 
-/** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。 */
-function PluginWake({ item, pluginId }: { item: UserMessageItem; pluginId: string }) {
-  const name = useApp((state) => pluginName(state.plugins, pluginId));
+/** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */
+function PluginWake({ item, wake }: { item: UserMessageItem; wake: PluginTurn }) {
+  const name = useApp((state) => pluginName(state.plugins, wake.pluginId));
+  const { tokens } = wake;
   return (
     <div className="py-1.5 text-fg-muted">
       <div className="flex h-7 items-center gap-2 px-1.5 text-xs [&_svg]:size-3.5">
         <Puzzle />
         <span>{name} 唤醒</span>
+        {tokens && (
+          <span className="tabular-nums text-fg-subtle">
+            · 本轮输入 {formatTokens(tokens.inputTokens)} · 输出 {formatTokens(tokens.outputTokens)} tokens
+          </span>
+        )}
       </div>
       <div className="selectable ml-7 rounded-md border border-line-subtle px-3 py-2 text-xs whitespace-pre-wrap">{item.text}</div>
     </div>
   );
 }
 
-export function MessageEntry({ item, sessionId }: { item: UserMessageItem | AgentMessageItem; sessionId: string }) {
-  const wakeBy = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
-  if (item.type === "agentMessage") return <AgentMessage item={item} sessionId={sessionId} />;
-  if (wakeBy) return <PluginWake item={item} pluginId={wakeBy} />;
+/** 这一轮换了运行的机器：在其他电脑上，或回到本机。 */
+function PlaceChange({ peerId }: { peerId: string | null }) {
+  const name = useApp((state) => (peerId ? peerName(peerId, state.peers, state.remoteRuntimes) : undefined));
   return (
+    <div className="flex h-7 items-center gap-2 px-1.5 text-xs text-fg-muted [&_svg]:size-3.5">
+      <Laptop />
+      <span>{name ? `以下在 ${name} 上运行 · 镜像` : "以下回到本机运行"}</span>
+    </div>
+  );
+}
+
+export function MessageEntry({ item, sessionId }: { item: UserMessageItem | AgentMessageItem; sessionId: string }) {
+  const wake = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
+  const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
+  if (item.type === "agentMessage") return <AgentMessage item={item} sessionId={sessionId} />;
+  const entry = wake ? <PluginWake item={item} wake={wake} /> : (
     <div className="flex justify-end py-1.5">
       <div className="selectable max-w-[85%] rounded-xl bg-hover px-3 py-2 whitespace-pre-wrap">{item.text}</div>
     </div>
+  );
+  if (place === undefined) return entry;
+  return (
+    <>
+      <PlaceChange peerId={place} />
+      {entry}
+    </>
   );
 }

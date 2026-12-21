@@ -1,0 +1,48 @@
+// 界面动作连模拟 daemon（演示场景，已协商 remoteRun）：新会话和交接带上所选的远端目标。
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { handoff, sendMessage, setDraft, startClient, stopTurn } from "./actions";
+import { currentPeer } from "./session-reducer";
+import { useApp } from "./store";
+
+const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+const onMacbook = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
+
+async function until(check: () => boolean) {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(check()).toBe(true);
+}
+
+beforeAll(async () => {
+  const saved = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+  });
+  startClient(true, null);
+  await until(() => useApp.getState().remoteRuntimes.length > 0 && useApp.getState().sessionOrder.length > 0);
+});
+afterAll(() => vi.unstubAllGlobals());
+
+describe("远端 Run 的界面动作", () => {
+  it("选中其他电脑上的 Runtime 后，新会话带 remote 并在那台电脑上运行", async () => {
+    setDraft({ projectId: "p-tenon", runtimeId: "MacBook:codex:personal", remote: onMacbook });
+    await sendMessage("在 MacBook 上补测试");
+    const id = useApp.getState().selectedId!;
+    expect(useApp.getState().sessions[id]?.session).toMatchObject({ runtimeId: "MacBook:codex:personal", remote: onMacbook });
+    await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);
+    expect(currentPeer(useApp.getState().sessions[id]!)).toBe(MACBOOK);
+    await stopTurn(id);
+  });
+
+  it("交接回本机不带 remote，交到其他电脑带 remote", async () => {
+    const { sessions } = useApp.getState();
+    const id = Object.values(sessions).find((slice) => slice.session?.title === "镜像：修复登录页暗色样式")!.id;
+    expect(currentPeer(sessions[id]!)).toBe(MACBOOK);
+    expect(await handoff(id, "rt-codex")).toBe(true);
+    await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "rt-codex");
+    expect(currentPeer(useApp.getState().sessions[id]!)).toBeUndefined();
+    expect(await handoff(id, "MacBook:claude:personal", onMacbook)).toBe(true);
+    await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "MacBook:claude:personal");
+    expect(currentPeer(useApp.getState().sessions[id]!)).toBe(MACBOOK);
+  });
+});

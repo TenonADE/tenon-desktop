@@ -11,12 +11,15 @@ import type {
   QuestionItem,
   QuestionOption,
   QuotaWindow,
+  RemoteRuntime,
+  RemoteTarget,
   Runtime,
   RuntimeCapabilities,
   Session,
   SessionEvent,
   ToolItem,
   ToolKind,
+  Turn,
 } from "@tenonade/protocol";
 import { delegationItemStatus } from "@tenonade/protocol";
 import { fixture } from "./fixtures";
@@ -78,6 +81,16 @@ function demoRuntimes(now: number): Runtime[] {
     runtime("rt-grok", "grok", { discoveryStatus: "failed", cliVersion: "1.0.116", discoveryError: "启动超时：10 秒内没有完成 ACP 握手" }),
   ];
 }
+
+// 其他电脑：MacBook 给本机完全档，两个 Runtime 都能用 remote hand 建镜像；实验机只给只读档，没有提供者。
+const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+const LAB = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
+const onMacbook: RemoteTarget = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
+const remoteRuntimes: RemoteRuntime[] = [
+  { peerId: MACBOOK, runtime: runtime("MacBook:claude:personal", "claude", { deviceId: "MacBook", discoveryStatus: "ready", capabilities }), workspaceProviders: ["remote-hand"], access: "full" },
+  { peerId: MACBOOK, runtime: runtime("MacBook:codex:personal", "codex", { deviceId: "MacBook", discoveryStatus: "ready", capabilities }), workspaceProviders: ["remote-hand"], access: "full" },
+  { peerId: LAB, runtime: runtime("lab:codex:personal", "codex", { deviceId: "lab", discoveryStatus: "ready", capabilities }), workspaceProviders: [], access: "read-only" },
+];
 
 const unsupported = (runtimeId: string, capability: "refreshQuota" | "checkCliUpdate" | "updateCli") =>
   new MockError({ type: "UnsupportedCapability", runtimeId, capability });
@@ -350,7 +363,8 @@ export function createDemoDaemon(): MockDaemon {
     projects,
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
-    features: { plugins: true },
+    features: { plugins: true, remoteRun: true },
+    remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => void play(d, sessionId, turn.id, liveReply(turn.text), { signal })
@@ -579,6 +593,64 @@ export function createDemoDaemon(): MockDaemon {
     d.append(review.id, { type: "ItemUpdated", item: { ...migrate, status: allowed ? "completed" : "failed" } });
     d.endTurn(review.id, reviewTurn.id, "completed");
   });
+
+  // 远端 Run：会话在本机项目里，Run 在 MacBook 上。轮次钩子照常显示为工具条目，写回失败时本轮记插件错误。
+  const reply = (sessionId: string, turnId: string, text: string) =>
+    d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId, status: "completed", text } });
+  const hook = (sessionId: string, turnId: string, method: string, status: "completed" | "failed") => {
+    const item: ToolItem = {
+      type: "tool", id: d.id("hook"), turnId, status: "running", kind: "other", title: `remote-hand · ${method}`,
+      rawInput: null, locations: [], content: [],
+    };
+    d.append(sessionId, { type: "ItemAdded", item });
+    d.append(sessionId, { type: "ItemUpdated", item: { ...item, status } });
+  };
+  const mirrorTurn = (sessionId: string, text: string, answer: string, ending: "completed" | "failed" = "completed") => {
+    const turnId = d.startTurn(sessionId, text, undefined, false).turn.id;
+    hook(sessionId, turnId, "turn.starting", "completed");
+    reply(sessionId, turnId, answer);
+    hook(sessionId, turnId, "turn.ending", ending);
+    if (ending === "completed") d.endTurn(sessionId, turnId, "completed");
+    else d.endTurn(sessionId, turnId, "failed", "remote-hand · turn.ending: 写回冲突：src/login.css 两边都改了，模型已完成，不要重跑", { kind: "plugin" });
+  };
+  const mirror = d.createSession("p-tenon", "MacBook:claude:personal", {
+    title: "镜像：修复登录页暗色样式", remote: onMacbook, plugins: [{ pluginId: "remote-hand", autoApprove: false }],
+  });
+  d.startRun(mirror.id);
+  mirrorTurn(mirror.id, "登录页按钮在暗色主题下看不清，修一下", "已把按钮前景色改为 `--fg-on-accent`，暗色下对比度 7.1:1。");
+  mirrorTurn(mirror.id, "顺便把输入框边框也调一下", "边框改用 `--line-strong`。", "failed");
+
+  // 交接：先在本机，交到 MacBook 上用镜像运行，再交回本机。历史里每段标出运行的机器。
+  const moved = history("p-tenon", "rt-claude", "交接：本机 → MacBook → 本机");
+  const first = d.startTurn(moved, "读一下 README，列出待办", undefined, false).turn;
+  reply(moved, first.id, "README 里有三条待办：补测试、整理脚本、更新截图。");
+  d.endTurn(moved, first.id, "completed");
+  d.handoff({ type: "Handoff", sessionId: moved, toRuntimeId: "MacBook:codex:personal", remote: onMacbook });
+  mirrorTurn(moved, "在 MacBook 上补测试", "已补 3 个用例并写回。");
+  d.handoff({ type: "Handoff", sessionId: moved, toRuntimeId: "rt-claude" });
+  const last = d.startTurn(moved, "回到本机，跑一遍测试", undefined, false).turn;
+  reply(moved, last.id, "31 个测试全部通过。");
+  d.endTurn(moved, last.id, "completed");
+
+  // 唤醒轮 token：本轮前后同一 Run 的累计用量之差。
+  const coord = d.createSession("p-tenon", "rt-claude", {
+    title: "Super agent 协调（唤醒 token）", plugins: [{ pluginId: superAgent.id, autoApprove: true }],
+  });
+  d.startRun(coord.id);
+  const runId = d.sessions.get(coord.id)!.run!.id;
+  const ask = d.startTurn(coord.id, "把数据库迁移派给 Codex，有审批时帮我看一下", undefined, false).turn;
+  reply(coord.id, ask.id, "已派给 Codex，等它的回执。");
+  d.append(coord.id, { type: "UsageUpdated", runId, inputTokens: 12_000, outputTokens: 800 });
+  d.endTurn(coord.id, ask.id, "completed");
+  const wakeText = "子会话「运行迁移」请求审批：读取 config/database.json。请用 approve 或 escalate 作答。";
+  const wake: Turn = {
+    type: "Turn", id: d.id("turn"), runId, origin: { kind: "plugin", pluginId: superAgent.id }, text: wakeText, config: {}, status: "running",
+  };
+  d.append(coord.id, { type: "TurnStarted", turn: wake });
+  d.append(coord.id, { type: "ItemAdded", item: { type: "userMessage", id: d.id("u"), turnId: wake.id, status: "completed", text: wakeText } });
+  reply(coord.id, wake.id, "只读取配置，在任务范围内，已允许一次。");
+  d.append(coord.id, { type: "UsageUpdated", runId, inputTokens: 15_400, outputTokens: 950 });
+  d.endTurn(coord.id, wake.id, "completed");
 
   // 正在运行，跑完后变成未读。
   const g = history("p-tenon", "rt-claude", "设计 token 明暗主题");

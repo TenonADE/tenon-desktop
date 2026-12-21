@@ -127,7 +127,7 @@ describe("插件唤醒轮", () => {
   const message: UserMessageItem = { type: "userMessage", id: "u", turnId: "wake", status: "completed", text: "请判断审批 a1。" };
 
   it("显示为插件唤醒，不画成用户气泡", () => {
-    seed({ ...online, sessions: { s: slice({ pluginTurns: { wake: "super-agent" } }) } });
+    seed({ ...online, sessions: { s: slice({ pluginTurns: { wake: { pluginId: "super-agent", runId: "run" } } }) } });
     const html = renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />);
     expect(html).toContain("Super agent 唤醒");
     expect(html).toContain("请判断审批 a1。");
