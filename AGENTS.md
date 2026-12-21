@@ -9,12 +9,19 @@
 - `src/renderer/index.html`：加载 `main.tsx` 挂载 React 应用；CSP 在该 HTML 的 `<meta>` 中设置。
 - `e2e/`：Playwright 端到端测试，包含模拟和真实 daemon 场景。
 - `tokens/`：设计 token 源文件；`scripts/build-tokens.mjs` 负责生成样式。
+- `src/shared/i18n/`：界面文案（中文、英文）。每个区域的两种语言写在 `messages/<区域>.ts` 同一处，键必须一一对应，缺键 typecheck 报错。
 
 ## 依赖与约定
 
 - 将 `tenon-protocol` 仓库放在与本仓库同级的 `protocol/`，先构建协议包；`@tenonade/protocol` 通过 `link:../protocol/ts` 引用。
 - 跨端类型只从 `protocol` 生成，不在本仓库手写重复定义。
 - 窗口启用了沙箱，`electron.vite.config.ts` 将 preload 构建为单个 CommonJS 文件，主进程加载 `index.cjs`。
+
+## 多语言
+
+- 面向用户的文案一律走字典：渲染层用 `useT()` 取 `t`（组件里调用，切换语言才会重渲染），纯函数直接 `import { t } from "@/i18n"`；主进程用 `src/main/language.ts` 的 `t`。新增文案同时写中英文，占位符写 `{name}`，单复数写 `{ one, other }` 并传 `count`。
+- 不翻译：daemon 或 agent 产生的内容（消息正文、工具输出、错误原文）、插件清单里插件自己写的名称和说明、日志、代码注释。
+- 语言偏好（跟随系统 / 中文 / English）由主进程存在 userData 的 `settings.json`；e2e 用 `seedLanguage` 固定为中文，不随本机系统语言变化。
 
 ## 常用命令
 

@@ -20,6 +20,10 @@ export function SettingsDialog() {
       <DialogPopup title={t("settings.title")} className="w-[min(640px,calc(100vw-48px))]">
         <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
           <section>
+            <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("language.title")}</h3>
+            <LanguageSetting />
+          </section>
+          <section>
             <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("settings.delegation")}</h3>
             <Toggle
               label={t("settings.delegationTools")}
@@ -40,10 +44,6 @@ export function SettingsDialog() {
               <PluginPanel />
             </section>
           )}
-          <section>
-            <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("language.title")}</h3>
-            <LanguageSetting />
-          </section>
           <section>
             <h3 className="mb-1 text-xs font-medium text-fg-subtle">Runtime</h3>
             <RuntimePanel />
