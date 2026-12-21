@@ -38,7 +38,7 @@ describe("其他电脑上的 Runtime", () => {
 
   it("同名 Runtime 按 peerId 区分；没有提供者或只读档的不能选", () => {
     const { remote } = runtimeChoices([local], catalog, [], true);
-    expect(remote.map((choice) => choice.name)).toEqual(["codex/default · host-lab", "codex/default · other"]);
+    expect(remote.map((choice) => choice.name)).toEqual(["host-lab · codex/default", "other · codex/default"]);
     expect(new Set(remote.map((choice) => choice.id)).size).toBe(2);
     expect(remote[0]).toMatchObject({ runtimeId: "r", remote: { peerId: lab, workspaceProvider: "remote-hand" } });
     expect(remote[0]!.disabled).toBeUndefined();
@@ -60,7 +60,7 @@ describe("其他电脑上的 Runtime", () => {
     expect(fromLocal.remote).toHaveLength(2);
     const fromRemote = handoffChoices({ ...session, runtimeId: "r" }, lab, [local], catalog, [], true);
     expect(fromRemote.local.map((choice) => choice.runtimeId)).toEqual(["local-claude"]);
-    expect(fromRemote.remote.map((choice) => choice.name)).toEqual(["codex/default · other"]);
+    expect(fromRemote.remote.map((choice) => choice.name)).toEqual(["other · codex/default"]);
     expect(handoffChoices({ ...session, runtimeId: "r" }, lab, [local], catalog, [], false).remote).toEqual([]);
   });
 });

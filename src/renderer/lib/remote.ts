@@ -33,7 +33,7 @@ const localChoice = (runtime: Runtime): RuntimeChoice => ({
 /** 目录展开成选项。只读档只能查目录，没有可用提供者的 Runtime 也列出，但不能选。 */
 function remoteChoices(remotes: RemoteRuntime[], peers: PeerTarget[]): RuntimeChoice[] {
   return remotes.flatMap(({ peerId, runtime, workspaceProviders, access }): RuntimeChoice[] => {
-    const name = `${runtime.harness}/${runtime.accountId} · ${peerName(peerId, peers, remotes)}`;
+    const name = `${peerName(peerId, peers, remotes)} · ${runtime.harness}/${runtime.accountId}`;
     const grant = `${ACCESS_LABEL[access]}档`;
     if (workspaceProviders.length === 0) {
       return [{ id: choiceKey(runtime.id, { peerId, workspaceProvider: "" }), runtimeId: runtime.id, name, detail: grant, disabled: "没有可用的工作区提供者" }];
