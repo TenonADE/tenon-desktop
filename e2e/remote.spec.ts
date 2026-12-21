@@ -35,7 +35,9 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     // 交接历史：每段标出运行的机器。
     await nav.getByText("交接：本机 → MacBook → 本机").click();
     await expect(page.getByText("以下在 MacBook 上运行 · 镜像")).toBeVisible();
-    await expect(page.getByText("以下回到本机运行")).toBeVisible();
+    // 消息流是虚拟列表，等条目真正进入视口再截图。
+    await expect(page.getByText("以下回到本机运行")).toBeInViewport();
+    await expect(page.getByText("31 个测试全部通过。")).toBeInViewport();
     await expect(header.getByText("上运行 · 镜像")).toHaveCount(0);
     await shot(page, "remote-handoff-history");
 
