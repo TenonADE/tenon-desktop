@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Button } from "./button";
+import { useT } from "@/i18n";
 
 export const Dialog = BaseDialog.Root;
 export const DialogTrigger = BaseDialog.Trigger;
@@ -11,6 +12,7 @@ export const DialogClose = BaseDialog.Close;
 export function DialogPopup({ title, description, children, className }: {
   title: ReactNode; description?: ReactNode; children?: ReactNode; className?: string;
 }) {
+  const t = useT();
   return (
     <BaseDialog.Portal>
       <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-overlay transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
@@ -20,7 +22,7 @@ export function DialogPopup({ title, description, children, className }: {
             <BaseDialog.Title className="text-sm font-semibold">{title}</BaseDialog.Title>
             {description && <BaseDialog.Description className="mt-1 text-fg-muted">{description}</BaseDialog.Description>}
           </div>
-          <BaseDialog.Close render={<Button variant="ghost" size="icon-sm" aria-label="关闭" />}>
+          <BaseDialog.Close render={<Button variant="ghost" size="icon-sm" aria-label={t("common.close")} />}>
             <X />
           </BaseDialog.Close>
         </div>

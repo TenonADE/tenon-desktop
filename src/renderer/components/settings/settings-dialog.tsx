@@ -3,40 +3,47 @@ import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { Toggle } from "@/components/ui/toggle";
 import { setGlobalDelegationTools, setSettingsOpen } from "@/state/actions";
 import { useApp } from "@/state/store";
+import { LanguageSetting } from "./language-setting";
 import { PeerPanel } from "./peer-panel";
 import { PluginPanel } from "./plugin-panel";
 import { RuntimePanel } from "./runtime-panel";
+import { useT } from "@/i18n";
 
 export function SettingsDialog() {
+  const t = useT();
   const open = useApp((state) => state.settingsOpen);
   const global = useApp((state) => state.globalDelegationTools);
   const mock = useApp((state) => state.mock);
   const plugins = useApp((state) => state.features.plugins);
   return (
     <Dialog open={open} onOpenChange={setSettingsOpen}>
-      <DialogPopup title="设置" className="w-[min(640px,calc(100vw-48px))]">
+      <DialogPopup title={t("settings.title")} className="w-[min(640px,calc(100vw-48px))]">
         <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
           <section>
-            <h3 className="mb-1 text-xs font-medium text-fg-subtle">委派</h3>
+            <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("settings.delegation")}</h3>
             <Toggle
-              label="委派工具注入"
-              description="总开关。关闭后所有会话都不注入委派工具，各会话的设置保留，重新打开后恢复。CLI 的 tenon delegate 不受影响。"
+              label={t("settings.delegationTools")}
+              description={t("settings.delegationToolsDesc")}
               checked={global}
               onChange={(enabled) => void setGlobalDelegationTools(enabled)}
             />
           </section>
           {!mock && (
             <section>
-              <h3 className="mb-1 text-xs font-medium text-fg-subtle">跨机委派</h3>
+              <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("settings.peers")}</h3>
               <PeerPanel />
             </section>
           )}
           {plugins && (
             <section>
-              <h3 className="mb-1 text-xs font-medium text-fg-subtle">插件</h3>
+              <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("settings.plugins")}</h3>
               <PluginPanel />
             </section>
           )}
+          <section>
+            <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("language.title")}</h3>
+            <LanguageSetting />
+          </section>
           <section>
             <h3 className="mb-1 text-xs font-medium text-fg-subtle">Runtime</h3>
             <RuntimePanel />

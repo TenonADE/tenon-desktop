@@ -4,6 +4,7 @@ import {
   type HostPeer,
 } from "@tenonade/protocol/connection";
 import WebSocket from "ws";
+import { t } from "./language";
 
 export interface DaemonLink {
   start(receive: (line: string) => void, closed: (reason: string) => void): void;
@@ -60,8 +61,8 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
   ws.once("close", () => {
     clearInterval(heartbeat);
     channel.close();
-    ready.reject(new Error("远端连接已断开"));
-    onClose?.("远端连接已断开");
+    ready.reject(new Error(t("main.remoteClosed")));
+    onClose?.(t("main.remoteClosed"));
   });
 
   try {
@@ -70,7 +71,7 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
       start(receive, closed) {
         onFrame = receive;
         onClose = closed;
-        if (ws.readyState !== WebSocket.OPEN) return closed("远端连接已断开");
+        if (ws.readyState !== WebSocket.OPEN) return closed(t("main.remoteClosed"));
         // Wi-Fi 切换或对端休眠时 TCP 不一定立即报告断开。
         let alive = true;
         ws.on("pong", () => { alive = true; });
@@ -101,14 +102,14 @@ export async function openRemote(addresses: string[], secretKey: Uint8Array, tar
       signal.throwIfAborted();
       if (error instanceof ConnectionRejected) {
         const reasons = {
-          unknown_client: "这台主机未信任此客户端，请重新配对",
-          pairing_expired: "配对链接已过期，请生成新链接",
-          pairing_used: "配对链接已使用，请生成新链接",
-          version: "双方协议版本不兼容",
+          unknown_client: t("main.unknownClient"),
+          pairing_expired: t("main.pairingExpired"),
+          pairing_used: t("main.pairingUsed"),
+          version: t("main.versionIncompatible"),
         };
         throw new Error(reasons[error.reason], { cause: error });
       }
     }
   }
-  throw new Error("无法建立加密连接，请检查主机、网络或配对信息");
+  throw new Error(t("main.secureFailed"));
 }

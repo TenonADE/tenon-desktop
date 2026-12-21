@@ -1,6 +1,7 @@
 // 远端 Run 的显示规则：其他电脑上的 Runtime 选项、机器名和交接目标。纯函数，不依赖 React。
 import type { PeerTarget, RemoteRuntime, RemoteTarget, Runtime, Session } from "@tenonade/protocol";
-import { ACCESS_LABEL } from "./peers";
+import { t } from "../i18n";
+import { accessLevel } from "./peers";
 import { runtimeDetail } from "./runtime-status";
 
 /** 选择器里的一项。remote 省略时是本机 Runtime。 */
@@ -34,15 +35,15 @@ const localChoice = (runtime: Runtime): RuntimeChoice => ({
 function remoteChoices(remotes: RemoteRuntime[], peers: PeerTarget[]): RuntimeChoice[] {
   return remotes.flatMap(({ peerId, runtime, workspaceProviders, access }): RuntimeChoice[] => {
     const name = `${peerName(peerId, peers, remotes)} · ${runtime.harness}/${runtime.accountId}`;
-    const grant = `${ACCESS_LABEL[access]}档`;
+    const grant = accessLevel(access);
     if (workspaceProviders.length === 0) {
-      return [{ id: choiceKey(runtime.id, { peerId, workspaceProvider: "" }), runtimeId: runtime.id, name, detail: grant, disabled: "没有可用的工作区提供者" }];
+      return [{ id: choiceKey(runtime.id, { peerId, workspaceProvider: "" }), runtimeId: runtime.id, name, detail: grant, disabled: t("remote.noProvider") }];
     }
     return workspaceProviders.map((workspaceProvider) => {
       const remote = { peerId, workspaceProvider };
       return {
-        id: choiceKey(runtime.id, remote), runtimeId: runtime.id, remote, name, detail: `镜像 · ${workspaceProvider} · ${grant}`,
-        ...(access === "read-only" ? { disabled: "对方只给了只读档" } : {}),
+        id: choiceKey(runtime.id, remote), runtimeId: runtime.id, remote, name, detail: t("remote.detail", { provider: workspaceProvider, grant }),
+        ...(access === "read-only" ? { disabled: t("remote.readOnlyOnly") } : {}),
       };
     });
   });

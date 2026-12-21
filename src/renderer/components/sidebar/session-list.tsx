@@ -3,8 +3,10 @@ import { cn } from "@/lib/cn";
 import { selectSession } from "@/state/actions";
 import { isScratch, selectRowStatus, useApp } from "@/state/store";
 import { StatusSlot } from "./status-slot";
+import { useT } from "@/i18n";
 
 export function SessionRow({ id }: { id: string }) {
+  const t = useT();
   const title = useApp((state) => state.sessions[id]?.session?.title);
   const selected = useApp((state) => state.selectedId === id);
   const status = useApp((state) => selectRowStatus(state, id));
@@ -18,7 +20,7 @@ export function SessionRow({ id }: { id: string }) {
         status === "unread" && !selected && "font-medium text-fg",
       )}
     >
-      <span className="min-w-0 flex-1 truncate">{title || "未命名会话"}</span>
+      <span className="min-w-0 flex-1 truncate">{title || t("common.unnamedSession")}</span>
       <StatusSlot status={status} />
     </button>
   );
@@ -29,6 +31,7 @@ const SCRATCH = "\u0000scratch";
 
 /** 按项目分组的会话列表。 */
 export function SessionList() {
+  const t = useT();
   const projects = useApp((state) => state.projects);
   const order = useApp((state) => state.sessionOrder);
   const projectOf = useApp(
@@ -50,7 +53,7 @@ export function SessionList() {
       {[...byProject].map(([projectId, ids]) => (
         <section key={projectId}>
           <h3 className="px-2.5 pb-1 text-[11px] font-medium text-fg-subtle">
-            {projectId === SCRATCH ? "无项目" : (projects.find((project) => project.id === projectId)?.name ?? "其他")}
+            {projectId === SCRATCH ? t("sessions.noProject") : (projects.find((project) => project.id === projectId)?.name ?? t("sessions.other"))}
           </h3>
           <div className="flex flex-col gap-px">
             {ids.map((id) => (

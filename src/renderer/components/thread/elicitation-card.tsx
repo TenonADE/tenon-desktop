@@ -6,6 +6,8 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldError, formContent, type Draft } from "@/lib/mcp-form";
 import { answerQuestion } from "@/state/actions";
+import { joinList, useT } from "@/i18n";
+import type { Translate } from "../../../shared/i18n";
 
 const inputClass =
   "selectable h-6 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-xs outline-none focus:border-line-strong placeholder:text-fg-subtle";
@@ -14,6 +16,7 @@ const inputClass =
 function Field({ name, field, value, secret, onChange }: {
   name: string; field: McpFormField; value: Draft[string]; secret: boolean; onChange(value: Draft[string]): void;
 }) {
+  const t = useT();
   const options = field.options ?? [];
   let control;
   switch (field.kind) {
@@ -37,7 +40,7 @@ function Field({ name, field, value, secret, onChange }: {
           {[true, false].map((option) => (
             <Button key={String(option)} size="sm" variant={value === option ? "primary" : "secondary"} aria-pressed={value === option}
               onClick={() => onChange(value === option && !field.required ? undefined : option)}>
-              {option ? "是" : "否"}
+              {option ? t("common.yes") : t("common.no")}
             </Button>
           ))}
         </div>
@@ -67,32 +70,33 @@ function Field({ name, field, value, secret, onChange }: {
   return control;
 }
 
-function answerSummary(item: QuestionItem, form?: McpForm): string {
+function answerSummary(item: QuestionItem, t: Translate, form?: McpForm): string {
   const action = item.answer?.selected[0];
-  if (item.status === "expired") return "已失效";
-  if (!item.answer || item.secret) return "已回答";
-  if (action !== "accept") return item.options.find((option) => option.id === action)?.label ?? "已回答";
-  if (!form) return "已确认前往";
+  if (item.status === "expired") return t("common.expired");
+  if (!item.answer || item.secret) return t("question.answered");
+  if (action !== "accept") return item.options.find((option) => option.id === action)?.label ?? t("question.answered");
+  if (!form) return t("elicitation.confirmed");
   const content = item.answer.mcpContent ?? {};
   const parts = Object.entries(content).map(([key, value]) => {
     const field = form.fields[key];
     const label = (id: string) => field?.options?.find((option) => option.id === id)?.label ?? id;
-    const text = Array.isArray(value) ? value.map(label).join("、")
-      : typeof value === "boolean" ? (value ? "是" : "否")
+    const text = Array.isArray(value) ? joinList(value.map(label))
+      : typeof value === "boolean" ? t(value ? "common.yes" : "common.no")
         : field?.kind === "select" ? label(String(value)) : String(value);
-    return `${field?.label ?? key}：${text}`;
+    return t("elicitation.fieldValue", { label: field?.label ?? key, value: text });
   });
-  return `已提交${parts.length ? "：" + parts.join("；") : ""}`;
+  return parts.length ? t("elicitation.submittedWith", { fields: parts.join(t("common.sep")) }) : t("elicitation.submitted");
 }
 
 function Shell({ icon, item, children }: { icon: ReactNode; item: QuestionItem; children: ReactNode }) {
+  const t = useT();
   return (
     <div className="py-1.5">
       <div className="rounded-lg border border-line p-3">
         <div className="flex items-center gap-1.5">
           {icon}
           <span className="selectable">{item.prompt}</span>
-          <span className="ml-auto shrink-0 text-xs text-fg-subtle">来自 MCP 服务 {item.elicitation!.serverName}</span>
+          <span className="ml-auto shrink-0 text-xs text-fg-subtle">{t("mcp.from", { name: item.elicitation!.serverName })}</span>
         </div>
         {children}
       </div>
@@ -108,11 +112,12 @@ function Dismiss({ item, onAnswer }: { item: QuestionItem; onAnswer(answer: Ques
 }
 
 function FormCard({ item, form, sessionId }: { item: QuestionItem; form: McpForm; sessionId: string }) {
+  const t = useT();
   const [draft, setDraft] = useState<Draft>({});
   const [touched, setTouched] = useState(false);
   if (item.status !== "pending") {
     return <Shell icon={<FileInput className="size-3.5 shrink-0 text-fg-muted" />} item={item}>
-      <div className="selectable mt-1.5 text-xs text-fg-muted">{answerSummary(item, form)}</div>
+      <div className="selectable mt-1.5 text-xs text-fg-muted">{answerSummary(item, t, form)}</div>
     </Shell>;
   }
   const content = formContent(form, draft);
@@ -124,7 +129,7 @@ function FormCard({ item, form, sessionId }: { item: QuestionItem; form: McpForm
     void answerQuestion(sessionId, item.id, answer);
     setDraft({});
   };
-  const acceptLabel = item.options.find((option) => option.id === "accept")?.label ?? "提交";
+  const acceptLabel = item.options.find((option) => option.id === "accept")?.label ?? t("common.submit");
   return (
     <Shell icon={<FileInput className="size-3.5 shrink-0 text-fg-muted" />} item={item}>
       <form
@@ -174,11 +179,12 @@ function safeUrl(raw: string): URL | undefined {
 }
 
 function UrlCard({ item, link, sessionId }: { item: QuestionItem; link: McpUrl; sessionId: string }) {
+  const t = useT();
   const url = safeUrl(link.url);
   const icon = <ExternalLink className="size-3.5 shrink-0 text-fg-muted" />;
   if (item.status !== "pending") {
     return <Shell icon={icon} item={item}>
-      <div className="selectable mt-1.5 text-xs text-fg-muted">{answerSummary(item)} · {url?.host ?? "无效网址"}</div>
+      <div className="selectable mt-1.5 text-xs text-fg-muted">{answerSummary(item, t)} · {url?.host ?? t("elicitation.invalidUrl")}</div>
     </Shell>;
   }
   const confirm = async () => {
@@ -191,17 +197,17 @@ function UrlCard({ item, link, sessionId }: { item: QuestionItem; link: McpUrl; 
       <div className="mt-2 text-xs">
         {url ? (
           <>
-            <div>将打开 <span className="font-medium">{url.host}</span></div>
+            <div>{t("elicitation.willOpen")} <span className="font-medium">{url.host}</span></div>
             <div className="selectable mt-0.5 font-mono break-all text-fg-muted">{url.href}</div>
           </>
         ) : (
-          <div className="text-status-error">网址无法安全展示，已阻止打开。</div>
+          <div className="text-status-error">{t("elicitation.unsafeUrl")}</div>
         )}
       </div>
       <div className="mt-2 flex justify-end gap-1.5">
         <Dismiss item={item} onAnswer={(answer) => void answerQuestion(sessionId, item.id, answer)} />
         {url && item.options.some((option) => option.id === "accept") && (
-          <Button size="sm" variant="primary" onClick={() => void confirm()}>确认并打开</Button>
+          <Button size="sm" variant="primary" onClick={() => void confirm()}>{t("elicitation.confirmOpen")}</Button>
         )}
       </div>
     </Shell>

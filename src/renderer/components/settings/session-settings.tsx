@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { bindingBlocked, PLUGIN_STATUS_LABEL, setAutoApprove, toggleBinding } from "@/lib/plugins";
+import { bindingBlocked, pluginStatusLabel, setAutoApprove, toggleBinding } from "@/lib/plugins";
 import { handoffChoices, peerName } from "@/lib/remote";
 import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
@@ -15,6 +15,7 @@ import { currentPeer } from "@/state/session-reducer";
 import { pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
 import { Picker } from "../composer";
 import { Toggle } from "@/components/ui/toggle";
+import { useT } from "@/i18n";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
 
@@ -22,17 +23,18 @@ const INTRO_KEY = "tenon:unattended-intro-seen";
 const introSeen = () => localStorage.getItem(INTRO_KEY) === "1";
 
 export function UnattendedIntro({ open, onConfirm, onCancel }: { open: boolean; onConfirm(): void; onCancel(): void }) {
+  const t = useT();
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <DialogPopup title="开启无人值守？">
+      <DialogPopup title={t("session.introTitle")}>
         <ul className="list-disc space-y-1 pl-5 text-[13px]">
-          <li>本会话的所有审批都会自动通过，不分轻重。</li>
-          <li>从本会话派出的下级会话自动继承无人值守。</li>
-          <li>“总是允许”类审批和提问（包括 MCP 表单和网址确认）仍会等你处理。</li>
+          <li>{t("session.introAll")}</li>
+          <li>{t("session.introChildren")}</li>
+          <li>{t("session.introAlways")}</li>
         </ul>
         <div className="mt-4 flex justify-end gap-2">
-          <Button onClick={onCancel}>取消</Button>
-          <Button variant="primary" onClick={onConfirm}>开启</Button>
+          <Button onClick={onCancel}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={onConfirm}>{t("session.introConfirm")}</Button>
         </div>
       </DialogPopup>
     </Dialog>
@@ -40,10 +42,11 @@ export function UnattendedIntro({ open, onConfirm, onCancel }: { open: boolean; 
 }
 
 function Injections({ value }: { value: SessionInjections | undefined }) {
-  if (!value) return <p className="text-xs text-fg-muted">正在读取注入量…</p>;
+  const t = useT();
+  if (!value) return <p className="text-xs text-fg-muted">{t("session.injectionsLoading")}</p>;
   return (
     <div className="text-xs text-fg-muted">
-      <p>当前注入约 <span className="text-fg tabular-nums">{value.totalEstimatedTokens}</span> tokens（估算）</p>
+      <p>{t("session.injectionsBefore")} <span className="text-fg tabular-nums">{value.totalEstimatedTokens}</span> {t("session.injectionsAfter")}</p>
       {value.items.length > 0 && (
         <ul className="mt-1 space-y-0.5">
           {value.items.map((item) => (
@@ -58,11 +61,9 @@ function Injections({ value }: { value: SessionInjections | undefined }) {
   );
 }
 
-const AUTO_APPROVE = "默认关闭。打开后，本会话派出的子会话有审批时，由插件唤醒本会话判断，只能允许一次或交给你；"
-  + "你随时可以抢先作答，提问和表单始终等你处理。";
-
 /** 绑定插件和代批开关，只在轮次之间可改。新绑定的代批默认关闭。 */
 export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; onChanged(injections: SessionInjections): void }) {
+  const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
   const blocked = useApp((state) => bindingBlocked(state.sessions[sessionId]));
   const plugins = useApp((state) => state.plugins);
@@ -77,7 +78,7 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
       await setSessionPlugins(sessionId, next);
       onChanged(await getSessionInjections(sessionId));
     } catch (error) {
-      toastError("修改插件绑定失败", errorText(error));
+      toastError(t("session.bindFailed"), errorText(error));
     } finally {
       setBusy(false);
     }
@@ -85,17 +86,17 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
 
   return (
     <div>
-      <div className="text-[13px]">插件</div>
-      <p className="text-xs text-fg-muted">{blocked ?? "绑定后下一轮开始注入插件的工具和说明。"}</p>
-      {ids.length === 0 && <p className="text-xs text-fg-subtle">还没有安装插件，可在设置里安装。</p>}
+      <div className="text-[13px]">{t("session.plugins")}</div>
+      <p className="text-xs text-fg-muted">{blocked ?? t("session.pluginsHint")}</p>
+      {ids.length === 0 && <p className="text-xs text-fg-subtle">{t("session.noPlugins")}</p>}
       {ids.map((id) => {
         const info = plugins.find((plugin) => plugin.manifest.id === id);
         const binding = bound.find((item) => item.pluginId === id);
         return (
           <div key={id}>
             <Toggle
-              label={`绑定 ${pluginName(plugins, id)}`}
-              description={info ? (info.enabled ? undefined : `插件${PLUGIN_STATUS_LABEL[info.status]}，启用后才会注入。`) : "本机没有安装这个插件。"}
+              label={t("session.bind", { name: pluginName(plugins, id) })}
+              description={info ? (info.enabled ? undefined : t("session.pluginInactive", { status: pluginStatusLabel(info.status) })) : t("session.pluginMissing")}
               checked={!!binding}
               disabled={busy || !!blocked}
               onChange={(on) => void change(toggleBinding(bound, id, on))}
@@ -103,8 +104,8 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
             {binding && info?.manifest.contributes.approvalReview && (
               <div className="ml-6">
                 <Toggle
-                  label="代批"
-                  description={AUTO_APPROVE}
+                  label={t("session.autoApproveLabel")}
+                  description={t("session.autoApprove")}
                   checked={binding.autoApprove}
                   disabled={busy || !!blocked}
                   onChange={(on) => void change(setAutoApprove(bound, id, on))}
@@ -120,6 +121,7 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
 
 /** 交接：换一个本机 Runtime，或换到其他电脑上的 Runtime 用镜像运行（协商到 remoteRun 时）。只在轮次之间可用。 */
 export function SessionHandoff({ sessionId }: { sessionId: string }) {
+  const t = useT();
   const slice = useApp((state) => state.sessions[sessionId]);
   const runtimes = useApp((state) => state.runtimes);
   const remotes = useApp((state) => state.remoteRuntimes);
@@ -130,8 +132,8 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState(false);
   if (!slice?.session) return null;
   const session = slice.session;
-  const blocked = session.readOnly ? "只读会话不能交接"
-    : slice.activeTurnId || slice.sending ? "这一轮结束后才能交接" : undefined;
+  const blocked = session.readOnly ? t("session.handoffReadOnly")
+    : slice.activeTurnId || slice.sending ? t("session.handoffBusy") : undefined;
   const { local, remote } = handoffChoices(session, peer, runtimes, remotes, peers, remoteRun);
   const go = async (key: string) => {
     const choice = [...local, ...remote].find((item) => item.id === key);
@@ -143,17 +145,17 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
   return (
     <div>
       <div className="flex items-center gap-2 text-[13px]">
-        <span>交接</span>
-        <span className="text-fg-muted">当前 {current} · {peer ? `在 ${peerName(peer, peers, remotes)} 上运行（镜像）` : "本机"}</span>
+        <span>{t("session.handoff")}</span>
+        <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t("session.handoffRemote", { name: peerName(peer, peers, remotes) }) : t("common.localHost") })}</span>
       </div>
-      <p className="text-xs text-fg-muted">{blocked ?? "换一个 Runtime 继续这个会话，历史留在本机。"}</p>
+      <p className="text-xs text-fg-muted">{blocked ?? t("session.handoffHint")}</p>
       {!blocked && (
         <Picker
-          title="交接到"
-          label={busy ? "交接中…" : "选择目标"}
+          title={t("session.handoffTo")}
+          label={busy ? t("session.handoffRunning") : t("session.handoffPick")}
           value={undefined}
           options={local}
-          {...(remoteRun ? { more: { title: "其他电脑上的 Runtime · 镜像", options: remote }, onOpen: () => void loadRemoteRuntimes() } : {})}
+          {...(remoteRun ? { more: { title: t("composer.remoteGroup"), options: remote }, onOpen: () => void loadRemoteRuntimes() } : {})}
           onChange={(key) => void go(key)}
         />
       )}
@@ -162,6 +164,7 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
 }
 
 export function SessionSettings({ sessionId }: { sessionId: string }) {
+  const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
   const [open, setOpen] = useState(false);
   const [intro, setIntro] = useState(false);
@@ -175,12 +178,12 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
     let live = true;
     getSessionInjections(sessionId).then(
       (value) => live && setInjections(value),
-      (error) => live && toastError("读取注入量失败", errorText(error)),
+      (error) => live && toastError(t("session.injectionsFailed"), errorText(error)),
     );
     return () => {
       live = false;
     };
-  }, [open, sessionId]);
+  }, [open, sessionId, t]);
 
   if (!session) return null;
   const unattended = session.unattended ?? false;
@@ -195,7 +198,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
     try {
       setInjections(await setDelegationTools(sessionId, enabled));
     } catch (error) {
-      toastError("修改委派工具注入失败", errorText(error));
+      toastError(t("session.toolsFailed"), errorText(error));
     } finally {
       setBusy(false);
     }
@@ -203,29 +206,29 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
 
   return (
     <>
-      <Tooltip content="会话设置" side="bottom">
-        <Button variant="ghost" size="icon-sm" aria-label="会话设置" className="no-drag ml-auto" onClick={() => setOpen(true)}>
+      <Tooltip content={t("session.title")} side="bottom">
+        <Button variant="ghost" size="icon-sm" aria-label={t("session.title")} className="no-drag ml-auto" onClick={() => setOpen(true)}>
           <Settings2 />
         </Button>
       </Tooltip>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup title="会话设置" description={session.title || "未命名会话"}>
+        <DialogPopup title={t("session.title")} description={session.title || t("common.unnamedSession")}>
           <div className="flex flex-col gap-3">
             <Toggle
-              label="无人值守"
-              description={session.readOnly ? "只读子会话跟随所属会话。" : "开启后本会话的审批自动通过；“总是允许”和提问仍等你处理。"}
+              label={t("session.unattended")}
+              description={t(session.readOnly ? "session.unattendedChild" : "session.unattendedDesc")}
               checked={unattended}
               disabled={session.readOnly}
               onChange={toggleUnattended}
             />
             <div className="flex items-center gap-2 text-[13px]">
-              <span>能否继续委派</span>
-              <span className="text-fg-muted">{session.canDelegate ? "可以" : "不可以"}</span>
+              <span>{t("session.canDelegate")}</span>
+              <span className="text-fg-muted">{t(session.canDelegate ? "session.canDelegateYes" : "session.canDelegateNo")}</span>
             </div>
             <Toggle
-              label="委派工具注入"
-              description={!session.canDelegate || session.readOnly ? "这个会话没有委派授权，不注入委派工具。"
-                : global === false ? "全局总开关已关闭，本设置暂不生效。" : "关闭后不再注入委派工具，下一轮开始生效。"}
+              label={t("session.toolsLabel")}
+              description={t(!session.canDelegate || session.readOnly ? "session.toolsNoGrant"
+                : global === false ? "session.toolsGlobalOff" : "session.toolsDesc")}
               checked={injections?.sessionDelegationTools ?? injections?.delegationToolsEnabled}
               disabled={busy || !session.canDelegate || session.readOnly}
               onChange={(enabled) => void toggleTools(enabled)}

@@ -4,11 +4,13 @@ import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { useApp } from "@/state/store";
+import { useT } from "@/i18n";
 
 /** daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
 export function ConnectionBanner() {
+  const t = useT();
   const { status, detail } = useApp((state) => state.connection);
-  const name = useApp((state) => state.host?.name ?? "本机");
+  const name = useApp((state) => state.host?.name ?? t("common.localHost"));
   // 启动后的首次连接给 600ms，连得上就不显示。
   const [patient, setPatient] = useState(true);
   useEffect(() => {
@@ -19,10 +21,10 @@ export function ConnectionBanner() {
 
   const failed = status === "rejected" || status === "closed";
   const text = {
-    connecting: `正在连接 ${name}…`,
-    reconnecting: `与 ${name} 的连接已断开，正在重连…`,
-    rejected: `${name} 拒绝了连接`,
-    closed: `已断开与 ${name} 的连接`,
+    connecting: t("connection.connecting", { name }),
+    reconnecting: t("connection.reconnecting", { name }),
+    rejected: t("connection.rejected", { name }),
+    closed: t("connection.closed", { name }),
   }[status];
 
   return (
@@ -37,8 +39,8 @@ export function ConnectionBanner() {
       <span className="min-w-0 flex-1 truncate">{text}</span>
       {detail && (
         <Dialog>
-          <DialogTrigger render={<Button variant="ghost" size="sm" />}>详情</DialogTrigger>
-          <DialogPopup title="连接详情" description={text}>
+          <DialogTrigger render={<Button variant="ghost" size="sm" />}>{t("connection.details")}</DialogTrigger>
+          <DialogPopup title={t("connection.detailsTitle")} description={text}>
             <pre className="selectable max-h-72 overflow-auto rounded-md bg-code p-3 font-mono text-xs whitespace-pre-wrap">
               {detail}
             </pre>

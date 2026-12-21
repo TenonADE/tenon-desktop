@@ -20,6 +20,7 @@ import {
   type Snapshot,
   type Subscribed,
 } from "@tenonade/protocol";
+import { t } from "../i18n";
 import type { OpenTransport, Transport } from "./transport";
 
 /** 命令对应的成功结果，按协议的 commandResultTypes 推出。 */
@@ -119,27 +120,27 @@ export class ProtocolClient {
     this.stopped = true;
     clearTimeout(this.reconnectTimer);
     const transport = this.transport;
-    this.dropConnection("客户端已关闭");
+    this.dropConnection(t("client.closed"));
     transport?.close();
     this.setStatus("closed");
   }
 
   request<C extends Command>(command: C): Promise<ResultOf<C>> {
-    if (!this.transport || !this.ready) return Promise.reject(new Error("daemon 未连接"));
+    if (!this.transport || !this.ready) return Promise.reject(new Error(t("client.notConnected")));
     if (PEER_COMMANDS.has(command.type) && !this.features.peerBinding) {
       return Promise.reject(new RequestError({
-        type: "CommandError", code: "PeerUnsupported", message: "daemon 版本过旧，不支持跨机配对",
+        type: "CommandError", code: "PeerUnsupported", message: t("client.peerOld"),
       }));
     }
     if (PLUGIN_COMMANDS.has(command.type) && !this.features.plugins) {
       return Promise.reject(new RequestError({
-        type: "CommandError", code: "PluginsUnsupported", message: "daemon 版本过旧，不支持插件",
+        type: "CommandError", code: "PluginsUnsupported", message: t("client.pluginsOld"),
       }));
     }
     // 远端 Run 的目录和带 remote 的创建、交接只在双方都协商了 remoteRun 时发送，不能退回本机执行。
     if ((command.type === "ListRemoteRuntimes" || ("remote" in command && command.remote)) && !this.features.remoteRun) {
       return Promise.reject(new RequestError({
-        type: "CommandError", code: "RemoteRunUnsupported", message: "daemon 版本过旧，不支持在其他电脑上运行",
+        type: "CommandError", code: "RemoteRunUnsupported", message: t("client.remoteRunOld"),
       }));
     }
     // daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。
@@ -271,7 +272,7 @@ export class ProtocolClient {
     this.transport = undefined;
     this.ready = false;
     this.features = negotiatePeerFeatures();
-    for (const request of this.pending.values()) request.reject(new Error(`连接已断开：${reason}`));
+    for (const request of this.pending.values()) request.reject(new Error(t("client.lost", { reason })));
     this.pending.clear();
     this.streams.clear();
     for (const sub of this.subscriptions.values()) {
@@ -314,7 +315,7 @@ export class ProtocolClient {
             this.options.onPlugins?.({ type: "PluginUpdated", pluginId: plugin.manifest.id, plugin });
           }
           request.resolve(message.result);
-        } else request.reject(new Error(`响应类型不符：期望 ${request.expected}，收到 ${message.result.type}`));
+        } else request.reject(new Error(t("client.badResponse", { expected: request.expected, actual: message.result.type })));
         return;
       }
       case "Error": {
@@ -352,7 +353,7 @@ export class ProtocolClient {
       this.stopped = true;
       this.dropConnection(message.reason);
       transport?.close();
-      this.setStatus("rejected", `daemon 拒绝连接：${message.reason}`);
+      this.setStatus("rejected", t("client.refused", { reason: message.reason }));
       return;
     }
     if (message.type !== "Welcome") return;
@@ -364,10 +365,10 @@ export class ProtocolClient {
     }
     if (chosen !== message.version) {
       const transport = this.transport;
-      this.dropConnection("握手版本不一致");
+      this.dropConnection(t("client.versionMismatchShort"));
       transport?.close();
       this.stopped = true;
-      this.setStatus("rejected", `握手版本不一致：daemon 选择 ${message.version}，本端计算为 ${chosen}`);
+      this.setStatus("rejected", t("client.versionMismatch", { server: message.version, chosen: String(chosen) }));
       return;
     }
     this.features = negotiatePeerFeatures(DESKTOP_FEATURES, message.features);

@@ -2,28 +2,30 @@ import type { ApprovalDecision, ApprovalItem } from "@tenonade/protocol";
 import { Check, ShieldQuestion, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import type { MessageKey } from "../../../shared/i18n";
 import { Kbd } from "@/components/ui/kbd";
 import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { decideApproval } from "@/state/actions";
 import { pluginName, useApp } from "@/state/store";
 import { Markdown } from "./markdown";
+import { useT } from "@/i18n";
 
-const OPTION_LABEL: Record<ApprovalDecision, string> = {
-  allowOnce: "本次允许",
-  allowSession: "本会话允许",
-  allowAlways: "总是允许",
-  deny: "拒绝",
-  cancel: "取消",
-};
+const OPTION_LABEL = {
+  allowOnce: "approval.allowOnce",
+  allowSession: "approval.allowSession",
+  allowAlways: "approval.allowAlways",
+  deny: "approval.deny",
+  cancel: "approval.cancel",
+} as const satisfies Record<ApprovalDecision, MessageKey>;
 
-const DECIDED_LABEL: Record<ApprovalDecision, string> = {
-  allowOnce: "已允许（本次）",
-  allowSession: "已允许（本会话）",
-  allowAlways: "已总是允许",
-  deny: "已拒绝",
-  cancel: "已取消",
-};
+const DECIDED_LABEL = {
+  allowOnce: "approval.decidedAllowOnce",
+  allowSession: "approval.decidedAllowSession",
+  allowAlways: "approval.decidedAllowAlways",
+  deny: "approval.decidedDeny",
+  cancel: "approval.decidedCancel",
+} as const satisfies Record<ApprovalDecision, MessageKey>;
 
 const ORDER: Record<ApprovalDecision, number> = { cancel: 0, deny: 1, allowAlways: 2, allowSession: 3, allowOnce: 4 };
 
@@ -34,6 +36,7 @@ const isAllow = (decision: ApprovalDecision) => decision.startsWith("allow");
  * 插件判断中时照常可答；由插件代批时摘要带插件名和原因。
  */
 export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionId: string }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const pending = item.status === "pending";
   const online = useApp((state) => state.connection.status === "open");
@@ -50,10 +53,10 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
     return (
       <div className="flex h-7 items-center gap-2 px-1.5 text-fg-muted">
         {allowed ? <Check className="size-3.5 shrink-0 text-status-success" /> : <X className="size-3.5 shrink-0 text-status-error" />}
-        <span className="shrink-0 text-fg">{decision ? DECIDED_LABEL[decision] : "已失效"}</span>
-        {item.decidedBy === "unattended" && <Pill className="shrink-0">由无人值守自动通过</Pill>}
+        <span className="shrink-0 text-fg">{decision ? t(DECIDED_LABEL[decision]) : t("common.expired")}</span>
+        {item.decidedBy === "unattended" && <Pill className="shrink-0">{t("approval.byUnattended")}</Pill>}
         {item.decidedBy === "plugin" && (
-          <Pill className="shrink-0">由 {byPlugin ? pluginName(plugins, byPlugin.pluginId) : "插件"} 代批</Pill>
+          <Pill className="shrink-0">{t("approval.byPlugin", { name: byPlugin ? pluginName(plugins, byPlugin.pluginId) : t("approval.pluginFallback") })}</Pill>
         )}
         <span className="min-w-0 truncate text-xs" title={byPlugin?.reason}>{byPlugin ? `${byPlugin.reason} · ${item.prompt}` : item.prompt}</span>
       </div>
@@ -81,11 +84,11 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
       >
         <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-status-waiting">
           <ShieldQuestion className="size-3.5" />
-          等待你审批
-          {item.mcpServerName && <span className="font-normal text-fg-muted">· 来自 MCP 服务 {item.mcpServerName}</span>}
+          {t("approval.waiting")}
+          {item.mcpServerName && <span className="font-normal text-fg-muted">· {t("mcp.from", { name: item.mcpServerName })}</span>}
           {item.reviewingPlugin && (
             <span className="flex items-center gap-1 font-normal text-fg-muted">
-              · <Spinner className="size-2.5" />{pluginName(plugins, item.reviewingPlugin)} 判断中，你仍可直接作答
+              · <Spinner className="size-2.5" />{t("approval.reviewing", { name: pluginName(plugins, item.reviewingPlugin) })}
             </span>
           )}
         </div>
@@ -98,7 +101,7 @@ export function ApprovalCard({ item, sessionId }: { item: ApprovalItem; sessionI
               variant={option === "allowOnce" ? "primary" : "secondary"}
               onClick={() => decide(option)}
             >
-              {OPTION_LABEL[option]}
+              {t(OPTION_LABEL[option])}
               {option === "allowOnce" && <Kbd>Enter</Kbd>}
               {option === "deny" && <Kbd>Esc</Kbd>}
             </Button>

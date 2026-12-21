@@ -13,12 +13,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/cn";
-import { contributionRows, fieldDefault, PLUGIN_STATUS_LABEL, restartText } from "@/lib/plugins";
+import { contributionRows, fieldDefault, pluginStatusLabel, restartText } from "@/lib/plugins";
 import {
   errorText, inspectPlugin, installPlugin, invokePluginAction, loadPluginView, removePlugin, setPluginEnabled,
   unsubscribePluginView,
 } from "@/state/actions";
 import { isScratch, useApp } from "@/state/store";
+import { useT } from "@/i18n";
 
 const STATUS_TONE: Record<PluginInfo["status"], string> = {
   disabled: "",
@@ -27,17 +28,15 @@ const STATUS_TONE: Record<PluginInfo["status"], string> = {
   failed: "text-status-error",
 };
 
-const PEER_MEANING = "开启后，本插件可以经跨机通道与已配对机器上的同一插件互发请求。"
-  + "对方也要启用同一插件并打开跨机开关，且对本机的授权须为完全档。插件以你的系统用户运行，没有系统级隔离。";
-
 /** 清单的贡献即权限，预览和详情共用。 */
 export function Contributions({ manifest }: { manifest: PluginManifest }) {
+  const t = useT();
   const rows = contributionRows(manifest);
   return (
     <div className="text-xs">
-      <div className="mb-1 text-fg-muted">权限（清单声明的贡献）· {restartText(manifest)}</div>
+      <div className="mb-1 text-fg-muted">{t("plugin.permissions", { restart: restartText(manifest) })}</div>
       {rows.length ? (
-        <ul aria-label={`${manifest.name} 的贡献`} className="flex flex-col gap-1">
+        <ul aria-label={t("plugin.contributionsOf", { name: manifest.name })} className="flex flex-col gap-1">
           {rows.map((row) => (
             <li key={row.label}>
               <span className="text-[13px]">{row.label}</span>
@@ -46,13 +45,14 @@ export function Contributions({ manifest }: { manifest: PluginManifest }) {
           ))}
         </ul>
       ) : (
-        <p className="text-fg-subtle">没有声明任何贡献。</p>
+        <p className="text-fg-subtle">{t("plugin.noContributions")}</p>
       )}
     </div>
   );
 }
 
 function PreviewDialog({ path, preview, onClose }: { path: string; preview: PluginPreview; onClose(): void }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const { manifest } = preview;
 
@@ -62,7 +62,7 @@ function PreviewDialog({ path, preview, onClose }: { path: string; preview: Plug
       await installPlugin(path, preview.digest);
       onClose();
     } catch (error) {
-      toastError("安装失败", errorText(error));
+      toastError(t("plugin.installFailed"), errorText(error));
     } finally {
       setBusy(false);
     }
@@ -70,23 +70,23 @@ function PreviewDialog({ path, preview, onClose }: { path: string; preview: Plug
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogPopup title={`安装 ${manifest.name}？`} description={`来自 ${path}`}>
+      <DialogPopup title={t("plugin.installTitle", { name: manifest.name })} description={t("plugin.from", { path })}>
         <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto">
           <div className="text-xs text-fg-muted">
-            <div>{manifest.id} · v{manifest.version} · 入口 {manifest.entry}</div>
-            <div className="truncate font-mono" title={preview.digest}>目录摘要 {preview.digest}</div>
-            <div>绑定到会话时估算注入约 <span className="text-fg tabular-nums">{preview.estimatedTokens}</span> tokens</div>
+            <div>{t("plugin.entry", { id: manifest.id, version: manifest.version, entry: manifest.entry })}</div>
+            <div className="truncate font-mono" title={preview.digest}>{t("plugin.digest", { digest: preview.digest })}</div>
+            <div>{t("plugin.estimateBefore")} <span className="text-fg tabular-nums">{preview.estimatedTokens}</span> {t("plugin.estimateAfter")}</div>
           </div>
           <Contributions manifest={manifest} />
           <p className="flex items-start gap-1 rounded-md bg-status-waiting-surface p-2 text-xs text-status-waiting">
             <ShieldAlert className="mt-px size-3.5 shrink-0" />
-            安装即信任：插件以你的系统用户运行，没有系统级隔离。安装后默认停用，跨机开关默认关闭。
+            {t("plugin.trust")}
           </p>
         </div>
         <div className="mt-4 flex justify-end gap-2">
-          <DialogClose render={<Button variant="secondary" />}>取消</DialogClose>
+          <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
           <Button variant="primary" disabled={busy} onClick={() => void install()}>
-            {busy && <Spinner />}安装
+            {busy && <Spinner />}{t("common.install")}
           </Button>
         </div>
       </DialogPopup>
@@ -96,6 +96,7 @@ function PreviewDialog({ path, preview, onClose }: { path: string; preview: Plug
 
 /** 插件视图：原生列表，打开时订阅，收到 PluginViewChanged 后由 actions 重新读取。 */
 function PluginView({ pluginId, title }: { pluginId: string; title: string }) {
+  const t = useT();
   const items = useApp((state) => state.pluginViews[pluginId]);
 
   useEffect(() => {
@@ -105,9 +106,9 @@ function PluginView({ pluginId, title }: { pluginId: string; title: string }) {
 
   return (
     <div className="text-xs">
-      <div className="mb-1 text-fg-muted">视图 · {title}</div>
-      {!items ? <p className="text-fg-subtle">正在读取…</p> : items.length === 0 ? <p className="text-fg-subtle">暂无内容。</p> : (
-        <ul aria-label={`${title} 视图`} className="flex flex-col gap-1">
+      <div className="mb-1 text-fg-muted">{t("plugin.viewLabel", { title })}</div>
+      {!items ? <p className="text-fg-subtle">{t("plugin.viewLoading")}</p> : items.length === 0 ? <p className="text-fg-subtle">{t("plugin.viewEmpty")}</p> : (
+        <ul aria-label={t("plugin.viewOf", { title })} className="flex flex-col gap-1">
           {items.map((item, index) => (
             <li key={index} className="rounded-md bg-sunken px-2 py-1">
               <span className="text-[13px]">{item.title}</span>
@@ -137,6 +138,7 @@ function useSelectorOptions(source: PluginActionField["source"]): { id: string; 
 function Field({ field, value, onChange }: {
   field: PluginActionField; value: string | boolean; onChange(value: string | boolean): void;
 }) {
+  const t = useT();
   const options = useSelectorOptions(field.type === "selector" ? field.source : undefined);
   if (field.type === "boolean") {
     return <Toggle label={field.title} checked={value === true} onChange={onChange} />;
@@ -150,7 +152,7 @@ function Field({ field, value, onChange }: {
       ) : (
         <select aria-label={field.title} className={inputClass} value={value as string}
           onChange={(event) => onChange(event.target.value)}>
-          {field.type === "selector" && <option value="">请选择</option>}
+          {field.type === "selector" && <option value="">{t("plugin.choose")}</option>}
           {field.type === "enum"
             ? field.options?.map((option) => <option key={option} value={option}>{option}</option>)
             : options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
@@ -162,6 +164,7 @@ function Field({ field, value, onChange }: {
 
 /** 动作表单：只有文本、布尔、枚举和宿主选择器，按清单字段原生渲染。 */
 function ActionForm({ pluginId, action }: { pluginId: string; action: PluginAction }) {
+  const t = useT();
   const [values, setValues] = useState(() => Object.fromEntries(action.fields.map((field) => [field.id, fieldDefault(field)])));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string>();
@@ -174,14 +177,14 @@ function ActionForm({ pluginId, action }: { pluginId: string; action: PluginActi
     try {
       setResult((await invokePluginAction(pluginId, action.id, values)).text);
     } catch (error) {
-      toastError(`${action.title}失败`, errorText(error));
+      toastError(t("plugin.actionFailed", { title: action.title }), errorText(error));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form aria-label={`动作 ${action.title}`} onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5 rounded-md border border-line-subtle p-2">
+    <form aria-label={t("plugin.actionLabel", { title: action.title })} onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5 rounded-md border border-line-subtle p-2">
       {action.fields.map((field) => (
         <Field key={field.id} field={field} value={values[field.id] ?? fieldDefault(field)}
           onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />
@@ -197,6 +200,7 @@ function ActionForm({ pluginId, action }: { pluginId: string; action: PluginActi
 }
 
 function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
+  const t = useT();
   const { manifest } = plugin;
   const [expanded, setExpanded] = useState(false);
   const [confirm, setConfirm] = useState<"peer" | "remove">();
@@ -213,28 +217,28 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
     }
   }
   const enable = (enabled: boolean, peer = plugin.peer) =>
-    run(enabled ? "启用失败" : "停用失败", () => setPluginEnabled(manifest.id, enabled, peer));
+    run(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), () => setPluginEnabled(manifest.id, enabled, peer));
   const running = plugin.status === "running";
   const actions = manifest.contributes.actions ?? [];
 
   return (
-    <li aria-label={`插件 ${manifest.name}`} className="rounded-lg border border-line p-3">
+    <li aria-label={t("plugin.itemLabel", { name: manifest.name })} className="rounded-lg border border-line p-3">
       <div className="flex min-w-0 items-center gap-2">
-        <Button variant="ghost" size="icon-sm" aria-label={expanded ? "收起详情" : "展开详情"} aria-expanded={expanded}
+        <Button variant="ghost" size="icon-sm" aria-label={t(expanded ? "plugin.collapse" : "plugin.expand")} aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}>
           <ChevronRight className={cn("transition-transform", expanded && "rotate-90")} />
         </Button>
         <span className="min-w-0 truncate font-medium">{manifest.name}</span>
         <span className="shrink-0 text-xs text-fg-subtle">v{manifest.version}</span>
         <Pill className={STATUS_TONE[plugin.status]}>
-          {plugin.status === "starting" && <Spinner />}{PLUGIN_STATUS_LABEL[plugin.status]}
+          {plugin.status === "starting" && <Spinner />}{pluginStatusLabel(plugin.status)}
         </Pill>
         {local && (
           <span className="ml-auto flex gap-1">
             {plugin.status === "failed" && (
-              <Button size="sm" disabled={busy} onClick={() => void enable(true)}>重试</Button>
+              <Button size="sm" disabled={busy} onClick={() => void enable(true)}>{t("common.retry")}</Button>
             )}
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm("remove")}>移除</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm("remove")}>{t("common.remove")}</Button>
           </span>
         )}
       </div>
@@ -243,16 +247,16 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
       {local ? (
         <div className="ml-6">
           <Toggle
-            label="启用"
-            description="启用后插件以独立进程运行，绑定它的会话才会注入它的工具和说明。"
+            label={t("plugin.enable")}
+            description={t("plugin.enableDesc")}
             checked={plugin.enabled}
             disabled={busy}
             onChange={(enabled) => void enable(enabled)}
           />
           {manifest.contributes.peer && (
             <Toggle
-              label="跨机通道"
-              description={plugin.peer ? PEER_MEANING : "默认关闭。打开前会说明含义。"}
+              label={t("plugin.peer")}
+              description={plugin.peer ? t("plugin.peerMeaning") : t("plugin.peerOffDesc")}
               checked={plugin.peer}
               disabled={busy}
               onChange={(peer) => (peer ? setConfirm("peer") : void enable(plugin.enabled, false))}
@@ -260,7 +264,7 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
           )}
         </div>
       ) : (
-        manifest.contributes.peer && <p className="mt-1 ml-8 text-xs text-fg-muted">跨机通道{plugin.peer ? "已打开" : "已关闭"}</p>
+        manifest.contributes.peer && <p className="mt-1 ml-8 text-xs text-fg-muted">{t(plugin.peer ? "plugin.peerIsOn" : "plugin.peerIsOff")}</p>
       )}
 
       {expanded && (
@@ -268,10 +272,10 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
           <Contributions manifest={manifest} />
           {manifest.contributes.view && (running
             ? <PluginView pluginId={manifest.id} title={manifest.contributes.view.title} />
-            : <p className="text-xs text-fg-subtle">启用并运行后可查看“{manifest.contributes.view.title}”视图。</p>)}
+            : <p className="text-xs text-fg-subtle">{t("plugin.viewNeedsRun", { title: manifest.contributes.view.title })}</p>)}
           {running && actions.length > 0 && (
             <div className="flex flex-col gap-2">
-              <div className="text-xs text-fg-muted">动作</div>
+              <div className="text-xs text-fg-muted">{t("plugin.actions")}</div>
               {actions.map((action) => <ActionForm key={action.id} pluginId={manifest.id} action={action} />)}
             </div>
           )}
@@ -280,17 +284,17 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
 
       <Dialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(undefined); }}>
         {confirm === "peer" ? (
-          <DialogPopup title={`打开 ${manifest.name} 的跨机通道？`} description={PEER_MEANING}>
+          <DialogPopup title={t("plugin.peerConfirmTitle", { name: manifest.name })} description={t("plugin.peerMeaning")}>
             <div className="flex justify-end gap-2">
-              <DialogClose render={<Button variant="secondary" />}>取消</DialogClose>
-              <Button variant="primary" onClick={() => { setConfirm(undefined); void enable(plugin.enabled, true); }}>打开</Button>
+              <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
+              <Button variant="primary" onClick={() => { setConfirm(undefined); void enable(plugin.enabled, true); }}>{t("plugin.open")}</Button>
             </div>
           </DialogPopup>
         ) : (
-          <DialogPopup title={`移除 ${manifest.name}？`} description="停止插件进程并删除安装目录。已绑定的会话之后不再注入它。">
+          <DialogPopup title={t("plugin.removeTitle", { name: manifest.name })} description={t("plugin.removeDesc")}>
             <div className="flex justify-end gap-2">
-              <DialogClose render={<Button variant="secondary" />}>取消</DialogClose>
-              <Button variant="primary" onClick={() => { setConfirm(undefined); void run("移除失败", () => removePlugin(manifest.id)); }}>移除</Button>
+              <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
+              <Button variant="primary" onClick={() => { setConfirm(undefined); void run(t("plugin.removeFailed"), () => removePlugin(manifest.id)); }}>{t("common.remove")}</Button>
             </div>
           </DialogPopup>
         )}
@@ -300,6 +304,7 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
 }
 
 export function PluginPanel() {
+  const t = useT();
   const local = useApp((state) => state.host === null);
   const plugins = useApp((state) => state.plugins);
   const [picking, setPicking] = useState(false);
@@ -308,10 +313,10 @@ export function PluginPanel() {
   async function pick() {
     setPicking(true);
     try {
-      const path = await window.tenon?.pickDirectory("选择插件目录");
+      const path = await window.tenon?.pickDirectory(t("plugin.pickTitle"));
       if (path) setPreview({ path, preview: await inspectPlugin(path) });
     } catch (error) {
-      toastError("无法预览插件", errorText(error));
+      toastError(t("plugin.previewFailed"), errorText(error));
     } finally {
       setPicking(false);
     }
@@ -321,20 +326,20 @@ export function PluginPanel() {
     <div className="flex flex-col gap-3">
       {local ? (
         <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 text-xs text-fg-muted">从本地目录安装。先预览清单和权限，不会运行插件代码。</span>
+          <span className="min-w-0 flex-1 text-xs text-fg-muted">{t("plugin.installHint")}</span>
           <Button size="sm" disabled={picking} onClick={() => void pick()}>
-            {picking ? <Spinner /> : <FolderOpen />}从目录安装…
+            {picking ? <Spinner /> : <FolderOpen />}{t("plugin.installFromDir")}
           </Button>
         </div>
       ) : (
-        <p role="note" className="text-xs text-fg-muted">插件只能在该主机本机上安装和启停。这里可以查看插件、视图和使用动作。</p>
+        <p role="note" className="text-xs text-fg-muted">{t("plugin.readOnlyNote")}</p>
       )}
       {plugins.length ? (
-        <ul aria-label="已安装的插件" className="flex flex-col gap-2">
+        <ul aria-label={t("plugin.installedList")} className="flex flex-col gap-2">
           {plugins.map((plugin) => <PluginRow key={plugin.manifest.id} plugin={plugin} local={local} />)}
         </ul>
       ) : (
-        <p className="text-xs text-fg-subtle">还没有安装插件。</p>
+        <p className="text-xs text-fg-subtle">{t("plugin.none")}</p>
       )}
       {preview && <PreviewDialog path={preview.path} preview={preview.preview} onClose={() => setPreview(undefined)} />}
     </div>

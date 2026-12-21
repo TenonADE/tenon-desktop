@@ -15,14 +15,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { answerQuestion } from "@/state/actions";
 import { ElicitationCard } from "./elicitation-card";
-
-const STATUS_LABEL: Record<ItemStatus, string> = {
-  pending: "等待中",
-  running: "进行中",
-  completed: "已完成",
-  failed: "失败",
-  cancelled: "已取消",
-};
+import { useT } from "@/i18n";
+import type { Translate } from "../../../shared/i18n";
 
 export function NoticeRow({ item }: { item: NoticeItem | ErrorItem }) {
   const error = item.type === "error";
@@ -47,8 +41,9 @@ function InfoRow({ icon, title, children }: { icon: ReactNode; title: ReactNode;
 }
 
 export function ReasoningRow({ item }: { item: ReasoningItem }) {
+  const t = useT();
   return (
-    <InfoRow icon={<Brain />} title={item.status === "running" ? "思考中…" : "思考"}>
+    <InfoRow icon={<Brain />} title={t(item.status === "running" ? "reasoning.running" : "reasoning.done")}>
       {item.text}
     </InfoRow>
   );
@@ -57,35 +52,38 @@ export function ReasoningRow({ item }: { item: ReasoningItem }) {
 const STEP_MARK: Record<ItemStatus, string> = { pending: "○", running: "◐", completed: "●", failed: "✕", cancelled: "–" };
 
 export function PlanBlock({ item }: { item: PlanItem }) {
+  const t = useT();
   return (
-    <InfoRow icon={<ListTodo />} title={item.text ? `计划 · ${item.text}` : "计划"}>
+    <InfoRow icon={<ListTodo />} title={item.text ? t("plan.titleWithText", { text: item.text }) : t("plan.title")}>
       {item.steps.length > 0 && item.steps.map((step) => `${STEP_MARK[step.status]} ${step.text}`).join("\n")}
     </InfoRow>
   );
 }
 
 export function SubagentRow({ item }: { item: SubagentItem }) {
+  const t = useT();
   // 取不到任务原文时只有失败原因。
   const summary = item.task.split("\n", 1)[0] || item.reason;
-  return <InfoRow icon={<Bot />} title={`子 agent · ${STATUS_LABEL[item.status]} · ${summary}`} />;
+  return <InfoRow icon={<Bot />} title={t("subagent.title", { status: t(`item.${item.status}`), summary: summary ?? "" })} />;
 }
 
 export function CompactionRow({ item }: { item: CompactionItem }) {
+  const t = useT();
   const tokens =
     item.beforeTokens !== undefined && item.afterTokens !== undefined
       ? ` · ${item.beforeTokens} → ${item.afterTokens} tokens`
       : "";
   return (
-    <InfoRow icon={<Minimize2 />} title={`${item.status === "running" ? "正在压缩上下文" : "上下文已压缩"}${tokens}`}>
+    <InfoRow icon={<Minimize2 />} title={`${t(item.status === "running" ? "compaction.running" : "compaction.done")}${tokens}`}>
       {item.summary}
     </InfoRow>
   );
 }
 
-function answerText(item: QuestionItem): string {
-  if (item.secret || !item.answer) return "已回答";
+function answerText(item: QuestionItem, t: Translate): string {
+  if (item.secret || !item.answer) return t("question.answered");
   const labels = item.answer.selected.map((id) => item.options.find((option) => option.id === id)?.label ?? id);
-  return `已回答：${[...labels, item.answer.text].filter(Boolean).join("；")}`;
+  return t("question.answeredWith", { answer: [...labels, item.answer.text].filter(Boolean).join(t("common.sep")) });
 }
 
 /** 提问卡：选项（单选或多选）和自由输入可以同时使用。密文问题用密码框，提交后不再保留输入。MCP 表单和网址另行渲染。 */
@@ -95,6 +93,7 @@ export function QuestionCard({ item, sessionId }: { item: QuestionItem; sessionI
 }
 
 function PlainQuestion({ item, sessionId }: { item: QuestionItem; sessionId: string }) {
+  const t = useT();
   const [selected, setSelected] = useState<string[]>([]);
   const [text, setText] = useState("");
   // 密文原样提交，不裁剪空白。
@@ -122,7 +121,7 @@ function PlainQuestion({ item, sessionId }: { item: QuestionItem; sessionId: str
           <span className="selectable">{item.prompt}</span>
         </div>
         {item.status !== "pending" ? (
-          <div className="selectable mt-1.5 text-xs text-fg-muted">{item.status === "expired" ? "已失效" : answerText(item)}</div>
+          <div className="selectable mt-1.5 text-xs text-fg-muted">{item.status === "expired" ? t("common.expired") : answerText(item, t)}</div>
         ) : (
           <>
             {item.options.length > 0 && (
@@ -152,14 +151,14 @@ function PlainQuestion({ item, sessionId }: { item: QuestionItem; sessionId: str
                     onKeyDown={(event) => {
                       if (event.key === "Enter" && !event.nativeEvent.isComposing && valid) submit();
                     }}
-                    aria-label="回答"
+                    aria-label={t("question.answerLabel")}
                     autoComplete="off"
-                    placeholder={item.secret ? "输入内容不会显示在记录里" : "输入回答…"}
+                    placeholder={t(item.secret ? "question.secretPlaceholder" : "question.placeholder")}
                     className="selectable h-6 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-xs outline-none focus:border-line-strong placeholder:text-fg-subtle"
                   />
                 )}
                 <Button size="sm" variant="primary" className="ml-auto" disabled={!valid} onClick={() => submit()}>
-                  提交
+                  {t("common.submit")}
                 </Button>
               </div>
             )}

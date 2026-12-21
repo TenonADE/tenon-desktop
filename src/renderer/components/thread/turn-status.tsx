@@ -3,6 +3,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { formatTokens, turnErrorText } from "@/lib/runtime-status";
 import { useApp } from "@/state/store";
+import { useT } from "@/i18n";
 
 /** 从挂载起计时；换一轮时用 key 重新挂载。协议事件不带时间戳，只能按本端看到的时间算。 */
 function Elapsed() {
@@ -17,6 +18,7 @@ function Elapsed() {
 
 /** 输入框上方的一行：当前这一轮的状态。 */
 export function TurnStatus({ sessionId }: { sessionId: string }) {
+  const t = useT();
   const slice = useApp((state) => state.sessions[sessionId]);
   if (!slice) return null;
   const activeTurnId = slice.activeTurnId;
@@ -26,21 +28,21 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
     content = (
       <>
         <StatusDot tone="waiting" />
-        <span className="text-status-waiting">等待你处理</span>
+        <span className="text-status-waiting">{t("turn.waiting")}</span>
       </>
     );
   } else if (!slice.runStarted || slice.sending) {
     content = (
       <>
         <Spinner className="text-status-starting" />
-        启动中…
+        {t("turn.starting")}
       </>
     );
   } else if (activeTurnId) {
     content = (
       <>
         <Spinner className="text-status-running" />
-        运行中 · <Elapsed key={activeTurnId} />
+        {t("turn.running")} · <Elapsed key={activeTurnId} />
       </>
     );
   } else if (slice.lastTurn?.status === "failed") {
@@ -50,7 +52,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
       <>
         <StatusDot tone="error" />
         <span role="alert" className="truncate text-status-error" title={reason}>
-          {error ? turnErrorText(error) : "这一轮失败了"}
+          {error ? turnErrorText(error) : t("turnError.other")}
           {reason ? `：${reason}` : ""}
         </span>
       </>
@@ -59,13 +61,13 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
     content = (
       <>
         <StatusDot tone="interrupted" />
-        已中断
+        {t("turn.interrupted")}
       </>
     );
   } else if (slice.usage) {
     content = (
       <span>
-        输入 {formatTokens(slice.usage.inputTokens)} · 输出 {formatTokens(slice.usage.outputTokens)} tokens
+        {t("turn.usage", { input: formatTokens(slice.usage.inputTokens), output: formatTokens(slice.usage.outputTokens) })}
       </span>
     );
   } else {

@@ -10,12 +10,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import {
-  DISCOVERY_LABEL, discoveryHint, discoveryOf, formatTime, isUsable, quotaText, type DiscoveryStatus,
+  discoveryHint, discoveryLabel, discoveryOf, formatTime, isUsable, quotaText, type DiscoveryStatus,
 } from "@/lib/runtime-status";
 import {
   checkRuntimeUpdate, errorText, handUpdateFailureToAgent, refreshQuota, refreshRuntime, setSettingsOpen, updateRuntime,
 } from "@/state/actions";
 import { useApp } from "@/state/store";
+import { useT } from "@/i18n";
 
 const TONE: Record<DiscoveryStatus, string> = {
   discovering: "text-status-running",
@@ -27,8 +28,9 @@ const TONE: Record<DiscoveryStatus, string> = {
 
 /** 按钮执行期间显示转圈，失败时交给 onError，默认弹出提示。 */
 function useBusy() {
+  const t = useT();
   const [busy, setBusy] = useState<string>();
-  const run = async <T,>(key: string, task: () => Promise<T>, onError = (error: unknown) => toastError("操作失败", errorText(error))) => {
+  const run = async <T,>(key: string, task: () => Promise<T>, onError = (error: unknown) => toastError(t("runtime.opFailed"), errorText(error))) => {
     setBusy(key);
     try {
       return await task();
@@ -43,26 +45,27 @@ function useBusy() {
 }
 
 function Quota({ runtime }: { runtime: Runtime }) {
+  const t = useT();
   const [busy, run] = useBusy();
   const { quotaReport, refreshQuota: canRefresh } = runtime.capabilities;
-  if (!quotaReport && !canRefresh) return <Line label="额度">不支持</Line>;
+  if (!quotaReport && !canRefresh) return <Line label={t("runtime.quota")}>{t("runtime.unsupported")}</Line>;
   const windows = runtime.quota?.windows;
   return (
-    <Line label="额度">
+    <Line label={t("runtime.quota")}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {!windows ? <span>暂无数据</span> : windows.length === 0 ? <span>当前没有额度窗口</span> : windows.map((window) => (
-          <span key={window.id} title={`${window.source === "query" ? "查询" : "调用返回"}于 ${formatTime(window.updatedAt)}`}>
+        {!windows ? <span>{t("runtime.noData")}</span> : windows.length === 0 ? <span>{t("runtime.noWindows")}</span> : windows.map((window) => (
+          <span key={window.id} title={t(window.source === "query" ? "quota.queriedAt" : "quota.reportedAt", { time: formatTime(window.updatedAt) })}>
             <span className="text-fg">{window.label}</span> · {quotaText(window)}
           </span>
         ))}
       </div>
       {canRefresh ? (
         <Button size="sm" disabled={!!busy} onClick={() => void run("quota", () => refreshQuota(runtime.id),
-          (error) => toastError("刷新额度失败", errorText(error)))}>
-          {busy ? <Spinner /> : <RefreshCw />}刷新额度
+          (error) => toastError(t("runtime.refreshQuotaFailed"), errorText(error)))}>
+          {busy ? <Spinner /> : <RefreshCw />}{t("runtime.refreshQuota")}
         </Button>
       ) : (
-        <span className="shrink-0 text-fg-subtle">刷新额度：不支持</span>
+        <span className="shrink-0 text-fg-subtle">{t("runtime.refreshQuotaUnsupported")}</span>
       )}
     </Line>
   );
@@ -70,6 +73,7 @@ function Quota({ runtime }: { runtime: Runtime }) {
 
 /** 交给 agent：选一个同设备的可用 Runtime，新建无项目会话并发出处理目标。 */
 function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: string; onDone(): void }) {
+  const t = useT();
   const candidates = useApp(useShallow((state) =>
     state.runtimes.filter((item) => item.deviceId === runtime.deviceId && isUsable(item))));
   const [open, setOpen] = useState(false);
@@ -88,15 +92,15 @@ function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: 
   };
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-      <Button size="sm" onClick={() => setOpen(true)}>交给 agent 处理</Button>
+      <Button size="sm" onClick={() => setOpen(true)}>{t("runtime.handToAgent")}</Button>
       <DialogPopup
-        title="交给 agent 处理"
-        description="新建一个无项目会话，把报错原文作为数据发给所选 Runtime。agent 只给出分析和建议，不会自动执行命令。"
+        title={t("runtime.handToAgent")}
+        description={t("runtime.handToAgentDesc")}
       >
         {candidates.length === 0 ? (
-          <p className="text-fg-muted">这台设备上没有可用的 Runtime。</p>
+          <p className="text-fg-muted">{t("runtime.noRuntime")}</p>
         ) : (
-          <div role="radiogroup" aria-label="处理用的 Runtime" className="flex flex-col gap-1">
+          <div role="radiogroup" aria-label={t("runtime.handRuntime")} className="flex flex-col gap-1">
             {candidates.map((item) => (
               <label key={item.id} className="flex h-7 items-center gap-2 rounded-md px-2 hover:bg-hover">
                 <input type="radio" name="agent-runtime" checked={chosen === item.id} onChange={() => setTarget(item.id)} />
@@ -108,7 +112,7 @@ function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: 
         )}
         <div className="mt-3 flex justify-end">
           <Button variant="primary" disabled={!chosen || busy} onClick={() => void submit()}>
-            {busy && <Spinner />}新建会话并发送
+            {busy && <Spinner />}{t("runtime.handSubmit")}
           </Button>
         </div>
       </DialogPopup>
@@ -117,24 +121,25 @@ function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: 
 }
 
 function CliUpdate({ runtime }: { runtime: Runtime }) {
+  const t = useT();
   const [busy, run] = useBusy();
   const [info, setInfo] = useState<RuntimeUpdateInfo>();
   const [failure, setFailure] = useState<string>();
   const [updated, setUpdated] = useState<string>();
   const [showRaw, setShowRaw] = useState(true);
   const { checkCliUpdate, updateCli } = runtime.capabilities;
-  if (!checkCliUpdate) return <Line label="CLI 更新">检查更新：不支持</Line>;
+  if (!checkCliUpdate) return <Line label={t("runtime.cliUpdate")}>{t("runtime.checkUnsupported")}</Line>;
 
   const check = () => run("check", async () => {
     setFailure(undefined);
     setUpdated(undefined);
     setInfo(await checkRuntimeUpdate(runtime.id));
-  }, (error) => toastError("检查更新失败", errorText(error)));
+  }, (error) => toastError(t("runtime.checkFailed"), errorText(error)));
   const update = () => run("update", async () => {
     setFailure(undefined);
     const next = await updateRuntime(runtime.id);
     setInfo(undefined);
-    setUpdated(next.cliVersion ? `已更新到 v${next.cliVersion}` : "已更新");
+    setUpdated(next.cliVersion ? t("runtime.updatedTo", { version: next.cliVersion }) : t("runtime.updated"));
   }, (error) => setFailure(errorText(error)));
 
   let result: ReactNode = updated;
@@ -142,21 +147,21 @@ function CliUpdate({ runtime }: { runtime: Runtime }) {
     const newer = info.currentVersion !== info.latestVersion;
     result = (
       <span>
-        {newer ? `有新版 v${info.latestVersion}（当前 v${info.currentVersion}）` : `已是最新 v${info.currentVersion}`}
+        {newer ? t("runtime.newer", { latest: info.latestVersion, current: info.currentVersion }) : t("runtime.upToDate", { current: info.currentVersion })}
         {info.instructions && info.method === "manual" && <span className="block text-fg-subtle">{info.instructions}</span>}
       </span>
     );
   }
   return (
     <>
-      <Line label="CLI 更新">
+      <Line label={t("runtime.cliUpdate")}>
         <div className="min-w-0 flex-1">{result}</div>
         <Button size="sm" disabled={!!busy} onClick={() => void check()}>
-          {busy === "check" && <Spinner />}检查更新
+          {busy === "check" && <Spinner />}{t("runtime.check")}
         </Button>
         {info?.canUpdate && info.method === "native" && updateCli && (
           <Button size="sm" variant="primary" disabled={!!busy} onClick={() => void update()} title={info.instructions}>
-            {busy === "update" && <Spinner />}更新
+            {busy === "update" && <Spinner />}{t("runtime.update")}
           </Button>
         )}
       </Line>
@@ -168,7 +173,7 @@ function CliUpdate({ runtime }: { runtime: Runtime }) {
               className="flex min-w-0 flex-1 items-center gap-1 text-left text-status-error"
             >
               <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", showRaw && "rotate-90")} />
-              更新失败，报错原文
+              {t("runtime.updateFailed")}
             </button>
             <HandToAgent runtime={runtime} message={failure} onDone={() => setFailure(undefined)} />
           </div>
@@ -193,6 +198,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function RuntimeRow({ runtime }: { runtime: Runtime }) {
+  const t = useT();
   const [busy, run] = useBusy();
   const status = discoveryOf(runtime);
   const hint = discoveryHint(runtime);
@@ -202,14 +208,14 @@ export function RuntimeRow({ runtime }: { runtime: Runtime }) {
         <span className="font-medium">{runtime.harness}/{runtime.accountId}</span>
         <Pill className={TONE[status]}>
           {status === "discovering" && <Spinner className="size-2.5" />}
-          {DISCOVERY_LABEL[status]}
+          {discoveryLabel(status)}
         </Pill>
         {runtime.cliVersion && <span className="text-xs text-fg-muted">v{runtime.cliVersion}</span>}
         <Button
-          size="sm" variant="ghost" className="ml-auto" disabled={!!busy} aria-label={`刷新 ${runtime.harness}/${runtime.accountId}`}
-          onClick={() => void run("refresh", () => refreshRuntime(runtime.id), (error) => toastError("刷新失败", errorText(error)))}
+          size="sm" variant="ghost" className="ml-auto" disabled={!!busy} aria-label={`${t("common.refresh")} ${runtime.harness}/${runtime.accountId}`}
+          onClick={() => void run("refresh", () => refreshRuntime(runtime.id), (error) => toastError(t("common.refreshFailed"), errorText(error)))}
         >
-          {busy ? <Spinner /> : <RefreshCw />}刷新
+          {busy ? <Spinner /> : <RefreshCw />}{t("common.refresh")}
         </Button>
       </div>
       {hint && <p className={cn("mt-1 text-xs", status === "failed" ? "text-status-error" : "text-fg-muted")}>{hint}</p>}

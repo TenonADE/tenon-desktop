@@ -11,6 +11,7 @@ import { app, MessageChannelMain, type MessagePortMain, type WebContents } from 
 import type { HostDirectory } from "./hosts";
 import type { DaemonLink } from "./remote-link";
 import { Channels, MAX_LINE_BYTES, type LinkClosed, type TransportOpenResult } from "../shared/bridge";
+import { t } from "./language";
 
 const START_TIMEOUT_MS = 15_000;
 const CONNECT_RETRIES = 10;
@@ -62,16 +63,16 @@ function startDaemon(): Promise<void> {
     });
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`daemon 启动超时（${entry}）`));
+      reject(new Error(t("main.daemonTimeout", { entry })));
     }, START_TIMEOUT_MS);
     child.once("error", (error) => {
       clearTimeout(timer);
-      reject(new Error(`无法运行 node ${entry}：${error.message}`));
+      reject(new Error(t("main.daemonSpawn", { entry, error: error.message })));
     });
     child.once("exit", (code) => {
       clearTimeout(timer);
       if (code === 0) resolvePromise();
-      else reject(new Error(`daemon 启动失败（退出码 ${code}）：${stderr.trim() || entry}`));
+      else reject(new Error(t("main.daemonExit", { code: String(code), detail: stderr.trim() || entry })));
     });
   }).finally(() => {
     starting = null;
@@ -108,7 +109,7 @@ function localLink(socket: Socket): DaemonLink {
       socket.on("data", (chunk: Buffer) => {
         let start = 0;
         for (let end = chunk.indexOf(0x0a); end !== -1; end = chunk.indexOf(0x0a, start)) {
-          if (pendingBytes + end - start > MAX_LINE_BYTES) return closed("daemon 发送的单行超过 1 MiB");
+          if (pendingBytes + end - start > MAX_LINE_BYTES) return closed(t("main.lineTooLong"));
           pending.push(chunk.subarray(start, end));
           const line = Buffer.concat(pending).toString("utf8");
           pending = [];
@@ -118,9 +119,9 @@ function localLink(socket: Socket): DaemonLink {
         }
         pending.push(chunk.subarray(start));
         pendingBytes += chunk.length - start;
-        if (pendingBytes > MAX_LINE_BYTES) closed("daemon 发送的单行超过 1 MiB");
+        if (pendingBytes > MAX_LINE_BYTES) closed(t("main.lineTooLong"));
       });
-      socket.on("close", () => closed("daemon 连接已断开"));
+      socket.on("close", () => closed(t("main.daemonClosed")));
       socket.on("error", (error) => closed(error.message));
     },
     send: (line) => socket.write(line + "\n"),
@@ -136,7 +137,7 @@ function linksOf(contents: WebContents): Set<(reason: string) => void> {
   const links = new Set<(reason: string) => void>();
   linksByContents.set(contents.id, links);
   const closeAll = () => {
-    for (const close of [...links]) close("页面已离开");
+    for (const close of [...links]) close(t("main.pageLeft"));
   };
   // 连接的生命周期跟随页面：刷新、崩溃、销毁都断开。
   contents.on("did-start-navigation", (details) => {
@@ -165,7 +166,7 @@ export async function pairHost(contents: WebContents, hosts: HostDirectory, link
 export async function openTransport(
   contents: WebContents, hosts: HostDirectory, hostId: string | null, requestId: string,
 ): Promise<TransportOpenResult> {
-  if (hostId !== hosts.selected) return { ok: false, error: "主机已切换" };
+  if (hostId !== hosts.selected) return { ok: false, error: t("main.hostSwitched") };
   const links = linksOf(contents);
   const abort = new AbortController();
   let link: DaemonLink | undefined;
@@ -188,27 +189,27 @@ export async function openTransport(
       : await hosts.connect(hostId, abort.signal);
     if (abort.signal.aborted || contents.isDestroyed() || hosts.selected !== hostId) {
       link.close();
-      return { ok: false, error: "已离开当前主机" };
+      return { ok: false, error: t("main.leftHost") };
     }
     const { port1, port2 } = new MessageChannelMain();
     port = port1;
     port.on("message", ({ data }) => {
       if (typeof data !== "string" || abort.signal.aborted) return;
-      if (Buffer.byteLength(data) > MAX_LINE_BYTES) return close("发往 daemon 的帧超过 1 MiB");
+      if (Buffer.byteLength(data) > MAX_LINE_BYTES) return close(t("main.frameTooLong"));
       try {
         link?.send(data);
       } catch {
-        close("发送失败");
+        close(t("main.sendFailed"));
       }
     });
-    port.on("close", () => close("渲染层已关闭端口"));
+    port.on("close", () => close(t("main.portClosed")));
     port.start();
     contents.postMessage(Channels.transportPort, requestId, [port2]);
     link.start((line) => port1.postMessage(line), close);
     return { ok: true };
   } catch (error) {
-    close("连接失败");
-    return { ok: false, error: error instanceof Error ? error.message : "连接失败" };
+    close(t("main.connectFailed"));
+    return { ok: false, error: error instanceof Error ? error.message : t("main.connectFailed") };
   }
 }
 

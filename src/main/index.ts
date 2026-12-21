@@ -2,8 +2,10 @@ import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from "electron";
 import { Channels, type HostInfo, type HostResult } from "../shared/bridge";
+import { isLanguagePreference } from "../shared/i18n";
 import { closeAllLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
+import { initLanguage, languageState, setLanguage, t } from "./language";
 
 const background = process.argv.includes("--background");
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
@@ -65,10 +67,49 @@ if (!app.requestSingleInstanceLock()) {
   };
 
   const buildMenu = () => {
-    const template: Electron.MenuItemConstructorOptions[] = [
-      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
-      { role: "editMenu" },
-      { role: "viewMenu" },
+    const mac = process.platform === "darwin";
+    const name = app.getName();
+        const template: Electron.MenuItemConstructorOptions[] = [
+      ...(mac ? [{
+        label: name,
+        submenu: [
+          { role: "about" as const, label: t("menu.about", { app: name }) },
+          { type: "separator" as const },
+          { role: "services" as const, label: t("menu.services") },
+          { type: "separator" as const },
+          { role: "hide" as const, label: t("menu.hide", { app: name }) },
+          { role: "hideOthers" as const, label: t("menu.hideOthers") },
+          { role: "unhide" as const, label: t("menu.showAll") },
+          { type: "separator" as const },
+          { role: "quit" as const, label: t("menu.quit", { app: name }) },
+        ],
+      }] : []),
+      {
+        label: t("menu.edit"),
+        submenu: [
+          { role: "undo", label: t("menu.undo") },
+          { role: "redo", label: t("menu.redo") },
+          { type: "separator" },
+          { role: "cut", label: t("menu.cut") },
+          { role: "copy", label: t("menu.copy") },
+          { role: "paste", label: t("menu.paste") },
+          { role: "selectAll", label: t("menu.selectAll") },
+        ],
+      },
+      {
+        label: t("menu.view"),
+        submenu: [
+          { role: "reload", label: t("menu.reload") },
+          { role: "forceReload", label: t("menu.forceReload") },
+          { role: "toggleDevTools", label: t("menu.toggleDevTools") },
+          { type: "separator" },
+          { role: "resetZoom", label: t("menu.resetZoom") },
+          { role: "zoomIn", label: t("menu.zoomIn") },
+          { role: "zoomOut", label: t("menu.zoomOut") },
+          { type: "separator" },
+          { role: "togglefullscreen", label: t("menu.fullscreen") },
+        ],
+      },
       {
         label: "Developer",
         submenu: [
@@ -81,10 +122,19 @@ if (!app.requestSingleInstanceLock()) {
               if (mainWindow) loadRenderer(mainWindow);
             },
           },
-          { role: "toggleDevTools" },
+          { role: "toggleDevTools", label: t("menu.toggleDevTools") },
         ],
       },
-      { role: "windowMenu" },
+      {
+        label: t("menu.window"),
+        submenu: [
+          { role: "minimize", label: t("menu.minimize") },
+          { role: "zoom", label: t("menu.zoom") },
+          ...(mac
+            ? [{ type: "separator" as const }, { role: "front" as const, label: t("menu.front") }]
+            : [{ role: "close" as const, label: t("menu.closeWindow") }]),
+        ],
+      },
     ];
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   };
@@ -96,6 +146,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(() => {
+    initLanguage(join(app.getPath("userData"), "settings.json"), app.getPreferredSystemLanguages());
     // 仅允许应用资源和开发服务器。网络连接和 userData 下的文件均由主进程管理。
     const dev = process.env.ELECTRON_RENDERER_URL;
     const renderer = pathToFileURL(join(__dirname, "../renderer") + sep).href;
@@ -109,7 +160,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     function checkSender(event: IpcMainInvokeEvent): BrowserWindow {
       if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
-        throw new Error("无效的页面");
+        throw new Error(t("main.invalidPage"));
       }
       return mainWindow;
     }
@@ -120,10 +171,10 @@ if (!app.requestSingleInstanceLock()) {
     async function changeHost(change: () => HostInfo | null | Promise<HostInfo>): Promise<HostResult> {
       try {
         const current = await change();
-        closeAllLinks("主机已切换");
+        closeAllLinks(t("main.hostSwitched"));
         return { ok: true, current };
       } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : "切换主机失败" };
+        return { ok: false, error: error instanceof Error ? error.message : t("main.switchFailed") };
       }
     }
     ipcMain.handle(Channels.hostsList, (event) => hosts(event).list());
@@ -134,6 +185,17 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(Channels.dialogPickDirectory, async (event, title: string) => {
       const result = await dialog.showOpenDialog(checkSender(event), { title, properties: ["openDirectory"] });
       return result.canceled ? null : (result.filePaths[0] ?? null);
+    });
+    ipcMain.handle(Channels.languageGet, (event) => {
+      checkSender(event);
+      return languageState();
+    });
+    ipcMain.handle(Channels.languageSet, (event, preference: unknown) => {
+      checkSender(event);
+      if (!isLanguagePreference(preference)) throw new Error("Invalid language");
+      const state = setLanguage(preference);
+      buildMenu();
+      return state;
     });
     ipcMain.handle(Channels.transportOpen, (event, id: string | null, requestId: string) =>
       openTransport(event.sender, hosts(event), id, requestId));
@@ -146,7 +208,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // daemon 是独立进程，窗口关闭和应用退出都不停止它，只断开本端连接。
   app.on("before-quit", () => {
-    closeAllLinks("应用退出");
+    closeAllLinks(t("main.appQuit"));
     directory?.close();
   });
   app.on("window-all-closed", () => {

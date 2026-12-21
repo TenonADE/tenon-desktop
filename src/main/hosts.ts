@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { generateKeyPair, parseMdnsTxt, parsePairingLink } from "@tenonade/protocol/connection";
 import Bonjour from "bonjour-service";
 import type { HostInfo, Hosts } from "../shared/bridge";
+import { t } from "./language";
 import { openRemote } from "./remote-link";
 
 interface Host {
@@ -21,7 +22,7 @@ interface Saved {
 function readPrivate(file: string) {
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return;
-  if (!stat.isFile()) throw new Error("主机数据文件无效");
+  if (!stat.isFile()) throw new Error(t("main.invalidHostFile"));
   chmodSync(file, 0o600);
   return readFileSync(file);
 }
@@ -69,7 +70,7 @@ export class HostDirectory {
   private identity() {
     const saved = readPrivate(this.keyFile);
     if (saved) {
-      if (saved.length !== 32) throw new Error("客户端密钥无效");
+      if (saved.length !== 32) throw new Error(t("main.invalidKey"));
       return saved;
     }
     const { secretKey } = generateKeyPair();
@@ -86,7 +87,7 @@ export class HostDirectory {
 
   private lookup(id: string) {
     const host = this.saved.hosts.find((item) => item.publicKey === id);
-    if (!host) throw new Error("请先配对这台主机");
+    if (!host) throw new Error(t("main.pairFirst"));
     return host;
   }
 
@@ -112,7 +113,7 @@ export class HostDirectory {
     try {
       parsed = parsePairingLink(link.trim());
     } catch {
-      throw new Error("配对链接格式无效");
+      throw new Error(t("main.invalidLink"));
     }
     const connection = await openRemote(parsed.addresses, this.identity(), { pairingLink: link.trim() }, signal);
     connection.link.close();

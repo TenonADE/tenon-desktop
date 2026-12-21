@@ -1,3 +1,5 @@
+import type { LanguagePreference, LanguageState } from "./i18n";
+
 // 主进程、preload、渲染层共用的通道名和桥接类型。
 // 系统能力的通道一律按 `desktop:<域>:<动作>` 命名；业务消息不走这里，走 MessagePort。
 
@@ -10,6 +12,8 @@ export const Channels = {
   hostsSelect: "desktop:hosts:select",
   /** 选本地目录，例如安装插件。取消时返回 null。 */
   dialogPickDirectory: "desktop:dialog:pick-directory",
+  languageGet: "desktop:language:get",
+  languageSet: "desktop:language:set",
 } as const;
 
 /** preload 把 MessagePort 转交给页面主世界时用的 window.postMessage 标记。 */
@@ -48,6 +52,9 @@ export interface DesktopBridge {
   selectHost(hostId: string | null): Promise<HostResult>;
   pairHost(link: string): Promise<HostResult>;
   pickDirectory(title: string): Promise<string | null>;
+  /** 界面语言偏好，以及它解析出的实际语言。 */
+  getLanguage(): Promise<LanguageState>;
+  setLanguage(preference: LanguagePreference): Promise<LanguageState>;
 }
 
 declare global {

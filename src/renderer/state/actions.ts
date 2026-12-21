@@ -18,17 +18,18 @@ import {
   cacheLocalPeer, cachedLocalPeer, isScratch, loadReadSeq, markRead, updateSlice, useApp, type ConnectHostRequest,
   type Draft,
 } from "./store";
+import { t } from "../i18n";
 
 let client: ProtocolClient | undefined;
 let demo: MockDaemon | undefined;
 
 export function errorText(error: unknown): string {
   if (error instanceof RequestError && error.error.type === "UnsupportedCapability") {
-    return error.error.message ?? `Runtime 不支持 ${error.error.capability}`;
+    return error.error.message ?? t("error.capability", { capability: error.error.capability });
   }
   if (error instanceof RequestError && error.error.type === "CommandError") {
     const { code, message } = error.error;
-    if (code === "PermissionDenied") return `权限不足：${message ?? "超出授权范围"}`;
+    if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });
     const hint = peerErrorHint(code);
     if (hint) return hint;
   }
@@ -79,7 +80,7 @@ async function refreshLanStatus() {
     if (client === c && enabled) useApp.setState({ localPort: port });
   } catch (error) {
     if (client === c && useApp.getState().connection.status === "open") {
-      toastError("查询局域网状态失败", errorText(error));
+      toastError(t("error.lanStatus"), errorText(error));
     }
   }
 }
@@ -94,7 +95,7 @@ export function simulateDisconnect(): void {
 }
 
 function must(): ProtocolClient {
-  if (!client) throw new Error("客户端未启动");
+  if (!client) throw new Error(t("error.noClient"));
   return client;
 }
 
@@ -152,7 +153,7 @@ async function refresh(): Promise<void> {
       openSession(pending);
     }
   } catch (error) {
-    if (c === client) toastError("读取会话列表失败", errorText(error));
+    if (c === client) toastError(t("error.listSessions"), errorText(error));
   }
 }
 
@@ -179,7 +180,7 @@ export async function switchHost(hostId: string | null, openId?: string): Promis
 
 function applyHostResult(result: HostResult, openId?: string): boolean {
   if (!result.ok) {
-    toastError("切换主机失败", result.error);
+    toastError(t("host.switchFailed"), result.error);
     return false;
   }
   startClient(false, result.current, openId);
@@ -198,7 +199,7 @@ async function openAcross(request: ConnectHostRequest): Promise<void> {
     if (await pairedHost(request.hostId)) await switchHost(request.hostId, request.sessionId);
     else useApp.setState({ connectHost: request });
   } catch {
-    toastError("无法读取主机列表");
+    toastError(t("error.hostList"));
   }
 }
 
@@ -220,7 +221,7 @@ export function openDelegatedFrom(from: DelegatedFrom): void {
     void switchHost(null, from.sessionId);
     return;
   }
-  void openAcross({ hostId: from.peerId, name: from.deviceId ?? "发起机", sessionId: from.sessionId, role: "source" });
+  void openAcross({ hostId: from.peerId, name: from.deviceId ?? t("error.originComputer"), sessionId: from.sessionId, role: "source" });
 }
 
 export function closeConnectHost(): void {
@@ -236,14 +237,14 @@ export async function pairAndOpen(link: string): Promise<string | undefined> {
   const matched = result.current?.id === request.hostId;
   useApp.setState({ connectHost: undefined });
   applyHostResult(result, matched ? request.sessionId : undefined);
-  if (!matched) toastError("配对的不是目标主机", `已连接 ${result.current?.name ?? "新主机"}，但它不是 ${request.name}`);
+  if (!matched) toastError(t("error.wrongHost"), t("error.wrongHostDetail", { connected: result.current?.name ?? t("error.newHost"), expected: request.name }));
 }
 
 export async function cancelDelegation(sessionId: string, delegationId: string): Promise<void> {
   try {
     await must().request({ type: "CancelDelegation", sessionId, delegationId });
   } catch (error) {
-    toastError("取消委派失败", errorText(error));
+    toastError(t("error.cancelDelegation"), errorText(error));
   }
 }
 
@@ -266,7 +267,7 @@ export async function loadPeers(): Promise<void> {
     cacheLocalPeer(identity.peerId);
     useApp.setState({ peerIdentity: identity, peers: list.peers });
   } catch (error) {
-    if (c === client) toastError("读取跨机配对失败", errorText(error));
+    if (c === client) toastError(t("error.readPeers"), errorText(error));
   }
 }
 
@@ -275,7 +276,7 @@ export async function pairPeer(link: string): Promise<PeerTarget> {
   try {
     decodeCommand({ type: "PairPeer", link });
   } catch {
-    throw new Error("邀请格式无效。请复制目标机生成的完整邀请");
+    throw new Error(t("error.badInvite"));
   }
   const c = must();
   const peer = await c.request({ type: "PairPeer", link });
@@ -321,7 +322,7 @@ async function loadPlugins(): Promise<void> {
     // 列表经 onPlugins 按收帧顺序写入。
     await c.request({ type: "ListPlugins", subscribe: true });
   } catch (error) {
-    if (c === client) toastError("读取插件列表失败", errorText(error));
+    if (c === client) toastError(t("error.readPlugins"), errorText(error));
   }
 }
 
@@ -344,7 +345,7 @@ export async function loadPluginView(pluginId: string, subscribe?: boolean): Pro
     const view = await c.request({ type: "GetPluginView", pluginId, ...(subscribe === undefined ? {} : { subscribe }) });
     if (c === client) useApp.setState((state) => ({ pluginViews: { ...state.pluginViews, [pluginId]: view.items } }));
   } catch (error) {
-    if (c === client) toastError("读取插件视图失败", errorText(error));
+    if (c === client) toastError(t("error.readPluginView"), errorText(error));
   }
 }
 
@@ -373,7 +374,7 @@ export async function loadRemoteRuntimes(): Promise<void> {
     const { runtimes } = await c.request({ type: "ListRemoteRuntimes" });
     if (c === client) useApp.setState({ remoteRuntimes: runtimes });
   } catch (error) {
-    if (c === client) toastError("读取其他电脑上的 Runtime 失败", errorText(error));
+    if (c === client) toastError(t("error.readRemoteRuntimes"), errorText(error));
   }
 }
 
@@ -383,7 +384,7 @@ export async function handoff(sessionId: string, toRuntimeId: string, remote?: R
     await must().request({ type: "Handoff", sessionId, toRuntimeId, ...(remote ? { remote } : {}) });
     return true;
   } catch (error) {
-    toastError("交接失败", errorText(error));
+    toastError(t("error.handoff"), errorText(error));
     return false;
   }
 }
@@ -394,7 +395,7 @@ export async function sendMessage(text: string): Promise<void> {
   try {
     if (!id) {
       const { projectId, runtimeId, remote, plugins } = useApp.getState().draft;
-      if (!projectId || !runtimeId) throw new Error("先选择项目和 Runtime");
+      if (!projectId || !runtimeId) throw new Error(t("error.pickFirst"));
       // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
       const session = await c.request({
         type: "CreateSession", projectId, runtimeId, title: text.slice(0, 40),
@@ -414,7 +415,7 @@ export async function sendMessage(text: string): Promise<void> {
   } catch (error) {
     if (c !== client) return;
     if (id) updateSlice(id, (slice) => ({ ...slice, sending: false }));
-    toastError("发送失败", errorText(error));
+    toastError(t("error.send"), errorText(error));
   }
 }
 
@@ -424,7 +425,7 @@ export async function stopTurn(sessionId: string): Promise<void> {
   try {
     await must().request({ type: "CancelTurn", sessionId, turnId });
   } catch (error) {
-    toastError("停止失败", errorText(error));
+    toastError(t("error.stop"), errorText(error));
   }
 }
 
@@ -432,7 +433,7 @@ export async function decideApproval(sessionId: string, approvalId: string, deci
   try {
     await must().request({ type: "DecideApproval", sessionId, approvalId, decision });
   } catch (error) {
-    toastError("审批提交失败", errorText(error));
+    toastError(t("error.approval"), errorText(error));
   }
 }
 
@@ -441,7 +442,7 @@ export async function answerQuestion(sessionId: string, questionId: string, answ
     await must().request({ type: "AnswerQuestion", sessionId, questionId, answer });
     return true;
   } catch (error) {
-    toastError("回答提交失败", errorText(error));
+    toastError(t("error.answer"), errorText(error));
     return false;
   }
 }
@@ -450,7 +451,7 @@ export async function setUnattended(sessionId: string, enabled: boolean): Promis
   try {
     putSession(await must().request({ type: "SetUnattended", sessionId, enabled }));
   } catch (error) {
-    toastError(enabled ? "开启无人值守失败" : "关闭无人值守失败", errorText(error));
+    toastError(t(enabled ? "error.unattendedOn" : "error.unattendedOff"), errorText(error));
   }
 }
 
@@ -467,7 +468,7 @@ export async function loadGlobalDelegationTools(): Promise<void> {
     const { enabled } = await must().request({ type: "GetGlobalDelegationTools" });
     useApp.setState({ globalDelegationTools: enabled });
   } catch (error) {
-    toastError("读取委派工具设置失败", errorText(error));
+    toastError(t("error.readDelegationTools"), errorText(error));
   }
 }
 
@@ -476,7 +477,7 @@ export async function setGlobalDelegationTools(enabled: boolean): Promise<void> 
     const result = await must().request({ type: "SetGlobalDelegationTools", enabled });
     useApp.setState({ globalDelegationTools: result.enabled });
   } catch (error) {
-    toastError("修改委派工具设置失败", errorText(error));
+    toastError(t("error.setDelegationTools"), errorText(error));
   }
 }
 
@@ -507,7 +508,7 @@ export async function forkSession(sessionId: string, at: ForkPoint): Promise<voi
     addSession(session);
     selectSession(session.id);
   } catch (error) {
-    toastError("分叉失败", errorText(error));
+    toastError(t("error.fork"), errorText(error));
   }
 }
 
@@ -517,7 +518,7 @@ export async function handUpdateFailureToAgent(failed: Runtime, runtimeId: strin
   let sessionId: string | undefined;
   try {
     const session = await c.request({
-      type: "CreateSession", runtimeId, delegationTools: false, title: `处理 ${failed.harness} CLI 更新失败`,
+      type: "CreateSession", runtimeId, delegationTools: false, title: t("updateTask.title", { harness: failed.harness }),
     });
     if (c !== client) return false;
     sessionId = session.id;
@@ -530,7 +531,7 @@ export async function handUpdateFailureToAgent(failed: Runtime, runtimeId: strin
   } catch (error) {
     if (c !== client) return false;
     if (sessionId) updateSlice(sessionId, (slice) => ({ ...slice, sending: false }));
-    toastError("交给 agent 失败", errorText(error));
+    toastError(t("error.handToAgent"), errorText(error));
     return false;
   }
 }

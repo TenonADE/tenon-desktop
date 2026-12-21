@@ -1,6 +1,7 @@
 // 本机和远端都由主进程接到 MessagePort，这里只收发完整的协议帧。
 import { TRANSPORT_PORT_MESSAGE, type PortFrame } from "../../shared/bridge";
 import type { Transport, TransportHandlers } from "./transport";
+import { t } from "../i18n";
 
 function nextPort(signal: AbortSignal, requestId: string): Promise<MessagePort> {
   return new Promise((resolve) => {
@@ -18,7 +19,7 @@ function nextPort(signal: AbortSignal, requestId: string): Promise<MessagePort> 
 
 export async function openPortTransport(hostId: string | null, handlers: TransportHandlers): Promise<Transport> {
   const bridge = window.tenon;
-  if (!bridge) throw new Error("不在桌面端内运行，无法连接 daemon");
+  if (!bridge) throw new Error(t("error.notDesktop"));
 
   const abort = new AbortController();
   // 切换主机时旧连接可能还在拨号，只接收本次请求的端口。

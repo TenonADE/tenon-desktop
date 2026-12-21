@@ -1,6 +1,7 @@
 import { Toast } from "@base-ui/react/toast";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
+import { useT } from "@/i18n";
 
 /** 全局 toast 管理器，React 之外（例如请求失败的回调里）也能直接调用。 */
 export const toastManager = Toast.createToastManager();
@@ -10,6 +11,7 @@ export function toastError(title: string, description?: string): void {
 }
 
 function ToastList() {
+  const t = useT();
   const { toasts } = Toast.useToastManager();
   return toasts.map((toast) => (
     <Toast.Root
@@ -21,7 +23,7 @@ function ToastList() {
         <Toast.Title className="text-[13px] font-medium" />
         <Toast.Description className="mt-0.5 text-xs break-words text-fg-muted" />
       </div>
-      <Toast.Close className="rounded p-0.5 text-fg-subtle hover:bg-hover" aria-label="关闭">
+      <Toast.Close className="rounded p-0.5 text-fg-subtle hover:bg-hover" aria-label={t("common.close")}>
         <X className="size-3.5" />
       </Toast.Close>
     </Toast.Root>

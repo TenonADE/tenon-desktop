@@ -5,6 +5,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { summarizeTools, type ToolGroupItem } from "@/lib/group-timeline";
 import { toolOutput } from "@/lib/tool-output";
+import { useT } from "@/i18n";
 
 function ToolStatusIcon({ status }: { status: ItemStatus }) {
   if (status === "pending" || status === "running") return <Spinner className="size-3 text-status-running" />;
@@ -41,6 +42,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
 
 /** 连续的工具调用折叠成一行摘要，点开看每一个。 */
 export function ToolGroup({ item }: { item: ToolGroupItem }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const summary = summarizeTools(item.tools);
   return (
@@ -55,9 +57,9 @@ export function ToolGroup({ item }: { item: ToolGroupItem }) {
         ) : (
           <ToolStatusIcon status={summary.failed > 0 ? "failed" : "completed"} />
         )}
-        <span className="font-medium text-fg">{summary.total} 个工具调用</span>
+        <span className="font-medium text-fg">{t("tool.callCount", { count: summary.total })}</span>
         <span className="min-w-0 flex-1 truncate text-xs">{summary.label}</span>
-        {summary.failed > 0 && <span className="text-xs text-status-error">{summary.failed} 个失败</span>}
+        {summary.failed > 0 && <span className="text-xs text-status-error">{t("tool.failedCount", { count: summary.failed })}</span>}
         <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
       </button>
       {open && (

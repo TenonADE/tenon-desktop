@@ -11,6 +11,7 @@ import {
   type Turn,
   type TurnError,
 } from "@tenonade/protocol";
+import { t } from "../i18n";
 
 export interface SessionSlice {
   id: string;
@@ -90,7 +91,7 @@ function put(slice: SessionSlice, item: SessionItem): SessionSlice {
 
 /** Run 失败时补一条错误。轮次内已写过同样的错误条目时不再重复显示。 */
 function runFailed(slice: SessionSlice, runId: string, reason: string | undefined): SessionSlice {
-  const message = reason ?? "运行失败";
+  const message = reason ?? t("error.runFailed");
   const last = slice.items.at(-1);
   if (last?.type === "error" && last.message === message) return slice;
   return put(slice, { type: "error", id: `local:run:${runId}`, status: "failed", message, retryable: false });

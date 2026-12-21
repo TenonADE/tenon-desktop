@@ -1,5 +1,6 @@
-// MCP 表单的本地校验和提交内容。规则与 protocol 的 isValidQuestionAnswer 一致，另给出逐字段的中文提示。
+// MCP 表单的本地校验和提交内容。规则与 protocol 的 isValidQuestionAnswer 一致，另给出逐字段的提示。
 import type { McpForm, McpFormField, McpFormValue } from "@tenonade/protocol";
+import { t } from "../i18n";
 
 /** 表单里各字段的编辑值：文本框保留原始字符串，提交时再按类型转换。 */
 export type Draft = Record<string, string | boolean | string[] | undefined>;
@@ -19,27 +20,27 @@ const count = (text: string) => [...text].length;
 
 /** 单个字段的错误提示，空串表示通过。 */
 export function fieldError(field: McpFormField, value: McpFormValue | undefined): string {
-  if (value === undefined || value === "") return field.required ? "必填" : "";
+  if (value === undefined || value === "") return field.required ? t("form.required") : "";
   switch (field.kind) {
     case "string": {
       const length = count(value as string);
-      if (field.minLength !== undefined && length < field.minLength) return `至少 ${field.minLength} 个字`;
-      if (field.maxLength !== undefined && length > field.maxLength) return `最多 ${field.maxLength} 个字`;
+      if (field.minLength !== undefined && length < field.minLength) return t("form.minLength", { count: field.minLength });
+      if (field.maxLength !== undefined && length > field.maxLength) return t("form.maxLength", { count: field.maxLength });
       return "";
     }
     case "integer":
     case "number": {
       const n = value as number;
-      if (!Number.isFinite(n)) return "请输入数字";
-      if (field.kind === "integer" && !Number.isSafeInteger(n)) return "请输入整数";
-      if (field.minimum !== undefined && n < field.minimum) return `不能小于 ${field.minimum}`;
-      if (field.maximum !== undefined && n > field.maximum) return `不能大于 ${field.maximum}`;
+      if (!Number.isFinite(n)) return t("form.number");
+      if (field.kind === "integer" && !Number.isSafeInteger(n)) return t("form.integer");
+      if (field.minimum !== undefined && n < field.minimum) return t("form.min", { count: field.minimum });
+      if (field.maximum !== undefined && n > field.maximum) return t("form.max", { count: field.maximum });
       return "";
     }
     case "multiSelect": {
       const length = (value as string[]).length;
-      if (field.minItems !== undefined && length < field.minItems) return `至少选 ${field.minItems} 项`;
-      if (field.maxItems !== undefined && length > field.maxItems) return `最多选 ${field.maxItems} 项`;
+      if (field.minItems !== undefined && length < field.minItems) return t("form.minItems", { count: field.minItems });
+      if (field.maxItems !== undefined && length > field.maxItems) return t("form.maxItems", { count: field.maxItems });
       return "";
     }
     default:

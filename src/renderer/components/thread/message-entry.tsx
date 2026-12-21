@@ -8,9 +8,11 @@ import { forkSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
 import { pluginName, useApp, useSlice } from "@/state/store";
 import { Markdown } from "./markdown";
+import { useT } from "@/i18n";
 
 /** 可写、空闲的会话可以从已完成的回复处分叉。 */
 function ForkButton({ item, sessionId }: { item: AgentMessageItem; sessionId: string }) {
+  const t = useT();
   const allowed = useApp((state) => {
     const slice = state.sessions[sessionId];
     return !!slice?.session && !slice.session.readOnly && slice.activeTurnId === undefined && !slice.sending;
@@ -18,11 +20,11 @@ function ForkButton({ item, sessionId }: { item: AgentMessageItem; sessionId: st
   if (!allowed || item.status !== "completed") return null;
   return (
     <Button
-      size="sm" variant="ghost" aria-label="从这里分叉"
+      size="sm" variant="ghost" aria-label={t("message.forkHere")}
       className="absolute -bottom-2 right-0 bg-app opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       onClick={() => void forkSession(sessionId, { kind: "item", id: item.id })}
     >
-      <GitBranch />从这里分叉
+      <GitBranch />{t("message.forkHere")}
     </Button>
   );
 }
@@ -41,16 +43,17 @@ function AgentMessage({ item, sessionId }: { item: AgentMessageItem; sessionId: 
 
 /** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */
 function PluginWake({ item, wake }: { item: UserMessageItem; wake: PluginTurn }) {
+  const t = useT();
   const name = useApp((state) => pluginName(state.plugins, wake.pluginId));
   const { tokens } = wake;
   return (
     <div className="py-1.5 text-fg-muted">
       <div className="flex h-7 items-center gap-2 px-1.5 text-xs [&_svg]:size-3.5">
         <Puzzle />
-        <span>{name} 唤醒</span>
+        <span>{t("message.pluginWake", { name })}</span>
         {tokens && (
           <span className="tabular-nums text-fg-subtle">
-            · 本轮输入 {formatTokens(tokens.inputTokens)} · 输出 {formatTokens(tokens.outputTokens)} tokens
+            · {t("message.wakeTokens", { input: formatTokens(tokens.inputTokens), output: formatTokens(tokens.outputTokens) })}
           </span>
         )}
       </div>
@@ -61,11 +64,12 @@ function PluginWake({ item, wake }: { item: UserMessageItem; wake: PluginTurn })
 
 /** 这一轮换了运行的机器：在其他电脑上，或回到本机。 */
 function PlaceChange({ peerId }: { peerId: string | null }) {
+  const t = useT();
   const name = useApp((state) => (peerId ? peerName(peerId, state.peers, state.remoteRuntimes) : undefined));
   return (
     <div className="flex h-7 items-center gap-2 px-1.5 text-xs text-fg-muted [&_svg]:size-3.5">
       <Laptop />
-      <span>{name ? `以下在 ${name} 上运行 · 镜像` : "以下回到本机运行"}</span>
+      <span>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</span>
     </div>
   );
 }

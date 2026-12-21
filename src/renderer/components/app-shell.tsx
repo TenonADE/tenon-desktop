@@ -17,20 +17,22 @@ import { SessionList } from "./sidebar/session-list";
 import { DelegatedFrom, ForkedFrom } from "./thread/delegation-entries";
 import { Thread } from "./thread/thread";
 import { TurnStatus } from "./thread/turn-status";
+import { useT } from "@/i18n";
 
 const isMac = window.tenon?.platform === "darwin";
 
 function Sidebar() {
+  const t = useT();
   const mock = useApp((state) => state.mock);
   const drafting = useApp((state) => state.selectedId === null);
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-line-subtle bg-sidebar">
       <div className={cn("drag flex h-11 shrink-0 items-center justify-end gap-1 px-2", isMac && "pl-20")}>
-        <Tooltip content="新会话" side="bottom">
+        <Tooltip content={t("app.newSession")} side="bottom">
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="新会话"
+            aria-label={t("app.newSession")}
             className={cn("no-drag", drafting && "bg-hover text-fg")}
             onClick={() => selectSession(null)}
           >
@@ -43,16 +45,16 @@ function Sidebar() {
         <SessionList />
       </div>
       <div className="flex items-center gap-2 border-t border-line-subtle px-3 py-2">
-        <Tooltip content="设置">
-          <Button variant="ghost" size="icon-sm" aria-label="设置" onClick={() => setSettingsOpen(true)}>
+        <Tooltip content={t("app.settings")}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("app.settings")} onClick={() => setSettingsOpen(true)}>
             <Settings />
           </Button>
         </Tooltip>
         {mock && (
           <>
-            <Pill>模拟 daemon</Pill>
-            <Tooltip content="模拟断线，检查重连与补推">
-              <Button variant="ghost" size="icon-sm" aria-label="模拟断线" onClick={simulateDisconnect}>
+            <Pill>{t("app.mock")}</Pill>
+            <Tooltip content={t("app.simulateDisconnectTip")}>
+              <Button variant="ghost" size="icon-sm" aria-label={t("app.simulateDisconnect")} onClick={simulateDisconnect}>
                 <Unplug />
               </Button>
             </Tooltip>
@@ -64,6 +66,7 @@ function Sidebar() {
 }
 
 function Header() {
+  const t = useT();
   const selectedId = useApp((state) => state.selectedId);
   const title = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.title : undefined));
   const runtime = useApp((state) => {
@@ -73,11 +76,11 @@ function Header() {
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line-subtle px-4">
-      <h1 className="min-w-0 truncate text-[13px] font-semibold">{selectedId ? title || "未命名会话" : "新会话"}</h1>
+      <h1 className="min-w-0 truncate text-[13px] font-semibold">{selectedId ? title || t("common.unnamedSession") : t("app.newSession")}</h1>
       {runtime && <Pill>{runtime}</Pill>}
       {selectedId && <MirrorPill sessionId={selectedId} />}
       {unattended && (
-        <Pill className="border-status-waiting text-status-waiting"><ShieldCheck />无人值守</Pill>
+        <Pill className="border-status-waiting text-status-waiting"><ShieldCheck />{t("app.unattended")}</Pill>
       )}
       {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
     </header>
@@ -85,10 +88,11 @@ function Header() {
 }
 
 function DraftEmpty() {
+  const t = useT();
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-center">
-      <h2 className="text-base font-semibold">开始一个新会话</h2>
-      <p className="text-fg-muted">在下方选择项目和 Runtime，然后输入第一条消息。</p>
+      <h2 className="text-base font-semibold">{t("app.draftTitle")}</h2>
+      <p className="text-fg-muted">{t("app.draftHint")}</p>
     </div>
   );
 }

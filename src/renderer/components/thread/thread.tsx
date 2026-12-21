@@ -7,11 +7,13 @@ import { cn } from "@/lib/cn";
 import { groupTimeline, type ThreadItem } from "@/lib/group-timeline";
 import { useApp, useSlice } from "@/state/store";
 import { ThreadRow } from "./registry";
+import { useT } from "@/i18n";
 
 const NO_ITEMS: SessionItem[] = [];
 
 /** 消息流：虚拟列表，默认贴底；往上翻后出现“跳到最新”。断线时保留内容并置灰，审批、回答等操作一律禁用。 */
 export function Thread({ sessionId }: { sessionId: string }) {
+  const t = useT();
   const entries = useSlice(sessionId, (slice) => slice.items) ?? NO_ITEMS;
   const online = useApp((state) => state.connection.status === "open");
   const items = useMemo(() => groupTimeline(entries), [entries]);
@@ -50,7 +52,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
           onClick={() => void list.current?.scrollToEnd({ animated: true })}
         >
           <ArrowDown />
-          跳到最新
+          {t("thread.jumpToLatest")}
         </Button>
       )}
     </div>

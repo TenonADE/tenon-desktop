@@ -8,6 +8,7 @@ import type { HostInfo } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { rowFacts, deriveRowStatus, type RowStatus } from "../lib/row-status";
 import { emptySlice, type SessionSlice } from "./session-reducer";
+import { t } from "../i18n";
 
 function readKey(host: HostInfo | null) {
   return host ? "tenon:read-seq:" + host.id : "tenon:read-seq";
@@ -156,7 +157,7 @@ export function runtimeLabel(runtimes: Runtime[], id: string | undefined): strin
       // 编号不合规时原样显示。
     }
   }
-  return id ?? "未选择";
+  return id ?? t("common.unselected");
 }
 
 /** 会话所用 Runtime 的名称。在其他电脑上运行时按 peerId 在远端目录里找，找不到再按编号推断。 */
