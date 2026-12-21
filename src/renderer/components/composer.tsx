@@ -101,7 +101,7 @@ function RuntimePicker() {
   );
 }
 
-/** 新会话可选绑定的插件，默认不绑定，代批一律关闭，在会话设置里再打开。 */
+/** 新会话可选绑定的插件，默认不绑定。 */
 function PluginPicker() {
   const t = useT();
   const supported = useApp((state) => state.features.plugins);

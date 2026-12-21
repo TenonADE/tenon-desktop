@@ -356,7 +356,7 @@ describe("插件", () => {
     expect(updates).toEqual(["list:0", "probe:disabled", "probe:disabled", "probe:running", "probe:running"]);
 
     const session = await client.request({
-      type: "CreateSession", projectId: "p", runtimeId: "rt", plugins: [{ pluginId: "probe", autoApprove: false }],
+      type: "CreateSession", projectId: "p", runtimeId: "rt", plugins: [{ pluginId: "probe" }],
     });
     const injections = await client.request({ type: "GetSessionInjections", sessionId: session.id });
     expect(injections.items.filter((item) => item.source === "plugin:probe").map((item) => item.name)).toEqual(["probe_echo"]);

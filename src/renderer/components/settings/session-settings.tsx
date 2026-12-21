@@ -61,7 +61,7 @@ function Injections({ value }: { value: SessionInjections | undefined }) {
   );
 }
 
-/** 绑定插件和代批开关，只在轮次之间可改。新绑定的代批默认关闭。 */
+/** 绑定插件的开关，只在轮次之间可改。 */
 export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; onChanged(injections: SessionInjections): void }) {
   const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
