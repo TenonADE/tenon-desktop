@@ -750,6 +750,11 @@ export class MockDaemon {
         const s = this.must(command.sessionId);
         if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能绑定插件");
         if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再改");
+        for (const { pluginId } of command.plugins) {
+          if (this.plugins.get(pluginId)?.manifest.contributes.workspaceProvider) {
+            throw commandError("InvalidPlugin", `${pluginId} 是工作区提供者，不能显式绑定`);
+          }
+        }
         return this.update(command.sessionId, { ...s.session, plugins: command.plugins });
       }
       default:

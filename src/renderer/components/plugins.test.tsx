@@ -92,6 +92,28 @@ describe("会话绑定", () => {
     expect(html).toMatch(/aria-label="绑定 Super agent"[^>]*checked/);
     expect(html).not.toContain("代批");
   });
+
+  const provider: PluginInfo = {
+    type: "PluginInfo", enabled: true, peer: true, status: "running",
+    manifest: { ...superAgent, id: "remote-hand", name: "Remote hand", contributes: { workspaceProvider: true, peer: true } },
+  };
+
+  it("不列出工作区提供者；镜像会话只读说明工作区由它提供，没有解绑按钮", () => {
+    const remote = { peerId: "peer-b", workspaceProvider: "remote-hand" };
+    seed({ ...online, plugins: [installed, provider], sessions: { s: slice({ session: { ...session, remote } }) } });
+    const html = renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />);
+    expect(html).toContain('aria-label="绑定 Super agent"');
+    expect(html).not.toContain("绑定 Remote hand");
+    expect(html).toContain("工作区由 Remote hand 提供");
+    expect(html).not.toContain("解绑");
+  });
+
+  it("本机会话不显示工作区来源，也不列出工作区提供者", () => {
+    seed({ ...online, plugins: [installed, provider], sessions: { s: slice({}) } });
+    const html = renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />);
+    expect(html).not.toContain("工作区由");
+    expect(html).not.toContain("Remote hand");
+  });
 });
 
 describe("审批卡", () => {

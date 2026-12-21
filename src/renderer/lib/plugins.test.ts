@@ -1,7 +1,7 @@
 import type { PluginInfo, PluginManifest } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { emptySlice } from "../state/session-reducer";
-import { applyPlugins, bindingBlocked, contributionRows, fieldDefault, toggleBinding } from "./plugins";
+import { applyPlugins, bindableIds, bindingBlocked, contributionRows, fieldDefault, toggleBinding } from "./plugins";
 
 /** 声明了全部贡献种类的清单。 */
 const FULL: PluginManifest = {
@@ -80,6 +80,18 @@ describe("会话绑定", () => {
     const bound = toggleBinding(toggleBinding([], "a", true), "b", true);
     expect(bound).toEqual([{ pluginId: "a" }, { pluginId: "b" }]);
     expect(toggleBinding(bound, "a", false)).toEqual([{ pluginId: "b" }]);
+  });
+});
+
+describe("bindableIds", () => {
+  const info = (id: string, workspaceProvider?: boolean): PluginInfo => ({
+    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    manifest: { ...FULL, id, contributes: workspaceProvider ? { workspaceProvider } : {} },
+  });
+
+  it("排除工作区提供者，保留已绑定但本机没有的插件", () => {
+    const plugins = [info("a"), info("provider", true), info("b")];
+    expect(bindableIds(plugins, [{ pluginId: "b" }, { pluginId: "gone" }])).toEqual(["a", "b", "gone"]);
   });
 });
 

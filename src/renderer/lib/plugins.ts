@@ -61,6 +61,13 @@ export function bindingBlocked(slice: SessionSlice | undefined): string | undefi
   return undefined;
 }
 
+/** 会话设置里可显式绑定的插件 ID。声明了 workspaceProvider 的插件只经 Session.remote 作用于镜像会话，daemon 拒绝显式绑定，不列出；已绑定但本机没有的仍列出，方便解绑。 */
+export function bindableIds(plugins: PluginInfo[], bound: SessionPlugin[]): string[] {
+  const local = plugins.filter((plugin) => !plugin.manifest.contributes.workspaceProvider).map((plugin) => plugin.manifest.id);
+  const missing = bound.map((item) => item.pluginId).filter((id) => !plugins.some((plugin) => plugin.manifest.id === id));
+  return [...local, ...missing];
+}
+
 /** 绑定或解绑一个插件。 */
 export function toggleBinding(plugins: SessionPlugin[], pluginId: string, bound: boolean): SessionPlugin[] {
   const others = plugins.filter((plugin) => plugin.pluginId !== pluginId);

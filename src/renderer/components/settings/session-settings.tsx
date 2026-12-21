@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { bindingBlocked, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
+import { bindableIds, bindingBlocked, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
 import { handoffChoices, peerName } from "@/lib/remote";
 import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
@@ -69,8 +69,8 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
   const plugins = useApp((state) => state.plugins);
   const [busy, setBusy] = useState(false);
   const bound = session?.plugins ?? [];
-  // 已绑定但本机列表里没有的插件也列出来，方便解绑。
-  const ids = [...new Set([...plugins.map((plugin) => plugin.manifest.id), ...bound.map((item) => item.pluginId)])];
+  const ids = bindableIds(plugins, bound);
+  const provider = session?.remote?.workspaceProvider;
 
   const change = async (next: typeof bound) => {
     setBusy(true);
@@ -88,6 +88,7 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
     <div>
       <div className="text-[13px]">{t("session.plugins")}</div>
       <p className="text-xs text-fg-muted">{blocked ?? t("session.pluginsHint")}</p>
+      {provider && <p className="text-xs text-fg-muted">{t("session.workspaceProvidedBy", { name: pluginName(plugins, provider) })}</p>}
       {ids.length === 0 && <p className="text-xs text-fg-subtle">{t("session.noPlugins")}</p>}
       {ids.map((id) => {
         const info = plugins.find((plugin) => plugin.manifest.id === id);
