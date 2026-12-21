@@ -113,7 +113,7 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
   const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
   if (!from) return null;
   // 发起机是本机时用记下的身份认出它。
-  const origin = from.peerId === undefined ? undefined : from.peerId === cachedLocalPeer() ? t("common.localHost") : (from.deviceId ?? t("delegatedFrom.originFallback"));
+  const origin = from.peerId === undefined ? undefined : from.peerId === cachedLocalPeer() ? t("common.localHostInline") : (from.deviceId ?? t("delegatedFrom.originFallback"));
   return (
     <button
       type="button"

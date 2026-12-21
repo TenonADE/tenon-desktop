@@ -10,7 +10,7 @@ import { useT } from "@/i18n";
 export function ConnectionBanner() {
   const t = useT();
   const { status, detail } = useApp((state) => state.connection);
-  const name = useApp((state) => state.host?.name ?? t("common.localHost"));
+  const name = useApp((state) => state.host?.name ?? t("common.localHostInline"));
   // 启动后的首次连接给 600ms，连得上就不显示。
   const [patient, setPatient] = useState(true);
   useEffect(() => {

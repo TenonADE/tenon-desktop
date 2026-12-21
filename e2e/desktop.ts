@@ -18,6 +18,13 @@ export function tenon(home: string, ...args: string[]) {
   return JSON.parse(stdout);
 }
 
+/** 把界面语言写进 profile 的 settings.json。已有设置时保留，重启沿用上次的选择；默认中文，不受本机系统语言影响。 */
+export function seedLanguage(profile: string, language: "zh" | "en" | "system" = "zh") {
+  mkdirSync(profile, { recursive: true });
+  const file = join(profile, "settings.json");
+  if (!existsSync(file)) writeFileSync(file, JSON.stringify({ language }));
+}
+
 export async function shot(page: Page, name: string) {
   await page.screenshot({
     path: join(artifacts, name + ".png"), scale: "css",
@@ -67,6 +74,7 @@ export async function withDesktop(
   let app: ElectronApplication | undefined;
   async function start() {
     await app?.close();
+    seedLanguage(join(home, "profile"));
     app = await _electron.launch({
       args: ["--user-data-dir=" + join(home, "profile"), process.cwd(), "--background"],
       env,

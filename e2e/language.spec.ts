@@ -1,0 +1,75 @@
+import { expect, test } from "@playwright/test";
+import { seedLanguage, shot, withDesktop } from "./desktop";
+import { join } from "node:path";
+
+test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立即生效，重启后保留", async () => {
+  await withDesktop("mock", async (start, home, electron) => {
+    const page = await start();
+    const nav = page.getByRole("navigation");
+    const menuLabels = () => electron().evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map((item) => item.label) ?? []);
+
+    // 默认中文：主界面、审批卡、设置和菜单。
+    await expect(nav.getByRole("heading")).toHaveText(["tenon", "website", "无项目"]);
+    await nav.getByText("查看测试配置").click();
+    await expect(page.getByText("等待你审批")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^本次允许/ })).toBeVisible();
+    await shot(page, "i18n-main-zh");
+    expect(await menuLabels()).toContain("编辑");
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
+    const language = page.getByRole("combobox", { name: "语言" });
+    await expect(language).toHaveValue("zh");
+    await expect(language.locator("option")).toHaveText(["跟随系统", "中文", "English"]);
+    await shot(page, "i18n-settings-zh");
+
+    // 切到 English：设置窗口不关闭，文案立即变化。
+    await language.selectOption("en");
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByText("Delegation tool injection")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("en");
+    await shot(page, "i18n-settings-en");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeHidden();
+    await expect(nav.getByRole("heading")).toHaveText(["tenon", "website", "No project"]);
+    await expect(page.getByText("Waiting for your approval")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Allow once/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Deny/ })).toBeVisible();
+    await shot(page, "i18n-main-en");
+    expect(await menuLabels()).toContain("Edit");
+
+    // 新会话。
+    await page.getByRole("button", { name: "New session" }).click();
+    await expect(page.getByRole("heading", { name: "Start a new session" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", /^Describe what you want to do/);
+    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("Ready · v2.1.0");
+    await page.keyboard.press("Escape");
+    await shot(page, "i18n-new-session-en");
+
+    // 选择保存在本地，重启后仍是 English。
+    const reopened = await start();
+    await expect(reopened.getByRole("button", { name: "New session" })).toBeVisible();
+    expect(await menuLabels()).toContain("Edit");
+
+    // 切回中文。
+    await reopened.getByRole("button", { name: "Settings", exact: true }).click();
+    await reopened.getByRole("combobox", { name: "Language" }).selectOption("zh");
+    await expect(reopened.getByRole("heading", { name: "设置" })).toBeVisible();
+    await expect(reopened.getByRole("combobox", { name: "语言" })).toHaveValue("zh");
+  });
+});
+
+test("模拟 daemon · 界面语言：跟随系统的选项保存为跟随系统", async () => {
+  await withDesktop("mock", async (start, home) => {
+    seedLanguage(join(home, "profile"), "en");
+    const page = await start();
+    // 跟随系统后实际语言取决于本机系统，只检查选项已保存。
+    const either = (en: string, zh: string) => new RegExp(`^(${en}|${zh})$`);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("combobox", { name: "Language" }).selectOption("system");
+    await expect(page.getByRole("combobox", { name: either("Language", "语言") })).toHaveValue("system");
+    const reopened = await start();
+    await reopened.getByRole("button", { name: either("Settings", "设置"), exact: true }).click();
+    await expect(reopened.getByRole("combobox", { name: either("Language", "语言") })).toHaveValue("system");
+  });
+});

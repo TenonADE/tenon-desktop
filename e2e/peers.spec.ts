@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { _electron, expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, Project } from "@tenonade/protocol";
-import { entry, send, shot, tenon, withDesktop } from "./desktop";
+import { entry, seedLanguage, send, shot, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
 
@@ -104,6 +104,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await shot(page, "peers-a-unauthorized");
 
       // B 的桌面端：来源 A 默认关闭；开启时先看风险说明，默认完全档，再调到协作并试一次按项目调低。
+      seedLanguage(join(homeB, "profile"));
       const appB = await _electron.launch({
         args: ["--user-data-dir=" + join(homeB, "profile"), process.cwd(), "--background"],
         env: { ...process.env, TENON_HOME: homeB, TENON_DAEMON_ENTRY: entry, TENON_MOCK: "0" },
