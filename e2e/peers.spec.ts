@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { _electron, expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, Project } from "@tenonade/protocol";
-import { entry, requireDaemonV4, send, shot, tenon, withDesktop } from "./desktop";
+import { entry, send, shot, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
 
@@ -52,7 +52,6 @@ function contains(dir: string, text: string, skip: string[]): boolean {
 }
 
 test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、两轮回执、单侧断线与重启", async () => {
-  requireDaemonV4();
   test.setTimeout(240_000);
   await withDesktop("peers", async (start, home) => {
     // A 是桌面端所在的发起机，B 是同一台机器上另一个 TENON_HOME 和端口的目标机。

@@ -70,12 +70,10 @@ A 上的跨机委派卡片显示目标机、Runtime、实际权限、授权档�
 在已登录图形桌面的 macOS 上，从 desktop 目录运行。Playwright 直接启动仓库内的 Electron，无需安装浏览器。
 
 ```sh
-pnpm e2e                    # 自动构建 desktop；模拟 daemon 用例无需 daemon
-TENON_E2E_DAEMON_V4=1 pnpm e2e                    # 另跑依赖真实 daemon 的用例，需已构建支持协议 v4 的 daemon
-TENON_E2E_DAEMON_V4=1 TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CLI
+(cd ../daemon && pnpm install && pnpm build)  # 先构建 daemon，缺少入口时依赖它的用例会失败
+pnpm e2e                    # 自动构建 desktop，默认运行模拟、委派、局域网和跨机委派用例
+TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CLI
 ```
-
-daemon 实现协议 v4 之前，委派、局域网和真实 Runtime 用例默认跳过。
 
 每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`，生成的配对链接会遮挡。委派用例先起一个带两个模拟 Runtime 的 daemon，用 CLI 发起委派和交接，检查委派卡片、受托会话的来源条和交接条目。局域网用例要求测试机有私网 IPv4 网卡地址（10.x、172.16–31.x、192.168.x），运行两个隔离的 daemon，用模拟 Runtime 验证加密聊天、审批、断线补推、重新打开和撤销。测试进程会先查一次 `_tenon._tcp` 判断 mDNS 是否可用；可用时还会在远端重启时更换端口，验证地址更新。跨机委派用例在同一台机器上用不同的 `TENON_HOME` 和端口运行 A、B 两个带模拟 Runtime 的 daemon，并为 B 另开一个桌面端完成授权。用例覆盖配对、授权、派发、父子切换、B 上的审批与密文提问、两轮回执、B 断线时 A 显示 `unknown` 与取消待确认、B 重启后核对，以及桌面端重启。它还检查密文没有写入 A 的数据目录。
 

@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
 import type { Message, SessionEvent } from "@tenonade/protocol";
 import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge";
 
@@ -16,11 +16,6 @@ export function tenon(home: string, ...args: string[]) {
     timeout: 20_000,
   });
   return JSON.parse(stdout);
-}
-
-/** daemon 实现协议 v4 之前，依赖真实 daemon 的用例先跳过。 */
-export function requireDaemonV4() {
-  test.skip(process.env.TENON_E2E_DAEMON_V4 !== "1", "daemon 尚未实现协议 v4，接入后设 TENON_E2E_DAEMON_V4=1 运行");
 }
 
 export async function shot(page: Page, name: string) {
@@ -58,10 +53,13 @@ export async function withDesktop(
   name: string,
   run: (start: () => Promise<Page>, home: string) => Promise<void>,
 ) {
+  const mock = name === "mock";
+  if (!mock && !existsSync(entry)) {
+    throw new Error(`找不到 ${entry}，请先构建 daemon：cd ../daemon && pnpm install && pnpm build`);
+  }
   mkdirSync(artifacts, { recursive: true });
   // socket 路径不能超过 104 字节，数据目录不随检出位置变长。取真实路径，和 harness 上报的 cwd 一致。
   const home = realpathSync(mkdtempSync(join(tmpdir(), "tenon-e2e-")));
-  const mock = name === "mock";
   const env = {
     ...process.env, PATH: process.env.PATH ?? "",
     TENON_HOME: home, TENON_DAEMON_ENTRY: entry, TENON_MOCK: mock ? "1" : "0",

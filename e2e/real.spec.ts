@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { chooseRuntime, disconnected, observe, requireDaemonV4, send, shot, tenon, withDesktop } from "./desktop";
+import { chooseRuntime, disconnected, observe, send, shot, tenon, withDesktop } from "./desktop";
 
 async function completed(page: Page, turns: number) {
   await page.waitForFunction((count) =>
@@ -64,7 +64,6 @@ async function approve(page: Page, harness: string, project: string, target: str
 
 for (const harness of ["claude", "codex"]) {
   test(harness + " · 真实 daemon、流式消息、审批、断线补推与原生续接", async () => {
-    requireDaemonV4();
     test.skip(process.env.TENON_E2E_REAL !== "1", "真实请求需要 TENON_E2E_REAL=1");
     test.setTimeout(300_000);
     await withDesktop(harness, async (start, home) => {

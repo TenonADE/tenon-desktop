@@ -4,10 +4,9 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult } from "@tenonade/protocol";
-import { requireDaemonV4, send, shot, tenon, withDesktop } from "./desktop";
+import { send, shot, tenon, withDesktop } from "./desktop";
 
 test("真实 daemon · 委派卡片、受托会话来源与交接", async () => {
-  requireDaemonV4();
   test.setTimeout(90_000);
   await withDesktop("delegation", async (start, home) => {
     const project = join(home, "sample");
