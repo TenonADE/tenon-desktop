@@ -44,8 +44,12 @@ test("模拟 daemon · 侧栏按状态查看：分组、换组、已结束的展
     await expect(group(page, "statusView.finished").getByRole("listitem")).toHaveCount(3);
     await expect(card(page, "statusView.finished", "整理 README").getByLabel(t("status.interrupted"))).toBeVisible();
 
-    // 看过的新回复也归到“已结束”。
-    await card(page, "statusView.newReplies", "核对开发流程").getByRole("button").click();
+    // 新回复打开后先留在原处，离开这个任务才归到“已结束”。
+    const reply = card(page, "statusView.newReplies", "核对开发流程").getByRole("button");
+    await reply.click();
+    await expect(reply).toHaveAttribute("aria-current", "true");
+    await expect(card(page, "statusView.finished", "核对开发流程")).toHaveCount(0);
+    await card(page, "statusView.needsYou", "完成身份确认").getByRole("button").click();
     await expect(card(page, "statusView.finished", "核对开发流程")).toBeVisible();
 
     // 停留片刻显示同一张预览卡。

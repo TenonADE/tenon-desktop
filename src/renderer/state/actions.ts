@@ -19,7 +19,7 @@ import {
 } from "./outbox";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  cacheLocalPeer, cachedLocalPeer, isScratch, markRead, readStored, sessionConfig, sessionRuntime, updateSlice, useApp,
+  cacheLocalPeer, cachedLocalPeer, isScratch, markRead, readStored, selectRowStatus, sessionConfig, sessionRuntime, updateSlice, useApp,
   type AppState, type ConnectHostRequest, type Draft,
 } from "./store";
 import { t } from "../i18n";
@@ -180,7 +180,10 @@ async function refresh(): Promise<void> {
 }
 
 export function selectSession(id: string | null): void {
-  useApp.setState({ selectedId: id });
+  useApp.setState((state) => ({
+    selectedId: id,
+    justRead: id && (selectRowStatus(state, id) === "unread" || (id === state.selectedId && id === state.justRead)) ? id : undefined,
+  }));
   if (id) markRead(id);
 }
 

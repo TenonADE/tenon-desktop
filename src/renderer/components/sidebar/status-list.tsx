@@ -131,7 +131,10 @@ export function StatusList() {
   const order = useApp((state) => state.sessionOrder);
   const connected = useApp((state) => state.connection.status === "open");
   const sessions = useApp(useShallow((state) => order.map((id) => state.sessions[id]?.session)));
-  const statuses = useApp(useShallow((state) => order.map((id) => selectRowStatus(state, id))));
+  const statuses = useApp(useShallow((state) => order.map((id) => {
+    const status = selectRowStatus(state, id);
+    return status === "idle" && id === state.justRead ? "unread" : status;
+  })));
   const groups = useMemo(() => {
     const status = new Map(order.map((id, index) => [id, statuses[index]!]));
     return groupByStatus(taskTree(order, Object.fromEntries(order.map((id, index) => [id, sessions[index]]))), (id) => status.get(id)!);

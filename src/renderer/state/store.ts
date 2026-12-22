@@ -92,6 +92,8 @@ export interface AppState {
   draftOpened: number;
   /** 每个会话用户上次看过时的 cursor，用来判断未读。 */
   readSeq: Record<string, number>;
+  /** 打开时还有新回复的任务，离开前仍留在“有新回复”里，免得一点开就换位置。 */
+  justRead?: string;
   /** 全局委派工具注入开关，打开设置时读取。 */
   globalDelegationTools?: boolean;
   /** 上级 agent 审批的全局开关，打开设置时读取。readOnly 表示当前连接没有修改权限。 */
