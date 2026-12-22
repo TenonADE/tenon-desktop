@@ -4,14 +4,14 @@ import { CircleCheck, CircleDashed, Laptop } from "lucide-react";
 import { HarnessMark } from "@/components/harness-mark";
 import { useT } from "@/i18n";
 import { excerpt } from "@/lib/text";
-import { runHostName, sessionProject, sessionRuntime, isScratch, selectRowStatus, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { runHostName, sessionProject, sessionRuntime, isScratch, sessionRuntimeLabel, useApp, useRowStatus, useSlice } from "@/state/store";
 import { StatusMark, statusLabels } from "./status-slot";
 
 export const previewHandle = PreviewCard.createHandle<string>();
 
 function Status({ id }: { id: string }) {
   const t = useT();
-  const status = useApp((state) => selectRowStatus(state, id));
+  const status = useRowStatus(id);
   const done = useSlice(id, (slice) => slice.lastTurn !== undefined);
   if (status !== "idle") {
     return <><span className="flex w-4 justify-center"><StatusMark status={status} /></span>{t(statusLabels[status])}</>;

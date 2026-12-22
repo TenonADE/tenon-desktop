@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, Project } from "@tenonade/protocol";
-import { entry, launchDesktop, send, shot, tenon, withDesktop } from "./desktop";
+import { delayCommand, entry, launchDesktop, send, shot, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
 
@@ -101,6 +101,9 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
     git(home, "clone", "-q", "--no-local", repo, clone);
     tenon(home, "project", "add", repo);
     const projectB: Project = tenon(homeB, "project", "add", clone);
+    const other = join(homeB, "other");
+    mkdirSync(other);
+    const otherB: Project = tenon(homeB, "project", "add", other);
     const port = await freePort();
     tenon(homeB, "lan", "enable", "--port", String(port));
     const portA = await freePort();
@@ -189,7 +192,19 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         await projectGrant.selectOption("read-only");
         await expect.poll(() => (tenon(homeB, "peer", "grant", "--", peerA) as PeerGrant).projectOverrides)
           .toEqual([{ projectId: projectB.id, access: "read-only" }]);
+        // 前一次还没保存完又改了另一个项目，两次都要生效。
+        const otherGrant = rowA.getByLabel("other 的授权");
         await projectGrant.selectOption("");
+        await expect(projectGrant).toHaveValue("");
+        await delayCommand(pageB, "SetPeerGrant", 500);
+        await projectGrant.selectOption("read-only");
+        await otherGrant.selectOption("read-only");
+        await expect(otherGrant).toHaveValue("read-only");
+        await expect(projectGrant).toHaveValue("read-only");
+        expect((tenon(homeB, "peer", "grant", "--", peerA) as PeerGrant).projectOverrides)
+          .toEqual([{ projectId: projectB.id, access: "read-only" }, { projectId: otherB.id, access: "read-only" }]);
+        await projectGrant.selectOption("");
+        await otherGrant.selectOption("");
         await expect.poll(() => tenon(homeB, "peer", "grant", "--", peerA))
           .toMatchObject({ enabled: true, access: "collaborate", projectOverrides: [] });
         await shot(pageB, "peers-b-grant");

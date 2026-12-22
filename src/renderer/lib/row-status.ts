@@ -31,8 +31,8 @@ export function deriveRowStatus(facts: RowFacts): RowStatus {
   return "idle";
 }
 
-/** 从会话状态取出 deriveRowStatus 需要的事实。readSeq 是用户上次看过这个会话时的 cursor。 */
-export function rowFacts(slice: SessionSlice, readSeq: number): RowFacts {
+/** 从会话状态取出 deriveRowStatus 需要的事实。readSeq 是用户上次看过这个会话时的 cursor。后台工作要遍历历史条目，可以先不查。 */
+export function rowFacts(slice: SessionSlice, readSeq: number, background = hasBackgroundWork(slice)): RowFacts {
   const running = slice.activeTurnId !== undefined;
   const ended = !running ? slice.lastTurn : undefined;
   return {
@@ -40,15 +40,18 @@ export function rowFacts(slice: SessionSlice, readSeq: number): RowFacts {
     failed: ended?.status === "failed",
     running,
     interrupted: ended?.status === "cancelled",
-    background: hasBackgroundWork(slice),
+    background,
     starting: !slice.runStarted || slice.sending,
     unread: ended?.status === "completed" && ended.seq > readSeq,
   };
 }
 
+/** 有后台工作时改为显示 background 的状态，其余状态不用查后台工作。 */
+export const belowBackground = (status: RowStatus) => status === "starting" || status === "unread" || status === "idle";
+
 /** 任务为什么需要用户：有待答的请求，或最近一轮失败而用户还没看过。看过的失败只在行上保留出错标记。 */
 export function needOf(slice: SessionSlice, readSeq: number): "waiting" | "error" | undefined {
-  const { waiting, failed } = rowFacts(slice, readSeq);
-  if (waiting) return "waiting";
-  return failed && slice.lastTurn!.seq > readSeq ? "error" : undefined;
+  if (slice.pendingRequests.length > 0) return "waiting";
+  const { activeTurnId, lastTurn } = slice;
+  return activeTurnId === undefined && lastTurn?.status === "failed" && lastTurn.seq > readSeq ? "error" : undefined;
 }

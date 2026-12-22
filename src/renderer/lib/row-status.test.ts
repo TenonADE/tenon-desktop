@@ -71,4 +71,10 @@ describe("needOf", () => {
     expect(needOf({ ...failed, pendingRequests: ["a"] }, 99)).toBe("waiting");
     expect(needOf({ ...failed, lastTurn: { status: "completed", seq: 10 } }, 0)).toBeUndefined();
   });
+
+  it("不遍历历史条目", () => {
+    const slice = { ...failed, get items(): never { throw new Error("读了历史条目"); } };
+    expect(needOf(slice, 9)).toBe("error");
+    expect(needOf(slice, 10)).toBeUndefined();
+  });
 });

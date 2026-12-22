@@ -1,5 +1,4 @@
 import { ArrowUp, Square } from "lucide-react";
-import { useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
@@ -9,6 +8,7 @@ import { changeConfig, inputKey, sendInput, sendModeOf, stopTurn } from "@/state
 import { composerHost, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { AssistantPicker, RefreshButton } from "./composer/assistant-picker";
+import { useDraftCreating } from "./composer/creating";
 import { PermissionMenu } from "./composer/permission-menu";
 import { Computer, PluginPicker, ProjectPicker, TaskProject } from "./composer/place";
 import { QueueTray } from "./composer/queue-tray";
@@ -44,15 +44,14 @@ export function Composer() {
   // harness 子 agent 的会话只读，由 harness 驱动。
   const readOnly = useApp((state) => !!id && state.sessions[id]?.session?.readOnly === true);
   const collaboration = useApp((state) => composerHost(state).features.sessionCollaboration);
-  const [creating, setCreating] = useState(false);
+  const [creating, trackCreating] = useDraftCreating();
   const { runtime, config } = useTarget();
 
   const canSend = connected && !opening && !readOnly && !creating;
   const submit = (queue = false) => {
     if (!canSend) return;
     if (id) return void sendInput(key, queue);
-    setCreating(true);
-    void sendInput(key).finally(() => setCreating(false));
+    trackCreating(sendInput(key));
   };
   const next = runtime && !readOnly ? nextMode(modesOf(runtime), modeOf(config, runtime)) : undefined;
   const input = useMessageInput(key, { onEnter: submit, onCycle: next && (() => changeConfig(withMode(next))) });

@@ -4,14 +4,16 @@ import type {
   AssistSettings, Delegation, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewItem, Project, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionPlugin, TrustedClient,
 } from "@tenonade/protocol";
+import { useMemo } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { LOCAL_HOST, type HostInfo } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { peerName } from "../lib/remote";
-import { rowFacts, deriveRowStatus, needOf, type RowStatus } from "../lib/row-status";
+import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } from "../lib/row-status";
 import { mergeConfig } from "../lib/session-config";
 import type { Input, Outbox } from "./outbox";
-import { currentPeer, type SessionSlice } from "./session-reducer";
+import { currentPeer, hasBackgroundWork, type SessionSlice } from "./session-reducer";
 import { t } from "../i18n";
 
 export { LOCAL_HOST };
@@ -180,11 +182,29 @@ export function canAddProject(state: AppState, hostId: string = LOCAL_HOST): boo
 
 export const isScratch = (project: Project | undefined) => project?.kind === "scratch";
 
-export function selectRowStatus(state: AppState, id: string): RowStatus {
+/** 不查后台工作的状态，不遍历历史条目。 */
+function selectForeground(state: AppState, id: string): RowStatus {
   const slice = state.sessions[id];
-  if (!slice) return "starting";
-  return deriveRowStatus(rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0));
+  return slice ? deriveRowStatus(rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false)) : "starting";
 }
+
+/** 要靠后台工作决定状态的会话才返回，其余为 undefined。 */
+const selectQuiet = (state: AppState, id: string) => belowBackground(selectForeground(state, id)) ? state.sessions[id] : undefined;
+
+export function selectRowStatus(state: AppState, id: string): RowStatus {
+  const quiet = selectQuiet(state, id);
+  return quiet && hasBackgroundWork(quiet) ? "background" : selectForeground(state, id);
+}
+
+/** 几个会话的状态，和 ids 一一对应。其他会话流式输出时，不重新遍历这些会话的历史。 */
+export function useRowStatuses(ids: string[]): RowStatus[] {
+  const statuses = useApp(useShallow((state) => ids.map((id) => selectForeground(state, id))));
+  const quiet = useApp(useShallow((state) => ids.map((id) => selectQuiet(state, id))));
+  const background = useMemo(() => quiet.map((slice) => !!slice && hasBackgroundWork(slice)), [quiet]);
+  return statuses.map((status, index) => background[index] ? "background" : status);
+}
+
+export const useRowStatus = (id: string) => useRowStatuses([id])[0]!;
 
 export function selectNeed(state: AppState, id: string) {
   const slice = state.sessions[id];

@@ -10,7 +10,7 @@ import type { RowStatus } from "@/lib/row-status";
 import { foldTasks, groupTasks, type TaskGroup } from "@/lib/sidebar-groups";
 import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
-import { canAddProject, hostName, LOCAL_HOST, selectRowStatus, useApp } from "@/state/store";
+import { canAddProject, hostName, LOCAL_HOST, useApp, useRowStatuses } from "@/state/store";
 import { Fold } from "./fold";
 import { ProjectIcon } from "./project-icon";
 import { TaskItem } from "./task-item";
@@ -143,12 +143,13 @@ function HostGroups({ hostId }: { hostId: string }) {
   const open = useShell((state) => !state.folded[groupKey(hostId, "")]);
   const order = useApp(useShallow((state) => state.sessionOrder.filter((id) => state.sessions[id]?.hostId === hostId)));
   const sessions = useApp(useShallow((state) => order.map((id) => state.sessions[id]?.session)));
-  const kept = useApp(useShallow((state) => order.filter((id) => id === state.selectedId || BUSY.includes(selectRowStatus(state, id)))));
+  const selectedId = useApp((state) => state.selectedId);
+  const statuses = useRowStatuses(order);
+  const keep = new Set(order.filter((id, index) => id === selectedId || BUSY.includes(statuses[index]!)));
   const groups = useMemo(
     () => groupTasks(projects ?? [], order, Object.fromEntries(order.map((id, index) => [id, sessions[index]])), plugins ?? []),
     [projects, order, sessions, plugins],
   );
-  const keep = useMemo(() => new Set(kept), [kept]);
   if (name === undefined) return null;
   return (
     <div role="group" aria-label={name} className="mb-2">

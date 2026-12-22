@@ -7,7 +7,7 @@ import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { toggleFolded, useShell } from "@/state/shell";
 import {
-  hostName, isScratch, selectRowStatus, sessionBranch, sessionHost, sessionOnline, sessionProject, useApp, useSlice, type AppState,
+  hostName, isScratch, sessionBranch, sessionHost, sessionOnline, sessionProject, useApp, useRowStatus, useSlice, type AppState,
 } from "@/state/store";
 import { Fold } from "./fold";
 import { StatusSlot } from "./status-slot";
@@ -60,7 +60,7 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false, now,
   const title = useApp((state) => state.sessions[id]?.session?.title) || t("common.unnamedSession");
   const agent = useTaskAgent(id);
   const selected = useApp((state) => state.selectedId === id);
-  const status = useApp((state) => selectRowStatus(state, id));
+  const status = useRowStatus(id);
   const branch = useApp((state) => (detailed ? undefined : worktreeBranch(state, id)));
   const offline = useApp((state) => detailed && !sessionOnline(state, id));
   const open = useShell((state) => !state.folded[id]);

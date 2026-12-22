@@ -10,6 +10,7 @@ import { inputKey, newDraft, setDraft } from "@/state/actions";
 import { setInput } from "@/state/outbox";
 import { currentPeer } from "@/state/session-reducer";
 import { composerHost, hostName, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
+import { useDraftCreating } from "./creating";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { ToolButton } from "./tool-button";
@@ -28,15 +29,16 @@ function moveDraft(hostId: string) {
   setInput(nextKey, { text: input.text, mentions: [] }, hostId);
 }
 
-/** 新任务在哪台电脑上做，可以换成别的在线电脑。 */
+/** 新任务在哪台电脑上做，可以换成别的在线电脑。正在创建时不能换，免得把发送中的话搬走。 */
 function ComputerPicker() {
   const t = useT();
   const current = useApp((state) => state.draft.hostId);
   const hosts = useApp((state) => state.hosts);
   const name = hostName(hosts[current]!);
+  const [creating] = useDraftCreating();
   return (
     <Menu>
-      <MenuTrigger render={<ToolButton strip />} aria-label={t("input.computer", { name })} title={t("input.computer", { name })}>
+      <MenuTrigger disabled={creating} render={<ToolButton strip />} aria-label={t("input.computer", { name })} title={t("input.computer", { name })}>
         <Monitor />
         <span className="max-w-32 truncate @max-[480px]:hidden">{name}</span>
         <ChevronDown className="size-3!" />
@@ -107,6 +109,7 @@ function ProjectButton({ label }: { label: string }) {
 export function ProjectPicker() {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [creating] = useDraftCreating();
   const draft = useApp((state) => state.draft);
   const projects = useApp((state) => composerHost(state).projects).filter((project) => !isScratch(project));
   const collaboration = useApp((state) => composerHost(state).features.sessionCollaboration);
@@ -117,7 +120,7 @@ export function ProjectPicker() {
   const label = primary?.name ?? t("composer.selectProject");
   if (!agent || !primary || !collaboration) return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<ToolButton strip />}><ProjectButton label={label} /></PopoverTrigger>
+      <PopoverTrigger disabled={creating} render={<ToolButton strip />}><ProjectButton label={label} /></PopoverTrigger>
       <PopoverPopup aria-label={t("composer.project")} className="flex max-h-[min(18rem,var(--available-height))] w-70 flex-col overflow-hidden">
         <SearchList
           label={t("composer.project")} placeholder={t("input.searchProject")} empty={t("input.noProjectMatches")} value={draft.projectId}
@@ -144,7 +147,7 @@ export function ProjectPicker() {
   const ids = agent.projectIds ?? [primary.id];
   return (
     <Menu>
-      <MenuTrigger render={<ToolButton strip />} title={t("app.primaryProject", { name: label })}>
+      <MenuTrigger disabled={creating} render={<ToolButton strip />} title={t("app.primaryProject", { name: label })}>
         <ProjectButton label={ids.length > 1 ? t("composer.projectCount", { name: label, count: ids.length }) : label} />
       </MenuTrigger>
       <MenuPopup>

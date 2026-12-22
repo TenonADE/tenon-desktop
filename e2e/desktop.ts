@@ -144,6 +144,17 @@ export async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "发送" }).click();
 }
 
+/** 让这个窗口之后发出的某种命令晚一点到 daemon，留出等待回执的时间。 */
+export function delayCommand(page: Page, type: string, ms: number) {
+  return page.evaluate(([marker, delay]) => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown, ...rest: []) {
+      if (typeof message === "string" && message.includes(marker)) setTimeout(() => post.call(this, message, ...rest), delay);
+      else post.call(this, message, ...rest);
+    };
+  }, [`"type":"${type}"`, ms] as const);
+}
+
 export async function disconnected(page: Page, name: string) {
   const banner = page.getByRole("status").filter({ hasText: "正在重连" });
   await expect(banner).toBeVisible();

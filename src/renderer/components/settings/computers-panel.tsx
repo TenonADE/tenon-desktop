@@ -1,7 +1,7 @@
 // 电脑与内网：谁能连接这台电脑，这台又连接了哪些电脑。监听、邀请和授权只管理本机。
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
 import { Check, Copy, Link2, Plus, ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
@@ -137,20 +137,27 @@ function Client({ client }: { client: TrustedClient }) {
 function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant; onChange(grant: PeerGrant): void }) {
   const t = useT();
   const projects = useApp((state) => state.hosts.local.projects).filter((project) => !isScratch(project));
-  const change = async (update: Parameters<typeof setPeerGrant>[1]) => {
-    try {
-      onChange(await setPeerGrant(peer.peerId, update));
-    } catch (error) {
-      toastError(t("peer.changeFailed"), errorText(error));
-    }
+  const latest = useRef(grant);
+  const queue = useRef(Promise.resolve());
+  useEffect(() => { latest.current = grant; }, [grant]);
+  // 按项目的授权整表替换，所以逐个保存，每次都从上一次保存后的结果算起。
+  const change = (update: (grant: PeerGrant) => Parameters<typeof setPeerGrant>[1]) => {
+    queue.current = queue.current.then(async () => {
+      try {
+        latest.current = await setPeerGrant(peer.peerId, update(latest.current));
+        onChange(latest.current);
+      } catch (error) {
+        toastError(t("peer.changeFailed"), errorText(error));
+      }
+    });
   };
-  const override = (projectId: string, access: PeerAccess | "") => {
-    const others = grant.projectOverrides.filter((item) => item.projectId !== projectId);
-    void change({ projectOverrides: access ? [...others, { projectId, access }] : others });
-  };
+  const override = (projectId: string, access: PeerAccess | "") => change(({ projectOverrides }) => {
+    const others = projectOverrides.filter((item) => item.projectId !== projectId);
+    return { projectOverrides: access ? [...others, { projectId, access }] : others };
+  });
   return (
     <li aria-label={peer.name} className={cardClass}>
-      <Toggle label={t("peer.inbound", { name: peer.name })} checked={grant.enabled} onChange={(enabled) => void change({ enabled })} />
+      <Toggle label={t("peer.inbound", { name: peer.name })} checked={grant.enabled} onChange={(enabled) => change(() => ({ enabled }))} />
       {grant.enabled && (
         <div className="mt-1 ml-6">
           <div role="radiogroup" aria-label={t("peer.levelGroup")} className="flex flex-col gap-1">
@@ -158,7 +165,7 @@ function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant;
               <label key={access} className="flex items-start gap-2 text-xs">
                 <input
                   type="radio" name={`access-${peer.peerId}`} className="mt-0.5 accent-accent"
-                  aria-label={accessLabel(access)} checked={grant.access === access} onChange={() => void change({ access })}
+                  aria-label={accessLabel(access)} checked={grant.access === access} onChange={() => change(() => ({ access }))}
                 />
                 <span>
                   <span className="text-[13px]">{accessLabel(access)}</span>

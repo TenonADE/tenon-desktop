@@ -6,7 +6,7 @@ import { hostname, networkInterfaces } from "node:os";
 import Bonjour from "bonjour-service";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { launchDesktop, observe, send, shot, tenon, withDesktop } from "./desktop";
+import { delayCommand, launchDesktop, observe, send, shot, tenon, withDesktop } from "./desktop";
 
 const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
@@ -285,7 +285,19 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
 
         // 等审批时就能看到标题，取第一行的前 40 个字。
         const line = "把侧栏的间距调小一点，标题和图标对齐，窄窗口下不要换行，改完以后截图给我看看效果如何";
+        await delayCommand(page, "CreateSession", 3000);
         await send(page, line + "\n第二行不进标题");
+        // 还在创建时不能换电脑和项目，离开再回来也一样，免得把正在发送的话搬走再发一次。
+        const main = page.getByRole("main");
+        const pickers = [main.getByRole("button", { name: hostname() }), main.getByRole("button", { name: "site-ui", exact: true })];
+        for (const picker of pickers) await expect(picker).toBeDisabled({ timeout: 500 });
+        await page.getByRole("button", { name: "设置", exact: true }).click();
+        await expect(page.getByRole("region", { name: "设置", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "新任务", exact: true }).click();
+        for (const picker of pickers) await expect(picker).toBeDisabled({ timeout: 500 });
+        for (const picker of pickers) await expect(picker).toBeEnabled();
+        await expect(page.getByRole("textbox", { name: "消息" })).toHaveValue("");
+        await remote.getByRole("button", { name: new RegExp("^" + line.slice(0, 10)) }).click();
         await expect(page.getByText("等待你审批")).toBeVisible();
         const title = [...line].slice(0, 40).join("");
         const task = remote.getByRole("button", { name: new RegExp("^" + title) });
