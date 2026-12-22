@@ -110,6 +110,7 @@ export const useApp = create<AppState>(() => ({
   features: {
     peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
     remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
+    attachments: false, sessionManagement: false,
   },
   peerIdentity: undefined,
   peers: [],
@@ -133,6 +134,9 @@ export const useApp = create<AppState>(() => ({
   agentApproval: undefined,
   page: undefined,
 }));
+
+/** 只有本机 daemon 接受添加项目。 */
+export const canAddProject = (state: AppState) => !state.host && state.features.sessionManagement;
 
 /** 省略项目创建的会话落在 daemon 分配的临时工作区里。 */
 export const isScratch = (project: Project | undefined) => project?.kind === "scratch";

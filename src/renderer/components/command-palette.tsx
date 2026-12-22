@@ -1,16 +1,16 @@
 // ⌘K 命令面板：找任务、项目，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
-import { Blocks, LayoutList, PanelLeft, Search, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
+import { Blocks, FolderPlus, LayoutList, PanelLeft, Search, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import { t, useT } from "@/i18n";
 import { matches, searchTasks, type PaletteTask } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
-import { newDraft, selectSession, setPage } from "@/state/actions";
+import { addProject, newDraft, selectSession, setPage } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
 import { toggleOverview, toggleSidebar, useShell } from "@/state/shell";
-import { isScratch, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { canAddProject, isScratch, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
 import { HarnessMark } from "./harness-mark";
 import { StatusSlot } from "./sidebar/status-slot";
@@ -39,9 +39,11 @@ function useActions(): Action[] {
   const theme = useTheme((state) => state.theme);
   const hasTask = useApp((state) => state.selectedId !== null && !state.page);
   const plugins = useApp((state) => state.features.plugins);
+  const canAdd = useApp(canAddProject);
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return [
     { id: "new", title: t("app.newSession"), icon: SquarePen, keys: shortcut("N"), run: () => newDraft() },
+    ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlus, run: () => void addProject() }] : []),
     ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: Waypoints, run: () => void openSuperAgent(agent) }] : []),
     ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: LayoutList, keys: shortcut("⇧O"), run: toggleOverview }] : []),
     { id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar },

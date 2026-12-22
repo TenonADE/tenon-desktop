@@ -38,6 +38,7 @@ import {
   type Turn,
   type TurnError,
   type UnknownEvent,
+  type UpdateSession,
   type UsageUpdated,
 } from "@tenonade/protocol";
 import type { OpenTransport, TransportHandlers } from "../transport";
@@ -108,6 +109,8 @@ interface Connection {
   greeted: boolean;
   /** 已用 ListRuntimes(subscribe) 订阅目录变更。 */
   runtimes: boolean;
+  /** 已订阅变化的项目、任务列表。 */
+  lists: Set<"projects" | "sessions">;
   /** 已用 ListPlugins(subscribe) 订阅插件变更。 */
   plugins: boolean;
   /** 已订阅视图变化的插件。 */
@@ -131,6 +134,9 @@ export interface MockDaemonOptions {
   /** InspectPlugin 读本地目录得到的清单，undefined 表示目录里没有清单。 */
   pluginSource?(path: string): PluginManifest | undefined;
 }
+
+const parentOf = (session: Session) =>
+  session.parentSessionId ?? (session.delegatedFrom?.peerId ? undefined : session.delegatedFrom?.sessionId);
 
 /** 按日志折叠出每个条目的最新值，保持首次出现的顺序。 */
 export function itemsOf(log: readonly SessionEvent[]): SessionItem[] {
@@ -192,7 +198,7 @@ export class MockDaemon {
 
   open: OpenTransport = async (handlers) => {
     const connection: Connection = {
-      handlers, streams: new Map(), open: true, greeted: false, runtimes: false, plugins: false, views: new Set(),
+      handlers, streams: new Map(), open: true, greeted: false, runtimes: false, plugins: false, views: new Set(), lists: new Set(),
     };
     this.connections.add(connection);
     return {
@@ -234,6 +240,61 @@ export class MockDaemon {
     });
     this.append(id, { type: "SessionCreated", session });
     return session;
+  }
+
+  private listChanged(list: "projects" | "sessions"): void {
+    for (const connection of this.connections) {
+      if (connection.lists.has(list)) this.deliver(connection, { type: "ListChanged", list });
+    }
+  }
+
+  private addProject(project: Project): Project {
+    this.projects.push(project);
+    this.listChanged("projects");
+    return project;
+  }
+
+  /** 自己和本机的下级：原生子会话和本机委派的受托会话。 */
+  private family(sessionId: string): string[] {
+    return [sessionId, ...[...this.sessions.values()]
+      .filter(({ session }) => parentOf(session) === sessionId)
+      .flatMap(({ session }) => this.family(session.id))];
+  }
+
+  private hidden(session: Session): boolean {
+    if (session.archived) return true;
+    const parent = this.sessions.get(parentOf(session) ?? "")?.session;
+    return !!parent && this.hidden(parent);
+  }
+
+  /** 取消归档自己和已归档的上级。 */
+  private unarchive(sessionId: string | undefined): void {
+    const session = this.sessions.get(sessionId ?? "")?.session;
+    if (!session) return;
+    this.unarchive(parentOf(session));
+    if (!session.archived) return;
+    const { archived: _, ...rest } = session;
+    this.update(session.id, rest);
+  }
+
+  private updateSession(command: UpdateSession): Session {
+    const { session } = this.must(command.sessionId);
+    if (session.readOnly) throw commandError("ReadOnlySession", "只读会话不能修改");
+    const { title, pinned, archived } = command;
+    if (archived && this.family(session.id).some((id) => {
+      const s = this.must(id);
+      return s.activeTurn || s.waiters.size || itemsOf(s.log).some((item) =>
+        item.type === "delegation" && ["queued", "running"].includes(item.delegation.state));
+    })) throw commandError("SessionBusy", "会话还在进行中");
+    if (archived === false) this.unarchive(session.id);
+    const current = this.must(command.sessionId).session;
+    const next: Session = {
+      ...current,
+      ...(title === undefined ? {} : { title }),
+      ...(pinned === undefined ? {} : { pinned }),
+      ...(archived ? { archived } : {}),
+    };
+    return JSON.stringify(next) === JSON.stringify(current) ? current : this.update(session.id, next);
   }
 
   /** 替换一个 Runtime，推给已订阅目录的连接。 */
@@ -314,6 +375,7 @@ export class MockDaemon {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
+    this.unarchive(sessionId);
     const turn: Turn = {
       type: "Turn",
       id: this.id("turn"),
@@ -438,6 +500,7 @@ export class MockDaemon {
     if (event.type === "RunEnded" && s.run?.id === event.runId) s.run = { ...s.run, status: event.status };
     if (event.type === "TurnStarted") s.activeTurn = { id: event.turn.id, abort: new AbortController() };
     if (event.type === "TurnEnded" && s.activeTurn?.id === event.turnId) s.activeTurn = undefined;
+    if (event.type === "SessionCreated" || event.type === "SessionUpdated") this.listChanged("sessions");
     for (const connection of this.connections) {
       for (const stream of connection.streams.values()) {
         if (stream.sessionId !== sessionId) continue;
@@ -605,16 +668,28 @@ export class MockDaemon {
     if (custom) return custom(command as never);
     switch (command.type) {
       case "ListProjects":
+        if (command.subscribe !== undefined) connection.lists[command.subscribe ? "add" : "delete"]("projects");
         return { type: "ListProjectsResult", projects: [...this.projects] };
       case "ListRuntimes":
         if (command.subscribe !== undefined) connection.runtimes = command.subscribe;
         return { type: "ListRuntimesResult", runtimes: [...this.runtimes] };
+      case "AddProject": {
+        const path = command.path.replace(/\/+$/, "");
+        return this.projects.find((project) => project.path === path) ?? this.addProject({
+          type: "Project", id: this.id("project"), deviceId: this.options.device?.id ?? "dev-local",
+          name: path.split("/").pop() || path, path,
+        });
+      }
+      case "UpdateSession":
+        return this.updateSession(command);
       case "ListSessions":
+        if (command.subscribe !== undefined) connection.lists[command.subscribe ? "add" : "delete"]("sessions");
         return {
           type: "ListSessionsResult",
           sessions: [...this.sessions.values()]
             .map((s) => s.session)
             .filter((s) => !command.projectId || s.projectId === command.projectId)
+            .filter((s) => command.includeArchived || !this.hidden(s))
             .reverse(),
         };
       case "CreateSession": {
@@ -626,7 +701,7 @@ export class MockDaemon {
         if (!projectId) {
           // 省略项目时分配一个私有的临时工作区。
           projectId = this.id("scratch");
-          this.projects.push({
+          this.addProject({
             type: "Project", kind: "scratch", id: projectId, deviceId: this.options.device?.id ?? "dev-local",
             name: "临时工作区", path: `~/.tenon/scratch/${projectId}`,
           });

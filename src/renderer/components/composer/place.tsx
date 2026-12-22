@@ -1,13 +1,13 @@
-import { ChevronDown, Folder, FolderGit2, Monitor, Puzzle } from "lucide-react";
+import { ChevronDown, Folder, FolderGit2, FolderPlus, Monitor, Puzzle } from "lucide-react";
 import { useState } from "react";
-import { Menu, MenuCheckboxItem, MenuLabel, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { manageProjects, superAgent, toggleBinding } from "@/lib/plugins";
 import { peerName } from "@/lib/remote";
-import { setDraft } from "@/state/actions";
+import { addProject, setDraft } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
-import { isScratch, useApp } from "@/state/store";
+import { canAddProject, isScratch, useApp } from "@/state/store";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { ToolButton } from "./tool-button";
@@ -63,6 +63,7 @@ export function ProjectPicker() {
   const projects = useApp((state) => state.projects).filter((project) => !isScratch(project));
   const collaboration = useApp((state) => state.features.sessionCollaboration);
   const plugins = useApp((state) => state.plugins);
+  const canAdd = useApp(canAddProject);
   const agent = superAgent(draft.plugins, plugins);
   const primary = projects.find((project) => project.id === draft.projectId);
   const label = primary?.name ?? t("composer.selectProject");
@@ -78,6 +79,17 @@ export function ProjectPicker() {
             setOpen(false);
           }}
         />
+        {canAdd && (
+          <button
+            type="button" className="flex h-9 shrink-0 items-center gap-2 border-t border-line px-3 text-left outline-none hover:bg-hover focus-visible:bg-hover"
+            onClick={() => {
+              setOpen(false);
+              void addProject();
+            }}
+          >
+            <FolderPlus className="size-3.5 text-fg-subtle" />{t("project.add")}
+          </button>
+        )}
       </PopoverPopup>
     </Popover>
   );
@@ -100,6 +112,7 @@ export function ProjectPicker() {
             {primary.id === project.id && <span className="text-xs text-fg-subtle">{t("composer.primary")}</span>}
           </MenuCheckboxItem>
         ))}
+        {canAdd && <MenuItem onClick={() => void addProject()}><FolderPlus className="size-3.5 text-fg-subtle" />{t("project.add")}</MenuItem>}
       </MenuPopup>
     </Menu>
   );

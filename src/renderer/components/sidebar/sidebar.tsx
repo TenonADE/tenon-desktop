@@ -1,13 +1,14 @@
-import { Search, Unplug } from "lucide-react";
+import { FolderPlus, Search, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
-import { simulateDisconnect } from "@/state/actions";
+import { addProject, simulateDisconnect } from "@/state/actions";
 import { useShell } from "@/state/shell";
-import { useApp } from "@/state/store";
+import { canAddProject, isScratch, useApp } from "@/state/store";
+import { ArchivedTasks } from "./archived-tasks";
 import { HostSwitcher } from "./host-switcher";
 import { SessionList } from "./session-list";
 import { StatusList } from "./status-list";
@@ -47,13 +48,28 @@ function ViewSwitch() {
   );
 }
 
+/** 一个项目都没有时，给出明显的入口。 */
+function FirstProject() {
+  const t = useT();
+  const show = useApp((state) => canAddProject(state) && !state.projects.some((project) => !isScratch(project)));
+  if (!show) return null;
+  return (
+    <div className="mb-3 flex flex-col gap-2 px-2">
+      <p className="text-[12.5px] text-fg-muted">{t("sidebar.noProjects")}</p>
+      <Button variant="primary" onClick={() => void addProject()}><FolderPlus />{t("project.add")}</Button>
+    </div>
+  );
+}
+
 function Tasks() {
   const view = useShell((state) => state.view);
   const { glide, handlers } = useGlide();
   return (
     <nav className="relative mx-2 pb-3" {...handlers}>
       <div ref={glide} aria-hidden className="glide pointer-events-none absolute inset-x-0 top-0 rounded-md bg-hover" />
+      <FirstProject />
       {view === "projects" ? <SessionList /> : <StatusList />}
+      <ArchivedTasks />
       <TaskPreview />
     </nav>
   );
@@ -65,6 +81,7 @@ export function Sidebar() {
   const mock = useApp((state) => state.mock);
   const open = useShell((state) => state.open);
   const dragging = useShell((state) => state.dragging);
+  const canAdd = useApp(canAddProject);
   return (
     <aside
       className={cn(
@@ -74,6 +91,13 @@ export function Sidebar() {
       )}
     >
       <div className="drag flex h-[61px] shrink-0 items-center justify-end pt-2 pr-3">
+        {canAdd && (
+          <Tooltip content={t("project.add")} side="bottom">
+            <Button variant="ghost" size="icon" aria-label={t("project.add")} className="no-drag [&_svg]:size-4" onClick={() => void addProject()}>
+              <FolderPlus />
+            </Button>
+          </Tooltip>
+        )}
         <Tooltip content={t("sidebar.search")} shortcut={shortcut("K")} side="bottom">
           <Button
             variant="ghost" size="icon" aria-label={t("sidebar.search")} className="no-drag [&_svg]:size-4"

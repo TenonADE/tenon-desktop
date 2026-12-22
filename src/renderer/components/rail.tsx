@@ -39,8 +39,9 @@ export function Rail() {
   // 回到刚才看的任务；还没看过时打开列表里的第一个。
   const openTasks = () => {
     useShell.setState({ open: true });
-    const { sessions, sessionOrder } = useApp.getState();
-    const id = last.current && sessions[last.current] ? last.current : sessionOrder[0];
+    const { sessionOrder } = useApp.getState();
+    // 上次打开的任务可能已经归档。
+    const id = last.current && sessionOrder.includes(last.current) ? last.current : sessionOrder[0];
     if (id) selectSession(id);
   };
   return (

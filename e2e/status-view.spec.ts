@@ -32,10 +32,10 @@ test("模拟 daemon · 侧栏按状态查看：分组、换组、已结束的展
     await expect(card(page, "statusView.needsYou", "设计 token 明暗主题")).toBeVisible();
 
     // 处理完审批后离开“需要你”，正打开着，所以在收起的“已结束”里仍可见。
-    await card(page, "statusView.needsYou", "查看测试配置").getByRole("button").click();
-    await expect(card(page, "statusView.needsYou", "查看测试配置").getByRole("button")).toHaveAttribute("aria-current", "true");
+    await card(page, "statusView.needsYou", "查看测试配置").getByRole("button").first().click();
+    await expect(card(page, "statusView.needsYou", "查看测试配置").getByRole("button").first()).toHaveAttribute("aria-current", "true");
     await page.getByRole("button", { name: /^本次允许/ }).click();
-    await expect(card(page, "statusView.finished", "查看测试配置").getByRole("button")).toHaveAttribute("aria-current", "true");
+    await expect(card(page, "statusView.finished", "查看测试配置").getByRole("button").first()).toHaveAttribute("aria-current", "true");
     await expect(card(page, "statusView.needsYou", "查看测试配置")).toHaveCount(0);
     const finished = group(page, "statusView.finished").getByRole("button", { name: /^已结束/ });
     await expect(finished).toHaveAttribute("aria-expanded", "false");
@@ -45,11 +45,11 @@ test("模拟 daemon · 侧栏按状态查看：分组、换组、已结束的展
     await expect(card(page, "statusView.finished", "整理 README").getByLabel(t("status.interrupted"))).toBeVisible();
 
     // 新回复打开后先留在原处，离开这个任务才归到“已结束”。
-    const reply = card(page, "statusView.newReplies", "核对开发流程").getByRole("button");
+    const reply = card(page, "statusView.newReplies", "核对开发流程").getByRole("button").first();
     await reply.click();
     await expect(reply).toHaveAttribute("aria-current", "true");
     await expect(card(page, "statusView.finished", "核对开发流程")).toHaveCount(0);
-    await card(page, "statusView.needsYou", "完成身份确认").getByRole("button").click();
+    await card(page, "statusView.needsYou", "完成身份确认").getByRole("button").first().click();
     await expect(card(page, "statusView.finished", "核对开发流程")).toBeVisible();
 
     // 停留片刻显示同一张预览卡。
@@ -82,7 +82,7 @@ test("模拟 daemon · 按状态查看时，子任务归到父任务，点说明
     await page.getByRole("button", { name: /^本次允许/ }).click();
     await expect(note).toHaveCount(0);
     await expect(parent).toContainText(t("statusView.error"));
-    await expect(parent.getByRole("button")).toHaveAttribute("aria-current", "true");
+    await expect(parent.getByRole("button").first()).toHaveAttribute("aria-current", "true");
   });
 });
 

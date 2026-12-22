@@ -1,4 +1,4 @@
-import { ChevronRight, Folder, FolderOpen, Plus, Waypoints } from "lucide-react";
+import { ChevronRight, Folder, FolderOpen, Pin, Plus, Waypoints } from "lucide-react";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -14,7 +14,7 @@ import { ProjectIcon } from "./project-icon";
 import { TaskItem } from "./task-item";
 
 /** 没有项目名的分组叫什么。 */
-export const kindLabels = { agents: "app.superAgent", scratch: "sessions.noProject", other: "sessions.other" } as const;
+export const kindLabels = { pinned: "sidebar.pinned", agents: "app.superAgent", scratch: "sessions.noProject", other: "sessions.other" } as const;
 
 /** 等你处理和正在做的任务，不会被“再显示 N 个”藏起来。 */
 const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
@@ -24,10 +24,11 @@ function Group({ group, keep }: { group: TaskGroup; keep: Set<string> }) {
   const key = groupKey(useApp((state) => state.host?.id), group.key);
   const open = useShell((state) => !state.folded[key]);
   const all = useShell((state) => state.expanded[key]);
-  const { visible, hidden } = foldTasks(group.tasks, keep);
+  // 置顶的全部显示。
+  const { visible, hidden } = group.kind === "pinned" ? { visible: group.tasks, hidden: 0 } : foldTasks(group.tasks, keep);
   const name = group.kind === "project" ? group.name! : t(kindLabels[group.kind]);
   const project = group.kind === "project";
-  const Icon = group.kind === "agents" ? Waypoints : open ? FolderOpen : Folder;
+  const Icon = group.kind === "pinned" ? Pin : group.kind === "agents" ? Waypoints : open ? FolderOpen : Folder;
   return (
     <section>
       <div data-row className="group relative mb-0.5 flex h-7.5 items-center rounded-md pr-1 pl-0.5">
@@ -61,7 +62,7 @@ function Group({ group, keep }: { group: TaskGroup; keep: Set<string> }) {
       </div>
       <Fold open={open}>
         <ul>{(all ? group.tasks : visible).map((task) => <TaskItem key={task.id} node={task} />)}</ul>
-        {group.tasks.length === 0 && <p className="flex h-7 items-center pl-7.5 text-[12.5px] text-fg-subtle">{t("sidebar.empty")}</p>}
+        {group.tasks.length === 0 && !group.pinnedAway && <p className="flex h-7 items-center pl-7.5 text-[12.5px] text-fg-subtle">{t("sidebar.empty")}</p>}
         {hidden > 0 && (
           <button
             type="button" data-row onClick={() => toggleExpanded(key)}

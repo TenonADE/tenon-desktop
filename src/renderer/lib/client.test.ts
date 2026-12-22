@@ -314,6 +314,7 @@ describe("跨机能力协商", () => {
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
+      attachments: false, sessionManagement: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -329,6 +330,7 @@ describe("跨机能力协商", () => {
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
+      attachments: false, sessionManagement: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -484,4 +486,48 @@ it("旧 daemon 缺少协作能力时本端拒绝引用、多项目绑定和作�
     plugins: [{ pluginId: "super-agent", projectIds: ["p", "q"] }] })).rejects.toMatchObject(old);
   expect(daemon.received).toHaveLength(before);
   client.stop();
+});
+
+describe("任务管理", () => {
+  it("旧 daemon 缺能力位时不试发新命令和订阅", async () => {
+    const daemon = new MockDaemon();
+    const { client } = await connect(daemon);
+    for (const command of [
+      { type: "UpdateSession", sessionId: "s", title: "x" }, { type: "AddProject", path: "/a" },
+      { type: "ListSessions", includeArchived: true }, { type: "ListSessions", subscribe: true }, { type: "ListProjects", subscribe: true },
+    ] as const) {
+      await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+    }
+    expect(daemon.received.filter((message) => message.type === "Request")).toEqual([]);
+    client.stop();
+  });
+
+  it("订阅后列表变化时推送；归档连下级一起从列表略去，新一轮自动回来", async () => {
+    const daemon = new MockDaemon({ features: { sessionManagement: true } });
+    const changed: string[] = [];
+    const client = new ProtocolClient({ open: daemon.open, onListChanged: (list) => changed.push(list) });
+    client.start();
+    await settle();
+    await client.request({ type: "ListSessions", subscribe: true });
+    await client.request({ type: "ListProjects", subscribe: true });
+    const parent = daemon.createSession("p", "rt");
+    const child = daemon.createSession("p", "rt", { delegatedFrom: { sessionId: parent.id, delegationId: "d" } });
+    const other = daemon.createSession("p", "rt");
+    await client.request({ type: "AddProject", path: "/work/app" });
+    await settle();
+    expect(changed).toEqual(["sessions", "sessions", "sessions", "projects"]);
+
+    const listed = async (includeArchived?: boolean) =>
+      (await client.request({ type: "ListSessions", ...(includeArchived ? { includeArchived } : {}) })).sessions.map((s) => s.id);
+    daemon.startTurn(child.id, "忙", undefined, false);
+    await expect(client.request({ type: "UpdateSession", sessionId: parent.id, archived: true }))
+      .rejects.toMatchObject({ error: { code: "SessionBusy" } });
+    daemon.endTurn(child.id, daemon.sessions.get(child.id)!.activeTurn!.id, "completed");
+    await client.request({ type: "UpdateSession", sessionId: parent.id, archived: true });
+    expect(await listed()).toEqual([other.id]);
+    expect(await listed(true)).toEqual([other.id, child.id, parent.id]);
+    daemon.startTurn(child.id, "再来", undefined, false);
+    expect(await listed()).toEqual([other.id, child.id, parent.id]);
+    client.stop();
+  });
 });

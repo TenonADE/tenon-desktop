@@ -10,6 +10,7 @@ import { groupKey, useShell } from "@/state/shell";
 import { selectRowStatus, useApp, useSlice } from "@/state/store";
 import { kindLabels } from "./session-list";
 import { StatusMark, StatusSlot } from "./status-slot";
+import { TaskActions, yieldToMenu } from "./task-actions";
 import { TaskTrigger, useTaskAgent } from "./task-trigger";
 
 /** 需要一眼看清的状态，在图形旁配短文字。 */
@@ -75,26 +76,28 @@ function Card({ card: { id, members, lead } }: { card: StatusCard }) {
   const short = status in shortLabels ? shortLabels[status as keyof typeof shortLabels] : undefined;
   return (
     <li data-row className={cn("group mb-0.5 rounded-md", selected && "bg-selected")}>
-      <TaskTrigger
-        id={id} selected={selected}
-        className="w-full flex-col gap-0.5 px-2 py-1.5"
-      >
-        <span className="flex w-full items-center gap-1.5 text-[11.5px] leading-4 text-fg-subtle">
-          <Place id={id} />
-          {short && <span aria-hidden className={cn("shrink-0", short[1])}>{t(short[0])}</span>}
-          <StatusSlot status={status} />
-        </span>
-        <span
-          className={cn(
-            "flex w-full items-center gap-2 group-hover:text-fg",
-            selected ? "text-fg" : "text-fg-body",
-            status === "unread" && !selected && "font-medium text-fg",
-          )}
+      <TaskActions id={id} pinnable buttonClass="right-1.5 bottom-1.5" inputClass="inset-x-1 bottom-1 h-6.5">
+        <TaskTrigger
+          id={id} selected={selected}
+          className="w-full flex-col gap-0.5 px-2 py-1.5"
         >
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />
-        </span>
-      </TaskTrigger>
+          <span className="flex w-full items-center gap-1.5 text-[11.5px] leading-4 text-fg-subtle">
+            <Place id={id} />
+            {short && <span aria-hidden className={cn("shrink-0", short[1])}>{t(short[0])}</span>}
+            <StatusSlot status={status} />
+          </span>
+          <span
+            className={cn(
+              "flex w-full items-center gap-2 group-hover:text-fg",
+              selected ? "text-fg" : "text-fg-body",
+              status === "unread" && !selected && "font-medium text-fg",
+            )}
+          >
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <HarnessMark name={agent} className={cn("size-4 shrink-0 text-fg-subtle", yieldToMenu)} />
+          </span>
+        </TaskTrigger>
+      </TaskActions>
       {lead !== id && <ChildNote id={lead} />}
     </li>
   );

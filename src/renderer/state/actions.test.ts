@@ -1,6 +1,8 @@
 // 界面动作连模拟 daemon（演示场景，已协商 remoteRun）：新会话和交接带上所选的远端目标。
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { handoff, loadAgentApproval, newDraft, sendInput, setAgentApproval, setDraft, setPage, startClient, stopTurn } from "./actions";
+import {
+  archiveSession, handoff, listArchived, loadAgentApproval, newDraft, openSession, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setPage, setPinned, startClient, stopTurn,
+} from "./actions";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
 import { useApp } from "./store";
@@ -90,5 +92,29 @@ describe("新任务的插件绑定", () => {
     newDraft(true);
     expect(useApp.getState().draft.plugins).toMatchObject([{ pluginId: "super-agent" }]);
     useApp.setState({ plugins });
+  });
+});
+
+describe("任务整理", () => {
+  const find = (title: string) => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === title)!;
+
+  it("改名和置顶反映到本地；归档后从列表消失并回首页，打开它不会塞回列表，恢复后回来", async () => {
+    const { id } = find("登录改成验证码方式");
+    const listed = () => useApp.getState().sessionOrder.includes(id);
+    await renameSession(id, "登录改版");
+    await setPinned(id, true);
+    await until(() => useApp.getState().sessions[id]?.session?.title === "登录改版" && !!useApp.getState().sessions[id]?.session?.pinned);
+
+    await until(() => useApp.getState().sessions[id]?.activeTurnId === undefined);
+    openSession(id);
+    await archiveSession(id);
+    expect(useApp.getState().selectedId).toBeNull();
+    await until(() => !listed());
+    expect((await listArchived()).map((session) => session.id)).toContain(id);
+
+    openSession(id);
+    expect([useApp.getState().selectedId, listed()]).toEqual([id, false]);
+    expect(await restoreSession(id)).toBe(true);
+    await until(listed);
   });
 });

@@ -1,7 +1,7 @@
 import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import type { RowStatus } from "./row-status";
-import { foldTasks, groupByStatus, groupTasks, taskKind, taskTree, type TaskNode } from "./sidebar-groups";
+import { foldTasks, groupByStatus, groupTasks, taskKind, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
 const session = (id: string, projectId: string, extra: Partial<Session> = {}): Session =>
@@ -54,6 +54,28 @@ describe("groupTasks", () => {
       session("remote", "a", { delegatedFrom: { sessionId: "root", delegationId: "d1", peerId: "p" } }),
       session("root", "a"),
     ])).toEqual(["project:a:lost remote root"]);
+  });
+});
+
+describe("置顶和下级", () => {
+  it("置顶的顶层任务单独成组、不在原分组重复；置顶的子任务留在父任务下", () => {
+    const list = [
+      session("a1", "a", { pinned: true }),
+      session("kid", "a", { parentSessionId: "a1", pinned: true }),
+      session("b1", "b"),
+      session("boss", "a", { pinned: true, plugins: [{ pluginId: "super-agent" }] }),
+    ];
+    expect(outline([project("a"), project("b")], list)).toEqual(["pinned::a1(kid) boss", "project:a:", "project:b:b1"]);
+    expect(outline([project("a")], [session("x", "a", { pinned: false })])).toEqual(["project:a:x"]);
+  });
+
+  it("withinTask 沿父任务向上找，跨电脑的发起任务不算", () => {
+    const sessions = new Map([
+      session("root", "a"), session("worker", "a", { delegatedFrom: { sessionId: "root", delegationId: "d" } }),
+      session("sub", "a", { parentSessionId: "worker" }), session("far", "a", { delegatedFrom: { sessionId: "root", delegationId: "e", peerId: "p" } }),
+    ].map((item) => [item.id, item]));
+    const within = (id: string) => withinTask((key) => sessions.get(key), id, "root");
+    expect(["root", "worker", "sub", "far"].map(within)).toEqual([true, true, true, false]);
   });
 });
 

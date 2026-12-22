@@ -5,11 +5,13 @@ import type {
   ProjectGrant, QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo, HostResult } from "../../shared/bridge";
-import { toastError } from "../components/ui/toast";
+import { toastError, toastManager } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
+import { coalesce } from "../lib/coalesce";
 import { peerErrorHint } from "../lib/peers";
 import { applyPlugins, coordinatorPlugin, isCoordinator, manageProjects, superAgent as agentBinding } from "../lib/plugins";
 import { mergeConfig, sameConfig } from "../lib/session-config";
+import { withinTask } from "../lib/sidebar-groups";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoDaemon } from "../lib/mock/scenario";
@@ -26,6 +28,8 @@ import { t } from "../i18n";
 
 let client: ProtocolClient | undefined;
 let demo: MockDaemon | undefined;
+/** 当前连接上重新读取项目、任务列表。 */
+let lists: Record<"projects" | "sessions", () => Promise<void>>;
 
 export function errorText(error: unknown): string {
   if (error instanceof RequestError && error.error.type === "UnsupportedCapability") {
@@ -64,6 +68,9 @@ export function startClient(mock: boolean, host: HostInfo | null, openId?: strin
     onPeer: (peer) => useApp.setState((state) => ({ peers: putPeer(state.peers, peer) })),
     onPlugins: (update) => useApp.setState((state) => ({ plugins: applyPlugins(state.plugins, update) })),
     onPluginView: (pluginId) => void loadPluginView(pluginId),
+    onListChanged: (list) => void lists[list]().catch((error) => {
+      if (c === client) toastError(t("error.listSessions"), errorText(error));
+    }),
     onStatus: (status, detail) => {
       if (status !== "open") live.clear();
       useApp.setState({
@@ -79,6 +86,7 @@ export function startClient(mock: boolean, host: HostInfo | null, openId?: strin
     },
   });
   client = c;
+  lists = { projects: coalesce(() => loadProjects(c)), sessions: coalesce(() => loadSessions(c)) };
   c.start();
 }
 
@@ -151,25 +159,35 @@ function addSession(session: Session): void {
   follow(session.id);
 }
 
+async function loadProjects(c: ProtocolClient): Promise<void> {
+  const { projects } = await c.request({ type: "ListProjects", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
+  if (c !== client) return;
+  useApp.setState((state) => ({
+    projects,
+    draft: { ...state.draft, projectId: state.draft.projectId ?? projects.find((project) => !isScratch(project))?.id },
+  }));
+}
+
+/** 任务列表以 daemon 返回的为准。从列表消失的任务保留内容，正打开着时能继续看。 */
+async function loadSessions(c: ProtocolClient): Promise<void> {
+  const { sessions } = await c.request({ type: "ListSessions", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
+  if (c !== client) return;
+  useApp.setState((state) => ({
+    sessionOrder: sessions.map((session) => session.id),
+    sessions: {
+      ...state.sessions,
+      ...Object.fromEntries(sessions.map((session) => [session.id, { ...(state.sessions[session.id] ?? emptySlice(session.id)), session }])),
+    },
+  }));
+  for (const session of sessions) follow(session.id);
+}
+
 async function refresh(): Promise<void> {
   const c = must();
   try {
-    const [projects, sessions] = await Promise.all([
-      c.request({ type: "ListProjects" }),
-      c.request({ type: "ListSessions" }),
-      c.request({ type: "ListRuntimes", subscribe: true }),
-    ]);
+    await Promise.all([lists.projects(), lists.sessions(), c.request({ type: "ListRuntimes", subscribe: true })]);
     if (c !== client) return;
-    useApp.setState((state) => ({
-      projects: projects.projects,
-      sessionOrder: sessions.sessions.map((s) => s.id),
-      draft: {
-        ...state.draft,
-        projectId: state.draft.projectId ?? projects.projects.find((project) => !isScratch(project))?.id,
-        runtimeId: state.draft.runtimeId ?? state.runtimes[0]?.id,
-      },
-    }));
-    for (const session of sessions.sessions) addSession(session);
+    useApp.setState((state) => ({ draft: { ...state.draft, runtimeId: state.draft.runtimeId ?? state.runtimes[0]?.id } }));
     const pending = useApp.getState().pendingOpen;
     if (pending) {
       openSession(pending);
@@ -189,13 +207,98 @@ export function selectSession(id: string | null): void {
   if (id) markRead(id);
 }
 
-/** 跳到委派链接指向的会话。列表里还没有它时（例如连上后才派出的受托会话）先加入并订阅。 */
+/** 跳到指定会话。不在列表里的（例如已归档的）只订阅并打开。 */
 export function openSession(id: string): void {
-  if (!useApp.getState().sessionOrder.includes(id)) {
-    useApp.setState((state) => ({ sessionOrder: [id, ...state.sessionOrder] }));
-    follow(id);
-  }
+  follow(id);
   selectSession(id);
+}
+
+// —— 任务整理和项目 ——
+
+async function updateSession(change: { sessionId: string; title?: string; archived?: boolean; pinned?: boolean }): Promise<void> {
+  const c = must();
+  const session = await c.request({ type: "UpdateSession", ...change });
+  if (c === client) putSession(session);
+}
+
+export async function renameSession(sessionId: string, title: string): Promise<void> {
+  try {
+    await updateSession({ sessionId, title });
+  } catch (error) {
+    toastError(t("task.updateFailed"), errorText(error));
+  }
+}
+
+export async function setPinned(sessionId: string, pinned: boolean): Promise<void> {
+  try {
+    await updateSession({ sessionId, pinned });
+  } catch (error) {
+    toastError(t("task.updateFailed"), errorText(error));
+  }
+}
+
+export async function restoreSession(sessionId: string): Promise<boolean> {
+  try {
+    await updateSession({ sessionId, archived: false });
+    return true;
+  } catch (error) {
+    toastError(t("task.updateFailed"), errorText(error));
+    return false;
+  }
+}
+
+/** 归档。正打开着它或它的下级时回首页，撤销时再打开。 */
+export async function archiveSession(sessionId: string): Promise<void> {
+  const c = must();
+  try {
+    await updateSession({ sessionId, archived: true });
+  } catch (error) {
+    toastError(t("task.archiveFailed"), errorCode(error) === "SessionBusy" ? t("task.archiveBusy") : errorText(error));
+    return;
+  }
+  if (c !== client) return;
+  const { selectedId, sessions } = useApp.getState();
+  const opened = selectedId && withinTask((id) => sessions[id]?.session, selectedId, sessionId) ? selectedId : undefined;
+  if (opened) newDraft();
+  const toast = toastManager.add({
+    title: t("task.archived"),
+    description: sessions[sessionId]?.session?.title || t("common.unnamedSession"),
+    actionProps: {
+      children: t("task.undo"),
+      onClick: async () => {
+        toastManager.close(toast);
+        if (!await restoreSession(sessionId)) return;
+        // 撤销期间没有去别处时，回到原来打开的任务。
+        const { selectedId: now, page } = useApp.getState();
+        if (opened && now === null && !page) openSession(opened);
+      },
+    },
+  });
+}
+
+/** 已归档的任务，打开对话框时才读，不常驻内存。 */
+export async function listArchived(): Promise<Session[]> {
+  const { sessions } = await must().request({ type: "ListSessions", includeArchived: true });
+  return sessions.filter((session) => session.archived);
+}
+
+/** 选一个文件夹登记成项目，并设为新任务的项目。 */
+export async function addProject(): Promise<void> {
+  const c = must();
+  try {
+    const path = await window.tenon!.pickDirectory(t("project.pickTitle"));
+    if (!path) return;
+    const project = await c.request({ type: "AddProject", path });
+    if (c !== client) return;
+    useApp.setState((state) => ({
+      projects: state.projects.some((item) => item.id === project.id) ? state.projects : [...state.projects, project],
+    }));
+    const { selectedId, page } = useApp.getState();
+    if (selectedId !== null || page) newDraft();
+    setDraft({ projectId: project.id });
+  } catch (error) {
+    if (c === client) toastError(t("project.addFailed"), errorText(error));
+  }
 }
 
 // —— 跨机委派：主机切换与跳转 ——
@@ -410,9 +513,7 @@ export function newDraft(coordinator = false) {
 export async function refreshReferences() {
   const c = must();
   try {
-    const { sessions } = await c.request({ type: "ListSessions" });
-    if (c !== client) return;
-    for (const session of sessions) if (!useApp.getState().sessions[session.id]?.session) addSession(session);
+    await lists.sessions();
   } catch (error) {
     if (c === client) toastError(t("error.listSessions"), errorText(error));
   }

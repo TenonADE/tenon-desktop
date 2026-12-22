@@ -23,6 +23,7 @@ function ToastList() {
         <Toast.Title className="text-[13px] font-medium" />
         <Toast.Description className="mt-0.5 text-xs break-words text-fg-muted" />
       </div>
+      <Toast.Action className="shrink-0 self-center rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-hover" />
       <Toast.Close className="rounded p-0.5 text-fg-subtle hover:bg-hover" aria-label={t("common.close")}>
         <X className="size-3.5" />
       </Toast.Close>

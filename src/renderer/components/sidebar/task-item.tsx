@@ -7,6 +7,7 @@ import { toggleFolded, useShell } from "@/state/shell";
 import { selectRowStatus, useApp } from "@/state/store";
 import { Fold } from "./fold";
 import { StatusSlot } from "./status-slot";
+import { TaskActions, yieldToMenu } from "./task-actions";
 import { TaskTrigger, useTaskAgent } from "./task-trigger";
 
 /** 图标左缘：第一层与项目名对齐，每深一层再缩进 22。 */
@@ -34,19 +35,24 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false }: { 
     <li className="relative flex flex-col">
       {depth > 0 && <Branch depth={depth} last={last} />}
       <div data-row className="group relative mb-0.5 h-7.5">
-        <TaskTrigger
-          id={id} selected={selected}
-          className={cn(
-            "size-full min-w-0 items-center gap-2 pr-2",
-            selected ? "bg-selected text-fg" : "text-fg-body group-hover:text-fg",
-            status === "unread" && !selected && "font-medium text-fg",
-          )}
-          style={{ paddingLeft: indent(depth) }}
+        <TaskActions
+          id={id} pinnable={depth === 0} className="h-full" buttonClass="top-[5px] right-1.5"
+          inputClass="inset-y-0.5 right-1" inputStyle={{ left: indent(depth) + 20 }}
         >
-          <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          <StatusSlot status={status} />
-        </TaskTrigger>
+          <TaskTrigger
+            id={id} selected={selected}
+            className={cn(
+              "size-full min-w-0 items-center gap-2 pr-2",
+              selected ? "bg-selected text-fg" : "text-fg-body group-hover:text-fg",
+              status === "unread" && !selected && "font-medium text-fg",
+            )}
+            style={{ paddingLeft: indent(depth) }}
+          >
+            <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <span className={cn("flex shrink-0", yieldToMenu)}><StatusSlot status={status} /></span>
+          </TaskTrigger>
+        </TaskActions>
         {children.length > 0 && (
           <button
             type="button"

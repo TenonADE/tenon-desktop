@@ -7,13 +7,15 @@ export const Menu = BaseMenu.Root;
 export const MenuTrigger = BaseMenu.Trigger;
 export const MenuRadioGroup = BaseMenu.RadioGroup;
 
-export function MenuPopup({ children, align = "start", side }: {
+export function MenuPopup({ children, align = "start", side, finalFocus }: {
   children: ReactNode; align?: "start" | "center" | "end"; side?: "top" | "bottom" | "left" | "right";
+  /** 菜单关上后焦点去哪，省略时回到触发按钮。 */
+  finalFocus?: ComponentProps<typeof BaseMenu.Popup>["finalFocus"];
 }) {
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner align={align} side={side} sideOffset={4} className="z-50 outline-none">
-        <BaseMenu.Popup className="max-h-(--available-height) min-w-44 origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-[13px] shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+        <BaseMenu.Popup finalFocus={finalFocus} className="max-h-(--available-height) min-w-44 origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-[13px] shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
           {children}
         </BaseMenu.Popup>
       </BaseMenu.Positioner>

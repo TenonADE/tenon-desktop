@@ -30,6 +30,7 @@ type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof comman
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
+  attachments: true, sessionManagement: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -71,6 +72,8 @@ export interface ClientOptions {
   onPlugins?(update: PluginList | PluginUpdated): void;
   /** 已订阅的插件视图有变化，需要重新读取。 */
   onPluginView?(pluginId: string): void;
+  /** 已订阅的项目或任务列表有变化，需要重新读取。 */
+  onListChanged?(list: "projects" | "sessions"): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
   creditWindow?: number;
   /** 第 n 次重连前的等待时间，超出后取最后一项。 */
@@ -145,6 +148,13 @@ export class ProtocolClient {
       ((command.type === "CreateSession" || command.type === "SetSessionPlugins") && command.plugins?.some((p) => p.projectIds))
     )) return Promise.reject(new RequestError({
       type: "CommandError", code: "PeerUnsupported", message: t("client.collaborationOld"),
+    }));
+    if (!this.features.sessionManagement && (
+      command.type === "UpdateSession" || command.type === "AddProject" ||
+      (command.type === "ListSessions" && (command.includeArchived !== undefined || command.subscribe !== undefined)) ||
+      (command.type === "ListProjects" && command.subscribe !== undefined)
+    )) return Promise.reject(new RequestError({
+      type: "CommandError", code: "PeerUnsupported", message: t("client.managementOld"),
     }));
     if ((PLUGIN_COMMANDS.has(command.type) || (command.type === "CreateSession" && command.plugins)) && !this.features.plugins) {
       return Promise.reject(new RequestError({
@@ -356,6 +366,8 @@ export class ProtocolClient {
         return this.options.onPlugins?.(message);
       case "PluginViewChanged":
         return this.options.onPluginView?.(message.pluginId);
+      case "ListChanged":
+        return this.options.onListChanged?.(message.list);
       case "StreamData":
         return this.onStreamData(message.streamId, message.event);
       case "StreamEnd": {

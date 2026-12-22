@@ -482,7 +482,7 @@ export function createDemoDaemon(): MockDaemon {
     projects,
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
-    features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true },
+    features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true },
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,

@@ -8,12 +8,17 @@ export interface TaskNode {
   children: TaskNode[];
 }
 
+/** 顶层任务按性质归的类。 */
+export type TaskKind = "agents" | "project" | "scratch" | "other";
+
 export interface TaskGroup {
   /** 项目 ID；其余分组的键不会和项目 ID 冲突。 */
   key: string;
-  kind: "agents" | "project" | "scratch" | "other";
+  kind: TaskKind | "pinned";
   name?: string;
   tasks: TaskNode[];
+  /** 这个项目的任务有的挪到了“置顶”。 */
+  pinnedAway?: boolean;
 }
 
 /** 每个分组先显示这么多条。 */
@@ -22,6 +27,16 @@ export const VISIBLE = 5;
 /** 子任务的父任务。跨机委派的父任务在另一台电脑上，不在当前列表里。 */
 const parentOf = (session: Session) =>
   session.parentSessionId ?? (session.delegatedFrom?.peerId ? undefined : session.delegatedFrom?.sessionId);
+
+/** id 是不是 rootId 自己或它的下级。 */
+export function withinTask(sessionOf: (id: string) => Session | undefined, id: string, rootId: string): boolean {
+  for (let at: string | undefined = id; at;) {
+    if (at === rootId) return true;
+    const session = sessionOf(at);
+    at = session && parentOf(session);
+  }
+  return false;
+}
 
 /** 按原顺序排列的顶层任务。父任务在列表里时，子任务归到它下面。 */
 export function taskTree(order: string[], sessions: Record<string, Session | undefined>): TaskNode[] {
@@ -35,14 +50,15 @@ export function taskTree(order: string[], sessions: Record<string, Session | und
 }
 
 /** 顶层任务归到哪一类。 */
-export function taskKind(session: Session | undefined, project: Project | undefined, plugins: PluginInfo[]): TaskGroup["kind"] {
+export function taskKind(session: Session | undefined, project: Project | undefined, plugins: PluginInfo[]): TaskKind {
   if (superAgent(session?.plugins, plugins)) return "agents";
   if (!project) return "other";
   return project.kind === "scratch" ? "scratch" : "project";
 }
 
-/** 总管在最前，项目按原顺序，临时工作区的任务合并到“无项目”放在最后。 */
+/** 置顶在最前（不在原分组里重复），其次总管，项目按原顺序，临时工作区的任务合并到“无项目”放在最后。 */
 export function groupTasks(projects: Project[], order: string[], sessions: Record<string, Session | undefined>, plugins: PluginInfo[]): TaskGroup[] {
+  const pinned: TaskGroup = { key: "\u0000pinned", kind: "pinned", tasks: [] };
   const agents: TaskGroup = { key: "\u0000agents", kind: "agents", tasks: [] };
   const scratch: TaskGroup = { key: "\u0000scratch", kind: "scratch", tasks: [] };
   const other: TaskGroup = { key: "\u0000other", kind: "other", tasks: [] };
@@ -52,9 +68,12 @@ export function groupTasks(projects: Project[], order: string[], sessions: Recor
     const session = sessions[node.id];
     const kind = taskKind(session, projects.find((project) => project.id === session?.projectId), plugins);
     const group = kind === "project" ? named.find((item) => item.key === session!.projectId)! : { agents, scratch, other }[kind];
-    group.tasks.push(node);
+    if (session?.pinned) {
+      pinned.tasks.push(node);
+      group.pinnedAway = true;
+    } else group.tasks.push(node);
   }
-  return [agents, ...named, other, scratch].filter((group) => group.kind === "project" || group.tasks.length > 0);
+  return [pinned, agents, ...named, other, scratch].filter((group) => group.kind === "project" || group.tasks.length > 0);
 }
 
 const some = (node: TaskNode, keep: Set<string>): boolean => keep.has(node.id) || node.children.some((child) => some(child, keep));
