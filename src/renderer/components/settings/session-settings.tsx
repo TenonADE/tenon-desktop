@@ -12,6 +12,7 @@ import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
 } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
+import { useShell } from "@/state/shell";
 import { sessionHost, hostName, pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
 import { Picker } from "../composer";
 import { EnableMirror } from "../composer/enable-mirror";
@@ -181,12 +182,15 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
 export function SessionSettings({ sessionId }: { sessionId: string }) {
   const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
-  const [open, setOpen] = useState(false);
+  // 输入框的 /handoff 也会打开它。
+  const open = useShell((state) => state.taskSettings);
+  const setOpen = (taskSettings: boolean) => useShell.setState({ taskSettings });
   const [intro, setIntro] = useState(false);
   const [injections, setInjections] = useState<SessionInjections>();
   const [busy, setBusy] = useState(false);
   const plugins = useApp((state) => sessionHost(state, sessionId)?.features.plugins);
 
+  useEffect(() => () => { useShell.setState({ taskSettings: false }); }, []);
   // 打开时和开关变化后重查注入量。
   useEffect(() => {
     if (!open) return;

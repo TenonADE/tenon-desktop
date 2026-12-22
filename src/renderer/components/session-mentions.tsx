@@ -1,14 +1,16 @@
 import { AtSign, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Popover, PopoverPopup } from "@/components/composer/popover";
+import { commandAt, rankCommand, useCommands, useFiles, type TenonCommand } from "@/components/composer/lookup";
+import { useTarget } from "@/components/composer/target";
 import { ToolButton } from "@/components/composer/tool-button";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
-import { composerHost, useApp } from "@/state/store";
+import { capitalize, composerHost, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
@@ -21,26 +23,41 @@ export function mentionAt(text: string, caret: number) {
   if (!/[\r\n]/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
-/** 一段草稿的编辑：文字、引用查找和按键。文本里的 @ 只负责查找，选中后才附上 ID。onEnter 收到是否按着 ⌘，onTab 只在有建议时传入。 */
-export function useMessageInput(key: string, { onEnter, onCycle, onTab }: {
+const sourceOrder = ["tenon", "plugin", "runtime", "skill"] as const;
+
+interface Option {
+  key: string;
+  group: string;
+  title?: string;
+  content: ReactNode;
+  pick(): void;
+}
+
+/** 一段草稿的编辑：文字、开头的 / 命令、@ 查找和按键。文本里的 @ 只负责查找，选中任务后附上 ID，选中文件后换成相对路径。
+ *  onEnter 收到是否按着 ⌘，onTab 只在有建议时传入，onCommand 执行 Tenon 自己的命令。 */
+export function useMessageInput(key: string, { onEnter, onCycle, onTab, onCommand }: {
   onEnter(meta: boolean): void; onCycle: (() => void) | undefined; onTab: (() => void) | undefined;
+  onCommand(name: TenonCommand): void;
 }) {
   const t = useT();
-  const enabled = useApp((state) => composerHost(state).features.sessionCollaboration);
+  const { sessionCollaboration, fileSearch, inputCommands } = useApp((state) => composerHost(state).features);
+  const enabled = sessionCollaboration || fileSearch;
   const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
-  const [lookup, setLookup] = useState<(NonNullable<ReturnType<typeof mentionAt>> & { key: string })>();
-  const [index, setIndex] = useState(0);
+  const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
+  const [chosen, setChosen] = useState<number>();
   const ref = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const open = enabled && lookup?.key === key;
-  const sessions = useApp(useShallow((state) => open ? state.sessionOrder.flatMap((id) => {
+  const kind = lookup?.key === key ? lookup.kind : undefined;
+  const query = lookup?.query.trim() ?? "";
+  const sessions = useApp(useShallow((state) => kind === "mention" && sessionCollaboration ? state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.session;
     return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => m.id === id) ? [session] : [];
   }) : []));
   const projects = useApp((state) => composerHost(state).projects);
-  const query = lookup?.query.trim().toLowerCase() ?? "";
-  const options = sessions.filter((s) => s.id.toLowerCase().includes(query) || s.title?.toLowerCase().includes(query));
-  const current = Math.min(index, Math.max(0, options.length - 1));
+  const harness = useTarget().runtime?.harness;
+  const { commands, loading, incomplete } = useCommands(kind === "command");
+  // 带空格的多半已经在写正文，不再当文件名找。
+  const { files, loading: searching } = useFiles(kind === "mention" && fileSearch && !/\s/.test(query) ? query : undefined);
 
   // 打开页面就能写，有事等确认时焦点留给确认区；已在首页时再点“新任务”也回到输入框。
   useEffect(() => {
@@ -50,20 +67,17 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab }: {
       if (state.draftOpened !== before.draftOpened) ref.current?.focus();
     });
   }, []);
-  useEffect(() => { if (open) void refreshReferences(); }, [open]);
-  useEffect(() => {
-    if (open) document.getElementById("reference-" + current)?.scrollIntoView({ block: "nearest" });
-  }, [open, current]);
+  useEffect(() => { if (kind === "mention") void refreshReferences(); }, [kind]);
 
   const change = (value: string, selected = mentions) => {
     setInput(key, { text: value, mentions: selected.filter((m) => value.includes("@" + m.title)), ...(attachments && { attachments }) });
   };
   function search(value: string, caret: number) {
-    if (!enabled) return;
-    const next = mentionAt(value, caret);
-    const selected = next && mentions.some((m) => value.slice(next.start).startsWith("@" + m.title));
-    setLookup(next && !selected ? { ...next, key } : undefined);
-    setIndex(0);
+    const command = inputCommands ? commandAt(value, caret) : undefined;
+    const mention = enabled && !command ? mentionAt(value, caret) : undefined;
+    const selected = mention && mentions.some((m) => value.slice(mention.start).startsWith("@" + m.title));
+    setLookup(command ? { ...command, kind: "command", key } : mention && !selected ? { ...mention, kind: "mention", key } : undefined);
+    setChosen(undefined);
   }
   /** 不给位置时光标放到末尾。 */
   function focus(position?: number) {
@@ -74,15 +88,83 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab }: {
       ref.current.setSelectionRange(at, at);
     });
   }
-  function pick(at: number) {
-    const session = options[at];
-    if (!lookup || !session) return;
-    const title = session.title?.replace(/\s+/g, " ").trim() || session.id;
-    const before = text.slice(0, lookup.start) + "@" + title + " ";
-    change(before + text.slice(lookup.caret), [...mentions, { id: session.id, title }]);
+  /** 把正在查找的那一段换成选中的内容。 */
+  function fill(value: string, selected = mentions) {
+    const before = text.slice(0, lookup!.start) + value + " ";
+    change(before + text.slice(lookup!.caret).replace(/^ /, ""), selected);
     setLookup(undefined);
     focus(before.length);
   }
+
+  function commandOptions(): { options: Option[]; best: number } {
+    const matched = commands.flatMap((command) => {
+      const rank = rankCommand(command, query);
+      return rank === undefined ? [] : [{ command, rank }];
+    });
+    const top = Math.min(...matched.map(({ rank }) => rank));
+    // 说明里常碰巧含有短词，名字都不符时才按说明找。
+    const ranked = matched.filter(({ rank }) => rank < 2 || top === 2).toSorted((a, b) => sourceOrder.indexOf(a.command.source) - sourceOrder.indexOf(b.command.source) || a.rank - b.rank);
+    return {
+      // 分组顺序固定，最相关的不一定在第一个。
+      best: Math.max(0, ranked.findIndex(({ rank }) => rank === top)),
+      options: ranked.map(({ command }) => ({
+        key: command.source + "/" + (command.text ?? command.name),
+        group: t(`command.${command.source}`, { name: harness ? capitalize(harness) : t("command.assistant") }),
+        title: command.description,
+        content: <>
+          <span className="max-w-1/2 shrink-0 truncate font-medium text-fg">/{command.name}</span>
+          {command.argumentHint && <span className="max-w-1/4 shrink-0 truncate text-xs text-fg-subtle">{command.argumentHint}</span>}
+          <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{command.description}</span>
+        </>,
+        pick() {
+          if (!command.run) return fill(command.text!);
+          change(text.slice(lookup!.caret).trimStart());
+          setLookup(undefined);
+          onCommand(command.run);
+        },
+      })),
+    };
+  }
+  function mentionOptions(): Option[] {
+    const needle = query.toLowerCase();
+    const matched = sessions.filter((s) => s.id.toLowerCase().includes(needle) || s.title?.toLowerCase().includes(needle));
+    return [
+      // 任务多时也要看得到下面的文件，想找更早的任务可以继续输入。
+      ...(fileSearch ? matched.slice(0, 5) : matched).map((s): Option => ({
+        key: s.id, group: t("composer.mentionTasks"), title: s.id,
+        content: <>
+          <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
+          <span className="max-w-36 truncate text-xs text-fg-muted">{projects.find((p) => p.id === s.projectId)?.name}</span>
+          <span className="font-mono text-[11px] text-fg-subtle">{s.id.slice(0, 8)}</span>
+        </>,
+        pick() {
+          const title = s.title?.replace(/\s+/g, " ").trim() || s.id;
+          fill("@" + title, [...mentions, { id: s.id, title }]);
+        },
+      })),
+      ...files.map((path): Option => {
+        const at = path.lastIndexOf("/") + 1;
+        return {
+          key: "file:" + path, group: t("composer.mentionFiles"), title: path,
+          content: <>
+            <span className="max-w-2/3 shrink-0 truncate">{path.slice(at)}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{path.slice(0, at)}</span>
+          </>,
+          pick: () => fill(path),
+        };
+      }),
+    ];
+  }
+  const { options, best } = kind === "command" ? commandOptions() : { options: kind ? mentionOptions() : [], best: 0 };
+  const current = Math.min(chosen ?? best, Math.max(0, options.length - 1));
+  // 没有相符的命令时收起，“/usr”这样的开头照常输入。
+  const open = kind === "mention" || (kind === "command" && (options.length > 0 || !query));
+  const note = kind === "command"
+    ? loading ? t("command.loading") : incomplete ? t("command.incomplete") : options.length === 0 && t("command.none")
+    : options.length === 0 && t(searching ? "composer.finding" : "composer.noMatches");
+  useEffect(() => {
+    if (open) document.getElementById("lookup-" + current)?.scrollIntoView({ block: "nearest" });
+  }, [open, current]);
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -91,8 +173,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab }: {
       setLookup(undefined);
     } else if (open && options.length && ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(event.key) && !event.shiftKey) {
       event.preventDefault();
-      if (event.key === "Enter" || event.key === "Tab") pick(current);
-      else setIndex((current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+      if (event.key === "Enter" || event.key === "Tab") options[current]!.pick();
+      else setChosen((current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
     } else if (event.key === "Tab" && event.shiftKey && onCycle) {
       event.preventDefault();
       onCycle();
@@ -107,23 +189,26 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab }: {
     }
   }
 
+  const label = t(kind === "command" ? "command.menu" : "composer.mention");
   // 焦点一直留在输入框里，弹层只负责定位：上方放不下时翻到下面。
   const popup = (
     <Popover open={open} onOpenChange={(next) => !next && setLookup(undefined)}>
-      <PopoverPopup anchor={box} initialFocus={false} finalFocus={false} aria-label={t("composer.mention")} className="w-(--anchor-width) p-1.5">
-        <p className="px-2 py-1 text-xs text-fg-muted">{t("composer.findSession")}</p>
-        <div role="listbox" id="references" aria-label={t("composer.mention")} className="max-h-52 overflow-auto">
-          {options.length === 0 && <p className="p-2 text-xs text-fg-muted">{t("composer.noMatches")}</p>}
-          {options.map((s, at) => (
-            <button key={s.id} type="button" role="option" aria-selected={at === current} id={"reference-" + at}
-              onMouseDown={(event) => event.preventDefault()} onClick={() => pick(at)} title={s.id}
-              className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover", at === current && "bg-selected")}>
-              <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
-              <span className="max-w-36 truncate text-xs text-fg-muted">{projects.find((p) => p.id === s.projectId)?.name}</span>
-              <span className="font-mono text-[11px] text-fg-subtle">{s.id.slice(0, 8)}</span>
-            </button>
+      <PopoverPopup anchor={box} initialFocus={false} finalFocus={false} aria-label={label} className="w-(--anchor-width) p-1.5">
+        <div role="listbox" id="lookup" aria-label={label} className="max-h-64 overflow-auto">
+          {[...new Set(options.map((option) => option.group))].map((group) => (
+            <div key={group} role="group" aria-label={group}>
+              <p aria-hidden className="px-2 pt-1.5 pb-1 text-xs text-fg-muted">{group}</p>
+              {options.map((option, at) => option.group === group && (
+                <button key={option.key} type="button" role="option" aria-selected={at === current} id={"lookup-" + at} title={option.title}
+                  onMouseDown={(event) => event.preventDefault()} onClick={option.pick}
+                  className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover", at === current && "bg-selected")}>
+                  {option.content}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
+        {note && <p role="status" className="p-2 text-xs text-fg-muted">{note}</p>}
       </PopoverPopup>
     </Popover>
   );
@@ -153,8 +238,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab }: {
   );
   return { text, mentions, attachments, focus, box, popup, links, trigger, field: {
     ref, value: text, onKeyDown, onBlur: () => setLookup(undefined),
-    "aria-controls": open ? "references" : undefined,
-    "aria-activedescendant": open && options.length ? "reference-" + current : undefined,
+    "aria-controls": open ? "lookup" : undefined,
+    "aria-activedescendant": open && options.length ? "lookup-" + current : undefined,
     onChange: ({ currentTarget: el }: React.ChangeEvent<HTMLTextAreaElement>) => {
       change(el.value);
       search(el.value, el.selectionStart);

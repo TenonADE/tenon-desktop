@@ -7,7 +7,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
-import { foldTasks, groupTasks, type TaskGroup } from "@/lib/sidebar-groups";
+import { foldTasks, folderOf, groupTasks, type TaskGroup } from "@/lib/sidebar-groups";
 import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
 import { canAddProject, hostName, LOCAL_HOST, useApp, useRowStatuses } from "@/state/store";
@@ -21,6 +21,28 @@ const kindLabels = { pinned: "sidebar.pinned", agents: "app.superAgent", scratch
 /** 等你处理和正在做的任务，不会被“再显示 N 个”藏起来。 */
 const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
 
+const hostButton =
+  "flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-selected hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-selected data-popup-open:opacity-100";
+
+/** 项目行的菜单。同一仓库的几个工作树合在一行，各自移除。 */
+function ProjectMenu({ hostId, projectId, name }: { hostId: string; projectId: string; name: string }) {
+  const t = useT();
+  const projects = useApp((state) => state.hosts[hostId]?.projects);
+  const folder = projects?.filter((project) => folderOf(projects, project).id === projectId) ?? [];
+  return (
+    <Menu>
+      <MenuTrigger aria-label={t("project.menu", { name })} className={hostButton}><Ellipsis className="size-4" /></MenuTrigger>
+      <MenuPopup align="end">
+        {folder.map((project) => (
+          <MenuItem key={project.id} onClick={() => useShell.setState({ removingProject: { hostId, projectId: project.id } })}>
+            <Trash2 className="size-3.5" />{folder.length > 1 ? t("project.removeOne", { name: project.name }) : t("project.remove")}
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep: Set<string> }) {
   const t = useT();
   const key = groupKey(hostId, group.key);
@@ -30,6 +52,10 @@ function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep
   const { visible, hidden } = group.kind === "pinned" ? { visible: group.tasks, hidden: 0 } : foldTasks(group.tasks, keep);
   const name = group.kind === "project" ? group.name! : t(kindLabels[group.kind]);
   const project = group.kind === "project";
+  const removable = useApp((state) => {
+    const host = state.hosts[hostId];
+    return project && host?.connection.status === "open" && host.features.projectRemoval;
+  });
   const Icon = group.kind === "pinned" ? Pin : group.kind === "agents" ? Waypoints : open ? FolderOpen : Folder;
   return (
     <section>
@@ -49,6 +75,7 @@ function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep
             <ChevronRight className={cn("size-3.5 shrink-0 text-fg-subtle transition-[transform,opacity]", open && "rotate-90 opacity-0 group-hover:opacity-100")} />
           </button>
         </h3>
+        {removable && <ProjectMenu hostId={hostId} projectId={group.key} name={name} />}
         {project && (
           <Tooltip content={t("sidebar.newTaskIn")} side="right">
             <button
@@ -77,9 +104,6 @@ function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep
     </section>
   );
 }
-
-const hostButton =
-  "flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-selected hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-selected data-popup-open:opacity-100";
 
 /** 电脑行：折叠、连接状态、添加项目，其他电脑还有菜单。 */
 function HostRow({ hostId, name, open, online }: { hostId: string; name: string; open: boolean; online: boolean }) {

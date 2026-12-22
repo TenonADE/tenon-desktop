@@ -314,7 +314,17 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
   if (!active(c)) return;
   updateHost(c.hostId, { projects });
   const { draft } = useApp.getState();
-  if (draft.hostId === c.hostId && !draft.projectId) setDraft({ projectId: projects.find((project) => !isScratch(project))?.id });
+  if (draft.hostId !== c.hostId) return;
+  // 草稿选的项目可能刚在别处移除。
+  const listed = (id: string) => projects.some((project) => project.id === id);
+  if (!draft.projectId || !listed(draft.projectId)) setDraft({ projectId: projects.find((project) => !isScratch(project))?.id });
+  const { plugins } = useApp.getState().draft;
+  if (plugins?.some(({ projectIds }) => projectIds?.some((id) => !listed(id)))) {
+    setDraft({ plugins: plugins.map(({ projectIds, ...binding }) => {
+      const [first, ...rest] = projectIds?.filter(listed) ?? [];
+      return { ...binding, ...(first && { projectIds: [first, ...rest] }) };
+    }) });
+  }
 }
 
 async function loadSessions(c: ProtocolClient): Promise<void> {
@@ -448,6 +458,16 @@ export async function addProject(hostId: string, path: string) {
   if (selectedId || page || draft.hostId !== hostId) newDraft({ hostId, projectId: project.id });
   else setDraft({ projectId: project.id });
   return project;
+}
+
+/** 只取消登记，侧栏随 daemon 的列表更新。正打开着其中的任务时回首页。 */
+export async function removeProject(hostId: string, projectId: string): Promise<void> {
+  const c = clientFor(hostId);
+  await c.request({ type: "RemoveProject", projectId });
+  if (!active(c)) return;
+  const { selectedId, sessions } = useApp.getState();
+  const slice = selectedId ? sessions[selectedId] : undefined;
+  if (slice?.hostId === hostId && slice.session?.projectId === projectId) newDraft();
 }
 
 export async function pickProject(): Promise<void> {
@@ -804,14 +824,15 @@ export const inputKey = (state: AppState) => state.selectedId ?? (agentBinding(s
 export type SendMode = "send" | "steer" | "queue";
 
 /** 这段话现在怎么发：空闲时直接发送，进行中能插话就插话，否则排队。协议的插话不能带引用，带引用的一律排队。 */
-export function sendModeOf(state: AppState, id: string, mentions: number): SendMode {
+export function sendModeOf(state: AppState, id: string, { text, mentions }: Pick<Input, "text" | "mentions">): SendMode {
   const slice = state.sessions[id];
   if (!slice?.activeTurnId) {
     const waiting = slice?.sending || sessionHost(state, id)?.outbox[id]?.items.some((item) => item.sent);
     return waiting ? "queue" : "send";
   }
   const steer = slice.session && sessionRuntime(state, slice.session)?.capabilities.steer;
-  return steer && !mentions ? "steer" : "queue";
+  // 助手只在一轮开头执行 / 命令，插话时会当成普通文字。
+  return steer && !mentions.length && !/^\/[^\s/]+(\s|$)/.test(text.trim()) ? "steer" : "queue";
 }
 
 /** 发送输入框里的内容。queue 为 true 时进行中也不插话，排到这一轮之后。 */
@@ -832,7 +853,7 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   const item: Queued = { ...input, id: crypto.randomUUID(), text };
   if (key === DRAFT || key === AGENT_DRAFT) return createTask(key, item);
   setInput(key, { text: "", mentions: [], attachments: [] });
-  const mode = sendModeOf(state, key, item.mentions.length);
+  const mode = sendModeOf(state, key, item);
   if (mode === "send") post(key, { ...item, direct: true }, "send");
   else if (mode === "steer" && !queue) post(key, item, "steer");
   else updateOutbox(key, (box) => ({ ...box, items: [...box.items, item] }));
@@ -970,7 +991,7 @@ export function sendQueuedNow(id: string, itemId: string): void {
   const state = useApp.getState();
   const item = sessionHost(state, id)?.outbox[id]?.items.find((entry) => entry.id === itemId);
   if (!item || item.sent) return;
-  const mode = sendModeOf(state, id, item.mentions.length);
+  const mode = sendModeOf(state, id, item);
   if (mode !== "queue") post(id, item, mode);
 }
 

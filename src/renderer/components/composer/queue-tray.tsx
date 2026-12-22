@@ -11,7 +11,7 @@ import { sessionHost, sessionOnline, useApp } from "@/state/store";
 function Row({ id, item }: { id: string; item: Queued }) {
   const t = useT();
   const online = useApp((state) => sessionOnline(state, id));
-  const mode = useApp((state) => sendModeOf(state, id, item.mentions.length));
+  const mode = useApp((state) => sendModeOf(state, id, item));
   const text = item.text || attachmentLabel(item.attachments);
   const count = item.attachments?.length ?? 0;
   const steering = item.sent?.type === "SteerTurn";

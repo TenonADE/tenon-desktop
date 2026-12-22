@@ -7,9 +7,10 @@ import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { discoveryHint, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
-import { changeConfig, inputKey, sendInput, sendModeOf, stopTurn } from "@/state/actions";
+import { changeConfig, inputKey, newDraft, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { capitalize, composerHost, useApp } from "@/state/store";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
+import { useShell } from "@/state/shell";
 import { useT } from "@/i18n";
 import { AssistantPicker, RefreshButton } from "./composer/assistant-picker";
 import { AttachButton, AttachmentList, pastedFiles, useAttach, type UploadStatus } from "./composer/attachments";
@@ -48,7 +49,10 @@ export function Composer() {
   const running = useApp((state) => !!id && state.sessions[id]?.activeTurnId !== undefined);
   // harness 子 agent 的会话只读，由 harness 驱动。
   const readOnly = useApp((state) => !!id && state.sessions[id]?.session?.readOnly === true);
-  const collaboration = useApp((state) => composerHost(state).features.sessionCollaboration);
+  const lookups = useApp((state) => {
+    const { sessionCollaboration, inputCommands, fileSearch } = composerHost(state).features;
+    return sessionCollaboration && inputCommands && fileSearch;
+  });
   const [creating, trackCreating] = useDraftCreating();
   const { runtime, config } = useTarget();
 
@@ -72,8 +76,13 @@ export function Composer() {
   const input = useMessageInput(key, {
     onEnter: submit, onCycle: next && (() => changeConfig(withMode(next))),
     onTab: id && suggestion ? () => acceptSuggestion(id) : undefined,
+    onCommand: (name) => {
+      if (name === "new") newDraft();
+      else if (name === "stop") void stopTurn(id!);
+      else useShell.setState({ taskSettings: true });
+    },
   });
-  const mode = useApp((state) => id ? sendModeOf(state, id, input.mentions.length) : "send");
+  const mode = useApp((state) => id ? sendModeOf(state, id, input) : "send");
   const attachments = input.attachments ?? [];
   const hasContent = !!input.text.trim() || attachments.length > 0;
   // 附件没传完或失败时草稿发不出去，仍要能停止这一轮。
@@ -84,7 +93,7 @@ export function Composer() {
     if (readOnly) return t("composer.placeholderReadOnly");
     if (!connected) return t("composer.placeholderOffline");
     if (key === "$agent") return t("composer.superAgentPrompt");
-    if (!id) return t(collaboration ? "input.placeholderNew" : "input.placeholderNewPlain");
+    if (!id) return t(lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
     if (mode === "steer") return t("input.placeholderSteer", { key: shortcut("↵") });
     return t(mode === "queue" ? "input.placeholderQueue" : "input.placeholderContinue");
   };

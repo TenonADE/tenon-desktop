@@ -1,9 +1,12 @@
 // 模拟模式的演示数据：直接装入 protocol 的 fixtures/events 样例，另有几个按脚本播放的会话，
 // 以及收到消息后播放的一轮回复。
 import type {
+  CommandList,
   Delegation,
   DelegationItem,
   Device,
+  InputCommand,
+  ListCommands,
   PluginActivityItem,
   PluginInfo,
   PluginManifest,
@@ -24,7 +27,7 @@ import type {
   ToolKind,
   Turn,
 } from "@tenonade/protocol";
-import { decodeCommand, delegationItemStatus } from "@tenonade/protocol";
+import { decodeCommand, delegationItemStatus, tenonCommands } from "@tenonade/protocol";
 import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
 import { fixture } from "./fixtures";
@@ -400,7 +403,31 @@ const probe: PluginManifest = {
     session: { tools: [pluginTool("probe_echo", "原样返回一段文字。", { text: { type: "string", minLength: 1 } }, ["text"])] },
     actions: [{ id: "echo", title: "回显", fields: [{ id: "text", title: "内容", type: "text" }] }],
     view: { title: "最近消息" },
+    commands: [{ name: "echo", description: "原样返回一段文字", argumentHint: "<文字>", prompt: "Call probe_echo with the text below." }],
   },
+};
+
+const demoFiles = ["README.md", "package.json", "src/app.tsx", "src/lib/client.ts", "src/lib/client.test.ts", "docs/getting-started.md"];
+
+/** 与真实 daemon 一样，按任务或草稿选的助手列出命令。 */
+const listCommands = (d: MockDaemon, { sessionId, runtimeId }: ListCommands): CommandList => {
+  const session = sessionId ? d.sessions.get(sessionId)!.session : undefined;
+  const assistant = d.runtimes.find((item) => item.id === (session?.runtimeId ?? runtimeId));
+  const prefix = assistant?.harness === "codex" ? "$" : "/";
+  return { type: "CommandList", commands: [
+    ...tenonCommands.map((name): InputCommand => ({ source: "tenon", name })),
+    ...[...d.plugins.values()].filter((plugin) => plugin.enabled).flatMap(({ manifest }) => (manifest.contributes.commands ?? []).map(
+      ({ name, description, argumentHint }): InputCommand => ({
+        source: "plugin", name: `${manifest.id}:${name}`, text: `/${manifest.id}:${name}`, description, argumentHint, pluginId: manifest.id,
+      }))),
+    ...(session?.remote || !assistant ? [] : [
+      ...(prefix === "/" ? [{
+        source: "runtime", name: "compact", text: "/compact", description: "Summarize the conversation to free up context", argumentHint: "[instructions]",
+      }, { source: "runtime", name: "review", text: "/review", description: "Review the current changes" }] satisfies InputCommand[] : []),
+      { source: "skill", name: "release-notes", text: prefix + "release-notes", description: "Write release notes from recent commits", argumentHint: "<version>" },
+      { source: "skill", name: "tidy-docs", text: prefix + "tidy-docs", description: "Find and fix outdated project docs" },
+    ] satisfies InputCommand[]),
+  ] };
 };
 
 const installed = (manifest: PluginManifest, extra: Partial<PluginInfo>): PluginInfo =>
@@ -498,7 +525,9 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
     features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
-      lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true },
+      lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
+      inputCommands: true, fileSearch: true, projectRemoval: true },
+    files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {
       const running = (daemon: MockDaemon) => daemon.plugins.get(remoteHand.id)?.status === "running";
@@ -516,6 +545,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
         });
     },
     commands: {
+      ListCommands: (command) => listCommands(d, command),
       // 先推“探测中”，再推结果。用户没去安装或登录时，结果保持原状态。
       RefreshRuntime: async ({ runtimeId }) => {
         const before = d.runtime(runtimeId);
@@ -872,7 +902,7 @@ export function pairDemoHost(link: string) {
 }
 
 export function demoRemote(name: string) {
-  const remote = new MockDaemon({
+  const remote: MockDaemon = new MockDaemon({
     device: { type: "Device", id: name, name },
     projects: [{
       type: "Project", deviceId: name, id: "p-tenon", name: "mobile", path: "/Users/demo/mobile",
@@ -882,7 +912,10 @@ export function demoRemote(name: string) {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
     features: { plugins: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
-      projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true },
+      projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
+      inputCommands: true, fileSearch: true, projectRemoval: true },
+    files: demoFiles,
+    commands: { ListCommands: (command) => listCommands(remote, command) },
     onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal }); },
   });
   remote.setPlugin(superAgent.id, installed(superAgent, off));

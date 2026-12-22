@@ -33,6 +33,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
   attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
+  inputCommands: true, fileSearch: true, projectRemoval: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -140,15 +141,19 @@ export class ProtocolClient {
     this.setStatus("closed");
   }
 
-  /** daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。断线后结果不明时，用原来的 ID 重发同一条命令不会执行两次。 */
-  request<C extends Command>(command: C, requestId: string = crypto.randomUUID()): Promise<ResultOf<C>> {
+  /** daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。断线后结果不明时，用原来的 ID 重发同一条命令不会执行两次。
+   *  signal 中止时让 daemon 停下，只用于读取类命令。 */
+  request<C extends Command>(command: C, requestId: string = crypto.randomUUID(), signal?: AbortSignal): Promise<ResultOf<C>> {
     if (!this.transport || !this.ready) return Promise.reject(new Error(t("client.notConnected")));
     if (PEER_COMMANDS.has(command.type) && !this.features.peerBinding) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.peerOld"),
       }));
     }
-    if ((!this.features.lanControl && command.type === "SetLanEnabled") ||
+    if ((!this.features.inputCommands && command.type === "ListCommands") ||
+      (!this.features.fileSearch && command.type === "SearchFiles") ||
+      (!this.features.projectRemoval && command.type === "RemoveProject") ||
+      (!this.features.lanControl && command.type === "SetLanEnabled") ||
       (!this.features.builtinPlugins && command.type === "SetPluginEnabled" && (this.hostId !== LOCAL_HOST || command.autoBind !== undefined)) ||
       (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
       (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
@@ -190,6 +195,11 @@ export class ProtocolClient {
         reject,
       });
       this.send({ type: "Request", requestId, command });
+      signal?.addEventListener("abort", () => {
+        if (!this.pending.delete(requestId)) return;
+        this.send({ type: "Cancel", requestId });
+        reject(signal.reason);
+      }, { once: true });
     });
   }
 

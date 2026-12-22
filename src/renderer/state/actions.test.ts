@@ -2,8 +2,9 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSession, createPairingOffer, handoff, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, openSession, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn,
+  archiveSession, createPairingOffer, handoff, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, openSession, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf,
 } from "./actions";
+import { connections } from "./connections";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
 import { updateHost, useApp } from "./store";
@@ -149,6 +150,42 @@ describe("任务整理", () => {
     expect(await restoreSession(id)).toBe(true);
     await until(listed);
   });
+});
+
+describe("移除项目", () => {
+  it("任务从列表消失，打开着的回首页，草稿改选别的项目；重新添加同一目录后任务回来", async () => {
+    const { id } = await addProject("local", "/Users/demo/temp");
+    setDraft({ projectId: id, runtimeId: "rt-claude", plugins: [{ pluginId: "super-agent", projectIds: ["p-site", id] }] });
+    const daemon = connections.get("local")!.demo!;
+    const session = daemon.createSession(id, "rt-claude", { title: "临时任务" });
+    await until(() => useApp.getState().sessionOrder.includes(session.id));
+    openSession(session.id);
+    await removeProject("local", id);
+    expect(useApp.getState().selectedId).toBeNull();
+    await until(() => !useApp.getState().sessionOrder.includes(session.id));
+    await until(() => useApp.getState().draft.projectId !== id);
+    expect(useApp.getState().draft.plugins?.flatMap(({ projectIds }) => projectIds ?? [])).not.toContain(id);
+
+    expect((await addProject("local", "/Users/demo/temp")).id).toBe(id);
+    await until(() => useApp.getState().sessionOrder.includes(session.id));
+  });
+
+  it("有任务在进行时拒绝，并给出是哪个任务", async () => {
+    const { id } = await addProject("local", "/Users/demo/busy");
+    const daemon = connections.get("local")!.demo!;
+    const session = daemon.createSession(id, "rt-claude");
+    daemon.startTurn(session.id, "忙着", undefined, false);
+    await expect(removeProject("local", id)).rejects.toMatchObject({ error: { code: "SessionBusy", sessionId: session.id } });
+  });
+});
+
+it("进行中的 / 命令排到下一轮，路径和普通文字照常插话", async () => {
+  const daemon = connections.get("local")!.demo!;
+  const { id } = daemon.createSession("p-tenon", "rt-claude");
+  daemon.startTurn(id, "忙着", undefined, false);
+  await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);
+  const mode = (text: string) => sendModeOf(useApp.getState(), id, { text, mentions: [] });
+  expect(["/compact", "/probe:echo 你好", "/usr/bin 里有什么", "继续"].map(mode)).toEqual(["queue", "queue", "steer", "steer"]);
 });
 
 it("模拟配对和移除不经过真实桌面端的连接通道", async () => {

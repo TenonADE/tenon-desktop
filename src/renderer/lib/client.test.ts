@@ -59,6 +59,22 @@ describe("ProtocolClient", () => {
     client.stop();
   });
 
+  it("中止请求时立即拒绝，并让 daemon 取消；已有结果后再中止不发取消", async () => {
+    const daemon = new MockDaemon({ features: { fileSearch: true }, commands: { SearchFiles: () => new Promise(() => {}) } });
+    const client = new ProtocolClient({ open: daemon.open });
+    client.start();
+    await settle();
+    const abort = new AbortController();
+    const search = client.request({ type: "SearchFiles", projectId: "p", query: "a", limit: 5 }, "search-1", abort.signal);
+    abort.abort();
+    await expect(search).rejects.toMatchObject({ name: "AbortError" });
+    const done = new AbortController();
+    await client.request({ type: "ListSessions" }, undefined, done.signal);
+    done.abort();
+    expect(daemon.received.filter((m) => m.type === "Cancel")).toEqual([{ type: "Cancel", requestId: "search-1" }]);
+    client.stop();
+  });
+
   it("重启客户端后写请求不会复用旧的幂等回执", async () => {
     const daemon = new MockDaemon();
     for (let n = 0; n < 2; n++) {
@@ -316,6 +332,7 @@ describe("跨机能力协商", () => {
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
       attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
+      inputCommands: false, fileSearch: false, projectRemoval: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -333,6 +350,7 @@ describe("跨机能力协商", () => {
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
       attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
+      inputCommands: false, fileSearch: false, projectRemoval: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });

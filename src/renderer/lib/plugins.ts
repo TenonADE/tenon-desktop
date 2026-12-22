@@ -29,6 +29,9 @@ export function contributionRows(manifest: PluginManifest): ContributionRow[] {
   if (c.sessionMessages) rows.push({ label: t("contribution.sessionMessages"), detail: t("contribution.sessionMessagesDetail") });
   if (c.session?.instructions) rows.push({ label: t("contribution.instructions"), detail: c.session.instructions });
   for (const tool of c.session?.tools ?? []) rows.push({ label: t("contribution.tool", { name: tool.name }), detail: tool.description });
+  for (const { name, description } of c.commands ?? []) {
+    rows.push({ label: t("contribution.command", { name: `${manifest.id}:${name}` }), detail: description });
+  }
   for (const action of c.actions ?? []) {
     rows.push({
       label: t("contribution.action", { title: action.title }),

@@ -19,6 +19,7 @@ const FULL: PluginManifest = {
         { name: "tool_b", description: "工具乙", inputSchema: { type: "object" } },
       ],
     },
+    commands: [{ name: "check", description: "核对改动", prompt: "Check the changes." }],
     actions: [{ id: "go", title: "执行", fields: [{ id: "x", title: "参数", type: "text" }] }],
     view: { title: "队列" },
   },
@@ -38,6 +39,7 @@ describe("contributionRows", () => {
       "任务说明",
       "任务工具 tool_a",
       "任务工具 tool_b",
+      "命令 /full:check",
       "动作「执行」",
       "视图「队列」",
     ]);

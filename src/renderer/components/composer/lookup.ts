@@ -1,0 +1,87 @@
+// 输入框里 / 命令和 @ 文件的查找，都由任务或草稿所在的电脑提供。
+import { tenonCommands, type InputCommand } from "@tenonade/protocol";
+import { useEffect, useState } from "react";
+import { useT } from "@/i18n";
+import { clientFor } from "@/state/connections";
+import { composerHost, useApp } from "@/state/store";
+
+export type TenonCommand = (typeof tenonCommands)[number];
+export type CommandOption = InputCommand & { run?: TenonCommand };
+
+/** 只在输入框开头、还在写命令名时算命令。再出现一个 / 就是路径。 */
+export function commandAt(text: string, caret: number) {
+  const token = /^\/[^\s/]*(?=\s|$)/.exec(text)?.[0];
+  if (token && caret > 0 && caret <= token.length) return { start: 0, caret: token.length, query: token.slice(1, caret) };
+}
+
+/** 名字开头相符的最相关，其次名字里有，最后是说明里有。 */
+export function rankCommand({ name, description }: InputCommand, query: string): number | undefined {
+  const needle = query.toLowerCase();
+  const text = name.toLowerCase();
+  // 插件命令写作“插件:命令”，只打后半段也算开头。
+  if (text.startsWith(needle) || text.includes(":" + needle)) return 0;
+  if (text.includes(needle)) return 1;
+  return description?.toLowerCase().includes(needle) ? 2 : undefined;
+}
+
+const useTargetIds = () => {
+  const hostId = useApp((state) => composerHost(state).id);
+  const sessionId = useApp((state) => state.selectedId ?? undefined);
+  const projectId = useApp((state) => state.selectedId ? state.sessions[state.selectedId]?.session?.projectId : state.draft.projectId);
+  // 镜像任务的助手在另一台电脑上，这台电脑列不出它的命令。
+  const runtimeId = useApp((state) => state.selectedId || state.draft.remote ? undefined : state.draft.runtimeId);
+  return { hostId, sessionId, projectId, runtimeId };
+};
+
+/** 菜单打开时读取命令。没读完或读取失败时，Tenon 自己的命令仍然可用。 */
+export function useCommands(open: boolean) {
+  const t = useT();
+  const { hostId, sessionId, projectId, runtimeId } = useTargetIds();
+  const running = useApp((state) => !!sessionId && state.sessions[sessionId]?.activeTurnId !== undefined);
+  const writable = useApp((state) => !!sessionId && state.sessions[sessionId]?.session?.readOnly === false);
+  const key = JSON.stringify([hostId, sessionId, projectId, runtimeId]);
+  const [result, setResult] = useState<{ key: string; commands: InputCommand[]; incomplete?: boolean }>();
+  useEffect(() => {
+    if (!open) return;
+    const abort = new AbortController();
+    clientFor(hostId).request({
+      type: "ListCommands", ...(sessionId ? { sessionId } : { projectId, runtimeId }),
+    }, undefined, abort.signal).then(
+      ({ commands, incomplete }) => setResult({ key, commands, incomplete }),
+      () => { if (!abort.signal.aborted) setResult({ key, commands: [], incomplete: true }); },
+    );
+    return () => abort.abort();
+  }, [open, key, hostId, sessionId, projectId, runtimeId]);
+
+  const ready = result?.key === key ? result : undefined;
+  const available = { new: !!sessionId, handoff: writable, stop: running };
+  const own = tenonCommands.filter((name) => available[name])
+    .map((name): CommandOption => ({ source: "tenon", name, run: name, description: t(`command.${name}`) }));
+  const others: CommandOption[] = ready?.commands.filter((command) => command.source !== "tenon" && command.text) ?? [];
+  return { commands: [...own, ...others], loading: !ready, incomplete: ready?.incomplete };
+}
+
+/** 按 @ 后面的字找项目文件，继续输入时取消上一次查找。query 为 undefined 时不查。 */
+export function useFiles(query: string | undefined) {
+  const { hostId, projectId } = useTargetIds();
+  const key = JSON.stringify([hostId, projectId]);
+  const [result, setResult] = useState<{ key: string; query: string; paths: string[] }>();
+  useEffect(() => {
+    if (query === undefined || !projectId) return;
+    const abort = new AbortController();
+    const show = (paths: string[]) => { if (!abort.signal.aborted) setResult({ key, query, paths }); };
+    const timer = setTimeout(() => {
+      clientFor(hostId).request({ type: "SearchFiles", projectId, query, limit: 20 }, undefined, abort.signal)
+        .then(({ paths }) => show(paths), () => show([]));
+    }, 120);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [query, key, hostId, projectId]);
+  if (query === undefined || !projectId) return { files: [], loading: false };
+  const known = result?.key === key ? result : undefined;
+  if (known?.query === query) return { files: known.paths, loading: false };
+  // 新结果到之前，先留下仍然相符的，菜单不闪。
+  return { files: known?.paths.filter((path) => path.toLowerCase().includes(query.toLowerCase())) ?? [], loading: true };
+}

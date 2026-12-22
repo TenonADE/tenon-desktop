@@ -62,7 +62,8 @@ export class MockError extends Error {
   }
 }
 
-export const commandError = (code: string, message: string) => new MockError({ type: "CommandError", code, message });
+export const commandError = (code: string, message: string, sessionId?: string) =>
+  new MockError({ type: "CommandError", code, message, ...(sessionId && { sessionId }) });
 
 /** 委派工具的估算注入量，合计约 520 tokens。 */
 const DELEGATION_TOOLS: Injection[] = [
@@ -137,6 +138,8 @@ export interface MockDaemonOptions {
   commands?: CommandHandlers;
   /** ListRemoteRuntimes 返回的出站 peer 目录。远端 Run 只记录目标，不模拟另一台机器。 */
   remoteRuntimes?: RemoteRuntime[];
+  /** SearchFiles 能找到的文件，各项目相同。 */
+  files?: string[];
   /** InspectPlugin 读本地目录得到的清单，undefined 表示目录里没有清单。 */
   pluginSource?(path: string): PluginManifest | undefined;
 }
@@ -185,6 +188,8 @@ export class MockDaemon {
   readonly received: Message[] = [];
   readonly sessions = new Map<string, MockSession>();
   readonly projects: Project[];
+  /** 已移除的项目：任务保留但不列出，重新添加同一目录时恢复。 */
+  private readonly removed: Project[] = [];
   readonly runtimes: Runtime[];
   globalDelegationTools = true;
   agentApproval = { sessions: false, superAgent: true };
@@ -280,9 +285,42 @@ export class MockDaemon {
   }
 
   private hidden(session: Session): boolean {
-    if (session.archived) return true;
+    if (session.archived || this.removed.some((project) => project.id === session.projectId)) return true;
     const parent = this.sessions.get(parentOf(session) ?? "")?.session;
     return !!parent && this.hidden(parent);
+  }
+
+  private busy(sessionId: string): boolean {
+    const s = this.must(sessionId);
+    return !!s.activeTurn || s.waiters.size > 0 || itemsOf(s.log).some((item) =>
+      item.type === "delegation" && ["queued", "running"].includes(item.delegation.state));
+  }
+
+  private removeProject(projectId: string): CommandResult {
+    const project = this.projects.find((item) => item.id === projectId);
+    if (!project) throw commandError("NotFound", "没有这个项目");
+    const sessions = [...this.sessions.values()].map((s) => s.session);
+    const busy = sessions.find((session) => session.projectId === projectId && this.busy(session.id));
+    if (busy) throw commandError("SessionBusy", "项目里有任务还在进行中", busy.id);
+    const coordinates = (session: Session) => !session.archived && session.plugins?.some(({ pluginId }) =>
+      this.plugins.get(pluginId)?.manifest.contributes.coordinator);
+    const primary = sessions.find((session) => session.projectId === projectId && coordinates(session));
+    if (primary) throw commandError("SuperAgentProject", "这是总管的主项目", primary.id);
+    this.projects.splice(this.projects.indexOf(project), 1);
+    this.removed.push(project);
+    const superAgentIds: string[] = [];
+    for (const session of sessions) {
+      if (!session.plugins?.some(({ projectIds }) => projectIds?.includes(projectId))) continue;
+      superAgentIds.push(session.id);
+      this.update(session.id, { ...session, plugins: session.plugins.map((binding) => {
+        const [first, ...rest] = binding.projectIds?.filter((id) => id !== projectId) ?? [];
+        const { projectIds: _, ...others } = binding;
+        return { ...others, ...(first && { projectIds: [first, ...rest] }) };
+      }) });
+    }
+    this.listChanged("projects");
+    this.listChanged("sessions");
+    return { type: "ProjectRemoved", superAgentIds };
   }
 
   /** 取消归档自己和已归档的上级。 */
@@ -299,11 +337,7 @@ export class MockDaemon {
     const { session } = this.must(command.sessionId);
     if (session.readOnly) throw commandError("ReadOnlySession", "只读会话不能修改");
     const { title, pinned, archived } = command;
-    if (archived && this.family(session.id).some((id) => {
-      const s = this.must(id);
-      return s.activeTurn || s.waiters.size || itemsOf(s.log).some((item) =>
-        item.type === "delegation" && ["queued", "running"].includes(item.delegation.state));
-    })) throw commandError("SessionBusy", "会话还在进行中");
+    if (archived && this.family(session.id).some((id) => this.busy(id))) throw commandError("SessionBusy", "会话还在进行中");
     if (archived === false) this.unarchive(session.id);
     const current = this.must(command.sessionId).session;
     const next: Session = {
@@ -769,11 +803,23 @@ export class MockDaemon {
         return { type: "ListRuntimesResult", runtimes: [...this.runtimes] };
       case "AddProject": {
         const path = command.path.replace(/\/+$/, "") || "/";
+        const restored = this.removed.findIndex((project) => project.path === path);
+        if (restored >= 0) {
+          const [project] = this.removed.splice(restored, 1);
+          this.listChanged("sessions");
+          return this.addProject(project!);
+        }
         return this.projects.find((project) => project.path === path) ?? this.addProject({
           type: "Project", id: this.id("project"), deviceId: this.options.device?.id ?? "dev-local",
           name: path.split("/").pop() || path, path,
           ...(path.startsWith("/Users/demo/Developer/") && { repository: { id: path, root: path, branch: "main", worktree: false } }),
         });
+      }
+      case "RemoveProject":
+        return this.removeProject(command.projectId);
+      case "SearchFiles": {
+        const query = command.query.toLowerCase();
+        return { type: "FileMatches", paths: (this.options.files ?? []).filter((path) => path.toLowerCase().includes(query)).slice(0, command.limit) };
       }
       case "UpdateSession":
         return this.updateSession(command);

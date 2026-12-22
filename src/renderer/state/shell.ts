@@ -24,6 +24,10 @@ interface ShellState {
   addingHost: boolean;
   /** 正要移除的电脑。 */
   removingHost?: string;
+  /** 正要移除的项目。 */
+  removingProject?: { hostId: string; projectId: string };
+  /** 当前任务的设置弹窗。 */
+  taskSettings: boolean;
   /** 正在哪台电脑上选目录，用来添加项目。 */
   browsingHost?: string;
   /** 主区够宽时是否显示任务概览。 */
@@ -36,7 +40,7 @@ interface ShellState {
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
   width: SIDEBAR.initial, open: true, allTasks: false, folded: {}, icons: {}, expanded: {}, dragging: false,
-  palette: false, history: false, addingHost: false,
+  palette: false, history: false, addingHost: false, taskSettings: false,
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",
