@@ -57,7 +57,7 @@ test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标
   });
 });
 
-test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合并，处理完就少一件", async () => {
+test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合并，出错的看过、等你的处理完就少一件", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const needs = section(page, "需要你");
@@ -79,9 +79,17 @@ test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合
     await expect(row(needs, "受托：真机安装测试")).toHaveAttribute("aria-current", "true");
     await shot(page, "views-needs-you");
 
+    // 等审批的看过还在，处理完才离开。
+    await expect(needs.getByRole("button", { name: "11 件需要你", exact: true })).toBeVisible();
     await page.getByRole("button", { name: /^本次允许/ }).click();
     await expect(needs.getByRole("button", { name: "10 件需要你", exact: true })).toBeVisible();
     await expect(needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 1 件$/ })).toBeVisible();
+
+    // 出错的打开看过就离开，原位置仍有出错标记。
+    await row(needs, "读取测试配置（进程退出）").click();
+    await expect(needs.getByRole("button", { name: "9 件需要你", exact: true })).toBeVisible();
+    await expect(row(needs, "读取测试配置（进程退出）")).toHaveCount(0);
+    await expect(row(computer(page, "本机"), "读取测试配置（进程退出）").getByLabel(t("status.error"))).toBeVisible();
   });
 });
 

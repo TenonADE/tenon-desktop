@@ -1,6 +1,5 @@
 import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import type { RowStatus } from "./row-status";
 import { byRecent, foldTasks, folderOf, groupTasks, needsYou, taskKind, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
@@ -126,23 +125,23 @@ describe("byRecent", () => {
 });
 
 describe("needsYou", () => {
-  function rows(list: [Session, RowStatus][], agents: string[] = []) {
+  function rows(list: [Session, ("waiting" | "error")?][], agents: string[] = []) {
     const status = new Map(list.map(([item, value]) => [item.id, value]));
-    return needsYou(treeOf(list.map(([item]) => item)), (id) => status.get(id)!, (id) => agents.includes(id))
+    return needsYou(treeOf(list.map(([item]) => item)), (id) => status.get(id), (id) => agents.includes(id))
       .map(({ id, tasks }) => id + (tasks ? `[${tasks.join(" ")}]` : ""));
   }
 
-  it("只算等你和出错的，新回复不算；等你的在前，子任务也列出", () => {
+  it("等你的在前，出错的在后，子任务也列出", () => {
     expect(rows([
-      [session("bad", "a"), "error"], [session("new", "a"), "unread"], [session("run", "a"), "running"], [session("stop", "a"), "interrupted"],
-      [session("root", "a"), "idle"], [session("kid", "a", { parentSessionId: "root" }), "waiting"], [session("ask", "a"), "waiting"],
+      [session("bad", "a"), "error"], [session("run", "a")],
+      [session("root", "a")], [session("kid", "a", { parentSessionId: "root" }), "waiting"], [session("ask", "a"), "waiting"],
     ])).toEqual(["kid", "ask", "bad"]);
-    expect(rows([[session("run", "a"), "running"]])).toEqual([]);
+    expect(rows([[session("run", "a")]])).toEqual([]);
   });
 
   it("总管派出的合成一行，跨电脑和隔一层的也算；总管自己等你时单独一行", () => {
     expect(rows([
-      [session("boss", "a"), "waiting"], [session("w1", "a", { parentSessionId: "boss" }), "running"],
+      [session("boss", "a"), "waiting"], [session("w1", "a", { parentSessionId: "boss" })],
       [session("deep", "a", { parentSessionId: "w1" }), "error"], [remoteChild("far", "boss"), "waiting"],
       [session("other", "a"), "error"],
     ], ["boss"])).toEqual(["boss", "boss[far deep]", "other"]);

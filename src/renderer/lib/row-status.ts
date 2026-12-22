@@ -45,3 +45,10 @@ export function rowFacts(slice: SessionSlice, readSeq: number): RowFacts {
     unread: ended?.status === "completed" && ended.seq > readSeq,
   };
 }
+
+/** 任务为什么需要用户：有待答的请求，或最近一轮失败而用户还没看过。看过的失败只在行上保留出错标记。 */
+export function needOf(slice: SessionSlice, readSeq: number): "waiting" | "error" | undefined {
+  const { waiting, failed } = rowFacts(slice, readSeq);
+  if (waiting) return "waiting";
+  return failed && slice.lastTurn!.seq > readSeq ? "error" : undefined;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveRowStatus, rowFacts, type RowFacts } from "./row-status";
+import { deriveRowStatus, needOf, rowFacts, type RowFacts } from "./row-status";
 import { emptySlice } from "../state/session-reducer";
 
 const none: RowFacts = {
@@ -53,5 +53,22 @@ describe("rowFacts", () => {
 
   it("Runtime 还没启动时为启动中", () => {
     expect(deriveRowStatus(rowFacts(emptySlice("s"), 0))).toBe("starting");
+  });
+});
+
+describe("needOf", () => {
+  const failed = { ...emptySlice("s"), runStarted: true, lastTurn: { status: "failed" as const, seq: 10 } };
+
+  it("失败的一轮没看过才需要用户，看过后行上仍标出错，再次失败重新算", () => {
+    expect(needOf(failed, 9)).toBe("error");
+    expect(needOf(failed, 10)).toBeUndefined();
+    expect(deriveRowStatus(rowFacts(failed, 10))).toBe("error");
+    expect(needOf({ ...failed, lastTurn: { status: "failed", seq: 14 } }, 10)).toBe("error");
+    expect(needOf({ ...failed, activeTurnId: "t2" }, 9)).toBeUndefined();
+  });
+
+  it("待答的请求看过也还在；新回复不算", () => {
+    expect(needOf({ ...failed, pendingRequests: ["a"] }, 99)).toBe("waiting");
+    expect(needOf({ ...failed, lastTurn: { status: "completed", seq: 10 } }, 0)).toBeUndefined();
   });
 });

@@ -242,9 +242,9 @@ function follow(id: string): void {
         const before = useApp.getState().sessions[id];
         updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
-        // 正在看的会话，新完成的回复直接算已读。
+        // 正在看的会话，新完成的回复和失败直接算已读。进程退出时 RunEnded 紧跟在 TurnEnded 后面。
         const { selectedId, page } = useApp.getState();
-        if (event.type === "TurnEnded" && selectedId === id && !page) markRead(id);
+        if ((event.type === "TurnEnded" || event.type === "RunEnded") && selectedId === id && !page) markRead(id);
         const confirmed = !!before?.pendingRequests.length && !useApp.getState().sessions[id]!.pendingRequests.length;
         if (event.type === "TurnEnded" || confirmed) pump(id);
       },
@@ -492,7 +492,10 @@ async function bindPeer(host: PairedHost) {
     type: "RegisterPeerTarget", peerId: host.id, deviceId: host.deviceId, name: host.name,
     addresses: host.addresses, pairedClientId: binding.pairedClientId,
   });
-  if (active(local)) updateHost(LOCAL_HOST, (state) => ({ peers: putPeer(state.peers, peer) }));
+  if (!active(local)) return;
+  updateHost(LOCAL_HOST, (state) => ({ peers: putPeer(state.peers, peer) }));
+  // 移除电脑时关掉的出站会留在登记里，用户重新接受邀请就恢复。
+  if (!peer.outboundEnabled) await setPeerEnabled(host.id, true);
 }
 
 /** 移除桌面端保存的出站连接，不撤销反向授权。 */

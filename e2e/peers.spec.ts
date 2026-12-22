@@ -68,6 +68,8 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
     const projectB: Project = tenon(homeB, "project", "add", clone);
     const port = await freePort();
     tenon(homeB, "lan", "enable", "--port", String(port));
+    const portA = await freePort();
+    tenon(home, "lan", "enable", "--port", String(portA));
     let b = await peerDaemon(homeB, "b-host", "worker");
     const a = await peerDaemon(home, "a-host", "lead");
     // 邀请只用回环地址，同一时间只有一份有效邀请。
@@ -96,10 +98,35 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       const outbound = rowB.getByRole("checkbox", { name: "向此电脑交办" });
       await expect(nav.getByRole("group", { name: "b-host" }).getByText("work")).toBeVisible();
       await expect(nav.getByRole("group", { name: "本机" }).getByText("work")).toBeVisible();
-      // 分别验证可关闭、可开启。两端开关的初始值由运行中的 daemon 决定。
-      if (await outbound.isChecked()) await outbound.click();
+      await expect(outbound).toBeChecked();
+      await outbound.click();
+      await expect(outbound).not.toBeChecked();
+
+      // 普通重连不改变手动关闭的状态。
+      await page.reload();
+      await expect(nav.getByRole("group", { name: "b-host" }).getByText("内网")).toBeVisible();
+      await page.getByRole("button", { name: "设置" }).click();
+      await page.getByRole("button", { name: "电脑与内网" }).click();
+      await expect(outbound).toBeVisible();
       await expect(outbound).not.toBeChecked();
       await outbound.click();
+      await expect(outbound).toBeChecked();
+
+      // B 也能访问 A 时，移除 B 只关掉出站、保留登记；重新接受邀请后恢复交办。
+      const reverse = new URL(tenon(home, "pair").link);
+      reverse.searchParams.set("addr", "127.0.0.1:" + portA);
+      execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
+        env: { ...process.env, TENON_HOME: homeB }, input: reverse.toString(), encoding: "utf8", timeout: 20_000,
+      });
+      await expect(settings.getByRole("region", { name: "交办权限" }).getByRole("listitem", { name: "b-host" })).toBeVisible();
+      await rowB.getByRole("button", { name: "移除 b-host" }).click();
+      await page.getByRole("dialog", { name: "移除 b-host" }).getByRole("button", { name: "移除电脑" }).click();
+      await expect(nav.getByRole("group", { name: "b-host" })).toHaveCount(0);
+      expect(tenon(home, "peer", "list").peers).toMatchObject([{ peerId: peerB, outboundEnabled: false }]);
+      await settings.getByRole("button", { name: "添加电脑" }).click();
+      await dialog.getByLabel("配对链接").fill(invite());
+      await dialog.getByRole("button", { name: "配对并连接" }).click();
+      await expect(dialog).toBeHidden();
       await expect(outbound).toBeChecked();
       await shot(page, "peers-a-paired");
 
@@ -141,7 +168,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       }
 
       // A：B 授权后自动重连。
-      await expect(rowB.getByText("在线")).toBeVisible({ timeout: 40_000 });
+      await expect(rowB.getByRole("alert")).toHaveCount(0, { timeout: 40_000 });
       await shot(page, "peers-a-online");
       await page.keyboard.press("Escape");
       await expect(settings).toBeHidden();

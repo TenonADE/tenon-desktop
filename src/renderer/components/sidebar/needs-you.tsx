@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
 import { needsYou, type NeedsYouRow } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { selectRowStatus, sessionHost, useApp, useSlice } from "@/state/store";
+import { selectNeed, sessionHost, useApp, useSlice } from "@/state/store";
 import { TaskItem } from "./task-item";
 import { useAllTasks, useNow } from "./use-tasks";
 
@@ -56,18 +56,18 @@ function Rows({ rows }: { rows: NeedsYouRow[] }) {
   return <ul>{rows.map(({ id, tasks }) => tasks ? <AgentRow key={"agent:" + id} id={id} tasks={tasks} now={now} /> : tasksOf([id], now))}</ul>;
 }
 
-/** 等审批、提问和出错的任务，不分电脑。foldable 时只占一行，点开列出。没有时不显示。 */
+/** 等审批、提问和出错还没看过的任务，不分电脑。foldable 时只占一行，点开列出。没有时不显示。 */
 export function NeedsYou({ foldable = false }: { foldable?: boolean }) {
   const t = useT();
   const tasks = useAllTasks();
   const order = useApp((state) => state.sessionOrder);
-  const statuses = useApp(useShallow((state) => order.map((id) => selectRowStatus(state, id))));
+  const needs = useApp(useShallow((state) => order.map((id) => selectNeed(state, id))));
   const agents = useApp(useShallow((state) =>
     order.filter((id) => superAgent(state.sessions[id]?.session?.plugins, sessionHost(state, id)?.plugins ?? []))));
   const rows = useMemo(() => {
-    const status = new Map(order.map((id, index) => [id, statuses[index]!]));
-    return needsYou(tasks, (id) => status.get(id)!, (id) => agents.includes(id));
-  }, [tasks, order, statuses, agents]);
+    const need = new Map(order.map((id, index) => [id, needs[index]]));
+    return needsYou(tasks, (id) => need.get(id), (id) => agents.includes(id));
+  }, [tasks, order, needs, agents]);
   const count = rows.reduce((sum, row) => sum + (row.tasks?.length ?? 1), 0);
   if (!count) return null;
   return (

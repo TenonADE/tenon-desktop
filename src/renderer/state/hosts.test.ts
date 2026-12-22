@@ -1,10 +1,12 @@
-import type { Command, DelegationItem, Project, Runtime } from "@tenonade/protocol";
+import type { Command, DelegationItem, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MockDaemon } from "../lib/mock/mock-daemon";
+import type { DesktopBridge } from "../../shared/bridge";
+import { MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
+import type { TransportHandlers } from "../lib/transport";
 import {
   addProject, createPairingOffer, loadPluginView, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
-  openDelegatedFrom, openDelegation, openSession, removeHost, renameSession, revokeTrustedClient, sendInput,
-  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setUnattended, startClients, stopClients, unsubscribePluginView,
+  openDelegatedFrom, openDelegation, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
+  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setUnattended, startClients, stopClients, unsubscribePluginView,
 } from "./actions";
 import { flushInputs, setInput } from "./outbox";
 import { canAddProject, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, useApp } from "./store";
@@ -21,7 +23,11 @@ vi.mock("../lib/mock/scenario", () => ({
   createDemoHosts: () => [{ id: LOCAL_HOST, name: "本机", daemon: local }, { id: B, name: "B", daemon: remote }],
 }));
 
-function machine(name: string, harness: string) {
+vi.mock("../lib/port-transport", () => ({
+  openPortTransport: (hostId: string, handlers: TransportHandlers) => (hostId === LOCAL_HOST ? local : remote).open(handlers),
+}));
+
+function machine(name: string, harness: string, commands: CommandHandlers = {}) {
   const project: Project = {
     type: "Project", id: "p", deviceId: name, name, path: "/" + name,
     repository: { id: "repo", root: "/" + name, branch: name + "-main", worktree: false },
@@ -38,11 +44,12 @@ function machine(name: string, harness: string) {
     projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
     features: {
       sessionManagement: true, projectDirectories: true, assistSettings: true, plugins: true,
-      peerBinding: name === "A", lanControl: name === "A",
+      peerBinding: true, lanControl: name === "A",
     },
     commands: {
       GetPeerIdentity: () => ({ type: "PeerIdentity", name, deviceId: name, peerId: A }),
       ListPeers: () => ({ type: "PeerList", peers: [] }),
+      ...commands,
     },
   });
 }
@@ -275,4 +282,49 @@ it("重连只恢复本机仍在看的插件视图，不重订已关闭的视图�
   await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("reconnecting"));
   await ready();
   expect(requests(local, "GetPluginView")).toHaveLength(count);
+});
+
+it("移除电脑后重新接受邀请恢复交办，普通重连不改变手动关闭的状态", async () => {
+  stopClients();
+  // 登记时沿用原来的开关，和 daemon 一致。
+  let peer: PeerTarget | undefined;
+  local = machine("A", "claude", {
+    ListPeers: () => ({ type: "PeerList", peers: peer ? [peer] : [] }),
+    RegisterPeerTarget: ({ peerId, deviceId, name }) =>
+      (peer = { type: "PeerTarget", peerId, deviceId, name, state: "disabled", outboundEnabled: peer?.outboundEnabled ?? true }),
+    SetPeerEnabled: ({ enabled }) => (peer = { ...peer!, outboundEnabled: enabled }),
+  });
+  remote = machine("B", "codex", {
+    BindDelegationPeer: ({ daemonPublicKey }) => ({ type: "PeerBinding", peerId: daemonPublicKey, pairedClientId: "a" }),
+  });
+  vi.stubGlobal("window", { tenon: {
+    listHosts: async () => [], onHostsChanged: () => () => {}, removeHost: async () => {},
+    pairHost: async () => ({ ok: true, host: { id: B, name: "B", deviceId: "B", addresses: ["127.0.0.1:1"] } }),
+  } satisfies Partial<DesktopBridge> });
+  const outbound = () => state().hosts.local.peers.find((item) => item.peerId === B)?.outboundEnabled;
+  startClients(false);
+  await pairHost("invite");
+  await vi.waitFor(() => expect(outbound()).toBe(true));
+  expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
+
+  // 手动关闭后两端都重连一次。
+  await setPeerEnabled(B, false);
+  const loads = requests(local, "ListPeers").length;
+  const reads = requests(remote, "ListProjects").length;
+  local.dropConnections();
+  remote.dropConnections();
+  await vi.waitFor(() => {
+    expect(requests(local, "ListPeers").length).toBeGreaterThan(loads);
+    expect(requests(remote, "ListProjects").length).toBeGreaterThan(reads);
+    expect(state().hosts.local.connection.status).toBe("open");
+    expect(state().hosts[B]?.connection.status).toBe("open");
+  }, 3000);
+  expect(outbound()).toBe(false);
+  expect(requests(local, "RegisterPeerTarget")).toHaveLength(1);
+  expect(requests(local, "SetPeerEnabled")).toHaveLength(1);
+
+  await removeHost(B);
+  await pairHost("invite again");
+  await vi.waitFor(() => expect(outbound()).toBe(true));
+  expect(requests(local, "RegisterPeerTarget")).toHaveLength(2);
 });

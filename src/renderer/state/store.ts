@@ -8,7 +8,7 @@ import { create } from "zustand";
 import { LOCAL_HOST, type HostInfo } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { peerName } from "../lib/remote";
-import { rowFacts, deriveRowStatus, type RowStatus } from "../lib/row-status";
+import { rowFacts, deriveRowStatus, needOf, type RowStatus } from "../lib/row-status";
 import { mergeConfig } from "../lib/session-config";
 import type { Input, Outbox } from "./outbox";
 import { currentPeer, type SessionSlice } from "./session-reducer";
@@ -184,6 +184,11 @@ export function selectRowStatus(state: AppState, id: string): RowStatus {
   const slice = state.sessions[id];
   if (!slice) return "starting";
   return deriveRowStatus(rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0));
+}
+
+export function selectNeed(state: AppState, id: string) {
+  const slice = state.sessions[id];
+  return slice && needOf(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0);
 }
 
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

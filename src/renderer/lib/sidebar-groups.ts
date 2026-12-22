@@ -1,7 +1,6 @@
 // 侧栏的分组、父子层级、“再显示 N 个”、最近活动排序和“需要你”。纯函数，不依赖 React。
 import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { superAgent } from "./plugins";
-import type { RowStatus } from "./row-status";
 
 export interface TaskNode {
   id: string;
@@ -105,12 +104,12 @@ export interface NeedsYouRow {
   tasks?: string[];
 }
 
-/** 等你处理或出错的任务，子任务也算，等你的在前。总管派出的合并成一行，总管自己需要你时单独一行。 */
-export function needsYou(tasks: TaskNode[], statusOf: (id: string) => RowStatus, isAgent: (id: string) => boolean): NeedsYouRow[] {
+/** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。总管派出的合并成一行，总管自己需要你时单独一行。 */
+export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, isAgent: (id: string) => boolean): NeedsYouRow[] {
   const rows: Record<"waiting" | "error", { id: string; agent?: string }[]> = { waiting: [], error: [] };
   const visit = ({ id, children }: TaskNode, agent?: string) => {
-    const status = statusOf(id);
-    if (status === "waiting" || status === "error") rows[status].push({ id, agent });
+    const need = needOf(id);
+    if (need) rows[need].push({ id, agent });
     for (const child of children) visit(child, isAgent(id) ? id : agent);
   };
   for (const task of tasks) visit(task);
