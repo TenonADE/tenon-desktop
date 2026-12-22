@@ -35,6 +35,8 @@ const device: Device = { type: "Device", id: "dev-local", name: "本机（模拟
 const projects: Project[] = [
   { type: "Project", id: "p-tenon", deviceId: device.id, name: "tenon", path: "~/Developer/tenon",
     repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon", branch: "main", worktree: false } },
+  { type: "Project", id: "p-tenon-ui", deviceId: device.id, name: "tenon-ui", path: "~/Developer/tenon-ui",
+    repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon-ui", branch: "feat/ui", worktree: true } },
   { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "~/Developer/website" },
   { type: "Project", kind: "scratch", id: "p-scratch-demo", deviceId: device.id, name: "临时工作区", path: "~/.tenon/scratch/demo" },
 ];
@@ -803,11 +805,46 @@ export function createDemoDaemon(): MockDaemon {
   return d;
 }
 
+/** 演示会话没有真实时间，按列表顺序每条往前推 40 分钟。 */
+function date(d: MockDaemon): void {
+  [...d.sessions.values()].toReversed().forEach((s, index) => {
+    const updatedAt = Date.now() - (index * 40 + 3) * 60_000;
+    s.session = { ...s.session, updatedAt };
+    s.log = s.log.map((event) => "session" in event ? { ...event, session: { ...event.session, updatedAt } } : event);
+  });
+}
+
 /** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。镜像 Run 与直连会话分别演示。 */
 export function createDemoHosts() {
+  const local = createDemoDaemon();
+  const macbook = demoRemote("MacBook");
+  // 同一仓库的附加工作树里的任务。
+  const tree = local.createSession("p-tenon-ui", "rt-claude", { title: "调整侧栏间距" });
+  local.startRun(tree.id);
+  local.endTurn(tree.id, local.startTurn(tree.id, "侧栏行距再紧一点", undefined, false).turn.id, "completed");
+  // 本机总管派到 MacBook 的任务，停在审批上。
+  const child = macbook.createSession("p-tenon", "rt-codex", {
+    title: "受托：真机安装测试", titleSource: "delegation",
+    delegatedFrom: { sessionId: "root", delegationId: "dl-device", deviceId: device.id, peerId: LAB },
+  });
+  macbook.startRun(child.id);
+  const { turn } = macbook.startTurn(child.id, "在真机上安装并跑一遍冒烟测试", undefined, false);
+  macbook.append(child.id, {
+    type: "ItemAdded",
+    item: {
+      type: "tool", id: "tool-device", turnId: turn.id, status: "pending", kind: "execute", title: "安装到真机",
+      rawInput: { command: "pnpm device:install" }, locations: [], content: [], command: "pnpm device:install", output: "",
+    },
+  });
+  void macbook.request(child.id, {
+    type: "approval", id: "ap-device", turnId: turn.id, parentItemId: "tool-device", status: "pending",
+    prompt: "运行 `pnpm device:install`", options: ["allowOnce", "deny"],
+  }).then(() => macbook.endTurn(child.id, turn.id, "completed"));
+  date(local);
+  date(macbook);
   return [
-    { id: LOCAL_HOST, name: device.name, daemon: createDemoDaemon() },
-    { id: MACBOOK, name: "MacBook", daemon: demoRemote("MacBook") },
+    { id: LOCAL_HOST, name: device.name, daemon: local },
+    { id: MACBOOK, name: "MacBook", daemon: macbook },
   ];
 }
 

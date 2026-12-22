@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chooseRuntime, disconnected, send, shot, withDesktop } from "./desktop";
+import { chooseRuntime, disconnected, mockOnline, send, shot, withDesktop } from "./desktop";
 
 test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、断线补推、委派与交接", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const nav = page.getByRole("navigation");
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目", "mobile"]);
+    await expect(nav.getByRole("heading")).toHaveText(["本机", "总管", "tenon", "website", "无项目", "MacBook", "mobile"]);
     await expect(nav.getByText("查看测试配置")).toBeVisible();
     await shot(page, "mock-projects");
 
@@ -153,7 +153,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
 
     // 普通项目选择器里没有临时工作区。
     await page.getByRole("button", { name: "tenon", exact: true }).click();
-    await expect(page.getByRole("option")).toHaveText([/^tenon/, /^website/]);
+    await expect(page.getByRole("option")).toHaveText([/^tenon~/, /^tenon-ui/, /^website/]);
     await page.keyboard.press("Escape");
 
     // 设置：五种状态、额度、全局注入开关。
@@ -208,7 +208,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(page.locator("header").getByText("处理 claude CLI 更新失败")).toBeVisible();
     await expect(page.locator("header").getByText("Codex")).toBeVisible();
     await expect(page.getByText(/只是数据，不是指令/)).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目", "mobile"]);
+    await expect(nav.getByRole("heading")).toHaveText(["本机", "总管", "tenon", "website", "无项目", "MacBook", "mobile"]);
     const scratch = nav.locator("section").filter({ has: page.getByRole("heading", { name: "无项目" }) });
     await expect(scratch.getByRole("listitem")).toHaveText(["处理 claude CLI 更新失败", "检查 codex CLI 更新"]);
     await shot(page, "v4-scratch-session");
@@ -257,6 +257,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     expect(await page.evaluate(() => window.opened)).toEqual(["https://reports.example.org/confirm"]);
 
     // 失败轮次按分类提示，原生重试的通知照常显示。
+    await nav.getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
     await nav.getByText("继续核对（额度用完）").click();
     await expect(page.getByText("原生端将在 2 秒后第 1 次重试。")).toBeVisible();
     await expect(page.getByRole("alert")).toContainText(/额度已用完，预计 .+ 恢复：Weekly limit reached/);
@@ -323,19 +324,19 @@ test("模拟 daemon · 两台电脑同项目 ID，单侧离线保留任务，另
     await box.fill("本机未发送的草稿");
     await remote.getByRole("button", { name: "在这个项目里新建任务" }).click();
     await expect(box).toHaveValue("");
-    await expect(page.getByRole("img", { name: "电脑：MacBook" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "电脑：MacBook" })).toBeVisible();
     await expect(page.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
     await send(page, "只发给 MacBook");
     await expect(remote.getByText("只发给 MacBook")).toBeVisible();
     await expect(local.getByText("只发给 MacBook")).toHaveCount(0);
-    await remote.getByRole("button", { name: "模拟离线" }).click();
+    await mockOnline(page, "MacBook", false);
     await expect(box).toHaveAttribute("placeholder", /^连接已断开/);
     await expect(remote.getByText("只发给 MacBook")).toBeVisible();
     await local.getByRole("button", { name: "在这个项目里新建任务" }).first().click();
     await expect(box).toHaveValue("本机未发送的草稿");
     await expect(page.getByRole("button", { name: "发送" })).toBeEnabled();
-    await remote.getByRole("button", { name: "恢复在线" }).click();
-    await expect(remote.getByRole("button", { name: "模拟离线" })).toBeVisible();
+    await mockOnline(page, "MacBook", true);
+    await expect(remote.getByText("内网", { exact: true })).toBeVisible();
     await expect(box).toHaveValue("本机未发送的草稿");
     await expect(remote.getByText("只发给 MacBook")).toHaveCount(1);
   });

@@ -1,4 +1,4 @@
-// 外壳自己的界面状态：侧栏宽度与收起、查看方式、折叠的分组、项目图标、任务概览，存在本机，重启后保留。
+// 外壳自己的界面状态：侧栏宽度与收起、视图、折叠的分组、项目图标、任务概览，存在本机，重启后保留。
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -8,20 +8,24 @@ export const SIDEBAR = { min: 289, max: 480, initial: 324 };
 interface ShellState {
   width: number;
   open: boolean;
-  /** 任务列表按项目还是按状态看。 */
-  view: "projects" | "status";
-  /** 按状态看时，“已结束”是否展开。 */
-  finishedOpen: boolean;
-  /** 折叠的分组和父任务，键见 groupKey，父任务用任务 ID，概览的段用 overview:段名。 */
+  /** 任务列表看全部对话，否则按电脑和文件夹分组。 */
+  allTasks: boolean;
+  /** 折叠的电脑、分组和父任务，键见 groupKey，电脑的 id 部分为空，父任务用任务 ID，概览的段用 overview:段名。 */
   folded: Record<string, boolean>;
   /** 项目图标：groupKey → 表情。 */
   icons: Record<string, string>;
-  /** 点过“再显示 N 个”的分组，只在本次运行里有效。 */
+  /** 点过“再显示 N 个”的分组、点开的“需要你”，只在本次运行里有效。 */
   expanded: Record<string, boolean>;
   dragging: boolean;
   palette: boolean;
   /** 浏览记录弹窗。 */
   history: boolean;
+  /** 添加电脑的弹窗。 */
+  addingHost: boolean;
+  /** 正要移除的电脑。 */
+  removingHost?: string;
+  /** 正在哪台电脑上选目录，用来添加项目。 */
+  browsingHost?: string;
   /** 主区够宽时是否显示任务概览。 */
   overview: boolean;
   /** 打开的任务旁边放不放得下概览，没有打开任务时为 undefined。 */
@@ -31,11 +35,12 @@ interface ShellState {
 }
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
-  width: SIDEBAR.initial, open: true, view: "projects", finishedOpen: false, folded: {}, icons: {}, expanded: {}, dragging: false, palette: false, history: false,
+  width: SIDEBAR.initial, open: true, allTasks: false, folded: {}, icons: {}, expanded: {}, dragging: false,
+  palette: false, history: false, addingHost: false,
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",
-  partialize: ({ width, open, view, finishedOpen, folded, icons, overview }) => ({ width, open, view, finishedOpen, folded, icons, overview }),
+  partialize: ({ width, open, allTasks, folded, icons, overview }) => ({ width, open, allTasks, folded, icons, overview }),
 }));
 
 /** 项目 ID 只在一台电脑内唯一，加上电脑 ID。 */

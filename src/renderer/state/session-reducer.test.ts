@@ -2,7 +2,7 @@ import { decodeEvent, type SessionEvent } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_NAMES, fixture } from "../lib/mock/fixtures";
 import { snapshotOf } from "../lib/mock/mock-daemon";
-import { contextOf, currentPeer, emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+import { activeAt, contextOf, currentPeer, emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 
 // 与协议客户端一致：先解码校验，再交给 reducer。
 const decoded = (name: string) => fixture(name).map((event) => decodeEvent(event) as SessionEvent);
@@ -61,6 +61,19 @@ describe("reduceSession", () => {
     expect(sliceFromSnapshot(snapshot).turnStartedAt).toBeUndefined();
     expect(sliceFromSnapshot(snapshot, live).turnStartedAt).toBe(live.turnStartedAt);
     expect(sliceFromSnapshot(snapshot, { ...live, activeTurnId: "other" }).turnStartedAt).toBeUndefined();
+  });
+
+  it("活动时间取会话记录和轮次起止里最近的，旧数据没有时间时用实时到达的时间", () => {
+    // 样例带真实时间，去掉后就是旧数据。
+    const events = decoded("streaming").map((event) => JSON.parse(JSON.stringify(event, (key, value: unknown) =>
+      ["createdAt", "updatedAt", "startedAt", "endedAt"].includes(key) ? undefined : value)) as typeof event);
+    expect(activeAt(fold(events))).toBe(0);
+    const timed = events.map((event) => event.type === "TurnEnded" ? { ...event, endedAt: 700 } : event);
+    expect(activeAt(fold(timed))).toBe(700);
+    const live = events.reduce((slice, event) => receiveLive(slice, event, 1000 + event.seq), emptySlice(events[0]!.sessionId));
+    expect(activeAt(live)).toBe(1000 + events.find((event) => event.type === "TurnEnded")!.seq);
+    expect(activeAt(sliceFromSnapshot(snapshotOf(events[0]!.sessionId, events), live))).toBe(activeAt(live));
+    expect(activeAt({ ...live, session: { ...live.session!, updatedAt: 9000 } })).toBe(9000);
   });
 
   it("待答的审批和提问计入 pendingRequests，回答或失效后移除", () => {

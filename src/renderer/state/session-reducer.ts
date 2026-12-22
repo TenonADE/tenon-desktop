@@ -28,6 +28,8 @@ export interface SessionSlice {
   activeTurnId?: string;
   /** 桌面端看到当前这一轮开始的时间。补推或从快照恢复的轮次不知道何时开始，为 undefined。 */
   turnStartedAt?: number;
+  /** 最近一轮开始或结束的时间，旧数据没有。 */
+  activeAt?: number;
   /** 已发出 SendTurn、还没收到 TurnStarted。 */
   sending: boolean;
   lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
@@ -106,10 +108,17 @@ export function reduceSession(slice: SessionSlice, event: SessionEvent): Session
   return { ...applyEvent(slice, event), cursor: Math.max(slice.cursor, event.seq) };
 }
 
-/** 实时到达的事件：另外记下轮次开始的时间。补推的历史事件用 reduceSession。 */
+const touch = (slice: SessionSlice, at: number | undefined): SessionSlice =>
+  at !== undefined && at > (slice.activeAt ?? 0) ? { ...slice, activeAt: at } : slice;
+
+/** 会话最近活动的时间，不知道时为 0。 */
+export const activeAt = ({ activeAt: at = 0, session }: SessionSlice) => Math.max(at, session?.updatedAt ?? session?.createdAt ?? 0);
+
+/** 实时到达的事件：另外记下轮次开始和活动的时间。补推的历史事件用 reduceSession。 */
 export function receiveLive(slice: SessionSlice, event: SessionEvent, now: number): SessionSlice {
   const next = reduceSession(slice, event);
-  return event.type === "TurnStarted" ? { ...next, turnStartedAt: now } : next;
+  if (event.type === "TurnStarted") return touch({ ...next, turnStartedAt: now }, now);
+  return event.type === "TurnEnded" ? touch(next, now) : next;
 }
 
 function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
@@ -123,9 +132,9 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
     case "RunEnded":
       return event.status === "failed" ? runFailed(slice, event.runId, event.reason) : slice;
     case "TurnStarted":
-      return { ...startTurn(slice, event.turn, true), activeTurnId: event.turn.id, turnStartedAt: undefined, sending: false };
+      return touch({ ...startTurn(slice, event.turn, true), activeTurnId: event.turn.id, turnStartedAt: undefined, sending: false }, event.turn.startedAt);
     case "TurnEnded":
-      return {
+      return touch({
         ...slice,
         activeTurnId: slice.activeTurnId === event.turnId ? undefined : slice.activeTurnId,
         lastTurn: {
@@ -134,7 +143,7 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
           ...(event.reason ? { reason: event.reason } : {}),
           ...(event.error ? { error: event.error } : {}),
         },
-      };
+      }, event.endedAt);
     case "ItemAdded":
     case "ItemUpdated":
       return put(slice, event.item);
@@ -215,7 +224,8 @@ export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): 
     }
   }
   const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && runIds.has(entity.runId)) as Turn[];
-  for (const turn of turns) slice = startTurn(slice, turn, false);
+  slice.activeAt = previous?.activeAt;
+  for (const turn of turns) slice = touch(startTurn(slice, turn, false), turn.endedAt ?? turn.startedAt);
   const turn = turns.at(-1);
   if (turn?.status === "running") {
     slice.activeTurnId = turn.id;

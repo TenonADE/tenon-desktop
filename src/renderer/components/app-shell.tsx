@@ -7,6 +7,8 @@ import { superAgent } from "@/lib/plugins";
 import { SIDEBAR, useShell } from "@/state/shell";
 import { composerHost, sessionRuntimeLabel, useApp } from "@/state/store";
 import { CommandPalette } from "./command-palette";
+import { AddHostDialog, RemoveHostDialog } from "./computers/host-dialogs";
+import { DirectoryDialog } from "./computers/directory-dialog";
 import { ConnectHostDialog } from "./connect-host-dialog";
 import { HistoryDialog } from "./history-dialog";
 import { Home } from "./home";
@@ -98,6 +100,9 @@ export function AppShell() {
       <WindowTools />
       <ResizeHandle />
       <ConnectHostDialog />
+      <AddHostDialog />
+      <RemoveHostDialog />
+      <DirectoryDialog />
       <CommandPalette />
       <HistoryDialog />
     </Frame>

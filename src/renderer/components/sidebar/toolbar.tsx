@@ -40,22 +40,21 @@ export function WindowTools() {
   );
 }
 
-/** 按项目看还是按状态看。 */
+/** 按文件夹看，还是看全部对话。 */
 function ViewMenu() {
   const t = useT();
-  const view = useShell((state) => state.view);
+  const allTasks = useShell((state) => state.allTasks);
   return (
     <Menu>
-      <Tooltip content={t("statusView.label")} side="bottom">
-        <MenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("statusView.label")} className={cn(iconButton, "data-popup-open:bg-hover")} />}>
+      <Tooltip content={t("view.label")} side="bottom">
+        <MenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("view.label")} className={cn(iconButton, "data-popup-open:bg-hover")} />}>
           <ListFilter />
         </MenuTrigger>
       </Tooltip>
       <MenuPopup>
-        <MenuRadioGroup value={view} onValueChange={(value) => useShell.setState({ view: value })}>
-          {(["projects", "status"] as const).map((item) => (
-            <MenuRadioItem key={item} value={item} closeOnClick>{t(`statusView.${item}`)}</MenuRadioItem>
-          ))}
+        <MenuRadioGroup value={allTasks} onValueChange={(value) => useShell.setState({ allTasks: value })}>
+          <MenuRadioItem value={false} closeOnClick>{t("view.folders")}</MenuRadioItem>
+          <MenuRadioItem value closeOnClick>{t("view.all")}</MenuRadioItem>
         </MenuRadioGroup>
       </MenuPopup>
     </Menu>

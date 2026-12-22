@@ -14,8 +14,9 @@ import { composerHost, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { AgentApprovalSettings } from "./agent-approval-settings";
 import { AppearanceSettings } from "./appearance-settings";
+import { ComputersPanel } from "./computers-panel";
 import { LanguageSetting } from "./language-setting";
-import { PeerPanel } from "./peer-panel";
+import { NamingSetting } from "./naming-setting";
 import { RuntimePanel } from "./runtime-panel";
 
 type Section = "general" | "appearance" | "assistant" | "computers" | "delegation" | "shortcuts";
@@ -57,21 +58,18 @@ function Shortcuts() {
   );
 }
 
-/** 设置页。模拟模式下不显示跨电脑配对。 */
 export function SettingsPage() {
   const t = useT();
-  const mock = useApp((state) => state.mock);
   const hostId = useApp((state) => composerHost(state).id);
   const global = useApp((state) => composerHost(state).globalDelegationTools);
   const [section, setSection] = useState<Section>("general");
   useEscape(() => setPage(undefined));
-  const sections = SECTIONS.filter((item) => item.id !== "computers" || !mock);
   const current = SECTIONS.find((item) => item.id === section)!;
 
-  const body = section === "general" ? <LanguageSetting />
+  const body = section === "general" ? <><LanguageSetting /><NamingSetting /></>
     : section === "appearance" ? <AppearanceSettings />
       : section === "assistant" ? <RuntimePanel />
-        : section === "computers" ? <PeerPanel />
+        : section === "computers" ? <ComputersPanel />
           : section === "delegation" ? (
             <>
               <Toggle
@@ -95,7 +93,7 @@ export function SettingsPage() {
           role="group" aria-label={t("pages.settings.nav")}
           className="flex shrink-0 flex-wrap gap-0.5 px-3 py-2 @min-[560px]:w-[200px] @min-[560px]:flex-col @min-[560px]:flex-nowrap @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:border-line @min-[560px]:px-2 @min-[560px]:pt-1"
         >
-          {sections.map(({ id, icon: Icon, label }) => (
+          {SECTIONS.map(({ id, icon: Icon, label }) => (
             <button
               key={id} type="button" aria-current={id === section ? "page" : undefined} onClick={() => setSection(id)}
               className={cn(

@@ -1,7 +1,7 @@
 import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import type { RowStatus } from "./row-status";
-import { foldTasks, groupByStatus, groupTasks, taskKind, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
+import { byRecent, foldTasks, folderOf, groupTasks, needsYou, taskKind, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
 const session = (id: string, projectId: string, extra: Partial<Session> = {}): Session =>
@@ -48,12 +48,21 @@ describe("groupTasks", () => {
     expect(taskKind(list[0], project("a"), [])).toBe("project");
   });
 
-  it("父任务不在列表里，或在另一台电脑上时，按普通任务显示", () => {
+  it("父任务不在列表里时按普通任务显示，例如父任务在另一台电脑上", () => {
     expect(outline([project("a")], [
       session("lost", "a", { parentSessionId: "gone" }),
-      session("remote", "a", { delegatedFrom: { sessionId: "root", delegationId: "d1", peerId: "p" } }),
+      session("remote", "a", { delegatedFrom: { sessionId: "far", delegationId: "d1", peerId: "p" } }),
       session("root", "a"),
     ])).toEqual(["project:a:lost remote root"]);
+  });
+
+  it("同一仓库的工作树合并到主工作树的文件夹，没登记主工作树时用第一个", () => {
+    const tree = (id: string, repo: string, worktree: boolean): Project =>
+      ({ ...project(id), repository: { id: repo, root: "/" + id, worktree } });
+    const projects = [tree("a-ui", "repo", true), project("plain"), tree("a", "repo", false), tree("b-1", "other", true), tree("b-2", "other", true)];
+    expect(outline(projects, [session("ui", "a-ui"), session("main", "a"), session("b", "b-2"), session("p", "plain")]))
+      .toEqual(["project:plain:p", "project:a:ui main", "project:b-1:b"]);
+    expect(folderOf(projects, projects[0]!).name).toBe("a");
   });
 });
 
@@ -99,53 +108,43 @@ describe("foldTasks", () => {
   });
 });
 
-describe("groupByStatus", () => {
-  /** 每组写成“组: 卡片…”，因子孙进组的卡片写成“卡片<子孙”。 */
-  function cards(list: [Session, RowStatus][]) {
+const treeOf = (list: Session[]) => taskTree(list.map((item) => item.id), Object.fromEntries(list.map((item) => [item.id, item])));
+const remoteChild = (id: string, sessionId: string) => session(id, "a", { delegatedFrom: { sessionId, delegationId: id, peerId: "p" } });
+
+describe("byRecent", () => {
+  const text = (nodes: TaskNode[]): string => nodes.map((node) => node.id + (node.children.length ? `(${text(node.children)})` : "")).join(" ");
+  const recent = (list: Session[], times: Record<string, number>) => text(byRecent(treeOf(list), (id) => times[id] ?? 0));
+
+  it("最近活动的在前，跨电脑的子任务接在父任务下，它的活动也算父任务的", () => {
+    expect(recent([session("old", "a"), session("new", "a"), session("root", "a"), remoteChild("k1", "root"), remoteChild("k2", "root")],
+      { old: 1, new: 5, root: 2, k1: 3, k2: 9 })).toBe("root(k2 k1) new old");
+  });
+
+  it("父任务不在列表里时按普通任务排列；没有时间的在最后，保持原顺序", () => {
+    expect(recent([session("x", "a"), session("y", "a"), remoteChild("lost", "gone")], { lost: 4 })).toBe("lost x y");
+  });
+});
+
+describe("needsYou", () => {
+  function rows(list: [Session, RowStatus][], agents: string[] = []) {
     const status = new Map(list.map(([item, value]) => [item.id, value]));
-    const tree = taskTree(list.map(([item]) => item.id), Object.fromEntries(list.map(([item]) => [item.id, item])));
-    return groupByStatus(tree, (id) => status.get(id)!)
-      .map((group) => `${group.key}: ${group.cards.map((card) => card.id + (card.lead === card.id ? "" : "<" + card.lead)).join(" ")}`);
+    return needsYou(treeOf(list.map(([item]) => item)), (id) => status.get(id)!, (id) => agents.includes(id))
+      .map(({ id, tasks }) => id + (tasks ? `[${tasks.join(" ")}]` : ""));
   }
-  const child = (id: string, parentSessionId: string) => session(id, "a", { kind: "subagent", parentSessionId });
 
-  it("按状态分四组，等你处理的排在出错的前面，其余保持原顺序", () => {
-    expect(cards([
-      [session("idle", "a"), "idle"], [session("run", "a"), "running"], [session("bad", "a"), "error"], [session("new", "a"), "unread"],
-      [session("ask", "a"), "waiting"], [session("boot", "a"), "starting"], [session("stop", "a"), "interrupted"], [session("back", "a"), "background"],
-    ])).toEqual(["needsYou: ask bad", "newReplies: new", "inProgress: run boot back", "finished: idle stop"]);
+  it("只算等你和出错的，新回复不算；等你的在前，子任务也列出", () => {
+    expect(rows([
+      [session("bad", "a"), "error"], [session("new", "a"), "unread"], [session("run", "a"), "running"], [session("stop", "a"), "interrupted"],
+      [session("root", "a"), "idle"], [session("kid", "a", { parentSessionId: "root" }), "waiting"], [session("ask", "a"), "waiting"],
+    ])).toEqual(["kid", "ask", "bad"]);
+    expect(rows([[session("run", "a"), "running"]])).toEqual([]);
   });
 
-  it("空的组不返回，没有任务时什么都没有", () => {
-    expect(cards([[session("run", "a"), "running"]])).toEqual(["inProgress: run"]);
-    expect(cards([])).toEqual([]);
-  });
-
-  it("父任务随最靠前的子孙进组，多层也算，并指出是哪一个", () => {
-    expect(cards([
-      [session("root", "a"), "idle"], [child("mid", "root"), "running"], [child("leaf", "mid"), "waiting"],
-      [session("other", "a"), "background"], [child("new", "other"), "unread"],
-    ])).toEqual(["needsYou: root<leaf", "newReplies: other<new"]);
-  });
-
-  it("自己已经一样靠前时不归因于子任务，出错的任务仍指出在等你的子任务", () => {
-    expect(cards([
-      [session("same", "a"), "background"], [child("run", "same"), "running"],
-      [session("bad", "a"), "error"], [child("ask", "bad"), "waiting"],
-      [session("ask2", "a"), "waiting"], [child("bad2", "ask2"), "error"],
-    ])).toEqual(["needsYou: bad<ask ask2", "inProgress: same"]);
-  });
-
-  it("父任务在另一台电脑上或不在列表里时，子任务自己占一张卡片", () => {
-    expect(cards([
-      [session("root", "a"), "idle"], [child("lost", "gone"), "waiting"],
-      [session("remote", "a", { delegatedFrom: { sessionId: "root", delegationId: "d1", peerId: "p" } }), "error"],
-    ])).toEqual(["needsYou: lost remote", "finished: root"]);
-  });
-
-  it("members 包含自己和所有子孙", () => {
-    const list = [session("root", "a"), child("mid", "root"), child("leaf", "mid")];
-    const tree = taskTree(list.map((item) => item.id), Object.fromEntries(list.map((item) => [item.id, item])));
-    expect(groupByStatus(tree, () => "idle")[0]!.cards[0]!.members).toEqual(["root", "mid", "leaf"]);
+  it("总管派出的合成一行，跨电脑和隔一层的也算；总管自己等你时单独一行", () => {
+    expect(rows([
+      [session("boss", "a"), "waiting"], [session("w1", "a", { parentSessionId: "boss" }), "running"],
+      [session("deep", "a", { parentSessionId: "w1" }), "error"], [remoteChild("far", "boss"), "waiting"],
+      [session("other", "a"), "error"],
+    ], ["boss"])).toEqual(["boss", "boss[far deep]", "other"]);
   });
 });

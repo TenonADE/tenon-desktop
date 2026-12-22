@@ -80,8 +80,6 @@ export interface AppState {
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
   draftOpened: number;
-  /** 有新回复的任务打开后仍留在原分组，直至离开。 */
-  justRead?: string;
   page?: "plugins" | "settings";
 }
 

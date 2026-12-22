@@ -4,7 +4,8 @@ import { Blocks, Settings, SquarePen } from "lucide-react";
 import { useState } from "react";
 import { Pill } from "@/components/ui/pill";
 import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
-import { intlLocale, t, useT } from "@/i18n";
+import { t, useT } from "@/i18n";
+import { ago } from "@/lib/ago";
 import { matches } from "@/lib/palette";
 import { reachable, useNavigation, visitAt, type Visit } from "@/state/navigation";
 import { useShell } from "@/state/shell";
@@ -21,14 +22,6 @@ interface Row {
   page?: Visit["page"];
   current: boolean;
   time: string;
-}
-
-function ago(at: number): string {
-  const minutes = Math.floor((Date.now() - at) / 60_000);
-  if (minutes < 1) return t("history.justNow");
-  const format = new Intl.RelativeTimeFormat(intlLocale(), { style: "short" });
-  if (minutes < 60) return format.format(-minutes, "minute");
-  return minutes < 1440 ? format.format(-Math.floor(minutes / 60), "hour") : format.format(-Math.floor(minutes / 1440), "day");
 }
 
 function rowsOf(state: AppState): Row[] {

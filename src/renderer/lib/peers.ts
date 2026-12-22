@@ -16,8 +16,6 @@ export const accessLabel = (access: PeerAccess) => t(`peer.access.${access}`);
 /** 授权档位，例如“完全档”。 */
 export const accessLevel = (access: PeerAccess) => t("peer.level", { access: accessLabel(access) });
 
-export const peerStateLabel = (state: PeerTarget["state"]) => t(`peer.state.${state}`);
-
 /** 对端当前状态的说明。在线且能力齐全时返回 undefined。 */
 export function peerProblem(peer: PeerTarget): string | undefined {
   switch (peer.state) {

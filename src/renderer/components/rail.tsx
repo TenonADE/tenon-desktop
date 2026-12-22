@@ -8,7 +8,6 @@ import { newDraft, selectSession, setPage } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { composerHost, useApp } from "@/state/store";
 import { railButton } from "./rail-button";
-import { HostMenu } from "./sidebar/host-menu";
 import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
 function RailButton({ icon: Icon, label, keys, active, disabled, onClick }: {
@@ -26,7 +25,6 @@ function RailButton({ icon: Icon, label, keys, active, disabled, onClick }: {
 /** 最左一条图标栏，收起侧栏后仍保留。 */
 export function Rail() {
   const t = useT();
-  const mock = useApp((state) => state.mock);
   const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
   const pluginsSupported = useApp((state) => composerHost(state).features.plugins);
@@ -56,7 +54,6 @@ export function Rail() {
         <RailButton icon={Blocks} label={t("pages.plugins")} active={page === "plugins"} onClick={() => setPage("plugins")} />
       )}
       <span className="flex-1" />
-      {!mock && <HostMenu compact />}
       <RailButton icon={Settings} label={t("app.settings")} keys={shortcut(",")} active={page === "settings"} onClick={() => setPage("settings")} />
     </div>
   );

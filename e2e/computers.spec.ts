@@ -1,0 +1,136 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mockOnline, shot, withDesktop } from "./desktop";
+
+const nav = (page: Page) => page.getByRole("navigation").first();
+const computer = (page: Page, name: string) => nav(page).getByRole("group", { name, exact: true });
+const INVITE = "tenon://pair?v=1&id=studio&pk=2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127";
+
+async function openSettings(page: Page, section: string) {
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  const settings = page.getByRole("region", { name: "设置", exact: true });
+  await settings.getByRole("button", { name: section, exact: true }).click();
+  return settings;
+}
+
+test("模拟 daemon · 在其他电脑上逐级选文件夹添加项目", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await computer(page, "MacBook").getByRole("button", { name: "MacBook", exact: true }).hover();
+    await page.getByRole("button", { name: "在 MacBook 上添加项目" }).click();
+    const dialog = page.getByRole("dialog", { name: "在 MacBook 上添加项目" });
+    const path = dialog.getByLabel("当前文件夹");
+    await expect(path).toHaveText("/Users/demo");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "Git 仓库" })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "上一级" }).click();
+    await expect(path).toHaveText("/Users");
+    await dialog.getByRole("button", { name: "demo" }).click();
+    await dialog.getByRole("button", { name: "Developer" }).click();
+    await expect(dialog.getByRole("listitem").filter({ hasText: "Git 仓库" })).toHaveCount(2);
+    await shot(page, "computers-directory");
+    await dialog.getByRole("button", { name: /^website/ }).click();
+    await expect(path).toHaveText("/Users/demo/Developer/website");
+    await expect(dialog.getByText("里面没有文件夹")).toBeVisible();
+
+    await dialog.getByRole("button", { name: "添加这个文件夹" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(computer(page, "MacBook").getByRole("heading", { name: "项目 website" })).toBeVisible();
+    // 直接开始那台电脑上的新任务。
+    const main = page.getByRole("main");
+    await expect(main.getByRole("button", { name: "website", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: /MacBook/ })).toBeVisible();
+  });
+});
+
+test("模拟 daemon · 新任务换电脑，项目和助手跟着换，写好的话带过去，离线的不能选", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const main = page.getByRole("main");
+    await expect(computer(page, "MacBook")).toBeVisible();
+    await expect(main.getByRole("button", { name: "Claude", exact: true })).toBeVisible();
+    const box = page.getByRole("textbox", { name: "消息" });
+    await box.fill("跑一遍真机测试");
+    await main.getByRole("button", { name: /本机/ }).click();
+    await page.getByRole("menuitemradio", { name: "MacBook" }).click();
+    await expect(main.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Codex", exact: true })).toBeVisible();
+    await expect(box).toHaveText("跑一遍真机测试");
+    await shot(page, "computers-composer");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    await expect(computer(page, "MacBook").getByRole("button", { name: /^跑一遍真机测试/ }).first()).toBeVisible();
+
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await main.getByRole("button", { name: /MacBook/ }).click();
+    await page.getByRole("menuitemradio", { name: "本机" }).click();
+    await expect(main.getByRole("button", { name: "tenon", exact: true })).toBeVisible();
+    await expect(box).toHaveText("");
+    await mockOnline(page, "MacBook", false);
+    await main.getByRole("button", { name: /本机/ }).click();
+    await expect(page.getByRole("menuitemradio", { name: /MacBook/ })).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加和移除电脑", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const settings = await openSettings(page, "电脑与内网");
+    const allow = settings.getByRole("checkbox", { name: "允许其他电脑连接这台" });
+    await expect(allow).not.toBeChecked();
+    await expect(settings.getByRole("button", { name: "生成邀请" })).toHaveCount(0);
+    await allow.click();
+    await expect(allow).toBeChecked();
+    await expect(settings.getByText(/连接是单向的/)).toBeVisible();
+    await settings.getByRole("button", { name: "生成邀请" }).click();
+    await expect(settings.getByLabel("生成的配对链接")).toHaveValue(/^tenon:\/\/pair\?/);
+    await expect(settings.getByText(/\d:\d\d 后过期/)).toBeVisible();
+    await expect(settings.getByRole("button", { name: "复制链接" })).toBeEnabled();
+    await shot(page, "computers-network");
+    await allow.click();
+    await expect(settings.getByLabel("生成的配对链接")).toHaveCount(0);
+
+    await settings.getByRole("button", { name: "撤销 Demo tablet" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "撤销" }).click();
+    await expect(settings.getByText("还没有电脑能访问这台。")).toBeVisible();
+
+    // 侧栏底部添加，格式不对时留在弹窗里。
+    await page.getByRole("complementary").getByRole("button", { name: "添加电脑" }).click();
+    const dialog = page.getByRole("dialog", { name: "添加电脑" });
+    await dialog.getByLabel("配对链接").fill("invalid");
+    await dialog.getByRole("button", { name: "配对并连接" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("配对链接格式无效");
+    await dialog.getByLabel("配对链接").fill(INVITE);
+    await dialog.getByRole("button", { name: "配对并连接" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(computer(page, "studio")).toContainText("内网");
+    const connected = settings.getByRole("region", { name: "已连接的电脑" });
+    await expect(connected.getByRole("listitem")).toHaveCount(2);
+    await connected.getByRole("button", { name: "移除 studio" }).click();
+    await page.getByRole("dialog", { name: "移除 studio" }).getByRole("button", { name: "移除电脑" }).click();
+    await expect(computer(page, "studio")).toHaveCount(0);
+    await expect(connected.getByRole("listitem")).toHaveCount(1);
+  });
+});
+
+test("模拟 daemon · 自动命名按电脑分别设置", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(computer(page, "MacBook")).toBeVisible();
+    const settings = await openSettings(page, "通用");
+    const which = settings.getByRole("combobox", { name: "设置哪台电脑" });
+    const mode = (name: string) => settings.getByRole("radio", { name, exact: true });
+    await expect(mode("自动")).toBeChecked();
+    await expect(settings.getByText("选了其他助手时，首条消息的一段会发给它。")).toBeVisible();
+    await mode("指定助手和模型").click();
+    await settings.getByRole("combobox", { name: "命名用的助手" }).selectOption({ label: "Codex / personal" });
+    await settings.getByRole("combobox", { name: "命名用的模型" }).selectOption({ label: "GPT 6.2 Sol" });
+    await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveValue("gpt-6.2-sol");
+    await shot(page, "computers-naming");
+
+    await which.selectOption({ label: "MacBook" });
+    await expect(mode("自动")).toBeChecked();
+    await mode("关闭").click();
+    await expect(mode("关闭")).toBeChecked();
+    await which.selectOption({ label: "本机" });
+    await expect(mode("指定助手和模型")).toBeChecked();
+    await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveValue("gpt-6.2-sol");
+  });
+});

@@ -1,6 +1,8 @@
-import { ChevronRight, Folder, FolderOpen, Pin, Plus, Waypoints } from "lucide-react";
+import { ChevronRight, Ellipsis, Folder, FolderOpen, FolderPlus, Laptop, Pin, Plus, Server, SquarePen, Trash2, Unplug, Waypoints } from "lucide-react";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { startAddProject } from "@/components/computers/directory-dialog";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -8,13 +10,13 @@ import type { RowStatus } from "@/lib/row-status";
 import { foldTasks, groupTasks, type TaskGroup } from "@/lib/sidebar-groups";
 import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
-import { hostName, LOCAL_HOST, selectRowStatus, useApp } from "@/state/store";
+import { canAddProject, hostName, LOCAL_HOST, selectRowStatus, useApp } from "@/state/store";
 import { Fold } from "./fold";
 import { ProjectIcon } from "./project-icon";
 import { TaskItem } from "./task-item";
 
 /** 没有项目名的分组叫什么。 */
-export const kindLabels = { pinned: "sidebar.pinned", agents: "app.superAgent", scratch: "sessions.noProject", other: "sessions.other" } as const;
+const kindLabels = { pinned: "sidebar.pinned", agents: "app.superAgent", scratch: "sessions.noProject", other: "sessions.other" } as const;
 
 /** 等你处理和正在做的任务，不会被“再显示 N 个”藏起来。 */
 const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
@@ -76,12 +78,69 @@ function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep
   );
 }
 
-function HostGroups({ hostId, label }: { hostId: string; label: boolean }) {
+const hostButton =
+  "flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-selected hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-selected data-popup-open:opacity-100";
+
+/** 电脑行：折叠、连接状态、添加项目，其他电脑还有菜单。 */
+function HostRow({ hostId, name, open, online }: { hostId: string; name: string; open: boolean; online: boolean }) {
   const t = useT();
-  const host = useApp((state) => state.hosts[hostId]);
   const mock = useApp((state) => state.mock);
-  const projects = host?.projects;
-  const plugins = host?.plugins;
+  const connecting = useApp((state) => state.hosts[hostId]?.connection.status === "connecting");
+  const canAdd = useApp((state) => canAddProject(state, hostId));
+  const remote = hostId !== LOCAL_HOST;
+  const Icon = remote ? Server : Laptop;
+  return (
+    <div data-row className="group relative mb-0.5 flex h-7.5 items-center rounded-md pr-1">
+      <h2 className="h-full min-w-0 flex-1 font-normal">
+        <button
+          type="button" aria-label={name} aria-expanded={open} onClick={() => toggleFolded(groupKey(hostId, ""))}
+          className={cn(
+            "flex size-full items-center gap-1.5 rounded-md px-1.5 text-left text-xs font-medium text-fg-muted outline-none group-hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+            !online && "opacity-60",
+          )}
+        >
+          <Icon aria-hidden className="size-4 shrink-0" />
+          <span title={name} className="truncate">{name}</span>
+          <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-fg-subtle transition-transform", open && "rotate-90")} />
+        </button>
+      </h2>
+      {canAdd && (
+        <Tooltip content={t("project.add")} side="bottom">
+          <button type="button" aria-label={t("project.addOn", { name })} onClick={() => startAddProject(hostId)} className={hostButton}>
+            <FolderPlus className="size-3.5" />
+          </button>
+        </Tooltip>
+      )}
+      {remote && (
+        <Menu>
+          <MenuTrigger aria-label={t("host.menu", { name })} className={hostButton}><Ellipsis className="size-4" /></MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem disabled={!online} onClick={() => newDraft({ hostId })}><SquarePen className="size-3.5" />{t("host.newTask")}</MenuItem>
+            {mock && (
+              <MenuItem onClick={() => setMockOnline(hostId, !online)}>
+                <Unplug className="size-3.5" />{t(online ? "host.mockOffline" : "host.mockOnline")}
+              </MenuItem>
+            )}
+            <MenuItem onClick={() => useShell.setState({ removingHost: hostId })}><Trash2 className="size-3.5" />{t("host.remove")}</MenuItem>
+          </MenuPopup>
+        </Menu>
+      )}
+      {remote && (
+        <span className="shrink-0 px-1 text-[11.5px] text-fg-subtle">
+          {t(online ? "host.lan" : connecting ? "peer.state.connecting" : "peer.state.offline")}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function HostGroups({ hostId }: { hostId: string }) {
+  // 只取要显示的字段，输入草稿和已读位置变化时不重渲染。移除电脑的瞬间可能取不到。
+  const name = useApp((state) => { const host = state.hosts[hostId]; return host && hostName(host); });
+  const online = useApp((state) => state.hosts[hostId]?.connection.status === "open");
+  const projects = useApp((state) => state.hosts[hostId]?.projects);
+  const plugins = useApp((state) => state.hosts[hostId]?.plugins);
+  const open = useShell((state) => !state.folded[groupKey(hostId, "")]);
   const order = useApp(useShallow((state) => state.sessionOrder.filter((id) => state.sessions[id]?.hostId === hostId)));
   const sessions = useApp(useShallow((state) => order.map((id) => state.sessions[id]?.session)));
   const kept = useApp(useShallow((state) => order.filter((id) => id === state.selectedId || BUSY.includes(selectRowStatus(state, id)))));
@@ -90,24 +149,21 @@ function HostGroups({ hostId, label }: { hostId: string; label: boolean }) {
     [projects, order, sessions, plugins],
   );
   const keep = useMemo(() => new Set(kept), [kept]);
-  if (!host) return null;
-  const online = host.connection.status === "open";
+  if (name === undefined) return null;
   return (
-    <div role="group" aria-label={hostName(host)} className={cn(!online && "opacity-50")}>
-      {label && (
-        <div className="flex justify-between px-2 py-1 text-xs text-fg-muted">
-          <span className="truncate">{hostName(host)}</span>
-          {mock && hostId !== LOCAL_HOST ? (
-            <button type="button" onClick={() => setMockOnline(hostId, !online)}>{t(online ? "host.mockOffline" : "host.mockOnline")}</button>
-          ) : !online && <span>{t("peer.state.offline")}</span>}
+    <div role="group" aria-label={name} className="mb-2">
+      <HostRow hostId={hostId} name={name} open={open} online={online} />
+      <Fold open={open}>
+        <div className={cn(!online && "opacity-50")}>
+          {groups.map((group) => <Group key={group.key} hostId={hostId} group={group} keep={keep} />)}
         </div>
-      )}
-      {groups.map((group) => <Group key={group.key} hostId={hostId} group={group} keep={keep} />)}
+      </Fold>
     </div>
   );
 }
 
+/** 按电脑、文件夹两层分组，本机在最上。 */
 export function SessionList() {
   const ids = useApp(useShallow((state) => Object.keys(state.hosts)));
-  return ids.map((id) => <HostGroups key={id} hostId={id} label={ids.length > 1} />);
+  return ids.map((id) => <HostGroups key={id} hostId={id} />);
 }

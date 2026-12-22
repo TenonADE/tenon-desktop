@@ -131,6 +131,12 @@ export async function switchView(page: Page, name: string) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
+/** 模拟一台其他电脑离线或恢复。 */
+export async function mockOnline(page: Page, name: string, online: boolean) {
+  await page.getByRole("button", { name: `${name} 的更多操作` }).click();
+  await page.getByRole("menuitem", { name: online ? "恢复在线" : "模拟离线" }).click();
+}
+
 export async function send(page: Page, text: string) {
   await page.getByRole("textbox", { name: "消息" }).fill(text);
   await page.getByRole("button", { name: "发送" }).click();

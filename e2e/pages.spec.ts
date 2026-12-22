@@ -97,9 +97,9 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(page.getByRole("complementary", { name: "任务概览" })).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "任务概览" })).toHaveCount(0);
 
-    // 各分类可切换，模拟模式没有“电脑与配对”。
+    // 各分类可切换。
     const tabs = view.getByRole("group", { name: "设置分类" }).getByRole("button");
-    await expect(tabs).toHaveText(["通用", "外观", "助手", "交办与审批", "快捷键"]);
+    await expect(tabs).toHaveText(["通用", "外观", "助手", "电脑与内网", "交办与审批", "快捷键"]);
     await expect(view.getByRole("heading", { name: "通用", level: 3 })).toBeVisible();
     await expect(view.getByRole("combobox", { name: "语言" })).toBeVisible();
     await shot(page, "pages-settings-general-zh");

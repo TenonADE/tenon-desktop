@@ -21,7 +21,7 @@ import {
 } from "./outbox";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, selectRowStatus, sessionConfig, sessionHost, sessionRuntime,
+  LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, sessionConfig, sessionHost, sessionRuntime,
   updateHost, updateSlice, useApp, type HostState,
   type AppState, type ConnectHostRequest, type Draft,
 } from "./store";
@@ -126,7 +126,7 @@ function detachHost(hostId: string): void {
     }
     return {
       hosts, sessions, nextConfig, sessionOrder: state.sessionOrder.filter((id) => sessions[id]),
-      ...(state.selectedId && !sessions[state.selectedId] ? { selectedId: null, justRead: undefined } : {}),
+      ...(state.selectedId && !sessions[state.selectedId] ? { selectedId: null } : {}),
       ...(state.draft.hostId === hostId ? { draft: defaultDraft(hosts.local) } : {}),
     };
   });
@@ -326,11 +326,7 @@ async function refresh({ client: c, projects, sessions }: Connection): Promise<v
 
 export function selectSession(id: string | null): void {
   if (id && !useApp.getState().sessions[id]) return toastError(t("error.noClient"));
-  useApp.setState((state) => ({
-    selectedId: id,
-    page: undefined,
-    justRead: id && (selectRowStatus(state, id) === "unread" || (id === state.selectedId && id === state.justRead)) ? id : undefined,
-  }));
+  useApp.setState({ selectedId: id, page: undefined });
   if (id) markRead(id);
 }
 

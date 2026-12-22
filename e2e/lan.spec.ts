@@ -76,14 +76,12 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const page = await start();
       await observe(page, "tenon-local");
       const nav = page.getByRole("navigation");
-      const computers = page.getByRole("button", { name: "管理电脑" });
+      const add = page.getByRole("button", { name: "添加电脑", exact: true });
       const mdns = await mdnsSees(port);
       console.log("LAN", ip, "mDNS", mdns ? "available" : "unavailable, using pairing address");
-      // 即使远端正在广播，菜单不列出未配对的电脑。
-      await computers.click();
-      await expect(page.getByRole("menuitem", { name: "生成配对链接" })).toHaveCount(0);
-      await expect(page.getByRole("menuitem")).toHaveText(["本机", "添加电脑"]);
-      await page.getByRole("menuitem", { name: "添加电脑" }).click();
+      // 即使远端正在广播，侧栏不列出未配对的电脑。
+      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["本机"]);
+      await add.click();
       const input = page.getByLabel("配对链接", { exact: true });
       await input.fill("invalid");
       await page.getByRole("button", { name: "配对并连接" }).click();
@@ -102,12 +100,10 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await expect(nav.getByText("tenon-remote")).toBeVisible();
       await expect(nav.getByText("tenon-local")).toBeVisible();
       await expect(nav.getByRole("group", { name: hostname() })).toContainText("tenon-remote");
-      await computers.click();
-      await expect(page.getByRole("menuitem", { name: hostname() })).toBeVisible();
+      await page.getByRole("button", { name: `${hostname()} 的更多操作` }).click();
       await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
-      await expect(page.getByRole("menuitem", { name: "生成配对链接" })).toHaveCount(0);
       await shot(page, "lan-hosts");
-      await page.getByRole("menuitem", { name: hostname() }).click();
+      await page.getByRole("menuitem", { name: "在这台电脑上新建任务" }).click();
       const profile = join(home, "profile");
       for (const file of ["client.key", "paired-hosts.json"]) {
         expect(statSync(join(profile, file)).mode & 0o777).toBe(0o600);
@@ -188,8 +184,9 @@ test("本机 · 只在运行中的局域网监听开启时生成配对链接", a
     const port = await freePort();
     tenon(home, "lan", "enable", "--port", String(port));
     const page = await start();
-    await page.getByRole("button", { name: "管理电脑" }).click();
-    await page.getByRole("menuitem", { name: "生成配对链接" }).click();
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "电脑与内网" }).click();
+    await page.getByRole("button", { name: "生成邀请" }).click();
     const output = page.getByLabel("生成的配对链接");
     await expect(output).toBeVisible();
     expect(await output.evaluate((field: HTMLTextAreaElement) => field.value.startsWith("tenon://pair?"))).toBe(true);
