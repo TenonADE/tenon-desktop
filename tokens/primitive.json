@@ -183,6 +183,10 @@
         "$type": "color",
         "$value": "#ff9433"
       },
+      "500": {
+        "$type": "color",
+        "$value": "#f07a12"
+      },
       "700": {
         "$type": "color",
         "$value": "#ab4f02"

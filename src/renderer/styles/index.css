@@ -36,6 +36,8 @@
   --color-accent-rail: color-mix(in srgb, var(--tn-accent-default) 62%, var(--tn-surface-app));
 
   --color-status-waiting: var(--tn-status-waiting);
+  /* 圆点只是图形，比文字用的橙色更亮。 */
+  --color-status-waiting-dot: var(--tn-status-waiting-dot);
   --color-status-waiting-surface: var(--tn-status-waiting-surface);
   --color-status-error: var(--tn-status-error);
   --color-status-error-surface: var(--tn-status-error-surface);

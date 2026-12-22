@@ -150,6 +150,11 @@ export const themeTokens = {
     "light": "#ab4f02",
     "dark": "#ff9433"
   },
+  "status.waiting-dot": {
+    "type": "color",
+    "light": "#f07a12",
+    "dark": "#ff9433"
+  },
   "status.waiting-surface": {
     "type": "color",
     "light": "#fdf0e4",

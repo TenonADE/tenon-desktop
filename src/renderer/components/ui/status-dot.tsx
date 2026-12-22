@@ -1,7 +1,7 @@
 import { cn } from "@/lib/cn";
 
 const tones = {
-  waiting: "bg-status-waiting animate-[tn-pulse_1.6s_ease-in-out_infinite]",
+  waiting: "bg-status-waiting-dot animate-[tn-pulse_1.6s_ease-in-out_infinite]",
   error: "bg-status-error",
   running: "bg-status-running",
   interrupted: "border border-status-interrupted bg-transparent",

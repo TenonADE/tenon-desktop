@@ -100,6 +100,10 @@
       "$type": "color",
       "$value": "{palette.orange.700}"
     },
+    "waiting-dot": {
+      "$type": "color",
+      "$value": "{palette.orange.500}"
+    },
     "waiting-surface": {
       "$type": "color",
       "$value": "{palette.orange.50}"

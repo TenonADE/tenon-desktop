@@ -33,7 +33,7 @@ export function IconChip({ children, className }: { children: ReactNode; classNa
 
 /** 等你处理的提醒点。 */
 export function WaitDot({ className }: { className?: string }) {
-  return <span aria-hidden className={cn("size-2 shrink-0 rounded-full bg-status-waiting ring-3 ring-status-waiting-surface", className)} />;
+  return <span aria-hidden className={cn("size-2 shrink-0 rounded-full bg-status-waiting-dot ring-3 ring-status-waiting-surface", className)} />;
 }
 
 /** 换助手、换电脑这类分界：一条细线，中间一句话。 */

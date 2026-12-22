@@ -42,6 +42,7 @@
   --tn-palette-red-950: #332120;
   --tn-palette-orange-50: #fdf0e4;
   --tn-palette-orange-400: #ff9433;
+  --tn-palette-orange-500: #f07a12;
   --tn-palette-orange-700: #ab4f02;
   --tn-palette-orange-950: #33261a;
   --tn-palette-violet-400: #a493ef;
@@ -80,6 +81,7 @@
   --tn-accent-text: var(--tn-palette-gray-0);
   --tn-accent-focus: var(--tn-palette-blue-700);
   --tn-status-waiting: var(--tn-palette-orange-700);
+  --tn-status-waiting-dot: var(--tn-palette-orange-500);
   --tn-status-waiting-surface: var(--tn-palette-orange-50);
   --tn-status-error: var(--tn-palette-red-600);
   --tn-status-error-surface: var(--tn-palette-red-50);
@@ -116,6 +118,7 @@
     --tn-accent-text: var(--tn-palette-blue-950);
     --tn-accent-focus: var(--tn-palette-blue-300);
     --tn-status-waiting: var(--tn-palette-orange-400);
+    --tn-status-waiting-dot: var(--tn-palette-orange-400);
     --tn-status-waiting-surface: var(--tn-palette-orange-950);
     --tn-status-error: var(--tn-palette-red-400);
     --tn-status-error-surface: var(--tn-palette-red-950);
