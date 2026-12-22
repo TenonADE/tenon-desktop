@@ -10,11 +10,11 @@ import { capitalize, sessionRuntime, useApp } from "@/state/store";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { ToolButton } from "./tool-button";
 
-const percent = (ratio: number) => Math.round(ratio * 100) + "%";
+export const percent = (ratio: number) => Math.round(ratio * 100) + "%";
 const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
-const tone = (ratio: number) => ratio >= 0.8 && "text-status-waiting";
+export const tone = (ratio: number) => ratio >= 0.8 && "text-status-waiting";
 
-function Bar({ ratio, className }: { ratio: number; className?: string }) {
+export function Bar({ ratio, className }: { ratio: number; className?: string }) {
   return (
     <span className={cn("block h-1 overflow-hidden rounded-full bg-selected", className, tone(ratio))}>
       <span className="block h-full rounded-full bg-current" style={{ width: `${Math.min(1, ratio) * 100}%` }} />
@@ -22,7 +22,7 @@ function Bar({ ratio, className }: { ratio: number; className?: string }) {
   );
 }
 
-function Ring({ ratio }: { ratio: number }) {
+export function Ring({ ratio }: { ratio: number }) {
   return (
     <svg viewBox="0 0 14 14" fill="none" strokeWidth="2.4" className="-rotate-90">
       <circle cx="7" cy="7" r="5.5" className="stroke-selected" />
@@ -43,16 +43,21 @@ function Window({ window }: { window: QuotaWindow }) {
   );
 }
 
-/** 对话长度和额度，点开看同一份明细。没有数据的不显示。 */
-export function Usage({ id }: { id: string }) {
-  const t = useT();
+/** 任务的对话长度和所用助手的额度，没有数据的为 undefined。 */
+export function useUsage(id: string) {
   const context = useApp(useShallow((state) => state.sessions[id] && contextOf(state.sessions[id])));
   const [harness, windows] = useApp(useShallow((state) => {
     const session = state.sessions[id]?.session;
     const runtime = session && sessionRuntime(state, session);
     return [runtime?.harness, runtime?.quota?.windows];
   }));
-  const full = context && context.used / context.limit;
+  return { context, full: context && context.used / context.limit, harness, windows };
+}
+
+/** 对话长度和额度，点开看同一份明细。没有数据的不显示。 */
+export function Usage({ id }: { id: string }) {
+  const t = useT();
+  const { context, full, harness, windows } = useUsage(id);
   const used = windows?.flatMap((window) => window.usedRatio ?? []) ?? [];
   const highest = used.length ? Math.max(...used) : undefined;
   if (full === undefined && !windows?.length) return null;

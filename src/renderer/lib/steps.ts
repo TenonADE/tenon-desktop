@@ -11,7 +11,7 @@ export const relativePath = (path: string, root: string | undefined) =>
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
 const diffsOf = (tool: ToolItem) => tool.content.filter((content): content is DiffContent => content.type === "diff");
-const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
+export const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
 
 function pathsOf(tool: ToolItem): string[] {
   const diffs = diffsOf(tool);

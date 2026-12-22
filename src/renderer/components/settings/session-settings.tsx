@@ -215,7 +215,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
   return (
     <>
       <Tooltip content={t("session.title")} side="bottom">
-        <Button variant="ghost" size="icon-sm" aria-label={t("session.title")} className="no-drag ml-auto" onClick={() => setOpen(true)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("session.title")} onClick={() => setOpen(true)}>
           <Settings2 />
         </Button>
       </Tooltip>

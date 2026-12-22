@@ -13,19 +13,24 @@ const PREVIEW = 3;
 const rowClass =
   "group/file flex h-7.5 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0";
 
+/** 太长时先截目录的开头，文件名始终完整。 */
+export function FilePath({ path }: { path: string }) {
+  const slash = path.lastIndexOf("/") + 1;
+  return (
+    <span className="flex min-w-0 flex-1 font-mono text-xs">
+      <span dir="rtl" className="truncate text-fg-subtle"><bdi dir="ltr">{path.slice(0, slash)}</bdi></span>
+      <span className="max-w-full shrink-0 truncate">{path.slice(slash)}</span>
+    </span>
+  );
+}
+
 function FileRow({ id, file, root }: { id: string; file: FileChange; root: string | undefined }) {
   const [open, setOpen] = useExpanded(`${id}/file:${file.path}`);
-  const path = relativePath(file.path, root);
-  const slash = path.lastIndexOf("/") + 1;
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <Collapsible.Trigger className={rowClass} title={file.path}>
         <FileText className="text-fg-subtle" />
-        {/* 太长时先截目录，文件名始终完整。 */}
-        <span className="flex min-w-0 flex-1 font-mono text-xs">
-          <span className="truncate text-fg-subtle">{path.slice(0, slash)}</span>
-          <span className="max-w-full shrink-0 truncate">{path.slice(slash)}</span>
-        </span>
+        <FilePath path={relativePath(file.path, root)} />
         <span className="font-mono text-xs"><DiffCount additions={file.additions} deletions={file.deletions} /></span>
       </Collapsible.Trigger>
       <Fold>

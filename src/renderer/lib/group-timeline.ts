@@ -16,7 +16,7 @@ export type ReplyItem = {
 export type ChangesItem = { type: "changes"; id: string; edits: ToolItem[] };
 export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem;
 
-const hasChanges = (item: SessionItem): item is ToolItem =>
+export const hasChanges = (item: SessionItem): item is ToolItem =>
   item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
 
 /** activeTurnId 是还在进行的一轮，它的改动卡和回复操作等结束后再出现。 */

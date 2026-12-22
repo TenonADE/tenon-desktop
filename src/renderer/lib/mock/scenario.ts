@@ -125,6 +125,8 @@ type Step =
   | { tool: ToolKind; title: string; path?: string; command?: string; output: string; ms?: number; fail?: boolean; approval?: string }
   /** 编辑一个文件，before 和 after 是改动前后的几行。 */
   | { edit: string; before: string; after: string }
+  /** 一份计划，全部做完。 */
+  | { plan: string[] }
   | { ask: string; options?: QuestionOption[] };
 
 interface PlayOptions {
@@ -174,6 +176,12 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
         if (aborted()) return;
       }
       d.append(sessionId, { type: instant ? "ItemAdded" : "ItemUpdated", item: { ...item, status: "completed" } });
+      continue;
+    }
+    if ("plan" in step) {
+      d.append(sessionId, { type: "ItemAdded", item: {
+        type: "plan", id: d.id("plan"), turnId, status: "completed", steps: step.plan.map((text) => ({ text, status: "completed" })),
+      } });
       continue;
     }
     if ("edit" in step) {
@@ -416,6 +424,7 @@ async function seedShowcase(id: string, seed: Seed) {
     },
   ]);
   await seed(id, "可以，开始吧", [
+    { plan: ["核对现有分支", "接入短信验证码", "替换登录页", "跑全部测试"] },
     { say: "开始。先核对现有分支，避免和正在进行的改动撞上。" },
     { tool: "execute", title: "核对工作区", command: "for d in app api; do\n  git -C $d status --short --branch\ndone", output: "## main...origin/main\n## main...origin/main\n" },
     { edit: `${auth}/code-login.ts`, before: "", after: Array.from({ length: 71 }, (_, i) => `// 第 ${i + 1} 行\n`).join("") },

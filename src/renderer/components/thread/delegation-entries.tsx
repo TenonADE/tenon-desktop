@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
+import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
 import { cachedLocalPeer, runtimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
@@ -20,7 +21,12 @@ const STATE_TONE: Partial<Record<DelegationState, string>> = {
   unknown: "text-status-waiting",
 };
 
-const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
+/** 交办的状态文字和颜色。 */
+export function delegationStatus({ delegation }: DelegationItem, t: ReturnType<typeof useT>): { text: string; tone: string | undefined } {
+  const { state, permissionRequest } = delegation;
+  if (state === "queued" && permissionRequest && !permissionRequest.decision) return { text: t("delegation.authorize"), tone: "text-status-waiting" };
+  return { text: t(delegation.cancelPending ? "delegation.cancelPending" : `delegation.${state}`), tone: STATE_TONE[state] };
+}
 
 export function DelegationCard({ item, sessionId }: { item: DelegationItem; sessionId: string }) {
   const t = useT();
@@ -31,6 +37,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const runtime = useApp((state) => runtimeLabel(state.runtimes, delegation.runtimeId));
   const peer = useApp((state) => state.peers.find((entry) => entry.peerId === delegation.targetPeerId));
   const view = describeDelegation(item, peer);
+  const status = delegationStatus(item, t);
   // 当前档位取委派记录，缺省时用最近一轮回执上报的档位。
   const permission = delegation.permissionMode ?? receipt?.permissionMode;
   const child = delegation.childSessionId;
@@ -50,9 +57,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         <div className={cn("relative flex min-w-0 flex-wrap items-center gap-1.5", child && "pr-6")}>
           {view.remote ? <Server className="size-3.5 shrink-0 text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
           <span className="shrink-0 font-medium text-fg">{name}</span>
-          <Pill className={waiting ? "text-status-waiting" : STATE_TONE[delegation.state]}>
-            {waiting ? t("delegation.authorize") : delegation.cancelPending ? t("delegation.cancelPending") : t(`delegation.${delegation.state}`)}
-          </Pill>
+          <Pill className={status.tone}>{status.text}</Pill>
           {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
           {permission && <Pill>{t("delegation.permission", { mode: t(`delegation.perm.${permission}`) })}</Pill>}
           {view.access && <Pill>{t("delegation.access", { access: view.access })}</Pill>}

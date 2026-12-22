@@ -15,6 +15,7 @@ import { ConnectHostDialog } from "./connect-host-dialog";
 import { ConnectionBanner } from "./connection-banner";
 import { Home } from "./home";
 import { MirrorPill } from "./mirror-pill";
+import { OverviewButton } from "./overview/overview-button";
 import { Rail } from "./rail";
 import { SessionSettings } from "./settings/session-settings";
 import { SettingsDialog } from "./settings/settings-dialog";
@@ -63,7 +64,12 @@ function Header() {
       {unattended && (
         <Pill className="border-status-waiting text-status-waiting"><ShieldCheck />{t("app.unattended")}</Pill>
       )}
-      {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
+      {selectedId && (
+        <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
+          <SessionSettings key={selectedId} sessionId={selectedId} />
+          <OverviewButton sessionId={selectedId} />
+        </div>
+      )}
     </header>
   );
 }
