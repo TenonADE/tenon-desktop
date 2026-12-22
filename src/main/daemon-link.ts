@@ -3,31 +3,20 @@
 // 连接生命周期跟随页面（导航、渲染进程退出、销毁时断开）的做法改编自 Paseo 的
 // packages/desktop/src/daemon/local-transport.ts：
 // Copyright (c) 2025-present Mohamed Boudra，Apache License 2.0。
-import { spawn } from "node:child_process";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { connect, type Socket } from "node:net";
-import { app, MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
+import { MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
 import type { HostDirectory } from "./hosts";
 import type { DaemonLink } from "./remote-link";
 import { Channels, LOCAL_HOST, MAX_LINE_BYTES, type LinkClosed, type TransportOpenResult } from "../shared/bridge";
 import { t } from "./language";
+import { prepareDaemon, startDaemon, tenonHome } from "./local-daemon";
 
-const START_TIMEOUT_MS = 15_000;
 const CONNECT_RETRIES = 10;
 const CONNECT_RETRY_DELAY_MS = 200;
 
-export function tenonHome(): string {
-  return process.env.TENON_HOME ?? join(homedir(), ".tenon");
-}
-
 export function socketPath(): string {
   return join(tenonHome(), "run", "daemon.sock");
-}
-
-/** 开发期默认用 desktop 仓库旁边的 daemon 构建产物。 */
-export function daemonEntry(): string {
-  return process.env.TENON_DAEMON_ENTRY ?? resolve(app.getAppPath(), "../daemon/dist/cli.js");
 }
 
 function connectOnce(path: string): Promise<Socket> {
@@ -46,42 +35,9 @@ function isNotRunning(error: unknown): boolean {
   return code === "ENOENT" || code === "ECONNREFUSED";
 }
 
-let starting: Promise<void> | null = null;
-
-/** `node <entry> daemon start --detach`：daemon 就绪后父进程才退出。多次调用共用同一次启动。 */
-function startDaemon(): Promise<void> {
-  starting ??= new Promise<void>((resolvePromise, reject) => {
-    const entry = daemonEntry();
-    // daemon 用独立的 Node 运行，不借 Electron 自带的 Node。
-    const child = spawn("node", [entry, "daemon", "start", "--detach"], {
-      stdio: ["ignore", "ignore", "pipe"],
-      env: process.env,
-    });
-    let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString("utf8")).slice(-2000);
-    });
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(t("main.daemonTimeout", { entry })));
-    }, START_TIMEOUT_MS);
-    child.once("error", (error) => {
-      clearTimeout(timer);
-      reject(new Error(t("main.daemonSpawn", { entry, error: error.message })));
-    });
-    child.once("exit", (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolvePromise();
-      else reject(new Error(t("main.daemonExit", { code: String(code), detail: stderr.trim() || entry })));
-    });
-  }).finally(() => {
-    starting = null;
-  });
-  return starting;
-}
-
 /** 连接本机 daemon；没有在运行就拉起后重试。 */
 export async function connectDaemon(): Promise<Socket> {
+  await prepareDaemon();
   const path = socketPath();
   try {
     return await connectOnce(path);

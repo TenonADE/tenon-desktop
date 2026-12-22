@@ -7,7 +7,16 @@ files:
   - out/**
   - package.json
 asar: true
+# daemon 用 Electron 自带的 Node 运行，放在 asar 外面。node_modules 要单独列出，否则会被默认规则排除。
+extraResources:
+  - from: dist/daemon
+    to: daemon
+  - from: dist/daemon/node_modules
+    to: daemon/node_modules
 mac:
+  # 没有签名证书，用 ad-hoc 签名，不公证。补签名的步骤见 README。
+  identity: "-"
+  hardenedRuntime: false
   category: public.app-category.developer-tools
   target:
     - target: dmg

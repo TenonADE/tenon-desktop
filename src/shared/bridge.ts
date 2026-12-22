@@ -26,6 +26,10 @@ export const Channels = {
   themeImport: "desktop:theme:import",
   themeExport: "desktop:theme:export",
   themeRemove: "desktop:theme:remove",
+  /** 本机后台服务的运行方式和命令行工具，只有安装版可用。 */
+  backgroundGet: "desktop:background:get",
+  backgroundSet: "desktop:background:set",
+  backgroundInstallTool: "desktop:background:install-tool",
 } as const;
 
 /** preload 把 MessagePort 转交给页面主世界时用的 window.postMessage 标记。 */
@@ -65,6 +69,16 @@ export type HostResult = { ok: true; host: HostInfo } | { ok: false; error: stri
 export type LinkClosed = { link: "closed"; reason: string };
 export type PortFrame = string | LinkClosed;
 
+export interface BackgroundState {
+  /** 退出 App 后后台服务继续运行。 */
+  keepRunning: boolean;
+  /** 登录电脑后自动启动后台服务。 */
+  autostart: boolean;
+  tool: { installed: boolean; path: string };
+}
+
+export type BackgroundChange = Partial<Pick<BackgroundState, "keepRunning" | "autostart">>;
+
 export interface DesktopBridge {
   platform: string;
   openTransport(hostId: string, requestId: string): Promise<TransportOpenResult>;
@@ -86,6 +100,10 @@ export interface DesktopBridge {
   /** 把默认主题存成可修改的模板文件。 */
   exportTheme(): Promise<void>;
   removeTheme(id: string): Promise<ThemeState>;
+  /** 从源码运行时为 null。 */
+  getBackground(): Promise<BackgroundState | null>;
+  setBackground(change: BackgroundChange): Promise<BackgroundState | null>;
+  installTool(): Promise<BackgroundState | null>;
 }
 
 declare global {

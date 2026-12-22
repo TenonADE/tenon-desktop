@@ -16,6 +16,7 @@ import {
 import { useShell } from "@/state/shell";
 import { isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
+import { AutostartHint } from "./background-setting";
 import { selectClass, SettingsGroup } from "./group";
 
 const ACCESS_DETAIL = {
@@ -92,6 +93,7 @@ function Lan() {
   return (
     <SettingsGroup title={t("network.this")}>
       <Toggle label={t("network.allow")} description={t("network.allowDesc")} checked={enabled} disabled={saving} onChange={(next) => void toggle(next)} />
+      {enabled && <AutostartHint />}
       {enabled && (
         <div className={`mt-2 ${cardClass}`}>
           <p className="text-xs text-fg-muted">{t("network.offerDesc")}</p>

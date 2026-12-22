@@ -14,6 +14,7 @@ import { composerHost, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { AgentApprovalSettings } from "./agent-approval-settings";
 import { AppearanceSettings } from "./appearance-settings";
+import { BackgroundSetting } from "./background-setting";
 import { ComputersPanel } from "./computers-panel";
 import { LanguageSetting } from "./language-setting";
 import { NamingSetting } from "./naming-setting";
@@ -66,7 +67,7 @@ export function SettingsPage() {
   useEscape(() => setPage(undefined));
   const current = SECTIONS.find((item) => item.id === section)!;
 
-  const body = section === "general" ? <><LanguageSetting /><NamingSetting /></>
+  const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /><NamingSetting /></>
     : section === "appearance" ? <AppearanceSettings />
       : section === "assistant" ? <RuntimePanel />
         : section === "computers" ? <ComputersPanel />

@@ -29,13 +29,48 @@ git clone git@github.com:TenonADE/tenon-desktop.git desktop
 3. 用 `tenon project add <path>` 登记可信目录。源码检出后直接调用 CLI 入口，无需全局安装。下面登记的是三个仓库的父目录。
 
 ```sh
-node daemon/dist/cli.js project add "$PWD"
-node daemon/dist/cli.js project list
+TENON_HOME=~/.tenon-dev node daemon/dist/cli.js project add "$PWD"
+TENON_HOME=~/.tenon-dev node daemon/dist/cli.js project list
 cd desktop
 pnpm dev
 ```
 
-启动时同时连接本机和已配对电脑，本机 daemon 未运行时自动拉起。项目保存在 `$TENON_HOME/config.json`（默认 `~/.tenon/config.json`）。再次启动只需在 desktop 目录运行 `pnpm dev`。如需隔离数据，先在同一终端设置 `export TENON_HOME="$PWD/.tenon"`，再登记项目和启动桌面端。已打开的窗口可按 ⌘R 刷新项目。退出桌面端后 daemon 仍在运行，可在 desktop 目录用 `node ../daemon/dist/cli.js daemon stop` 停止。
+启动时同时连接本机和已配对电脑，本机 daemon 未运行时自动拉起。再次启动只需在 desktop 目录运行 `pnpm dev`。已打开的窗口可按 ⌘R 刷新项目。退出桌面端后 daemon 仍在运行，可在 desktop 目录用 `TENON_HOME=~/.tenon-dev node ../daemon/dist/cli.js daemon stop` 停止。
+
+开发版的窗口标题是 “Tenon Dev”，数据在 `~/.tenon-dev`，桌面端设置在 userData 的 `tenon-desktop-dev`，和安装版（`~/.tenon`、`tenon-desktop`）分开，两边可以同时运行，daemon 也互不替换。同时打开内网访问时要给其中一边换端口。
+
+设置了其他 `TENON_HOME` 时照设置的来，桌面端设置改用安装版那一份。要用开发版打开原来的数据，先退出安装版，再运行 `TENON_HOME=~/.tenon pnpm dev`。此时用的是正式数据，之后打开安装版会把源码启动的 daemon 换成包里的。`pnpm dev:mock` 不连接 daemon，仍用原来的 userData。
+
+## 打包成 Tenon.app
+
+```sh
+pnpm dist   # 产物 dist/Tenon-<版本>-arm64.dmg，不发布
+```
+
+`pnpm dist` 先构建桌面端，再由 `scripts/pack-daemon.mjs` 在同级 daemon 仓执行 `pnpm build:bundled`，把构建结果、内置插件和生产依赖整理到 `dist/daemon`，最后由 electron-builder 放进 `Resources/daemon`。需要先检出内置插件的仓库并装好依赖。包里不带 Claude Code，助手都用用户自己装的。
+
+安装版和 `pnpm dev` 的区别（相关代码在 `src/main/local-daemon.ts`）：
+
+- daemon 用 Electron 自带的 Node 运行（`ELECTRON_RUN_AS_NODE=1`），不需要系统里有 Node。每次打开 App 时，把 Electron 和 daemon 复制到 `$TENON_HOME/runtime/<版本>`（约 280 MB，同版本只复制一次，换新后删掉旧的）。daemon、登录项和命令行工具都从这份副本运行，移动、替换或删除 App 不影响正在运行的 daemon。复制时不带扩展属性，所以副本没有下载隔离标记。
+- 版本号带内容摘要，如 `0.1.0+f635b8ccfa03`。正在运行的 daemon 版本不同就换成包里的。有轮次在进行时先问用户，选“以后再说”则下次打开时再问。其他电脑借这台运行的远端轮次也算。
+- daemon 启动时从登录 shell 读取一次环境变量（PATH、代理、API key 等），效果和在终端里启动一致。不带 `PWD`、`SHLVL` 等会话变量和 `ELECTRON_*`、`TENON_*`，值不写入日志和磁盘。超过 5 秒或读取失败时用现有环境继续，并补上 `~/.local/bin`、mise shims、Homebrew 等常见目录。改了 shell 配置后，重启 daemon 才生效。
+- “设置 → 通用”有“退出后保持运行”（默认开）和“开机自启”（默认关）。关掉前者后，退出时若有任务在跑会先问。开机自启只写入或删除 LaunchAgent 文件，下次登录时生效，不影响正在运行的 daemon。打开 App 时会把已有的登录项改为指向当前副本。
+- “安装命令行工具”在 `~/.local/bin/tenon` 建一个链接，不改 shell 配置，已有同名文件时不覆盖。卸载时删除这个链接即可。
+
+### 首次打开未签名的包
+
+当前只有 ad-hoc 签名，没有公证。从网上下载的包首次打开会被 macOS 拦住：
+
+1. 把 Tenon 拖进“应用程序”，双击打开，在提示里点“完成”。
+2. 打开“系统设置 → 隐私与安全性”，在“安全性”里找到 Tenon，点“仍要打开”并确认。
+
+### 补上签名和公证
+
+需要 Apple Developer Program 账号、一张 “Developer ID Application” 证书（导入钥匙串，或用 `CSC_LINK`、`CSC_KEY_PASSWORD` 提供），以及公证凭据（App Store Connect API key：`APPLE_API_KEY`、`APPLE_API_KEY_ID`、`APPLE_API_ISSUER`）。然后修改 `electron-builder.yml`：
+
+1. 删掉 `identity: "-"`，`hardenedRuntime` 改为 `true`。
+2. 加 `notarize: true`，并确认 entitlements 含 `com.apple.security.cs.allow-jit`。
+3. 重新打包后，用 `spctl -a -vv Tenon.app` 检查，并确认 `runtime` 里的副本仍能启动。
 
 ## 同时连接多台电脑
 

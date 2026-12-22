@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import {
   Channels,
   TRANSPORT_PORT_MESSAGE,
+  type BackgroundState,
   type DesktopBridge,
   type HostResult,
   type HostInfo,
@@ -39,6 +40,9 @@ const bridge: DesktopBridge = {
   importTheme: () => ipcRenderer.invoke(Channels.themeImport) as Promise<ImportThemeResult | null>,
   exportTheme: () => ipcRenderer.invoke(Channels.themeExport) as Promise<void>,
   removeTheme: (id) => ipcRenderer.invoke(Channels.themeRemove, id) as Promise<ThemeState>,
+  getBackground: () => ipcRenderer.invoke(Channels.backgroundGet) as Promise<BackgroundState | null>,
+  setBackground: (change) => ipcRenderer.invoke(Channels.backgroundSet, change) as Promise<BackgroundState | null>,
+  installTool: () => ipcRenderer.invoke(Channels.backgroundInstallTool) as Promise<BackgroundState | null>,
 };
 
 contextBridge.exposeInMainWorld("tenon", bridge);

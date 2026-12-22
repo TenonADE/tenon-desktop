@@ -11,7 +11,7 @@
     "dev:mock": "TENON_MOCK=1 electron-vite dev",
     "start": "electron-vite preview",
     "build": "electron-vite build",
-    "dist": "electron-vite build && electron-builder --config electron-builder.yml",
+    "dist": "electron-vite build && node scripts/pack-daemon.mjs && electron-builder --config electron-builder.yml --publish never",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.preload.json && tsc -p tsconfig.web.json && tsc -p e2e",
     "lint": "oxlint",
     "test": "vitest run",

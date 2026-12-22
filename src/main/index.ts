@@ -1,19 +1,31 @@
-import { statSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, sep } from "node:path";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, type HostResult } from "../shared/bridge";
+import { Channels, type BackgroundChange, type HostResult } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { effectiveAppearance, themeTemplate, type ImportThemeResult, type ThemeState } from "../shared/theme";
 import { closeLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
+import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
 import { ThemeStore } from "./themes";
 
 const background = process.argv.includes("--background");
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
 
-// 一台机器只跑一个桌面端实例；第二次启动时聚焦已有窗口。
+// 从源码运行时用独立的数据目录、daemon 和单实例锁，可以和安装版同时打开。用户指定了其他 TENON_HOME 时照用户的来。
+const devHome = join(homedir(), ".tenon-dev");
+const separateDev = !app.isPackaged && process.env.TENON_MOCK !== "1" && resolve(process.env.TENON_HOME || devHome) === devHome;
+if (separateDev) {
+  process.env.TENON_HOME = devHome;
+  const userData = `${app.getPath("userData")}-dev`;
+  mkdirSync(userData, { recursive: true });
+  app.setPath("userData", userData);
+}
+
+// 同一份数据只跑一个桌面端实例；第二次启动时聚焦已有窗口。
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -51,6 +63,10 @@ if (!app.requestSingleInstanceLock()) {
         nodeIntegration: false,
       },
     });
+    if (separateDev) {
+      window.setTitle("Tenon Dev");
+      window.on("page-title-updated", (event) => event.preventDefault());
+    }
     window.once("ready-to-show", () => {
       if (background) window.showInactive();
       else window.show();
@@ -72,7 +88,7 @@ if (!app.requestSingleInstanceLock()) {
 
   const buildMenu = () => {
     const mac = process.platform === "darwin";
-    const name = app.getName();
+    const name = "Tenon";
         const template: Electron.MenuItemConstructorOptions[] = [
       ...(mac ? [{
         label: name,
@@ -253,6 +269,18 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       return applyTheme(themes.remove(id));
     });
+    ipcMain.handle(Channels.backgroundGet, (event) => {
+      checkSender(event);
+      return backgroundState();
+    });
+    ipcMain.handle(Channels.backgroundSet, (event, change: BackgroundChange) => {
+      checkSender(event);
+      return changeBackground(change);
+    });
+    ipcMain.handle(Channels.backgroundInstallTool, (event) => {
+      checkSender(event);
+      return installTool();
+    });
     ipcMain.handle(Channels.transportOpen, (event, id: string, requestId: string) => {
       checkSender(event);
       return openTransport(event.sender, hosts, id, requestId);
@@ -264,8 +292,20 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  // daemon 是独立进程，窗口关闭和应用退出都不停止它，只断开本端连接。
-  app.on("before-quit", () => {
+  // daemon 是独立进程，默认窗口关闭和应用退出都不停止它，只断开本端连接。
+  let quitting: Promise<void> | undefined;
+  let stopped = false;
+  app.on("before-quit", (event) => {
+    if (!stopped && stopsOnQuit()) {
+      event.preventDefault();
+      quitting ??= stopOnQuit().then((quit) => {
+        stopped = quit;
+        if (quit) app.quit();
+      }).finally(() => {
+        quitting = undefined;
+      });
+      return;
+    }
     closeLinks(t("main.appQuit"));
     directory?.close();
   });
