@@ -1,3 +1,4 @@
+import { appearance } from "./messages/appearance";
 import type { MessageKey, Message } from "./index";
 import { common } from "./messages/common";
 import { composer } from "./messages/composer";
@@ -8,5 +9,5 @@ import { shell } from "./messages/shell";
 import { thread } from "./messages/thread";
 
 export const en: Record<MessageKey, Message> = {
-  ...common.en, ...shell.en, ...composer.en, ...thread.en, ...settings.en, ...lib.en, ...main.en,
+  ...common.en, ...appearance.en, ...shell.en, ...composer.en, ...thread.en, ...settings.en, ...lib.en, ...main.en,
 };

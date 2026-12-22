@@ -8,17 +8,15 @@ import { superAgent } from "@/lib/plugins";
 import { toastError } from "@/components/ui/toast";
 import { currentPeer } from "@/state/session-reducer";
 import { sessionRuntimeLabel, useApp } from "@/state/store";
-import { Composer } from "./composer";
 import { ConnectHostDialog } from "./connect-host-dialog";
 import { ConnectionBanner } from "./connection-banner";
+import { Home } from "./home";
 import { MirrorPill } from "./mirror-pill";
 import { SessionSettings } from "./settings/session-settings";
 import { SettingsDialog } from "./settings/settings-dialog";
 import { HostSwitcher } from "./sidebar/host-switcher";
 import { SessionList } from "./sidebar/session-list";
-import { DelegatedFrom, ForkedFrom } from "./thread/delegation-entries";
-import { Thread } from "./thread/thread";
-import { TurnStatus } from "./thread/turn-status";
+import { TaskView } from "./task-view";
 import { useT } from "@/i18n";
 
 const isMac = window.tenon?.platform === "darwin";
@@ -114,17 +112,6 @@ function Header() {
   );
 }
 
-function DraftEmpty() {
-  const t = useT();
-  const agent = useApp((state) => !!superAgent(state.draft.plugins));
-  return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-center">
-      <h2 className="text-base font-semibold">{t(agent ? "app.newSuperAgent" : "app.draftTitle")}</h2>
-      <p className="text-fg-muted">{t(agent ? "app.agentHint" : "app.draftHint")}</p>
-    </div>
-  );
-}
-
 export function AppShell() {
   const selectedId = useApp((state) => state.selectedId);
   const hostId = useApp((state) => state.host?.id);
@@ -134,11 +121,7 @@ export function AppShell() {
       <main key={hostId ?? "local"} className="flex min-w-0 flex-1 flex-col bg-app">
         <Header />
         <ConnectionBanner />
-        {selectedId && <DelegatedFrom sessionId={selectedId} />}
-        {selectedId && <ForkedFrom sessionId={selectedId} />}
-        {selectedId ? <Thread sessionId={selectedId} /> : <DraftEmpty />}
-        {selectedId && <TurnStatus sessionId={selectedId} />}
-        <Composer />
+        {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
       </main>
       <SettingsDialog />
       <ConnectHostDialog />

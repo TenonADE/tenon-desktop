@@ -1,4 +1,5 @@
 import type { LanguagePreference, LanguageState } from "./i18n";
+import type { ImportThemeResult, ThemePreference, ThemeState } from "./theme";
 
 // 主进程、preload、渲染层共用的通道名和桥接类型。
 // 系统能力的通道一律按 `desktop:<域>:<动作>` 命名；业务消息不走这里，走 MessagePort。
@@ -14,6 +15,12 @@ export const Channels = {
   dialogPickDirectory: "desktop:dialog:pick-directory",
   languageGet: "desktop:language:get",
   languageSet: "desktop:language:set",
+  themeGet: "desktop:theme:get",
+  themeSet: "desktop:theme:set",
+  /** 选一个主题文件，校验后存进 userData 并启用。取消时返回 null。 */
+  themeImport: "desktop:theme:import",
+  themeExport: "desktop:theme:export",
+  themeRemove: "desktop:theme:remove",
 } as const;
 
 /** preload 把 MessagePort 转交给页面主世界时用的 window.postMessage 标记。 */
@@ -55,6 +62,12 @@ export interface DesktopBridge {
   /** 界面语言偏好，以及它解析出的实际语言。 */
   getLanguage(): Promise<LanguageState>;
   setLanguage(preference: LanguagePreference): Promise<LanguageState>;
+  getTheme(): Promise<ThemeState>;
+  setTheme(change: Partial<ThemePreference>): Promise<ThemeState>;
+  importTheme(): Promise<ImportThemeResult | null>;
+  /** 把默认主题存成可修改的模板文件。 */
+  exportTheme(): Promise<void>;
+  removeTheme(id: string): Promise<ThemeState>;
 }
 
 declare global {

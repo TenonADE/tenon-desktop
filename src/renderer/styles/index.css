@@ -11,11 +11,15 @@
   --color-selected: var(--tn-surface-selected);
   --color-code: var(--tn-surface-code);
   --color-overlay: var(--tn-surface-overlay);
+  --color-popover: var(--tn-surface-popover);
+  --color-tooltip: var(--tn-surface-tooltip);
 
   --color-fg: var(--tn-text-primary);
   --color-fg-muted: var(--tn-text-secondary);
   --color-fg-subtle: var(--tn-text-tertiary);
-  --color-fg-inverse: var(--tn-text-inverse);
+  --color-fg-body: var(--tn-text-body);
+  --color-fg-disabled: var(--tn-text-disabled);
+  --color-fg-tooltip: var(--tn-text-tooltip);
 
   --color-line-subtle: var(--tn-border-subtle);
   --color-line: var(--tn-border-default);
@@ -24,6 +28,9 @@
   --color-accent: var(--tn-accent-default);
   --color-accent-fg: var(--tn-accent-text);
   --color-focus: var(--tn-accent-focus);
+  /* 强调色的淡底和步骤竖线由强调色推出，换强调色或主题时自动跟着变。 */
+  --color-accent-surface: color-mix(in srgb, var(--tn-accent-default) 14%, transparent);
+  --color-accent-rail: color-mix(in srgb, var(--tn-accent-default) 62%, var(--tn-surface-app));
 
   --color-status-waiting: var(--tn-status-waiting);
   --color-status-waiting-surface: var(--tn-status-waiting-surface);
@@ -40,11 +47,20 @@
   --radius-md: var(--tn-radius-md);
   --radius-lg: var(--tn-radius-lg);
   --radius-xl: var(--tn-radius-xl);
+  --radius-2xl: var(--tn-radius-2xl);
 
   --font-sans: var(--tn-font-sans);
   --font-mono: var(--tn-font-mono);
 
   --default-transition-duration: var(--tn-duration-base);
+  --transition-duration-fast: var(--tn-duration-fast);
+  --transition-duration-base: var(--tn-duration-base);
+  --transition-duration-slow: var(--tn-duration-slow);
+  --transition-duration-expand: var(--tn-duration-expand);
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --shadow-popover:
+    0 0 0 0.5px var(--tn-border-strong), 0 16px 36px -12px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.7));
 }
 
 :root {
@@ -149,5 +165,16 @@ body {
 @keyframes tn-pulse {
   50% {
     opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

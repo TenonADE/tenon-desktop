@@ -2,7 +2,7 @@
   "surface": {
     "app": {
       "$type": "color",
-      "$value": "{palette.gray.900}"
+      "$value": "{palette.gray.925}"
     },
     "sidebar": {
       "$type": "color",
@@ -10,23 +10,31 @@
     },
     "raised": {
       "$type": "color",
-      "$value": "{palette.gray.850}"
+      "$value": "{palette.gray.875}"
     },
     "sunken": {
       "$type": "color",
-      "$value": "{palette.gray.950}"
+      "$value": "{palette.gray.910}"
+    },
+    "popover": {
+      "$type": "color",
+      "$value": "{palette.gray.850}"
     },
     "hover": {
       "$type": "color",
-      "$value": "{palette.gray.800}"
+      "$value": "{palette.white.5}"
     },
     "selected": {
       "$type": "color",
-      "$value": "{palette.gray.700}"
+      "$value": "{palette.white.9}"
     },
     "code": {
       "$type": "color",
-      "$value": "{palette.gray.950}"
+      "$value": "{palette.gray.900}"
+    },
+    "tooltip": {
+      "$type": "color",
+      "$value": "{palette.gray.750}"
     },
     "overlay": {
       "$type": "color",
@@ -36,47 +44,55 @@
   "text": {
     "primary": {
       "$type": "color",
-      "$value": "{palette.gray.50}"
+      "$value": "{palette.ink.100}"
+    },
+    "body": {
+      "$type": "color",
+      "$value": "{palette.ink.200}"
     },
     "secondary": {
       "$type": "color",
-      "$value": "{palette.gray.300}"
+      "$value": "{palette.ink.400}"
     },
     "tertiary": {
       "$type": "color",
-      "$value": "{palette.gray.500}"
+      "$value": "{palette.gray.450}"
     },
-    "inverse": {
+    "disabled": {
       "$type": "color",
-      "$value": "{palette.gray.900}"
+      "$value": "{palette.gray.600}"
+    },
+    "tooltip": {
+      "$type": "color",
+      "$value": "{palette.ink.100}"
     }
   },
   "border": {
     "subtle": {
       "$type": "color",
-      "$value": "{palette.gray.850}"
+      "$value": "{palette.white.6}"
     },
     "default": {
       "$type": "color",
-      "$value": "{palette.gray.800}"
+      "$value": "{palette.white.8}"
     },
     "strong": {
       "$type": "color",
-      "$value": "{palette.gray.600}"
+      "$value": "{palette.white.13}"
     }
   },
   "accent": {
     "default": {
       "$type": "color",
-      "$value": "{palette.gray.50}"
+      "$value": "{palette.blue.300}"
     },
     "text": {
       "$type": "color",
-      "$value": "{palette.gray.900}"
+      "$value": "{palette.blue.950}"
     },
     "focus": {
       "$type": "color",
-      "$value": "{palette.blue.400}"
+      "$value": "{palette.blue.300}"
     }
   },
   "status": {
@@ -86,7 +102,7 @@
     },
     "waiting-surface": {
       "$type": "color",
-      "$value": "{palette.orange.900}"
+      "$value": "{palette.orange.950}"
     },
     "error": {
       "$type": "color",
@@ -94,11 +110,11 @@
     },
     "error-surface": {
       "$type": "color",
-      "$value": "{palette.red.900}"
+      "$value": "{palette.red.950}"
     },
     "running": {
       "$type": "color",
-      "$value": "{palette.blue.400}"
+      "$value": "{palette.blue.300}"
     },
     "success": {
       "$type": "color",
@@ -106,7 +122,7 @@
     },
     "interrupted": {
       "$type": "color",
-      "$value": "{palette.gray.500}"
+      "$value": "{palette.gray.450}"
     },
     "background": {
       "$type": "color",
@@ -118,7 +134,7 @@
     },
     "unread": {
       "$type": "color",
-      "$value": "{palette.blue.400}"
+      "$value": "{palette.blue.300}"
     }
   }
 }

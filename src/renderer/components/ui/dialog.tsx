@@ -16,7 +16,7 @@ export function DialogPopup({ title, description, children, className }: {
   return (
     <BaseDialog.Portal>
       <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-overlay transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-      <BaseDialog.Popup className={cn("fixed top-1/2 left-1/2 z-50 w-[min(520px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-raised p-4 shadow-xl outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className)}>
+      <BaseDialog.Popup className={cn("fixed top-1/2 left-1/2 z-50 w-[min(520px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-raised p-4 shadow-popover outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className)}>
         <div className="mb-3 flex items-start justify-between gap-4">
           <div>
             <BaseDialog.Title className="text-sm font-semibold">{title}</BaseDialog.Title>

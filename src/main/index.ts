@@ -1,11 +1,14 @@
+import { writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainInvokeEvent } from "electron";
 import { Channels, type HostInfo, type HostResult } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
+import { effectiveAppearance, themeTemplate, type ImportThemeResult, type ThemeState } from "../shared/theme";
 import { closeAllLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
 import { initLanguage, languageState, setLanguage, t } from "./language";
+import { ThemeStore } from "./themes";
 
 const background = process.argv.includes("--background");
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
@@ -147,6 +150,13 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     initLanguage(join(app.getPath("userData"), "settings.json"), app.getPreferredSystemLanguages());
+    const themes = new ThemeStore(app.getPath("userData"));
+    // 深浅由 themeSource 统一控制，样式里的 prefers-color-scheme、原生菜单和窗口都跟着走。
+    const applyTheme = (state: ThemeState) => {
+      nativeTheme.themeSource = effectiveAppearance(state);
+      return state;
+    };
+    applyTheme(themes.state());
     // 仅允许应用资源和开发服务器。网络连接和 userData 下的文件均由主进程管理。
     const dev = process.env.ELECTRON_RENDERER_URL;
     const renderer = pathToFileURL(join(__dirname, "../renderer") + sep).href;
@@ -196,6 +206,33 @@ if (!app.requestSingleInstanceLock()) {
       const state = setLanguage(preference);
       buildMenu();
       return state;
+    });
+    ipcMain.handle(Channels.themeGet, (event) => {
+      checkSender(event);
+      return themes.state();
+    });
+    ipcMain.handle(Channels.themeSet, (event, change: unknown) => {
+      checkSender(event);
+      return applyTheme(themes.set(change));
+    });
+    ipcMain.handle(Channels.themeImport, async (event): Promise<ImportThemeResult | null> => {
+      const filters = [{ name: t("theme.fileType"), extensions: ["json"] }];
+      const { filePaths: [path] } = await dialog.showOpenDialog(checkSender(event), { filters, properties: ["openFile"] });
+      if (!path) return null;
+      try {
+        const ignored = themes.import(path);
+        return { ok: true, state: applyTheme(themes.state()), ignored };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+    ipcMain.handle(Channels.themeExport, async (event) => {
+      const { filePath } = await dialog.showSaveDialog(checkSender(event), { defaultPath: "tenon-theme.json" });
+      if (filePath) writeFileSync(filePath, themeTemplate(t("theme.templateName")));
+    });
+    ipcMain.handle(Channels.themeRemove, (event, id: unknown) => {
+      checkSender(event);
+      return applyTheme(themes.remove(id));
     });
     ipcMain.handle(Channels.transportOpen, (event, id: string | null, requestId: string) =>
       openTransport(event.sender, hosts(event), id, requestId));

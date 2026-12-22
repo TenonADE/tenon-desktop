@@ -1,9 +1,10 @@
-// 全局设置：委派工具注入总开关、上级 agent 审批开关、跨机委派的配对与授权、插件（协商到 plugins 时）和 Runtime 列表。
+// 全局设置：外观、语言、委派工具注入总开关、上级 agent 审批开关、跨机委派的配对与授权、插件（协商到 plugins 时）和 Runtime 列表。
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { Toggle } from "@/components/ui/toggle";
 import { setGlobalDelegationTools, setSettingsOpen } from "@/state/actions";
 import { useApp } from "@/state/store";
 import { AgentApprovalSettings } from "./agent-approval-settings";
+import { AppearanceSettings } from "./appearance-settings";
 import { LanguageSetting } from "./language-setting";
 import { PeerPanel } from "./peer-panel";
 import { PluginPanel } from "./plugin-panel";
@@ -20,6 +21,10 @@ export function SettingsDialog() {
     <Dialog open={open} onOpenChange={setSettingsOpen}>
       <DialogPopup title={t("settings.title")} className="w-[min(640px,calc(100vw-48px))]">
         <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
+          <section>
+            <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("theme.title")}</h3>
+            <AppearanceSettings />
+          </section>
           <section>
             <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("language.title")}</h3>
             <LanguageSetting />

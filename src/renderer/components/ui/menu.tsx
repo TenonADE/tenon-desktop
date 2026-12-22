@@ -11,7 +11,7 @@ export function MenuPopup({ children, align = "start" }: { children: ReactNode; 
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner align={align} sideOffset={4} className="z-50 outline-none">
-        <BaseMenu.Popup className="min-w-44 rounded-lg border border-line bg-raised p-1 text-[13px] shadow-lg outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+        <BaseMenu.Popup className="min-w-44 origin-(--transform-origin) rounded-xl bg-popover p-1 text-[13px] shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
           {children}
         </BaseMenu.Popup>
       </BaseMenu.Positioner>

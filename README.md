@@ -85,6 +85,28 @@ A 上的跨机委派卡片显示目标机、Runtime、实际权限、授权档�
 
 桌面端还没和 B 配对时，点卡片会弹出连接引导：用 B 新生成的邀请配对桌面端。daemon 之间的配对和授权不会替桌面端取得访问权限。当前主机断线时，消息流保留并置灰，审批、回答、续聊和停止都不可用，也不会切到本机的同 ID 会话。
 
+## 外观和主题文件
+
+设置 → 外观可以选深浅（跟随系统、浅色、深色）、强调色和主题。偏好存在 userData 的 `settings.json`，导入的主题各存一个文件，放在 userData 的 `themes/`。
+
+主题文件是一份 JSON，只含 token 取值，不能写 CSS 或链接：
+
+```json
+{
+  "tenonTheme": 1,
+  "name": "森林",
+  "light": { "accent.default": "#1f6b52", "accent.text": "#ffffff" },
+  "dark": { "surface.app": "#101a14", "surface.sidebar": "#0a120d", "radius.xl": "14px" }
+}
+```
+
+- `light` 和 `dark` 至少写一套。只写一套时，启用后固定成那一种深浅。
+- 没写的 token 用默认值。可用的名字见 `src/shared/theme-tokens.gen.ts`，或在设置里点“导出模板…”得到完整的一份。
+- 颜色写 `#rrggbb` 或 `#rrggbbaa`，圆角写 `8px`，字体写字体名列表。取值不合规时拒绝导入并指出是哪一项，不认识的名字跳过并提示。
+- 名字相同的主题会被替换。用户自选的强调色优先于主题里的。
+
+新增语义 token 时改 `tokens/*.json` 并运行 `pnpm gen`，主题文件会自动支持它。组件只用语义 token，不写死颜色，否则主题改不到。
+
 ## 端到端测试
 
 在已登录图形桌面的 macOS 上，从 desktop 目录运行。Playwright 直接启动仓库内的 Electron，无需安装浏览器。e2e 使用 `--background` 启动桌面端，不抢焦点。

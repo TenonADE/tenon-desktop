@@ -26,7 +26,7 @@
 ## 常用命令
 
 - `pnpm dev` 启动开发环境；`pnpm dev:mock` 使用内置模拟 daemon，无需启动真实 daemon 即可调试界面。
-- 修改 `tokens/*.json` 后运行 `pnpm gen`，不要手改 `src/renderer/styles/tokens.gen.css`。
+- 修改 `tokens/*.json` 后运行 `pnpm gen`，不要手改 `src/renderer/styles/tokens.gen.css` 和 `src/shared/theme-tokens.gen.ts`。组件只用语义 token，不写死颜色，自定义主题才改得到。
 - 改完代码至少运行 `pnpm test`、`pnpm typecheck`、`pnpm build` 和 `pnpm gen:check`。
 - `pnpm e2e` 先构建桌面端，再运行 Playwright 测试。
 

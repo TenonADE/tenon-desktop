@@ -7,164 +7,210 @@
       },
       "25": {
         "$type": "color",
-        "$value": "#fbfbfa"
+        "$value": "#f6f6f5"
       },
       "50": {
         "$type": "color",
-        "$value": "#f6f6f4"
-      },
-      "100": {
-        "$type": "color",
-        "$value": "#eeeeeb"
-      },
-      "150": {
-        "$type": "color",
-        "$value": "#e4e4e0"
-      },
-      "200": {
-        "$type": "color",
-        "$value": "#d6d6d1"
+        "$value": "#f5f5f4"
       },
       "300": {
         "$type": "color",
-        "$value": "#b9b9b3"
+        "$value": "#b4b4b9"
       },
-      "400": {
+      "450": {
         "$type": "color",
-        "$value": "#8f8f89"
+        "$value": "#85858d"
       },
       "500": {
         "$type": "color",
-        "$value": "#6b6b66"
+        "$value": "#69696f"
+      },
+      "550": {
+        "$type": "color",
+        "$value": "#66666b"
       },
       "600": {
         "$type": "color",
-        "$value": "#52524e"
+        "$value": "#5a5a61"
       },
       "700": {
         "$type": "color",
-        "$value": "#3b3b38"
+        "$value": "#3a3a3d"
+      },
+      "750": {
+        "$type": "color",
+        "$value": "#2c2c30"
       },
       "800": {
         "$type": "color",
-        "$value": "#272725"
+        "$value": "#26262a"
       },
       "850": {
         "$type": "color",
-        "$value": "#1f1f1d"
+        "$value": "#1f1f22"
+      },
+      "875": {
+        "$type": "color",
+        "$value": "#1c1c1f"
       },
       "900": {
         "$type": "color",
-        "$value": "#181817"
+        "$value": "#1b1b1e"
+      },
+      "910": {
+        "$type": "color",
+        "$value": "#19191b"
+      },
+      "925": {
+        "$type": "color",
+        "$value": "#151517"
       },
       "950": {
         "$type": "color",
-        "$value": "#111110"
+        "$value": "#0f0f11"
+      }
+    },
+    "ink": {
+      "100": {
+        "$type": "color",
+        "$value": "#ececee"
+      },
+      "200": {
+        "$type": "color",
+        "$value": "#cfcfd3"
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#9b9ba2"
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#1b1b1d"
+      }
+    },
+    "white": {
+      "5": {
+        "$type": "color",
+        "$value": "#ffffff0d"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "#ffffff0f"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "#ffffff14"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "#ffffff16"
+      },
+      "13": {
+        "$type": "color",
+        "$value": "#ffffff21"
+      }
+    },
+    "black": {
+      "4": {
+        "$type": "color",
+        "$value": "#00000009"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "#0000000d"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "#00000011"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "#00000013"
+      },
+      "13": {
+        "$type": "color",
+        "$value": "#00000021"
       }
     },
     "blue": {
       "300": {
         "$type": "color",
-        "$value": "#8ab4f8"
+        "$value": "#6ba1ff"
       },
-      "400": {
+      "700": {
         "$type": "color",
-        "$value": "#5b93ee"
+        "$value": "#2c63c9"
       },
-      "500": {
+      "950": {
         "$type": "color",
-        "$value": "#3a76d8"
-      },
-      "600": {
-        "$type": "color",
-        "$value": "#2b5fb8"
+        "$value": "#0b1424"
       }
     },
     "green": {
       "400": {
         "$type": "color",
-        "$value": "#4fb57a"
+        "$value": "#55b97f"
       },
-      "500": {
-        "$type": "color",
-        "$value": "#2f9a5e"
-      },
-      "600": {
+      "700": {
         "$type": "color",
         "$value": "#237a4a"
       }
     },
     "red": {
-      "300": {
+      "50": {
         "$type": "color",
-        "$value": "#f2a29b"
+        "$value": "#fbeeec"
       },
       "400": {
         "$type": "color",
-        "$value": "#e5675c"
-      },
-      "500": {
-        "$type": "color",
-        "$value": "#d0473b"
+        "$value": "#ee7a6f"
       },
       "600": {
         "$type": "color",
-        "$value": "#ad3328"
+        "$value": "#c23b2f"
       },
-      "900": {
+      "950": {
         "$type": "color",
-        "$value": "#3a1714"
-      },
-      "50": {
-        "$type": "color",
-        "$value": "#fdf0ee"
+        "$value": "#332120"
       }
     },
     "orange": {
       "50": {
         "$type": "color",
-        "$value": "#fff3e8"
-      },
-      "300": {
-        "$type": "color",
-        "$value": "#ffb36b"
+        "$value": "#fdf0e4"
       },
       "400": {
         "$type": "color",
         "$value": "#ff9433"
       },
-      "500": {
+      "700": {
         "$type": "color",
-        "$value": "#f07a12"
+        "$value": "#ab4f02"
       },
-      "600": {
+      "950": {
         "$type": "color",
-        "$value": "#c86208"
-      },
-      "900": {
-        "$type": "color",
-        "$value": "#3b2210"
+        "$value": "#33261a"
       }
     },
     "violet": {
       "400": {
         "$type": "color",
-        "$value": "#9a87e8"
+        "$value": "#a493ef"
       },
-      "500": {
+      "600": {
         "$type": "color",
-        "$value": "#7c66d9"
+        "$value": "#6a55c4"
       }
     }
   },
   "radius": {
     "sm": {
       "$type": "dimension",
-      "$value": "4px"
+      "$value": "5px"
     },
     "md": {
       "$type": "dimension",
-      "$value": "6px"
+      "$value": "8px"
     },
     "lg": {
       "$type": "dimension",
@@ -172,7 +218,11 @@
     },
     "xl": {
       "$type": "dimension",
-      "$value": "14px"
+      "$value": "12px"
+    },
+    "2xl": {
+      "$type": "dimension",
+      "$value": "16px"
     }
   },
   "duration": {
@@ -186,18 +236,23 @@
     },
     "slow": {
       "$type": "duration",
-      "$value": "280ms"
+      "$value": "260ms"
+    },
+    "expand": {
+      "$type": "duration",
+      "$value": "340ms"
     }
   },
   "font": {
     "sans": {
       "$type": "fontFamily",
       "$value": [
+        "Inter",
         "-apple-system",
         "BlinkMacSystemFont",
-        "Inter",
         "Segoe UI",
         "PingFang SC",
+        "Microsoft YaHei",
         "sans-serif"
       ]
     },
@@ -208,6 +263,7 @@
         "JetBrains Mono",
         "Menlo",
         "Consolas",
+        "PingFang SC",
         "monospace"
       ]
     }

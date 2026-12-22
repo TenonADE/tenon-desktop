@@ -5,7 +5,7 @@ import { TooltipProvider } from "./components/ui/tooltip";
 export function App() {
   return (
     <ToastProvider>
-      <TooltipProvider delay={400}>
+      <TooltipProvider delay={500}>
         <AppShell />
       </TooltipProvider>
     </ToastProvider>

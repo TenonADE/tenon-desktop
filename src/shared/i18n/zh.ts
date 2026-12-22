@@ -1,3 +1,4 @@
+import { appearance } from "./messages/appearance";
 import { common } from "./messages/common";
 import { composer } from "./messages/composer";
 import { lib } from "./messages/lib";
@@ -6,4 +7,4 @@ import { settings } from "./messages/settings";
 import { shell } from "./messages/shell";
 import { thread } from "./messages/thread";
 
-export const zh = { ...common.zh, ...shell.zh, ...composer.zh, ...thread.zh, ...settings.zh, ...lib.zh, ...main.zh };
+export const zh = { ...common.zh, ...appearance.zh, ...shell.zh, ...composer.zh, ...thread.zh, ...settings.zh, ...lib.zh, ...main.zh };
