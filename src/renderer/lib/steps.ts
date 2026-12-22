@@ -37,8 +37,8 @@ export const stepRunning = (step: StepItem) => step.status === "running" || step
 
 /** 步骤前面的动词。还没开始的（多半在等确认）不说成正在做。 */
 export function stepVerb(step: StepItem): string {
-  if (step.status === "pending") return t("steps.pending");
-  return t(`${step.status === "running" ? "steps.doing" : "steps.did"}.${kindOf(step)}`);
+  const tense = step.status === "pending" ? "steps.pending" : step.status === "running" ? "steps.doing" : "steps.did";
+  return t(`${tense}.${kindOf(step)}`);
 }
 
 /** 一步的完整说法，例如“正在运行 pnpm test”。 */

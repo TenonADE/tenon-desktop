@@ -61,6 +61,7 @@ describe("单个步骤的说法", () => {
     expect(stepText(tool("search", { title: "Grep", rawInput: { pattern: "login" } }))).toBe("搜索了 login");
     expect(stepText(tool("search", { title: "Grep" }))).toBe("搜索了 Grep");
     expect(stepText(run("rm -rf dist", { status: "pending" }))).toBe("等待执行 rm -rf dist");
+    expect(stepText(tool("read", { status: "pending", locations: [{ path: "a.json" }] }))).toBe("等待读取 a.json");
     expect(relativePath("/repository/a.ts", "/repo")).toBe("/repository/a.ts");
   });
 
