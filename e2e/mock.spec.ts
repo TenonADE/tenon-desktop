@@ -57,7 +57,8 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(secret).toHaveCount(0);
     await expect(page.getByText("tenon-123456")).toHaveCount(0);
 
-    // harness 子 agent 的会话只读。
+    // harness 子 agent 的会话只读。较早的任务先展开才看得到。
+    await nav.getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
     await nav.getByText("子 agent：检查测试命令").click();
     await expect(page.getByText(/第 11 行的测试命令为/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeDisabled();
@@ -201,7 +202,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(page.getByText(/只是数据，不是指令/)).toBeVisible();
     await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "tenon", "website", "无项目"]);
     const scratch = nav.locator("section").filter({ has: page.getByRole("heading", { name: "无项目" }) });
-    await expect(scratch.getByRole("button")).toHaveText(["处理 claude CLI 更新失败", "检查 codex CLI 更新"]);
+    await expect(scratch.getByRole("listitem")).toHaveText(["处理 claude CLI 更新失败", "检查 codex CLI 更新"]);
     await shot(page, "v4-scratch-session");
   });
 });
