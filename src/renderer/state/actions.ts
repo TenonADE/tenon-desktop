@@ -2,7 +2,7 @@
 import { decodeCommand } from "@tenonade/protocol";
 import type {
   SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, PluginActionValues,
-  QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SteerTurn,
+  QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -672,7 +672,7 @@ export async function forgetPeer(peerId: string): Promise<void> {
   if (active(c)) updateHost(LOCAL_HOST, { peers });
 }
 
-// —— 插件：安装、启停和移除只限本机，列表、视图、动作和会话绑定随连接的主机 ——
+// —— 插件：安装和移除只限本机，协商到 builtinPlugins 时可启停其他电脑的内置插件，其余随连接的主机 ——
 
 async function loadPlugins(hostId: string): Promise<void> {
   const c = clientFor(hostId);
@@ -687,8 +687,14 @@ async function loadPlugins(hostId: string): Promise<void> {
 /** 只读清单和目录内容，不运行插件代码。 */
 export const inspectPlugin = (path: string) => clientFor(LOCAL_HOST).request({ type: "InspectPlugin", path });
 export const installPlugin = (path: string, digest: string) => clientFor(LOCAL_HOST).request({ type: "InstallPlugin", path, digest });
-export const setPluginEnabled = (pluginId: string, enabled: boolean, peer?: boolean) =>
-  clientFor(LOCAL_HOST).request({ type: "SetPluginEnabled", pluginId, enabled, ...(peer === undefined ? {} : { peer }) });
+export const setPluginEnabled = (hostId: string, pluginId: string, enabled: boolean, change: Pick<SetPluginEnabled, "peer" | "autoBind"> = {}) =>
+  clientFor(hostId).request({ type: "SetPluginEnabled", pluginId, enabled, ...change });
+
+/** 启用后要接着用插件的地方调用，没启动成功也算失败。 */
+export async function startPlugin(hostId: string, pluginId: string, change?: Pick<SetPluginEnabled, "peer">): Promise<void> {
+  const plugin = await setPluginEnabled(hostId, pluginId, true, change);
+  if (plugin.status === "failed") throw new Error(plugin.error);
+}
 
 export async function removePlugin(pluginId: string): Promise<void> {
   const c = clientFor(LOCAL_HOST);

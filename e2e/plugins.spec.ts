@@ -103,11 +103,58 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await page.getByRole("main").getByRole("button", { name: "插件", exact: true }).click();
     await page.getByRole("menuitemcheckbox", { name: "Super agent" }).click();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "插件 · 1" })).toBeVisible();
+    // 总管自动打开记忆，不能在这里取消。
+    await expect(page.getByRole("button", { name: "插件 · 2" })).toBeVisible();
+    await page.getByRole("button", { name: "插件 · 2" }).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: "Memory" })).toBeChecked();
+    await expect(page.getByRole("menuitemcheckbox", { name: "Memory" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
+    await shot(page, "plugins-agent-memory");
+    await page.keyboard.press("Escape");
     await send(page, "协调发布前检查");
     await expect(page.getByText(/收到：「协调发布前检查」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
     await page.locator("header").getByRole("button", { name: "任务设置" }).click();
     await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toBeChecked();
+    await expect(session.getByRole("checkbox", { name: "绑定 Memory" })).toBeChecked();
+  });
+});
+
+test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台电脑启停插件和启用总管", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
+    const entries = page.getByRole("group", { name: "主要入口" });
+    const plugins = page.getByRole("region", { name: "插件" });
+    await entries.getByRole("button", { name: "插件", exact: true }).click();
+    await plugins.getByRole("button", { name: "查看 Memory 的详情" }).click();
+    const everywhere = plugins.getByRole("checkbox", { name: "对所有任务生效" });
+    await expect(everywhere).toBeDisabled();
+    await plugins.getByRole("checkbox", { name: "启用" }).click();
+    await expect(everywhere).toBeEnabled();
+    await expect(everywhere).not.toBeChecked();
+    await everywhere.click();
+    await expect(everywhere).toBeChecked();
+    await shot(page, "plugins-memory");
+    // 停用后复位，下次启用仍只对单独打开的任务生效。
+    await plugins.getByRole("checkbox", { name: "启用" }).click();
+    await expect(everywhere).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+
+    // 换到 MacBook：内置插件可以启停，安装不行；总管没启用时入口显示“启用”。
+    await page.getByRole("button", { name: "电脑：本机" }).click();
+    await page.getByRole("menuitemradio", { name: "MacBook" }).click();
+    await expect(entries.getByRole("button", { name: "启用总管" })).toBeVisible();
+    await entries.getByRole("button", { name: "插件", exact: true }).click();
+    await expect(plugins.getByRole("note")).toContainText("可以在这里启用或停用 MacBook 的内置插件");
+    await expect(plugins.getByRole("button", { name: "从目录安装…" })).toHaveCount(0);
+    const memory = plugins.getByRole("listitem", { name: "插件 Memory" });
+    await memory.getByRole("checkbox", { name: "启用" }).click();
+    await expect(memory).toContainText("运行中");
+    await shot(page, "plugins-other-computer");
+    await entries.getByRole("button", { name: "启用总管" }).click();
+    await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
+    await expect(entries.getByRole("button", { name: "新建总管" })).toBeVisible();
   });
 });

@@ -5,7 +5,7 @@ import { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup,
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastManager } from "@/components/ui/toast";
 import { t as translate, useT } from "@/i18n";
-import { manageProjects, superAgent, toggleBinding } from "@/lib/plugins";
+import { isBindable, manageProjects, pluginStatusLabel, superAgent, superAgentMemory, toggleBinding } from "@/lib/plugins";
 import { peerName } from "@/lib/remote";
 import { inputKey, newDraft, setDraft } from "@/state/actions";
 import { setInput } from "@/state/outbox";
@@ -179,14 +179,17 @@ export function ProjectPicker() {
 export function PluginPicker() {
   const t = useT();
   const supported = useApp((state) => composerHost(state).features.plugins);
-  const plugins = useApp((state) => composerHost(state).plugins).filter((p) => !p.autoBind && !p.manifest.contributes.workspaceProvider);
+  const installed = useApp((state) => composerHost(state).plugins);
+  const plugins = installed.filter(isBindable);
   const bound = useApp((state) => state.draft.plugins) ?? [];
+  const memory = superAgent(bound, installed) && superAgentMemory(installed)?.manifest.id;
+  const on = new Set([...bound.map((item) => item.pluginId), ...(memory ? [memory] : [])]);
   if (!supported || plugins.length === 0) return null;
   return (
     <Menu>
       <MenuTrigger render={<ToolButton strip />}>
         <Puzzle />
-        <span>{bound.length ? t("composer.pluginsBound", { count: bound.length }) : t("composer.plugins")}</span>
+        <span>{on.size ? t("composer.pluginsBound", { count: on.size }) : t("composer.plugins")}</span>
         <ChevronDown className="size-3!" />
       </MenuTrigger>
       <MenuPopup>
@@ -194,11 +197,13 @@ export function PluginPicker() {
         {plugins.map(({ manifest, enabled }) => (
           <MenuCheckboxItem
             key={manifest.id}
-            disabled={manifest.contributes.coordinator && !enabled}
-            checked={bound.some((item) => item.pluginId === manifest.id)}
+            disabled={(manifest.contributes.coordinator && !enabled) || manifest.id === memory}
+            checked={on.has(manifest.id)}
             onCheckedChange={(checked) => setDraft({ plugins: toggleBinding(bound, manifest.id, checked) })}
           >
             {manifest.name}
+            {manifest.id === memory ? <span className="text-xs text-fg-subtle">{t("composer.agentMemory")}</span>
+              : !enabled && <span className="text-xs text-fg-subtle">{pluginStatusLabel("disabled")}</span>}
           </MenuCheckboxItem>
         ))}
       </MenuPopup>

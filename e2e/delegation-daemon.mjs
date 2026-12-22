@@ -57,6 +57,8 @@ function session(id, nativeSessionId = randomUUID()) {
 
 const driver = (harness) => ({
   harness, accountId: "e2e",
+  // 说明走系统提示，不混进要复述的消息。
+  systemInstructions: true,
   capabilities: {
     resume: true, steer: false, sessionMcp: collaboration, disableBuiltinTools: false,
     nativeRemoteExec: false, permissionRequest: false, subSessions: false, usageReport: false,

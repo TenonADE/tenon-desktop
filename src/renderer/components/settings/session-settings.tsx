@@ -14,8 +14,9 @@ import {
 import { currentPeer } from "@/state/session-reducer";
 import { sessionHost, hostName, pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
 import { Picker } from "../composer";
+import { EnableMirror } from "../composer/enable-mirror";
 import { Toggle } from "@/components/ui/toggle";
-import { useT } from "@/i18n";
+import { joinList, useT } from "@/i18n";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
 
@@ -75,6 +76,7 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
   const ids = bindableIds(plugins, bound).filter((id) => !session?.delegatedFrom ||
     !plugins.find((p) => p.manifest.id === id)?.manifest.contributes.coordinator);
   const provider = session?.remote?.workspaceProvider;
+  const everywhere = plugins.filter((plugin) => plugin.enabled && plugin.autoBind).map((plugin) => plugin.manifest.name);
 
   const change = async (next: typeof bound) => {
     setBusy(true);
@@ -93,7 +95,8 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
       <div className="text-[13px]">{t("session.plugins")}</div>
       <p className="text-xs text-fg-muted">{blocked ?? t("session.pluginsHint")}</p>
       {provider && <p className="text-xs text-fg-muted">{t("session.workspaceProvidedBy", { name: pluginName(plugins, provider) })}</p>}
-      {ids.length === 0 && <p className="text-xs text-fg-subtle">{t("session.noPlugins")}</p>}
+      {everywhere.length > 0 && <p className="text-xs text-fg-muted">{t("session.pluginsEverywhere", { names: joinList(everywhere) })}</p>}
+      {ids.length === 0 && everywhere.length === 0 && <p className="text-xs text-fg-subtle">{t("session.noPlugins")}</p>}
       {ids.map((id) => {
         const info = plugins.find((plugin) => plugin.manifest.id === id);
         const binding = bound.find((p) => p.pluginId === id);
@@ -135,6 +138,7 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
   const peer = slice && currentPeer(slice);
   const current = useApp((state) => sessionRuntimeLabel(state, sessionId));
   const [busy, setBusy] = useState(false);
+  const [enablePeer, setEnablePeer] = useState<string>();
   if (!slice?.session || !host) return null;
   const { runtimes, remoteRuntimes: remotes, peers, features: { remoteRun } } = host;
   const session = slice.session;
@@ -144,6 +148,8 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
   const go = async (key: string) => {
     const choice = [...local, ...remote].find((item) => item.id === key);
     if (!choice) return;
+    setEnablePeer(choice.enablePeer);
+    if (choice.enablePeer) return;
     setBusy(true);
     await handoff(sessionId, choice.runtimeId, choice.remote);
     setBusy(false);
@@ -164,6 +170,9 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
           {...(remoteRun ? { more: { title: t("composer.remoteGroup"), options: remote }, onOpen: () => void loadRemoteRuntimes(host.id) } : {})}
           onChange={(key) => void go(key)}
         />
+      )}
+      {!blocked && enablePeer && (
+        <EnableMirror hostId={host.id} peerId={enablePeer} className="mt-1 rounded-md bg-sunken p-2.5" onEnabled={() => setEnablePeer(undefined)} />
       )}
     </div>
   );

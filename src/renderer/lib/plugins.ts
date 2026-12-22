@@ -62,9 +62,12 @@ export function bindingBlocked(slice: SessionSlice | undefined): string | undefi
   return undefined;
 }
 
-/** 会话设置里可显式绑定的插件 ID。声明了 workspaceProvider 的插件只经 Session.remote 作用于镜像会话，daemon 拒绝显式绑定，不列出；已绑定但本机没有的仍列出，方便解绑。 */
+/** 可以给单个任务打开的插件。对所有任务生效的不用再打开；声明了 workspaceProvider 的只经 Session.remote 作用于镜像会话，daemon 拒绝显式绑定。 */
+export const isBindable = (plugin: PluginInfo) => !plugin.autoBind && !plugin.manifest.contributes.workspaceProvider;
+
+/** 会话设置里列出的插件 ID。已绑定但本机没有的也列出，方便解绑。 */
 export function bindableIds(plugins: PluginInfo[], bound: SessionPlugin[]): string[] {
-  const local = plugins.filter((plugin) => !plugin.autoBind && !plugin.manifest.contributes.workspaceProvider).map((plugin) => plugin.manifest.id);
+  const local = plugins.filter(isBindable).map((plugin) => plugin.manifest.id);
   const missing = bound.map((item) => item.pluginId).filter((id) => !plugins.some((plugin) => plugin.manifest.id === id));
   return [...local, ...missing];
 }
@@ -94,6 +97,14 @@ export function coordinatorPlugin(plugins: PluginInfo[]): PluginInfo | undefined
 export function superAgent(bindings: SessionPlugin[] | undefined, plugins: PluginInfo[]): SessionPlugin | undefined {
   return bindings?.find((binding) => plugins.some((plugin) => plugin.manifest.id === binding.pluginId && isCoordinator(plugin)));
 }
+
+/** 让其他电脑上的助手经镜像处理本机项目的内置插件。 */
+export const mirrorPlugin = (plugins: PluginInfo[]) =>
+  plugins.find((plugin) => plugin.builtin && plugin.manifest.contributes.workspaceProvider);
+
+/** 新建总管时 daemon 会自动为它打开的记忆。记忆已对所有任务生效时返回 undefined。 */
+export const superAgentMemory = (plugins: PluginInfo[]) =>
+  plugins.find((plugin) => plugin.builtin && plugin.manifest.id === "memory" && plugin.autoBind === false);
 
 const PURPOSES: Record<string, MessageKey> = {
   "super-agent": "pluginPurpose.superAgent",

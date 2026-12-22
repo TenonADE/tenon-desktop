@@ -99,6 +99,53 @@ describe("插件页", () => {
   });
 });
 
+describe("内置插件开关", () => {
+  const builtinPlugins = { ...initial.hosts.local.features, plugins: true, builtinPlugins: true };
+  const memory: PluginInfo = {
+    type: "PluginInfo", builtin: true, autoBind: false, enabled: true, peer: false, status: "running",
+    manifest: { ...superAgent, id: "memory", name: "Memory", contributes: {} },
+  };
+  const detail = (plugin: PluginInfo, local = true) => renderToStaticMarkup(<PluginDetail plugin={plugin} local={local} onBack={() => {}} />);
+
+  it("有 autoBind 字段时可以改为对所有任务生效，插件停用时不能改", () => {
+    seed({ ...online, features: builtinPlugins });
+    expect(detail(memory)).toContain("新建总管时会自动打开");
+    expect(detail(memory)).not.toMatch(/aria-label="对所有任务生效"[^>]*(checked|disabled)/);
+    expect(detail({ ...memory, autoBind: true })).toMatch(/aria-label="对所有任务生效"[^>]*checked/);
+    expect(detail({ ...memory, enabled: false })).toMatch(/aria-label="对所有任务生效"[^>]*disabled/);
+    expect(detail(installed)).not.toContain("对所有任务生效");
+  });
+
+  it("连远端主机时只能启停内置插件，不能安装、移除和启停其他插件", () => {
+    seed({ ...online, draft: { hostId: "b-host" }, name: "B", plugins: [memory, installed], features: builtinPlugins });
+    const list = renderToStaticMarkup(<PluginsPage />);
+    expect(list.match(/aria-label="启用"/g)).toHaveLength(1);
+    expect(list).toContain("可以在这里启用或停用 B 的内置插件");
+    expect(list).not.toContain("从目录安装");
+    expect(detail(memory, false)).toContain('aria-label="启用"');
+    expect(detail(memory, false)).not.toContain("移除");
+    expect(detail(installed, false)).not.toContain('aria-label="启用"');
+  });
+
+  it("新任务选了总管，记忆算作已打开；对所有任务生效时不重复计数", () => {
+    const draft = { hostId: "local", plugins: [{ pluginId: "super-agent" }] };
+    seed({ ...online, draft, plugins: [installed, memory], features: builtinPlugins });
+    expect(renderToStaticMarkup(<Composer />)).toContain("插件 · 2");
+    seed({ plugins: [installed, { ...memory, autoBind: true }] });
+    expect(renderToStaticMarkup(<Composer />)).toContain("插件 · 1");
+  });
+
+  it("任务设置里，记忆可以单独打开；对所有任务生效时只说明", () => {
+    const plugins = [{ pluginId: "super-agent" }, { pluginId: "memory" }];
+    seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins } }) } });
+    expect(renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />)).toMatch(/aria-label="绑定 Memory"[^>]*checked/);
+    seed({ plugins: [installed, { ...memory, autoBind: true }] });
+    const html = renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />);
+    expect(html).not.toContain("绑定 Memory");
+    expect(html).toContain("Memory 已对所有任务生效");
+  });
+});
+
 describe("会话绑定", () => {
   it("轮次进行中不能修改绑定", () => {
     seed({ ...online, sessions: { s: slice({ activeTurnId: "t1", session: { ...session, plugins: [] } }) } });

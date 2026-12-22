@@ -34,6 +34,8 @@ function session(nativeSessionId = randomUUID()) {
 
 const daemon = await startDaemon({ drivers: [{
   harness: "demo", accountId: "lan",
+  // 说明走系统提示，不混进要复述的消息。
+  systemInstructions: true,
   capabilities: {
     resume: true, steer: false, sessionMcp: false, disableBuiltinTools: false,
     nativeRemoteExec: false, permissionRequest: true, subSessions: false, usageReport: false,

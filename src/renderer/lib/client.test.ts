@@ -359,6 +359,20 @@ describe("插件", () => {
     client.stop();
   });
 
+  it("未协商 builtinPlugins 时不启停其他电脑的插件，也不改对所有任务生效", async () => {
+    const old = new MockDaemon({ features: { plugins: true } });
+    const { client } = await connect(old);
+    const other = new ProtocolClient({ hostId: "other", open: old.open });
+    other.start();
+    await settle();
+    const command = { type: "SetPluginEnabled" as const, pluginId: "memory", enabled: true };
+    await expect(client.request({ ...command, autoBind: true })).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+    await expect(other.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+    expect(old.received.some((m) => m.type === "Request" && m.command.type === "SetPluginEnabled")).toBe(false);
+    client.stop();
+    other.stop();
+  });
+
   it("按收帧顺序交付插件列表、命令结果和推送；绑定只在轮次之间生效", async () => {
     const manifest = {
       id: "probe", name: "Probe", version: "0.1.0", api: 1 as const, entry: "dist/main.mjs",

@@ -36,15 +36,28 @@ describe("其他电脑上的 Runtime", () => {
     expect(runtimeChoices([local], catalog, [], false)).toEqual({ local: [expect.objectContaining({ id: "local-claude" })], remote: [] });
   });
 
-  it("同名 Runtime 按 peerId 区分；没有提供者或只读档的不能选", () => {
+  it("同名 Runtime 按 peerId 区分；只读档的不能选", () => {
     const { remote } = runtimeChoices([local], catalog, [], true);
     expect(remote.map((choice) => choice.name)).toEqual(["host-lab · codex/default", "other · codex/default"]);
     expect(new Set(remote.map((choice) => choice.id)).size).toBe(2);
     expect(remote[0]).toMatchObject({ runtimeId: "r", remote: { peerId: lab, workspaceProvider: "remote-hand" } });
     expect(remote[0]!.disabled).toBeUndefined();
     expect(remote[0]!.id).toBe(choiceKey("r", { peerId: lab, workspaceProvider: "remote-hand" }));
-    expect(remote[1]).toMatchObject({ runtimeId: "r", disabled: "没有可用的工作区提供者" });
+    expect(remote[1]).toMatchObject({ runtimeId: "r", disabled: "对方只给了只读档" });
     expect(remote[1]!.remote).toBeUndefined();
+  });
+
+  it("有一边没启用镜像插件时可以选，但要先启用；agy 和不能接工具的助手不能选", () => {
+    const [entry] = catalog;
+    const choice = (runtime: Partial<Runtime>) =>
+      runtimeChoices([local], [{ ...entry!, workspaceProviders: [], runtime: { ...entry!.runtime, ...runtime } }], [], true).remote[0]!;
+    expect(choice({})).toMatchObject({ enablePeer: lab, detail: "要先启用 Remote hand" });
+    expect(choice({}).disabled).toBeUndefined();
+    expect(choice({}).remote).toBeUndefined();
+    for (const runtime of [{ harness: "agy" }, { capabilities: { ...entry!.runtime.capabilities, sessionMcp: false } }]) {
+      expect(choice(runtime)).toMatchObject({ disabled: "这个助手暂不支持镜像" });
+      expect(choice(runtime).enablePeer).toBeUndefined();
+    }
   });
 
   it("机器名优先用配对记录，其次用设备 ID", () => {

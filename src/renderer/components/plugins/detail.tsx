@@ -1,7 +1,7 @@
 // 插件详情：贡献（即权限）、视图、动作表单、失败原因和重试、跨电脑通道和移除。
-// 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。安装、启停、重试、跨机器开关和移除只限本机，
-// 连远端主机时只读，视图和动作照常。
-import type { PluginAction, PluginActionField, PluginInfo } from "@tenonade/protocol";
+// 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。移除只限本机，
+// 其他电脑的内置插件在协商到 builtinPlugins 后可以启停、重试和改跨电脑开关，其余只读，视图和动作照常。
+import type { PluginAction, PluginActionField, PluginInfo, SetPluginEnabled } from "@tenonade/protocol";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
@@ -15,7 +15,7 @@ import { fieldDefault, pluginPurpose } from "@/lib/plugins";
 import {
   errorText, invokePluginAction, loadPluginView, removePlugin, setPluginEnabled, unsubscribePluginView,
 } from "@/state/actions";
-import { composerHost, isScratch, useApp } from "@/state/store";
+import { canTogglePlugin, composerHost, isScratch, useApp } from "@/state/store";
 import { Contributions } from "./contributions";
 import { PluginStatus } from "./plugin-status";
 
@@ -131,6 +131,9 @@ function ActionForm({ pluginId, action }: { pluginId: string; action: PluginActi
 export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; local: boolean; onBack(): void }) {
   const t = useT();
   const { manifest } = plugin;
+  const hostId = useApp((state) => composerHost(state).id);
+  const canToggle = useApp((state) => canTogglePlugin(composerHost(state), plugin));
+  const canAutoBind = useApp((state) => composerHost(state).features.builtinPlugins) && plugin.autoBind !== undefined;
   const [confirm, setConfirm] = useState<"peer" | "remove">();
   const [busy, setBusy] = useState(false);
   const purpose = pluginPurpose(manifest.id);
@@ -147,8 +150,8 @@ export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; lo
       setBusy(false);
     }
   }
-  const enable = (enabled: boolean, peer = plugin.peer) =>
-    run(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), () => setPluginEnabled(manifest.id, enabled, peer));
+  const enable = (enabled: boolean, change?: Pick<SetPluginEnabled, "peer" | "autoBind">) =>
+    run(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), () => setPluginEnabled(hostId, manifest.id, enabled, change));
 
   return (
     <div className="mx-auto max-w-[760px] px-6 pt-1 pb-6 @max-[480px]:px-4">
@@ -157,12 +160,12 @@ export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; lo
         {plugin.builtin && <Pill>{t("plugin.builtin")}</Pill>}
         <span className="shrink-0 text-xs text-fg-subtle">v{manifest.version}</span>
         <PluginStatus status={plugin.status} />
-        {local && (
+        {canToggle && (
           <span className="ml-auto flex gap-1">
             {plugin.status === "failed" && (
               <Button size="sm" disabled={busy} onClick={() => void enable(true)}>{t("common.retry")}</Button>
             )}
-            {!plugin.builtin && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm("remove")}>{t("common.remove")}</Button>}
+            {local && !plugin.builtin && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm("remove")}>{t("common.remove")}</Button>}
           </span>
         )}
       </div>
@@ -175,22 +178,32 @@ export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; lo
         </section>
       )}
 
-      {local ? (
+      {canToggle ? (
         <div className="mt-3">
           <Toggle
             label={t("plugin.enable")}
-            description={t(plugin.autoBind ? "plugin.memoryDesc" : "plugin.enableDesc")}
+            description={t(plugin.autoBind !== undefined ? "plugin.memoryDesc"
+              : plugin.builtin && manifest.contributes.workspaceProvider ? "plugin.mirrorDesc" : "plugin.enableDesc")}
             checked={plugin.enabled}
             disabled={busy}
             onChange={(enabled) => void enable(enabled)}
           />
+          {canAutoBind && (
+            <Toggle
+              label={t("plugin.autoBind")}
+              description={t("plugin.autoBindDesc")}
+              checked={!!plugin.autoBind}
+              disabled={busy || !plugin.enabled}
+              onChange={(autoBind) => void enable(true, { autoBind })}
+            />
+          )}
           {manifest.contributes.peer && (
             <Toggle
               label={t("plugin.peer")}
               description={plugin.peer ? t("plugin.peerMeaning") : t("plugin.peerOffDesc")}
               checked={plugin.peer}
               disabled={busy}
-              onChange={(peer) => (peer ? setConfirm("peer") : void enable(plugin.enabled, false))}
+              onChange={(peer) => (peer ? setConfirm("peer") : void enable(plugin.enabled, { peer: false }))}
             />
           )}
         </div>
@@ -222,7 +235,7 @@ export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; lo
           <DialogPopup title={t("plugin.peerConfirmTitle", { name: manifest.name })} description={t("plugin.peerMeaning")}>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
-              <Button variant="primary" onClick={() => { setConfirm(undefined); void enable(plugin.enabled, true); }}>{t("plugin.open")}</Button>
+              <Button variant="primary" onClick={() => { setConfirm(undefined); void enable(plugin.enabled, { peer: true }); }}>{t("plugin.open")}</Button>
             </div>
           </DialogPopup>
         ) : (

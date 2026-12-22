@@ -66,18 +66,33 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
   });
 });
 
-test("真实 daemon · 内置记忆开关、项目共享和多个 Super Agent 的项目选择", async () => {
+const entries = (page: Page) => page.getByRole("group", { name: "主要入口" });
+
+/** 总管插件的进程起来后才换成总管草稿。 */
+async function enableAgent(page: Page) {
+  await page.getByRole("button", { name: "启用总管" }).click();
+  await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
+}
+
+async function openMemory(page: Page) {
+  await entries(page).getByRole("button", { name: "插件", exact: true }).click();
+  await page.getByRole("button", { name: "查看 Memory 的详情" }).click();
+  const plugins = page.getByRole("region", { name: "插件" });
+  return { plugins, enabled: plugins.getByRole("checkbox", { name: "启用" }), everywhere: plugins.getByRole("checkbox", { name: "对所有任务生效" }) };
+}
+
+test("真实 daemon · 记忆对所有任务生效：不用单独打开，总管用自己的私有记忆", async () => {
   await collaboration(async (page, home) => {
-    const pluginsButton = page.getByRole("group", { name: "主要入口" }).getByRole("button", { name: "插件", exact: true });
-    await pluginsButton.click();
-    const memory = page.getByRole("listitem", { name: "插件 Memory" });
-    await expect(memory).toContainText("内置");
-    const toggle = memory.getByRole("checkbox", { name: "启用" });
-    await expect(toggle).not.toBeChecked();
-    await toggle.click();
-    await expect(memory).toContainText("运行中");
-    await memory.getByRole("button", { name: "查看 Memory 的详情" }).click();
-    await expect(page.getByRole("region", { name: "插件" }).getByRole("button", { name: "移除" })).toHaveCount(0);
+    const { plugins, enabled, everywhere } = await openMemory(page);
+    await expect(plugins.getByText("内置", { exact: true })).toBeVisible();
+    await expect(plugins.getByRole("button", { name: "移除" })).toHaveCount(0);
+    await expect(enabled).not.toBeChecked();
+    await expect(everywhere).toBeDisabled();
+    await enabled.click();
+    await expect(plugins.getByText("运行中")).toBeVisible();
+    await expect(everywhere).not.toBeChecked();
+    await everywhere.click();
+    await expect(everywhere).toBeChecked();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await send(page, "记录构建命令");
@@ -85,34 +100,82 @@ test("真实 daemon · 内置记忆开关、项目共享和多个 Super Agent �
     await page.getByRole("button", { name: "新任务", exact: true }).click();
     await send(page, "读取构建命令");
     await expect(page.getByText("完成：pnpm build")).toBeVisible();
+    expect(sessions(home).every((s) => !s.plugins?.length)).toBe(true);
     expect(readdirSync(join(home, "sample"))).toEqual([]);
+    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
+    const settings = page.getByRole("dialog", { name: "任务设置" });
+    await expect(settings).toContainText("Memory 已对所有任务生效");
+    await expect(settings.getByRole("checkbox", { name: "绑定 Memory" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: "启用总管" }).click();
+    await enableAgent(page);
+    await send(page, "读取构建命令");
+    await expect(page.getByText("完成：没有记忆")).toBeVisible();
+    await openMemory(page);
+    await enabled.click();
+    await expect(plugins.getByText("已停用")).toBeVisible();
+    await expect(everywhere).not.toBeChecked();
+  });
+});
+
+test("真实 daemon · 记忆只给单个任务打开：总管自动打开，增减负责项目时保留", async () => {
+  await collaboration(async (page, home) => {
+    await enableAgent(page);
     await page.getByRole("button", { name: "sample", exact: true }).click();
     await page.getByRole("menuitemcheckbox", { name: "website" }).click();
     await shot(page, "collaboration-managed");
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "插件 · 2" })).toBeVisible();
     await send(page, "列出负责项目");
     await expect(page.getByText("完成：sample、website")).toBeVisible();
     await page.locator("header").getByRole("button", { name: "任务设置" }).click();
     const settings = page.getByRole("dialog", { name: "任务设置" });
-    await expect(settings.getByRole("checkbox", { name: "绑定 Memory" })).toHaveCount(0);
+    const bound = settings.getByRole("checkbox", { name: "绑定 Memory" });
+    await expect(bound).toBeChecked();
     await expect(settings.getByRole("checkbox", { name: "sample" })).toBeDisabled();
     const website = settings.getByRole("checkbox", { name: "website" });
     await expect(website).toBeChecked();
     await website.click();
     await expect(website).not.toBeChecked();
+    await expect(bound).toBeChecked();
     await page.keyboard.press("Escape");
+    const [agent] = sessions(home);
+    expect(agent!.plugins!.map((p) => p.pluginId)).toEqual(["super-agent", "memory"]);
+    expect(agent!.plugins![0]!.projectIds).toHaveLength(1);
 
+    // 第二个总管有自己的记忆。
     await page.getByRole("button", { name: "新建总管" }).click();
     await send(page, "读取构建命令");
     await expect(page.getByText("完成：没有记忆")).toBeVisible();
-    const agents = sessions(home).filter((s) => s.plugins?.some((p) => p.pluginId === "super-agent"));
-    expect(agents).toHaveLength(2);
-    expect(agents.every((s) => s.plugins![0]?.projectIds?.length === 1)).toBe(true);
-    await pluginsButton.click();
-    await toggle.click();
-    await expect(memory).toContainText("已停用");
+
+    // 总管启用了记忆，但没有改成对所有任务生效。
+    const { enabled, everywhere } = await openMemory(page);
+    await expect(enabled).toBeChecked();
+    await expect(everywhere).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+
+    // 新任务里单独打开。
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("main").getByRole("button", { name: "插件", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Memory" }).click();
+    await page.keyboard.press("Escape");
+    await send(page, "记录构建命令");
+    await expect(page.getByText("完成：已记录")).toBeVisible();
+
+    // 没打开的任务用不了，在任务设置里打开后可用。
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await send(page, "先看看项目");
+    await expect(page.getByText("完成：先看看项目")).toBeVisible();
+    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
+    await expect(bound).not.toBeChecked();
+    await expect(settings).not.toContainText("plugin:memory");
+    await bound.click();
+    await expect(bound).toBeChecked();
+    await expect(settings).toContainText("plugin:memory");
+    await page.keyboard.press("Escape");
+    await send(page, "读取构建命令");
+    await expect(page.getByText("完成：pnpm build")).toBeVisible();
   });
 });
 

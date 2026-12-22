@@ -149,6 +149,7 @@ export class ProtocolClient {
       }));
     }
     if ((!this.features.lanControl && command.type === "SetLanEnabled") ||
+      (!this.features.builtinPlugins && command.type === "SetPluginEnabled" && (this.hostId !== LOCAL_HOST || command.autoBind !== undefined)) ||
       (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
       (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.attachments))) ||

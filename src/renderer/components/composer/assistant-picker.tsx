@@ -14,6 +14,7 @@ import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status
 import { choiceLabel, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { changeConfig, errorText, loadRemoteRuntimes, refreshRuntime, setDraft } from "@/state/actions";
 import { composerHost, capitalize, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
+import { EnableMirror } from "./enable-mirror";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { useTarget } from "./target";
@@ -50,7 +51,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 /** 左列：这台电脑上的助手，以及其他电脑上能用镜像运行的助手。只在新任务里选。 */
-function Assistants() {
+function Assistants({ enabling, onEnabling }: { enabling?: RuntimeChoice; onEnabling(choice?: RuntimeChoice): void }) {
   const t = useT();
   const groupId = useId();
   const runtimes = useApp((state) => composerHost(state).runtimes);
@@ -59,7 +60,7 @@ function Assistants() {
   const remoteRun = useApp((state) => composerHost(state).features.remoteRun);
   const { runtimeId, remote } = useApp((state) => state.draft);
   const choices = runtimeChoices(runtimes, remotes, peers, remoteRun);
-  const current = runtimeId && choiceKey(runtimeId, remote);
+  const current = enabling?.id ?? (runtimeId && choiceKey(runtimeId, remote));
   const all = [...choices.local, ...choices.remote];
   // 只有一项能用 Tab 走到，其余用方向键。
   const tabStop = all.some((choice) => choice.id === current) ? current : all[0]?.id;
@@ -70,6 +71,8 @@ function Assistants() {
       aria-disabled={!!choice.disabled} tabIndex={choice.id === tabStop ? 0 : -1} title={choice.disabled ?? choice.detail}
       onClick={() => {
         if (choice.disabled || choice.id === current) return;
+        onEnabling(choice.enablePeer ? choice : undefined);
+        if (choice.enablePeer) return;
         setDraft({ runtimeId: choice.runtimeId, remote: choice.remote, config: undefined });
       }}
       className={cn(
@@ -214,10 +217,21 @@ export function AssistantPicker() {
   // 窗口窄时深度会收起，提示里仍写全。
   const name = depth ? `${label} · ${depth}` : label;
   const popup = useRef<HTMLDivElement>(null);
+  // 选中但还要先启用镜像插件的助手，启用后才写进草稿。
+  const [enabling, setEnabling] = useState<RuntimeChoice>();
+  const selectEnabled = () => {
+    const { runtimes, remoteRuntimes, peers } = composerHost(useApp.getState());
+    const ready = runtimeChoices(runtimes, remoteRuntimes, peers, true).remote
+      .find((choice) => choice.runtimeId === enabling?.runtimeId && choice.remote?.peerId === enabling.enablePeer);
+    if (!ready) return;
+    setDraft({ runtimeId: ready.runtimeId, remote: ready.remote, config: undefined });
+    setEnabling(undefined);
+  };
   const fast = options.some((option) => option.id === "fast" && optionValue(config, option) === true);
 
   return (
     <Popover onOpenChange={(open) => {
+      setEnabling(undefined);
       if (open && !inTask && remoteRun) void loadRemoteRuntimes(hostId);
     }}>
       <Tooltip content={name}>
@@ -235,8 +249,9 @@ export function AssistantPicker() {
         initialFocus={() => popup.current?.querySelector("input") ?? true}
         className={cn("flex h-95 overflow-hidden", inTask ? "w-72" : "w-115")}
       >
-        {!inTask && <Assistants />}
-        {runtime ? <Models runtime={runtime} config={config} inTask={inTask} />
+        {!inTask && <Assistants enabling={enabling} onEnabling={setEnabling} />}
+        {enabling?.enablePeer ? <EnableMirror hostId={hostId} peerId={enabling.enablePeer} className="min-w-0 flex-1 p-3" onEnabled={selectEnabled} />
+          : runtime ? <Models runtime={runtime} config={config} inTask={inTask} />
           : <p className="p-3 text-xs text-fg-muted">{t("common.unselected")}</p>}
       </PopoverPopup>
     </Popover>

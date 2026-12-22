@@ -1,7 +1,7 @@
 import type { PluginInfo, PluginManifest } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { emptySlice } from "../state/session-reducer";
-import { applyPlugins, bindableIds, bindingBlocked, contributionRows, coordinatorPlugin, fieldDefault, superAgent, toggleBinding } from "./plugins";
+import { applyPlugins, bindableIds, bindingBlocked, contributionRows, coordinatorPlugin, fieldDefault, manageProjects, superAgent, superAgentMemory, toggleBinding } from "./plugins";
 
 /** 声明了全部贡献种类的清单。 */
 const FULL: PluginManifest = {
@@ -81,6 +81,13 @@ describe("会话绑定", () => {
     expect(bound).toEqual([{ pluginId: "a" }, { pluginId: "b" }]);
     expect(toggleBinding(bound, "a", false)).toEqual([{ pluginId: "b" }]);
   });
+
+  it("总管增减负责的项目时保留记忆绑定", () => {
+    const bound = [{ pluginId: "super-agent", projectIds: ["p"] as [string] }, { pluginId: "memory" }];
+    const added = manageProjects(bound, "super-agent", "p", ["p", "q"]);
+    expect(added).toEqual([{ pluginId: "super-agent", projectIds: ["p", "q"] }, { pluginId: "memory" }]);
+    expect(manageProjects(added, "super-agent", "p", ["p"])).toEqual(bound);
+  });
 });
 
 describe("bindableIds", () => {
@@ -92,6 +99,14 @@ describe("bindableIds", () => {
   it("排除工作区提供者，保留已绑定但本机没有的插件", () => {
     const plugins = [plugin("a"), plugin("provider", true), plugin("b")];
     expect(bindableIds(plugins, [{ pluginId: "b" }, { pluginId: "gone" }])).toEqual(["a", "b", "gone"]);
+  });
+
+  it("支持对所有任务生效的插件，只在关着时单独打开", () => {
+    const memory: PluginInfo = { ...plugin("memory"), builtin: true };
+    expect(bindableIds([{ ...memory, autoBind: true }], [])).toEqual([]);
+    expect(bindableIds([{ ...memory, autoBind: false }], [])).toEqual(["memory"]);
+    expect(superAgentMemory([{ ...memory, autoBind: true }])).toBeUndefined();
+    expect(superAgentMemory([{ ...memory, autoBind: false }])?.manifest.id).toBe("memory");
   });
 });
 

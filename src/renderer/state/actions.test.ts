@@ -2,7 +2,7 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSession, createPairingOffer, handoff, listArchived, loadAgentApproval, newDraft, openSession, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, startClients, stopClients, stopTurn,
+  archiveSession, createPairingOffer, handoff, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, openSession, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn,
 } from "./actions";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
@@ -28,6 +28,16 @@ beforeAll(async () => {
 afterAll(() => { stopClients(); vi.unstubAllGlobals(); });
 
 describe("远端 Run 的界面动作", () => {
+  it("两台电脑都启用 Remote hand 后，另一台电脑的助手才能用", async () => {
+    const providers = () => useApp.getState().hosts.local.remoteRuntimes.find((item) => item.peerId === MACBOOK)?.workspaceProviders;
+    await setPluginEnabled("local", "remote-hand", true);
+    await loadRemoteRuntimes("local");
+    expect(providers()).toEqual([]);
+    expect(await setPluginEnabled(MACBOOK, "remote-hand", true)).toMatchObject({ status: "running", peer: true });
+    await loadRemoteRuntimes("local");
+    expect(providers()).toEqual(["remote-hand"]);
+  });
+
   it("选中其他电脑上的 Runtime 后，新会话带 remote 并在那台电脑上运行", async () => {
     setDraft({ projectId: "p-tenon", runtimeId: "MacBook:codex:personal", remote: onMacbook });
     setInput("$draft", { text: "在 MacBook 上补测试", mentions: [] });
@@ -93,6 +103,27 @@ describe("新任务的插件绑定", () => {
     newDraft({ coordinator: true });
     expect(useApp.getState().draft.plugins).toMatchObject([{ pluginId: "super-agent" }]);
     updateHost("local", { plugins });
+  });
+});
+
+describe("总管的记忆", () => {
+  it("新建时自动打开，不影响其他任务；之后可以单独关掉", async () => {
+    const memory = () => useApp.getState().hosts.local.plugins.find((plugin) => plugin.manifest.id === "memory");
+    expect(memory()).toMatchObject({ enabled: false, autoBind: false });
+    newDraft({ coordinator: true });
+    setDraft({ projectId: "p-tenon", runtimeId: "rt-codex" });
+    setInput("$agent", { text: "盯着发布", mentions: [] });
+    await sendInput("$agent");
+    const id = useApp.getState().selectedId!;
+    const plugins = () => useApp.getState().sessions[id]?.session?.plugins?.map((plugin) => plugin.pluginId);
+    expect(plugins()).toEqual(["super-agent", "memory"]);
+    await until(() => memory()?.enabled === true);
+    expect(memory()?.autoBind).toBe(false);
+    await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);
+    await stopTurn(id);
+    await until(() => useApp.getState().sessions[id]?.activeTurnId === undefined);
+    await setSessionPlugins(id, [{ pluginId: "super-agent" }]);
+    expect(plugins()).toEqual(["super-agent"]);
   });
 });
 

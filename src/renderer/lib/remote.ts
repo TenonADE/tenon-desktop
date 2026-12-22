@@ -14,6 +14,8 @@ export interface RuntimeChoice {
   detail?: string;
   /** 不可选的原因，可选时为 undefined。 */
   disabled?: string;
+  /** 有一边没启用镜像插件，要先为这台电脑启用才能用。 */
+  enablePeer?: string;
 }
 
 /** 同名 Runtime 按 peerId 区分，同一 Runtime 的不同提供者各占一项。 */
@@ -31,20 +33,23 @@ const localChoice = (runtime: Runtime): RuntimeChoice => ({
   id: runtime.id, runtimeId: runtime.id, name: `${runtime.harness}/${runtime.accountId}`, detail: runtimeDetail(runtime),
 });
 
-/** 目录展开成选项。只读档只能查目录，没有可用提供者的 Runtime 也列出，但不能选。 */
+/** 目录展开成选项。只读档和不支持镜像的 Runtime 也列出，但不能选。没有提供者说明有一边没启用镜像插件。 */
 function remoteChoices(remotes: RemoteRuntime[], peers: PeerTarget[]): RuntimeChoice[] {
   return remotes.flatMap(({ peerId, runtime, workspaceProviders, access }): RuntimeChoice[] => {
     const name = `${peerName(peerId, peers, remotes)} · ${runtime.harness}/${runtime.accountId}`;
     const grant = accessLevel(access);
-    if (workspaceProviders.length === 0) {
-      return [{ id: choiceKey(runtime.id, { peerId, workspaceProvider: "" }), runtimeId: runtime.id, name, detail: grant, disabled: t("remote.noProvider") }];
+    // daemon 还没核实 agy 能否走镜像，一律不给提供者。
+    const disabled = access === "read-only" ? t("remote.readOnlyOnly")
+      : runtime.harness === "agy" || !runtime.capabilities.sessionMcp ? t("remote.unsupported") : undefined;
+    if (disabled || workspaceProviders.length === 0) {
+      return [{
+        id: choiceKey(runtime.id, { peerId, workspaceProvider: "" }), runtimeId: runtime.id, name,
+        ...(disabled ? { detail: grant, disabled } : { detail: t("remote.needsEnable"), enablePeer: peerId }),
+      }];
     }
     return workspaceProviders.map((workspaceProvider) => {
       const remote = { peerId, workspaceProvider };
-      return {
-        id: choiceKey(runtime.id, remote), runtimeId: runtime.id, remote, name, detail: t("remote.detail", { provider: workspaceProvider, grant }),
-        ...(access === "read-only" ? { disabled: t("remote.readOnlyOnly") } : {}),
-      };
+      return { id: choiceKey(runtime.id, remote), runtimeId: runtime.id, remote, name, detail: t("remote.detail", { provider: workspaceProvider, grant }) };
     });
   });
 }

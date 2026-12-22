@@ -6,6 +6,8 @@ import os from "node:os";
 import { resolve } from "node:path";
 
 const role = process.argv[2];
+// 带上内置插件，供镜像任务使用。
+const builtins = process.argv.includes("--builtins") ? resolve("../daemon/dist/builtins") : undefined;
 if (!process.send || !process.env.TENON_HOME || !process.env.E2E_DEVICE || !["lead", "worker"].includes(role)) {
   throw new Error("Expected an isolated test daemon");
 }
@@ -45,10 +47,12 @@ function session(nativeSessionId = randomUUID()) {
   };
 }
 
-const daemon = await startDaemon({ drivers: [{
+const daemon = await startDaemon({ builtins, drivers: [{
   harness: role, accountId: "e2e",
+  // 说明走系统提示，不混进要复述的消息。
+  systemInstructions: true,
   capabilities: {
-    resume: true, steer: false, sessionMcp: false, disableBuiltinTools: false,
+    resume: true, steer: false, sessionMcp: !!builtins, disableBuiltinTools: false,
     nativeRemoteExec: false, permissionRequest: true, subSessions: false, usageReport: false,
     reasoning: false, plan: false, planMode: false, subagents: false, fork: false,
     contextCompaction: false, imageInput: false,

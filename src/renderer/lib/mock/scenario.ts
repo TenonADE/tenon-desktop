@@ -104,7 +104,7 @@ function demoRuntimes(now: number): Runtime[] {
   ];
 }
 
-// 其他电脑：MacBook 给本机完全档，两个 Runtime 都能用 remote hand 建镜像；实验机只给只读档，没有提供者。
+// 其他电脑：MacBook 给本机完全档，两边都启用 remote hand 后两个 Runtime 都能建镜像；实验机只给只读档。
 export const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const LAB = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const onMacbook: RemoteTarget = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
@@ -384,6 +384,15 @@ const remoteHand: PluginManifest = {
   },
 };
 
+const memory: PluginManifest = {
+  id: "memory", name: "Memory", api: 1, entry: "dist/main.mjs", version: "0.1.0",
+  contributes: { session: { tools: [
+    pluginTool("memory_list", "List all memory IDs and contents.", {}, []),
+    pluginTool("memory_search", "Grep memory.", { keyword: nonEmpty }, ["keyword"]),
+    pluginTool("memory_item", "Read or change one memory.", { id: nonEmpty, op: nonEmpty }, ["id", "op"]),
+  ] } },
+};
+
 /** 与 protocol 样例 plugins.ndjson 相同的探针插件，供“从目录安装”预览。 */
 const probe: PluginManifest = {
   id: "probe", name: "Probe", version: "0.1.0", api: 1, entry: "dist/main.mjs",
@@ -396,6 +405,7 @@ const probe: PluginManifest = {
 
 const installed = (manifest: PluginManifest, extra: Partial<PluginInfo>): PluginInfo =>
   ({ type: "PluginInfo", manifest, enabled: true, peer: false, status: "running", ...extra });
+const off = { builtin: true, enabled: false, status: "disabled" } as const;
 
 /** 装入样例，停在第 pauseAt 条（待答请求）之后；回答后跳过样例里的回答，接着播放剩余部分。 */
 function loadPaused(d: MockDaemon, events: SessionEvent[], pauseAt: number, patch: Partial<Session>) {
@@ -463,7 +473,7 @@ async function seedLong(id: string, seed: Seed) {
 }
 
 /** 建一个带演示数据的模拟 daemon。 */
-export function createDemoDaemon(): MockDaemon {
+export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   const now = Date.now();
   // 模型调用返回后按 ID 合并 response 窗口，推送完整 Runtime。
   const reportQuota = (runtimeId: string) => {
@@ -487,9 +497,13 @@ export function createDemoDaemon(): MockDaemon {
     projects,
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
-    features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true,
+    features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true },
-    remoteRuntimes,
+    // 和 daemon 一样，两边都在运行的工作区提供者才能用。
+    get remoteRuntimes() {
+      const running = (daemon: MockDaemon) => daemon.plugins.get(remoteHand.id)?.status === "running";
+      return running(d) && running(macbook) ? remoteRuntimes : remoteRuntimes.map((item) => ({ ...item, workspaceProviders: [] }));
+    },
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => {
@@ -699,17 +713,9 @@ export function createDemoDaemon(): MockDaemon {
   const summary = [...d.sessions.values()].find((s) => s.session.title === "总结这个项目")!.session.id;
   d.fork({ type: "ForkSession", sessionId: summary, at: { kind: "item", id: "m1" }, title: "总结这个项目（分叉）" });
 
-  // 插件：Super agent 运行中，Remote hand 重启超限后停下等重试。
+  // 插件：Super agent 运行中，记忆停用。
   d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
-  d.setPlugin("memory", installed({
-    id: "memory", name: "Memory", api: 1, entry: "dist/main.mjs", version: "0.1.0",
-    contributes: { session: { tools: [
-      pluginTool("memory_list", "List all memory IDs and contents.", {}, []),
-      pluginTool("memory_search", "Grep memory.", { keyword: nonEmpty }, ["keyword"]),
-      pluginTool("memory_item", "Read or change one memory.", { id: nonEmpty, op: nonEmpty }, ["id", "op"]),
-    ] } },
-  }, { builtin: true, autoBind: true, enabled: false, status: "disabled" }));
-  d.setPlugin(remoteHand.id, installed(remoteHand, { status: "failed", error: "进程退出（code 1），60 秒内已重启 3 次，等你重试" }));
+  d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   d.setPluginView(superAgent.id, [
     { title: "等你：受托会话运行迁移", detail: "审批 · 涉及数据库，交给你处理" },
     { title: "等 agent：核对测试命令", detail: "Codex · 进行中" },
@@ -758,6 +764,8 @@ export function createDemoDaemon(): MockDaemon {
     if (ending === "completed") d.endTurn(sessionId, turnId, "completed");
     else d.endTurn(sessionId, turnId, "failed", "remote-hand · turn.ending: 写回冲突：src/login.css 两边都改了，模型已完成，不要重跑", { kind: "plugin" });
   };
+  // 下面的镜像任务是两边都启用时留下的。
+  for (const daemon of [d, macbook]) daemon.setPlugin(remoteHand.id, installed(remoteHand, { builtin: true }));
   const mirror = d.createSession("p-tenon", "MacBook:claude:personal", {
     title: "镜像：修复登录页暗色样式", remote: onMacbook, plugins: [{ pluginId: "remote-hand" }],
   });
@@ -777,6 +785,10 @@ export function createDemoDaemon(): MockDaemon {
   const last = d.startTurn(moved, "回到本机，跑一遍测试", undefined, false).turn;
   reply(moved, last.id, "31 个测试全部通过。");
   d.endTurn(moved, last.id, "completed");
+
+  // 现在本机的重启超限后停下等重试，MacBook 上的已停用。再选 MacBook 的助手要先在两边启用。
+  d.setPlugin(remoteHand.id, installed(remoteHand, { builtin: true, status: "failed", error: "进程退出（code 1），60 秒内已重启 3 次，等你重试" }));
+  macbook.setPlugin(remoteHand.id, installed(remoteHand, off));
 
   // 唤醒轮 token：本轮前后同一 Run 的累计用量之差。
   const coord = d.createSession("p-tenon", "rt-claude", {
@@ -816,8 +828,8 @@ function date(d: MockDaemon): void {
 
 /** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。镜像 Run 与直连会话分别演示。 */
 export function createDemoHosts() {
-  const local = createDemoDaemon();
   const macbook = demoRemote("MacBook");
+  const local = createDemoDaemon(macbook);
   // 同一仓库的附加工作树里的任务。
   const tree = local.createSession("p-tenon-ui", "rt-claude", { title: "调整侧栏间距" });
   local.startRun(tree.id);
@@ -869,10 +881,13 @@ export function demoRemote(name: string) {
     runtimes: [runtime("rt-codex", "codex", {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
-    features: { plugins: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true,
+    features: { plugins: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true },
     onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal }); },
   });
+  remote.setPlugin(superAgent.id, installed(superAgent, off));
+  remote.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
+  remote.setPlugin(remoteHand.id, installed(remoteHand, off));
   const session = remote.createSession("p-tenon", "rt-codex", {
     title: "检查移动端构建", titleSource: "generated",
     workspace: { path: "/Users/demo/mobile-ci", branch: "ci/mobile", worktree: true },

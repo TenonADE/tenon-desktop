@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { send, shot, withDesktop } from "./desktop";
+import { mockOnline, send, shot, withDesktop } from "./desktop";
 
 // 模拟 daemon 协商了 remoteRun：远端 Run 只按协议模拟目标，不连另一台机器。
 test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分段、交接与唤醒轮 token", async () => {
@@ -9,16 +9,23 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     const header = page.locator("header");
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
 
-    // 新会话：同一菜单里另列其他电脑上的 Runtime，没有提供者的不能选。
+    // 新会话：同一菜单里另列其他电脑上的 Runtime，只读档的不能选。
     await page.getByRole("button", { name: "新任务", exact: true }).click();
     await page.getByRole("button", { name: "Claude", exact: true }).click();
     await expect(page.getByRole("menu")).toContainText("其他电脑上的助手 · 镜像");
     await expect(page.getByRole("menuitemradio", { name: /^lab · codex\/personal/ })).toHaveAttribute("aria-disabled", "true");
     const target = page.getByRole("menuitemradio", { name: /^MacBook · codex\/personal/ });
-    await expect(target).toContainText("镜像 · remote-hand · 完全档");
-    await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
-    await shot(page, "remote-new-session");
+    // 两边都没启用 Remote hand：原地说明，点了才启用，启用后直接选中。
+    await expect(target).toContainText("要先启用 Remote hand");
     await target.click();
+    const enable = page.getByRole("group", { name: "要先启用 Remote hand" });
+    await expect(enable).toContainText("还没启用：本机、MacBook");
+    await shot(page, "remote-enable");
+    await enable.getByRole("button", { name: "在两台电脑上启用" }).click();
+    await expect(enable).toHaveCount(0);
+    await expect(target).toHaveAttribute("aria-checked", "true");
+    await expect(target).toContainText("镜像 · remote-hand · 完全档");
+    await shot(page, "remote-new-session");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Codex · MacBook · 镜像" })).toBeVisible();
     await send(page, "在 MacBook 上看一下登录页");
@@ -59,5 +66,51 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await nav.getByText("Super agent 协调（唤醒 token）").click();
     await expect(page.getByText("本轮输入 3.4k · 输出 150 tokens")).toBeInViewport();
     await shot(page, "remote-wake-tokens");
+  });
+});
+
+test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一台离线时说明去哪启用", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const nav = page.getByRole("navigation");
+    await mockOnline(page, "MacBook", false);
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await page.getByRole("button", { name: "Appearance" }).click();
+    await page.getByRole("radio", { name: "Dark" }).click();
+    await nav.getByText("交接：本机 → MacBook → 本机").click();
+    await page.locator("header").getByRole("button", { name: "Task settings" }).click();
+    const settings = page.getByRole("dialog", { name: "Task settings" });
+    const pick = async () => {
+      await settings.getByRole("button", { name: "Choose target" }).click();
+      await page.getByRole("menuitemradio", { name: /^MacBook · codex\/personal/ }).click();
+    };
+    const enable = settings.getByRole("group", { name: "Enable Remote hand first" });
+    await pick();
+    await expect(enable).toContainText("Can't enable it for MacBook from here");
+    await expect(enable.getByRole("button")).toHaveCount(0);
+    await shot(page, "remote-handoff-offline-en-dark");
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "More actions for MacBook" }).click();
+    await page.getByRole("menuitem", { name: "Go online" }).click();
+    await page.locator("header").getByRole("button", { name: "Task settings" }).click();
+    await pick();
+    await expect(enable).toContainText("Not enabled yet: This computer, MacBook");
+    await shot(page, "remote-handoff-enable-en-dark");
+    await enable.getByRole("button", { name: "Enable on both computers" }).click();
+    await expect(enable).toHaveCount(0);
+    // 启用不等于交接，再选一次才换过去。
+    await expect(settings).not.toContainText("running on MacBook");
+    await pick();
+    await expect(settings).toContainText("running on MacBook");
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Plugins", exact: true }).click();
+    const plugins = page.getByRole("region", { name: "Plugins" });
+    await plugins.getByRole("button", { name: "View details for Memory" }).click();
+    await plugins.getByRole("checkbox", { name: "Enable" }).click();
+    await expect(plugins.getByRole("checkbox", { name: "Use in all tasks" })).toBeEnabled();
+    await shot(page, "plugins-memory-en-dark");
   });
 });

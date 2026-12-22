@@ -11,13 +11,15 @@ import { useEscape } from "@/components/use-escape";
 import { useT } from "@/i18n";
 import { pluginPurpose } from "@/lib/plugins";
 import { errorText, inspectPlugin, setPage, setPluginEnabled } from "@/state/actions";
-import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
+import { canTogglePlugin, composerHost, hostName, LOCAL_HOST, useApp } from "@/state/store";
 import { PluginDetail } from "./detail";
 import { PluginStatus } from "./plugin-status";
 import { PreviewDialog } from "./preview";
 
-function PluginCard({ plugin, local, onOpen }: { plugin: PluginInfo; local: boolean; onOpen(): void }) {
+function PluginCard({ plugin, onOpen }: { plugin: PluginInfo; onOpen(): void }) {
   const t = useT();
+  const hostId = useApp((state) => composerHost(state).id);
+  const canToggle = useApp((state) => canTogglePlugin(composerHost(state), plugin));
   const { manifest } = plugin;
   const [busy, setBusy] = useState(false);
   const purpose = pluginPurpose(manifest.id);
@@ -25,7 +27,7 @@ function PluginCard({ plugin, local, onOpen }: { plugin: PluginInfo; local: bool
   async function toggle(enabled: boolean) {
     setBusy(true);
     try {
-      await setPluginEnabled(manifest.id, enabled);
+      await setPluginEnabled(hostId, manifest.id, enabled);
     } catch (error) {
       toastError(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), errorText(error));
     } finally {
@@ -47,7 +49,7 @@ function PluginCard({ plugin, local, onOpen }: { plugin: PluginInfo; local: bool
         {purpose && <span className="text-xs text-fg-muted">{purpose}</span>}
         <PluginStatus status={plugin.status} />
       </button>
-      {local && (
+      {canToggle && (
         <Toggle label={t("plugin.enable")} checked={plugin.enabled} disabled={busy} onChange={(enabled) => void toggle(enabled)} />
       )}
     </li>
@@ -57,6 +59,8 @@ function PluginCard({ plugin, local, onOpen }: { plugin: PluginInfo; local: bool
 export function PluginsPage() {
   const t = useT();
   const local = useApp((state) => composerHost(state).id === LOCAL_HOST);
+  const name = useApp((state) => hostName(composerHost(state)));
+  const canToggleBuiltin = useApp((state) => composerHost(state).features.builtinPlugins);
   const plugins = useApp((state) => composerHost(state).plugins);
   const [selected, setSelected] = useState<string>();
   const [picking, setPicking] = useState(false);
@@ -95,11 +99,11 @@ export function PluginsPage() {
                 </Button>
               )}
             </div>
-            {!local && <p role="note" className="mb-4 text-xs text-fg-muted">{t("plugin.readOnlyNote")}</p>}
+            {!local && <p role="note" className="mb-4 text-xs text-fg-muted">{canToggleBuiltin ? t("plugin.remoteNote", { name }) : t("plugin.readOnlyNote")}</p>}
             {plugins.length ? (
               <ul aria-label={t("plugin.installedList")} className="grid grid-cols-1 gap-2.5 @min-[640px]:grid-cols-2">
                 {plugins.map((plugin) => (
-                  <PluginCard key={plugin.manifest.id} plugin={plugin} local={local} onOpen={() => setSelected(plugin.manifest.id)} />
+                  <PluginCard key={plugin.manifest.id} plugin={plugin} onOpen={() => setSelected(plugin.manifest.id)} />
                 ))}
               </ul>
             ) : (

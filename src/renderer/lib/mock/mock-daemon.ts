@@ -35,6 +35,7 @@ import {
   type SessionConfig,
   type SessionEvent,
   type SessionInjections,
+  type SessionPlugin,
   type SessionItem,
   type Snapshot,
   type Turn,
@@ -341,6 +342,18 @@ export class MockDaemon {
     for (const connection of this.connections) {
       if (connection.views.has(pluginId)) this.deliver(connection, { type: "PluginViewChanged", pluginId });
     }
+  }
+
+  private coordinates(bindings: SessionPlugin[] = []): boolean {
+    return bindings.some(({ pluginId }) => this.plugins.get(pluginId)?.manifest.contributes.coordinator);
+  }
+
+  /** 任务成为总管时为它打开内置记忆，不改“对所有任务生效”。 */
+  private withMemory(bindings: SessionPlugin[]): SessionPlugin[] {
+    const memory = this.plugins.get("memory");
+    if (!memory?.builtin || !this.coordinates(bindings)) return bindings;
+    if (!memory.enabled) this.setPlugin("memory", { ...memory, enabled: true, status: "running" });
+    return bindings.some(({ pluginId }) => pluginId === "memory") ? bindings : [...bindings, { pluginId: "memory" }];
   }
 
   plugin(id: string): PluginInfo {
@@ -792,7 +805,7 @@ export class MockDaemon {
           canDelegate: command.canDelegate ?? true,
           ...(command.unattended ? { unattended: true } : {}),
           ...(command.title ? { title: command.title, titleSource: "user" as const } : {}),
-          ...(command.plugins ? { plugins: command.plugins } : {}),
+          ...(command.plugins ? { plugins: this.withMemory(command.plugins) } : {}),
           ...(command.remote ? { remote: command.remote } : {}),
           config: command.config ?? {},
         }, command.delegationTools ?? true);
@@ -934,8 +947,13 @@ export class MockDaemon {
       }
       case "SetPluginEnabled": {
         const { error: _, ...plugin } = this.plugin(command.pluginId);
+        const { enabled, autoBind } = command;
+        if (autoBind && plugin.autoBind === undefined) throw commandError("Forbidden", "这个插件不能对所有任务生效");
+        // 启用内置插件时一并打开它声明的跨电脑通道。
+        const opening = !!plugin.builtin && enabled && !plugin.enabled && !!plugin.manifest.contributes.peer;
         return this.setPlugin(command.pluginId, {
-          ...plugin, enabled: command.enabled, peer: command.peer ?? plugin.peer, status: command.enabled ? "running" : "disabled",
+          ...plugin, enabled, peer: command.peer ?? (opening || plugin.peer), status: enabled ? "running" : "disabled",
+          ...(plugin.autoBind !== undefined ? { autoBind: enabled && (autoBind ?? plugin.autoBind) } : {}),
         })!;
       }
       case "RemovePlugin":
@@ -967,7 +985,9 @@ export class MockDaemon {
             throw commandError("InvalidPlugin", `${pluginId} 是工作区提供者，不能显式绑定`);
           }
         }
-        return this.update(command.sessionId, { ...s.session, plugins: command.plugins });
+        // 已是总管时照单替换，用户可以关掉记忆。
+        const plugins = this.coordinates(s.session.plugins) ? command.plugins : this.withMemory(command.plugins);
+        return this.update(command.sessionId, { ...s.session, plugins });
       }
       default:
         throw new Error(`模拟 daemon 不支持 ${command.type}`);

@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, Project } from "@tenonade/protocol";
+import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, PluginList, Project } from "@tenonade/protocol";
 import { delayCommand, entry, launchDesktop, send, shot, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
@@ -23,8 +23,8 @@ async function freePort() {
   return address.port;
 }
 
-async function peerDaemon(home: string, device: string, role: "lead" | "worker") {
-  const child = fork(resolve("e2e/peer-daemon.mjs"), [role], { env: { ...process.env, TENON_HOME: home, E2E_DEVICE: device } });
+async function peerDaemon(home: string, device: string, role: "lead" | "worker", ...args: string[]) {
+  const child = fork(resolve("e2e/peer-daemon.mjs"), [role, ...args], { env: { ...process.env, TENON_HOME: home, E2E_DEVICE: device } });
   try {
     await once(child, "message", { signal: AbortSignal.timeout(10_000) });
     return child;
@@ -87,6 +87,59 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
       if (pending.listening) pending.close();
       if (a) await stop(a, "SIGTERM");
       await stop(b, "SIGTERM");
+    }
+  });
+});
+
+test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote hand，随后能跑镜像任务，也能启用那台的总管", async () => {
+  await withDesktop("mirror", async (start, home) => {
+    const homeB = join(home, "b");
+    const repo = join(home, "work");
+    mkdirSync(homeB);
+    mkdirSync(repo);
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "commit", "-q", "--allow-empty", "-m", "init");
+    tenon(home, "project", "add", repo);
+    const port = await freePort();
+    tenon(homeB, "lan", "enable", "--port", String(port));
+    const daemons = await Promise.all([peerDaemon(home, "a-host", "lead", "--builtins"), peerDaemon(homeB, "b-host", "worker", "--builtins")]);
+    try {
+      const invite = new URL(tenon(homeB, "pair").link);
+      invite.searchParams.set("addr", "127.0.0.1:" + port);
+      const page = await start();
+      await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+      await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
+      await page.getByRole("button", { name: "配对并连接" }).click();
+      await expect(page.getByRole("navigation").getByRole("group", { name: "b-host" })).toBeVisible();
+      const { peerId: peerA }: PeerIdentity = tenon(home, "peer", "identity");
+      await expect.poll(() => tenon(home, "peer", "list").peers).toMatchObject([{ outboundEnabled: true, state: "online" }]);
+      expect(tenon(homeB, "peer", "grant", "--", peerA)).toMatchObject({ enabled: true, access: "full" });
+
+      await page.getByRole("button", { name: "Lead", exact: true }).click();
+      const target = page.getByRole("menuitemradio", { name: /^b-host · worker/ });
+      await target.click();
+      const enable = page.getByRole("group", { name: "要先启用 Remote hand" });
+      await expect(enable).toContainText("还没启用：本机、b-host");
+      const plugin = (at: string, id: string) => (tenon(at, "plugin", "list") as PluginList).plugins.find((item) => item.manifest.id === id);
+      expect(plugin(homeB, "remote-hand")).toMatchObject({ enabled: false });
+      await enable.getByRole("button", { name: "在两台电脑上启用" }).click();
+      await expect(target).toHaveAttribute("aria-checked", "true");
+      for (const at of [home, homeB]) expect(plugin(at, "remote-hand")).toMatchObject({ enabled: true, peer: true, status: "running" });
+      await page.keyboard.press("Escape");
+      await send(page, "看一下项目");
+      // 镜像任务的说明随消息发送，会被模拟驱动复述，这里只看写回完成。
+      await expect(page.getByText(/^Remote hand · 轮次结束前 · 已完成/)).toBeVisible();
+      await expect(page.locator("header").getByText("在 b-host 上运行 · 镜像")).toBeVisible();
+
+      await page.getByRole("button", { name: "新任务", exact: true }).click();
+      await page.getByRole("button", { name: "电脑：本机" }).click();
+      await page.getByRole("menuitemradio", { name: "b-host" }).click();
+      await page.getByRole("button", { name: "启用总管" }).click();
+      await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
+      expect(plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });
+      expect(plugin(home, "super-agent")).toMatchObject({ enabled: false });
+    } finally {
+      await Promise.all(daemons.map((daemon) => stop(daemon, "SIGTERM")));
     }
   });
 });
