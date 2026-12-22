@@ -97,21 +97,21 @@ test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键�
     await expect(page.locator(".tn-feed").getByText(/^\d+ 秒$/)).toBeVisible();
 
     // 第一步刚出现就展开，后面的步骤继续加进来时保持展开。
-    const steps = page.locator(".tn-feed button[aria-expanded]").filter({ hasText: /正在|读取了/ }).last();
-    await steps.click();
+    // 前面的轮次也有“读取了”，只认正在进行的这一轮。
+    await page.locator(".tn-feed button[aria-expanded]").filter({ hasText: "正在" }).click();
     const listed = page.locator(".tn-step");
     await expect(listed.filter({ hasText: "搜索了" })).toBeVisible();
     await expect(page.getByRole("button", { name: "读取了 2 个文件 搜索了 1 次" })).toHaveAttribute("aria-expanded", "true");
 
     // 往上翻以后，新内容只提示，不改变滚动位置。
+    const from = await feed(page).evaluate((el) => el.scrollTop);
     await wheel(page, -500);
-    await expect.poll(() => fromEnd(page)).toBeGreaterThan(300);
+    await expect.poll(() => feed(page).evaluate((el) => el.scrollTop)).toBe(from - 500);
     const bottom = page.getByRole("button", { name: "回到底部，有新内容" });
     await expect(bottom).toBeVisible();
-    const at = await feed(page).evaluate((el) => el.scrollTop);
     const dock = page.getByRole("group", { name: "等你确认" });
     await expect(dock).toContainText("在 本机 上的 tenon 里执行");
-    expect(Math.abs(await feed(page).evaluate((el) => el.scrollTop) - at)).toBeLessThanOrEqual(1);
+    expect(await feed(page).evaluate((el) => el.scrollTop)).toBe(from - 500);
     await bottom.click();
     await expect.poll(() => fromEnd(page)).toBe(0);
 
@@ -129,7 +129,10 @@ test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键�
     await box.press("2");
     await expect(box).toHaveValue("先别2");
     await expect(dock).toBeVisible();
+    // 连按两下：第一下发出，第二下时输入框已空，也不能批准。
     await box.press("Enter");
+    await box.press("Enter");
+    await expect(box).toHaveValue("");
     await page.waitForTimeout(300);
     await expect(dock).toBeVisible();
     await expect(page.getByText(/^已(允许|拒绝)/)).toHaveCount(0);
