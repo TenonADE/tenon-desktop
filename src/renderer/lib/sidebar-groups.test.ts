@@ -67,11 +67,11 @@ describe("groupByStatus", () => {
   }
   const child = (id: string, parentSessionId: string) => session(id, "a", { kind: "subagent", parentSessionId });
 
-  it("按状态分四组，组内保持原顺序", () => {
+  it("按状态分四组，等你处理的排在出错的前面，其余保持原顺序", () => {
     expect(cards([
       [session("idle", "a"), "idle"], [session("run", "a"), "running"], [session("bad", "a"), "error"], [session("new", "a"), "unread"],
       [session("ask", "a"), "waiting"], [session("boot", "a"), "starting"], [session("stop", "a"), "interrupted"], [session("back", "a"), "background"],
-    ])).toEqual(["needsYou: bad ask", "newReplies: new", "inProgress: run boot back", "finished: idle stop"]);
+    ])).toEqual(["needsYou: ask bad", "newReplies: new", "inProgress: run boot back", "finished: idle stop"]);
   });
 
   it("空的组不返回，没有任务时什么都没有", () => {

@@ -82,7 +82,7 @@ const RANK: Record<RowStatus, number> = {
 };
 const RANK_GROUP: StatusGroupKey[] = ["needsYou", "needsYou", "newReplies", "inProgress", "finished"];
 
-/** 每个顶层任务一张卡片，按自己和子孙里最靠前的状态分组，空的组不返回。 */
+/** 每个顶层任务一张卡片，按自己和子孙里最靠前的状态分组，组内等你处理的在前，空的组不返回。 */
 export function groupByStatus(tasks: TaskNode[], statusOf: (id: string) => RowStatus): { key: StatusGroupKey; cards: StatusCard[] }[] {
   const flatten = (node: TaskNode): string[] => [node.id, ...node.children.flatMap(flatten)];
   const rank = (id: string) => RANK[statusOf(id)];
@@ -91,6 +91,6 @@ export function groupByStatus(tasks: TaskNode[], statusOf: (id: string) => RowSt
     return { id: task.id, members, lead: members.reduce((best, id) => (rank(id) < rank(best) ? id : best)) };
   });
   return [...new Set(RANK_GROUP)]
-    .map((key) => ({ key, cards: cards.filter((card) => RANK_GROUP[rank(card.lead)] === key) }))
+    .map((key) => ({ key, cards: cards.filter((card) => RANK_GROUP[rank(card.lead)] === key).sort((a, b) => rank(a.lead) - rank(b.lead)) }))
     .filter((group) => group.cards.length > 0);
 }
