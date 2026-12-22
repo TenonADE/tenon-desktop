@@ -179,6 +179,7 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
     await settings(page).getByRole("combobox", { name: "语言" }).selectOption("en");
     await settings(page).getByRole("button", { name: "Appearance" }).click();
     await settings(page).getByRole("radio", { name: "Dark" }).click();
+    await noOverflow(page);
     await settings(page).getByRole("button", { name: "Back" }).click();
     await rail(page).getByRole("button", { name: "Plugins", exact: true }).click();
     const list = plugins(page);

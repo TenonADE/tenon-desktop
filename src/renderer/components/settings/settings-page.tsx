@@ -89,7 +89,7 @@ export function SettingsPage() {
       <div className="flex min-h-0 flex-1 flex-col @min-[560px]:flex-row">
         <div
           role="group" aria-label={t("pages.settings.nav")}
-          className="flex shrink-0 flex-wrap gap-0.5 px-3 py-2 @min-[560px]:w-[180px] @min-[560px]:flex-col @min-[560px]:flex-nowrap @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:border-line @min-[560px]:px-2 @min-[560px]:pt-1"
+          className="flex shrink-0 flex-wrap gap-0.5 px-3 py-2 @min-[560px]:w-[200px] @min-[560px]:flex-col @min-[560px]:flex-nowrap @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:border-line @min-[560px]:px-2 @min-[560px]:pt-1"
         >
           {sections.map(({ id, icon: Icon, label }) => (
             <button
