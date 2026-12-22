@@ -142,6 +142,18 @@ describe("审批", () => {
     expect(dock(approval)).not.toContain("正在判断");
   });
 
+  it("多件待处理时显示第几件，断线时整块禁用", () => {
+    const second = { ...approval, id: "a2", prompt: "第二件" };
+    const sessions = { s: slice({ items: [read, approval, second], index: { tool1: 0, a1: 1, a2: 2 }, pendingRequests: ["a1", "a2"] }) };
+    seed({ ...online, sessions });
+    const html = renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />);
+    for (const text of ["第 1 件，共 2 件", "上一件", "下一件"]) expect(html).toContain(text);
+    expect(html).toMatch(/<div hidden="">.*第二件/);
+    expect(html).not.toContain("<fieldset disabled");
+    seed({ ...online, sessions, connection: { status: "reconnecting" } as never });
+    expect(renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />)).toContain('<fieldset disabled=""');
+  });
+
   it("待处理时消息流里只留一行，不重复按钮", () => {
     seed({ ...online, sessions: waiting(approval) });
     const html = renderToStaticMarkup(<ApprovalRow item={approval} sessionId="s" />);
