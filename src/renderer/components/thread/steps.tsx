@@ -1,0 +1,123 @@
+// 步骤：连续的思考和工具合成一行摘要，展开后逐条列出，每条还能再展开看内容。
+import { Collapsible } from "@base-ui/react/collapsible";
+import type { ToolKind } from "@tenonade/protocol";
+import {
+  ArrowRightLeft, Brain, ChevronDown, ChevronRight, ChevronUp, FilePen, FileText, FileX, FolderInput, Globe, SquareTerminal,
+  TextSearch, Wrench, type LucideIcon,
+} from "lucide-react";
+import { useContext } from "react";
+import { cn } from "@/lib/cn";
+import type { StepItem, StepsItem } from "@/lib/group-timeline";
+import { kindOf, relativePath, stepDetail, stepRunning, stepText, stepVerb, summarizeSteps } from "@/lib/steps";
+import { toolSections } from "@/lib/tool-output";
+import { useT } from "@/i18n";
+import { IconChip } from "./row";
+import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
+import { DiffCount, preClass, Section, ToolSections } from "./sections";
+
+const ICONS: Record<ToolKind, LucideIcon> = {
+  read: FileText,
+  edit: FilePen,
+  delete: FileX,
+  move: FolderInput,
+  search: TextSearch,
+  execute: SquareTerminal,
+  think: Brain,
+  fetch: Globe,
+  switch_mode: ArrowRightLeft,
+  other: Wrench,
+};
+const MONO: ReadonlySet<ToolKind> = new Set(["read", "edit", "delete", "move", "search", "execute"]);
+
+function Step({ step, root }: { step: StepItem; root: string | undefined }) {
+  const t = useT();
+  const [open, setOpen] = useExpanded(step.id);
+  const kind = kindOf(step);
+  const Icon = ICONS[kind];
+  const sections = step.type === "tool" ? toolSections(step) : [];
+  const canOpen = step.type === "tool" ? sections.length > 0 : step.text !== "";
+  const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
+  return (
+    <Collapsible.Root open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen}
+      className={cn("tn-step", stepRunning(step) && "tn-step-live", step.status === "failed" && "tn-step-failed")}>
+      <Collapsible.Trigger
+        title={step.type === "tool" ? step.title : undefined}
+        className="group flex h-7.5 w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-1 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus data-[panel-open]:rounded-b-none data-[panel-open]:bg-raised data-[panel-open]:shadow-[0_0_0_0.5px_var(--tn-border-strong)]"
+      >
+        <IconChip className="size-4.5 [&_svg]:size-3"><Icon /></IconChip>
+        <span className="shrink-0 font-medium text-fg-body">{stepVerb(step)}</span>
+        <span className={cn("min-w-0 flex-1 truncate", MONO.has(kind) && "font-mono text-xs")}>{stepDetail(step, root)}</span>
+        {diffs.length > 0 && (
+          <span className="font-mono text-xs">
+            <DiffCount additions={diffs.reduce((sum, diff) => sum + diff.additions, 0)} deletions={diffs.reduce((sum, diff) => sum + diff.deletions, 0)} />
+          </span>
+        )}
+        {step.status === "failed" && (
+          <span className="shrink-0 rounded-sm bg-status-error-surface px-1.5 text-[11.5px] text-status-error">{t("steps.failedTag")}</span>
+        )}
+        {step.status === "cancelled" && <span className="shrink-0 text-[11.5px] text-fg-subtle">{t("steps.cancelledTag")}</span>}
+        {canOpen && (
+          <ChevronDown className="size-[13px] shrink-0 opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[panel-open]:rotate-180 group-data-[panel-open]:opacity-100" />
+        )}
+      </Collapsible.Trigger>
+      <Fold>
+        <div className="mx-px mb-2 space-y-1 rounded-b-md bg-raised px-3 py-2 shadow-[0_0_0_0.5px_var(--tn-border-strong)]">
+          {step.type === "tool"
+            ? <ToolSections sections={sections} path={(path) => relativePath(path, root)} />
+            : <Section label={t("steps.content")} copy={step.text}><pre className={cn(preClass, "font-sans")}>{step.text}</pre></Section>}
+        </div>
+      </Fold>
+    </Collapsible.Root>
+  );
+}
+
+export function StepsRow({ item }: { item: StepsItem }) {
+  const t = useT();
+  const { sessionId } = useContext(ThreadContext);
+  const root = useProjectRoot(sessionId);
+  const [open, setOpen] = useExpanded(item.id);
+  const { parts, failed, icons, current } = summarizeSteps(item.steps);
+  return (
+    <Collapsible.Root open={open} onOpenChange={setOpen} className="text-[13px] leading-[1.4] text-fg-muted">
+      <Collapsible.Trigger className="group -ml-[3px] flex h-7.5 max-w-full items-center gap-2 rounded-md pr-2 pl-[3px] text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+        <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-90" />
+        <span className="flex shrink-0">
+          {icons.map((kind, at) => {
+            const Icon = ICONS[kind];
+            return <IconChip key={kind} className={at > 0 ? "-ml-1" : undefined}><Icon /></IconChip>;
+          })}
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {parts.map((part, at) => (
+            <span key={at} className="flex min-w-0 items-center gap-1.5">
+              {at > 0 && <span aria-hidden>·</span>}
+              <span className="truncate">{part.text}</span>
+              {part.additions !== undefined && <DiffCount additions={part.additions} deletions={part.deletions!} />}
+            </span>
+          ))}
+          {failed > 0 && (
+            <span className="shrink-0 text-status-error">
+              {parts.length > 0 && <span aria-hidden className="mr-1.5 text-fg-muted">·</span>}{t("steps.failed", { count: failed })}
+            </span>
+          )}
+          {current && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              {(parts.length > 0 || failed > 0) && <span aria-hidden>·</span>}
+              <span className={cn("truncate", current.status === "running" && "tn-shine")}>
+                {current.type === "tool" ? stepText(current, root) : stepVerb(current)}
+              </span>
+            </span>
+          )}
+        </span>
+      </Collapsible.Trigger>
+      <Fold>
+        <div>
+          {item.steps.map((step) => <Step key={step.id} step={step} root={root} />)}
+          <Collapsible.Trigger className="mt-1 flex h-7 w-full items-center gap-2 border-t border-line pl-0.5 text-left text-xs text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+            <ChevronUp className="size-3.5" />{t("steps.collapse")}
+          </Collapsible.Trigger>
+        </div>
+      </Fold>
+    </Collapsible.Root>
+  );
+}

@@ -2,7 +2,7 @@ import { decodeEvent, type SessionEvent } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_NAMES, fixture } from "../lib/mock/fixtures";
 import { snapshotOf } from "../lib/mock/mock-daemon";
-import { currentPeer, emptySlice, hasBackgroundWork, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+import { currentPeer, emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 
 // 与协议客户端一致：先解码校验，再交给 reducer。
 const decoded = (name: string) => fixture(name).map((event) => decodeEvent(event) as SessionEvent);
@@ -37,6 +37,18 @@ describe("reduceSession", () => {
     expect(done.activeTurnId).toBeUndefined();
     expect(done.lastTurn).toMatchObject({ status: "completed", seq: 13 });
     expect(done.usage).toMatchObject({ inputTokens: 120, outputTokens: 18 });
+  });
+
+  it("只记实时看到的轮次开始时间，从快照恢复时同一轮沿用", () => {
+    const events = decoded("streaming").slice(0, 5);
+    expect(fold(events).turnStartedAt).toBeUndefined();
+    const live = events.reduce((slice, event) => receiveLive(slice, event, 1000 + event.seq), emptySlice(events[0]!.sessionId));
+    const started = events.find((event) => event.type === "TurnStarted")!;
+    expect(live.turnStartedAt).toBe(1000 + started.seq);
+    const snapshot = snapshotOf(events[0]!.sessionId, events);
+    expect(sliceFromSnapshot(snapshot).turnStartedAt).toBeUndefined();
+    expect(sliceFromSnapshot(snapshot, live).turnStartedAt).toBe(live.turnStartedAt);
+    expect(sliceFromSnapshot(snapshot, { ...live, activeTurnId: "other" }).turnStartedAt).toBeUndefined();
   });
 
   it("待答的审批和提问计入 pendingRequests，回答或失效后移除", () => {

@@ -1,5 +1,5 @@
 // 插件相关界面的静态渲染测试。服务端渲染读取 store 的初始状态，所以用 seed 改写初始状态，测完还原。
-import type { ApprovalItem, PluginActivityItem, PluginInfo, PluginManifest, Session, UserMessageItem } from "@tenonade/protocol";
+import type { ApprovalItem, PluginActivityItem, PluginInfo, PluginManifest, Session, ToolItem, UserMessageItem } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
@@ -7,9 +7,10 @@ import { useApp, type AppState } from "@/state/store";
 import { Composer } from "./composer";
 import { SessionPlugins } from "./settings/session-settings";
 import { Contributions, PluginPanel } from "./settings/plugin-panel";
-import { ApprovalCard } from "./thread/approval-card";
+import { ApprovalRow } from "./thread/approval-card";
 import { MessageEntry } from "./thread/message-entry";
 import { PluginActivityRow } from "./thread/misc-entries";
+import { RequestDock } from "./thread/request-dock";
 
 const initial = { ...useApp.getInitialState() };
 const seed = (patch: Partial<AppState>) => Object.assign(useApp.getInitialState(), patch);
@@ -116,46 +117,55 @@ describe("会话绑定", () => {
   });
 });
 
-describe("审批卡", () => {
-  const parent = { s: slice({}), root: { ...slice({}), id: "root", session: { ...session, id: "root", title: "Super agent 协调" } } };
+describe("审批", () => {
+  const read: ToolItem = {
+    type: "tool", id: "tool1", turnId: "t1", status: "pending", kind: "read", title: "读取测试配置", rawInput: null,
+    locations: [{ path: "/repo/config.json" }], content: [],
+  };
+  const waiting = (item: ApprovalItem) => ({ s: slice({ items: [read, item], index: { tool1: 0, a1: 1 }, pendingRequests: ["a1"] }) });
+  const composer = { current: null };
+  const dock = (item: ApprovalItem) => {
+    seed({ ...online, projects: [{ type: "Project", id: "p", deviceId: "d", name: "demo", path: "/repo" }], sessions: waiting(item) });
+    return renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />);
+  };
 
-  it("没有上级判断时只等人", () => {
-    seed(online);
-    const html = renderToStaticMarkup(<ApprovalCard item={approval} sessionId="s" />);
-    expect(html).toContain("等待你审批");
+  it("没有上级判断时只等人，写明在哪台电脑的哪个项目里执行，只列出给定的选项", () => {
+    const html = dock(approval);
+    for (const text of ["等待你审批", "允许本次读取 config.json 吗？", "在 本机 上的 demo 里执行", "本次允许", "拒绝"]) expect(html).toContain(text);
     expect(html).not.toContain("判断");
+    expect(html).not.toContain("本会话允许");
   });
 
-  it("上级会话判断中仍可作答", () => {
-    seed(online);
-    const html = renderToStaticMarkup(<ApprovalCard item={{ ...approval, reviewingSession: "root" }} sessionId="s" />);
-    expect(html).toContain("上级任务正在判断");
-    expect(html).toContain("本次允许");
-    expect(html).toContain("拒绝");
+  it("上级会话判断中仍可作答，交还后标记清除", () => {
+    const html = dock({ ...approval, reviewingSession: "root" });
+    for (const text of ["上级任务正在判断", "本次允许", "拒绝"]) expect(html).toContain(text);
+    expect(dock(approval)).not.toContain("正在判断");
   });
 
-  it("上级交还（escalate）后清除判断中标记，照常待人处理", () => {
-    seed(online);
-    const html = renderToStaticMarkup(<ApprovalCard item={approval} sessionId="s" />);
-    expect(html).toContain("等待你审批");
-    expect(html).toContain("本次允许");
-    expect(html).not.toContain("正在判断");
+  it("待处理时消息流里只留一行，不重复按钮", () => {
+    seed({ ...online, sessions: waiting(approval) });
+    const html = renderToStaticMarkup(<ApprovalRow item={approval} sessionId="s" />);
+    expect(html).toContain("等你确认");
+    expect(html).not.toContain("<button");
   });
 
-  it("由上级批准时显示上级会话标题和原因，其他会话的审批不受影响", () => {
-    seed({ ...online, sessions: parent });
-    const html = renderToStaticMarkup(<ApprovalCard sessionId="s" item={{
-      ...approval, status: "answered", decision: "allowOnce", decidedBy: "agent",
-      decidedByAgent: { sessionId: "root", reason: "只读测试配置，在任务范围内。" },
+  it("处理后写明允许了什么；由上级批准时显示上级会话标题和原因", () => {
+    const root = { ...slice({}), id: "root", session: { ...session, id: "root", title: "Super agent 协调" } };
+    const answered = { ...approval, status: "answered" as const, decision: "allowOnce" as const };
+    seed({ ...online, projects: [{ type: "Project", id: "p", deviceId: "d", name: "demo", path: "/repo" }], sessions: { ...waiting(answered), root } });
+    const mine = renderToStaticMarkup(<ApprovalRow sessionId="s" item={answered} />);
+    expect(mine).toContain("已允许（本次）");
+    expect(mine).toMatch(/>config\.json</);
+    const html = renderToStaticMarkup(<ApprovalRow sessionId="s" item={{
+      ...answered, decidedBy: "agent", decidedByAgent: { sessionId: "root", reason: "只读测试配置，在任务范围内。" },
     }} />);
     expect(html).toMatch(/<button[^>]*>由 Super agent 协调 批准<\/button>/);
     expect(html).toContain("只读测试配置，在任务范围内。");
-    expect(html).not.toContain("判断");
   });
 
   it("上级会话不在列表里时用通用名称", () => {
     seed(online);
-    const html = renderToStaticMarkup(<ApprovalCard sessionId="s" item={{
+    const html = renderToStaticMarkup(<ApprovalRow sessionId="s" item={{
       ...approval, status: "answered", decision: "allowOnce", decidedBy: "agent", decidedByAgent: { sessionId: "gone", reason: "在范围内。" },
     }} />);
     expect(html).toContain("由 上级任务 批准");

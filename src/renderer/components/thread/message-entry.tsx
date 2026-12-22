@@ -1,42 +1,66 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
-import { GitBranch, Laptop, Puzzle } from "lucide-react";
+import { Laptop, Puzzle, Split } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/cn";
+import type { ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { forkSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
 import { pluginName, useApp, useSlice } from "@/state/store";
-import { Markdown } from "./markdown";
 import { useT } from "@/i18n";
+import { ChangesCard } from "./changes-card";
+import { Markdown } from "./markdown";
+import { Divider, InfoRow } from "./row";
+import { CopyButton } from "./sections";
 
-/** 可写、空闲的会话可以从已完成的回复处分叉。 */
-function ForkButton({ item, sessionId }: { item: AgentMessageItem; sessionId: string }) {
+/** 复制整条回复；可写、空闲、已连接的会话还可以从已完成的回复处分叉。 */
+function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessionId: string }) {
   const t = useT();
-  const allowed = useApp((state) => {
+  const canFork = useApp((state) => {
     const slice = state.sessions[sessionId];
-    return !!slice?.session && !slice.session.readOnly && slice.activeTurnId === undefined && !slice.sending;
+    return state.connection.status === "open" && !!slice?.session && !slice.session.readOnly
+      && slice.activeTurnId === undefined && !slice.sending;
   });
-  if (!allowed || item.status !== "completed") return null;
   return (
-    <Button
-      size="sm" variant="ghost" aria-label={t("message.forkHere")}
-      className="absolute -bottom-2 right-0 bg-app opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-      onClick={() => void forkSession(sessionId, { kind: "item", id: item.id })}
-    >
-      <GitBranch />{t("message.forkHere")}
-    </Button>
+    <>
+      <CopyButton text={message.text} label={t("steps.copyReply")} className="size-7" />
+      {canFork && (
+        <Tooltip content={t("message.forkHere")}>
+          <Button
+            size="icon" variant="ghost" aria-label={t("message.forkHere")}
+            onClick={() => void forkSession(sessionId, { kind: "item", id: message.id })}
+          >
+            <Split />
+          </Button>
+        </Tooltip>
+      )}
+    </>
   );
 }
 
-function AgentMessage({ item, sessionId }: { item: AgentMessageItem; sessionId: string }) {
-  const streaming = item.status === "running";
-  const text = useSmoothText(item.text, streaming);
+export function ReplyEntry({ item, sessionId }: { item: ReplyItem; sessionId: string }) {
+  const { message, end, edits } = item;
+  const streaming = message.status === "running";
+  const text = useSmoothText(message.text, streaming);
   return (
-    <div className="group relative py-1.5">
-      <Markdown text={text} />
-      {streaming && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-fg-subtle align-middle" />}
-      <ForkButton item={item} sessionId={sessionId} />
+    <div className="group relative">
+      <Markdown id={message.id} text={text} />
+      {edits.length > 0 && <div className="mt-3.5"><ChangesCard id={message.id} edits={edits} /></div>}
+      {message.status === "completed" && (
+        <div
+          className={cn(
+            "flex items-center gap-0.5 text-fg-subtle transition-opacity",
+            // 一轮中间的回复不占高度，操作浮在右下角。
+            end ? "mt-1 -ml-1.5 h-7" : "absolute right-0 -bottom-1 rounded-md bg-app",
+            end !== "latest" && "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+          )}
+        >
+          <ReplyActions message={message} sessionId={sessionId} />
+        </div>
+      )}
     </div>
   );
 }
@@ -47,18 +71,18 @@ function PluginWake({ item, wake }: { item: UserMessageItem; wake: PluginTurn })
   const name = useApp((state) => pluginName(state.plugins, wake.pluginId));
   const { tokens } = wake;
   return (
-    <div className="py-1.5 text-fg-muted">
-      <div className="flex h-7 items-center gap-2 px-1.5 text-xs [&_svg]:size-3.5">
-        <Puzzle />
-        <span>{t("message.pluginWake", { name })}</span>
+    <InfoRow icon={<Puzzle />} title={
+      <>
+        <span className="min-w-0 truncate">{t("message.pluginWake", { name })}</span>
         {tokens && (
-          <span className="tabular-nums text-fg-subtle">
+          <span className="shrink-0 text-xs tabular-nums text-fg-subtle">
             · {t("message.wakeTokens", { input: formatTokens(tokens.inputTokens), output: formatTokens(tokens.outputTokens) })}
           </span>
         )}
-      </div>
-      <div className="selectable ml-7 rounded-md border border-line-subtle px-3 py-2 text-xs whitespace-pre-wrap">{item.text}</div>
-    </div>
+      </>
+    }>
+      {item.text}
+    </InfoRow>
   );
 }
 
@@ -66,12 +90,7 @@ function PluginWake({ item, wake }: { item: UserMessageItem; wake: PluginTurn })
 function PlaceChange({ peerId }: { peerId: string | null }) {
   const t = useT();
   const name = useApp((state) => (peerId ? peerName(peerId, state.peers, state.remoteRuntimes) : undefined));
-  return (
-    <div className="flex h-7 items-center gap-2 px-1.5 text-xs text-fg-muted [&_svg]:size-3.5">
-      <Laptop />
-      <span>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</span>
-    </div>
-  );
+  return <Divider icon={<Laptop />}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</Divider>;
 }
 
 function SessionLink({ id, reply = false }: { id: string; reply?: boolean }) {
@@ -85,13 +104,12 @@ function SessionLink({ id, reply = false }: { id: string; reply?: boolean }) {
   );
 }
 
-export function MessageEntry({ item, sessionId }: { item: UserMessageItem | AgentMessageItem; sessionId: string }) {
+export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessionId: string }) {
   const wake = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
-  if (item.type === "agentMessage") return <AgentMessage item={item} sessionId={sessionId} />;
   const entry = wake ? <PluginWake item={item} wake={wake} /> : (
-    <div className="flex justify-end py-1.5">
-      <div className="selectable max-w-[85%] rounded-xl bg-hover px-3 py-2 whitespace-pre-wrap">
+    <div className="flex justify-end">
+      <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 leading-[1.55] break-words whitespace-pre-wrap text-fg">
         {item.references?.map((id) => <SessionLink key={id} id={id} />)}
         {item.replyFrom && <SessionLink id={item.replyFrom} reply />}
         <span>{item.text}</span>
@@ -100,9 +118,9 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem | Agen
   );
   if (place === undefined) return entry;
   return (
-    <>
+    <div className="space-y-3.5">
       <PlaceChange peerId={place} />
       {entry}
-    </>
+    </div>
   );
 }

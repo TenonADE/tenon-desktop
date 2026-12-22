@@ -1,0 +1,58 @@
+// 一个任务的消息流里各行共用的东西：任务 ID、项目目录、展开状态和展开时稳住滚动位置。
+import { Collapsible } from "@base-ui/react/collapsible";
+import type { ToolItem } from "@tenonade/protocol";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { cn } from "@/lib/cn";
+import { useApp, useSlice } from "@/state/store";
+
+interface ThreadScope {
+  sessionId: string;
+  /** 行内展开之前调用：停止贴底，展开的内容往下长，点的那一行不动。 */
+  hold(): void;
+}
+
+export const ThreadContext = createContext<ThreadScope>({ sessionId: "", hold: () => {} });
+
+/** 用户展开过的内容。虚拟列表会卸载滚出去的行，切换任务也会重建消息流，所以不放在组件里。 */
+const expanded = new Set<string>();
+
+export function useExpanded(id: string) {
+  const { sessionId, hold } = useContext(ThreadContext);
+  const key = `${sessionId}/${id}`;
+  const [open, setOpen] = useState(() => expanded.has(key));
+  const change = (next: boolean) => {
+    if (next) {
+      expanded.add(key);
+      hold();
+    } else {
+      expanded.delete(key);
+    }
+    setOpen(next);
+  };
+  return [open, change] as const;
+}
+
+/** 会话所在项目的目录，用来把文件显示成相对路径。 */
+export const useProjectRoot = (sessionId: string) => useApp((state) =>
+  state.projects.find((project) => project.id === state.sessions[sessionId]?.session?.projectId)?.path);
+
+/** 审批所属的工具调用。 */
+export const useParentTool = (sessionId: string, itemId: string): ToolItem | undefined => useSlice(sessionId, (slice) => {
+  const at = slice.index[itemId];
+  const parent = at === undefined ? undefined : slice.items[at];
+  return parent?.type === "tool" ? parent : undefined;
+});
+
+/** 带高度动画的折叠内容，收起后不挂载。放在 Collapsible.Root 里。 */
+export function Fold({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <Collapsible.Panel
+      className={cn(
+        "h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-expand data-[ending-style]:h-0 data-[ending-style]:opacity-0 data-[starting-style]:h-0 data-[starting-style]:opacity-0",
+        className,
+      )}
+    >
+      {children}
+    </Collapsible.Panel>
+  );
+}

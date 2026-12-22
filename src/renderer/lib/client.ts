@@ -52,7 +52,8 @@ export class RequestError extends Error {
 }
 
 export interface StreamHandlers {
-  onEvent(event: SessionEvent): void;
+  /** live 为 false 表示订阅或重连后补推的历史事件。 */
+  onEvent(event: SessionEvent, live: boolean): void;
   /** 收到快照：调用方用它重建该会话的状态，之后的事件从 snapshot.cursor 之后继续。 */
   onSnapshot(snapshot: Snapshot): void;
 }
@@ -78,6 +79,8 @@ interface Subscription {
   sessionId: string;
   handlers: StreamHandlers;
   cursor: number;
+  /** 订阅时日志已有的最大序号，之后的才是实时事件。 */
+  highWater: number;
   streamId?: string;
   /** 自上次补发额度以来消费的条数。 */
   consumed: number;
@@ -164,7 +167,7 @@ export class ProtocolClient {
   /** 订阅一个会话的事件流。重连后会自动按已处理到的 cursor 继续。返回取消订阅的函数。 */
   subscribe(sessionId: string, handlers: StreamHandlers, cursor = 0): () => void {
     this.unsubscribe(sessionId);
-    const sub: Subscription = { sessionId, handlers, cursor, consumed: 0, resyncing: false, active: true };
+    const sub: Subscription = { sessionId, handlers, cursor, highWater: 0, consumed: 0, resyncing: false, active: true };
     this.subscriptions.set(sessionId, sub);
     if (this.ready) void this.openStream(sub);
     return () => {
@@ -205,6 +208,8 @@ export class ProtocolClient {
       return;
     }
     sub.streamId = subscribed.streamId;
+    // 主机没给出水位时分不清历史和实时，一律当成历史。
+    sub.highWater = subscribed.highWater ?? Infinity;
     sub.consumed = 0;
     this.streams.set(subscribed.streamId, sub);
     // 每条流的初始额度为 0，先给满一个窗口。
@@ -238,7 +243,7 @@ export class ProtocolClient {
       return;
     }
     if (event.sessionId === sub.sessionId && event.seq > sub.cursor) {
-      sub.handlers.onEvent(event);
+      sub.handlers.onEvent(event, event.seq > sub.highWater);
       sub.cursor = event.seq;
     }
     // 事件处理完才补发额度，消费跟不上时 daemon 自然暂停发送。

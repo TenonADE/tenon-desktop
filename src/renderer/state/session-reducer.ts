@@ -23,6 +23,8 @@ export interface SessionSlice {
   index: Record<string, number>;
   runStarted: boolean;
   activeTurnId?: string;
+  /** 桌面端看到当前这一轮开始的时间。补推或从快照恢复的轮次不知道何时开始，为 undefined。 */
+  turnStartedAt?: number;
   /** 已发出 SendTurn、还没收到 TurnStarted。 */
   sending: boolean;
   lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
@@ -101,6 +103,12 @@ export function reduceSession(slice: SessionSlice, event: SessionEvent): Session
   return { ...applyEvent(slice, event), cursor: Math.max(slice.cursor, event.seq) };
 }
 
+/** 实时到达的事件：另外记下轮次开始的时间。补推的历史事件用 reduceSession。 */
+export function receiveLive(slice: SessionSlice, event: SessionEvent, now: number): SessionSlice {
+  const next = reduceSession(slice, event);
+  return event.type === "TurnStarted" ? { ...next, turnStartedAt: now } : next;
+}
+
 function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
   switch (event.type) {
     // 会话的当前属性（remote、插件绑定、无人值守、配置、Runtime）只取自完整实体，不从 Run 或 Turn 推断。
@@ -112,7 +120,7 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
     case "RunEnded":
       return event.status === "failed" ? runFailed(slice, event.runId, event.reason) : slice;
     case "TurnStarted":
-      return { ...startTurn(slice, event.turn, true), activeTurnId: event.turn.id, sending: false };
+      return { ...startTurn(slice, event.turn, true), activeTurnId: event.turn.id, turnStartedAt: undefined, sending: false };
     case "TurnEnded":
       return {
         ...slice,
@@ -181,8 +189,8 @@ function startTurn(slice: SessionSlice, turn: Turn, live: boolean): SessionSlice
   return { ...next, pluginTurns: { ...next.pluginTurns, [turn.id]: wake } };
 }
 
-/** 用快照重建会话：条目直接装入，实体给出会话、Run 和轮次状态，cursor 取快照的 cursor。 */
-export function sliceFromSnapshot(snapshot: Snapshot): SessionSlice {
+/** 用快照重建会话：条目直接装入，实体给出会话、Run 和轮次状态，cursor 取快照的 cursor。previous 里同一轮的开始时间沿用。 */
+export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): SessionSlice {
   let slice = emptySlice(snapshot.sessionId);
   for (const item of snapshot.items) slice = put(slice, item);
   const runIds = new Set<string>();
@@ -197,7 +205,10 @@ export function sliceFromSnapshot(snapshot: Snapshot): SessionSlice {
   const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && runIds.has(entity.runId)) as Turn[];
   for (const turn of turns) slice = startTurn(slice, turn, false);
   const turn = turns.at(-1);
-  if (turn?.status === "running") slice.activeTurnId = turn.id;
+  if (turn?.status === "running") {
+    slice.activeTurnId = turn.id;
+    if (previous?.activeTurnId === turn.id) slice.turnStartedAt = previous.turnStartedAt;
+  }
   // 与逐条折叠一致：新一轮进行中时仍保留上一轮的结束状态。
   const ended = turns.findLast((entity): entity is Turn & { status: EndStatus } => entity.status !== "running");
   if (ended) {

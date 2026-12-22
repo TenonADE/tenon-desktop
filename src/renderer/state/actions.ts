@@ -13,7 +13,7 @@ import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoDaemon } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
-import { emptySlice, reduceSession, sliceFromSnapshot } from "./session-reducer";
+import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot } from "./session-reducer";
 import {
   cacheLocalPeer, cachedLocalPeer, isScratch, loadReadSeq, markRead, updateSlice, useApp, type ConnectHostRequest,
   type Draft,
@@ -105,12 +105,12 @@ function follow(id: string): void {
   c.subscribe(
     id,
     {
-      onEvent: (event) => {
-        updateSlice(id, (slice) => reduceSession(slice, event));
+      onEvent: (event, live) => {
+        updateSlice(id, (slice) => (live ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
         // 正在看的会话，新完成的回复直接算已读。
         if (event.type === "TurnEnded" && useApp.getState().selectedId === id) markRead(id);
       },
-      onSnapshot: (snapshot) => updateSlice(id, () => sliceFromSnapshot(snapshot)),
+      onSnapshot: (snapshot) => updateSlice(id, (slice) => sliceFromSnapshot(snapshot, slice)),
     },
     useApp.getState().sessions[id]?.cursor ?? 0,
   );

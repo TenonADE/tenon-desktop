@@ -1,47 +1,70 @@
-// 把连续的工具调用折叠成一组，组内只显示一行摘要。
-import type { SessionItem, ToolItem } from "@tenonade/protocol";
+// 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件。
+import type { AgentMessageItem, ReasoningItem, SessionItem, ToolItem } from "@tenonade/protocol";
 
-export type ToolGroupItem = { type: "tool-group"; id: string; tools: ToolItem[] };
-export type ThreadItem = SessionItem | ToolGroupItem;
+export type StepItem = ToolItem | ReasoningItem;
+export type StepsItem = { type: "steps"; id: string; steps: StepItem[] };
+export type ReplyItem = {
+  type: "reply";
+  id: string;
+  message: AgentMessageItem;
+  /** 一轮结束后的最后一条回复，latest 表示它属于最后一轮。 */
+  end?: "turn" | "latest";
+  /** 接在回复后面的改动卡，内容是这一轮带改动的工具调用。 */
+  edits: ToolItem[];
+};
+/** 一轮的最后不是回复时，改动卡单独占一行。 */
+export type ChangesItem = { type: "changes"; id: string; edits: ToolItem[] };
+export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem;
 
-/** 连续两个及以上的工具调用合成一组；单个工具保持原样。 */
-export function groupTimeline(items: readonly SessionItem[]): ThreadItem[] {
+const hasChanges = (item: SessionItem): item is ToolItem =>
+  item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
+
+/** activeTurnId 是还在进行的一轮，它的改动卡和回复操作等结束后再出现。 */
+export function groupTimeline(items: readonly SessionItem[], activeTurnId?: string): ThreadItem[] {
   const out: ThreadItem[] = [];
-  let run: ToolItem[] = [];
-  const flush = () => {
-    if (run.length === 1) out.push(run[0]!);
-    if (run.length > 1) out.push({ type: "tool-group", id: `group:${run[0]!.id}`, tools: run });
-    run = [];
-  };
-  for (const item of items) {
-    if (item.type === "tool") {
-      run.push(item);
-      continue;
+  let turnId: string | undefined;
+  let edits: ToolItem[] = [];
+  let reply: ReplyItem | undefined;
+
+  const endTurn = (latest: boolean) => {
+    if (turnId !== undefined && turnId !== activeTurnId) {
+      if (reply) reply.end = latest ? "latest" : "turn";
+      if (edits.length > 0) {
+        if (reply && out.at(-1) === reply) reply.edits = edits;
+        else out.push({ type: "changes", id: `changes:${turnId}`, edits });
+      }
     }
-    flush();
-    out.push(item);
+    edits = [];
+    reply = undefined;
+  };
+
+  for (const item of items) {
+    if (item.turnId !== undefined && item.turnId !== turnId) {
+      endTurn(false);
+      turnId = item.turnId;
+    }
+    if (hasChanges(item)) edits.push(item);
+    if (item.type === "tool" || item.type === "reasoning") {
+      const last = out.at(-1);
+      if (last?.type === "steps" && last.steps[0]!.turnId === item.turnId) last.steps.push(item);
+      else out.push({ type: "steps", id: `steps:${item.id}`, steps: [item] });
+    } else if (item.type === "agentMessage") {
+      // 刚开始、还没有文字的回复不占行，也不打断步骤。
+      if (!item.text) continue;
+      reply = { type: "reply", id: item.id, message: item, edits: [] };
+      out.push(reply);
+    } else out.push(item);
   }
-  flush();
+  endTurn(true);
   return out;
 }
 
-export interface ToolGroupSummary {
-  /** 例如 "read ×2 · search"，按首次出现的顺序。 */
-  label: string;
-  total: number;
-  running: number;
-  failed: number;
-}
+const same = (a: unknown, b: unknown) =>
+  a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, at) => value === b[at]));
 
-export function summarizeTools(tools: readonly ToolItem[]): ToolGroupSummary {
-  const counts = new Map<string, number>();
-  let running = 0;
-  let failed = 0;
-  for (const tool of tools) {
-    counts.set(tool.kind, (counts.get(tool.kind) ?? 0) + 1);
-    if (tool.status === "pending" || tool.status === "running") running++;
-    if (tool.status === "failed") failed++;
-  }
-  const label = [...counts].map(([kind, count]) => (count > 1 ? `${kind} ×${count}` : kind)).join(" · ");
-  return { label, total: tools.length, running, failed };
+/** 每次整理都会产生新的行对象，用内容判断一行有没有变，没变的行不重新渲染。 */
+export function sameRow(a: ThreadItem, b: ThreadItem): boolean {
+  if (a === b) return true;
+  if (a.type !== b.type || !["steps", "reply", "changes"].includes(a.type)) return false;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => same(a[key as keyof ThreadItem], b[key as keyof ThreadItem]));
 }

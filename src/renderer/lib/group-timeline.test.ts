@@ -1,57 +1,74 @@
-import type { SessionItem, ToolItem, ToolKind } from "@tenonade/protocol";
+import type { SessionItem, ToolItem } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { groupTimeline, summarizeTools } from "./group-timeline";
+import { groupTimeline, sameRow } from "./group-timeline";
 
-const tool = (id: string, kind: ToolKind, status: ToolItem["status"] = "completed"): ToolItem => ({
-  type: "tool",
-  id,
-  turnId: "t",
-  status,
-  kind,
-  title: id,
-  rawInput: null,
-  locations: [],
-  content: [],
+const tool = (id: string, extra: Partial<ToolItem> = {}): ToolItem => ({
+  type: "tool", id, turnId: "t1", status: "completed", kind: "read", title: id, rawInput: null, locations: [], content: [], ...extra,
 });
-const say = (id: string): SessionItem => ({ type: "agentMessage", id, turnId: "t", status: "completed", text: id });
+const edit = (id: string, extra: Partial<ToolItem> = {}) => tool(id, {
+  kind: "edit", content: [{ type: "diff", path: id + ".ts", hunks: [], additions: 1, deletions: 0, truncated: false }], ...extra,
+});
+const think = (id: string): SessionItem => ({ type: "reasoning", id, turnId: "t1", status: "completed", text: id });
+const say = (id: string, turnId = "t1", text = id): SessionItem => ({ type: "agentMessage", id, turnId, status: "completed", text });
+const user = (id: string, turnId: string): SessionItem => ({ type: "userMessage", id, turnId, status: "completed", text: id });
+const approval: SessionItem = {
+  type: "approval", id: "ap", turnId: "t1", parentItemId: "b", status: "pending", prompt: "run", options: ["allowOnce", "deny"],
+};
+const types = (items: SessionItem[], active?: string) => groupTimeline(items, active).map((item) => item.type);
 
-describe("groupTimeline", () => {
-  it("连续两个及以上的工具合成一组，单个工具保持原样", () => {
-    const items = groupTimeline([say("m1"), tool("a", "read"), tool("b", "search"), say("m2"), tool("c", "execute")]);
-    expect(items.map((item) => item.type)).toEqual(["agentMessage", "tool-group", "agentMessage", "tool"]);
-    expect(items[1]).toMatchObject({ id: "group:a", tools: [{ id: "a" }, { id: "b" }] });
+describe("步骤分组", () => {
+  it("连续的思考和工具合成一行，单个步骤也是一行", () => {
+    const rows = groupTimeline([say("m1"), think("r"), tool("a"), tool("b"), say("m2"), tool("c")], "t1");
+    expect(rows.map((row) => row.type)).toEqual(["reply", "steps", "reply", "steps"]);
+    expect(rows[1]).toMatchObject({ id: "steps:r", steps: [{ id: "r" }, { id: "a" }, { id: "b" }] });
   });
 
-  it("审批卡打断分组", () => {
-    const approval: SessionItem = {
-      type: "approval",
-      id: "ap",
-      turnId: "t",
-      parentItemId: "b",
-      status: "pending",
-      prompt: "run",
-      options: ["allowOnce", "deny"],
-    };
-    const items = groupTimeline([tool("a", "read"), tool("b", "read"), approval, tool("c", "execute"), tool("d", "execute")]);
-    expect(items.map((item) => item.type)).toEqual(["tool-group", "approval", "tool-group"]);
+  it("审批打断步骤，还没有文字的回复不占行也不打断", () => {
+    expect(types([tool("a"), tool("b"), approval, tool("c")], "t1")).toEqual(["steps", "approval", "steps"]);
+    expect(types([tool("a"), say("m", "t1", ""), tool("b")], "t1")).toEqual(["steps"]);
   });
 
-  it("组的 id 在追加工具时保持不变", () => {
-    const first = groupTimeline([tool("a", "read"), tool("b", "read")]);
-    const second = groupTimeline([tool("a", "read"), tool("b", "read"), tool("c", "edit")]);
-    expect(first[0]?.id).toBe(second[0]?.id);
+  it("追加步骤时行 ID 不变，展开状态才能保留", () => {
+    const [first] = groupTimeline([tool("a")], "t1");
+    const [second] = groupTimeline([tool("a"), tool("b")], "t1");
+    expect(first!.id).toBe(second!.id);
   });
 });
 
-describe("summarizeTools", () => {
-  it("按首次出现的顺序计数，等待和运行中都算进行中", () => {
-    const summary = summarizeTools([
-      tool("a", "read"),
-      tool("b", "search"),
-      tool("c", "read", "failed"),
-      tool("d", "execute", "running"),
-      tool("e", "execute", "pending"),
-    ]);
-    expect(summary).toEqual({ label: "read ×2 · search · execute ×2", total: 5, running: 2, failed: 1 });
+describe("一轮结束", () => {
+  it("改动卡接在最后一条回复后面，进行中不出现", () => {
+    const items = [user("u1", "t1"), edit("a"), say("m")];
+    expect(groupTimeline(items, "t1").at(-1)).toMatchObject({ type: "reply", edits: [] });
+    expect(groupTimeline(items).at(-1)).toMatchObject({ type: "reply", end: "latest", edits: [{ id: "a" }] });
+  });
+
+  it("最后不是回复时改动卡单独占一行；失败的编辑不算", () => {
+    expect(groupTimeline([say("m"), edit("a"), edit("b", { status: "failed" })]).at(-1))
+      .toMatchObject({ type: "changes", id: "changes:t1", edits: [{ id: "a" }] });
+    expect(types([edit("b", { status: "failed" })])).toEqual(["steps"]);
+  });
+
+  it("每轮只有最后一条回复带操作行，最后一轮的常驻", () => {
+    const rows = groupTimeline([user("u1", "t1"), say("m1"), tool("a"), say("m2"), user("u2", "t2"), say("m3", "t2")]);
+    expect(rows.flatMap((row) => (row.type === "reply" ? [[row.id, row.end]] : [])))
+      .toEqual([["m1", undefined], ["m2", "turn"], ["m3", "latest"]]);
+  });
+});
+
+describe("判断一行有没有变", () => {
+  it("内容相同的重新整理结果视为没变", () => {
+    const items = [user("u1", "t1"), tool("a"), edit("b"), say("m")];
+    const before = groupTimeline(items);
+    const after = groupTimeline([...items]);
+    expect(before.every((row, at) => sameRow(row, after[at]!))).toBe(true);
+  });
+
+  it("步骤更新、追加，或一轮结束时视为变了", () => {
+    const a = tool("a", { status: "running" });
+    const [row] = groupTimeline([a], "t1");
+    expect(sameRow(row!, groupTimeline([{ ...a, status: "completed" }], "t1")[0]!)).toBe(false);
+    expect(sameRow(row!, groupTimeline([a, tool("b")], "t1")[0]!)).toBe(false);
+    const reply = say("m");
+    expect(sameRow(groupTimeline([reply], "t1")[0]!, groupTimeline([reply])[0]!)).toBe(false);
   });
 });

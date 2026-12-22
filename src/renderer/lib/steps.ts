@@ -1,0 +1,146 @@
+// 步骤的说法：一组步骤的摘要、单个步骤在做什么、一轮改了哪些文件。只用协议里的字段，看不出内容的类型用通用说法。
+import type { DiffContent, SessionItem, ToolItem, ToolKind } from "@tenonade/protocol";
+import { joinList, t } from "../i18n";
+import type { StepItem } from "./group-timeline";
+
+export const kindOf = (step: StepItem): ToolKind => (step.type === "reasoning" ? "think" : step.kind);
+
+/** 项目内的文件只显示相对路径。 */
+export const relativePath = (path: string, root: string | undefined) =>
+  root && path.startsWith(root + "/") ? path.slice(root.length + 1) : path;
+
+const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
+const diffsOf = (tool: ToolItem) => tool.content.filter((content): content is DiffContent => content.type === "diff");
+const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
+
+function pathsOf(tool: ToolItem): string[] {
+  const diffs = diffsOf(tool);
+  return [...new Set((diffs.length > 0 ? diffs : tool.locations).map((item) => item.path))];
+}
+
+/** 搜索和网页的标题常常只有工具名，输入里有查询词或网址时用它。 */
+function inputText(tool: ToolItem): string | undefined {
+  const input = tool.rawInput;
+  if (!input || typeof input !== "object" || Array.isArray(input)) return;
+  return [input.pattern, input.query, input.url].find((value): value is string => typeof value === "string" && value !== "");
+}
+
+/** 这一步的对象：命令、文件、查询词或标题。 */
+export function stepDetail(step: StepItem, root?: string): string {
+  if (step.type === "reasoning") return firstLine(step.text).replace(/^[#*\s]+|\*+$/g, "");
+  if (step.kind === "execute") return firstLine(step.command ?? step.title);
+  if (step.kind === "search" || step.kind === "fetch") return inputText(step) ?? step.title;
+  return joinList(pathsOf(step).map((path) => relativePath(path, root))) || step.title;
+}
+
+export const stepRunning = (step: StepItem) => step.status === "running" || step.status === "pending";
+
+/** 步骤前面的动词。还没开始的（多半在等确认）不说成正在做。 */
+export function stepVerb(step: StepItem): string {
+  if (step.status === "pending") return t("steps.pending");
+  return t(`${step.status === "running" ? "steps.doing" : "steps.did"}.${kindOf(step)}`);
+}
+
+/** 一步的完整说法，例如“正在运行 pnpm test”。 */
+export const stepText = (step: StepItem, root?: string) => [stepVerb(step), stepDetail(step, root)].filter(Boolean).join(" ");
+
+/** 摘要里的一段，改动的增减数单独给出以便着色。 */
+export interface SummaryPart {
+  text: string;
+  additions?: number;
+  deletions?: number;
+}
+
+export interface StepsSummary {
+  parts: SummaryPart[];
+  failed: number;
+  /** 出现过的步骤类型，最多 3 个，不重复。 */
+  icons: ToolKind[];
+  /** 最近一个还没结束的步骤。 */
+  current?: StepItem;
+}
+
+const FILE_KINDS = ["edit", "delete", "move"] as const;
+/** 图标放不下时先留改动和命令。 */
+const ICON_ORDER: ToolKind[] = ["edit", "execute", "delete", "move", "read", "search", "fetch", "other", "switch_mode", "think"];
+
+export function summarizeSteps(steps: readonly StepItem[]): StepsSummary {
+  const tools = steps.filter((step): step is ToolItem => step.type === "tool" && !stepRunning(step));
+  const of = (kind: ToolKind) => tools.filter((tool) => tool.kind === kind);
+  const parts: SummaryPart[] = [];
+  const add = (key: "steps.commands" | "steps.searches" | "steps.reads" | "steps.fetches", count: number) => {
+    if (count > 0) parts.push({ text: t(key, { count }) });
+  };
+
+  add("steps.commands", of("execute").length);
+  for (const kind of FILE_KINDS) {
+    // 失败和取消的编辑没有改动文件，只计入失败数。
+    const done = of(kind).filter((tool) => tool.status === "completed");
+    if (done.length === 0) continue;
+    const names = [...new Set(done.flatMap(pathsOf))].map(baseName);
+    const shown = joinList(names.slice(0, 2));
+    const files = names.length > 2 ? t("steps.moreFiles", { files: shown, count: names.length - 2 })
+      : shown || t("steps.someFiles", { count: done.length });
+    const diffs = done.flatMap(diffsOf);
+    parts.push({
+      text: t(`steps.files.${kind}`, { files }),
+      ...(diffs.length > 0 ? {
+        additions: diffs.reduce((sum, diff) => sum + diff.additions, 0),
+        deletions: diffs.reduce((sum, diff) => sum + diff.deletions, 0),
+      } : {}),
+    });
+  }
+  const reads = of("read");
+  add("steps.reads", new Set(reads.flatMap(pathsOf)).size + reads.filter((tool) => pathsOf(tool).length === 0).length);
+  add("steps.searches", of("search").length);
+  add("steps.fetches", of("fetch").length);
+  const others = [...of("other"), ...of("switch_mode")];
+  if (others.length === 1) parts.push({ text: t("steps.otherOne", { title: others[0]!.title }) });
+  if (others.length > 1) parts.push({ text: t("steps.others", { count: others.length }) });
+
+  const current = steps.findLast(stepRunning);
+  const failed = steps.filter((step) => step.status === "failed").length;
+  if (parts.length === 0 && failed === 0 && !current) parts.push({ text: t("steps.thought") });
+  return { parts, failed, icons: ICON_ORDER.filter((kind) => steps.some((step) => kindOf(step) === kind)).slice(0, 3), ...(current ? { current } : {}) };
+}
+
+/** 当前这一轮正在做什么，取最后一个还没结束的条目。 */
+export function currentActivity(items: readonly SessionItem[], turnId: string, root?: string): string {
+  const item = items.findLast((entry) => entry.turnId === turnId && entry.status === "running" && entry.type !== "delegation");
+  switch (item?.type) {
+    case "tool": return stepText(item, root);
+    case "reasoning": return t("steps.doing.think");
+    case "agentMessage": return t("steps.replying");
+    case "subagent": return t("steps.subagentWorking");
+    case "compaction": return t("compaction.running");
+    default: return t("steps.working");
+  }
+}
+
+export interface FileChange {
+  path: string;
+  additions: number;
+  deletions: number;
+  diffs: DiffContent[];
+}
+
+/** 合并同一文件的多次改动，按改动行数从多到少排列。 */
+export function fileChanges(edits: readonly ToolItem[]): FileChange[] {
+  const files = new Map<string, FileChange>();
+  for (const diff of edits.flatMap(diffsOf)) {
+    const file = files.get(diff.path) ?? { path: diff.path, additions: 0, deletions: 0, diffs: [] };
+    file.additions += diff.additions;
+    file.deletions += diff.deletions;
+    file.diffs.push(diff);
+    files.set(diff.path, file);
+  }
+  return [...files.values()].sort((a, b) => b.additions + b.deletions - (a.additions + a.deletions));
+}
+
+/** 计时文字，例如“42 秒”“1 分 08 秒”。 */
+export function elapsedText(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+  if (h > 0) return t("steps.elapsedHours", { h, m });
+  return m > 0 ? t("steps.elapsedMinutes", { m, s: String(s).padStart(2, "0") }) : t("steps.elapsedSeconds", { s });
+}

@@ -1,0 +1,70 @@
+import { Collapsible } from "@base-ui/react/collapsible";
+import type { ToolItem } from "@tenonade/protocol";
+import { ChevronDown, FileText } from "lucide-react";
+import { useContext, useMemo } from "react";
+import { cn } from "@/lib/cn";
+import { fileChanges, relativePath, type FileChange } from "@/lib/steps";
+import { useT } from "@/i18n";
+import { cardClass } from "./row";
+import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
+import { DiffCount, DiffView } from "./sections";
+
+const PREVIEW = 3;
+const rowClass =
+  "group/file flex h-7.5 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0";
+
+function FileRow({ id, file, root }: { id: string; file: FileChange; root: string | undefined }) {
+  const [open, setOpen] = useExpanded(`${id}/file:${file.path}`);
+  const path = relativePath(file.path, root);
+  const slash = path.lastIndexOf("/") + 1;
+  return (
+    <Collapsible.Root open={open} onOpenChange={setOpen}>
+      <Collapsible.Trigger className={rowClass} title={file.path}>
+        <FileText className="text-fg-subtle" />
+        {/* 太长时先截目录，文件名始终完整。 */}
+        <span className="flex min-w-0 flex-1 font-mono text-xs">
+          <span className="truncate text-fg-subtle">{path.slice(0, slash)}</span>
+          <span className="max-w-full shrink-0 truncate">{path.slice(slash)}</span>
+        </span>
+        <span className="font-mono text-xs"><DiffCount additions={file.additions} deletions={file.deletions} /></span>
+      </Collapsible.Trigger>
+      <Fold>
+        <div className="space-y-1.5 px-2 pt-1 pb-2">
+          {file.diffs.map((diff, at) => <DiffView key={at} diff={diff} />)}
+        </div>
+      </Fold>
+    </Collapsible.Root>
+  );
+}
+
+/** 一轮改动的文件，改得多的在前，先显示 3 个；点文件在卡内看改动。 */
+export function ChangesCard({ id, edits }: { id: string; edits: ToolItem[] }) {
+  const t = useT();
+  const { sessionId } = useContext(ThreadContext);
+  const root = useProjectRoot(sessionId);
+  const files = useMemo(() => fileChanges(edits), [edits]);
+  const [all, setAll] = useExpanded(`${id}/files`);
+  const row = (file: FileChange) => <FileRow key={file.path} id={id} file={file} root={root} />;
+  return (
+    <Collapsible.Root open={all} onOpenChange={setAll} render={<section aria-label={t("steps.filesChanged", { count: files.length })} />} className={cn(cardClass, "p-2")}>
+      <div className="flex h-7.5 items-center gap-2 px-2 font-medium text-fg">
+        {t("steps.filesChanged", { count: files.length })}
+        <span className="font-normal">
+          <DiffCount additions={files.reduce((sum, file) => sum + file.additions, 0)} deletions={files.reduce((sum, file) => sum + file.deletions, 0)} />
+        </span>
+      </div>
+      {files.slice(0, PREVIEW).map(row)}
+      {files.length > PREVIEW && (
+        <>
+          <Fold>{files.slice(PREVIEW).map(row)}</Fold>
+          <Collapsible.Trigger className={cn(rowClass, "text-fg-subtle")}>
+            <ChevronDown className={cn("transition-transform", all && "rotate-180")} />
+            {all ? t("steps.collapse") : t("steps.showMoreFiles", { count: files.length - PREVIEW })}
+          </Collapsible.Trigger>
+        </>
+      )}
+    </Collapsible.Root>
+  );
+}
+
+export const ChangesRow = ({ item }: { item: { id: string; edits: ToolItem[] } }) => <ChangesCard id={item.id} edits={item.edits} />;

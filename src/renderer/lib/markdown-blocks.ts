@@ -29,3 +29,13 @@ export function splitMarkdownBlocks(text: string): string[] {
   if (current.length > 0) blocks.push(current.join("\n"));
   return blocks;
 }
+
+/** 代码块标题：信息串里写了文件名就用文件名，否则用语言名。认得 ```ts src/a.ts、```ts title="a.ts"、```ts:src/a.ts 这几种写法。 */
+export function codeInfo(lang: string, meta = ""): { lang: string; name: string } {
+  const [head = "", ...rest] = lang.split(":");
+  const inline = rest.join(":").replace(/^\d+:\d+:/, "");
+  const titled = /(?:title|file|filename)=(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(meta);
+  const bare = meta.split(/\s+/).find((word) => /^[\w@./-]*[\w-]+\.\w+$/.test(word));
+  const name = titled?.[1] ?? titled?.[2] ?? titled?.[3] ?? (inline || bare);
+  return { lang: head.toLowerCase(), name: name || head };
+}

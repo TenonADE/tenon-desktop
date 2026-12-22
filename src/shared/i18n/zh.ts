@@ -6,6 +6,7 @@ import { main } from "./messages/main";
 import { settings } from "./messages/settings";
 import { shell } from "./messages/shell";
 import { sidebar } from "./messages/sidebar";
+import { steps } from "./messages/steps";
 import { thread } from "./messages/thread";
 
-export const zh = { ...common.zh, ...appearance.zh, ...shell.zh, ...composer.zh, ...thread.zh, ...settings.zh, ...lib.zh, ...main.zh, ...sidebar.zh };
+export const zh = { ...common.zh, ...appearance.zh, ...shell.zh, ...composer.zh, ...thread.zh, ...steps.zh, ...settings.zh, ...lib.zh, ...main.zh, ...sidebar.zh };

@@ -1,60 +1,124 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import type { SessionItem } from "@tenonade/protocol";
-import { ArrowDown } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { ChevronDown } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { groupTimeline, type ThreadItem } from "@/lib/group-timeline";
 import { useApp, useSlice } from "@/state/store";
-import { ThreadRow } from "./registry";
 import { useT } from "@/i18n";
+import { ThreadRow } from "./registry";
+import { ThreadContext } from "./scope";
+import { TurnStatus } from "./turn-status";
+import { TurnTicks, type TurnMark } from "./turn-ticks";
 
 const NO_ITEMS: SessionItem[] = [];
+/** 离底部超过这么多才算离开底部。 */
+const AWAY = 40;
+/** 展开动画（340ms）结束后再恢复贴底。 */
+const HOLD_MS = 420;
+/** 跳到某一轮时，那句话离顶边的距离。 */
+const JUMP_MARGIN = 32;
 
-/** 消息流：虚拟列表，默认贴底；往上翻后出现“跳到最新”。断线时保留内容并置灰，审批、回答等操作一律禁用。 */
+interface Edges {
+  start: boolean;
+  end: boolean;
+  /** 离开底部时消息流的内容，之后有变化就提示有新内容。 */
+  leftAt?: SessionItem[];
+  /** 视口里正在看的是第几轮。 */
+  turn: number;
+}
+
+/** 消息流：虚拟列表，默认贴底；往上翻后不再跟随，出现“回到底部”。断线时内容置灰，仍可翻看和复制。 */
 export function Thread({ sessionId }: { sessionId: string }) {
   const t = useT();
   const entries = useSlice(sessionId, (slice) => slice.items) ?? NO_ITEMS;
+  const activeTurnId = useSlice(sessionId, (slice) => slice.activeTurnId);
+  const pluginTurns = useSlice(sessionId, (slice) => slice.pluginTurns);
   const online = useApp((state) => state.connection.status === "open");
-  const items = useMemo(() => groupTimeline(entries), [entries]);
-  const list = useRef<LegendListRef>(null);
-  const [atEnd, setAtEnd] = useState(true);
+  const items = useMemo(() => groupTimeline(entries, activeTurnId), [entries, activeTurnId]);
+  const turns = useMemo(() => items.flatMap((item): TurnMark[] =>
+    item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]) ? [{ id: item.id, text: item.text }] : []), [items, pluginTurns]);
 
+  const list = useRef<LegendListRef>(null);
+  const [edges, setEdges] = useState<Edges>({ start: true, end: true, turn: 0 });
+  const latest = useRef({ entries, turns });
+  useEffect(() => {
+    latest.current = { entries, turns };
+  });
+
+  const measure = useCallback(() => {
+    const state = list.current?.getState();
+    if (!state) return;
+    const { entries: now, turns: marks } = latest.current;
+    const start = state.scroll <= 1;
+    const end = state.distanceFromEnd <= AWAY;
+    // 贴着底部时当前轮就是最后一轮，否则取顶边附近往上最近的一句。
+    const at = state.distanceFromEnd <= 4 ? marks.length - 1
+      : marks.findLastIndex(({ id }) => (state.positionByKey(id) ?? Infinity) <= state.scroll + 90);
+    const turn = Math.max(0, at);
+    setEdges((before) => before.start === start && before.end === end && before.turn === turn ? before
+      : { start, end, turn, ...(end ? {} : { leftAt: before.leftAt ?? now }) });
+  }, []);
+  useEffect(() => list.current?.getState().listen("totalSize", () => requestAnimationFrame(measure)), [measure]);
+  useEffect(measure, [measure, turns.length]);
+
+  const [holding, setHolding] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const hold = useCallback(() => {
+    clearTimeout(timer.current);
+    setHolding(true);
+    // 刚打开时列表还在守着“初始停在底部”，主动滚到原位让它放手。
+    const now = list.current?.getState();
+    if (now) void list.current?.scrollToOffset({ offset: now.scroll, animated: false });
+    timer.current = setTimeout(() => {
+      const state = list.current?.getState();
+      // 展开的内容长出去了就算离开底部，不再跟随；没长出去就接着贴底。
+      if (state && state.distanceFromEnd <= AWAY) void list.current?.scrollToEnd({ animated: false });
+      setHolding(false);
+      measure();
+    }, HOLD_MS);
+  }, [measure]);
+  const scope = useMemo(() => ({ sessionId, hold }), [sessionId, hold]);
+
+  const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
   return (
-    <div className={cn("relative min-h-0 flex-1 transition-opacity", !online && "opacity-60")} aria-disabled={!online}>
-      <fieldset disabled={!online} className="contents">
-      <LegendList<ThreadItem>
-        key={sessionId}
-        ref={list}
-        data={items}
-        extraData={sessionId}
-        keyExtractor={(item) => item.id}
-        getItemType={(item) => item.type}
-        renderItem={({ item }) => (
-          <div className="mx-auto w-full max-w-3xl px-6">
-            <ThreadRow item={item} sessionId={sessionId} />
-          </div>
+    <ThreadContext value={scope}>
+      <div className={cn("tn-col relative min-h-0 flex-1 transition-opacity", !online && "opacity-60")}>
+        <div className="tn-feed h-full" data-start={edges.start || undefined} data-end={edges.end || undefined}>
+          <LegendList<ThreadItem>
+            ref={list}
+            data={items}
+            keyExtractor={(item) => item.id}
+            getItemType={(item) => item.type}
+            renderItem={({ item, index, data }) => <ThreadRow item={item} previous={data[index - 1]?.type} sessionId={sessionId} />}
+            estimatedItemSize={72}
+            initialScrollAtEnd
+            maintainScrollAtEnd={!holding}
+            maintainScrollAtEndThreshold={0.02}
+            maintainVisibleContentPosition={{ data: true, size: true, anchor: "start" }}
+            onScroll={measure}
+            style={{ height: "100%" }}
+            contentContainerStyle={{ paddingTop: 30, paddingBottom: 40 }}
+            ListFooterComponent={<div className="tn-lane pt-4"><TurnStatus sessionId={sessionId} /></div>}
+          />
+        </div>
+        {turns.length > 1 && (
+          <TurnTicks turns={turns} current={edges.turn}
+            onJump={(key) => void list.current?.scrollToKey({ key, viewOffset: JUMP_MARGIN, animated: true })} />
         )}
-        estimatedItemSize={56}
-        alignItemsAtEnd
-        initialScrollAtEnd
-        maintainScrollAtEnd
-        maintainVisibleContentPosition
-        onScroll={() => setAtEnd(list.current?.getState().isAtEnd ?? true)}
-        style={{ height: "100%" }}
-        contentContainerStyle={{ paddingTop: 16, paddingBottom: 16 }}
-      />
-      </fieldset>
-      {!atEnd && (
-        <Button
-          size="sm"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md"
-          onClick={() => void list.current?.scrollToEnd({ animated: true })}
+        <button
+          type="button" aria-label={t(hasNew ? "steps.toBottomNew" : "steps.toBottom")}
+          disabled={edges.end} onClick={() => void list.current?.scrollToEnd({ animated: true })}
+          className={cn(
+            "absolute bottom-3 left-1/2 -ml-[17px] grid size-8.5 place-items-center rounded-full bg-popover text-fg-body shadow-popover transition-[opacity,transform] outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
+            edges.end && "invisible translate-y-1.5 opacity-0",
+          )}
         >
-          <ArrowDown />
-          {t("thread.jumpToLatest")}
-        </Button>
-      )}
-    </div>
+          <ChevronDown className="size-4" />
+          {hasNew && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-popover" />}
+        </button>
+      </div>
+    </ThreadContext>
   );
 }

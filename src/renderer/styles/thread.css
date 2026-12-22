@@ -1,0 +1,213 @@
+/* 任务过程：正文栏、步骤竖线、轮次刻度和进行中的动画。 */
+
+/* 正文栏按字号定宽（每行约 48 个字），窄窗口收小左右留白。 */
+.tn-col {
+  container: tn-col / inline-size;
+}
+.tn-lane {
+  --tn-prose: 15px;
+  width: 100%;
+  max-width: calc(48 * var(--tn-prose) + 72px);
+  margin-inline: auto;
+  padding-inline: 32px;
+  font-size: var(--tn-prose);
+  line-height: 1.65;
+}
+@container tn-col (max-width: 560px) {
+  .tn-lane {
+    padding-inline: 16px;
+  }
+}
+
+/* 上下边缘渐隐，滚到头的那一边不渐隐。 */
+@property --tn-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 28px;
+}
+@property --tn-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 28px;
+}
+.tn-feed {
+  mask: linear-gradient(transparent, #000 var(--tn-fade-start) calc(100% - var(--tn-fade-end)), transparent);
+  transition:
+    --tn-fade-start var(--tn-duration-base),
+    --tn-fade-end var(--tn-duration-base);
+}
+.tn-feed[data-start] {
+  --tn-fade-start: 0px;
+}
+.tn-feed[data-end] {
+  --tn-fade-end: 0px;
+}
+.tn-feed > * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--tn-border-strong) transparent;
+}
+
+/* 展开的步骤：一条竖线串起圆点。 */
+.tn-step {
+  position: relative;
+  padding-left: 26px;
+}
+.tn-step::before {
+  content: "";
+  position: absolute;
+  left: 7.25px;
+  top: 15px;
+  bottom: -15px;
+  width: 1.5px;
+  background: var(--color-accent-rail);
+}
+.tn-step:last-of-type::before {
+  display: none;
+}
+.tn-step::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 11px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent-rail);
+  box-shadow: 0 0 0 2px var(--tn-surface-app);
+}
+.tn-step-live::after {
+  background: var(--tn-accent-default);
+  animation: tn-breathe 1.6s infinite;
+}
+.tn-step-failed::after {
+  background: var(--tn-status-error);
+}
+@keyframes tn-breathe {
+  50% {
+    box-shadow:
+      0 0 0 2px var(--tn-surface-app),
+      0 0 0 6px var(--color-accent-surface);
+  }
+}
+
+/* 进行中：九点和扫光。 */
+.tn-nine {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 3px);
+  gap: 1.5px;
+}
+.tn-nine i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--tn-accent-default);
+  animation: tn-nine 1.2s infinite;
+}
+@keyframes tn-nine {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+.tn-shine {
+  background: linear-gradient(90deg, var(--tn-text-tertiary) 35%, var(--tn-text-primary) 50%, var(--tn-text-tertiary) 65%);
+  background-size: 240% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: tn-shine 2.2s linear infinite;
+}
+@keyframes tn-shine {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+/* 轮次刻度：放在正文左侧的留白里，留白不够时收窄，再窄就不显示。 */
+.tn-ticks {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  z-index: 10;
+  display: none;
+  max-height: 80%;
+  padding: 8px 0 8px 6px;
+  transform: translateY(-50%);
+}
+.tn-ticks > div > button {
+  display: flex;
+  flex: 0 1 7px;
+  min-height: 2px;
+  width: 24px;
+  align-items: center;
+  outline: none;
+  transition: flex-basis var(--tn-duration-base);
+}
+.tn-ticks > div > button::before {
+  content: "";
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tn-text-disabled);
+  transition:
+    width var(--tn-duration-base),
+    background var(--tn-duration-base);
+}
+.tn-ticks > div > button[aria-current]::before {
+  width: 14px;
+  background: var(--tn-text-body);
+}
+.tn-ticks[data-hover] > div > button {
+  flex-basis: 12px;
+}
+.tn-ticks[data-hover] > div > button::before {
+  width: 10px;
+}
+.tn-ticks > div > button[data-near="2"]::before {
+  width: 12px;
+}
+.tn-ticks > div > button[data-near="1"]::before {
+  width: 15px;
+  background: var(--tn-text-tertiary);
+}
+.tn-ticks > div > button[data-near="0"]::before {
+  width: 20px;
+  background: var(--tn-text-primary);
+}
+.tn-ticks > div > button:focus-visible::before {
+  background: var(--tn-accent-default);
+}
+.tn-ticks-list {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 280px;
+  max-height: 60cqh;
+  overflow-y: auto;
+  transform: translateY(-50%);
+  animation: tn-appear 150ms;
+}
+@keyframes tn-appear {
+  from {
+    opacity: 0;
+  }
+}
+@container tn-col (min-width: 600px) {
+  .tn-ticks {
+    display: flex;
+  }
+}
+@container tn-col (min-width: 840px) {
+  .tn-ticks {
+    left: 8px;
+  }
+  .tn-ticks > div > button {
+    width: 30px;
+  }
+}

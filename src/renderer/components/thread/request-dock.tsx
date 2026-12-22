@@ -1,0 +1,264 @@
+// 固定在输入框上方的确认区：审批、委派授权、提问、MCP 表单和网址。多件待处理时一次显示一件，可以前后切换。
+import { Collapsible } from "@base-ui/react/collapsible";
+import type { ApprovalItem, DelegationItem, QuestionItem } from "@tenonade/protocol";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { Spinner } from "@/components/ui/spinner";
+import { peerName } from "@/lib/remote";
+import { relativePath } from "@/lib/steps";
+import { currentPeer, type SessionSlice } from "@/state/session-reducer";
+import { decideApproval, decideDelegation } from "@/state/actions";
+import { runtimeLabel, useApp } from "@/state/store";
+import { useT } from "@/i18n";
+import { ElicitationForm } from "./elicitation-card";
+import { Markdown } from "./markdown";
+import { PlainQuestion } from "./question-card";
+import { WaitDot } from "./row";
+import { Fold, useParentTool, useProjectRoot } from "./scope";
+import { DiffCount, DiffView, preClass } from "./sections";
+
+type Request = ApprovalItem | DelegationItem | QuestionItem;
+
+const NONE: Request[] = [];
+const isQuestion = (request: Request) => request.type === "question";
+const pendingOf = (slice: SessionSlice) => slice.pendingRequests.map((id) => slice.items[slice.index[id]!] as Request);
+
+/** 新出现的一件在这段时间内不接受按键，避免处理上一件或发送消息时的连按落到它上面。 */
+const KEY_DELAY_MS = 300;
+
+interface KeyScope {
+  frame: RefObject<HTMLDivElement | null>;
+  /** 输入框所在的容器，用来判断用户是不是正在打字。 */
+  composer: RefObject<HTMLElement | null>;
+}
+
+/** 这次按键能不能用来处理确认：焦点在卡片上，或输入框为空且没有打开的弹层。 */
+function acceptsKey(event: KeyboardEvent, { frame, composer }: KeyScope): boolean {
+  if (event.isComposing || event.keyCode === 229 || event.repeat) return false;
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
+  if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return false;
+  const target = event.target as HTMLElement;
+  // 焦点在按钮上时回车交给按钮自己处理。
+  if (frame.current?.contains(target)) return event.key !== "Enter" || !target.closest("button");
+  const field = composer.current?.querySelector("textarea");
+  if (field?.value) return false;
+  // 焦点在空输入框里按数字多半是要打字，不当成选择。
+  return target === document.body || (target === field && !/^\d$/.test(event.key));
+}
+
+interface Decision {
+  id: string;
+  label: string;
+  title?: string;
+  run(): Promise<void>;
+}
+
+/** 选项按钮和快捷键：回车是“允许一次”，Esc 是“拒绝”，数字是第几个选项。 */
+function Decisions({ options, active, keys, disabled }: { options: Decision[]; active: boolean; keys: KeyScope; disabled: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (option: Decision) => {
+    setBusy(true);
+    try {
+      await option.run();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const latest = useRef<(event: KeyboardEvent) => void>(undefined);
+  useEffect(() => {
+    latest.current = (event) => {
+      if (disabled || busy || !acceptsKey(event, keys)) return;
+      const option = event.key === "Enter" ? options.find(({ id }) => id === "allowOnce")
+        : event.key === "Escape" ? options.find(({ id }) => id === "deny")
+          : /^[1-9]$/.test(event.key) ? options[Number(event.key) - 1] : undefined;
+      if (!option) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void run(option);
+    };
+  });
+  useEffect(() => {
+    if (!active) return;
+    const from = performance.now() + KEY_DELAY_MS;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (performance.now() >= from) latest.current?.(event);
+    };
+    // 捕获阶段先看输入框里有没有字，输入框自己处理完回车后内容可能已经清空。
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [active]);
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {options.map((option, at) => (
+        <Button
+          key={option.id} title={option.title} disabled={disabled || busy} onClick={() => void run(option)}
+          variant={option.id === "allowOnce" ? "primary" : option.id.startsWith("allow") ? "secondary" : "ghost"}
+        >
+          {option.label}
+          <Kbd aria-hidden>{option.id === "allowOnce" ? "↵" : option.id === "deny" ? "Esc" : at + 1}</Kbd>
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** 在哪台电脑的哪个项目里执行。 */
+function Where({ sessionId }: { sessionId: string }) {
+  const t = useT();
+  const computer = useApp((state) => {
+    const slice = state.sessions[sessionId];
+    const peer = slice && currentPeer(slice);
+    return peer ? peerName(peer, state.peers, state.remoteRuntimes) : (state.host?.name ?? t("common.localHostInline"));
+  });
+  const project = useApp((state) => state.projects.find((entry) => entry.id === state.sessions[sessionId]?.session?.projectId)?.name);
+  return (
+    <p className="mb-2.5 text-[12.5px] text-fg-muted">
+      {project ? t("steps.where", { computer, project }) : t("steps.whereComputer", { computer })}
+    </p>
+  );
+}
+
+const APPROVAL_ORDER = ["allowOnce", "allowSession", "allowAlways", "deny", "cancel"] as const;
+
+interface RequestProps {
+  sessionId: string;
+  active: boolean;
+  keys: KeyScope;
+  disabled: boolean;
+}
+
+function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem }) {
+  const t = useT();
+  const tool = useParentTool(rest.sessionId, item.parentItemId);
+  const root = useProjectRoot(rest.sessionId);
+  const diffs = tool?.content.filter((content) => content.type === "diff") ?? [];
+  return (
+    <>
+      <div className="mt-1.5 mb-2.5 max-h-[38vh] space-y-2 overflow-y-auto">
+        <Markdown id={item.id} text={item.prompt} className="max-w-full break-words whitespace-pre-line text-fg" />
+        {tool?.command && <pre className={`${preClass} rounded-md border border-line bg-code px-3 py-2 text-fg`}>{tool.command}</pre>}
+        {diffs.map((diff, at) => (
+          <div key={at} className="space-y-1">
+            <div className="font-mono text-xs">{relativePath(diff.path, root)} <DiffCount additions={diff.additions} deletions={diff.deletions} /></div>
+            <DiffView diff={diff} />
+          </div>
+        ))}
+      </div>
+      <Where sessionId={rest.sessionId} />
+      <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id)).map((id) => ({
+        id, label: t(`approval.${id}`), run: () => decideApproval(rest.sessionId, item.id, id),
+      }))} />
+    </>
+  );
+}
+
+function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationItem }) {
+  const t = useT();
+  const { delegation } = item;
+  const runtime = useApp((state) => runtimeLabel(state.runtimes, delegation.runtimeId));
+  const supported = useApp((state) => state.features.sessionCollaboration);
+  const ask = delegation.permissionRequest!;
+  return (
+    <>
+      <div className="mt-1.5 mb-2.5 max-h-[38vh] space-y-1 overflow-y-auto">
+        <p className="text-fg">{t("delegation.morePermission", {
+          from: t(`delegation.perm.${ask.parentMode}`), harness: runtime, to: t(`delegation.perm.${ask.requestedMode}`),
+        })}</p>
+        <p className="selectable text-[12.5px] whitespace-pre-wrap text-fg-muted">{item.task}</p>
+      </div>
+      <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).map((id) => ({
+        id, label: t(`delegation.${id}`), run: () => decideDelegation(rest.sessionId, delegation.id, id),
+        ...(id === "allowSession" ? { title: t("delegation.sessionHint") } : {}),
+      }))} />
+    </>
+  );
+}
+
+function RequestBody({ item, ...rest }: RequestProps & { item: Request }): ReactNode {
+  if (item.type === "approval") return <ApprovalRequest item={item} {...rest} />;
+  if (item.type === "delegation") return <DelegationRequest item={item} {...rest} />;
+  return item.elicitation
+    ? <ElicitationForm item={item} sessionId={rest.sessionId} />
+    : <PlainQuestion item={item} sessionId={rest.sessionId} />;
+}
+
+function RequestTitle({ item }: { item: Request }) {
+  const t = useT();
+  const server = item.type === "approval" ? item.mcpServerName : item.type === "question" ? item.elicitation?.serverName : undefined;
+  return (
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-xs font-medium text-status-waiting">
+      {t(item.type === "approval" ? "approval.waiting" : item.type === "delegation" ? "delegation.authorize" : "steps.waitingAnswer")}
+      {server && <span className="font-normal text-fg-muted">· {t("mcp.from", { name: server })}</span>}
+      {item.type === "approval" && item.reviewingSession && (
+        <span className="flex items-center gap-1 font-normal text-fg-muted">
+          · <Spinner className="size-2.5" />{t("approval.reviewing")}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function RequestDock({ sessionId, composer }: { sessionId: string; composer: RefObject<HTMLElement | null> }) {
+  const t = useT();
+  const online = useApp((state) => state.connection.status === "open");
+  const pending = useApp(useShallow((state) => {
+    const slice = state.sessions[sessionId];
+    return slice ? pendingOf(slice) : NONE;
+  }));
+  // 全部处理完后，收起动画期间仍显示最后的内容。
+  const [shown, setShown] = useState(pending);
+  if (pending.length > 0 && pending !== shown) setShown(pending);
+  const open = pending.length > 0;
+
+  const [selected, setSelected] = useState<string>();
+  const at = Math.max(0, shown.findIndex((item) => item.id === selected));
+  const current = shown[at];
+  const frame = useRef<HTMLDivElement>(null);
+  const opened = useRef(false);
+
+  // 打开任务时聚焦待确认的卡片，按键即可处理。之后新出现的只在没有其他焦点时聚焦，不抢正在用的控件。
+  const focusId = open && current && !isQuestion(current) ? current.id : undefined;
+  useEffect(() => {
+    const active = document.activeElement;
+    const idle = active === document.body || (!opened.current && !active?.matches("input, textarea"));
+    if (focusId && idle) frame.current?.focus({ preventScroll: true });
+    opened.current = true;
+  }, [focusId]);
+
+  if (!current) return null;
+  const step = (by: number) => setSelected(shown[(at + by + shown.length) % shown.length]!.id);
+  return (
+    <Collapsible.Root open={open} className="tn-col shrink-0">
+      <Fold className="duration-slow">
+        <fieldset disabled={!online || !open} className="tn-lane pt-1 pb-2">
+          <div
+            ref={frame} role="group" aria-label={t("steps.waiting")} tabIndex={-1}
+            className="max-h-[56vh] overflow-y-auto rounded-xl border border-status-waiting/45 bg-raised px-3.5 pt-3 pb-3 text-[13px] leading-normal text-fg-body shadow-md outline-none focus-visible:border-status-waiting"
+          >
+            <div className="flex items-center gap-2.5">
+              <WaitDot className="ml-0.5" />
+              <RequestTitle item={current} />
+              {shown.length > 1 && (
+                <div className="flex shrink-0 items-center gap-0.5 text-xs text-fg-muted">
+                  <span className="mr-1 tabular-nums">{t("steps.requestPosition", { index: at + 1, count: shown.length })}</span>
+                  <Button size="icon-sm" variant="ghost" aria-label={t("steps.previousRequest")} onClick={() => step(-1)}><ChevronLeft /></Button>
+                  <Button size="icon-sm" variant="ghost" aria-label={t("steps.nextRequest")} onClick={() => step(1)}><ChevronRight /></Button>
+                </div>
+              )}
+            </div>
+            {/* 切换时不卸载，填了一半的表单还在。 */}
+            {shown.map((item) => (
+              <div key={item.id} hidden={item !== current}>
+                <RequestBody item={item} sessionId={sessionId} active={open && item === current} keys={{ frame, composer }} disabled={!online} />
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      </Fold>
+    </Collapsible.Root>
+  );
+}

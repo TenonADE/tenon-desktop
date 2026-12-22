@@ -1,0 +1,86 @@
+import type { ToolItem, ToolKind } from "@tenonade/protocol";
+import { describe, expect, it } from "vitest";
+import type { StepItem } from "./group-timeline";
+import { currentActivity, elapsedText, fileChanges, relativePath, stepText, summarizeSteps } from "./steps";
+
+let next = 0;
+const tool = (kind: ToolKind, extra: Partial<ToolItem> = {}): ToolItem => ({
+  type: "tool", id: `i${++next}`, turnId: "t", status: "completed", kind, title: kind, rawInput: null, locations: [], content: [], ...extra,
+});
+const edit = (path: string, additions: number, deletions: number, extra: Partial<ToolItem> = {}) => tool("edit", {
+  content: [{ type: "diff", path, hunks: [], additions, deletions, truncated: false }], ...extra,
+});
+const run = (command: string, extra: Partial<ToolItem> = {}) => tool("execute", { command, ...extra });
+const think = (text: string, status: StepItem["status"] = "completed"): StepItem => ({ type: "reasoning", id: `i${++next}`, turnId: "t", status, text });
+const texts = (steps: StepItem[]) => summarizeSteps(steps).parts.map((part) => part.text);
+
+describe("步骤摘要", () => {
+  it("命令、改动、失败分开说，同一文件只算一次，超过两个文件时合并", () => {
+    const summary = summarizeSteps([
+      think("想一下"), run("pnpm build"), run("pnpm test", { status: "failed" }),
+      edit("src/a.ts", 10, 2), edit("src/b.ts", 5, 1), edit("src/a.ts", 1, 1), edit("src/c.ts", 2, 0), edit("d.ts", 1, 0),
+    ]);
+    expect(summary.parts).toEqual([
+      { text: "运行了 2 条命令" },
+      { text: "编辑了 a.ts、b.ts 及另外 2 个文件", additions: 19, deletions: 4 },
+    ]);
+    expect(summary.failed).toBe(1);
+    expect(summary.icons).toEqual(["edit", "execute", "think"]);
+  });
+
+  it("失败的编辑只计入失败，不算改过文件", () => {
+    const summary = summarizeSteps([edit("a.ts", 1, 1, { status: "failed" })]);
+    expect(summary).toMatchObject({ parts: [], failed: 1 });
+  });
+
+  it("读取按文件去重，搜索和网页按次数", () => {
+    const read = (path: string) => tool("read", { locations: [{ path }] });
+    expect(texts([read("a"), read("a"), read("b"), tool("read"), tool("search"), tool("search"), tool("fetch")]))
+      .toEqual(["读取了 3 个文件", "搜索了 2 次", "打开了 1 个网页"]);
+  });
+
+  it("看不出内容的工具用标题，多个时只说次数；没有改动内容时不写增减", () => {
+    expect(texts([tool("other", { title: "TodoWrite" })])).toEqual(["调用了 TodoWrite"]);
+    expect(texts([tool("other"), tool("switch_mode")])).toEqual(["调用了 2 次其他工具"]);
+    expect(summarizeSteps([tool("edit")]).parts).toEqual([{ text: "编辑了 1 个文件" }]);
+    expect(texts([think("a")])).toEqual(["思考了一下"]);
+  });
+
+  it("还没结束的步骤单独给出，不计入已完成", () => {
+    const current = run("pnpm test", { status: "running" });
+    const summary = summarizeSteps([tool("read", { locations: [{ path: "a" }] }), current]);
+    expect(summary.parts.map((part) => part.text)).toEqual(["读取了 1 个文件"]);
+    expect(summary.current).toBe(current);
+  });
+});
+
+describe("单个步骤的说法", () => {
+  it("命令、文件、查询词各取对应内容，项目内用相对路径", () => {
+    expect(stepText(run("pnpm test\nsecond", { status: "running" }))).toBe("正在运行 pnpm test");
+    expect(stepText(tool("read", { locations: [{ path: "/repo/src/a.ts" }] }), "/repo")).toBe("读取了 src/a.ts");
+    expect(stepText(tool("search", { title: "Grep", rawInput: { pattern: "login" } }))).toBe("搜索了 login");
+    expect(stepText(tool("search", { title: "Grep" }))).toBe("搜索了 Grep");
+    expect(stepText(run("rm -rf dist", { status: "pending" }))).toBe("等待执行 rm -rf dist");
+    expect(relativePath("/repository/a.ts", "/repo")).toBe("/repository/a.ts");
+  });
+
+  it("当前活动取这一轮最后一个进行中的条目", () => {
+    const done = run("a");
+    expect(currentActivity([done, run("pnpm test", { status: "running" })], "t")).toBe("正在运行 pnpm test");
+    expect(currentActivity([think("", "running")], "t")).toBe("正在思考");
+    expect(currentActivity([done], "t")).toBe("正在处理");
+    expect(currentActivity([run("x", { status: "running", turnId: "old" })], "t")).toBe("正在处理");
+  });
+});
+
+describe("改动文件", () => {
+  it("同一文件合并，按改动行数从多到少", () => {
+    const files = fileChanges([edit("a", 1, 1), edit("b", 9, 0), edit("a", 20, 3)]);
+    expect(files.map(({ path, additions, deletions, diffs }) => [path, additions, deletions, diffs.length]))
+      .toEqual([["a", 21, 4, 2], ["b", 9, 0, 1]]);
+  });
+});
+
+it("计时文字", () => {
+  expect([900, 42_000, 68_000, 3_720_000].map(elapsedText)).toEqual(["0 秒", "42 秒", "1 分 08 秒", "1 小时 2 分"]);
+});

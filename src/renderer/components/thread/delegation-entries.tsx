@@ -1,15 +1,15 @@
 // 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派切到目标机再打开，A 上只显示待办数量，审批和回答都到目标机上处理。
-import { useState } from "react";
-import type { DelegationDecision, DelegationItem, DelegationState, HandoffItem } from "@tenonade/protocol";
+import type { DelegationItem, DelegationState, HandoffItem } from "@tenonade/protocol";
 import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
-import { cancelDelegation, decideDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
+import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
 import { cachedLocalPeer, runtimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
+import { cardClass, Divider } from "./row";
 
 const STATE_TONE: Partial<Record<DelegationState, string>> = {
   running: "text-status-running",
@@ -25,18 +25,9 @@ const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
 export function DelegationCard({ item, sessionId }: { item: DelegationItem; sessionId: string }) {
   const t = useT();
   const { delegation, receipt } = item;
-  const [deciding, setDeciding] = useState(false);
   const ask = delegation.permissionRequest;
   const waiting = delegation.state === "queued" && ask && !ask.decision;
-  const connected = useApp((state) => state.connection.status === "open" && state.features.sessionCollaboration);
-  async function decide(decision: DelegationDecision) {
-    setDeciding(true);
-    try {
-      await decideDelegation(sessionId, delegation.id, decision);
-    } finally {
-      setDeciding(false);
-    }
-  }
+  const online = useApp((state) => state.connection.status === "open");
   const runtime = useApp((state) => runtimeLabel(state.runtimes, delegation.runtimeId));
   const peer = useApp((state) => state.peers.find((entry) => entry.peerId === delegation.targetPeerId));
   const view = describeDelegation(item, peer);
@@ -47,74 +38,56 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const name = view.target ? t("delegation.nameTarget", { runtime, target: view.target }) : t("delegation.name", { runtime });
 
   return (
-    <div className="py-1.5">
-      <div className={cn("group rounded-lg border border-line", view.unreachable && "opacity-60")}>
-        <button
-          type="button"
-          disabled={!child}
-          onClick={() => openDelegation(item)}
-          aria-label={name}
-          title={view.remote && child ? t("delegation.openTitle", { target: String(view.target) }) : undefined}
-          className="w-full rounded-lg p-3 text-left enabled:hover:bg-hover"
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {view.remote ? <Server className="size-3.5 shrink-0 text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
-            <span className="shrink-0 font-medium">{name}</span>
-            <Pill className={waiting ? "text-status-waiting" : STATE_TONE[delegation.state]}>
-              {waiting ? t("delegation.authorize") : delegation.cancelPending ? t("delegation.cancelPending") : t(`delegation.${delegation.state}`)}
-            </Pill>
-            {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
-            {permission && <Pill>{t("delegation.permission", { mode: t(`delegation.perm.${permission}`) })}</Pill>}
-            {view.access && <Pill>{t("delegation.access", { access: view.access })}</Pill>}
-            {view.base && <Pill title={t("delegation.base")}><GitCommitHorizontal />{view.base}</Pill>}
-            {child && <ChevronRight className="ml-auto size-3.5 shrink-0 text-fg-subtle group-hover:text-fg" />}
-          </div>
-          <div className="mt-1.5 truncate text-xs text-fg-muted">{firstLine(item.task)}</div>
-          {summary && (
-            <div className="mt-1 truncate text-xs text-fg-subtle">
-              {receipt ? t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt", { revision: receipt.revision }) : ""}
-              {summary}
-            </div>
-          )}
-          {view.pending.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-status-waiting">
-              {view.pending.map(({ label, count }) => (
-                <Pill key={label} className="border-status-waiting text-status-waiting">{label} {count}</Pill>
-              ))}
-              <span>{view.remote ? t("delegation.handleRemote", { target: String(view.target) }) : t("delegation.handleChild")}</span>
-            </div>
-          )}
-          {view.notes.map((note) => (
-            <div key={note} className="mt-1 flex items-start gap-1 text-xs text-fg-muted">
-              <CircleAlert className="mt-px size-3.5 shrink-0" />
-              <span>{note}</span>
-            </div>
-          ))}
-        </button>
-        {waiting && (
-          <div className="space-y-2 border-t border-line-subtle p-3">
-            <p className="text-[13px]">{t("delegation.morePermission", {
-              from: t(`delegation.perm.${ask.parentMode}`), harness: runtime, to: t(`delegation.perm.${ask.requestedMode}`),
-            })}</p>
-            <div className="flex flex-wrap gap-2">
-              {(["allowOnce", "allowSession", "deny"] as const).map((decision) => (
-                <Button key={decision} variant={decision === "allowOnce" ? "primary" : "secondary"} size="sm"
-                  title={decision === "allowSession" ? t("delegation.sessionHint") : undefined}
-                  disabled={deciding || !connected} onClick={() => void decide(decision)}>
-                  {t(`delegation.${decision}`)}
-                </Button>
-              ))}
-            </div>
+    <div className={cn(cardClass, "group", view.unreachable && "opacity-60")}>
+      <button
+        type="button"
+        disabled={!child}
+        onClick={() => openDelegation(item)}
+        aria-label={name}
+        title={view.remote && child ? t("delegation.openTitle", { target: String(view.target) }) : undefined}
+        className="w-full rounded-lg px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {view.remote ? <Server className="size-3.5 shrink-0 text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
+          <span className="shrink-0 font-medium text-fg">{name}</span>
+          <Pill className={waiting ? "text-status-waiting" : STATE_TONE[delegation.state]}>
+            {waiting ? t("delegation.authorize") : delegation.cancelPending ? t("delegation.cancelPending") : t(`delegation.${delegation.state}`)}
+          </Pill>
+          {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
+          {permission && <Pill>{t("delegation.permission", { mode: t(`delegation.perm.${permission}`) })}</Pill>}
+          {view.access && <Pill>{t("delegation.access", { access: view.access })}</Pill>}
+          {view.base && <Pill title={t("delegation.base")}><GitCommitHorizontal />{view.base}</Pill>}
+          {child && <ChevronRight className="ml-auto size-3.5 shrink-0 text-fg-subtle group-hover:text-fg" />}
+        </div>
+        <div className="mt-1.5 truncate text-xs text-fg-muted">{firstLine(item.task)}</div>
+        {summary && (
+          <div className="mt-1 truncate text-xs text-fg-subtle">
+            {receipt ? t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt", { revision: receipt.revision }) : ""}
+            {summary}
           </div>
         )}
-        {!waiting && view.cancellable && (
-          <div className="flex justify-end border-t border-line-subtle px-2 py-1">
-            <Button size="sm" variant="ghost" onClick={() => void cancelDelegation(sessionId, delegation.id)}>
-              {t("delegation.cancel")}
-            </Button>
+        {view.pending.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-status-waiting">
+            {view.pending.map(({ label, count }) => (
+              <Pill key={label} className="border-status-waiting text-status-waiting">{label} {count}</Pill>
+            ))}
+            <span>{view.remote ? t("delegation.handleRemote", { target: String(view.target) }) : t("delegation.handleChild")}</span>
           </div>
         )}
-      </div>
+        {view.notes.map((note) => (
+          <div key={note} className="mt-1 flex items-start gap-1 text-xs text-fg-muted">
+            <CircleAlert className="mt-px size-3.5 shrink-0" />
+            <span>{note}</span>
+          </div>
+        ))}
+      </button>
+      {!waiting && view.cancellable && (
+        <div className="flex justify-end border-t border-line-subtle px-2 py-1">
+          <Button size="sm" variant="ghost" disabled={!online} onClick={() => void cancelDelegation(sessionId, delegation.id)}>
+            {t("delegation.cancel")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -127,12 +100,7 @@ export function HandoffRow({ item }: { item: HandoffItem }) {
   const method =
     item.method === "native" ? t("handoff.native") : t("handoff.replay", { replayed: item.replayedTokens, budget: item.replayBudgetTokens ?? "?" });
   return (
-    <div className="flex h-7 min-w-0 items-center gap-2 px-1.5 text-xs text-fg-muted">
-      <ArrowRightLeft className="size-3.5 shrink-0" />
-      <span className="min-w-0 truncate">
-        {t("handoff.row", { from, to, method })}
-      </span>
-    </div>
+    <Divider icon={<ArrowRightLeft />}>{t("handoff.row", { from, to, method })}</Divider>
   );
 }
 

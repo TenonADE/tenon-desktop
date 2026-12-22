@@ -105,7 +105,10 @@ Installed via Homebrew. Run \`brew upgrade --cask claude-code\` instead.
 
 type Step =
   | { say: string }
+  | { think: string }
   | { tool: ToolKind; title: string; path?: string; command?: string; output: string; ms?: number; fail?: boolean; approval?: string }
+  /** 编辑一个文件，before 和 after 是改动前后的几行。 */
+  | { edit: string; before: string; after: string }
   | { ask: string; options?: QuestionOption[] };
 
 interface PlayOptions {
@@ -145,6 +148,33 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
     if (aborted()) return;
     if ("say" in step) {
       await say(step.say);
+      continue;
+    }
+    if ("think" in step) {
+      const item = { type: "reasoning" as const, id: d.id("think"), turnId, text: step.think };
+      if (!instant) {
+        d.append(sessionId, { type: "ItemAdded", item: { ...item, status: "running" } });
+        await sleep(500);
+        if (aborted()) return;
+      }
+      d.append(sessionId, { type: instant ? "ItemAdded" : "ItemUpdated", item: { ...item, status: "completed" } });
+      continue;
+    }
+    if ("edit" in step) {
+      const { edit: path, before, after } = step;
+      const count = (text: string) => (text ? text.trimEnd().split("\n").length : 0);
+      const item: Omit<ToolItem, "status"> = {
+        type: "tool", id: d.id("tool"), turnId, kind: "edit", title: "Edit", rawInput: { file_path: path }, locations: [{ path }], content: [],
+      };
+      if (!instant) {
+        d.append(sessionId, { type: "ItemAdded", item: { ...item, status: "running" } });
+        await sleep(400);
+        if (aborted()) return;
+      }
+      d.append(sessionId, { type: instant ? "ItemAdded" : "ItemUpdated", item: { ...item, status: "completed", content: [{
+        type: "diff", path, hunks: [{ oldStart: 12, newStart: 12, oldText: before, newText: after }],
+        additions: count(after), deletions: count(before), truncated: false,
+      }] } });
       continue;
     }
     if ("ask" in step) {
@@ -238,14 +268,19 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
 function liveReply(text: string): Step[] {
   return [
     { say: `收到：「${text.slice(0, 40)}」。先看一下相关代码。\n\n` },
+    { think: "先弄清楚额度在哪里补发，再看模拟 daemon 怎么配合。" },
     { tool: "read", title: "读取 client.ts", path: "src/renderer/lib/client.ts", output: "371 行", ms: 500 },
-    { tool: "search", title: "搜索 Credit", output: "client.ts: 6 处\nmock-daemon.ts: 4 处", ms: 400 },
+    { tool: "search", title: "Credit", output: "client.ts: 6 处\nmock-daemon.ts: 4 处", ms: 400 },
     { tool: "read", title: "读取 mock-daemon.ts", path: "src/renderer/lib/mock/mock-daemon.ts", output: "330 行", ms: 450 },
     {
       say:
         "## 结论\n\n客户端在**处理完事件之后**才补发额度，所以消费跟不上时 daemon 会自然停下来：\n\n" +
         "```ts\nif (sub.consumed >= this.creditWindow / 2) {\n  this.send({ type: \"Credit\", streamId, credit: sub.consumed });\n  sub.consumed = 0;\n}\n```\n\n" +
         "接下来跑一遍测试确认。\n",
+    },
+    {
+      edit: "~/Developer/tenon/src/renderer/lib/client.ts",
+      before: "  // 补发额度\n", after: "  // 事件处理完才补发额度，消费跟不上时 daemon 自然暂停发送。\n",
     },
     {
       tool: "execute",
@@ -343,6 +378,58 @@ function loadPaused(d: MockDaemon, events: SessionEvent[], pauseAt: number, patc
     if (allowed) d.replay(events.slice(pauseAt + 1));
     else d.endTurn(sessionId, request.item.turnId!, "completed");
   });
+}
+
+type Seed = (sessionId: string, text: string, steps: Step[]) => Promise<void>;
+
+async function seedShowcase(id: string, seed: Seed) {
+  const auth = "~/Developer/tenon/src/auth";
+  await seed(id, "看一下登录这块现在是怎么做的，有没有历史包袱", [
+    { think: "先找出所有读写登录状态的地方。" },
+    { tool: "search", title: "password | session", output: "src/auth/session.ts\nsrc/pages/Login.tsx" },
+    { tool: "read", title: "Read", path: `${auth}/session.ts`, output: "export const session = createSession();" },
+    { tool: "read", title: "Read", path: "~/Developer/tenon/src/pages/Login.tsx", output: "export function Login() {}" },
+    { say: "现在是账号加密码登录，会话保存在 `session.ts`。主要包袱有两处：\n\n- 老版本的“记住我”还在写一份明文标记，没有任何地方读它。\n- 登录失败的提示分散在三个页面里，文案各不相同。\n\n> 已有会话的有效期是 30 天。" },
+  ]);
+  await seed(id, "改成手机验证码登录，老用户不要被踢下线", [
+    { think: "先确认老会话的有效期，再决定要不要迁移。" },
+    { tool: "execute", title: "运行登录测试", command: "pnpm vitest run auth", output: "Test Files  4 passed (4)\nTests  31 passed (31)\n" },
+    {
+      say: "方案定了：新登录走验证码，已有会话继续有效，直到自然过期。\n\n| 场景 | 现在的做法 | 改完以后 | 对老用户的影响 | 需要的接口 | 备注 |\n| --- | --- | --- | --- | --- | --- |\n"
+        + "| 首次登录 | 账号和密码 | 手机号和验证码 | 没有 | `POST /sms/send` | 60 秒内不能重复获取 |\n| 会话还有效 | 读取 `session.ts` | 不变 | 没有 | 没有 | 到期后走新流程 |\n| 会话过期 | 跳到登录页 | 跳到新登录页 | 需要重新登录一次 | `POST /sms/verify` | 提示语统一 |",
+    },
+  ]);
+  await seed(id, "可以，开始吧", [
+    { say: "开始。先核对现有分支，避免和正在进行的改动撞上。" },
+    { tool: "execute", title: "核对工作区", command: "for d in app api; do\n  git -C $d status --short --branch\ndone", output: "## main...origin/main\n## main...origin/main\n" },
+    { edit: `${auth}/code-login.ts`, before: "", after: Array.from({ length: 71 }, (_, i) => `// 第 ${i + 1} 行\n`).join("") },
+    { edit: `${auth}/session.ts`, before: "const TTL = 7;\nwrite(\"remember_plain\", \"1\");\n", after: "const TTL = 30;\n" },
+    { tool: "execute", title: "运行验证码测试", command: "pnpm vitest run code-login", output: "✗ 验证码过期后应提示重新获取\n  expected 'expired' to be 'resend'\n", fail: true },
+    { edit: `${auth}/code-login.ts`, before: "return \"expired\";\n", after: "return \"resend\";\n" },
+    { edit: "~/Developer/tenon/src/pages/Login.tsx", before: "<Password />\n<Remember />\n", after: "<Phone />\n<Code />\n<Resend after={60} />\n" },
+    { edit: "~/Developer/tenon/src/api/sms.ts", before: "", after: "export const send = (phone: string) => post(\"/sms/send\", { phone });\nexport const verify = (phone: string, code: string) => post(\"/sms/verify\", { phone, code });\n" },
+    { edit: "~/Developer/tenon/src/i18n/login.ts", before: "failed: \"登录失败\",\n", after: "failed: \"验证码不对，请重新输入\",\n" },
+    { tool: "execute", title: "运行全部测试", command: "pnpm test", output: "Test Files  32 passed (32)\nTests  214 passed (214)\n" },
+    {
+      say: "### 改好了\n\n1. 登录页改为手机号加验证码，60 秒内不能重复获取。\n2. 已登录的老用户不受影响，会话到期后才需要重新登录。\n3. 删掉了没人读的明文标记 `remember_plain`。\n\n214 项测试通过。短信发送用的是测试通道，**还没有用真实手机号试过**。\n\n"
+        + "```ts src/auth/code-login.ts\nexport async function verify(phone: string, code: string) {\n  const saved = await codes.take(phone);\n  if (!saved) return { ok: false, reason: \"resend\" };\n  return { ok: saved.code === code };\n}\n\n"
+        + Array.from({ length: 6 }, (_, i) => `/** 第 ${i + 1} 种重试间隔 */\nexport function retry${i + 1}(count: number) {\n  return Math.min(60, count * ${i + 1});\n}\n`).join("\n") + "```\n",
+    },
+  ]);
+}
+
+async function seedLong(id: string, seed: Seed) {
+  for (let i = 1; i <= 80; i++) {
+    const file = `~/Developer/tenon/packages/p${i}/package.json`;
+    await seed(id, `第 ${i} 个包：升级依赖并跑测试`, [
+      { think: `看 p${i} 用到了哪些依赖。` },
+      { tool: "read", title: "Read", path: file, output: `{ "name": "p${i}" }` },
+      { say: `p${i} 有 ${(i % 5) + 1} 个依赖落后。${"逐个核对更新说明，没有破坏性改动。".repeat(i % 4)}` },
+      { edit: file, before: "\"vite\": \"7.0.0\"\n", after: "\"vite\": \"8.4.4\"\n" },
+      { tool: "execute", title: "测试", command: `pnpm --filter p${i} test`, output: `Tests  ${i} passed\n`, fail: i % 9 === 0 },
+      { say: i % 3 === 0 ? `p${i} 改完了。\n\n\`\`\`json\n{\n  "vite": "8.4.4"\n}\n\`\`\`` : `p${i} 改完了，测试${i % 9 === 0 ? "有一项没过，已记下" : "通过"}。` },
+    ]);
+  }
 }
 
 /** 建一个带演示数据的模拟 daemon。 */
@@ -447,6 +534,11 @@ export function createDemoDaemon(): MockDaemon {
     const { turn, signal } = d.startTurn(sessionId, text, undefined, false);
     return play(d, sessionId, turn.id, steps, { ...options, instant: true, signal });
   };
+
+  // 完整的一段任务过程：多轮、思考、命令、失败、多文件改动、长代码和宽表。
+  void seedShowcase(history("p-tenon", "rt-claude", "登录改成验证码方式"), seed);
+  // 几百条的长任务，用来看滚动。
+  void seedLong(history("p-tenon", "rt-claude", "整理依赖版本（长任务）"), seed);
 
   // 中断。
   const e = history("p-site", "rt-claude", "整理 README");

@@ -1,39 +1,50 @@
-// 工具条目的输出按纯文本拼出：命令和输出、各内容块依次排列。diff 用统一格式的 +/- 行显示。
-import type { DiffContent, ToolContent, ToolItem } from "@tenonade/protocol";
-import { t } from "../i18n";
+// 工具条目展开后的内容：命令、输出、改动和引用分段，每段可单独复制。
+import type { DiffContent, RefContent, ToolItem } from "@tenonade/protocol";
 
-const lines = (text: string, mark: string) =>
-  text ? text.replace(/\n$/, "").split("\n").map((line) => mark + line) : [];
+export type ToolSection =
+  | { type: "command"; text: string; cwd?: string }
+  | { type: "output"; text: string; exitCode?: number }
+  | { type: "diff"; diff: DiffContent }
+  | { type: "link"; link: RefContent };
 
-function diffText(diff: DiffContent): string {
-  const hunks = diff.hunks.length > 0
-    ? diff.hunks
+export interface DiffLine {
+  mark: "+" | "-" | "@";
+  /** 新文件（删除行为旧文件）里的行号。 */
+  number?: number;
+  text: string;
+}
+
+const linesOf = (text: string) => (text ? text.replace(/\n$/, "").split("\n") : []);
+
+/** 协议的 hunk 只含改动行，不含上下文；没有 hunk 时把新旧全文各当成一段。 */
+export function diffLines(diff: DiffContent): DiffLine[] {
+  const hunks = diff.hunks.length > 0 ? diff.hunks
     : [{ oldStart: 1, newStart: 1, oldText: diff.oldText ?? "", newText: diff.newText ?? "" }];
-  return [
-    t(diff.truncated ? "tool.diffHeaderTruncated" : "tool.diffHeader", {
-      path: diff.path, additions: diff.additions, deletions: diff.deletions,
-    }),
-    ...hunks.flatMap((hunk) => [
-      `@@ -${hunk.oldStart} +${hunk.newStart} @@`,
-      ...lines(hunk.oldText, "-"),
-      ...lines(hunk.newText, "+"),
-    ]),
-  ].join("\n");
+  return hunks.flatMap(({ oldStart, newStart, oldText, newText }, at): DiffLine[] => [
+    ...(at > 0 ? [{ mark: "@" as const, text: `@@ -${oldStart} +${newStart} @@` }] : []),
+    ...linesOf(oldText).map((text, i) => ({ mark: "-" as const, number: oldStart + i, text })),
+    ...linesOf(newText).map((text, i) => ({ mark: "+" as const, number: newStart + i, text })),
+  ]);
 }
 
-function contentText(content: ToolContent): string {
-  if (content.type === "markdown") return content.text;
-  if (content.type === "diff") return diffText(content);
-  return t("tool.link", { title: content.title, uri: content.uri });
-}
+export const diffText = (diff: DiffContent) =>
+  diffLines(diff).map((line) => (line.mark === "@" ? line.text : line.mark + line.text)).join("\n");
 
-export function toolOutput(item: ToolItem): string {
-  const parts: string[] = [];
+export function toolSections(item: ToolItem): ToolSection[] {
+  const sections: ToolSection[] = [];
   if (item.kind === "execute") {
-    if (item.command) parts.push(`$ ${item.command}`);
-    if (item.output) parts.push(item.output.replace(/\n$/, ""));
-    if (item.exitCode !== undefined) parts.push(t("tool.exitCode", { code: item.exitCode }));
+    if (item.command) sections.push({ type: "command", text: item.command, ...(item.cwd ? { cwd: item.cwd } : {}) });
+    if (item.output || item.exitCode !== undefined) {
+      sections.push({
+        type: "output", text: (item.output ?? "").replace(/\n$/, ""),
+        ...(item.exitCode !== undefined ? { exitCode: item.exitCode } : {}),
+      });
+    }
   }
-  for (const content of item.content) parts.push(contentText(content));
-  return parts.join("\n\n");
+  for (const content of item.content) {
+    if (content.type === "markdown") sections.push({ type: "output", text: content.text });
+    else if (content.type === "diff") sections.push({ type: "diff", diff: content });
+    else sections.push({ type: "link", link: content });
+  }
+  return sections;
 }

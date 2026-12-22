@@ -7,8 +7,9 @@ import { main } from "./messages/main";
 import { settings } from "./messages/settings";
 import { shell } from "./messages/shell";
 import { sidebar } from "./messages/sidebar";
+import { steps } from "./messages/steps";
 import { thread } from "./messages/thread";
 
 export const en: Record<MessageKey, Message> = {
-  ...common.en, ...appearance.en, ...shell.en, ...composer.en, ...thread.en, ...settings.en, ...lib.en, ...main.en, ...sidebar.en,
+  ...common.en, ...appearance.en, ...shell.en, ...composer.en, ...thread.en, ...steps.en, ...settings.en, ...lib.en, ...main.en, ...sidebar.en,
 };
