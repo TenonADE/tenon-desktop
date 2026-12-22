@@ -239,11 +239,11 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
             ref={frame} role="group" aria-label={t("steps.waiting")} tabIndex={-1}
             className="max-h-[56vh] overflow-y-auto rounded-xl border border-status-waiting/45 bg-raised px-3.5 pt-3 pb-3 text-[13px] leading-normal text-fg-body shadow-md outline-none focus-visible:border-status-waiting"
           >
-            <div className="flex items-center gap-2.5">
-              <WaitDot className="ml-0.5" />
+            <div className="flex items-start gap-2.5">
+              <WaitDot className="mt-1.25 ml-0.5" />
               <RequestTitle item={current} />
               {shown.length > 1 && (
-                <div className="flex shrink-0 items-center gap-0.5 text-xs text-fg-muted">
+                <div className="-my-1 flex shrink-0 items-center gap-0.5 text-xs text-fg-muted">
                   <span className="mr-1 tabular-nums">{t("steps.requestPosition", { index: at + 1, count: shown.length })}</span>
                   <Button size="icon-sm" variant="ghost" aria-label={t("steps.previousRequest")} onClick={() => step(-1)}><ChevronLeft /></Button>
                   <Button size="icon-sm" variant="ghost" aria-label={t("steps.nextRequest")} onClick={() => step(1)}><ChevronRight /></Button>

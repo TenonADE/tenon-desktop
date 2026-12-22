@@ -47,7 +47,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         title={view.remote && child ? t("delegation.openTitle", { target: String(view.target) }) : undefined}
         className="w-full rounded-lg px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className={cn("relative flex min-w-0 flex-wrap items-center gap-1.5", child && "pr-6")}>
           {view.remote ? <Server className="size-3.5 shrink-0 text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
           <span className="shrink-0 font-medium text-fg">{name}</span>
           <Pill className={waiting ? "text-status-waiting" : STATE_TONE[delegation.state]}>
@@ -57,7 +57,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           {permission && <Pill>{t("delegation.permission", { mode: t(`delegation.perm.${permission}`) })}</Pill>}
           {view.access && <Pill>{t("delegation.access", { access: view.access })}</Pill>}
           {view.base && <Pill title={t("delegation.base")}><GitCommitHorizontal />{view.base}</Pill>}
-          {child && <ChevronRight className="ml-auto size-3.5 shrink-0 text-fg-subtle group-hover:text-fg" />}
+          {child && <ChevronRight className="absolute top-1 right-0 size-3.5 text-fg-subtle group-hover:text-fg" />}
         </div>
         <div className="mt-1.5 truncate text-xs text-fg-muted">{firstLine(item.task)}</div>
         {summary && (

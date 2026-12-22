@@ -68,9 +68,9 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const hold = useCallback(() => {
     clearTimeout(timer.current);
     setHolding(true);
-    // 刚打开时列表还在守着“初始停在底部”，主动滚到原位让它放手。
-    const now = list.current?.getState();
-    if (now) void list.current?.scrollToOffset({ offset: now.scroll, animated: false });
+    // 刚打开时列表还在守着“初始停在底部”，主动滚到原位让它放手。位置取自 DOM，列表记的值可能慢一拍。
+    const now = list.current?.getScrollableNode();
+    if (now) void list.current?.scrollToOffset({ offset: now.scrollTop, animated: false });
     timer.current = setTimeout(() => {
       const state = list.current?.getState();
       // 展开的内容长出去了就算离开底部，不再跟随；没长出去就接着贴底。
