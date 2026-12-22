@@ -41,6 +41,7 @@ function Shortcuts() {
     ["history.forward", shortcut("]")],
     ["history.title", shortcut("⇧H")],
     ["overview.title", shortcut("⇧O")],
+    ["panels.title", shortcut("\\")],
     ["app.settings", shortcut(",")],
     ["pages.shortcut.mode", "⇧Tab"],
   ];

@@ -1,0 +1,242 @@
+// 右侧边栏：标签、开合、宽度和最大化。内容全部来自插件。
+import { Maximize2, Minimize2, PanelRightClose, Plus, X } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Tooltip } from "@/components/ui/tooltip";
+import { localized, useT } from "@/i18n";
+import { cn } from "@/lib/cn";
+import { isMac, shortcut } from "@/lib/shortcuts";
+import { setPage } from "@/state/actions";
+import {
+  closeTab, openPanel, PANEL_WIDTH, panelOf, togglePanels, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState,
+  type PanelOption, type PanelTab, type Place,
+} from "@/state/panels";
+import { SIDEBAR, useShell } from "@/state/shell";
+import { useApp } from "@/state/store";
+import { MAIN_SPACE } from "../sidebar/resize-handle";
+import { PanelBody } from "./panel-body";
+import { PanelIcon } from "./panel-icon";
+import { PanelNote } from "./panel-note";
+
+/** 图标栏 52，加左边距 8。 */
+const RAIL = 60;
+const MARGIN = 8;
+
+const optionKey = ({ plugin, panel }: PanelOption) => `${plugin.manifest.id}/${panel.id}`;
+
+/** 主区让出 420 后还放得下最小宽度就并排，否则盖在主区上面。 */
+function useLayout(wanted: number): { docked: boolean; width: number; max: number } {
+  const [window_, setWindow] = useState(window.innerWidth);
+  useEffect(() => {
+    const measure = () => setWindow(window.innerWidth);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  const open = useShell((state) => state.open);
+  const side = useShell((state) => state.width);
+  const left = open ? Math.max(SIDEBAR.min, Math.min(side, window_ - MAIN_SPACE)) : RAIL;
+  const beside = window_ - left - MAIN_SPACE - MARGIN;
+  const docked = beside >= PANEL_WIDTH.min;
+  const max = docked ? beside : window_ - RAIL - MARGIN;
+  return { docked, max, width: Math.max(PANEL_WIDTH.min, Math.min(wanted, max)) };
+}
+
+function Handle({ place, width, max }: { place: Place; width: number; max: number }) {
+  const t = useT();
+  const resize = (next: number) => updatePlace(place.key, () => ({ width: Math.round(Math.max(PANEL_WIDTH.min, Math.min(max, next))) }));
+  const nudge = (event: KeyboardEvent) => {
+    const step = { ArrowLeft: 10, ArrowRight: -10 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    resize(width + step);
+  };
+  return (
+    <div
+      role="separator" aria-orientation="vertical" aria-label={t("panels.resize")} aria-valuemin={PANEL_WIDTH.min} aria-valuemax={max} aria-valuenow={width}
+      tabIndex={0}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        // 拖动时网页不能接走指针。
+        usePanels.setState({ dragging: true });
+      }}
+      onPointerMove={(event: PointerEvent<HTMLElement>) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(window.innerWidth - MARGIN - event.clientX);
+      }}
+      onLostPointerCapture={() => usePanels.setState({ dragging: false })}
+      onDoubleClick={() => resize(PANEL_WIDTH.initial)}
+      onKeyDown={nudge}
+      className="no-drag group absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize touch-none outline-none"
+    >
+      <span className="absolute inset-y-0 left-0 w-px bg-linear-to-b from-transparent via-accent via-50% to-transparent opacity-0 transition-opacity group-hover:opacity-80 group-focus-visible:opacity-100 group-active:opacity-100" />
+    </div>
+  );
+}
+
+function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; active: boolean; onClose(title: string): void }) {
+  const t = useT();
+  const plugin = useApp((state) => state.hosts[place.hostId]?.plugins.find((item) => item.manifest.id === tab.pluginId));
+  const badge = usePanels((state) => state.badges[tab.id]);
+  const panel = panelOf(plugin, tab.viewId);
+  const title = tab.title || (panel ? localized(panel.title) : tab.viewId);
+  const element = useRef<HTMLDivElement>(null);
+  // 标题和角标会让标签变宽，变化后也要保证当前标签完整可见。
+  useEffect(() => {
+    if (!active) return;
+    const observer = new ResizeObserver(([entry]) => entry!.target.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    observer.observe(element.current!);
+    return () => observer.disconnect();
+  }, [active]);
+  return (
+    <div ref={element} className={cn("no-drag group flex h-7 max-w-44 min-w-0 shrink-0 items-center rounded-md text-xs", active ? "bg-selected text-fg" : "text-fg-muted hover:bg-hover hover:text-fg")}>
+      <button
+        type="button" role="tab" id={`tab-${tab.id}`} aria-selected={active} aria-controls={`panel-${tab.id}`} tabIndex={active ? 0 : -1} title={title}
+        onClick={() => updatePlace(place.key, () => ({ active: tab.id }))}
+        onAuxClick={(event) => { if (event.button === 1) onClose(title); }}
+        className="flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {panel && <PanelIcon name={panel.icon} className="size-3.5 shrink-0" />}
+        <span className="truncate">{title}</span>
+        {badge && <span className="shrink-0 rounded-full bg-hover px-1.5 text-[11px] text-fg-muted tabular-nums">{badge}</span>}
+      </button>
+      <button
+        type="button" aria-label={t("panels.close", { title })} onClick={() => onClose(title)}
+        className={cn("mx-1 grid size-4 shrink-0 place-items-center rounded-sm outline-none hover:bg-hover focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus", !active && "opacity-0 group-hover:opacity-100")}
+      >
+        <X className="size-3" />
+      </button>
+    </div>
+  );
+}
+
+function Empty({ options, hidden }: { options: PanelOption[]; hidden: boolean }) {
+  const t = useT();
+  if (!options.length) {
+    return (
+      <PanelNote title={t("panels.none")} detail={t(hidden ? "panels.noneHere" : "panels.noneDesc")}>
+        {!hidden && <Button onClick={() => setPage("plugins")}>{t("panels.goPlugins")}</Button>}
+      </PanelNote>
+    );
+  }
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-2 p-6">
+      <p className="text-xs text-fg-subtle">{t("panels.choose")}</p>
+      <ul className="flex w-full max-w-72 flex-col gap-1.5">
+        {options.map((option) => (
+          <li key={optionKey(option)}>
+            <button
+              type="button" onClick={() => openPanel(option.plugin.manifest.id, option.panel.id)}
+              className="flex h-9 w-full items-center gap-2.5 rounded-lg border border-line px-3 text-left text-[13px] text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <PanelIcon name={option.panel.icon} className="size-4 shrink-0 text-fg-muted" />
+              <span className="min-w-0 flex-1 truncate">{localized(option.panel.title)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
+  const t = useT();
+  const { tabs, active, width: wanted } = usePlaceState(place.key);
+  const { options, hidden: more } = usePanelOptions(place);
+  const maximized = usePanels((state) => state.maximized);
+  const sidebar = useShell((state) => state.open);
+  const { docked, width, max } = useLayout(wanted);
+  const [closing, setClosing] = useState<{ tab: PanelTab; title: string }>();
+  // 点开过的才加载，之后切走也留着。
+  const [seen, setSeen] = useState<string[]>([]);
+  if (active && !hidden && !seen.includes(active)) setSeen([...seen, active]);
+
+  const close = (tab: PanelTab, title: string) => {
+    if (usePanels.getState().confirms[tab.id]) setClosing({ tab, title });
+    else closeTab(place, tab);
+  };
+  const move = (event: KeyboardEvent) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step || (event.target as HTMLElement).role !== "tab") return;
+    const next = tabs[(tabs.findIndex((tab) => tab.id === active) + step + tabs.length) % tabs.length]!;
+    updatePlace(place.key, () => ({ active: next.id }));
+    document.getElementById(`tab-${next.id}`)?.focus();
+  };
+
+  const style: CSSProperties = maximized ? { left: sidebar ? "var(--side)" : RAIL } : { width };
+  return (
+    <aside
+      aria-label={t("panels.title")} hidden={hidden} style={style}
+      className={cn(
+        "flex flex-col overflow-hidden rounded-xl border border-line bg-app",
+        maximized ? "absolute inset-y-2 right-2 z-30" : docked ? "relative my-2 mr-2 shrink-0" : "absolute inset-y-2 right-2 z-30 shadow-popover",
+        hidden && "hidden",
+      )}
+    >
+      {!maximized && <Handle place={place} width={width} max={max} />}
+      {/* 最大化且侧栏收起时，给左上角的窗口按钮让位。 */}
+      <div className={cn("drag flex h-13 shrink-0 items-center gap-1 pr-3 pl-3", maximized && !sidebar && (isMac ? "pl-41" : "pl-23"))}>
+        <div role="tablist" aria-label={t("panels.tabs")} onKeyDown={move} className="quiet-scroll flex min-w-0 items-center gap-1 overflow-x-auto">
+          {tabs.map((tab) => <Tab key={tab.id} place={place} tab={tab} active={tab.id === active} onClose={(title) => close(tab, title)} />)}
+        </div>
+        {tabs.length > 0 && options.length > 0 && (
+          <Menu>
+            <MenuTrigger render={<Button variant="ghost" size="icon-sm" className="no-drag" aria-label={t("panels.add")} />}><Plus /></MenuTrigger>
+            <MenuPopup>
+              {options.map((option) => (
+                <MenuItem key={optionKey(option)} onClick={() => openPanel(option.plugin.manifest.id, option.panel.id)}>
+                  <PanelIcon name={option.panel.icon} className="size-3.5 text-fg-muted" />{localized(option.panel.title)}
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        )}
+        <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
+          <Tooltip content={t(maximized ? "panels.restore" : "panels.maximize")} side="bottom">
+            <Button variant="ghost" size="icon-sm" aria-label={t(maximized ? "panels.restore" : "panels.maximize")} aria-pressed={maximized}
+              onClick={() => usePanels.setState({ maximized: !maximized })}>
+              {maximized ? <Minimize2 /> : <Maximize2 />}
+            </Button>
+          </Tooltip>
+          <Tooltip content={t("panels.collapse")} shortcut={shortcut("\\")} side="bottom">
+            <Button variant="ghost" size="icon-sm" aria-label={t("panels.collapse")} onClick={togglePanels}><PanelRightClose /></Button>
+          </Tooltip>
+        </div>
+      </div>
+      <div className="relative min-h-0 flex-1 border-t border-line">
+        {tabs.length === 0 && <Empty options={options} hidden={more} />}
+        {tabs.filter((tab) => seen.includes(tab.id)).map((tab) => (
+          <div
+            key={tab.id} role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
+            className={cn("absolute inset-0", tab.id !== active && "hidden")}
+          >
+            <PanelBody
+              tab={tab} place={place} find="panels" hidden={hidden || tab.id !== active}
+              onUpdate={({ badge, confirmClose, ...change }) => {
+                if (Object.keys(change).length) updateTab(place.key, tab.id, change);
+                if (badge !== undefined) usePanels.setState(({ badges }) => ({ badges: { ...badges, [tab.id]: badge } }));
+                if (confirmClose !== undefined) usePanels.setState(({ confirms }) => ({ confirms: { ...confirms, [tab.id]: confirmClose } }));
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      <Dialog open={!!closing} onOpenChange={(open) => { if (!open) setClosing(undefined); }}>
+        <DialogPopup title={t("panels.confirmTitle", { title: closing?.title ?? "" })} description={t("panels.confirmDesc")}>
+          <div className="flex justify-end gap-2">
+            <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
+            <Button variant="primary" onClick={() => { closeTab(place, closing!.tab); setClosing(undefined); }}>{t("common.close")}</Button>
+          </div>
+        </DialogPopup>
+      </Dialog>
+    </aside>
+  );
+}
+
+/** 切换任务时换一组标签，收起时只是隐藏。插件页和设置页不显示。 */
+export function SidePanel() {
+  const place = usePlace();
+  const { open } = usePlaceState(place.key);
+  const page = useApp((state) => state.page);
+  return <Panels key={place.key} place={place} hidden={!open || !!page} />;
+}

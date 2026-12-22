@@ -1,7 +1,7 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
 import type {
-  SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, PluginActionValues,
+  SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
@@ -20,7 +20,7 @@ import { openPortTransport } from "../lib/port-transport";
 import {
   flushInputs, inputHost, placeSent, removeQueued, restoreInput, setInput, updateOutbox, type Input, type Queued,
 } from "./outbox";
-import { clientFor, connections, type Connection } from "./connections";
+import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
@@ -142,7 +142,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     })),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
     onPlugins: (update) => updateHost(hostId, (host) => ({ plugins: applyPlugins(host.plugins, update) })),
-    onPluginView: (pluginId) => void loadPluginView(hostId, pluginId),
+    onPluginView: (change) => void loadPluginView(hostId, change),
     onListChanged: (list) => void connection[list]().catch((error) => {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
@@ -166,7 +166,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       }
       if (c.features.plugins) {
         void loadPlugins(hostId);
-        for (const pluginId of connection.views) void loadPluginView(hostId, pluginId, true);
+        for (const { ref } of connection.views.values()) void loadPluginView(hostId, ref, true);
       }
       if (c.features.remoteRun) void loadRemoteRuntimes(hostId);
       const state = useApp.getState();
@@ -177,7 +177,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     },
   });
   const connection: Connection = {
-    client: c, demo, inFlight: new Set(), views: new Set(),
+    client: c, demo, inFlight: new Set(), views: new Map(),
     projects: coalesce(() => loadProjects(c)), sessions: coalesce(() => loadSessions(c)),
     syncPeer: coalesce(() => syncPeer(c)),
   };
@@ -722,28 +722,45 @@ export async function removePlugin(pluginId: string): Promise<void> {
   if (active(c)) updateHost(LOCAL_HOST, (host) => ({ plugins: applyPlugins(host.plugins, { type: "PluginUpdated", pluginId }) }));
 }
 
-/** 读取插件视图写入 store。subscribe 为 true 时同时订阅变化，同一连接重复订阅只推一次。 */
-export async function loadPluginView(hostId: string, pluginId: string, subscribe?: boolean): Promise<void> {
+/** 读取插件视图写入 store。首次读取时传 subscribe，之后由 PluginViewChanged 触发。 */
+export async function loadPluginView(hostId: string, ref: ViewRef, subscribe?: true): Promise<void> {
   const connection = connections.get(hostId);
   if (!connection) return;
-  if (subscribe !== undefined) connection.views[subscribe ? "add" : "delete"](pluginId);
   const c = connection.client;
-  if (!c.features.plugins) return;
+  const key = viewKey(ref);
+  const { pluginId, viewId, sessionId, projectId } = ref;
+  const put = (view: HostState["pluginViews"][string]) => {
+    if (active(c)) updateHost(hostId, (host) => ({ pluginViews: { ...host.pluginViews, [key]: { ...host.pluginViews[key], error: undefined, ...view } } }));
+  };
   try {
-    const view = await c.request({ type: "GetPluginView", pluginId, ...(subscribe === undefined ? {} : { subscribe }) });
-    if (active(c)) updateHost(hostId, (host) => ({ pluginViews: { ...host.pluginViews, [pluginId]: view.items } }));
+    put({ content: (await c.request({ type: "GetPluginView", pluginId, viewId, sessionId, projectId, subscribe })).content });
   } catch (error) {
-    if (active(c)) toastError(t("error.readPluginView"), errorText(error));
+    // 断线由连接状态说明，重连后会重新读取。
+    if (c.features.plugins) put({ error: errorText(error) });
   }
 }
 
-export function unsubscribePluginView(hostId: string, pluginId: string): void {
+/** 显示期间订阅一个视图，返回停止的函数。几处同时显示时共用一份订阅。 */
+export function watchPluginView(hostId: string, ref: ViewRef): () => void {
   const connection = connections.get(hostId);
-  if (!connection?.views.delete(pluginId) || !connection.client.features.plugins) return;
-  connection.client.request({ type: "GetPluginView", pluginId, subscribe: false }).catch(() => {});
+  if (!connection) return () => {};
+  const { client, views } = connection;
+  const key = viewKey(ref);
+  const view = views.get(key) ?? { ref, count: 0 };
+  views.set(key, view);
+  if (++view.count === 1 && client.features.plugins) void loadPluginView(hostId, ref, true);
+  return () => {
+    if (--view.count > 0) return;
+    views.delete(key);
+    if (client.features.plugins) {
+      const { pluginId, viewId, sessionId, projectId } = ref;
+      client.request({ type: "GetPluginView", pluginId, viewId, sessionId, projectId, subscribe: false }).catch(() => {});
+    }
+  };
 }
-export const invokePluginAction = (hostId: string, pluginId: string, actionId: string, values: PluginActionValues) =>
-  clientFor(hostId).request({ type: "InvokePluginAction", pluginId, actionId, values });
+
+export const invokePluginAction = (hostId: string, command: Omit<InvokePluginAction, "type">) =>
+  clientFor(hostId).request({ type: "InvokePluginAction", ...command });
 
 /** 整体替换会话绑定的插件，daemon 只在轮次之间接受。 */
 export async function setSessionPlugins(sessionId: string, plugins: SessionPlugin[]): Promise<void> {

@@ -5,6 +5,7 @@ import { pluginStatusLabel } from "@/lib/plugins";
 
 export const STATUS_TONE: Record<PluginInfo["status"], string> = {
   disabled: "",
+  idle: "",
   starting: "text-status-running",
   running: "text-status-success",
   failed: "text-status-error",

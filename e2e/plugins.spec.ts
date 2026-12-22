@@ -24,17 +24,28 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
     await expect(plugins.getByRole("heading", { name: "Super agent" })).toBeVisible();
     await expect(plugins.getByRole("heading", { name: "用途" })).toBeVisible();
-    await expect(plugins.getByRole("list", { name: "注意力队列 视图" })).toContainText("等你：受托会话运行迁移");
     await shot(page, "plugins-view");
 
-    // 断线期间保留视图，重连后继续接收本机插件的推送。
+    // 从详情打开面板，列表项可以跳到对应的任务。
+    const open = plugins.getByRole("button", { name: "注意力队列" });
+    await open.click();
+    const queue = page.getByRole("complementary", { name: "右侧边栏" }).getByRole("list", { name: "注意力队列" });
+    await expect(queue).toContainText("等你：受托会话运行迁移");
+    await queue.getByRole("button", { name: /等你/ }).click();
+    await expect(page.locator("header").getByRole("button", { name: "任务设置" })).toBeVisible();
+    await page.getByRole("button", { name: "后退" }).click();
+    await expect(queue).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Backslash");
+    await page.getByRole("group", { name: "主要入口" }).getByRole("button", { name: "插件", exact: true }).click();
+    await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
+
+    // 断线重连后仍能执行动作。
     await page.getByRole("button", { name: "模拟断线" }).click();
     const reconnecting = page.getByRole("status").filter({ hasText: "正在重连" });
     await expect(reconnecting).toBeVisible();
-    await expect(plugins.getByRole("list", { name: "注意力队列 视图" })).toContainText("等你：受托会话运行迁移");
     await expect(reconnecting).toBeHidden();
 
-    // 宿主选择器只列本机任务，动作结果写回重新订阅的视图。
+    // 宿主选择器只列本机任务，动作结果显示在表单里，面板随之更新。
     const form = plugins.getByRole("form", { name: "动作 更新策略" });
     await expect(form.getByRole("option", { name: "检查移动端构建" })).toHaveCount(0);
     await expect(form.getByRole("button", { name: "更新策略" })).toBeDisabled();
@@ -42,7 +53,11 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await form.getByRole("textbox", { name: "备注" }).fill("只批只读");
     await form.getByRole("button", { name: "更新策略" }).click();
     await expect(form.getByRole("status")).toContainText("先问我 · false · root · 只批只读");
-    await expect(plugins.getByRole("list", { name: "注意力队列 视图" })).toContainText("只批只读");
+    await open.click();
+    await expect(queue).toContainText("只批只读");
+    await page.keyboard.press("ControlOrMeta+Backslash");
+    await page.getByRole("group", { name: "主要入口" }).getByRole("button", { name: "插件", exact: true }).click();
+    await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
     await plugins.getByRole("button", { name: "返回" }).click();
     await expect(superAgent).toBeVisible();
 
@@ -69,7 +84,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(preview).toContainText("/Users/demo/plugins/probe");
     await expect(preview).toContainText("任务工具 probe_echo");
     await expect(preview).toContainText("动作「回显」");
-    await expect(preview).toContainText("视图「最近消息」");
+    await expect(preview).toContainText("面板「最近消息」");
     await expect(preview).toContainText(/估算附加内容约 \d+ tokens/);
     await shot(page, "plugins-preview");
     await preview.getByRole("button", { name: "安装" }).click();

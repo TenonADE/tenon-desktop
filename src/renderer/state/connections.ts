@@ -1,11 +1,18 @@
+import type { GetPluginView } from "@tenonade/protocol";
 import { t } from "../i18n";
 import type { ProtocolClient } from "../lib/client";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 
+/** 一个原生视图。同一个视图在不同任务或项目里内容不同。 */
+export type ViewRef = Pick<GetPluginView, "pluginId" | "viewId" | "sessionId" | "projectId">;
+
+export const viewKey = ({ pluginId, viewId, sessionId, projectId }: ViewRef) => JSON.stringify([pluginId, viewId, sessionId, projectId]);
+
 export interface Connection {
   client: ProtocolClient;
   inFlight: Set<string>;
-  views: Set<string>;
+  /** 正在显示的视图和显示它的地方有几处。 */
+  views: Map<string, { ref: ViewRef; count: number }>;
   projects(): Promise<void>;
   sessions(): Promise<void>;
   syncPeer(): Promise<void>;

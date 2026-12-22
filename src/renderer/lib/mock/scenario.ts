@@ -368,7 +368,7 @@ const superAgent: PluginManifest = {
         { id: "note", title: "备注", type: "text" },
       ],
     }],
-    view: { title: "注意力队列" },
+    panels: [{ id: "queue", title: { zh: "注意力队列", en: "Attention queue" }, icon: "inbox", kind: "native" }],
   },
 };
 
@@ -383,7 +383,7 @@ const remoteHand: PluginManifest = {
       tools: [pluginTool("hand_exec", "在源电脑的项目目录执行命令（git、构建、测试）。超过 wait 秒转后台并返回 jobId。", { command: nonEmpty, cwd: nonEmpty }, ["command"])],
     },
     actions: [{ id: "cleanup", title: "清理镜像", fields: [{ id: "peer", title: "机器", type: "selector", source: "peer" }] }],
-    view: { title: "镜像" },
+    panels: [{ id: "mirrors", title: { zh: "文件镜像", en: "Mirrors" }, icon: "layers", kind: "native" }],
   },
 };
 
@@ -402,8 +402,8 @@ const probe: PluginManifest = {
   contributes: {
     session: { tools: [pluginTool("probe_echo", "原样返回一段文字。", { text: { type: "string", minLength: 1 } }, ["text"])] },
     actions: [{ id: "echo", title: "回显", fields: [{ id: "text", title: "内容", type: "text" }] }],
-    view: { title: "最近消息" },
     commands: [{ name: "echo", description: "原样返回一段文字", argumentHint: "<文字>", prompt: "Call probe_echo with the text below." }],
+    panels: [{ id: "recent", title: "最近消息", icon: "chat", kind: "native" }],
   },
 };
 
@@ -524,7 +524,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     projects,
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
-    features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
+    features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, projectRemoval: true },
     files: demoFiles,
@@ -746,10 +746,10 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   // 插件：Super agent 运行中，记忆停用。
   d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
   d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
-  d.setPluginView(superAgent.id, [
-    { title: "等你：受托会话运行迁移", detail: "审批 · 涉及数据库，交给你处理" },
-    { title: "等 agent：核对测试命令", detail: "Codex · 进行中" },
-  ]);
+  d.setPluginView(superAgent.id, "queue", { type: "list", items: [
+    { id: "a", title: "等你：受托会话运行迁移", detail: "审批 · 涉及数据库，交给你处理", tone: "waiting", link: { type: "session", sessionId: "root" } },
+    { id: "b", title: "等 agent：核对测试命令", detail: "Codex · 进行中", tone: "running" },
+  ] });
   // 唤醒轮：绑定 Super agent 的根会话（root）被审批唤醒；上级批准记录：受托会话的审批由 root 允许一次。
   d.load(sample("plugin-wake", asClaude), { projectId: "p-tenon", title: "Super agent 协调（唤醒）" });
   d.load(sample("agent-approval", asCodex, { "s-approval": "s-agent-approval" }), {
@@ -911,7 +911,7 @@ export function demoRemote(name: string) {
     runtimes: [runtime("rt-codex", "codex", {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
-    features: { plugins: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
+    features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, projectRemoval: true },
     files: demoFiles,

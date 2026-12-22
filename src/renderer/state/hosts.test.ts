@@ -4,10 +4,11 @@ import type { DesktopBridge, PendingPeer } from "../../shared/bridge";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import {
-  addProject, createPairingOffer, loadPluginView, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
+  addProject, createPairingOffer, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
   openDelegatedFrom, openDelegation, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
-  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, unsubscribePluginView,
+  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, watchPluginView,
 } from "./actions";
+import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
 import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment } from "./attachments";
 import { canAddProject, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
@@ -328,20 +329,27 @@ it("创建任务回包时已经在另一台写草稿，保留新内容和焦点�
 function installProbe(daemon: MockDaemon, name: string) {
   daemon.setPlugin("probe", {
     type: "PluginInfo", enabled: true, status: "running", peer: false,
-    manifest: { id: "probe", name, version: "1.0.0", api: 1, entry: "index.mjs", contributes: { view: { title: name } } },
+    manifest: { id: "probe", name, version: "1.0.0", api: 1, entry: "index.mjs", contributes: { panels: [{ id: "list", title: name, icon: "list", kind: "native" }] } },
   });
 }
+
+const probeView = { pluginId: "probe", viewId: "list" };
+const probeTitle = (hostId: string) => {
+  const content = state().hosts[hostId]?.pluginViews[viewKey(probeView)]?.content;
+  return content?.type === "list" ? content.items[0]?.title : undefined;
+};
 
 it("同 ID 的插件列表、视图及运行时增量只更新推送来源", async () => {
   for (const [daemon, name] of [[local, "Local"], [remote, "Remote"]] as const) {
     installProbe(daemon, name);
-    daemon.setPluginView("probe", [{ title: name }]);
+    daemon.setPluginView("probe", "list", { type: "list", items: [{ id: "a", title: name }] });
   }
-  await Promise.all([loadPluginView(LOCAL_HOST, "probe", true), loadPluginView(B, "probe", true)]);
-  remote.setPluginView("probe", [{ title: "Changed" }]);
+  for (const id of [LOCAL_HOST, B]) watchPluginView(id, probeView);
+  await vi.waitFor(() => expect([probeTitle(LOCAL_HOST), probeTitle(B)]).toEqual(["Local", "Remote"]));
+  remote.setPluginView("probe", "list", { type: "list", items: [{ id: "a", title: "Changed" }] });
   remote.setRuntime({ ...remote.runtimes[0]!, cliVersion: "2" });
-  await vi.waitFor(() => expect(state().hosts[B]?.pluginViews.probe?.[0]?.title).toBe("Changed"));
-  expect(state().hosts.local.pluginViews.probe?.[0]?.title).toBe("Local");
+  await vi.waitFor(() => expect(probeTitle(B)).toBe("Changed"));
+  expect(probeTitle(LOCAL_HOST)).toBe("Local");
   expect(state().hosts.local.plugins[0]?.manifest.name).toBe("Local");
   expect(state().hosts[B]?.plugins[0]?.manifest.name).toBe("Remote");
   expect(state().hosts.local.runtimes[0]?.cliVersion).toBeUndefined();
@@ -351,17 +359,17 @@ it("同 ID 的插件列表、视图及运行时增量只更新推送来源", asy
 it("重连只恢复本机仍在看的插件视图，不重订已关闭的视图或其他电脑的视图", async () => {
   for (const daemon of [local, remote]) {
     installProbe(daemon, "Probe");
-    daemon.setPluginView("probe", [{ title: "before" }]);
+    daemon.setPluginView("probe", "list", { type: "list", items: [{ id: "a", title: "before" }] });
   }
-  await Promise.all([loadPluginView(LOCAL_HOST, "probe", true), loadPluginView(B, "probe", true)]);
-  expect(state().hosts.local.pluginViews.probe?.[0]?.title).toBe("before");
+  const [stop] = [LOCAL_HOST, B].map((id) => watchPluginView(id, probeView));
+  await vi.waitFor(() => expect([probeTitle(LOCAL_HOST), probeTitle(B)]).toEqual(["before", "before"]));
   local.dropConnections();
   await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("reconnecting"));
-  local.setPluginView("probe", [{ title: "after" }]);
+  local.setPluginView("probe", "list", { type: "list", items: [{ id: "a", title: "after" }] });
   await ready();
-  await vi.waitFor(() => expect(state().hosts.local.pluginViews.probe?.[0]?.title).toBe("after"));
+  await vi.waitFor(() => expect(probeTitle(LOCAL_HOST)).toBe("after"));
   expect(requests(remote, "GetPluginView")).toHaveLength(1);
-  unsubscribePluginView(LOCAL_HOST, "probe");
+  stop!();
   const count = requests(local, "GetPluginView").length;
   local.dropConnections();
   await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("reconnecting"));

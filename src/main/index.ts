@@ -10,6 +10,7 @@ import { closeLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
+import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
 import { ThemeStore } from "./themes";
 
 const background = process.argv.includes("--background");
@@ -29,6 +30,7 @@ if (separateDev) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  registerPanelScheme();
   let mainWindow: BrowserWindow | null = null;
   let directory: HostDirectory | undefined;
   // TENON_MOCK=1 时渲染层用内置的模拟 daemon；开发菜单里也能切换。
@@ -165,7 +167,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     initLanguage(join(app.getPath("userData"), "settings.json"), app.getPreferredSystemLanguages());
     const themes = new ThemeStore(app.getPath("userData"));
     // 深浅由 themeSource 统一控制，样式里的 prefers-color-scheme、原生菜单和窗口都跟着走。
@@ -185,6 +187,8 @@ if (!app.requestSingleInstanceLock()) {
       }
       done({});
     });
+    await blockPanelNetwork(dev);
+    servePanels(() => mainWindow?.webContents);
     function checkSender(event: IpcMainInvokeEvent): BrowserWindow {
       if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
         throw new Error(t("main.invalidPage"));

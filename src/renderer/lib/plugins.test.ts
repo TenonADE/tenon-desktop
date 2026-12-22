@@ -21,7 +21,10 @@ const FULL: PluginManifest = {
     },
     commands: [{ name: "check", description: "核对改动", prompt: "Check the changes." }],
     actions: [{ id: "go", title: "执行", fields: [{ id: "x", title: "参数", type: "text" }] }],
-    view: { title: "队列" },
+    panels: [{ id: "queue", title: { zh: "队列", en: "Queue" }, icon: "inbox", kind: "native" }, { id: "files", title: "文件", icon: "file", kind: "web", entry: "ui/index.html" }],
+    pages: [{ id: "board", title: "看板", icon: "table", kind: "native" }],
+    cards: [{ id: "usage", title: "用量", icon: "gauge" }],
+    openers: [{ accepts: ["file", "diff"], panel: "files" }],
   },
 };
 
@@ -40,8 +43,12 @@ describe("contributionRows", () => {
       "任务工具 tool_a",
       "任务工具 tool_b",
       "命令 /full:check",
+      "面板「队列」",
+      "面板「文件」",
+      "整页「看板」",
+      "任务概览卡片「用量」",
+      "用「文件」打开文件、改动",
       "动作「执行」",
-      "视图「队列」",
     ]);
     expect(contributionRows(FULL).find((row) => row.label === "任务说明")?.detail).toBe("【说明】只做交代的事。");
   });

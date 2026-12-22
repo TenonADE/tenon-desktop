@@ -1,0 +1,179 @@
+// 右侧边栏的状态：每个任务各记住打开的标签和宽度，没有任务时按项目记。存在本机，重启后保留。
+import type { JsonValue, PluginInfo, PluginLink, PluginPanel } from "@tenonade/protocol";
+import { useMemo } from "react";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { useShallow } from "zustand/react/shallow";
+import { openSession } from "./actions";
+import { connections } from "./connections";
+import { composerHost, useApp, type AppState, type HostState } from "./store";
+
+export const PANEL_WIDTH = { min: 320, initial: 460 };
+/** 保留最近用过的这么多个任务或项目。 */
+const LIMIT = 50;
+
+/** 面板打开在哪个任务或项目里。 */
+export interface Place {
+  key: string;
+  hostId: string;
+  sessionId?: string;
+  projectId?: string;
+}
+
+export interface PanelTab {
+  id: string;
+  pluginId: string;
+  viewId: string;
+  /** 面板自己改过的标题。 */
+  title?: string;
+  /** 面板存下的内容，重新打开时交还给它。 */
+  state?: JsonValue;
+}
+
+interface PlaceState {
+  open: boolean;
+  width: number;
+  tabs: PanelTab[];
+  active?: string;
+}
+
+interface PanelsState {
+  places: Record<string, PlaceState>;
+  /** 以下只在本次运行有效，键为标签 ID。 */
+  badges: Record<string, string>;
+  confirms: Record<string, boolean>;
+  /** 等着交给面板打开的文件、改动或网址。 */
+  targets: Record<string, PluginLink[]>;
+  maximized: boolean;
+  dragging: boolean;
+}
+
+const EMPTY: PlaceState = { open: false, width: PANEL_WIDTH.initial, tabs: [] };
+
+export const usePanels = create<PanelsState>()(persist((): PanelsState => ({
+  places: {}, badges: {}, confirms: {}, targets: {}, maximized: false, dragging: false,
+}), {
+  name: "tenon:panels",
+  partialize: ({ places }) => ({ places }),
+}));
+
+/** 正在显示的 web 面板，关闭标签时要先告诉插件。 */
+export const livePanels = new Map<string, { close(): void }>();
+
+function placeOf(state: AppState): Place {
+  const hostId = composerHost(state).id;
+  if (state.selectedId) return { key: state.selectedId, hostId, sessionId: state.selectedId };
+  const { projectId } = state.draft;
+  return { key: `${hostId}/${projectId ?? ""}`, hostId, projectId };
+}
+
+export const usePlace = () => useApp(useShallow(placeOf));
+export const usePlaceState = (key: string) => usePanels((state) => state.places[key] ?? EMPTY);
+const currentPlace = () => placeOf(useApp.getState());
+
+export function updatePlace(key: string, change: (place: PlaceState) => Partial<PlaceState>): void {
+  usePanels.setState(({ places }) => {
+    const { [key]: place = EMPTY, ...others } = places;
+    // 最近改过的排在最后，超出时去掉最早的。
+    return { places: Object.fromEntries([...Object.entries(others), [key, { ...place, ...change(place) }] as const].slice(-LIMIT)) };
+  });
+}
+
+export function updateTab(key: string, id: string, change: Partial<PanelTab>): void {
+  updatePlace(key, ({ tabs }) => ({ tabs: tabs.map((tab) => tab.id === id ? { ...tab, ...change } : tab) }));
+}
+
+export const panelOf = (plugin: PluginInfo | undefined, viewId: string) =>
+  plugin?.manifest.contributes.panels?.find((panel) => panel.id === viewId);
+
+/** 缺少的条件。在另一台电脑上执行的任务，文件不在这台电脑上。 */
+export function missing(requires: PluginPanel["requires"], { sessionId, projectId }: Place, remote: boolean): "session" | "project" | undefined {
+  if (requires === "session" && !sessionId) return "session";
+  if (requires === "project" && (sessionId ? remote : !projectId)) return "project";
+}
+
+export const isMirror = (state: AppState, sessionId: string | undefined) => !!sessionId && !!state.sessions[sessionId]?.session?.remote;
+
+export interface PanelOption {
+  plugin: PluginInfo;
+  panel: PluginPanel;
+}
+
+export const enabledPanels = (host: HostState): PanelOption[] => host.plugins.filter((plugin) => plugin.enabled)
+  .flatMap((plugin) => (plugin.manifest.contributes.panels ?? []).map((panel) => ({ plugin, panel })));
+
+/** 这里能打开的面板。hidden 为真表示还有面板因为没选项目或任务而没列出。 */
+export function usePanelOptions(place: Place): { options: PanelOption[]; hidden: boolean } {
+  const host = useApp((state) => state.hosts[place.hostId]);
+  const remote = useApp((state) => isMirror(state, place.sessionId));
+  return useMemo(() => {
+    const all = host ? enabledPanels(host) : [];
+    const options = all.filter(({ panel }) => !missing(panel.requires, place, remote));
+    return { options, hidden: options.length < all.length };
+  }, [host, place, remote]);
+}
+
+export const togglePanels = (): void => {
+  if (useApp.getState().page) return;
+  updatePlace(currentPlace().key, ({ open }) => ({ open: !open }));
+};
+
+/** 在右侧边栏打开一个面板。已经打开的切过去，允许多个的面板另开一个。target 交给已打开的面板。 */
+export function openPanel(pluginId: string, viewId: string, { target }: { target?: PluginLink } = {}): void {
+  const { key, hostId } = currentPlace();
+  const panel = panelOf(useApp.getState().hosts[hostId]?.plugins.find((plugin) => plugin.manifest.id === pluginId), viewId);
+  if (!panel) return;
+  const { tabs, active } = usePanels.getState().places[key] ?? EMPTY;
+  const same = tabs.filter((tab) => tab.pluginId === pluginId && tab.viewId === viewId);
+  const existing = panel.multiple && !target ? undefined : same.find((tab) => tab.id === active) ?? same.at(-1);
+  const tab = existing ?? { id: crypto.randomUUID(), pluginId, viewId };
+  if (target) usePanels.setState(({ targets }) => ({ targets: { ...targets, [tab.id]: [...targets[tab.id] ?? [], target] } }));
+  updatePlace(key, () => ({ open: true, active: tab.id, tabs: existing ? tabs : [...tabs, tab] }));
+}
+
+/** 能打开这类内容的面板，没有时返回 undefined。 */
+export function openerFor(state: AppState, type: PluginLink["type"]): PanelOption | undefined {
+  const place = placeOf(state);
+  const remote = isMirror(state, place.sessionId);
+  return enabledPanels(composerHost(state)).find(({ plugin, panel }) => !missing(panel.requires, place, remote) &&
+    plugin.manifest.contributes.openers?.some((opener) => opener.panel === panel.id && opener.accepts.some((kind) => kind === type)));
+}
+
+/** 打开任务、文件、改动或网址。没有面板能打开文件或改动时返回 false。 */
+export function openTarget(target: PluginLink): boolean {
+  if (target.type === "session") {
+    openSession(target.sessionId, currentPlace().hostId);
+    return true;
+  }
+  const opener = openerFor(useApp.getState(), target.type);
+  if (opener) openPanel(opener.plugin.manifest.id, opener.panel.id, { target });
+  else if (target.type === "url") window.open(target.url);
+  else return false;
+  return true;
+}
+
+const without = <T,>(record: Record<string, T>, id: string) => {
+  const { [id]: _, ...others } = record;
+  return others;
+};
+
+export function closeTab(place: Place, tab: PanelTab): void {
+  const live = livePanels.get(tab.id);
+  const client = connections.get(place.hostId)?.client;
+  const { pluginId, viewId, state } = tab;
+  const { sessionId, projectId } = place;
+  if (live) live.close();
+  // 重启后还没点开过的标签，插件那边可能留着上次的工作，接上再关掉它才知道不再需要。
+  else if (state !== undefined && client?.features.pluginPanels) {
+    client.openPanel({ type: "OpenPluginPanel", pluginId, viewId, sessionId, projectId, state }, { onMessage() {}, onEnd() {} })
+      .then((panel) => panel.close("closed"), () => {});
+  }
+  updatePlace(place.key, ({ tabs, active }) => {
+    const at = tabs.findIndex((item) => item.id === tab.id);
+    const rest = tabs.filter((item) => item.id !== tab.id);
+    return { tabs: rest, active: active === tab.id ? (rest[at] ?? rest.at(-1))?.id : active };
+  });
+  usePanels.setState(({ badges, confirms, targets }) => ({
+    badges: without(badges, tab.id), confirms: without(confirms, tab.id), targets: without(targets, tab.id),
+  }));
+}

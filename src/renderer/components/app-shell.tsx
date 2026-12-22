@@ -16,6 +16,9 @@ import { Home } from "./home";
 import { Lightbox } from "./lightbox";
 import { MirrorPill } from "./mirror-pill";
 import { OverviewButton } from "./overview/overview-button";
+import { PanelButton } from "./panels/panel-button";
+import { PluginPageView } from "./panels/plugin-page";
+import { SidePanel } from "./panels/side-panel";
 import { PluginsPage } from "./plugins/list";
 import { Rail } from "./rail";
 import { SessionSettings } from "./settings/session-settings";
@@ -33,6 +36,7 @@ function Header() {
   const title = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.title : undefined));
   const agent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, composerHost(state).plugins));
   const runtime = useApp((state) => selectedId ? sessionRuntimeLabel(state, selectedId) : undefined);
+  const panels = useApp((state) => composerHost(state).features.plugins);
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
   const heading = selectedId ? title || t("common.unnamedSession") : t(agent ? "app.newSuperAgent" : "app.newSession");
   return (
@@ -45,12 +49,11 @@ function Header() {
       {unattended && (
         <Pill className="border-status-waiting text-status-waiting"><ShieldCheck />{t("app.unattended")}</Pill>
       )}
-      {selectedId && (
-        <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
-          <SessionSettings key={selectedId} sessionId={selectedId} />
-          <OverviewButton sessionId={selectedId} />
-        </div>
-      )}
+      <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
+        {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
+        {selectedId && <OverviewButton sessionId={selectedId} />}
+        {panels && <PanelButton />}
+      </div>
     </TopBar>
   );
 }
@@ -67,7 +70,7 @@ function Main() {
         !dragging && "transition-[margin-left] duration-slow", !open && "ml-2",
       )}
     >
-      {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : (
+      {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page ? <PluginPageView key={page} page={page} /> : (
         <DropArea>
           <Header />
           {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
@@ -98,6 +101,7 @@ export function AppShell() {
       <Rail />
       <Sidebar />
       <Main />
+      <SidePanel />
       {/* 可点的区域要排在拖动窗口的区域之后，否则点击会被当成拖窗口。 */}
       <WindowTools />
       <ResizeHandle />

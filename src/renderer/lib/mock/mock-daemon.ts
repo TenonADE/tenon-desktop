@@ -23,7 +23,8 @@ import {
   type PeerFeatures,
   type PluginInfo,
   type PluginManifest,
-  type PluginViewItem,
+  type PluginViewChanged,
+  type PluginViewContent,
   type Project,
   type ProtocolError,
   type QuestionItem,
@@ -46,6 +47,7 @@ import {
   type UsageUpdated,
   type UserMessageItem,
 } from "@tenonade/protocol";
+import { localized } from "../../i18n";
 import { CHUNK, decodeBytes, encodeBytes, imageType } from "../attachments";
 import type { OpenTransport, TransportHandlers } from "../transport";
 
@@ -121,7 +123,7 @@ interface Connection {
   /** 已用 ListPlugins(subscribe) 订阅插件变更。 */
   plugins: boolean;
   /** 已订阅视图变化的插件。 */
-  views: Set<string>;
+  views: Map<string, PluginViewChanged>;
 }
 
 export interface MockDaemonOptions {
@@ -200,7 +202,8 @@ export class MockDaemon {
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
   readonly plugins = new Map<string, PluginInfo>();
-  readonly pluginViews = new Map<string, PluginViewItem[]>();
+  /** 键为“插件 ID/视图 ID”。 */
+  readonly pluginViews = new Map<string, PluginViewContent>();
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
   replayOverlap = 0;
   private readonly connections = new Set<Connection>();
@@ -222,7 +225,7 @@ export class MockDaemon {
   open: OpenTransport = async (handlers) => {
     if (!this.online) throw new Error("Mock daemon offline");
     const connection: Connection = {
-      handlers, streams: new Map(), open: true, greeted: false, runtimes: false, plugins: false, views: new Set(), lists: new Set(),
+      handlers, streams: new Map(), open: true, greeted: false, runtimes: false, plugins: false, views: new Map(), lists: new Set(),
     };
     this.connections.add(connection);
     return {
@@ -371,10 +374,12 @@ export class MockDaemon {
   }
 
   /** 改写插件视图，通知已订阅的连接重新读取。 */
-  setPluginView(pluginId: string, items: PluginViewItem[]): void {
-    this.pluginViews.set(pluginId, items);
+  setPluginView(pluginId: string, viewId: string, content: PluginViewContent): void {
+    this.pluginViews.set(`${pluginId}/${viewId}`, content);
     for (const connection of this.connections) {
-      if (connection.views.has(pluginId)) this.deliver(connection, { type: "PluginViewChanged", pluginId });
+      for (const change of connection.views.values()) {
+        if (change.pluginId === pluginId && change.viewId === viewId) this.deliver(connection, change);
+      }
     }
   }
 
@@ -1009,17 +1014,25 @@ export class MockDaemon {
       case "ListPlugins":
         if (command.subscribe !== undefined) connection.plugins = command.subscribe;
         return { type: "PluginList", plugins: [...this.plugins.values()] };
-      case "GetPluginView":
-        this.plugin(command.pluginId);
-        if (command.subscribe === true) connection.views.add(command.pluginId);
-        if (command.subscribe === false) connection.views.delete(command.pluginId);
-        return { type: "PluginView", pluginId: command.pluginId, items: this.pluginViews.get(command.pluginId) ?? [] };
+      case "GetPluginView": {
+        const { pluginId, viewId, sessionId, projectId, subscribe } = command;
+        this.plugin(pluginId);
+        const key = JSON.stringify([pluginId, viewId, sessionId, projectId]);
+        if (subscribe === true) connection.views.set(key, { type: "PluginViewChanged", pluginId, viewId, sessionId, projectId });
+        if (subscribe === false) connection.views.delete(key);
+        return { type: "PluginView", pluginId, viewId, content: this.pluginViews.get(`${pluginId}/${viewId}`) ?? { type: "list", items: [] } };
+      }
       case "InvokePluginAction": {
         // 通用回显：把填写的值写成结果和一条视图记录。
-        const action = this.plugin(command.pluginId).manifest.contributes.actions?.find((item) => item.id === command.actionId);
+        const { actions, panels } = this.plugin(command.pluginId).manifest.contributes;
+        const action = actions?.find((item) => item.id === command.actionId);
         if (!action) throw commandError("NotFound", `没有动作 ${command.actionId}`);
-        const text = Object.values(command.values).map(String).filter(Boolean).join(" · ") || `${action.title}完成`;
-        this.setPluginView(command.pluginId, [{ title: action.title, detail: text }, ...(this.pluginViews.get(command.pluginId) ?? [])]);
+        const text = Object.values(command.values).map(String).filter(Boolean).join(" · ") || `${localized(action.title)}完成`;
+        const viewId = panels?.[0]?.id;
+        const content = viewId && this.pluginViews.get(`${command.pluginId}/${viewId}`);
+        if (content && content.type === "list") {
+          this.setPluginView(command.pluginId, viewId, { ...content, items: [{ id: this.id("v"), title: action.title, detail: text }, ...content.items] });
+        }
         return { type: "PluginActionResult", text };
       }
       case "SetSessionPlugins": {

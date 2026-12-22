@@ -30,7 +30,12 @@ export const Channels = {
   backgroundGet: "desktop:background:get",
   backgroundSet: "desktop:background:set",
   backgroundInstallTool: "desktop:background:install-tool",
+  /** 主进程向渲染层要面板网页的一个文件，渲染层用同一通道送回。 */
+  panelAsset: "desktop:panel:asset",
 } as const;
+
+/** 面板网页的地址是 tenon-panel://<每次打开随机的 ID>/<插件目录内的路径>。 */
+export const PANEL_SCHEME = "tenon-panel";
 
 /** preload 把 MessagePort 转交给页面主世界时用的 window.postMessage 标记。 */
 export const TRANSPORT_PORT_MESSAGE = "tenon:transport-port";
@@ -104,6 +109,8 @@ export interface DesktopBridge {
   getBackground(): Promise<BackgroundState | null>;
   setBackground(change: BackgroundChange): Promise<BackgroundState | null>;
   installTool(): Promise<BackgroundState | null>;
+  /** 主进程加载面板网页时，由 load 取文件内容。远端插件的文件也经同一条加密连接读取。 */
+  servePanels(load: (mount: string, path: string) => Promise<Uint8Array<ArrayBuffer>>): void;
 }
 
 declare global {

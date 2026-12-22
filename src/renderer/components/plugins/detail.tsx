@@ -1,131 +1,22 @@
-// 插件详情：贡献（即权限）、视图、动作表单、失败原因和重试、跨电脑通道和移除。
+// 插件详情：用途、开关、贡献（即权限）、面板、动作表单、失败原因和重试、跨电脑通道和移除。
 // 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。移除只限本机，
-// 其他电脑的内置插件在协商到 builtinPlugins 后可以启停、重试和改跨电脑开关，其余只读，视图和动作照常。
-import type { PluginAction, PluginActionField, PluginInfo, SetPluginEnabled } from "@tenonade/protocol";
-import { useEffect, useState, type FormEvent } from "react";
+// 其他电脑的内置插件在协商到 builtinPlugins 后可以启停、重试和改跨电脑开关，其余只读，面板和动作照常。
+import type { PluginInfo, SetPluginEnabled } from "@tenonade/protocol";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { Pill } from "@/components/ui/pill";
-import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
-import { useT } from "@/i18n";
-import { cn } from "@/lib/cn";
-import { fieldDefault, pluginPurpose } from "@/lib/plugins";
-import {
-  errorText, invokePluginAction, loadPluginView, removePlugin, setPluginEnabled, unsubscribePluginView,
-} from "@/state/actions";
-import { canTogglePlugin, composerHost, isScratch, useApp } from "@/state/store";
+import { PanelIcon } from "@/components/panels/panel-icon";
+import { localized, useT } from "@/i18n";
+import { pluginPurpose } from "@/lib/plugins";
+import { errorText, removePlugin, setPage, setPluginEnabled } from "@/state/actions";
+import { openPanel, usePanelOptions, usePlace } from "@/state/panels";
+import { canTogglePlugin, composerHost, useApp } from "@/state/store";
+import { ActionForm } from "./action-form";
 import { Contributions } from "./contributions";
 import { PluginStatus } from "./plugin-status";
-
-/** 插件视图：原生列表，打开时订阅，收到 PluginViewChanged 后由 actions 重新读取。 */
-function PluginView({ pluginId, title }: { pluginId: string; title: string }) {
-  const t = useT();
-  const hostId = useApp((state) => composerHost(state).id);
-  const items = useApp((state) => composerHost(state).pluginViews[pluginId]);
-
-  useEffect(() => {
-    void loadPluginView(hostId, pluginId, true);
-    return () => unsubscribePluginView(hostId, pluginId);
-  }, [hostId, pluginId]);
-
-  return (
-    <div className="text-xs">
-      <div className="mb-1 text-fg-muted">{t("plugin.viewLabel", { title })}</div>
-      {!items ? <p className="text-fg-subtle">{t("plugin.viewLoading")}</p> : items.length === 0 ? <p className="text-fg-subtle">{t("plugin.viewEmpty")}</p> : (
-        <ul aria-label={t("plugin.viewOf", { title })} className="flex flex-col gap-1">
-          {items.map((item, index) => (
-            <li key={index} className="rounded-md bg-sunken px-2 py-1">
-              <span className="text-[13px]">{item.title}</span>
-              {item.detail && <span className="selectable block whitespace-pre-wrap text-fg-muted">{item.detail}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-const inputClass = "h-7 min-w-0 flex-1 rounded-md border border-line bg-sunken px-2 text-xs outline-none focus:border-line-strong";
-
-/** 宿主选择器的候选项来自桌面端已有的任务、项目和已配对电脑。 */
-function useSelectorOptions(source: PluginActionField["source"]): { id: string; name: string }[] {
-  const hostId = useApp((state) => composerHost(state).id);
-  const sessions = useApp((state) => state.sessions);
-  const order = useApp((state) => state.sessionOrder);
-  const projects = useApp((state) => composerHost(state).projects);
-  const peers = useApp((state) => composerHost(state).peers);
-  if (source === "session") return order.filter((id) => sessions[id]?.hostId === hostId).map((id) => ({ id, name: sessions[id]?.session?.title || id }));
-  if (source === "project") return projects.filter((project) => !isScratch(project)).map(({ id, name }) => ({ id, name }));
-  if (source === "peer") return peers.map((peer) => ({ id: peer.peerId, name: peer.name }));
-  return [];
-}
-
-function Field({ field, value, onChange }: {
-  field: PluginActionField; value: string | boolean; onChange(value: string | boolean): void;
-}) {
-  const t = useT();
-  const options = useSelectorOptions(field.type === "selector" ? field.source : undefined);
-  if (field.type === "boolean") {
-    return <Toggle label={field.title} checked={value === true} onChange={onChange} />;
-  }
-  return (
-    <label className="flex items-center gap-2 text-xs">
-      <span className="w-20 shrink-0 truncate text-fg-muted">{field.title}</span>
-      {field.type === "text" ? (
-        <input aria-label={field.title} className={cn(inputClass, "selectable")} value={value as string}
-          onChange={(event) => onChange(event.target.value)} />
-      ) : (
-        <select aria-label={field.title} className={inputClass} value={value as string}
-          onChange={(event) => onChange(event.target.value)}>
-          {field.type === "selector" && <option value="">{t("plugin.choose")}</option>}
-          {field.type === "enum"
-            ? field.options?.map((option) => <option key={option} value={option}>{option}</option>)
-            : options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-        </select>
-      )}
-    </label>
-  );
-}
-
-/** 动作表单：只有文本、布尔、枚举和宿主选择器，按清单字段原生渲染。 */
-function ActionForm({ pluginId, action }: { pluginId: string; action: PluginAction }) {
-  const t = useT();
-  const hostId = useApp((state) => composerHost(state).id);
-  const [values, setValues] = useState(() => Object.fromEntries(action.fields.map((field) => [field.id, fieldDefault(field)])));
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<string>();
-  const ready = action.fields.every((field) => field.type !== "selector" || values[field.id] !== "");
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setResult(undefined);
-    try {
-      setResult((await invokePluginAction(hostId, pluginId, action.id, values)).text);
-    } catch (error) {
-      toastError(t("plugin.actionFailed", { title: action.title }), errorText(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form aria-label={t("plugin.actionLabel", { title: action.title })} onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5 rounded-md border border-line-subtle p-2">
-      {action.fields.map((field) => (
-        <Field key={field.id} field={field} value={values[field.id] ?? fieldDefault(field)}
-          onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />
-      ))}
-      <div className="flex items-center gap-2">
-        {result !== undefined && <p role="status" className="selectable min-w-0 flex-1 text-xs whitespace-pre-wrap text-fg-muted">{result}</p>}
-        <Button type="submit" size="sm" className="ml-auto" disabled={busy || !ready}>
-          {busy && <Spinner />}{action.title}
-        </Button>
-      </div>
-    </form>
-  );
-}
 
 /** 单个插件的详情。移除成功后回到列表。 */
 export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; local: boolean; onBack(): void }) {
@@ -136,9 +27,12 @@ export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; lo
   const canAutoBind = useApp((state) => composerHost(state).features.builtinPlugins) && plugin.autoBind !== undefined;
   const [confirm, setConfirm] = useState<"peer" | "remove">();
   const [busy, setBusy] = useState(false);
-  const purpose = pluginPurpose(manifest.id);
-  const running = plugin.status === "running";
-  const actions = manifest.contributes.actions ?? [];
+  const name = localized(manifest.name);
+  const purpose = pluginPurpose(manifest);
+  const panels = usePanelOptions(usePlace()).options.filter((option) => option.plugin === plugin);
+  const running = plugin.status === "running" || plugin.status === "idle";
+  // 只对列表项有意义的动作在面板里执行。
+  const actions = manifest.contributes.actions?.filter((action) => !action.item) ?? [];
 
   async function run(title: string, task: () => Promise<unknown>) {
     setBusy(true);
@@ -156,7 +50,7 @@ export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; lo
   return (
     <div className="mx-auto max-w-[760px] px-6 pt-1 pb-6 @max-[480px]:px-4">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <h2 className="min-w-0 truncate text-[20px] leading-7 font-medium tracking-[-0.01em] text-fg">{manifest.name}</h2>
+        <h2 className="min-w-0 truncate text-[20px] leading-7 font-medium tracking-[-0.01em] text-fg">{name}</h2>
         {plugin.builtin && <Pill>{t("plugin.builtin")}</Pill>}
         <span className="shrink-0 text-xs text-fg-subtle">v{manifest.version}</span>
         <PluginStatus status={plugin.status} />
@@ -183,7 +77,8 @@ export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; lo
           <Toggle
             label={t("plugin.enable")}
             description={t(plugin.autoBind !== undefined ? "plugin.memoryDesc"
-              : plugin.builtin && manifest.contributes.workspaceProvider ? "plugin.mirrorDesc" : "plugin.enableDesc")}
+              : plugin.builtin && manifest.contributes.workspaceProvider ? "plugin.mirrorDesc"
+              : manifest.activation ? "plugin.onDemandDesc" : "plugin.enableDesc")}
             checked={plugin.enabled}
             disabled={busy}
             onChange={(enabled) => void enable(enabled)}
@@ -213,33 +108,44 @@ export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; lo
 
       <section className="mt-4 border-t border-line-subtle pt-4">
         <Contributions manifest={manifest} />
+        {!!plugin.estimatedTokens && (
+          <p className="mt-2 text-xs text-fg-muted">{t("plugin.estimateBefore")} {plugin.estimatedTokens} {t("plugin.estimateAfter")}</p>
+        )}
       </section>
-      {manifest.contributes.view && (
-        <section className="mt-4 border-t border-line-subtle pt-4">
-          {running
-            ? <PluginView pluginId={manifest.id} title={manifest.contributes.view.title} />
-            : <p className="text-xs text-fg-subtle">{t("plugin.viewNeedsRun", { title: manifest.contributes.view.title })}</p>}
+      {!!manifest.contributes.panels?.length && (
+        <section className="mt-4 border-t border-line-subtle pt-4 text-xs">
+          <div className="mb-1.5 text-fg-muted">{t("panels.offered")}</div>
+          {panels.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {panels.map(({ panel }) => (
+                <Button key={panel.id} size="sm" title={t("panels.openHere")} onClick={() => { setPage(undefined); openPanel(manifest.id, panel.id); }}>
+                  <PanelIcon name={panel.icon} />{localized(panel.title)}
+                </Button>
+              ))}
+            </div>
+          )}
+          <p className="text-fg-subtle">{t("panels.pairedNote")}</p>
         </section>
       )}
       {running && actions.length > 0 && (
         <section className="mt-4 border-t border-line-subtle pt-4">
           <div className="mb-1.5 text-xs text-fg-muted">{t("plugin.actions")}</div>
           <div className="flex flex-col gap-2">
-            {actions.map((action) => <ActionForm key={action.id} pluginId={manifest.id} action={action} />)}
+            {actions.map((action) => <ActionForm key={action.id} hostId={hostId} target={{ pluginId: manifest.id }} action={action} />)}
           </div>
         </section>
       )}
 
       <Dialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(undefined); }}>
         {confirm === "peer" ? (
-          <DialogPopup title={t("plugin.peerConfirmTitle", { name: manifest.name })} description={t("plugin.peerMeaning")}>
+          <DialogPopup title={t("plugin.peerConfirmTitle", { name })} description={t("plugin.peerMeaning")}>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
               <Button variant="primary" onClick={() => { setConfirm(undefined); void enable(plugin.enabled, { peer: true }); }}>{t("plugin.open")}</Button>
             </div>
           </DialogPopup>
         ) : (
-          <DialogPopup title={t("plugin.removeTitle", { name: manifest.name })} description={t("plugin.removeDesc")}>
+          <DialogPopup title={t("plugin.removeTitle", { name })} description={t("plugin.removeDesc")}>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
               <Button variant="primary" onClick={() => {

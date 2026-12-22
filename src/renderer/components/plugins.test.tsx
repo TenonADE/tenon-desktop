@@ -33,7 +33,7 @@ const superAgent: PluginManifest = {
     coordinator: true,
     sessionMessages: true,
     session: { tools: [{ name: "approve", description: "代用户允许一次该审批。", inputSchema: { type: "object" } }] },
-    view: { title: "注意力队列" },
+    panels: [{ id: "queue", title: { zh: "注意力队列", en: "Attention queue" }, icon: "inbox", kind: "native" }],
   },
 };
 const installed: PluginInfo = { type: "PluginInfo", manifest: superAgent, enabled: true, peer: false, status: "running" };
@@ -51,7 +51,7 @@ const approval: ApprovalItem = {
 describe("安装预览", () => {
   it("列出清单的全部贡献", () => {
     const html = renderToStaticMarkup(<Contributions manifest={superAgent} />);
-    for (const text of ["协调角色", "向绑定任务发消息", "任务工具 approve", "代用户允许一次该审批。", "视图「注意力队列」", "崩溃后不自动重启"]) {
+    for (const text of ["协调角色", "向绑定任务发消息", "任务工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "崩溃后不自动重启"]) {
       expect(html).toContain(text);
     }
   });

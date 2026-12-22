@@ -8,12 +8,16 @@ import {
   PROTOCOL_VERSIONS,
   type Command,
   type CommandResult,
+  type JsonValue,
   type ListRuntimesResult,
+  type OpenPluginPanel,
   type Message,
   type PeerFeatures,
   type PeerTarget,
+  type PluginContext,
   type PluginList,
   type PluginUpdated,
+  type PluginViewChanged,
   type ProtocolError,
   type RuntimeUpdated,
   type SessionEvent,
@@ -33,7 +37,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
   attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
-  inputCommands: true, fileSearch: true, projectRemoval: true,
+  inputCommands: true, fileSearch: true, projectRemoval: true, pluginPanels: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -46,6 +50,8 @@ const PLUGIN_COMMANDS = new Set<Command["type"]>([
   "InspectPlugin", "InstallPlugin", "SetPluginEnabled", "RemovePlugin", "ListPlugins", "GetPluginView",
   "InvokePluginAction", "SetSessionPlugins",
 ]);
+
+const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPanel", "PluginPanelMessage", "ClosePluginPanel"]);
 
 export type ConnectionStatus = "connecting" | "open" | "reconnecting" | "rejected" | "closed";
 
@@ -64,6 +70,21 @@ export interface StreamHandlers {
   onLive?(): void;
 }
 
+export interface PanelHandlers {
+  onMessage(payload: JsonValue): void;
+  /** 插件停止或自己结束面板。连接断开时不通知，由连接状态说明。 */
+  onEnd(reason?: string): void;
+}
+
+/** 打开着的面板。初始额度为 0，补多少就最多再收多少条。 */
+export interface PanelStream {
+  context: PluginContext;
+  credit(count: number): void;
+  send(payload: JsonValue): Promise<unknown>;
+  /** closed 表示用户关掉了面板，detached 只是暂时不看。 */
+  close(reason: "closed" | "detached"): void;
+}
+
 export interface ClientOptions {
   open: OpenTransport;
   hostId?: string;
@@ -75,7 +96,7 @@ export interface ClientOptions {
   /** 插件列表和单项更新，按收帧顺序交付（含命令返回的 PluginInfo）。 */
   onPlugins?(update: PluginList | PluginUpdated): void;
   /** 已订阅的插件视图有变化，需要重新读取。 */
-  onPluginView?(pluginId: string): void;
+  onPluginView?(change: PluginViewChanged): void;
   /** 已订阅的项目或任务列表有变化，需要重新读取。 */
   onListChanged?(list: "projects" | "sessions"): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
@@ -120,6 +141,7 @@ export class ProtocolClient {
   private readonly pending = new Map<string, Pending>();
   private readonly subscriptions = new Map<string, Subscription>();
   private readonly streams = new Map<string, Subscription>();
+  private readonly panels = new Map<string, PanelHandlers>();
 
   constructor(private readonly options: ClientOptions) {
     this.hostId = options.hostId ?? LOCAL_HOST;
@@ -159,6 +181,7 @@ export class ProtocolClient {
       (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.attachments))) ||
       (!this.features.projectDirectories && (command.type === "ListDirectory" || (this.hostId !== LOCAL_HOST && command.type === "AddProject"))) ||
+      (!this.features.pluginPanels && PANEL_COMMANDS.has(command.type)) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.upgrade"),
@@ -211,6 +234,21 @@ export class ProtocolClient {
     if (this.ready) void this.openStream(sub);
     return () => {
       if (this.subscriptions.get(sessionId) === sub) this.unsubscribe(sessionId);
+    };
+  }
+
+  async openPanel(command: OpenPluginPanel, handlers: PanelHandlers): Promise<PanelStream> {
+    const { streamId, context } = await this.request(command);
+    this.panels.set(streamId, handlers);
+    return {
+      context,
+      credit: (credit) => { if (this.panels.has(streamId)) this.send({ type: "Credit", streamId, credit }); },
+      send: (payload) => this.request({ type: "PluginPanelMessage", streamId, payload }),
+      close: (reason) => {
+        if (this.panels.delete(streamId)) {
+          this.request({ type: reason === "closed" ? "ClosePluginPanel" : "Unsubscribe", streamId }).catch(() => {});
+        }
+      },
     };
   }
 
@@ -334,6 +372,7 @@ export class ProtocolClient {
     for (const request of this.pending.values()) request.reject(new Error(t("client.lost", { reason })));
     this.pending.clear();
     this.streams.clear();
+    this.panels.clear();
     for (const sub of this.subscriptions.values()) {
       sub.streamId = undefined;
       sub.consumed = 0;
@@ -391,12 +430,16 @@ export class ProtocolClient {
       case "PluginUpdated":
         return this.options.onPlugins?.(message);
       case "PluginViewChanged":
-        return this.options.onPluginView?.(message.pluginId);
+        return this.options.onPluginView?.(message);
       case "ListChanged":
         return this.options.onListChanged?.(message.list);
       case "StreamData":
         return this.onStreamData(message.streamId, message.event);
+      case "PluginPanelData":
+        return this.panels.get(message.streamId)?.onMessage(message.payload);
       case "StreamEnd": {
+        const panel = this.panels.get(message.streamId);
+        if (this.panels.delete(message.streamId)) return panel!.onEnd(message.reason);
         const sub = this.streams.get(message.streamId);
         this.streams.delete(message.streamId);
         if (sub?.streamId === message.streamId) sub.streamId = undefined;

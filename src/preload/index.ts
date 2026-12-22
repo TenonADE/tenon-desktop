@@ -43,6 +43,11 @@ const bridge: DesktopBridge = {
   getBackground: () => ipcRenderer.invoke(Channels.backgroundGet) as Promise<BackgroundState | null>,
   setBackground: (change) => ipcRenderer.invoke(Channels.backgroundSet, change) as Promise<BackgroundState | null>,
   installTool: () => ipcRenderer.invoke(Channels.backgroundInstallTool) as Promise<BackgroundState | null>,
+  servePanels: (load) => {
+    ipcRenderer.on(Channels.panelAsset, (_event, requestId: number, mount: string, path: string) => {
+      void load(mount, path).catch(() => null).then((data) => ipcRenderer.send(Channels.panelAsset, requestId, data));
+    });
+  },
 };
 
 contextBridge.exposeInMainWorld("tenon", bridge);

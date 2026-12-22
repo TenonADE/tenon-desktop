@@ -3,7 +3,7 @@ import type {
   PluginActionField, PluginInfo, PluginList, PluginManifest, PluginUpdated, SessionPlugin,
 } from "@tenonade/protocol";
 import type { MessageKey } from "../../shared/i18n";
-import { joinList, t } from "../i18n";
+import { joinList, localized, t } from "../i18n";
 import type { SessionSlice } from "../state/session-reducer";
 
 export const pluginStatusLabel = (status: PluginInfo["status"]) => t(`pluginStatus.${status}`);
@@ -32,17 +32,25 @@ export function contributionRows(manifest: PluginManifest): ContributionRow[] {
   for (const { name, description } of c.commands ?? []) {
     rows.push({ label: t("contribution.command", { name: `${manifest.id}:${name}` }), detail: description });
   }
+  for (const panel of c.panels ?? []) rows.push({ label: t("contribution.panel", { title: localized(panel.title) }) });
+  for (const page of c.pages ?? []) rows.push({ label: t("contribution.page", { title: localized(page.title) }) });
+  for (const card of c.cards ?? []) rows.push({ label: t("contribution.card", { title: localized(card.title) }) });
+  for (const { accepts, panel } of c.openers ?? []) {
+    rows.push({ label: t("contribution.opener", {
+      title: localized(c.panels!.find((item) => item.id === panel)!.title), kinds: joinList(accepts.map((kind) => t(`contribution.${kind}`))),
+    }) });
+  }
   for (const action of c.actions ?? []) {
     rows.push({
-      label: t("contribution.action", { title: action.title }),
-      detail: action.fields.length ? t("contribution.fields", { fields: joinList(action.fields.map((field) => field.title)) }) : undefined,
+      label: t("contribution.action", { title: localized(action.title) }),
+      detail: action.fields.length ? t("contribution.fields", { fields: joinList(action.fields.map((field) => localized(field.title))) }) : undefined,
     });
   }
-  if (c.view) rows.push({ label: t("contribution.view", { title: c.view.title }) });
   return rows;
 }
 
 export function restartText(manifest: PluginManifest): string {
+  if (manifest.activation) return t("contribution.onDemand");
   const restart = manifest.restart;
   return restart ? t("plugin.restart", { windowSec: restart.windowSec, max: restart.max }) : t("plugin.noRestart");
 }
@@ -65,8 +73,8 @@ export function bindingBlocked(slice: SessionSlice | undefined): string | undefi
   return undefined;
 }
 
-/** 可以给单个任务打开的插件。对所有任务生效的不用再打开；声明了 workspaceProvider 的只经 Session.remote 作用于镜像会话，daemon 拒绝显式绑定。 */
-export const isBindable = (plugin: PluginInfo) => !plugin.autoBind && !plugin.manifest.contributes.workspaceProvider;
+/** 可以给单个任务打开的插件。对所有任务生效的不用再打开；平时不启动的没有可提供给任务的内容；声明了 workspaceProvider 的只经 Session.remote 作用于镜像会话，daemon 拒绝显式绑定。 */
+export const isBindable = (plugin: PluginInfo) => !plugin.autoBind && !plugin.manifest.activation && !plugin.manifest.contributes.workspaceProvider;
 
 /** 会话设置里列出的插件 ID。已绑定但本机没有的也列出，方便解绑。 */
 export function bindableIds(plugins: PluginInfo[], bound: SessionPlugin[]): string[] {
@@ -115,10 +123,10 @@ const PURPOSES: Record<string, MessageKey> = {
   "remote-hand": "pluginPurpose.remoteHand",
 };
 
-/** 内置插件的一句用途；不是内置或不认识的插件返回 undefined，不编造。 */
-export function pluginPurpose(pluginId: string): string | undefined {
-  const key = PURPOSES[pluginId];
-  return key && t(key);
+/** 一句用途，清单没写时用内置插件的说明。都没有时返回 undefined，不编造。 */
+export function pluginPurpose({ id, description }: PluginManifest): string | undefined {
+  const key = PURPOSES[id];
+  return description ? localized(description) : key && t(key);
 }
 
 /** 动作表单的初值：文本为空，布尔为否，枚举取第一项，选择器等用户选。 */

@@ -1,22 +1,25 @@
+import type { PluginIcon } from "@tenonade/protocol";
 import { Blocks, MessagesSquare, Settings, SquarePen, Waypoints, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
-import { useT } from "@/i18n";
+import { localized, useT } from "@/i18n";
 import { superAgent } from "@/lib/plugins";
 import { shortcut } from "@/lib/shortcuts";
 import { newDraft, selectSession, setPage } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { composerHost, useApp } from "@/state/store";
+import { PanelIcon } from "./panels/panel-icon";
+import { pageId } from "./panels/plugin-page";
 import { railButton } from "./rail-button";
 import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
 function RailButton({ icon: Icon, label, keys, active, disabled, onClick }: {
-  icon: LucideIcon; label: string; keys?: string; active?: boolean; disabled?: boolean; onClick(): void;
+  icon: LucideIcon | PluginIcon; label: string; keys?: string; active?: boolean; disabled?: boolean; onClick(): void;
 }) {
   return (
     <Tooltip content={label} shortcut={keys} side="right">
       <button type="button" aria-label={label} aria-current={active || undefined} disabled={disabled} onClick={onClick} className={railButton}>
-        <Icon />
+        {typeof Icon === "string" ? <PanelIcon name={Icon} /> : <Icon />}
       </button>
     </Tooltip>
   );
@@ -30,6 +33,7 @@ export function Rail() {
   const pluginsSupported = useApp((state) => composerHost(state).features.plugins);
   const inAgent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, composerHost(state).plugins));
   const agent = useSuperAgent();
+  const plugins = useApp((state) => composerHost(state).plugins);
   const last = useRef<string>(undefined);
   useEffect(() => {
     if (selectedId) last.current = selectedId;
@@ -50,6 +54,10 @@ export function Rail() {
       {agent && (
         <RailButton icon={Waypoints} label={superAgentLabel(agent)} active={!page && inAgent} disabled={agent.status === "starting"} onClick={() => void openSuperAgent(agent)} />
       )}
+      {plugins.filter((plugin) => plugin.enabled).flatMap(({ manifest }) => (manifest.contributes.pages ?? []).map((view) => {
+        const id = pageId(manifest.id, view.id);
+        return <RailButton key={id} icon={view.icon} label={localized(view.title)} active={page === id} onClick={() => setPage(id)} />;
+      }))}
       {pluginsSupported && (
         <RailButton icon={Blocks} label={t("pages.plugins")} active={page === "plugins"} onClick={() => setPage("plugins")} />
       )}

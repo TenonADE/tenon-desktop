@@ -5,13 +5,14 @@ import { Bot, ChevronDown, ExternalLink, FileText, Folder, FolderGit2, FolderOpe
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { Bar, percent, Ring, tone, useUsage } from "@/components/composer/usage";
+import { NativeView } from "@/components/panels/native-view";
 import { FilePath } from "@/components/thread/changes-card";
 import { delegationStatus } from "@/components/thread/delegation-entries";
 import { STEP_ICON } from "@/components/thread/misc-entries";
 import { feed, Fold, useProjectRoot } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
 import { toastError } from "@/components/ui/toast";
-import { useT } from "@/i18n";
+import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { hasChanges } from "@/lib/group-timeline";
 import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands } from "@/lib/overview";
@@ -19,6 +20,7 @@ import { quotaText } from "@/lib/runtime-status";
 import { findModel } from "@/lib/session-config";
 import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } from "@/lib/steps";
 import { openDelegation, openSession } from "@/state/actions";
+import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
 import { delegationRuntimeLabel, LOCAL_HOST, runHostName, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
 
@@ -169,7 +171,7 @@ function Files({ sessionId }: { sessionId: string }) {
   const row = (file: FileChange) => (
     <Row key={file.path} icon={<FileText />} title={file.path} value={count([file])} onClick={() => {
       leave();
-      feed.reveal?.(lastEdit(edits, file.path)!.id);
+      if (!openTarget({ type: "diff", path: file.path })) feed.reveal?.(lastEdit(edits, file.path)!.id);
     }}>
       <FilePath path={relativePath(file.path, root)} />
     </Row>
@@ -252,6 +254,21 @@ function Commands({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** 插件在概览里加的卡片。 */
+function Cards({ sessionId }: { sessionId: string }) {
+  const host = useApp((state) => sessionHost(state, sessionId));
+  if (!host?.features.pluginPanels) return null;
+  return host.plugins.filter((plugin) => plugin.enabled).flatMap((plugin) => (plugin.manifest.contributes.cards ?? []).map((card) => {
+    const pluginId = plugin.manifest.id;
+    const title = localized(card.title);
+    return (
+      <Section key={`${pluginId}/${card.id}`} id={`${pluginId}/${card.id}`} title={title}>
+        <NativeView compact hostId={host.id} plugin={plugin} view={{ pluginId, viewId: card.id, sessionId }} title={title} />
+      </Section>
+    );
+  }));
+}
+
 export function OverviewSections({ sessionId }: { sessionId: string }) {
   return (
     <>
@@ -260,6 +277,7 @@ export function OverviewSections({ sessionId }: { sessionId: string }) {
       <Files sessionId={sessionId} />
       <Tasks sessionId={sessionId} />
       <Commands sessionId={sessionId} />
+      <Cards sessionId={sessionId} />
     </>
   );
 }

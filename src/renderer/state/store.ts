@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AssistSettings, Delegation, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewItem, Project, RemoteRuntime,
+  AssistSettings, Delegation, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewContent, Project, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionPlugin, TrustedClient,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
@@ -14,7 +14,7 @@ import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } fr
 import { mergeConfig } from "../lib/session-config";
 import type { Input, Outbox } from "./outbox";
 import { currentPeer, hasBackgroundWork, type SessionSlice } from "./session-reducer";
-import { t } from "../i18n";
+import { localized, t } from "../i18n";
 
 export { LOCAL_HOST };
 
@@ -67,7 +67,8 @@ export interface HostState extends HostInfo {
   runtimes: Runtime[];
   remoteRuntimes: RemoteRuntime[];
   plugins: PluginInfo[];
-  pluginViews: Record<string, PluginViewItem[]>;
+  /** 键见 viewKey。读取失败时保留上次的内容。 */
+  pluginViews: Record<string, { content?: PluginViewContent; error?: string }>;
   peers: PeerTarget[];
   /** 身份、内网监听和入站信任只从本机 socket 读取。 */
   peerIdentity?: PeerIdentity;
@@ -93,7 +94,8 @@ export interface AppState {
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
   draftOpened: number;
-  page?: "plugins" | "settings";
+  /** plugin: 后面是插件 ID 和整页的视图 ID。 */
+  page?: "plugins" | "settings" | `plugin:${string}/${string}`;
 }
 
 export function createHost({ id, name }: HostInfo): HostState {
@@ -264,5 +266,6 @@ export const sessionConfig = (state: AppState, id: string): SessionConfig =>
   mergeConfig(state.sessions[id]?.session?.config ?? {}, state.nextConfig[id] ?? {});
 
 export function pluginName(plugins: PluginInfo[], id: string): string {
-  return plugins.find((plugin) => plugin.manifest.id === id)?.manifest.name ?? id;
+  const plugin = plugins.find((item) => item.manifest.id === id);
+  return plugin ? localized(plugin.manifest.name) : id;
 }

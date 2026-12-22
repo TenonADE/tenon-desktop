@@ -4,7 +4,7 @@ import { startAddProject } from "@/components/computers/directory-dialog";
 import { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastManager } from "@/components/ui/toast";
-import { t as translate, useT } from "@/i18n";
+import { t as translate, localized, useT } from "@/i18n";
 import { isBindable, manageProjects, pluginStatusLabel, superAgent, superAgentMemory, toggleBinding } from "@/lib/plugins";
 import { peerName } from "@/lib/remote";
 import { inputKey, newDraft, setDraft } from "@/state/actions";
@@ -201,7 +201,7 @@ export function PluginPicker() {
             checked={on.has(manifest.id)}
             onCheckedChange={(checked) => setDraft({ plugins: toggleBinding(bound, manifest.id, checked) })}
           >
-            {manifest.name}
+            {localized(manifest.name)}
             {manifest.id === memory ? <span className="text-xs text-fg-subtle">{t("composer.agentMemory")}</span>
               : !enabled && <span className="text-xs text-fg-subtle">{pluginStatusLabel("disabled")}</span>}
           </MenuCheckboxItem>

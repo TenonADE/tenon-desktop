@@ -1,0 +1,82 @@
+// 一个面板的内容和它的各种状态：断线、插件停用、启动、失败、结束。右侧边栏和整页共用。
+import type { PluginPage, PluginPanel } from "@tenonade/protocol";
+import type { PanelUpdate } from "@tenonade/protocol/panel";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { toastError } from "@/components/ui/toast";
+import { localized, useT } from "@/i18n";
+import { errorText, setPage, setPluginEnabled } from "@/state/actions";
+import { isMirror, missing, type PanelTab, type Place } from "@/state/panels";
+import { canTogglePlugin, hostName, useApp } from "@/state/store";
+import { NativeView } from "./native-view";
+import { PanelNote } from "./panel-note";
+import { WebPanel } from "./web-panel";
+
+export function PanelBody({ tab, place, find, hidden, onUpdate }: {
+  tab: PanelTab;
+  place: Place;
+  /** 从清单里找到这个视图。 */
+  find: "panels" | "pages";
+  hidden?: boolean;
+  onUpdate(change: PanelUpdate): void;
+}) {
+  const t = useT();
+  const { hostId, sessionId, projectId } = place;
+  const host = useApp((state) => state.hosts[hostId]);
+  const remote = useApp((state) => isMirror(state, sessionId));
+  // attempt 变化时重新打开网页。
+  const [attempt, setAttempt] = useState(0);
+  const [ended, setEnded] = useState<{ reason: string | undefined }>();
+  const plugin = host?.plugins.find((item) => item.manifest.id === tab.pluginId);
+  const view: PluginPanel | PluginPage | undefined = plugin?.manifest.contributes[find]?.find((item) => item.id === tab.viewId);
+  // 停用或重启过的插件恢复后直接重新打开，不停在上次的结束提示。
+  if (ended && !(plugin?.enabled && (plugin.manifest.activation || plugin.status === "running"))) setEnded(undefined);
+  const toPlugins = <Button onClick={() => setPage("plugins")}>{t("panels.goPlugins")}</Button>;
+
+  if (host?.connection.status !== "open") return <PanelNote title={t("panels.offline")} icon={<Spinner />} />;
+  if (!host.features.pluginPanels) return <PanelNote title={t("panels.old")} />;
+  if (!plugin || !view) return <PanelNote title={t("panels.missing")} detail={t("panels.missingDesc")}>{toPlugins}</PanelNote>;
+
+  const { manifest, status } = plugin;
+  const name = localized(manifest.name);
+  const canToggle = canTogglePlugin(host, plugin);
+  if (!plugin.enabled) {
+    return (
+      <PanelNote title={t("panels.disabled", { name })} detail={canToggle ? t("panels.disabledDesc") : t("panels.disabledRemote", { host: hostName(host) })}>
+        {toPlugins}
+      </PanelNote>
+    );
+  }
+  const lacks = missing("requires" in view ? view.requires : undefined, place, remote);
+  if (lacks) return <PanelNote title={t(lacks === "session" ? "panels.needsSession" : "panels.needsProject")} />;
+  // 使用时才启动的插件由打开面板启动，不用等它先运行。
+  if (!manifest.activation) {
+    if (status === "starting") return <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
+    if (status === "failed") {
+      const retry = () => setPluginEnabled(hostId, manifest.id, true).catch((error) => toastError(t("plugin.enableFailed"), errorText(error)));
+      return (
+        <PanelNote title={t("panels.failed", { name })} detail={[plugin.error, !canToggle && t("panels.failedRemote", { host: hostName(host) })].filter(Boolean).join("\n")}>
+          {canToggle && <Button onClick={() => void retry()}>{t("common.retry")}</Button>}
+        </PanelNote>
+      );
+    }
+  }
+  if (view.kind === "native") {
+    return <NativeView hostId={hostId} plugin={plugin} view={{ pluginId: tab.pluginId, viewId: tab.viewId, sessionId, projectId }} title={localized(view.title)} />;
+  }
+  if (ended) {
+    return (
+      <PanelNote title={t("panels.ended")} detail={ended.reason && t("panels.endedReason", { reason: ended.reason })}>
+        <Button onClick={() => { setEnded(undefined); setAttempt(attempt + 1); }}>{t("panels.reopen")}</Button>
+      </PanelNote>
+    );
+  }
+  return (
+    <WebPanel
+      key={attempt} id={tab.id} hostId={hostId} pluginId={tab.pluginId} viewId={tab.viewId} entry={view.entry!} title={localized(view.title)}
+      sessionId={sessionId} projectId={projectId} state={tab.state} hidden={hidden} onUpdate={onUpdate}
+      onEnd={(reason) => setEnded({ reason })}
+    />
+  );
+}

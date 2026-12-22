@@ -55,11 +55,11 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await toggle.click();
     await expect(memory).toContainText("已停用");
 
-    // 详情：点卡片进入，含用途、权限、视图、动作和返回按钮。
+    // 详情：点卡片进入，含用途、权限、面板、动作和返回按钮。
     await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
     await expect(list.getByRole("heading", { name: "Super agent", level: 2 })).toBeVisible();
     await expect(list.getByRole("heading", { name: "用途" })).toBeVisible();
-    await expect(list.getByRole("list", { name: "注意力队列 视图" })).toBeVisible();
+    await expect(list.getByRole("button", { name: "注意力队列" })).toBeVisible();
     await expect(list.getByRole("form", { name: "动作 更新策略" })).toBeVisible();
     await shot(page, "pages-plugin-detail-zh");
     await list.getByRole("button", { name: "返回" }).click();
@@ -121,7 +121,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await shot(page, "pages-settings-shortcuts-zh");
     const shortcuts = view.getByRole("list", { name: "快捷键" });
     await expect(shortcuts.getByRole("listitem")).toHaveText([
-      "新任务⌘N", "搜索任务和操作⌘K", "显示或隐藏侧栏⌘B", "后退⌘[", "前进⌘]", "浏览记录⌘⇧H", "任务概览⌘⇧O", "设置⌘,", "切换放行方式⇧Tab",
+      "新任务⌘N", "搜索任务和操作⌘K", "显示或隐藏侧栏⌘B", "后退⌘[", "前进⌘]", "浏览记录⌘⇧H", "任务概览⌘⇧O", "右侧边栏⌘\\", "设置⌘,", "切换放行方式⇧Tab",
     ]);
 
     // Esc 回到刚才的任务。

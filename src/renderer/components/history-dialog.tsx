@@ -11,6 +11,7 @@ import { reachable, useNavigation, visitAt, type Visit } from "@/state/navigatio
 import { useShell } from "@/state/shell";
 import { hostName, isScratch, sessionHost, sessionProject, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { HarnessMark } from "./harness-mark";
+import { pageTitle } from "./panels/plugin-page";
 
 interface Row {
   index: number;
@@ -29,7 +30,7 @@ function rowsOf(state: AppState): Row[] {
   return reachable(navigation, state.sessions).toReversed().map((index) => {
     const { page, sessionId, at } = navigation.visits[index]!;
     const row = { index, page, current: index === navigation.index, time: ago(at) };
-    if (!sessionId) return { ...row, title: t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
+    if (!sessionId) return { ...row, title: pageTitle(state, page) ?? t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
     const slice = state.sessions[sessionId];
     const host = sessionHost(state, sessionId);
     const project = sessionProject(state, sessionId);

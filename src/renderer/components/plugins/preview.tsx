@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
-import { useT } from "@/i18n";
+import { localized, useT } from "@/i18n";
 import { errorText, installPlugin } from "@/state/actions";
 import { Contributions } from "./contributions";
 
@@ -29,7 +29,7 @@ export function PreviewDialog({ path, preview, onClose }: { path: string; previe
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogPopup title={t("plugin.installTitle", { name: manifest.name })} description={t("plugin.from", { path })}>
+      <DialogPopup title={t("plugin.installTitle", { name: localized(manifest.name) })} description={t("plugin.from", { path })}>
         <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto">
           <div className="text-xs text-fg-muted">
             <div>{t("plugin.entry", { id: manifest.id, version: manifest.version, entry: manifest.entry })}</div>

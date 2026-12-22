@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
@@ -18,6 +18,37 @@ export function tenon(home: string, ...args: string[]) {
     timeout: 20_000,
   });
   return JSON.parse(stdout);
+}
+
+export async function freePort() {
+  const server = createServer().listen(0);
+  await once(server, "listening");
+  const address = server.address();
+  server.close();
+  await once(server, "close");
+  if (!address || typeof address === "string") throw new Error("Missing port");
+  return address.port;
+}
+
+/** 启动只有模拟助手的真实 daemon。user 是这台电脑的用户主目录，浏览文件夹从这里开始。 */
+export async function startDaemon(home: string, user = home) {
+  const child = fork(resolve("e2e/lan-daemon.mjs"), [], {
+    env: { ...process.env, TENON_HOME: home, HOME: user },
+  });
+  try {
+    await once(child, "message", { signal: AbortSignal.timeout(10_000) });
+    return child;
+  } catch (error) {
+    child.kill("SIGKILL");
+    throw error;
+  }
+}
+
+export async function stop(child: ChildProcess, signal: NodeJS.Signals) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const done = once(child, "exit");
+  child.kill(signal);
+  await done;
 }
 
 /** 把界面语言和浅色外观写进 profile 的 settings.json。已有设置时保留，重启沿用上次的选择；默认中文，不受本机系统影响。 */

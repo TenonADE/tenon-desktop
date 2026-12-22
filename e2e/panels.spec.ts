@@ -1,0 +1,355 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createSocket } from "node:dgram";
+import { once } from "node:events";
+import { createServer, type AddressInfo } from "node:net";
+import { hostname } from "node:os";
+import { join, resolve } from "node:path";
+import type {} from "@tenonade/protocol/panel";
+import { expect, test, type Frame, type Page } from "@playwright/test";
+import { freePort, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
+
+const fixture = resolve("../daemon/test/fixtures/plugins/panels");
+const key = process.platform === "darwin" ? "Meta" : "Control";
+
+function prepare(home: string, name = "sample") {
+  const project = join(home, name);
+  mkdirSync(project, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: project });
+  tenon(home, "project", "add", project);
+  return project;
+}
+
+function install(home: string) {
+  tenon(home, "plugin", "install", fixture, "--yes");
+  tenon(home, "plugin", "enable", "panels");
+}
+
+const calls = (home: string, method: string) => {
+  const file = join(home, "plugin-data/panels/calls.ndjson");
+  return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((call) => call.method === method) : [];
+};
+
+const sidebar = (page: Page) => page.getByRole("complementary", { name: "右侧边栏" });
+/** 当前显示的面板网页。 */
+const web = (page: Page) => sidebar(page).getByRole("tabpanel").filter({ visible: true }).frameLocator("iframe");
+
+async function frame(page: Page): Promise<Frame> {
+  const element = await sidebar(page).getByRole("tabpanel").filter({ visible: true }).locator("iframe").elementHandle();
+  return (await element!.contentFrame())!;
+}
+
+async function openFrom(page: Page, name: string) {
+  await sidebar(page).getByRole("button", { name: "打开面板" }).click();
+  await page.getByRole("menuitem", { name }).click();
+}
+
+async function say(page: Page, text: string) {
+  await web(page).locator("#text").fill(text);
+  await web(page).locator("#send").click();
+}
+
+test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快捷键、停用与崩溃", async () => {
+  test.setTimeout(120_000);
+  await withDesktop("panels", async (start, home, electron) => {
+    const project = prepare(home);
+    const daemon = await startDaemon(home);
+    try {
+      let page = await start();
+      await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
+      const toggle = page.locator("header").getByRole("button", { name: "右侧边栏" });
+      const side = sidebar(page);
+      // 默认收起。没有面板时说明去哪里启用。
+      await expect(side).toBeHidden();
+      await page.keyboard.press(`${key}+Backslash`);
+      await expect(side).toContainText("还没有可用的面板");
+      await shot(page, "panels-none");
+      await side.getByRole("button", { name: "去插件页" }).click();
+      await expect(side).toBeHidden();
+      install(home);
+      const plugins = page.getByRole("region", { name: "插件" });
+      await expect(plugins.getByRole("listitem", { name: "插件 面板样例" })).toContainText("使用时启动");
+      await plugins.getByRole("button", { name: "返回" }).click();
+      expect(existsSync(join(home, "plugin-data/panels/starts"))).toBe(false);
+
+      // 新任务页按项目打开，要在任务里用的面板不列出。
+      await expect(side.getByRole("listitem")).toHaveText(["列表", "表单", "网页"]);
+      await side.getByRole("button", { name: "列表" }).click();
+      const list = side.getByRole("list", { name: "列表" });
+      await expect(list.getByRole("listitem")).toHaveCount(2);
+      await expect(list).toContainText("正在处理");
+      await list.getByRole("listitem").first().getByRole("button", { name: "移除" }).click();
+      await expect(list.getByRole("listitem")).toHaveCount(1);
+      await side.getByRole("button", { name: "添加" }).click();
+      await side.getByRole("textbox", { name: "名称" }).fill("新的一项");
+      await side.getByRole("form", { name: "动作 添加" }).getByRole("button", { name: "添加" }).click();
+      await expect(list).toContainText("新的一项");
+
+      // 列表项里的文件交给能打开它的面板。
+      await list.getByRole("button", { name: "说明文件" }).click();
+      await expect(web(page).locator("#log")).toHaveText("file README.md");
+      await expect(web(page).locator("#cwd")).toHaveText(project);
+      await openFrom(page, "网页");
+      await expect(side.getByRole("tab")).toHaveText(["列表", "网页", "网页"]);
+      await expect(web(page).locator("#cwd")).toHaveText(project);
+      await say(page, "第二个");
+      await expect(side.getByRole("tab", { name: "第二个" })).toHaveAttribute("aria-selected", "true");
+      await expect(web(page).locator("#count")).toHaveText("1");
+      await shot(page, "panels-web");
+
+      // 切换标签和收起都不重新加载网页。
+      await (await frame(page)).evaluate(() => { document.body.dataset.kept = "yes"; });
+      await side.getByRole("tab", { name: "列表" }).click();
+      await page.keyboard.press(`${key}+Backslash`);
+      await expect(side).toBeHidden();
+      await toggle.click();
+      await side.getByRole("tab", { name: "第二个" }).click();
+      await expect(web(page).locator("body")).toHaveAttribute("data-kept", "yes");
+
+      // 焦点在网页里时，全局快捷键仍可用。
+      await web(page).locator("#text").focus();
+      await page.keyboard.press(`${key}+k`);
+      const palette = page.getByRole("dialog", { name: "搜索任务和操作" });
+      await expect(palette).toBeVisible();
+      await page.keyboard.press(`${key}+k`);
+      await expect(palette).toBeHidden();
+      await web(page).locator("#text").click();
+      await page.keyboard.press(`${key}+b`);
+      await expect(page.getByRole("navigation")).toBeHidden();
+      await web(page).locator("#text").click();
+      await page.keyboard.press(`${key}+b`);
+      await expect(page.getByRole("navigation")).toBeVisible();
+      await web(page).locator("#text").click();
+      await page.keyboard.press(`${key}+Backslash`);
+      await expect(side).toBeHidden();
+      await page.keyboard.press(`${key}+Backslash`);
+
+      // 语言和深浅即时生效，网页不重新加载。
+      const background = () => web(page).locator("html").evaluate((node) => getComputedStyle(node).backgroundColor);
+      const light = await background();
+      await page.evaluate(() => window.tenon!.setTheme({ appearance: "dark" }));
+      await expect.poll(background).not.toBe(light);
+      await expect(web(page).locator("html")).toHaveAttribute("data-appearance", "dark");
+      await page.evaluate(() => window.tenon!.setTheme({ appearance: "light" }));
+      await expect.poll(background).toBe(light);
+      await expect(web(page).locator("body")).toHaveAttribute("data-kept", "yes");
+
+      // 拖宽、最大化，窄窗口改为盖在主区上，主区宽度不变。
+      const width = async () => (await side.boundingBox())!.width;
+      const before = await width();
+      const handle = side.getByRole("separator", { name: "调整右侧边栏宽度" });
+      const box = (await handle.boundingBox())!;
+      await page.mouse.move(box.x + 4, box.y + 300);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 84, box.y + 300, { steps: 5 });
+      await page.mouse.up();
+      expect(await width()).toBeLessThan(before - 60);
+      const saved = await width();
+      await side.getByRole("button", { name: "最大化" }).click();
+      expect(await width()).toBeGreaterThan(900);
+      await expect(web(page).locator("body")).toHaveAttribute("data-kept", "yes");
+      await side.getByRole("button", { name: "还原" }).click();
+      expect(await width()).toBe(saved);
+      const resize = (size: number) => electron().evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 760), size);
+      await resize(800);
+      await expect.poll(async () => (await page.getByRole("main").boundingBox())!.width).toBeGreaterThan(400);
+      await expect(side).toHaveCSS("position", "absolute");
+      await shot(page, "panels-narrow");
+      await resize(1280);
+      await expect(side).toHaveCSS("position", "relative");
+
+      // 重启后标签、宽度和面板自己存的内容都在，没点开的标签不加载。
+      page = await start();
+      const again = sidebar(page);
+      await expect(again.getByRole("tab")).toHaveText(["列表", "网页", "第二个"]);
+      await expect(web(page).locator("#log")).toHaveText("第二个");
+      await expect(again.locator("iframe")).toHaveCount(1);
+      expect((await again.boundingBox())!.width).toBe(saved);
+
+      // 有没完成的工作时先确认再关闭，插件收到 closed。
+      await say(page, "busy");
+      await expect(again.getByRole("tab", { name: "busy" })).toBeVisible();
+      await again.getByRole("button", { name: "关闭 busy" }).click();
+      const confirm = page.getByRole("dialog", { name: "关闭“busy”？" });
+      await confirm.getByRole("button", { name: "取消" }).click();
+      await expect(again.getByRole("tab")).toHaveCount(3);
+      await again.getByRole("button", { name: "关闭 busy" }).click();
+      await confirm.getByRole("button", { name: "关闭", exact: true }).last().click();
+      await expect(again.getByRole("tab")).toHaveCount(2);
+      await expect.poll(() => calls(home, "panel.close").at(-1)?.params.reason).toBe("closed");
+
+      // 崩溃后说明原因，点一下重新打开；停用后引导去插件页，启用后自己恢复。
+      await again.getByRole("tab", { name: "网页" }).click();
+      await say(page, "crash");
+      await expect(again.getByRole("status").filter({ hasText: "面板已停止" })).toBeVisible();
+      await shot(page, "panels-ended");
+      await again.getByRole("button", { name: "重新打开" }).click();
+      await expect(web(page).locator("#cwd")).toHaveText(project);
+      tenon(home, "plugin", "disable", "panels");
+      await expect(again).toContainText("“面板样例”已停用");
+      tenon(home, "plugin", "enable", "panels");
+      await expect(web(page).locator("#cwd")).toHaveText(project);
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
+test("web 面板 · 沙箱不能联网、读桌面端或打开网址，大量输出按处理速度接收", async () => {
+  test.setTimeout(90_000);
+  await withDesktop("panels-sandbox", async (start, home, electron) => {
+    prepare(home);
+    // 夹具里加一个能直接碰到网络的目标，记下所有到达本机的连接。
+    let reached = 0;
+    const tcp = createServer((socket) => { reached++; socket.destroy(); }).listen(0, "127.0.0.1");
+    await once(tcp, "listening");
+    const udp = createSocket("udp4", () => { reached++; });
+    udp.bind(0, "127.0.0.1");
+    await once(udp, "listening");
+    const ports = { tcp: (tcp.address() as AddressInfo).port, udp: udp.address().port };
+    const daemon = await startDaemon(home);
+    install(home);
+    try {
+      const page = await start();
+      await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
+      await page.keyboard.press(`${key}+Backslash`);
+      await sidebar(page).getByRole("button", { name: "网页" }).click();
+      await expect(web(page).locator("#cwd")).toHaveText(/sample/);
+      const inner = await frame(page);
+      const result = await inner.evaluate(async (port) => {
+        const failed = async (run: () => unknown) => {
+          const slow = new Promise((_, fail) => setTimeout(fail, 5000, "timeout"));
+          try { await Promise.race([run(), slow]); return false; } catch (error) { return error === "timeout" ? "没有结果" : true; }
+        };
+        const url = `http://127.0.0.1:${port.tcp}/`;
+        const event = (target: EventTarget, ok: string, bad: string) => new Promise((done, fail) => {
+          target.addEventListener(ok, done);
+          target.addEventListener(bad, fail);
+        });
+        const script = document.createElement("script");
+        script.textContent = "window.inline = true";
+        document.head.append(script);
+        const pc = new RTCPeerConnection({ iceServers: [
+          { urls: `stun:127.0.0.1:${port.udp}` },
+          { urls: [`turn:127.0.0.1:${port.udp}?transport=udp`, `turn:127.0.0.1:${port.tcp}?transport=tcp`], username: "a", credential: "b" },
+        ] });
+        pc.createDataChannel("x");
+        await pc.setLocalDescription();
+        const prefetch = document.createElement("link");
+        prefetch.rel = "preconnect";
+        prefetch.href = url;
+        document.head.append(prefetch);
+        const blocked = {
+          fetch: await failed(() => fetch(url, { mode: "no-cors" })),
+          image: await failed(() => {
+            const image = new Image();
+            image.src = url;
+            return event(image, "load", "error");
+          }),
+          socket: await failed(() => event(new WebSocket(`ws://127.0.0.1:${port.tcp}`), "open", "error")),
+          storage: await failed(() => localStorage.length),
+          parent: await failed(() => window.parent.document.title),
+          top: await failed(() => { window.top!.location.href = url; }),
+          inline: !("inline" in window),
+          eval: await failed(() => new Function("return 1")()),
+          bridge: !("tenon" in window),
+          popup: !window.open(url),
+          own: !(await failed(() => fetch("./words.js"))),
+          outside: !(await fetch("/main.mjs")).ok,
+        };
+        await new Promise((done) => setTimeout(done, 3000));
+        pc.close();
+        return blocked;
+      }, ports);
+      for (const [name, blocked] of Object.entries(result)) expect(blocked, name).toBe(true);
+      expect(reached).toBe(0);
+      // 网页自己跳走也到不了外面。
+      await inner.evaluate((port) => { window.location.href = `http://127.0.0.1:${port}/?leak`; }, ports.tcp).catch(() => {});
+      await page.waitForTimeout(500);
+      expect(reached).toBe(0);
+      await sidebar(page).getByRole("button", { name: /^关闭 / }).click();
+      await sidebar(page).getByRole("button", { name: "网页" }).click();
+      await expect(web(page).locator("#cwd")).toHaveText(/sample/);
+
+      // 只有用户点击才能打开网址。
+      await electron().evaluate(({ shell }) => {
+        const opened: string[] = [];
+        Object.assign(globalThis, { opened });
+        shell.openExternal = async (url: string) => { opened.push(url); };
+      });
+      const opened = () => electron().evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+      await page.waitForTimeout(6000);
+      await (await frame(page)).evaluate(() => window.tenonPanel.open({ type: "url", url: "https://example.com/silent" }));
+      await page.waitForTimeout(300);
+      expect(await opened()).toEqual([]);
+
+      // 每条要 20 毫秒处理：插件发出的数量最多比处理完的多一个窗口。
+      const sent = () => existsSync(join(home, "plugin-data/panels/sent")) ? readFileSync(join(home, "plugin-data/panels/sent"), "utf8").trim().split("\n").length : 0;
+      const slow = await frame(page);
+      await slow.evaluate(() => { Object.assign(window, { pause: 20 }); });
+      await say(page, "flood:300:20000");
+      await expect(web(page).locator("#count")).not.toHaveText("0");
+      const done = await slow.evaluate(() => Number(document.getElementById("count")!.textContent));
+      expect(sent()).toBeLessThan(done + 60);
+      // 期间界面照常响应。
+      await page.keyboard.press(`${key}+Backslash`);
+      await expect(sidebar(page)).toBeHidden();
+      await page.keyboard.press(`${key}+Backslash`);
+      await slow.evaluate(() => { Object.assign(window, { pause: 0 }); });
+      await expect(web(page).locator("#count")).toHaveText("300");
+    } finally {
+      await stop(daemon, "SIGTERM");
+      tcp.close();
+      udp.close();
+    }
+  });
+});
+
+test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复，插件只在那台电脑运行", async () => {
+  test.setTimeout(90_000);
+  await withDesktop("panels-remote", async (start, home) => {
+    prepare(home, "local");
+    const remote = join(home, "host");
+    const project = prepare(remote, "remote");
+    const port = await freePort();
+    tenon(remote, "lan", "enable", "--port", String(port));
+    let daemon = await startDaemon(remote);
+    install(remote);
+    try {
+      const page = await start();
+      const nav = page.getByRole("navigation");
+      await expect(nav.getByText("local")).toBeVisible();
+      const url = new URL(tenon(remote, "pair").link);
+      url.searchParams.delete("addr");
+      url.searchParams.set("addr", `127.0.0.1:${port}`);
+      await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+      await page.getByLabel("配对链接", { exact: true }).fill(url.toString());
+      await page.getByRole("button", { name: "配对并连接" }).click();
+      await expect(nav.getByRole("group", { name: hostname() })).toContainText("remote");
+      await page.getByRole("button", { name: `${hostname()} 的更多操作` }).click();
+      await page.getByRole("menuitem", { name: "在这台电脑上新建任务" }).click();
+      await page.keyboard.press(`${key}+Backslash`);
+      const side = sidebar(page);
+      if (!await side.getByRole("button", { name: "网页" }).isVisible()) {
+        await nav.getByRole("group", { name: hostname() }).getByRole("button", { name: /remote.*新/ }).click();
+      }
+      await side.getByRole("button", { name: "网页" }).click();
+      await expect(web(page).locator("#cwd")).toHaveText(project);
+      await say(page, "远端");
+      await expect(web(page).locator("#log")).toHaveText("远端");
+      await openFrom(page, "列表");
+      await expect(side.getByRole("list", { name: "列表" })).toContainText("第一项");
+      await side.getByRole("tab", { name: "远端" }).click();
+      await shot(page, "panels-remote");
+
+      await stop(daemon, "SIGTERM");
+      await expect(side.getByRole("status").filter({ hasText: "正在重新连接" })).toBeVisible();
+      daemon = await startDaemon(remote);
+      await expect(web(page).locator("#cwd")).toHaveText(project, { timeout: 30_000 });
+      await expect(web(page).locator("#log")).toHaveText("远端");
+      expect(existsSync(join(home, "plugin-data/panels"))).toBe(false);
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});

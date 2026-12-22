@@ -17,7 +17,7 @@ import { sessionHost, hostName, pluginName, sessionRuntimeLabel, useApp } from "
 import { Picker } from "../composer";
 import { EnableMirror } from "../composer/enable-mirror";
 import { Toggle } from "@/components/ui/toggle";
-import { joinList, useT } from "@/i18n";
+import { joinList, localized, useT } from "@/i18n";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
 
@@ -77,7 +77,7 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
   const ids = bindableIds(plugins, bound).filter((id) => !session?.delegatedFrom ||
     !plugins.find((p) => p.manifest.id === id)?.manifest.contributes.coordinator);
   const provider = session?.remote?.workspaceProvider;
-  const everywhere = plugins.filter((plugin) => plugin.enabled && plugin.autoBind).map((plugin) => plugin.manifest.name);
+  const everywhere = plugins.filter((plugin) => plugin.enabled && plugin.autoBind).map((plugin) => localized(plugin.manifest.name));
 
   const change = async (next: typeof bound) => {
     setBusy(true);

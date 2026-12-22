@@ -1,4 +1,5 @@
 // 渲染层的语言状态。`t` 读当前语言；组件用 `useT()` 订阅，切换语言后随之重新渲染。
+import type { LocalizedText } from "@tenonade/protocol";
 import { useSyncExternalStore } from "react";
 import {
   dictionaries, resolveLocale, translate, type LanguagePreference, type LanguageState, type MessageKey, type Params,
@@ -24,6 +25,9 @@ export function applyLanguage(next: LanguageState): void {
 export const hasMessage = (key: string): key is MessageKey => Object.hasOwn(dictionaries.zh, key);
 
 export const t = (key: MessageKey, params?: Params): string => translate(state.locale, key, params);
+
+/** 插件清单和视图里的文字，按当前语言取。 */
+export const localized = (text: LocalizedText): string => typeof text === "string" ? text : text[state.locale];
 
 /** 订阅语言变化并返回 `t`。显示文案的组件都调用它，切换语言后才会重新渲染。 */
 export function useT() {

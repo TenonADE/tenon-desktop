@@ -1,6 +1,6 @@
 // ⌘K 命令面板：找任务、项目，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Blocks, FolderPlus, LayoutList, PanelLeft, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
+import { Blocks, FolderPlus, LayoutList, PanelLeft, PanelRight, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
@@ -8,6 +8,7 @@ import { t, useT } from "@/i18n";
 import { matches, searchTasks, type PaletteTask } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
 import { pickProject, newDraft, selectSession, setPage } from "@/state/actions";
+import { togglePanels } from "@/state/panels";
 import { toggleOverview, toggleSidebar, useShell } from "@/state/shell";
 import { composerHost, sessionProject, canAddProject, isScratch, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
@@ -38,6 +39,7 @@ function useActions(): Action[] {
   const theme = useTheme((state) => state.theme);
   const hasTask = useApp((state) => state.selectedId !== null && !state.page);
   const plugins = useApp((state) => composerHost(state).features.plugins);
+  const onPage = useApp((state) => !!state.page);
   const canAdd = useApp(canAddProject);
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return [
@@ -46,6 +48,7 @@ function useActions(): Action[] {
     ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: Waypoints, run: () => void openSuperAgent(agent) }] : []),
     ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: LayoutList, keys: shortcut("⇧O"), run: toggleOverview }] : []),
     { id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar },
+    ...(plugins && !onPage ? [{ id: "panels", title: t("panels.title"), icon: PanelRight, keys: shortcut("\\"), run: togglePanels }] : []),
     // 只有一套深浅的主题不能切换。
     ...(!theme || (theme.light && theme.dark) ? [{
       id: "theme", title: t(dark ? "palette.toLight" : "palette.toDark"), icon: SunMoon,

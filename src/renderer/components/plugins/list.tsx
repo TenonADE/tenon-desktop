@@ -8,7 +8,7 @@ import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { TopBar } from "@/components/top-bar";
 import { useEscape } from "@/components/use-escape";
-import { useT } from "@/i18n";
+import { localized, useT } from "@/i18n";
 import { pluginPurpose } from "@/lib/plugins";
 import { errorText, inspectPlugin, setPage, setPluginEnabled } from "@/state/actions";
 import { canTogglePlugin, composerHost, hostName, LOCAL_HOST, useApp } from "@/state/store";
@@ -21,8 +21,9 @@ function PluginCard({ plugin, onOpen }: { plugin: PluginInfo; onOpen(): void }) 
   const hostId = useApp((state) => composerHost(state).id);
   const canToggle = useApp((state) => canTogglePlugin(composerHost(state), plugin));
   const { manifest } = plugin;
+  const name = localized(manifest.name);
   const [busy, setBusy] = useState(false);
-  const purpose = pluginPurpose(manifest.id);
+  const purpose = pluginPurpose(manifest);
 
   async function toggle(enabled: boolean) {
     setBusy(true);
@@ -36,13 +37,13 @@ function PluginCard({ plugin, onOpen }: { plugin: PluginInfo; onOpen(): void }) 
   }
 
   return (
-    <li aria-label={t("plugin.itemLabel", { name: manifest.name })} className="flex min-w-0 items-start gap-3 rounded-lg border border-line p-3.5">
+    <li aria-label={t("plugin.itemLabel", { name })} className="flex min-w-0 items-start gap-3 rounded-lg border border-line p-3.5">
       <button
-        type="button" onClick={onOpen} aria-label={t("pages.detailOf", { name: manifest.name })}
+        type="button" onClick={onOpen} aria-label={t("pages.detailOf", { name })}
         className="flex min-w-0 flex-1 flex-col items-start gap-1.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span className="flex min-w-0 max-w-full items-center gap-2">
-          <span className="min-w-0 truncate font-medium text-fg">{manifest.name}</span>
+          <span className="min-w-0 truncate font-medium text-fg">{name}</span>
           {plugin.builtin && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-fg-muted">{t("plugin.builtin")}</span>}
           <span className="shrink-0 text-xs text-fg-subtle">v{manifest.version}</span>
         </span>
