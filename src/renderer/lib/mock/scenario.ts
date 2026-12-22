@@ -16,6 +16,8 @@ import type {
   RemoteTarget,
   Runtime,
   RuntimeCapabilities,
+  RuntimeModel,
+  SelectOptionDescriptor,
   Session,
   SessionEvent,
   ToolItem,
@@ -64,16 +66,30 @@ const runtime = (id: string, harness: string, extra: Partial<Runtime>): Runtime 
   type: "Runtime", id, deviceId: device.id, harness, accountId: "personal", models: [], capabilities: bare, ...extra,
 });
 
+const effort = (...levels: [string, ...string[]]): SelectOptionDescriptor => {
+  const [first, ...rest] = levels.map((id) => ({ id, label: id }));
+  return { type: "select", id: "effort", label: "Reasoning effort", options: [first!, ...rest] };
+};
+const claudeModels: RuntimeModel[] = [
+  { id: "opus", label: "Opus 5.6", optionDescriptors: [effort("low", "medium", "high", "xhigh", "max"), { type: "boolean", id: "fast", label: "Fast mode" }] },
+  { id: "sonnet", label: "Sonnet 5.6", optionDescriptors: [effort("low", "medium", "high")] },
+  { id: "haiku", label: "Haiku 5.5", optionDescriptors: [] },
+];
+const codexModels: RuntimeModel[] = [
+  { id: "gpt-6.3-astra", label: "GPT 6.3 Astra", optionDescriptors: [{ ...effort("low", "medium", "high", "xhigh"), defaultValue: "medium" }] },
+  { id: "gpt-6.2-sol", label: "GPT 6.2 Sol", optionDescriptors: [{ ...effort("low", "medium", "high"), defaultValue: "medium" }] },
+];
+
 /** 五种探测状态各有一个：可用（带额度）、探测中、未登录、未安装、失败。 */
 function demoRuntimes(now: number): Runtime[] {
   return [
     runtime("rt-claude", "claude", {
-      discoveryStatus: "ready", cliVersion: "2.1.0",
+      discoveryStatus: "ready", cliVersion: "2.1.0", models: claudeModels,
       capabilities: { ...capabilities, quotaReport: true, refreshQuota: true, checkCliUpdate: true, updateCli: true },
       quota: { windows: [{ id: "5h", label: "5 小时", durationMinutes: 300, usedRatio: 0.4, resetsAt: now + 3 * HOUR, source: "response", updatedAt: now }] },
     }),
     runtime("rt-codex", "codex", {
-      discoveryStatus: "ready", cliVersion: "0.177.4",
+      discoveryStatus: "ready", cliVersion: "0.177.4", models: codexModels,
       capabilities: { ...capabilities, quotaReport: true, refreshQuota: false, checkCliUpdate: true, updateCli: false },
     }),
     runtime("rt-claude-work", "claude", { accountId: "work", discoveryStatus: "discovering" }),
@@ -444,6 +460,14 @@ export function createDemoDaemon(): MockDaemon {
       : window);
     d.setRuntime({ ...current, quota: { windows } });
   };
+  // 对话越长，占用越多。
+  const reportUsage = (sessionId: string, runId: string) => {
+    const turns = d.sessions.get(sessionId)!.log.filter((event) => event.type === "TurnStarted").length;
+    d.append(sessionId, {
+      type: "UsageUpdated", runId, inputTokens: 21_000 * turns, outputTokens: 1200 * turns,
+      contextUsedTokens: Math.min(200_000, 46_000 * turns), contextLimitTokens: 200_000,
+    });
+  };
   const d: MockDaemon = new MockDaemon({
     device,
     projects,
@@ -453,8 +477,11 @@ export function createDemoDaemon(): MockDaemon {
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
-    onTurn: (sessionId, turn, signal) => void play(d, sessionId, turn.id, liveReply(turn.text), { signal })
-      .then(() => reportQuota(d.sessions.get(sessionId)!.session.runtimeId)),
+    onTurn: (sessionId, turn, signal) => {
+      reportUsage(sessionId, turn.runId);
+      void play(d, sessionId, turn.id, liveReply(turn.text), { signal })
+        .then(() => reportQuota(d.sessions.get(sessionId)!.session.runtimeId));
+    },
     commands: {
       // 先推“探测中”，再推结果。用户没去安装或登录时，结果保持原状态。
       RefreshRuntime: async ({ runtimeId }) => {

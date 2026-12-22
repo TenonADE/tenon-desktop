@@ -181,6 +181,8 @@ export class MockDaemon {
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
   replayOverlap = 0;
   private readonly connections = new Set<Connection>();
+  /** 发送和插话的回执：请求 ID → 结果。同一 ID 再来时原样返回，不执行第二次。 */
+  private readonly receipts = new Map<string, CommandResult>();
   private nextId = 0;
 
   constructor(private readonly options: MockDaemonOptions = {}) {
@@ -558,8 +560,11 @@ export class MockDaemon {
       error: error instanceof MockError ? error.error
         : { type: "CommandError", code: "mock", message: error instanceof Error ? error.message : String(error) },
     });
+    const receipt = this.receipts.get(requestId);
+    if (receipt) return this.deliver(connection, { type: "Response", requestId, result: receipt });
     try {
       const result = this.handle(connection, message.command);
+      if (message.command.type === "SendTurn" || message.command.type === "SteerTurn") this.receipts.set(requestId, result as CommandResult);
       if (result instanceof Promise) {
         result.then((value) => this.deliver(connection, { type: "Response", requestId, result: value }), fail);
       } else this.deliver(connection, { type: "Response", requestId, result });
@@ -677,7 +682,10 @@ export class MockDaemon {
         this.agentApproval = { sessions: command.sessions, superAgent: command.superAgent };
         return { type: "AgentApproval", ...this.agentApproval };
       case "SendTurn": {
-        if (this.must(command.sessionId).session.readOnly) throw new Error("只读会话不能发送消息");
+        const s = this.must(command.sessionId);
+        if (s.session.readOnly) throw new Error("只读会话不能发送消息");
+        if (s.activeTurn) throw commandError("TurnBusy", "会话正在运行");
+        if (command.config) this.update(command.sessionId, { ...s.session, config: command.config });
         return this.startTurn(command.sessionId, command.text, command.config, true, command.references).turn;
       }
       case "DecideDelegation": {
@@ -705,8 +713,12 @@ export class MockDaemon {
       case "DecideApproval":
       case "AnswerQuestion":
         return this.answer(command);
-      case "SteerTurn":
+      case "SteerTurn": {
+        const { sessionId, turnId, text } = command;
+        if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
+        this.append(sessionId, { type: "ItemAdded", item: { type: "userMessage", id: this.id("u"), turnId, status: "completed", text } });
         return { type: "Ok" };
+      }
       case "Subscribe": {
         const s = this.must(command.sessionId);
         const stream: Stream = { id: this.id("st"), sessionId: command.sessionId, credit: 0, queue: [] };
