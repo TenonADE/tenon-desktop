@@ -32,6 +32,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
   attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
+  builtinPlugins: true, resultSubmission: false,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
