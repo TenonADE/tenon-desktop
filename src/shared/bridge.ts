@@ -13,6 +13,8 @@ export const Channels = {
   hostsSelect: "desktop:hosts:select",
   /** 选本地目录，例如安装插件。取消时返回 null。 */
   dialogPickDirectory: "desktop:dialog:pick-directory",
+  /** 在访达或资源管理器里打开本机的文件夹。 */
+  shellOpenDirectory: "desktop:shell:open-directory",
   languageGet: "desktop:language:get",
   languageSet: "desktop:language:set",
   themeGet: "desktop:theme:get",
@@ -59,6 +61,8 @@ export interface DesktopBridge {
   selectHost(hostId: string | null): Promise<HostResult>;
   pairHost(link: string): Promise<HostResult>;
   pickDirectory(title: string): Promise<string | null>;
+  /** 路径不是已有的文件夹，或系统打不开时返回 false。 */
+  openDirectory(path: string): Promise<boolean>;
   /** 界面语言偏好，以及它解析出的实际语言。 */
   getLanguage(): Promise<LanguageState>;
   setLanguage(preference: LanguagePreference): Promise<LanguageState>;

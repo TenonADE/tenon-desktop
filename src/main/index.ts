@@ -1,5 +1,5 @@
-import { writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { statSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainInvokeEvent } from "electron";
 import { Channels, type HostInfo, type HostResult } from "../shared/bridge";
@@ -196,6 +196,11 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(Channels.dialogPickDirectory, async (event, title: string) => {
       const result = await dialog.showOpenDialog(checkSender(event), { title, properties: ["openDirectory"] });
       return result.canceled ? null : (result.filePaths[0] ?? null);
+    });
+    ipcMain.handle(Channels.shellOpenDirectory, async (event, path: unknown) => {
+      checkSender(event);
+      if (typeof path !== "string" || !isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isDirectory()) return false;
+      return (await shell.openPath(path)) === "";
     });
     ipcMain.handle(Channels.languageGet, (event) => {
       checkSender(event);

@@ -23,6 +23,7 @@ const bridge: DesktopBridge = {
   selectHost: (id) => ipcRenderer.invoke(Channels.hostsSelect, id) as Promise<HostResult>,
   pairHost: (link) => ipcRenderer.invoke(Channels.hostsPair, link) as Promise<HostResult>,
   pickDirectory: (title) => ipcRenderer.invoke(Channels.dialogPickDirectory, title) as Promise<string | null>,
+  openDirectory: (path) => ipcRenderer.invoke(Channels.shellOpenDirectory, path) as Promise<boolean>,
   getLanguage: () => ipcRenderer.invoke(Channels.languageGet) as Promise<LanguageState>,
   setLanguage: (preference) => ipcRenderer.invoke(Channels.languageSet, preference) as Promise<LanguageState>,
   getTheme: () => ipcRenderer.invoke(Channels.themeGet) as Promise<ThemeState>,
