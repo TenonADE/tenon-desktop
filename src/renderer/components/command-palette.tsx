@@ -1,15 +1,15 @@
 // ⌘K 命令面板：找任务、项目，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
-import { PanelLeft, Search, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
+import { Blocks, LayoutList, PanelLeft, Search, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import { t, useT } from "@/i18n";
 import { matches, searchTasks, type PaletteTask } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
-import { newDraft, selectSession, setSettingsOpen } from "@/state/actions";
+import { newDraft, selectSession, setPage } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
-import { toggleSidebar, useShell } from "@/state/shell";
+import { toggleOverview, toggleSidebar, useShell } from "@/state/shell";
 import { isScratch, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
 import { HarnessMark } from "./harness-mark";
@@ -37,17 +37,21 @@ const tasksOf = (state: AppState): PaletteTask[] => state.sessionOrder.map((id) 
 function useActions(): Action[] {
   const agent = useSuperAgent();
   const theme = useTheme((state) => state.theme);
+  const hasTask = useApp((state) => state.selectedId !== null && !state.page);
+  const plugins = useApp((state) => state.features.plugins);
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return [
     { id: "new", title: t("app.newSession"), icon: SquarePen, keys: shortcut("N"), run: () => newDraft() },
     ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: Waypoints, run: () => void openSuperAgent(agent) }] : []),
+    ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: LayoutList, keys: shortcut("⇧O"), run: toggleOverview }] : []),
     { id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar },
     // 只有一套深浅的主题不能切换。
     ...(!theme || (theme.light && theme.dark) ? [{
       id: "theme", title: t(dark ? "palette.toLight" : "palette.toDark"), icon: SunMoon,
       run: () => void changeTheme({ appearance: dark ? "light" : "dark" }),
     }] : []),
-    { id: "settings", title: t("app.settings"), icon: Settings, keys: shortcut(","), run: () => setSettingsOpen(true) },
+    ...(plugins ? [{ id: "plugins", title: t("pages.plugins"), icon: Blocks, run: () => setPage("plugins") }] : []),
+    { id: "settings", title: t("app.settings"), icon: Settings, keys: shortcut(","), run: () => setPage("settings") },
   ];
 }
 

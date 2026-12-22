@@ -13,7 +13,7 @@ import {
   discoveryHint, discoveryLabel, discoveryOf, formatTime, isUsable, quotaText, type DiscoveryStatus,
 } from "@/lib/runtime-status";
 import {
-  checkRuntimeUpdate, errorText, handUpdateFailureToAgent, refreshQuota, refreshRuntime, setSettingsOpen, updateRuntime,
+  checkRuntimeUpdate, errorText, handUpdateFailureToAgent, refreshQuota, refreshRuntime, updateRuntime,
 } from "@/state/actions";
 import { useApp } from "@/state/store";
 import { useT } from "@/i18n";
@@ -88,7 +88,6 @@ function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: 
     if (!ok) return;
     setOpen(false);
     onDone();
-    setSettingsOpen(false);
   };
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>

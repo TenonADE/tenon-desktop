@@ -110,7 +110,7 @@ test("模拟 daemon · 侧栏最窄时，切换和分组标题的中英文都完
     await fits();
     await page.getByRole("button", { name: t("app.settings"), exact: true }).click();
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(nav(page).getByRole("heading").first()).toHaveText(/^Needs you\d+$/);
     await fits();
     await shot(page, "status-view-narrow-en");

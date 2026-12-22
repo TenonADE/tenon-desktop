@@ -8,6 +8,7 @@ test("模拟 daemon · 外观：深浅、强调色和主题文件立即生效，
     const page = await start();
     const color = (token: string) => page.evaluate((name) => getComputedStyle(document.documentElement).getPropertyValue(name), token);
     await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "外观" }).click();
     await page.getByRole("radio", { name: "深色" }).click();
     await expect.poll(() => color("--tn-surface-app")).toBe("#151517");
     await shot(page, "appearance-dark");
@@ -37,6 +38,7 @@ test("模拟 daemon · 外观：深浅、强调色和主题文件立即生效，
     const reopened = await start();
     await expect.poll(() => reopened.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tn-surface-app"))).toBe("#101a14");
     await reopened.getByRole("button", { name: "设置", exact: true }).click();
+    await reopened.getByRole("button", { name: "外观" }).click();
     await reopened.getByRole("combobox", { name: "主题" }).selectOption({ label: "默认" });
     await expect(reopened.getByRole("radio", { name: "浅色" })).toBeChecked();
   });

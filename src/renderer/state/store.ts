@@ -98,7 +98,8 @@ export interface AppState {
   globalDelegationTools?: boolean;
   /** 上级 agent 审批的全局开关，打开设置时读取。readOnly 表示当前连接没有修改权限。 */
   agentApproval?: { sessions: boolean; superAgent: boolean; readOnly: boolean };
-  settingsOpen: boolean;
+  /** 主区当前显示的独立页面，省略时显示任务或首页。 */
+  page?: "plugins" | "settings";
 }
 
 export const useApp = create<AppState>(() => ({
@@ -130,7 +131,7 @@ export const useApp = create<AppState>(() => ({
   readSeq: {},
   globalDelegationTools: undefined,
   agentApproval: undefined,
-  settingsOpen: false,
+  page: undefined,
 }));
 
 /** 省略项目创建的会话落在 daemon 分配的临时工作区里。 */

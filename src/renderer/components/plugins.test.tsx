@@ -6,7 +6,9 @@ import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { useApp, type AppState } from "@/state/store";
 import { Composer } from "./composer";
 import { SessionPlugins } from "./settings/session-settings";
-import { Contributions, PluginPanel } from "./settings/plugin-panel";
+import { Contributions } from "./plugins/contributions";
+import { PluginDetail } from "./plugins/detail";
+import { PluginsPage } from "./plugins/list";
 import { ApprovalRow } from "./thread/approval-card";
 import { MessageEntry } from "./thread/message-entry";
 import { PluginActivityRow } from "./thread/misc-entries";
@@ -64,18 +66,29 @@ describe("插件页", () => {
   };
   const controls = ["从目录安装", "重试", "移除", 'aria-label="启用"', 'aria-label="跨电脑通道"'];
 
-  it("本机可以安装、启停、重试、移除和开跨电脑通道", () => {
+  it("本机可以安装、启停；详情里可以重试、移除和开跨电脑通道", () => {
     seed({ ...online, host: null, plugins: [installed, remoteHand] });
-    const html = renderToStaticMarkup(<PluginPanel />);
-    for (const text of controls) expect(html).toContain(text);
+    const list = renderToStaticMarkup(<PluginsPage />);
+    for (const text of ["从目录安装", 'aria-label="启用"']) expect(list).toContain(text);
+    expect(list).toContain("查看 Remote hand 的详情");
+    const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} local onBack={() => {}} />);
+    for (const text of ["重试", "移除", 'aria-label="启用"', 'aria-label="跨电脑通道"', "进程退出"]) expect(detail).toContain(text);
+    // 三个内置插件各有一句用途，其他插件不显示这一行。
+    expect(renderToStaticMarkup(<PluginDetail plugin={installed} local onBack={() => {}} />)).toContain("拆任务、派给助手");
+    expect(detail).toContain("命令仍在本机执行");
+    const other: PluginInfo = { ...remoteHand, manifest: { ...remoteHand.manifest, id: "other", name: "Other" } };
+    expect(renderToStaticMarkup(<PluginDetail plugin={other} local onBack={() => {}} />)).not.toContain("用途");
   });
 
   it("连远端主机时只读：列表和状态照常，没有安装、启停、重试、跨机开关和移除", () => {
     seed({ ...online, host: { id: "b-host", name: "B" }, plugins: [installed, remoteHand] });
-    const html = renderToStaticMarkup(<PluginPanel />);
-    expect(html).toContain("插件只能在该电脑上安装和启停");
-    for (const text of ["Super agent", "运行中", "Remote hand", "失败", "进程退出", "跨电脑通道已关闭"]) expect(html).toContain(text);
-    for (const text of controls) expect(html).not.toContain(text);
+    const list = renderToStaticMarkup(<PluginsPage />);
+    expect(list).toContain("插件只能在该电脑上安装和启停");
+    for (const text of ["Super agent", "运行中", "Remote hand", "失败"]) expect(list).toContain(text);
+    const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} local={false} onBack={() => {}} />);
+    expect(detail).toContain("进程退出");
+    expect(detail).toContain("跨电脑通道已关闭");
+    for (const text of controls) expect(list + detail).not.toContain(text);
   });
 });
 

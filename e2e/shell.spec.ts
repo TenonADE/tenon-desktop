@@ -162,16 +162,22 @@ test("模拟 daemon · ⌘K 命令面板与快捷键", async () => {
     await expect(header.getByText("核对开发流程")).toHaveCount(0);
     await expect(page.getByRole("button", { name: t("app.newSession"), exact: true })).toHaveAttribute("aria-current", "true");
 
-    // 操作：切换深浅、打开设置。对话框打开时其他快捷键不生效。
+    // 操作：切换深浅、打开设置。设置页是主区整页，按钮显示为当前；面板打开时其他快捷键不生效。
     await search("深色");
     await expect(options).toHaveText([t("palette.toDark")]);
     await page.keyboard.press("Enter");
     await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(true);
     await page.keyboard.press("ControlOrMeta+,");
-    const settings = page.getByRole("dialog", { name: t("settings.title") });
+    const settings = page.getByRole("region", { name: t("settings.title") });
     await expect(settings).toBeVisible();
+    await expect(page.getByRole("button", { name: t("app.settings"), exact: true })).toHaveAttribute("aria-current", "true");
     await page.keyboard.press("ControlOrMeta+b");
+    await expect(nav(page)).toBeHidden();
+    await page.keyboard.press("ControlOrMeta+b");
+    await expect(nav(page)).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
     await expect(settings).toBeVisible();
     await page.keyboard.press("Escape");
@@ -179,5 +185,20 @@ test("模拟 daemon · ⌘K 命令面板与快捷键", async () => {
     await expect(nav(page)).toBeVisible();
     await search("没有这个词");
     await expect(palette.getByText(t("palette.empty"))).toBeVisible();
+    // 命令面板的「设置」打开设置页；「任务概览」只在打开任务时出现。
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    await search("任务概览");
+    await expect(options).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    // 从命令面板打开设置页，再返回。
+    await search("设置");
+    await expect(options).toHaveText([/^设置/]);
+    await page.keyboard.press("Enter");
+    await expect(palette).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
   });
 });

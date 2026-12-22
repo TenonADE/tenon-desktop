@@ -1,10 +1,7 @@
-// 设置里的插件页：从本地目录预览并安装，列表里启停、重试、移除和跨机开关，展开后看贡献、视图和动作。
-// 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。安装、启停、重试、跨机开关和移除只限本机，
-// 连远端主机时插件页只读，视图和动作照常。
-import type {
-  PluginAction, PluginActionField, PluginInfo, PluginManifest, PluginPreview,
-} from "@tenonade/protocol";
-import { ChevronRight, FolderOpen, ShieldAlert } from "lucide-react";
+// 插件详情：贡献（即权限）、视图、动作表单、失败原因和重试、跨电脑通道和移除。
+// 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。安装、启停、重试、跨机器开关和移除只限本机，
+// 连远端主机时只读，视图和动作照常。
+import type { PluginAction, PluginActionField, PluginInfo } from "@tenonade/protocol";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
@@ -12,87 +9,15 @@ import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { contributionRows, fieldDefault, pluginStatusLabel, restartText } from "@/lib/plugins";
+import { fieldDefault, pluginPurpose } from "@/lib/plugins";
 import {
-  errorText, inspectPlugin, installPlugin, invokePluginAction, loadPluginView, removePlugin, setPluginEnabled,
-  unsubscribePluginView,
+  errorText, invokePluginAction, loadPluginView, removePlugin, setPluginEnabled, unsubscribePluginView,
 } from "@/state/actions";
 import { isScratch, useApp } from "@/state/store";
-import { useT } from "@/i18n";
-
-const STATUS_TONE: Record<PluginInfo["status"], string> = {
-  disabled: "",
-  starting: "text-status-running",
-  running: "text-status-success",
-  failed: "text-status-error",
-};
-
-/** 清单的贡献即权限，预览和详情共用。 */
-export function Contributions({ manifest }: { manifest: PluginManifest }) {
-  const t = useT();
-  const rows = contributionRows(manifest);
-  return (
-    <div className="text-xs">
-      <div className="mb-1 text-fg-muted">{t("plugin.permissions", { restart: restartText(manifest) })}</div>
-      {rows.length ? (
-        <ul aria-label={t("plugin.contributionsOf", { name: manifest.name })} className="flex flex-col gap-1">
-          {rows.map((row) => (
-            <li key={row.label}>
-              <span className="text-[13px]">{row.label}</span>
-              {row.detail && <span className="block whitespace-pre-wrap text-fg-muted">{row.detail}</span>}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-fg-subtle">{t("plugin.noContributions")}</p>
-      )}
-    </div>
-  );
-}
-
-function PreviewDialog({ path, preview, onClose }: { path: string; preview: PluginPreview; onClose(): void }) {
-  const t = useT();
-  const [busy, setBusy] = useState(false);
-  const { manifest } = preview;
-
-  async function install() {
-    setBusy(true);
-    try {
-      await installPlugin(path, preview.digest);
-      onClose();
-    } catch (error) {
-      toastError(t("plugin.installFailed"), errorText(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogPopup title={t("plugin.installTitle", { name: manifest.name })} description={t("plugin.from", { path })}>
-        <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto">
-          <div className="text-xs text-fg-muted">
-            <div>{t("plugin.entry", { id: manifest.id, version: manifest.version, entry: manifest.entry })}</div>
-            <div className="truncate font-mono" title={preview.digest}>{t("plugin.digest", { digest: preview.digest })}</div>
-            <div>{t("plugin.estimateBefore")} <span className="text-fg tabular-nums">{preview.estimatedTokens}</span> {t("plugin.estimateAfter")}</div>
-          </div>
-          <Contributions manifest={manifest} />
-          <p className="flex items-start gap-1 rounded-md bg-status-waiting-surface p-2 text-xs text-status-waiting">
-            <ShieldAlert className="mt-px size-3.5 shrink-0" />
-            {t("plugin.trust")}
-          </p>
-        </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
-          <Button variant="primary" disabled={busy} onClick={() => void install()}>
-            {busy && <Spinner />}{t("common.install")}
-          </Button>
-        </div>
-      </DialogPopup>
-    </Dialog>
-  );
-}
+import { Contributions } from "./contributions";
+import { PluginStatus } from "./plugin-status";
 
 /** 插件视图：原生列表，打开时订阅，收到 PluginViewChanged 后由 actions 重新读取。 */
 function PluginView({ pluginId, title }: { pluginId: string; title: string }) {
@@ -123,7 +48,7 @@ function PluginView({ pluginId, title }: { pluginId: string; title: string }) {
 
 const inputClass = "h-7 min-w-0 flex-1 rounded-md border border-line bg-sunken px-2 text-xs outline-none focus:border-line-strong";
 
-/** 宿主选择器的候选项来自桌面端已有的会话、项目和已配对机器。 */
+/** 宿主选择器的候选项来自桌面端已有的任务、项目和已配对电脑。 */
 function useSelectorOptions(source: PluginActionField["source"]): { id: string; name: string }[] {
   const sessions = useApp((state) => state.sessions);
   const order = useApp((state) => state.sessionOrder);
@@ -199,12 +124,15 @@ function ActionForm({ pluginId, action }: { pluginId: string; action: PluginActi
   );
 }
 
-function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
+/** 单个插件的详情。移除成功后回到列表。 */
+export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; local: boolean; onBack(): void }) {
   const t = useT();
   const { manifest } = plugin;
-  const [expanded, setExpanded] = useState(false);
   const [confirm, setConfirm] = useState<"peer" | "remove">();
   const [busy, setBusy] = useState(false);
+  const purpose = pluginPurpose(manifest.id);
+  const running = plugin.status === "running";
+  const actions = manifest.contributes.actions ?? [];
 
   async function run(title: string, task: () => Promise<unknown>) {
     setBusy(true);
@@ -218,22 +146,14 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
   }
   const enable = (enabled: boolean, peer = plugin.peer) =>
     run(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), () => setPluginEnabled(manifest.id, enabled, peer));
-  const running = plugin.status === "running";
-  const actions = manifest.contributes.actions ?? [];
 
   return (
-    <li aria-label={t("plugin.itemLabel", { name: manifest.name })} className="rounded-lg border border-line p-3">
-      <div className="flex min-w-0 items-center gap-2">
-        <Button variant="ghost" size="icon-sm" aria-label={t(expanded ? "plugin.collapse" : "plugin.expand")} aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}>
-          <ChevronRight className={cn("transition-transform", expanded && "rotate-90")} />
-        </Button>
-        <span className="min-w-0 truncate font-medium">{manifest.name}</span>
+    <div className="mx-auto max-w-[760px] px-6 pt-1 pb-6 @max-[480px]:px-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <h2 className="min-w-0 truncate text-[20px] leading-7 font-medium tracking-[-0.01em] text-fg">{manifest.name}</h2>
         {plugin.builtin && <Pill>{t("plugin.builtin")}</Pill>}
         <span className="shrink-0 text-xs text-fg-subtle">v{manifest.version}</span>
-        <Pill className={STATUS_TONE[plugin.status]}>
-          {plugin.status === "starting" && <Spinner />}{pluginStatusLabel(plugin.status)}
-        </Pill>
+        <PluginStatus status={plugin.status} />
         {local && (
           <span className="ml-auto flex gap-1">
             {plugin.status === "failed" && (
@@ -243,10 +163,17 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
           </span>
         )}
       </div>
-      {plugin.error && <p role="alert" className="mt-1 ml-8 text-xs text-status-error">{plugin.error}</p>}
+      {plugin.error && <p role="alert" className="mt-2 text-xs text-status-error">{plugin.error}</p>}
+
+      {purpose && (
+        <section className="mt-4">
+          <h3 className="mb-1 text-xs text-fg-muted">{t("pages.purpose")}</h3>
+          <p className="text-[13px] text-fg-body">{purpose}</p>
+        </section>
+      )}
 
       {local ? (
-        <div className="ml-6">
+        <div className="mt-3">
           <Toggle
             label={t("plugin.enable")}
             description={t(plugin.autoBind ? "plugin.memoryDesc" : "plugin.enableDesc")}
@@ -265,22 +192,26 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
           )}
         </div>
       ) : (
-        manifest.contributes.peer && <p className="mt-1 ml-8 text-xs text-fg-muted">{t(plugin.peer ? "plugin.peerIsOn" : "plugin.peerIsOff")}</p>
+        manifest.contributes.peer && <p className="mt-3 text-xs text-fg-muted">{t(plugin.peer ? "plugin.peerIsOn" : "plugin.peerIsOff")}</p>
       )}
 
-      {expanded && (
-        <div className="mt-2 ml-8 flex flex-col gap-3 border-t border-line-subtle pt-2">
-          <Contributions manifest={manifest} />
-          {manifest.contributes.view && (running
+      <section className="mt-4 border-t border-line-subtle pt-4">
+        <Contributions manifest={manifest} />
+      </section>
+      {manifest.contributes.view && (
+        <section className="mt-4 border-t border-line-subtle pt-4">
+          {running
             ? <PluginView pluginId={manifest.id} title={manifest.contributes.view.title} />
-            : <p className="text-xs text-fg-subtle">{t("plugin.viewNeedsRun", { title: manifest.contributes.view.title })}</p>)}
-          {running && actions.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <div className="text-xs text-fg-muted">{t("plugin.actions")}</div>
-              {actions.map((action) => <ActionForm key={action.id} pluginId={manifest.id} action={action} />)}
-            </div>
-          )}
-        </div>
+            : <p className="text-xs text-fg-subtle">{t("plugin.viewNeedsRun", { title: manifest.contributes.view.title })}</p>}
+        </section>
+      )}
+      {running && actions.length > 0 && (
+        <section className="mt-4 border-t border-line-subtle pt-4">
+          <div className="mb-1.5 text-xs text-fg-muted">{t("plugin.actions")}</div>
+          <div className="flex flex-col gap-2">
+            {actions.map((action) => <ActionForm key={action.id} pluginId={manifest.id} action={action} />)}
+          </div>
+        </section>
       )}
 
       <Dialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(undefined); }}>
@@ -295,54 +226,14 @@ function PluginRow({ plugin, local }: { plugin: PluginInfo; local: boolean }) {
           <DialogPopup title={t("plugin.removeTitle", { name: manifest.name })} description={t("plugin.removeDesc")}>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
-              <Button variant="primary" onClick={() => { setConfirm(undefined); void run(t("plugin.removeFailed"), () => removePlugin(manifest.id)); }}>{t("common.remove")}</Button>
+              <Button variant="primary" onClick={() => {
+                setConfirm(undefined);
+                void run(t("plugin.removeFailed"), async () => { await removePlugin(manifest.id); onBack(); });
+              }}>{t("common.remove")}</Button>
             </div>
           </DialogPopup>
         )}
       </Dialog>
-    </li>
-  );
-}
-
-export function PluginPanel() {
-  const t = useT();
-  const local = useApp((state) => state.host === null);
-  const plugins = useApp((state) => state.plugins);
-  const [picking, setPicking] = useState(false);
-  const [preview, setPreview] = useState<{ path: string; preview: PluginPreview }>();
-
-  async function pick() {
-    setPicking(true);
-    try {
-      const path = await window.tenon?.pickDirectory(t("plugin.pickTitle"));
-      if (path) setPreview({ path, preview: await inspectPlugin(path) });
-    } catch (error) {
-      toastError(t("plugin.previewFailed"), errorText(error));
-    } finally {
-      setPicking(false);
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {local ? (
-        <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 text-xs text-fg-muted">{t("plugin.installHint")}</span>
-          <Button size="sm" disabled={picking} onClick={() => void pick()}>
-            {picking ? <Spinner /> : <FolderOpen />}{t("plugin.installFromDir")}
-          </Button>
-        </div>
-      ) : (
-        <p role="note" className="text-xs text-fg-muted">{t("plugin.readOnlyNote")}</p>
-      )}
-      {plugins.length ? (
-        <ul aria-label={t("plugin.installedList")} className="flex flex-col gap-2">
-          {plugins.map((plugin) => <PluginRow key={plugin.manifest.id} plugin={plugin} local={local} />)}
-        </ul>
-      ) : (
-        <p className="text-xs text-fg-subtle">{t("plugin.none")}</p>
-      )}
-      {preview && <PreviewDialog path={preview.path} preview={preview.preview} onClose={() => setPreview(undefined)} />}
     </div>
   );
 }

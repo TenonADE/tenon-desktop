@@ -1,0 +1,115 @@
+// 设置页：左侧分类，右侧内容。⌘, 打开，Esc 或返回回到刚才的任务或首页。
+import { ArrowLeft, Bot, Keyboard, MonitorSmartphone, Palette, Settings, ShieldCheck, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { Toggle } from "@/components/ui/toggle";
+import { TopBar } from "@/components/top-bar";
+import { useEscape } from "@/components/use-escape";
+import { useT } from "@/i18n";
+import { cn } from "@/lib/cn";
+import { shortcut } from "@/lib/shortcuts";
+import { setGlobalDelegationTools, setPage } from "@/state/actions";
+import { useApp } from "@/state/store";
+import type { MessageKey } from "../../../shared/i18n";
+import { AgentApprovalSettings } from "./agent-approval-settings";
+import { AppearanceSettings } from "./appearance-settings";
+import { LanguageSetting } from "./language-setting";
+import { PeerPanel } from "./peer-panel";
+import { RuntimePanel } from "./runtime-panel";
+
+type Section = "general" | "appearance" | "assistant" | "computers" | "delegation" | "shortcuts";
+
+const SECTIONS: { id: Section; icon: LucideIcon; label: MessageKey }[] = [
+  { id: "general", icon: Settings, label: "pages.settings.general" },
+  { id: "appearance", icon: Palette, label: "theme.title" },
+  { id: "assistant", icon: Bot, label: "settings.runtime" },
+  { id: "computers", icon: MonitorSmartphone, label: "pages.settings.computers" },
+  { id: "delegation", icon: ShieldCheck, label: "pages.settings.delegation" },
+  { id: "shortcuts", icon: Keyboard, label: "pages.settings.shortcuts" },
+];
+
+function Shortcuts() {
+  const t = useT();
+  const rows: [MessageKey, string][] = [
+    ["app.newSession", shortcut("N")],
+    ["palette.title", shortcut("K")],
+    ["palette.toggleSidebar", shortcut("B")],
+    ["overview.title", shortcut("⇧O")],
+    ["app.settings", shortcut(",")],
+    ["pages.shortcut.mode", "⇧Tab"],
+  ];
+  return (
+    <div>
+      <ul aria-label={t("pages.settings.shortcuts")} className="flex flex-col">
+        {rows.map(([label, keys]) => (
+          <li key={label} className="flex min-h-10 items-center gap-3 border-b border-line-subtle py-2 text-[13px] last:border-b-0">
+            <span className="min-w-0 flex-1">{t(label)}</span>
+            <Kbd className="shrink-0 text-[11px]">{keys}</Kbd>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-fg-subtle">{t("pages.shortcutsNote")}</p>
+    </div>
+  );
+}
+
+/** 设置页。模拟模式下不显示跨电脑配对。 */
+export function SettingsPage() {
+  const t = useT();
+  const mock = useApp((state) => state.mock);
+  const global = useApp((state) => state.globalDelegationTools);
+  const [section, setSection] = useState<Section>("general");
+  useEscape(() => setPage(undefined));
+  const sections = SECTIONS.filter((item) => item.id !== "computers" || !mock);
+  const current = SECTIONS.find((item) => item.id === section)!;
+
+  const body = section === "general" ? <LanguageSetting />
+    : section === "appearance" ? <AppearanceSettings />
+      : section === "assistant" ? <RuntimePanel />
+        : section === "computers" ? <PeerPanel />
+          : section === "delegation" ? (
+            <>
+              <Toggle
+                label={t("settings.delegationTools")}
+                description={t("settings.delegationToolsDesc")}
+                checked={global}
+                onChange={(enabled) => void setGlobalDelegationTools(enabled)}
+              />
+              <AgentApprovalSettings />
+            </>
+          ) : <Shortcuts />;
+
+  return (
+    <section aria-label={t("settings.title")} className="@container flex min-h-0 flex-1 flex-col">
+      <TopBar>
+        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeft />{t("pages.back")}</Button>
+        <h2 className="text-sm font-semibold text-fg">{t("settings.title")}</h2>
+      </TopBar>
+      <div className="flex min-h-0 flex-1 flex-col @min-[560px]:flex-row">
+        <div
+          role="group" aria-label={t("pages.settings.nav")}
+          className="flex shrink-0 flex-wrap gap-0.5 px-3 py-2 @min-[560px]:w-[180px] @min-[560px]:flex-col @min-[560px]:flex-nowrap @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:border-line @min-[560px]:px-2 @min-[560px]:pt-1"
+        >
+          {sections.map(({ id, icon: Icon, label }) => (
+            <button
+              key={id} type="button" aria-current={id === section ? "page" : undefined} onClick={() => setSection(id)}
+              className={cn(
+                "flex h-8 items-center gap-2 rounded-md px-2 text-left text-[13px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus",
+                id === section ? "bg-selected text-fg" : "text-fg-body hover:bg-hover hover:text-fg",
+              )}
+            >
+              <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />{t(label)}
+            </button>
+          ))}
+        </div>
+        <div className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[720px] px-6 pt-1 pb-6 @max-[480px]:px-4">
+            <h3 className="mb-4 text-[20px] leading-7 font-medium tracking-[-0.01em] text-fg">{t(current.label)}</h3>
+            {body}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -16,20 +16,24 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await shot(page, "i18n-main-zh");
     expect(await menuLabels()).toContain("编辑");
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
     const language = page.getByRole("combobox", { name: "语言" });
     await expect(language).toHaveValue("zh");
     await expect(language.locator("option")).toHaveText(["跟随系统", "中文", "English"]);
     await shot(page, "i18n-settings-zh");
 
-    // 切到 English：设置窗口不关闭，文案立即变化。
+    // 切到 English：设置页不关闭，文案立即变化。交办与审批分类里有全局开关。
     await language.selectOption("en");
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
+    await page.getByRole("button", { name: "Delegation & approval" }).click();
     await expect(page.getByText("Let assistants delegate tasks")).toBeVisible();
+    await page.getByRole("button", { name: "General" }).click();
+    await expect(page.getByRole("heading", { name: "General", level: 3 })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("en");
     await shot(page, "i18n-settings-en");
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeHidden();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toHaveCount(0);
     await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "tenon", "website", "No project"]);
     await expect(page.getByText("Waiting for your approval")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Allow once/ })).toBeVisible();
@@ -54,7 +58,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     // 切回中文。
     await reopened.getByRole("button", { name: "Settings", exact: true }).click();
     await reopened.getByRole("combobox", { name: "Language" }).selectOption("zh");
-    await expect(reopened.getByRole("heading", { name: "设置" })).toBeVisible();
+    await expect(reopened.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
     await expect(reopened.getByRole("combobox", { name: "语言" })).toHaveValue("zh");
   });
 });

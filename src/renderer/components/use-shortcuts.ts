@@ -1,13 +1,13 @@
 import { useEffect } from "react";
 import { isMac } from "@/lib/shortcuts";
-import { newDraft, setSettingsOpen } from "@/state/actions";
+import { newDraft, setPage } from "@/state/actions";
 import { toggleOverview, toggleSidebar, useShell } from "@/state/shell";
 
 const actions: Record<string, () => void> = {
   n: () => newDraft(),
   b: toggleSidebar,
   k: () => useShell.setState({ palette: true }),
-  ",": () => setSettingsOpen(true),
+  ",": () => setPage("settings"),
   "⇧o": toggleOverview,
 };
 

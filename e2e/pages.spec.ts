@@ -1,0 +1,223 @@
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { shot, withDesktop } from "./desktop";
+
+const rail = (page: Page) => page.getByRole("group", { name: /^(主要入口|Main actions)$/ });
+const settings = (page: Page) => page.getByRole("region", { name: /^(设置|Settings)$/ });
+const plugins = (page: Page) => page.getByRole("region", { name: /^(插件|Plugins)$/ });
+
+async function resize(app: ElectronApplication, page: Page, width: number, height: number) {
+  await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(size[0]!, size[1]!), [width, height]);
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+}
+
+/** 主区内没有横向溢出，按钮和文字都没有被裁掉。 */
+async function noOverflow(page: Page) {
+  const main = page.getByRole("main");
+  expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const clipped = await main.locator("h2, h3, [role=group] button").evaluateAll((items) => items.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]).filter(([, diff]) => (diff as number) > 1));
+  expect(clipped).toEqual([]);
+}
+
+test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
+    const entry = rail(page).getByRole("button", { name: "插件", exact: true });
+    await entry.click();
+    await expect(entry).toHaveAttribute("aria-current", "true");
+    const list = plugins(page);
+    await expect(list.getByRole("heading", { name: "插件", level: 2 })).toBeVisible();
+    await expect(list.getByRole("button", { name: "从目录安装…" })).toBeVisible();
+    // 两列卡片：名称、版本、内置标记、一句用途、状态和开关。
+    const grid = list.getByRole("list", { name: "已安装的插件" });
+    const boxes = await grid.getByRole("listitem").evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
+    expect(boxes[0]).toBe(boxes[1]);
+    expect(boxes[2]).toBeGreaterThan(boxes[0]!);
+    const memory = list.getByRole("listitem", { name: "插件 Memory" });
+    await expect(memory).toContainText("内置");
+    await expect(memory).toContainText("v0.1.0");
+    await expect(memory).toContainText("已停用");
+    await expect(memory).toContainText("让助手记住你的偏好和项目约定");
+    const superAgent = list.getByRole("listitem", { name: "插件 Super agent" });
+    await expect(superAgent).toContainText("运行中");
+    await expect(superAgent).toContainText("拆任务、派给助手");
+    // 其他插件没有用途一行。
+    await expect(list.getByRole("listitem", { name: "插件 Remote hand" })).not.toContainText("用途");
+
+    // 启停：Memory 从停用到运行，再停用。
+    const toggle = memory.getByRole("checkbox", { name: "启用" });
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(memory).toContainText("运行中");
+    await expect(toggle).toBeChecked();
+    await shot(page, "pages-plugins-list-zh");
+    await toggle.click();
+    await expect(memory).toContainText("已停用");
+
+    // 详情：点卡片进入，含用途、权限、视图、动作和返回按钮。
+    await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
+    await expect(list.getByRole("heading", { name: "Super agent", level: 2 })).toBeVisible();
+    await expect(list.getByRole("heading", { name: "用途" })).toBeVisible();
+    await expect(list.getByRole("list", { name: "注意力队列 视图" })).toBeVisible();
+    await expect(list.getByRole("form", { name: "动作 更新策略" })).toBeVisible();
+    await shot(page, "pages-plugin-detail-zh");
+    await list.getByRole("button", { name: "返回" }).click();
+    await expect(list.getByRole("heading", { name: "插件", level: 2 })).toBeVisible();
+
+    // Esc 从详情回列表，再按一次回首页；主区显示插件页时不显示任务标题栏按钮。
+    await list.getByRole("listitem", { name: "插件 Remote hand" }).getByRole("button", { name: "查看 Remote hand 的详情" }).click();
+    await expect(list.getByRole("heading", { name: "Remote hand", level: 2 })).toBeVisible();
+    await expect(list.getByRole("alert")).toContainText("60 秒内已重启 3 次");
+    await page.keyboard.press("Escape");
+    await expect(list.getByRole("heading", { name: "插件", level: 2 })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "新任务", exact: true })).toHaveAttribute("aria-current", "true");
+  });
+});
+
+test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令面板入口", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const nav = page.getByRole("navigation");
+    const header = page.locator("header");
+    await nav.getByText("查看测试配置").click();
+    await expect(header.getByRole("button", { name: "任务设置" })).toBeVisible();
+    await expect(header.getByRole("button", { name: "任务概览" })).toBeVisible();
+
+    // ⌘, 打开设置，⌘⇧O 随任务视图卸载失效，标题栏不再有任务按钮。
+    await page.keyboard.press("ControlOrMeta+,");
+    const view = settings(page);
+    await expect(view).toBeVisible();
+    await expect(view.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
+    await expect(page.getByRole("button", { name: "任务设置" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "任务概览" })).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+Shift+o");
+    await expect(page.getByRole("complementary", { name: "任务概览" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "任务概览" })).toHaveCount(0);
+
+    // 各分类可切换，模拟模式没有“电脑与配对”。
+    const tabs = view.getByRole("group", { name: "设置分类" }).getByRole("button");
+    await expect(tabs).toHaveText(["通用", "外观", "助手", "交办与审批", "快捷键"]);
+    await expect(view.getByRole("heading", { name: "通用", level: 3 })).toBeVisible();
+    await expect(view.getByRole("combobox", { name: "语言" })).toBeVisible();
+    await shot(page, "pages-settings-general-zh");
+    await view.getByRole("button", { name: "外观" }).click();
+    await expect(view.getByRole("heading", { name: "外观", level: 3 })).toBeVisible();
+    await expect(view.getByRole("radio", { name: "浅色" })).toBeVisible();
+    await shot(page, "pages-settings-appearance-zh");
+    await view.getByRole("button", { name: "助手" }).click();
+    await expect(view.getByRole("heading", { name: "助手", level: 3 })).toBeVisible();
+    await expect(view.getByRole("region", { name: "claude/personal" })).toBeVisible();
+    await shot(page, "pages-settings-assistant-zh");
+    await view.getByRole("button", { name: "交办与审批" }).click();
+    await expect(view.getByRole("heading", { name: "交办与审批", level: 3 })).toBeVisible();
+    await expect(view.getByRole("checkbox", { name: "允许助手交办任务" })).toBeChecked();
+    await expect(view.getByRole("checkbox", { name: "总管审批" })).toBeChecked();
+    await shot(page, "pages-settings-delegation-zh");
+    await view.getByRole("button", { name: "快捷键" }).click();
+    await expect(view.getByRole("heading", { name: "快捷键", level: 3 })).toBeVisible();
+    await shot(page, "pages-settings-shortcuts-zh");
+    const shortcuts = view.getByRole("list", { name: "快捷键" });
+    await expect(shortcuts.getByRole("listitem")).toHaveText([
+      "新任务⌘N", "搜索任务和操作⌘K", "显示或隐藏侧栏⌘B", "任务概览⌘⇧O", "设置⌘,", "切换放行方式⇧Tab",
+    ]);
+
+    // Esc 回到刚才的任务。
+    await page.keyboard.press("Escape");
+    await expect(view).toHaveCount(0);
+    await expect(header.getByText("查看测试配置", { exact: true })).toBeVisible();
+    await expect(page.locator("header").getByRole("button", { name: "任务设置" })).toBeVisible();
+
+    // 命令面板：「插件」和「设置」；打开任务时有「任务概览」，首页没有。
+    const palette = page.getByRole("dialog", { name: "搜索任务和操作" });
+    const search = async (text: string) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await expect(palette.getByRole("combobox")).toBeFocused();
+      await page.keyboard.type(text);
+    };
+    await search("任务概览");
+    await expect(palette.getByRole("option")).toHaveText([/^任务概览/]);
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    await search("插件");
+    const pluginOption = palette.getByRole("option", { name: /^插件$/ });
+    await expect(pluginOption).toHaveCount(1);
+    await pluginOption.click();
+    await expect(palette).toHaveCount(0);
+    await expect(plugins(page)).toBeVisible();
+    // 停在独立页面时没有概览可开。
+    await search("任务概览");
+    await expect(palette.getByRole("option")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(plugins(page)).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+n");
+    await expect(page.getByRole("heading", { name: /^(早上好|下午好|晚上好|夜深了)/ })).toBeVisible();
+    await search("任务概览");
+    await expect(palette.getByText("没有找到，换个词试试")).toBeVisible();
+    await expect(palette.getByRole("option")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+
+    // 从命令面板打开设置页，再返回首页。
+    await search("设置");
+    await expect(palette.getByRole("option")).toHaveText([/^设置/]);
+    await page.keyboard.press("Enter");
+    await expect(settings(page)).toBeVisible();
+    await settings(page).getByRole("button", { name: "返回" }).click();
+    await expect(settings(page)).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页不溢出", async () => {
+  await withDesktop("mock", async (start, _home, electron) => {
+    const page = await start();
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await settings(page).getByRole("combobox", { name: "语言" }).selectOption("en");
+    await settings(page).getByRole("button", { name: "Appearance" }).click();
+    await settings(page).getByRole("radio", { name: "Dark" }).click();
+    await settings(page).getByRole("button", { name: "Back" }).click();
+    await rail(page).getByRole("button", { name: "Plugins", exact: true }).click();
+    const list = plugins(page);
+    await expect(list.getByRole("heading", { name: "Plugins", level: 2 })).toBeVisible();
+    await shot(page, "pages-plugins-list-en-dark");
+    await list.getByRole("listitem", { name: "Plugin Super agent" }).getByRole("button", { name: "View details for Super agent" }).click();
+    await expect(list.getByRole("heading", { name: "Super agent", level: 2 })).toBeVisible();
+    await shot(page, "pages-plugin-detail-en-dark");
+    await list.getByRole("button", { name: "Back" }).click();
+
+    // 窄窗口：插件页收成一列，设置分类仍可切换，内容不横向溢出。
+    await resize(electron(), page, 760, 620);
+    const grid = list.getByRole("list", { name: "Installed plugins" });
+    const boxes = await grid.getByRole("listitem").evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
+    expect(boxes[1]).toBeGreaterThan(boxes[0]!);
+    await noOverflow(page);
+    await shot(page, "pages-plugins-list-760");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    await rail(page).getByRole("button", { name: "Settings", exact: true }).click();
+    const view = settings(page);
+    await expect(view.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
+    await shot(page, "pages-settings-general-en-dark");
+    await view.getByRole("button", { name: "Appearance" }).click();
+    await expect(view.getByRole("heading", { name: "Appearance", level: 3 })).toBeVisible();
+    await shot(page, "pages-settings-appearance-en-dark");
+    await view.getByRole("button", { name: "Assistants" }).click();
+    await expect(view.getByRole("heading", { name: "Assistants", level: 3 })).toBeVisible();
+    await shot(page, "pages-settings-assistant-en-dark");
+    await view.getByRole("button", { name: "Delegation & approval" }).click();
+    await expect(view.getByRole("heading", { name: "Delegation & approval", level: 3 })).toBeVisible();
+    await expect(view.getByRole("checkbox", { name: "Let assistants delegate tasks" })).toBeChecked();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await noOverflow(page);
+    await shot(page, "pages-settings-760");
+    await view.getByRole("button", { name: "Shortcuts" }).click();
+    await expect(view.getByRole("list", { name: "Shortcuts" })).toBeVisible();
+    await noOverflow(page);
+    await shot(page, "pages-settings-shortcuts-760");
+    await shot(page, "pages-settings-shortcuts-en-dark");
+  });
+});

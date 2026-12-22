@@ -85,7 +85,8 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       const nav = page.getByRole("navigation");
       await expect(nav.getByText("work")).toBeVisible();
       await page.getByRole("button", { name: "设置" }).click();
-      const settings = page.getByRole("dialog", { name: "设置" });
+      await page.getByRole("button", { name: "电脑与配对" }).click();
+      const settings = page.getByRole("region", { name: "设置" });
       await expect(settings.getByLabel("本机公钥", { exact: true })).toHaveText(peerA);
       const pairInput = settings.getByLabel("目标电脑邀请");
       await pairInput.fill("tenon://pair?invalid");
@@ -114,6 +115,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         const pageB = await appB.firstWindow();
         await expect(pageB.getByRole("navigation").getByText("work")).toBeVisible();
         await pageB.getByRole("button", { name: "设置" }).click();
+        await pageB.getByRole("button", { name: "电脑与配对" }).click();
         const rowA = pageB.getByRole("listitem", { name: "电脑 a-host" });
         const allow = rowA.getByRole("checkbox", { name: "允许这台电脑向本机交办" });
         await expect(allow).not.toBeChecked();

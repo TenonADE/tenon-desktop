@@ -12,16 +12,17 @@ import { SIDEBAR, toggleSidebar, useShell } from "@/state/shell";
 import { sessionRuntimeLabel, useApp } from "@/state/store";
 import { CommandPalette } from "./command-palette";
 import { ConnectHostDialog } from "./connect-host-dialog";
-import { ConnectionBanner } from "./connection-banner";
 import { Home } from "./home";
 import { MirrorPill } from "./mirror-pill";
 import { OverviewButton } from "./overview/overview-button";
+import { PluginsPage } from "./plugins/list";
 import { Rail } from "./rail";
 import { SessionSettings } from "./settings/session-settings";
-import { SettingsDialog } from "./settings/settings-dialog";
+import { SettingsPage } from "./settings/settings-page";
 import { MAIN_SPACE, ResizeHandle } from "./sidebar/resize-handle";
 import { Sidebar } from "./sidebar/sidebar";
 import { TaskView } from "./task-view";
+import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
 
 /** 侧栏开关固定在窗口左上角，macOS 上紧跟窗口按钮，收起侧栏后位置不变。 */
@@ -43,7 +44,6 @@ function SidebarToggle() {
 
 function Header() {
   const t = useT();
-  const open = useShell((state) => state.open);
   const selectedId = useApp((state) => state.selectedId);
   const title = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.title : undefined));
   const agent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, state.plugins));
@@ -52,12 +52,11 @@ function Header() {
     return slice ? sessionRuntimeLabel(state, slice.session?.runtimeId, currentPeer(slice)) : undefined;
   });
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
+  const heading = selectedId ? title || t("common.unnamedSession") : t(agent ? "app.newSuperAgent" : "app.newSession");
   return (
-    <header
-      className={cn("drag flex h-13 shrink-0 items-center gap-2 pr-3 transition-[padding] duration-slow", open ? "pl-5" : isMac ? "pl-29" : "pl-12")}
-    >
+    <TopBar>
       {/* 首页自己有大标题，顶栏只留给读屏。 */}
-      <h1 className={selectedId ? "min-w-0 truncate text-[13px] font-medium" : "sr-only"}>{selectedId ? title || t("common.unnamedSession") : t(agent ? "app.newSuperAgent" : "app.newSession")}</h1>
+      <h1 className={selectedId ? "min-w-0 truncate text-[13px] font-medium" : "sr-only"}>{heading}</h1>
       {selectedId && agent && <Pill><Waypoints />{t("app.superAgent")}</Pill>}
       {runtime && <Pill>{runtime}</Pill>}
       {selectedId && <MirrorPill sessionId={selectedId} />}
@@ -70,12 +69,13 @@ function Header() {
           <OverviewButton sessionId={selectedId} />
         </div>
       )}
-    </header>
+    </TopBar>
   );
 }
 
 function Main() {
   const selectedId = useApp((state) => state.selectedId);
+  const page = useApp((state) => state.page);
   const hostId = useApp((state) => state.host?.id);
   const open = useShell((state) => state.open);
   const dragging = useShell((state) => state.dragging);
@@ -87,9 +87,12 @@ function Main() {
         !dragging && "transition-[margin-left] duration-slow", !open && "ml-2",
       )}
     >
-      <Header />
-      <ConnectionBanner />
-      {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
+      {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : (
+        <>
+          <Header />
+          {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
+        </>
+      )}
     </main>
   );
 }
@@ -118,7 +121,6 @@ export function AppShell() {
       {/* 可点的区域要排在拖动窗口的区域之后，否则点击会被当成拖窗口。 */}
       <SidebarToggle />
       <ResizeHandle />
-      <SettingsDialog />
       <ConnectHostDialog />
       <CommandPalette />
     </Frame>

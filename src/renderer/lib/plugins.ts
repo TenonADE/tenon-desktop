@@ -2,6 +2,7 @@
 import type {
   PluginActionField, PluginInfo, PluginList, PluginManifest, PluginUpdated, SessionPlugin,
 } from "@tenonade/protocol";
+import type { MessageKey } from "../../shared/i18n";
 import { joinList, t } from "../i18n";
 import type { SessionSlice } from "../state/session-reducer";
 
@@ -92,6 +93,18 @@ export function coordinatorPlugin(plugins: PluginInfo[]): PluginInfo | undefined
 /** 绑定了协调插件的任务就是总管任务。列表里查不到绑定的插件时不算总管，也不报错。 */
 export function superAgent(bindings: SessionPlugin[] | undefined, plugins: PluginInfo[]): SessionPlugin | undefined {
   return bindings?.find((binding) => plugins.some((plugin) => plugin.manifest.id === binding.pluginId && isCoordinator(plugin)));
+}
+
+const PURPOSES: Record<string, MessageKey> = {
+  "super-agent": "pluginPurpose.superAgent",
+  memory: "pluginPurpose.memory",
+  "remote-hand": "pluginPurpose.remoteHand",
+};
+
+/** 内置插件的一句用途；不是内置或不认识的插件返回 undefined，不编造。 */
+export function pluginPurpose(pluginId: string): string | undefined {
+  const key = PURPOSES[pluginId];
+  return key && t(key);
 }
 
 /** 动作表单的初值：文本为空，布尔为否，枚举取第一项，选择器等用户选。 */

@@ -125,7 +125,7 @@ declare global {
   }
 }
 
-const region = (page: Page, name: string) => page.getByRole("dialog").getByRole("region", { name });
+const region = (page: Page, name: string) => page.getByRole("region", { name });
 
 test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败交给 agent、无项目会话", async () => {
   await withDesktop("mock", async (start) => {
@@ -158,6 +158,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
 
     // 设置：五种状态、额度、全局注入开关。
     await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "助手" }).click();
     const claude = region(page, "claude/personal");
     await expect(claude).toContainText("可用");
     await expect(claude).toContainText("v2.1.0");
@@ -171,6 +172,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await claude.getByRole("button", { name: "刷新额度" }).click();
     await expect(claude).toContainText("每周 · 剩余 27 requests");
     await shot(page, "v4-runtimes");
+    await page.getByRole("button", { name: "交办与审批" }).click();
     const global = page.getByRole("checkbox", { name: "允许助手交办任务" });
     await expect(global).toBeChecked();
     await global.click();
@@ -179,6 +181,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(global).toBeChecked();
 
     // 手动更新只显示说明；原生更新失败后原样显示报错，可折叠。
+    await page.getByRole("button", { name: "助手" }).click();
     const codex = region(page, "codex/personal");
     await codex.getByRole("button", { name: "检查更新" }).click();
     await expect(codex).toContainText("brew upgrade codex");

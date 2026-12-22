@@ -1,10 +1,10 @@
-import { MessagesSquare, Settings, SquarePen, Waypoints, type LucideIcon } from "lucide-react";
+import { Blocks, MessagesSquare, Settings, SquarePen, Waypoints, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { superAgent } from "@/lib/plugins";
 import { shortcut } from "@/lib/shortcuts";
-import { newDraft, selectSession, setSettingsOpen } from "@/state/actions";
+import { newDraft, selectSession, setPage } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { useApp } from "@/state/store";
 import { railButton } from "./rail-button";
@@ -28,6 +28,8 @@ export function Rail() {
   const t = useT();
   const mock = useApp((state) => state.mock);
   const selectedId = useApp((state) => state.selectedId);
+  const page = useApp((state) => state.page);
+  const pluginsSupported = useApp((state) => state.features.plugins);
   const inAgent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, state.plugins));
   const agent = useSuperAgent();
   const last = useRef<string>(undefined);
@@ -43,15 +45,18 @@ export function Rail() {
   };
   return (
     <div role="group" aria-label={t("sidebar.entries")} className="drag relative z-10 flex w-13 shrink-0 flex-col items-center gap-1 border-r border-line bg-sidebar pt-[17px] pb-3">
-      <RailButton icon={SquarePen} label={t("app.newSession")} keys={shortcut("N")} active={!selectedId && !inAgent} onClick={() => newDraft()} />
+      <RailButton icon={SquarePen} label={t("app.newSession")} keys={shortcut("N")} active={!page && !selectedId && !inAgent} onClick={() => newDraft()} />
       <span className="my-1 h-px w-4.5 bg-line-strong" />
-      <RailButton icon={MessagesSquare} label={t("sidebar.tasks")} active={!!selectedId && !inAgent} onClick={openTasks} />
+      <RailButton icon={MessagesSquare} label={t("sidebar.tasks")} active={!page && !!selectedId && !inAgent} onClick={openTasks} />
       {agent && (
-        <RailButton icon={Waypoints} label={superAgentLabel(agent)} active={inAgent} disabled={agent.status === "starting"} onClick={() => void openSuperAgent(agent)} />
+        <RailButton icon={Waypoints} label={superAgentLabel(agent)} active={!page && inAgent} disabled={agent.status === "starting"} onClick={() => void openSuperAgent(agent)} />
+      )}
+      {pluginsSupported && (
+        <RailButton icon={Blocks} label={t("pages.plugins")} active={page === "plugins"} onClick={() => setPage("plugins")} />
       )}
       <span className="flex-1" />
       {!mock && <HostSwitcher compact />}
-      <RailButton icon={Settings} label={t("app.settings")} keys={shortcut(",")} onClick={() => setSettingsOpen(true)} />
+      <RailButton icon={Settings} label={t("app.settings")} keys={shortcut(",")} active={page === "settings"} onClick={() => setPage("settings")} />
     </div>
   );
 }

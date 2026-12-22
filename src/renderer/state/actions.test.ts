@@ -1,6 +1,6 @@
 // 界面动作连模拟 daemon（演示场景，已协商 remoteRun）：新会话和交接带上所选的远端目标。
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { handoff, loadAgentApproval, newDraft, sendInput, setAgentApproval, setDraft, startClient, stopTurn } from "./actions";
+import { handoff, loadAgentApproval, newDraft, sendInput, setAgentApproval, setDraft, setPage, startClient, stopTurn } from "./actions";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
 import { useApp } from "./store";
@@ -57,6 +57,25 @@ describe("agent 审批开关", () => {
     expect(useApp.getState().agentApproval).toEqual({ sessions: true, superAgent: true, readOnly: false });
     await setAgentApproval({ superAgent: false });
     expect(useApp.getState().agentApproval).toEqual({ sessions: true, superAgent: false, readOnly: false });
+  });
+});
+
+describe("插件页和设置页", () => {
+  it("停在独立页面时任务结束不算已读，回到任务才算", async () => {
+    newDraft();
+    setDraft({ projectId: "p-tenon", runtimeId: "rt-codex", remote: undefined });
+    setInput("$draft", { text: "跑一遍测试", mentions: [] });
+    await sendInput("$draft");
+    const id = useApp.getState().selectedId!;
+    await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);
+    setPage("settings");
+    await stopTurn(id);
+    await until(() => useApp.getState().sessions[id]?.activeTurnId === undefined);
+    const read = () => (useApp.getState().readSeq[id] ?? 0) >= useApp.getState().sessions[id]!.cursor;
+    expect(read()).toBe(false);
+    setPage(undefined);
+    expect(useApp.getState().selectedId).toBe(id);
+    expect(read()).toBe(true);
   });
 });
 

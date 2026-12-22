@@ -119,7 +119,8 @@ function follow(id: string): void {
         updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
         // 正在看的会话，新完成的回复直接算已读。
-        if (event.type === "TurnEnded" && useApp.getState().selectedId === id) markRead(id);
+        const { selectedId, page } = useApp.getState();
+        if (event.type === "TurnEnded" && selectedId === id && !page) markRead(id);
         const confirmed = !!before?.pendingRequests.length && !useApp.getState().sessions[id]!.pendingRequests.length;
         if (event.type === "TurnEnded" || confirmed) pump(id);
       },
@@ -182,6 +183,7 @@ async function refresh(): Promise<void> {
 export function selectSession(id: string | null): void {
   useApp.setState((state) => ({
     selectedId: id,
+    page: undefined,
     justRead: id && (selectRowStatus(state, id) === "unread" || (id === state.selectedId && id === state.justRead)) ? id : undefined,
   }));
   if (id) markRead(id);
@@ -724,9 +726,12 @@ export const setAgentApproval = (change: Partial<{ sessions: boolean; superAgent
   return agentApprovalRequest({ type: "SetAgentApproval", sessions, superAgent });
 };
 
-export function setSettingsOpen(settingsOpen: boolean): void {
-  useApp.setState({ settingsOpen });
-  if (!settingsOpen) return;
+/** 打开主区的插件页或设置页；传 undefined 回到刚才的任务或首页。 */
+export function setPage(page: AppState["page"]): void {
+  useApp.setState({ page });
+  const { selectedId } = useApp.getState();
+  if (!page && selectedId) markRead(selectedId);
+  if (page !== "settings") return;
   void loadGlobalDelegationTools();
   if (useApp.getState().features.agentApproval) void loadAgentApproval();
   const { mock, host, features } = useApp.getState();

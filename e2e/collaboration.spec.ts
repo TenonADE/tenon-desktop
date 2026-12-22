@@ -68,15 +68,17 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
 
 test("真实 daemon · 内置记忆开关、项目共享和多个 Super Agent 的项目选择", async () => {
   await collaboration(async (page, home) => {
-    const settingsButton = page.getByRole("button", { name: "设置", exact: true });
-    await settingsButton.click();
+    const pluginsButton = page.getByRole("group", { name: "主要入口" }).getByRole("button", { name: "插件", exact: true });
+    await pluginsButton.click();
     const memory = page.getByRole("listitem", { name: "插件 Memory" });
     await expect(memory).toContainText("内置");
-    await expect(memory.getByRole("button", { name: "移除" })).toHaveCount(0);
     const toggle = memory.getByRole("checkbox", { name: "启用" });
     await expect(toggle).not.toBeChecked();
     await toggle.click();
     await expect(memory).toContainText("运行中");
+    await memory.getByRole("button", { name: "查看 Memory 的详情" }).click();
+    await expect(page.getByRole("region", { name: "插件" }).getByRole("button", { name: "移除" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await send(page, "记录构建命令");
     await expect(page.getByText("完成：已记录")).toBeVisible();
@@ -108,7 +110,7 @@ test("真实 daemon · 内置记忆开关、项目共享和多个 Super Agent �
     const agents = sessions(home).filter((s) => s.plugins?.some((p) => p.pluginId === "super-agent"));
     expect(agents).toHaveLength(2);
     expect(agents.every((s) => s.plugins![0]?.projectIds?.length === 1)).toBe(true);
-    await settingsButton.click();
+    await pluginsButton.click();
     await toggle.click();
     await expect(memory).toContainText("已停用");
   });
