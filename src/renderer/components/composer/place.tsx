@@ -62,7 +62,8 @@ export function ProjectPicker() {
   const draft = useApp((state) => state.draft);
   const projects = useApp((state) => state.projects).filter((project) => !isScratch(project));
   const collaboration = useApp((state) => state.features.sessionCollaboration);
-  const agent = superAgent(draft.plugins);
+  const plugins = useApp((state) => state.plugins);
+  const agent = superAgent(draft.plugins, plugins);
   const primary = projects.find((project) => project.id === draft.projectId);
   const label = primary?.name ?? t("composer.selectProject");
   if (!agent || !primary || !collaboration) return (

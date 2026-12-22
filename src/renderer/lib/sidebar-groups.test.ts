@@ -1,15 +1,20 @@
-import type { Project, Session } from "@tenonade/protocol";
+import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import type { RowStatus } from "./row-status";
-import { foldTasks, groupByStatus, groupTasks, taskTree, type TaskNode } from "./sidebar-groups";
+import { foldTasks, groupByStatus, groupTasks, taskKind, taskTree, type TaskNode } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
 const session = (id: string, projectId: string, extra: Partial<Session> = {}): Session =>
   ({ type: "Session", id, projectId, runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {}, ...extra });
 
-function outline(projects: Project[], list: Session[]) {
+const plugin = (id: string, coordinator = false, enabled = true): PluginInfo => ({
+  type: "PluginInfo", enabled, peer: false, status: enabled ? "running" : "disabled",
+  manifest: { id, name: id, version: "1.0.0", api: 1, entry: "dist/main.mjs", contributes: { coordinator } },
+});
+
+function outline(projects: Project[], list: Session[], plugins: PluginInfo[] = [plugin("super-agent", true)]) {
   const text = (node: TaskNode): string => node.id + (node.children.length ? `(${node.children.map(text).join(" ")})` : "");
-  return groupTasks(projects, list.map((item) => item.id), Object.fromEntries(list.map((item) => [item.id, item])))
+  return groupTasks(projects, list.map((item) => item.id), Object.fromEntries(list.map((item) => [item.id, item])), plugins)
     .map((group) => `${group.kind}:${group.name ?? ""}:${group.tasks.map(text).join(" ")}`);
 }
 
@@ -26,6 +31,21 @@ describe("groupTasks", () => {
       session("worker", "b", { delegatedFrom: { sessionId: "root", delegationId: "d1" } }),
       session("root", "a"),
     ])).toEqual(["project:a:root(worker(sub))", "project:b:"]);
+  });
+
+  it("按协调角色识别总管，插件名不是 super-agent 也算；已停用但已安装的旧任务仍算；查不到的插件不算", () => {
+    const boss = plugin("boss", true, false);
+    const other = plugin("other", true);
+    const list = [
+      session("a", "a", { plugins: [{ pluginId: "boss" }] }),
+      session("b", "a", { plugins: [{ pluginId: "other" }] }),
+      session("c", "a", { plugins: [{ pluginId: "gone" }] }),
+    ];
+    expect(outline([project("a")], list, [boss, other])).toEqual(["agents::a b", "project:a:c"]);
+    expect(taskKind(list[0], project("a"), [boss])).toBe("agents");
+    expect(taskKind(list[1], project("a"), [boss, other])).toBe("agents");
+    expect(taskKind(list[2], project("a"), [boss, other])).toBe("project");
+    expect(taskKind(list[0], project("a"), [])).toBe("project");
   });
 
   it("父任务不在列表里，或在另一台电脑上时，按普通任务显示", () => {

@@ -46,7 +46,7 @@ function Header() {
   const open = useShell((state) => state.open);
   const selectedId = useApp((state) => state.selectedId);
   const title = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.title : undefined));
-  const agent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins));
+  const agent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, state.plugins));
   const runtime = useApp((state) => {
     const slice = selectedId ? state.sessions[selectedId] : undefined;
     return slice ? sessionRuntimeLabel(state, slice.session?.runtimeId, currentPeer(slice)) : undefined;

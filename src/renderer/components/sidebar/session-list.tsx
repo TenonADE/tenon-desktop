@@ -79,11 +79,12 @@ function Group({ group, keep }: { group: TaskGroup; keep: Set<string> }) {
 export function SessionList() {
   const projects = useApp((state) => state.projects);
   const order = useApp((state) => state.sessionOrder);
+  const plugins = useApp((state) => state.plugins);
   const sessions = useApp(useShallow((state) => order.map((id) => state.sessions[id]?.session)));
   const kept = useApp(useShallow((state) => order.filter((id) => id === state.selectedId || BUSY.includes(selectRowStatus(state, id)))));
   const groups = useMemo(
-    () => groupTasks(projects, order, Object.fromEntries(order.map((id, index) => [id, sessions[index]]))),
-    [projects, order, sessions],
+    () => groupTasks(projects, order, Object.fromEntries(order.map((id, index) => [id, sessions[index]])), plugins),
+    [projects, order, sessions, plugins],
   );
   const keep = useMemo(() => new Set(kept), [kept]);
   return groups.map((group) => <Group key={group.key} group={group} keep={keep} />);

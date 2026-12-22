@@ -1,5 +1,6 @@
 import { toastError } from "@/components/ui/toast";
 import { t } from "@/i18n";
+import { coordinatorPlugin } from "@/lib/plugins";
 import { errorText, newDraft, setPluginEnabled } from "@/state/actions";
 import { useApp } from "@/state/store";
 
@@ -7,7 +8,7 @@ import { useApp } from "@/state/store";
 export function useSuperAgent() {
   return useApp((state) => {
     if (!state.features.sessionCollaboration) return undefined;
-    const plugin = state.plugins.find(({ manifest }) => manifest.id === "super-agent" && manifest.contributes.coordinator);
+    const plugin = coordinatorPlugin(state.plugins);
     return plugin && (plugin.enabled || !state.host) ? plugin : undefined;
   });
 }

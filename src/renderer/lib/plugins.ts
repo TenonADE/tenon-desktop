@@ -81,7 +81,18 @@ export function manageProjects(bindings: SessionPlugin[], pluginId: string, prim
     : binding);
 }
 
-export const superAgent = (bindings?: SessionPlugin[]) => bindings?.find((p) => p.pluginId === "super-agent");
+export const isCoordinator = (plugin: PluginInfo) => plugin.manifest.contributes.coordinator === true;
+
+/** 总管用的协调插件：多个时取第一个已启用的，都没启用取第一个。 */
+export function coordinatorPlugin(plugins: PluginInfo[]): PluginInfo | undefined {
+  const list = plugins.filter(isCoordinator);
+  return list.find((plugin) => plugin.enabled) ?? list[0];
+}
+
+/** 绑定了协调插件的任务就是总管任务。列表里查不到绑定的插件时不算总管，也不报错。 */
+export function superAgent(bindings: SessionPlugin[] | undefined, plugins: PluginInfo[]): SessionPlugin | undefined {
+  return bindings?.find((binding) => plugins.some((plugin) => plugin.manifest.id === binding.pluginId && isCoordinator(plugin)));
+}
 
 /** 动作表单的初值：文本为空，布尔为否，枚举取第一项，选择器等用户选。 */
 export function fieldDefault(field: PluginActionField): string | boolean {

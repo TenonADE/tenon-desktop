@@ -8,7 +8,7 @@ import type { HostInfo, HostResult } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { peerErrorHint } from "../lib/peers";
-import { applyPlugins, manageProjects, superAgent as agentBinding } from "../lib/plugins";
+import { applyPlugins, coordinatorPlugin, isCoordinator, manageProjects, superAgent as agentBinding } from "../lib/plugins";
 import { mergeConfig, sameConfig } from "../lib/session-config";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
@@ -388,7 +388,7 @@ export async function setSessionPlugins(sessionId: string, plugins: SessionPlugi
 export function setDraft(draft: Draft): void {
   useApp.setState((state) => {
     const next = { ...state.draft, ...draft };
-    const agent = agentBinding(next.plugins);
+    const agent = agentBinding(next.plugins, state.plugins);
     if (state.features.sessionCollaboration && agent && next.projectId) {
       next.plugins = manageProjects(next.plugins!, agent.pluginId, next.projectId, agent.projectIds ?? []);
     }
@@ -397,8 +397,10 @@ export function setDraft(draft: Draft): void {
 }
 
 export function newDraft(coordinator = false) {
-  const { draft } = useApp.getState();
-  setDraft({ plugins: coordinator ? [{ pluginId: "super-agent" }] : draft.plugins?.filter((p) => p.pluginId !== "super-agent") });
+  const { draft, plugins } = useApp.getState();
+  const agent = coordinator ? coordinatorPlugin(plugins) : undefined;
+  const coordinators = plugins.filter(isCoordinator).map(({ manifest }) => manifest.id);
+  setDraft({ plugins: agent ? [{ pluginId: agent.manifest.id }] : draft.plugins?.filter(({ pluginId }) => !coordinators.includes(pluginId)) });
   selectSession(null);
   useApp.setState((state) => ({ draftOpened: state.draftOpened + 1 }));
 }
@@ -450,7 +452,7 @@ const DRAFT = "$draft";
 const AGENT_DRAFT = "$agent";
 
 /** 当前输入框对应的草稿键。 */
-export const inputKey = (state: AppState) => state.selectedId ?? (agentBinding(state.draft.plugins) ? AGENT_DRAFT : DRAFT);
+export const inputKey = (state: AppState) => state.selectedId ?? (agentBinding(state.draft.plugins, state.plugins) ? AGENT_DRAFT : DRAFT);
 
 export type SendMode = "send" | "steer" | "queue";
 
@@ -488,9 +490,8 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const { projectId, runtimeId, remote, plugins } = draft;
   const config = mergeConfig(draft.config ?? {}, {});
   try {
-    if (agentBinding(plugins) && !installed.some((p) => p.manifest.id === "super-agent" && p.enabled)) {
-      throw new Error(t("error.agentDisabled"));
-    }
+    const agent = agentBinding(plugins, installed);
+    if (agent && installed.some((p) => p.manifest.id === agent.pluginId && !p.enabled)) throw new Error(t("error.agentDisabled"));
     if (!projectId || !runtimeId) throw new Error(t("error.pickFirst"));
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     const session = await c.request({

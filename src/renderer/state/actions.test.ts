@@ -1,6 +1,6 @@
 // 界面动作连模拟 daemon（演示场景，已协商 remoteRun）：新会话和交接带上所选的远端目标。
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { handoff, loadAgentApproval, sendInput, setAgentApproval, setDraft, startClient, stopTurn } from "./actions";
+import { handoff, loadAgentApproval, newDraft, sendInput, setAgentApproval, setDraft, startClient, stopTurn } from "./actions";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
 import { useApp } from "./store";
@@ -57,5 +57,19 @@ describe("agent 审批开关", () => {
     expect(useApp.getState().agentApproval).toEqual({ sessions: true, superAgent: true, readOnly: false });
     await setAgentApproval({ superAgent: false });
     expect(useApp.getState().agentApproval).toEqual({ sessions: true, superAgent: false, readOnly: false });
+  });
+});
+
+describe("新任务的插件绑定", () => {
+  it("清掉所有协调插件的绑定，保留其他插件", () => {
+    const { plugins } = useApp.getState();
+    const agent = plugins.find((plugin) => plugin.manifest.id === "super-agent")!;
+    useApp.setState({ plugins: [...plugins, { ...agent, manifest: { ...agent.manifest, id: "other-agent" } }] });
+    useApp.setState((state) => ({ draft: { ...state.draft, plugins: [{ pluginId: "other-agent" }, { pluginId: "probe" }] } }));
+    newDraft();
+    expect(useApp.getState().draft.plugins).toEqual([{ pluginId: "probe" }]);
+    newDraft(true);
+    expect(useApp.getState().draft.plugins).toMatchObject([{ pluginId: "super-agent" }]);
+    useApp.setState({ plugins });
   });
 });

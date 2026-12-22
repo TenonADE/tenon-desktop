@@ -1,7 +1,7 @@
 import type { PluginInfo, PluginManifest } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { emptySlice } from "../state/session-reducer";
-import { applyPlugins, bindableIds, bindingBlocked, contributionRows, fieldDefault, toggleBinding } from "./plugins";
+import { applyPlugins, bindableIds, bindingBlocked, contributionRows, coordinatorPlugin, fieldDefault, superAgent, toggleBinding } from "./plugins";
 
 /** 声明了全部贡献种类的清单。 */
 const FULL: PluginManifest = {
@@ -92,6 +92,31 @@ describe("bindableIds", () => {
   it("排除工作区提供者，保留已绑定但本机没有的插件", () => {
     const plugins = [plugin("a"), plugin("provider", true), plugin("b")];
     expect(bindableIds(plugins, [{ pluginId: "b" }, { pluginId: "gone" }])).toEqual(["a", "b", "gone"]);
+  });
+});
+
+describe("协调角色", () => {
+  const plugin = (id: string, coordinator: boolean, enabled: boolean): PluginInfo => ({
+    type: "PluginInfo", enabled, peer: false, status: enabled ? "running" : "disabled",
+    manifest: { ...FULL, id, contributes: { coordinator: coordinator || undefined } },
+  });
+  const bindings = [{ pluginId: "boss" }, { pluginId: "second" }, { pluginId: "plain" }];
+
+  it("插件名不是 super-agent 也能识别协调插件，多个时取第一个已启用的，都没启用取第一个", () => {
+    const off = plugin("boss", true, false);
+    const on = plugin("second", true, true);
+    const plain = plugin("plain", false, true);
+    expect(coordinatorPlugin([plain, off, on])).toBe(on);
+    expect(coordinatorPlugin([plain, off])).toBe(off);
+    expect(coordinatorPlugin([plain])).toBeUndefined();
+  });
+
+  it("绑定协调插件的任务算总管：已停用仍算，查不到绑定的插件不算也不报错", () => {
+    const plugins = [plugin("boss", true, false), plugin("second", true, true), plugin("plain", false, true)];
+    expect(superAgent(bindings, plugins)).toEqual({ pluginId: "boss" });
+    expect(superAgent(bindings, [])).toBeUndefined();
+    expect(superAgent([{ pluginId: "plain" }], plugins)).toBeUndefined();
+    expect(superAgent(undefined, plugins)).toBeUndefined();
   });
 });
 

@@ -1,5 +1,5 @@
 // 侧栏的分组、父子层级和“再显示 N 个”，以及按状态查看时的分组。纯函数，不依赖 React。
-import type { Project, Session } from "@tenonade/protocol";
+import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { superAgent } from "./plugins";
 import type { RowStatus } from "./row-status";
 
@@ -35,14 +35,14 @@ export function taskTree(order: string[], sessions: Record<string, Session | und
 }
 
 /** 顶层任务归到哪一类。 */
-export function taskKind(session: Session | undefined, project: Project | undefined): TaskGroup["kind"] {
-  if (superAgent(session?.plugins)) return "agents";
+export function taskKind(session: Session | undefined, project: Project | undefined, plugins: PluginInfo[]): TaskGroup["kind"] {
+  if (superAgent(session?.plugins, plugins)) return "agents";
   if (!project) return "other";
   return project.kind === "scratch" ? "scratch" : "project";
 }
 
 /** 总管在最前，项目按原顺序，临时工作区的任务合并到“无项目”放在最后。 */
-export function groupTasks(projects: Project[], order: string[], sessions: Record<string, Session | undefined>): TaskGroup[] {
+export function groupTasks(projects: Project[], order: string[], sessions: Record<string, Session | undefined>, plugins: PluginInfo[]): TaskGroup[] {
   const agents: TaskGroup = { key: "\u0000agents", kind: "agents", tasks: [] };
   const scratch: TaskGroup = { key: "\u0000scratch", kind: "scratch", tasks: [] };
   const other: TaskGroup = { key: "\u0000other", kind: "other", tasks: [] };
@@ -50,7 +50,7 @@ export function groupTasks(projects: Project[], order: string[], sessions: Recor
     .map((project): TaskGroup => ({ key: project.id, kind: "project", name: project.name, tasks: [] }));
   for (const node of taskTree(order, sessions)) {
     const session = sessions[node.id];
-    const kind = taskKind(session, projects.find((project) => project.id === session?.projectId));
+    const kind = taskKind(session, projects.find((project) => project.id === session?.projectId), plugins);
     const group = kind === "project" ? named.find((item) => item.key === session!.projectId)! : { agents, scratch, other }[kind];
     group.tasks.push(node);
   }

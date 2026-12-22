@@ -28,7 +28,7 @@ export function Rail() {
   const t = useT();
   const mock = useApp((state) => state.mock);
   const selectedId = useApp((state) => state.selectedId);
-  const inAgent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins));
+  const inAgent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, state.plugins));
   const agent = useSuperAgent();
   const last = useRef<string>(undefined);
   useEffect(() => {

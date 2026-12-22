@@ -33,7 +33,8 @@ function Place({ id }: { id: string }) {
   const t = useT();
   const session = useSlice(id, (slice) => slice.session);
   const project = useApp((state) => state.projects.find((item) => item.id === session?.projectId));
-  const kind = taskKind(session, project);
+  const plugins = useApp((state) => state.plugins);
+  const kind = taskKind(session, project, plugins);
   const iconKey = groupKey(useApp((state) => state.host?.id), session?.projectId ?? "");
   const emoji = useShell((state) => (kind === "project" ? state.icons[iconKey] : undefined));
   const Icon = kind === "agents" ? Waypoints : Folder;
