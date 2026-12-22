@@ -1,7 +1,8 @@
 // 一个任务的消息流里各行共用的东西：任务 ID、项目目录、展开状态和展开时稳住滚动位置。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolItem } from "@tenonade/protocol";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
+import { create } from "zustand";
 import { cn } from "@/lib/cn";
 import { useApp, useSlice } from "@/state/store";
 
@@ -13,24 +14,23 @@ interface ThreadScope {
 
 export const ThreadContext = createContext<ThreadScope>({ sessionId: "", hold: () => {} });
 
-/** 用户展开过的内容。虚拟列表会卸载滚出去的行，切换任务也会重建消息流，所以不放在组件里。 */
-const expanded = new Set<string>();
+/** 展开过的内容，键见 setExpanded。虚拟列表会卸载滚出去的行，切换任务也会重建消息流，所以不放在组件里。 */
+const useOpened = create<Record<string, boolean>>(() => ({}));
+
+export const setExpanded = (sessionId: string, id: string, open: boolean) => useOpened.setState({ [`${sessionId}/${id}`]: open });
 
 export function useExpanded(id: string) {
   const { sessionId, hold } = useContext(ThreadContext);
-  const key = `${sessionId}/${id}`;
-  const [open, setOpen] = useState(() => expanded.has(key));
+  const open = useOpened((state) => state[`${sessionId}/${id}`] ?? false);
   const change = (next: boolean) => {
-    if (next) {
-      expanded.add(key);
-      hold();
-    } else {
-      expanded.delete(key);
-    }
-    setOpen(next);
+    if (next) hold();
+    setExpanded(sessionId, id, next);
   };
   return [open, change] as const;
 }
+
+/** 正在显示的消息流，由它挂载时登记，概览用来跳到某一步。 */
+export const feed: { reveal?(stepId: string): void } = {};
 
 /** 会话所在项目的目录，用来把文件显示成相对路径。 */
 export const useProjectRoot = (sessionId: string) => useApp((state) =>

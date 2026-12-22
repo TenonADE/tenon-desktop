@@ -38,7 +38,7 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
   const canOpen = step.type === "tool" ? sections.length > 0 : step.text !== "";
   const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
   return (
-    <Collapsible.Root open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen}
+    <Collapsible.Root data-step={step.id} open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen}
       className={cn("tn-step", stepRunning(step) && "tn-step-live", step.status === "failed" && "tn-step-failed")}>
       <Collapsible.Trigger
         title={step.type === "tool" ? step.title : undefined}

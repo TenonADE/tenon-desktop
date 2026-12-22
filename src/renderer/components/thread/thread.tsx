@@ -7,7 +7,7 @@ import { groupTimeline, type ThreadItem } from "@/lib/group-timeline";
 import { useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ThreadRow } from "./registry";
-import { ThreadContext } from "./scope";
+import { feed, setExpanded, ThreadContext } from "./scope";
 import { TurnStatus } from "./turn-status";
 import { TurnTicks, type TurnMark } from "./turn-ticks";
 
@@ -16,8 +16,12 @@ const NO_ITEMS: SessionItem[] = [];
 const AWAY = 40;
 /** 展开动画（340ms）结束后再恢复贴底。 */
 const HOLD_MS = 420;
-/** 跳到某一轮时，那句话离顶边的距离。 */
+/** 跳到某一轮或某一步时，它离顶边的距离。 */
 const JUMP_MARGIN = 32;
+/** 跳到某一步后，继续对准的时间。 */
+const SETTLE_MS = 250;
+
+const nextFrame = () => new Promise(requestAnimationFrame);
 
 interface Edges {
   start: boolean;
@@ -41,9 +45,9 @@ export function Thread({ sessionId }: { sessionId: string }) {
 
   const list = useRef<LegendListRef>(null);
   const [edges, setEdges] = useState<Edges>({ start: true, end: true, turn: 0 });
-  const latest = useRef({ entries, turns });
+  const latest = useRef({ entries, items, turns });
   useEffect(() => {
-    latest.current = { entries, turns };
+    latest.current = { entries, items, turns };
   });
 
   const measure = useCallback(() => {
@@ -62,12 +66,12 @@ export function Thread({ sessionId }: { sessionId: string }) {
   useEffect(() => list.current?.getState().listen("totalSize", () => requestAnimationFrame(measure)), [measure]);
   useEffect(measure, [measure, turns.length]);
 
-  const [holding, setHolding] = useState(false);
+  const [holding, setHolding] = useState<"expand" | "jump">();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const hold = useCallback(() => {
+  const hold = useCallback((reason: "expand" | "jump" = "expand") => {
     clearTimeout(timer.current);
-    setHolding(true);
+    setHolding(reason);
     // 刚打开时列表还在守着“初始停在底部”，主动滚到原位让它放手。位置取自 DOM，列表记的值可能慢一拍。
     const now = list.current?.getScrollableNode();
     if (now) void list.current?.scrollToOffset({ offset: now.scrollTop, animated: false });
@@ -75,17 +79,41 @@ export function Thread({ sessionId }: { sessionId: string }) {
       const state = list.current?.getState();
       // 展开的内容长出去了就算离开底部，不再跟随；没长出去就接着贴底。
       if (state && state.distanceFromEnd <= AWAY) void list.current?.scrollToEnd({ animated: false });
-      setHolding(false);
+      setHolding(undefined);
       measure();
     }, HOLD_MS);
   }, [measure]);
+  /** 跳到某一步：直接展开它所在的合并行，等排好后把它放到顶边附近，再闪一下。 */
+  const reveal = useCallback(async (stepId: string) => {
+    const row = latest.current.items.find((item) => item.type === "steps" && item.steps.some((step) => step.id === stepId));
+    if (!row) return;
+    hold("jump");
+    setExpanded(sessionId, row.id, true);
+    await nextFrame();
+    await list.current?.scrollToKey({ key: row.id, viewOffset: JUMP_MARGIN, viewPosition: 0, animated: false });
+    const node = list.current?.getScrollableNode();
+    const step = node?.querySelector(`[data-step="${CSS.escape(stepId)}"]`);
+    if (!node || !step) return;
+    step.firstElementChild!.animate([{ backgroundColor: "var(--color-accent-surface)" }, {}], 1600);
+    // 上方的行量出真实高度后位置还会变，稳定之前逐帧对准。
+    for (const end = performance.now() + SETTLE_MS; performance.now() < end; await nextFrame()) {
+      const off = step.getBoundingClientRect().top - node.getBoundingClientRect().top - JUMP_MARGIN;
+      if (Math.abs(off) >= 1) void list.current?.scrollToOffset({ offset: node.scrollTop + off, animated: false });
+    }
+  }, [hold, sessionId]);
+  useEffect(() => {
+    feed.reveal = (stepId) => void reveal(stepId);
+    return () => {
+      delete feed.reveal;
+    };
+  }, [reveal]);
   const scope = useMemo(() => ({ sessionId, hold }), [sessionId, hold]);
 
   const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
   return (
     <ThreadContext value={scope}>
       <div className={cn("tn-col relative min-h-0 flex-1 transition-opacity", !online && "opacity-60")}>
-        <div className="tn-feed h-full" data-start={edges.start || undefined} data-end={edges.end || undefined}>
+        <div className="tn-feed h-full" data-start={edges.start || undefined} data-end={edges.end || undefined} data-jump={holding === "jump" || undefined}>
           <LegendList<ThreadItem>
             ref={list}
             data={items}
