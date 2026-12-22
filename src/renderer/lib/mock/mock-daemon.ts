@@ -389,8 +389,9 @@ export class MockDaemon {
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
     this.unarchive(sessionId);
-    if (!s.session.title && this.options.features?.assistSettings) {
-      this.update(sessionId, { ...s.session, title: text.slice(0, 40), titleSource: "prompt" });
+    if (!s.session.title && !s.session.titleSource) {
+      // 和真实 daemon 一样，取第一行的前 40 个字。
+      this.update(sessionId, { ...s.session, title: text.trimStart().match(/^.{1,40}/u)?.[0].trimEnd(), titleSource: "prompt" });
     }
     const turn: Turn = {
       type: "Turn",

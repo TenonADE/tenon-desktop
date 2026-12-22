@@ -1,12 +1,12 @@
-import { fork, type ChildProcess } from "node:child_process";
+import { execFileSync, fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:net";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { hostname, networkInterfaces } from "node:os";
 import Bonjour from "bonjour-service";
 import { join, resolve } from "node:path";
-import { expect, test } from "@playwright/test";
-import { observe, send, shot, tenon, withDesktop } from "./desktop";
+import { expect, test, type Page } from "@playwright/test";
+import { launchDesktop, observe, send, shot, tenon, withDesktop } from "./desktop";
 
 const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
@@ -20,10 +20,10 @@ async function freePort() {
   return address.port;
 }
 
-async function remoteDaemon(home: string, port: number) {
-  tenon(home, "lan", "enable", "--port", String(port));
+/** user 是这台电脑的用户主目录，浏览文件夹从这里开始。 */
+async function startDaemon(home: string, user = home) {
   const child = fork(resolve("e2e/lan-daemon.mjs"), [], {
-    env: { ...process.env, TENON_HOME: home },
+    env: { ...process.env, TENON_HOME: home, HOME: user },
   });
   try {
     await once(child, "message", { signal: AbortSignal.timeout(10_000) });
@@ -32,6 +32,17 @@ async function remoteDaemon(home: string, port: number) {
     child.kill("SIGKILL");
     throw error;
   }
+}
+
+function remoteDaemon(home: string, port: number) {
+  tenon(home, "lan", "enable", "--port", String(port));
+  return startDaemon(home);
+}
+
+async function openNetwork(page: Page) {
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "电脑与内网" }).click();
+  return page.getByRole("checkbox", { name: "允许其他电脑连接这台" });
 }
 
 // 不依赖界面判断本机能否收发 mDNS：在测试进程里查一次 _tenon._tcp，看能否看到指定端口的远端 daemon。
@@ -179,21 +190,144 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
   });
 });
 
-test("本机 · 只在运行中的局域网监听开启时生成配对链接", async () => {
-  await withDesktop("lan-offer", async (start, home) => {
+test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目录、添加工作树、新建任务，断开后自动恢复", async () => {
+  test.setTimeout(120_000);
+  // home 是被连接的电脑，client 是另一台电脑上的桌面端，各有自己的 daemon 和数据。
+  await withDesktop("lan-switch", async (start, home) => {
+    const client = join(home, "c");
+    const user = join(home, "user");
+    const site = join(user, "code", "site");
+    mkdirSync(client);
+    mkdirSync(site, { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", [
+      "-c", "user.name=E2E", "-c", "user.email=e2e@example.org", "-c", "commit.gpgSign=false", ...args,
+    ], { cwd: site, stdio: "pipe" });
+    git("init", "-q", "-b", "main");
+    git("commit", "-q", "--allow-empty", "-m", "init");
+    git("worktree", "add", "-q", "-b", "feat/ui", "../site-ui");
     const port = await freePort();
-    tenon(home, "lan", "enable", "--port", String(port));
+    writeFileSync(join(home, "config.json"), JSON.stringify({ lan: { port } }));
+    const daemon = await startDaemon(home, user);
+    try {
+      const host = await start();
+      const allow = await openNetwork(host);
+      await expect(allow).toBeEnabled();
+      await expect(allow).not.toBeChecked();
+      await expect(host.getByRole("button", { name: "生成邀请" })).toHaveCount(0);
+      await allow.click();
+      await expect(allow).toBeChecked();
+      await host.getByRole("button", { name: "生成邀请" }).click();
+      const offer = host.getByLabel("生成的配对链接");
+      await expect(offer).toHaveValue(/^tenon:\/\/pair\?/);
+      await expect(host.getByRole("button", { name: "复制链接" })).toBeEnabled();
+      const countdown = host.getByText(/\d:\d\d 后过期/);
+      await expect(countdown).not.toHaveText(await countdown.innerText());
+      await shot(host, "lan-offer");
+      const invite = new URL(await offer.inputValue());
+      invite.searchParams.set("addr", "127.0.0.1:" + port);
+
+      const app = await launchDesktop(client);
+      try {
+        const page = await app.firstWindow();
+        const nav = page.getByRole("navigation").first();
+        await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+        const pairing = page.getByRole("dialog", { name: "添加电脑" });
+        await pairing.getByLabel("配对链接").fill(invite.toString());
+        await pairing.getByRole("button", { name: "配对并连接" }).click();
+        await expect(pairing).toBeHidden();
+        const remote = nav.getByRole("group", { name: hostname(), exact: true });
+        await expect(remote.getByText("内网", { exact: true })).toBeVisible();
+
+        // 从那台电脑的主目录开始，逐级找到主工作树和附加工作树，分别添加。
+        const browse = page.getByRole("dialog", { name: `在 ${hostname()} 上添加项目` });
+        const path = browse.getByLabel("当前文件夹");
+        const add = async (name: string) => {
+          await remote.getByRole("button", { name: hostname(), exact: true }).hover();
+          await page.getByRole("button", { name: `在 ${hostname()} 上添加项目` }).click();
+          await expect(path).toHaveText(user);
+          await browse.getByRole("button", { name: "code" }).click();
+          await expect(browse.getByRole("listitem").filter({ hasText: "Git 仓库" })).toHaveCount(2);
+          await shot(page, "lan-directory");
+          await browse.getByRole("button", { name: new RegExp(`^${name}(?!-)`) }).click();
+          await expect(path).toHaveText(join(user, "code", name));
+          await browse.getByRole("button", { name: "添加这个文件夹" }).click();
+          await expect(browse).toBeHidden();
+          await expect(page.getByRole("main").getByRole("button", { name, exact: true })).toBeVisible();
+        };
+        const hint = nav.getByText("先选一个放着你要处理的文件的文件夹。");
+        await expect(hint).toBeVisible();
+        await add("site");
+        await expect(hint).toHaveCount(0);
+        await expect(remote.getByRole("heading", { level: 3 })).toHaveText(["site"]);
+        await add("site-ui");
+
+        // 等审批时就能看到标题，取第一行的前 40 个字。
+        const line = "把侧栏的间距调小一点，标题和图标对齐，窄窗口下不要换行，改完以后截图给我看看效果如何";
+        await send(page, line + "\n第二行不进标题");
+        await expect(page.getByText("等待你审批")).toBeVisible();
+        const title = [...line].slice(0, 40).join("");
+        const task = remote.getByRole("button", { name: new RegExp("^" + title) });
+        await expect(task.getByText(title, { exact: true })).toBeVisible();
+        await expect(task).toContainText("feat/ui");
+        await expect(remote.getByRole("heading", { level: 3 })).toHaveText(["site"]);
+        await page.getByRole("button", { name: /^本次允许/ }).click();
+        await expect(page.getByText(/即可启动开发服务器/)).toBeVisible();
+        await shot(page, "lan-worktree");
+        // 被连接的电脑自己的列表同步更新。
+        await expect(host.getByRole("navigation").first().getByText(title, { exact: true })).toBeVisible();
+
+        await allow.click();
+        await expect(allow).not.toBeChecked();
+        await expect(remote.getByText("离线", { exact: true })).toBeVisible();
+        await expect(task).toBeVisible();
+        expect(await task.evaluate((element) => {
+          let opacity = 1;
+          for (let at: Element | null = element; at; at = at.parentElement) opacity *= Number(getComputedStyle(at).opacity);
+          return opacity;
+        })).toBeLessThan(1);
+        await shot(page, "lan-switched-off");
+
+        await allow.click();
+        await expect(allow).toBeChecked();
+        await expect(remote.getByText("内网", { exact: true })).toBeVisible({ timeout: 40_000 });
+        await expect(task).toBeVisible();
+      } finally {
+        await app.close();
+        tenon(client, "daemon", "stop");
+      }
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
+test("局域网 · 启动时端口被占用则显示关闭，再打开说明原因，腾出后能打开", async () => {
+  await withDesktop("lan-port", async (start, home) => {
+    const blocker = createServer().listen(0);
+    await once(blocker, "listening");
+    const { port } = blocker.address() as AddressInfo;
+    writeFileSync(join(home, "config.json"), JSON.stringify({ lan: { enabled: true, port } }));
+    try {
+      const page = await start();
+      const allow = await openNetwork(page);
+      await expect(allow).toBeEnabled();
+      await expect(allow).not.toBeChecked();
+      await allow.click();
+      await expect(page.getByText(`端口 ${port} 打不开，可能被其他程序占用。`)).toBeVisible();
+      await expect(allow).toBeEnabled();
+      await expect(allow).not.toBeChecked();
+      await shot(page, "lan-port-busy");
+      // 窗口刚打开、还没连上后台服务就进了设置，连上后照样读到，不误报失败。
+      await expect(page.getByText("读取交办工具设置失败")).toHaveCount(0);
+      await page.getByRole("button", { name: "交办与审批" }).click();
+      await expect(page.getByRole("checkbox", { name: "允许助手交办任务" })).toBeEnabled();
+    } finally {
+      blocker.close();
+      await once(blocker, "close");
+    }
     const page = await start();
-    await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "电脑与内网" }).click();
-    await page.getByRole("button", { name: "生成邀请" }).click();
-    const output = page.getByLabel("生成的配对链接");
-    await expect(output).toBeVisible();
-    expect(await output.evaluate((field: HTMLTextAreaElement) => field.value.startsWith("tenon://pair?"))).toBe(true);
-    await expect(page.getByRole("button", { name: "复制链接" })).toBeEnabled();
-    const countdown = page.getByText(/\d:\d\d 后过期/);
-    await expect(countdown).toBeVisible();
-    await expect(countdown).not.toHaveText(await countdown.innerText());
-    await shot(page, "lan-offer");
+    const allow = await openNetwork(page);
+    await allow.click();
+    await expect(allow).toBeChecked();
   });
 });

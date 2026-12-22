@@ -120,6 +120,8 @@ test("模拟 daemon · 自动命名按电脑分别设置", async () => {
     await expect(mode("自动")).toBeChecked();
     await expect(settings.getByText("选了其他助手时，首条消息的一段会发给它。")).toBeVisible();
     await mode("指定助手和模型").click();
+    // Grok 有模型，但不能被指定来命名。
+    await expect(settings.getByRole("combobox", { name: "命名用的助手" }).getByRole("option")).toHaveText(["Claude / personal", "Codex / personal"]);
     await settings.getByRole("combobox", { name: "命名用的助手" }).selectOption({ label: "Codex / personal" });
     await settings.getByRole("combobox", { name: "命名用的模型" }).selectOption({ label: "GPT 6.2 Sol" });
     await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveValue("gpt-6.2-sol");

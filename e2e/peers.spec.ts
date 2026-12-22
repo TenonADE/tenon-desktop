@@ -3,9 +3,9 @@ import { once } from "node:events";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { _electron, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, Project } from "@tenonade/protocol";
-import { entry, seedLanguage, send, shot, tenon, withDesktop } from "./desktop";
+import { entry, launchDesktop, send, shot, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
 
@@ -131,12 +131,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await shot(page, "peers-a-paired");
 
       // B 的桌面端按来源关闭并重新开启，再调到协作并试一次按项目调低。
-      seedLanguage(join(homeB, "profile"));
-      const appB = await _electron.launch({
-        args: ["--user-data-dir=" + join(homeB, "profile"), process.cwd(), "--background"],
-        env: { ...process.env, TENON_HOME: homeB, TENON_DAEMON_ENTRY: entry, TENON_MOCK: "0" },
-        timeout: 20_000,
-      });
+      const appB = await launchDesktop(homeB);
       try {
         const pageB = await appB.firstWindow();
         await expect(pageB.getByRole("navigation").getByText("work")).toBeVisible();

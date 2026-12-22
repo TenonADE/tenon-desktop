@@ -63,14 +63,12 @@ function Offer({ offer }: { offer: PairingOfferResult }) {
   );
 }
 
-/** 内网开关和邀请。旧版后台服务不能在这里开关，但已经开着时仍可生成邀请。 */
+/** 内网开关和邀请。 */
 function Lan() {
   const t = useT();
-  const controllable = useApp((state) => state.hosts.local.features.lanControl);
   const enabled = useApp((state) => state.hosts.local.lanStatus?.enabled);
   const [saving, setSaving] = useState(false);
   const [offer, setOffer] = useState<PairingOfferResult>();
-  if (!controllable && !enabled) return null;
 
   async function toggle(next: boolean) {
     setSaving(true);
@@ -93,7 +91,7 @@ function Lan() {
 
   return (
     <SettingsGroup title={t("network.this")}>
-      {controllable && <Toggle label={t("network.allow")} description={t("network.allowDesc")} checked={enabled} disabled={saving} onChange={(next) => void toggle(next)} />}
+      <Toggle label={t("network.allow")} description={t("network.allowDesc")} checked={enabled} disabled={saving} onChange={(next) => void toggle(next)} />
       {enabled && (
         <div className={`mt-2 ${cardClass}`}>
           <p className="text-xs text-fg-muted">{t("network.offerDesc")}</p>

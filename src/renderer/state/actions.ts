@@ -35,6 +35,8 @@ export function errorText(error: unknown): string {
     const { code, message } = error.error;
     if (code === "PeerUnsupported" && message) return message;
     if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });
+    if (code === "LanListenFailed") return t("error.lanListen", { port: useApp.getState().hosts.local.lanStatus?.port ?? "" });
+    if (code === "LanConfigFailed") return t("error.lanConfig");
     const hint = peerErrorHint(code);
     if (hint) return hint;
   }
@@ -172,6 +174,8 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         for (const pluginId of connection.views) void loadPluginView(hostId, pluginId, true);
       }
       if (c.features.remoteRun) void loadRemoteRuntimes(hostId);
+      const state = useApp.getState();
+      if (state.page === "settings" && composerHost(state).id === hostId) loadDelegationSettings();
       bindPairedHosts();
     },
   });
@@ -768,7 +772,6 @@ async function createTask(key: string, item: Queued): Promise<void> {
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     const session = await c.request({
       type: "CreateSession", projectId, runtimeId,
-      ...(!c.features.assistSettings && { title: item.text.slice(0, 40) }),
       ...(remote ? { remote } : {}),
       ...(plugins?.length ? { plugins } : {}),
       ...(Object.keys(config).length ? { config } : {}),
@@ -1010,10 +1013,16 @@ export function setPage(page: AppState["page"]): void {
   const { selectedId } = useApp.getState();
   if (!page && selectedId) markRead(selectedId);
   if (page !== "settings") return;
+  loadDelegationSettings();
+  if (useApp.getState().hosts.local.features.peerBinding) void loadPeers();
+}
+
+/** 设置页的“交办与审批”。还没连上时不读，连上后再来。 */
+function loadDelegationSettings(): void {
   const host = composerHost(useApp.getState());
+  if (host.connection.status !== "open") return;
   void loadGlobalDelegationTools(host.id);
   if (host.features.agentApproval) void loadAgentApproval(host.id);
-  if (useApp.getState().hosts.local.features.peerBinding) void loadPeers();
 }
 
 // 刷新类命令返回完整 Runtime，客户端已按收帧顺序写进目录；这里只把失败交给调用方显示。

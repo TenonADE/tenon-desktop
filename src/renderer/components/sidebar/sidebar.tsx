@@ -27,10 +27,10 @@ function MockFooter() {
   );
 }
 
-/** 一个项目都没有时，给出明显的入口。 */
+/** 所有电脑上一个项目都没有时，给出明显的入口。 */
 function FirstProject() {
   const t = useT();
-  const show = useApp((state) => canAddProject(state) && !state.hosts.local.projects.some((project) => !isScratch(project)));
+  const show = useApp((state) => canAddProject(state) && !Object.values(state.hosts).some((host) => host.projects.some((project) => !isScratch(project))));
   if (!show) return null;
   return (
     <div className="mb-3 flex flex-col gap-2 px-2">

@@ -56,6 +56,18 @@ export async function observe(page: Page, project = "sample") {
   await expect(page.getByRole("navigation").getByText(project)).toBeVisible();
 }
 
+/** 用 home 下的隔离数据启动一个桌面端。 */
+export function launchDesktop(home: string, env: Record<string, string | undefined> = {}) {
+  seedLanguage(join(home, "profile"));
+  return _electron.launch({
+    args: ["--user-data-dir=" + join(home, "profile"), process.cwd(), "--background"],
+    env: { ...process.env, TENON_HOME: home, TENON_DAEMON_ENTRY: entry, TENON_MOCK: "0", ...env } as Record<string, string>,
+    // 深浅由应用自己的外观设置决定，不用 Playwright 的模拟值。
+    colorScheme: null,
+    timeout: 20_000,
+  });
+}
+
 export async function withDesktop(
   name: string,
   run: (start: () => Promise<Page>, home: string, electron: () => ElectronApplication) => Promise<void>,
@@ -67,21 +79,11 @@ export async function withDesktop(
   mkdirSync(artifacts, { recursive: true });
   // socket 路径不能超过 104 字节，数据目录不随检出位置变长。取真实路径，和 harness 上报的 cwd 一致。
   const home = realpathSync(mkdtempSync(join(tmpdir(), "tenon-e2e-")));
-  const env = {
-    ...process.env, PATH: process.env.PATH ?? "",
-    TENON_HOME: home, TENON_DAEMON_ENTRY: entry, TENON_MOCK: mock ? "1" : "0",
-  };
+  const env = { PATH: process.env.PATH ?? "", TENON_MOCK: mock ? "1" : "0" };
   let app: ElectronApplication | undefined;
   async function start() {
     await app?.close();
-    seedLanguage(join(home, "profile"));
-    app = await _electron.launch({
-      args: ["--user-data-dir=" + join(home, "profile"), process.cwd(), "--background"],
-      env,
-      // 深浅由应用自己的外观设置决定，不用 Playwright 的模拟值。
-      colorScheme: null,
-      timeout: 20_000,
-    });
+    app = await launchDesktop(home, env);
     return app.firstWindow();
   }
   try {

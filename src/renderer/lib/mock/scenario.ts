@@ -100,7 +100,7 @@ function demoRuntimes(now: number): Runtime[] {
     runtime("rt-claude-work", "claude", { accountId: "work", discoveryStatus: "discovering" }),
     runtime("rt-agy", "agy", { discoveryStatus: "not-logged-in", cliVersion: "1.6.1" }),
     runtime("rt-pi", "pi", { discoveryStatus: "not-installed" }),
-    runtime("rt-grok", "grok", { discoveryStatus: "failed", cliVersion: "1.0.116", discoveryError: "启动超时：10 秒内没有完成 ACP 握手" }),
+    runtime("rt-grok", "grok", { discoveryStatus: "failed", cliVersion: "1.0.116", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], discoveryError: "启动超时：10 秒内没有完成 ACP 握手" }),
   ];
 }
 

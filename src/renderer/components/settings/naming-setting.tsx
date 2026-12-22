@@ -7,6 +7,9 @@ import { errorText, getAssistSettings, setAssistSettings } from "@/state/actions
 import { capitalize, composerHost, hostName, useApp } from "@/state/store";
 import { selectClass, SettingsGroup } from "./group";
 
+/** 只能用自带标题，不能单独调用来命名的助手。 */
+const OWN_TITLE_ONLY = ["agy", "grok"];
+
 function Naming({ hostId }: { hostId: string }) {
   const t = useT();
   const title = useApp((state) => state.hosts[hostId]?.assistSettings?.title);
@@ -15,7 +18,7 @@ function Naming({ hostId }: { hostId: string }) {
   useEffect(() => {
     getAssistSettings(hostId).catch((error) => toastError(t("naming.readFailed"), errorText(error)));
   }, [hostId, t]);
-  const usable = runtimes.filter((runtime) => runtime.models.length > 0);
+  const usable = runtimes.filter((runtime) => runtime.models.length > 0 && !OWN_TITLE_ONLY.includes(runtime.harness));
   const runtime = usable.find((item) => item.id === title?.runtimeId);
   const model = runtime?.models.find((item) => item.id === title?.model);
 
@@ -75,7 +78,7 @@ function Naming({ hostId }: { hostId: string }) {
 export function NamingSetting() {
   const t = useT();
   const hosts = Object.values(useApp((state) => state.hosts))
-    .filter((host) => host.connection.status === "open" && host.features.assistSettings);
+    .filter((host) => host.connection.status === "open");
   const [picked, setPicked] = useState(() => composerHost(useApp.getState()).id);
   const hostId = (hosts.find((host) => host.id === picked) ?? hosts[0])?.id;
   if (!hostId) return null;
