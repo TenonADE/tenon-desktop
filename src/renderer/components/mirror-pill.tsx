@@ -15,8 +15,8 @@ export function MirrorPill({ sessionId }: { sessionId: string }) {
   });
   if (!where) return null;
   return (
-    <Pill title={t("mirror.tooltip")}>
-      <Laptop />{t("mirror.runningOn", { where })}
+    <Pill title={t("mirror.tooltip")} className="min-w-0">
+      <Laptop className="shrink-0" /><span className="truncate">{t("mirror.runningOn", { where })}</span>
     </Pill>
   );
 }

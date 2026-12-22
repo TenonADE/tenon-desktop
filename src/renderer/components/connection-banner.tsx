@@ -31,8 +31,8 @@ export function ConnectionBanner() {
     <div
       role="status"
       className={cn(
-        "flex h-8 shrink-0 items-center gap-2 border-b px-4 text-xs",
-        failed ? "border-status-error/30 bg-status-error-surface text-status-error" : "border-line-subtle bg-sunken text-fg-muted",
+        "mx-3 mb-2 flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-xs",
+        failed ? "bg-status-error-surface text-status-error" : "bg-sunken text-fg-muted",
       )}
     >
       {!failed && <Spinner />}

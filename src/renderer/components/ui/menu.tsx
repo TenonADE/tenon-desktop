@@ -7,10 +7,12 @@ export const Menu = BaseMenu.Root;
 export const MenuTrigger = BaseMenu.Trigger;
 export const MenuRadioGroup = BaseMenu.RadioGroup;
 
-export function MenuPopup({ children, align = "start" }: { children: ReactNode; align?: "start" | "center" | "end" }) {
+export function MenuPopup({ children, align = "start", side }: {
+  children: ReactNode; align?: "start" | "center" | "end"; side?: "top" | "bottom" | "left" | "right";
+}) {
   return (
     <BaseMenu.Portal>
-      <BaseMenu.Positioner align={align} sideOffset={4} className="z-50 outline-none">
+      <BaseMenu.Positioner align={align} side={side} sideOffset={4} className="z-50 outline-none">
         <BaseMenu.Popup className="min-w-44 origin-(--transform-origin) rounded-xl bg-popover p-1 text-[13px] shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
           {children}
         </BaseMenu.Popup>
@@ -20,7 +22,7 @@ export function MenuPopup({ children, align = "start" }: { children: ReactNode; 
 }
 
 const itemClass =
-  "flex h-7 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-[highlighted]:bg-hover";
+  "flex h-8 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-[highlighted]:bg-hover";
 
 export function MenuItem({ className, ...props }: ComponentProps<typeof BaseMenu.Item>) {
   return <BaseMenu.Item className={cn(itemClass, className as string)} {...props} />;

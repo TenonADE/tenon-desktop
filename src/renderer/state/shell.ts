@@ -1,0 +1,40 @@
+// 外壳自己的界面状态：侧栏宽度与收起、折叠的分组、项目图标，存在本机，重启后保留。
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+/** 侧栏宽度，含左侧 52 的图标栏。 */
+export const SIDEBAR = { min: 289, max: 480, initial: 324 };
+
+interface ShellState {
+  width: number;
+  open: boolean;
+  /** 折叠的分组和父任务，键见 groupKey，父任务用任务 ID。 */
+  folded: Record<string, boolean>;
+  /** 项目图标：groupKey → 表情。 */
+  icons: Record<string, string>;
+  /** 点过“再显示 N 个”的分组，只在本次运行里有效。 */
+  expanded: Record<string, boolean>;
+  dragging: boolean;
+  palette: boolean;
+}
+
+export const useShell = create<ShellState>()(persist((): ShellState => ({
+  width: SIDEBAR.initial, open: true, folded: {}, icons: {}, expanded: {}, dragging: false, palette: false,
+}), {
+  name: "tenon:shell",
+  partialize: ({ width, open, folded, icons }) => ({ width, open, folded, icons }),
+}));
+
+/** 项目 ID 只在一台电脑内唯一，加上电脑 ID。 */
+export const groupKey = (hostId: string | undefined, id: string) => `${hostId ?? "local"}/${id}`;
+
+export const toggleSidebar = () => useShell.setState(({ open }) => ({ open: !open }));
+export const toggleFolded = (key: string) => useShell.setState(({ folded }) => ({ folded: { ...folded, [key]: !folded[key] } }));
+export const toggleExpanded = (key: string) => useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [key]: !expanded[key] } }));
+
+export function setIcon(key: string, icon: string | undefined): void {
+  useShell.setState(({ icons }) => {
+    const { [key]: _, ...others } = icons;
+    return { icons: icon ? { ...others, [key]: icon } : others };
+  });
+}

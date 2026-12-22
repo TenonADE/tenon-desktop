@@ -42,7 +42,8 @@ if (!app.requestSingleInstanceLock()) {
       minHeight: 520,
       show: false,
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
-      trafficLightPosition: { x: 14, y: 14 },
+      // 与侧栏顶部和主区顶栏的中线（距窗口顶 35）对齐，收起侧栏后落在主区左上角。
+      trafficLightPosition: { x: 75, y: 28 },
       webPreferences: {
         preload: join(__dirname, "../preload/index.cjs"),
         sandbox: true,

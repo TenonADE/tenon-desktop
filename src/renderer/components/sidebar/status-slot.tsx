@@ -1,10 +1,11 @@
+import { TriangleAlert } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
-import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import { useT } from "@/i18n";
 
-const labels = {
+export const statusLabels = {
   waiting: "status.waiting",
   error: "status.error",
   running: "status.running",
@@ -14,23 +15,29 @@ const labels = {
   unread: "status.unread",
 } as const;
 
-/** 会话行尾固定宽度的状态槽，一次只显示一种状态。 */
+function Hop({ className }: { className: string }) {
+  return <span aria-hidden className={cn("hop flex gap-[2.5px]", className)}><i /><i /><i /></span>;
+}
+
+export function StatusMark({ status }: { status: Exclude<RowStatus, "idle"> }) {
+  switch (status) {
+    case "waiting": return <StatusDot tone="waiting" className="animate-none ring-3 ring-status-waiting-surface" />;
+    case "error": return <TriangleAlert aria-hidden className="size-3.5 text-status-error" />;
+    case "running": return <Hop className="text-status-running" />;
+    case "background": return <Hop className="text-status-background" />;
+    case "starting": return <Spinner className="text-status-starting" />;
+    case "unread": return <StatusDot tone="unread" className="size-1.5" />;
+    case "interrupted": return <StatusDot tone="interrupted" />;
+  }
+}
+
+/** 任务行尾固定宽度的状态槽，一次只显示一种状态。 */
 export function StatusSlot({ status }: { status: RowStatus }) {
   const t = useT();
-  let content = null;
-  if (status === "running") content = <Spinner className="text-status-running" />;
-  else if (status === "starting") content = <Spinner className="text-status-starting" />;
-  else if (status !== "idle") content = <StatusDot tone={status} />;
-  const label = status === "idle" ? "" : t(labels[status]);
+  if (status === "idle") return <span className="w-4 shrink-0" />;
   return (
-    <span className="flex w-4 shrink-0 items-center justify-center">
-      {content && (
-        <Tooltip content={label} side="right">
-          <span className="flex size-4 items-center justify-center" aria-label={label}>
-            {content}
-          </span>
-        </Tooltip>
-      )}
+    <span role="img" aria-label={t(statusLabels[status])} className="flex size-4 shrink-0 items-center justify-center">
+      <StatusMark status={status} />
     </span>
   );
 }

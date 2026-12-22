@@ -1,0 +1,57 @@
+import { MessagesSquare, Settings, SquarePen, Waypoints, type LucideIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Tooltip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
+import { superAgent } from "@/lib/plugins";
+import { shortcut } from "@/lib/shortcuts";
+import { newDraft, selectSession, setSettingsOpen } from "@/state/actions";
+import { useShell } from "@/state/shell";
+import { useApp } from "@/state/store";
+import { railButton } from "./rail-button";
+import { HostSwitcher } from "./sidebar/host-switcher";
+import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
+
+function RailButton({ icon: Icon, label, keys, active, disabled, onClick }: {
+  icon: LucideIcon; label: string; keys?: string; active?: boolean; disabled?: boolean; onClick(): void;
+}) {
+  return (
+    <Tooltip content={label} shortcut={keys} side="right">
+      <button type="button" aria-label={label} aria-current={active || undefined} disabled={disabled} onClick={onClick} className={railButton}>
+        <Icon />
+      </button>
+    </Tooltip>
+  );
+}
+
+/** 最左一条图标栏，收起侧栏后仍保留。 */
+export function Rail() {
+  const t = useT();
+  const mock = useApp((state) => state.mock);
+  const selectedId = useApp((state) => state.selectedId);
+  const inAgent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins));
+  const agent = useSuperAgent();
+  const last = useRef<string>(undefined);
+  useEffect(() => {
+    if (selectedId) last.current = selectedId;
+  }, [selectedId]);
+  // 回到刚才看的任务；还没看过时打开列表里的第一个。
+  const openTasks = () => {
+    useShell.setState({ open: true });
+    const { sessions, sessionOrder } = useApp.getState();
+    const id = last.current && sessions[last.current] ? last.current : sessionOrder[0];
+    if (id) selectSession(id);
+  };
+  return (
+    <div role="group" aria-label={t("sidebar.entries")} className="drag relative z-10 flex w-13 shrink-0 flex-col items-center gap-1 border-r border-line bg-sidebar pt-[17px] pb-3">
+      <RailButton icon={SquarePen} label={t("app.newSession")} keys={shortcut("N")} active={!selectedId && !inAgent} onClick={() => newDraft()} />
+      <span className="my-1 h-px w-4.5 bg-line-strong" />
+      <RailButton icon={MessagesSquare} label={t("sidebar.tasks")} active={!!selectedId && !inAgent} onClick={openTasks} />
+      {agent && (
+        <RailButton icon={Waypoints} label={superAgentLabel(agent)} active={inAgent} disabled={agent.status === "starting"} onClick={() => void openSuperAgent(agent)} />
+      )}
+      <span className="flex-1" />
+      {!mock && <HostSwitcher compact />}
+      <RailButton icon={Settings} label={t("app.settings")} keys={shortcut(",")} onClick={() => setSettingsOpen(true)} />
+    </div>
+  );
+}

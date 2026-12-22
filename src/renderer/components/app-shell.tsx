@@ -1,95 +1,48 @@
-import { Bot, PenSquare, Plus, Settings, ShieldCheck, Unplug } from "lucide-react";
+import { PanelLeft, ShieldCheck, Waypoints } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { errorText, newDraft, setPluginEnabled, setSettingsOpen, simulateDisconnect } from "@/state/actions";
 import { superAgent } from "@/lib/plugins";
-import { toastError } from "@/components/ui/toast";
+import { isMac, shortcut } from "@/lib/shortcuts";
 import { currentPeer } from "@/state/session-reducer";
+import { SIDEBAR, toggleSidebar, useShell } from "@/state/shell";
 import { sessionRuntimeLabel, useApp } from "@/state/store";
+import { CommandPalette } from "./command-palette";
 import { ConnectHostDialog } from "./connect-host-dialog";
 import { ConnectionBanner } from "./connection-banner";
 import { Home } from "./home";
 import { MirrorPill } from "./mirror-pill";
+import { Rail } from "./rail";
 import { SessionSettings } from "./settings/session-settings";
 import { SettingsDialog } from "./settings/settings-dialog";
-import { HostSwitcher } from "./sidebar/host-switcher";
-import { SessionList } from "./sidebar/session-list";
+import { MAIN_SPACE, ResizeHandle } from "./sidebar/resize-handle";
+import { Sidebar } from "./sidebar/sidebar";
 import { TaskView } from "./task-view";
-import { useT } from "@/i18n";
+import { useShortcuts } from "./use-shortcuts";
 
-const isMac = window.tenon?.platform === "darwin";
-
-function Sidebar() {
+/** 侧栏开关固定在窗口左上角，macOS 上紧跟窗口按钮，收起侧栏后位置不变。 */
+function SidebarToggle() {
   const t = useT();
-  const mock = useApp((state) => state.mock);
-  const drafting = useApp((state) => state.selectedId === null && !superAgent(state.draft.plugins));
-  const agent = useApp((state) => state.features.sessionCollaboration && state.plugins.find(
-    (p) => p.manifest.id === "super-agent" && p.manifest.contributes.coordinator,
-  ));
-  const local = useApp((state) => !state.host);
-  const openAgent = async () => {
-    if (!agent) return;
-    try {
-      if (!agent.enabled) {
-        const plugin = await setPluginEnabled(agent.manifest.id, true);
-        if (plugin.status === "failed") throw new Error(plugin.error);
-      }
-      newDraft(true);
-    } catch (error) {
-      toastError(t("plugin.enableFailed"), errorText(error));
-    }
-  };
+  const open = useShell((state) => state.open);
+  const label = t(open ? "sidebar.collapse" : "sidebar.expand");
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-line-subtle bg-sidebar">
-      <div className={cn("drag flex h-11 shrink-0 items-center justify-end gap-1 px-2", isMac && "pl-20")}>
-        <Tooltip content={t("app.newSession")} side="bottom">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("app.newSession")}
-            className={cn("no-drag", drafting && "bg-hover text-fg")}
-            onClick={() => newDraft()}
-          >
-            <PenSquare />
-          </Button>
-        </Tooltip>
-      </div>
-      {!mock && <HostSwitcher />}
-      {agent && (agent.enabled || local) && (
-        <Button variant="ghost" size="sm" className="mx-2 mb-2 justify-start" onClick={() => void openAgent()}
-          disabled={agent.status === "starting"}>
-          <Bot />{t(agent.enabled ? "app.newSuperAgent" : "app.enableAgent")}
-          {agent.enabled && <Plus className="ml-auto" />}
-        </Button>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <SessionList />
-      </div>
-      <div className="flex items-center gap-2 border-t border-line-subtle px-3 py-2">
-        <Tooltip content={t("app.settings")}>
-          <Button variant="ghost" size="icon-sm" aria-label={t("app.settings")} onClick={() => setSettingsOpen(true)}>
-            <Settings />
-          </Button>
-        </Tooltip>
-        {mock && (
-          <>
-            <Pill>{t("app.mock")}</Pill>
-            <Tooltip content={t("app.simulateDisconnectTip")}>
-              <Button variant="ghost" size="icon-sm" aria-label={t("app.simulateDisconnect")} onClick={simulateDisconnect}>
-                <Unplug />
-              </Button>
-            </Tooltip>
-          </>
-        )}
-      </div>
-    </aside>
+    <Tooltip content={label} shortcut={shortcut("B")} side="bottom">
+      <Button
+        variant="ghost" size="icon" aria-label={label} aria-expanded={open} onClick={toggleSidebar}
+        className={cn("no-drag absolute top-[21px] z-20 [&_svg]:size-4", isMac ? "left-[141px]" : "left-[68px]")}
+      >
+        <PanelLeft />
+      </Button>
+    </Tooltip>
   );
 }
 
 function Header() {
   const t = useT();
+  const open = useShell((state) => state.open);
   const selectedId = useApp((state) => state.selectedId);
   const title = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.title : undefined));
   const agent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins));
@@ -99,9 +52,12 @@ function Header() {
   });
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
   return (
-    <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line-subtle px-4">
-      <h1 className="min-w-0 truncate text-[13px] font-semibold">{selectedId ? title || t("common.unnamedSession") : t(agent ? "app.newSuperAgent" : "app.newSession")}</h1>
-      {selectedId && agent && <Pill><Bot />{t("app.superAgent")}</Pill>}
+    <header
+      className={cn("drag flex h-13 shrink-0 items-center gap-2 pr-3 transition-[padding] duration-slow", open ? "pl-5" : isMac ? "pl-29" : "pl-12")}
+    >
+      {/* 首页自己有大标题，顶栏只留给读屏。 */}
+      <h1 className={selectedId ? "min-w-0 truncate text-[13px] font-medium" : "sr-only"}>{selectedId ? title || t("common.unnamedSession") : t(agent ? "app.newSuperAgent" : "app.newSession")}</h1>
+      {selectedId && agent && <Pill><Waypoints />{t("app.superAgent")}</Pill>}
       {runtime && <Pill>{runtime}</Pill>}
       {selectedId && <MirrorPill sessionId={selectedId} />}
       {unattended && (
@@ -112,19 +68,53 @@ function Header() {
   );
 }
 
-export function AppShell() {
+function Main() {
   const selectedId = useApp((state) => state.selectedId);
   const hostId = useApp((state) => state.host?.id);
+  const open = useShell((state) => state.open);
+  const dragging = useShell((state) => state.dragging);
   return (
-    <div className="flex h-full">
+    <main
+      key={hostId ?? "local"}
+      className={cn(
+        "my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-app",
+        !dragging && "transition-[margin-left] duration-slow", !open && "ml-2",
+      )}
+    >
+      <Header />
+      <ConnectionBanner />
+      {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
+    </main>
+  );
+}
+
+/** 只有它订阅侧栏宽度，拖动时里面的组件不重渲染。 */
+function Frame({ children }: { children: ReactNode }) {
+  const width = useShell((state) => state.width);
+  return (
+    <div
+      className="relative flex h-full overflow-hidden bg-sidebar"
+      style={{ "--side": `clamp(${SIDEBAR.min}px, ${width}px, calc(100vw - ${MAIN_SPACE}px))` } as CSSProperties}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function AppShell() {
+  useShortcuts();
+  return (
+    <Frame>
+      <div className="drag absolute inset-x-0 top-0 h-2" />
+      <Rail />
       <Sidebar />
-      <main key={hostId ?? "local"} className="flex min-w-0 flex-1 flex-col bg-app">
-        <Header />
-        <ConnectionBanner />
-        {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
-      </main>
+      <Main />
+      {/* 可点的区域要排在拖动窗口的区域之后，否则点击会被当成拖窗口。 */}
+      <SidebarToggle />
+      <ResizeHandle />
       <SettingsDialog />
       <ConnectHostDialog />
-    </div>
+      <CommandPalette />
+    </Frame>
   );
 }

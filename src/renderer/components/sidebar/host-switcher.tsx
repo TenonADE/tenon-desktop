@@ -1,5 +1,5 @@
 import type { PairingOfferResult } from "@tenonade/protocol";
-import { Check, ChevronDown, Copy, Laptop, Link2, Plus, Server } from "lucide-react";
+import { Check, ChevronsUpDown, Copy, Laptop, Link2, MonitorSmartphone, Plus, Server } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Hosts, HostResult } from "../../../shared/bridge";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,11 @@ import {
 } from "@/components/ui/menu";
 import { PairLinkForm } from "@/components/pair-link-form";
 import { toastError } from "@/components/ui/toast";
+import { Tooltip } from "@/components/ui/tooltip";
 import { createPairingOffer, startClient } from "@/state/actions";
 import { useApp } from "@/state/store";
 import { useT } from "@/i18n";
+import { railButton } from "../rail-button";
 
 function Offer({ offer }: { offer: PairingOfferResult }) {
   const t = useT();
@@ -49,7 +51,8 @@ function Offer({ offer }: { offer: PairingOfferResult }) {
   );
 }
 
-export function HostSwitcher() {
+/** 切换电脑的菜单和配对对话框。compact 为图标栏上的按钮，否则为侧栏底部的一行。 */
+export function HostSwitcher({ compact = false }: { compact?: boolean }) {
   const t = useT();
   const current = useApp((state) => state.host);
   const localPort = useApp((state) => state.localPort);
@@ -112,18 +115,25 @@ export function HostSwitcher() {
   }
 
   return (
-    <div className="shrink-0 px-2 pb-3">
+    <>
       <Menu open={menu} onOpenChange={setMenu}>
-        <MenuTrigger
-          render={<Button variant="ghost" disabled={busy} className="w-full justify-start gap-2 text-fg" />}
-          aria-label={t("host.switchAria", { name: current?.name ?? t("common.localHost") })}
-        >
-          {current ? <Server /> : <Laptop />}
-          <span className="min-w-0 flex-1 truncate text-left">{current?.name ?? t("common.localHost")}</span>
-          <ChevronDown className="text-fg-subtle" />
-        </MenuTrigger>
-        <MenuPopup>
-          <div className="w-56">
+        {compact ? (
+          <Tooltip content={t("sidebar.computers")} side="right">
+            <MenuTrigger disabled={busy} aria-label={t("sidebar.computers")} className={railButton}><MonitorSmartphone /></MenuTrigger>
+          </Tooltip>
+        ) : (
+          <MenuTrigger
+            disabled={busy}
+            aria-label={t("host.switchAria", { name: current?.name ?? t("common.localHost") })}
+            className="flex h-7.5 w-full items-center gap-2 rounded-md px-1.5 text-left text-fg-body outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-45 data-popup-open:bg-hover [&_svg]:size-4 [&_svg]:shrink-0"
+          >
+            {current ? <Server /> : <Laptop />}
+            <span className="min-w-0 flex-1 truncate">{current?.name ?? t("common.localHost")}</span>
+            <ChevronsUpDown className="text-fg-subtle" />
+          </MenuTrigger>
+        )}
+        <MenuPopup side={compact ? "right" : "top"} align={compact ? "end" : "start"}>
+          <div className="w-60">
             <MenuLabel>{t("host.menuLabel")}</MenuLabel>
             <MenuRadioGroup value={current?.id ?? ""} onValueChange={(value) =>
               void change(window.tenon!.selectHost(value ? String(value) : null))}>
@@ -157,6 +167,6 @@ export function HostSwitcher() {
           </DialogPopup>
         )}
       </Dialog>
-    </div>
+    </>
   );
 }
