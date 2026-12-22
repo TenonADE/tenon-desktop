@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { mockOnline, shot, withDesktop } from "./desktop";
+import { mockOnline, send, shot, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const list = (page: Page) => page.getByRole("list", { name: "附件" });
@@ -154,5 +154,49 @@ test("模拟 daemon · 输入建议：Tab 填入但不发送，开始写就消�
     await page.keyboard.type("，谢谢");
     await expect(box(page)).toHaveValue(suggestion + "，谢谢");
     await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · 附件：助手工作时，附件没传完或失败仍能停止，传完才变成发送", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const stop = page.getByRole("button", { name: "停止", exact: true });
+    const steer = page.getByRole("button", { name: "插话", exact: true });
+    await send(page, "整理一下目录");
+    await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
+    await expect(stop).toBeEnabled();
+
+    // 模拟 daemon 在页面里运行，没有网络可拦，改为让上传时读文件的那一步失败或变慢。前 12 字节只用来认格式，不拦。
+    const reading = (mode: "fail" | "slow") => page.evaluate((next) => {
+      const read = Blob.prototype.arrayBuffer;
+      Blob.prototype.arrayBuffer = async function (this: Blob) {
+        if (this.size > 12) {
+          Blob.prototype.arrayBuffer = read;
+          if (next === "fail") throw new Error("读取中断");
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+        }
+        return read.call(this);
+      };
+    }, mode);
+    const text = "这份文件的内容比十二个字节长";
+    await reading("fail");
+    await transfer(box(page), "paste", [{ name: "合同.txt", text }]);
+    await expect(page.getByText("有附件没传上，重试或移除后才能发送")).toBeVisible();
+    await expect(stop).toBeEnabled();
+    await list(page).getByRole("button", { name: "移除 合同.txt" }).click();
+
+    await reading("slow");
+    await transfer(box(page), "paste", [{ name: "说明.txt", text }]);
+    await expect(page.getByText("附件传完后就能发送")).toBeVisible();
+    await expect(stop).toBeEnabled();
+    await expect(steer).toBeEnabled();
+    await expect(stop).toHaveCount(0);
+
+    await reading("slow");
+    await transfer(box(page), "paste", [{ name: "补充.txt", text }]);
+    await stop.click();
+    await expect(page.getByRole("button", { name: /^拒绝/ })).toHaveCount(0);
+    await expect(sendButton(page)).toBeEnabled();
+    await expect(list(page).getByRole("listitem")).toHaveCount(2);
   });
 });

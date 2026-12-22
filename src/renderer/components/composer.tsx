@@ -76,7 +76,8 @@ export function Composer() {
   const mode = useApp((state) => id ? sendModeOf(state, id, input.mentions.length) : "send");
   const attachments = input.attachments ?? [];
   const hasContent = !!input.text.trim() || attachments.length > 0;
-  const stop = running && !hasContent;
+  // 附件没传完或失败时草稿发不出去，仍要能停止这一轮。
+  const stop = running && (!hasContent || !!pending);
   const byPath = runtime?.capabilities.imageInput === false && attachments.some(isImage);
 
   const placeholder = () => {
@@ -139,7 +140,7 @@ export function Composer() {
               <span className="flex-1" />
               <AssistantPicker />
               <button
-                type="button" aria-label={action} title={pending ? t(pending) : action} aria-describedby={pending && "input-pending"}
+                type="button" aria-label={action} title={pending && !stop ? t(pending) : action} aria-describedby={pending && !stop ? "input-pending" : undefined}
                 disabled={!connected || (!stop && (!canSend || !hasContent))}
                 onClick={() => stop ? void stopTurn(id!) : submit()}
                 className={cn(

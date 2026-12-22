@@ -81,22 +81,28 @@ export function NamingSetting() {
   const hosts = Object.values(useApp((state) => state.hosts))
     .filter((host) => host.connection.status === "open");
   const [picked, setPicked] = useState(() => composerHost(useApp.getState()).id);
-  const hostId = (hosts.find((host) => host.id === picked) ?? hosts[0])?.id;
+  const host = hosts.find(({ id }) => id === picked) ?? hosts[0];
+  const hostId = host?.id;
   useEffect(() => {
     if (hostId) getAssistSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
   }, [hostId, t]);
-  if (!hostId) return null;
+  if (!host || !hostId) return null;
   return (
     <SettingsGroup title={t("assist.title")} description={t("assist.desc")}>
       <label className="mb-4 flex items-center gap-2 text-xs">
         <span className="min-w-0 flex-1 text-fg-muted">{t("assist.computer")}</span>
         <select aria-label={t("assist.computer")} className={`${selectClass} max-w-56`} value={hostId} onChange={(event) => setPicked(event.target.value)}>
-          {hosts.map((host) => <option key={host.id} value={host.id}>{hostName(host)}</option>)}
+          {hosts.map((item) => <option key={item.id} value={item.id}>{hostName(item)}</option>)}
         </select>
       </label>
       <div key={hostId} className="flex flex-col gap-5">
         <AssistChoice hostId={hostId} kind="naming" />
-        <AssistChoice hostId={hostId} kind="suggestion" />
+        {host.features.inputSuggestions ? <AssistChoice hostId={hostId} kind="suggestion" /> : (
+          <div className="flex flex-col gap-2 text-xs">
+            <h5 className="font-medium text-fg">{t("suggestion.title")}</h5>
+            <p className="text-fg-muted">{t("suggestion.outdated")}</p>
+          </div>
+        )}
       </div>
     </SettingsGroup>
   );
