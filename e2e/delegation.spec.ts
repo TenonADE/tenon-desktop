@@ -37,7 +37,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       // CLI 发起委派，发起会话里的卡片随回执更新。
       const delegation = tenon(home, "delegate", "--from", parent.id, "--runtime", worker, "--task", "核对 README 中的测试命令。");
       expect(delegation).toMatchObject({ type: "Delegation", parentSessionId: parent.id, childSessionId: expect.any(String) });
-      const card = page.getByRole("button", { name: "委派给 Worker" });
+      const card = page.getByRole("button", { name: "交给 Worker" });
       await expect(card).toContainText("已完成");
       await expect(card).toContainText("权限：自动");
       await expect(card).toContainText("回执 #1：完成：核对 README 中的测试命令。");
@@ -45,7 +45,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
 
       // 受托会话是连上之后才建的，点卡片后补进侧栏并显示来源。
       await card.click();
-      const source = page.getByRole("button", { name: "来自「请同事核对测试命令」的委派" });
+      const source = page.getByRole("button", { name: "来自「请同事核对测试命令」的交办" });
       await expect(source).toBeVisible();
       await expect(page.getByText("完成：核对 README 中的测试命令。", { exact: true })).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();
@@ -55,10 +55,10 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
 
       // 交接在轮次边界进行。回执唤醒的那一轮可能还没结束，重试到受理为止。
       await expect(() => tenon(home, "handoff", parent.id, "--runtime", worker)).toPass({ timeout: 15_000 });
-      await expect(page.getByText("交接 · Lead → Worker · 回放", { exact: false })).toBeVisible();
+      await expect(page.getByText("换助手 · Lead → Worker · 回放", { exact: false })).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();
       await shot(page, "delegation-handoff");
-      await page.getByRole("button", { name: "新会话" }).click();
+      await page.getByRole("button", { name: "新任务", exact: true }).click();
       await picker.click();
       await expect(target).toHaveText("worker/e2e可用");
     } finally {

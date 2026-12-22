@@ -6,11 +6,11 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     const page = await start();
     const nav = page.getByRole("navigation");
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "tenon", "website", "无项目"]);
+    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目"]);
     await expect(nav.getByText("查看测试配置")).toBeVisible();
     await shot(page, "mock-projects");
 
-    await page.getByRole("button", { name: "新会话" }).click();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
     await page.getByRole("button", { name: "tenon", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "website" }).click();
     await expect(page.getByRole("menu")).toBeHidden();
@@ -28,7 +28,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     // 只显示 harness 给出的选项。
     await expect(page.getByText("等待你审批")).toBeVisible();
     await expect(page.getByText("3 个工具调用")).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /^(本次允许|本会话允许|拒绝)/ })).toHaveCount(3);
+    await expect(page.getByRole("button", { name: /^(本次允许|本任务允许|拒绝)/ })).toHaveCount(3);
     await expect(page.getByRole("button", { name: /^总是允许/ })).toHaveCount(0);
     await shot(page, "mock-approval");
     await page.getByRole("button", { name: /^本次允许/ }).click();
@@ -63,18 +63,18 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(page.getByText(/第 11 行的测试命令为/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeDisabled();
     await nav.getByText("请子 agent 核对测试命令").click();
-    await expect(page.getByText(/子 agent · 已完成 · 只读检查 README.md 中的测试命令。/)).toBeVisible();
+    await expect(page.getByText(/子助手 · 已完成 · 只读检查 README.md 中的测试命令。/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
     await shot(page, "mock-subagent");
 
     // 委派卡片显示目标、状态和最新回执，点击进入受托会话，来源条回到发起会话。
     await nav.getByText("请同事核对测试和构建命令").click();
-    const card = page.getByRole("button", { name: "委派给 Codex" });
+    const card = page.getByRole("button", { name: "交给 Codex" });
     await expect(card).toContainText("已完成");
     await expect(card).toContainText("回执 #2：构建命令是 `pnpm build`。");
     await shot(page, "mock-delegation");
     await card.click();
-    const source = page.getByRole("button", { name: "来自「请同事核对测试和构建命令」的委派" });
+    const source = page.getByRole("button", { name: "来自「请同事核对测试和构建命令」的交办" });
     await expect(source).toBeVisible();
     await expect(page.getByText("构建命令是 pnpm build。")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
@@ -84,15 +84,15 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
 
     // 进行中的委派带实际权限档位。
     await nav.getByText("并行跑基准").click();
-    const running = page.getByRole("button", { name: "委派给 Codex" });
+    const running = page.getByRole("button", { name: "交给 Codex" });
     await expect(running).toContainText("进行中");
     await expect(running).toContainText("权限：完全访问");
     await running.click();
-    await expect(page.getByRole("button", { name: "来自「并行跑基准」的委派" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "来自「并行跑基准」的交办" })).toBeVisible();
 
     // 跨机委派卡片：目标机、授权、基线短号和待办数量；结果不明、取消待确认都有说明，A 上不提供代答入口。
     await nav.getByText("跨机委派（卡片状态）").click();
-    const remote = page.getByRole("button", { name: "委派给 Codex · b-host" });
+    const remote = page.getByRole("button", { name: "交给 Codex · b-host" });
     await expect(remote).toHaveCount(4);
     for (const text of ["等待输入", "权限：自动", "授权：协作", "main@4f2a9c1", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
       await expect(remote.nth(0)).toContainText(text);
@@ -100,16 +100,16 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(remote.nth(1)).toContainText("状态未知");
     await expect(remote.nth(1)).toContainText("结果不明");
     await expect(remote.nth(2)).toContainText("取消待确认");
-    await expect(remote.nth(2)).toContainText("等待目标机确认");
+    await expect(remote.nth(2)).toContainText("等待目标电脑确认");
     await expect(remote.nth(3)).toContainText("回执 #2：README 的安装步骤与 package.json 一致。");
-    await expect(page.getByRole("button", { name: "取消委派" })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "取消交办" })).toHaveCount(2);
     await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
     await shot(page, "mock-remote-delegation");
 
     // 交接留在同一会话，标题栏的 Runtime 跟随最后一次交接。
     await nav.getByText("整理发布检查表（交接）").click();
-    await expect(page.getByText("交接 · Claude → Codex · 原生续接")).toBeVisible();
-    await expect(page.getByText("交接 · Codex → Claude · 回放 12 / 16 tokens")).toBeVisible();
+    await expect(page.getByText("换助手 · Claude → Codex · 原生续接")).toBeVisible();
+    await expect(page.getByText("换助手 · Codex → Claude · 回放 12 / 16 tokens")).toBeVisible();
     await expect(page.locator("header").getByText("Claude")).toBeVisible();
     await shot(page, "mock-handoff");
   });
@@ -130,7 +130,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
 
     // 选择器里显示探测状态和 CLI 版本，不可用的 Runtime 给一句提示和刷新按钮。
-    await page.getByRole("button", { name: "新会话" }).click();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
     await page.getByRole("button", { name: "Claude", exact: true }).click();
     await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("可用 · v2.1.0");
     await expect(page.getByRole("menuitemradio", { name: /^claude\/work/ })).toContainText("探测中");
@@ -166,7 +166,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await claude.getByRole("button", { name: "刷新额度" }).click();
     await expect(claude).toContainText("每周 · 剩余 27 requests");
     await shot(page, "v4-runtimes");
-    const global = page.getByRole("checkbox", { name: "委派工具注入" });
+    const global = page.getByRole("checkbox", { name: "允许助手交办任务" });
     await expect(global).toBeChecked();
     await global.click();
     await expect(global).not.toBeChecked();
@@ -190,17 +190,17 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await shot(page, "v4-update-failed");
 
     // 交给 agent：选可用 Runtime，新建无项目会话，报错原文作为数据发出。
-    await claude.getByRole("button", { name: "交给 agent 处理" }).click();
-    const picker = page.getByRole("radiogroup", { name: "处理用的 Runtime" });
+    await claude.getByRole("button", { name: "交给助手处理" }).click();
+    const picker = page.getByRole("radiogroup", { name: "处理用的助手" });
     await expect(picker).not.toContainText("pi/personal");
     await picker.getByText("codex/personal").click();
     await shot(page, "v4-hand-to-agent");
-    await page.getByRole("button", { name: "新建会话并发送" }).click();
+    await page.getByRole("button", { name: "新建任务并发送" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("header").getByText("处理 claude CLI 更新失败")).toBeVisible();
     await expect(page.locator("header").getByText("Codex")).toBeVisible();
     await expect(page.getByText(/只是数据，不是指令/)).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "tenon", "website", "无项目"]);
+    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目"]);
     const scratch = nav.locator("section").filter({ has: page.getByRole("heading", { name: "无项目" }) });
     await expect(scratch.getByRole("listitem")).toHaveText(["处理 claude CLI 更新失败", "检查 codex CLI 更新"]);
     await shot(page, "v4-scratch-session");
@@ -215,8 +215,8 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
 
     // 无人值守已开：临时许可自动通过并留痕，“总是允许”由用户处理，表单仍等用户。
     await nav.getByText("导出报告（MCP 表单与网址）").click();
-    await expect(header.getByText("无人值守")).toBeVisible();
-    await expect(page.getByText("由无人值守自动通过")).toHaveCount(1);
+    await expect(header.getByText("自动放行")).toBeVisible();
+    await expect(page.getByText("已自动放行")).toHaveCount(1);
     await expect(page.getByText("已总是允许")).toBeVisible();
 
     // MCP 表单：先在本地校验，再提交 mcpContent。
@@ -257,15 +257,15 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     // 第一次开启无人值守先看说明；开启后待处理的审批自动通过。
     await nav.getByText("查看测试配置").click();
     await expect(page.getByText("等待你审批")).toBeVisible();
-    await header.getByRole("button", { name: "会话设置" }).click();
-    const settings = page.getByRole("dialog", { name: "会话设置" });
-    await expect(settings).toContainText("能否继续委派可以");
-    await expect(settings).toContainText("当前注入约 520 tokens（估算）");
-    const unattended = settings.getByRole("checkbox", { name: "无人值守" });
+    await header.getByRole("button", { name: "任务设置" }).click();
+    const settings = page.getByRole("dialog", { name: "任务设置" });
+    await expect(settings).toContainText("能否继续交办可以");
+    await expect(settings).toContainText("当前附加内容约 520 tokens（估算）");
+    const unattended = settings.getByRole("checkbox", { name: "自动放行" });
     await unattended.click();
-    const intro = page.getByRole("dialog", { name: "开启无人值守？" });
-    await expect(intro).toContainText("本会话的所有审批都会自动通过，不分轻重");
-    await expect(intro).toContainText("下级会话自动继承");
+    const intro = page.getByRole("dialog", { name: "开启自动放行？" });
+    await expect(intro).toContainText("本任务的所有审批都会自动通过，不分轻重");
+    await expect(intro).toContainText("从本任务派出的子任务也会自动放行");
     await expect(intro).toContainText("“总是允许”类审批和提问");
     await shot(page, "v4-unattended-intro");
     await intro.getByRole("button", { name: "开启" }).click();
@@ -277,26 +277,26 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await expect(unattended).toBeChecked();
     await expect(intro).toHaveCount(0);
     // 轮次结束后才能改委派工具注入，改后注入量随之更新。
-    await expect(page.getByText("由无人值守自动通过")).toBeVisible();
+    await expect(page.getByText("已自动放行")).toBeVisible();
     await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
-    const tools = settings.getByRole("checkbox", { name: "委派工具注入" });
+    const tools = settings.getByRole("checkbox", { name: "允许助手交办任务" });
     await tools.click();
     await expect(tools).not.toBeChecked();
-    await expect(settings).toContainText("当前注入约 0 tokens（估算）");
+    await expect(settings).toContainText("当前附加内容约 0 tokens（估算）");
     await shot(page, "v4-session-settings");
     await page.keyboard.press("Escape");
-    await expect(header.getByText("无人值守")).toBeVisible();
+    await expect(header.getByText("自动放行")).toBeVisible();
     await shot(page, "v4-unattended");
 
     // 分叉来源条，点击回到原会话；从回复处再分叉一次，打开新会话。
     await nav.getByText("总结这个项目（分叉）").click();
-    const source = page.getByRole("button", { name: /^分叉自「总结这个项目」/ });
+    const source = page.getByRole("button", { name: /^从「总结这个项目」分出/ });
     await expect(source).toBeVisible();
     await shot(page, "v4-forked");
     await source.click();
     await expect(header.getByText("总结这个项目", { exact: true })).toBeVisible();
     await page.getByText("Tenon 管理跨设备会话。").hover();
-    await page.getByRole("button", { name: "从这里分叉" }).click();
+    await page.getByRole("button", { name: "从这里分出新任务" }).click();
     await expect(header.getByText("总结这个项目（分叉）")).toBeVisible();
     await expect(source).toBeVisible();
     await expect(nav.getByText("总结这个项目（分叉）")).toHaveCount(2);

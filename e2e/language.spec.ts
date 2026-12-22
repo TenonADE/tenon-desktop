@@ -9,7 +9,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     const menuLabels = () => electron().evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map((item) => item.label) ?? []);
 
     // 默认中文：主界面、审批卡、设置和菜单。
-    await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "tenon", "website", "无项目"]);
+    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目"]);
     await nav.getByText("查看测试配置").click();
     await expect(page.getByText("等待你审批")).toBeVisible();
     await expect(page.getByRole("button", { name: /^本次允许/ })).toBeVisible();
@@ -25,7 +25,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     // 切到 English：设置窗口不关闭，文案立即变化。
     await language.selectOption("en");
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-    await expect(page.getByText("Delegation tool injection")).toBeVisible();
+    await expect(page.getByText("Let assistants delegate tasks")).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("en");
     await shot(page, "i18n-settings-en");
     await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -38,8 +38,8 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     expect(await menuLabels()).toContain("Edit");
 
     // 新会话。
-    await page.getByRole("button", { name: "New session" }).click();
-    await expect(page.getByRole("heading", { name: "Start a new session" })).toBeVisible();
+    await page.getByRole("button", { name: "New task" }).click();
+    await expect(page.getByRole("heading", { name: "Start a new task" })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", /^Describe what you want to do/);
     await page.getByRole("button", { name: "Claude", exact: true }).click();
     await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("Ready · v2.1.0");
@@ -48,7 +48,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
 
     // 选择保存在本地，重启后仍是 English。
     const reopened = await start();
-    await expect(reopened.getByRole("button", { name: "New session" })).toBeVisible();
+    await expect(reopened.getByRole("button", { name: "New task" })).toBeVisible();
     expect(await menuLabels()).toContain("Edit");
 
     // 切回中文。

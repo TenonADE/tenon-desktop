@@ -19,8 +19,8 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(superAgent).toContainText("运行中");
     await expect(remoteHand).toContainText("失败");
     await expect(remoteHand.getByRole("alert")).toContainText("60 秒内已重启 3 次");
-    await expect(remoteHand.getByRole("checkbox", { name: "跨机通道" })).not.toBeChecked();
-    await expect(superAgent.getByRole("checkbox", { name: "跨机通道" })).toHaveCount(0);
+    await expect(remoteHand.getByRole("checkbox", { name: "跨电脑通道" })).not.toBeChecked();
+    await expect(superAgent.getByRole("checkbox", { name: "跨电脑通道" })).toHaveCount(0);
     await shot(page, "plugins-page");
     await superAgent.getByRole("button", { name: "展开详情" }).click();
     await expect(superAgent.getByRole("list", { name: "注意力队列 视图" })).toContainText("等你：受托会话运行迁移");
@@ -38,20 +38,20 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     // 重试、跨机开关先说明再打开。
     await remoteHand.getByRole("button", { name: "重试" }).click();
     await expect(remoteHand).toContainText("运行中");
-    await remoteHand.getByRole("checkbox", { name: "跨机通道" }).click();
-    const peer = page.getByRole("dialog", { name: "打开 Remote hand 的跨机通道？" });
+    await remoteHand.getByRole("checkbox", { name: "跨电脑通道" }).click();
+    const peer = page.getByRole("dialog", { name: "打开 Remote hand 的跨电脑通道？" });
     await expect(peer).toContainText("对本机的授权须为完全档");
     await peer.getByRole("button", { name: "打开" }).click();
-    await expect(remoteHand.getByRole("checkbox", { name: "跨机通道" })).toBeChecked();
+    await expect(remoteHand.getByRole("checkbox", { name: "跨电脑通道" })).toBeChecked();
 
     // 从目录安装：先预览清单、全部贡献和注入量，确认后才安装，装后默认停用。
     await settings.getByRole("button", { name: "从目录安装…" }).click();
     const preview = page.getByRole("dialog", { name: "安装 Probe？" });
     await expect(preview).toContainText("/Users/demo/plugins/probe");
-    await expect(preview).toContainText("会话工具 probe_echo");
+    await expect(preview).toContainText("任务工具 probe_echo");
     await expect(preview).toContainText("动作「回显」");
     await expect(preview).toContainText("视图「最近消息」");
-    await expect(preview).toContainText(/估算注入约 \d+ tokens/);
+    await expect(preview).toContainText(/估算附加内容约 \d+ tokens/);
     await shot(page, "plugins-preview");
     await preview.getByRole("button", { name: "安装" }).click();
     const probe = settings.getByRole("listitem", { name: "插件 Probe" });
@@ -68,8 +68,8 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(page.getByText("Check the task ledger for updates.")).toBeVisible();
     await expect(page.getByRole("alert")).toContainText("插件出错：插件已退出");
     await shot(page, "plugins-wake");
-    await page.locator("header").getByRole("button", { name: "会话设置" }).click();
-    const session = page.getByRole("dialog", { name: "会话设置" });
+    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
+    const session = page.getByRole("dialog", { name: "任务设置" });
     await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toBeChecked();
     await expect(session).toContainText("plugin:super-agent · task");
     await session.getByRole("checkbox", { name: "绑定 Probe" }).click();
@@ -80,7 +80,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await page.keyboard.press("Escape");
 
     // 新会话可选绑定。
-    await page.getByRole("button", { name: "新会话" }).click();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
     await page.getByRole("button", { name: "插件", exact: true }).click();
     await page.getByRole("menuitemcheckbox", { name: "Super agent" }).click();
     await page.keyboard.press("Escape");
@@ -88,7 +88,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await send(page, "协调发布前检查");
     await expect(page.getByText(/收到：「协调发布前检查」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
-    await page.locator("header").getByRole("button", { name: "会话设置" }).click();
+    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
     await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toBeChecked();
   });
 });

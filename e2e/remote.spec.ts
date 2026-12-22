@@ -10,9 +10,9 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
 
     // 新会话：同一菜单里另列其他电脑上的 Runtime，没有提供者的不能选。
-    await page.getByRole("button", { name: "新会话" }).click();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
     await page.getByRole("button", { name: "Claude", exact: true }).click();
-    await expect(page.getByRole("menu")).toContainText("其他电脑上的 Runtime · 镜像");
+    await expect(page.getByRole("menu")).toContainText("其他电脑上的助手 · 镜像");
     await expect(page.getByRole("menuitemradio", { name: /^lab · codex\/personal/ })).toHaveAttribute("aria-disabled", "true");
     const target = page.getByRole("menuitemradio", { name: /^MacBook · codex\/personal/ });
     await expect(target).toContainText("镜像 · remote-hand · 完全档");
@@ -44,8 +44,8 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
 
     // 交接：从会话设置交到其他电脑，再交回本机。
     await nav.getByText("镜像：修复登录页暗色样式").click();
-    await header.getByRole("button", { name: "会话设置" }).click();
-    const settings = page.getByRole("dialog", { name: "会话设置" });
+    await header.getByRole("button", { name: "任务设置" }).click();
+    const settings = page.getByRole("dialog", { name: "任务设置" });
     await expect(settings).toContainText("当前 Claude · 在 MacBook 上运行（镜像）");
     await settings.getByRole("button", { name: "选择目标" }).click();
     await page.getByRole("menuitemradio", { name: /^codex\/personal/ }).click();

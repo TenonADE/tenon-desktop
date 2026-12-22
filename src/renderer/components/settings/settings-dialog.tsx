@@ -52,7 +52,7 @@ export function SettingsDialog() {
             </section>
           )}
           <section>
-            <h3 className="mb-1 text-xs font-medium text-fg-subtle">Runtime</h3>
+            <h3 className="mb-1 text-xs font-medium text-fg-subtle">{t("settings.runtime")}</h3>
             <RuntimePanel />
           </section>
         </div>

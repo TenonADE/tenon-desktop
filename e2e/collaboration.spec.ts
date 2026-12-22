@@ -40,7 +40,7 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
     await send(page, "登录重构");
     await expect(page.getByText("完成：登录重构", { exact: true })).toBeVisible();
     const old = sessions(home)[0]!;
-    await page.getByRole("button", { name: "新会话", exact: true }).click();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
     await box.fill("参考@登录");
     const option = page.getByRole("option", { name: /登录重构/ });
     await expect(option).toBeVisible();
@@ -57,7 +57,7 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
     await page.getByRole("button", { name: "@登录重构", exact: true }).click();
     await expect(page.getByText("按第二个方案继续", { exact: true })).toBeVisible();
     await expect(page.getByText("完成：已按回复继续", { exact: true })).toBeVisible();
-    const from = page.getByRole("button", { name: "来自会话 帮我回复 @登录重构 的回复" });
+    const from = page.getByRole("button", { name: "来自任务 帮我回复 @登录重构 的回复" });
     await expect(from).toBeInViewport();
     await shot(page, "collaboration-reply");
     await from.click();
@@ -80,20 +80,20 @@ test("真实 daemon · 内置记忆开关、项目共享和多个 Super Agent �
     await page.keyboard.press("Escape");
     await send(page, "记录构建命令");
     await expect(page.getByText("完成：已记录")).toBeVisible();
-    await page.getByRole("button", { name: "新会话", exact: true }).click();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
     await send(page, "读取构建命令");
     await expect(page.getByText("完成：pnpm build")).toBeVisible();
     expect(readdirSync(join(home, "sample"))).toEqual([]);
 
-    await page.getByRole("button", { name: "启用 Super Agent" }).click();
+    await page.getByRole("button", { name: "启用总管" }).click();
     await page.getByRole("button", { name: "sample", exact: true }).click();
     await page.getByRole("menuitemcheckbox", { name: "website" }).click();
     await shot(page, "collaboration-managed");
     await page.keyboard.press("Escape");
     await send(page, "列出负责项目");
     await expect(page.getByText("完成：sample、website")).toBeVisible();
-    await page.locator("header").getByRole("button", { name: "会话设置" }).click();
-    const settings = page.getByRole("dialog", { name: "会话设置" });
+    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
+    const settings = page.getByRole("dialog", { name: "任务设置" });
     await expect(settings.getByRole("checkbox", { name: "绑定 Memory" })).toHaveCount(0);
     await expect(settings.getByRole("checkbox", { name: "sample" })).toBeDisabled();
     const website = settings.getByRole("checkbox", { name: "website" });
@@ -102,7 +102,7 @@ test("真实 daemon · 内置记忆开关、项目共享和多个 Super Agent �
     await expect(website).not.toBeChecked();
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: "新建 Super Agent" }).click();
+    await page.getByRole("button", { name: "新建总管" }).click();
     await send(page, "读取构建命令");
     await expect(page.getByText("完成：没有记忆")).toBeVisible();
     const agents = sessions(home).filter((s) => s.plugins?.some((p) => p.pluginId === "super-agent"));
@@ -126,20 +126,20 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     const delegate = (task: string) => tenon(home, "delegate", "--from", parent.id, "--task", task, "--runtime", runtime.id, "--notify", "none");
     const action = (name: string) => page.getByRole("button", { name, exact: true });
     expect(delegate("拒绝任务").state).toBe("queued");
-    await expect(action("允许本会话")).toBeInViewport();
-    await expect(page.getByText("当前会话为「自动」。创建 Pi 会话需要「完全访问」。")).toBeVisible();
+    await expect(action("允许本任务")).toBeInViewport();
+    await expect(page.getByText("当前任务为「自动」。创建 Pi 任务需要「完全访问」。")).toBeVisible();
     await shot(page, "collaboration-permission");
     await action("拒绝").click();
     await expect(action("拒绝")).toHaveCount(0);
     expect(sessions(home)).toHaveLength(1);
     expect(delegate("首次委派").state).toBe("queued");
     await action("授权一次").click();
-    await expect(action("委派给 Pi").filter({ hasText: "首次委派" })).toContainText("已完成");
+    await expect(action("交给 Pi").filter({ hasText: "首次委派" })).toContainText("已完成");
     expect(delegate("本会话许可").state).toBe("queued");
-    await action("允许本会话").click();
-    await expect(action("委派给 Pi").filter({ hasText: "本会话许可" })).toContainText("已完成");
+    await action("允许本任务").click();
+    await expect(action("交给 Pi").filter({ hasText: "本会话许可" })).toContainText("已完成");
     expect(delegate("不再询问").childSessionId).toBeTruthy();
-    await expect(action("允许本会话")).toHaveCount(0);
+    await expect(action("允许本任务")).toHaveCount(0);
     expect(sessions(home).find((s) => s.id === parent.id)?.config.permissionMode).toBe("auto");
   });
 });

@@ -89,7 +89,7 @@ function RuntimePicker() {
     : runtimeLabel(runtimes, draft.runtimeId) + (draftStatus && draftStatus !== "ready" ? ` · ${discoveryLabel(draftStatus)}` : "");
   return (
     <Picker
-      title="Runtime"
+      title={t("composer.runtime")}
       label={label}
       value={draft.runtimeId && choiceKey(draft.runtimeId, draft.remote)}
       options={local}

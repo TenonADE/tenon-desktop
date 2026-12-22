@@ -61,7 +61,7 @@ describe("镜像会话", () => {
     expect(html).toContain("当前 Codex · 在 MacBook 上运行（镜像）");
     expect(html).toContain("选择目标");
     seed({ sessions: { s: slice({ activeTurnId: "t" }) } });
-    expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能交接");
+    expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能换助手继续");
   });
 });
 

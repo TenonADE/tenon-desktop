@@ -41,7 +41,7 @@ const approval: ApprovalItem = {
 describe("安装预览", () => {
   it("列出清单的全部贡献", () => {
     const html = renderToStaticMarkup(<Contributions manifest={superAgent} />);
-    for (const text of ["协调角色", "向绑定会话发消息", "会话工具 approve", "代用户允许一次该审批。", "视图「注意力队列」", "崩溃后不自动重启"]) {
+    for (const text of ["协调角色", "向绑定任务发消息", "任务工具 approve", "代用户允许一次该审批。", "视图「注意力队列」", "崩溃后不自动重启"]) {
       expect(html).toContain(text);
     }
   });
@@ -61,9 +61,9 @@ describe("插件页", () => {
     type: "PluginInfo", enabled: true, peer: false, status: "failed", error: "进程退出",
     manifest: { ...superAgent, id: "remote-hand", name: "Remote hand", contributes: { peer: true } },
   };
-  const controls = ["从目录安装", "重试", "移除", 'aria-label="启用"', 'aria-label="跨机通道"'];
+  const controls = ["从目录安装", "重试", "移除", 'aria-label="启用"', 'aria-label="跨电脑通道"'];
 
-  it("本机可以安装、启停、重试、移除和开跨机通道", () => {
+  it("本机可以安装、启停、重试、移除和开跨电脑通道", () => {
     seed({ ...online, host: null, plugins: [installed, remoteHand] });
     const html = renderToStaticMarkup(<PluginPanel />);
     for (const text of controls) expect(html).toContain(text);
@@ -72,8 +72,8 @@ describe("插件页", () => {
   it("连远端主机时只读：列表和状态照常，没有安装、启停、重试、跨机开关和移除", () => {
     seed({ ...online, host: { id: "b-host", name: "B" }, plugins: [installed, remoteHand] });
     const html = renderToStaticMarkup(<PluginPanel />);
-    expect(html).toContain("插件只能在该主机本机上安装和启停");
-    for (const text of ["Super agent", "运行中", "Remote hand", "失败", "进程退出", "跨机通道已关闭"]) expect(html).toContain(text);
+    expect(html).toContain("插件只能在该电脑上安装和启停");
+    for (const text of ["Super agent", "运行中", "Remote hand", "失败", "进程退出", "跨电脑通道已关闭"]) expect(html).toContain(text);
     for (const text of controls) expect(html).not.toContain(text);
   });
 });
@@ -129,7 +129,7 @@ describe("审批卡", () => {
   it("上级会话判断中仍可作答", () => {
     seed(online);
     const html = renderToStaticMarkup(<ApprovalCard item={{ ...approval, reviewingSession: "root" }} sessionId="s" />);
-    expect(html).toContain("上级会话正在判断");
+    expect(html).toContain("上级任务正在判断");
     expect(html).toContain("本次允许");
     expect(html).toContain("拒绝");
   });
@@ -158,7 +158,7 @@ describe("审批卡", () => {
     const html = renderToStaticMarkup(<ApprovalCard sessionId="s" item={{
       ...approval, status: "answered", decision: "allowOnce", decidedBy: "agent", decidedByAgent: { sessionId: "gone", reason: "在范围内。" },
     }} />);
-    expect(html).toContain("由 上级会话 批准");
+    expect(html).toContain("由 上级任务 批准");
   });
 });
 

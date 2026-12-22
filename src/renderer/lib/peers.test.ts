@@ -42,8 +42,8 @@ describe("委派卡片", () => {
   it("unknown 说明结果不明且不会自动重跑，离线时置灰并说明", () => {
     const view = describeDelegation(card({ state: "unknown" }), peer("offline"));
     expect(view.notes).toEqual([
-      "与目标机的连接中断，结果不明。重连后会到目标机核对，不会自动重跑",
-      "目标机离线。恢复它的网络或 daemon 后会自动重连",
+      "与目标电脑的连接中断，结果不明。重连后会到目标电脑核对，不会自动重跑",
+      "目标电脑离线。恢复它的网络或后台服务后会自动重连",
     ]);
     expect(view).toMatchObject({ unreachable: true, cancellable: true });
     // 没有对端目录（例如刚启动）时，unknown 也按不可达置灰。
@@ -53,7 +53,7 @@ describe("委派卡片", () => {
   it("取消待确认时不再提供取消，已结束的委派不受对端离线影响", () => {
     const pending = describeDelegation(card({ state: "unknown", cancelPending: true }), peer("online"));
     expect(pending.cancellable).toBe(false);
-    expect(pending.notes).toContain("已请求取消，等待目标机确认");
+    expect(pending.notes).toContain("已请求取消，等待目标电脑确认");
     const done = describeDelegation(card({ state: "completed" }), peer("offline"));
     expect(done).toMatchObject({ notes: [], cancellable: false, unreachable: false });
   });
@@ -70,7 +70,7 @@ describe("委派卡片", () => {
 describe("对端状态", () => {
   it("未授权、旧版本和离线给出可执行的提示", () => {
     expect(peerProblem(peer("error", { error: "RemoteDelegationDisabled" }))).toMatch(/尚未授权本机/);
-    expect(peerProblem(peer("error", { error: "PeerUnsupported" }))).toMatch(/请升级 daemon/);
+    expect(peerProblem(peer("error", { error: "PeerUnsupported" }))).toMatch(/请升级后台服务/);
     expect(peerProblem(peer("online", { features: { peerBinding: true } }))).toMatch(/版本过旧/);
     expect(peerProblem(peer("online"))).toBeUndefined();
     expect(peerProblem(peer("disabled", { outboundEnabled: false }))).toBeUndefined();

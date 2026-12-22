@@ -32,16 +32,16 @@ describe("contributionRows", () => {
     expect(contributionRows(FULL).map((row) => row.label)).toEqual([
       "工作区提供者",
       "轮次钩子：轮次开始前、轮次结束前",
-      "跨机通道",
+      "跨电脑通道",
       "协调角色",
-      "向绑定会话发消息",
-      "会话说明",
-      "会话工具 tool_a",
-      "会话工具 tool_b",
+      "向绑定任务发消息",
+      "任务说明",
+      "任务工具 tool_a",
+      "任务工具 tool_b",
       "动作「执行」",
       "视图「队列」",
     ]);
-    expect(contributionRows(FULL).find((row) => row.label === "会话说明")?.detail).toBe("【说明】只做交代的事。");
+    expect(contributionRows(FULL).find((row) => row.label === "任务说明")?.detail).toBe("【说明】只做交代的事。");
   });
 
   it("没有贡献时为空", () => {
@@ -72,7 +72,7 @@ describe("会话绑定", () => {
     expect(bindingBlocked(idle)).toBeUndefined();
     expect(bindingBlocked({ ...idle, activeTurnId: "t1" })).toBe("这一轮结束后才能修改");
     expect(bindingBlocked({ ...idle, sending: true })).toBe("这一轮结束后才能修改");
-    expect(bindingBlocked({ ...idle, session: { ...session, readOnly: true } })).toBe("只读会话不能绑定插件");
+    expect(bindingBlocked({ ...idle, session: { ...session, readOnly: true } })).toBe("只读任务不能绑定插件");
     expect(bindingBlocked(emptySlice("s"))).toBeDefined();
   });
 

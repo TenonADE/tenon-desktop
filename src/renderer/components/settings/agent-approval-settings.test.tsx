@@ -16,24 +16,24 @@ const toggle = (html: string, label: string) => html.match(new RegExp(`<input[^>
 describe("agent 审批开关", () => {
   it("未协商 agentApproval 时不显示", () => {
     seed({ ...open, features: { ...open.features, agentApproval: false } });
-    expect(renderToStaticMarkup(<AgentApprovalSettings />)).not.toContain("super agent 审批");
+    expect(renderToStaticMarkup(<AgentApprovalSettings />)).not.toContain("总管审批");
   });
 
   it("显示普通会话和 super agent 两项及说明，按当前值勾选", () => {
     seed({ ...open, agentApproval: { sessions: false, superAgent: true, readOnly: false } });
     const html = renderToStaticMarkup(<AgentApprovalSettings />);
     expect(html).toContain("提问、密文、表单和网址确认始终交给你");
-    expect(toggle(html, "普通会话的 agent 审批")).not.toContain("checked");
-    expect(toggle(html, "super agent 审批")).toContain("checked");
-    expect(toggle(html, "super agent 审批")).not.toContain("disabled");
+    expect(toggle(html, "普通任务的助手审批")).not.toContain("checked");
+    expect(toggle(html, "总管审批")).toContain("checked");
+    expect(toggle(html, "总管审批")).not.toContain("disabled");
   });
 
   it("读取前开关不可用，没有修改权限时只读并说明", () => {
     seed(open);
-    expect(toggle(renderToStaticMarkup(<AgentApprovalSettings />), "super agent 审批")).toContain("disabled");
+    expect(toggle(renderToStaticMarkup(<AgentApprovalSettings />), "总管审批")).toContain("disabled");
     seed({ agentApproval: { sessions: false, superAgent: true, readOnly: true } });
     const html = renderToStaticMarkup(<AgentApprovalSettings />);
-    expect(toggle(html, "普通会话的 agent 审批")).toContain("disabled");
+    expect(toggle(html, "普通任务的助手审批")).toContain("disabled");
     expect(html).toContain("只能查看");
   });
 });
