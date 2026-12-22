@@ -10,6 +10,9 @@ import { useShell } from "@/state/shell";
 import { useApp } from "@/state/store";
 import { HostSwitcher } from "./host-switcher";
 import { SessionList } from "./session-list";
+import { StatusList } from "./status-list";
+import { TaskPreview } from "./task-preview";
+import { useGlide } from "./use-glide";
 
 function MockFooter() {
   const t = useT();
@@ -20,6 +23,39 @@ function MockFooter() {
         <Button variant="ghost" size="icon-sm" aria-label={t("app.simulateDisconnect")} onClick={simulateDisconnect}><Unplug /></Button>
       </Tooltip>
     </div>
+  );
+}
+
+/** 按项目看还是按状态看。 */
+function ViewSwitch() {
+  const t = useT();
+  const view = useShell((state) => state.view);
+  return (
+    <div role="radiogroup" aria-label={t("statusView.label")} className="mx-2 mb-2 flex shrink-0 rounded-md bg-sunken p-0.5">
+      {(["projects", "status"] as const).map((item) => (
+        <button
+          key={item} type="button" role="radio" aria-checked={view === item} onClick={() => useShell.setState({ view: item })}
+          className={cn(
+            "h-6 min-w-0 flex-1 rounded-sm px-2 text-[12.5px] text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
+            view === item && "bg-selected text-fg",
+          )}
+        >
+          {t(`statusView.${item}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Tasks() {
+  const view = useShell((state) => state.view);
+  const { glide, handlers } = useGlide();
+  return (
+    <nav className="relative mx-2 pb-3" {...handlers}>
+      <div ref={glide} aria-hidden className="glide pointer-events-none absolute inset-x-0 top-0 rounded-md bg-hover" />
+      {view === "projects" ? <SessionList /> : <StatusList />}
+      <TaskPreview />
+    </nav>
   );
 }
 
@@ -47,7 +83,8 @@ export function Sidebar() {
           </Button>
         </Tooltip>
       </div>
-      <div className="quiet-scroll min-h-0 flex-1"><SessionList /></div>
+      <ViewSwitch />
+      <div className="quiet-scroll min-h-0 flex-1"><Tasks /></div>
       <div className="mx-2 shrink-0 border-t border-line py-2">{mock ? <MockFooter /> : <HostSwitcher />}</div>
     </aside>
   );

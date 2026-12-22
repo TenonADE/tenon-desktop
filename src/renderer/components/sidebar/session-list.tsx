@@ -12,8 +12,9 @@ import { selectRowStatus, useApp } from "@/state/store";
 import { Fold } from "./fold";
 import { ProjectIcon } from "./project-icon";
 import { TaskItem } from "./task-item";
-import { TaskPreview } from "./task-preview";
-import { useGlide } from "./use-glide";
+
+/** 没有项目名的分组叫什么。 */
+export const kindLabels = { agents: "app.superAgent", scratch: "sessions.noProject", other: "sessions.other" } as const;
 
 /** 等你处理和正在做的任务，不会被“再显示 N 个”藏起来。 */
 const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
@@ -24,7 +25,7 @@ function Group({ group, keep }: { group: TaskGroup; keep: Set<string> }) {
   const open = useShell((state) => !state.folded[key]);
   const all = useShell((state) => state.expanded[key]);
   const { visible, hidden } = foldTasks(group.tasks, keep);
-  const name = group.name ?? t(group.kind === "agents" ? "app.superAgent" : group.kind === "scratch" ? "sessions.noProject" : "sessions.other");
+  const name = group.kind === "project" ? group.name! : t(kindLabels[group.kind]);
   const project = group.kind === "project";
   const Icon = group.kind === "agents" ? Waypoints : open ? FolderOpen : Folder;
   return (
@@ -85,12 +86,5 @@ export function SessionList() {
     [projects, order, sessions],
   );
   const keep = useMemo(() => new Set(kept), [kept]);
-  const { glide, handlers } = useGlide();
-  return (
-    <nav className="relative mx-2 pb-3" {...handlers}>
-      <div ref={glide} aria-hidden className="glide pointer-events-none absolute inset-x-0 top-0 rounded-md bg-hover" />
-      {groups.map((group) => <Group key={group.key} group={group} keep={keep} />)}
-      <TaskPreview />
-    </nav>
-  );
+  return groups.map((group) => <Group key={group.key} group={group} keep={keep} />);
 }

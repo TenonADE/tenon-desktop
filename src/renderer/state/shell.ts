@@ -1,4 +1,4 @@
-// 外壳自己的界面状态：侧栏宽度与收起、折叠的分组、项目图标，存在本机，重启后保留。
+// 外壳自己的界面状态：侧栏宽度与收起、查看方式、折叠的分组、项目图标，存在本机，重启后保留。
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -8,6 +8,10 @@ export const SIDEBAR = { min: 289, max: 480, initial: 324 };
 interface ShellState {
   width: number;
   open: boolean;
+  /** 任务列表按项目还是按状态看。 */
+  view: "projects" | "status";
+  /** 按状态看时，“已结束”是否展开。 */
+  finishedOpen: boolean;
   /** 折叠的分组和父任务，键见 groupKey，父任务用任务 ID。 */
   folded: Record<string, boolean>;
   /** 项目图标：groupKey → 表情。 */
@@ -19,10 +23,10 @@ interface ShellState {
 }
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
-  width: SIDEBAR.initial, open: true, folded: {}, icons: {}, expanded: {}, dragging: false, palette: false,
+  width: SIDEBAR.initial, open: true, view: "projects", finishedOpen: false, folded: {}, icons: {}, expanded: {}, dragging: false, palette: false,
 }), {
   name: "tenon:shell",
-  partialize: ({ width, open, folded, icons }) => ({ width, open, folded, icons }),
+  partialize: ({ width, open, view, finishedOpen, folded, icons }) => ({ width, open, view, finishedOpen, folded, icons }),
 }));
 
 /** 项目 ID 只在一台电脑内唯一，加上电脑 ID。 */

@@ -1,6 +1,7 @@
-// 侧栏的分组、父子层级和“再显示 N 个”。纯函数，不依赖 React。
+// 侧栏的分组、父子层级和“再显示 N 个”，以及按状态查看时的分组。纯函数，不依赖 React。
 import type { Project, Session } from "@tenonade/protocol";
 import { superAgent } from "./plugins";
+import type { RowStatus } from "./row-status";
 
 export interface TaskNode {
   id: string;
@@ -22,22 +23,36 @@ export const VISIBLE = 5;
 const parentOf = (session: Session) =>
   session.parentSessionId ?? (session.delegatedFrom?.peerId ? undefined : session.delegatedFrom?.sessionId);
 
-/** 总管在最前，项目按原顺序，临时工作区的任务合并到“无项目”放在最后。父任务在列表里时，子任务归到它下面。 */
-export function groupTasks(projects: Project[], order: string[], sessions: Record<string, Session | undefined>): TaskGroup[] {
+/** 按原顺序排列的顶层任务。父任务在列表里时，子任务归到它下面。 */
+export function taskTree(order: string[], sessions: Record<string, Session | undefined>): TaskNode[] {
   const nodes = new Map(order.map((id): [string, TaskNode] => [id, { id, children: [] }]));
+  return [...nodes.values()].filter((node) => {
+    const session = sessions[node.id];
+    const parent = session && nodes.get(parentOf(session) ?? "");
+    parent?.children.push(node);
+    return !parent;
+  });
+}
+
+/** 顶层任务归到哪一类。 */
+export function taskKind(session: Session | undefined, project: Project | undefined): TaskGroup["kind"] {
+  if (superAgent(session?.plugins)) return "agents";
+  if (!project) return "other";
+  return project.kind === "scratch" ? "scratch" : "project";
+}
+
+/** 总管在最前，项目按原顺序，临时工作区的任务合并到“无项目”放在最后。 */
+export function groupTasks(projects: Project[], order: string[], sessions: Record<string, Session | undefined>): TaskGroup[] {
   const agents: TaskGroup = { key: "\u0000agents", kind: "agents", tasks: [] };
   const scratch: TaskGroup = { key: "\u0000scratch", kind: "scratch", tasks: [] };
   const other: TaskGroup = { key: "\u0000other", kind: "other", tasks: [] };
   const named = projects.filter((project) => project.kind !== "scratch")
     .map((project): TaskGroup => ({ key: project.id, kind: "project", name: project.name, tasks: [] }));
-  const byProject = new Map(projects.map((project) =>
-    [project.id, project.kind === "scratch" ? scratch : named.find((group) => group.key === project.id)!]));
-  for (const [id, node] of nodes) {
-    const session = sessions[id];
-    const parent = session && nodes.get(parentOf(session) ?? "");
-    if (parent) parent.children.push(node);
-    else if (superAgent(session?.plugins)) agents.tasks.push(node);
-    else (byProject.get(session?.projectId ?? "") ?? other).tasks.push(node);
+  for (const node of taskTree(order, sessions)) {
+    const session = sessions[node.id];
+    const kind = taskKind(session, projects.find((project) => project.id === session?.projectId));
+    const group = kind === "project" ? named.find((item) => item.key === session!.projectId)! : { agents, scratch, other }[kind];
+    group.tasks.push(node);
   }
   return [agents, ...named, other, scratch].filter((group) => group.kind === "project" || group.tasks.length > 0);
 }
@@ -49,4 +64,33 @@ export function foldTasks(tasks: TaskNode[], keep: Set<string>): { visible: Task
   const visible = tasks.filter((task, index) => index < VISIBLE || some(task, keep));
   const hidden = tasks.length - visible.length;
   return hidden >= 2 ? { visible, hidden } : { visible: tasks, hidden: 0 };
+}
+
+export type StatusGroupKey = "needsYou" | "newReplies" | "inProgress" | "finished";
+
+export interface StatusCard {
+  id: string;
+  /** 自己和所有子孙，打开其中任何一个都算选中这张卡片。 */
+  members: string[];
+  /** 决定卡片在哪一组的任务：默认是自己，有更靠前的子孙时是那个子孙。 */
+  lead: string;
+}
+
+/** 越小越靠前。同一组里“等你”先于“出错”，自己出错时也不会盖住等你处理的子任务。 */
+const RANK: Record<RowStatus, number> = {
+  waiting: 0, error: 1, unread: 2, running: 3, background: 3, starting: 3, idle: 4, interrupted: 4,
+};
+const RANK_GROUP: StatusGroupKey[] = ["needsYou", "needsYou", "newReplies", "inProgress", "finished"];
+
+/** 每个顶层任务一张卡片，按自己和子孙里最靠前的状态分组，空的组不返回。 */
+export function groupByStatus(tasks: TaskNode[], statusOf: (id: string) => RowStatus): { key: StatusGroupKey; cards: StatusCard[] }[] {
+  const flatten = (node: TaskNode): string[] => [node.id, ...node.children.flatMap(flatten)];
+  const rank = (id: string) => RANK[statusOf(id)];
+  const cards = tasks.map((task): StatusCard => {
+    const members = flatten(task);
+    return { id: task.id, members, lead: members.reduce((best, id) => (rank(id) < rank(best) ? id : best)) };
+  });
+  return [...new Set(RANK_GROUP)]
+    .map((key) => ({ key, cards: cards.filter((card) => RANK_GROUP[rank(card.lead)] === key) }))
+    .filter((group) => group.cards.length > 0);
 }

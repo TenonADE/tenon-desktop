@@ -1,6 +1,7 @@
 import type { Project, Session } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { foldTasks, groupTasks, type TaskNode } from "./sidebar-groups";
+import type { RowStatus } from "./row-status";
+import { foldTasks, groupByStatus, groupTasks, taskTree, type TaskNode } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
 const session = (id: string, projectId: string, extra: Partial<Session> = {}): Session =>
@@ -53,5 +54,56 @@ describe("foldTasks", () => {
     const result = foldTasks(list, new Set(["child", "t0"]));
     expect(ids(result)).toBe("t0 t1 t2 t3 t4 t7");
     expect(result.hidden).toBe(3);
+  });
+});
+
+describe("groupByStatus", () => {
+  /** 每组写成“组: 卡片…”，因子孙进组的卡片写成“卡片<子孙”。 */
+  function cards(list: [Session, RowStatus][]) {
+    const status = new Map(list.map(([item, value]) => [item.id, value]));
+    const tree = taskTree(list.map(([item]) => item.id), Object.fromEntries(list.map(([item]) => [item.id, item])));
+    return groupByStatus(tree, (id) => status.get(id)!)
+      .map((group) => `${group.key}: ${group.cards.map((card) => card.id + (card.lead === card.id ? "" : "<" + card.lead)).join(" ")}`);
+  }
+  const child = (id: string, parentSessionId: string) => session(id, "a", { kind: "subagent", parentSessionId });
+
+  it("按状态分四组，组内保持原顺序", () => {
+    expect(cards([
+      [session("idle", "a"), "idle"], [session("run", "a"), "running"], [session("bad", "a"), "error"], [session("new", "a"), "unread"],
+      [session("ask", "a"), "waiting"], [session("boot", "a"), "starting"], [session("stop", "a"), "interrupted"], [session("back", "a"), "background"],
+    ])).toEqual(["needsYou: bad ask", "newReplies: new", "inProgress: run boot back", "finished: idle stop"]);
+  });
+
+  it("空的组不返回，没有任务时什么都没有", () => {
+    expect(cards([[session("run", "a"), "running"]])).toEqual(["inProgress: run"]);
+    expect(cards([])).toEqual([]);
+  });
+
+  it("父任务随最靠前的子孙进组，多层也算，并指出是哪一个", () => {
+    expect(cards([
+      [session("root", "a"), "idle"], [child("mid", "root"), "running"], [child("leaf", "mid"), "waiting"],
+      [session("other", "a"), "background"], [child("new", "other"), "unread"],
+    ])).toEqual(["needsYou: root<leaf", "newReplies: other<new"]);
+  });
+
+  it("自己已经一样靠前时不归因于子任务，出错的任务仍指出在等你的子任务", () => {
+    expect(cards([
+      [session("same", "a"), "background"], [child("run", "same"), "running"],
+      [session("bad", "a"), "error"], [child("ask", "bad"), "waiting"],
+      [session("ask2", "a"), "waiting"], [child("bad2", "ask2"), "error"],
+    ])).toEqual(["needsYou: bad<ask ask2", "inProgress: same"]);
+  });
+
+  it("父任务在另一台电脑上或不在列表里时，子任务自己占一张卡片", () => {
+    expect(cards([
+      [session("root", "a"), "idle"], [child("lost", "gone"), "waiting"],
+      [session("remote", "a", { delegatedFrom: { sessionId: "root", delegationId: "d1", peerId: "p" } }), "error"],
+    ])).toEqual(["needsYou: lost remote", "finished: root"]);
+  });
+
+  it("members 包含自己和所有子孙", () => {
+    const list = [session("root", "a"), child("mid", "root"), child("leaf", "mid")];
+    const tree = taskTree(list.map((item) => item.id), Object.fromEntries(list.map((item) => [item.id, item])));
+    expect(groupByStatus(tree, () => "idle")[0]!.cards[0]!.members).toEqual(["root", "mid", "leaf"]);
   });
 });
