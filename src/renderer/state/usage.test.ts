@@ -1,0 +1,97 @@
+import type { Runtime } from "@tenonade/protocol";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MockDaemon } from "../lib/mock/mock-daemon";
+import { startClients, stopClients } from "./actions";
+import { LOCAL_HOST, useApp } from "./store";
+import { getContextSettings, refreshBlocked, refreshContext, setContextSettings, useUsageState, watchUsage } from "./usage";
+
+let daemon: MockDaemon;
+vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: LOCAL_HOST, name: "本机", daemon }] }));
+
+const runtime = { type: "Runtime", id: "r", deviceId: "A", harness: "claude", accountId: "a", models: [], capabilities: {} } as unknown as Runtime;
+const plugin = {
+  type: "PluginInfo", enabled: true, peer: false, status: "running",
+  manifest: { id: "super-agent", name: "S", version: "1", api: 1, entry: "m.mjs", contributes: { coordinator: true } },
+} as const;
+const lists = () => daemon.received.flatMap((message) =>
+  message.type === "Request" && message.command.type === "ListUsageRequests" ? [message.command] : []);
+const asked = (type: string) => daemon.received.filter((message) => message.type === "Request" && message.command.type === type).length;
+
+let unwatch: (() => void) | undefined;
+async function open(plugins?: { pluginId: string }[], features = {}) {
+  daemon = new MockDaemon({
+    projects: [{ type: "Project", id: "p", deviceId: "A", name: "p", path: "/p" }], runtimes: [runtime],
+    features: { sessionManagement: true, plugins: true, usageHistory: true, contextRefresh: true, ...features },
+  });
+  daemon.setPlugin("super-agent", plugin);
+  const { id } = daemon.createSession("p", "r", plugins && { plugins });
+  daemon.startRun(id);
+  startClients(true);
+  await vi.waitFor(() => expect(useApp.getState().sessions[id]?.stream).toBe("live"));
+  await vi.waitFor(() => expect(useApp.getState().hosts.local.plugins).toHaveLength(1));
+  return id;
+}
+const report = (id: string, output: number, used = 10) => daemon.append(id, {
+  type: "UsageUpdated", runId: daemon.sessions.get(id)!.run!.id, inputTokens: 1, outputTokens: output,
+  contextUsedTokens: used, contextLimitTokens: 100, request: { at: output, inputTokens: 1, outputTokens: output },
+});
+const outputs = (id: string) => useUsageState.getState().records[id]?.map((record) => record.request.outputTokens);
+
+beforeEach(() => {
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+});
+afterEach(() => {
+  unwatch?.();
+  stopClients();
+  vi.unstubAllGlobals();
+});
+
+it("打开时翻完全部历史，之后只读新增的部分", async () => {
+  const id = await open();
+  for (let i = 1; i <= 1_100; i++) daemon.sessions.get(id)!.requests.push({ sessionId: id, runtimeId: "r", runId: "x", request: { at: i, inputTokens: 1, outputTokens: i } });
+  unwatch = watchUsage(id);
+  await vi.waitFor(() => expect(outputs(id)).toHaveLength(1_100));
+  expect(outputs(id)![0]).toBe(1_100);
+  expect(lists()).toHaveLength(3);
+  report(id, 1_101);
+  await vi.waitFor(() => expect(outputs(id)![0]).toBe(1_101));
+  expect(outputs(id)).toHaveLength(1_101);
+  expect(lists().slice(3).every((command) => command.cursor === undefined && command.limit === 50)).toBe(true);
+  // 普通任务不查询能否整理。
+  expect(asked("GetContextStatus")).toBe(0);
+});
+
+it("旧版本的电脑不读取用量", async () => {
+  const id = await open([{ pluginId: "super-agent" }], { usageHistory: false, contextRefresh: false });
+  unwatch = watchUsage(id);
+  report(id, 5);
+  await vi.waitFor(() => expect(useApp.getState().sessions[id]!.usage).toBeDefined());
+  expect(lists()).toHaveLength(0);
+  expect(asked("GetContextStatus")).toBe(0);
+});
+
+it("总管快满时提示，正在回复时说明原因，整理后占用清空、对话保留", async () => {
+  const id = await open([{ pluginId: "super-agent" }]);
+  unwatch = watchUsage(id);
+  const { turn } = daemon.startTurn(id, "做到哪了", undefined, false);
+  report(id, 5, 82);
+  await vi.waitFor(() => expect(useUsageState.getState().context[id]?.suggestRefresh).toBe(true));
+  expect(refreshBlocked(useApp.getState(), id)).toBe("等这次回复结束后再整理");
+  daemon.endTurn(id, turn.id, "completed");
+  await vi.waitFor(() => expect(refreshBlocked(useApp.getState(), id)).toBeUndefined());
+  await refreshContext(id);
+  await vi.waitFor(() => expect(useUsageState.getState().context[id]?.suggestRefresh).toBe(false));
+  const slice = useApp.getState().sessions[id]!;
+  expect(slice.usage).toBeUndefined();
+  expect(slice.items.map((item) => item.type)).toEqual(["userMessage", "contextRefresh"]);
+  expect(outputs(id)).toEqual([5]);
+});
+
+it("读写自动整理的阈值", async () => {
+  await open();
+  await getContextSettings(LOCAL_HOST);
+  expect(useApp.getState().hosts.local.autoRefreshPercent).toBe(65);
+  await setContextSettings(LOCAL_HOST, 100);
+  expect(useApp.getState().hosts.local.autoRefreshPercent).toBe(100);
+  expect(daemon.autoRefreshPercent).toBe(100);
+});

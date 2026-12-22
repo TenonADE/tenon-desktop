@@ -10,9 +10,11 @@ import {
   type Run,
   type Turn,
   type TurnError,
+  type UsageUpdated,
 } from "@tenonade/protocol";
 import { LOCAL_HOST } from "../../shared/bridge";
 import { t } from "../i18n";
+import type { TurnTime } from "../lib/usage";
 
 export interface SessionSlice {
   id: string;
@@ -37,7 +39,12 @@ export interface SessionSlice {
   lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
   /** 待回答的审批、委派授权和提问条目 ID。 */
   pendingRequests: string[];
-  usage?: Tokens & { runId: string; contextUsedTokens?: number; contextLimitTokens?: number };
+  /** 当前原生会话最近一次报告的用量。 */
+  usage?: Omit<UsageUpdated, "type" | "sessionId" | "seq" | "request">;
+  /** 当前或最近一次 Run 的原生会话。 */
+  nativeSessionId?: string;
+  /** 每一轮的开始和结束时间，旧数据没有。 */
+  turnTimes: Record<string, TurnTime>;
   /** 插件唤醒的轮次：turnId → 唤醒它的插件和本轮用量。 */
   pluginTurns: Record<string, PluginTurn>;
   /** 最近开始的一轮，它之后的 UsageUpdated 计入这一轮。 */
@@ -72,6 +79,7 @@ export function emptySlice(id: string, hostId: string = LOCAL_HOST): SessionSlic
     sending: false,
     pendingRequests: [],
     pluginTurns: {},
+    turnTimes: {},
     runPeers: {},
     placeChanges: {},
   };
@@ -138,6 +146,7 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
     case "TurnEnded":
       return touch({
         ...slice,
+        turnTimes: { ...slice.turnTimes, [event.turnId]: { ...slice.turnTimes[event.turnId], endedAt: event.endedAt } },
         activeTurnId: slice.activeTurnId === event.turnId ? undefined : slice.activeTurnId,
         lastTurn: {
           status: event.status,
@@ -163,14 +172,8 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
     case "UsageUpdated": {
       // 不是每次上报都带对话长度，同一 Run 内沿用上次的。
       const previous = slice.usage?.runId === event.runId ? slice.usage : undefined;
-      const { runId, inputTokens, outputTokens } = event;
-      const contextUsedTokens = event.contextUsedTokens ?? previous?.contextUsedTokens;
-      const contextLimitTokens = event.contextLimitTokens ?? previous?.contextLimitTokens;
-      const usage = {
-        runId, inputTokens, outputTokens,
-        ...(contextUsedTokens === undefined ? {} : { contextUsedTokens }),
-        ...(contextLimitTokens === undefined ? {} : { contextLimitTokens }),
-      };
+      const { type: _type, sessionId: _session, seq: _seq, request: _request, ...reported } = event;
+      const usage = { ...previous, ...reported };
       const id = slice.latestTurn?.id;
       const wake = id ? slice.pluginTurns[id] : undefined;
       if (!id || !wake?.base || wake.runId !== event.runId) return { ...slice, usage };
@@ -189,7 +192,13 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
 }
 
 function addRun(slice: SessionSlice, run: Run): SessionSlice {
-  return run.peerId ? { ...slice, runPeers: { ...slice.runPeers, [run.id]: run.peerId } } : slice;
+  const { nativeSessionId } = run;
+  return {
+    ...slice, nativeSessionId,
+    // 换了原生会话，之前的占用和费用不再适用。
+    ...(slice.nativeSessionId !== undefined && slice.nativeSessionId !== nativeSessionId && { usage: undefined }),
+    ...(run.peerId && { runPeers: { ...slice.runPeers, [run.id]: run.peerId } }),
+  };
 }
 
 /** 会话当前在哪台机器运行，取自 Session.remote。undefined 为本机。 */
@@ -201,7 +210,10 @@ export function currentPeer(slice: SessionSlice): string | undefined {
 function startTurn(slice: SessionSlice, turn: Turn, live: boolean): SessionSlice {
   const peer = slice.runPeers[turn.runId] ?? null;
   const previous = slice.latestTurn ? (slice.runPeers[slice.latestTurn.runId] ?? null) : null;
-  let next: SessionSlice = { ...slice, latestTurn: { id: turn.id, runId: turn.runId } };
+  const { startedAt, endedAt } = turn;
+  let next: SessionSlice = {
+    ...slice, latestTurn: { id: turn.id, runId: turn.runId }, turnTimes: { ...slice.turnTimes, [turn.id]: { startedAt, endedAt } },
+  };
   if (peer !== previous) next = { ...next, placeChanges: { ...next.placeChanges, [turn.id]: peer } };
   if (turn.origin?.kind !== "plugin") return next;
   const usage = slice.usage?.runId === turn.runId ? slice.usage : undefined;
@@ -216,16 +228,16 @@ function startTurn(slice: SessionSlice, turn: Turn, live: boolean): SessionSlice
 export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): SessionSlice {
   let slice = emptySlice(snapshot.sessionId, previous?.hostId);
   for (const item of snapshot.items) slice = put(slice, item);
-  const runIds = new Set<string>();
+  const natives = new Map<string, string>();
   for (const entity of snapshot.entities) {
     if (entity.type === "Session" && entity.id === snapshot.sessionId) slice.session = entity;
     if (entity.type === "Run" && entity.sessionId === snapshot.sessionId) {
-      runIds.add(entity.id);
+      natives.set(entity.id, entity.nativeSessionId);
       slice = addRun(slice, entity);
       if (entity.status === "failed") slice = runFailed(slice, entity.id, entity.reason);
     }
   }
-  const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && runIds.has(entity.runId)) as Turn[];
+  const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && natives.has(entity.runId)) as Turn[];
   slice.activeAt = previous?.activeAt;
   for (const turn of turns) slice = touch(startTurn(slice, turn, false), turn.endedAt ?? turn.startedAt);
   const turn = turns.at(-1);
@@ -243,8 +255,8 @@ export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): 
       ...(ended.error ? { error: ended.error } : {}),
     };
   }
-  if (snapshot.usage) slice = reduceSession(slice, snapshot.usage);
-  return { ...slice, runStarted: runIds.size > 0, cursor: snapshot.cursor };
+  if (snapshot.usage && natives.get(snapshot.usage.runId) === slice.nativeSessionId) slice = reduceSession(slice, snapshot.usage);
+  return { ...slice, runStarted: natives.size > 0, cursor: snapshot.cursor };
 }
 
 /** 对话占了模型上限的多少。没有数据，或换了 Run 还没上报时为 undefined。 */

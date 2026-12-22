@@ -27,6 +27,8 @@ export function contributionRows(manifest: PluginManifest): ContributionRow[] {
   if (c.peer) rows.push({ label: t("contribution.peer"), detail: t("contribution.peerDetail") });
   if (c.coordinator) rows.push({ label: t("contribution.coordinator"), detail: t("contribution.coordinatorDetail") });
   if (c.sessionMessages) rows.push({ label: t("contribution.sessionMessages"), detail: t("contribution.sessionMessagesDetail") });
+  if (c.usageHistory) rows.push({ label: t("contribution.usageHistory"), detail: t("contribution.usageHistoryDetail") });
+  if (c.contextRefresh) rows.push({ label: t("contribution.contextRefresh"), detail: t("contribution.contextRefreshDetail") });
   if (c.session?.instructions) rows.push({ label: t("contribution.instructions"), detail: c.session.instructions });
   for (const tool of c.session?.tools ?? []) rows.push({ label: t("contribution.tool", { name: tool.name }), detail: tool.description });
   for (const { name, description } of c.commands ?? []) {

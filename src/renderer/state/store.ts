@@ -77,6 +77,8 @@ export interface HostState extends HostInfo {
   globalDelegationTools?: boolean;
   agentApproval?: { sessions: boolean; superAgent: boolean; readOnly: boolean };
   assistSettings?: AssistSettings;
+  /** 总管自动整理对话的阈值，100 为关闭。 */
+  autoRefreshPercent?: number;
   readSeq: Record<string, number>;
   /** 会话键为 UUID，普通草稿和总管草稿分别用 $draft 和 $agent。 */
   inputs: Record<string, Input>;

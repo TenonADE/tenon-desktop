@@ -44,12 +44,14 @@ import {
   type TrustedClient,
   type UnknownEvent,
   type UpdateSession,
+  type UsageRecord,
   type UsageUpdated,
   type UserMessageItem,
 } from "@tenonade/protocol";
 import { localized } from "../../i18n";
 import { CHUNK, decodeBytes, encodeBytes, imageType } from "../attachments";
 import type { OpenTransport, TransportHandlers } from "../transport";
+import { carried } from "./usage-demo";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EventInput = DistributiveOmit<Exclude<SessionEvent, UnknownEvent>, "sessionId" | "seq">;
@@ -84,6 +86,8 @@ interface MockSession {
   activeTurn?: { id: string; abort: AbortController };
   /** 等待回答的审批和提问：条目 ID → 收到回答后继续播放。 */
   waiters: Map<string, (reply: Reply) => void>;
+  /** 模型请求记录，从旧到新。 */
+  requests: UsageRecord[];
   /** 本会话的委派工具注入偏好。 */
   delegationTools: boolean;
   /** load 时给样例会话改的标题、项目等字段，样例里后到的 SessionUpdated 同样套用。 */
@@ -195,6 +199,7 @@ export class MockDaemon {
   readonly runtimes: Runtime[];
   globalDelegationTools = true;
   agentApproval = { sessions: false, superAgent: true };
+  autoRefreshPercent = 65;
   private online = true;
   private lanEnabled = false;
   private assistSettings: AssistSettings = { type: "AssistSettings", title: { mode: "auto" }, suggestion: { mode: "auto" } };
@@ -262,7 +267,7 @@ export class MockDaemon {
     const id = crypto.randomUUID();
     const session: Session = { type: "Session", id, projectId, runtimeId, kind: "main", readOnly: false, canDelegate: true, config: {}, ...extra };
     this.sessions.set(id, {
-      session, run: this.newRun(session), runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), delegationTools,
+      session, run: this.newRun(session), runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), requests: [], delegationTools,
     });
     this.append(id, { type: "SessionCreated", session });
     return session;
@@ -418,7 +423,7 @@ export class MockDaemon {
     const first = events[0];
     if (first?.type !== "SessionCreated") throw new Error("mock: 日志要以 SessionCreated 开头");
     const session = { ...first.session, ...patch };
-    this.sessions.set(session.id, { session, runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), delegationTools: true, patch });
+    this.sessions.set(session.id, { session, runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), requests: [], delegationTools: true, patch });
     this.append(session.id, { type: "SessionCreated", session });
     this.replay(events.slice(1));
     return session.id;
@@ -577,6 +582,11 @@ export class MockDaemon {
     if (event.type === "RunEnded" && s.run?.id === event.runId) s.run = { ...s.run, status: event.status };
     if (event.type === "TurnStarted") s.activeTurn = { id: event.turn.id, abort: new AbortController() };
     if (event.type === "TurnEnded" && s.activeTurn?.id === event.turnId) s.activeTurn = undefined;
+    if (event.type === "UsageUpdated" && event.request) {
+      s.requests.push({
+        sessionId, runtimeId: s.session.runtimeId, runId: event.runId, ...(s.activeTurn && { turnId: s.activeTurn.id }), request: event.request,
+      });
+    }
     if (event.type === "SessionCreated" || event.type === "SessionUpdated") this.listChanged("sessions");
     for (const connection of this.connections) {
       for (const stream of connection.streams.values()) {
@@ -643,6 +653,33 @@ export class MockDaemon {
       },
     });
     return { type: "Ok" };
+  }
+
+  /** 总管换到全新的原生会话，留下一条整理记录。 */
+  refreshContext(sessionId: string): CommandResult {
+    const s = this.must(sessionId);
+    if (!this.coordinates(s.session.plugins)) throw commandError("Forbidden", "Only Super Agent sessions can refresh context");
+    if (s.activeTurn || s.waiters.size > 0) throw commandError("SessionBusy", "Session is busy");
+    if (s.run?.status === "running") this.append(sessionId, { type: "RunEnded", runId: s.run.id, status: "completed" });
+    this.append(sessionId, { type: "RunStarted", run: this.newRun(s.session) });
+    this.append(sessionId, { type: "ItemAdded", item: {
+      type: "contextRefresh", id: this.id("refresh"), status: "completed", trigger: "manual", sections: carried,
+      estimatedTokens: carried.reduce((sum, section) => sum + section.estimatedTokens, 0),
+    } });
+    return { type: "Ok" };
+  }
+
+  private contextStatus(sessionId: string): CommandResult {
+    const s = this.must(sessionId);
+    const usage = s.log.findLast((event) => event.type === "UsageUpdated");
+    const current = usage?.runId === s.run?.id ? usage : undefined;
+    const { contextUsedTokens: used, contextLimitTokens: limit } = current ?? {};
+    const canRefresh = this.coordinates(s.session.plugins);
+    return {
+      type: "ContextStatus", sessionId, canRefresh, autoRefresh: false,
+      suggestRefresh: canRefresh && used !== undefined && !!limit && used / limit >= 0.8,
+      ...(used !== undefined && { usedTokens: used }), ...(limit !== undefined && { limitTokens: limit }),
+    };
   }
 
   /** 会话属性变化：用完整实体写 SessionUpdated，省略的可选字段随之清除。 */
@@ -790,6 +827,22 @@ export class MockDaemon {
       case "SetAssistSettings":
         this.assistSettings = { ...this.assistSettings, ...command, type: "AssistSettings" };
         return this.assistSettings;
+      case "ListUsageRequests": {
+        const { sessionId, cursor, limit = 100 } = command;
+        const all = this.must(sessionId!).requests;
+        const end = cursor === undefined ? all.length : Number(cursor);
+        const from = Math.max(0, end - limit);
+        return { type: "UsageRequestPage", requests: all.slice(from, end).toReversed(), ...(from > 0 && { nextCursor: String(from) }) };
+      }
+      case "GetContextStatus":
+        return this.contextStatus(command.sessionId);
+      case "RefreshContext":
+        return this.refreshContext(command.sessionId);
+      case "SetContextSettings":
+        this.autoRefreshPercent = command.autoRefreshPercent;
+        return { type: "ContextSettings", autoRefreshPercent: this.autoRefreshPercent };
+      case "GetContextSettings":
+        return { type: "ContextSettings", autoRefreshPercent: this.autoRefreshPercent };
       case "SuggestInput": {
         const { session, log, activeTurn } = this.must(command.sessionId);
         const last = log.findLast((event) => event.type === "TurnEnded");

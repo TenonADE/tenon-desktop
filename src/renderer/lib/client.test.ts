@@ -333,11 +333,15 @@ describe("跨机能力协商", () => {
       attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
+      usageHistory: false, contextRefresh: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
     });
-    expect(old.received.some((m) => m.type === "Request" && m.command.type === "PairPeer")).toBe(false);
+    for (const command of [{ type: "ListUsageRequests" }, { type: "GetContextSettings" }] as const) {
+      await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+    }
+    expect(old.received.some((m) => m.type === "Request")).toBe(false);
     client.stop();
 
     const partial = new MockDaemon({ features: { peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true } });
@@ -351,6 +355,7 @@ describe("跨机能力协商", () => {
       attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
+      usageHistory: false, contextRefresh: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });

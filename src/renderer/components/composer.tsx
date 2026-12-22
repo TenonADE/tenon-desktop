@@ -19,7 +19,8 @@ import { PermissionMenu } from "./composer/permission-menu";
 import { Computer, PluginPicker, ProjectPicker, TaskProject } from "./composer/place";
 import { QueueTray } from "./composer/queue-tray";
 import { useTarget } from "./composer/target";
-import { Usage } from "./composer/usage";
+import { ContextHint } from "./composer/context-hint";
+import { Usage } from "./composer/usage-button";
 import { useMessageInput } from "./session-mentions";
 
 export { Picker } from "./composer/picker";
@@ -104,6 +105,7 @@ export function Composer() {
       {/* 任务里和正文栏 .tn-lane 同宽，左右对齐。 */}
       <div className={cn("mx-auto w-full px-8 @max-[560px]:px-4", id ? "max-w-198 pb-3.5" : "max-w-184")}>
         {!id && <AssistantHint />}
+        {id && <ContextHint id={id} />}
         {id && <QueueTray id={id} />}
         <div ref={input.box} className="rounded-2xl bg-sunken shadow-[0_0_0_0.5px_var(--tn-border-default)]">
           {input.popup}

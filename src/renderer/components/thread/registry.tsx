@@ -3,6 +3,7 @@ import { memo, type ComponentType } from "react";
 import { sameRow, type ThreadItem } from "@/lib/group-timeline";
 import { ApprovalRow } from "./approval-card";
 import { ChangesRow } from "./changes-card";
+import { ContextRefreshRow } from "./context-refresh";
 import { DelegationCard, HandoffRow } from "./delegation-entries";
 import { MessageEntry, ReplyEntry } from "./message-entry";
 import { CompactionRow, ErrorCard, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
@@ -22,6 +23,7 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
   delegation: DelegationCard,
   handoff: HandoffRow,
   compaction: CompactionRow,
+  contextRefresh: ContextRefreshRow,
   error: ErrorCard,
   notice: NoticeRow,
   approval: ApprovalRow,
@@ -29,7 +31,7 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
 };
 
 /** 与上一行的间距：用户说的话前面空得多一些，紧挨着的次要条目靠近一些。 */
-const SMALL: ReadonlySet<ThreadItem["type"]> = new Set(["steps", "approval", "pluginActivity", "subagent", "compaction", "notice", "plan"]);
+const SMALL: ReadonlySet<ThreadItem["type"]> = new Set(["steps", "approval", "pluginActivity", "subagent", "compaction", "contextRefresh", "notice", "plan"]);
 function gapClass(type: ThreadItem["type"], previous: ThreadItem["type"] | undefined): string {
   if (!previous) return "";
   if (type === "userMessage") return "pt-5.5";

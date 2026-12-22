@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { errorText, getAssistSettings, setAssistSettings } from "@/state/actions";
-import { capitalize, composerHost, hostName, useApp } from "@/state/store";
-import { selectClass, SettingsGroup } from "./group";
+import { capitalize, composerHost, useApp } from "@/state/store";
+import { ComputerSelect, selectClass, SettingsGroup } from "./group";
 
 type Kind = "naming" | "suggestion";
 
@@ -89,12 +89,7 @@ export function NamingSetting() {
   if (!host || !hostId) return null;
   return (
     <SettingsGroup title={t("assist.title")} description={t("assist.desc")}>
-      <label className="mb-4 flex items-center gap-2 text-xs">
-        <span className="min-w-0 flex-1 text-fg-muted">{t("assist.computer")}</span>
-        <select aria-label={t("assist.computer")} className={`${selectClass} max-w-56`} value={hostId} onChange={(event) => setPicked(event.target.value)}>
-          {hosts.map((item) => <option key={item.id} value={item.id}>{hostName(item)}</option>)}
-        </select>
-      </label>
+      <ComputerSelect hosts={hosts} value={hostId} onChange={setPicked} />
       <div key={hostId} className="flex flex-col gap-5">
         <AssistChoice hostId={hostId} kind="naming" />
         {host.features.inputSuggestions ? <AssistChoice hostId={hostId} kind="suggestion" /> : (

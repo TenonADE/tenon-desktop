@@ -16,6 +16,7 @@ import { Markdown } from "./markdown";
 import { MessageAttachments } from "./message-attachments";
 import { Divider, InfoRow } from "./row";
 import { CopyButton } from "./sections";
+import { TurnStats } from "./turn-stats";
 
 /** 复制整条回复；可写、空闲、已连接的会话还可以从已完成的回复处分叉。 */
 function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessionId: string }) {
@@ -53,13 +54,15 @@ export function ReplyEntry({ item, sessionId }: { item: ReplyItem; sessionId: st
       {message.status === "completed" && (
         <div
           className={cn(
-            "flex items-center gap-0.5 text-fg-subtle transition-opacity",
+            "flex items-center text-fg-subtle",
             // 一轮中间的回复不占高度，操作浮在右下角。
             end ? "mt-1 -ml-1.5 h-7" : "absolute right-0 -bottom-1 rounded-md bg-app",
-            end !== "latest" && "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
           )}
         >
-          <ReplyActions message={message} sessionId={sessionId} />
+          <div className={cn("flex items-center gap-0.5 transition-opacity", end !== "latest" && "opacity-0 group-hover:opacity-100 focus-within:opacity-100")}>
+            <ReplyActions message={message} sessionId={sessionId} />
+          </div>
+          {end && message.turnId && <TurnStats sessionId={sessionId} turnId={message.turnId} />}
         </div>
       )}
     </div>

@@ -36,6 +36,16 @@ describe("reduceSession", () => {
     expect(contextOf(reduceSession(moved, usage("run2")))).toBeUndefined();
   });
 
+  it("换了原生会话后清掉之前的用量，换进程沿用同一原生会话时保留", () => {
+    const at = { sessionId: "s", seq: 1 };
+    const run = (id: string, nativeSessionId: string): SessionEvent =>
+      ({ type: "RunStarted", ...at, run: { type: "Run", id, sessionId: "s", runtimeId: "r", nativeSessionId, status: "running" } });
+    const used = fold([run("run1", "n1"), { type: "UsageUpdated", ...at, runId: "run1", inputTokens: 1, outputTokens: 1, costUsd: 2, contextUsedTokens: 90, contextLimitTokens: 100 }]);
+    expect(contextOf(used)).toEqual({ used: 90, limit: 100 });
+    expect(reduceSession(used, run("run2", "n1")).usage).toMatchObject({ costUsd: 2 });
+    expect(reduceSession(used, run("run2", "n2")).usage).toBeUndefined();
+  });
+
   it("增量在原条目上拼接，更新整条替换，每个条目只占一个位置", () => {
     const events = decoded("streaming");
     const partial = fold(events.slice(0, 10));

@@ -38,6 +38,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
+  usageHistory: true, contextRefresh: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -50,6 +51,8 @@ const PLUGIN_COMMANDS = new Set<Command["type"]>([
   "InspectPlugin", "InstallPlugin", "SetPluginEnabled", "RemovePlugin", "ListPlugins", "GetPluginView",
   "InvokePluginAction", "SetSessionPlugins",
 ]);
+
+const CONTEXT_COMMANDS = new Set<Command["type"]>(["RefreshContext", "GetContextStatus", "GetContextSettings", "SetContextSettings"]);
 
 const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPanel", "PluginPanelMessage", "ClosePluginPanel"]);
 
@@ -182,6 +185,8 @@ export class ProtocolClient {
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.attachments))) ||
       (!this.features.projectDirectories && (command.type === "ListDirectory" || (this.hostId !== LOCAL_HOST && command.type === "AddProject"))) ||
       (!this.features.pluginPanels && PANEL_COMMANDS.has(command.type)) ||
+      (!this.features.usageHistory && command.type === "ListUsageRequests") ||
+      (!this.features.contextRefresh && CONTEXT_COMMANDS.has(command.type)) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.upgrade"),

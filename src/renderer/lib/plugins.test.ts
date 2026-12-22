@@ -12,6 +12,8 @@ const FULL: PluginManifest = {
     peer: true,
     coordinator: true,
     sessionMessages: true,
+    usageHistory: true,
+    contextRefresh: true,
     session: {
       instructions: "【说明】只做交代的事。",
       tools: [
@@ -39,6 +41,8 @@ describe("contributionRows", () => {
       "跨电脑通道",
       "协调角色",
       "向绑定任务发消息",
+      "查看用量",
+      "总管整理对话时带上内容",
       "任务说明",
       "任务工具 tool_a",
       "任务工具 tool_b",

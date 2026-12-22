@@ -31,6 +31,7 @@ import { decodeCommand, delegationItemStatus, tenonCommands } from "@tenonade/pr
 import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
 import { fixture } from "./fixtures";
+import { seedUsage } from "./usage-demo";
 import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
 const device: Device = { type: "Device", id: "dev-local", name: "本机（模拟）" };
@@ -517,6 +518,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     d.append(sessionId, {
       type: "UsageUpdated", runId, inputTokens: 21_000 * turns, outputTokens: 1200 * turns,
       contextUsedTokens: Math.min(200_000, 46_000 * turns), contextLimitTokens: 200_000,
+      request: { at: Date.now(), inputTokens: 3_000, cacheReadTokens: 18_000, outputTokens: 1_200 },
     });
   };
   const d: MockDaemon = new MockDaemon({
@@ -526,7 +528,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {
@@ -592,6 +594,12 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   const codex = { projectId: "p-site", runtimeId: "rt-codex" };
   const asClaude = { r1: "rt-claude" };
   const asCodex = { r1: "rt-codex" };
+
+  // 插件：Super agent 运行中，记忆停用。
+  d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
+  d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
+  // 放在最前面，排在列表最后。
+  seedUsage(d);
 
   // 协议样例：历史会话。
   d.load(sample("streaming", asClaude), { ...claude, title: "总结这个项目", titleSource: "generated" });
@@ -743,9 +751,6 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   const summary = [...d.sessions.values()].find((s) => s.session.title === "总结这个项目")!.session.id;
   d.fork({ type: "ForkSession", sessionId: summary, at: { kind: "item", id: "m1" }, title: "总结这个项目（分叉）" });
 
-  // 插件：Super agent 运行中，记忆停用。
-  d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
-  d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   d.setPluginView(superAgent.id, "queue", { type: "list", items: [
     { id: "a", title: "等你：受托会话运行迁移", detail: "审批 · 涉及数据库，交给你处理", tone: "waiting", link: { type: "session", sessionId: "root" } },
     { id: "b", title: "等 agent：核对测试命令", detail: "Codex · 进行中", tone: "running" },
@@ -913,7 +918,7 @@ export function demoRemote(name: string) {
     })],
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true },
     commands: {
       // 启动助手才能列出，比本机慢一些。
       ListCommands: async (command) => { await sleep(300); return listCommands(remote, command); },
