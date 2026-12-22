@@ -19,6 +19,8 @@ export interface SessionSlice {
   /** 持有会话日志的电脑。远端 Run 不改变会话归属。 */
   hostId: string;
   session?: Session;
+  /** 当前连接补推历史追平后，才允许自动发送队列或拉取建议。 */
+  stream?: "listed" | "live";
   cursor: number;
   /** 按条目首次出现的顺序排列，每个条目 ID 只占一个位置。 */
   items: SessionItem[];

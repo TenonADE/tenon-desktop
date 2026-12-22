@@ -1,12 +1,13 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
 import type {
-  AssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, PluginActionValues,
+  SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, PluginActionValues,
   QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
+import { MAX_ATTACHMENTS } from "../lib/attachments";
 import { coalesce } from "../lib/coalesce";
 import { peerErrorHint } from "../lib/peers";
 import { applyPlugins, coordinatorPlugin, isCoordinator, manageProjects, superAgent as agentBinding } from "../lib/plugins";
@@ -19,10 +20,12 @@ import { openPortTransport } from "../lib/port-transport";
 import {
   flushInputs, inputHost, placeSent, removeQueued, restoreInput, setInput, updateOutbox, type Input, type Queued,
 } from "./outbox";
+import { clientFor, connections, type Connection } from "./connections";
+import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
   LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, sessionConfig, sessionHost, sessionRuntime,
-  updateHost, updateSlice, useApp, type HostState,
+  updateHost, updateSlice, uploads, useApp, type HostState,
   type AppState, type ConnectHostRequest, type Draft,
 } from "./store";
 import { t } from "../i18n";
@@ -33,6 +36,8 @@ export function errorText(error: unknown): string {
   }
   if (error instanceof RequestError && error.error.type === "CommandError") {
     const { code, message } = error.error;
+    if (code === "AttachmentNotFound") return attachmentError(error);
+    if (code === "AttachmentUnsupported") return t("file.remote");
     if (code === "PeerUnsupported" && message) return message;
     if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });
     if (code === "LanListenFailed") return t("error.lanListen", { port: useApp.getState().hosts.local.lanStatus?.port ?? "" });
@@ -47,26 +52,7 @@ export function errorText(error: unknown): string {
 export const errorCode = (error: unknown) =>
   error instanceof RequestError && error.error.type === "CommandError" ? error.error.code : undefined;
 
-interface Connection {
-  client: ProtocolClient;
-  /** 当前连接读到列表后仍须补推历史，追平才允许发送队列。 */
-  sessionStreams: Map<string, "listed" | "live">;
-  inFlight: Set<string>;
-  views: Set<string>;
-  projects(): Promise<void>;
-  sessions(): Promise<void>;
-  syncPeer(): Promise<void>;
-  demo?: MockDaemon;
-}
-
-const connections = new Map<string, Connection>();
 let unwatchHosts: (() => void) | undefined;
-
-function clientFor(hostId: string): ProtocolClient {
-  const client = connections.get(hostId)?.client;
-  if (!client) throw new Error(t("error.noClient"));
-  return client;
-}
 
 function sessionConnection(id: string): Connection {
   const slice = useApp.getState().sessions[id];
@@ -83,7 +69,10 @@ export function stopClients(): void {
   unwatchHosts?.();
   unwatchHosts = undefined;
   flushInputs();
-  for (const { client } of connections.values()) client.stop();
+  for (const { client } of connections.values()) {
+    client.stop();
+    clearAttachments(client.hostId);
+  }
   connections.clear();
 }
 
@@ -112,6 +101,7 @@ function syncHosts(hosts: HostInfo[]): void {
 function detachHost(hostId: string): void {
   flushInputs();
   connections.get(hostId)?.client.stop();
+  clearAttachments(hostId);
   connections.delete(hostId);
   useApp.setState((state) => {
     const hosts = { ...state.hosts };
@@ -157,9 +147,16 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
     onStatus: (status, detail) => {
-      if (status !== "open") connection.sessionStreams.clear();
       updateHost(hostId, { connection: { status, detail }, ...(status === "open" && { features: c.features }) });
-      if (status !== "open") return;
+      if (status !== "open") {
+        const sessions = { ...useApp.getState().sessions };
+        for (const slice of Object.values(sessions)) {
+          if (slice.hostId === hostId && slice.stream) sessions[slice.id] = { ...slice, stream: undefined };
+        }
+        useApp.setState({ sessions });
+        return;
+      }
+      resumeUploads(hostId);
       void refresh(connection);
       if (hostId === LOCAL_HOST) {
         void getLanStatus().catch((error) => {
@@ -180,7 +177,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     },
   });
   const connection: Connection = {
-    client: c, demo, sessionStreams: new Map(), inFlight: new Set(), views: new Set(),
+    client: c, demo, inFlight: new Set(), views: new Set(),
     projects: coalesce(() => loadProjects(c)), sessions: coalesce(() => loadSessions(c)),
     syncPeer: coalesce(() => syncPeer(c)),
   };
@@ -220,8 +217,8 @@ export async function getAssistSettings(hostId: string) {
   return assistSettings;
 }
 
-export async function setAssistSettings(hostId: string, { title }: Pick<AssistSettings, "title">) {
-  const command = { type: "SetAssistSettings", title } as const;
+export async function setAssistSettings(hostId: string, change: Omit<SetAssistSettings, "type">) {
+  const command = { type: "SetAssistSettings", ...change } as const;
   // 指定模型时必须选齐 Runtime 和模型，格式错误的帧会使 daemon 断开连接。
   decodeCommand(command);
   const assistSettings = await clientFor(hostId).request(command);
@@ -238,7 +235,7 @@ export function setMockOnline(hostId: string, online: boolean): void {
 }
 
 function follow(id: string): void {
-  const { client: c, sessionStreams } = sessionConnection(id);
+  const c = sessionClient(id);
   if (c.cursorOf(id) !== undefined) return;
   c.subscribe(
     id,
@@ -246,7 +243,7 @@ function follow(id: string): void {
       onEvent: (event, isLive) => {
         const before = useApp.getState().sessions[id];
         // 列表重算工作区，轮次开始/结束还会更新会话时间。旧实体里没有这些变化。
-        if (!isLive && sessionStreams.get(id) === "listed" && before?.session &&
+        if (!isLive && before?.stream === "listed" && before.session &&
             (event.type === "SessionCreated" || event.type === "SessionUpdated")) {
           const { workspace, updatedAt } = before.session;
           event = { ...event, session: { ...event.session, workspace, updatedAt } };
@@ -265,7 +262,7 @@ function follow(id: string): void {
         settleConfig(id, before);
       },
       onLive: () => {
-        sessionStreams.set(id, "live");
+        updateSlice(id, (slice) => ({ ...slice, stream: "live" }));
         pump(id);
       },
     },
@@ -281,14 +278,13 @@ function putSession(id: string, session: Session): void {
 
 /** 每份目录只覆盖所属电脑。断线保留旧列表，归档后保留已打开的内容。 */
 function saveSessions(hostId: string, list: Session[], mode: "list" | "add" | "archived") {
-  const { sessionStreams } = connections.get(hostId)!;
   useApp.setState((state) => {
     const sessions = { ...state.sessions };
     for (const session of list) {
       const previous = sessions[session.id];
       if (previous && previous.hostId !== hostId) throw new Error(t("host.duplicateSession"));
-      if (mode !== "add" && !sessionStreams.has(session.id)) sessionStreams.set(session.id, "listed");
-      sessions[session.id] = { ...(previous ?? emptySlice(session.id, hostId)), session };
+      const stream = previous?.stream ?? (mode !== "add" ? "listed" : undefined);
+      sessions[session.id] = { ...(previous ?? emptySlice(session.id, hostId)), session, stream };
     }
     if (mode === "archived") return { sessions };
     const ids = list.map((session) => session.id);
@@ -818,11 +814,18 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   const host = inputHost(state, key);
   if (host?.connection.status !== "open") return;
   const input = host.inputs[key];
-  const text = input?.text.trim();
-  if (!text) return;
-  const item: Queued = { id: crypto.randomUUID(), text, mentions: input!.mentions };
+  if (!input) return;
+  const text = input.text.trim();
+  if (!text && !input.attachments?.length) return;
+  if (input.attachments?.length) {
+    const blocked = attachmentBlock(state, key);
+    if (blocked) return toastError(t(blocked === "remote" ? "file.remote" : "client.upgrade"));
+    if (input.attachments.length > MAX_ATTACHMENTS) return toastError(t("file.count"));
+    if (input.attachments.some(({ id }) => uploads.getState()[id])) return;
+  }
+  const item: Queued = { ...input, id: crypto.randomUUID(), text };
   if (key === DRAFT || key === AGENT_DRAFT) return createTask(key, item);
-  setInput(key, { text: "", mentions: [] });
+  setInput(key, { text: "", mentions: [], attachments: [] });
   const mode = sendModeOf(state, key, item.mentions.length);
   if (mode === "send") post(key, { ...item, direct: true }, "send");
   else if (mode === "steer" && !queue) post(key, item, "steer");
@@ -855,7 +858,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     // 创建期间可能已打开另一台电脑的草稿，不能清掉新输入或抢回焦点。
     const now = useApp.getState();
     if (now.hosts[draft.hostId]?.inputs[key] === draftHost(state).inputs[key]) {
-      setInput(key, { text: "", mentions: [] }, draft.hostId);
+      setInput(key, { text: "", mentions: [], attachments: [] }, draft.hostId);
       flushInputs();
     }
     if (now.draft === draft) setDraft({ plugins: [], config: undefined });
@@ -865,12 +868,15 @@ async function createTask(key: string, item: Queued): Promise<void> {
   }
 }
 
-function commandFor(id: string, { text, mentions }: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
+function commandFor(id: string, { text, mentions, attachments }: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
   const state = useApp.getState();
-  if (mode === "steer") return { type: "SteerTurn", sessionId: id, turnId: state.sessions[id]!.activeTurnId!, text };
+  const [file, ...others] = attachments ?? [];
+  const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
+  const message = { sessionId: id, text, ...(files && { attachments: files }) };
+  if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   const [first, ...rest] = mentions.map((mention) => mention.id);
   return {
-    type: "SendTurn", sessionId: id, text, ...(first ? { references: [first, ...rest] } : {}),
+    type: "SendTurn", ...message, ...(first ? { references: [first, ...rest] } : {}),
     ...(state.nextConfig[id] ? { config: sessionConfig(state, id) } : {}),
   };
 }
@@ -910,16 +916,16 @@ async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Pr
 function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: unknown): void {
   const code = errorCode(error);
   const busy = sent.type === "SendTurn" && (code === "TurnBusy" || code === "SessionBusy");
-  if (item.direct && !busy) {
+  if ((item.direct && !busy) || code === "AttachmentNotFound") {
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
     restoreInput(id, item);
     toastError(t("error.send"), errorText(error));
     return;
   }
-  const { text, mentions } = item;
+  const { sent: _, direct: _direct, ...queued } = item;
   const stop = sent.type === "SendTurn" && !busy;
   updateOutbox(id, (box) => ({
-    items: box.items.map((entry) => entry.id === item.id ? { id: item.id, text, mentions } : entry),
+    items: box.items.map((entry) => entry.id === item.id ? queued : entry),
     ...(box.paused || stop ? { paused: true } : {}),
   }));
   // 插话时这一轮刚好结束，接着当新的一轮发出，不必打扰用户。
@@ -936,8 +942,8 @@ function pump(id: string): void {
   const box = sessionHost(state, id)?.outbox[id];
   const slice = sessions[id];
   if (!box || !slice) return;
-  const { sessionStreams, inFlight } = sessionConnection(id);
-  if (sessionStreams.get(id) !== "live") return;
+  if (slice.stream !== "live") return;
+  const { inFlight } = sessionConnection(id);
   for (const item of box.items) if (item.sent && !inFlight.has(item.id)) void deliver(id, item, item.sent);
   if (box.paused || isBusy(slice) || slice.pendingRequests.length || box.items.some((item) => item.sent)) return;
   if (slice.lastTurn?.status === "completed") post(id, box.items[0]!, "send");

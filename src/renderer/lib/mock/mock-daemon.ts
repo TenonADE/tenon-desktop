@@ -9,6 +9,7 @@ import {
   type AnswerQuestion,
   type ApprovalItem,
   type AssistSettings,
+  type Attachment,
   type Command,
   type CommandResult,
   type DecideApproval,
@@ -42,7 +43,9 @@ import {
   type UnknownEvent,
   type UpdateSession,
   type UsageUpdated,
+  type UserMessageItem,
 } from "@tenonade/protocol";
+import { CHUNK, decodeBytes, encodeBytes, imageType } from "../attachments";
 import type { OpenTransport, TransportHandlers } from "../transport";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -186,7 +189,7 @@ export class MockDaemon {
   agentApproval = { sessions: false, superAgent: true };
   private online = true;
   private lanEnabled = false;
-  private assistSettings: AssistSettings = { type: "AssistSettings", title: { mode: "auto" } };
+  private assistSettings: AssistSettings = { type: "AssistSettings", title: { mode: "auto" }, suggestion: { mode: "auto" } };
   private trustedClients: TrustedClient[] = [{
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
@@ -197,6 +200,7 @@ export class MockDaemon {
   private readonly connections = new Set<Connection>();
   /** 发送和插话的回执：请求 ID → 结果。同一 ID 再来时原样返回，不执行第二次。 */
   private readonly receipts = new Map<string, CommandResult>();
+  private readonly files = new Map<string, { bytes: Uint8Array; received: number; attachment?: Attachment }>();
   private nextId = 0;
 
   constructor(private readonly options: MockDaemonOptions = {}) {
@@ -384,14 +388,15 @@ export class MockDaemon {
   }
 
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
-  startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"]): { turn: Turn; signal: AbortSignal } {
+  startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
+    attachments?: UserMessageItem["attachments"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
     this.unarchive(sessionId);
     if (!s.session.title && !s.session.titleSource) {
       // 和真实 daemon 一样，取第一行的前 40 个字。
-      this.update(sessionId, { ...s.session, title: text.trimStart().match(/^.{1,40}/u)?.[0].trimEnd(), titleSource: "prompt" });
+      this.update(sessionId, { ...s.session, title: text.trimStart().match(/^.{1,40}/u)?.[0].trimEnd() ?? attachments?.[0].name, titleSource: "prompt" });
     }
     const turn: Turn = {
       type: "Turn",
@@ -403,7 +408,10 @@ export class MockDaemon {
       status: "running",
     };
     this.append(sessionId, { type: "TurnStarted", turn });
-    this.append(sessionId, { type: "ItemAdded", item: { type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text, ...(references && { references }) } });
+    this.append(sessionId, { type: "ItemAdded", item: {
+      type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
+      ...(references && { references }), ...(attachments && { attachments }),
+    } });
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
     return { turn, signal };
@@ -680,6 +688,19 @@ export class MockDaemon {
     return { type: "Ok" };
   }
 
+  private file(id: string) {
+    const file = this.files.get(id);
+    if (!file?.attachment) throw commandError("AttachmentNotFound", `Unknown or incomplete attachment: ${id}`);
+    return { bytes: file.bytes, attachment: file.attachment };
+  }
+
+  private attached(session: Session, ids?: string[]): UserMessageItem["attachments"] {
+    if (!ids?.length) return;
+    if (session.remote) throw commandError("AttachmentUnsupported", "Attachments unavailable for remote runs");
+    const [first, ...rest] = ids;
+    return [this.file(first!).attachment, ...rest.map((id) => this.file(id).attachment)];
+  }
+
   private handle(connection: Connection, command: Command): CommandResult | Promise<CommandResult> {
     const custom = this.options.commands?.[command.type] as Handler<typeof command.type> | undefined;
     if (custom) return custom(command as never);
@@ -715,8 +736,18 @@ export class MockDaemon {
       case "GetAssistSettings":
         return this.assistSettings;
       case "SetAssistSettings":
-        this.assistSettings = { type: "AssistSettings", title: command.title };
+        this.assistSettings = { ...this.assistSettings, ...command, type: "AssistSettings" };
         return this.assistSettings;
+      case "SuggestInput": {
+        const { session, log, activeTurn } = this.must(command.sessionId);
+        const last = log.findLast((event) => event.type === "TurnEnded");
+        const start = log.findLast((event) => event.type === "TurnStarted");
+        if (session.readOnly || session.delegatedFrom || activeTurn || start?.turn.origin ||
+            last?.status !== "completed" || last.turnId !== command.turnId || this.assistSettings.suggestion?.mode === "off") {
+          return { type: "InputSuggestion" };
+        }
+        return { type: "InputSuggestion", text: "跑一下测试，确认改动生效" };
+      }
       case "ListProjects":
         if (command.subscribe !== undefined) connection.lists[command.subscribe ? "add" : "delete"]("projects");
         return { type: "ListProjectsResult", projects: [...this.projects] };
@@ -807,12 +838,37 @@ export class MockDaemon {
       case "SetAgentApproval":
         this.agentApproval = { sessions: command.sessions, superAgent: command.superAgent };
         return { type: "AgentApproval", ...this.agentApproval };
+      case "UploadAttachment": {
+        const { attachmentId: id, offset, size, name } = command;
+        const file = this.files.get(id) ?? { bytes: new Uint8Array(size), received: 0, attachment: undefined };
+        const bytes = decodeBytes(command.data);
+        if (offset > file.received || file.bytes.length !== size || offset + bytes.length > size) {
+          throw commandError("InvalidArguments", "Unexpected attachment chunk");
+        }
+        if (offset === file.received) {
+          file.bytes.set(bytes, offset);
+          file.received += bytes.length;
+        }
+        if (file.received === size) file.attachment = {
+          id, name: name.split(/[\\/]/).at(-1) || "attachment", size,
+          mimeType: imageType(file.bytes) ?? (name.endsWith(".pdf") ? "application/pdf" : "application/octet-stream"),
+        };
+        this.files.set(id, file);
+        return { type: "AttachmentUpload", received: file.received, attachment: file.attachment };
+      }
+      case "ReadAttachment": {
+        const { bytes, attachment } = this.file(command.attachmentId);
+        const offset = command.offset ?? 0;
+        if (offset > bytes.length) throw commandError("InvalidArguments", "Offset exceeds attachment size");
+        return { type: "AttachmentData", attachment, offset, data: encodeBytes(bytes.subarray(offset, offset + CHUNK)) };
+      }
       case "SendTurn": {
         const s = this.must(command.sessionId);
         if (s.session.readOnly) throw new Error("只读会话不能发送消息");
         if (s.activeTurn) throw commandError("TurnBusy", "会话正在运行");
+        const attachments = this.attached(s.session, command.attachments);
         if (command.config) this.update(command.sessionId, { ...s.session, config: command.config });
-        return this.startTurn(command.sessionId, command.text, command.config, true, command.references).turn;
+        return this.startTurn(command.sessionId, command.text, command.config, true, command.references, attachments).turn;
       }
       case "DecideDelegation": {
         const { sessionId, delegationId, decision } = command;
@@ -842,7 +898,10 @@ export class MockDaemon {
       case "SteerTurn": {
         const { sessionId, turnId, text } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
-        this.append(sessionId, { type: "ItemAdded", item: { type: "userMessage", id: this.id("u"), turnId, status: "completed", text } });
+        const attachments = this.attached(this.must(sessionId).session, command.attachments);
+        this.append(sessionId, { type: "ItemAdded", item: {
+          type: "userMessage", id: this.id("u"), turnId, status: "completed", text, ...(attachments && { attachments }),
+        } });
         return { type: "Ok" };
       }
       case "Subscribe": {

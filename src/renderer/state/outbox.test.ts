@@ -1,10 +1,17 @@
 // 发送、插话和排队：连一个可控的模拟 daemon，重点是断线、抢跑和重启时不丢字、不重发。
 import type { Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { itemsOf, MockDaemon } from "../lib/mock/mock-daemon";
+import { toastError } from "../components/ui/toast";
+import { CHUNK } from "../lib/attachments";
+import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment, retryAttachment, saveAttachment } from "./attachments";
+import { clientFor } from "./connections";
+import { commandError, itemsOf, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import { changeConfig, decideDelegation, editQueued, resumeQueue, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
-import { flushInputs, setInput } from "./outbox";
-import { useApp } from "./store";
+import { acceptSuggestion, watchSuggestion } from "./suggestions";
+import { flushInputs, setInput, updateOutbox } from "./outbox";
+import { updateHost, updateSlice, uploads, useApp } from "./store";
+
+vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<typeof toastError>() }));
 
 let daemon: MockDaemon;
 vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: "local", name: "Local", daemon }] }));
@@ -41,8 +48,8 @@ const connect = async () => {
   await until(() => state().sessions[id]?.session !== undefined);
 };
 
-async function setup(steer = true) {
-  daemon = new MockDaemon({ features: { sessionCollaboration: true }, runtimes: [runtime("r", steer)] });
+async function setup(steer = true, commands?: CommandHandlers) {
+  daemon = new MockDaemon({ commands, features: { sessionCollaboration: true, attachments: true, inputSuggestions: true }, runtimes: [runtime("r", steer)] });
   id = daemon.createSession("p", "r").id;
   daemon.startRun(id);
   await connect();
@@ -141,6 +148,18 @@ describe("抢跑和断线", () => {
 
   it.each(["插话", "排队的下一轮", "直接发送"])("%s已被收下但回执丢了，重连后不会再发一遍", async (how) => {
     await setup(how === "插话");
+    const attachment = await attach("one.txt");
+    const client = clientFor("local");
+    const request = client.request.bind(client);
+    let dropped = false;
+    vi.spyOn(client, "request").mockImplementation((command, requestId) => {
+      const response = request(command, requestId);
+      if ((command.type === "SendTurn" || command.type === "SteerTurn") && !dropped) {
+        dropped = true;
+        daemon.dropConnections();
+      }
+      return response;
+    });
     if (how === "排队的下一轮") void say("只说一次");
     if (how !== "插话") {
       finish();
@@ -148,13 +167,17 @@ describe("抢跑和断线", () => {
       else await until(() => slice().activeTurnId === undefined);
     }
     if (how !== "排队的下一轮") void say("只说一次");
-    daemon.dropConnections();
     await until(() => state().hosts.local.connection.status === "reconnecting");
     expect(said()).toEqual(["第一句", "只说一次"]);
     await until(() => state().hosts.local.connection.status === "open" && queue().length === 0);
     await until(() => slice().activeTurnId !== undefined);
     expect(said()).toEqual(["第一句", "只说一次"]);
     expect(slice().sending).toBe(false);
+    expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({ attachments: [attachment] });
+    const attempts = daemon.received.filter((m) => m.type === "Request" &&
+      (m.command.type === "SendTurn" || m.command.type === "SteerTurn") && m.command.attachments);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
   });
 
   it("失败后停住，用户说继续才接着发", async () => {
@@ -249,4 +272,292 @@ describe("已有任务改配置", () => {
     expect(slice().session?.config).toEqual({ permissionMode: "auto" });
     expect(state().nextConfig).toEqual({});
   });
+});
+
+const files = () => state().hosts.local.inputs[id]?.attachments ?? [];
+async function attach(name: string) {
+  attachFiles(id, [new File([name], name, { type: "text/plain" })]);
+  const fileId = files().at(-1)!.id;
+  await until(() => !uploads.getState()[fileId]);
+  return files().find((a) => a.id === fileId)!;
+}
+
+describe("附件", () => {
+  it("逐个拒绝空文件、目录、超限和第 21 个附件，移除中的上传不会复活", async () => {
+    await setup();
+    vi.mocked(toastError).mockClear();
+    const directory = new File(["x"], "folder");
+    vi.spyOn(directory, "slice").mockImplementation(() => { throw new Error("EISDIR"); });
+    const large = new File(["x"], "large");
+    Object.defineProperty(large, "size", { value: 20 * 1024 * 1024 + 1 });
+    attachFiles(id, [new File([], "empty"), directory, large]);
+    await until(() => !files().length);
+    attachFiles(id, Array.from({ length: 21 }, (_, n) => new File(["x"], n + ".txt")));
+    expect(files()).toHaveLength(20);
+    for (const file of files()) removeAttachment(id, file.id);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(files()).toEqual([]);
+    expect(Object.keys(uploads.getState())).toEqual([]);
+    expect(vi.mocked(toastError).mock.calls.map(([name]) => name).sort()).toEqual(["20.txt", "empty", "folder", "large"]);
+    expect(daemon.received.some((m) => m.type === "Request" && m.command.type === "UploadAttachment")).toBe(false);
+  });
+
+  it("文字和引用变化时保留附件，纯附件可以插话，队列和撤回编辑保留两边的附件", async () => {
+    await setup();
+    const one = await attach("one.txt");
+    setInput(id, { text: "写字", mentions: [] });
+    setInput(id, { text: "", mentions: [] });
+    expect(files()).toEqual([one]);
+    await sendInput(id);
+    expect(state().hosts.local.inputs[id]).toBeUndefined();
+    await until(() => said().length === 2 && queue().length === 0);
+    expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({ text: "", attachments: [one] });
+    const two = await attach("two.txt");
+    const other = daemon.createSession("p", "r").id;
+    setInput(id, { text: "参考", mentions: [{ id: other, title: "任务" }] });
+    await sendInput(id);
+    const queued = state().hosts.local.outbox[id]!.items[0]!;
+    expect(queued.attachments).toEqual([two]);
+    const three = await attach("three.txt");
+    editQueued(id, queued);
+    expect(files()).toEqual([two, three]);
+    await sendInput(id);
+    finish();
+    await until(() => said().length === 3);
+    expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({ text: "参考", references: [other], attachments: [two, three] });
+  });
+
+  it("准备和上传失败时拦住发送，重试沿用原 ID，文字为空也能重启恢复", async () => {
+    const commands: CommandHandlers = { UploadAttachment: () => { throw commandError("DiskFull", "disk full"); } };
+    await setup(true, commands);
+    attachFiles(id, [new File(["retry"], "retry")]);
+    const fileId = files()[0]!.id;
+    await say("不能丢");
+    await until(() => !!uploads.getState()[fileId]?.status.error);
+    await sendInput(id);
+    expect(said()).toEqual(["第一句"]);
+    expect(state().hosts.local.inputs[id]?.text).toBe("不能丢");
+    delete commands.UploadAttachment;
+    retryAttachment(id, fileId);
+    await until(() => !uploads.getState()[fileId]);
+    setInput(id, { text: "", mentions: [] });
+    const done = files()[0]!;
+    expect(done.id).toBe(fileId);
+    attachFiles(id, [new File(["pending"], "pending")]);
+    expect(files()).toHaveLength(2);
+    await connect();
+    expect(files()).toEqual([done]);
+    expect(await (await attachmentBlob("local", done)).text()).toBe("retry");
+  });
+
+  it("分段传输，丢失回执后用同一 ID 重发首段，从已收位置继续，读取合并并缓存", async () => {
+    await setup();
+    const bytes = new Uint8Array(2 * CHUNK + 17);
+    bytes[CHUNK] = 255;
+    bytes[bytes.length - 1] = 123;
+    const client = clientFor("local");
+    const request = client.request.bind(client);
+    let dropped = false;
+    vi.spyOn(client, "request").mockImplementation((command, requestId) => {
+      const response = request(command, requestId);
+      if (command.type === "UploadAttachment" && command.offset === CHUNK && !dropped) {
+        dropped = true;
+        daemon.dropConnections();
+      }
+      return response;
+    });
+    attachFiles(id, [new File([bytes], "data.bin")]);
+    const fileId = files()[0]!.id;
+    await until(() => !!uploads.getState()[fileId]?.waiting);
+    expect(uploads.getState()[fileId]!.status.progress).toBe(CHUNK / bytes.length);
+    await until(() => !uploads.getState()[fileId]);
+    const chunks = daemon.received.flatMap((message) =>
+      message.type === "Request" && message.command.type === "UploadAttachment" ? [message.command] : []);
+    expect(chunks.map((c) => c.offset)).toEqual([0, CHUNK, 0, 2 * CHUNK]);
+    expect(chunks.every((c) => c.attachmentId === fileId)).toBe(true);
+    const file = files()[0]!;
+    const count = () => daemon.received.filter((m) => m.type === "Request" && m.command.type === "ReadAttachment").length;
+    expect((await attachmentBlob("local", file)).size).toBe(file.size);
+    expect(count()).toBe(0);
+    await connect();
+    const both = await Promise.all([attachmentBlob("local", file), attachmentBlob("local", file)]);
+    expect(both[0]).toBe(both[1]);
+    expect(new Uint8Array(await both[0].arrayBuffer()).every((n, i) => n === bytes[i])).toBe(true);
+    expect(await attachmentBlob("local", file)).toBe(both[0]);
+    expect(count()).toBe(3);
+  });
+
+  it("附件过期时整条退回，用户移除后才能只发文字", async () => {
+    await setup();
+    const gone = { id: crypto.randomUUID(), name: "old", size: 1, mimeType: "text/plain" };
+    setInput(id, { text: "一起发", mentions: [], attachments: [gone] });
+    await sendInput(id);
+    setInput(id, { text: "新草稿", mentions: [] });
+    await until(() => files().length === 1);
+    expect(files()).toEqual([gone]);
+    expect(state().hosts.local.inputs[id]?.text).toBe("一起发\n新草稿");
+    expect(queue()).toEqual([]);
+    expect(said()).toEqual(["第一句"]);
+    expect(toastError).toHaveBeenCalledWith(expect.any(String), expect.stringContaining("附件"));
+    removeAttachment(id, gone.id);
+    await sendInput(id);
+    await until(() => said().length === 2);
+    expect(said()[1]).toBe("一起发\n新草稿");
+  });
+
+  it("旧版本和远端 Run 不收附件，也不能发送已存在的附件草稿", async () => {
+    await setup();
+    const one = await attach("one");
+    const host = state().hosts.local;
+    updateHost(host.id, { features: { ...host.features, attachments: false } });
+    expect(attachmentBlock(state(), id)).toBe("unsupported");
+    await sendInput(id);
+    updateHost(host.id, { features: host.features });
+    daemon.update(id, { ...slice().session!, remote: { peerId: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", workspaceProvider: "remote-hand" } });
+    await until(() => attachmentBlock(state(), id) === "remote");
+    attachFiles(id, [new File(["x"], "other")]);
+    await sendInput(id);
+    expect(files()).toEqual([one]);
+    expect(said()).toEqual(["第一句"]);
+  });
+});
+
+describe("输入建议", () => {
+  const pulls = () => daemon.received.flatMap((m) => m.type === "Request" && m.command.type === "SuggestInput" ? [m.command] : []);
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  let stop: () => void;
+  afterEach(() => stop?.());
+
+  function watch() {
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("document", page);
+    stop = watchSuggestion(id);
+    return page;
+  }
+
+  it("只看当前任务，正常结束后拉取，采纳只填不发，输入再删除时重新显示", async () => {
+    await setup();
+    const turnId = activeTurn();
+    const page = watch();
+    finish();
+    await until(() => slice().lastTurn?.status === "completed");
+    expect(pulls()).toHaveLength(0);
+    useApp.setState({ selectedId: id, page: "settings" });
+    await tick();
+    expect(pulls()).toHaveLength(0);
+    page.hidden = true;
+    useApp.setState({ page: undefined });
+    await tick();
+    expect(pulls()).toHaveLength(0);
+    page.hidden = false;
+    page.dispatchEvent(new Event("visibilitychange"));
+    await until(() => pulls().length === 1);
+    expect(pulls()[0]).toEqual({ type: "SuggestInput", sessionId: id, turnId });
+    setInput(id, { text: "自己写", mentions: [] });
+    acceptSuggestion(id);
+    expect(state().hosts.local.inputs[id]?.text).toBe("自己写");
+    setInput(id, { text: "", mentions: [] });
+    await until(() => pulls().length === 2);
+    await tick();
+    acceptSuggestion(id);
+    expect(state().hosts.local.inputs[id]?.text).toBe("跑一下测试，确认改动生效");
+    expect(said()).toEqual(["第一句"]);
+    expect(queue()).toEqual([]);
+  });
+
+  it("输入框有附件、排队、有待答、只读、受托、插件、未追平和旧端均不请求", async () => {
+    await setup();
+    const one = await attach("one");
+    watch();
+    useApp.setState({ selectedId: id });
+    finish();
+    await until(() => !!slice().lastTurn);
+    const clean = slice();
+    const session = clean.session!;
+    updateOutbox(id, () => ({ items: [{ id: "q", text: "queued", mentions: [] }] }));
+    removeAttachment(id, one.id);
+    await tick();
+    updateSlice(id, () => ({ ...clean, pendingRequests: ["a"] }));
+    updateOutbox(id, () => ({ items: [] }));
+    await tick();
+    for (const change of [
+      { stream: "listed" as const }, { sending: true }, { session: { ...session, readOnly: true } },
+      { session: { ...session, delegatedFrom: { sessionId: "p", delegationId: "d" } } },
+      { pluginTurns: { [clean.latestTurn!.id]: { pluginId: "test", runId: "r" } } },
+    ]) {
+      updateSlice(id, () => ({ ...clean, ...change }));
+      await tick();
+    }
+    const { features } = state().hosts.local;
+    updateHost("local", { features: { ...features, inputSuggestions: false } });
+    updateSlice(id, () => clean);
+    await tick();
+    expect(pulls()).toHaveLength(0);
+    updateHost("local", { features });
+    await until(() => pulls().length === 1);
+  });
+
+  it.each(["failed", "cancelled"] as const)("%s 的轮次没有建议", async (status) => {
+    await setup();
+    watch();
+    useApp.setState({ selectedId: id });
+    finish(status);
+    await until(() => slice().lastTurn?.status === status);
+    expect(pulls()).toEqual([]);
+  });
+
+  it.each(["切走", "输入文字", "附件", "新一轮", "断线"] as const)("%s 后丢弃迟到的回包", async how => {
+    let finishPull!: () => void;
+    const late = new Promise<void>((resolve) => { finishPull = resolve; });
+    await setup(true, { SuggestInput: async () => {
+      await late;
+      return { type: "InputSuggestion", text: "过时了" };
+    } });
+    watch();
+    useApp.setState({ selectedId: id });
+    finish();
+    await until(() => pulls().length === 1);
+    if (how === "切走") useApp.setState({ selectedId: null });
+    if (how === "输入文字") setInput(id, { text: "draft", mentions: [] });
+    if (how === "附件") await attach("one");
+    if (how === "新一轮") await say("next");
+    if (how === "断线") daemon.setOnline(false);
+    finishPull();
+    await tick();
+    acceptSuggestion(id);
+    expect(state().hosts.local.inputs[id]?.text).not.toBe("过时了");
+    expect(pulls()).toHaveLength(1);
+  });
+});
+
+it("历史附件缓存限制为 32 份，保存启用系统下载并释放地址", async () => {
+  await setup();
+  const client = clientFor("local");
+  const readCount = () => daemon.received.filter((m) => m.type === "Request" && m.command.type === "ReadAttachment").length;
+  const historyFiles = [];
+  for (let i = 0; i < 33; i++) {
+    const { attachment } = await client.request({
+      type: "UploadAttachment", attachmentId: crypto.randomUUID(), name: i + ".txt", size: 1, offset: 0, data: "eA==",
+    });
+    historyFiles.push(attachment!);
+    await attachmentBlob("local", attachment!);
+  }
+  await attachmentBlob("local", historyFiles[32]!);
+  expect(readCount()).toBe(33);
+  await attachmentBlob("local", historyFiles[0]!);
+  expect(readCount()).toBe(34);
+  const link = { click: vi.fn<() => void>(), download: "", href: "" };
+  vi.stubGlobal("document", { createElement: () => link });
+  const revoked = vi.spyOn(URL, "revokeObjectURL");
+  try {
+    await saveAttachment("local", historyFiles[0]!);
+    expect(link.click).toHaveBeenCalledOnce();
+    expect(link.download).toBe("0.txt");
+    expect(link.href).toMatch(/^blob:/);
+    await until(() => revoked.mock.calls.some(([url]) => url === link.href));
+    expect(readCount()).toBe(34);
+  } finally {
+    revoked.mockRestore();
+  }
 });

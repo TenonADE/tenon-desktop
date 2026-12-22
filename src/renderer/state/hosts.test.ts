@@ -9,7 +9,8 @@ import {
   setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, unsubscribePluginView,
 } from "./actions";
 import { flushInputs, setInput } from "./outbox";
-import { canAddProject, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, useApp } from "./store";
+import { attachFiles, attachmentBlob, attachmentBlock } from "./attachments";
+import { canAddProject, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -43,7 +44,7 @@ function machine(name: string, harness: string, commands: CommandHandlers = {}) 
   return new MockDaemon({
     projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
     features: {
-      sessionManagement: true, projectDirectories: true, assistSettings: true, plugins: true,
+      sessionManagement: true, projectDirectories: true, assistSettings: true, plugins: true, attachments: true, inputSuggestions: true,
       peerBinding: true, lanControl: name === "A",
     },
     commands: {
@@ -525,4 +526,55 @@ it("移除电脑后重新接受邀请恢复交办，普通重连不改变手动�
   await pairHost("invite again");
   await vi.waitFor(() => expect(outbound()).toBe(true));
   expect(requests(local, "RegisterPeerTarget")).toHaveLength(2);
+});
+
+it.each(["$draft", "$agent"])("%s 的附件跟随原电脑，上传时换机、重启后只发给原电脑", async (key) => {
+  newDraft({ hostId: B, projectId: "p" });
+  attachFiles(key, [new File(["remote data"], "demo.txt")]);
+  const id = state().hosts[B]!.inputs[key]!.attachments![0]!.id;
+  newDraft({ hostId: LOCAL_HOST });
+  setInput(key, { text: "", mentions: [] }, B);
+  await vi.waitFor(() => expect(uploads.getState()[id]).toBeUndefined());
+  expect(state().hosts.local.inputs[key]).toBeUndefined();
+  expect(requests(local, "UploadAttachment")).toHaveLength(0);
+  expect(requests(remote, "UploadAttachment")).toHaveLength(1);
+  const attachment = state().hosts[B]!.inputs[key]!.attachments![0]!;
+  await expect(attachmentBlob(LOCAL_HOST, attachment)).rejects.toMatchObject({ error: { code: "AttachmentNotFound" } });
+  startClients(true);
+  await ready();
+  newDraft({ hostId: B, projectId: "p" });
+  expect(await (await attachmentBlob(B, attachment)).text()).toBe("remote data");
+  setDraft({ remote: { peerId: A, workspaceProvider: "remote-hand" } });
+  expect(attachmentBlock(state(), key)).toBe("remote");
+  await sendInput(key);
+  expect(requests(remote, "CreateSession")).toHaveLength(0);
+  setDraft({ remote: undefined });
+  await sendInput(key);
+  expect(requests(remote, "SendTurn")).toEqual([{ type: "SendTurn", sessionId: state().selectedId, text: "", attachments: [id] }]);
+  expect(state().hosts[B]!.inputs[key]).toBeUndefined();
+  expect(requests(local, "SendTurn")).toHaveLength(0);
+});
+
+it("移除电脑时清理它在内存里的传输，保留它已经完成的草稿", async () => {
+  newDraft({ hostId: B, projectId: "p" });
+  attachFiles("$draft", [new File(["stored"], "done")]);
+  await vi.waitFor(() => expect(Object.keys(uploads.getState())).toHaveLength(0));
+  const done = state().hosts[B]!.inputs.$draft;
+  setMockOnline(B, false);
+  attachFiles("$draft", [new File(["partial"], "uploading")]);
+  await removeHost(B);
+  expect(Object.keys(uploads.getState())).toHaveLength(0);
+  expect(JSON.parse(saved.get("tenon:inputs:" + B)!)).toEqual({ $draft: done });
+  expect(state().draft.hostId).toBe(LOCAL_HOST);
+});
+
+it("每台电脑的建议设置和标题独立修改，也可以一起改", async () => {
+  const title = { mode: "off" } as const;
+  const suggestion = { mode: "model", runtimeId: "r", model: "small" } as const;
+  await setAssistSettings(B, { suggestion });
+  expect(await setAssistSettings(B, { title })).toEqual({ type: "AssistSettings", title, suggestion });
+  expect(await getAssistSettings(LOCAL_HOST)).toMatchObject({ title: { mode: "auto" }, suggestion: { mode: "auto" } });
+  expect(await setAssistSettings(LOCAL_HOST, { title, suggestion })).toMatchObject({ title, suggestion });
+  await expect(setAssistSettings(LOCAL_HOST, {})).rejects.toThrow(TypeError);
+  expect(requests(local, "SetAssistSettings")).toHaveLength(1);
 });

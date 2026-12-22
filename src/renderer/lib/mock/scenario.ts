@@ -488,7 +488,7 @@ export function createDemoDaemon(): MockDaemon {
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
     features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true,
-      lanControl: true, projectDirectories: true, assistSettings: true },
+      lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true },
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
@@ -870,7 +870,7 @@ export function demoRemote(name: string) {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
     features: { plugins: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true,
-      projectDirectories: true, assistSettings: true },
+      projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true },
     onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal }); },
   });
   const session = remote.createSession("p-tenon", "rt-codex", {

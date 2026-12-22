@@ -18,6 +18,17 @@ import { t } from "../i18n";
 
 export { LOCAL_HOST };
 
+/** 未传完的原文件和进度只留在内存里。 */
+export interface Upload {
+  hostId: string;
+  key: string;
+  file: File;
+  status: { progress: number; error?: string };
+  waiting?: boolean;
+}
+
+export const uploads = create<Record<string, Upload>>(() => ({}));
+
 const storageKey = (name: string, hostId: string) => "tenon:" + name + ":" + hostId;
 
 function readStored<T>(name: string, hostId: string): Record<string, T> {

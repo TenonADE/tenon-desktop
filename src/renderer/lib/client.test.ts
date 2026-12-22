@@ -314,7 +314,7 @@ describe("跨机能力协商", () => {
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
-      attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false,
+      attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -330,7 +330,7 @@ describe("跨机能力协商", () => {
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
-      attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false,
+      attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -473,6 +473,23 @@ describe("远端 Run", () => {
     ]);
     client.stop();
   });
+});
+
+it("旧端不试发附件、建议和建议设置，仍可单独改名", async () => {
+  const daemon = new MockDaemon({ features: { assistSettings: true } });
+  const { client } = await connect(daemon);
+  const before = daemon.received.length;
+  const denied = { error: { code: "PeerUnsupported" } };
+  const attachmentId = crypto.randomUUID();
+  await expect(client.request({ type: "ReadAttachment", attachmentId })).rejects.toMatchObject(denied);
+  await expect(client.request({ type: "UploadAttachment", attachmentId, size: 1, offset: 0, name: "a", data: "YQ==" })).rejects.toMatchObject(denied);
+  await expect(client.request({ type: "SendTurn", sessionId: "s", text: "", attachments: [attachmentId] })).rejects.toMatchObject(denied);
+  await expect(client.request({ type: "SteerTurn", sessionId: "s", turnId: "t", text: "a", attachments: [attachmentId] })).rejects.toMatchObject(denied);
+  await expect(client.request({ type: "SuggestInput", sessionId: "s", turnId: "t" })).rejects.toMatchObject(denied);
+  await expect(client.request({ type: "SetAssistSettings", suggestion: { mode: "off" } })).rejects.toMatchObject(denied);
+  expect(daemon.received).toHaveLength(before);
+  await expect(client.request({ type: "SetAssistSettings", title: { mode: "off" } })).resolves.toMatchObject({ title: { mode: "off" } });
+  client.stop();
 });
 
 it("旧 daemon 缺少协作能力时本端拒绝引用、多项目绑定和作答，不能删字段退回普通消息", async () => {

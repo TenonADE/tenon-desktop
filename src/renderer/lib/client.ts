@@ -31,7 +31,7 @@ type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof comman
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
-  attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true,
+  attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -148,6 +148,9 @@ export class ProtocolClient {
       }));
     }
     if ((!this.features.lanControl && command.type === "SetLanEnabled") ||
+      (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
+      (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
+        ((command.type === "SendTurn" || command.type === "SteerTurn") && command.attachments))) ||
       (!this.features.projectDirectories && (command.type === "ListDirectory" || (this.hostId !== LOCAL_HOST && command.type === "AddProject"))) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({

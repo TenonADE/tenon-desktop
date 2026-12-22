@@ -53,6 +53,12 @@ pnpm dev
 
 ## 普通任务、总管和引用
 
+输入框中的图片和文件按所在电脑分开管理。最多 20 个，单个原文件限 20 MiB，空文件和文件夹不能添加。可解码的大图缩至长边不超过 2000 像素且不超过 3.75 MiB，其他可解码的图片格式转为 PNG 或 JPEG。GIF 和无法解码的文件原样上传。镜像 Run 和未协商到 `attachments` 的连接不可添加附件。
+
+选中后立即分段上传。断线重连从已收位置继续，重启只恢复传完的附件。新任务换电脑时，附件留在原电脑的草稿里。上传未完成或失败时不能发送。可仅发送附件，也可同时带文字和引用。插话、排队、撤回编辑和重发都保留附件。已过期的附件需要移除或重新添加。预览和保存均从附件所在电脑读取，预览缓存最多 32 份、共 64 MiB。
+
+输入建议仅在当前可见任务的最新一轮正常结束、输入框和队列为空、没有待答事项且历史补推已追平时请求。按 Tab 填入，仍需用户发送。切到其他页面、输入、断线或开始下一轮后，过期的建议不会覆盖新内容。关闭 Tenon 生成仍保留助手自带的建议。
+
 - 最左侧图标栏有“新任务”“任务”、总管插件的入口（装上总管插件后显示，未启用时“启用总管”，启用后“新建总管”）、协商到 `plugins` 时显示的“插件”，以及底部的“设置”。“插件”和“设置”在主区整页显示，侧栏保留。首页就是开始新任务的地方：大标题按时段问候，下面是输入框，底部“接着做”列出等你处理、进行中和有未读回复的任务，开始打字后淡出。
 - 输入框里一排是引用按钮、放行方式、助手和模型、发送按钮；输入框下沿是在哪台电脑、项目，以及已有任务的对话长度和额度。放行方式常驻显示当前档（“跟随助手”“每一步都问我”“改文件不用问”“让助手自己判断”“只看不改”“完全放手”），选项取自当前助手，沿用默认时用“跟随默认”，⇧Tab 在安全档位间轮换（跳过“完全放手”）。助手、模型和深度在同一个弹层里选，可以搜模型、切换思考深度和快速模式；协商到 `remoteRun` 时还会列出“其他电脑上的助手 · 镜像”。已有任务里只能改模型、深度和选项，改动“从下一轮开始生效”，弹层底部提示“想换助手，请在任务设置里操作。”。要换助手，在“任务设置”里找到“换助手继续”，点“选择目标”选“换到”的助手。
 - 项目和插件在输入框下沿：新任务可搜索项目、选择要绑定的插件；已有任务只显示所在项目。新任务的项目选择器不包含临时工作区。
@@ -178,7 +184,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 - `sessions[id].hostId` 是保存会话的电脑。普通、分叉和委派等会话由 daemon 分配 UUID，`sessionOrder` 汇总各机列表。镜像 Run 的 `Session.remote.peerId` 只决定执行位置。用 `sessionHost`、`sessionProject`、`sessionBranch` 按 `(state, id)` 查询。会话有 workspace 时只看其分支，游离 HEAD 不显示项目分支。历史补推保留本次列表读到的 `workspace` 和 `updatedAt`，追平后按实时事件更新。
 - `state/actions.ts` 的 `newDraft({ hostId, projectId })` 打开草稿，`openSession(id)` 打开已知任务。草稿换电脑时清掉旧电脑的 Runtime、镜像目标和插件选择。设置和插件页使用所看任务或草稿的电脑，设备管理始终走本机。
 - `pairHost(link)`、`removeHost(hostId)` 管理桌面端直连。移除时等本机在途登记完成，停止出站并保留反向授权。`setPeerGrant(peerId, update)` 按来源串行读取最新授权再计算修改，切换设置分类也不会丢失项目限档。内网动作有 `getLanStatus()`、`setLanEnabled(enabled)`、`createPairingOffer()`、`listTrustedClients()` 和 `revokeTrustedClient(clientId)`。
-- `listDirectory(hostId, path?)` 返回当前路径、上级路径和可选子目录，省略路径从目标机主目录开始。`addProject(hostId, path)` 登记目标机绝对路径并打开对应草稿。`getAssistSettings(hostId)` 和 `setAssistSettings(hostId, { title })` 操作那台电脑的自动命名设置。命名模式为 `auto`、`model` 或 `off`，指定模型时带上 `runtimeId` 与 `model`。
+- `listDirectory(hostId, path?)` 返回当前路径、上级路径和可选子目录，省略路径从目标机主目录开始。`addProject(hostId, path)` 登记目标机绝对路径并打开对应草稿。`getAssistSettings(hostId)` 和 `setAssistSettings(hostId, { title?, suggestion? })` 操作那台电脑的自动命名和输入建议设置，可单独或同时修改。两项各选 `auto`、`model` 或 `off`，指定模型时带上 `runtimeId` 与 `model`。读写建议设置需要额外协商 `inputSuggestions`。选择其他提供方会将对应对话片段发给它。
 
 ## 模拟模式
 

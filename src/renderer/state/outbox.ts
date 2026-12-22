@@ -1,9 +1,10 @@
 // 输入框草稿和待发队列：放在 store 里，按电脑分开存进 localStorage，重启后恢复。
 import type { SendTurn, SteerTurn } from "@tenonade/protocol";
-import { draftHost, sessionHost, updateHost, useApp, writeStored, type AppState } from "./store";
+import type { InputAttachment } from "./attachments";
+import { draftHost, sessionHost, updateHost, uploads, useApp, writeStored, type AppState } from "./store";
 
 export interface Mention { id: string; title: string }
-export interface Input { text: string; mentions: Mention[] }
+export interface Input { text: string; mentions: Mention[]; attachments?: InputAttachment[] }
 
 export interface Queued extends Input {
   /** 也是请求 ID：断线后用它重发同一条命令，daemon 不会执行两次。 */
@@ -32,7 +33,16 @@ export function flushInputs(): void {
   timer = undefined;
   for (const id of dirty) {
     const host = useApp.getState().hosts[id];
-    if (host) writeStored("inputs", id, host.inputs);
+    if (!host) continue;
+    const inputs = { ...host.inputs };
+    for (const [key, input] of Object.entries(inputs)) {
+      if (!input.attachments) continue;
+      const attachments = input.attachments.filter((file) => !uploads.getState()[file.id]);
+      if (attachments.length) inputs[key] = { ...input, attachments };
+      else if (input.text) inputs[key] = { text: input.text, mentions: input.mentions };
+      else delete inputs[key];
+    }
+    writeStored("inputs", id, inputs);
   }
   dirty.clear();
 }
@@ -42,18 +52,22 @@ export function setInput(key: string, input: Input, hostId?: string): void {
   const host = hostId ? state.hosts[hostId] : inputHost(state, key);
   if (!host) return;
   const { [key]: _, ...rest } = host.inputs;
-  updateHost(host.id, { inputs: input.text ? { ...rest, [key]: input } : rest });
+  // 输入法和引用选择器只改文字。显式传空数组才清空附件。
+  const attachments = input.attachments ?? host.inputs[key]?.attachments;
+  const next = { text: input.text, mentions: input.mentions, ...(attachments?.length && { attachments }) };
+  updateHost(host.id, { inputs: next.text || next.attachments ? { ...rest, [key]: next } : rest });
   dirty.add(host.id);
   timer ??= setTimeout(flushInputs, 400);
 }
 
 /** 把一段话放回输入框。已经在写别的时接在前面，两边都不丢。 */
-export function restoreInput(key: string, { text, mentions }: Input): void {
+export function restoreInput(key: string, { text, mentions, attachments }: Input): void {
   const current = inputHost(useApp.getState(), key)?.inputs[key];
   setInput(key, current ? {
-    text: text + "\n" + current.text,
+    text: [text, current.text].filter(Boolean).join("\n"),
     mentions: [...mentions, ...current.mentions.filter((mention) => !mentions.some((item) => item.id === mention.id))],
-  } : { text, mentions });
+    attachments: [...(attachments ?? []), ...(current.attachments ?? [])],
+  } : { text, mentions, attachments });
   flushInputs();
 }
 
