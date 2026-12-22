@@ -1,0 +1,163 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { send, withDesktop } from "./desktop";
+
+const feed = (page: Page) => page.locator(".tn-feed > *");
+const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+const top = async (target: Locator) => Math.round((await target.boundingBox())!.y);
+const open = (page: Page, title: string) => page.getByRole("navigation").getByText(title, { exact: true }).click();
+/** 侧栏每个项目先显示 5 条，较早的任务要展开才点得到。 */
+const showOlder = (page: Page) => page.getByRole("navigation").getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
+/** 用真实滚轮往上翻，和用户操作一致。 */
+async function wheel(page: Page, by: number) {
+  await feed(page).hover();
+  await page.mouse.wheel(0, by);
+}
+
+test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻度、回到底部", async () => {
+  await withDesktop("mock", async (start, _home, electron) => {
+    const page = await start();
+    const clipboard = () => electron().evaluate((app) => app.clipboard.readText());
+    await showOlder(page);
+    await open(page, "登录改成验证码方式");
+    const bottom = page.getByRole("button", { name: /^回到底部/ });
+    const code = page.locator(".tn-feed").getByText("src/auth/code-login.ts", { exact: true }).first();
+    await expect(code).toBeVisible();
+    await expect(bottom).toBeHidden();
+
+    // 贴着底部时展开改动卡：点的那一行不动，之后也不会被拉回底部。
+    const changes = page.getByRole("region", { name: "5 个文件有改动" });
+    const more = page.getByRole("button", { name: "再显示 2 个文件" });
+    const files = changes.getByRole("button", { name: /^src\// });
+    await expect(files).toHaveText([/code-login\.ts\+72 −1/, /Login\.tsx\+3 −2/, /session\.ts\+1 −2/]);
+    const before = await top(changes);
+    await more.click();
+    await expect(files).toHaveCount(5);
+    await files.nth(2).click();
+    await expect(page.getByText('write("remember_plain", "1");')).toBeVisible();
+    await expect(bottom).toBeVisible();
+    expect(Math.abs(await top(changes) - before)).toBeLessThanOrEqual(1);
+
+    // 超过 20 行的代码块先显示 7 行，复制的是全部内容。
+    const block = page.locator(".group\\/code").filter({ hasText: "export async function verify" });
+    await expect(block.locator(".shiki")).toHaveCount(7);
+    await block.hover();
+    await block.getByRole("button", { name: "复制" }).click();
+    await expect(block.getByRole("button", { name: "已复制" })).toBeVisible();
+    expect((await clipboard()).split("\n")).toHaveLength(35);
+    await block.getByRole("button", { name: "再显示 28 行" }).click();
+    await expect(block.locator(".shiki")).toHaveCount(35);
+
+    // 步骤：摘要不展开也看得到失败，展开后逐条列出，再展开看命令和输出。
+    const steps = page.getByRole("button", { name: /^运行了 3 条命令/ });
+    await expect(steps).toHaveText(/编辑了 code-login\.ts、session\.ts 及另外 3 个文件\+79 −6·1 项失败$/);
+    await steps.click();
+    await expect(steps).toBeInViewport();
+    const failed = page.getByRole("button", { name: /^运行了 pnpm vitest run code-login 失败$/ });
+    await failed.click();
+    await expect(page.getByText("expected 'expired' to be 'resend'")).toBeVisible();
+    await expect(page.getByText("输出 · 退出码 1")).toBeVisible();
+    await page.locator(".tn-step-failed").getByRole("button", { name: "复制" }).first().click();
+    await expect.poll(clipboard).toBe("pnpm vitest run code-login");
+
+    // 轮次刻度：悬停列出每次说的话，点一下跳过去；切走再回来展开状态还在。
+    const ticks = page.getByRole("navigation", { name: "跳到某次说的话" });
+    const marks = ticks.locator("> div").first().getByRole("button");
+    await expect(marks).toHaveCount(3);
+    await marks.first().hover();
+    await expect(ticks.getByText("可以，开始吧")).toBeVisible();
+    await marks.first().click();
+    await expect(marks.first()).toHaveAttribute("aria-current", "true");
+    await expect(feed(page).getByText("看一下登录这块现在是怎么做的，有没有历史包袱")).toBeInViewport();
+    await page.mouse.move(900, 300);
+    await expect(ticks.getByText("可以，开始吧")).toHaveCount(0);
+
+    await open(page, "准备报告");
+    await expect(steps).toHaveCount(0);
+    await expect(ticks).toHaveCount(0);
+    await open(page, "登录改成验证码方式");
+    await expect(page.getByText('write("remember_plain", "1");')).toBeVisible();
+    await marks.nth(2).click();
+    await expect(failed).toHaveAttribute("aria-expanded", "true");
+    await page.locator(".tn-feed").getByRole("button", { name: "收起", exact: true }).first().click();
+    await expect(failed).toHaveCount(0);
+
+    await wheel(page, -400);
+    await bottom.click();
+    await expect.poll(() => fromEnd(page)).toBe(0);
+    await expect(bottom).toBeHidden();
+  });
+});
+
+test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键盘确认不误批", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await showOlder(page);
+    await open(page, "登录改成验证码方式");
+    await send(page, "再补两条用例");
+    await expect(page.locator(".tn-feed").getByText(/^\d+ 秒$/)).toBeVisible();
+
+    // 第一步刚出现就展开，后面的步骤继续加进来时保持展开。
+    const steps = page.locator(".tn-feed button[aria-expanded]").filter({ hasText: /正在|读取了/ }).last();
+    await steps.click();
+    const listed = page.locator(".tn-step");
+    await expect(listed.filter({ hasText: "搜索了" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "读取了 2 个文件 搜索了 1 次" })).toHaveAttribute("aria-expanded", "true");
+
+    // 往上翻以后，新内容只提示，不改变滚动位置。
+    await wheel(page, -500);
+    await expect.poll(() => fromEnd(page)).toBeGreaterThan(300);
+    const bottom = page.getByRole("button", { name: "回到底部，有新内容" });
+    await expect(bottom).toBeVisible();
+    const at = await feed(page).evaluate((el) => el.scrollTop);
+    const dock = page.getByRole("group", { name: "等你确认" });
+    await expect(dock).toContainText("在 本机 上的 tenon 里执行");
+    expect(Math.abs(await feed(page).evaluate((el) => el.scrollTop) - at)).toBeLessThanOrEqual(1);
+    await bottom.click();
+    await expect.poll(() => fromEnd(page)).toBe(0);
+
+    // 卡片在输入框正上方，不盖住消息流末尾。
+    const box = page.getByRole("textbox", { name: "消息" });
+    const waiting = feed(page).getByText("等你确认", { exact: true });
+    await expect(waiting).toBeInViewport();
+    expect(await top(waiting)).toBeLessThan(await top(dock));
+    expect(await top(dock)).toBeLessThan(await top(box));
+
+    // 输入框里有字时，回车、数字和 Esc 都不能碰到审批。
+    await page.waitForTimeout(400);
+    await box.fill("先别");
+    await box.press("Escape");
+    await box.press("2");
+    await expect(box).toHaveValue("先别2");
+    await expect(dock).toBeVisible();
+    await box.press("Enter");
+    await page.waitForTimeout(300);
+    await expect(dock).toBeVisible();
+    await expect(page.getByText(/^已(允许|拒绝)/)).toHaveCount(0);
+
+    // 空输入框里的数字多半是要打字；输入法组合时的回车也不算。
+    await box.fill("");
+    await box.press("2");
+    await expect(box).toHaveValue("2");
+    await box.fill("");
+    await box.evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true })));
+    await expect(dock.getByRole("button", { name: /^本次允许/ })).toBeEnabled();
+
+    await box.press("Enter");
+    await expect(page.getByText("已允许（本次）")).toBeVisible();
+    await expect(page.getByRole("group", { name: "等你确认" }).getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
+
+    // 已经在等的审批：打开任务后焦点在卡片上，Esc 拒绝。
+    await open(page, "查看测试配置");
+    await expect(dock).toBeFocused();
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("已拒绝")).toBeVisible();
+    await expect(dock).toHaveCount(0);
+
+    await open(page, "受托：运行迁移（上级判断中）");
+    await expect(dock).toBeFocused();
+    await page.waitForTimeout(400);
+    await page.keyboard.press("2");
+    await expect(page.getByText(/^已允许（本/)).toBeVisible();
+  });
+});

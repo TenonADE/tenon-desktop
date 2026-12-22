@@ -27,7 +27,8 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
 
     // 只显示 harness 给出的选项。
     await expect(page.getByText("等待你审批")).toBeVisible();
-    await expect(page.getByText("3 个工具调用")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "读取了 2 个文件 搜索了 1 次" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "编辑了 client.ts +1 −1 等待执行 pnpm test" })).toHaveCount(1);
     await expect(page.getByRole("button", { name: /^(本次允许|本任务允许|拒绝)/ })).toHaveCount(3);
     await expect(page.getByRole("button", { name: /^总是允许/ })).toHaveCount(0);
     await shot(page, "mock-approval");
@@ -41,7 +42,8 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await answer.fill("补一个断线重连用例");
     await shot(page, "mock-question");
     await answer.press("Enter");
-    await expect(page.getByText("已回答：补一个断线重连用例")).toBeVisible();
+    await expect(page.getByText("已回答", { exact: true })).toBeVisible();
+    await expect(page.getByText("补一个断线重连用例", { exact: true })).toBeVisible();
     await expect(page.getByText(/好的：补一个断线重连用例。/)).toBeVisible();
     await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
     await expect(page.getByText(/收到：「检查断线补推」/)).toHaveCount(1);
