@@ -7,9 +7,8 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
 import { isMac, shortcut } from "@/lib/shortcuts";
-import { currentPeer } from "@/state/session-reducer";
 import { SIDEBAR, toggleSidebar, useShell } from "@/state/shell";
-import { sessionRuntimeLabel, useApp } from "@/state/store";
+import { composerHost, sessionRuntimeLabel, useApp } from "@/state/store";
 import { CommandPalette } from "./command-palette";
 import { ConnectHostDialog } from "./connect-host-dialog";
 import { Home } from "./home";
@@ -46,11 +45,8 @@ function Header() {
   const t = useT();
   const selectedId = useApp((state) => state.selectedId);
   const title = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.title : undefined));
-  const agent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, state.plugins));
-  const runtime = useApp((state) => {
-    const slice = selectedId ? state.sessions[selectedId] : undefined;
-    return slice ? sessionRuntimeLabel(state, slice.session?.runtimeId, currentPeer(slice)) : undefined;
-  });
+  const agent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, composerHost(state).plugins));
+  const runtime = useApp((state) => selectedId ? sessionRuntimeLabel(state, selectedId) : undefined);
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
   const heading = selectedId ? title || t("common.unnamedSession") : t(agent ? "app.newSuperAgent" : "app.newSession");
   return (
@@ -76,12 +72,10 @@ function Header() {
 function Main() {
   const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
-  const hostId = useApp((state) => state.host?.id);
   const open = useShell((state) => state.open);
   const dragging = useShell((state) => state.dragging);
   return (
     <main
-      key={hostId ?? "local"}
       className={cn(
         "my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-app",
         !dragging && "transition-[margin-left] duration-slow", !open && "ml-2",

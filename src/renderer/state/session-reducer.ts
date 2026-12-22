@@ -11,10 +11,13 @@ import {
   type Turn,
   type TurnError,
 } from "@tenonade/protocol";
+import { LOCAL_HOST } from "../../shared/bridge";
 import { t } from "../i18n";
 
 export interface SessionSlice {
   id: string;
+  /** 持有会话日志的电脑。远端 Run 不改变会话归属。 */
+  hostId: string;
   session?: Session;
   cursor: number;
   /** 按条目首次出现的顺序排列，每个条目 ID 只占一个位置。 */
@@ -55,9 +58,9 @@ export interface PluginTurn {
   tokens?: Tokens;
 }
 
-export function emptySlice(id: string): SessionSlice {
+export function emptySlice(id: string, hostId: string = LOCAL_HOST): SessionSlice {
   return {
-    id,
+    id, hostId,
     cursor: 0,
     items: [],
     index: {},
@@ -200,7 +203,7 @@ function startTurn(slice: SessionSlice, turn: Turn, live: boolean): SessionSlice
 
 /** 用快照重建会话：条目直接装入，实体给出会话、Run 和轮次状态，cursor 取快照的 cursor。previous 里同一轮的开始时间沿用。 */
 export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): SessionSlice {
-  let slice = emptySlice(snapshot.sessionId);
+  let slice = emptySlice(snapshot.sessionId, previous?.hostId);
   for (const item of snapshot.items) slice = put(slice, item);
   const runIds = new Set<string>();
   for (const entity of snapshot.entities) {

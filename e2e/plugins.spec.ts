@@ -27,8 +27,16 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(plugins.getByRole("list", { name: "注意力队列 视图" })).toContainText("等你：受托会话运行迁移");
     await shot(page, "plugins-view");
 
-    // 动作表单：枚举、布尔、宿主选择器、文本；结果写回视图。
+    // 断线期间保留视图，重连后继续接收本机插件的推送。
+    await page.getByRole("button", { name: "模拟断线" }).click();
+    const reconnecting = page.getByRole("status").filter({ hasText: "正在重连" });
+    await expect(reconnecting).toBeVisible();
+    await expect(plugins.getByRole("list", { name: "注意力队列 视图" })).toContainText("等你：受托会话运行迁移");
+    await expect(reconnecting).toBeHidden();
+
+    // 宿主选择器只列本机任务，动作结果写回重新订阅的视图。
     const form = plugins.getByRole("form", { name: "动作 更新策略" });
+    await expect(form.getByRole("option", { name: "检查移动端构建" })).toHaveCount(0);
     await expect(form.getByRole("button", { name: "更新策略" })).toBeDisabled();
     await form.getByRole("combobox", { name: "协调会话" }).selectOption({ label: "Super agent 协调（唤醒）" });
     await form.getByRole("textbox", { name: "备注" }).fill("只批只读");

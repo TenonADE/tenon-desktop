@@ -80,7 +80,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       const { peerId: peerA }: PeerIdentity = tenon(home, "peer", "identity");
       const { peerId: peerB }: PeerIdentity = tenon(homeB, "peer", "identity");
 
-      // A：查看本机身份，粘贴 B 的邀请。配对不打开任何开关，开出站后提示 B 尚未授权。
+      // A 只粘贴一次 B 的邀请，同时建立用户连接和 daemon 出站目标。
       const page = await start();
       const nav = page.getByRole("navigation");
       await expect(nav.getByText("work")).toBeVisible();
@@ -91,20 +91,23 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       const pairInput = settings.getByLabel("目标电脑邀请");
       await pairInput.fill("tenon://pair?invalid");
       await settings.getByRole("button", { name: "配对", exact: true }).click();
-      await expect(settings.getByRole("alert")).toHaveText("邀请格式无效。请复制目标电脑生成的完整邀请");
+      await expect(settings.getByRole("alert")).toHaveText("配对链接格式无效");
       await pairInput.fill(invite());
       await settings.getByRole("button", { name: "配对", exact: true }).click();
       await expect(settings.getByRole("status")).toContainText("已配对 b-host");
       const rowB = settings.getByRole("listitem", { name: "电脑 b-host" });
       await expect(rowB.getByLabel("b-host 的公钥", { exact: true })).toHaveText(peerB);
       const outbound = rowB.getByRole("checkbox", { name: "向此电脑交办" });
+      await expect(nav.getByRole("group", { name: "b-host" }).getByText("work")).toBeVisible();
+      await expect(nav.getByRole("group", { name: "本机" }).getByText("work")).toBeVisible();
+      // 分别验证可关闭、可开启。两端开关的初始值由运行中的 daemon 决定。
+      if (await outbound.isChecked()) await outbound.click();
       await expect(outbound).not.toBeChecked();
       await outbound.click();
       await expect(outbound).toBeChecked();
-      await expect(rowB.getByRole("alert")).toContainText("目标电脑尚未授权本机");
-      await shot(page, "peers-a-unauthorized");
+      await shot(page, "peers-a-paired");
 
-      // B 的桌面端：来源 A 默认关闭；开启时先看风险说明，默认完全档，再调到协作并试一次按项目调低。
+      // B 的桌面端按来源关闭并重新开启，再调到协作并试一次按项目调低。
       seedLanguage(join(homeB, "profile"));
       const appB = await _electron.launch({
         args: ["--user-data-dir=" + join(homeB, "profile"), process.cwd(), "--background"],
@@ -118,7 +121,10 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         await pageB.getByRole("button", { name: "电脑与配对" }).click();
         const rowA = pageB.getByRole("listitem", { name: "电脑 a-host" });
         const allow = rowA.getByRole("checkbox", { name: "允许这台电脑向本机交办" });
+        await expect(allow).toBeEnabled();
+        if (await allow.isChecked()) await allow.click();
         await expect(allow).not.toBeChecked();
+        await expect(rowB.getByRole("alert")).toContainText("目标电脑尚未授权本机");
         await allow.click();
         const confirm = pageB.getByRole("dialog", { name: "允许 a-host 向本机交办" });
         await expect(confirm).toContainText("将使用完全档");
@@ -164,15 +170,10 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
       await shot(page, "peers-card-pending");
 
-      // 桌面端没连过 B：给出连接引导，配对后切到 B 并打开受托会话，在 B 上审批和回答。
+      // A 和 B 同时在线，点卡片直接在 B 的连接上打开，无需第二份邀请。
       await card.click();
-      const guide = page.getByRole("dialog", { name: "连接 b-host" });
-      await expect(guide).toContainText("不能代替桌面端访问");
-      await shot(page, "peers-connect-guide");
-      await guide.getByLabel("配对链接").fill(invite());
-      await guide.getByRole("button", { name: "配对并打开" }).click();
-      const switcher = page.getByRole("button", { name: /^切换电脑/ });
-      await expect(switcher).toHaveText("b-host");
+      await expect(page.getByRole("dialog", { name: "连接 b-host" })).toHaveCount(0);
+      await expect(nav.getByText("请 B 机核对测试命令")).toBeVisible();
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toBeVisible();
       const back = page.getByRole("button", { name: "来自 本机 的交办，点击回到发起的任务" });
       await expect(back).toBeVisible();
@@ -184,13 +185,13 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
 
       // 来源条回到 A 的发起会话，回执 #1 已到。
       await back.click();
-      await expect(switcher).toHaveText("本机");
+      await expect(page.locator("header")).toContainText("请 B 机核对测试命令");
       await expect(card).toContainText("回执 #1：完成：需要审批：核对 B 机测试命令（已收到口令）");
       await expect(card).not.toContainText("待审批");
 
-      // 已配对 B：点卡片直接切过去续聊，第二轮回执回到 A。
+      // 已配对 B：点卡片直接续聊，第二轮回执回到 A。
       await card.click();
-      await expect(switcher).toHaveText("b-host");
+      await expect(page.locator("header")).toContainText("需要审批：核对 B 机测试命令");
       await expect(back).toBeVisible();
       await send(page, "再核对一次构建命令");
       await expect(page.getByText("完成：再核对一次构建命令", { exact: true })).toBeVisible();
@@ -202,7 +203,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
 
       // 单侧断线：在 B 上等审批时 B 退出。界面保留内容并置灰，禁止审批和续聊。
       await card.click();
-      await expect(switcher).toHaveText("b-host");
+      await expect(page.locator("header")).toContainText("需要审批：核对 B 机测试命令");
       await send(page, "需要审批：第三轮");
       const approve = page.getByRole("button", { name: /^本次允许/ });
       await expect(approve).toBeVisible();
@@ -214,12 +215,12 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await box.fill("先写着");
       await expect(page.getByRole("button", { name: "排队", exact: true })).toBeDisabled();
       await box.fill("");
-      await expect(switcher).toHaveText("b-host");
+      await expect(page.locator("header")).toContainText("需要审批：核对 B 机测试命令");
       await shot(page, "peers-child-offline");
 
       // 回到 A：结果不明、目标机离线都有说明；取消请求等目标机确认。
       await back.click();
-      await expect(switcher).toHaveText("本机");
+      await expect(page.locator("header")).toContainText("请 B 机核对测试命令");
       await expect(card).toContainText("状态未知");
       await expect(card).toContainText("结果不明");
       await expect(card).toContainText("目标电脑离线");

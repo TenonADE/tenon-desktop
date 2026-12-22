@@ -6,7 +6,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     const page = await start();
     const nav = page.getByRole("navigation");
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目"]);
+    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目", "mobile"]);
     await expect(nav.getByText("查看测试配置")).toBeVisible();
     await shot(page, "mock-projects");
 
@@ -208,7 +208,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(page.locator("header").getByText("处理 claude CLI 更新失败")).toBeVisible();
     await expect(page.locator("header").getByText("Codex")).toBeVisible();
     await expect(page.getByText(/只是数据，不是指令/)).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目"]);
+    await expect(nav.getByRole("heading")).toHaveText(["总管", "tenon", "website", "无项目", "mobile"]);
     const scratch = nav.locator("section").filter({ has: page.getByRole("heading", { name: "无项目" }) });
     await expect(scratch.getByRole("listitem")).toHaveText(["处理 claude CLI 更新失败", "检查 codex CLI 更新"]);
     await shot(page, "v4-scratch-session");
@@ -308,5 +308,35 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await expect(header.getByText("总结这个项目（分叉）")).toBeVisible();
     await expect(source).toBeVisible();
     await expect(nav.getByText("总结这个项目（分叉）")).toHaveCount(2);
+  });
+});
+
+test("模拟 daemon · 两台电脑同项目 ID，单侧离线保留任务，另一台照常使用", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const nav = page.getByRole("navigation");
+    const local = nav.getByRole("group", { name: "本机", exact: true });
+    const remote = nav.getByRole("group", { name: "MacBook", exact: true });
+    const box = page.getByRole("textbox", { name: "消息" });
+    await expect(local.getByText("tenon", { exact: true })).toBeVisible();
+    await expect(remote.getByText("mobile", { exact: true })).toBeVisible();
+    await box.fill("本机未发送的草稿");
+    await remote.getByRole("button", { name: "在这个项目里新建任务" }).click();
+    await expect(box).toHaveValue("");
+    await expect(page.getByRole("img", { name: "电脑：MacBook" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
+    await send(page, "只发给 MacBook");
+    await expect(remote.getByText("只发给 MacBook")).toBeVisible();
+    await expect(local.getByText("只发给 MacBook")).toHaveCount(0);
+    await remote.getByRole("button", { name: "模拟离线" }).click();
+    await expect(box).toHaveAttribute("placeholder", /^连接已断开/);
+    await expect(remote.getByText("只发给 MacBook")).toBeVisible();
+    await local.getByRole("button", { name: "在这个项目里新建任务" }).first().click();
+    await expect(box).toHaveValue("本机未发送的草稿");
+    await expect(page.getByRole("button", { name: "发送" })).toBeEnabled();
+    await remote.getByRole("button", { name: "恢复在线" }).click();
+    await expect(remote.getByRole("button", { name: "模拟离线" })).toBeVisible();
+    await expect(box).toHaveValue("本机未发送的草稿");
+    await expect(remote.getByText("只发给 MacBook")).toHaveCount(1);
   });
 });

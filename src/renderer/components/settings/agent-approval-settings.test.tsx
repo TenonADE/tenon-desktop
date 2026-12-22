@@ -1,16 +1,19 @@
 // 设置里的 agent 审批开关：协商后才显示，只读连接下不能改。
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { useApp, type AppState } from "@/state/store";
+import { useApp, type HostState } from "@/state/store";
 import { AgentApprovalSettings } from "./agent-approval-settings";
 
 const initial = { ...useApp.getInitialState() };
-const seed = (patch: Partial<AppState>) => Object.assign(useApp.getInitialState(), patch);
+const seed = (patch: Partial<HostState>) => {
+  const state = useApp.getInitialState();
+  state.hosts = { local: { ...state.hosts.local, ...patch } };
+};
 afterEach(() => {
   Object.assign(useApp.getInitialState(), initial);
 });
 
-const open = { features: { ...initial.features, agentApproval: true } };
+const open = { features: { ...initial.hosts.local.features, agentApproval: true } };
 const toggle = (html: string, label: string) => html.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0];
 
 describe("agent 审批开关", () => {

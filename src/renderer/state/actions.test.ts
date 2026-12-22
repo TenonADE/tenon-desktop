@@ -1,11 +1,12 @@
 // 界面动作连模拟 daemon（演示场景，已协商 remoteRun）：新会话和交接带上所选的远端目标。
+import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSession, handoff, listArchived, loadAgentApproval, newDraft, openSession, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setPage, setPinned, startClient, stopTurn,
+  archiveSession, createPairingOffer, handoff, listArchived, loadAgentApproval, newDraft, openSession, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, startClients, stopClients, stopTurn,
 } from "./actions";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
-import { useApp } from "./store";
+import { updateHost, useApp } from "./store";
 
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const onMacbook = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
@@ -21,10 +22,10 @@ beforeAll(async () => {
     getItem: (key: string) => saved.get(key) ?? null,
     setItem: (key: string, value: string) => void saved.set(key, value),
   });
-  startClient(true, null);
-  await until(() => useApp.getState().remoteRuntimes.length > 0 && useApp.getState().sessionOrder.length > 0);
+  startClients(true);
+  await until(() => useApp.getState().hosts.local.remoteRuntimes.length > 0 && useApp.getState().sessionOrder.length > 0);
 });
-afterAll(() => vi.unstubAllGlobals());
+afterAll(() => { stopClients(); vi.unstubAllGlobals(); });
 
 describe("远端 Run 的界面动作", () => {
   it("选中其他电脑上的 Runtime 后，新会话带 remote 并在那台电脑上运行", async () => {
@@ -53,12 +54,12 @@ describe("远端 Run 的界面动作", () => {
 
 describe("agent 审批开关", () => {
   it("读到默认值，修改一项时带上另一项的当前值", async () => {
-    await loadAgentApproval();
-    expect(useApp.getState().agentApproval).toEqual({ sessions: false, superAgent: true, readOnly: false });
-    await setAgentApproval({ sessions: true });
-    expect(useApp.getState().agentApproval).toEqual({ sessions: true, superAgent: true, readOnly: false });
-    await setAgentApproval({ superAgent: false });
-    expect(useApp.getState().agentApproval).toEqual({ sessions: true, superAgent: false, readOnly: false });
+    await loadAgentApproval("local");
+    expect(useApp.getState().hosts.local.agentApproval).toEqual({ sessions: false, superAgent: true, readOnly: false });
+    await setAgentApproval("local", { sessions: true });
+    expect(useApp.getState().hosts.local.agentApproval).toEqual({ sessions: true, superAgent: true, readOnly: false });
+    await setAgentApproval("local", { superAgent: false });
+    expect(useApp.getState().hosts.local.agentApproval).toEqual({ sessions: true, superAgent: false, readOnly: false });
   });
 });
 
@@ -73,7 +74,7 @@ describe("插件页和设置页", () => {
     setPage("settings");
     await stopTurn(id);
     await until(() => useApp.getState().sessions[id]?.activeTurnId === undefined);
-    const read = () => (useApp.getState().readSeq[id] ?? 0) >= useApp.getState().sessions[id]!.cursor;
+    const read = () => (useApp.getState().hosts.local.readSeq[id] ?? 0) >= useApp.getState().sessions[id]!.cursor;
     expect(read()).toBe(false);
     setPage(undefined);
     expect(useApp.getState().selectedId).toBe(id);
@@ -83,15 +84,15 @@ describe("插件页和设置页", () => {
 
 describe("新任务的插件绑定", () => {
   it("清掉所有协调插件的绑定，保留其他插件", () => {
-    const { plugins } = useApp.getState();
+    const { plugins } = useApp.getState().hosts.local;
     const agent = plugins.find((plugin) => plugin.manifest.id === "super-agent")!;
-    useApp.setState({ plugins: [...plugins, { ...agent, manifest: { ...agent.manifest, id: "other-agent" } }] });
+    updateHost("local", { plugins: [...plugins, { ...agent, manifest: { ...agent.manifest, id: "other-agent" } }] });
     useApp.setState((state) => ({ draft: { ...state.draft, plugins: [{ pluginId: "other-agent" }, { pluginId: "probe" }] } }));
     newDraft();
     expect(useApp.getState().draft.plugins).toEqual([{ pluginId: "probe" }]);
-    newDraft(true);
+    newDraft({ coordinator: true });
     expect(useApp.getState().draft.plugins).toMatchObject([{ pluginId: "super-agent" }]);
-    useApp.setState({ plugins });
+    updateHost("local", { plugins });
   });
 });
 
@@ -117,4 +118,18 @@ describe("任务整理", () => {
     expect(await restoreSession(id)).toBe(true);
     await until(listed);
   });
+});
+
+it("模拟配对和移除不经过真实桌面端的连接通道", async () => {
+  const bridge = { pairHost: vi.fn<DesktopBridge["pairHost"]>(), removeHost: vi.fn<DesktopBridge["removeHost"]>() };
+  vi.stubGlobal("window", { tenon: bridge });
+  await setLanEnabled(true);
+  const { link } = await createPairingOffer();
+  await removeHost(MACBOOK);
+  await expect(pairHost("invalid")).rejects.toThrow("配对链接格式无效");
+  const paired = await pairHost(link);
+  expect(paired.id).toBe(MACBOOK);
+  await until(() => useApp.getState().hosts[MACBOOK]?.connection.status === "open");
+  expect(bridge.pairHost).not.toHaveBeenCalled();
+  expect(bridge.removeHost).not.toHaveBeenCalled();
 });

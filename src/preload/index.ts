@@ -4,7 +4,7 @@ import {
   TRANSPORT_PORT_MESSAGE,
   type DesktopBridge,
   type HostResult,
-  type Hosts,
+  type HostInfo,
   type TransportOpenResult,
 } from "../shared/bridge";
 import type { LanguageState } from "../shared/i18n";
@@ -19,8 +19,13 @@ ipcRenderer.on(Channels.transportPort, (event, requestId: string) => {
 const bridge: DesktopBridge = {
   platform: process.platform,
   openTransport: (id, requestId) => ipcRenderer.invoke(Channels.transportOpen, id, requestId) as Promise<TransportOpenResult>,
-  listHosts: () => ipcRenderer.invoke(Channels.hostsList) as Promise<Hosts>,
-  selectHost: (id) => ipcRenderer.invoke(Channels.hostsSelect, id) as Promise<HostResult>,
+  listHosts: () => ipcRenderer.invoke(Channels.hostsList) as Promise<HostInfo[]>,
+  onHostsChanged: (listener) => {
+    const receive = (_event: Electron.IpcRendererEvent, hosts: HostInfo[]) => listener(hosts);
+    ipcRenderer.on(Channels.hostsChanged, receive);
+    return () => ipcRenderer.removeListener(Channels.hostsChanged, receive);
+  },
+  removeHost: (id) => ipcRenderer.invoke(Channels.hostsRemove, id) as Promise<void>,
   pairHost: (link) => ipcRenderer.invoke(Channels.hostsPair, link) as Promise<HostResult>,
   pickDirectory: (title) => ipcRenderer.invoke(Channels.dialogPickDirectory, title) as Promise<string | null>,
   openDirectory: (path) => ipcRenderer.invoke(Channels.shellOpenDirectory, path) as Promise<boolean>,

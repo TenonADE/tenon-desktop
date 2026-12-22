@@ -314,7 +314,7 @@ describe("跨机能力协商", () => {
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
-      attachments: false, sessionManagement: false,
+      attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -330,7 +330,7 @@ describe("跨机能力协商", () => {
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
-      attachments: false, sessionManagement: false,
+      attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -530,4 +530,25 @@ describe("任务管理", () => {
     expect(await listed()).toEqual([other.id, child.id, parent.id]);
     client.stop();
   });
+});
+
+it("旧 daemon 缺多机能力时不试发新命令，远端添加项目额外要求 projectDirectories", async () => {
+  const daemon = new MockDaemon({ features: { sessionManagement: true } });
+  const remote = new ProtocolClient({ hostId: "remote", open: daemon.open });
+  remote.start();
+  await settle();
+  try {
+    for (const command of [
+      { type: "SetLanEnabled", enabled: true }, { type: "ListDirectory" }, { type: "AddProject", path: "/app" },
+      { type: "GetAssistSettings" }, { type: "SetAssistSettings", title: { mode: "off" } },
+    ] as const) {
+      await expect(remote.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+    }
+    expect(daemon.received.filter((message) => message.type === "Request")).toHaveLength(0);
+  } finally {
+    remote.stop();
+  }
+  const { client } = await connect(daemon);
+  await expect(client.request({ type: "AddProject", path: "/app" })).resolves.toMatchObject({ type: "Project", path: "/app" });
+  client.stop();
 });

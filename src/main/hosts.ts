@@ -3,7 +3,7 @@ import { isIPv4 } from "node:net";
 import { join } from "node:path";
 import { generateKeyPair, parseMdnsTxt, parsePairingLink } from "@tenonade/protocol/connection";
 import Bonjour from "bonjour-service";
-import type { HostInfo, Hosts } from "../shared/bridge";
+import type { HostInfo, PairedHost } from "../shared/bridge";
 import { t } from "./language";
 import { openRemote } from "./remote-link";
 
@@ -12,11 +12,6 @@ interface Host {
   name: string;
   publicKey: string;
   addresses: string[];
-}
-
-interface Saved {
-  selected: string | null;
-  hosts: Host[];
 }
 
 function readPrivate(file: string) {
@@ -31,7 +26,7 @@ function info(host: Host): HostInfo {
   return { id: host.publicKey, name: host.name };
 }
 
-// TXT 只用来找地址。即使广播与已配对主机同名，也不能更改本地信任或选中目标。
+// TXT 只用来找地址。即使广播与已配对主机同名，也不能更改本地信任。
 function advertisedHosts(services: Bonjour.Service[]): Host[] {
   return services.flatMap(({ txt, addresses, referer, port }) => {
     if (!Number.isInteger(port) || port < 1 || port > 65535) return [];
@@ -54,7 +49,7 @@ function advertisedHosts(services: Bonjour.Service[]): Host[] {
 export class HostDirectory {
   private readonly keyFile: string;
   private readonly hostsFile: string;
-  private saved: Saved;
+  private hosts: Host[];
   private readonly bonjour: Bonjour;
   private browser: Bonjour.Browser;
 
@@ -62,7 +57,7 @@ export class HostDirectory {
     this.keyFile = join(directory, "client.key");
     this.hostsFile = join(directory, "paired-hosts.json");
     const file = readPrivate(this.hostsFile);
-    this.saved = file ? JSON.parse(file.toString("utf8")) : { selected: null, hosts: [] };
+    this.hosts = file ? JSON.parse(file.toString("utf8")).hosts : [];
     this.bonjour = new Bonjour({}, () => console.warn("mDNS 发现暂不可用"));
     this.browser = this.bonjour.find({ type: "tenon", protocol: "tcp" });
   }
@@ -78,37 +73,29 @@ export class HostDirectory {
     return secretKey;
   }
 
-  private save(next: Saved) {
+  private save(hosts: Host[]) {
     const temporary = this.hostsFile + "." + process.pid + ".tmp";
-    writeFileSync(temporary, JSON.stringify(next), { mode: 0o600, flag: "wx" });
+    writeFileSync(temporary, JSON.stringify({ hosts }), { mode: 0o600, flag: "wx" });
     renameSync(temporary, this.hostsFile);
-    this.saved = next;
+    this.hosts = hosts;
   }
 
   private lookup(id: string) {
-    const host = this.saved.hosts.find((item) => item.publicKey === id);
+    const host = this.hosts.find((item) => item.publicKey === id);
     if (!host) throw new Error(t("main.pairFirst"));
     return host;
   }
 
-  get selected() {
-    return this.saved.selected;
+  list(): HostInfo[] {
+    return this.hosts.map(info);
   }
 
-  list(): Hosts {
-    return {
-      current: this.selected === null ? null : info(this.lookup(this.selected)),
-      paired: this.saved.hosts.map(info),
-    };
+  remove(id: string) {
+    const host = this.lookup(id);
+    this.save(this.hosts.filter((item) => item !== host));
   }
 
-  select(id: string | null) {
-    const current = id === null ? null : info(this.lookup(id));
-    this.save({ ...this.saved, selected: id });
-    return current;
-  }
-
-  async pair(link: string, signal: AbortSignal) {
+  async pair(link: string, signal: AbortSignal): Promise<PairedHost> {
     let parsed;
     try {
       parsed = parsePairingLink(link.trim());
@@ -120,11 +107,10 @@ export class HostDirectory {
     signal.throwIfAborted();
     const { deviceId, name, publicKey } = connection.host;
     const host = {
-      deviceId, name, publicKey: Buffer.from(publicKey).toString("base64url"), addresses: parsed.addresses,
+      deviceId, name, publicKey: Buffer.from(publicKey).toString("base64url"), addresses: [...new Set(parsed.addresses)],
     };
-    const hosts = this.saved.hosts.filter((item) => item.publicKey !== host.publicKey);
-    this.save({ selected: host.publicKey, hosts: [...hosts, host] });
-    return info(host);
+    this.save([...this.hosts.filter((item) => item.publicKey !== host.publicKey), host]);
+    return { ...info(host), deviceId, addresses: host.addresses as PairedHost["addresses"] };
   }
 
   async connect(id: string, signal: AbortSignal) {

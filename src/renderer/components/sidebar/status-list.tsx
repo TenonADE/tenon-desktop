@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { groupByStatus, taskKind, taskTree, type StatusCard, type StatusGroupKey } from "@/lib/sidebar-groups";
 import { selectSession } from "@/state/actions";
 import { groupKey, useShell } from "@/state/shell";
-import { selectRowStatus, useApp, useSlice } from "@/state/store";
+import { sessionHost, sessionProject, selectRowStatus, useApp, useSlice } from "@/state/store";
 import { kindLabels } from "./session-list";
 import { StatusMark, StatusSlot } from "./status-slot";
 import { TaskActions, yieldToMenu } from "./task-actions";
@@ -33,10 +33,10 @@ const childLabels = {
 function Place({ id }: { id: string }) {
   const t = useT();
   const session = useSlice(id, (slice) => slice.session);
-  const project = useApp((state) => state.projects.find((item) => item.id === session?.projectId));
-  const plugins = useApp((state) => state.plugins);
+  const project = useApp((state) => sessionProject(state, id));
+  const plugins = useApp((state) => sessionHost(state, id)?.plugins) ?? [];
   const kind = taskKind(session, project, plugins);
-  const iconKey = groupKey(useApp((state) => state.host?.id), session?.projectId ?? "");
+  const iconKey = groupKey(useApp((state) => state.sessions[id]?.hostId), session?.projectId ?? "");
   const emoji = useShell((state) => (kind === "project" ? state.icons[iconKey] : undefined));
   const Icon = kind === "agents" ? Waypoints : Folder;
   return (
@@ -129,11 +129,11 @@ function Group({ name, cards }: { name: StatusGroupKey; cards: StatusCard[] }) {
   );
 }
 
-/** 当前电脑的全部任务，按是否需要你处理分组。 */
+/** 所有电脑的任务，按是否需要你处理分组。 */
 export function StatusList() {
   const t = useT();
   const order = useApp((state) => state.sessionOrder);
-  const connected = useApp((state) => state.connection.status === "open");
+  const connected = useApp((state) => Object.values(state.hosts).some((host) => host.connection.status === "open"));
   const sessions = useApp(useShallow((state) => order.map((id) => state.sessions[id]?.session)));
   const statuses = useApp(useShallow((state) => order.map((id) => {
     const status = selectRowStatus(state, id);

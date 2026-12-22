@@ -5,12 +5,13 @@ import type { ImportThemeResult, ThemePreference, ThemeState } from "./theme";
 // 系统能力的通道一律按 `desktop:<域>:<动作>` 命名；业务消息不走这里，走 MessagePort。
 
 export const Channels = {
-  /** 连接当前主机，成功后主进程经 transportPort 送来 MessagePort。 */
+  /** 按电脑独立连接，成功后主进程经 transportPort 送来 MessagePort。 */
   transportOpen: "desktop:transport:open",
   transportPort: "desktop:transport:port",
   hostsList: "desktop:hosts:list",
   hostsPair: "desktop:hosts:pair",
-  hostsSelect: "desktop:hosts:select",
+  hostsRemove: "desktop:hosts:remove",
+  hostsChanged: "desktop:hosts:changed",
   /** 选本地目录，例如安装插件。取消时返回 null。 */
   dialogPickDirectory: "desktop:dialog:pick-directory",
   /** 在访达或资源管理器里打开本机的文件夹。 */
@@ -33,17 +34,21 @@ export const MAX_LINE_BYTES = 1024 * 1024;
 
 export type TransportOpenResult = { ok: true } | { ok: false; error: string };
 
+/** 远端 ID 是配对时核验的公钥，本机 Unix socket 单独保留一个键。 */
+export const LOCAL_HOST = "local";
+
 export interface HostInfo {
   id: string;
   name: string;
 }
 
-export interface Hosts {
-  current: HostInfo | null;
-  paired: HostInfo[];
+/** 仅配对成功时返回，供本机 daemon 登记出站目标。 */
+export interface PairedHost extends HostInfo {
+  deviceId: string;
+  addresses: [string, ...string[]];
 }
 
-export type HostResult = { ok: true; current: HostInfo | null } | { ok: false; error: string };
+export type HostResult = { ok: true; host: PairedHost } | { ok: false; error: string };
 
 /**
  * MessagePort 上主进程发往渲染层的帧：
@@ -56,9 +61,10 @@ export type PortFrame = string | LinkClosed;
 
 export interface DesktopBridge {
   platform: string;
-  openTransport(hostId: string | null, requestId: string): Promise<TransportOpenResult>;
-  listHosts(): Promise<Hosts>;
-  selectHost(hostId: string | null): Promise<HostResult>;
+  openTransport(hostId: string, requestId: string): Promise<TransportOpenResult>;
+  listHosts(): Promise<HostInfo[]>;
+  onHostsChanged(listener: (hosts: HostInfo[]) => void): () => void;
+  removeHost(hostId: string): Promise<void>;
   pairHost(link: string): Promise<HostResult>;
   pickDirectory(title: string): Promise<string | null>;
   /** 路径不是已有的文件夹，或系统打不开时返回 false。 */

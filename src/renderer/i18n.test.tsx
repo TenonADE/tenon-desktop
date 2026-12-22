@@ -21,7 +21,7 @@ const runtime = { id: "r", harness: "claude", cliVersion: "2.1.0", discoveryStat
 
 describe("切换语言", () => {
   it("组件重新渲染后显示新语言", () => {
-    Object.assign(useApp.getInitialState(), { connection: { status: "reconnecting" as const } });
+    Object.assign(useApp.getInitialState(), { hosts: { local: { ...initial.hosts.local, connection: { status: "reconnecting" } } } });
     expect(renderToStaticMarkup(<ConnectionBanner />)).toContain("正在重连");
     applyLanguage({ preference: "en", locale: "en" });
     expect(renderToStaticMarkup(<ConnectionBanner />)).toContain("Lost connection to this computer. Reconnecting…");

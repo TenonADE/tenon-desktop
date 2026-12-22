@@ -15,7 +15,7 @@ import {
 import {
   checkRuntimeUpdate, errorText, handUpdateFailureToAgent, refreshQuota, refreshRuntime, updateRuntime,
 } from "@/state/actions";
-import { useApp } from "@/state/store";
+import { composerHost, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
 const TONE: Record<DiscoveryStatus, string> = {
@@ -45,6 +45,7 @@ function useBusy() {
 }
 
 function Quota({ runtime }: { runtime: Runtime }) {
+  const hostId = useApp((state) => composerHost(state).id);
   const t = useT();
   const [busy, run] = useBusy();
   const { quotaReport, refreshQuota: canRefresh } = runtime.capabilities;
@@ -60,7 +61,7 @@ function Quota({ runtime }: { runtime: Runtime }) {
         ))}
       </div>
       {canRefresh ? (
-        <Button size="sm" disabled={!!busy} onClick={() => void run("quota", () => refreshQuota(runtime.id),
+        <Button size="sm" disabled={!!busy} onClick={() => void run("quota", () => refreshQuota(hostId, runtime.id),
           (error) => toastError(t("runtime.refreshQuotaFailed"), errorText(error)))}>
           {busy ? <Spinner /> : <RefreshCw />}{t("runtime.refreshQuota")}
         </Button>
@@ -73,9 +74,10 @@ function Quota({ runtime }: { runtime: Runtime }) {
 
 /** 交给 agent：选一个同设备的可用 Runtime，新建无项目会话并发出处理目标。 */
 function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: string; onDone(): void }) {
+  const hostId = useApp((state) => composerHost(state).id);
   const t = useT();
   const candidates = useApp(useShallow((state) =>
-    state.runtimes.filter((item) => item.deviceId === runtime.deviceId && isUsable(item))));
+    composerHost(state).runtimes.filter((item) => item.deviceId === runtime.deviceId && isUsable(item))));
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -83,7 +85,7 @@ function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: 
   const submit = async () => {
     if (!chosen) return;
     setBusy(true);
-    const ok = await handUpdateFailureToAgent(runtime, chosen, message);
+    const ok = await handUpdateFailureToAgent(hostId, runtime, chosen, message);
     setBusy(false);
     if (!ok) return;
     setOpen(false);
@@ -120,6 +122,7 @@ function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: 
 }
 
 function CliUpdate({ runtime }: { runtime: Runtime }) {
+  const hostId = useApp((state) => composerHost(state).id);
   const t = useT();
   const [busy, run] = useBusy();
   const [info, setInfo] = useState<RuntimeUpdateInfo>();
@@ -132,11 +135,11 @@ function CliUpdate({ runtime }: { runtime: Runtime }) {
   const check = () => run("check", async () => {
     setFailure(undefined);
     setUpdated(undefined);
-    setInfo(await checkRuntimeUpdate(runtime.id));
+    setInfo(await checkRuntimeUpdate(hostId, runtime.id));
   }, (error) => toastError(t("runtime.checkFailed"), errorText(error)));
   const update = () => run("update", async () => {
     setFailure(undefined);
-    const next = await updateRuntime(runtime.id);
+    const next = await updateRuntime(hostId, runtime.id);
     setInfo(undefined);
     setUpdated(next.cliVersion ? t("runtime.updatedTo", { version: next.cliVersion }) : t("runtime.updated"));
   }, (error) => setFailure(errorText(error)));
@@ -197,6 +200,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function RuntimeRow({ runtime }: { runtime: Runtime }) {
+  const hostId = useApp((state) => composerHost(state).id);
   const t = useT();
   const [busy, run] = useBusy();
   const status = discoveryOf(runtime);
@@ -212,7 +216,7 @@ export function RuntimeRow({ runtime }: { runtime: Runtime }) {
         {runtime.cliVersion && <span className="text-xs text-fg-muted">v{runtime.cliVersion}</span>}
         <Button
           size="sm" variant="ghost" className="ml-auto" disabled={!!busy} aria-label={`${t("common.refresh")} ${runtime.harness}/${runtime.accountId}`}
-          onClick={() => void run("refresh", () => refreshRuntime(runtime.id), (error) => toastError(t("common.refreshFailed"), errorText(error)))}
+          onClick={() => void run("refresh", () => refreshRuntime(hostId, runtime.id), (error) => toastError(t("common.refreshFailed"), errorText(error)))}
         >
           {busy ? <Spinner /> : <RefreshCw />}{t("common.refresh")}
         </Button>
@@ -229,7 +233,7 @@ export function RuntimeRow({ runtime }: { runtime: Runtime }) {
 }
 
 export function RuntimePanel() {
-  const runtimes = useApp((state) => state.runtimes);
+  const runtimes = useApp((state) => composerHost(state).runtimes);
   return (
     <div className="flex flex-col gap-2">
       {runtimes.map((runtime) => <RuntimeRow key={runtime.id} runtime={runtime} />)}

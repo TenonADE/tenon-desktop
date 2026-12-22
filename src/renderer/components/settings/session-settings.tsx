@@ -12,7 +12,7 @@ import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
 } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
-import { pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
+import { sessionHost, hostName, pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
 import { Picker } from "../composer";
 import { Toggle } from "@/components/ui/toggle";
 import { useT } from "@/i18n";
@@ -67,11 +67,11 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
   const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
   const blocked = useApp((state) => bindingBlocked(state.sessions[sessionId]));
-  const plugins = useApp((state) => state.plugins);
+  const plugins = useApp((state) => sessionHost(state, sessionId)?.plugins) ?? [];
   const [busy, setBusy] = useState(false);
   const bound = session?.plugins ?? [];
-  const collaboration = useApp((state) => state.features.sessionCollaboration);
-  const projects = useApp((state) => state.projects);
+  const collaboration = useApp((state) => sessionHost(state, sessionId)?.features.sessionCollaboration);
+  const projects = useApp((state) => sessionHost(state, sessionId)?.projects) ?? [];
   const ids = bindableIds(plugins, bound).filter((id) => !session?.delegatedFrom ||
     !plugins.find((p) => p.manifest.id === id)?.manifest.contributes.coordinator);
   const provider = session?.remote?.workspaceProvider;
@@ -131,14 +131,12 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
 export function SessionHandoff({ sessionId }: { sessionId: string }) {
   const t = useT();
   const slice = useApp((state) => state.sessions[sessionId]);
-  const runtimes = useApp((state) => state.runtimes);
-  const remotes = useApp((state) => state.remoteRuntimes);
-  const peers = useApp((state) => state.peers);
-  const remoteRun = useApp((state) => state.features.remoteRun);
+  const host = useApp((state) => sessionHost(state, sessionId));
   const peer = slice && currentPeer(slice);
-  const current = useApp((state) => sessionRuntimeLabel(state, slice?.session?.runtimeId, peer));
+  const current = useApp((state) => sessionRuntimeLabel(state, sessionId));
   const [busy, setBusy] = useState(false);
-  if (!slice?.session) return null;
+  if (!slice?.session || !host) return null;
+  const { runtimes, remoteRuntimes: remotes, peers, features: { remoteRun } } = host;
   const session = slice.session;
   const blocked = session.readOnly ? t("session.handoffReadOnly")
     : slice.activeTurnId || slice.sending ? t("session.handoffBusy") : undefined;
@@ -154,7 +152,7 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
     <div>
       <div className="flex items-center gap-2 text-[13px]">
         <span>{t("session.handoff")}</span>
-        <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t("session.handoffRemote", { name: peerName(peer, peers, remotes) }) : t("common.localHost") })}</span>
+        <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t("session.handoffRemote", { name: peerName(peer, peers, remotes) }) : hostName(host) })}</span>
       </div>
       <p className="text-xs text-fg-muted">{blocked ?? t("session.handoffHint")}</p>
       {!blocked && (
@@ -163,7 +161,7 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
           label={busy ? t("session.handoffRunning") : t("session.handoffPick")}
           value={undefined}
           options={local}
-          {...(remoteRun ? { more: { title: t("composer.remoteGroup"), options: remote }, onOpen: () => void loadRemoteRuntimes() } : {})}
+          {...(remoteRun ? { more: { title: t("composer.remoteGroup"), options: remote }, onOpen: () => void loadRemoteRuntimes(host.id) } : {})}
           onChange={(key) => void go(key)}
         />
       )}
@@ -178,7 +176,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
   const [intro, setIntro] = useState(false);
   const [injections, setInjections] = useState<SessionInjections>();
   const [busy, setBusy] = useState(false);
-  const plugins = useApp((state) => state.features.plugins);
+  const plugins = useApp((state) => sessionHost(state, sessionId)?.features.plugins);
 
   // 打开时和开关变化后重查注入量。
   useEffect(() => {

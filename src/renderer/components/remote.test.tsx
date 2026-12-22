@@ -3,14 +3,21 @@ import type { RemoteRuntime, Runtime, Session, UserMessageItem } from "@tenonade
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
-import { useApp, type AppState } from "@/state/store";
+import { useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
 import { MirrorPill } from "./mirror-pill";
 import { SessionHandoff } from "./settings/session-settings";
 import { MessageEntry } from "./thread/message-entry";
 
 const initial = { ...useApp.getInitialState() };
-const seed = (patch: Partial<AppState>) => Object.assign(useApp.getInitialState(), patch);
+const seed = ({ sessions, selectedId, draft, ...host }: Partial<HostState> & Partial<Pick<AppState, "sessions" | "selectedId" | "draft">>) => {
+  const state = useApp.getInitialState();
+  const { hostId } = draft ?? state.draft;
+  state.hosts = { ...state.hosts, [hostId]: { ...state.hosts.local, ...host, id: hostId } };
+  if (sessions) state.sessions = sessions;
+  if (selectedId !== undefined) state.selectedId = selectedId;
+  if (draft) state.draft = draft;
+};
 afterEach(() => {
   Object.assign(useApp.getInitialState(), initial);
 });
@@ -56,7 +63,7 @@ describe("镜像会话", () => {
   });
 
   it("交接显示当前所在；轮次进行中不能交接", () => {
-    seed({ ...online, features: { ...initial.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runPeers: { run: PEER } }) } });
+    seed({ ...online, features: { ...initial.hosts.local.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runPeers: { run: PEER } }) } });
     const html = renderToStaticMarkup(<SessionHandoff sessionId="s" />);
     expect(html).toContain("当前 Codex · 在 MacBook 上运行（镜像）");
     expect(html).toContain("选择目标");
@@ -67,9 +74,9 @@ describe("镜像会话", () => {
 
 describe("新会话", () => {
   it("选中其他电脑上的 Runtime 时按机器显示并标明镜像", () => {
-    seed({ ...online, features: { ...initial.features, remoteRun: true }, draft: { projectId: "p", runtimeId: runtime.id, remote } });
+    seed({ ...online, features: { ...initial.hosts.local.features, remoteRun: true }, draft: { hostId: "local", projectId: "p", runtimeId: runtime.id, remote } });
     expect(renderToStaticMarkup(<Composer />)).toContain("Codex · MacBook · 镜像");
-    seed({ draft: { projectId: "p", runtimeId: local.id } });
+    seed({ draft: { hostId: "local", projectId: "p", runtimeId: local.id } });
     expect(renderToStaticMarkup(<Composer />)).not.toContain("镜像");
   });
 });

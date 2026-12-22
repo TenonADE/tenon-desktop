@@ -11,7 +11,7 @@ import { useEscape } from "@/components/use-escape";
 import { useT } from "@/i18n";
 import { pluginPurpose } from "@/lib/plugins";
 import { errorText, inspectPlugin, setPage, setPluginEnabled } from "@/state/actions";
-import { useApp } from "@/state/store";
+import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
 import { PluginDetail } from "./detail";
 import { PluginStatus } from "./plugin-status";
 import { PreviewDialog } from "./preview";
@@ -56,8 +56,8 @@ function PluginCard({ plugin, local, onOpen }: { plugin: PluginInfo; local: bool
 
 export function PluginsPage() {
   const t = useT();
-  const local = useApp((state) => state.host === null);
-  const plugins = useApp((state) => state.plugins);
+  const local = useApp((state) => composerHost(state).id === LOCAL_HOST);
+  const plugins = useApp((state) => composerHost(state).plugins);
   const [selected, setSelected] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [preview, setPreview] = useState<{ path: string; preview: PluginPreview }>();

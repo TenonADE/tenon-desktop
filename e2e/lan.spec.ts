@@ -57,7 +57,7 @@ async function stop(child: ChildProcess, signal: NodeJS.Signals) {
   await done;
 }
 
-test("局域网 · 配对、远端会话与审批、断线补推、重启和切换主机", async () => {
+test("局域网 · 配对、远端会话与审批、断线补推、重启和单独移除电脑", async () => {
   test.setTimeout(90_000);
   const ip = Object.values(networkInterfaces()).flatMap((items) => items ?? [])
     .find((item) => !item.internal && item.family === "IPv4" && PRIVATE_IPV4.test(item.address))?.address;
@@ -76,13 +76,13 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       const page = await start();
       await observe(page, "tenon-local");
       const nav = page.getByRole("navigation");
-      const switcher = page.getByRole("button", { name: /^切换电脑/ });
+      const computers = page.getByRole("button", { name: "管理电脑" });
       const mdns = await mdnsSees(port);
       console.log("LAN", ip, "mDNS", mdns ? "available" : "unavailable, using pairing address");
-      // 即使远端正在广播，菜单里也只有“添加主机”，配对只能粘贴链接。
-      await switcher.click();
+      // 即使远端正在广播，菜单不列出未配对的电脑。
+      await computers.click();
       await expect(page.getByRole("menuitem", { name: "生成配对链接" })).toHaveCount(0);
-      await expect(page.getByRole("menuitem")).toHaveText(["添加电脑"]);
+      await expect(page.getByRole("menuitem")).toHaveText(["本机", "添加电脑"]);
       await page.getByRole("menuitem", { name: "添加电脑" }).click();
       const input = page.getByLabel("配对链接", { exact: true });
       await input.fill("invalid");
@@ -100,14 +100,14 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       await page.keyboard.insertText(url.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(nav.getByText("tenon-remote")).toBeVisible();
-      await expect(nav.getByText("tenon-local")).toHaveCount(0);
-      await expect(switcher).toHaveText(hostname());
-      await switcher.click();
-      await expect(page.getByRole("menuitemradio", { name: hostname() })).toBeVisible();
+      await expect(nav.getByText("tenon-local")).toBeVisible();
+      await expect(nav.getByRole("group", { name: hostname() })).toContainText("tenon-remote");
+      await computers.click();
+      await expect(page.getByRole("menuitem", { name: hostname() })).toBeVisible();
       await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
       await expect(page.getByRole("menuitem", { name: "生成配对链接" })).toHaveCount(0);
       await shot(page, "lan-hosts");
-      await page.keyboard.press("Escape");
+      await page.getByRole("menuitem", { name: hostname() }).click();
       const profile = join(home, "profile");
       for (const file of ["client.key", "paired-hosts.json"]) {
         expect(statSync(join(profile, file)).mode & 0o777).toBe(0o600);
@@ -117,10 +117,10 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       expect(JSON.parse(saved).hosts[0].addresses).toEqual([address]);
       const clients = tenon(remote, "clients", "list").clients;
       expect(clients).toHaveLength(1);
-      tenon(home, "daemon", "stop");
+      expect(JSON.parse(saved)).not.toHaveProperty("selected");
 
       const title = "读一下项目说明，告诉我如何启动";
-      await page.getByRole("button", { name: "新任务", exact: true }).click();
+      await expect(page.getByRole("button", { name: "tenon-remote", exact: true })).toBeVisible();
       await send(page, title);
       await expect(page.getByText("等待你审批")).toBeVisible();
       await expect(page.getByText("允许读取远端项目的 README.md 吗？")).toBeVisible();
@@ -140,6 +140,9 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       await stop(daemon, "SIGKILL");
       const banner = page.getByRole("status").filter({ hasText: "正在重连" });
       await expect(banner).toContainText(hostname());
+      await expect(nav.getByText("tenon-local")).toBeVisible();
+      await expect(nav.getByText(title)).toBeVisible();
+      expect(tenon(home, "session", "list").sessions).toHaveLength(0);
       await shot(page, "lan-disconnected");
       // 组播可用时换端口，旧地址必然失败，必须用 mDNS 找到新地址并用原密钥重连。
       const restartPort = mdns ? await freePort() : port;
@@ -158,18 +161,22 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和切�
       await reopened.getByRole("navigation").getByText(title).click();
       await expect(reopened.getByText(/即可启动开发服务器/)).toHaveCount(1);
       await expect(reopened.getByText("已允许（本次）")).toHaveCount(1);
-      expect(tenon(home, "daemon", "status").running).toBe(false);
+      expect(tenon(home, "daemon", "status").running).toBe(true);
       expect(tenon(remote, "clients", "list").clients).toEqual(clients);
       await shot(reopened, "lan-reopened");
 
       tenon(remote, "clients", "revoke", clients[0].clientId);
       await expect(reopened.getByText(/正在重连/)).toBeVisible();
-      await reopened.getByRole("button", { name: /^切换电脑/ }).click();
-      await reopened.getByRole("menuitemradio", { name: "本机" }).click();
+      await expect(reopened.getByRole("navigation").getByText(title)).toBeVisible();
+      await reopened.evaluate(async () => {
+        const [host] = await window.tenon!.listHosts();
+        await window.tenon!.removeHost(host!.id);
+      });
+      expect(await reopened.evaluate(() => window.tenon!.listHosts())).toEqual([]);
       await expect(reopened.getByRole("navigation").getByText("tenon-local")).toBeVisible();
       await expect(reopened.getByRole("navigation").getByText(title)).toHaveCount(0);
       console.log("LAN ports", port, "→", restartPort, "· allow · cursor", before.length, "→", after.length,
-        "· reopen · revoke · switch OK");
+        "· reopen · revoke · remove OK");
     } finally {
       await stop(daemon, "SIGTERM");
     }
@@ -181,7 +188,7 @@ test("本机 · 只在运行中的局域网监听开启时生成配对链接", a
     const port = await freePort();
     tenon(home, "lan", "enable", "--port", String(port));
     const page = await start();
-    await page.getByRole("button", { name: /^切换电脑/ }).click();
+    await page.getByRole("button", { name: "管理电脑" }).click();
     await page.getByRole("menuitem", { name: "生成配对链接" }).click();
     const output = page.getByLabel("生成的配对链接");
     await expect(output).toBeVisible();

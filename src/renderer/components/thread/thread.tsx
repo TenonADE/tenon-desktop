@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { groupTimeline, type ThreadItem } from "@/lib/group-timeline";
-import { useApp, useSlice } from "@/state/store";
+import { sessionOnline, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ThreadRow } from "./registry";
 import { feed, setExpanded, ThreadContext } from "./scope";
@@ -38,7 +38,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const entries = useSlice(sessionId, (slice) => slice.items) ?? NO_ITEMS;
   const activeTurnId = useSlice(sessionId, (slice) => slice.activeTurnId);
   const pluginTurns = useSlice(sessionId, (slice) => slice.pluginTurns);
-  const online = useApp((state) => state.connection.status === "open");
+  const online = useApp((state) => sessionOnline(state, sessionId));
   const items = useMemo(() => groupTimeline(entries, activeTurnId), [entries, activeTurnId]);
   const turns = useMemo(() => items.flatMap((item): TurnMark[] =>
     item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]) ? [{ id: item.id, text: item.text }] : []), [items, pluginTurns]);

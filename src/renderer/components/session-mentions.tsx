@@ -8,7 +8,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
-import { useApp } from "@/state/store";
+import { composerHost, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
@@ -24,8 +24,8 @@ export function mentionAt(text: string, caret: number) {
 /** 一段草稿的编辑：文字、引用查找和按键。文本里的 @ 只负责查找，选中后才附上 ID。onEnter 收到是否按着 ⌘。 */
 export function useMessageInput(key: string, { onEnter, onCycle }: { onEnter(meta: boolean): void; onCycle: (() => void) | undefined }) {
   const t = useT();
-  const enabled = useApp((state) => state.features.sessionCollaboration);
-  const { text, mentions } = useApp((state) => state.inputs[key]) ?? empty;
+  const enabled = useApp((state) => composerHost(state).features.sessionCollaboration);
+  const { text, mentions } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<(NonNullable<ReturnType<typeof mentionAt>> & { key: string })>();
   const [index, setIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -33,9 +33,9 @@ export function useMessageInput(key: string, { onEnter, onCycle }: { onEnter(met
   const open = enabled && lookup?.key === key;
   const sessions = useApp(useShallow((state) => open ? state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.session;
-    return session && id !== state.selectedId && !mentions.some((m) => m.id === id) ? [session] : [];
+    return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => m.id === id) ? [session] : [];
   }) : []));
-  const projects = useApp((state) => state.projects);
+  const projects = useApp((state) => composerHost(state).projects);
   const query = lookup?.query.trim().toLowerCase() ?? "";
   const options = sessions.filter((s) => s.id.toLowerCase().includes(query) || s.title?.toLowerCase().includes(query));
   const current = Math.min(index, Math.max(0, options.length - 1));

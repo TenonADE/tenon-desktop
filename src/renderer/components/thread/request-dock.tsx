@@ -11,7 +11,7 @@ import { peerName } from "@/lib/remote";
 import { relativePath } from "@/lib/steps";
 import { currentPeer, type SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
-import { runtimeLabel, useApp } from "@/state/store";
+import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, LOCAL_HOST, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -119,9 +119,11 @@ function Where({ sessionId }: { sessionId: string }) {
   const computer = useApp((state) => {
     const slice = state.sessions[sessionId];
     const peer = slice && currentPeer(slice);
-    return peer ? peerName(peer, state.peers, state.remoteRuntimes) : (state.host?.name ?? t("common.localHostInline"));
+    const host = sessionHost(state, sessionId);
+    if (!host) return "";
+    return peer ? peerName(peer, host.peers, host.remoteRuntimes) : (host.id === LOCAL_HOST ? t("common.localHostInline") : host.name);
   });
-  const project = useApp((state) => state.projects.find((entry) => entry.id === state.sessions[sessionId]?.session?.projectId)?.name);
+  const project = useApp((state) => sessionProject(state, sessionId)?.name);
   return (
     <p className="mb-2.5 text-[12.5px] text-fg-muted">
       {project ? t("steps.where", { computer, project }) : t("steps.whereComputer", { computer })}
@@ -166,8 +168,8 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
 function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationItem }) {
   const t = useT();
   const { delegation } = item;
-  const runtime = useApp((state) => runtimeLabel(state.runtimes, delegation.runtimeId));
-  const supported = useApp((state) => state.features.sessionCollaboration);
+  const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
+  const supported = useApp((state) => sessionHost(state, rest.sessionId)?.features.sessionCollaboration);
   const ask = delegation.permissionRequest!;
   return (
     <>
@@ -211,7 +213,7 @@ function RequestTitle({ item }: { item: Request }) {
 
 export function RequestDock({ sessionId, composer }: { sessionId: string; composer: RefObject<HTMLElement | null> }) {
   const t = useT();
-  const online = useApp((state) => state.connection.status === "open");
+  const online = useApp((state) => sessionOnline(state, sessionId));
   const pending = useApp(useShallow((state) => {
     const slice = state.sessions[sessionId];
     return slice ? pendingOf(slice) : NONE;

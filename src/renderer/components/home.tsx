@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { inputKey, openSession } from "@/state/actions";
-import { isScratch, selectRowStatus, sessionRuntime, useApp, type AppState } from "@/state/store";
+import { draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { Composer } from "./composer";
@@ -27,7 +27,7 @@ function ContinueRow({ id }: { id: string }) {
   const status = useApp((state) => selectRowStatus(state, id));
   const [title, harness, project] = useApp(useShallow((state) => {
     const session = state.sessions[id]?.session;
-    const place = state.projects.find((item) => item.id === session?.projectId);
+    const place = sessionProject(state, id);
     return [session?.title, session && sessionRuntime(state, session)?.harness, isScratch(place) ? undefined : place?.name];
   }));
   if (status !== "waiting" && status !== "running" && status !== "unread") return null;
@@ -67,7 +67,7 @@ function Continue({ hidden }: { hidden: boolean }) {
 export function Home() {
   const t = useT();
   const key = useApp(inputKey);
-  const typing = useApp((state) => !!state.inputs[key]?.text.trim());
+  const typing = useApp((state) => !!draftHost(state).inputs[key]?.text.trim());
   const agent = key === "$agent";
   const [hello] = useState(() => greeting(new Date().getHours()));
   return (

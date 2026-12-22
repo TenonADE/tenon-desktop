@@ -10,7 +10,7 @@ import { connect, type Socket } from "node:net";
 import { app, MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
 import type { HostDirectory } from "./hosts";
 import type { DaemonLink } from "./remote-link";
-import { Channels, MAX_LINE_BYTES, type LinkClosed, type TransportOpenResult } from "../shared/bridge";
+import { Channels, LOCAL_HOST, MAX_LINE_BYTES, type LinkClosed, type TransportOpenResult } from "../shared/bridge";
 import { t } from "./language";
 
 const START_TIMEOUT_MS = 15_000;
@@ -129,15 +129,16 @@ function localLink(socket: Socket): DaemonLink {
   };
 }
 
-const linksByContents = new Map<number, Set<(reason: string) => void>>();
+type Links = Map<(reason: string) => void, string | undefined>;
+const linksByContents = new Map<number, Links>();
 
-function linksOf(contents: WebContents): Set<(reason: string) => void> {
+function linksOf(contents: WebContents): Links {
   const existing = linksByContents.get(contents.id);
   if (existing) return existing;
-  const links = new Set<(reason: string) => void>();
+  const links: Links = new Map();
   linksByContents.set(contents.id, links);
   const closeAll = () => {
-    for (const close of [...links]) close(t("main.pageLeft"));
+    for (const close of links.keys()) close(t("main.pageLeft"));
   };
   // 连接的生命周期跟随页面：刷新、崩溃、销毁都断开。
   contents.on("did-start-navigation", (details) => {
@@ -155,7 +156,7 @@ export async function pairHost(contents: WebContents, hosts: HostDirectory, link
   const abort = new AbortController();
   const cancel = () => abort.abort();
   const links = linksOf(contents);
-  links.add(cancel);
+  links.set(cancel, undefined);
   try {
     return await hosts.pair(link, abort.signal);
   } finally {
@@ -164,9 +165,8 @@ export async function pairHost(contents: WebContents, hosts: HostDirectory, link
 }
 
 export async function openTransport(
-  contents: WebContents, hosts: HostDirectory, hostId: string | null, requestId: string,
+  contents: WebContents, hosts: () => HostDirectory, hostId: string, requestId: string,
 ): Promise<TransportOpenResult> {
-  if (hostId !== hosts.selected) return { ok: false, error: t("main.hostSwitched") };
   const links = linksOf(contents);
   const abort = new AbortController();
   let link: DaemonLink | undefined;
@@ -182,14 +182,14 @@ export async function openTransport(
       port.close();
     }
   }
-  links.add(close);
+  links.set(close, hostId);
   try {
-    link = hostId === null
+    link = hostId === LOCAL_HOST
       ? localLink(await connectDaemon())
-      : await hosts.connect(hostId, abort.signal);
-    if (abort.signal.aborted || contents.isDestroyed() || hosts.selected !== hostId) {
+      : await hosts().connect(hostId, abort.signal);
+    if (abort.signal.aborted || contents.isDestroyed()) {
       link.close();
-      return { ok: false, error: t("main.leftHost") };
+      return { ok: false, error: t("main.portClosed") };
     }
     const { port1, port2 } = new MessageChannelMain();
     port = port1;
@@ -213,8 +213,8 @@ export async function openTransport(
   }
 }
 
-export function closeAllLinks(reason: string): void {
+export function closeLinks(reason: string, hostId?: string): void {
   for (const links of linksByContents.values()) {
-    for (const close of [...links]) close(reason);
+    for (const [close, id] of links) if (hostId === undefined || hostId === id) close(reason);
   }
 }

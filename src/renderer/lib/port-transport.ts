@@ -17,12 +17,12 @@ function nextPort(signal: AbortSignal, requestId: string): Promise<MessagePort> 
   });
 }
 
-export async function openPortTransport(hostId: string | null, handlers: TransportHandlers): Promise<Transport> {
+export async function openPortTransport(hostId: string, handlers: TransportHandlers): Promise<Transport> {
   const bridge = window.tenon;
   if (!bridge) throw new Error(t("error.notDesktop"));
 
   const abort = new AbortController();
-  // 切换主机时旧连接可能还在拨号，只接收本次请求的端口。
+  // 多台电脑并发拨号，只接收本次请求的端口。
   const requestId = crypto.randomUUID();
   const port = nextPort(abort.signal, requestId);
   let messagePort: MessagePort;

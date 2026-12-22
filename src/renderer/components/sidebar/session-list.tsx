@@ -6,9 +6,9 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import { foldTasks, groupTasks, type TaskGroup } from "@/lib/sidebar-groups";
-import { newDraft, setDraft } from "@/state/actions";
+import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
-import { selectRowStatus, useApp } from "@/state/store";
+import { hostName, LOCAL_HOST, selectRowStatus, useApp } from "@/state/store";
 import { Fold } from "./fold";
 import { ProjectIcon } from "./project-icon";
 import { TaskItem } from "./task-item";
@@ -19,9 +19,9 @@ export const kindLabels = { pinned: "sidebar.pinned", agents: "app.superAgent", 
 /** 等你处理和正在做的任务，不会被“再显示 N 个”藏起来。 */
 const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
 
-function Group({ group, keep }: { group: TaskGroup; keep: Set<string> }) {
+function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep: Set<string> }) {
   const t = useT();
-  const key = groupKey(useApp((state) => state.host?.id), group.key);
+  const key = groupKey(hostId, group.key);
   const open = useShell((state) => !state.folded[key]);
   const all = useShell((state) => state.expanded[key]);
   // 置顶的全部显示。
@@ -52,7 +52,7 @@ function Group({ group, keep }: { group: TaskGroup; keep: Set<string> }) {
             <button
               type="button"
               aria-label={t("sidebar.newTaskIn")}
-              onClick={() => { newDraft(); setDraft({ projectId: group.key }); }}
+              onClick={() => newDraft({ hostId, projectId: group.key })}
               className="flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-selected hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus"
             >
               <Plus className="size-3.5" />
@@ -76,17 +76,38 @@ function Group({ group, keep }: { group: TaskGroup; keep: Set<string> }) {
   );
 }
 
-/** 按总管、项目、无项目分组的任务列表。 */
-export function SessionList() {
-  const projects = useApp((state) => state.projects);
-  const order = useApp((state) => state.sessionOrder);
-  const plugins = useApp((state) => state.plugins);
+function HostGroups({ hostId, label }: { hostId: string; label: boolean }) {
+  const t = useT();
+  const host = useApp((state) => state.hosts[hostId]);
+  const mock = useApp((state) => state.mock);
+  const projects = host?.projects;
+  const plugins = host?.plugins;
+  const order = useApp(useShallow((state) => state.sessionOrder.filter((id) => state.sessions[id]?.hostId === hostId)));
   const sessions = useApp(useShallow((state) => order.map((id) => state.sessions[id]?.session)));
   const kept = useApp(useShallow((state) => order.filter((id) => id === state.selectedId || BUSY.includes(selectRowStatus(state, id)))));
   const groups = useMemo(
-    () => groupTasks(projects, order, Object.fromEntries(order.map((id, index) => [id, sessions[index]])), plugins),
+    () => groupTasks(projects ?? [], order, Object.fromEntries(order.map((id, index) => [id, sessions[index]])), plugins ?? []),
     [projects, order, sessions, plugins],
   );
   const keep = useMemo(() => new Set(kept), [kept]);
-  return groups.map((group) => <Group key={group.key} group={group} keep={keep} />);
+  if (!host) return null;
+  const online = host.connection.status === "open";
+  return (
+    <div role="group" aria-label={hostName(host)} className={cn(!online && "opacity-50")}>
+      {label && (
+        <div className="flex justify-between px-2 py-1 text-xs text-fg-muted">
+          <span className="truncate">{hostName(host)}</span>
+          {mock && hostId !== LOCAL_HOST ? (
+            <button type="button" onClick={() => setMockOnline(hostId, !online)}>{t(online ? "host.mockOffline" : "host.mockOnline")}</button>
+          ) : !online && <span>{t("peer.state.offline")}</span>}
+        </div>
+      )}
+      {groups.map((group) => <Group key={group.key} hostId={hostId} group={group} keep={keep} />)}
+    </div>
+  );
+}
+
+export function SessionList() {
+  const ids = useApp(useShallow((state) => Object.keys(state.hosts)));
+  return ids.map((id) => <HostGroups key={id} hostId={id} label={ids.length > 1} />);
 }

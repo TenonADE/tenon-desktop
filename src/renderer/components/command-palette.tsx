@@ -7,10 +7,9 @@ import { Kbd } from "@/components/ui/kbd";
 import { t, useT } from "@/i18n";
 import { matches, searchTasks, type PaletteTask } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
-import { addProject, newDraft, selectSession, setPage } from "@/state/actions";
-import { currentPeer } from "@/state/session-reducer";
+import { pickProject, newDraft, selectSession, setPage } from "@/state/actions";
 import { toggleOverview, toggleSidebar, useShell } from "@/state/shell";
-import { canAddProject, isScratch, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { composerHost, sessionProject, canAddProject, isScratch, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
 import { HarnessMark } from "./harness-mark";
 import { StatusSlot } from "./sidebar/status-slot";
@@ -27,7 +26,7 @@ type Item = PaletteTask | Action;
 
 const tasksOf = (state: AppState): PaletteTask[] => state.sessionOrder.map((id) => {
   const session = state.sessions[id]?.session;
-  const project = state.projects.find((item) => item.id === session?.projectId);
+  const project = sessionProject(state, id);
   return {
     id, title: session?.title || t("common.unnamedSession"), status: selectRowStatus(state, id),
     project: !project || isScratch(project) ? t("sessions.noProject") : project.name,
@@ -38,12 +37,12 @@ function useActions(): Action[] {
   const agent = useSuperAgent();
   const theme = useTheme((state) => state.theme);
   const hasTask = useApp((state) => state.selectedId !== null && !state.page);
-  const plugins = useApp((state) => state.features.plugins);
+  const plugins = useApp((state) => composerHost(state).features.plugins);
   const canAdd = useApp(canAddProject);
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return [
     { id: "new", title: t("app.newSession"), icon: SquarePen, keys: shortcut("N"), run: () => newDraft() },
-    ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlus, run: () => void addProject() }] : []),
+    ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlus, run: () => void pickProject() }] : []),
     ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: Waypoints, run: () => void openSuperAgent(agent) }] : []),
     ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: LayoutList, keys: shortcut("⇧O"), run: toggleOverview }] : []),
     { id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar },
@@ -58,10 +57,7 @@ function useActions(): Action[] {
 }
 
 function TaskMark({ id }: { id: string }) {
-  const agent = useApp((state) => {
-    const slice = state.sessions[id];
-    return slice ? sessionRuntimeLabel(state, slice.session?.runtimeId, currentPeer(slice)) : "";
-  });
+  const agent = useApp((state) => sessionRuntimeLabel(state, id));
   return <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />;
 }
 

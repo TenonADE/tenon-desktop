@@ -3,7 +3,7 @@ import type { ApprovalItem, PluginActivityItem, PluginInfo, PluginManifest, Sess
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
-import { useApp, type AppState } from "@/state/store";
+import { useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
 import { SessionPlugins } from "./settings/session-settings";
 import { Contributions } from "./plugins/contributions";
@@ -15,7 +15,14 @@ import { PluginActivityRow } from "./thread/misc-entries";
 import { RequestDock } from "./thread/request-dock";
 
 const initial = { ...useApp.getInitialState() };
-const seed = (patch: Partial<AppState>) => Object.assign(useApp.getInitialState(), patch);
+const seed = ({ sessions, selectedId, draft, ...host }: Partial<HostState> & Partial<Pick<AppState, "sessions" | "selectedId" | "draft">>) => {
+  const state = useApp.getInitialState();
+  const { hostId } = draft ?? state.draft;
+  state.hosts = { ...state.hosts, [hostId]: { ...state.hosts.local, ...host, id: hostId } };
+  if (sessions) state.sessions = sessions;
+  if (selectedId !== undefined) state.selectedId = selectedId;
+  if (draft) state.draft = draft;
+};
 afterEach(() => {
   Object.assign(useApp.getInitialState(), initial);
 });
@@ -52,9 +59,9 @@ describe("安装预览", () => {
 
 describe("插件入口", () => {
   it("未协商 plugins 时新会话不显示插件选择，协商后显示", () => {
-    seed({ plugins: [installed], features: { ...initial.features, plugins: false } });
+    seed({ plugins: [installed], features: { ...initial.hosts.local.features, plugins: false } });
     expect(renderToStaticMarkup(<Composer />)).not.toContain(">插件<");
-    seed({ features: { ...initial.features, plugins: true } });
+    seed({ features: { ...initial.hosts.local.features, plugins: true } });
     expect(renderToStaticMarkup(<Composer />)).toContain(">插件<");
   });
 });
@@ -67,7 +74,7 @@ describe("插件页", () => {
   const controls = ["从目录安装", "重试", "移除", 'aria-label="启用"', 'aria-label="跨电脑通道"'];
 
   it("本机可以安装、启停；详情里可以重试、移除和开跨电脑通道", () => {
-    seed({ ...online, host: null, plugins: [installed, remoteHand] });
+    seed({ ...online, plugins: [installed, remoteHand] });
     const list = renderToStaticMarkup(<PluginsPage />);
     for (const text of ["从目录安装", 'aria-label="启用"']) expect(list).toContain(text);
     expect(list).toContain("查看 Remote hand 的详情");
@@ -81,7 +88,7 @@ describe("插件页", () => {
   });
 
   it("连远端主机时只读：列表和状态照常，没有安装、启停、重试、跨机开关和移除", () => {
-    seed({ ...online, host: { id: "b-host", name: "B" }, plugins: [installed, remoteHand] });
+    seed({ ...online, draft: { hostId: "b-host" }, name: "B", plugins: [installed, remoteHand] });
     const list = renderToStaticMarkup(<PluginsPage />);
     expect(list).toContain("插件只能在该电脑上安装和启停");
     for (const text of ["Super agent", "运行中", "Remote hand", "失败"]) expect(list).toContain(text);
@@ -203,14 +210,14 @@ describe("插件活动", () => {
   };
 
   it("一行显示插件名、阶段、状态和最新进度", () => {
-    seed(online);
-    const html = renderToStaticMarkup(<PluginActivityRow item={activity} />);
+    seed({ ...online, sessions: { s: slice({}) } });
+    const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={activity} />);
     expect(html).toContain("Super agent · 轮次结束前 · 进行中 · 正在写回");
   });
 
   it("没有进度文字时只到状态；插件未安装时显示插件 ID", () => {
-    seed({ plugins: [] });
-    const html = renderToStaticMarkup(<PluginActivityRow item={{ ...activity, phase: "prepare", status: "failed", message: undefined }} />);
+    seed({ plugins: [], sessions: { s: slice({}) } });
+    const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={{ ...activity, phase: "prepare", status: "failed", message: undefined }} />);
     expect(html).toContain("super-agent · 准备工作区 · 失败");
     expect(html).not.toContain("· 失败 ·");
   });

@@ -6,9 +6,9 @@ import { superAgent } from "@/lib/plugins";
 import { shortcut } from "@/lib/shortcuts";
 import { newDraft, selectSession, setPage } from "@/state/actions";
 import { useShell } from "@/state/shell";
-import { useApp } from "@/state/store";
+import { composerHost, useApp } from "@/state/store";
 import { railButton } from "./rail-button";
-import { HostSwitcher } from "./sidebar/host-switcher";
+import { HostMenu } from "./sidebar/host-menu";
 import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
 function RailButton({ icon: Icon, label, keys, active, disabled, onClick }: {
@@ -29,8 +29,8 @@ export function Rail() {
   const mock = useApp((state) => state.mock);
   const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
-  const pluginsSupported = useApp((state) => state.features.plugins);
-  const inAgent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, state.plugins));
+  const pluginsSupported = useApp((state) => composerHost(state).features.plugins);
+  const inAgent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, composerHost(state).plugins));
   const agent = useSuperAgent();
   const last = useRef<string>(undefined);
   useEffect(() => {
@@ -56,7 +56,7 @@ export function Rail() {
         <RailButton icon={Blocks} label={t("pages.plugins")} active={page === "plugins"} onClick={() => setPage("plugins")} />
       )}
       <span className="flex-1" />
-      {!mock && <HostSwitcher compact />}
+      {!mock && <HostMenu compact />}
       <RailButton icon={Settings} label={t("app.settings")} keys={shortcut(",")} active={page === "settings"} onClick={() => setPage("settings")} />
     </div>
   );

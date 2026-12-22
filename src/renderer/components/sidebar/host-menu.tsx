@@ -1,17 +1,16 @@
 import type { PairingOfferResult } from "@tenonade/protocol";
 import { Check, ChevronsUpDown, Copy, Laptop, Link2, MonitorSmartphone, Plus, Server } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Hosts, HostResult } from "../../../shared/bridge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import {
-  Menu, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger,
+  Menu, MenuItem, MenuLabel, MenuPopup, MenuTrigger,
 } from "@/components/ui/menu";
 import { PairLinkForm } from "@/components/pair-link-form";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { createPairingOffer, startClient } from "@/state/actions";
-import { useApp } from "@/state/store";
+import { createPairingOffer, newDraft, pairHost } from "@/state/actions";
+import { hostName, LOCAL_HOST, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { railButton } from "../rail-button";
 
@@ -51,59 +50,21 @@ function Offer({ offer }: { offer: PairingOfferResult }) {
   );
 }
 
-/** 切换电脑的菜单和配对对话框。compact 为图标栏上的按钮，否则为侧栏底部的一行。 */
-export function HostSwitcher({ compact = false }: { compact?: boolean }) {
+/** 从已连接电脑新建任务，或用一次性邀请添加电脑。 */
+export function HostMenu({ compact = false }: { compact?: boolean }) {
   const t = useT();
-  const current = useApp((state) => state.host);
-  const localPort = useApp((state) => state.localPort);
-  const [menu, setMenu] = useState(false);
-  const [hosts, setHosts] = useState<Hosts>();
+  const hosts = useApp((state) => state.hosts);
   const [adding, setAdding] = useState(false);
   const [offer, setOffer] = useState<PairingOfferResult>();
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!menu) return;
-    let active = true;
-    window.tenon!.listHosts().then((next) => {
-      if (active) setHosts(next);
-    }, () => {
-      if (!active) return;
-      setMenu(false);
-      toastError(t("host.listFailed"));
-    });
-    return () => { active = false; };
-  }, [menu, t]);
 
   function dismiss() {
     setAdding(false);
     setOffer(undefined);
   }
 
-  async function change(action: Promise<HostResult>) {
-    setBusy(true);
-    try {
-      const result = await action;
-      if (!result.ok) {
-        toastError(t("host.switchFailed"), result.error);
-        return;
-      }
-      dismiss();
-      setHosts(undefined);
-      startClient(false, result.current);
-    } catch {
-      toastError(t("host.switchFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function pair(link: string) {
-    const result = await window.tenon!.pairHost(link);
-    if (!result.ok) return result.error;
+    await pairHost(link);
     dismiss();
-    setHosts(undefined);
-    startClient(false, result.current);
   }
 
   async function generate() {
@@ -116,44 +77,39 @@ export function HostSwitcher({ compact = false }: { compact?: boolean }) {
 
   return (
     <>
-      <Menu open={menu} onOpenChange={setMenu}>
+      <Menu>
         {compact ? (
           <Tooltip content={t("sidebar.computers")} side="right">
-            <MenuTrigger disabled={busy} aria-label={t("sidebar.computers")} className={railButton}><MonitorSmartphone /></MenuTrigger>
+            <MenuTrigger aria-label={t("sidebar.computers")} className={railButton}><MonitorSmartphone /></MenuTrigger>
           </Tooltip>
         ) : (
           <MenuTrigger
-            disabled={busy}
-            aria-label={t("host.switchAria", { name: current?.name ?? t("common.localHost") })}
+            aria-label={t("host.menuLabel")}
             className="flex h-7.5 w-full items-center gap-2 rounded-md px-1.5 text-left text-fg-body outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-45 data-popup-open:bg-hover [&_svg]:size-4 [&_svg]:shrink-0"
           >
-            {current ? <Server /> : <Laptop />}
-            <span className="min-w-0 flex-1 truncate">{current?.name ?? t("common.localHost")}</span>
+            <MonitorSmartphone />
+            <span className="min-w-0 flex-1 truncate">{t("sidebar.computers")}</span>
             <ChevronsUpDown className="text-fg-subtle" />
           </MenuTrigger>
         )}
         <MenuPopup side={compact ? "right" : "top"} align={compact ? "end" : "start"}>
           <div className="w-60">
-            <MenuLabel>{t("host.menuLabel")}</MenuLabel>
-            <MenuRadioGroup value={current?.id ?? ""} onValueChange={(value) =>
-              void change(window.tenon!.selectHost(value ? String(value) : null))}>
-              <MenuRadioItem value="" closeOnClick><Laptop className="size-3.5" />{t("common.localHost")}</MenuRadioItem>
-              {hosts?.paired.map((host) => (
-                <MenuRadioItem key={host.id} value={host.id} closeOnClick>
-                  <Server className="size-3.5 shrink-0" />
-                  <span className="truncate">{host.name}</span>
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
+            <MenuLabel>{t("host.newTaskOn")}</MenuLabel>
+            {Object.values(hosts).map((host) => (
+              <MenuItem key={host.id} disabled={host.connection.status !== "open"} onClick={() => newDraft({ hostId: host.id })}>
+                {host.id === LOCAL_HOST ? <Laptop className="size-3.5" /> : <Server className="size-3.5" />}
+                <span className="truncate">{hostName(host)}</span>
+              </MenuItem>
+            ))}
             <div className="my-1 border-t border-line-subtle" />
             <MenuItem onClick={() => setAdding(true)}><Plus className="size-3.5" />{t("host.add")}</MenuItem>
-            {!current && localPort && (
+            {hosts.local.connection.status === "open" && hosts.local.lanStatus?.enabled && (
               <MenuItem onClick={() => void generate()}><Link2 className="size-3.5" />{t("host.generate")}</MenuItem>
             )}
           </div>
         </MenuPopup>
       </Menu>
-      <Dialog open={adding || !!offer} onOpenChange={(open) => { if (!open && !busy) dismiss(); }}>
+      <Dialog open={adding || !!offer} onOpenChange={(open) => { if (!open) dismiss(); }}>
         {offer ? (
           <DialogPopup title={t("host.offerTitle")} description={t("host.offerDesc")}>
             <Offer offer={offer} />

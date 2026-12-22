@@ -3,14 +3,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { useApp } from "@/state/store";
+import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
 /** daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
 export function ConnectionBanner() {
   const t = useT();
-  const { status, detail } = useApp((state) => state.connection);
-  const name = useApp((state) => state.host?.name ?? t("common.localHostInline"));
+  const { status, detail } = useApp((state) => composerHost(state).connection);
+  const name = useApp((state) => composerHost(state).id === LOCAL_HOST ? t("common.localHostInline") : composerHost(state).name);
   // 启动后的首次连接给 600ms，连得上就不显示。
   const [patient, setPatient] = useState(true);
   useEffect(() => {

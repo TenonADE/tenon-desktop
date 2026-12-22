@@ -9,7 +9,7 @@ import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { forkSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
-import { pluginName, useApp, useSlice } from "@/state/store";
+import { sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ChangesCard } from "./changes-card";
 import { Markdown } from "./markdown";
@@ -21,7 +21,7 @@ function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessi
   const t = useT();
   const canFork = useApp((state) => {
     const slice = state.sessions[sessionId];
-    return state.connection.status === "open" && !!slice?.session && !slice.session.readOnly
+    return sessionOnline(state, sessionId) && !!slice?.session && !slice.session.readOnly
       && slice.activeTurnId === undefined && !slice.sending;
   });
   return (
@@ -66,9 +66,9 @@ export function ReplyEntry({ item, sessionId }: { item: ReplyItem; sessionId: st
 }
 
 /** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */
-function PluginWake({ item, wake }: { item: UserMessageItem; wake: PluginTurn }) {
+function PluginWake({ item, wake, sessionId }: { item: UserMessageItem; wake: PluginTurn; sessionId: string }) {
   const t = useT();
-  const name = useApp((state) => pluginName(state.plugins, wake.pluginId));
+  const name = useApp((state) => pluginName(sessionHost(state, sessionId)?.plugins ?? [], wake.pluginId));
   const { tokens } = wake;
   return (
     <InfoRow icon={<Puzzle />} title={
@@ -87,17 +87,20 @@ function PluginWake({ item, wake }: { item: UserMessageItem; wake: PluginTurn })
 }
 
 /** 这一轮换了运行的机器：在其他电脑上，或回到本机。 */
-function PlaceChange({ peerId }: { peerId: string | null }) {
+function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: string }) {
   const t = useT();
-  const name = useApp((state) => (peerId ? peerName(peerId, state.peers, state.remoteRuntimes) : undefined));
+  const name = useApp((state) => {
+    const host = sessionHost(state, sessionId);
+    return peerId && host ? peerName(peerId, host.peers, host.remoteRuntimes) : undefined;
+  });
   return <Divider icon={<Laptop />}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</Divider>;
 }
 
-function SessionLink({ id, reply = false }: { id: string; reply?: boolean }) {
+function SessionLink({ id, hostId, reply = false }: { id: string; hostId?: string; reply?: boolean }) {
   const t = useT();
   const title = useApp((state) => state.sessions[id]?.session?.title) || id;
   return (
-    <button type="button" title={id} onClick={() => openSession(id)}
+    <button type="button" title={id} onClick={() => openSession(id, hostId)}
       className="block max-w-full truncate text-left text-xs text-accent hover:underline">
       {reply ? t("message.replyFrom", { title }) : "@" + title}
     </button>
@@ -105,13 +108,14 @@ function SessionLink({ id, reply = false }: { id: string; reply?: boolean }) {
 }
 
 export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessionId: string }) {
+  const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const wake = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
-  const entry = wake ? <PluginWake item={item} wake={wake} /> : (
+  const entry = wake ? <PluginWake sessionId={sessionId} item={item} wake={wake} /> : (
     <div className="flex justify-end">
       <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 leading-[1.55] break-words whitespace-pre-wrap text-fg">
-        {item.references?.map((id) => <SessionLink key={id} id={id} />)}
-        {item.replyFrom && <SessionLink id={item.replyFrom} reply />}
+        {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
+        {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
         <span>{item.text}</span>
       </div>
     </div>
@@ -119,7 +123,7 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   if (place === undefined) return entry;
   return (
     <div className="space-y-3.5">
-      <PlaceChange peerId={place} />
+      <PlaceChange sessionId={sessionId} peerId={place} />
       {entry}
     </div>
   );

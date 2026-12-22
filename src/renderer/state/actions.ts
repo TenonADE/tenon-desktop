@@ -1,10 +1,10 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
 import type {
-  ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, PluginActionValues,
+  AssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, PluginActionValues,
   ProjectGrant, QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SteerTurn,
 } from "@tenonade/protocol";
-import type { HostInfo, HostResult } from "../../shared/bridge";
+import type { HostInfo, PairedHost } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { coalesce } from "../lib/coalesce";
@@ -14,22 +14,18 @@ import { mergeConfig, sameConfig } from "../lib/session-config";
 import { withinTask } from "../lib/sidebar-groups";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
-import { createDemoDaemon } from "../lib/mock/scenario";
+import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import {
-  flushInputs, loadDrafts, placeSent, removeQueued, restoreInput, setInput, updateOutbox, type Input, type Queued,
+  flushInputs, inputHost, placeSent, removeQueued, restoreInput, setInput, updateOutbox, type Input, type Queued,
 } from "./outbox";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  cacheLocalPeer, cachedLocalPeer, isScratch, markRead, readStored, selectRowStatus, sessionConfig, sessionRuntime, updateSlice, useApp,
+  LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, selectRowStatus, sessionConfig, sessionHost, sessionRuntime,
+  updateHost, updateSlice, useApp, type HostState,
   type AppState, type ConnectHostRequest, type Draft,
 } from "./store";
 import { t } from "../i18n";
-
-let client: ProtocolClient | undefined;
-let demo: MockDaemon | undefined;
-/** 当前连接上重新读取项目、任务列表。 */
-let lists: Record<"projects" | "sessions", () => Promise<void>>;
 
 export function errorText(error: unknown): string {
   if (error instanceof RequestError && error.error.type === "UnsupportedCapability") {
@@ -37,6 +33,7 @@ export function errorText(error: unknown): string {
   }
   if (error instanceof RequestError && error.error.type === "CommandError") {
     const { code, message } = error.error;
+    if (code === "PeerUnsupported" && message) return message;
     if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });
     const hint = peerErrorHint(code);
     if (hint) return hint;
@@ -48,76 +45,195 @@ export function errorText(error: unknown): string {
 export const errorCode = (error: unknown) =>
   error instanceof RequestError && error.error.type === "CommandError" ? error.error.code : undefined;
 
-/** 启动协议客户端。mock 为 true 时连渲染层内的模拟 daemon。openId 是连上后要打开的会话。 */
-export function startClient(mock: boolean, host: HostInfo | null, openId?: string): void {
-  client?.stop();
-  flushInputs();
-  live.clear();
-  useApp.setState({
-    ...useApp.getInitialState(), mock, host, readSeq: readStored<number>("read-seq", host), ...loadDrafts(host), pendingOpen: openId,
-  });
-  demo = mock ? createDemoDaemon() : undefined;
-  const c: ProtocolClient = new ProtocolClient({
-    open: demo ? demo.open : (handlers) => openPortTransport(host?.id ?? null, handlers),
-    onRuntimes: (update) => useApp.setState((state) => ({
-      runtimes: update.type === "ListRuntimesResult" ? update.runtimes
-        : state.runtimes.some((runtime) => runtime.id === update.runtime.id)
-          ? state.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime)
-          : [...state.runtimes, update.runtime],
-    })),
-    onPeer: (peer) => useApp.setState((state) => ({ peers: putPeer(state.peers, peer) })),
-    onPlugins: (update) => useApp.setState((state) => ({ plugins: applyPlugins(state.plugins, update) })),
-    onPluginView: (pluginId) => void loadPluginView(pluginId),
-    onListChanged: (list) => void lists[list]().catch((error) => {
-      if (c === client) toastError(t("error.listSessions"), errorText(error));
-    }),
-    onStatus: (status, detail) => {
-      if (status !== "open") live.clear();
-      useApp.setState({
-        connection: { status, ...(detail ? { detail } : {}) }, localPort: undefined, features: c.features,
-      });
-      if (status === "open") {
-        void refresh();
-        if (!mock && !host) void refreshLanStatus();
-        if (!mock && !host && c.features.peerBinding) void loadPeers();
-        if (c.features.plugins) void loadPlugins();
-        if (c.features.remoteRun) void loadRemoteRuntimes();
-      }
-    },
-  });
-  client = c;
-  lists = { projects: coalesce(() => loadProjects(c)), sessions: coalesce(() => loadSessions(c)) };
-  c.start();
+interface Connection {
+  client: ProtocolClient;
+  /** 补推完的会话和正在等待回执的请求，都只对这条连接有效。 */
+  live: Set<string>;
+  inFlight: Set<string>;
+  views: Set<string>;
+  projects(): Promise<void>;
+  sessions(): Promise<void>;
+  demo?: MockDaemon;
 }
 
-async function refreshLanStatus() {
-  const c = must();
-  try {
-    const { enabled, port } = await c.request({ type: "GetLanStatus" });
-    if (client === c && enabled) useApp.setState({ localPort: port });
-  } catch (error) {
-    if (client === c && useApp.getState().connection.status === "open") {
-      toastError(t("error.lanStatus"), errorText(error));
-    }
-  }
-}
+const connections = new Map<string, Connection>();
+const pendingBindings = new Map<string, PairedHost>();
+let unwatchHosts: (() => void) | undefined;
 
-export function createPairingOffer() {
-  return must().request({ type: "CreatePairingOffer" });
-}
-
-/** 只在模拟模式下用：让模拟 daemon 断线，检查横幅、重连和补推。 */
-export function simulateDisconnect(): void {
-  demo?.dropConnections();
-}
-
-function must(): ProtocolClient {
+function clientFor(hostId: string): ProtocolClient {
+  const client = connections.get(hostId)?.client;
   if (!client) throw new Error(t("error.noClient"));
   return client;
 }
 
+function sessionConnection(id: string): Connection {
+  const slice = useApp.getState().sessions[id];
+  const connection = slice && connections.get(slice.hostId);
+  if (!connection) throw new Error(t("error.noClient"));
+  return connection;
+}
+
+const sessionClient = (id: string) => sessionConnection(id).client;
+
+const active = (client: ProtocolClient) => connections.get(client.hostId)?.client === client;
+
+export function stopClients(): void {
+  unwatchHosts?.();
+  unwatchHosts = undefined;
+  flushInputs();
+  for (const { client } of connections.values()) client.stop();
+  connections.clear();
+  pendingBindings.clear();
+}
+
+/** 本机独立启动，即使配对文件读取失败也能正常使用。 */
+export function startClients(mock: boolean): void {
+  stopClients();
+  const local = createHost({ id: LOCAL_HOST, name: t("common.localHost") });
+  useApp.setState({ ...useApp.getInitialState(), mock, hosts: { local } }, true);
+  if (mock) {
+    for (const { id, name, daemon } of createDemoHosts()) connectHost({ id, name }, daemon);
+    return;
+  }
+  connectHost(local);
+  const bridge = window.tenon!;
+  unwatchHosts = bridge.onHostsChanged(syncHosts);
+  void bridge.listHosts().then(syncHosts, () => toastError(t("connection.hostsFailed")));
+}
+
+function syncHosts(hosts: HostInfo[]): void {
+  for (const id of connections.keys()) {
+    if (id !== LOCAL_HOST && !hosts.some((host) => host.id === id)) detachHost(id);
+  }
+  for (const host of hosts) connectHost(host);
+}
+
+function detachHost(hostId: string): void {
+  flushInputs();
+  pendingBindings.delete(hostId);
+  connections.get(hostId)?.client.stop();
+  connections.delete(hostId);
+  useApp.setState((state) => {
+    const hosts = { ...state.hosts };
+    delete hosts[hostId];
+    const sessions = { ...state.sessions };
+    const nextConfig = { ...state.nextConfig };
+    for (const slice of Object.values(sessions)) {
+      if (slice.hostId === hostId) {
+        delete sessions[slice.id];
+        delete nextConfig[slice.id];
+      }
+    }
+    return {
+      hosts, sessions, nextConfig, sessionOrder: state.sessionOrder.filter((id) => sessions[id]),
+      ...(state.selectedId && !sessions[state.selectedId] ? { selectedId: null, justRead: undefined } : {}),
+      ...(state.draft.hostId === hostId ? { draft: defaultDraft(hosts.local) } : {}),
+    };
+  });
+}
+
+function connectHost(info: HostInfo, demo?: MockDaemon): void {
+  const { id: hostId, name } = info;
+  if (connections.has(hostId)) {
+    if (useApp.getState().hosts[hostId]?.name !== name) updateHost(hostId, { name });
+    return;
+  }
+  if (hostId !== LOCAL_HOST) {
+    useApp.setState((state) => ({ hosts: { ...state.hosts, [hostId]: createHost(info) } }));
+  }
+  const c: ProtocolClient = new ProtocolClient({
+    hostId,
+    open: demo ? demo.open : (handlers) => openPortTransport(hostId, handlers),
+    onRuntimes: (update) => updateHost(hostId, (host) => ({
+      runtimes: update.type === "ListRuntimesResult" ? update.runtimes
+        : host.runtimes.some((runtime) => runtime.id === update.runtime.id)
+          ? host.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime)
+          : [...host.runtimes, update.runtime],
+    })),
+    onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
+    onPlugins: (update) => updateHost(hostId, (host) => ({ plugins: applyPlugins(host.plugins, update) })),
+    onPluginView: (pluginId) => void loadPluginView(hostId, pluginId),
+    onListChanged: (list) => void connection[list]().catch((error) => {
+      if (active(c)) toastError(t("error.listSessions"), errorText(error));
+    }),
+    onStatus: (status, detail) => {
+      if (status !== "open") connection.live.clear();
+      updateHost(hostId, { connection: { status, detail }, ...(status === "open" && { features: c.features }) });
+      if (status !== "open") return;
+      void refresh(connection);
+      if (hostId === LOCAL_HOST) {
+        void getLanStatus().catch((error) => {
+          if (active(c)) toastError(t("error.lanStatus"), errorText(error));
+        });
+        if (c.features.peerBinding) void loadPeers();
+      }
+      if (c.features.plugins) {
+        void loadPlugins(hostId);
+        for (const pluginId of connection.views) void loadPluginView(hostId, pluginId, true);
+      }
+      if (c.features.remoteRun) void loadRemoteRuntimes(hostId);
+      bindPairedHosts();
+    },
+  });
+  const connection: Connection = {
+    client: c, demo, live: new Set(), inFlight: new Set(), views: new Set(),
+    projects: coalesce(() => loadProjects(c)), sessions: coalesce(() => loadSessions(c)),
+  };
+  connections.set(hostId, connection);
+  c.start();
+}
+
+export async function getLanStatus() {
+  const lanStatus = await clientFor(LOCAL_HOST).request({ type: "GetLanStatus" });
+  updateHost(LOCAL_HOST, { lanStatus });
+  return lanStatus;
+}
+
+export async function setLanEnabled(enabled: boolean) {
+  const lanStatus = await clientFor(LOCAL_HOST).request({ type: "SetLanEnabled", enabled });
+  updateHost(LOCAL_HOST, { lanStatus });
+  return lanStatus;
+}
+
+export const createPairingOffer = () => clientFor(LOCAL_HOST).request({ type: "CreatePairingOffer" });
+
+export async function listTrustedClients() {
+  const { clients } = await clientFor(LOCAL_HOST).request({ type: "ListTrustedClients" });
+  updateHost(LOCAL_HOST, { trustedClients: clients });
+  return clients;
+}
+
+export async function revokeTrustedClient(clientId: string): Promise<void> {
+  await clientFor(LOCAL_HOST).request({ type: "RevokeTrustedClient", clientId });
+  await listTrustedClients();
+  if (useApp.getState().hosts.local.features.peerBinding) await loadPeers();
+}
+
+export async function getAssistSettings(hostId: string) {
+  const assistSettings = await clientFor(hostId).request({ type: "GetAssistSettings" });
+  updateHost(hostId, { assistSettings });
+  return assistSettings;
+}
+
+export async function setAssistSettings(hostId: string, { title }: Pick<AssistSettings, "title">) {
+  const command = { type: "SetAssistSettings", title } as const;
+  // 指定模型时必须选齐 Runtime 和模型，格式错误的帧会使 daemon 断开连接。
+  decodeCommand(command);
+  const assistSettings = await clientFor(hostId).request(command);
+  updateHost(hostId, { assistSettings });
+  return assistSettings;
+}
+
+export function simulateDisconnect(hostId: string = LOCAL_HOST): void {
+  connections.get(hostId)?.demo?.dropConnections();
+}
+
+export function setMockOnline(hostId: string, online: boolean): void {
+  connections.get(hostId)?.demo?.setOnline(online);
+}
+
 function follow(id: string): void {
-  const c = must();
+  const { client: c, live } = sessionConnection(id);
   if (c.cursorOf(id) !== undefined) return;
   c.subscribe(
     id,
@@ -147,58 +263,69 @@ function follow(id: string): void {
 }
 
 /** 用命令返回的 Session 更新本地记录，例如无人值守开关。 */
-function putSession(session: Session): void {
-  updateSlice(session.id, (slice) => ({ ...slice, session }));
+function putSession(id: string, session: Session): void {
+  if (session.id !== id) throw new Error(t("client.badResponse", { expected: id, actual: session.id }));
+  updateSlice(id, (slice) => ({ ...slice, session }));
 }
 
-function addSession(session: Session): void {
-  useApp.setState((state) => ({
-    sessionOrder: state.sessionOrder.includes(session.id) ? state.sessionOrder : [session.id, ...state.sessionOrder],
-    sessions: { ...state.sessions, [session.id]: { ...(state.sessions[session.id] ?? emptySlice(session.id)), session } },
-  }));
-  follow(session.id);
+/** 每份目录只覆盖所属电脑。断线保留旧列表，归档后保留已打开的内容。 */
+function saveSessions(hostId: string, list: Session[], mode: "list" | "add" | "archived") {
+  useApp.setState((state) => {
+    const sessions = { ...state.sessions };
+    for (const session of list) {
+      const previous = sessions[session.id];
+      if (previous && previous.hostId !== hostId) throw new Error(t("host.duplicateSession"));
+      sessions[session.id] = { ...(previous ?? emptySlice(session.id, hostId)), session };
+    }
+    if (mode === "archived") return { sessions };
+    const ids = list.map((session) => session.id);
+    if (mode === "add") {
+      return { sessions, sessionOrder: [...ids, ...state.sessionOrder.filter((id) => !ids.includes(id))] };
+    }
+    // 重连或重读列表时，只替换该机的那一段，其他电脑的顺序不变。
+    const belongs = (id: string) => state.sessions[id]?.hostId === hostId;
+    const at = state.sessionOrder.findIndex(belongs);
+    const sessionOrder = state.sessionOrder.filter((id) => !belongs(id));
+    sessionOrder.splice(at < 0 ? sessionOrder.length : at, 0, ...ids);
+    return { sessions, sessionOrder };
+  });
+  if (mode !== "archived") for (const session of list) follow(session.id);
+}
+
+function defaultDraft(host: HostState): Draft {
+  return {
+    hostId: host.id,
+    projectId: host.projects.find((project) => !isScratch(project))?.id,
+    runtimeId: host.runtimes[0]?.id,
+  };
 }
 
 async function loadProjects(c: ProtocolClient): Promise<void> {
   const { projects } = await c.request({ type: "ListProjects", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
-  if (c !== client) return;
-  useApp.setState((state) => ({
-    projects,
-    draft: { ...state.draft, projectId: state.draft.projectId ?? projects.find((project) => !isScratch(project))?.id },
-  }));
+  if (!active(c)) return;
+  updateHost(c.hostId, { projects });
+  const { draft } = useApp.getState();
+  if (draft.hostId === c.hostId && !draft.projectId) setDraft({ projectId: projects.find((project) => !isScratch(project))?.id });
 }
 
-/** 任务列表以 daemon 返回的为准。从列表消失的任务保留内容，正打开着时能继续看。 */
 async function loadSessions(c: ProtocolClient): Promise<void> {
   const { sessions } = await c.request({ type: "ListSessions", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
-  if (c !== client) return;
-  useApp.setState((state) => ({
-    sessionOrder: sessions.map((session) => session.id),
-    sessions: {
-      ...state.sessions,
-      ...Object.fromEntries(sessions.map((session) => [session.id, { ...(state.sessions[session.id] ?? emptySlice(session.id)), session }])),
-    },
-  }));
-  for (const session of sessions) follow(session.id);
+  if (active(c)) saveSessions(c.hostId, sessions, "list");
 }
 
-async function refresh(): Promise<void> {
-  const c = must();
+async function refresh({ client: c, projects, sessions }: Connection): Promise<void> {
   try {
-    await Promise.all([lists.projects(), lists.sessions(), c.request({ type: "ListRuntimes", subscribe: true })]);
-    if (c !== client) return;
-    useApp.setState((state) => ({ draft: { ...state.draft, runtimeId: state.draft.runtimeId ?? state.runtimes[0]?.id } }));
-    const pending = useApp.getState().pendingOpen;
-    if (pending) {
-      openSession(pending);
-      useApp.setState({ pendingOpen: undefined });
-    }
+    await Promise.all([projects(), sessions(), c.request({ type: "ListRuntimes", subscribe: true })]);
+    if (!active(c)) return;
+    const state = useApp.getState();
+    if (state.draft.hostId === c.hostId && !state.draft.runtimeId) setDraft({ runtimeId: draftHost(state).runtimes[0]?.id });
   } catch (error) {
-    if (c === client) toastError(t("error.listSessions"), errorText(error));
+    if (active(c)) toastError(t("error.listSessions"), errorText(error));
   }
 }
 
 export function selectSession(id: string | null): void {
+  if (id && !useApp.getState().sessions[id]) return toastError(t("error.noClient"));
   useApp.setState((state) => ({
     selectedId: id,
     page: undefined,
@@ -208,7 +335,14 @@ export function selectSession(id: string | null): void {
 }
 
 /** 跳到指定会话。不在列表里的（例如已归档的）只订阅并打开。 */
-export function openSession(id: string): void {
+export function openSession(id: string, hostId?: string): void {
+  const state = useApp.getState();
+  const slice = state.sessions[id];
+  if (slice && hostId && slice.hostId !== hostId) return toastError(t("host.duplicateSession"));
+  if (!slice) {
+    if (!hostId || !state.hosts[hostId]) return toastError(t("error.noClient"));
+    useApp.setState({ sessions: { ...state.sessions, [id]: emptySlice(id, hostId) } });
+  }
   follow(id);
   selectSession(id);
 }
@@ -216,9 +350,9 @@ export function openSession(id: string): void {
 // —— 任务整理和项目 ——
 
 async function updateSession(change: { sessionId: string; title?: string; archived?: boolean; pinned?: boolean }): Promise<void> {
-  const c = must();
+  const c = sessionClient(change.sessionId);
   const session = await c.request({ type: "UpdateSession", ...change });
-  if (c === client) putSession(session);
+  if (active(c)) putSession(change.sessionId, session);
 }
 
 export async function renameSession(sessionId: string, title: string): Promise<void> {
@@ -249,14 +383,14 @@ export async function restoreSession(sessionId: string): Promise<boolean> {
 
 /** 归档。正打开着它或它的下级时回首页，撤销时再打开。 */
 export async function archiveSession(sessionId: string): Promise<void> {
-  const c = must();
+  const c = sessionClient(sessionId);
   try {
     await updateSession({ sessionId, archived: true });
   } catch (error) {
     toastError(t("task.archiveFailed"), errorCode(error) === "SessionBusy" ? t("task.archiveBusy") : errorText(error));
     return;
   }
-  if (c !== client) return;
+  if (!active(c)) return;
   const { selectedId, sessions } = useApp.getState();
   const opened = selectedId && withinTask((id) => sessions[id]?.session, selectedId, sessionId) ? selectedId : undefined;
   if (opened) newDraft();
@@ -276,103 +410,139 @@ export async function archiveSession(sessionId: string): Promise<void> {
   });
 }
 
-/** 已归档的任务，打开对话框时才读，不常驻内存。 */
+/** 按需汇总已连接电脑的归档任务。 */
 export async function listArchived(): Promise<Session[]> {
-  const { sessions } = await must().request({ type: "ListSessions", includeArchived: true });
-  return sessions.filter((session) => session.archived);
+  const lists = await Promise.all([...connections.values()].map(async ({ client: c }) => {
+    if (!c.features.sessionManagement) return [];
+    try {
+      const { sessions } = await c.request({ type: "ListSessions", includeArchived: true });
+      if (!active(c)) return [];
+      const archived = sessions.filter((session) => session.archived);
+      saveSessions(c.hostId, archived, "archived");
+      return archived;
+    } catch (error) {
+      if (active(c)) toastError(t("error.listSessions"), errorText(error));
+      return [];
+    }
+  }));
+  return lists.flat();
 }
 
-/** 选一个文件夹登记成项目，并设为新任务的项目。 */
-export async function addProject(): Promise<void> {
-  const c = must();
+export const listDirectory = (hostId: string, path?: string) =>
+  clientFor(hostId).request({ type: "ListDirectory", path });
+
+/** 目录由目标电脑解析，远端绝不打开本机文件选择器。 */
+export async function addProject(hostId: string, path: string) {
+  const c = clientFor(hostId);
+  const project = await c.request({ type: "AddProject", path });
+  if (!active(c)) throw new Error(t("client.notConnected"));
+  updateHost(hostId, (host) => ({
+    projects: host.projects.some((item) => item.id === project.id) ? host.projects : [...host.projects, project],
+  }));
+  const { selectedId, page, draft } = useApp.getState();
+  if (selectedId || page || draft.hostId !== hostId) newDraft({ hostId, projectId: project.id });
+  else setDraft({ projectId: project.id });
+  return project;
+}
+
+export async function pickProject(): Promise<void> {
   try {
     const path = await window.tenon!.pickDirectory(t("project.pickTitle"));
-    if (!path) return;
-    const project = await c.request({ type: "AddProject", path });
-    if (c !== client) return;
-    useApp.setState((state) => ({
-      projects: state.projects.some((item) => item.id === project.id) ? state.projects : [...state.projects, project],
-    }));
-    const { selectedId, page } = useApp.getState();
-    if (selectedId !== null || page) newDraft();
-    setDraft({ projectId: project.id });
+    if (path) await addProject(LOCAL_HOST, path);
   } catch (error) {
-    if (c === client) toastError(t("project.addFailed"), errorText(error));
+    toastError(t("project.addFailed"), errorText(error));
   }
 }
 
-// —— 跨机委派：主机切换与跳转 ——
+// —— 电脑配对与跨机跳转 ——
 
-/** 切换主机（null 为本机），连上后打开 openId。沿用现有的单连接切换，旧主机的界面状态随之清空。 */
-export async function switchHost(hostId: string | null, openId?: string): Promise<boolean> {
-  return applyHostResult(await window.tenon!.selectHost(hostId), openId);
-}
-
-function applyHostResult(result: HostResult, openId?: string): boolean {
-  if (!result.ok) {
-    toastError(t("host.switchFailed"), result.error);
-    return false;
+export async function pairHost(link: string): Promise<HostInfo> {
+  if (useApp.getState().mock) {
+    const host = pairDemoHost(link.trim());
+    if (!connections.has(host.id)) connectHost(host, demoRemote(host.name));
+    return host;
   }
-  startClient(false, result.current, openId);
-  return true;
+  const result = await window.tenon!.pairHost(link);
+  if (!result.ok) throw new Error(result.error);
+  const { host } = result;
+  connectHost(host);
+  pendingBindings.set(host.id, host);
+  bindPairedHosts();
+  return { id: host.id, name: host.name };
 }
 
-async function pairedHost(hostId: string): Promise<HostInfo | undefined> {
-  const { paired } = await window.tenon!.listHosts();
-  return paired.find((host) => host.id === hostId);
-}
-
-/** 打开跨主机会话：已配对就切过去；没配对时只给出连接引导，不借 daemon 之间的授权替桌面端取得访问权限。 */
-async function openAcross(request: ConnectHostRequest): Promise<void> {
-  if (useApp.getState().host?.id === request.hostId) return openSession(request.sessionId);
-  try {
-    if (await pairedHost(request.hostId)) await switchHost(request.hostId, request.sessionId);
-    else useApp.setState({ connectHost: request });
-  } catch {
-    toastError(t("error.hostList"));
+/** 只在用户接受邀请后关联一次，两端握手的先后顺序不影响配对。重连不改授权。 */
+function bindPairedHosts(): void {
+  const { hosts } = useApp.getState();
+  if (hosts.local.connection.status !== "open") return;
+  for (const [id, host] of pendingBindings) {
+    if (hosts[id]?.connection.status !== "open") continue;
+    pendingBindings.delete(id);
+    void bindPeer(host).catch((error) => toastError(t("host.bindFailed", { name: host.name }), errorText(error)));
   }
 }
 
-/** 点委派卡片：本机委派直接打开受托会话，跨机委派切到目标机再打开。 */
-export function openDelegation(item: DelegationItem): void {
-  const { delegation } = item;
-  const child = delegation.childSessionId;
+async function bindPeer(host: PairedHost) {
+  const local = clientFor(LOCAL_HOST);
+  const remote = clientFor(host.id);
+  const identity = useApp.getState().hosts.local.peerIdentity ?? await local.request({ type: "GetPeerIdentity" });
+  if (!active(remote)) return;
+  const binding = await remote.request({
+    type: "BindDelegationPeer", daemonPublicKey: identity.peerId, name: identity.name, deviceId: identity.deviceId,
+  });
+  if (binding.peerId !== identity.peerId) throw new Error(t("error.wrongHost"));
+  if (!active(remote) || !active(local)) return;
+  const peer = await local.request({
+    type: "RegisterPeerTarget", peerId: host.id, deviceId: host.deviceId, name: host.name,
+    addresses: host.addresses, pairedClientId: binding.pairedClientId,
+  });
+  if (active(local)) updateHost(LOCAL_HOST, (state) => ({ peers: putPeer(state.peers, peer) }));
+}
+
+/** 移除桌面端保存的出站连接，不撤销反向授权。 */
+export async function removeHost(hostId: string): Promise<void> {
+  if (hostId === LOCAL_HOST) throw new Error(t("error.outOfScope"));
+  if (!useApp.getState().mock) await window.tenon!.removeHost(hostId);
+  if (connections.has(hostId)) detachHost(hostId);
+}
+
+function openAcross(request: ConnectHostRequest): void {
+  const { hosts } = useApp.getState();
+  const id = request.hostId === hosts.local.peerIdentity?.peerId ? LOCAL_HOST : request.hostId;
+  if (hosts[id]) openSession(request.sessionId, id);
+  else useApp.setState({ connectHost: request });
+}
+
+export function openDelegation({ delegation }: DelegationItem): void {
+  const { childSessionId: child, targetPeerId, parentSessionId } = delegation;
   if (!child) return;
-  if (!delegation.targetPeerId) return openSession(child);
-  const name = useApp.getState().peers.find((peer) => peer.peerId === delegation.targetPeerId)?.name ?? delegation.deviceId;
-  void openAcross({ hostId: delegation.targetPeerId, name, sessionId: child, role: "target" });
+  const host = sessionHost(useApp.getState(), parentSessionId);
+  if (!targetPeerId) return openSession(child, host?.id);
+  const name = host?.peers.find((peer) => peer.peerId === targetPeerId)?.name ?? delegation.deviceId;
+  openAcross({ hostId: targetPeerId, name, sessionId: child, role: "target" });
 }
 
-/** 受托会话的来源条：跨机委派按 delegatedFrom.peerId 回到发起机。本机就是发起机时切回本机。 */
-export function openDelegatedFrom(from: DelegatedFrom): void {
-  if (!from.peerId) return openSession(from.sessionId);
-  if (from.peerId === cachedLocalPeer()) {
-    if (useApp.getState().host === null) return openSession(from.sessionId);
-    void switchHost(null, from.sessionId);
-    return;
-  }
-  void openAcross({ hostId: from.peerId, name: from.deviceId ?? t("error.originComputer"), sessionId: from.sessionId, role: "source" });
+export function openDelegatedFrom(from: DelegatedFrom, hostId?: string): void {
+  if (!from.peerId) return openSession(from.sessionId, hostId);
+  openAcross({ hostId: from.peerId, name: from.deviceId ?? t("error.originComputer"), sessionId: from.sessionId, role: "source" });
 }
 
 export function closeConnectHost(): void {
   useApp.setState({ connectHost: undefined });
 }
 
-/** 在连接引导里配对目标主机。配对成功后桌面端切到它；身份不符时不打开会话。返回错误文字。 */
 export async function pairAndOpen(link: string): Promise<string | undefined> {
   const request = useApp.getState().connectHost;
   if (!request) return;
-  const result = await window.tenon!.pairHost(link);
-  if (!result.ok) return result.error;
-  const matched = result.current?.id === request.hostId;
-  useApp.setState({ connectHost: undefined });
-  applyHostResult(result, matched ? request.sessionId : undefined);
-  if (!matched) toastError(t("error.wrongHost"), t("error.wrongHostDetail", { connected: result.current?.name ?? t("error.newHost"), expected: request.name }));
+  const host = await pairHost(link);
+  closeConnectHost();
+  if (host.id === request.hostId) openSession(request.sessionId, host.id);
+  else toastError(t("error.wrongHost"), t("error.wrongHostDetail", { connected: host.name, expected: request.name }));
 }
 
 export async function cancelDelegation(sessionId: string, delegationId: string): Promise<void> {
   try {
-    await must().request({ type: "CancelDelegation", sessionId, delegationId });
+    await sessionClient(sessionId).request({ type: "CancelDelegation", sessionId, delegationId });
   } catch (error) {
     toastError(t("error.cancelDelegation"), errorText(error));
   }
@@ -387,43 +557,29 @@ function putPeer(peers: PeerTarget[], peer: PeerTarget): PeerTarget[] {
 }
 
 export async function loadPeers(): Promise<void> {
-  const c = must();
+  const c = clientFor(LOCAL_HOST);
   try {
     const [identity, list] = await Promise.all([
       c.request({ type: "GetPeerIdentity" }),
       c.request({ type: "ListPeers", subscribe: true }),
     ]);
-    if (c !== client) return;
-    cacheLocalPeer(identity.peerId);
-    useApp.setState({ peerIdentity: identity, peers: list.peers });
+    if (!active(c)) return;
+    updateHost(LOCAL_HOST, { peerIdentity: identity, peers: list.peers });
   } catch (error) {
-    if (c === client) toastError(t("error.readPeers"), errorText(error));
+    if (active(c)) toastError(t("error.readPeers"), errorText(error));
   }
-}
-
-/** 邀请只在这次请求里经过，不保存、不记日志。格式错误的命令会让 daemon 断开连接，发送前先按协议校验。 */
-export async function pairPeer(link: string): Promise<PeerTarget> {
-  try {
-    decodeCommand({ type: "PairPeer", link });
-  } catch {
-    throw new Error(t("error.badInvite"));
-  }
-  const c = must();
-  const peer = await c.request({ type: "PairPeer", link });
-  if (c === client) useApp.setState((state) => ({ peers: putPeer(state.peers, peer) }));
-  return peer;
 }
 
 export async function setPeerEnabled(peerId: string, enabled: boolean): Promise<void> {
-  const c = must();
+  const c = clientFor(LOCAL_HOST);
   const peer = await c.request({ type: "SetPeerEnabled", peerId, enabled });
-  if (c === client) useApp.setState((state) => ({ peers: putPeer(state.peers, peer) }));
+  if (active(c)) updateHost(LOCAL_HOST, (host) => ({ peers: putPeer(host.peers, peer) }));
 }
 
 /** 不是来源机器时返回 null。 */
 export async function getPeerGrant(peerId: string): Promise<PeerGrant | null> {
   try {
-    return await must().request({ type: "GetPeerGrant", peerId });
+    return await clientFor(LOCAL_HOST).request({ type: "GetPeerGrant", peerId });
   } catch (error) {
     if (errorCode(error) === "NotFound") return null;
     throw error;
@@ -433,110 +589,125 @@ export async function getPeerGrant(peerId: string): Promise<PeerGrant | null> {
 export function setPeerGrant(
   peerId: string, change: { enabled?: boolean; access?: PeerAccess; projectOverrides?: ProjectGrant[] },
 ): Promise<PeerGrant> {
-  return must().request({ type: "SetPeerGrant", peerId, ...change });
+  return clientFor(LOCAL_HOST).request({ type: "SetPeerGrant", peerId, ...change });
 }
 
 export async function forgetPeer(peerId: string): Promise<void> {
-  const c = must();
+  const c = clientFor(LOCAL_HOST);
   await c.request({ type: "ForgetPeer", peerId });
-  if (c !== client) return;
+  if (!active(c)) return;
   const { peers } = await c.request({ type: "ListPeers" });
-  if (c === client) useApp.setState({ peers });
+  if (active(c)) updateHost(LOCAL_HOST, { peers });
 }
 
 // —— 插件：安装、启停和移除只限本机，列表、视图、动作和会话绑定随连接的主机 ——
 
-async function loadPlugins(): Promise<void> {
-  const c = must();
+async function loadPlugins(hostId: string): Promise<void> {
+  const c = clientFor(hostId);
   try {
     // 列表经 onPlugins 按收帧顺序写入。
     await c.request({ type: "ListPlugins", subscribe: true });
   } catch (error) {
-    if (c === client) toastError(t("error.readPlugins"), errorText(error));
+    if (active(c)) toastError(t("error.readPlugins"), errorText(error));
   }
 }
 
 /** 只读清单和目录内容，不运行插件代码。 */
-export const inspectPlugin = (path: string) => must().request({ type: "InspectPlugin", path });
-export const installPlugin = (path: string, digest: string) => must().request({ type: "InstallPlugin", path, digest });
+export const inspectPlugin = (path: string) => clientFor(LOCAL_HOST).request({ type: "InspectPlugin", path });
+export const installPlugin = (path: string, digest: string) => clientFor(LOCAL_HOST).request({ type: "InstallPlugin", path, digest });
 export const setPluginEnabled = (pluginId: string, enabled: boolean, peer?: boolean) =>
-  must().request({ type: "SetPluginEnabled", pluginId, enabled, ...(peer === undefined ? {} : { peer }) });
+  clientFor(LOCAL_HOST).request({ type: "SetPluginEnabled", pluginId, enabled, ...(peer === undefined ? {} : { peer }) });
 
 export async function removePlugin(pluginId: string): Promise<void> {
-  const c = must();
+  const c = clientFor(LOCAL_HOST);
   await c.request({ type: "RemovePlugin", pluginId });
-  if (c === client) useApp.setState((state) => ({ plugins: applyPlugins(state.plugins, { type: "PluginUpdated", pluginId }) }));
+  if (active(c)) updateHost(LOCAL_HOST, (host) => ({ plugins: applyPlugins(host.plugins, { type: "PluginUpdated", pluginId }) }));
 }
 
 /** 读取插件视图写入 store。subscribe 为 true 时同时订阅变化，同一连接重复订阅只推一次。 */
-export async function loadPluginView(pluginId: string, subscribe?: boolean): Promise<void> {
-  const c = must();
+export async function loadPluginView(hostId: string, pluginId: string, subscribe?: boolean): Promise<void> {
+  const connection = connections.get(hostId);
+  if (!connection) return;
+  if (subscribe !== undefined) connection.views[subscribe ? "add" : "delete"](pluginId);
+  const c = connection.client;
+  if (!c.features.plugins) return;
   try {
     const view = await c.request({ type: "GetPluginView", pluginId, ...(subscribe === undefined ? {} : { subscribe }) });
-    if (c === client) useApp.setState((state) => ({ pluginViews: { ...state.pluginViews, [pluginId]: view.items } }));
+    if (active(c)) updateHost(hostId, (host) => ({ pluginViews: { ...host.pluginViews, [pluginId]: view.items } }));
   } catch (error) {
-    if (c === client) toastError(t("error.readPluginView"), errorText(error));
+    if (active(c)) toastError(t("error.readPluginView"), errorText(error));
   }
 }
 
-export function unsubscribePluginView(pluginId: string): void {
-  client?.request({ type: "GetPluginView", pluginId, subscribe: false }).catch(() => {});
+export function unsubscribePluginView(hostId: string, pluginId: string): void {
+  const connection = connections.get(hostId);
+  if (!connection?.views.delete(pluginId) || !connection.client.features.plugins) return;
+  connection.client.request({ type: "GetPluginView", pluginId, subscribe: false }).catch(() => {});
 }
-export const invokePluginAction = (pluginId: string, actionId: string, values: PluginActionValues) =>
-  must().request({ type: "InvokePluginAction", pluginId, actionId, values });
+export const invokePluginAction = (hostId: string, pluginId: string, actionId: string, values: PluginActionValues) =>
+  clientFor(hostId).request({ type: "InvokePluginAction", pluginId, actionId, values });
 
 /** 整体替换会话绑定的插件，daemon 只在轮次之间接受。 */
 export async function setSessionPlugins(sessionId: string, plugins: SessionPlugin[]): Promise<void> {
-  putSession(await must().request({ type: "SetSessionPlugins", sessionId, plugins }));
+  putSession(sessionId, await sessionClient(sessionId).request({ type: "SetSessionPlugins", sessionId, plugins }));
 }
 
-export function setDraft(draft: Draft): void {
+export function setDraft(change: Partial<Draft>): void {
   useApp.setState((state) => {
-    const next = { ...state.draft, ...draft };
-    const agent = agentBinding(next.plugins, state.plugins);
-    if (state.features.sessionCollaboration && agent && next.projectId) {
+    const host = state.hosts[change.hostId ?? state.draft.hostId];
+    if (!host) throw new Error(t("error.noClient"));
+    // 改归属电脑时重选项目、Runtime 和插件，不把同名 ID 带过去。
+    const base = state.draft.hostId === host.id ? state.draft : defaultDraft(host);
+    const next = { ...base, ...change, hostId: host.id };
+    const agent = agentBinding(next.plugins, host.plugins);
+    if (host.features.sessionCollaboration && agent && next.projectId) {
       next.plugins = manageProjects(next.plugins!, agent.pluginId, next.projectId, agent.projectIds ?? []);
     }
     return { draft: next };
   });
 }
 
-export function newDraft(coordinator = false) {
-  const { draft, plugins } = useApp.getState();
-  const agent = coordinator ? coordinatorPlugin(plugins) : undefined;
-  const coordinators = plugins.filter(isCoordinator).map(({ manifest }) => manifest.id);
-  setDraft({ plugins: agent ? [{ pluginId: agent.manifest.id }] : draft.plugins?.filter(({ pluginId }) => !coordinators.includes(pluginId)) });
+export function newDraft(options: { hostId?: string; projectId?: string; coordinator?: boolean } = {}) {
+  const state = useApp.getState();
+  const { hostId = composerHost(state).id, projectId, coordinator } = options;
+  const host = state.hosts[hostId];
+  if (!host) throw new Error(t("error.noClient"));
+  const agent = coordinator ? coordinatorPlugin(host.plugins) : undefined;
+  const coordinators = host.plugins.filter(isCoordinator).map(({ manifest }) => manifest.id);
+  const prior = state.draft.hostId === hostId ? state.draft.plugins : undefined;
+  setDraft({
+    hostId, ...(projectId && { projectId }),
+    plugins: agent ? [{ pluginId: agent.manifest.id }] : prior?.filter(({ pluginId }) => !coordinators.includes(pluginId)),
+  });
   selectSession(null);
-  useApp.setState((state) => ({ draftOpened: state.draftOpened + 1 }));
+  useApp.setState({ draftOpened: state.draftOpened + 1 });
 }
 
 export async function refreshReferences() {
-  const c = must();
+  const host = composerHost(useApp.getState());
   try {
-    await lists.sessions();
+    await connections.get(host.id)?.sessions();
   } catch (error) {
-    if (c === client) toastError(t("error.listSessions"), errorText(error));
+    toastError(t("error.listSessions"), errorText(error));
   }
 }
 
-// —— 远端 Run：会话在当前主机，Run 在它的出站 peer 上，桌面端只连当前主机 ——
-
-/** 读取当前主机各出站 peer 的 Runtime 目录。目录只供选择，创建和交接时由主机重新授权。 */
-export async function loadRemoteRuntimes(): Promise<void> {
-  const c = must();
+/** 读取项目所在电脑的出站 Runtime，创建和交接仍发给项目所在电脑。 */
+export async function loadRemoteRuntimes(hostId: string): Promise<void> {
+  const c = clientFor(hostId);
   if (!c.features.remoteRun) return;
   try {
     const { runtimes } = await c.request({ type: "ListRemoteRuntimes" });
-    if (c === client) useApp.setState({ remoteRuntimes: runtimes });
+    if (active(c)) updateHost(hostId, { remoteRuntimes: runtimes });
   } catch (error) {
-    if (c === client) toastError(t("error.readRemoteRuntimes"), errorText(error));
+    if (active(c)) toastError(t("error.readRemoteRuntimes"), errorText(error));
   }
 }
 
-/** 把会话交给另一个 Runtime。remote 省略时交回当前主机本机。 */
+/** 把会话交给另一个 Runtime。省略 remote 时在会话所属电脑上运行。 */
 export async function handoff(sessionId: string, toRuntimeId: string, remote?: RemoteTarget): Promise<boolean> {
   try {
-    await must().request({ type: "Handoff", sessionId, toRuntimeId, ...(remote ? { remote } : {}) });
+    await sessionClient(sessionId).request({ type: "Handoff", sessionId, toRuntimeId, ...(remote ? { remote } : {}) });
     return true;
   } catch (error) {
     toastError(t("error.handoff"), errorText(error));
@@ -546,16 +717,11 @@ export async function handoff(sessionId: string, toRuntimeId: string, remote?: R
 
 // —— 发送、插话和排队 ——
 
-/** 已追上最新事件的会话。没追上时看到的状态可能是旧的，不能据此自动发送。 */
-const live = new Set<string>();
-/** 这次连接上发出、还在等结果的项。 */
-const inFlight = new Set<string>();
-
 const DRAFT = "$draft";
 const AGENT_DRAFT = "$agent";
 
 /** 当前输入框对应的草稿键。 */
-export const inputKey = (state: AppState) => state.selectedId ?? (agentBinding(state.draft.plugins, state.plugins) ? AGENT_DRAFT : DRAFT);
+export const inputKey = (state: AppState) => state.selectedId ?? (agentBinding(state.draft.plugins, draftHost(state).plugins) ? AGENT_DRAFT : DRAFT);
 
 export type SendMode = "send" | "steer" | "queue";
 
@@ -563,7 +729,7 @@ export type SendMode = "send" | "steer" | "queue";
 export function sendModeOf(state: AppState, id: string, mentions: number): SendMode {
   const slice = state.sessions[id];
   if (!slice?.activeTurnId) {
-    const waiting = slice?.sending || state.outbox[id]?.items.some((item) => item.sent);
+    const waiting = slice?.sending || sessionHost(state, id)?.outbox[id]?.items.some((item) => item.sent);
     return waiting ? "queue" : "send";
   }
   const steer = slice.session && sessionRuntime(state, slice.session)?.capabilities.steer;
@@ -573,7 +739,9 @@ export function sendModeOf(state: AppState, id: string, mentions: number): SendM
 /** 发送输入框里的内容。queue 为 true 时进行中也不插话，排到这一轮之后。 */
 export async function sendInput(key: string, queue = false): Promise<void> {
   const state = useApp.getState();
-  const input = state.inputs[key];
+  const host = inputHost(state, key);
+  if (host?.connection.status !== "open") return;
+  const input = host.inputs[key];
   const text = input?.text.trim();
   if (!text) return;
   const item: Queued = { id: crypto.randomUUID(), text, mentions: input!.mentions };
@@ -588,8 +756,10 @@ export async function sendInput(key: string, queue = false): Promise<void> {
 
 /** 新建任务并发出第一句话。没建成时内容留在输入框里。 */
 async function createTask(key: string, item: Queued): Promise<void> {
-  const c = must();
-  const { draft, plugins: installed } = useApp.getState();
+  const state = useApp.getState();
+  const { draft } = state;
+  const c = clientFor(draft.hostId);
+  const installed = draftHost(state).plugins;
   const { projectId, runtimeId, remote, plugins } = draft;
   const config = mergeConfig(draft.config ?? {}, {});
   try {
@@ -598,21 +768,25 @@ async function createTask(key: string, item: Queued): Promise<void> {
     if (!projectId || !runtimeId) throw new Error(t("error.pickFirst"));
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     const session = await c.request({
-      type: "CreateSession", projectId, runtimeId, title: item.text.slice(0, 40),
+      type: "CreateSession", projectId, runtimeId,
+      ...(!c.features.assistSettings && { title: item.text.slice(0, 40) }),
       ...(remote ? { remote } : {}),
       ...(plugins?.length ? { plugins } : {}),
       ...(Object.keys(config).length ? { config } : {}),
     });
-    if (c !== client) return;
-    // 插件绑定只对这一个新会话生效，不带到下一个草稿。
-    setDraft({ plugins: [], config: undefined });
-    addSession(session);
+    if (!active(c)) return;
+    saveSessions(c.hostId, [session], "add");
     post(session.id, { ...item, direct: true }, "send");
-    setInput(key, { text: "", mentions: [] });
-    flushInputs();
-    selectSession(session.id);
+    // 创建期间可能已打开另一台电脑的草稿，不能清掉新输入或抢回焦点。
+    const now = useApp.getState();
+    if (now.hosts[draft.hostId]?.inputs[key] === draftHost(state).inputs[key]) {
+      setInput(key, { text: "", mentions: [] }, draft.hostId);
+      flushInputs();
+    }
+    if (now.draft === draft) setDraft({ plugins: [], config: undefined });
+    if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
   } catch (error) {
-    if (c === client) toastError(t("error.send"), errorText(error));
+    if (active(c)) toastError(t("error.send"), errorText(error));
   }
 }
 
@@ -635,21 +809,21 @@ function post(id: string, item: Queued, mode: "send" | "steer"): void {
 }
 
 async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Promise<void> {
-  const c = must();
+  const { client: c, inFlight } = sessionConnection(id);
   inFlight.add(item.id);
   try {
     const result = await c.request(sent, item.id);
-    if (c !== client) return;
+    if (!active(c)) return;
     removeQueued(id, item.id);
     // 重发时这一轮可能早已开始甚至结束，已看到它的条目就不再算发送中。
     if (result.type === "Turn") {
       updateSlice(id, (slice) => ({ ...slice, sending: !slice.items.some((entry) => entry.turnId === result.id) }));
     }
   } catch (error) {
-    if (c !== client) return;
+    if (!active(c)) return;
     if (sent.type === "SendTurn") updateSlice(id, (slice) => ({ ...slice, sending: false }));
     // 断线时不知道有没有送到，留着命令，重连后用同一个 ID 再发。
-    if (!(error instanceof RequestError) && useApp.getState().connection.status !== "open") return;
+    if (!(error instanceof RequestError) && sessionHost(useApp.getState(), id)?.connection.status !== "open") return;
     refused(id, item, sent, error);
   } finally {
     inFlight.delete(item.id);
@@ -682,10 +856,13 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
 
 /** 推进一个会话的队列：重发结果不明的；空闲、没有等用户确认的事且上一轮正常结束时，发出下一条。 */
 function pump(id: string): void {
-  const { outbox, sessions } = useApp.getState();
-  const box = outbox[id];
+  const state = useApp.getState();
+  const { sessions } = state;
+  const box = sessionHost(state, id)?.outbox[id];
   const slice = sessions[id];
-  if (!box || !slice || !live.has(id)) return;
+  if (!box || !slice) return;
+  const { live, inFlight } = sessionConnection(id);
+  if (!live.has(id)) return;
   for (const item of box.items) if (item.sent && !inFlight.has(item.id)) void deliver(id, item, item.sent);
   if (box.paused || isBusy(slice) || slice.pendingRequests.length || box.items.some((item) => item.sent)) return;
   if (slice.lastTurn?.status === "completed") post(id, box.items[0]!, "send");
@@ -697,7 +874,7 @@ const isBusy = (slice: SessionSlice) => slice.activeTurnId !== undefined || slic
 /** 不再等：进行中就插话，空闲就作为下一轮发出。 */
 export function sendQueuedNow(id: string, itemId: string): void {
   const state = useApp.getState();
-  const item = state.outbox[id]?.items.find((entry) => entry.id === itemId);
+  const item = sessionHost(state, id)?.outbox[id]?.items.find((entry) => entry.id === itemId);
   if (!item || item.sent) return;
   const mode = sendModeOf(state, id, item.mentions.length);
   if (mode !== "queue") post(id, item, mode);
@@ -706,8 +883,9 @@ export function sendQueuedNow(id: string, itemId: string): void {
 /** 停住的队列接着发。 */
 export function resumeQueue(id: string): void {
   updateOutbox(id, ({ items }) => ({ items }));
-  const { outbox, sessions } = useApp.getState();
-  const first = outbox[id]?.items[0];
+  const state = useApp.getState();
+  const { sessions } = state;
+  const first = sessionHost(state, id)?.outbox[id]?.items[0];
   if (first && !first.sent && !isBusy(sessions[id]!)) post(id, first, "send");
 }
 
@@ -739,7 +917,7 @@ export async function stopTurn(sessionId: string): Promise<void> {
   const turnId = useApp.getState().sessions[sessionId]?.activeTurnId;
   if (!turnId) return;
   try {
-    await must().request({ type: "CancelTurn", sessionId, turnId });
+    await sessionClient(sessionId).request({ type: "CancelTurn", sessionId, turnId });
   } catch (error) {
     toastError(t("error.stop"), errorText(error));
   }
@@ -747,7 +925,7 @@ export async function stopTurn(sessionId: string): Promise<void> {
 
 export async function decideDelegation(sessionId: string, delegationId: string, decision: DelegationDecision) {
   try {
-    await must().request({ type: "DecideDelegation", sessionId, delegationId, decision });
+    await sessionClient(sessionId).request({ type: "DecideDelegation", sessionId, delegationId, decision });
   } catch (error) {
     toastError(t("error.approval"), errorText(error));
   }
@@ -755,7 +933,7 @@ export async function decideDelegation(sessionId: string, delegationId: string, 
 
 export async function decideApproval(sessionId: string, approvalId: string, decision: ApprovalDecision): Promise<void> {
   try {
-    await must().request({ type: "DecideApproval", sessionId, approvalId, decision });
+    await sessionClient(sessionId).request({ type: "DecideApproval", sessionId, approvalId, decision });
   } catch (error) {
     toastError(t("error.approval"), errorText(error));
   }
@@ -763,7 +941,7 @@ export async function decideApproval(sessionId: string, approvalId: string, deci
 
 export async function answerQuestion(sessionId: string, questionId: string, answer: QuestionAnswer): Promise<boolean> {
   try {
-    await must().request({ type: "AnswerQuestion", sessionId, questionId, answer });
+    await sessionClient(sessionId).request({ type: "AnswerQuestion", sessionId, questionId, answer });
     return true;
   } catch (error) {
     toastError(t("error.answer"), errorText(error));
@@ -773,58 +951,58 @@ export async function answerQuestion(sessionId: string, questionId: string, answ
 
 export async function setUnattended(sessionId: string, enabled: boolean): Promise<void> {
   try {
-    putSession(await must().request({ type: "SetUnattended", sessionId, enabled }));
+    putSession(sessionId, await sessionClient(sessionId).request({ type: "SetUnattended", sessionId, enabled }));
   } catch (error) {
     toastError(t(enabled ? "error.unattendedOn" : "error.unattendedOff"), errorText(error));
   }
 }
 
 export function getSessionInjections(sessionId: string) {
-  return must().request({ type: "GetSessionInjections", sessionId });
+  return sessionClient(sessionId).request({ type: "GetSessionInjections", sessionId });
 }
 
 export function setDelegationTools(sessionId: string, enabled: boolean) {
-  return must().request({ type: "SetDelegationTools", sessionId, enabled });
+  return sessionClient(sessionId).request({ type: "SetDelegationTools", sessionId, enabled });
 }
 
-export async function loadGlobalDelegationTools(): Promise<void> {
+export async function loadGlobalDelegationTools(hostId: string): Promise<void> {
   try {
-    const { enabled } = await must().request({ type: "GetGlobalDelegationTools" });
-    useApp.setState({ globalDelegationTools: enabled });
+    const { enabled } = await clientFor(hostId).request({ type: "GetGlobalDelegationTools" });
+    updateHost(hostId, { globalDelegationTools: enabled });
   } catch (error) {
     toastError(t("error.readDelegationTools"), errorText(error));
   }
 }
 
-export async function setGlobalDelegationTools(enabled: boolean): Promise<void> {
+export async function setGlobalDelegationTools(hostId: string, enabled: boolean): Promise<void> {
   try {
-    const result = await must().request({ type: "SetGlobalDelegationTools", enabled });
-    useApp.setState({ globalDelegationTools: result.enabled });
+    const result = await clientFor(hostId).request({ type: "SetGlobalDelegationTools", enabled });
+    updateHost(hostId, { globalDelegationTools: result.enabled });
   } catch (error) {
     toastError(t("error.setDelegationTools"), errorText(error));
   }
 }
 
 /** 读取或修改上级 agent 审批开关。无权限时开关只读，其他失败弹出提示。 */
-async function agentApprovalRequest(command: { type: "GetAgentApproval" } | { type: "SetAgentApproval"; sessions: boolean; superAgent: boolean }): Promise<void> {
-  const current = useApp.getState().agentApproval;
+async function agentApprovalRequest(hostId: string, command: { type: "GetAgentApproval" } | { type: "SetAgentApproval"; sessions: boolean; superAgent: boolean }): Promise<void> {
+  const current = useApp.getState().hosts[hostId]?.agentApproval;
   try {
-    const { sessions, superAgent } = await must().request(command);
-    useApp.setState({ agentApproval: { sessions, superAgent, readOnly: false } });
+    const { sessions, superAgent } = await clientFor(hostId).request(command);
+    updateHost(hostId, { agentApproval: { sessions, superAgent, readOnly: false } });
   } catch (error) {
     if (errorCode(error) === "PermissionDenied") {
-      useApp.setState({ agentApproval: { sessions: current?.sessions ?? false, superAgent: current?.superAgent ?? true, readOnly: true } });
+      updateHost(hostId, { agentApproval: { sessions: current?.sessions ?? false, superAgent: current?.superAgent ?? true, readOnly: true } });
     } else {
       toastError(t(command.type === "GetAgentApproval" ? "error.readAgentApproval" : "error.setAgentApproval"), errorText(error));
     }
   }
 }
 
-export const loadAgentApproval = () => agentApprovalRequest({ type: "GetAgentApproval" });
+export const loadAgentApproval = (hostId: string) => agentApprovalRequest(hostId, { type: "GetAgentApproval" });
 
-export const setAgentApproval = (change: Partial<{ sessions: boolean; superAgent: boolean }>) => {
-  const { sessions = false, superAgent = true } = { ...useApp.getState().agentApproval, ...change };
-  return agentApprovalRequest({ type: "SetAgentApproval", sessions, superAgent });
+export const setAgentApproval = (hostId: string, change: Partial<{ sessions: boolean; superAgent: boolean }>) => {
+  const { sessions = false, superAgent = true } = { ...useApp.getState().hosts[hostId]?.agentApproval, ...change };
+  return agentApprovalRequest(hostId, { type: "SetAgentApproval", sessions, superAgent });
 };
 
 /** 打开主区的插件页或设置页；传 undefined 回到刚才的任务或首页。 */
@@ -833,29 +1011,24 @@ export function setPage(page: AppState["page"]): void {
   const { selectedId } = useApp.getState();
   if (!page && selectedId) markRead(selectedId);
   if (page !== "settings") return;
-  void loadGlobalDelegationTools();
-  if (useApp.getState().features.agentApproval) void loadAgentApproval();
-  const { mock, host, features } = useApp.getState();
-  if (!mock && !host && features.peerBinding) void loadPeers();
+  const host = composerHost(useApp.getState());
+  void loadGlobalDelegationTools(host.id);
+  if (host.features.agentApproval) void loadAgentApproval(host.id);
+  if (useApp.getState().hosts.local.features.peerBinding) void loadPeers();
 }
 
 // 刷新类命令返回完整 Runtime，客户端已按收帧顺序写进目录；这里只把失败交给调用方显示。
-export const refreshRuntime = (runtimeId: string) => must().request({ type: "RefreshRuntime", runtimeId });
-export const refreshQuota = (runtimeId: string) => must().request({ type: "RefreshQuota", runtimeId });
-export const checkRuntimeUpdate = (runtimeId: string) => must().request({ type: "CheckRuntimeUpdate", runtimeId });
-export const updateRuntime = (runtimeId: string) => must().request({ type: "UpdateRuntime", runtimeId });
-
-async function refreshProjects(c: ProtocolClient): Promise<void> {
-  const { projects } = await c.request({ type: "ListProjects" });
-  if (c === client) useApp.setState({ projects });
-}
+export const refreshRuntime = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "RefreshRuntime", runtimeId });
+export const refreshQuota = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "RefreshQuota", runtimeId });
+export const checkRuntimeUpdate = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "CheckRuntimeUpdate", runtimeId });
+export const updateRuntime = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "UpdateRuntime", runtimeId });
 
 export async function forkSession(sessionId: string, at: ForkPoint): Promise<void> {
-  const c = must();
+  const c = sessionClient(sessionId);
   try {
     const session = await c.request({ type: "ForkSession", sessionId, at });
-    if (c !== client) return;
-    addSession(session);
+    if (!active(c)) return;
+    saveSessions(c.hostId, [session], "add");
     selectSession(session.id);
   } catch (error) {
     toastError(t("error.fork"), errorText(error));
@@ -863,23 +1036,23 @@ export async function forkSession(sessionId: string, at: ForkPoint): Promise<voi
 }
 
 /** 新建无项目会话处理 CLI 更新失败：发出处理目标后打开它，不自动执行任何命令。 */
-export async function handUpdateFailureToAgent(failed: Runtime, runtimeId: string, message: string): Promise<boolean> {
-  const c = must();
+export async function handUpdateFailureToAgent(hostId: string, failed: Runtime, runtimeId: string, message: string): Promise<boolean> {
+  const c = clientFor(hostId);
   let sessionId: string | undefined;
   try {
     const session = await c.request({
       type: "CreateSession", runtimeId, delegationTools: false, title: t("updateTask.title", { harness: failed.harness }),
     });
-    if (c !== client) return false;
+    if (!active(c)) return false;
     sessionId = session.id;
-    addSession(session);
-    await refreshProjects(c);
+    saveSessions(c.hostId, [session], "add");
+    await loadProjects(c);
     selectSession(session.id);
     updateSlice(session.id, (slice) => ({ ...slice, sending: true }));
     await c.request({ type: "SendTurn", sessionId: session.id, text: updateFailureTask(failed, message) });
     return true;
   } catch (error) {
-    if (c !== client) return false;
+    if (!active(c)) return false;
     if (sessionId) updateSlice(sessionId, (slice) => ({ ...slice, sending: false }));
     toastError(t("error.handToAgent"), errorText(error));
     return false;

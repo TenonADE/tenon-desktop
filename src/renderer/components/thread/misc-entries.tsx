@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { pluginName, useApp } from "@/state/store";
+import { sessionHost, pluginName, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { Markdown } from "./markdown";
 import { cardClass, InfoRow } from "./row";
@@ -25,9 +25,9 @@ export function ErrorCard({ item }: { item: ErrorItem }) {
 }
 
 /** 插件在准备工作区或轮次钩子里的活动：一行显示插件名、阶段、状态和最新进度。 */
-export function PluginActivityRow({ item }: { item: PluginActivityItem }) {
+export function PluginActivityRow({ item, sessionId }: { item: PluginActivityItem; sessionId: string }) {
   const t = useT();
-  const name = useApp((state) => pluginName(state.plugins, item.pluginId));
+  const name = useApp((state) => pluginName(sessionHost(state, sessionId)?.plugins ?? [], item.pluginId));
   const parts = [name, t(`pluginActivity.${item.phase}`), t(`pluginActivity.${item.status}`), item.message].filter(Boolean);
   return (
     <InfoRow icon={<Puzzle className={item.status === "failed" ? "text-status-error" : undefined} />} title={parts.join(" · ")} />

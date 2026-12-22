@@ -2,10 +2,10 @@ import { statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, type HostInfo, type HostResult } from "../shared/bridge";
+import { Channels, type HostResult } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { effectiveAppearance, themeTemplate, type ImportThemeResult, type ThemeState } from "../shared/theme";
-import { closeAllLinks, openTransport, pairHost } from "./daemon-link";
+import { closeLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
 import { initLanguage, languageState, setLanguage, t } from "./language";
 import { ThemeStore } from "./themes";
@@ -175,24 +175,29 @@ if (!app.requestSingleInstanceLock()) {
       }
       return mainWindow;
     }
-    function hosts(event: IpcMainInvokeEvent) {
-      checkSender(event);
+    function hosts() {
       return directory ??= new HostDirectory(app.getPath("userData"));
     }
-    async function changeHost(change: () => HostInfo | null | Promise<HostInfo>): Promise<HostResult> {
+    ipcMain.handle(Channels.hostsList, (event) => {
+      checkSender(event);
+      return hosts().list();
+    });
+    ipcMain.handle(Channels.hostsPair, async (event, link: string): Promise<HostResult> => {
+      checkSender(event);
       try {
-        const current = await change();
-        closeAllLinks(t("main.hostSwitched"));
-        return { ok: true, current };
+        const host = await pairHost(event.sender, hosts(), link);
+        event.sender.send(Channels.hostsChanged, hosts().list());
+        return { ok: true, host };
       } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : t("main.switchFailed") };
+        return { ok: false, error: error instanceof Error ? error.message : t("main.connectFailed") };
       }
-    }
-    ipcMain.handle(Channels.hostsList, (event) => hosts(event).list());
-    ipcMain.handle(Channels.hostsPair, (event, link: string) =>
-      changeHost(() => pairHost(event.sender, hosts(event), link)));
-    ipcMain.handle(Channels.hostsSelect, (event, id: string | null) =>
-      changeHost(() => hosts(event).select(id)));
+    });
+    ipcMain.handle(Channels.hostsRemove, (event, id: string) => {
+      checkSender(event);
+      hosts().remove(id);
+      closeLinks(t("main.pairFirst"), id);
+      event.sender.send(Channels.hostsChanged, hosts().list());
+    });
     ipcMain.handle(Channels.dialogPickDirectory, async (event, title: string) => {
       const result = await dialog.showOpenDialog(checkSender(event), { title, properties: ["openDirectory"] });
       return result.canceled ? null : (result.filePaths[0] ?? null);
@@ -240,8 +245,10 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       return applyTheme(themes.remove(id));
     });
-    ipcMain.handle(Channels.transportOpen, (event, id: string | null, requestId: string) =>
-      openTransport(event.sender, hosts(event), id, requestId));
+    ipcMain.handle(Channels.transportOpen, (event, id: string, requestId: string) => {
+      checkSender(event);
+      return openTransport(event.sender, hosts, id, requestId);
+    });
     buildMenu();
     createWindow();
     app.on("activate", () => {
@@ -251,7 +258,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // daemon 是独立进程，窗口关闭和应用退出都不停止它，只断开本端连接。
   app.on("before-quit", () => {
-    closeAllLinks(t("main.appQuit"));
+    closeLinks(t("main.appQuit"));
     directory?.close();
   });
   app.on("window-all-closed", () => {

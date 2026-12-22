@@ -1,12 +1,12 @@
 import type { Runtime, SessionConfig } from "@tenonade/protocol";
 import { useShallow } from "zustand/react/shallow";
-import { sessionConfig, sessionRuntime, useApp, type AppState } from "@/state/store";
+import { draftHost, hostRuntime, sessionConfig, sessionRuntime, useApp, type AppState } from "@/state/store";
 
 const NONE: SessionConfig = {};
 
 function targetRuntime(state: AppState): Runtime | undefined {
   const { selectedId, draft } = state;
-  if (!selectedId) return draft.runtimeId ? sessionRuntime(state, { runtimeId: draft.runtimeId, remote: draft.remote }) : undefined;
+  if (!selectedId) return draft.runtimeId ? hostRuntime(draftHost(state), draft.runtimeId, draft.remote?.peerId) : undefined;
   const session = state.sessions[selectedId]?.session;
   return session && sessionRuntime(state, session);
 }

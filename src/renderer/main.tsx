@@ -1,10 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { loadLanguage, t } from "./i18n";
-import { startClient } from "./state/actions";
+import { loadLanguage } from "./i18n";
+import { startClients } from "./state/actions";
 import { flushInputs } from "./state/outbox";
-import { useApp } from "./state/store";
 import { loadTheme } from "./theme";
 import "./styles/index.css";
 
@@ -20,11 +19,5 @@ void Promise.all([loadLanguage(), loadTheme()]).then(() => {
       <App />
     </StrictMode>,
   );
-  if (mock) startClient(true, null);
-  else {
-    void window.tenon!.listHosts().then(
-      ({ current }) => startClient(false, current),
-      () => useApp.setState({ connection: { status: "closed", detail: t("connection.hostsFailed") } }),
-    );
-  }
+  startClients(mock);
 });

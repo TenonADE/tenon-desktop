@@ -15,19 +15,20 @@ import { fieldDefault, pluginPurpose } from "@/lib/plugins";
 import {
   errorText, invokePluginAction, loadPluginView, removePlugin, setPluginEnabled, unsubscribePluginView,
 } from "@/state/actions";
-import { isScratch, useApp } from "@/state/store";
+import { composerHost, isScratch, useApp } from "@/state/store";
 import { Contributions } from "./contributions";
 import { PluginStatus } from "./plugin-status";
 
 /** 插件视图：原生列表，打开时订阅，收到 PluginViewChanged 后由 actions 重新读取。 */
 function PluginView({ pluginId, title }: { pluginId: string; title: string }) {
   const t = useT();
-  const items = useApp((state) => state.pluginViews[pluginId]);
+  const hostId = useApp((state) => composerHost(state).id);
+  const items = useApp((state) => composerHost(state).pluginViews[pluginId]);
 
   useEffect(() => {
-    void loadPluginView(pluginId, true);
-    return () => unsubscribePluginView(pluginId);
-  }, [pluginId]);
+    void loadPluginView(hostId, pluginId, true);
+    return () => unsubscribePluginView(hostId, pluginId);
+  }, [hostId, pluginId]);
 
   return (
     <div className="text-xs">
@@ -50,11 +51,12 @@ const inputClass = "h-7 min-w-0 flex-1 rounded-md border border-line bg-sunken p
 
 /** 宿主选择器的候选项来自桌面端已有的任务、项目和已配对电脑。 */
 function useSelectorOptions(source: PluginActionField["source"]): { id: string; name: string }[] {
+  const hostId = useApp((state) => composerHost(state).id);
   const sessions = useApp((state) => state.sessions);
   const order = useApp((state) => state.sessionOrder);
-  const projects = useApp((state) => state.projects);
-  const peers = useApp((state) => state.peers);
-  if (source === "session") return order.map((id) => ({ id, name: sessions[id]?.session?.title || id }));
+  const projects = useApp((state) => composerHost(state).projects);
+  const peers = useApp((state) => composerHost(state).peers);
+  if (source === "session") return order.filter((id) => sessions[id]?.hostId === hostId).map((id) => ({ id, name: sessions[id]?.session?.title || id }));
   if (source === "project") return projects.filter((project) => !isScratch(project)).map(({ id, name }) => ({ id, name }));
   if (source === "peer") return peers.map((peer) => ({ id: peer.peerId, name: peer.name }));
   return [];
@@ -90,6 +92,7 @@ function Field({ field, value, onChange }: {
 /** 动作表单：只有文本、布尔、枚举和宿主选择器，按清单字段原生渲染。 */
 function ActionForm({ pluginId, action }: { pluginId: string; action: PluginAction }) {
   const t = useT();
+  const hostId = useApp((state) => composerHost(state).id);
   const [values, setValues] = useState(() => Object.fromEntries(action.fields.map((field) => [field.id, fieldDefault(field)])));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string>();
@@ -100,7 +103,7 @@ function ActionForm({ pluginId, action }: { pluginId: string; action: PluginActi
     setBusy(true);
     setResult(undefined);
     try {
-      setResult((await invokePluginAction(pluginId, action.id, values)).text);
+      setResult((await invokePluginAction(hostId, pluginId, action.id, values)).text);
     } catch (error) {
       toastError(t("plugin.actionFailed", { title: action.title }), errorText(error));
     } finally {

@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import { Archive } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Session } from "@tenonade/protocol";
@@ -7,13 +8,13 @@ import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { matches } from "@/lib/palette";
 import { errorText, listArchived, openSession, restoreSession } from "@/state/actions";
-import { isScratch, useApp } from "@/state/store";
+import { sessionProject, isScratch, useApp } from "@/state/store";
 
 function Archived({ close }: { close(): void }) {
   const t = useT();
   const [tasks, setTasks] = useState<Session[]>();
   const [query, setQuery] = useState("");
-  const projects = useApp((state) => state.projects);
+  const projects = useApp(useShallow((state) => (tasks ?? []).map((session) => sessionProject(state, session.id))));
   useEffect(() => {
     let current = true;
     const load = () => void listArchived().then(
@@ -28,8 +29,8 @@ function Archived({ close }: { close(): void }) {
       unsubscribe();
     };
   }, [t]);
-  const rows = (tasks ?? []).map((session) => {
-    const project = projects.find((item) => item.id === session.projectId);
+  const rows = (tasks ?? []).map((session, index) => {
+    const project = projects[index];
     return {
       id: session.id, title: session.title || t("common.unnamedSession"),
       place: !project || isScratch(project) ? t("sessions.noProject") : project.name,
@@ -68,7 +69,7 @@ function Archived({ close }: { close(): void }) {
 /** 侧栏任务列表末尾的入口。 */
 export function ArchivedTasks() {
   const t = useT();
-  const supported = useApp((state) => state.features.sessionManagement);
+  const supported = useApp((state) => Object.values(state.hosts).some((host) => host.features.sessionManagement));
   const [open, setOpen] = useState(false);
   if (!supported) return null;
   return (

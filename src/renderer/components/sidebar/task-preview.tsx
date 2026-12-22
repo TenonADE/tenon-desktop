@@ -3,10 +3,8 @@ import { PreviewCard } from "@base-ui/react/preview-card";
 import { CircleCheck, CircleDashed, Laptop } from "lucide-react";
 import { HarnessMark } from "@/components/harness-mark";
 import { useT } from "@/i18n";
-import { peerName } from "@/lib/remote";
 import { excerpt } from "@/lib/text";
-import { currentPeer } from "@/state/session-reducer";
-import { isScratch, selectRowStatus, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { runHostName, sessionProject, sessionRuntime, isScratch, selectRowStatus, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
 import { StatusMark, statusLabels } from "./status-slot";
 
 export const previewHandle = PreviewCard.createHandle<string>();
@@ -24,12 +22,11 @@ function Status({ id }: { id: string }) {
 function Preview({ id }: { id: string }) {
   const t = useT();
   const session = useSlice(id, (slice) => slice.session);
-  const peer = useSlice(id, currentPeer);
-  const computer = useApp((state) => (peer ? peerName(peer, state.peers, state.remoteRuntimes) : state.host?.name)) ?? t("common.localHost");
-  const project = useApp((state) => state.projects.find((item) => item.id === session?.projectId));
-  const agent = useApp((state) => sessionRuntimeLabel(state, session?.runtimeId, peer));
+  const computer = useApp((state) => runHostName(state, id));
+  const project = useApp((state) => sessionProject(state, id));
+  const agent = useApp((state) => sessionRuntimeLabel(state, id));
   const modelId = session?.config.modelId;
-  const model = useApp((state) => state.runtimes.find((item) => item.id === session?.runtimeId)?.models.find((item) => item.id === modelId)?.label) ?? modelId;
+  const model = useApp((state) => session && sessionRuntime(state, session)?.models.find((item) => item.id === modelId)?.label) ?? modelId;
   const reply = useSlice(id, (slice) => {
     const last = slice.items.findLast((item) => item.type === "agentMessage");
     return last?.type === "agentMessage" ? excerpt(last.text) : "";

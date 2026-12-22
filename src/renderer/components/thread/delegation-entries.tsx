@@ -1,5 +1,5 @@
 // 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话；
-// 跨机委派切到目标机再打开，A 上只显示待办数量，审批和回答都到目标机上处理。
+// 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
 import type { DelegationItem, DelegationState, HandoffItem } from "@tenonade/protocol";
 import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
 import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
-import { cachedLocalPeer, runtimeLabel, useApp } from "@/state/store";
+import { delegationRuntimeLabel, sessionHost, sessionOnline, runtimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { cardClass, Divider } from "./row";
 
@@ -33,9 +33,9 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const { delegation, receipt } = item;
   const ask = delegation.permissionRequest;
   const waiting = delegation.state === "queued" && ask && !ask.decision;
-  const online = useApp((state) => state.connection.status === "open");
-  const runtime = useApp((state) => runtimeLabel(state.runtimes, delegation.runtimeId));
-  const peer = useApp((state) => state.peers.find((entry) => entry.peerId === delegation.targetPeerId));
+  const online = useApp((state) => sessionOnline(state, sessionId));
+  const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
+  const peer = useApp((state) => sessionHost(state, sessionId)?.peers.find((entry) => entry.peerId === delegation.targetPeerId));
   const view = describeDelegation(item, peer);
   const status = delegationStatus(item, t);
   // 当前档位取委派记录，缺省时用最近一轮回执上报的档位。
@@ -98,10 +98,10 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
 }
 
 /** 交接保留同一个会话，只换承载它的 Runtime，因此没有可跳转的目标。 */
-export function HandoffRow({ item }: { item: HandoffItem }) {
+export function HandoffRow({ item, sessionId }: { item: HandoffItem; sessionId: string }) {
   const t = useT();
-  const from = useApp((state) => runtimeLabel(state.runtimes, item.fromRuntimeId));
-  const to = useApp((state) => runtimeLabel(state.runtimes, item.toRuntimeId));
+  const from = useApp((state) => runtimeLabel(sessionHost(state, sessionId)?.runtimes ?? [], item.fromRuntimeId));
+  const to = useApp((state) => runtimeLabel(sessionHost(state, sessionId)?.runtimes ?? [], item.toRuntimeId));
   const method =
     item.method === "native" ? t("handoff.native") : t("handoff.replay", { replayed: item.replayedTokens, budget: item.replayBudgetTokens ?? "?" });
   return (
@@ -109,18 +109,19 @@ export function HandoffRow({ item }: { item: HandoffItem }) {
   );
 }
 
-/** 受托会话顶部：来自哪个会话的委派，点击回到发起会话。跨机委派切回发起机。 */
+/** 受托会话顶部：来自哪个会话的委派，点击回到发起会话。跨机委派按对方公钥定位。 */
 export function DelegatedFrom({ sessionId }: { sessionId: string }) {
   const t = useT();
   const from = useApp((state) => state.sessions[sessionId]?.session?.delegatedFrom);
+  const hostId = useApp((state) => state.sessions[sessionId]?.hostId);
   const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
+  const localPeerId = useApp((state) => state.hosts.local.peerIdentity?.peerId);
   if (!from) return null;
-  // 发起机是本机时用记下的身份认出它。
-  const origin = from.peerId === undefined ? undefined : from.peerId === cachedLocalPeer() ? t("common.localHostInline") : (from.deviceId ?? t("delegatedFrom.originFallback"));
+  const origin = from.peerId === undefined ? undefined : from.peerId === localPeerId ? t("common.localHostInline") : (from.deviceId ?? t("delegatedFrom.originFallback"));
   return (
     <button
       type="button"
-      onClick={() => openDelegatedFrom(from)}
+      onClick={() => openDelegatedFrom(from, hostId)}
       className="flex h-8 shrink-0 items-center gap-1.5 border-b border-line-subtle px-4 text-left text-xs text-fg-muted hover:bg-hover hover:text-fg"
     >
       <CornerUpLeft className="size-3.5 shrink-0" />
@@ -135,13 +136,14 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
 export function ForkedFrom({ sessionId }: { sessionId: string }) {
   const t = useT();
   const from = useApp((state) => state.sessions[sessionId]?.session?.forkedFrom);
+  const hostId = useApp((state) => state.sessions[sessionId]?.hostId);
   const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
   if (!from) return null;
   const method = from.method === "native" ? t("fork.native") : t("handoff.replay", { replayed: from.replayedTokens, budget: from.replayBudgetTokens ?? "?" });
   return (
     <button
       type="button"
-      onClick={() => openSession(from.sessionId)}
+      onClick={() => openSession(from.sessionId, hostId)}
       className="flex h-8 shrink-0 items-center gap-1.5 border-b border-line-subtle px-4 text-left text-xs text-fg-muted hover:bg-hover hover:text-fg"
     >
       <GitBranch className="size-3.5 shrink-0" />

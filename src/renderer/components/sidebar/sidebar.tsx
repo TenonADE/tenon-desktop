@@ -5,11 +5,11 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
-import { addProject, simulateDisconnect } from "@/state/actions";
+import { pickProject as addProject, simulateDisconnect } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { canAddProject, isScratch, useApp } from "@/state/store";
 import { ArchivedTasks } from "./archived-tasks";
-import { HostSwitcher } from "./host-switcher";
+import { HostMenu } from "./host-menu";
 import { SessionList } from "./session-list";
 import { StatusList } from "./status-list";
 import { TaskPreview } from "./task-preview";
@@ -21,7 +21,7 @@ function MockFooter() {
     <div className="flex h-7.5 items-center justify-between pr-0.5 pl-1">
       <Pill>{t("app.mock")}</Pill>
       <Tooltip content={t("app.simulateDisconnectTip")}>
-        <Button variant="ghost" size="icon-sm" aria-label={t("app.simulateDisconnect")} onClick={simulateDisconnect}><Unplug /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t("app.simulateDisconnect")} onClick={() => simulateDisconnect()}><Unplug /></Button>
       </Tooltip>
     </div>
   );
@@ -51,7 +51,7 @@ function ViewSwitch() {
 /** 一个项目都没有时，给出明显的入口。 */
 function FirstProject() {
   const t = useT();
-  const show = useApp((state) => canAddProject(state) && !state.projects.some((project) => !isScratch(project)));
+  const show = useApp((state) => canAddProject(state) && !state.hosts.local.projects.some((project) => !isScratch(project)));
   if (!show) return null;
   return (
     <div className="mb-3 flex flex-col gap-2 px-2">
@@ -109,7 +109,7 @@ export function Sidebar() {
       </div>
       <ViewSwitch />
       <div className="quiet-scroll min-h-0 flex-1"><Tasks /></div>
-      <div className="mx-2 shrink-0 border-t border-line py-2">{mock ? <MockFooter /> : <HostSwitcher />}</div>
+      <div className="mx-2 shrink-0 border-t border-line py-2">{mock ? <MockFooter /> : <HostMenu />}</div>
     </aside>
   );
 }

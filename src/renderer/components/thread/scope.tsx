@@ -4,7 +4,7 @@ import type { ToolItem } from "@tenonade/protocol";
 import { createContext, useContext, type ReactNode } from "react";
 import { create } from "zustand";
 import { cn } from "@/lib/cn";
-import { useApp, useSlice } from "@/state/store";
+import { sessionProject, useApp, useSlice } from "@/state/store";
 
 interface ThreadScope {
   sessionId: string;
@@ -34,7 +34,7 @@ export const feed: { reveal?(stepId: string): void } = {};
 
 /** 会话所在项目的目录，用来把文件显示成相对路径。 */
 export const useProjectRoot = (sessionId: string) => useApp((state) =>
-  state.projects.find((project) => project.id === state.sessions[sessionId]?.session?.projectId)?.path);
+  state.sessions[sessionId]?.session?.workspace?.path ?? sessionProject(state, sessionId)?.path);
 
 /** 审批所属的工具调用。 */
 export const useParentTool = (sessionId: string, itemId: string): ToolItem | undefined => useSlice(sessionId, (slice) => {

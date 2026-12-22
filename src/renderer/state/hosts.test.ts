@@ -1,0 +1,278 @@
+import type { Command, DelegationItem, Project, Runtime } from "@tenonade/protocol";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MockDaemon } from "../lib/mock/mock-daemon";
+import {
+  addProject, createPairingOffer, loadPluginView, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
+  openDelegatedFrom, openDelegation, openSession, removeHost, renameSession, revokeTrustedClient, sendInput,
+  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setUnattended, startClients, stopClients, unsubscribePluginView,
+} from "./actions";
+import { flushInputs, setInput } from "./outbox";
+import { canAddProject, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, useApp } from "./store";
+
+const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
+const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+let local: MockDaemon;
+let remote: MockDaemon;
+let first: string;
+let second: string;
+const state = useApp.getState;
+const saved = new Map<string, string>();
+vi.mock("../lib/mock/scenario", () => ({
+  createDemoHosts: () => [{ id: LOCAL_HOST, name: "本机", daemon: local }, { id: B, name: "B", daemon: remote }],
+}));
+
+function machine(name: string, harness: string) {
+  const project: Project = {
+    type: "Project", id: "p", deviceId: name, name, path: "/" + name,
+    repository: { id: "repo", root: "/" + name, branch: name + "-main", worktree: false },
+  };
+  const runtime: Runtime = {
+    type: "Runtime", id: "r", deviceId: name, harness, accountId: "a", models: [],
+    capabilities: {
+      resume: true, steer: true, sessionMcp: true, disableBuiltinTools: false, nativeRemoteExec: false, permissionRequest: true,
+      subSessions: false, usageReport: true, reasoning: false, plan: false, planMode: true, subagents: false, fork: false,
+      contextCompaction: false, imageInput: false, permissionModes: ["auto"],
+    },
+  };
+  return new MockDaemon({
+    projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
+    features: {
+      sessionManagement: true, projectDirectories: true, assistSettings: true, plugins: true,
+      peerBinding: name === "A", lanControl: name === "A",
+    },
+    commands: {
+      GetPeerIdentity: () => ({ type: "PeerIdentity", name, deviceId: name, peerId: A }),
+      ListPeers: () => ({ type: "PeerList", peers: [] }),
+    },
+  });
+}
+
+const requests = (daemon: MockDaemon, type: Command["type"]) => daemon.received.flatMap((message) =>
+  message.type === "Request" && message.command.type === type ? [message.command] : []);
+
+async function ready() {
+  await vi.waitFor(() => {
+    expect(state().hosts.local.connection.status).toBe("open");
+    expect(state().hosts[B]?.connection.status).toBe("open");
+    expect(state().sessions[first]?.runStarted).toBe(true);
+    expect(state().sessions[second]?.runStarted).toBe(true);
+  });
+}
+
+beforeEach(async () => {
+  saved.clear();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+  });
+  local = machine("A", "claude");
+  remote = machine("B", "codex");
+  first = local.createSession("p", "r", { title: "A" }).id;
+  second = remote.createSession("p", "r", { title: "B", workspace: { path: "/wt", worktree: true, branch: "fix" } }).id;
+  local.startRun(first);
+  remote.startRun(second);
+  startClients(true);
+  await ready();
+});
+
+afterEach(() => {
+  stopClients();
+  vi.unstubAllGlobals();
+});
+
+it("两台同时在线，相同项目、仓库和 Runtime ID 按归属读取，会话工作区优先", async () => {
+  expect(state().sessionOrder.toSorted()).toEqual([first, second].sort());
+  expect(sessionHost(state(), second)?.features.lanControl).toBe(false);
+  expect(sessionHost(state(), first)?.features.lanControl).toBe(true);
+  expect(sessionProject(state(), first)?.path).toBe("/A");
+  expect(sessionProject(state(), second)?.path).toBe("/B");
+  expect(sessionRuntimeLabel(state(), first)).toBe("Claude");
+  expect(sessionRuntimeLabel(state(), second)).toBe("Codex");
+  expect(sessionBranch(state(), first)).toBe("A-main");
+  expect(sessionBranch(state(), second)).toBe("fix");
+  remote.update(second, { ...remote.sessions.get(second)!.session, workspace: { path: "/wt", worktree: true } });
+  await vi.waitFor(() => expect(sessionBranch(state(), second)).toBeUndefined());
+  expect(sessionBranch(state(), first)).toBe("A-main");
+});
+
+it("改名、无人值守和发消息按会话路由，不依赖正在看的任务", async () => {
+  openSession(first);
+  await renameSession(second, "B2");
+  await setUnattended(second, true);
+  setInput(second, { text: "发给 B", mentions: [] });
+  await sendInput(second);
+  expect(remote.sessions.get(second)?.session).toMatchObject({ title: "B2", titleSource: "user", unattended: true });
+  expect(requests(remote, "SendTurn")).toMatchObject([{ sessionId: second, text: "发给 B" }]);
+  for (const command of ["UpdateSession", "SetUnattended", "SendTurn"] as const) expect(requests(local, command)).toHaveLength(0);
+  expect(state().selectedId).toBe(first);
+  expect(state().hosts.local.readSeq[first]).toBeGreaterThan(0);
+  expect(state().hosts[B]?.readSeq[first]).toBeUndefined();
+});
+
+it("一台离线时列表和事件水位保留，另一台继续收发，恢复后只补订离线电脑", async () => {
+  openSession(second);
+  const cursor = state().sessions[second]!.cursor;
+  setMockOnline(B, false);
+  await vi.waitFor(() => expect(state().hosts[B]?.connection.status).toBe("reconnecting"));
+  expect(state().sessionOrder).toContain(second);
+  expect(sessionProject(state(), second)?.name).toBe("B");
+  expect(state().hosts[B]?.runtimes[0]?.harness).toBe("codex");
+  expect(state().hosts.local.connection.status).toBe("open");
+  expect(canAddProject(state(), B)).toBe(false);
+  await renameSession(first, "A2");
+  remote.update(second, { ...remote.sessions.get(second)!.session, title: "断线期间" });
+  expect(state().sessions[first]?.session?.title).toBe("A2");
+  expect(state().sessions[second]?.session?.title).toBe("B");
+  setMockOnline(B, true);
+  await ready();
+  await vi.waitFor(() => expect(state().sessions[second]?.session?.title).toBe("断线期间"));
+  expect(requests(remote, "Subscribe").at(-1)).toMatchObject({ sessionId: second, cursor });
+  expect(requests(local, "Subscribe")).toHaveLength(1);
+  expect(state().selectedId).toBe(second);
+});
+
+it("按电脑隔离新任务输入、配置和待发队列，重启恢复后仍只发给选中的电脑", async () => {
+  setInput("$draft", { text: "本机文本", mentions: [] });
+  setDraft({ config: { modelId: "a" }, plugins: [{ pluginId: "local-only" }] });
+  newDraft({ hostId: B, projectId: "p" });
+  expect(state().draft).toMatchObject({ hostId: B, projectId: "p", runtimeId: "r" });
+  expect(state().draft.config).toBeUndefined();
+  expect(state().draft.plugins).toBeUndefined();
+  setInput("$draft", { text: "远端文本", mentions: [] });
+  flushInputs();
+  startClients(true);
+  await ready();
+  expect(state().hosts.local.inputs.$draft?.text).toBe("本机文本");
+  expect(state().hosts[B]?.inputs.$draft?.text).toBe("远端文本");
+  newDraft({ hostId: B });
+  await sendInput("$draft");
+  const id = state().selectedId!;
+  expect(sessionHost(state(), id)?.id).toBe(B);
+  expect(requests(local, "CreateSession")).toHaveLength(0);
+  expect(requests(remote, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r" }]);
+  await vi.waitFor(() => expect(state().sessions[id]?.session?.titleSource).toBe("prompt"));
+  setInput(id, { text: "第二句", mentions: [] });
+  await sendInput(id, true);
+  expect(state().hosts[B]?.outbox[id]?.items[0]?.text).toBe("第二句");
+  expect(state().hosts.local.outbox[id]).toBeUndefined();
+  expect(state().hosts.local.inputs.$draft?.text).toBe("本机文本");
+});
+
+it("已连接的委派直接往返，未配对时提示连接；移除 B 后本机继续使用", async () => {
+  const card: DelegationItem = {
+    type: "delegation", id: "card", status: "running", task: "check", notification: "after_turn",
+    delegation: { type: "Delegation", id: "d", rootSessionId: first, parentSessionId: first, childSessionId: second,
+      depth: 1, state: "running", revision: 0, deviceId: "B", projectId: "p", runtimeId: "r", targetPeerId: B },
+  };
+  openSession(first);
+  openDelegation(card);
+  expect(state().selectedId).toBe(second);
+  openDelegatedFrom({ peerId: A, deviceId: "A", sessionId: first, delegationId: "d" });
+  expect(state().selectedId).toBe(first);
+  expect(requests(remote, "Subscribe")).toHaveLength(1);
+  await removeHost(B);
+  expect(state().hosts[B]).toBeUndefined();
+  expect(state().sessionOrder).toEqual([first]);
+  expect(state().sessions[second]).toBeUndefined();
+  openDelegation(card);
+  expect(state().connectHost).toMatchObject({ hostId: B, sessionId: second, role: "target" });
+  expect(state().selectedId).toBe(first);
+  expect(state().hosts.local.connection.status).toBe("open");
+});
+
+it("内网开关、邀请、信任与撤销走本机，读目录、添加项目和自动命名按指定电脑操作", async () => {
+  newDraft({ hostId: B });
+  expect((await getLanStatus()).enabled).toBe(false);
+  expect((await setLanEnabled(true)).enabled).toBe(true);
+  expect((await createPairingOffer()).link).toMatch(/^tenon:\/\/pair/);
+  const [client] = await listTrustedClients();
+  await revokeTrustedClient(client!.clientId);
+  expect(state().hosts.local.trustedClients).toEqual([]);
+  expect((await setLanEnabled(false)).enabled).toBe(false);
+  expect(requests(remote, "SetLanEnabled")).toHaveLength(0);
+  expect((await listDirectory(B)).path).toBe("/Users/demo");
+  const folder = (await listDirectory(B, "/Users/demo/Developer")).directories[0]!;
+  expect(folder.isGitRepository).toBe(true);
+  const project = await addProject(B, folder.path);
+  expect(state().hosts[B]?.projects).toContainEqual(project);
+  expect(state().hosts.local.projects).toHaveLength(1);
+  expect(state().draft).toMatchObject({ hostId: B, projectId: project.id });
+  expect((await getAssistSettings(LOCAL_HOST)).title.mode).toBe("auto");
+  const title = { mode: "model" as const, runtimeId: "r", model: "small" };
+  await setAssistSettings(B, { title });
+  expect((await getAssistSettings(B)).title).toEqual(title);
+  expect(state().hosts.local.assistSettings?.title.mode).toBe("auto");
+  expect(state().hosts[B]?.assistSettings?.title).toEqual(title);
+  expect(requests(local, "ListDirectory")).toHaveLength(0);
+  expect(requests(local, "AddProject")).toHaveLength(0);
+});
+
+it("首次连接 B 失败也能使用本机，B 恢复后独自初始化", async () => {
+  setMockOnline(B, false);
+  startClients(true);
+  await vi.waitFor(() => expect(state().hosts[B]?.connection.detail).toBe("Mock daemon offline"));
+  expect(state().hosts.local.connection.status).toBe("open");
+  expect(state().sessionOrder).toEqual([first]);
+  const attempts = requests(local, "ListProjects").length;
+  setMockOnline(B, true);
+  await ready();
+  expect(requests(local, "ListProjects")).toHaveLength(attempts);
+});
+
+it("创建任务回包时已经在另一台写草稿，保留新内容和焦点，原消息只发一次", async () => {
+  newDraft({ hostId: B });
+  setInput("$draft", { text: "只发给 B", mentions: [] });
+  const sent = sendInput("$draft");
+  newDraft({ hostId: LOCAL_HOST });
+  setInput("$draft", { text: "继续在 A 写", mentions: [] });
+  await sent;
+  expect(state().selectedId).toBeNull();
+  expect(state().hosts.local.inputs.$draft?.text).toBe("继续在 A 写");
+  expect(state().hosts[B]?.inputs.$draft).toBeUndefined();
+  expect(requests(remote, "SendTurn")).toMatchObject([{ text: "只发给 B" }]);
+  expect(requests(local, "SendTurn")).toHaveLength(0);
+});
+
+function installProbe(daemon: MockDaemon, name: string) {
+  daemon.setPlugin("probe", {
+    type: "PluginInfo", enabled: true, status: "running", peer: false,
+    manifest: { id: "probe", name, version: "1.0.0", api: 1, entry: "index.mjs", contributes: { view: { title: name } } },
+  });
+}
+
+it("同 ID 的插件列表、视图及运行时增量只更新推送来源", async () => {
+  for (const [daemon, name] of [[local, "Local"], [remote, "Remote"]] as const) {
+    installProbe(daemon, name);
+    daemon.setPluginView("probe", [{ title: name }]);
+  }
+  await Promise.all([loadPluginView(LOCAL_HOST, "probe", true), loadPluginView(B, "probe", true)]);
+  remote.setPluginView("probe", [{ title: "Changed" }]);
+  remote.setRuntime({ ...remote.runtimes[0]!, cliVersion: "2" });
+  await vi.waitFor(() => expect(state().hosts[B]?.pluginViews.probe?.[0]?.title).toBe("Changed"));
+  expect(state().hosts.local.pluginViews.probe?.[0]?.title).toBe("Local");
+  expect(state().hosts.local.plugins[0]?.manifest.name).toBe("Local");
+  expect(state().hosts[B]?.plugins[0]?.manifest.name).toBe("Remote");
+  expect(state().hosts.local.runtimes[0]?.cliVersion).toBeUndefined();
+  expect(state().hosts[B]?.runtimes[0]?.cliVersion).toBe("2");
+});
+
+it("重连只恢复本机仍在看的插件视图，不重订已关闭的视图或其他电脑的视图", async () => {
+  for (const daemon of [local, remote]) {
+    installProbe(daemon, "Probe");
+    daemon.setPluginView("probe", [{ title: "before" }]);
+  }
+  await Promise.all([loadPluginView(LOCAL_HOST, "probe", true), loadPluginView(B, "probe", true)]);
+  expect(state().hosts.local.pluginViews.probe?.[0]?.title).toBe("before");
+  local.dropConnections();
+  await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("reconnecting"));
+  local.setPluginView("probe", [{ title: "after" }]);
+  await ready();
+  await vi.waitFor(() => expect(state().hosts.local.pluginViews.probe?.[0]?.title).toBe("after"));
+  expect(requests(remote, "GetPluginView")).toHaveLength(1);
+  unsubscribePluginView(LOCAL_HOST, "probe");
+  const count = requests(local, "GetPluginView").length;
+  local.dropConnections();
+  await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("reconnecting"));
+  await ready();
+  expect(requests(local, "GetPluginView")).toHaveLength(count);
+});

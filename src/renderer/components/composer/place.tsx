@@ -5,20 +5,20 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { manageProjects, superAgent, toggleBinding } from "@/lib/plugins";
 import { peerName } from "@/lib/remote";
-import { addProject, setDraft } from "@/state/actions";
+import { pickProject, setDraft } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
-import { canAddProject, isScratch, useApp } from "@/state/store";
+import { composerHost, hostName, LOCAL_HOST, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { ToolButton } from "./tool-button";
 
-/** 在哪台电脑上做。只显示，切换在侧栏。镜像任务显示实际运行的那台。 */
+/** 在哪台电脑上做。新任务归属由草稿决定。镜像任务显示实际运行的那台。 */
 export function Computer() {
   const t = useT();
   const name = useApp((state) => {
     const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
     const peer = slice && currentPeer(slice);
-    return peer ? peerName(peer, state.peers, state.remoteRuntimes) : state.host?.name ?? t("common.localHost");
+    return peer ? peerName(peer, composerHost(state).peers, composerHost(state).remoteRuntimes) : hostName(composerHost(state));
   });
   return (
     <Tooltip content={t("input.computer", { name })}>
@@ -33,7 +33,7 @@ export function Computer() {
 /** 已有任务的项目，只显示。 */
 export function TaskProject({ id }: { id: string }) {
   const t = useT();
-  const project = useApp((state) => state.projects.find((item) => item.id === state.sessions[id]?.session?.projectId));
+  const project = useApp((state) => sessionProject(state, id));
   if (!project) return null;
   const scratch = isScratch(project);
   const Icon = scratch ? Folder : FolderGit2;
@@ -60,10 +60,10 @@ export function ProjectPicker() {
   const t = useT();
   const [open, setOpen] = useState(false);
   const draft = useApp((state) => state.draft);
-  const projects = useApp((state) => state.projects).filter((project) => !isScratch(project));
-  const collaboration = useApp((state) => state.features.sessionCollaboration);
-  const plugins = useApp((state) => state.plugins);
-  const canAdd = useApp(canAddProject);
+  const projects = useApp((state) => composerHost(state).projects).filter((project) => !isScratch(project));
+  const collaboration = useApp((state) => composerHost(state).features.sessionCollaboration);
+  const plugins = useApp((state) => composerHost(state).plugins);
+  const canAdd = useApp(canAddProject) && draft.hostId === LOCAL_HOST;
   const agent = superAgent(draft.plugins, plugins);
   const primary = projects.find((project) => project.id === draft.projectId);
   const label = primary?.name ?? t("composer.selectProject");
@@ -84,7 +84,7 @@ export function ProjectPicker() {
             type="button" className="flex h-9 shrink-0 items-center gap-2 border-t border-line px-3 text-left outline-none hover:bg-hover focus-visible:bg-hover"
             onClick={() => {
               setOpen(false);
-              void addProject();
+              void pickProject();
             }}
           >
             <FolderPlus className="size-3.5 text-fg-subtle" />{t("project.add")}
@@ -112,7 +112,7 @@ export function ProjectPicker() {
             {primary.id === project.id && <span className="text-xs text-fg-subtle">{t("composer.primary")}</span>}
           </MenuCheckboxItem>
         ))}
-        {canAdd && <MenuItem onClick={() => void addProject()}><FolderPlus className="size-3.5 text-fg-subtle" />{t("project.add")}</MenuItem>}
+        {canAdd && <MenuItem onClick={() => void pickProject()}><FolderPlus className="size-3.5 text-fg-subtle" />{t("project.add")}</MenuItem>}
       </MenuPopup>
     </Menu>
   );
@@ -121,8 +121,8 @@ export function ProjectPicker() {
 /** 新任务可选绑定的插件，默认不绑定。 */
 export function PluginPicker() {
   const t = useT();
-  const supported = useApp((state) => state.features.plugins);
-  const plugins = useApp((state) => state.plugins).filter((p) => !p.autoBind && !p.manifest.contributes.workspaceProvider);
+  const supported = useApp((state) => composerHost(state).features.plugins);
+  const plugins = useApp((state) => composerHost(state).plugins).filter((p) => !p.autoBind && !p.manifest.contributes.workspaceProvider);
   const bound = useApp((state) => state.draft.plugins) ?? [];
   if (!supported || plugins.length === 0) return null;
   return (

@@ -8,6 +8,7 @@ import {
   unattendedDecision,
   type AnswerQuestion,
   type ApprovalItem,
+  type AssistSettings,
   type Command,
   type CommandResult,
   type DecideApproval,
@@ -37,6 +38,7 @@ import {
   type Snapshot,
   type Turn,
   type TurnError,
+  type TrustedClient,
   type UnknownEvent,
   type UpdateSession,
   type UsageUpdated,
@@ -182,6 +184,12 @@ export class MockDaemon {
   readonly runtimes: Runtime[];
   globalDelegationTools = true;
   agentApproval = { sessions: false, superAgent: true };
+  private online = true;
+  private lanEnabled = false;
+  private assistSettings: AssistSettings = { type: "AssistSettings", title: { mode: "auto" } };
+  private trustedClients: TrustedClient[] = [{
+    clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
+  }];
   readonly plugins = new Map<string, PluginInfo>();
   readonly pluginViews = new Map<string, PluginViewItem[]>();
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
@@ -196,7 +204,13 @@ export class MockDaemon {
     this.runtimes = [...(options.runtimes ?? [])];
   }
 
+  setOnline(online: boolean): void {
+    this.online = online;
+    if (!online) this.dropConnections();
+  }
+
   open: OpenTransport = async (handlers) => {
+    if (!this.online) throw new Error("Mock daemon offline");
     const connection: Connection = {
       handlers, streams: new Map(), open: true, greeted: false, runtimes: false, plugins: false, views: new Set(), lists: new Set(),
     };
@@ -213,7 +227,6 @@ export class MockDaemon {
     };
   };
 
-  /** 模拟 daemon 断线：所有连接收到 onClose。 */
   /** 向所有已握手的连接推送一条连接级消息，例如 PeerUpdated。 */
   broadcast(message: Message): void {
     for (const connection of this.connections) if (connection.greeted) this.deliver(connection, message);
@@ -233,7 +246,7 @@ export class MockDaemon {
     extra: Partial<Omit<Session, "type" | "id" | "projectId" | "runtimeId">> = {},
     delegationTools = true,
   ): Session {
-    const id = this.id("s");
+    const id = crypto.randomUUID();
     const session: Session = { type: "Session", id, projectId, runtimeId, kind: "main", readOnly: false, canDelegate: true, config: {}, ...extra };
     this.sessions.set(id, {
       session, run: this.newRun(session), runStarted: false, log: [], compactedThrough: 0, waiters: new Map(), delegationTools,
@@ -290,7 +303,7 @@ export class MockDaemon {
     const current = this.must(command.sessionId).session;
     const next: Session = {
       ...current,
-      ...(title === undefined ? {} : { title }),
+      ...(title === undefined ? {} : { title, titleSource: "user" as const }),
       ...(pinned === undefined ? {} : { pinned }),
       ...(archived ? { archived } : {}),
     };
@@ -376,6 +389,9 @@ export class MockDaemon {
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
     this.unarchive(sessionId);
+    if (!s.session.title && this.options.features?.assistSettings) {
+      this.update(sessionId, { ...s.session, title: text.slice(0, 40), titleSource: "prompt" });
+    }
     const turn: Turn = {
       type: "Turn",
       id: this.id("turn"),
@@ -667,6 +683,39 @@ export class MockDaemon {
     const custom = this.options.commands?.[command.type] as Handler<typeof command.type> | undefined;
     if (custom) return custom(command as never);
     switch (command.type) {
+      case "SetLanEnabled":
+        this.lanEnabled = command.enabled;
+        return { type: "LanStatus", enabled: this.lanEnabled, port: 43127 };
+      case "GetLanStatus":
+        return { type: "LanStatus", enabled: this.lanEnabled, port: 43127 };
+      case "CreatePairingOffer":
+        if (!this.lanEnabled) throw commandError("LanDisabled", "LAN disabled");
+        return {
+          type: "PairingOfferResult", expiresAt: Date.now() + 300_000,
+          link: "tenon://pair?v=1&id=demo&pk=NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127",
+        };
+      case "ListTrustedClients":
+        return { type: "ListTrustedClientsResult", clients: this.trustedClients };
+      case "RevokeTrustedClient":
+        if (!this.trustedClients.some((item) => item.clientId === command.clientId)) throw commandError("UnknownClient", "Unknown client");
+        this.trustedClients = this.trustedClients.filter((item) => item.clientId !== command.clientId);
+        return { type: "Ok" };
+      case "ListDirectory": {
+        const home = "/Users/demo";
+        const path = command.path ?? home;
+        const folders = ["/", "/Users", home, home + "/Developer", home + "/Documents", home + "/Developer/tenon", home + "/Developer/website"];
+        if (!folders.includes(path)) throw commandError("NotFound", "Directory not found");
+        const parentPath = (dir: string) => dir.slice(0, dir.lastIndexOf("/")) || "/";
+        const directories = folders.filter((dir) => dir !== "/" && parentPath(dir) === path).map((dir) => ({
+          name: dir.slice(dir.lastIndexOf("/") + 1), path: dir, isGitRepository: dir.startsWith(home + "/Developer/"),
+        }));
+        return { type: "ListDirectoryResult", path, ...(path === "/" ? {} : { parent: parentPath(path) }), directories };
+      }
+      case "GetAssistSettings":
+        return this.assistSettings;
+      case "SetAssistSettings":
+        this.assistSettings = { type: "AssistSettings", title: command.title };
+        return this.assistSettings;
       case "ListProjects":
         if (command.subscribe !== undefined) connection.lists[command.subscribe ? "add" : "delete"]("projects");
         return { type: "ListProjectsResult", projects: [...this.projects] };
@@ -674,10 +723,11 @@ export class MockDaemon {
         if (command.subscribe !== undefined) connection.runtimes = command.subscribe;
         return { type: "ListRuntimesResult", runtimes: [...this.runtimes] };
       case "AddProject": {
-        const path = command.path.replace(/\/+$/, "");
+        const path = command.path.replace(/\/+$/, "") || "/";
         return this.projects.find((project) => project.path === path) ?? this.addProject({
           type: "Project", id: this.id("project"), deviceId: this.options.device?.id ?? "dev-local",
           name: path.split("/").pop() || path, path,
+          ...(path.startsWith("/Users/demo/Developer/") && { repository: { id: path, root: path, branch: "main", worktree: false } }),
         });
       }
       case "UpdateSession":
@@ -709,7 +759,7 @@ export class MockDaemon {
         const session = this.createSession(projectId, command.runtimeId, {
           canDelegate: command.canDelegate ?? true,
           ...(command.unattended ? { unattended: true } : {}),
-          ...(command.title ? { title: command.title } : {}),
+          ...(command.title ? { title: command.title, titleSource: "user" as const } : {}),
           ...(command.plugins ? { plugins: command.plugins } : {}),
           ...(command.remote ? { remote: command.remote } : {}),
           config: command.config ?? {},
@@ -770,7 +820,7 @@ export class MockDaemon {
             !card.delegation.permissionRequest || card.delegation.permissionRequest.decision) throw commandError("NotPending", "授权已处理");
         const d = card.delegation;
         const child = decision === "deny" ? undefined : this.createSession(d.projectId, d.runtimeId, {
-          title: card.task, delegatedFrom: { sessionId, delegationId },
+          title: card.task, titleSource: "delegation", delegatedFrom: { sessionId, delegationId },
         });
         if (child) this.startRun(child.id);
         const delegation = { ...d, permissionRequest: { ...card.delegation.permissionRequest, decision },

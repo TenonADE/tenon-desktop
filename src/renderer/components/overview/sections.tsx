@@ -15,14 +15,12 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { hasChanges } from "@/lib/group-timeline";
 import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands } from "@/lib/overview";
-import { peerName } from "@/lib/remote";
 import { quotaText } from "@/lib/runtime-status";
 import { findModel } from "@/lib/session-config";
 import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } from "@/lib/steps";
 import { openDelegation, openSession } from "@/state/actions";
-import { currentPeer } from "@/state/session-reducer";
 import { toggleFolded, useShell } from "@/state/shell";
-import { isScratch, runtimeLabel, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, LOCAL_HOST, runHostName, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
 
 const PREVIEW = 5;
 const NO_ITEMS: never[] = [];
@@ -90,12 +88,11 @@ function More({ label, children }: { label: string; children: ReactNode }) {
 function Info({ sessionId }: { sessionId: string }) {
   const t = useT();
   const session = useSlice(sessionId, (slice) => slice.session);
-  const peer = useSlice(sessionId, currentPeer);
-  const project = useApp((state) => state.projects.find((item) => item.id === session?.projectId));
-  const local = useApp((state) => state.host === null);
-  const computer = useApp((state) => (peer ? peerName(peer, state.peers, state.remoteRuntimes) : state.host?.name)) ?? t("common.localHost");
+  const project = useApp((state) => sessionProject(state, sessionId));
+  const local = useApp((state) => sessionHost(state, sessionId)?.id === LOCAL_HOST);
+  const computer = useApp((state) => runHostName(state, sessionId));
   const runtime = useApp((state) => session && sessionRuntime(state, session));
-  const assistant = useApp((state) => sessionRuntimeLabel(state, session?.runtimeId, peer));
+  const assistant = useApp((state) => sessionRuntimeLabel(state, sessionId));
   const { context, full, windows } = useUsage(sessionId);
   const openFolder = async (path: string) => {
     if (!await window.tenon?.openDirectory(path)) toastError(t("overview.openFolderFailed"), path);
@@ -188,9 +185,9 @@ function Files({ sessionId }: { sessionId: string }) {
 function DelegationRow({ item }: { item: DelegationItem }) {
   const t = useT();
   const { delegation } = item;
-  const runtime = useApp((state) => runtimeLabel(state.runtimes, delegation.runtimeId));
+  const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
   const target = useApp((state) => delegation.targetPeerId &&
-    (state.peers.find((peer) => peer.peerId === delegation.targetPeerId)?.name ?? delegation.deviceId));
+    (sessionHost(state, delegation.parentSessionId)?.peers.find((peer) => peer.peerId === delegation.targetPeerId)?.name ?? delegation.deviceId));
   const { text, tone: color } = delegationStatus(item, t);
   return (
     <Row

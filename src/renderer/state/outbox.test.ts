@@ -2,12 +2,12 @@
 import type { Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemsOf, MockDaemon } from "../lib/mock/mock-daemon";
-import { changeConfig, decideDelegation, editQueued, resumeQueue, sendInput, sendQueuedNow, startClient } from "./actions";
+import { changeConfig, decideDelegation, editQueued, resumeQueue, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
 import { flushInputs, setInput } from "./outbox";
 import { useApp } from "./store";
 
 let daemon: MockDaemon;
-vi.mock("../lib/mock/scenario", () => ({ createDemoDaemon: () => daemon }));
+vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: "local", name: "Local", daemon }] }));
 
 const runtime = (id: string, steer: boolean): Runtime => ({
   type: "Runtime", id, deviceId: "d", harness: id, accountId: "a", models: [],
@@ -27,7 +27,7 @@ async function until(check: () => boolean) {
 }
 const state = () => useApp.getState();
 const slice = () => state().sessions[id]!;
-const queue = () => state().outbox[id]?.items.map((item) => item.text) ?? [];
+const queue = () => state().hosts.local.outbox[id]?.items.map((item) => item.text) ?? [];
 /** daemon 收下的用户消息，按顺序。 */
 const said = () => itemsOf(daemon.sessions.get(id)!.log).flatMap((item) => (item.type === "userMessage" ? [item.text] : []));
 const activeTurn = () => daemon.sessions.get(id)!.activeTurn?.id;
@@ -37,7 +37,7 @@ const say = (text: string, queued = false) => {
   return sendInput(id, queued);
 };
 const connect = async () => {
-  startClient(true, null);
+  startClients(true);
   await until(() => state().sessions[id]?.session !== undefined);
 };
 
@@ -57,7 +57,7 @@ beforeEach(() => {
     setItem: (key: string, value: string) => void saved.set(key, value),
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { stopClients(); vi.unstubAllGlobals(); });
 
 describe("进行中说话", () => {
   it("能插话时进当前这一轮，⌘回车排到之后", async () => {
@@ -105,14 +105,14 @@ describe("进行中说话", () => {
     await setup();
     void say("甲", true);
     void say("乙", true);
-    const [first, second] = state().outbox[id]!.items;
+    const [first, second] = state().hosts.local.outbox[id]!.items;
     sendQueuedNow(id, second!.id);
     await until(() => said().length === 2);
     expect(said()[1]).toBe("乙");
     await until(() => queue().length === 1);
     setInput(id, { text: "写到一半", mentions: [] });
     editQueued(id, first!);
-    expect(state().inputs[id]?.text).toBe("甲\n写到一半");
+    expect(state().hosts.local.inputs[id]?.text).toBe("甲\n写到一半");
     expect(queue()).toEqual([]);
   });
 });
@@ -124,7 +124,7 @@ describe("抢跑和断线", () => {
     // 结束事件还没到，界面仍以为在进行中。
     expect(slice().activeTurnId).toBeDefined();
     void say("赶上尾巴");
-    expect(state().outbox[id]?.items[0]?.sent?.type).toBe("SteerTurn");
+    expect(state().hosts.local.outbox[id]?.items[0]?.sent?.type).toBe("SteerTurn");
     await until(() => said().length === 2 && slice().activeTurnId !== undefined);
     expect(said()).toEqual(["第一句", "赶上尾巴"]);
     expect(queue()).toEqual([]);
@@ -134,7 +134,7 @@ describe("抢跑和断线", () => {
     await setup();
     finish("cancelled");
     void say("赶上尾巴");
-    await until(() => state().outbox[id]?.paused === true);
+    await until(() => state().hosts.local.outbox[id]?.paused === true);
     expect(queue()).toEqual(["赶上尾巴"]);
     expect(said()).toEqual(["第一句"]);
   });
@@ -149,9 +149,9 @@ describe("抢跑和断线", () => {
     }
     if (how !== "排队的下一轮") void say("只说一次");
     daemon.dropConnections();
-    await until(() => state().connection.status === "reconnecting");
+    await until(() => state().hosts.local.connection.status === "reconnecting");
     expect(said()).toEqual(["第一句", "只说一次"]);
-    await until(() => state().connection.status === "open" && queue().length === 0);
+    await until(() => state().hosts.local.connection.status === "open" && queue().length === 0);
     await until(() => slice().activeTurnId !== undefined);
     expect(said()).toEqual(["第一句", "只说一次"]);
     expect(slice().sending).toBe(false);
@@ -161,7 +161,7 @@ describe("抢跑和断线", () => {
     await setup();
     void say("二", true);
     finish("failed");
-    await until(() => state().outbox[id]?.paused === true);
+    await until(() => state().hosts.local.outbox[id]?.paused === true);
     void say("先修一下");
     await until(() => said().length === 2 && slice().activeTurnId !== undefined);
     finish();
@@ -202,8 +202,8 @@ describe("抢跑和断线", () => {
     const session = daemon.sessions.get(id)!;
     session.session = { ...session.session, readOnly: true };
     void say("发不出去");
-    expect(state().inputs[id]).toBeUndefined();
-    await until(() => state().inputs[id]?.text === "发不出去");
+    expect(state().hosts.local.inputs[id]).toBeUndefined();
+    await until(() => state().hosts.local.inputs[id]?.text === "发不出去");
     expect(queue()).toEqual([]);
     expect(slice().sending).toBe(false);
   });
@@ -224,7 +224,7 @@ describe("重启", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(said()).toEqual(["第一句", "第二句"]);
     expect(queue()).toEqual(["之后再做"]);
-    expect(state().inputs[id]).toEqual({ text: "写到一半", mentions: [{ id: "x", title: "某任务" }] });
+    expect(state().hosts.local.inputs[id]).toEqual({ text: "写到一半", mentions: [{ id: "x", title: "某任务" }] });
 
     daemon.dropConnections();
     finish();
@@ -234,14 +234,6 @@ describe("重启", () => {
     expect(said()).toEqual(["第一句", "第二句", "之后再做"]);
   });
 
-  it("各电脑的草稿分开存", async () => {
-    await setup();
-    setInput(id, { text: "本机的", mentions: [] });
-    startClient(true, { id: "other", name: "MacBook", address: "" } as never);
-    expect(state().inputs).toEqual({});
-    startClient(true, null);
-    expect(state().inputs[id]?.text).toBe("本机的");
-  });
 });
 
 describe("已有任务改配置", () => {

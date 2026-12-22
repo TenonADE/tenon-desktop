@@ -1,7 +1,6 @@
 // 输入框草稿和待发队列：放在 store 里，按电脑分开存进 localStorage，重启后恢复。
 import type { SendTurn, SteerTurn } from "@tenonade/protocol";
-import type { HostInfo } from "../../shared/bridge";
-import { readStored, useApp, writeStored } from "./store";
+import { draftHost, sessionHost, updateHost, useApp, writeStored, type AppState } from "./store";
 
 export interface Mention { id: string; title: string }
 export interface Input { text: string; mentions: Mention[] }
@@ -21,32 +20,36 @@ export interface Outbox {
   paused?: boolean;
 }
 
-export const loadDrafts = (host: HostInfo | null) => ({
-  inputs: readStored<Input>("inputs", host), outbox: readStored<Outbox>("outbox", host),
-});
+export const inputHost = (state: AppState, key: string) =>
+  key === "$draft" || key === "$agent" ? draftHost(state) : sessionHost(state, key);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+const dirty = new Set<string>();
 
-/** 把草稿写进本机存储。打字时每 400ms 最多写一次，发送、换电脑和关窗口时立即写。 */
+/** 输入时每 400ms 最多写一次，发送、移除电脑和关窗口时立即写。 */
 export function flushInputs(): void {
-  if (timer === undefined) return;
   clearTimeout(timer);
   timer = undefined;
-  const { host, inputs } = useApp.getState();
-  writeStored("inputs", host, inputs);
+  for (const id of dirty) {
+    const host = useApp.getState().hosts[id];
+    if (host) writeStored("inputs", id, host.inputs);
+  }
+  dirty.clear();
 }
 
-export function setInput(key: string, input: Input): void {
-  useApp.setState((state) => {
-    const { [key]: _, ...rest } = state.inputs;
-    return { inputs: input.text ? { ...rest, [key]: input } : rest };
-  });
+export function setInput(key: string, input: Input, hostId?: string): void {
+  const state = useApp.getState();
+  const host = hostId ? state.hosts[hostId] : inputHost(state, key);
+  if (!host) return;
+  const { [key]: _, ...rest } = host.inputs;
+  updateHost(host.id, { inputs: input.text ? { ...rest, [key]: input } : rest });
+  dirty.add(host.id);
   timer ??= setTimeout(flushInputs, 400);
 }
 
 /** 把一段话放回输入框。已经在写别的时接在前面，两边都不丢。 */
 export function restoreInput(key: string, { text, mentions }: Input): void {
-  const current = useApp.getState().inputs[key];
+  const current = inputHost(useApp.getState(), key)?.inputs[key];
   setInput(key, current ? {
     text: text + "\n" + current.text,
     mentions: [...mentions, ...current.mentions.filter((mention) => !mentions.some((item) => item.id === mention.id))],
@@ -56,13 +59,13 @@ export function restoreInput(key: string, { text, mentions }: Input): void {
 
 /** 队列关系到会不会漏发、重发，每次改动立即写。 */
 export function updateOutbox(id: string, change: (box: Outbox) => Outbox): void {
-  useApp.setState((state) => {
-    const { [id]: box = { items: [] }, ...rest } = state.outbox;
-    const next = change(box);
-    const outbox = next.items.length ? { ...rest, [id]: next } : rest;
-    writeStored("outbox", state.host, outbox);
-    return { outbox };
-  });
+  const host = sessionHost(useApp.getState(), id);
+  if (!host) return;
+  const { [id]: box = { items: [] }, ...rest } = host.outbox;
+  const next = change(box);
+  const outbox = next.items.length ? { ...rest, [id]: next } : rest;
+  writeStored("outbox", host.id, outbox);
+  updateHost(host.id, { outbox });
 }
 
 export const removeQueued = (id: string, itemId: string) =>

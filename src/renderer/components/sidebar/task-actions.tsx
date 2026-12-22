@@ -4,7 +4,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { archiveSession, renameSession, setPinned } from "@/state/actions";
-import { useApp, useSlice } from "@/state/store";
+import { sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
 import { previewHandle } from "./task-preview";
 
 /** 行里和“⋯”占同一位置的内容，按钮出现时让出来。 */
@@ -51,7 +51,7 @@ export function TaskActions({ id, pinnable, className, buttonClass, inputClass, 
 }) {
   const t = useT();
   const session = useSlice(id, (slice) => slice.session);
-  const available = useApp((state) => state.features.sessionManagement) && session !== undefined && !session.readOnly;
+  const available = useApp((state) => sessionOnline(state, id) && sessionHost(state, id)?.features.sessionManagement) && session !== undefined && !session.readOnly;
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const input = useRef<HTMLInputElement>(null);

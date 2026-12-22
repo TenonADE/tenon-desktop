@@ -20,6 +20,7 @@ import {
   type Snapshot,
   type Subscribed,
 } from "@tenonade/protocol";
+import { LOCAL_HOST } from "../../shared/bridge";
 import { t } from "../i18n";
 import type { OpenTransport, Transport } from "./transport";
 
@@ -30,12 +31,12 @@ type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof comman
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
-  attachments: true, sessionManagement: true,
+  attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
 const PEER_COMMANDS = new Set<Command["type"]>([
-  "GetPeerIdentity", "PairPeer", "ListPeers", "SetPeerEnabled", "GetPeerGrant", "SetPeerGrant", "ForgetPeer",
+  "GetPeerIdentity", "PairPeer", "RegisterPeerTarget", "BindDelegationPeer", "ListPeers", "SetPeerEnabled", "GetPeerGrant", "SetPeerGrant", "ForgetPeer",
 ]);
 
 // 插件命令和推送只在双方都协商了 plugins 时使用。
@@ -63,6 +64,7 @@ export interface StreamHandlers {
 
 export interface ClientOptions {
   open: OpenTransport;
+  hostId?: string;
   onStatus?(status: ConnectionStatus, detail?: string): void;
   /** 按收帧顺序交付目录和更新（含刷新命令返回的完整 Runtime），避免慢请求结束后旧目录覆盖新状态。 */
   onRuntimes?(update: ListRuntimesResult | RuntimeUpdated): void;
@@ -102,6 +104,7 @@ interface Pending {
 }
 
 export class ProtocolClient {
+  readonly hostId: string;
   readonly creditWindow: number;
   /** 本次连接协商出的跨机能力，握手前全部为 false。 */
   features: Required<PeerFeatures> = negotiatePeerFeatures();
@@ -117,6 +120,7 @@ export class ProtocolClient {
   private readonly streams = new Map<string, Subscription>();
 
   constructor(private readonly options: ClientOptions) {
+    this.hostId = options.hostId ?? LOCAL_HOST;
     this.creditWindow = options.creditWindow ?? 64;
     this.reconnectDelays = options.reconnectDelaysMs ?? [250, 500, 1000, 2000, 5000];
   }
@@ -141,6 +145,13 @@ export class ProtocolClient {
     if (PEER_COMMANDS.has(command.type) && !this.features.peerBinding) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.peerOld"),
+      }));
+    }
+    if ((!this.features.lanControl && command.type === "SetLanEnabled") ||
+      (!this.features.projectDirectories && (command.type === "ListDirectory" || (this.hostId !== LOCAL_HOST && command.type === "AddProject"))) ||
+      (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
+      return Promise.reject(new RequestError({
+        type: "CommandError", code: "PeerUnsupported", message: t("client.upgrade"),
       }));
     }
     if (!this.features.sessionCollaboration && (

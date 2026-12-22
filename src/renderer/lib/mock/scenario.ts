@@ -24,14 +24,17 @@ import type {
   ToolKind,
   Turn,
 } from "@tenonade/protocol";
-import { delegationItemStatus } from "@tenonade/protocol";
+import { decodeCommand, delegationItemStatus } from "@tenonade/protocol";
+import { LOCAL_HOST } from "../../../shared/bridge";
+import { t } from "../../i18n";
 import { fixture } from "./fixtures";
 import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
 const device: Device = { type: "Device", id: "dev-local", name: "本机（模拟）" };
 
 const projects: Project[] = [
-  { type: "Project", id: "p-tenon", deviceId: device.id, name: "tenon", path: "~/Developer/tenon" },
+  { type: "Project", id: "p-tenon", deviceId: device.id, name: "tenon", path: "~/Developer/tenon",
+    repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon", branch: "main", worktree: false } },
   { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "~/Developer/website" },
   { type: "Project", kind: "scratch", id: "p-scratch-demo", deviceId: device.id, name: "临时工作区", path: "~/.tenon/scratch/demo" },
 ];
@@ -100,7 +103,7 @@ function demoRuntimes(now: number): Runtime[] {
 }
 
 // 其他电脑：MacBook 给本机完全档，两个 Runtime 都能用 remote hand 建镜像；实验机只给只读档，没有提供者。
-const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+export const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const LAB = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const onMacbook: RemoteTarget = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
 const remoteRuntimes: RemoteRuntime[] = [
@@ -482,7 +485,8 @@ export function createDemoDaemon(): MockDaemon {
     projects,
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
-    features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true },
+    features: { plugins: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true,
+      lanControl: true, projectDirectories: true, assistSettings: true },
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
@@ -544,7 +548,7 @@ export function createDemoDaemon(): MockDaemon {
   const asCodex = { r1: "rt-codex" };
 
   // 协议样例：历史会话。
-  d.load(sample("streaming", asClaude), { ...claude, title: "总结这个项目" });
+  d.load(sample("streaming", asClaude), { ...claude, title: "总结这个项目", titleSource: "generated" });
   d.load(sample("edit", asClaude), { ...claude, title: "更新 README 标题和测试命令" });
   d.load(sample("execute", asCodex), { ...codex, title: "运行测试" });
   d.load(sample("plan", asClaude), { ...claude, title: "核对开发流程" });
@@ -555,7 +559,7 @@ export function createDemoDaemon(): MockDaemon {
   // 委派：发起会话里一张多轮回执的卡片，受托会话可续聊。交接：同一会话先原生续接，再按预算回放。
   const delegated = { r1: "rt-claude", r2: "rt-codex" };
   d.load(sample("delegation-parent", delegated), { projectId: "p-tenon", title: "请同事核对测试和构建命令" });
-  d.load(sample("delegation-child", delegated), { projectId: "p-tenon", title: "受托：核对 README 测试命令" });
+  d.load(sample("delegation-child", delegated), { projectId: "p-tenon", title: "受托：核对 README 测试命令", titleSource: "delegation" });
   d.load(sample("handoff", { r1: "rt-claude", r2: "rt-codex", r3: "rt-claude" }), {
     projectId: "p-tenon",
     title: "整理发布检查表（交接）",
@@ -797,4 +801,47 @@ export function createDemoDaemon(): MockDaemon {
   setTimeout(() => d.startTurn(g, "检查一下明暗两套 token 的对比度"), 300);
 
   return d;
+}
+
+/** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。镜像 Run 与直连会话分别演示。 */
+export function createDemoHosts() {
+  return [
+    { id: LOCAL_HOST, name: device.name, daemon: createDemoDaemon() },
+    { id: MACBOOK, name: "MacBook", daemon: demoRemote("MacBook") },
+  ];
+}
+
+/** 演示模式的邀请只用来创建内存中的模拟电脑，绝不经真实配对通道拨号。 */
+export function pairDemoHost(link: string) {
+  try {
+    decodeCommand({ type: "PairPeer", link });
+    const { searchParams } = new URL(link);
+    return { id: searchParams.get("pk")!, name: searchParams.get("id")! };
+  } catch {
+    throw new Error(t("main.invalidLink"));
+  }
+}
+
+export function demoRemote(name: string) {
+  const remote = new MockDaemon({
+    device: { type: "Device", id: name, name },
+    projects: [{
+      type: "Project", deviceId: name, id: "p-tenon", name: "mobile", path: "/Users/demo/mobile",
+      repository: { id: "repo-tenon", root: "/Users/demo/mobile", branch: "develop", worktree: false },
+    }],
+    runtimes: [runtime("rt-codex", "codex", {
+      deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
+    })],
+    features: { plugins: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true,
+      projectDirectories: true, assistSettings: true },
+    onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal }); },
+  });
+  const session = remote.createSession("p-tenon", "rt-codex", {
+    title: "检查移动端构建", titleSource: "generated",
+    workspace: { path: "/Users/demo/mobile-ci", branch: "ci/mobile", worktree: true },
+  });
+  remote.startRun(session.id);
+  const { turn } = remote.startTurn(session.id, "检查移动端构建", undefined, false);
+  remote.endTurn(session.id, turn.id, "completed");
+  return remote;
 }

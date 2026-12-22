@@ -13,7 +13,7 @@ import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/r
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
 import { choiceLabel, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { changeConfig, errorText, loadRemoteRuntimes, refreshRuntime, setDraft } from "@/state/actions";
-import { capitalize, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
+import { composerHost, capitalize, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { useTarget } from "./target";
@@ -22,11 +22,12 @@ import { ToolButton } from "./tool-button";
 /** 重新探测一个助手。 */
 export function RefreshButton({ runtimeId }: { runtimeId: string }) {
   const t = useT();
+  const hostId = useApp((state) => composerHost(state).id);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await refreshRuntime(runtimeId);
+      await refreshRuntime(hostId, runtimeId);
     } catch (error) {
       toastError(t("common.refreshFailed"), errorText(error));
     } finally {
@@ -52,10 +53,10 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 function Assistants() {
   const t = useT();
   const groupId = useId();
-  const runtimes = useApp((state) => state.runtimes);
-  const remotes = useApp((state) => state.remoteRuntimes);
-  const peers = useApp((state) => state.peers);
-  const remoteRun = useApp((state) => state.features.remoteRun);
+  const runtimes = useApp((state) => composerHost(state).runtimes);
+  const remotes = useApp((state) => composerHost(state).remoteRuntimes);
+  const peers = useApp((state) => composerHost(state).peers);
+  const remoteRun = useApp((state) => composerHost(state).features.remoteRun);
   const { runtimeId, remote } = useApp((state) => state.draft);
   const choices = runtimeChoices(runtimes, remotes, peers, remoteRun);
   const current = runtimeId && choiceKey(runtimeId, remote);
@@ -137,7 +138,7 @@ function Models({ runtime, config, inTask }: { runtime: Runtime; config: Session
   const t = useT();
   const status = discoveryOf(runtime);
   const model = findModel(runtime, config);
-  const local = useApp((state) => state.runtimes.some((item) => item.id === runtime.id));
+  const local = useApp((state) => composerHost(state).runtimes.includes(runtime));
   let body: ReactNode;
   if (status !== "ready") {
     body = (
@@ -184,16 +185,15 @@ function useLabel(runtime: Runtime | undefined, config: SessionConfig): string {
   const t = useT();
   const model = findModel(runtime, config)?.label;
   return useApp((state) => {
-    const session = state.selectedId ? state.sessions[state.selectedId]?.session : undefined;
-    if (state.selectedId) return model ?? sessionRuntimeLabel(state, session?.runtimeId, session?.remote?.peerId);
+    if (state.selectedId) return model ?? sessionRuntimeLabel(state, state.selectedId);
     const { runtimeId, remote } = state.draft;
     if (remote) {
       return t("composer.remoteLabel", {
-        runtime: model ?? sessionRuntimeLabel(state, runtimeId, remote.peerId), computer: peerName(remote.peerId, state.peers, state.remoteRuntimes),
+        runtime: model ?? (runtime ? capitalize(runtime.harness) : runtimeLabel([], runtimeId)), computer: peerName(remote.peerId, composerHost(state).peers, composerHost(state).remoteRuntimes),
       });
     }
     const status = runtime && discoveryOf(runtime);
-    return (model ?? runtimeLabel(state.runtimes, runtimeId)) + (status && status !== "ready" ? ` · ${discoveryLabel(status)}` : "");
+    return (model ?? runtimeLabel(composerHost(state).runtimes, runtimeId)) + (status && status !== "ready" ? ` · ${discoveryLabel(status)}` : "");
   });
 }
 
@@ -201,8 +201,9 @@ function useLabel(runtime: Runtime | undefined, config: SessionConfig): string {
 export function AssistantPicker() {
   const t = useT();
   const { runtime, config } = useTarget();
+  const hostId = useApp((state) => composerHost(state).id);
   const inTask = useApp((state) => state.selectedId !== null);
-  const remoteRun = useApp((state) => state.features.remoteRun);
+  const remoteRun = useApp((state) => composerHost(state).features.remoteRun);
   const label = useLabel(runtime, config);
   const options = findModel(runtime, config)?.optionDescriptors ?? [];
   const [depth] = options.flatMap((option) => {
@@ -217,7 +218,7 @@ export function AssistantPicker() {
 
   return (
     <Popover onOpenChange={(open) => {
-      if (open && !inTask && remoteRun) void loadRemoteRuntimes();
+      if (open && !inTask && remoteRun) void loadRemoteRuntimes(hostId);
     }}>
       <Tooltip content={name}>
         <PopoverTrigger render={<ToolButton aria-label={name} />}>

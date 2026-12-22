@@ -6,7 +6,7 @@ import { shortcut } from "@/lib/shortcuts";
 import { discoveryHint, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, sendInput, sendModeOf, stopTurn } from "@/state/actions";
-import { useApp } from "@/state/store";
+import { composerHost, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { AssistantPicker, RefreshButton } from "./composer/assistant-picker";
 import { PermissionMenu } from "./composer/permission-menu";
@@ -38,12 +38,12 @@ export function Composer() {
   const t = useT();
   const id = useApp((state) => state.selectedId);
   const key = useApp(inputKey);
-  const opening = useApp((state) => state.pendingOpen !== undefined);
-  const connected = useApp((state) => state.connection.status === "open");
+  const opening = useApp((state) => !!id && !state.sessions[id]?.session);
+  const connected = useApp((state) => composerHost(state).connection.status === "open");
   const running = useApp((state) => !!id && state.sessions[id]?.activeTurnId !== undefined);
   // harness 子 agent 的会话只读，由 harness 驱动。
   const readOnly = useApp((state) => !!id && state.sessions[id]?.session?.readOnly === true);
-  const collaboration = useApp((state) => state.features.sessionCollaboration);
+  const collaboration = useApp((state) => composerHost(state).features.sessionCollaboration);
   const [creating, setCreating] = useState(false);
   const { runtime, config } = useTarget();
 
@@ -62,7 +62,7 @@ export function Composer() {
 
   const placeholder = () => {
     if (readOnly) return t("composer.placeholderReadOnly");
-    if (id && !connected) return t("composer.placeholderOffline");
+    if (!connected) return t("composer.placeholderOffline");
     if (key === "$agent") return t("composer.superAgentPrompt");
     if (!id) return t(collaboration ? "input.placeholderNew" : "input.placeholderNewPlain");
     if (mode === "steer") return t("input.placeholderSteer", { key: shortcut("↵") });

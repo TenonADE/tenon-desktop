@@ -5,11 +5,11 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { editQueued, resumeQueue, sendModeOf, sendQueuedNow } from "@/state/actions";
 import { removeQueued, type Queued } from "@/state/outbox";
-import { useApp } from "@/state/store";
+import { sessionHost, sessionOnline, useApp } from "@/state/store";
 
 function Row({ id, item }: { id: string; item: Queued }) {
   const t = useT();
-  const online = useApp((state) => state.connection.status === "open");
+  const online = useApp((state) => sessionOnline(state, id));
   const mode = useApp((state) => sendModeOf(state, id, item.mentions.length));
   const steering = item.sent?.type === "SteerTurn";
   return (
@@ -41,8 +41,8 @@ function Row({ id, item }: { id: string; item: Queued }) {
 /** 叠在输入框上方的待发内容。直接发送的只在断线、结果不明时才显示。 */
 export function QueueTray({ id }: { id: string }) {
   const t = useT();
-  const box = useApp((state) => state.outbox[id]);
-  const online = useApp((state) => state.connection.status === "open");
+  const box = useApp((state) => sessionHost(state, id)?.outbox[id]);
+  const online = useApp((state) => sessionOnline(state, id));
   const items = box?.items.filter((item) => !item.direct || !online) ?? [];
   if (items.length === 0) return null;
   return (

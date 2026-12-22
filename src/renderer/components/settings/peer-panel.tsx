@@ -1,5 +1,5 @@
 // 跨机委派的配对与授权。只管理本机 daemon：配对目标机、开启向它委派（出站），
-// 以及作为目标机时给来源机器的授权（入站）。两个方向都默认关闭，只在用户点击时修改。
+// 以及作为目标机时给来源机器的授权（入站）。接受邀请仅授权一个方向。
 import type { PeerAccess, PeerGrant, PeerTarget, Project } from "@tenonade/protocol";
 import { Check, Copy, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { Pill } from "@/components/ui/pill";
 import { toastError } from "@/components/ui/toast";
 import { accessLabel, peerProblem, peerStateLabel } from "@/lib/peers";
-import { errorCode, errorText, forgetPeer, getPeerGrant, pairPeer, setPeerEnabled, setPeerGrant } from "@/state/actions";
+import { errorCode, errorText, forgetPeer, getPeerGrant, pairHost, setPeerEnabled, setPeerGrant } from "@/state/actions";
 import { isScratch, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { Toggle } from "@/components/ui/toggle";
@@ -77,7 +77,7 @@ function ProjectGrants({ grant, projects, onChange }: {
 
 function PeerRow({ peer }: { peer: PeerTarget }) {
   const t = useT();
-  const projects = useApp((state) => state.projects).filter((project) => !isScratch(project));
+  const projects = useApp((state) => state.hosts.local.projects).filter((project) => !isScratch(project));
   // undefined 读取中，null 表示这台机器没有向本机配对过，不是来源。
   const [grant, setGrant] = useState<PeerGrant | null>();
   const [confirm, setConfirm] = useState<"enable" | "forget">();
@@ -216,14 +216,12 @@ function PeerRow({ peer }: { peer: PeerTarget }) {
 
 export function PeerPanel() {
   const t = useT();
-  const local = useApp((state) => state.host === null);
-  const open = useApp((state) => state.connection.status === "open");
-  const supported = useApp((state) => state.features.peerBinding);
-  const identity = useApp((state) => state.peerIdentity);
-  const peers = useApp((state) => state.peers);
+  const open = useApp((state) => state.hosts.local.connection.status === "open");
+  const supported = useApp((state) => state.hosts.local.features.peerBinding);
+  const identity = useApp((state) => state.hosts.local.peerIdentity);
+  const peers = useApp((state) => state.hosts.local.peers);
   const [paired, setPaired] = useState("");
 
-  if (!local) return <p className="text-xs text-fg-muted">{t("peer.remoteOnly")}</p>;
   if (!open) return <p className="text-xs text-fg-muted">{t("peer.needsConnection")}</p>;
   if (!supported) {
     return <p role="alert" className="text-xs text-status-error">{t("peer.daemonOld")}</p>;
@@ -232,7 +230,7 @@ export function PeerPanel() {
   async function pair(link: string) {
     setPaired("");
     try {
-      const peer = await pairPeer(link);
+      const peer = await pairHost(link);
       setPaired(t("peer.paired", { name: peer.name }));
     } catch (error) {
       return errorText(error);

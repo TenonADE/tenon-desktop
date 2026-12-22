@@ -10,7 +10,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { setGlobalDelegationTools, setPage } from "@/state/actions";
-import { useApp } from "@/state/store";
+import { composerHost, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { AgentApprovalSettings } from "./agent-approval-settings";
 import { AppearanceSettings } from "./appearance-settings";
@@ -58,7 +58,8 @@ function Shortcuts() {
 export function SettingsPage() {
   const t = useT();
   const mock = useApp((state) => state.mock);
-  const global = useApp((state) => state.globalDelegationTools);
+  const hostId = useApp((state) => composerHost(state).id);
+  const global = useApp((state) => composerHost(state).globalDelegationTools);
   const [section, setSection] = useState<Section>("general");
   useEscape(() => setPage(undefined));
   const sections = SECTIONS.filter((item) => item.id !== "computers" || !mock);
@@ -74,7 +75,7 @@ export function SettingsPage() {
                 label={t("settings.delegationTools")}
                 description={t("settings.delegationToolsDesc")}
                 checked={global}
-                onChange={(enabled) => void setGlobalDelegationTools(enabled)}
+                onChange={(enabled) => void setGlobalDelegationTools(hostId, enabled)}
               />
               <AgentApprovalSettings />
             </>
