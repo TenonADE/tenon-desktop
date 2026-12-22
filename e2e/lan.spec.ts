@@ -248,7 +248,7 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
       const invite = new URL(await offer.inputValue());
       invite.searchParams.set("addr", "127.0.0.1:" + port);
 
-      const app = await launchDesktop(client);
+      const app = await launchDesktop(client, home);
       try {
         const page = await app.firstWindow();
         const nav = page.getByRole("navigation").first();
@@ -327,7 +327,6 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         await expect(task).toBeVisible();
       } finally {
         await app.close();
-        tenon(client, "daemon", "stop");
       }
     } finally {
       await stop(daemon, "SIGTERM");

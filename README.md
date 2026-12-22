@@ -133,9 +133,11 @@ pnpm exec playwright test -c e2e collaboration.spec.ts  # 需完整内置插件�
 TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CLI
 ```
 
-每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录，`TENON_DAEMON_ENTRY` 指向 `../daemon/dist/cli.js`。截图保存在 `e2e/artifacts/`，生成的配对链接会遮挡。交办用例先起一个带两个模拟助手的 daemon，用 CLI 发起交办和换助手，检查交办卡片、交办任务的来源条和换助手条目。局域网用例要求测试机有私网 IPv4 网卡地址（10.x、172.16–31.x、192.168.x），运行两个隔离的 daemon，用模拟助手验证加密聊天、审批、断线补推、重新打开和撤销。测试进程会先查一次 `_tenon._tcp` 判断 mDNS 是否可用；可用时还会在远端重启时更换端口，验证地址更新。跨电脑交办用例在同一台电脑上用不同的 `TENON_HOME` 和端口运行 A、B 两个带模拟助手的 daemon，并为 B 另开一个桌面端完成授权。用例覆盖配对、授权、派发、父子切换、B 上的审批与密文提问、两轮回执、B 断线时 A 显示 `unknown` 与取消待确认、B 重启后核对，以及桌面端重启。它还检查密文没有写入 A 的数据目录。
+每个用例使用独立的临时 `TENON_HOME` 和 Electron 用户目录。测试入口 `e2e/daemon-entry.mjs` 调用真实的 `../daemon/dist/cli.js`。Electron 和自动拉起的后台 daemon 各自连接本用例的 Unix socket，测试结束或进程被中断时自行退出。重开窗口可以继续使用同一 daemon。直接启动的模拟助手 daemon 随测试进程的 IPC 连接关闭。
 
-真实测试每个助手发三条短消息，会消耗额度并留下原生记录。测试只在核对操作与临时路径后点击“本次允许”，Claude 写入 `proof.txt`，Codex 执行 `touch tenon-e2e-ok`。为稳定触发人工审批，测试仅给本次进程指定需要审批的模式：Claude 用 `--permission-mode default`，Codex app-server 用只读沙箱和按需审批，不写外部配置。测试会强制结束自己的 daemon，检查重连补推，重新打开桌面端验证历史和原生续接。
+截图保存在 `e2e/artifacts/`，生成的配对链接会遮挡。交办用例先起一个带两个模拟助手的 daemon，用 CLI 发起交办和换助手，检查交办卡片、交办任务的来源条和换助手条目。局域网用例要求测试机有私网 IPv4 网卡地址（10.x、172.16–31.x、192.168.x），运行两个隔离的 daemon，用模拟助手验证加密聊天、审批、断线补推、重新打开和撤销。测试进程会先查一次 `_tenon._tcp` 判断 mDNS 是否可用；可用时还会在远端重启时更换端口，验证地址更新。跨电脑交办用例在同一台电脑上用不同的 `TENON_HOME` 和端口运行 A、B 两个带模拟助手的 daemon，并为 B 另开一个桌面端完成授权。用例覆盖配对、授权、派发、父子切换、B 上的审批与密文提问、两轮回执、B 断线时 A 显示 `unknown` 与取消待确认、B 重启后核对，以及桌面端重启。它还检查密文没有写入 A 的数据目录。
+
+真实测试给每个助手发三条短消息，会消耗额度并留下原生记录。自动命名照常开启，可能额外调用一次轻量模型。测试按会话 ID 在侧栏定位任务，改名后仍可重开同一会话。测试只在核对操作与临时路径后点击“本次允许”，Claude 写入 `proof.txt`，Codex 执行 `touch tenon-e2e-ok`。为稳定触发人工审批，测试仅给本次进程指定需要审批的模式：Claude 用 `--permission-mode default`，Codex app-server 用只读沙箱和按需审批，不写外部配置。测试会强制结束自己的 daemon，检查重连补推，重新打开桌面端验证历史和原生续接。
 
 ## 目录
 

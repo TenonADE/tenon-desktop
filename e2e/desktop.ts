@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
@@ -56,16 +58,25 @@ export async function observe(page: Page, project = "sample") {
   await expect(page.getByRole("navigation").getByText(project)).toBeVisible();
 }
 
-/** 用 home 下的隔离数据启动一个桌面端。 */
-export function launchDesktop(home: string, env: Record<string, string | undefined> = {}) {
+/** 同一用例内的多个桌面端共用生命周期，各自使用独立的数据目录。 */
+export async function launchDesktop(home: string, owner: string, env: Record<string, string | undefined> = {}) {
   seedLanguage(join(home, "profile"));
-  return _electron.launch({
+  const path = join(owner, "owner.sock");
+  const desktop = await _electron.launch({
     args: ["--user-data-dir=" + join(home, "profile"), process.cwd(), "--background"],
-    env: { ...process.env, TENON_HOME: home, TENON_DAEMON_ENTRY: entry, TENON_MOCK: "0", ...env } as Record<string, string>,
+    env: { ...process.env, TENON_HOME: home, TENON_DAEMON_ENTRY: resolve("e2e/daemon-entry.mjs"),
+      TENON_E2E_OWNER: path, TENON_MOCK: "0", ...env } as Record<string, string>,
     // 深浅由应用自己的外观设置决定，不用 Playwright 的模拟值。
     colorScheme: null,
     timeout: 20_000,
   });
+  // worker 异常退出后，桌面端也要退出，避免不断尝试重启 daemon。
+  await desktop.evaluate(({ app }, ownerPath) => {
+    const socket = process.getBuiltinModule("net").connect(ownerPath);
+    socket.once("end", () => app.exit());
+    socket.once("error", () => app.exit());
+  }, path);
+  return desktop;
 }
 
 export async function withDesktop(
@@ -80,13 +91,21 @@ export async function withDesktop(
   // socket 路径不能超过 104 字节，数据目录不随检出位置变长。取真实路径，和 harness 上报的 cwd 一致。
   const home = realpathSync(mkdtempSync(join(tmpdir(), "tenon-e2e-")));
   const env = { PATH: process.env.PATH ?? "", TENON_MOCK: mock ? "1" : "0" };
+  // 测试进程被中断时，即使来不及执行 finally，内核也会断开这些连接。
+  const connections = new Set<Socket>();
+  const owner = createServer(socket => {
+    connections.add(socket);
+    socket.once("close", () => connections.delete(socket));
+  });
   let app: ElectronApplication | undefined;
   async function start() {
     await app?.close();
-    app = await launchDesktop(home, env);
+    app = await launchDesktop(home, home, env);
     return app.firstWindow();
   }
   try {
+    owner.listen(join(home, "owner.sock"));
+    await once(owner, "listening");
     // 本机的原生设置可能自动放行写入，审批就不会出现。只为本次真实进程指定需要审批的模式。
     const strict: Record<string, string> = {
       codex: `codex -c 'sandbox_mode="read-only"' -c 'approval_policy="on-request"'`,
@@ -107,10 +126,22 @@ exec ${strict[name]} "$@"
     if (page) await shot(page, name + "-failure").catch(() => {});
     throw error;
   } finally {
-    await app?.close();
-    if (!mock) tenon(home, "daemon", "stop");
-    rmSync(home, { recursive: true, force: true });
+    try {
+      await app?.close();
+    } finally {
+      if (owner.listening) {
+        const closed = once(owner, "close");
+        owner.close();
+        for (const socket of connections) socket.end();
+        await closed;
+      }
+      rmSync(home, { recursive: true, force: true });
+    }
   }
+}
+
+export function taskById(page: Page, sessionId: string) {
+  return page.getByRole("navigation").locator(`[data-session-id="${sessionId}"]`);
 }
 
 export async function chooseRuntime(page: Page, name: string, account: string) {

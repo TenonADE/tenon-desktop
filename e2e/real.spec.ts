@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { chooseRuntime, disconnected, observe, send, shot, tenon, withDesktop } from "./desktop";
+import { chooseRuntime, disconnected, observe, send, shot, taskById, tenon, withDesktop } from "./desktop";
 
 async function completed(page: Page, turns: number) {
   await page.waitForFunction((count) =>
@@ -80,8 +80,7 @@ for (const harness of ["claude", "codex"]) {
       await chooseRuntime(page, harness, "default");
 
       const number = String(randomInt(100000, 1000000));
-      const title = "只回复 " + number;
-      await send(page, title);
+      await send(page, "只回复 " + number);
       await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
       await shot(page, harness + "-sending");
       const first = await completed(page, 1);
@@ -93,8 +92,10 @@ for (const harness of ["claude", "codex"]) {
       expect(reply.text.trim()).toBe(number);
       const deltas = first.filter((e) => e.type === "ItemDelta").filter((e) => e.itemId === reply.id);
       expect(deltas.map((e) => e.delta).join("").trim()).toBe(number);
-      await expect(page.getByText(number, { exact: true })).toBeVisible();
-      await expect(page.getByRole("navigation").getByText(title)).toBeVisible();
+      // 生成的标题也可能恰好是这串数字。只在消息区检查回复，侧栏始终按会话 ID 查找。
+      const replies = (view: Page) => view.locator(".tn-feed").getByText(number, { exact: true });
+      await expect(replies(page)).toBeVisible();
+      await expect(taskById(page, run.sessionId)).toBeVisible();
       await shot(page, harness + "-reply");
 
       const before = await approve(page, harness, project, target);
@@ -106,18 +107,20 @@ for (const harness of ["claude", "codex"]) {
       const restarted = status();
       expect(restarted.running).toBe(true);
       expect(restarted.pid).not.toBe(pid);
-      expect(after).toHaveLength(before.length + 1);
-      expect(after.at(-1)).toMatchObject({ type: "RunEnded", runId: run.id, status: "failed" });
+      // 截图到断线之间可能还有独立命名的 SessionUpdated。
+      const replayed = after.slice(before.length).filter(e => e.type !== "SessionUpdated" || e.session.titleSource !== "generated");
+      expect(replayed).toMatchObject([{ type: "RunEnded", runId: run.id, status: "failed" }]);
       expect(after.map((e) => e.seq)).toEqual(after.map((_, index) => index + 1));
       await expect(page.getByText("已允许（本次）")).toHaveCount(1);
       await shot(page, harness + "-reconnected");
 
       const reopened = await start();
       expect(status()).toEqual(restarted);
-      await expect(reopened.getByRole("navigation").getByText(title)).toBeVisible();
+      const task = taskById(reopened, run.sessionId);
+      await expect(task).toBeVisible();
       await observe(reopened);
-      await reopened.getByRole("navigation").getByText(title).click();
-      await expect(reopened.getByText(number, { exact: true })).toBeVisible();
+      await task.click();
+      await expect(replies(reopened)).toBeVisible();
       await expect(reopened.getByText("已允许（本次）")).toBeVisible();
       await shot(reopened, harness + "-history");
       await send(reopened, "只回复第一条消息里的数字");
@@ -125,7 +128,7 @@ for (const harness of ["claude", "codex"]) {
       const runs = resumed.filter((e) => e.type === "RunStarted").map((e) => e.run);
       expect(runs.map((r) => r.nativeSessionId)).toEqual([run.nativeSessionId, run.nativeSessionId]);
       expect(runs[1]?.id).not.toBe(run.id);
-      await expect(reopened.getByText(number, { exact: true })).toHaveCount(2);
+      await expect(replies(reopened)).toHaveCount(2);
       await shot(reopened, harness + "-resumed");
       console.log(harness, "ItemDelta ×", deltas.length, "· allowOnce · cursor", before.length, "→", after.length, "· resume OK");
     });

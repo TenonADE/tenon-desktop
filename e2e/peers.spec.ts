@@ -58,29 +58,34 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
     const port = await freePort();
     tenon(homeB, "lan", "enable", "--port", String(port));
     const b = await peerDaemon(homeB, "b-host", "worker");
-    const a = await peerDaemon(home, "a-host", "lead");
+    // 只接受连接，不回应握手。测试中断时不留下无法处理 IPC 断线的暂停进程。
+    const pending = createServer(socket => socket.resume());
+    let a: ChildProcess | undefined;
     try {
-      const { peerId: peerA }: PeerIdentity = tenon(home, "peer", "identity");
+      mkdirSync(join(home, "run"));
+      pending.listen(join(home, "run", "daemon.sock"));
+      await once(pending, "listening");
       const { peerId: peerB }: PeerIdentity = tenon(homeB, "peer", "identity");
       const invite = new URL(tenon(homeB, "pair").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
-      // 暂停本用例的 A，配对能完成，但取不到 A 的身份，无法发出关联请求。
-      a.kill("SIGSTOP");
       const page = await start();
       await page.getByRole("button", { name: "添加电脑", exact: true }).click();
       await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(page.getByRole("navigation").getByRole("group", { name: "b-host" })).toBeVisible();
       expect(tenon(homeB, "peer", "list").peers).toEqual([]);
+      // 旧窗口仍在等握手。新窗口连上真实的 A 后才有身份可以补做关联。
+      pending.close();
+      a = await peerDaemon(home, "a-host", "lead");
+      const { peerId: peerA }: PeerIdentity = tenon(home, "peer", "identity");
       const reopened = await start();
-      a.kill("SIGCONT");
       await expect(reopened.getByRole("navigation").getByRole("group", { name: "b-host" })).toBeVisible();
       await expect.poll(() => tenon(home, "peer", "list").peers)
         .toMatchObject([{ peerId: peerB, outboundEnabled: true, state: "online" }]);
       expect(tenon(homeB, "peer", "grant", "--", peerA)).toMatchObject({ enabled: true, access: "full" });
     } finally {
-      a.kill("SIGCONT");
-      await stop(a, "SIGTERM");
+      if (pending.listening) pending.close();
+      if (a) await stop(a, "SIGTERM");
       await stop(b, "SIGTERM");
     }
   });
@@ -169,7 +174,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await shot(page, "peers-a-paired");
 
       // B 的桌面端按来源关闭并重新开启，再调到协作并试一次按项目调低。
-      const appB = await launchDesktop(homeB);
+      const appB = await launchDesktop(homeB, home);
       try {
         const pageB = await appB.firstWindow();
         await expect(pageB.getByRole("navigation").getByText("work")).toBeVisible();

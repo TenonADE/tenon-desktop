@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult } from "@tenonade/protocol";
-import { send, shot, switchView, tenon, withDesktop } from "./desktop";
+import { send, shot, switchView, taskById, tenon, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const row = (page: Page, title: string) => nav(page).getByRole("button", { name: title }).first();
@@ -174,7 +174,8 @@ test("真实 daemon · 本机派出的子任务直接出现在侧栏，添加项
       await expect(page.getByText("完成：请同事核对测试命令", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
       const { sessions }: ListSessionsResult = tenon(home, "session", "list");
-      const parent = sessions.find((session) => session.title === "请同事核对测试命令")!;
+      const parent = sessions[0]!;
+      await expect(taskById(page, parent.id)).toBeVisible();
       tenon(home, "delegate", "--from", parent.id, "--runtime", worker, "--task", "核对 README 中的测试命令。");
       // 不点卡片、不重连。
       await expect(row(page, "核对 README")).toBeVisible();
@@ -189,12 +190,15 @@ test("真实 daemon · 本机派出的子任务直接出现在侧栏，添加项
       await nav(page).getByRole("textbox", { name: "任务名称" }).fill("核对命令");
       await page.keyboard.press("Enter");
       await expect(row(page, "核对命令")).toBeVisible();
+      const reopened = await start();
+      await taskById(reopened, parent.id).click();
+      await expect(reopened.getByText("完成：请同事核对测试命令", { exact: true })).toBeVisible();
       await expect(async () => {
-        await choose(page, "核对命令", "归档");
-        await expect(row(page, "核对命令")).toHaveCount(0, { timeout: 2000 });
+        await choose(reopened, "核对命令", "归档");
+        await expect(taskById(reopened, parent.id)).toHaveCount(0, { timeout: 2000 });
       }).toPass({ timeout: 20_000 });
       // 下级跟着从列表里略去。
-      await expect(row(page, "核对 README")).toHaveCount(0);
+      await expect(row(reopened, "核对 README")).toHaveCount(0);
     } finally {
       if (daemon.exitCode === null && daemon.signalCode === null) {
         const exited = once(daemon, "exit");

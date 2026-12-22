@@ -17,7 +17,7 @@ export function TaskTrigger({ id, selected, className, style, children }: {
       payload={id}
       delay={600}
       closeDelay={150}
-      render={<button type="button" />}
+      render={<button type="button" data-session-id={id} />}
       onClick={() => {
         previewHandle.close();
         selectSession(id);
