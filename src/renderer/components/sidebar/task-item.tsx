@@ -1,16 +1,13 @@
-import { PreviewCard } from "@base-ui/react/preview-card";
 import { ChevronRight } from "lucide-react";
 import { HarnessMark } from "@/components/harness-mark";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { TaskNode } from "@/lib/sidebar-groups";
-import { selectSession } from "@/state/actions";
-import { currentPeer } from "@/state/session-reducer";
 import { toggleFolded, useShell } from "@/state/shell";
-import { selectRowStatus, sessionRuntimeLabel, useApp } from "@/state/store";
+import { selectRowStatus, useApp } from "@/state/store";
 import { Fold } from "./fold";
 import { StatusSlot } from "./status-slot";
-import { previewHandle } from "./task-preview";
+import { TaskTrigger, useTaskAgent } from "./task-trigger";
 
 /** 图标左缘：第一层与项目名对齐，每深一层再缩进 22。 */
 const indent = (depth: number) => 30 + depth * 22;
@@ -29,10 +26,7 @@ function Branch({ depth, last }: { depth: number; last: boolean }) {
 export function TaskItem({ node: { id, children }, depth = 0, last = false }: { node: TaskNode; depth?: number; last?: boolean }) {
   const t = useT();
   const title = useApp((state) => state.sessions[id]?.session?.title) || t("common.unnamedSession");
-  const agent = useApp((state) => {
-    const slice = state.sessions[id];
-    return slice ? sessionRuntimeLabel(state, slice.session?.runtimeId, currentPeer(slice)) : "";
-  });
+  const agent = useTaskAgent(id);
   const selected = useApp((state) => state.selectedId === id);
   const status = useApp((state) => selectRowStatus(state, id));
   const open = useShell((state) => !state.folded[id]);
@@ -40,19 +34,10 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false }: { 
     <li className="relative flex flex-col">
       {depth > 0 && <Branch depth={depth} last={last} />}
       <div data-row className="group relative mb-0.5 h-7.5">
-        <PreviewCard.Trigger
-          handle={previewHandle}
-          payload={id}
-          delay={600}
-          closeDelay={150}
-          render={<button type="button" />}
-          onClick={() => {
-            previewHandle.close();
-            selectSession(id);
-          }}
-          aria-current={selected || undefined}
+        <TaskTrigger
+          id={id} selected={selected}
           className={cn(
-            "flex size-full min-w-0 items-center gap-2 rounded-md pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+            "size-full min-w-0 items-center gap-2 pr-2",
             selected ? "bg-selected text-fg" : "text-fg-body group-hover:text-fg",
             status === "unread" && !selected && "font-medium text-fg",
           )}
@@ -61,7 +46,7 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false }: { 
           <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />
           <span className="min-w-0 flex-1 truncate">{title}</span>
           <StatusSlot status={status} />
-        </PreviewCard.Trigger>
+        </TaskTrigger>
         {children.length > 0 && (
           <button
             type="button"
