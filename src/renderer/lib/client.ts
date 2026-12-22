@@ -56,6 +56,8 @@ export interface StreamHandlers {
   onEvent(event: SessionEvent, live: boolean): void;
   /** 收到快照：调用方用它重建该会话的状态，之后的事件从 snapshot.cursor 之后继续。 */
   onSnapshot(snapshot: Snapshot): void;
+  /** 每次订阅或重连后，补推的事件都处理完了。在这之前看到的状态可能是旧的。 */
+  onLive?(): void;
 }
 
 export interface ClientOptions {
@@ -82,6 +84,8 @@ interface Subscription {
   /** 订阅时日志已有的最大序号，之后的才是实时事件。 */
   highWater: number;
   streamId?: string;
+  /** 补推到哪一条算追上，追上后清除。 */
+  liveAt?: number;
   /** 自上次补发额度以来消费的条数。 */
   consumed: number;
   resyncing: boolean;
@@ -128,7 +132,8 @@ export class ProtocolClient {
     this.setStatus("closed");
   }
 
-  request<C extends Command>(command: C): Promise<ResultOf<C>> {
+  /** daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。断线后结果不明时，用原来的 ID 重发同一条命令不会执行两次。 */
+  request<C extends Command>(command: C, requestId: string = crypto.randomUUID()): Promise<ResultOf<C>> {
     if (!this.transport || !this.ready) return Promise.reject(new Error(t("client.notConnected")));
     if (PEER_COMMANDS.has(command.type) && !this.features.peerBinding) {
       return Promise.reject(new RequestError({
@@ -152,8 +157,6 @@ export class ProtocolClient {
         type: "CommandError", code: "RemoteRunUnsupported", message: t("client.remoteRunOld"),
       }));
     }
-    // daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。
-    const requestId = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       this.pending.set(requestId, {
         expected: commandResultTypes[command.type],
@@ -211,9 +214,17 @@ export class ProtocolClient {
     // 主机没给出水位时分不清历史和实时，一律当成历史。
     sub.highWater = subscribed.highWater ?? Infinity;
     sub.consumed = 0;
+    sub.liveAt = subscribed.highWater;
     this.streams.set(subscribed.streamId, sub);
     // 每条流的初始额度为 0，先给满一个窗口。
     this.send({ type: "Credit", streamId: subscribed.streamId, credit: this.creditWindow });
+    this.checkLive(sub);
+  }
+
+  private checkLive(sub: Subscription): void {
+    if (sub.liveAt === undefined || sub.cursor < sub.liveAt) return;
+    sub.liveAt = undefined;
+    sub.handlers.onLive?.();
   }
 
   /** SnapshotRequired：停止沿旧游标补推，拉快照，再从快照的 cursor 重新订阅。 */
@@ -245,6 +256,7 @@ export class ProtocolClient {
     if (event.sessionId === sub.sessionId && event.seq > sub.cursor) {
       sub.handlers.onEvent(event, event.seq > sub.highWater);
       sub.cursor = event.seq;
+      this.checkLive(sub);
     }
     // 事件处理完才补发额度，消费跟不上时 daemon 自然暂停发送。
     if (sub.consumed >= this.creditWindow / 2 && sub.streamId === streamId) {
@@ -288,6 +300,7 @@ export class ProtocolClient {
     this.streams.clear();
     for (const sub of this.subscriptions.values()) {
       sub.streamId = undefined;
+      sub.liveAt = undefined;
       sub.consumed = 0;
     }
   }

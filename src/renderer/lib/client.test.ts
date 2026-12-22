@@ -72,6 +72,30 @@ describe("ProtocolClient", () => {
     expect(new Set(requests.map((request) => request.requestId)).size).toBe(2);
   });
 
+  it("补推处理完才通知已追上，重连和改用快照后各通知一次", async () => {
+    const { client, daemon, session, events, snapshots, handlers, say } = setup({ creditWindow: 2 });
+    const seen: number[] = [];
+    const onLive = () => seen.push(events.at(-1)?.seq ?? 0);
+    for (const text of ["a", "b", "c"]) say(text);
+    client.start();
+    await settle();
+    client.subscribe(session.id, { ...handlers, onLive });
+    await settle();
+    expect(seen).toEqual([4]);
+    say("d");
+    await settle();
+    daemon.dropConnections();
+    await settle();
+    expect(seen).toEqual([4, 5]);
+    daemon.dropConnections();
+    say("e");
+    daemon.compact(session.id, 6);
+    await settle();
+    expect(snapshots).toHaveLength(1);
+    expect(seen).toHaveLength(3);
+    client.stop();
+  });
+
   it("断线后按 cursor 重新订阅，只补推之后的事件", async () => {
     const { client, daemon, session, events, handlers, say, commands, statuses } = setup();
     client.start();
