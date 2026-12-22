@@ -78,7 +78,9 @@ pnpm dev
 
 A 发起交办，B 执行。按 v4 的[单向配对契约](../protocol/docs/peers.md)，接受邀请后 A 向 B 的出站和 B 对 A 的授权默认开启，初始为完全档。B 要连接 A 需要另行配对。A 可关闭“向此电脑交办”，B 可在“设置 → 电脑与内网”的“交办权限”里按来源调低到只读或协作、按项目进一步调低或停用授权。已有的限制不会被重连重置。支持旧配对流程的 daemon 需查看两端实际开关。交办由 CLI 或 MCP 发起。
 
-桌面端从本机 `GetPeerIdentity` 取身份，经到 B 的用户连接调用 `BindDelegationPeer`，再向 A 的本机 socket 提交 `RegisterPeerTarget`。设备、信任、插件安装和密钥管理均限本机。每条连接分别协商 `peerBinding`、`remoteDelegation`、`delegationSync`、`remoteAttention` 等能力，缺少新命令所需的能力时提示升级。
+桌面端从本机 `GetPeerIdentity` 取身份，经到 B 的用户连接调用 `BindDelegationPeer`，再向 A 的本机 socket 提交 `RegisterPeerTarget`。中途断线或退出桌面端后，等两端再次在线就补完关联。补做保留两端已有的开关和权限。B 明确拒绝时提示一次，停止补做。B 忘记来源或 A 更换 daemon 公钥后，需 B 本机用户重新启用授权。
+
+设备、信任、插件安装和密钥管理均限本机。每条连接分别协商 `peerBinding`、`remoteDelegation`、`delegationSync`、`remoteAttention` 等能力，缺少新命令所需的能力时提示升级。
 
 A 上的跨电脑交办卡片显示目标电脑、助手、实际权限、授权档、基线提交短号、状态和最近回执。待处理事项只显示数量和类型（待审批、待回答、受阻），不显示原文。`unknown`、目标电脑离线和取消待确认都有说明；进行中的交办可以点“取消交办”，正在等待授权的卡片用“授权一次”“允许本任务”“拒绝”处理。点卡片通过 B 的连接直接打开受托任务，审批、回答和续聊都在 B 上进行。B 上交办的任务顶部的来源条显示“来自 <电脑> 的交办，点击回到发起的任务”，按 `delegatedFrom.peerId` 回到 A 发起的任务。本机通过 `GetPeerIdentity` 的固定公钥识别。
 
@@ -154,7 +156,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 
 - 渲染层开启 sandbox 和 contextIsolation，关闭 nodeIntegration。
 - 主进程为本机 Unix socket 和每条远端安全通道各开一个 `MessageChannelMain`。页面刷新、崩溃或关闭时释放全部连接。移除电脑只取消那台电脑的拨号和连接。
-- 只有主进程访问 Electron `userData` 下的 `client.key` 和 `paired-hosts.json`，文件权限均为 0600。配对后保存电脑 ID、名称、公钥和地址。私钥留在主进程，配对链接和 PSK 不写入信任库。
+- 只有主进程访问 Electron `userData` 下的 `client.key` 和 `paired-hosts.json`，文件权限均为 0600。配对后保存电脑 ID、名称、公钥、地址和未完成的关联或地址更新。私钥留在主进程，配对链接和 PSK 不写入信任库。
 - 协议客户端跑在渲染层：握手、按 `requestId` 关联请求、带 cursor 订阅、用 `Credit` 控制背压、断线后按 cursor 重连补推、收到 `SnapshotRequired` 时拉快照。消息类型和解码全部来自 `@tenonade/protocol`。
 - 系统能力走 `desktop:<域>:<动作>` 通道，常量在 `src/shared/bridge.ts`。
 
@@ -166,12 +168,12 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
   1. 环境变量 `TENON_DAEMON_ENTRY`；
   2. desktop 仓库旁边的 `../daemon/dist/cli.js`（开发期）。
 - daemon 用 PATH 里的 `node` 运行，不借 Electron 自带的 Node。关闭窗口或退出应用都不会停止 daemon。
-- 断线后按 250ms、500ms、1s、2s、5s 的间隔重连。远端只尝试配对时保存的地址和 mDNS 补充的地址，并核对原公钥。每台电脑独立重试。daemon 返回 `Reject` 或版本不一致时停止重连。
+- 断线后按 250ms、500ms、1s、2s、5s 的间隔重连。远端优先尝试上次连通的地址，再试邀请和 mDNS 补充的地址。新地址通过固定公钥验证后，桌面端更新本机 daemon 的出站登记，保留出站开关。每台电脑独立重试。daemon 返回 `Reject` 或版本不一致时停止重连。
 
 ## 渲染层多机接口
 
 - `state/store.ts` 的 `hosts[hostId]` 记录连接、能力、目录、插件、授权、设置和已读位置。本机键为 `LOCAL_HOST`（`"local"`），远端键为核验过的公钥。各机的项目、仓库、Runtime 和插件 ID 只能在自己的目录内查找。
-- `sessions[id].hostId` 是保存会话的电脑。普通、分叉和委派等会话由 daemon 分配 UUID，`sessionOrder` 汇总各机列表。镜像 Run 的 `Session.remote.peerId` 只决定执行位置。用 `sessionHost`、`sessionProject`、`sessionBranch` 按 `(state, id)` 查询。会话有 workspace 时只看其分支，游离 HEAD 不显示项目分支。
+- `sessions[id].hostId` 是保存会话的电脑。普通、分叉和委派等会话由 daemon 分配 UUID，`sessionOrder` 汇总各机列表。镜像 Run 的 `Session.remote.peerId` 只决定执行位置。用 `sessionHost`、`sessionProject`、`sessionBranch` 按 `(state, id)` 查询。会话有 workspace 时只看其分支，游离 HEAD 不显示项目分支。历史补推保留本次列表读到的 `workspace` 和 `updatedAt`，追平后按实时事件更新。
 - `state/actions.ts` 的 `newDraft({ hostId, projectId })` 打开草稿，`openSession(id)` 打开已知任务。草稿换电脑时清掉旧电脑的 Runtime、镜像目标和插件选择。设置和插件页使用所看任务或草稿的电脑，设备管理始终走本机。
 - `pairHost(link)`、`removeHost(hostId)` 管理桌面端直连。移除直连与 daemon 的 `forgetPeer`、入站 `revokeTrustedClient` 分开。内网动作有 `getLanStatus()`、`setLanEnabled(enabled)`、`createPairingOffer()`、`listTrustedClients()` 和 `revokeTrustedClient(clientId)`。
 - `listDirectory(hostId, path?)` 返回当前路径、上级路径和可选子目录，省略路径从目标机主目录开始。`addProject(hostId, path)` 登记目标机绝对路径并打开对应草稿。`getAssistSettings(hostId)` 和 `setAssistSettings(hostId, { title })` 操作那台电脑的自动命名设置。命名模式为 `auto`、`model` 或 `off`，指定模型时带上 `runtimeId` 与 `model`。

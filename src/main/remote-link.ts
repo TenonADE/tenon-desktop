@@ -29,6 +29,7 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
   let onFrame: ((line: string) => void) | undefined;
   let onClose: ((reason: string) => void) | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const clientId = "desktop-" + Buffer.from(publicKeyOf(secretKey)).toString("hex", 0, 12);
   const channel = new SecureChannel({
     send: (bytes) => ws.send(bytes),
     onMessage(receive) {
@@ -40,8 +41,7 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
       return () => ws.off("message", message);
     },
   }, {
-    role: "client", staticSecretKey: secretKey, name: hostname(),
-    clientId: "desktop-" + Buffer.from(publicKeyOf(secretKey)).toString("hex", 0, 12),
+    role: "client", staticSecretKey: secretKey, name: hostname(), clientId,
     ...target,
     onReady: ready.resolve,
     onFrame: (bytes) => onFrame?.(utf8.decode(bytes)),
@@ -87,7 +87,7 @@ async function dial(address: string, secretKey: Uint8Array, target: Target, sign
         ws.terminate();
       },
     };
-    return { host, link };
+    return { host, link, address, clientId };
   } finally {
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);

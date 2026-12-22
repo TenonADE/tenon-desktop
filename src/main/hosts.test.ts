@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PairingOffer } from "@tenonade/protocol/connection";
 import type Bonjour from "bonjour-service";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { HostDirectory } from "./hosts";
@@ -16,6 +17,13 @@ vi.mock("bonjour-service", () => ({
   },
 }));
 vi.mock("./remote-link", () => ({ openRemote: vi.fn<typeof openRemote>() }));
+
+function connected(publicKey: Buffer, address: string) {
+  return {
+    host: { type: "HostHello" as const, deviceId: "mac", name: "Mac", publicKey }, address, clientId: "desktop-a",
+    link: { start() {}, send() {}, close() {} },
+  };
+}
 
 it("重连优先尝试配对地址，只用与已固定公钥匹配的发现记录补充地址", async () => {
   const dir = mkdtempSync(join(process.cwd(), ".hosts-"));
@@ -46,8 +54,49 @@ it("重连优先尝试配对地址，只用与已固定公钥匹配的发现记�
     trustedHost: { deviceId: "mac", publicKey: Buffer.from(publicKey, "base64url") },
   });
   expect(find).toHaveBeenCalledTimes(2);
+  expect(directory.takePendingPeer(publicKey)).toBeUndefined();
+  dial.mockResolvedValueOnce(connected(Buffer.from(publicKey, "base64url"), "10.0.0.2:43127"));
+  await directory.connect(publicKey, new AbortController().signal);
+  const update = directory.takePendingPeer(publicKey)!;
+  expect(update).toMatchObject({
+    addresses: ["10.0.0.2:43127", "10.0.0.1:43127"], pairedClientId: "desktop-a", restoreOutbound: false,
+  });
+  const reopened = new HostDirectory(dir);
+  expect(reopened.takePendingPeer(publicKey)).toEqual(update);
+  reopened.close();
   expect(directory.list()).toHaveLength(1);
   directory.remove(publicKey);
   expect(directory.list()).toEqual([]);
   await expect(directory.connect(publicKey, new AbortController().signal)).rejects.toThrow("请先配对");
+});
+
+it("只有接受新邀请的第一次关联能恢复出站，未完成的关联跨重启保留，旧回执不清新邀请", async () => {
+  const dir = mkdtempSync(join(process.cwd(), ".hosts-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  find.mockReturnValue({ services: [], update() {}, expire() {}, stop() {} });
+  const publicKey = Buffer.alloc(32, 2);
+  const address = "10.0.0.1:43127";
+  const invite = (directory: HostDirectory) => {
+    const { link } = new PairingOffer({ deviceId: "mac", publicKey, addresses: [address] });
+    vi.mocked(openRemote).mockResolvedValueOnce(connected(publicKey, address));
+    return directory.pair(link, new AbortController().signal);
+  };
+  const first = new HostDirectory(dir);
+  const { id } = await invite(first);
+  const pending = first.takePendingPeer(id)!;
+  expect(pending.restoreOutbound).toBe(true);
+  expect(first.takePendingPeer(id)).toEqual({ ...pending, restoreOutbound: false });
+  first.close();
+  const second = new HostDirectory(dir);
+  expect(second.takePendingPeer(id)).toEqual({ ...pending, restoreOutbound: false });
+  await invite(second);
+  second.finishPeer(id, pending.updateId);
+  const latest = second.takePendingPeer(id)!;
+  expect(latest.restoreOutbound).toBe(true);
+  expect(latest.updateId).not.toBe(pending.updateId);
+  second.finishPeer(id, latest.updateId);
+  second.close();
+  const third = new HostDirectory(dir);
+  expect(third.takePendingPeer(id)).toBeUndefined();
+  third.close();
 });

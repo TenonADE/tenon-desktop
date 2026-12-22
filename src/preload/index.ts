@@ -5,6 +5,7 @@ import {
   type DesktopBridge,
   type HostResult,
   type HostInfo,
+  type PendingPeer,
   type TransportOpenResult,
 } from "../shared/bridge";
 import type { LanguageState } from "../shared/i18n";
@@ -27,6 +28,8 @@ const bridge: DesktopBridge = {
   },
   removeHost: (id) => ipcRenderer.invoke(Channels.hostsRemove, id) as Promise<void>,
   pairHost: (link) => ipcRenderer.invoke(Channels.hostsPair, link) as Promise<HostResult>,
+  takePendingPeer: (id) => ipcRenderer.invoke(Channels.hostsPendingPeer, id) as Promise<PendingPeer | undefined>,
+  finishPeer: (id, updateId) => ipcRenderer.invoke(Channels.hostsFinishPeer, id, updateId) as Promise<void>,
   pickDirectory: (title) => ipcRenderer.invoke(Channels.dialogPickDirectory, title) as Promise<string | null>,
   openDirectory: (path) => ipcRenderer.invoke(Channels.shellOpenDirectory, path) as Promise<boolean>,
   getLanguage: () => ipcRenderer.invoke(Channels.languageGet) as Promise<LanguageState>,

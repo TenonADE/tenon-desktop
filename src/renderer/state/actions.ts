@@ -1,10 +1,10 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
 import type {
-  AssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, PluginActionValues,
+  AssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerIdentity, PeerTarget, PluginActionValues,
   ProjectGrant, QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SteerTurn,
 } from "@tenonade/protocol";
-import type { HostInfo, PairedHost } from "../../shared/bridge";
+import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { coalesce } from "../lib/coalesce";
@@ -49,17 +49,17 @@ export const errorCode = (error: unknown) =>
 
 interface Connection {
   client: ProtocolClient;
-  /** 补推完的会话和正在等待回执的请求，都只对这条连接有效。 */
-  live: Set<string>;
+  /** 当前连接读到列表后仍须补推历史，追平才允许发送队列。 */
+  sessionStreams: Map<string, "listed" | "live">;
   inFlight: Set<string>;
   views: Set<string>;
   projects(): Promise<void>;
   sessions(): Promise<void>;
+  syncPeer(): Promise<void>;
   demo?: MockDaemon;
 }
 
 const connections = new Map<string, Connection>();
-const pendingBindings = new Map<string, PairedHost>();
 let unwatchHosts: (() => void) | undefined;
 
 function clientFor(hostId: string): ProtocolClient {
@@ -85,7 +85,6 @@ export function stopClients(): void {
   flushInputs();
   for (const { client } of connections.values()) client.stop();
   connections.clear();
-  pendingBindings.clear();
 }
 
 /** 本机独立启动，即使配对文件读取失败也能正常使用。 */
@@ -112,7 +111,6 @@ function syncHosts(hosts: HostInfo[]): void {
 
 function detachHost(hostId: string): void {
   flushInputs();
-  pendingBindings.delete(hostId);
   connections.get(hostId)?.client.stop();
   connections.delete(hostId);
   useApp.setState((state) => {
@@ -159,7 +157,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
     onStatus: (status, detail) => {
-      if (status !== "open") connection.live.clear();
+      if (status !== "open") connection.sessionStreams.clear();
       updateHost(hostId, { connection: { status, detail }, ...(status === "open" && { features: c.features }) });
       if (status !== "open") return;
       void refresh(connection);
@@ -176,12 +174,15 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       if (c.features.remoteRun) void loadRemoteRuntimes(hostId);
       const state = useApp.getState();
       if (state.page === "settings" && composerHost(state).id === hostId) loadDelegationSettings();
-      bindPairedHosts();
+      if (hostId === LOCAL_HOST) {
+        for (const remote of connections.values()) void remote.syncPeer();
+      } else void connection.syncPeer();
     },
   });
   const connection: Connection = {
-    client: c, demo, live: new Set(), inFlight: new Set(), views: new Set(),
+    client: c, demo, sessionStreams: new Map(), inFlight: new Set(), views: new Set(),
     projects: coalesce(() => loadProjects(c)), sessions: coalesce(() => loadSessions(c)),
+    syncPeer: coalesce(() => syncPeer(c)),
   };
   connections.set(hostId, connection);
   c.start();
@@ -237,13 +238,19 @@ export function setMockOnline(hostId: string, online: boolean): void {
 }
 
 function follow(id: string): void {
-  const { client: c, live } = sessionConnection(id);
+  const { client: c, sessionStreams } = sessionConnection(id);
   if (c.cursorOf(id) !== undefined) return;
   c.subscribe(
     id,
     {
       onEvent: (event, isLive) => {
         const before = useApp.getState().sessions[id];
+        // 列表重算工作区，轮次开始/结束还会更新会话时间。旧实体里没有这些变化。
+        if (!isLive && sessionStreams.get(id) === "listed" && before?.session &&
+            (event.type === "SessionCreated" || event.type === "SessionUpdated")) {
+          const { workspace, updatedAt } = before.session;
+          event = { ...event, session: { ...event.session, workspace, updatedAt } };
+        }
         updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
         // 正在看的会话，新完成的回复和失败直接算已读。进程退出时 RunEnded 紧跟在 TurnEnded 后面。
@@ -258,7 +265,7 @@ function follow(id: string): void {
         settleConfig(id, before);
       },
       onLive: () => {
-        live.add(id);
+        sessionStreams.set(id, "live");
         pump(id);
       },
     },
@@ -274,11 +281,13 @@ function putSession(id: string, session: Session): void {
 
 /** 每份目录只覆盖所属电脑。断线保留旧列表，归档后保留已打开的内容。 */
 function saveSessions(hostId: string, list: Session[], mode: "list" | "add" | "archived") {
+  const { sessionStreams } = connections.get(hostId)!;
   useApp.setState((state) => {
     const sessions = { ...state.sessions };
     for (const session of list) {
       const previous = sessions[session.id];
       if (previous && previous.hostId !== hostId) throw new Error(t("host.duplicateSession"));
+      if (mode !== "add" && !sessionStreams.has(session.id)) sessionStreams.set(session.id, "listed");
       sessions[session.id] = { ...(previous ?? emptySlice(session.id, hostId)), session };
     }
     if (mode === "archived") return { sessions };
@@ -466,40 +475,69 @@ export async function pairHost(link: string): Promise<HostInfo> {
   if (!result.ok) throw new Error(result.error);
   const { host } = result;
   connectHost(host);
-  pendingBindings.set(host.id, host);
-  bindPairedHosts();
-  return { id: host.id, name: host.name };
+  // 已在线的电脑重新接受邀请时不会再触发连接打开。
+  void connections.get(host.id)!.syncPeer();
+  return host;
 }
 
-/** 只在用户接受邀请后关联一次，两端握手的先后顺序不影响配对。重连不改授权。 */
-function bindPairedHosts(): void {
-  const { hosts } = useApp.getState();
-  if (hosts.local.connection.status !== "open") return;
-  for (const [id, host] of pendingBindings) {
-    if (hosts[id]?.connection.status !== "open") continue;
-    pendingBindings.delete(id);
-    void bindPeer(host).catch((error) => toastError(t("host.bindFailed", { name: host.name }), errorText(error)));
-  }
-}
-
-async function bindPeer(host: PairedHost) {
-  const local = clientFor(LOCAL_HOST);
-  const remote = clientFor(host.id);
-  const identity = useApp.getState().hosts.local.peerIdentity ?? await local.request({ type: "GetPeerIdentity" });
-  if (!active(remote)) return;
+async function bindPeer(remote: ProtocolClient, identity: PeerIdentity) {
   const binding = await remote.request({
     type: "BindDelegationPeer", daemonPublicKey: identity.peerId, name: identity.name, deviceId: identity.deviceId,
   });
-  if (binding.peerId !== identity.peerId) throw new Error(t("error.wrongHost"));
-  if (!active(remote) || !active(local)) return;
-  const peer = await local.request({
-    type: "RegisterPeerTarget", peerId: host.id, deviceId: host.deviceId, name: host.name,
-    addresses: host.addresses, pairedClientId: binding.pairedClientId,
-  });
-  if (!active(local)) return;
-  updateHost(LOCAL_HOST, (state) => ({ peers: putPeer(state.peers, peer) }));
-  // 移除电脑时关掉的出站会留在登记里，用户重新接受邀请就恢复。
-  if (!peer.outboundEnabled) await setPeerEnabled(host.id, true);
+  if (binding.peerId !== identity.peerId) {
+    throw new RequestError({ type: "CommandError", code: "PeerIdentityMismatch", message: t("error.wrongHost") });
+  }
+  return binding.pairedClientId;
+}
+
+/** 两端都就绪才继续。断线或窗口退出时保留待办，下一次连接从主进程重新取。 */
+async function syncPeer(remote: ProtocolClient) {
+  const id = remote.hostId;
+  const { hosts, mock } = useApp.getState();
+  if (mock || id === LOCAL_HOST || !active(remote) ||
+      hosts.local.connection.status !== "open" || hosts[id]?.connection.status !== "open") return;
+  const local = clientFor(LOCAL_HOST);
+  const bridge = window.tenon!;
+  // ProtocolClient 跨重连复用。任一端重新握手后，旧回包不能再触发本次邀请的开启动作。
+  const current = () => {
+    const latest = useApp.getState().hosts;
+    return latest.local.connection === hosts.local.connection && latest[id]?.connection === hosts[id]?.connection;
+  };
+  try {
+    const host = await bridge.takePendingPeer(id);
+    if (!host || !current()) return;
+    let { pairedClientId } = host;
+    if (pairedClientId) {
+      // 地址变化只更新本机已有的出站登记，不能恢复本机用户已经忘记的目标。
+      const { peers } = await local.request({ type: "ListPeers" });
+      if (!current()) return;
+      if (!peers.some(peer => peer.peerId === id)) {
+        await bridge.finishPeer(id, host.updateId);
+        return;
+      }
+    } else {
+      const identity = await local.request({ type: "GetPeerIdentity" });
+      if (!current()) return;
+      pairedClientId = await bindPeer(remote, identity).catch(async error => {
+        // 对方明确拒绝时结束这次尝试。断线不代表拒绝，仍要补做。
+        if (current() && ["PeerIdentityMismatch", "Forbidden", "PermissionDenied", "PeerUnsupported"].includes(errorCode(error) ?? "")) {
+          await bridge.finishPeer(id, host.updateId);
+        }
+        throw error;
+      });
+      if (!current()) return;
+    }
+    const peer = await local.request({
+      type: "RegisterPeerTarget", peerId: id, deviceId: host.deviceId, name: host.name,
+      addresses: host.addresses, pairedClientId,
+    });
+    if (!current()) return;
+    updateHost(LOCAL_HOST, (state) => ({ peers: putPeer(state.peers, peer) }));
+    if (host.restoreOutbound && !peer.outboundEnabled) await setPeerEnabled(id, true);
+    await bridge.finishPeer(id, host.updateId);
+  } catch (error) {
+    if (current()) toastError(t("host.bindFailed", { name: hosts[id].name }), errorText(error));
+  }
 }
 
 /** 移除桌面端保存的出站连接，不撤销反向授权。 */
@@ -863,8 +901,8 @@ function pump(id: string): void {
   const box = sessionHost(state, id)?.outbox[id];
   const slice = sessions[id];
   if (!box || !slice) return;
-  const { live, inFlight } = sessionConnection(id);
-  if (!live.has(id)) return;
+  const { sessionStreams, inFlight } = sessionConnection(id);
+  if (sessionStreams.get(id) !== "live") return;
   for (const item of box.items) if (item.sent && !inFlight.has(item.id)) void deliver(id, item, item.sent);
   if (box.paused || isBusy(slice) || slice.pendingRequests.length || box.items.some((item) => item.sent)) return;
   if (slice.lastTurn?.status === "completed") post(id, box.items[0]!, "send");

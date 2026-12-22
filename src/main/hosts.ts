@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { chmodSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import { join } from "node:path";
 import { generateKeyPair, parseMdnsTxt, parsePairingLink } from "@tenonade/protocol/connection";
 import Bonjour from "bonjour-service";
-import type { HostInfo, PairedHost } from "../shared/bridge";
+import type { HostInfo, PendingPeer } from "../shared/bridge";
 import { t } from "./language";
 import { openRemote } from "./remote-link";
 
@@ -12,6 +13,8 @@ interface Host {
   name: string;
   publicKey: string;
   addresses: string[];
+  lastAddress?: string;
+  pendingPeer?: { updateId: string; pairedClientId?: string };
 }
 
 function readPrivate(file: string) {
@@ -24,6 +27,12 @@ function readPrivate(file: string) {
 
 function info(host: Host): HostInfo {
   return { id: host.publicKey, name: host.name };
+}
+
+// 只保留最近一次核验过的地址和邀请中的备选地址，不累积过期的 mDNS 记录。
+function knownAddresses(host: Host): PendingPeer["addresses"] {
+  const first = host.lastAddress ?? host.addresses[0]!;
+  return [first, ...host.addresses.filter(address => address !== first)];
 }
 
 // TXT 只用来找地址。即使广播与已配对主机同名，也不能更改本地信任。
@@ -50,6 +59,7 @@ export class HostDirectory {
   private readonly keyFile: string;
   private readonly hostsFile: string;
   private hosts: Host[];
+  private readonly freshInvites = new Set<string>();
   private readonly bonjour: Bonjour;
   private browser: Bonjour.Browser;
 
@@ -93,9 +103,10 @@ export class HostDirectory {
   remove(id: string) {
     const host = this.lookup(id);
     this.save(this.hosts.filter((item) => item !== host));
+    this.freshInvites.delete(id);
   }
 
-  async pair(link: string, signal: AbortSignal): Promise<PairedHost> {
+  async pair(link: string, signal: AbortSignal): Promise<HostInfo> {
     let parsed;
     try {
       parsed = parsePairingLink(link.trim());
@@ -107,21 +118,39 @@ export class HostDirectory {
     signal.throwIfAborted();
     const { deviceId, name, publicKey } = connection.host;
     const host = {
-      deviceId, name, publicKey: Buffer.from(publicKey).toString("base64url"), addresses: [...new Set(parsed.addresses)],
+      deviceId, name, publicKey: Buffer.from(publicKey).toString("base64url"),
+      addresses: [...new Set([connection.address, ...parsed.addresses])],
+      pendingPeer: { updateId: randomUUID() },
     };
     this.save([...this.hosts.filter((item) => item.publicKey !== host.publicKey), host]);
-    return { ...info(host), deviceId, addresses: host.addresses as PairedHost["addresses"] };
+    this.freshInvites.add(host.publicKey);
+    return info(host);
+  }
+
+  takePendingPeer(id: string): PendingPeer | undefined {
+    const host = this.lookup(id);
+    if (!host.pendingPeer) return;
+    // 只持久化待关联的事实。重试和重启后绝不重放用户接受邀请时的开启动作。
+    return { ...info(host), ...host.pendingPeer, deviceId: host.deviceId,
+      addresses: knownAddresses(host), restoreOutbound: this.freshInvites.delete(id) };
+  }
+
+  finishPeer(id: string, updateId: string) {
+    const host = this.hosts.find(item => item.publicKey === id);
+    // 旧请求的回执不能清掉后来的邀请或地址变化。
+    if (host?.pendingPeer?.updateId !== updateId) return;
+    this.save(this.hosts.map(item => item === host ? { ...host, pendingPeer: undefined } : item));
   }
 
   async connect(id: string, signal: AbortSignal) {
     const host = this.lookup(id);
     const found = advertisedHosts(this.browser.services)
       .filter((h) => h.deviceId === host.deviceId && h.publicKey === host.publicKey);
-    const addresses = [...host.addresses, ...found.flatMap((h) => h.addresses)];
+    const addresses = [...knownAddresses(host), ...found.flatMap((h) => h.addresses)];
     const trustedHost = { deviceId: host.deviceId, publicKey: Buffer.from(host.publicKey, "base64url") };
+    let connection;
     try {
-      const { link } = await openRemote(addresses, this.identity(), { trustedHost }, signal);
-      return link;
+      connection = await openRemote(addresses, this.identity(), { trustedHost }, signal);
     } catch (error) {
       // bonjour-service 对仅 A 记录变化的服务会保留旧地址。重试前重新查询。
       if (!signal.aborted) {
@@ -130,6 +159,19 @@ export class HostDirectory {
       }
       throw error;
     }
+    const { address, clientId, link } = connection;
+    const current = this.hosts.find(item => item.publicKey === id);
+    if (current && !signal.aborted && address !== knownAddresses(current)[0]) {
+      // 仅采纳通过固定公钥握手的实际地址。配对尚未完成时仍需先绑定。
+      const pendingPeer = { updateId: randomUUID(), pairedClientId: current.pendingPeer ? current.pendingPeer.pairedClientId : clientId };
+      try {
+        this.save(this.hosts.map(item => item === current ? { ...current, lastAddress: address, pendingPeer } : item));
+      } catch (error) {
+        link.close();
+        throw error;
+      }
+    }
+    return link;
   }
 
   close() {

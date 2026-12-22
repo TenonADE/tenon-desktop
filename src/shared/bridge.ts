@@ -10,6 +10,8 @@ export const Channels = {
   transportPort: "desktop:transport:port",
   hostsList: "desktop:hosts:list",
   hostsPair: "desktop:hosts:pair",
+  hostsPendingPeer: "desktop:hosts:pending-peer",
+  hostsFinishPeer: "desktop:hosts:finish-peer",
   hostsRemove: "desktop:hosts:remove",
   hostsChanged: "desktop:hosts:changed",
   /** 选本地目录，例如安装插件。取消时返回 null。 */
@@ -42,13 +44,17 @@ export interface HostInfo {
   name: string;
 }
 
-/** 仅配对成功时返回，供本机 daemon 登记出站目标。 */
-export interface PairedHost extends HostInfo {
+/** 一次配对或已验证的地址更新。只有新邀请的首次尝试可以恢复出站。 */
+export interface PendingPeer extends HostInfo {
+  updateId: string;
   deviceId: string;
   addresses: [string, ...string[]];
+  restoreOutbound: boolean;
+  /** 只刷新地址时已知用户身份，不再向对方请求绑定。 */
+  pairedClientId?: string;
 }
 
-export type HostResult = { ok: true; host: PairedHost } | { ok: false; error: string };
+export type HostResult = { ok: true; host: HostInfo } | { ok: false; error: string };
 
 /**
  * MessagePort 上主进程发往渲染层的帧：
@@ -66,6 +72,8 @@ export interface DesktopBridge {
   onHostsChanged(listener: (hosts: HostInfo[]) => void): () => void;
   removeHost(hostId: string): Promise<void>;
   pairHost(link: string): Promise<HostResult>;
+  takePendingPeer(hostId: string): Promise<PendingPeer | undefined>;
+  finishPeer(hostId: string, updateId: string): Promise<void>;
   pickDirectory(title: string): Promise<string | null>;
   /** 路径不是已有的文件夹，或系统打不开时返回 false。 */
   openDirectory(path: string): Promise<boolean>;

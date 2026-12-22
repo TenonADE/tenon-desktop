@@ -125,6 +125,13 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const clients = tenon(remote, "clients", "list").clients;
       expect(clients).toHaveLength(1);
       expect(JSON.parse(saved)).not.toHaveProperty("selected");
+      const peerId = tenon(remote, "peer", "identity").peerId;
+      const online = () => expect.poll(() => tenon(home, "peer", "list").peers)
+        .toMatchObject([{ peerId, state: "online", outboundEnabled: true }]);
+      const registeredPort = (expected: number) =>
+        expect.poll(() => JSON.parse(readFileSync(join(home, "peer-targets.json"), "utf8"))[0].addresses[0])
+          .toMatch(new RegExp(":" + expected + "$"));
+      await online();
 
       const title = "读一下项目说明，告诉我如何启动";
       await expect(page.getByRole("button", { name: "tenon-remote", exact: true })).toBeVisible();
@@ -156,12 +163,27 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       daemon = await remoteDaemon(remote, restartPort);
       await expect(banner).toBeHidden();
       await expect(page.getByText("Daemon interrupted", { exact: true })).toBeVisible();
+      // 直连恢复后，本机 daemon 的出站登记也必须改到已验明身份的新端口。
+      await registeredPort(restartPort);
+      await online();
       const after = await page.evaluate(() => window.received);
       expect(after).toHaveLength(before.length + 1);
       expect(after.at(-1)).toMatchObject({ type: "RunEnded", status: "failed" });
       expect(after.map((event) => event.seq)).toEqual(after.map((_, index) => index + 1));
       await expect(page.getByText("已允许（本次）")).toHaveCount(1);
       await shot(page, "lan-reconnected");
+
+      if (mdns) {
+        // 只更新地址，即使本机已关出站、对方已忘记来源，也不会重新授权或补绑。
+        const source = tenon(home, "peer", "identity").peerId;
+        tenon(home, "peer", "disable", "--", peerId);
+        tenon(remote, "peer", "forget", "--", source);
+        const nextPort = await freePort();
+        tenon(remote, "lan", "enable", "--port", String(nextPort));
+        await registeredPort(nextPort);
+        expect(tenon(home, "peer", "list").peers).toMatchObject([{ peerId, outboundEnabled: false, state: "disabled" }]);
+        expect(tenon(remote, "peer", "list").peers).toEqual([]);
+      }
 
       const reopened = await start();
       await expect(reopened.getByRole("navigation").getByText(title)).toBeVisible();

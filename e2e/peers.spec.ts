@@ -51,6 +51,41 @@ function contains(dir: string, text: string, skip: string[]): boolean {
   });
 }
 
+test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端后补完关联", async () => {
+  await withDesktop("pending-peer", async (start, home) => {
+    const homeB = join(home, "b");
+    mkdirSync(homeB);
+    const port = await freePort();
+    tenon(homeB, "lan", "enable", "--port", String(port));
+    const b = await peerDaemon(homeB, "b-host", "worker");
+    const a = await peerDaemon(home, "a-host", "lead");
+    try {
+      const { peerId: peerA }: PeerIdentity = tenon(home, "peer", "identity");
+      const { peerId: peerB }: PeerIdentity = tenon(homeB, "peer", "identity");
+      const invite = new URL(tenon(homeB, "pair").link);
+      invite.searchParams.set("addr", "127.0.0.1:" + port);
+      // 暂停本用例的 A，配对能完成，但取不到 A 的身份，无法发出关联请求。
+      a.kill("SIGSTOP");
+      const page = await start();
+      await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+      await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
+      await page.getByRole("button", { name: "配对并连接" }).click();
+      await expect(page.getByRole("navigation").getByRole("group", { name: "b-host" })).toBeVisible();
+      expect(tenon(homeB, "peer", "list").peers).toEqual([]);
+      const reopened = await start();
+      a.kill("SIGCONT");
+      await expect(reopened.getByRole("navigation").getByRole("group", { name: "b-host" })).toBeVisible();
+      await expect.poll(() => tenon(home, "peer", "list").peers)
+        .toMatchObject([{ peerId: peerB, outboundEnabled: true, state: "online" }]);
+      expect(tenon(homeB, "peer", "grant", "--", peerA)).toMatchObject({ enabled: true, access: "full" });
+    } finally {
+      a.kill("SIGCONT");
+      await stop(a, "SIGTERM");
+      await stop(b, "SIGTERM");
+    }
+  });
+});
+
 test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、两轮回执、单侧断线与重启", async () => {
   test.setTimeout(240_000);
   await withDesktop("peers", async (start, home) => {

@@ -192,6 +192,14 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: error instanceof Error ? error.message : t("main.connectFailed") };
       }
     });
+    ipcMain.handle(Channels.hostsPendingPeer, (event, id: string) => {
+      checkSender(event);
+      return hosts().takePendingPeer(id);
+    });
+    ipcMain.handle(Channels.hostsFinishPeer, (event, id: string, updateId: string) => {
+      checkSender(event);
+      hosts().finishPeer(id, updateId);
+    });
     ipcMain.handle(Channels.hostsRemove, (event, id: string) => {
       checkSender(event);
       hosts().remove(id);

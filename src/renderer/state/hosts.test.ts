@@ -1,7 +1,7 @@
 import type { Command, DelegationItem, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { DesktopBridge } from "../../shared/bridge";
-import { MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
+import type { DesktopBridge, PendingPeer } from "../../shared/bridge";
+import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import {
   addProject, createPairingOffer, loadPluginView, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
@@ -100,6 +100,30 @@ it("两台同时在线，相同项目、仓库和 Runtime ID 按归属读取，�
   remote.update(second, { ...remote.sessions.get(second)!.session, workspace: { path: "/wt", worktree: true } });
   await vi.waitFor(() => expect(sessionBranch(state(), second)).toBeUndefined());
   expect(sessionBranch(state(), first)).toBe("A-main");
+});
+
+it("列表刚读到的分支和活动时间不被历史创建、更新事件盖回，实时变更仍生效", async () => {
+  stopClients();
+  // 只取一次列表，确保后面的更新来自实时事件。
+  remote = machine("B", "codex", {
+    ListSessions: () => ({ type: "ListSessionsResult", sessions: [remote.sessions.get(second)!.session] }),
+  });
+  second = remote.createSession("p", "r", { workspace: { path: "/wt", worktree: true, branch: "fix" } }).id;
+  remote.startRun(second);
+  const record = remote.sessions.get(second)!;
+  remote.update(second, { ...record.session, title: "已改名", updatedAt: 100 });
+  // 对应 daemon 在读列表时重算工作区、在轮次结束时更新活动时间，均不会回写旧事件。
+  record.session = { ...record.session, updatedAt: 200, workspace: { path: "/wt", worktree: true, branch: "new" } };
+  startClients(true);
+  await ready();
+  await vi.waitFor(() => expect(state().sessions[second]?.cursor).toBe(record.log.length));
+  expect(sessionBranch(state(), second)).toBe("new");
+  expect(state().sessions[second]?.session?.updatedAt).toBe(200);
+  remote.update(second, { ...record.session, updatedAt: 300, workspace: { path: "/wt", worktree: true } });
+  await vi.waitFor(() => expect(state().sessions[second]?.cursor).toBe(record.log.length));
+  expect(sessionBranch(state(), second)).toBeUndefined();
+  expect(state().sessions[second]?.session?.updatedAt).toBe(300);
+  expect(requests(remote, "ListSessions")).toHaveLength(1);
 });
 
 it("改名、无人值守和发消息按会话路由，不依赖正在看的任务", async () => {
@@ -284,6 +308,114 @@ it("重连只恢复本机仍在看的插件视图，不重订已关闭的视图�
   expect(requests(local, "GetPluginView")).toHaveLength(count);
 });
 
+function pairingBridge(pending?: PendingPeer) {
+  const host = { id: B, name: "B" };
+  const bridge = {
+    listHosts: async () => pending ? [host] : [], onHostsChanged: () => () => {}, removeHost: async () => {},
+    pairHost: async (updateId) => {
+      pending = { ...host, updateId, deviceId: "B", addresses: ["127.0.0.1:1"], restoreOutbound: true };
+      return { ok: true, host };
+    },
+    takePendingPeer: vi.fn<DesktopBridge["takePendingPeer"]>(async () => {
+      const next = pending;
+      if (pending) pending = { ...pending, restoreOutbound: false };
+      return next;
+    }),
+    finishPeer: vi.fn<DesktopBridge["finishPeer"]>(async (_id, updateId) => {
+      if (updateId === pending?.updateId) pending = undefined;
+    }),
+  } satisfies Partial<DesktopBridge>;
+  vi.stubGlobal("window", { tenon: bridge });
+  return bridge;
+}
+
+it("登记已生效但回包前断线，补做保留此后手动关闭的出站", async () => {
+  stopClients();
+  let interrupted = false;
+  local = machine("A", "claude", {
+    RegisterPeerTarget: ({ peerId, deviceId, name }) => {
+      if (!interrupted) {
+        interrupted = true;
+        local.dropConnections();
+        return { type: "PeerTarget", peerId, deviceId, name, state: "connecting", outboundEnabled: true };
+      }
+      return { type: "PeerTarget", peerId, deviceId, name, state: "disabled", outboundEnabled: false };
+    },
+  });
+  remote = machine("B", "codex", {
+    BindDelegationPeer: ({ daemonPublicKey }) => ({ type: "PeerBinding", peerId: daemonPublicKey, pairedClientId: "a" }),
+  });
+  const bridge = pairingBridge();
+  startClients(false);
+  await pairHost("invite");
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"), 3000);
+  expect(requests(local, "RegisterPeerTarget")).toHaveLength(2);
+  expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
+  expect(state().hosts.local.peers[0]?.outboundEnabled).toBe(false);
+});
+
+it("等待远端关联期间本机重连，迟到的回复不能在新连接上重新打开出站", async () => {
+  stopClients();
+  let release!: () => void;
+  const reply = new Promise<void>(resolve => { release = resolve; });
+  const target: PeerTarget = { type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "disabled", outboundEnabled: false };
+  local = machine("A", "claude", {
+    RegisterPeerTarget: () => target,
+    SetPeerEnabled: ({ enabled }) => ({ ...target, outboundEnabled: enabled }),
+  });
+  remote = machine("B", "codex", {
+    BindDelegationPeer: async ({ daemonPublicKey }) => {
+      await reply;
+      return { type: "PeerBinding", peerId: daemonPublicKey, pairedClientId: "a" };
+    },
+  });
+  const bridge = pairingBridge();
+  startClients(false);
+  await pairHost("invite");
+  await vi.waitFor(() => expect(requests(remote, "BindDelegationPeer")).toHaveLength(1));
+  local.dropConnections();
+  await vi.waitFor(() => expect(requests(local, "ListPeers")).toHaveLength(2), 3000);
+  release();
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"));
+  expect(requests(local, "RegisterPeerTarget")).toHaveLength(1);
+  expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
+});
+
+it("对方明确拒绝关联后结束待办，重连不再请求", async () => {
+  stopClients();
+  remote = machine("B", "codex", {
+    BindDelegationPeer: () => { throw commandError("PeerIdentityMismatch", "Public key already in use"); },
+  });
+  const bridge = pairingBridge();
+  startClients(false);
+  await pairHost("invite");
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"));
+  const previous = bridge.takePendingPeer.mock.calls.length;
+  remote.dropConnections();
+  await vi.waitFor(() => expect(bridge.takePendingPeer.mock.calls.length).toBeGreaterThan(previous), 3000);
+  expect(requests(remote, "BindDelegationPeer")).toHaveLength(1);
+  expect(requests(local, "RegisterPeerTarget")).toHaveLength(0);
+});
+
+it.each([false, true])("刷新地址不向远端补绑、不改变出站，已忘记目标时不重建（忘记目标 %s）", async forgotten => {
+  stopClients();
+  const target: PeerTarget = { type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "disabled", outboundEnabled: false };
+  local = machine("A", "claude", {
+    ListPeers: () => ({ type: "PeerList", peers: forgotten ? [] : [target] }),
+    RegisterPeerTarget: () => target,
+  });
+  const bridge = pairingBridge({
+    id: B, name: "B", deviceId: "B", addresses: ["127.0.0.1:2"], restoreOutbound: false, updateId: "move", pairedClientId: "a",
+  });
+  startClients(false);
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "move"));
+  expect(requests(remote, "BindDelegationPeer")).toHaveLength(0);
+  expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
+  expect(requests(local, "RegisterPeerTarget")).toMatchObject(forgotten ? [] : [{
+    peerId: B, addresses: ["127.0.0.1:2"], pairedClientId: "a",
+  }]);
+});
+
 it("移除电脑后重新接受邀请恢复交办，普通重连不改变手动关闭的状态", async () => {
   stopClients();
   // 登记时沿用原来的开关，和 daemon 一致。
@@ -297,10 +429,7 @@ it("移除电脑后重新接受邀请恢复交办，普通重连不改变手动�
   remote = machine("B", "codex", {
     BindDelegationPeer: ({ daemonPublicKey }) => ({ type: "PeerBinding", peerId: daemonPublicKey, pairedClientId: "a" }),
   });
-  vi.stubGlobal("window", { tenon: {
-    listHosts: async () => [], onHostsChanged: () => () => {}, removeHost: async () => {},
-    pairHost: async () => ({ ok: true, host: { id: B, name: "B", deviceId: "B", addresses: ["127.0.0.1:1"] } }),
-  } satisfies Partial<DesktopBridge> });
+  pairingBridge();
   const outbound = () => state().hosts.local.peers.find((item) => item.peerId === B)?.outboundEnabled;
   startClients(false);
   await pairHost("invite");
