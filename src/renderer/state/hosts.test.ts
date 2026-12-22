@@ -9,7 +9,7 @@ import {
   setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, unsubscribePluginView,
 } from "./actions";
 import { flushInputs, setInput } from "./outbox";
-import { attachFiles, attachmentBlob, attachmentBlock } from "./attachments";
+import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment } from "./attachments";
 import { canAddProject, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
@@ -44,7 +44,7 @@ function machine(name: string, harness: string, commands: CommandHandlers = {}) 
   return new MockDaemon({
     projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
     features: {
-      sessionManagement: true, projectDirectories: true, assistSettings: true, plugins: true, attachments: true, inputSuggestions: true,
+      sessionManagement: true, sessionCollaboration: true, projectDirectories: true, assistSettings: true, plugins: true, attachments: true, inputSuggestions: true,
       peerBinding: true, lanControl: name === "A",
     },
     commands: {
@@ -249,6 +249,66 @@ it("首次连接 B 失败也能使用本机，B 恢复后独自初始化", async
   setMockOnline(B, true);
   await ready();
   expect(requests(local, "ListProjects")).toHaveLength(attempts);
+});
+
+it.each(["$draft", "$agent"])("创建期间增删附件，%s 只留下新加的附件，首条消息仍用点击时的快照", async key => {
+  newDraft({ hostId: B });
+  setInput(key, { text: "  参考 @B  ", mentions: [{ id: second, title: "B" }] });
+  attachFiles(key, [new File(["a"], "a"), new File(["b"], "b")]);
+  await vi.waitFor(() => expect(Object.keys(uploads.getState())).toHaveLength(0));
+  const original = state().hosts[B]!.inputs[key]!.attachments!.map(file => file.id);
+  const sent = sendInput(key);
+  removeAttachment(key, original[0]!);
+  attachFiles(key, [new File(["c"], "c")]);
+  // 引用选择器可能回写内容相同的新数组。
+  setInput(key, { text: "  参考 @B  ", mentions: [{ id: second, title: "B" }] });
+  newDraft({ hostId: LOCAL_HOST });
+  setInput(key, { text: "本机", mentions: [] });
+  await sent;
+  await vi.waitFor(() => expect(Object.keys(uploads.getState())).toHaveLength(0));
+  expect(requests(remote, "SendTurn")).toMatchObject([{ text: "参考 @B", references: [second], attachments: original }]);
+  expect(state().selectedId).toBeNull();
+  expect(state().hosts.local.inputs[key]?.text).toBe("本机");
+  expect(state().hosts[B]!.inputs[key]).toMatchObject({ text: "", mentions: [], attachments: [{ name: "c" }] });
+  expect(JSON.parse(saved.get("tenon:inputs:" + B)!)[key]).toEqual(state().hosts[B]!.inputs[key]);
+});
+
+it("创建期间移除最后一个附件，发送后没有残留草稿", async () => {
+  const key = "$draft";
+  setInput(key, { text: "第一句", mentions: [] });
+  attachFiles(key, [new File(["a"], "a")]);
+  await vi.waitFor(() => expect(Object.keys(uploads.getState())).toHaveLength(0));
+  const file = state().hosts.local.inputs[key]!.attachments![0]!;
+  const sent = sendInput(key);
+  removeAttachment(key, file.id);
+  await sent;
+  expect(requests(local, "SendTurn")).toMatchObject([{ text: "第一句", attachments: [file.id] }]);
+  expect(state().hosts.local.inputs[key]).toBeUndefined();
+  expect(JSON.parse(saved.get("tenon:inputs:local")!)[key]).toBeUndefined();
+});
+
+it("创建失败时保留文字和等待期间增删后的附件", async () => {
+  vi.spyOn(local, "createSession").mockImplementationOnce(() => { throw commandError("SessionBusy", "Busy"); });
+  const key = "$draft";
+  setInput(key, { text: "保留", mentions: [] });
+  const sent = sendInput(key);
+  attachFiles(key, [new File(["a"], "a")]);
+  await sent;
+  await vi.waitFor(() => expect(Object.keys(uploads.getState())).toHaveLength(0));
+  expect(requests(local, "CreateSession")).toHaveLength(1);
+  expect(requests(local, "SendTurn")).toHaveLength(0);
+  expect(state().hosts.local.inputs[key]).toMatchObject({ text: "保留", attachments: [{ name: "a" }] });
+});
+
+it("创建期间在同一台电脑打开新草稿，不清除新文字或切走焦点", async () => {
+  setInput("$draft", { text: "旧内容", mentions: [] });
+  const sent = sendInput("$draft");
+  newDraft();
+  setInput("$draft", { text: "参考 @A", mentions: [{ id: first, title: "A" }] });
+  await sent;
+  expect(state().selectedId).toBeNull();
+  expect(state().hosts.local.inputs.$draft).toEqual({ text: "参考 @A", mentions: [{ id: first, title: "A" }] });
+  expect(requests(local, "SendTurn")).toMatchObject([{ text: "旧内容" }]);
 });
 
 it("创建任务回包时已经在另一台写草稿，保留新内容和焦点，原消息只发一次", async () => {

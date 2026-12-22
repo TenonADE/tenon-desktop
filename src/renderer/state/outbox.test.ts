@@ -125,6 +125,27 @@ describe("进行中说话", () => {
 });
 
 describe("抢跑和断线", () => {
+  it.each(["SteerUnconfirmed", "InternalError"])("插话送达不明时退回输入框，原轮结束也不自动重发 %s", async code => {
+    await setup(true, { SteerTurn: () => { throw commandError(code, "Missing confirmation"); } });
+    const file = await attach("note");
+    void say("只说一次");
+    setInput(id, { text: "继续写", mentions: [] });
+    finish();
+    await until(() => queue().length === 0);
+    expect(said()).toEqual(["第一句"]);
+    expect(state().hosts.local.inputs[id]).toEqual({ text: "只说一次\n继续写", mentions: [], attachments: [file] });
+  });
+
+  it("明确拒收的插话仍在原轮结束后交付一次", async () => {
+    await setup(true, { SteerTurn: () => { throw commandError("SessionBusy", "Busy"); } });
+    void say("之后说");
+    await until(() => !state().hosts.local.outbox[id]?.items[0]?.sent);
+    expect(queue()).toEqual(["之后说"]);
+    finish();
+    await until(() => said().length === 2);
+    expect(said()).toEqual(["第一句", "之后说"]);
+  });
+
   it("插话时这一轮刚好结束，转成新的一轮，不丢也不重复", async () => {
     await setup();
     finish();

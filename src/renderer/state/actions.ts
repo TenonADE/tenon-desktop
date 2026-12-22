@@ -855,10 +855,14 @@ async function createTask(key: string, item: Queued): Promise<void> {
     if (!active(c)) return;
     saveSessions(c.hostId, [session], "add");
     post(session.id, { ...item, direct: true }, "send");
-    // 创建期间可能已打开另一台电脑的草稿，不能清掉新输入或抢回焦点。
+    // 创建期间仍可增删附件，只从原草稿扣除这次发送的内容。
     const now = useApp.getState();
-    if (now.hosts[draft.hostId]?.inputs[key] === draftHost(state).inputs[key]) {
-      setInput(key, { text: "", mentions: [], attachments: [] }, draft.hostId);
+    const current = now.hosts[draft.hostId]?.inputs[key];
+    if (current) {
+      const unchanged = current.text === draftHost(state).inputs[key]?.text && current.mentions.length === item.mentions.length &&
+        current.mentions.every((mention, index) => mention.id === item.mentions[index]!.id);
+      const attachments = current.attachments?.filter(file => !item.attachments?.some(sent => sent.id === file.id));
+      setInput(key, { ...(unchanged ? { text: "", mentions: [] } : current), attachments }, draft.hostId);
       flushInputs();
     }
     if (now.draft === draft) setDraft({ plugins: [], config: undefined });
@@ -912,14 +916,17 @@ async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Pr
   pump(id);
 }
 
-/** daemon 明确没有收下：插话转为排队；直接发送的退回输入框；排队的停住等用户决定。 */
+/** 只有明确没收下的插话才能转为排队。送达不明时让用户核对后决定。 */
 function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: unknown): void {
   const code = errorCode(error);
   const busy = sent.type === "SendTurn" && (code === "TurnBusy" || code === "SessionBusy");
-  if ((item.direct && !busy) || code === "AttachmentNotFound") {
+  const uncertain = sent.type === "SteerTurn" && code !== "AttachmentNotFound" &&
+    code !== "TurnNotActive" && code !== "TurnBusy" && code !== "SessionBusy" &&
+    !(error instanceof RequestError && error.error.type === "UnsupportedCapability");
+  if ((item.direct && !busy) || code === "AttachmentNotFound" || uncertain) {
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
     restoreInput(id, item);
-    toastError(t("error.send"), errorText(error));
+    toastError(t(uncertain ? "error.steerUnconfirmed" : "error.send"), errorText(error));
     return;
   }
   const { sent: _, direct: _direct, ...queued } = item;
