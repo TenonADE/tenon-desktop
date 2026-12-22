@@ -1,11 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { translate, type MessageKey } from "../src/shared/i18n";
-import { shot, withDesktop } from "./desktop";
+import { shot, switchView, withDesktop } from "./desktop";
 
 const t = (key: MessageKey, params?: Record<string, string | number>) => translate("zh", key, params);
 
 const nav = (page: Page) => page.getByRole("navigation").first();
-const view = (page: Page, key: "statusView.projects" | "statusView.status") => page.getByRole("radio", { name: t(key), exact: true });
 const group = (page: Page, key: MessageKey) =>
   nav(page).locator("section").filter({ has: page.getByRole("heading", { name: new RegExp(`^${t(key)} ?\\d+$`) }) });
 const card = (page: Page, key: MessageKey, title: string) => group(page, key).getByRole("listitem").filter({ hasText: title });
@@ -13,9 +12,8 @@ const card = (page: Page, key: MessageKey, title: string) => group(page, key).ge
 test("模拟 daemon · 侧栏按状态查看：分组、换组、已结束的展开，重启后保留", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await expect(view(page, "statusView.projects")).toBeChecked();
     await expect(nav(page).getByRole("heading", { name: "tenon" })).toBeVisible();
-    await view(page, "statusView.status").click();
+    await switchView(page, t("statusView.status"));
     await expect(nav(page).getByRole("heading")).toHaveText([/^需要你\d+$/, /^有新回复\d+$/, /^进行中\d+$/, /^已结束2$/]);
 
     // 每张卡片写明项目和状态。
@@ -57,9 +55,12 @@ test("模拟 daemon · 侧栏按状态查看：分组、换组、已结束的展
     await expect(page.locator("[data-side]:not([role])").filter({ hasText: "本机 · tenon" })).toContainText("准备报告");
 
     const reopened = await start();
-    await expect(view(reopened, "statusView.status")).toBeChecked();
+    await reopened.getByRole("button", { name: t("statusView.label"), exact: true }).click();
+    await expect(reopened.getByRole("menuitemradio", { name: t("statusView.status"), exact: true })).toBeChecked();
+    await reopened.keyboard.press("Escape");
+    await expect(reopened.getByRole("menu")).toHaveCount(0);
     await expect(card(reopened, "statusView.finished", "整理 README")).toBeVisible();
-    await view(reopened, "statusView.projects").click();
+    await switchView(reopened, t("statusView.projects"));
     await expect(nav(reopened).getByRole("heading", { name: "tenon" })).toBeVisible();
   });
 });
@@ -67,7 +68,7 @@ test("模拟 daemon · 侧栏按状态查看：分组、换组、已结束的展
 test("模拟 daemon · 按状态查看时，子任务归到父任务，点说明能打开它", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await view(page, "statusView.status").click();
+    await switchView(page, t("statusView.status"));
     const parent = card(page, "statusView.needsYou", "Super agent 协调（唤醒）");
     const note = parent.getByRole("button", { name: /^子任务“受托：运行迁移（上级判断中）” ?在等你$/ });
     await expect(note).toBeVisible();
@@ -86,7 +87,7 @@ test("模拟 daemon · 按状态查看时，子任务归到父任务，点说明
   });
 });
 
-test("模拟 daemon · 侧栏最窄时，切换和分组标题的中英文都完整显示", async () => {
+test("模拟 daemon · 侧栏最窄时，工具栏不重叠，分组标题的中英文都完整显示", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const grip = (await page.getByRole("separator", { name: t("sidebar.resize") }).boundingBox())!;
@@ -94,11 +95,11 @@ test("模拟 daemon · 侧栏最窄时，切换和分组标题的中英文都完
     await page.mouse.down();
     await page.mouse.move(200, 400, { steps: 5 });
     await page.mouse.up();
-    await view(page, "statusView.status").click();
+    await switchView(page, t("statusView.status"));
     const fits = async () => {
       expect(Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(289);
-      const labels = page.getByRole("radiogroup").getByRole("radio").or(nav(page).getByRole("heading"));
-      await expect(labels).toHaveCount(6);
+      const labels = nav(page).getByRole("heading");
+      await expect(labels).toHaveCount(4);
       for (const label of await labels.all()) {
         const { width, height, overflow } = await label.evaluate((element) => ({
           width: element.scrollWidth - element.clientWidth, height: element.scrollHeight - element.clientHeight,
@@ -108,6 +109,10 @@ test("模拟 daemon · 侧栏最窄时，切换和分组标题的中英文都完
       }
     };
     await fits();
+    // 六个按钮从左到右依次排开，都在侧栏里。
+    const boxes = await Promise.all((["sidebar.collapse", "history.back", "history.forward", "sidebar.search", "statusView.label", "history.title"] as const)
+      .map(async (key) => (await page.getByRole("button", { name: t(key), exact: true }).boundingBox())!));
+    boxes.forEach((box, i) => expect(box.x + box.width).toBeLessThanOrEqual(boxes[i + 1]?.x ?? 289));
     await page.getByRole("button", { name: t("app.settings"), exact: true }).click();
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
     await page.getByRole("button", { name: "Back", exact: true }).click();

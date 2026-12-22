@@ -1,7 +1,7 @@
 import { messages } from "../define";
 
 export const statusView = messages({
-  "statusView.label": "查看方式",
+  "statusView.label": "切换视图",
   "statusView.projects": "项目",
   "statusView.status": "状态",
   "statusView.needsYou": "需要你",
@@ -17,7 +17,7 @@ export const statusView = messages({
   "statusView.childUnread": "有新回复",
   "statusView.childActive": "进行中",
 }, {
-  "statusView.label": "View",
+  "statusView.label": "Switch view",
   "statusView.projects": "Projects",
   "statusView.status": "Status",
   "statusView.needsYou": "Needs you",

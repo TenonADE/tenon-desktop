@@ -1,0 +1,61 @@
+// 带搜索框的列表弹窗，命令面板和浏览记录共用。内容放在 Autocomplete.Root 里。
+import { Autocomplete } from "@base-ui/react/autocomplete";
+import { Dialog } from "@base-ui/react/dialog";
+import { Search } from "lucide-react";
+import type { ReactNode } from "react";
+import { useT } from "@/i18n";
+import { Kbd } from "./kbd";
+
+export const searchList = "max-h-[min(420px,50vh)] scroll-py-1.5 overflow-y-auto p-1.5 empty:hidden";
+export const searchItem =
+  "flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-fg-body outline-none data-highlighted:bg-hover data-highlighted:text-fg";
+
+export function SearchField({ label, placeholder }: { label: string; placeholder: string }) {
+  return (
+    <div className="flex h-12 items-center gap-2.5 border-b border-line px-4">
+      <Search aria-hidden className="size-4 shrink-0 text-fg-muted" />
+      <Autocomplete.Input
+        aria-label={label} placeholder={placeholder}
+        className="min-w-0 flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-subtle"
+      />
+    </div>
+  );
+}
+
+export function SearchEmpty({ show }: { show: boolean }) {
+  const t = useT();
+  return <Autocomplete.Empty className="py-7 text-center text-fg-subtle empty:hidden">{show && t("palette.empty")}</Autocomplete.Empty>;
+}
+
+function Hint({ keys, children }: { keys: string[]; children: ReactNode }) {
+  return <span className="flex items-center gap-1">{keys.map((key) => <Kbd key={key}>{key}</Kbd>)}<span className="ml-0.5">{children}</span></span>;
+}
+
+export function SearchHints() {
+  const t = useT();
+  return (
+    <div className="flex h-9.5 items-center gap-3.5 border-t border-line px-3.5 text-xs text-fg-subtle">
+      <Hint keys={["↑", "↓"]}>{t("palette.hintSelect")}</Hint>
+      <Hint keys={["↵"]}>{t("palette.hintOpen")}</Hint>
+      <Hint keys={["Esc"]}>{t("palette.hintClose")}</Hint>
+    </div>
+  );
+}
+
+export function SearchDialog({ label, open, onOpenChange, children }: {
+  label: string; open: boolean; onOpenChange(open: boolean): void; children: ReactNode;
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-overlay transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Popup
+          aria-label={label}
+          className="no-drag fixed top-[min(12vh,96px)] left-1/2 z-50 w-[min(600px,calc(100vw-40px))] -translate-x-1/2 overflow-hidden rounded-2xl bg-raised shadow-popover outline-none transition-[opacity,transform] data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-98 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-98 data-[starting-style]:opacity-0"
+        >
+          {children}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

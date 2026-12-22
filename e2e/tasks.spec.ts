@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult } from "@tenonade/protocol";
-import { send, shot, tenon, withDesktop } from "./desktop";
+import { send, shot, switchView, tenon, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const row = (page: Page, title: string) => nav(page).getByRole("button", { name: title }).first();
@@ -106,7 +106,7 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
     await expect(group(page, "置顶").getByRole("button", { name: "登录页改版" }).first()).toBeVisible();
 
     // 按状态查看用同一个菜单，没有置顶分组。
-    await page.getByRole("radio", { name: "状态", exact: true }).click();
+    await switchView(page, "状态");
     await expect(nav(page).getByRole("heading", { name: "置顶" })).toHaveCount(0);
     await choose(page, "登录页改版", "改名");
     await nav(page).getByRole("textbox", { name: "任务名称" }).press("Escape");

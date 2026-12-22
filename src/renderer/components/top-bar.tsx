@@ -10,7 +10,7 @@ export function TopBar({ children }: { children: ReactNode }) {
   return (
     <>
       <header
-        className={cn("drag flex h-13 shrink-0 items-center gap-2 pr-3 transition-[padding] duration-slow", open ? "pl-5" : isMac ? "pl-29" : "pl-12")}
+        className={cn("drag flex h-13 shrink-0 items-center gap-2 pr-3 transition-[padding] duration-slow", open ? "pl-5" : isMac ? "pl-41" : "pl-23")}
       >
         {children}
       </header>

@@ -1,0 +1,106 @@
+// 浏览记录：和后退、前进共用一份位置记录，不是任务列表。
+import { Autocomplete } from "@base-ui/react/autocomplete";
+import { Blocks, Settings, SquarePen } from "lucide-react";
+import { useState } from "react";
+import { Pill } from "@/components/ui/pill";
+import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
+import { intlLocale, t, useT } from "@/i18n";
+import { matches } from "@/lib/palette";
+import { reachable, useNavigation, visitAt, type Visit } from "@/state/navigation";
+import { useShell } from "@/state/shell";
+import { hostName, isScratch, sessionHost, sessionProject, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { HarnessMark } from "./harness-mark";
+
+interface Row {
+  index: number;
+  title: string;
+  /** 任务才有。 */
+  agent?: string;
+  /** 任务所在的“电脑 / 项目”。 */
+  place?: string;
+  page?: Visit["page"];
+  current: boolean;
+  time: string;
+}
+
+function ago(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60_000);
+  if (minutes < 1) return t("history.justNow");
+  const format = new Intl.RelativeTimeFormat(intlLocale(), { style: "short" });
+  if (minutes < 60) return format.format(-minutes, "minute");
+  return minutes < 1440 ? format.format(-Math.floor(minutes / 60), "hour") : format.format(-Math.floor(minutes / 1440), "day");
+}
+
+function rowsOf(state: AppState): Row[] {
+  const navigation = useNavigation.getState();
+  return reachable(navigation, state.sessions).toReversed().map((index) => {
+    const { page, sessionId, at } = navigation.visits[index]!;
+    const row = { index, page, current: index === navigation.index, time: ago(at) };
+    if (!sessionId) return { ...row, title: t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
+    const slice = state.sessions[sessionId];
+    const host = sessionHost(state, sessionId);
+    const project = sessionProject(state, sessionId);
+    return {
+      ...row,
+      title: slice?.session?.title || t("common.unnamedSession"),
+      agent: slice ? sessionRuntimeLabel(state, sessionId) : "",
+      place: host && `${hostName(host)} / ${!project || isScratch(project) ? t("sessions.noProject") : project.name}`,
+    };
+  });
+}
+
+function Mark({ row }: { row: Row }) {
+  if (row.agent !== undefined) return <HarnessMark name={row.agent} className="size-4 shrink-0 text-fg-muted" />;
+  const Icon = row.page === "plugins" ? Blocks : row.page === "settings" ? Settings : SquarePen;
+  return <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />;
+}
+
+function History({ close }: { close(): void }) {
+  useT();
+  const [query, setQuery] = useState("");
+  // 打开时取一次，选择途中不换位置。
+  const [all] = useState(() => rowsOf(useApp.getState()));
+  const rows = all.filter((row) => matches(query, `${row.title} ${row.place ?? ""}`));
+  return (
+    <Autocomplete.Root
+      open inline items={rows} filter={null} autoHighlight="always" keepHighlight
+      itemToStringValue={(row: Row) => row.title}
+      value={query}
+      onValueChange={(value, details) => { if (details.reason !== "item-press") setQuery(value); }}
+    >
+      <h2 className="px-4 pt-3.5 text-sm font-semibold">{t("history.title")}</h2>
+      <SearchField label={t("history.search")} placeholder={t("history.search")} />
+      <SearchEmpty show={rows.length === 0} />
+      <Autocomplete.List className={searchList}>
+        {(row: Row) => (
+          <Autocomplete.Item
+            key={row.index} value={row} aria-current={row.current || undefined} className={searchItem}
+            onClick={() => {
+              close();
+              visitAt(row.index);
+            }}
+          >
+            <Mark row={row} />
+            <span className="min-w-0 flex-1 truncate">{row.title}</span>
+            {row.place && <Pill className="max-w-56 shrink-0"><span className="truncate">{row.place}</span></Pill>}
+            <span className={row.current ? "w-20 shrink-0 text-right text-xs text-accent" : "w-20 shrink-0 text-right text-xs text-fg-subtle"}>
+              {row.current ? t("history.current") : row.time}
+            </span>
+          </Autocomplete.Item>
+        )}
+      </Autocomplete.List>
+      <SearchHints />
+    </Autocomplete.Root>
+  );
+}
+
+export function HistoryDialog() {
+  useT();
+  const open = useShell((state) => state.history);
+  const setOpen = (history: boolean) => useShell.setState({ history });
+  return (
+    <SearchDialog label={t("history.title")} open={open} onOpenChange={setOpen}>
+      <History close={() => setOpen(false)} />
+    </SearchDialog>
+  );
+}

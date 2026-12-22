@@ -1,9 +1,9 @@
 // ⌘K 命令面板：找任务、项目，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Dialog } from "@base-ui/react/dialog";
-import { Blocks, FolderPlus, LayoutList, PanelLeft, Search, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Blocks, FolderPlus, LayoutList, PanelLeft, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { Kbd } from "@/components/ui/kbd";
+import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
 import { t, useT } from "@/i18n";
 import { matches, searchTasks, type PaletteTask } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
@@ -65,10 +65,6 @@ function TaskStatus({ id }: { id: string }) {
   return <StatusSlot status={useApp((state) => selectRowStatus(state, id))} />;
 }
 
-function Hint({ keys, children }: { keys: string[]; children: ReactNode }) {
-  return <span className="flex items-center gap-1">{keys.map((key) => <Kbd key={key}>{key}</Kbd>)}<span className="ml-0.5">{children}</span></span>;
-}
-
 function Palette({ close }: { close(): void }) {
   useT();
   const [query, setQuery] = useState("");
@@ -91,15 +87,9 @@ function Palette({ close }: { close(): void }) {
       value={query}
       onValueChange={(value, details) => { if (details.reason !== "item-press") setQuery(value); }}
     >
-      <div className="flex h-12 items-center gap-2.5 border-b border-line px-4">
-        <Search aria-hidden className="size-4 shrink-0 text-fg-muted" />
-        <Autocomplete.Input
-          aria-label={t("palette.title")} placeholder={t("palette.placeholder")}
-          className="min-w-0 flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-subtle"
-        />
-      </div>
-      <Autocomplete.Empty className="py-7 text-center text-fg-subtle empty:hidden">{groups.length === 0 && t("palette.empty")}</Autocomplete.Empty>
-      <Autocomplete.List className="max-h-[min(420px,50vh)] scroll-py-1.5 overflow-y-auto p-1.5 empty:hidden">
+      <SearchField label={t("palette.title")} placeholder={t("palette.placeholder")} />
+      <SearchEmpty show={groups.length === 0} />
+      <Autocomplete.List className={searchList}>
         {(group: (typeof groups)[number]) => (
           <Autocomplete.Group key={group.label} items={group.items}>
             <Autocomplete.GroupLabel className="px-2.5 pt-2 pb-1 text-[11.5px] text-fg-subtle">{group.label}</Autocomplete.GroupLabel>
@@ -107,7 +97,7 @@ function Palette({ close }: { close(): void }) {
               {(item: Item) => (
                 <Autocomplete.Item
                   key={item.id} value={item} onClick={() => choose(item)}
-                  className="flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-fg-body outline-none data-highlighted:bg-hover data-highlighted:text-fg"
+                  className={searchItem}
                 >
                   {"run" in item ? <item.icon aria-hidden className="size-4 shrink-0 text-fg-muted" /> : <TaskMark id={item.id} />}
                   <span className="min-w-0 flex-1 truncate">{item.title}</span>
@@ -120,11 +110,7 @@ function Palette({ close }: { close(): void }) {
           </Autocomplete.Group>
         )}
       </Autocomplete.List>
-      <div className="flex h-9.5 items-center gap-3.5 border-t border-line px-3.5 text-xs text-fg-subtle">
-        <Hint keys={["↑", "↓"]}>{t("palette.hintSelect")}</Hint>
-        <Hint keys={["↵"]}>{t("palette.hintOpen")}</Hint>
-        <Hint keys={["Esc"]}>{t("palette.hintClose")}</Hint>
-      </div>
+      <SearchHints />
     </Autocomplete.Root>
   );
 }
@@ -134,16 +120,8 @@ export function CommandPalette() {
   const open = useShell((state) => state.palette);
   const setOpen = (palette: boolean) => useShell.setState({ palette });
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-overlay transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <Dialog.Popup
-          aria-label={t("palette.title")}
-          className="no-drag fixed top-[min(12vh,96px)] left-1/2 z-50 w-[min(600px,calc(100vw-40px))] -translate-x-1/2 overflow-hidden rounded-2xl bg-raised shadow-popover outline-none transition-[opacity,transform] data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-98 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-98 data-[starting-style]:opacity-0"
-        >
-          <Palette close={() => setOpen(false)} />
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <SearchDialog label={t("palette.title")} open={open} onOpenChange={setOpen}>
+      <Palette close={() => setOpen(false)} />
+    </SearchDialog>
   );
 }

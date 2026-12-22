@@ -124,6 +124,13 @@ export async function chooseRuntime(page: Page, name: string, account: string) {
   await expect(page.getByRole("button", { name: new RegExp("^" + name + "$", "i") })).toBeVisible();
 }
 
+/** 用侧栏工具栏的“切换视图”换一种查看方式。 */
+export async function switchView(page: Page, name: string) {
+  await page.getByRole("button", { name: "切换视图", exact: true }).click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
 export async function send(page: Page, text: string) {
   await page.getByRole("textbox", { name: "消息" }).fill(text);
   await page.getByRole("button", { name: "发送" }).click();

@@ -20,6 +20,8 @@ interface ShellState {
   expanded: Record<string, boolean>;
   dragging: boolean;
   palette: boolean;
+  /** 浏览记录弹窗。 */
+  history: boolean;
   /** 主区够宽时是否显示任务概览。 */
   overview: boolean;
   /** 打开的任务旁边放不放得下概览，没有打开任务时为 undefined。 */
@@ -29,7 +31,7 @@ interface ShellState {
 }
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
-  width: SIDEBAR.initial, open: true, view: "projects", finishedOpen: false, folded: {}, icons: {}, expanded: {}, dragging: false, palette: false,
+  width: SIDEBAR.initial, open: true, view: "projects", finishedOpen: false, folded: {}, icons: {}, expanded: {}, dragging: false, palette: false, history: false,
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",

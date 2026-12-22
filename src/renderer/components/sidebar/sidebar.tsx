@@ -1,10 +1,9 @@
-import { FolderPlus, Search, Unplug } from "lucide-react";
+import { FolderPlus, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { shortcut } from "@/lib/shortcuts";
 import { pickProject as addProject, simulateDisconnect } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { canAddProject, isScratch, useApp } from "@/state/store";
@@ -13,6 +12,7 @@ import { HostMenu } from "./host-menu";
 import { SessionList } from "./session-list";
 import { StatusList } from "./status-list";
 import { TaskPreview } from "./task-preview";
+import { SidebarTools } from "./toolbar";
 import { useGlide } from "./use-glide";
 
 function MockFooter() {
@@ -27,23 +27,19 @@ function MockFooter() {
   );
 }
 
-/** 按项目看还是按状态看。 */
-function ViewSwitch() {
+/** 当前视图的名字和添加项目的入口。 */
+function ViewHeading() {
   const t = useT();
   const view = useShell((state) => state.view);
+  const canAdd = useApp(canAddProject);
   return (
-    <div role="radiogroup" aria-label={t("statusView.label")} className="mx-2 mb-2 flex shrink-0 rounded-md bg-sunken p-0.5">
-      {(["projects", "status"] as const).map((item) => (
-        <button
-          key={item} type="button" role="radio" aria-checked={view === item} onClick={() => useShell.setState({ view: item })}
-          className={cn(
-            "h-6 min-w-0 flex-1 rounded-sm px-2 text-[12.5px] text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
-            view === item && "bg-selected text-fg",
-          )}
-        >
-          {t(`statusView.${item}`)}
-        </button>
-      ))}
+    <div className="mx-2 mb-1 flex h-6 shrink-0 items-center justify-between pr-1 pl-2 text-xs text-fg-subtle">
+      {t(`statusView.${view}`)}
+      {canAdd && (
+        <Tooltip content={t("project.add")} side="bottom">
+          <Button variant="ghost" size="icon-sm" aria-label={t("project.add")} onClick={() => void addProject()}><FolderPlus /></Button>
+        </Tooltip>
+      )}
     </div>
   );
 }
@@ -77,11 +73,9 @@ function Tasks() {
 
 /** 任务列表。收起时向左滑到图标栏下面，宽度不变，内容不会重新折行。 */
 export function Sidebar() {
-  const t = useT();
   const mock = useApp((state) => state.mock);
   const open = useShell((state) => state.open);
   const dragging = useShell((state) => state.dragging);
-  const canAdd = useApp(canAddProject);
   return (
     <aside
       className={cn(
@@ -90,24 +84,8 @@ export function Sidebar() {
         !open && "invisible -ml-[calc(var(--side)-52px)]",
       )}
     >
-      <div className="drag flex h-[61px] shrink-0 items-center justify-end pt-2 pr-3">
-        {canAdd && (
-          <Tooltip content={t("project.add")} side="bottom">
-            <Button variant="ghost" size="icon" aria-label={t("project.add")} className="no-drag [&_svg]:size-4" onClick={() => void addProject()}>
-              <FolderPlus />
-            </Button>
-          </Tooltip>
-        )}
-        <Tooltip content={t("sidebar.search")} shortcut={shortcut("K")} side="bottom">
-          <Button
-            variant="ghost" size="icon" aria-label={t("sidebar.search")} className="no-drag [&_svg]:size-4"
-            onClick={() => useShell.setState({ palette: true })}
-          >
-            <Search />
-          </Button>
-        </Tooltip>
-      </div>
-      <ViewSwitch />
+      <SidebarTools />
+      <ViewHeading />
       <div className="quiet-scroll min-h-0 flex-1"><Tasks /></div>
       <div className="mx-2 shrink-0 border-t border-line py-2">{mock ? <MockFooter /> : <HostMenu />}</div>
     </aside>

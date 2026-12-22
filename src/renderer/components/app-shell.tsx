@@ -1,16 +1,14 @@
-import { PanelLeft, ShieldCheck, Waypoints } from "lucide-react";
+import { ShieldCheck, Waypoints } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
-import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
-import { isMac, shortcut } from "@/lib/shortcuts";
-import { SIDEBAR, toggleSidebar, useShell } from "@/state/shell";
+import { SIDEBAR, useShell } from "@/state/shell";
 import { composerHost, sessionRuntimeLabel, useApp } from "@/state/store";
 import { CommandPalette } from "./command-palette";
 import { ConnectHostDialog } from "./connect-host-dialog";
+import { HistoryDialog } from "./history-dialog";
 import { Home } from "./home";
 import { MirrorPill } from "./mirror-pill";
 import { OverviewButton } from "./overview/overview-button";
@@ -20,26 +18,10 @@ import { SessionSettings } from "./settings/session-settings";
 import { SettingsPage } from "./settings/settings-page";
 import { MAIN_SPACE, ResizeHandle } from "./sidebar/resize-handle";
 import { Sidebar } from "./sidebar/sidebar";
+import { WindowTools } from "./sidebar/toolbar";
 import { TaskView } from "./task-view";
 import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
-
-/** 侧栏开关固定在窗口左上角，macOS 上紧跟窗口按钮，收起侧栏后位置不变。 */
-function SidebarToggle() {
-  const t = useT();
-  const open = useShell((state) => state.open);
-  const label = t(open ? "sidebar.collapse" : "sidebar.expand");
-  return (
-    <Tooltip content={label} shortcut={shortcut("B")} side="bottom">
-      <Button
-        variant="ghost" size="icon" aria-label={label} aria-expanded={open} onClick={toggleSidebar}
-        className={cn("no-drag absolute top-[21px] z-20 [&_svg]:size-4", isMac ? "left-[141px]" : "left-[68px]")}
-      >
-        <PanelLeft />
-      </Button>
-    </Tooltip>
-  );
-}
 
 function Header() {
   const t = useT();
@@ -113,10 +95,11 @@ export function AppShell() {
       <Sidebar />
       <Main />
       {/* 可点的区域要排在拖动窗口的区域之后，否则点击会被当成拖窗口。 */}
-      <SidebarToggle />
+      <WindowTools />
       <ResizeHandle />
       <ConnectHostDialog />
       <CommandPalette />
+      <HistoryDialog />
     </Frame>
   );
 }

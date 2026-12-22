@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { isMac } from "@/lib/shortcuts";
 import { newDraft, setPage } from "@/state/actions";
+import { goBack, goForward } from "@/state/navigation";
 import { toggleOverview, toggleSidebar, useShell } from "@/state/shell";
 
 const actions: Record<string, () => void> = {
@@ -9,6 +10,9 @@ const actions: Record<string, () => void> = {
   k: () => useShell.setState({ palette: true }),
   ",": () => setPage("settings"),
   "⇧o": toggleOverview,
+  "[": goBack,
+  "]": goForward,
+  "⇧h": () => useShell.setState({ history: true }),
 };
 
 /** 全局快捷键，输入框聚焦时也有效。有对话框时只认再按一次 ⌘K 关闭命令面板。 */
