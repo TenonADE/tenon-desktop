@@ -1,13 +1,18 @@
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Info, Square } from "lucide-react";
+import { useCallback, useState } from "react";
+import { isImage } from "@/components/attachment";
+import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { discoveryHint, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, sendInput, sendModeOf, stopTurn } from "@/state/actions";
-import { composerHost, useApp } from "@/state/store";
+import { capitalize, composerHost, useApp } from "@/state/store";
+import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
 import { useT } from "@/i18n";
 import { AssistantPicker, RefreshButton } from "./composer/assistant-picker";
+import { AttachButton, AttachmentList, pastedFiles, useAttach, type UploadStatus } from "./composer/attachments";
 import { useDraftCreating } from "./composer/creating";
 import { PermissionMenu } from "./composer/permission-menu";
 import { Computer, PluginPicker, ProjectPicker, TaskProject } from "./composer/place";
@@ -47,17 +52,32 @@ export function Composer() {
   const [creating, trackCreating] = useDraftCreating();
   const { runtime, config } = useTarget();
 
-  const canSend = connected && !opening && !readOnly && !creating;
+  // 每个附件自己报告上传状态，还没传完或失败时不能发送。
+  const [uploads, setUploads] = useState<Record<string, UploadStatus>>({});
+  const onStatus = useCallback((item: string, status: UploadStatus) => setUploads((before) => ({ ...before, [item]: status })), []);
+  const states = Object.values(uploads);
+  const pending = states.includes("failed") ? "attach.failed" : states.includes("uploading") ? "attach.wait" : undefined;
+  const attach = useAttach();
+
+  const writable = connected && !opening && !readOnly && !creating;
+  const canSend = writable && !pending;
   const submit = (queue = false) => {
     if (!canSend) return;
     if (id) return void sendInput(key, queue);
     trackCreating(sendInput(key));
   };
   const next = runtime && !readOnly ? nextMode(modesOf(runtime), modeOf(config, runtime)) : undefined;
-  const input = useMessageInput(key, { onEnter: submit, onCycle: next && (() => changeConfig(withMode(next))) });
+  const suggested = useSuggestion(id);
+  const suggestion = writable ? suggested : undefined;
+  const input = useMessageInput(key, {
+    onEnter: submit, onCycle: next && (() => changeConfig(withMode(next))),
+    onTab: id && suggestion ? () => acceptSuggestion(id) : undefined,
+  });
   const mode = useApp((state) => id ? sendModeOf(state, id, input.mentions.length) : "send");
-  const hasText = !!input.text.trim();
-  const stop = running && !hasText;
+  const attachments = input.attachments ?? [];
+  const hasContent = !!input.text.trim() || attachments.length > 0;
+  const stop = running && !hasContent;
+  const byPath = runtime?.capabilities.imageInput === false && attachments.some(isImage);
 
   const placeholder = () => {
     if (readOnly) return t("composer.placeholderReadOnly");
@@ -79,23 +99,48 @@ export function Composer() {
           {input.popup}
           <div className="rounded-2xl bg-raised px-2.5 pt-3.5 pb-2.5 shadow-[0_0_0_0.5px_var(--tn-border-strong),0_2px_8px_-4px_rgb(0_0_0/0.25)] transition-shadow focus-within:shadow-[0_0_0_1px_var(--tn-border-strong),0_2px_8px_-4px_rgb(0_0_0/0.25)]">
             {input.links}
-            <textarea
-              {...input.field}
-              rows={2}
-              aria-label={t("composer.messageLabel")}
-              disabled={opening || readOnly}
-              readOnly={creating}
-              placeholder={placeholder()}
-              className="selectable block max-h-[min(240px,35vh)] min-h-11 w-full resize-none bg-transparent px-1.5 text-sm leading-[1.55] text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle"
-            />
+            {attachments.length > 0 && <AttachmentList inputKey={key} attachments={attachments} onStatus={onStatus} onRemoved={input.focus} />}
+            {/* 一直留着这个节点，建议出现时读屏才会念出来。 */}
+            <p id="input-suggestion" aria-live="polite" className="sr-only">{suggestion && t("suggest.hint", { text: suggestion })}</p>
+            <div className="relative">
+              <textarea
+                {...input.field}
+                rows={2}
+                aria-label={t("composer.messageLabel")}
+                aria-describedby={suggestion ? "input-suggestion" : undefined}
+                onPaste={(event) => {
+                  const files = pastedFiles(event.clipboardData);
+                  if (files.length === 0) return;
+                  event.preventDefault();
+                  attach.add(files);
+                }}
+                disabled={opening || readOnly}
+                readOnly={creating}
+                placeholder={placeholder()}
+                className={cn("selectable block max-h-[min(240px,35vh)] min-h-11 w-full resize-none bg-transparent px-1.5 text-sm leading-[1.55] text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", suggestion && "placeholder:text-transparent")}
+              />
+              {suggestion && (
+                <div aria-hidden data-suggestion className="pointer-events-none absolute inset-x-1.5 top-0 flex items-start gap-2 text-sm leading-[1.55] text-fg-subtle">
+                  <span className="line-clamp-2 min-w-0 break-words">{suggestion}</span>
+                  <span className="flex h-[1.55em] shrink-0 items-center gap-1 text-xs"><Kbd>Tab</Kbd>{t("suggest.accept")}</span>
+                </div>
+              )}
+            </div>
+            {byPath && (
+              <p role="note" className="mt-2 flex items-start gap-1.5 px-1.5 text-xs text-fg-muted">
+                <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />{t("attach.noImages", { name: capitalize(runtime.harness) })}
+              </p>
+            )}
+            {pending && <p id="input-pending" className="mt-2 px-1.5 text-xs text-fg-muted">{t(pending)}</p>}
             <div className="mt-3 flex items-center gap-0.5">
-              {canSend && input.trigger}
+              {!readOnly && <AttachButton onAdded={input.focus} />}
+              {writable && input.trigger}
               {!readOnly && <PermissionMenu />}
               <span className="flex-1" />
               <AssistantPicker />
               <button
-                type="button" aria-label={action} title={action}
-                disabled={!connected || (!stop && (!canSend || !hasText))}
+                type="button" aria-label={action} title={pending ? t(pending) : action} aria-describedby={pending && "input-pending"}
+                disabled={!connected || (!stop && (!canSend || !hasContent))}
                 onClick={() => stop ? void stopTurn(id!) : submit()}
                 className={cn(
                   "ml-1.5 flex size-7 shrink-0 items-center justify-center rounded-full outline-none transition-[background-color,transform,opacity] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-raised active:scale-94",

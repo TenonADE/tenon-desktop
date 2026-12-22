@@ -1,4 +1,5 @@
-import { Clock, Pencil, X, Zap } from "lucide-react";
+import { Clock, Paperclip, Pencil, X, Zap } from "lucide-react";
+import { attachmentLabel } from "@/components/attachment";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -11,12 +12,19 @@ function Row({ id, item }: { id: string; item: Queued }) {
   const t = useT();
   const online = useApp((state) => sessionOnline(state, id));
   const mode = useApp((state) => sendModeOf(state, id, item.mentions.length));
+  const text = item.text || attachmentLabel(item.attachments);
+  const count = item.attachments?.length ?? 0;
   const steering = item.sent?.type === "SteerTurn";
   return (
     <li className="flex h-8.5 items-center gap-2 border-line pr-2 pl-3 not-first:border-t">
       {!item.sent ? <Clock className="size-3.5 shrink-0 text-fg-subtle" />
         : online ? <Spinner className="text-fg-subtle" /> : <Zap className="size-3.5 shrink-0 text-fg-subtle" />}
-      <span className="min-w-0 flex-1 truncate" title={item.text}>{item.text}</span>
+      <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
+      {item.text && count > 0 && (
+        <span aria-label={t("attach.count", { count })} title={attachmentLabel(item.attachments)} role="img" className="flex shrink-0 items-center gap-1 text-fg-subtle">
+          <Paperclip className="size-3" />{count}
+        </span>
+      )}
       {item.sent ? (
         <span className="px-1.5 text-fg-subtle">{t(!online ? "queue.unconfirmed" : steering ? "queue.steering" : "queue.sending")}</span>
       ) : (

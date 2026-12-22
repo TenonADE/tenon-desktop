@@ -13,6 +13,7 @@ import { sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/stat
 import { useT } from "@/i18n";
 import { ChangesCard } from "./changes-card";
 import { Markdown } from "./markdown";
+import { MessageAttachments } from "./message-attachments";
 import { Divider, InfoRow } from "./row";
 import { CopyButton } from "./sections";
 
@@ -112,12 +113,15 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const wake = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
   const entry = wake ? <PluginWake sessionId={sessionId} item={item} wake={wake} /> : (
-    <div className="flex justify-end">
-      <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 leading-[1.55] break-words whitespace-pre-wrap text-fg">
-        {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
-        {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
-        <span>{item.text}</span>
-      </div>
+    <div className="flex flex-col items-end gap-2">
+      {item.attachments && hostId && <MessageAttachments hostId={hostId} attachments={item.attachments} />}
+      {(item.text || item.references || item.replyFrom) && (
+        <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 leading-[1.55] break-words whitespace-pre-wrap text-fg">
+          {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
+          {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
+          <span>{item.text}</span>
+        </div>
+      )}
     </div>
   );
   if (place === undefined) return entry;

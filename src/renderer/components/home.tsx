@@ -67,7 +67,10 @@ function Continue({ hidden }: { hidden: boolean }) {
 export function Home() {
   const t = useT();
   const key = useApp(inputKey);
-  const typing = useApp((state) => !!draftHost(state).inputs[key]?.text.trim());
+  const typing = useApp((state) => {
+    const input = draftHost(state).inputs[key];
+    return !!(input?.text.trim() || input?.attachments?.length);
+  });
   const agent = key === "$agent";
   const [hello] = useState(() => greeting(new Date().getHours()));
   return (

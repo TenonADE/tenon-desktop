@@ -6,12 +6,14 @@ import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
 import { SIDEBAR, useShell } from "@/state/shell";
 import { composerHost, sessionRuntimeLabel, useApp } from "@/state/store";
+import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
 import { AddHostDialog, RemoveHostDialog } from "./computers/host-dialogs";
 import { DirectoryDialog } from "./computers/directory-dialog";
 import { ConnectHostDialog } from "./connect-host-dialog";
 import { HistoryDialog } from "./history-dialog";
 import { Home } from "./home";
+import { Lightbox } from "./lightbox";
 import { MirrorPill } from "./mirror-pill";
 import { OverviewButton } from "./overview/overview-button";
 import { PluginsPage } from "./plugins/list";
@@ -66,10 +68,10 @@ function Main() {
       )}
     >
       {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : (
-        <>
+        <DropArea>
           <Header />
           {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
-        </>
+        </DropArea>
       )}
     </main>
   );
@@ -105,6 +107,7 @@ export function AppShell() {
       <DirectoryDialog />
       <CommandPalette />
       <HistoryDialog />
+      <Lightbox />
     </Frame>
   );
 }

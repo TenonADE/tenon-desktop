@@ -3,7 +3,8 @@ import { useState } from "react";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
-import { useT } from "@/i18n";
+import { toastManager } from "@/components/ui/toast";
+import { t as translate, useT } from "@/i18n";
 import { manageProjects, superAgent, toggleBinding } from "@/lib/plugins";
 import { peerName } from "@/lib/remote";
 import { inputKey, newDraft, setDraft } from "@/state/actions";
@@ -15,7 +16,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { ToolButton } from "./tool-button";
 
-/** 换一台电脑做新任务：项目和助手跟着换，已经写好的话带过去，引用的任务只在原来的电脑上有效，不带。 */
+/** 换一台电脑做新任务：项目和助手跟着换，已经写好的话带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。 */
 function moveDraft(hostId: string) {
   const before = useApp.getState();
   const from = before.draft.hostId;
@@ -24,9 +25,14 @@ function moveDraft(hostId: string) {
   newDraft({ hostId, coordinator: !!superAgent(before.draft.plugins, before.hosts[from]!.plugins) });
   const after = useApp.getState();
   const nextKey = inputKey(after);
-  if (!input || after.hosts[hostId]!.inputs[nextKey]) return;
-  setInput(key, { text: "", mentions: [] }, from);
-  setInput(nextKey, { text: input.text, mentions: [] }, hostId);
+  const next = after.hosts[hostId]!.inputs[nextKey];
+  if (!input || next?.text) return;
+  const { text, attachments } = input;
+  setInput(key, { text: "", mentions: [], ...(attachments && { attachments }) }, from);
+  setInput(nextKey, { ...next, text, mentions: [] }, hostId);
+  if (attachments?.length) {
+    toastManager.add({ title: translate("attach.stayed"), description: translate("attach.stayedHint", { name: hostName(before.hosts[from]!) }) });
+  }
 }
 
 /** 新任务在哪台电脑上做，可以换成别的在线电脑。正在创建时不能换，免得把发送中的话搬走。 */

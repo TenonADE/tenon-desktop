@@ -21,11 +21,13 @@ export function mentionAt(text: string, caret: number) {
   if (!/[\r\n]/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
-/** 一段草稿的编辑：文字、引用查找和按键。文本里的 @ 只负责查找，选中后才附上 ID。onEnter 收到是否按着 ⌘。 */
-export function useMessageInput(key: string, { onEnter, onCycle }: { onEnter(meta: boolean): void; onCycle: (() => void) | undefined }) {
+/** 一段草稿的编辑：文字、引用查找和按键。文本里的 @ 只负责查找，选中后才附上 ID。onEnter 收到是否按着 ⌘，onTab 只在有建议时传入。 */
+export function useMessageInput(key: string, { onEnter, onCycle, onTab }: {
+  onEnter(meta: boolean): void; onCycle: (() => void) | undefined; onTab: (() => void) | undefined;
+}) {
   const t = useT();
   const enabled = useApp((state) => composerHost(state).features.sessionCollaboration);
-  const { text, mentions } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
+  const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<(NonNullable<ReturnType<typeof mentionAt>> & { key: string })>();
   const [index, setIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -54,7 +56,7 @@ export function useMessageInput(key: string, { onEnter, onCycle }: { onEnter(met
   }, [open, current]);
 
   const change = (value: string, selected = mentions) => {
-    setInput(key, { text: value, mentions: selected.filter((m) => value.includes("@" + m.title)) });
+    setInput(key, { text: value, mentions: selected.filter((m) => value.includes("@" + m.title)), ...(attachments && { attachments }) });
   };
   function search(value: string, caret: number) {
     if (!enabled) return;
@@ -63,10 +65,13 @@ export function useMessageInput(key: string, { onEnter, onCycle }: { onEnter(met
     setLookup(next && !selected ? { ...next, key } : undefined);
     setIndex(0);
   }
-  function focus(position: number) {
+  /** 不给位置时光标放到末尾。 */
+  function focus(position?: number) {
     requestAnimationFrame(() => {
-      ref.current?.focus();
-      ref.current?.setSelectionRange(position, position);
+      if (!ref.current) return;
+      const at = position ?? ref.current.value.length;
+      ref.current.focus();
+      ref.current.setSelectionRange(at, at);
     });
   }
   function pick(at: number) {
@@ -91,6 +96,10 @@ export function useMessageInput(key: string, { onEnter, onCycle }: { onEnter(met
     } else if (event.key === "Tab" && event.shiftKey && onCycle) {
       event.preventDefault();
       onCycle();
+    } else if (event.key === "Tab" && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && onTab) {
+      event.preventDefault();
+      onTab();
+      focus();
     } else if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       setLookup(undefined);
@@ -142,7 +151,7 @@ export function useMessageInput(key: string, { onEnter, onCycle }: { onEnter(met
       }}><AtSign /></ToolButton>
     </Tooltip>
   );
-  return { text, mentions, box, popup, links, trigger, field: {
+  return { text, mentions, attachments, focus, box, popup, links, trigger, field: {
     ref, value: text, onKeyDown, onBlur: () => setLookup(undefined),
     "aria-controls": open ? "references" : undefined,
     "aria-activedescendant": open && options.length ? "reference-" + current : undefined,

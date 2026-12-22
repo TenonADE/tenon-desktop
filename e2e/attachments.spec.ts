@@ -1,0 +1,158 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { mockOnline, shot, withDesktop } from "./desktop";
+
+const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
+const list = (page: Page) => page.getByRole("list", { name: "附件" });
+const sendButton = (page: Page) => page.getByRole("button", { name: "发送", exact: true });
+
+type Source = { name: string; color?: string; text?: string };
+
+/** 在元素上触发一次粘贴或拖放。给 color 时现场画一张图片，否则是文本文件。 */
+function transfer(target: Locator, type: string, files: Source[], text = "") {
+  return target.evaluate(async (element, [event, sources, words]) => {
+    const data = new DataTransfer();
+    if (words) data.setData("text/plain", words);
+    for (const file of sources) {
+      let content: BlobPart = file.text ?? "";
+      if (file.color) {
+        const canvas = new OffscreenCanvas(320, 200);
+        const context = canvas.getContext("2d")!;
+        context.fillStyle = file.color;
+        context.fillRect(0, 0, 320, 200);
+        content = await canvas.convertToBlob();
+      }
+      data.items.add(new File([content], file.name, { type: file.color ? "image/png" : "text/plain" }));
+    }
+    const init = { bubbles: true, cancelable: true };
+    element.dispatchEvent(event === "paste" ? new ClipboardEvent(event, { ...init, clipboardData: data })
+      : new DragEvent(event, { ...init, dataTransfer: data }));
+  }, [type, files, text] as const);
+}
+
+test("模拟 daemon · 附件：粘贴和移除，只有附件也能发送，历史里看大图", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(box(page)).toBeFocused();
+    await expect(sendButton(page)).toBeDisabled();
+
+    // 剪贴板同时有文字时不当附件；访达复制文件附带的文件名不算文字。
+    await transfer(box(page), "paste", [{ name: "image.png", color: "red" }], "表格里的一段文字");
+    await expect(list(page)).toHaveCount(0);
+    await transfer(box(page), "paste", [{ name: "会议纪要.txt", text: "三点开会" }], "会议纪要.txt");
+    await transfer(box(page), "paste", [{ name: "首页.png", color: "steelblue" }]);
+    await transfer(box(page), "paste", [{ name: "详情.png", color: "seagreen" }]);
+    await expect(list(page).getByRole("listitem")).toHaveCount(3);
+    await expect(list(page).getByText("会议纪要.txt")).toBeVisible();
+    await expect(list(page).getByRole("img", { name: "首页.png" })).toBeVisible();
+    await expect(sendButton(page)).toBeEnabled();
+    await shot(page, "attachments-input");
+
+    await list(page).getByRole("button", { name: "移除 会议纪要.txt" }).click();
+    await expect(list(page).getByRole("listitem")).toHaveCount(2);
+    await expect(box(page)).toBeFocused();
+
+    // 没有文字也能发送，消息里只有图片，没有空气泡。
+    await sendButton(page).click();
+    const sent = page.getByRole("group", { name: "附件" });
+    await expect(sent.getByRole("button")).toHaveCount(2);
+    await expect(list(page)).toHaveCount(0);
+    await expect(page.locator(".selectable", { hasText: /^$/ }).filter({ visible: true }).and(page.locator("div"))).toHaveCount(0);
+
+    await sent.getByRole("button", { name: "查看图片 首页.png" }).click();
+    const viewer = page.getByRole("dialog", { name: "首页.png" });
+    await expect(viewer.getByRole("img", { name: "首页.png" })).toBeVisible();
+    await expect(viewer.getByRole("button", { name: "保存" })).toBeVisible();
+    await shot(page, "attachments-viewer");
+    await page.keyboard.press("ArrowRight");
+    const second = page.getByRole("dialog", { name: "详情.png" });
+    await expect(second.getByRole("img", { name: "详情.png" })).toBeVisible();
+    await second.getByRole("button", { name: "下一张" }).click();
+    await expect(viewer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // 点图片旁边的空白也能关闭。
+    await sent.getByRole("button", { name: "查看图片 详情.png" }).click();
+    const image = (await second.getByRole("img", { name: "详情.png" }).boundingBox())!;
+    await page.mouse.click(image.x + image.width / 2, image.y - 20);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · 附件：整页可拖入，离开后提示消失；添加按钮可多选，断线时说明原因", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(box(page)).toBeFocused();
+    const heading = page.getByRole("main").getByRole("heading", { level: 2 });
+    const hint = page.getByText("松开即可添加到消息");
+    const files = [{ name: "说明.txt", text: "内容" }];
+    await transfer(heading, "dragenter", files);
+    await expect(hint).toBeVisible();
+    await shot(page, "attachments-drop");
+    await transfer(heading, "dragleave", files);
+    await expect(hint).toHaveCount(0);
+    await transfer(heading, "dragover", files);
+    await transfer(heading, "drop", files);
+    await expect(hint).toHaveCount(0);
+    await expect(list(page).getByText("说明.txt")).toBeVisible();
+
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "添加图片或文件" }).click();
+    await (await chooser).setFiles([
+      { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("a,b") },
+      { name: "b.csv", mimeType: "text/csv", buffer: Buffer.from("c,d") },
+    ]);
+    await expect(list(page).getByRole("listitem")).toHaveCount(3);
+    await expect(sendButton(page)).toBeEnabled();
+
+    // 换到别的电脑：文字带过去，附件留在原来的草稿里。
+    await box(page).fill("看看这几个文件");
+    await page.getByRole("button", { name: "电脑：本机" }).click();
+    await page.getByRole("menuitemradio", { name: "MacBook" }).click();
+    await expect(box(page)).toHaveValue("看看这几个文件");
+    await expect(list(page)).toHaveCount(0);
+    await expect(page.getByText("附件没有一起带过来")).toBeVisible();
+
+    await mockOnline(page, "MacBook", false);
+    await expect(page.getByRole("button", { name: "添加图片或文件" })).toHaveAttribute("aria-disabled", "true");
+    await transfer(box(page), "paste", files);
+    await expect(page.getByText("连接已断开，恢复后才能添加附件")).toBeVisible();
+    await expect(list(page)).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · 输入建议：Tab 填入但不发送，开始写就消失，没有建议时 Tab 照常移动焦点", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const hint = page.locator("[data-suggestion]");
+    await box(page).focus();
+    await expect(hint).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await expect(box(page)).not.toBeFocused();
+
+    await box(page).fill("整理一下目录");
+    await sendButton(page).click();
+    await page.getByRole("button", { name: /^拒绝/ }).click();
+    await expect(hint).toBeVisible();
+    await expect(box(page)).toHaveValue("");
+    await expect(box(page)).toHaveAccessibleDescription(/^建议：.+按 Tab/);
+    const suggestion = (await hint.locator("span").first().textContent())!;
+    await shot(page, "suggestion");
+
+    // ⇧Tab 仍然只切换放行方式。
+    await box(page).press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "每一步都问我", exact: true })).toBeVisible();
+    await expect(box(page)).toHaveValue("");
+
+    await box(page).pressSequentially("我");
+    await expect(hint).toHaveCount(0);
+    await box(page).press("Backspace");
+    await expect(hint).toBeVisible();
+    await box(page).press("Tab");
+    await expect(box(page)).toHaveValue(suggestion);
+    await expect(box(page)).toBeFocused();
+    await page.keyboard.type("，谢谢");
+    await expect(box(page)).toHaveValue(suggestion + "，谢谢");
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  });
+});

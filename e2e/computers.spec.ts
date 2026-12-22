@@ -110,13 +110,15 @@ test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加
   });
 });
 
-test("模拟 daemon · 自动命名按电脑分别设置", async () => {
+test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(computer(page, "MacBook")).toBeVisible();
     const settings = await openSettings(page, "通用");
+    const naming = settings.getByRole("group", { name: "自动命名" });
+    const suggestion = settings.getByRole("group", { name: "输入建议" });
     const which = settings.getByRole("combobox", { name: "设置哪台电脑" });
-    const mode = (name: string) => settings.getByRole("radio", { name, exact: true });
+    const mode = (name: string) => naming.getByRole("radio", { name, exact: true });
     await expect(mode("自动")).toBeChecked();
     await expect(settings.getByText("选了其他助手时，首条消息的一段会发给它。")).toBeVisible();
     await mode("指定助手和模型").click();
@@ -134,5 +136,12 @@ test("模拟 daemon · 自动命名按电脑分别设置", async () => {
     await which.selectOption({ label: "本机" });
     await expect(mode("指定助手和模型")).toBeChecked();
     await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveValue("gpt-6.2-sol");
+
+    // 两项各自保存，互不影响。
+    await expect(suggestion.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
+    await expect(suggestion.getByText("选了其他助手时，最近的对话片段会发给它。")).toBeVisible();
+    await suggestion.getByRole("radio", { name: "关闭", exact: true }).click();
+    await expect(suggestion.getByRole("radio", { name: "关闭", exact: true })).toBeChecked();
+    await expect(mode("指定助手和模型")).toBeChecked();
   });
 });

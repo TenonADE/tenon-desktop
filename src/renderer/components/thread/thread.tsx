@@ -2,6 +2,7 @@ import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import type { SessionItem } from "@tenonade/protocol";
 import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { attachmentLabel } from "@/components/attachment";
 import { cn } from "@/lib/cn";
 import { groupTimeline, type ThreadItem } from "@/lib/group-timeline";
 import { sessionOnline, useApp, useSlice } from "@/state/store";
@@ -41,7 +42,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const online = useApp((state) => sessionOnline(state, sessionId));
   const items = useMemo(() => groupTimeline(entries, activeTurnId), [entries, activeTurnId]);
   const turns = useMemo(() => items.flatMap((item): TurnMark[] =>
-    item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]) ? [{ id: item.id, text: item.text }] : []), [items, pluginTurns]);
+    item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]) ? [{ id: item.id, text: item.text || attachmentLabel(item.attachments) }] : []), [items, pluginTurns]);
 
   const list = useRef<LegendListRef>(null);
   const [edges, setEdges] = useState<Edges>({ start: true, end: true, turn: 0 });
