@@ -37,9 +37,9 @@ describe("取文案", () => {
   });
 
   it("英文按数量选单复数，中文不分", () => {
-    expect(translate("en", "tool.callCount", { count: 1 })).toBe("1 tool call");
-    expect(translate("en", "tool.callCount", { count: 3 })).toBe("3 tool calls");
-    expect(translate("zh", "tool.callCount", { count: 1 })).toBe("1 个工具调用");
+    expect(translate("en", "steps.commands", { count: 1 })).toBe("Ran 1 command");
+    expect(translate("en", "steps.commands", { count: 3 })).toBe("Ran 3 commands");
+    expect(translate("zh", "steps.commands", { count: 1 })).toBe("运行了 1 条命令");
   });
 });
 

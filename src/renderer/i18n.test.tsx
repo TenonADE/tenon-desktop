@@ -46,7 +46,7 @@ describe("切换语言", () => {
     expect(runtimeDetail(runtime)).toBe("Not signed in · v2.1.0");
     expect(formatTime(at, now)).toBe("Dec 24, 8:30 PM");
     expect(turnErrorText({ kind: "quota_exhausted", retryAt: at }, now)).toBe("Quota used up. Expected back Dec 24, 8:30 PM");
-    expect(t("tool.callCount", { count: 2 })).toBe("2 tool calls");
+    expect(t("steps.commands", { count: 2 })).toBe("Ran 2 commands");
   });
 });
 

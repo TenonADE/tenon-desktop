@@ -3,7 +3,6 @@ import { messages } from "../define";
 export const shell = messages({
   "app.newSuperAgent": "新建总管",
   "app.enableAgent": "启用总管",
-  "app.agentHint": "选择它负责的项目，再交给它一个新任务。",
   "app.superAgent": "总管",
   "app.primaryProject": "工作目录为 {name}",
   "client.collaborationOld": "请升级当前电脑的后台服务以使用任务协作功能。",
@@ -14,8 +13,6 @@ export const shell = messages({
   "app.simulateDisconnectTip": "模拟断线，检查重连与补推",
   "app.simulateDisconnect": "模拟断线",
   "app.unattended": "自动放行",
-  "app.draftTitle": "开始一个新任务",
-  "app.draftHint": "在下方选择项目和助手，然后输入第一条消息。",
   "connection.connecting": "正在连接 {name}…",
   "connection.reconnecting": "与 {name} 的连接已断开，正在重连…",
   "connection.rejected": "{name} 拒绝了连接",
@@ -64,7 +61,6 @@ export const shell = messages({
 }, {
   "app.newSuperAgent": "New Super Agent",
   "app.enableAgent": "Enable Super Agent",
-  "app.agentHint": "Select the projects it will manage and give it a task.",
   "app.superAgent": "Super Agent",
   "app.primaryProject": "Working directory is {name}",
   "client.collaborationOld": "Update the background service on the connected computer to use task collaboration.",
@@ -75,8 +71,6 @@ export const shell = messages({
   "app.simulateDisconnectTip": "Simulate a disconnect to test reconnecting and catch-up",
   "app.simulateDisconnect": "Simulate disconnect",
   "app.unattended": "Auto-approve",
-  "app.draftTitle": "Start a new task",
-  "app.draftHint": "Pick a project and assistant below, then type your first message.",
   "connection.connecting": "Connecting to {name}…",
   "connection.reconnecting": "Lost connection to {name}. Reconnecting…",
   "connection.rejected": "{name} refused the connection",
