@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { send, shot, tenon, withDesktop } from "./desktop";
@@ -108,6 +108,54 @@ test("模拟 daemon · @ 同时找任务和文件，选中文件填入相对路�
     await box(page).fill("/");
     await expect(menu(page).getByRole("group", { name: "技能" }).getByRole("option")).toHaveCount(2);
     await expect(menu(page).getByRole("group", { name: /自带$/ })).toHaveCount(0);
+    // 任务查自己的工作目录，新任务查登记的目录。
+    await box(page).fill("@mobile.yml");
+    await expect(lookup(page).getByRole("option")).toHaveText(["mobile.ymlci/"]);
+    await box(page).fill("");
+  });
+});
+
+test("模拟 daemon · 查找没返回时回车不发送，Esc 后或查完没有结果可以发送，光标移开就收起", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await nav(page).getByText("运行测试", { exact: true }).click();
+    await box(page).fill("看看 @client");
+    await expect(lookup(page).getByRole("option")).toHaveCount(2);
+    // 光标离开查找词就收起，移回来重新查找。
+    await box(page).press("Home");
+    await expect(lookup(page)).toBeHidden();
+    await box(page).press("End");
+    await expect(lookup(page).getByRole("option")).toHaveCount(2);
+    await box(page).press("ArrowDown");
+    await expect(lookup(page).getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+
+    // 停住计时器，查找一直等在防抖里。
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await box(page).fill("看看 @zzz");
+    await box(page).press("Enter");
+    await expect(box(page)).toHaveValue("看看 @zzz");
+    await expect(page.getByRole("status").filter({ hasText: "正在查找" })).toBeVisible();
+    await box(page).press("Escape");
+    await box(page).press("Enter");
+    await expect(box(page)).toHaveValue("");
+    await box(page).fill("再看 @zzz");
+    await page.clock.resume();
+    await expect(page.getByText("没有匹配的任务或文件")).toBeVisible();
+    await box(page).press("Enter");
+    await expect(box(page)).toHaveValue("");
+
+    // 命令还没列出来时同样拦下，列出后再按就填入。
+    await nav(page).getByText("检查移动端构建", { exact: true }).click();
+    await page.clock.pauseAt(Date.now() + 120_000);
+    await box(page).fill("/tidy");
+    await box(page).press("Enter");
+    await expect(box(page)).toHaveValue("/tidy");
+    await expect(page.getByText("正在读取助手的命令…")).toBeVisible();
+    await page.clock.resume();
+    await expect(menu(page).getByRole("option")).toHaveCount(1);
+    await box(page).press("Enter");
+    await expect(box(page)).toHaveValue("$tidy-docs ");
   });
 });
 
@@ -156,6 +204,11 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     await expect(lookup(page).getByRole("option")).toHaveText(["widget.tssrc/"]);
     await box(page).press("Enter");
     await expect(box(page)).toHaveValue("src/widget.ts ");
+    // 查找失败按没有结果处理，不会一直停在查找中。
+    renameSync(root, root + "-moved");
+    await box(page).fill("@widge");
+    await expect(page.getByText("没有匹配的任务或文件")).toBeVisible();
+    renameSync(root + "-moved", root);
 
     const { runtimes } = tenon(home, "runtime", "list");
     tenon(home, "session", "create", "--project", added.id, "--runtime", runtimes[0].id, "--title", "留着的任务");

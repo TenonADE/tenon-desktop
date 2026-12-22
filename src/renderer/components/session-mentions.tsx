@@ -47,6 +47,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const [chosen, setChosen] = useState<number>();
   const ref = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  // 上次判断查找范围时的光标位置。
+  const checked = useRef<number>(undefined);
   const kind = lookup?.key === key ? lookup.kind : undefined;
   const query = lookup?.query.trim() ?? "";
   const sessions = useApp(useShallow((state) => kind === "mention" && sessionCollaboration ? state.sessionOrder.flatMap((id) => {
@@ -73,6 +75,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     setInput(key, { text: value, mentions: selected.filter((m) => value.includes("@" + m.title)), ...(attachments && { attachments }) });
   };
   function search(value: string, caret: number) {
+    checked.current = caret;
     const command = inputCommands ? commandAt(value, caret) : undefined;
     const mention = enabled && !command ? mentionAt(value, caret) : undefined;
     const selected = mention && mentions.some((m) => value.slice(mention.start).startsWith("@" + m.title));
@@ -99,7 +102,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   function commandOptions(): { options: Option[]; best: number } {
     const matched = commands.flatMap((command) => {
       const rank = rankCommand(command, query);
-      return rank === undefined ? [] : [{ command, rank }];
+      // 没读完时不按说明找，免得名字相符的还没到就选中别的。
+      return rank === undefined || (loading && rank === 2) ? [] : [{ command, rank }];
     });
     const top = Math.min(...matched.map(({ rank }) => rank));
     // 说明里常碰巧含有短词，名字都不符时才按说明找。
@@ -157,11 +161,12 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   }
   const { options, best } = kind === "command" ? commandOptions() : { options: kind ? mentionOptions() : [], best: 0 };
   const current = Math.min(chosen ?? best, Math.max(0, options.length - 1));
-  // 没有相符的命令时收起，“/usr”这样的开头照常输入。
-  const open = kind === "mention" || (kind === "command" && (options.length > 0 || !query));
+  const waiting = kind === "command" ? loading : searching;
+  // 读完后没有相符的命令就收起，“/usr”这样的开头照常输入。
+  const open = kind === "mention" || (kind === "command" && (options.length > 0 || !query || waiting));
   const note = kind === "command"
     ? loading ? t("command.loading") : incomplete ? t("command.incomplete") : options.length === 0 && t("command.none")
-    : options.length === 0 && t(searching ? "composer.finding" : "composer.noMatches");
+    : options.length === 0 && t(waiting ? "composer.finding" : "composer.noMatches");
   useEffect(() => {
     if (open) document.getElementById("lookup-" + current)?.scrollIntoView({ block: "nearest" });
   }, [open, current]);
@@ -175,6 +180,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       event.preventDefault();
       if (event.key === "Enter" || event.key === "Tab") options[current]!.pick();
       else setChosen((current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+    } else if (open && waiting && ["Enter", "Tab"].includes(event.key) && !event.shiftKey) {
+      // 还没有候选可选，也不能把没写完的查找词发出去。
+      event.preventDefault();
     } else if (event.key === "Tab" && event.shiftKey && onCycle) {
       event.preventDefault();
       onCycle();
@@ -243,6 +251,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     onChange: ({ currentTarget: el }: React.ChangeEvent<HTMLTextAreaElement>) => {
       change(el.value);
       search(el.value, el.selectionStart);
+    },
+    onKeyUp: ({ currentTarget: el }: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (el.selectionStart !== checked.current) search(el.value, el.selectionStart);
     },
     onClick: ({ currentTarget: el }: React.MouseEvent<HTMLTextAreaElement>) => search(el.value, el.selectionStart),
   } };

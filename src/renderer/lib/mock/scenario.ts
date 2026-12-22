@@ -914,8 +914,13 @@ export function demoRemote(name: string) {
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, projectRemoval: true },
-    files: demoFiles,
-    commands: { ListCommands: (command) => listCommands(remote, command) },
+    commands: {
+      // 启动助手才能列出，比本机慢一些。
+      ListCommands: async (command) => { await sleep(300); return listCommands(remote, command); },
+      // 任务在自己的 worktree 里，比登记的目录多一个文件。
+      SearchFiles: ({ sessionId, query }) => ({ type: "FileMatches",
+        paths: [...demoFiles, ...(sessionId ? ["ci/mobile.yml"] : [])].filter((path) => path.includes(query.toLowerCase())) }),
+    },
     onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal }); },
   });
   remote.setPlugin(superAgent.id, installed(superAgent, off));

@@ -61,24 +61,24 @@ export function useCommands(open: boolean) {
   return { commands: [...own, ...others], loading: !ready, incomplete: ready?.incomplete };
 }
 
-/** 按 @ 后面的字找项目文件，继续输入时取消上一次查找。query 为 undefined 时不查。 */
+/** 按 @ 后面的字找文件，继续输入时取消上一次查找。已有任务查它的实际工作目录，新任务查所选项目。query 为 undefined 时不查。 */
 export function useFiles(query: string | undefined) {
-  const { hostId, projectId } = useTargetIds();
-  const key = JSON.stringify([hostId, projectId]);
+  const { hostId, sessionId, projectId } = useTargetIds();
+  const key = JSON.stringify([hostId, sessionId, projectId]);
   const [result, setResult] = useState<{ key: string; query: string; paths: string[] }>();
   useEffect(() => {
     if (query === undefined || !projectId) return;
     const abort = new AbortController();
     const show = (paths: string[]) => { if (!abort.signal.aborted) setResult({ key, query, paths }); };
     const timer = setTimeout(() => {
-      clientFor(hostId).request({ type: "SearchFiles", projectId, query, limit: 20 }, undefined, abort.signal)
+      clientFor(hostId).request({ type: "SearchFiles", ...(sessionId ? { sessionId } : { projectId }), query, limit: 20 }, undefined, abort.signal)
         .then(({ paths }) => show(paths), () => show([]));
     }, 120);
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [query, key, hostId, projectId]);
+  }, [query, key, hostId, sessionId, projectId]);
   if (query === undefined || !projectId) return { files: [], loading: false };
   const known = result?.key === key ? result : undefined;
   if (known?.query === query) return { files: known.paths, loading: false };
