@@ -3,7 +3,7 @@ import { messages } from "../define";
 export const settings = messages({
   "plugin.builtin": "内置",
   "plugin.memoryDesc": "为会话提供记忆工具。模型按需读写，记忆内容不会自动加入对话。",
-  "session.elevation": "创建更高权限的其他工具会话仍需你授权。",
+  "session.elevation": "委派时创建权限更高的会话仍需你授权，即使使用同一工具。",
   "settings.title": "设置",
   "settings.delegation": "委派",
   "settings.delegationTools": "委派工具注入",
@@ -161,7 +161,7 @@ export const settings = messages({
 }, {
   "plugin.builtin": "Built-in",
   "plugin.memoryDesc": "Provide on-demand memory tools. Memory content is never added to a conversation automatically.",
-  "session.elevation": "Creating a higher-permission session with another harness still requires your authorization.",
+  "session.elevation": "Delegating to a new session with higher permissions still requires your authorization, even with the same harness.",
   "settings.title": "Settings",
   "settings.delegation": "Delegation",
   "settings.delegationTools": "Delegation tool injection",
