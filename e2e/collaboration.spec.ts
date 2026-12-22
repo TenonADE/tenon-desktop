@@ -117,8 +117,8 @@ test("真实 daemon · 内置记忆开关、项目共享和多个 Super Agent �
 test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () => {
   await collaboration(async (page, home) => {
     const runtime = (tenon(home, "runtime", "list") as ListRuntimesResult).runtimes.find((r) => r.harness === "pi")!;
-    await page.getByRole("button", { name: "自动", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "自动", exact: true }).click();
+    await page.getByRole("button", { name: "让助手自己判断", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: /^让助手自己判断/ }).click();
     await send(page, "核对项目");
     await expect(page.getByText("完成：核对项目")).toBeVisible();
     const parent = sessions(home)[0]!;

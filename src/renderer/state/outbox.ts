@@ -1,0 +1,76 @@
+// 输入框草稿和待发队列：放在 store 里，按电脑分开存进 localStorage，重启后恢复。
+import type { SendTurn, SteerTurn } from "@tenonade/protocol";
+import type { HostInfo } from "../../shared/bridge";
+import { readStored, useApp, writeStored } from "./store";
+
+export interface Mention { id: string; title: string }
+export interface Input { text: string; mentions: Mention[] }
+
+export interface Queued extends Input {
+  /** 也是请求 ID：断线后用它重发同一条命令，daemon 不会执行两次。 */
+  id: string;
+  /** 已发出、还没确认结果的命令。 */
+  sent?: SendTurn | SteerTurn;
+  /** 直接发送的一条，被拒绝时退回输入框。 */
+  direct?: boolean;
+}
+
+export interface Outbox {
+  items: Queued[];
+  /** 上一轮失败或被停止后停住，等用户决定。 */
+  paused?: boolean;
+}
+
+export const loadDrafts = (host: HostInfo | null) => ({
+  inputs: readStored<Input>("inputs", host), outbox: readStored<Outbox>("outbox", host),
+});
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** 把草稿写进本机存储。打字时每 400ms 最多写一次，发送、换电脑和关窗口时立即写。 */
+export function flushInputs(): void {
+  if (timer === undefined) return;
+  clearTimeout(timer);
+  timer = undefined;
+  const { host, inputs } = useApp.getState();
+  writeStored("inputs", host, inputs);
+}
+
+export function setInput(key: string, input: Input): void {
+  useApp.setState((state) => {
+    const { [key]: _, ...rest } = state.inputs;
+    return { inputs: input.text ? { ...rest, [key]: input } : rest };
+  });
+  timer ??= setTimeout(flushInputs, 400);
+}
+
+/** 把一段话放回输入框。已经在写别的时接在前面，两边都不丢。 */
+export function restoreInput(key: string, { text, mentions }: Input): void {
+  const current = useApp.getState().inputs[key];
+  setInput(key, current ? {
+    text: text + "\n" + current.text,
+    mentions: [...mentions, ...current.mentions.filter((mention) => !mentions.some((item) => item.id === mention.id))],
+  } : { text, mentions });
+  flushInputs();
+}
+
+/** 队列关系到会不会漏发、重发，每次改动立即写。 */
+export function updateOutbox(id: string, change: (box: Outbox) => Outbox): void {
+  useApp.setState((state) => {
+    const { [id]: box = { items: [] }, ...rest } = state.outbox;
+    const next = change(box);
+    const outbox = next.items.length ? { ...rest, [id]: next } : rest;
+    writeStored("outbox", state.host, outbox);
+    return { outbox };
+  });
+}
+
+export const removeQueued = (id: string, itemId: string) =>
+  updateOutbox(id, (box) => ({ ...box, items: box.items.filter((item) => item.id !== itemId) }));
+
+/** 发出的一条排到其他已发出的后面、还在等的前面。插话没成转为排队时，它仍是下一条。 */
+export function placeSent(items: Queued[], sent: Queued): Queued[] {
+  const others = items.filter((item) => item.id !== sent.id);
+  const at = others.findLastIndex((item) => item.sent) + 1;
+  return others.toSpliced(at, 0, sent);
+}

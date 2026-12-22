@@ -19,6 +19,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
     await shot(page, "remote-new-session");
     await target.click();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Codex · MacBook · 镜像" })).toBeVisible();
     await send(page, "在 MacBook 上看一下登录页");
     await expect(header.getByText("在 MacBook 上运行 · 镜像")).toBeVisible();

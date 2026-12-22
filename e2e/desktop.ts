@@ -119,6 +119,7 @@ export async function chooseRuntime(page: Page, name: string, account: string) {
   await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
   await shot(page, account === "personal" ? "mock-runtimes" : name + "-runtimes");
   await item.click();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toBeHidden();
   await expect(page.getByRole("button", { name: new RegExp("^" + name + "$", "i") })).toBeVisible();
 }

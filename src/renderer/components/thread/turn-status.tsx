@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { currentActivity, elapsedText } from "@/lib/steps";
-import { formatTokens, turnErrorText } from "@/lib/runtime-status";
+import { turnErrorText } from "@/lib/runtime-status";
 import { useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { cardClass } from "./row";
@@ -34,12 +34,11 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
       turnId: slice.activeTurnId,
       since: slice.turnStartedAt,
       last: slice.lastTurn,
-      usage: slice.usage,
     };
   }));
   const activity = useSlice(sessionId, (slice) => slice.activeTurnId && currentActivity(slice.items, slice.activeTurnId, root));
   if (!state || state.waiting) return null;
-  const { last, usage } = state;
+  const { last } = state;
 
   if (state.starting || state.turnId) {
     return (
@@ -64,10 +63,5 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
   if (last?.status === "cancelled") {
     return <div className="flex h-5 items-center gap-2 text-[12.5px] text-fg-subtle"><CircleSlash className="size-3.5" />{t("turn.interrupted")}</div>;
   }
-  if (!usage) return null;
-  return (
-    <div className="h-5 text-xs text-fg-subtle tabular-nums">
-      {t("turn.usage", { input: formatTokens(usage.inputTokens), output: formatTokens(usage.outputTokens) })}
-    </div>
-  );
+  return null;
 }

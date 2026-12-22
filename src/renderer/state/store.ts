@@ -1,25 +1,30 @@
 // 全局状态。会话按 id 分片存放，每个会话只在自己的事件到达时换新对象，选择器取得越窄越少重渲染。
 import type {
   PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewItem, Project, RemoteRuntime, RemoteTarget, Runtime,
-  PermissionMode, SessionPlugin,
+  Session, SessionConfig, SessionPlugin,
 } from "@tenonade/protocol";
 import { create } from "zustand";
 import type { HostInfo } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { rowFacts, deriveRowStatus, type RowStatus } from "../lib/row-status";
+import { mergeConfig } from "../lib/session-config";
+import type { Input, Outbox } from "./outbox";
 import { emptySlice, type SessionSlice } from "./session-reducer";
 import { t } from "../i18n";
 
-function readKey(host: HostInfo | null) {
-  return host ? "tenon:read-seq:" + host.id : "tenon:read-seq";
-}
+const storageKey = (name: string, host: HostInfo | null) => "tenon:" + name + (host ? ":" + host.id : "");
 
-export function loadReadSeq(host: HostInfo | null): Record<string, number> {
+/** 按电脑分开存的一份记录。 */
+export function readStored<T>(name: string, host: HostInfo | null): Record<string, T> {
   try {
-    return JSON.parse(localStorage.getItem(readKey(host)) ?? "{}") as Record<string, number>;
+    return JSON.parse(localStorage.getItem(storageKey(name, host)) ?? "{}") as Record<string, T>;
   } catch {
     return {};
   }
+}
+
+export function writeStored(name: string, host: HostInfo | null, value: Record<string, unknown>): void {
+  localStorage.setItem(storageKey(name, host), JSON.stringify(value));
 }
 
 const LOCAL_PEER_KEY = "tenon:local-peer";
@@ -47,8 +52,7 @@ export interface Draft {
   runtimeId?: string;
   remote?: RemoteTarget;
   plugins?: SessionPlugin[];
-  permissionMode?: PermissionMode;
-  modelId?: string;
+  config?: SessionConfig;
 }
 
 export interface AppState {
@@ -78,6 +82,14 @@ export interface AppState {
   selectedId: string | null;
   /** remote 表示 runtimeId 是 remote.peerId 上的 Runtime，会话在其他电脑上运行并用镜像。 */
   draft: Draft;
+  /** 输入框里还没发出的内容。键是会话 ID，新任务用 "$draft"，总管用 "$agent"。 */
+  inputs: Record<string, Input>;
+  /** 每个会话正在发送和排队等待的内容。 */
+  outbox: Record<string, Outbox>;
+  /** 每个会话改过、等下一轮带上的配置。 */
+  nextConfig: Record<string, SessionConfig>;
+  /** 每次点“新任务”加一，已经在首页时也据此把焦点放回输入框。 */
+  draftOpened: number;
   /** 每个会话用户上次看过时的 cursor，用来判断未读。 */
   readSeq: Record<string, number>;
   /** 全局委派工具注入开关，打开设置时读取。 */
@@ -109,6 +121,10 @@ export const useApp = create<AppState>(() => ({
   sessions: {},
   selectedId: null,
   draft: {},
+  inputs: {},
+  outbox: {},
+  nextConfig: {},
+  draftOpened: 0,
   readSeq: {},
   globalDelegationTools: undefined,
   agentApproval: undefined,
@@ -129,7 +145,7 @@ export function markRead(id: string): void {
   if ((useApp.getState().readSeq[id] ?? -1) >= cursor) return;
   useApp.setState((state) => {
     const readSeq = { ...state.readSeq, [id]: cursor };
-    localStorage.setItem(readKey(state.host), JSON.stringify(readSeq));
+    writeStored("read-seq", state.host, readSeq);
     return { readSeq };
   });
 }
@@ -148,7 +164,7 @@ export function selectRowStatus(state: AppState, id: string): RowStatus {
   return deriveRowStatus(rowFacts(slice, state.readSeq[id] ?? 0));
 }
 
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** 不在本机目录里的 Runtime（例如跨机委派的目标）按 daemon 的 `设备:harness:账号` 编号取 harness。 */
 export function runtimeLabel(runtimes: Runtime[], id: string | undefined): string {
@@ -170,6 +186,15 @@ export function sessionRuntimeLabel(state: AppState, runtimeId: string | undefin
   const remote = peerId ? state.remoteRuntimes.find((item) => item.peerId === peerId && item.runtime.id === runtimeId) : undefined;
   return remote ? capitalize(remote.runtime.harness) : runtimeLabel(peerId ? [] : state.runtimes, runtimeId);
 }
+
+/** 会话所用的 Runtime。在其他电脑上运行时取远端目录里的。 */
+export const sessionRuntime = (state: AppState, { runtimeId, remote }: Pick<Session, "runtimeId" | "remote">): Runtime | undefined => remote
+  ? state.remoteRuntimes.find((item) => item.peerId === remote.peerId && item.runtime.id === runtimeId)?.runtime
+  : state.runtimes.find((item) => item.id === runtimeId);
+
+/** 会话下一轮要用的配置。 */
+export const sessionConfig = (state: AppState, id: string): SessionConfig =>
+  mergeConfig(state.sessions[id]?.session?.config ?? {}, state.nextConfig[id] ?? {});
 
 /** 插件显示名，列表里没有时（例如目标机上的插件）用 ID。 */
 export function pluginName(plugins: PluginInfo[], id: string): string {

@@ -1,25 +1,85 @@
-import { superAgent } from "@/lib/plugins";
-import { useApp } from "@/state/store";
+import { useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { cn } from "@/lib/cn";
+import { inputKey, openSession } from "@/state/actions";
+import { isScratch, selectRowStatus, sessionRuntime, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
+import type { MessageKey } from "../../shared/i18n";
 import { Composer } from "./composer";
+import { HarnessMark } from "./harness-mark";
+import { StatusMark, statusLabels } from "./sidebar/status-slot";
 
-function Greeting() {
+function greeting(hour: number): MessageKey {
+  if (hour < 5) return "greeting.night";
+  if (hour < 12) return "greeting.morning";
+  return hour < 18 ? "greeting.afternoon" : "greeting.evening";
+}
+
+/** 最值得接着做的几个任务：先等你处理的，再进行中的，最后有新回复的。 */
+export function continueIds(state: AppState): string[] {
+  const ids = state.sessionOrder.filter((id) => state.sessions[id]?.session?.readOnly === false);
+  const status = new Map(ids.map((id) => [id, selectRowStatus(state, id)]));
+  return (["waiting", "running", "unread"] as const).flatMap((wanted) => ids.filter((id) => status.get(id) === wanted)).slice(0, 3);
+}
+
+function ContinueRow({ id }: { id: string }) {
   const t = useT();
-  const agent = useApp((state) => !!superAgent(state.draft.plugins));
+  const status = useApp((state) => selectRowStatus(state, id));
+  const [title, harness, project] = useApp(useShallow((state) => {
+    const session = state.sessions[id]?.session;
+    const place = state.projects.find((item) => item.id === session?.projectId);
+    return [session?.title, session && sessionRuntime(state, session)?.harness, isScratch(place) ? undefined : place?.name];
+  }));
+  if (status !== "waiting" && status !== "running" && status !== "unread") return null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-center">
-      <h2 className="text-base font-semibold">{t(agent ? "app.newSuperAgent" : "app.draftTitle")}</h2>
-      <p className="text-fg-muted">{t(agent ? "app.agentHint" : "app.draftHint")}</p>
-    </div>
+    <button
+      type="button" onClick={() => openSession(id)}
+      className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      <HarnessMark name={harness ?? ""} className="size-4 shrink-0 text-fg-muted" />
+      <span className="min-w-0 flex-1 truncate">{title || t("common.unnamedSession")}</span>
+      <span className="flex shrink-0 items-center gap-2 text-xs text-fg-subtle">
+        <StatusMark status={status} />
+        {t(statusLabels[status])}
+      </span>
+      <span className="w-24 shrink-0 truncate text-right text-xs text-fg-subtle @max-[560px]:hidden">{project}</span>
+    </button>
+  );
+}
+
+/** 接着做。开始打字就淡出，位置留着，免得页面跳动。 */
+function Continue({ hidden }: { hidden: boolean }) {
+  const t = useT();
+  const ids = useApp(useShallow(continueIds));
+  if (ids.length === 0) return null;
+  return (
+    <section
+      aria-label={t("home.continue")} inert={hidden}
+      className={cn("mx-auto mt-7 w-[min(640px,calc(100%-4rem))] text-fg-body transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]", hidden && "-translate-y-1.5 opacity-0")}
+    >
+      <h3 className="mb-1.5 px-2.5 text-xs text-fg-subtle">{t("home.continue")}</h3>
+      {ids.map((id) => <ContinueRow key={id} id={id} />)}
+    </section>
   );
 }
 
 /** 首页：没有打开任务时显示，用来开始一个新任务。 */
 export function Home() {
+  const t = useT();
+  const key = useApp(inputKey);
+  const typing = useApp((state) => !!state.inputs[key]?.text.trim());
+  const agent = key === "$agent";
+  const [hello] = useState(() => greeting(new Date().getHours()));
   return (
-    <>
-      <Greeting />
-      <Composer />
-    </>
+    <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">
+      <div className="mb-7.5 px-8 text-center">
+        <h2 className="text-[28px] leading-[34px] font-medium tracking-[-0.02em] text-fg">
+          {t(agent ? "greeting.superAgent" : hello)}
+        </h2>
+        {agent && <p className="mx-auto mt-2 max-w-md text-fg-muted">{t("greeting.superAgentHint")}</p>}
+      </div>
+      <Composer key={key} />
+      {!agent && <Continue hidden={typing} />}
+    </div>
   );
 }

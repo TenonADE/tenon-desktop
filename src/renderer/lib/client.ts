@@ -84,8 +84,8 @@ interface Subscription {
   /** 订阅时日志已有的最大序号，之后的才是实时事件。 */
   highWater: number;
   streamId?: string;
-  /** 补推到哪一条算追上，追上后清除。 */
-  liveAt?: number;
+  /** 补推的历史事件已处理完。 */
+  caughtUp?: boolean;
   /** 自上次补发额度以来消费的条数。 */
   consumed: number;
   resyncing: boolean;
@@ -214,7 +214,7 @@ export class ProtocolClient {
     // 主机没给出水位时分不清历史和实时，一律当成历史。
     sub.highWater = subscribed.highWater ?? Infinity;
     sub.consumed = 0;
-    sub.liveAt = subscribed.highWater;
+    sub.caughtUp = false;
     this.streams.set(subscribed.streamId, sub);
     // 每条流的初始额度为 0，先给满一个窗口。
     this.send({ type: "Credit", streamId: subscribed.streamId, credit: this.creditWindow });
@@ -222,8 +222,8 @@ export class ProtocolClient {
   }
 
   private checkLive(sub: Subscription): void {
-    if (sub.liveAt === undefined || sub.cursor < sub.liveAt) return;
-    sub.liveAt = undefined;
+    if (sub.caughtUp || sub.cursor < sub.highWater) return;
+    sub.caughtUp = true;
     sub.handlers.onLive?.();
   }
 
@@ -300,7 +300,6 @@ export class ProtocolClient {
     this.streams.clear();
     for (const sub of this.subscriptions.values()) {
       sub.streamId = undefined;
-      sub.liveAt = undefined;
       sub.consumed = 0;
     }
   }

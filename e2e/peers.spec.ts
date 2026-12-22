@@ -207,7 +207,11 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await stop(b, "SIGKILL");
       await expect(page.getByRole("status").filter({ hasText: "正在重连" })).toContainText("b-host");
       await expect(approve).toBeDisabled();
-      await expect(page.getByRole("textbox", { name: "消息" })).toBeDisabled();
+      const box = page.getByRole("textbox", { name: "消息" });
+      await expect(box).toHaveAttribute("placeholder", /^连接已断开/);
+      await box.fill("先写着");
+      await expect(page.getByRole("button", { name: "排队", exact: true })).toBeDisabled();
+      await box.fill("");
       await expect(switcher).toHaveText("b-host");
       await shot(page, "peers-child-offline");
 

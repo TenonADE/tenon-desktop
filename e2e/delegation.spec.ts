@@ -60,7 +60,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       await shot(page, "delegation-handoff");
       await page.getByRole("button", { name: "新任务", exact: true }).click();
       await picker.click();
-      await expect(target).toHaveText("worker/e2e可用");
+      await expect(target).toHaveText("Workere2e可用");
     } finally {
       if (daemon.exitCode === null && daemon.signalCode === null) {
         const exited = once(daemon, "exit");

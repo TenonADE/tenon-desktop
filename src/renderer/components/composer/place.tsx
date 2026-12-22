@@ -1,0 +1,136 @@
+import { ChevronDown, Folder, FolderGit2, Monitor, Puzzle } from "lucide-react";
+import { useState } from "react";
+import { Menu, MenuCheckboxItem, MenuLabel, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Tooltip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
+import { manageProjects, superAgent, toggleBinding } from "@/lib/plugins";
+import { peerName } from "@/lib/remote";
+import { setDraft } from "@/state/actions";
+import { currentPeer } from "@/state/session-reducer";
+import { isScratch, useApp } from "@/state/store";
+import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
+import { SearchList } from "./search-list";
+import { ToolButton } from "./tool-button";
+
+/** 在哪台电脑上做。只显示，切换在侧栏。镜像任务显示实际运行的那台。 */
+export function Computer() {
+  const t = useT();
+  const name = useApp((state) => {
+    const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
+    const peer = slice && currentPeer(slice);
+    return peer ? peerName(peer, state.peers, state.remoteRuntimes) : state.host?.name ?? t("common.localHost");
+  });
+  return (
+    <Tooltip content={t("input.computer", { name })}>
+      <span aria-label={t("input.computer", { name })} role="img" className="flex h-6 max-w-40 items-center gap-1.5 px-1.5 text-fg-muted">
+        <Monitor className="size-3.5 shrink-0" />
+        <span className="truncate @max-[480px]:hidden">{name}</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+/** 已有任务的项目，只显示。 */
+export function TaskProject({ id }: { id: string }) {
+  const t = useT();
+  const project = useApp((state) => state.projects.find((item) => item.id === state.sessions[id]?.session?.projectId));
+  if (!project) return null;
+  const scratch = isScratch(project);
+  const Icon = scratch ? Folder : FolderGit2;
+  return (
+    <span title={project.path} className="flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
+      <Icon className="size-3.5 shrink-0 text-accent" />
+      <span className="truncate">{scratch ? t("input.noProject") : project.name}</span>
+    </span>
+  );
+}
+
+function ProjectButton({ label }: { label: string }) {
+  return (
+    <>
+      <FolderGit2 className="text-accent" />
+      <span className="max-w-48 truncate">{label}</span>
+      <ChevronDown className="size-3!" />
+    </>
+  );
+}
+
+/** 新任务的项目。总管可以同时负责多个。 */
+export function ProjectPicker() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const draft = useApp((state) => state.draft);
+  const projects = useApp((state) => state.projects).filter((project) => !isScratch(project));
+  const collaboration = useApp((state) => state.features.sessionCollaboration);
+  const agent = superAgent(draft.plugins);
+  const primary = projects.find((project) => project.id === draft.projectId);
+  const label = primary?.name ?? t("composer.selectProject");
+  if (!agent || !primary || !collaboration) return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<ToolButton strip />}><ProjectButton label={label} /></PopoverTrigger>
+      <PopoverPopup aria-label={t("composer.project")} className="flex max-h-[min(18rem,var(--available-height))] w-70 flex-col overflow-hidden">
+        <SearchList
+          label={t("composer.project")} placeholder={t("input.searchProject")} empty={t("input.noProjectMatches")} value={draft.projectId}
+          items={projects.map(({ id, name, path }) => ({ id, name, detail: path }))}
+          onPick={(projectId) => {
+            setDraft({ projectId });
+            setOpen(false);
+          }}
+        />
+      </PopoverPopup>
+    </Popover>
+  );
+  const ids = agent.projectIds ?? [primary.id];
+  return (
+    <Menu>
+      <MenuTrigger render={<ToolButton strip />} title={t("app.primaryProject", { name: label })}>
+        <ProjectButton label={ids.length > 1 ? t("composer.projectCount", { name: label, count: ids.length }) : label} />
+      </MenuTrigger>
+      <MenuPopup>
+        <MenuLabel>{t("composer.managed")}</MenuLabel>
+        {projects.map((project) => (
+          <MenuCheckboxItem key={project.id} title={project.path} checked={ids.includes(project.id)} closeOnClick={false}
+            disabled={ids.length === 1 && project.id === primary.id} onCheckedChange={(checked) => {
+              const next = checked ? [...ids, project.id] : ids.filter((id) => id !== project.id);
+              const projectId = next[0]!;
+              setDraft({ projectId, plugins: manageProjects(draft.plugins!, agent.pluginId, projectId, next) });
+            }}>
+            {project.name}
+            {primary.id === project.id && <span className="text-xs text-fg-subtle">{t("composer.primary")}</span>}
+          </MenuCheckboxItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** 新任务可选绑定的插件，默认不绑定。 */
+export function PluginPicker() {
+  const t = useT();
+  const supported = useApp((state) => state.features.plugins);
+  const plugins = useApp((state) => state.plugins).filter((p) => !p.autoBind && !p.manifest.contributes.workspaceProvider);
+  const bound = useApp((state) => state.draft.plugins) ?? [];
+  if (!supported || plugins.length === 0) return null;
+  return (
+    <Menu>
+      <MenuTrigger render={<ToolButton strip />}>
+        <Puzzle />
+        <span>{bound.length ? t("composer.pluginsBound", { count: bound.length }) : t("composer.plugins")}</span>
+        <ChevronDown className="size-3!" />
+      </MenuTrigger>
+      <MenuPopup>
+        <MenuLabel>{t("composer.bindPlugins")}</MenuLabel>
+        {plugins.map(({ manifest, enabled }) => (
+          <MenuCheckboxItem
+            key={manifest.id}
+            disabled={manifest.contributes.coordinator && !enabled}
+            checked={bound.some((item) => item.pluginId === manifest.id)}
+            onCheckedChange={(checked) => setDraft({ plugins: toggleBinding(bound, manifest.id, checked) })}
+          >
+            {manifest.name}
+          </MenuCheckboxItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}

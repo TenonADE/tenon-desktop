@@ -12,8 +12,10 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
 
     await page.getByRole("button", { name: "新任务", exact: true }).click();
     await page.getByRole("button", { name: "tenon", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "website" }).click();
-    await expect(page.getByRole("menu")).toBeHidden();
+    await page.getByRole("combobox", { name: "找项目" }).fill("web");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox", { name: "项目" })).toBeHidden();
     await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
     await chooseRuntime(page, "codex", "personal");
     await send(page, "检查断线补推");
@@ -142,6 +144,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
     await shot(page, "v4-runtime-picker");
     await page.getByRole("menuitemradio", { name: /^pi\/personal/ }).click();
+    await page.keyboard.press("Escape");
     const hint = page.getByRole("note");
     await expect(hint).toContainText("本机没有找到 pi CLI，请自行安装");
     await hint.getByRole("button", { name: "刷新" }).click();
@@ -150,7 +153,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
 
     // 普通项目选择器里没有临时工作区。
     await page.getByRole("button", { name: "tenon", exact: true }).click();
-    await expect(page.getByRole("menuitemradio")).toHaveText(["tenon", "website"]);
+    await expect(page.getByRole("option")).toHaveText([/^tenon/, /^website/]);
     await page.keyboard.press("Escape");
 
     // 设置：五种状态、额度、全局注入开关。

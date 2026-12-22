@@ -1,0 +1,243 @@
+import type { ModelOptionDescriptor, Runtime, SessionConfig } from "@tenonade/protocol";
+import { ChevronDown, RefreshCw, Zap } from "lucide-react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { HarnessMark } from "@/components/harness-mark";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { toastError } from "@/components/ui/toast";
+import { Toggle } from "@/components/ui/toggle";
+import { Tooltip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
+import { cn } from "@/lib/cn";
+import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/remote";
+import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
+import { choiceLabel, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
+import { changeConfig, errorText, loadRemoteRuntimes, refreshRuntime, setDraft } from "@/state/actions";
+import { capitalize, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
+import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
+import { SearchList } from "./search-list";
+import { useTarget } from "./target";
+import { ToolButton } from "./tool-button";
+
+/** 重新探测一个助手。 */
+export function RefreshButton({ runtimeId }: { runtimeId: string }) {
+  const t = useT();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshRuntime(runtimeId);
+    } catch (error) {
+      toastError(t("common.refreshFailed"), errorText(error));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  return (
+    <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void refresh()}>
+      {refreshing ? <Spinner /> : <RefreshCw />}{t("common.refresh")}
+    </Button>
+  );
+}
+
+function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  items[(at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+}
+
+/** 左列：这台电脑上的助手，以及其他电脑上能用镜像运行的助手。只在新任务里选。 */
+function Assistants() {
+  const t = useT();
+  const groupId = useId();
+  const runtimes = useApp((state) => state.runtimes);
+  const remotes = useApp((state) => state.remoteRuntimes);
+  const peers = useApp((state) => state.peers);
+  const remoteRun = useApp((state) => state.features.remoteRun);
+  const { runtimeId, remote } = useApp((state) => state.draft);
+  const choices = runtimeChoices(runtimes, remotes, peers, remoteRun);
+  const current = runtimeId && choiceKey(runtimeId, remote);
+  const all = [...choices.local, ...choices.remote];
+  // 只有一项能用 Tab 走到，其余用方向键。
+  const tabStop = all.some((choice) => choice.id === current) ? current : all[0]?.id;
+
+  const row = (choice: RuntimeChoice, harness: string, account: string, where?: string) => (
+    <button
+      key={choice.id} type="button" role="menuitemradio" aria-label={choice.name} aria-checked={choice.id === current}
+      aria-disabled={!!choice.disabled} tabIndex={choice.id === tabStop ? 0 : -1} title={choice.disabled ?? choice.detail}
+      onClick={() => {
+        if (choice.disabled || choice.id === current) return;
+        setDraft({ runtimeId: choice.runtimeId, remote: choice.remote, config: undefined });
+      }}
+      className={cn(
+        "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus",
+        choice.id === current && "bg-selected text-fg hover:bg-selected", choice.disabled && "opacity-50",
+      )}
+    >
+      <HarnessMark name={harness} className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="flex gap-1.5">
+          <span className="shrink-0">{capitalize(harness)}</span>
+          <span className="truncate text-fg-subtle">{account}</span>
+        </span>
+        <span className="block truncate text-[11px] text-fg-subtle">{[where, choice.disabled ?? choice.detail].filter(Boolean).join(" · ")}</span>
+      </span>
+    </button>
+  );
+
+  return (
+    <div role="menu" aria-label={t("assistant.list")} onKeyDown={moveFocus} className="w-46 shrink-0 space-y-0.5 overflow-y-auto border-r border-line p-1.5">
+      {choices.local.map((choice) => {
+        const runtime = runtimes.find((item) => item.id === choice.runtimeId)!;
+        return row(choice, runtime.harness, runtime.accountId);
+      })}
+      {choices.remote.length > 0 && (
+        <div role="group" aria-labelledby={groupId} className="space-y-0.5">
+          <div id={groupId} className="px-2 pt-2.5 pb-1 text-[11px] text-fg-subtle">{t("composer.remoteGroup")}</div>
+          {remotes.flatMap(({ peerId, runtime }) => choices.remote
+            .filter((choice) => choice.runtimeId === runtime.id && choice.id.startsWith(["remote", peerId, ""].join("\n")))
+            .map((choice) => row(choice, runtime.harness, runtime.accountId, peerName(peerId, peers, remotes))))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Option({ option, config }: { option: ModelOptionDescriptor; config: SessionConfig }) {
+  const t = useT();
+  const label = optionLabel(option);
+  const value = optionValue(config, option);
+  const set = (next: string | boolean | undefined) => changeConfig(withOption(config, option.id, next));
+  if (option.type === "boolean") return <Toggle label={label} checked={value === true} onChange={set} />;
+  const choice = (id: string | undefined, name: string) => (
+    <button
+      key={id ?? ""} type="button" role="radio" aria-checked={value === id} onClick={() => set(id)}
+      className={cn("h-6 flex-auto rounded-md px-1.5 text-center text-xs text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
+        value === id && "bg-raised font-medium text-fg shadow-sm")}
+    >
+      {name}
+    </button>
+  );
+  return (
+    <div>
+      <div className="mb-1 text-xs text-fg-muted">{label}</div>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-0.5 rounded-lg bg-hover p-0.5">
+        {/* 助手没说默认是哪一档时，才需要一个“默认”。 */}
+        {option.defaultValue === undefined && choice(undefined, t("option.default"))}
+        {option.options.map((item) => choice(item.id, choiceLabel(option, item)))}
+      </div>
+    </div>
+  );
+}
+
+/** 右列：选中助手的模型清单和模型选项。 */
+function Models({ runtime, config, inTask }: { runtime: Runtime; config: SessionConfig; inTask: boolean }) {
+  const t = useT();
+  const status = discoveryOf(runtime);
+  const model = findModel(runtime, config);
+  const local = useApp((state) => state.runtimes.some((item) => item.id === runtime.id));
+  let body: ReactNode;
+  if (status !== "ready") {
+    body = (
+      <div className="flex-1 space-y-2 border-t border-line p-3 text-xs text-fg-muted">
+        <p className="selectable break-words">{discoveryHint(runtime) ?? discoveryLabel(status)}</p>
+        {local && status !== "discovering" && <RefreshButton runtimeId={runtime.id} />}
+      </div>
+    );
+  } else if (runtime.models.length === 0) {
+    body = <p className="flex-1 border-t border-line p-3 text-xs text-fg-muted">{t("assistant.noModels")}</p>;
+  } else {
+    body = (
+      <SearchList
+        key={runtime.id} label={t("assistant.models")} placeholder={t("assistant.searchModel")} empty={t("assistant.noModelMatches")}
+        value={config.modelId ?? ""} onPick={(id) => changeConfig(withModel(runtime, config, id || undefined))}
+        items={[
+          { id: "", name: t("assistant.defaultModel"), detail: t("assistant.defaultModelHint") },
+          ...runtime.models.map(({ id, label }) => ({ id, name: label, ...(id === label ? {} : { detail: id }) })),
+        ]}
+      />
+    );
+  }
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-1.5 px-3 text-xs">
+        <span className="font-medium text-fg">{capitalize(runtime.harness)}</span>
+        <span className="truncate text-fg-subtle">{runtime.accountId}</span>
+      </div>
+      {body}
+      {!!model?.optionDescriptors.length && (
+        <div className="max-h-1/2 shrink-0 space-y-2.5 overflow-y-auto border-t border-line px-3 py-2.5">
+          {model.optionDescriptors.map((option) => <Option key={option.id} option={option} config={config} />)}
+        </div>
+      )}
+      {inTask && (
+        <p className="shrink-0 border-t border-line px-3 py-2 text-[11px] text-fg-subtle">{t("mode.next")} · {t("assistant.switchHint")}</p>
+      )}
+    </div>
+  );
+}
+
+/** 按钮上的名字：选了模型显示模型，没选显示助手。新任务选了其他电脑时带上电脑名。 */
+function useLabel(runtime: Runtime | undefined, config: SessionConfig): string {
+  const t = useT();
+  const model = findModel(runtime, config)?.label;
+  return useApp((state) => {
+    const session = state.selectedId ? state.sessions[state.selectedId]?.session : undefined;
+    if (state.selectedId) return model ?? sessionRuntimeLabel(state, session?.runtimeId, session?.remote?.peerId);
+    const { runtimeId, remote } = state.draft;
+    if (remote) {
+      return t("composer.remoteLabel", {
+        runtime: model ?? sessionRuntimeLabel(state, runtimeId, remote.peerId), computer: peerName(remote.peerId, state.peers, state.remoteRuntimes),
+      });
+    }
+    const status = runtime && discoveryOf(runtime);
+    return (model ?? runtimeLabel(state.runtimes, runtimeId)) + (status && status !== "ready" ? ` · ${discoveryLabel(status)}` : "");
+  });
+}
+
+/** 选助手、模型和深度。已有任务只能换模型和选项，随下一轮生效。 */
+export function AssistantPicker() {
+  const t = useT();
+  const { runtime, config } = useTarget();
+  const inTask = useApp((state) => state.selectedId !== null);
+  const remoteRun = useApp((state) => state.features.remoteRun);
+  const label = useLabel(runtime, config);
+  const options = findModel(runtime, config)?.optionDescriptors ?? [];
+  const [depth] = options.flatMap((option) => {
+    if (option.type !== "select") return [];
+    const picked = option.options.find((item) => item.id === optionValue(config, option));
+    return picked ? [choiceLabel(option, picked)] : [];
+  });
+  // 窗口窄时深度会收起，提示里仍写全。
+  const name = depth ? `${label} · ${depth}` : label;
+  const popup = useRef<HTMLDivElement>(null);
+  const fast = options.some((option) => option.id === "fast" && optionValue(config, option) === true);
+
+  return (
+    <Popover onOpenChange={(open) => {
+      if (open && !inTask && remoteRun) void loadRemoteRuntimes();
+    }}>
+      <Tooltip content={name}>
+        <PopoverTrigger render={<ToolButton aria-label={name} />}>
+          <HarnessMark name={runtime?.harness ?? ""} />
+          <span className={cn("max-w-48 truncate", config.modelId && "font-medium text-accent")}>{label}</span>
+          {depth && <span className="@max-[560px]:hidden">{depth}</span>}
+          {fast && <Zap className="size-3! @max-[560px]:hidden" aria-label={t("option.fast")} />}
+          <ChevronDown className="size-3!" />
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverPopup
+        ref={popup} align="end" aria-label={t("assistant.title")}
+        // 打开就能搜模型；没有模型清单时按默认规则落焦。
+        initialFocus={() => popup.current?.querySelector("input") ?? true}
+        className={cn("flex h-95 overflow-hidden", inTask ? "w-72" : "w-115")}
+      >
+        {!inTask && <Assistants />}
+        {runtime ? <Models runtime={runtime} config={config} inTask={inTask} />
+          : <p className="p-3 text-xs text-fg-muted">{t("common.unselected")}</p>}
+      </PopoverPopup>
+    </Popover>
+  );
+}

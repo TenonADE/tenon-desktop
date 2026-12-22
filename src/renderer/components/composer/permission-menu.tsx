@@ -1,0 +1,67 @@
+import { Menu as BaseMenu } from "@base-ui/react/menu";
+import { Check, Eye, Pencil, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import type { SessionConfig } from "@tenonade/protocol";
+import { Menu, MenuPopup, MenuRadioGroup, MenuTrigger } from "@/components/ui/menu";
+import { Tooltip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
+import { cn } from "@/lib/cn";
+import { modeLabel, modeOf, modesOf, withMode, type Mode } from "@/lib/session-config";
+import { changeConfig } from "@/state/actions";
+import { useApp } from "@/state/store";
+import { useTarget } from "./target";
+import { ToolButton } from "./tool-button";
+
+const icons = {
+  "approval-required": Shield, "auto-accept-edits": Pencil, auto: ShieldCheck, "full-access": ShieldAlert, plan: Eye,
+} satisfies Record<Mode, unknown>;
+
+const chosen = (config: SessionConfig): Mode | "" => config.planMode ? "plan" : config.permissionMode ?? "";
+
+/** 放行方式。常驻显示当前这一档，完全放手标红。 */
+export function PermissionMenu() {
+  const t = useT();
+  const { runtime, config } = useTarget();
+  const inTask = useApp((state) => state.selectedId !== null);
+  if (!runtime) return null;
+  const modes = modesOf(runtime);
+  if (modes.length === 0) return null;
+  const mode = modeOf(config, runtime);
+  const Icon = mode ? icons[mode] : SlidersHorizontal;
+  const fallback = runtime.capabilities.defaultPermissionMode;
+
+  const item = (value: Mode | "", ItemIcon: typeof Shield, name: string, hint: string) => (
+    <BaseMenu.RadioItem
+      key={value} value={value} closeOnClick
+      className={cn("flex h-11 cursor-default items-center gap-2.5 rounded-md px-2 outline-none data-[highlighted]:bg-hover", value === "full-access" && "text-status-error")}
+    >
+      <ItemIcon className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{name}</span>
+        <span className="block truncate text-xs text-fg-subtle">{hint}</span>
+      </span>
+      <BaseMenu.RadioItemIndicator><Check className="size-3.5 text-accent" /></BaseMenu.RadioItemIndicator>
+    </BaseMenu.RadioItem>
+  );
+
+  return (
+    <Menu>
+      <Tooltip content={`${t("mode.title")} · ${modeLabel(mode)}`} shortcut="⇧Tab">
+        <MenuTrigger render={<ToolButton aria-label={modeLabel(mode)} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
+          <Icon />
+          <span className="truncate @max-[480px]:hidden">{modeLabel(mode)}</span>
+        </MenuTrigger>
+      </Tooltip>
+      <MenuPopup>
+        <div className="flex min-w-68 justify-between px-2 pt-1.5 pb-1 text-[11px] text-fg-subtle">
+          <span>{t("mode.title")}</span><span>{t("mode.shortcut")}</span>
+        </div>
+        <MenuRadioGroup value={chosen(config)} onValueChange={(value: Mode | "") => changeConfig(withMode(value || undefined))}>
+          {item("", SlidersHorizontal, t(fallback ? "mode.default" : "mode.native"),
+            fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint"))}
+          {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
+        </MenuRadioGroup>
+        {inTask && <p className="border-t border-line px-2 pt-1.5 pb-1 text-[11px] text-fg-subtle">{t("mode.next")}</p>}
+      </MenuPopup>
+    </Menu>
+  );
+}

@@ -1,0 +1,231 @@
+import { expect, test, type Page } from "@playwright/test";
+import { send, shot, withDesktop } from "./desktop";
+
+const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
+const queue = (page: Page) => page.getByRole("list", { name: "排队的内容" });
+const bubble = (page: Page, text: string) => page.locator(".selectable", { hasText: new RegExp(`^${text}$`) });
+
+/** 侧栏每个项目默认只显示最近几条，较早的任务要先展开。 */
+async function openEarlier(page: Page, title: string) {
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
+  await nav.getByText(title, { exact: true }).click();
+}
+
+/** 开一个新任务，停在第一次审批处：这一轮仍在进行。 */
+async function waiting(page: Page, title: string) {
+  await page.getByRole("button", { name: "新任务", exact: true }).click();
+  await send(page, title);
+  await expect(page.getByText(`收到：「${title}」`)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
+}
+
+test("模拟 daemon · 草稿按任务分开保存，切换和重启后还在，发送后清掉", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    // 首页打开就能写，已在首页时再点新建也回到输入框。
+    await expect(box(page)).toBeFocused();
+    await box(page).blur();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await expect(box(page)).toBeFocused();
+    const rows = page.getByRole("region", { name: "接着做" }).getByRole("button");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.first()).toContainText("等待你");
+
+    await box(page).fill("首页写到一半");
+    await expect(page.getByRole("region", { name: "接着做" })).toHaveCSS("opacity", "0");
+    await openEarlier(page, "总结这个项目");
+    await expect(box(page)).toHaveValue("");
+    await box(page).fill("参考 @核对");
+    await page.getByRole("option", { name: /核对开发流程/ }).click();
+    await expect(box(page)).toHaveValue("参考 @核对开发流程 ");
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await expect(box(page)).toHaveValue("首页写到一半");
+
+    const reopened = await start();
+    await expect(box(reopened)).toHaveValue("首页写到一半");
+    await openEarlier(reopened, "总结这个项目");
+    await expect(box(reopened)).toHaveValue("参考 @核对开发流程 ");
+    await expect(reopened.getByRole("button", { name: "查看任务 核对开发流程" })).toBeVisible();
+    await box(reopened).press("Enter");
+    await expect(box(reopened)).toHaveValue("");
+    await expect(reopened.getByText("参考 @核对开发流程", { exact: true })).toBeVisible();
+
+    const again = await start();
+    await expect(box(again)).toHaveValue("首页写到一半");
+    await openEarlier(again, "总结这个项目");
+    await expect(box(again)).toHaveValue("");
+  });
+});
+
+test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层选模型和深度，新任务和下一轮都生效", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const mode = (name: string) => page.getByRole("button", { name, exact: true });
+    await expect(mode("跟随助手")).toBeVisible();
+    await box(page).focus();
+    for (const name of ["每一步都问我", "改文件不用问", "让助手自己判断", "只看不改", "每一步都问我"]) {
+      await page.keyboard.press("Shift+Tab");
+      await expect(mode(name)).toBeVisible();
+    }
+    await expect(box(page)).toBeFocused();
+    // 完全放手只能点选。
+    await mode("每一步都问我").click();
+    await page.getByRole("menuitemradio", { name: /^完全放手/ }).click();
+    await expect(mode("完全放手")).toBeVisible();
+    await shot(page, "composer-full-access");
+    await box(page).press("Shift+Tab");
+    await expect(mode("每一步都问我")).toBeVisible();
+
+    // 搜索并用键盘选模型，再选深度。
+    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    const search = page.getByRole("combobox", { name: "找模型" });
+    await expect(search).toBeFocused();
+    await search.fill("sonnet");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await page.getByRole("radio", { name: "高", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Sonnet 5.6 · 高" })).toBeVisible();
+    await waiting(page, "换个模型试试");
+    await expect(page.getByRole("button", { name: "Sonnet 5.6 · 高" })).toBeVisible();
+    await expect(mode("每一步都问我")).toBeVisible();
+
+    // 已有任务里没有换助手，改动从下一轮生效：这一轮结束后配置仍是新选的。
+    await page.getByRole("button", { name: "Sonnet 5.6 · 高" }).click();
+    await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+    await expect(page.getByText("从下一轮开始生效")).toBeVisible();
+    await page.getByRole("option", { name: /^Opus/ }).click();
+    await page.keyboard.press("Escape");
+    // 新模型也有这一档深度，保留。
+    await expect(page.getByRole("button", { name: "Opus 5.6 · 高" })).toBeVisible();
+    await page.getByRole("button", { name: /^拒绝/ }).click();
+    await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
+    await send(page, "再来一轮");
+    await expect(page.getByText("收到：「再来一轮」")).toBeVisible();
+    // 发出后没有退回旧模型。
+    await expect(page.getByRole("button", { name: "Opus 5.6 · 高" })).toBeVisible();
+  });
+});
+
+test("模拟 daemon · 进行中插话和排队：马上说、修改、移除、结束后自动发送，停止后停住", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await waiting(page, "给列表加筛选");
+    await expect(box(page)).toHaveAttribute("placeholder", /^插一句话/);
+    await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+
+    // 有事等确认时 ⇧Tab 仍只切换放行方式。
+    await box(page).press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "每一步都问我", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
+
+    // 回车插话：进当前这一轮，不另开一轮。
+    await box(page).fill("顺便支持按月份");
+    await expect(page.getByRole("button", { name: "插话" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+    await box(page).press("Enter");
+    await expect(bubble(page, "顺便支持按月份")).toBeVisible();
+    await expect(box(page)).toHaveValue("");
+    await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
+
+    // ⌘回车排队。
+    for (const text of ["补一个空状态", "再跑一遍测试", "这条不要了", "写错的话"]) {
+      await box(page).fill(text);
+      await box(page).press("ControlOrMeta+Enter");
+    }
+    const items = queue(page).getByRole("listitem");
+    await expect(items).toHaveText([/^补一个空状态/, /^再跑一遍测试/, /^这条不要了/, /^写错的话/]);
+    await shot(page, "composer-queue");
+    await items.nth(2).getByRole("button", { name: "移除" }).click();
+    await items.nth(2).getByRole("button", { name: "放回输入框修改" }).click();
+    await expect(box(page)).toHaveValue("写错的话");
+    await box(page).fill("");
+    await items.first().getByRole("button", { name: "马上说" }).click();
+    await expect(bubble(page, "补一个空状态")).toBeVisible();
+    await expect(items).toHaveText([/^再跑一遍测试/]);
+
+    // 断线、切走再回来都还在。
+    await page.getByRole("button", { name: "模拟断线" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "正在重连" })).toBeVisible();
+    await expect(items).toHaveText([/^再跑一遍测试/]);
+    await expect(page.getByRole("status").filter({ hasText: "正在重连" })).toBeHidden();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("navigation").getByText("给列表加筛选").click();
+    await expect(items).toHaveText([/^再跑一遍测试/]);
+
+    // 这一轮结束后自动发送，只发一次。
+    await page.getByRole("button", { name: /^拒绝/ }).click();
+    await expect(page.getByText("收到：「再跑一遍测试」")).toBeVisible();
+    await expect(items).toHaveCount(0);
+    await expect(bubble(page, "再跑一遍测试")).toHaveCount(1);
+
+    // 用户停止后不自动发，等用户决定。
+    await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
+    await box(page).fill("停下后再说");
+    await box(page).press("ControlOrMeta+Enter");
+    await page.getByRole("button", { name: "停止" }).click();
+    await expect(page.getByText("上一轮没有做完，排队的内容先停在这里。")).toBeVisible();
+    await expect(items).toHaveText([/^停下后再说/]);
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+    await page.getByRole("button", { name: "继续发送" }).click();
+    await expect(page.getByText("收到：「停下后再说」")).toBeVisible();
+    await expect(items).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · 对话长度和额度：百分比常驻，点开看明细", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await waiting(page, "看看用量");
+    await expect(page.getByRole("button", { name: "额度 40%" })).toBeVisible();
+    const context = page.getByRole("button", { name: "对话长度 23%" });
+    await context.click();
+    const details = page.getByRole("dialog");
+    await expect(details).toContainText("46K / 200K");
+    await expect(details).toContainText("Claude 额度");
+    await expect(details).toContainText(/5 小时.*已用 40% · .+ 恢复/);
+    await expect(details).toContainText("更新于");
+    await page.keyboard.press("Escape");
+    // 没有上报过的任务不显示。
+    await openEarlier(page, "整理 README");
+    await expect(page.getByRole("button", { name: /^对话长度/ })).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · 最小窗口：文字逐级收起，按钮仍有名字，弹层不出界", async () => {
+  await withDesktop("mock", async (start, _home, electron) => {
+    const page = await start();
+    await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(760, 520));
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(760);
+    const inside = async (role: "dialog" | "menu") => {
+      const area = (await page.getByRole(role).last().boundingBox())!;
+      const view = await page.evaluate(() => [innerWidth, innerHeight]);
+      expect(area.x).toBeGreaterThanOrEqual(0);
+      expect(area.y).toBeGreaterThanOrEqual(0);
+      expect(area.x + area.width).toBeLessThanOrEqual(view[0]!);
+      expect(area.y + area.height).toBeLessThanOrEqual(view[1]!);
+    };
+    await expect(box(page)).toBeInViewport();
+    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await expect(page.getByRole("combobox", { name: "找模型" })).toBeVisible();
+    await inside("dialog");
+    await page.getByRole("option", { name: /^Opus/ }).click();
+    await page.getByRole("radio", { name: "最高" }).click();
+    await shot(page, "composer-min-model");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // 主区 504 宽：深度收起，名字里仍读得到。
+    const model = page.getByRole("button", { name: "Opus 5.6 · 最高" });
+    await expect(model.getByText("最高")).toBeHidden();
+    await expect(model.getByText("Opus 5.6")).toBeVisible();
+    await page.getByRole("button", { name: "跟随助手" }).click();
+    await expect(page.getByRole("menu").getByText("完全放手")).toBeVisible();
+    await inside("menu");
+    await page.keyboard.press("Escape");
+    await shot(page, "composer-min-home");
+    await waiting(page, "窄窗口里也能用");
+    await expect(page.getByRole("button", { name: "停止" })).toBeInViewport();
+    await shot(page, "composer-min-task");
+  });
+});

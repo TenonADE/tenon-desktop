@@ -2,7 +2,7 @@ import { decodeEvent, type SessionEvent } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_NAMES, fixture } from "../lib/mock/fixtures";
 import { snapshotOf } from "../lib/mock/mock-daemon";
-import { currentPeer, emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+import { contextOf, currentPeer, emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 
 // 与协议客户端一致：先解码校验，再交给 reducer。
 const decoded = (name: string) => fixture(name).map((event) => decodeEvent(event) as SessionEvent);
@@ -24,6 +24,18 @@ const view = ({
 });
 
 describe("reduceSession", () => {
+  it("对话长度沿用同一 Run 上次的上报，换 Run 后没有新数据就不显示", () => {
+    const at = { sessionId: "s", seq: 1 };
+    const turn = (id: string, runId: string): SessionEvent =>
+      ({ type: "TurnStarted", ...at, turn: { type: "Turn", id, runId, text: "", config: {}, status: "running" } });
+    const usage = (runId: string, extra = {}): SessionEvent => ({ type: "UsageUpdated", ...at, runId, inputTokens: 1, outputTokens: 1, ...extra });
+    const first = fold([turn("t1", "run1"), usage("run1", { contextUsedTokens: 50, contextLimitTokens: 200 }), usage("run1", { contextUsedTokens: 80 }), usage("run1")]);
+    expect(contextOf(first)).toEqual({ used: 80, limit: 200 });
+    const moved = reduceSession(first, turn("t2", "run2"));
+    expect(contextOf(moved)).toBeUndefined();
+    expect(contextOf(reduceSession(moved, usage("run2")))).toBeUndefined();
+  });
+
   it("增量在原条目上拼接，更新整条替换，每个条目只占一个位置", () => {
     const events = decoded("streaming");
     const partial = fold(events.slice(0, 10));

@@ -2,21 +2,25 @@
 import { decodeCommand } from "@tenonade/protocol";
 import type {
   ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerTarget, PluginActionValues,
-  ProjectGrant, QuestionAnswer, RemoteTarget, Runtime, Session, SessionPlugin,
+  ProjectGrant, QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo, HostResult } from "../../shared/bridge";
 import { toastError } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { peerErrorHint } from "../lib/peers";
 import { applyPlugins, manageProjects, superAgent as agentBinding } from "../lib/plugins";
+import { mergeConfig, sameConfig } from "../lib/session-config";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoDaemon } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
-import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot } from "./session-reducer";
 import {
-  cacheLocalPeer, cachedLocalPeer, isScratch, loadReadSeq, markRead, updateSlice, useApp, type ConnectHostRequest,
-  type Draft,
+  flushInputs, loadDrafts, placeSent, removeQueued, restoreInput, setInput, updateOutbox, type Input, type Queued,
+} from "./outbox";
+import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+import {
+  cacheLocalPeer, cachedLocalPeer, isScratch, markRead, readStored, sessionConfig, sessionRuntime, updateSlice, useApp,
+  type AppState, type ConnectHostRequest, type Draft,
 } from "./store";
 import { t } from "../i18n";
 
@@ -43,7 +47,11 @@ export const errorCode = (error: unknown) =>
 /** 启动协议客户端。mock 为 true 时连渲染层内的模拟 daemon。openId 是连上后要打开的会话。 */
 export function startClient(mock: boolean, host: HostInfo | null, openId?: string): void {
   client?.stop();
-  useApp.setState({ ...useApp.getInitialState(), mock, host, readSeq: loadReadSeq(host), pendingOpen: openId });
+  flushInputs();
+  live.clear();
+  useApp.setState({
+    ...useApp.getInitialState(), mock, host, readSeq: readStored<number>("read-seq", host), ...loadDrafts(host), pendingOpen: openId,
+  });
   demo = mock ? createDemoDaemon() : undefined;
   const c: ProtocolClient = new ProtocolClient({
     open: demo ? demo.open : (handlers) => openPortTransport(host?.id ?? null, handlers),
@@ -57,6 +65,7 @@ export function startClient(mock: boolean, host: HostInfo | null, openId?: strin
     onPlugins: (update) => useApp.setState((state) => ({ plugins: applyPlugins(state.plugins, update) })),
     onPluginView: (pluginId) => void loadPluginView(pluginId),
     onStatus: (status, detail) => {
+      if (status !== "open") live.clear();
       useApp.setState({
         connection: { status, ...(detail ? { detail } : {}) }, localPort: undefined, features: c.features,
       });
@@ -105,12 +114,24 @@ function follow(id: string): void {
   c.subscribe(
     id,
     {
-      onEvent: (event, live) => {
-        updateSlice(id, (slice) => (live ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
+      onEvent: (event, isLive) => {
+        const before = useApp.getState().sessions[id];
+        updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
+        if (event.type === "SessionUpdated") settleConfig(id, before?.session);
         // 正在看的会话，新完成的回复直接算已读。
         if (event.type === "TurnEnded" && useApp.getState().selectedId === id) markRead(id);
+        const confirmed = !!before?.pendingRequests.length && !useApp.getState().sessions[id]!.pendingRequests.length;
+        if (event.type === "TurnEnded" || confirmed) pump(id);
       },
-      onSnapshot: (snapshot) => updateSlice(id, (slice) => sliceFromSnapshot(snapshot, slice)),
+      onSnapshot: (snapshot) => {
+        const before = useApp.getState().sessions[id]?.session;
+        updateSlice(id, (slice) => sliceFromSnapshot(snapshot, slice));
+        settleConfig(id, before);
+      },
+      onLive: () => {
+        live.add(id);
+        pump(id);
+      },
     },
     useApp.getState().sessions[id]?.cursor ?? 0,
   );
@@ -376,6 +397,7 @@ export function newDraft(coordinator = false) {
   const { draft } = useApp.getState();
   setDraft({ plugins: coordinator ? [{ pluginId: "super-agent" }] : draft.plugins?.filter((p) => p.pluginId !== "super-agent") });
   selectSession(null);
+  useApp.setState((state) => ({ draftOpened: state.draftOpened + 1 }));
 }
 
 export async function refreshReferences() {
@@ -414,41 +436,196 @@ export async function handoff(sessionId: string, toRuntimeId: string, remote?: R
   }
 }
 
-export async function sendMessage(text: string, refs: string[] = []) {
+// —— 发送、插话和排队 ——
+
+/** 已追上最新事件的会话。没追上时看到的状态可能是旧的，不能据此自动发送。 */
+const live = new Set<string>();
+/** 这次连接上发出、还在等结果的项。 */
+const inFlight = new Set<string>();
+
+const DRAFT = "$draft";
+const AGENT_DRAFT = "$agent";
+
+/** 当前输入框对应的草稿键。 */
+export const inputKey = (state: AppState) => state.selectedId ?? (agentBinding(state.draft.plugins) ? AGENT_DRAFT : DRAFT);
+
+export type SendMode = "send" | "steer" | "queue";
+
+/** 这段话现在怎么发：空闲时直接发送，进行中能插话就插话，否则排队。协议的插话不能带引用，带引用的一律排队。 */
+export function sendModeOf(state: AppState, id: string, mentions: number): SendMode {
+  const slice = state.sessions[id];
+  if (!slice?.activeTurnId) {
+    const waiting = slice?.sending || state.outbox[id]?.items.some((item) => item.sent);
+    return waiting ? "queue" : "send";
+  }
+  const steer = slice.session && sessionRuntime(state, slice.session)?.capabilities.steer;
+  return steer && !mentions ? "steer" : "queue";
+}
+
+/** 发送输入框里的内容。queue 为 true 时进行中也不插话，排到这一轮之后。 */
+export async function sendInput(key: string, queue = false): Promise<void> {
+  const state = useApp.getState();
+  const input = state.inputs[key];
+  const text = input?.text.trim();
+  if (!text) return;
+  const item: Queued = { id: crypto.randomUUID(), text, mentions: input!.mentions };
+  if (key === DRAFT || key === AGENT_DRAFT) return createTask(key, item);
+  setInput(key, { text: "", mentions: [] });
+  const mode = sendModeOf(state, key, item.mentions.length);
+  if (mode === "send") post(key, { ...item, direct: true }, "send");
+  else if (mode === "steer" && !queue) post(key, item, "steer");
+  else updateOutbox(key, (box) => ({ ...box, items: [...box.items, item] }));
+  flushInputs();
+}
+
+/** 新建任务并发出第一句话。没建成时内容留在输入框里。 */
+async function createTask(key: string, item: Queued): Promise<void> {
   const c = must();
-  let id = useApp.getState().selectedId;
+  const { draft, plugins: installed } = useApp.getState();
+  const { projectId, runtimeId, remote, plugins } = draft;
+  const config = mergeConfig(draft.config ?? {}, {});
   try {
-    if (!id) {
-      const { projectId, runtimeId, remote, plugins, modelId, permissionMode } = useApp.getState().draft;
-      if (agentBinding(plugins) && !useApp.getState().plugins.some((p) => p.manifest.id === "super-agent" && p.enabled)) {
-        throw new Error(t("error.agentDisabled"));
-      }
-      if (!projectId || !runtimeId) throw new Error(t("error.pickFirst"));
-      // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
-      const session = await c.request({
-        type: "CreateSession", projectId, runtimeId, title: text.slice(0, 40),
-        ...(remote ? { remote } : {}),
-        ...(plugins?.length ? { plugins } : {}),
-        ...(modelId || permissionMode ? { config: { modelId, permissionMode } } : {}),
-      });
-      if (c !== client) return;
-      // 插件绑定只对这一个新会话生效，不带到下一个草稿。
-      setDraft({ plugins: [], permissionMode: undefined, modelId: undefined });
-      addSession(session);
-      selectSession(session.id);
-      id = session.id;
+    if (agentBinding(plugins) && !installed.some((p) => p.manifest.id === "super-agent" && p.enabled)) {
+      throw new Error(t("error.agentDisabled"));
     }
-    const sessionId = id;
-    updateSlice(sessionId, (slice) => ({ ...slice, sending: true }));
-    const [first, ...rest] = refs;
-    await c.request({ type: "SendTurn", sessionId, text, ...(first ? { references: [first, ...rest] } : {}) });
-    return { sent: true, id };
+    if (!projectId || !runtimeId) throw new Error(t("error.pickFirst"));
+    // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
+    const session = await c.request({
+      type: "CreateSession", projectId, runtimeId, title: item.text.slice(0, 40),
+      ...(remote ? { remote } : {}),
+      ...(plugins?.length ? { plugins } : {}),
+      ...(Object.keys(config).length ? { config } : {}),
+    });
+    if (c !== client) return;
+    // 插件绑定只对这一个新会话生效，不带到下一个草稿。
+    setDraft({ plugins: [], config: undefined });
+    addSession(session);
+    post(session.id, { ...item, direct: true }, "send");
+    setInput(key, { text: "", mentions: [] });
+    flushInputs();
+    selectSession(session.id);
+  } catch (error) {
+    if (c === client) toastError(t("error.send"), errorText(error));
+  }
+}
+
+function commandFor(id: string, { text, mentions }: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
+  const state = useApp.getState();
+  if (mode === "steer") return { type: "SteerTurn", sessionId: id, turnId: state.sessions[id]!.activeTurnId!, text };
+  const [first, ...rest] = mentions.map((mention) => mention.id);
+  return {
+    type: "SendTurn", sessionId: id, text, ...(first ? { references: [first, ...rest] } : {}),
+    ...(state.nextConfig[id] ? { config: sessionConfig(state, id) } : {}),
+  };
+}
+
+/** 先记下要发的命令再发出，中途退出或断线后可以接着确认。 */
+function post(id: string, item: Queued, mode: "send" | "steer"): void {
+  const sent = commandFor(id, item, mode);
+  updateOutbox(id, (box) => ({ ...box, items: placeSent(box.items, { ...item, sent }) }));
+  if (mode === "send") updateSlice(id, (slice) => ({ ...slice, sending: true }));
+  void deliver(id, { ...item, sent }, sent);
+}
+
+async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Promise<void> {
+  const c = must();
+  inFlight.add(item.id);
+  try {
+    const result = await c.request(sent, item.id);
+    if (c !== client) return;
+    removeQueued(id, item.id);
+    // 重发时这一轮可能早已开始甚至结束，已看到它的条目就不再算发送中。
+    if (result.type === "Turn") {
+      updateSlice(id, (slice) => ({ ...slice, sending: !slice.items.some((entry) => entry.turnId === result.id) }));
+    }
   } catch (error) {
     if (c !== client) return;
-    if (id) updateSlice(id, (slice) => ({ ...slice, sending: false }));
-    toastError(t("error.send"), errorText(error));
-    return { sent: false, id };
+    if (sent.type === "SendTurn") updateSlice(id, (slice) => ({ ...slice, sending: false }));
+    // 断线时不知道有没有送到，留着命令，重连后用同一个 ID 再发。
+    if (!(error instanceof RequestError) && useApp.getState().connection.status !== "open") return;
+    refused(id, item, sent, error);
+  } finally {
+    inFlight.delete(item.id);
   }
+  pump(id);
+}
+
+/** daemon 明确没有收下：插话转为排队；直接发送的退回输入框；排队的停住等用户决定。 */
+function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: unknown): void {
+  const code = errorCode(error);
+  const busy = sent.type === "SendTurn" && (code === "TurnBusy" || code === "SessionBusy");
+  if (item.direct && !busy) {
+    updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
+    restoreInput(id, item);
+    toastError(t("error.send"), errorText(error));
+    return;
+  }
+  const { text, mentions } = item;
+  const stop = sent.type === "SendTurn" && !busy;
+  updateOutbox(id, (box) => ({
+    items: box.items.map((entry) => entry.id === item.id ? { id: item.id, text, mentions } : entry),
+    ...(box.paused || stop ? { paused: true } : {}),
+  }));
+  // 插话时这一轮刚好结束，接着当新的一轮发出，不必打扰用户。
+  if (sent.type === "SteerTurn" && code !== "TurnNotActive") toastError(t("queue.steerFailed"), errorText(error));
+  if (stop) toastError(t("queue.sendFailed"), errorText(error));
+  // 别的操作占着会话时不一定有轮次事件，稍后再试。
+  if (busy) setTimeout(() => pump(id), 1000);
+}
+
+/** 推进一个会话的队列：重发结果不明的；空闲、没有等用户确认的事且上一轮正常结束时，发出下一条。 */
+function pump(id: string): void {
+  const { outbox, sessions } = useApp.getState();
+  const box = outbox[id];
+  const slice = sessions[id];
+  if (!box || !slice || !live.has(id)) return;
+  for (const item of box.items) if (item.sent && !inFlight.has(item.id)) void deliver(id, item, item.sent);
+  if (box.paused || isBusy(slice) || slice.pendingRequests.length || box.items.some((item) => item.sent)) return;
+  if (slice.lastTurn?.status === "completed") post(id, box.items[0]!, "send");
+  else updateOutbox(id, (current) => ({ ...current, paused: true }));
+}
+
+const isBusy = (slice: SessionSlice) => slice.activeTurnId !== undefined || slice.sending;
+
+/** 不再等：进行中就插话，空闲就作为下一轮发出。 */
+export function sendQueuedNow(id: string, itemId: string): void {
+  const state = useApp.getState();
+  const item = state.outbox[id]?.items.find((entry) => entry.id === itemId);
+  if (!item || item.sent) return;
+  const mode = sendModeOf(state, id, item.mentions.length);
+  if (mode !== "queue") post(id, item, mode);
+}
+
+/** 停住的队列接着发。 */
+export function resumeQueue(id: string): void {
+  updateOutbox(id, ({ items }) => ({ items }));
+  const { outbox, sessions } = useApp.getState();
+  const first = outbox[id]?.items[0];
+  if (first && !first.sent && !isBusy(sessions[id]!)) post(id, first, "send");
+}
+
+/** 放回输入框修改。 */
+export function editQueued(id: string, item: Queued): void {
+  removeQueued(id, item.id);
+  restoreInput(id, item);
+}
+
+/** 改当前任务的模型、选项或放行方式。新任务直接生效，已有任务随下一轮发出。 */
+export function changeConfig(change: SessionConfig): void {
+  const { selectedId: id, draft } = useApp.getState();
+  if (!id) return setDraft({ config: mergeConfig(draft.config ?? {}, change) });
+  useApp.setState((state) => ({ nextConfig: { ...state.nextConfig, [id]: { ...state.nextConfig[id], ...change } } }));
+  settleConfig(id);
+}
+
+/** 改动已随一轮生效，或换了助手后不再适用，就清掉。before 是更新前的会话。 */
+function settleConfig(id: string, before?: Session): void {
+  const state = useApp.getState();
+  const session = state.sessions[id]?.session;
+  if (!state.nextConfig[id] || !session) return;
+  if ((before ?? session).runtimeId === session.runtimeId && !sameConfig(session.config, sessionConfig(state, id))) return;
+  const { [id]: _, ...nextConfig } = state.nextConfig;
+  useApp.setState({ nextConfig });
 }
 
 export async function stopTurn(sessionId: string): Promise<void> {

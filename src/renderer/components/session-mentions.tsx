@@ -1,14 +1,16 @@
 import { AtSign, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { Popover, PopoverPopup } from "@/components/composer/popover";
+import { ToolButton } from "@/components/composer/tool-button";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
-import { openSession, refreshReferences, sendMessage } from "@/state/actions";
+import { openSession, refreshReferences } from "@/state/actions";
+import { setInput, type Input } from "@/state/outbox";
 import { useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
-interface Mention { id: string; title: string }
-interface Input { text: string; mentions: Mention[] }
 const empty: Input = { text: "", mentions: [] };
 
 export function mentionAt(text: string, caret: number) {
@@ -19,17 +21,15 @@ export function mentionAt(text: string, caret: number) {
   if (!/[\r\n]/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
-/** 输入和选中的引用跟随当前会话。文本里的 @ 只负责查找，选中后才附上 ID。 */
-export function useMessageInput(key: string, canSend: boolean) {
+/** 一段草稿的编辑：文字、引用查找和按键。文本里的 @ 只负责查找，选中后才附上 ID。onEnter 收到是否按着 ⌘。 */
+export function useMessageInput(key: string, { onEnter, onCycle }: { onEnter(meta: boolean): void; onCycle: (() => void) | undefined }) {
   const t = useT();
   const enabled = useApp((state) => state.features.sessionCollaboration);
-  const [inputs, setInputs] = useState<Record<string, Input>>({});
-  const input = inputs[key] ?? empty;
-  const { text, mentions } = input;
+  const { text, mentions } = useApp((state) => state.inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<(NonNullable<ReturnType<typeof mentionAt>> & { key: string })>();
   const [index, setIndex] = useState(0);
-  const [sending, setSending] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const open = enabled && lookup?.key === key;
   const sessions = useApp(useShallow((state) => open ? state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.session;
@@ -40,13 +40,21 @@ export function useMessageInput(key: string, canSend: boolean) {
   const options = sessions.filter((s) => s.id.toLowerCase().includes(query) || s.title?.toLowerCase().includes(query));
   const current = Math.min(index, Math.max(0, options.length - 1));
 
+  // 打开页面就能写，有事等确认时焦点留给确认区；已在首页时再点“新任务”也回到输入框。
+  useEffect(() => {
+    const now = useApp.getState();
+    if (!now.selectedId || !now.sessions[now.selectedId]?.pendingRequests.length) ref.current?.focus();
+    return useApp.subscribe((state, before) => {
+      if (state.draftOpened !== before.draftOpened) ref.current?.focus();
+    });
+  }, []);
   useEffect(() => { if (open) void refreshReferences(); }, [open]);
   useEffect(() => {
     if (open) document.getElementById("reference-" + current)?.scrollIntoView({ block: "nearest" });
   }, [open, current]);
 
   const change = (value: string, selected = mentions) => {
-    setInputs((prev) => ({ ...prev, [key]: { text: value, mentions: selected.filter((m) => value.includes("@" + m.title)) } }));
+    setInput(key, { text: value, mentions: selected.filter((m) => value.includes("@" + m.title)) });
   };
   function search(value: string, caret: number) {
     if (!enabled) return;
@@ -71,29 +79,6 @@ export function useMessageInput(key: string, canSend: boolean) {
     focus(before.length);
   }
 
-  const ready = canSend && !!text.trim() && !sending;
-  async function submit() {
-    if (!ready) return;
-    setLookup(undefined);
-    setSending(true);
-    try {
-      const result = await sendMessage(text.trim(), mentions.map((m) => m.id));
-      if (!result) return;
-      setInputs((prev) => {
-        if (prev[key] !== input) return prev;
-        const next = { ...prev };
-        if (result.sent) delete next[key];
-        else if (result.id && result.id !== key) {
-          next[result.id] = input;
-          delete next[key];
-        }
-        return next;
-      });
-    } finally {
-      setSending(false);
-    }
-  }
-
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (open && event.key === "Escape") {
@@ -103,31 +88,38 @@ export function useMessageInput(key: string, canSend: boolean) {
       event.preventDefault();
       if (event.key === "Enter" || event.key === "Tab") pick(current);
       else setIndex((current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+    } else if (event.key === "Tab" && event.shiftKey && onCycle) {
+      event.preventDefault();
+      onCycle();
     } else if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      void submit();
+      setLookup(undefined);
+      onEnter(event.metaKey || event.ctrlKey);
     }
   }
 
-  const popup = open && (
-    <div className="absolute inset-x-0 bottom-full z-30 mb-2 rounded-xl border border-line bg-raised p-1.5 shadow-lg">
-      <p className="px-2 py-1 text-xs text-fg-muted">{t("composer.findSession")}</p>
-      <div role="listbox" id="references" aria-label={t("composer.mention")} className="max-h-52 overflow-auto">
-        {options.length === 0 && <p className="p-2 text-xs text-fg-muted">{t("composer.noMatches")}</p>}
-        {options.map((s, at) => (
-          <button key={s.id} type="button" role="option" aria-selected={at === current} id={"reference-" + at}
-            onMouseDown={(event) => event.preventDefault()} onClick={() => pick(at)} title={s.id}
-            className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover", at === current && "bg-selected")}>
-            <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
-            <span className="max-w-36 truncate text-xs text-fg-muted">{projects.find((p) => p.id === s.projectId)?.name}</span>
-            <span className="font-mono text-[11px] text-fg-subtle">{s.id.slice(0, 8)}</span>
-          </button>
-        ))}
-      </div>
-    </div>
+  // 焦点一直留在输入框里，弹层只负责定位：上方放不下时翻到下面。
+  const popup = (
+    <Popover open={open} onOpenChange={(next) => !next && setLookup(undefined)}>
+      <PopoverPopup anchor={box} initialFocus={false} finalFocus={false} aria-label={t("composer.mention")} className="w-(--anchor-width) p-1.5">
+        <p className="px-2 py-1 text-xs text-fg-muted">{t("composer.findSession")}</p>
+        <div role="listbox" id="references" aria-label={t("composer.mention")} className="max-h-52 overflow-auto">
+          {options.length === 0 && <p className="p-2 text-xs text-fg-muted">{t("composer.noMatches")}</p>}
+          {options.map((s, at) => (
+            <button key={s.id} type="button" role="option" aria-selected={at === current} id={"reference-" + at}
+              onMouseDown={(event) => event.preventDefault()} onClick={() => pick(at)} title={s.id}
+              className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover", at === current && "bg-selected")}>
+              <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
+              <span className="max-w-36 truncate text-xs text-fg-muted">{projects.find((p) => p.id === s.projectId)?.name}</span>
+              <span className="font-mono text-[11px] text-fg-subtle">{s.id.slice(0, 8)}</span>
+            </button>
+          ))}
+        </div>
+      </PopoverPopup>
+    </Popover>
   );
   const links = mentions.length > 0 && (
-    <div className="flex flex-wrap gap-1 px-3 pt-2">
+    <div className="flex flex-wrap gap-1 px-1 pb-2">
       {mentions.map(({ id, title }) => (
         <span key={id} className="flex max-w-56 items-center gap-1 rounded-md bg-hover pl-2 text-xs text-fg-muted">
           <button type="button" title={id} className="truncate hover:underline" onClick={() => openSession(id)}
@@ -139,17 +131,18 @@ export function useMessageInput(key: string, canSend: boolean) {
     </div>
   );
   const trigger = enabled && (
-    <Button size="icon-sm" variant="ghost" aria-label={t("composer.mention")} title={t("composer.mention")}
-      onClick={() => {
+    <Tooltip content={t("composer.mention")}>
+      <ToolButton aria-label={t("composer.mention")} className="px-1.5" onClick={() => {
         const caret = ref.current?.selectionStart ?? text.length;
         const start = text.slice(0, caret) + (caret && !/\s$/.test(text.slice(0, caret)) ? " @" : "@");
         const value = start + text.slice(ref.current?.selectionEnd ?? caret);
         change(value);
         search(value, start.length);
         focus(start.length);
-      }}><AtSign /></Button>
+      }}><AtSign /></ToolButton>
+    </Tooltip>
   );
-  return { ready, submit, popup, links, trigger, field: {
+  return { text, mentions, box, popup, links, trigger, field: {
     ref, value: text, onKeyDown, onBlur: () => setLookup(undefined),
     "aria-controls": open ? "references" : undefined,
     "aria-activedescendant": open && options.length ? "reference-" + current : undefined,

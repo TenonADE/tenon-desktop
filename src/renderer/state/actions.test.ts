@@ -1,6 +1,7 @@
 // 界面动作连模拟 daemon（演示场景，已协商 remoteRun）：新会话和交接带上所选的远端目标。
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { handoff, loadAgentApproval, sendMessage, setAgentApproval, setDraft, startClient, stopTurn } from "./actions";
+import { handoff, loadAgentApproval, sendInput, setAgentApproval, setDraft, startClient, stopTurn } from "./actions";
+import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
 import { useApp } from "./store";
 
@@ -26,7 +27,8 @@ afterAll(() => vi.unstubAllGlobals());
 describe("远端 Run 的界面动作", () => {
   it("选中其他电脑上的 Runtime 后，新会话带 remote 并在那台电脑上运行", async () => {
     setDraft({ projectId: "p-tenon", runtimeId: "MacBook:codex:personal", remote: onMacbook });
-    await sendMessage("在 MacBook 上补测试");
+    setInput("$draft", { text: "在 MacBook 上补测试", mentions: [] });
+    await sendInput("$draft");
     const id = useApp.getState().selectedId!;
     expect(useApp.getState().sessions[id]?.session).toMatchObject({ runtimeId: "MacBook:codex:personal", remote: onMacbook });
     await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);

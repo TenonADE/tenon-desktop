@@ -1,0 +1,58 @@
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Menu, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+
+interface Option {
+  id: string;
+  name: string;
+  detail?: string;
+  /** 不可选的原因。 */
+  disabled?: string;
+}
+
+export function Picker({
+  label,
+  title,
+  value,
+  options,
+  more,
+  onChange,
+  onOpen,
+}: {
+  label: string;
+  title: string;
+  value: string | undefined;
+  options: Option[];
+  /** 同一组单选里另起标题的一段，例如其他电脑上的 Runtime。 */
+  more?: { title: string; options: Option[] };
+  onChange: (id: string) => void;
+  onOpen?: () => void;
+}) {
+  const item = (option: Option) => (
+    <MenuRadioItem
+      key={option.id} value={option.id} title={option.disabled ?? option.detail} disabled={!!option.disabled} closeOnClick
+      className="data-[disabled]:opacity-50"
+    >
+      {option.name}
+      {(option.disabled ?? option.detail) && (
+        <span className="max-w-60 truncate text-fg-muted">{option.disabled ?? option.detail}</span>
+      )}
+    </MenuRadioItem>
+  );
+  return (
+    <Menu onOpenChange={(open) => open && onOpen?.()}>
+      <MenuTrigger render={<Button variant="ghost" size="sm" />}>
+        <span className="max-w-44 truncate">{label}</span>
+        <ChevronDown />
+      </MenuTrigger>
+      <MenuPopup>
+        <MenuLabel>{title}</MenuLabel>
+        <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as string)}>
+          {options.map(item)}
+          {more && <MenuLabel>{more.title}</MenuLabel>}
+          {more?.options.map(item)}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}

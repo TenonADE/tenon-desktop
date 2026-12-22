@@ -39,7 +39,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
 
     // 新会话。
     await page.getByRole("button", { name: "New task" }).click();
-    await expect(page.getByRole("heading", { name: "Start a new task" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^(Good |It's late)/ })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", /^Describe what you want to do/);
     await page.getByRole("button", { name: "Claude", exact: true }).click();
     await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("Ready · v2.1.0");

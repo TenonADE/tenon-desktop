@@ -1,6 +1,7 @@
 import { appearance } from "./messages/appearance";
 import { common } from "./messages/common";
 import { composer } from "./messages/composer";
+import { input } from "./messages/input";
 import { lib } from "./messages/lib";
 import { main } from "./messages/main";
 import { settings } from "./messages/settings";
@@ -9,4 +10,4 @@ import { sidebar } from "./messages/sidebar";
 import { steps } from "./messages/steps";
 import { thread } from "./messages/thread";
 
-export const zh = { ...common.zh, ...appearance.zh, ...shell.zh, ...composer.zh, ...thread.zh, ...steps.zh, ...settings.zh, ...lib.zh, ...main.zh, ...sidebar.zh };
+export const zh = { ...common.zh, ...appearance.zh, ...shell.zh, ...composer.zh, ...input.zh, ...thread.zh, ...steps.zh, ...settings.zh, ...lib.zh, ...main.zh, ...sidebar.zh };

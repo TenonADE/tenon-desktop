@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.gen.css";
 @import "./shell.css";
+@import "./composer.css";
 @import "./thread.css";
 
 /* 设计 token（tokens.gen.css 中的 --tn-*）映射到 Tailwind 的主题变量。 */

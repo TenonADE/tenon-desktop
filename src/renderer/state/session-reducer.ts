@@ -30,7 +30,7 @@ export interface SessionSlice {
   lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
   /** 待回答的审批、委派授权和提问条目 ID。 */
   pendingRequests: string[];
-  usage?: Tokens & { runId: string };
+  usage?: Tokens & { runId: string; contextUsedTokens?: number; contextLimitTokens?: number };
   /** 插件唤醒的轮次：turnId → 唤醒它的插件和本轮用量。 */
   pluginTurns: Record<string, PluginTurn>;
   /** 最近开始的一轮，它之后的 UsageUpdated 计入这一轮。 */
@@ -147,7 +147,16 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
       }
     }
     case "UsageUpdated": {
-      const usage = { runId: event.runId, inputTokens: event.inputTokens, outputTokens: event.outputTokens };
+      // 不是每次上报都带对话长度，同一 Run 内沿用上次的。
+      const previous = slice.usage?.runId === event.runId ? slice.usage : undefined;
+      const { runId, inputTokens, outputTokens } = event;
+      const contextUsedTokens = event.contextUsedTokens ?? previous?.contextUsedTokens;
+      const contextLimitTokens = event.contextLimitTokens ?? previous?.contextLimitTokens;
+      const usage = {
+        runId, inputTokens, outputTokens,
+        ...(contextUsedTokens === undefined ? {} : { contextUsedTokens }),
+        ...(contextLimitTokens === undefined ? {} : { contextLimitTokens }),
+      };
       const id = slice.latestTurn?.id;
       const wake = id ? slice.pluginTurns[id] : undefined;
       if (!id || !wake?.base || wake.runId !== event.runId) return { ...slice, usage };
@@ -221,6 +230,12 @@ export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): 
   }
   if (snapshot.usage) slice = reduceSession(slice, snapshot.usage);
   return { ...slice, runStarted: runIds.size > 0, cursor: snapshot.cursor };
+}
+
+/** 对话占了模型上限的多少。没有数据，或换了 Run 还没上报时为 undefined。 */
+export function contextOf({ usage, latestTurn }: SessionSlice): { used: number; limit: number } | undefined {
+  if (!usage?.contextLimitTokens || usage.contextUsedTokens === undefined || (latestTurn && latestTurn.runId !== usage.runId)) return;
+  return { used: usage.contextUsedTokens, limit: usage.contextLimitTokens };
 }
 
 const BUSY_DELEGATION: DelegationState[] = ["queued", "accepted", "running", "awaiting_input", "reported"];
