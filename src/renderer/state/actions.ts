@@ -1,8 +1,8 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
 import type {
-  AssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerAccess, PeerGrant, PeerIdentity, PeerTarget, PluginActionValues,
-  ProjectGrant, QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SteerTurn,
+  AssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, PluginActionValues,
+  QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -465,6 +465,18 @@ export async function pickProject(): Promise<void> {
 
 // —— 电脑配对与跨机跳转 ——
 
+// 同一台电脑的本机写入按顺序完成。上次失败仍让下一次执行，切换设置页不打断队列。
+const peerWrites = new Map<string, Promise<unknown>>();
+async function writePeer<T>(peerId: string, write: () => Promise<T>): Promise<T> {
+  const next = (peerWrites.get(peerId) ?? Promise.resolve()).then(write, write);
+  peerWrites.set(peerId, next);
+  try {
+    return await next;
+  } finally {
+    if (peerWrites.get(peerId) === next) peerWrites.delete(peerId);
+  }
+}
+
 export async function pairHost(link: string): Promise<HostInfo> {
   if (useApp.getState().mock) {
     const host = pairDemoHost(link.trim());
@@ -490,6 +502,12 @@ async function bindPeer(remote: ProtocolClient, identity: PeerIdentity) {
   return binding.pairedClientId;
 }
 
+// ListPeers 也包含纯入站来源。旧端没有登记标记时，只有已启用的出站能确认存在。
+async function outboundTarget(local: ProtocolClient, id: string) {
+  const { peers } = await local.request({ type: "ListPeers" });
+  return peers.find(peer => peer.peerId === id && (peer.outboundRegistered ?? peer.outboundEnabled));
+}
+
 /** 两端都就绪才继续。断线或窗口退出时保留待办，下一次连接从主进程重新取。 */
 async function syncPeer(remote: ProtocolClient) {
   const id = remote.hostId;
@@ -507,15 +525,7 @@ async function syncPeer(remote: ProtocolClient) {
     const host = await bridge.takePendingPeer(id);
     if (!host || !current()) return;
     let { pairedClientId } = host;
-    if (pairedClientId) {
-      // 地址变化只更新本机已有的出站登记，不能恢复本机用户已经忘记的目标。
-      const { peers } = await local.request({ type: "ListPeers" });
-      if (!current()) return;
-      if (!peers.some(peer => peer.peerId === id)) {
-        await bridge.finishPeer(id, host.updateId);
-        return;
-      }
-    } else {
+    if (!pairedClientId) {
       const identity = await local.request({ type: "GetPeerIdentity" });
       if (!current()) return;
       pairedClientId = await bindPeer(remote, identity).catch(async error => {
@@ -525,26 +535,46 @@ async function syncPeer(remote: ProtocolClient) {
         }
         throw error;
       });
-      if (!current()) return;
     }
-    const peer = await local.request({
-      type: "RegisterPeerTarget", peerId: id, deviceId: host.deviceId, name: host.name,
-      addresses: host.addresses, pairedClientId,
+    await writePeer(id, async () => {
+      // 等待期间可能已经移除并重新配对，旧连接不再登记。
+      if (!current()) return;
+      if (host.pairedClientId) {
+        const target = await outboundTarget(local, id);
+        if (!current()) return;
+        if (!target) return bridge.finishPeer(id, host.updateId);
+      }
+      const peer = await local.request({
+        type: "RegisterPeerTarget", peerId: id, deviceId: host.deviceId, name: host.name,
+        addresses: host.addresses, pairedClientId,
+      });
+      if (!current()) return;
+      updateHost(LOCAL_HOST, (state) => ({ peers: putPeer(state.peers, peer) }));
+      if (host.restoreOutbound && !peer.outboundEnabled) await setPeerEnabled(id, true);
+      await bridge.finishPeer(id, host.updateId);
     });
-    if (!current()) return;
-    updateHost(LOCAL_HOST, (state) => ({ peers: putPeer(state.peers, peer) }));
-    if (host.restoreOutbound && !peer.outboundEnabled) await setPeerEnabled(id, true);
-    await bridge.finishPeer(id, host.updateId);
   } catch (error) {
     if (current()) toastError(t("host.bindFailed", { name: hosts[id].name }), errorText(error));
   }
 }
 
-/** 移除桌面端保存的出站连接，不撤销反向授权。 */
+/** 等本机在途登记完成再移除。ForgetPeer 同时删除入站授权，有反向绑定时只关出站。 */
 export async function removeHost(hostId: string): Promise<void> {
   if (hostId === LOCAL_HOST) throw new Error(t("error.outOfScope"));
-  if (!useApp.getState().mock) await window.tenon!.removeHost(hostId);
-  if (connections.has(hostId)) detachHost(hostId);
+  const remote = clientFor(hostId);
+  await writePeer(hostId, async () => {
+    if (!active(remote)) return;
+    if (!useApp.getState().mock) {
+      const local = clientFor(LOCAL_HOST);
+      const peer = local.features.peerBinding && await outboundTarget(local, hostId);
+      if (peer) {
+        if (!await getPeerGrant(hostId)) await forgetPeer(hostId);
+        else if (peer.outboundEnabled) await setPeerEnabled(hostId, false);
+      }
+      await window.tenon!.removeHost(hostId);
+    }
+    if (active(remote)) detachHost(hostId);
+  });
 }
 
 function openAcross(request: ConnectHostRequest): void {
@@ -628,9 +658,14 @@ export async function getPeerGrant(peerId: string): Promise<PeerGrant | null> {
 }
 
 export function setPeerGrant(
-  peerId: string, change: { enabled?: boolean; access?: PeerAccess; projectOverrides?: ProjectGrant[] },
+  peerId: string, update: (grant: PeerGrant) => Omit<SetPeerGrant, "type" | "peerId">,
 ): Promise<PeerGrant> {
-  return clientFor(LOCAL_HOST).request({ type: "SetPeerGrant", peerId, ...change });
+  const local = clientFor(LOCAL_HOST);
+  return writePeer(peerId, async () => {
+    // projectOverrides 整表替换，每次都按后台服务的最新授权计算。
+    const grant = await local.request({ type: "GetPeerGrant", peerId });
+    return local.request({ type: "SetPeerGrant", peerId, ...update(grant) });
+  });
 }
 
 export async function forgetPeer(peerId: string): Promise<void> {

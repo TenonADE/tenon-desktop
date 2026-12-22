@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
-import { errorText, forgetPeer, getPeerGrant, pairHost, removeHost, setPeerEnabled } from "@/state/actions";
+import { errorText, pairHost, removeHost } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { useApp } from "@/state/store";
 import { PairLinkForm } from "../pair-link-form";
@@ -25,15 +25,6 @@ export function AddHostDialog() {
   );
 }
 
-/** 移除后本机也不再向它交办。它对本机的权限要另外撤销，所以仍保留它的登记。 */
-async function disconnect(hostId: string) {
-  if (useApp.getState().hosts.local.peers.some((peer) => peer.peerId === hostId)) {
-    if (await getPeerGrant(hostId)) await setPeerEnabled(hostId, false);
-    else await forgetPeer(hostId);
-  }
-  await removeHost(hostId);
-}
-
 export function RemoveHostDialog() {
   const t = useT();
   const hostId = useShell((state) => state.removingHost);
@@ -43,7 +34,7 @@ export function RemoveHostDialog() {
   const remove = async () => {
     setBusy(true);
     try {
-      await disconnect(hostId!);
+      await removeHost(hostId!);
       close();
     } catch (error) {
       toastError(t("host.removeFailed"), errorText(error));

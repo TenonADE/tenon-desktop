@@ -1,4 +1,4 @@
-import type { Command, DelegationItem, PeerTarget, Project, Runtime } from "@tenonade/protocol";
+import type { Command, DelegationItem, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DesktopBridge, PendingPeer } from "../../shared/bridge";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
@@ -6,7 +6,7 @@ import type { TransportHandlers } from "../lib/transport";
 import {
   addProject, createPairingOffer, loadPluginView, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
   openDelegatedFrom, openDelegation, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
-  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setUnattended, startClients, stopClients, unsubscribePluginView,
+  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, unsubscribePluginView,
 } from "./actions";
 import { flushInputs, setInput } from "./outbox";
 import { canAddProject, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, useApp } from "./store";
@@ -329,6 +329,27 @@ function pairingBridge(pending?: PendingPeer) {
   return bridge;
 }
 
+it("同一来源的授权串行取最新版本，单次失败不拦住下一次修改", async () => {
+  stopClients();
+  let grant: PeerGrant = { type: "PeerGrant", peerId: B, enabled: true, access: "full", projectOverrides: [], policyRevision: 0 };
+  local = machine("A", "claude", {
+    GetPeerGrant: () => grant,
+    SetPeerGrant: ({ projectOverrides }) => {
+      if (projectOverrides?.some(item => item.projectId === "gone")) throw commandError("NotFound", "Unknown project");
+      return grant = { ...grant, projectOverrides: projectOverrides!, policyRevision: grant.policyRevision + 1 };
+    },
+  });
+  startClients(true);
+  await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("open"));
+  const limit = (projectId: string) => setPeerGrant(B, ({ projectOverrides }) => ({
+    projectOverrides: [...projectOverrides, { projectId, access: "read-only" }],
+  }));
+  const results = await Promise.allSettled([limit("one"), limit("gone"), limit("two")]);
+  expect(results.map(item => item.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+  expect(grant.projectOverrides.map(item => item.projectId)).toEqual(["one", "two"]);
+  expect(requests(local, "GetPeerGrant")).toHaveLength(3);
+});
+
 it("登记已生效但回包前断线，补做保留此后手动关闭的出站", async () => {
   stopClients();
   let interrupted = false;
@@ -397,11 +418,18 @@ it("对方明确拒绝关联后结束待办，重连不再请求", async () => {
   expect(requests(local, "RegisterPeerTarget")).toHaveLength(0);
 });
 
-it.each([false, true])("刷新地址不向远端补绑、不改变出站，已忘记目标时不重建（忘记目标 %s）", async forgotten => {
+it.each([
+  ["出站已关闭", { outboundRegistered: true }, true],
+  ["已忘记", null, false],
+  ["纯入站", { outboundRegistered: false, access: "full" }, false],
+  ["纯入站已关闭", { outboundRegistered: false }, false],
+  ["旧端无法确认登记", {}, false],
+  ["旧端出站已开启", { outboundEnabled: true, state: "online" }, true],
+] as const)("刷新地址只更新已有出站登记，不改变开关或补绑（%s）", async (_, fields, refresh) => {
   stopClients();
-  const target: PeerTarget = { type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "disabled", outboundEnabled: false };
+  const target: PeerTarget = { type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "disabled", outboundEnabled: false, ...fields };
   local = machine("A", "claude", {
-    ListPeers: () => ({ type: "PeerList", peers: forgotten ? [] : [target] }),
+    ListPeers: () => ({ type: "PeerList", peers: fields ? [target] : [] }),
     RegisterPeerTarget: () => target,
   });
   const bridge = pairingBridge({
@@ -411,9 +439,49 @@ it.each([false, true])("刷新地址不向远端补绑、不改变出站，已�
   await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "move"));
   expect(requests(remote, "BindDelegationPeer")).toHaveLength(0);
   expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
-  expect(requests(local, "RegisterPeerTarget")).toMatchObject(forgotten ? [] : [{
+  expect(requests(local, "RegisterPeerTarget")).toMatchObject(refresh ? [{
     peerId: B, addresses: ["127.0.0.1:2"], pairedClientId: "a",
-  }]);
+  }] : []);
+});
+
+it.each([false, true])("登记在途时移除电脑停止出站，立即重新配对仍能交办（有反向授权 %s）", async inbound => {
+  stopClients();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let peer: PeerTarget | undefined;
+  local = machine("A", "claude", {
+    ListPeers: () => ({ type: "PeerList", peers: peer ? [peer] : [] }),
+    RegisterPeerTarget: async ({ peerId, deviceId, name }) => {
+      await pending;
+      return peer = { type: "PeerTarget", peerId, deviceId, name, state: "connecting", outboundRegistered: true, outboundEnabled: peer?.outboundEnabled ?? true };
+    },
+    GetPeerGrant: () => {
+      if (!inbound) throw commandError("NotFound", "Unknown source");
+      return { type: "PeerGrant", peerId: B, enabled: true, access: "collaborate", projectOverrides: [], policyRevision: 1 };
+    },
+    ForgetPeer: () => {
+      peer = undefined;
+      return { type: "Ok" };
+    },
+    SetPeerEnabled: ({ enabled }) => (peer = { ...peer!, outboundEnabled: enabled }),
+  });
+  remote = machine("B", "codex", {
+    BindDelegationPeer: ({ daemonPublicKey }) => ({ type: "PeerBinding", peerId: daemonPublicKey, pairedClientId: "a" }),
+  });
+  const bridge = pairingBridge();
+  startClients(false);
+  await pairHost("first");
+  await vi.waitFor(() => expect(requests(local, "RegisterPeerTarget")).toHaveLength(1));
+  const removing = removeHost(B);
+  release();
+  await removing;
+  expect(peer?.outboundEnabled).toBe(inbound ? false : undefined);
+  expect(requests(local, "ForgetPeer")).toHaveLength(inbound ? 0 : 1);
+  expect(state().hosts[B]).toBeUndefined();
+  await pairHost("again");
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "again"));
+  expect(peer?.outboundEnabled).toBe(true);
+  expect(requests(local, "SetPeerEnabled")).toMatchObject(inbound ? [{ enabled: false }, { enabled: true }] : []);
 });
 
 it("移除电脑后重新接受邀请恢复交办，普通重连不改变手动关闭的状态", async () => {
@@ -421,9 +489,10 @@ it("移除电脑后重新接受邀请恢复交办，普通重连不改变手动�
   // 登记时沿用原来的开关，和 daemon 一致。
   let peer: PeerTarget | undefined;
   local = machine("A", "claude", {
+    GetPeerGrant: () => ({ type: "PeerGrant", peerId: B, enabled: true, access: "full", projectOverrides: [], policyRevision: 0 }),
     ListPeers: () => ({ type: "PeerList", peers: peer ? [peer] : [] }),
     RegisterPeerTarget: ({ peerId, deviceId, name }) =>
-      (peer = { type: "PeerTarget", peerId, deviceId, name, state: "disabled", outboundEnabled: peer?.outboundEnabled ?? true }),
+      (peer = { type: "PeerTarget", peerId, deviceId, name, state: "disabled", outboundRegistered: true, outboundEnabled: peer?.outboundEnabled ?? true }),
     SetPeerEnabled: ({ enabled }) => (peer = { ...peer!, outboundEnabled: enabled }),
   });
   remote = machine("B", "codex", {

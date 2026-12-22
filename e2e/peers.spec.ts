@@ -197,12 +197,15 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         await projectGrant.selectOption("read-only");
         await expect.poll(() => (tenon(homeB, "peer", "grant", "--", peerA) as PeerGrant).projectOverrides)
           .toEqual([{ projectId: projectB.id, access: "read-only" }]);
-        // 前一次还没保存完又改了另一个项目，两次都要生效。
+        // 前一次还没保存完，切换设置分类再改另一个项目，两次限档都要生效。
         const otherGrant = rowA.getByLabel("other 的授权");
         await projectGrant.selectOption("");
         await expect(projectGrant).toHaveValue("");
-        await delayCommand(pageB, "SetPeerGrant", 500);
+        await delayCommand(pageB, "SetPeerGrant", 1000);
         await projectGrant.selectOption("read-only");
+        await pageB.getByRole("button", { name: "外观", exact: true }).click();
+        await expect(rowA).toHaveCount(0);
+        await pageB.getByRole("button", { name: "电脑与内网" }).click();
         await otherGrant.selectOption("read-only");
         await expect(otherGrant).toHaveValue("read-only");
         await expect(projectGrant).toHaveValue("read-only");

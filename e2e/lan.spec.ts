@@ -125,7 +125,9 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const clients = tenon(remote, "clients", "list").clients;
       expect(clients).toHaveLength(1);
       expect(JSON.parse(saved)).not.toHaveProperty("selected");
-      const peerId = tenon(remote, "peer", "identity").peerId;
+      const { peerId, deviceId } = tenon(remote, "peer", "identity");
+      expect(JSON.parse(saved).hosts[0].deviceId).toBe(deviceId);
+      expect(deviceId).not.toBe(hostname());
       const online = () => expect.poll(() => tenon(home, "peer", "list").peers)
         .toMatchObject([{ peerId, state: "online", outboundEnabled: true }]);
       const registeredPort = (expected: number) =>

@@ -1,7 +1,7 @@
 // 电脑与内网：谁能连接这台电脑，这台又连接了哪些电脑。监听、邀请和授权只管理本机。
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
 import { Check, Copy, Link2, Plus, ShieldAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
@@ -137,19 +137,8 @@ function Client({ client }: { client: TrustedClient }) {
 function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant; onChange(grant: PeerGrant): void }) {
   const t = useT();
   const projects = useApp((state) => state.hosts.local.projects).filter((project) => !isScratch(project));
-  const latest = useRef(grant);
-  const queue = useRef(Promise.resolve());
-  useEffect(() => { latest.current = grant; }, [grant]);
-  // 按项目的授权整表替换，所以逐个保存，每次都从上一次保存后的结果算起。
-  const change = (update: (grant: PeerGrant) => Parameters<typeof setPeerGrant>[1]) => {
-    queue.current = queue.current.then(async () => {
-      try {
-        latest.current = await setPeerGrant(peer.peerId, update(latest.current));
-        onChange(latest.current);
-      } catch (error) {
-        toastError(t("peer.changeFailed"), errorText(error));
-      }
-    });
+  const change = (update: Parameters<typeof setPeerGrant>[1]) => {
+    setPeerGrant(peer.peerId, update).then(onChange, error => toastError(t("peer.changeFailed"), errorText(error)));
   };
   const override = (projectId: string, access: PeerAccess | "") => change(({ projectOverrides }) => {
     const others = projectOverrides.filter((item) => item.projectId !== projectId);
