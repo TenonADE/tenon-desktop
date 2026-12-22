@@ -489,7 +489,11 @@ export function createDemoDaemon(): MockDaemon {
     onTurn: (sessionId, turn, signal) => {
       reportUsage(sessionId, turn.runId);
       void play(d, sessionId, turn.id, liveReply(turn.text), { signal })
-        .then(() => reportQuota(d.sessions.get(sessionId)!.session.runtimeId));
+        .then(() => {
+          const { runtimeId, remote } = d.sessions.get(sessionId)!.session;
+          // 镜像任务用的是另一台电脑的额度，本机列表里没有。
+          if (!remote) reportQuota(runtimeId);
+        });
     },
     commands: {
       // 先推“探测中”，再推结果。用户没去安装或登录时，结果保持原状态。
