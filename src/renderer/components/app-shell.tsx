@@ -16,6 +16,7 @@ import { Home } from "./home";
 import { Lightbox } from "./lightbox";
 import { MirrorPill } from "./mirror-pill";
 import { OverviewButton } from "./overview/overview-button";
+import { BoardButton } from "./panels/board-button";
 import { PanelButton } from "./panels/panel-button";
 import { PluginPageView } from "./panels/plugin-page";
 import { SidePanel } from "./panels/side-panel";
@@ -52,6 +53,7 @@ function Header() {
       <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
         {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
         {selectedId && <OverviewButton sessionId={selectedId} />}
+        {selectedId && <BoardButton sessionId={selectedId} />}
         {panels && <PanelButton />}
       </div>
     </TopBar>

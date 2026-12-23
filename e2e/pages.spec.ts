@@ -59,7 +59,7 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
     await expect(list.getByRole("heading", { name: "Super agent", level: 2 })).toBeVisible();
     await expect(list.getByRole("heading", { name: "用途" })).toBeVisible();
-    await expect(list.getByRole("button", { name: "注意力队列" })).toBeVisible();
+    await expect(list.getByText("面板「任务面板」")).toBeVisible();
     await expect(list.getByRole("form", { name: "动作 更新策略" })).toBeVisible();
     await shot(page, "pages-plugin-detail-zh");
     await list.getByRole("button", { name: "返回" }).click();

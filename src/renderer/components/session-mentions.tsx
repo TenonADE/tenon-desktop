@@ -75,7 +75,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     const now = useApp.getState();
     if (!now.selectedId || !now.sessions[now.selectedId]?.pendingRequests.length) ref.current?.focus();
     return useApp.subscribe((state, before) => {
-      if (state.draftOpened !== before.draftOpened) ref.current?.focus();
+      if (state.focusInput !== before.focusInput) ref.current?.focus();
     });
   }, []);
   useEffect(() => { if (kind === "mention") void refreshReferences(); }, [kind]);

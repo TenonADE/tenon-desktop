@@ -31,6 +31,7 @@ import { decodeCommand, delegationItemStatus, tenonCommands } from "@tenonade/pr
 import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
 import { fixture } from "./fixtures";
+import { seedBoard, seedRelease } from "./board-demo";
 import { seedUsage } from "./usage-demo";
 import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
@@ -369,7 +370,7 @@ const superAgent: PluginManifest = {
         { id: "note", title: "备注", type: "text" },
       ],
     }],
-    panels: [{ id: "queue", title: { zh: "注意力队列", en: "Attention queue" }, icon: "inbox", kind: "native" }],
+    panels: [{ id: "board", title: { zh: "任务面板", en: "Task board" }, icon: "list", kind: "native", requires: "session" }],
   },
 };
 
@@ -755,10 +756,6 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   const summary = [...d.sessions.values()].find((s) => s.session.title === "总结这个项目")!.session.id;
   d.fork({ type: "ForkSession", sessionId: summary, at: { kind: "item", id: "m1" }, title: "总结这个项目（分叉）" });
 
-  d.setPluginView(superAgent.id, "queue", { type: "list", items: [
-    { id: "a", title: "等你：受托会话运行迁移", detail: "审批 · 涉及数据库，交给你处理", tone: "waiting", link: { type: "session", sessionId: "root" } },
-    { id: "b", title: "等 agent：核对测试命令", detail: "Codex · 进行中", tone: "running" },
-  ] });
   // 唤醒轮：绑定 Super agent 的根会话（root）被审批唤醒；上级批准记录：受托会话的审批由 root 允许一次。
   d.load(sample("plugin-wake", asClaude), { projectId: "p-tenon", title: "Super agent 协调（唤醒）" });
   d.load(sample("agent-approval", asCodex, { "s-approval": "s-agent-approval" }), {
@@ -869,10 +866,6 @@ function date(d: MockDaemon): void {
 export function createDemoHosts() {
   const macbook = demoRemote("MacBook");
   const local = createDemoDaemon(macbook);
-  // 同一仓库的附加工作树里的任务。
-  const tree = local.createSession("p-tenon-ui", "rt-claude", { title: "调整侧栏间距" });
-  local.startRun(tree.id);
-  local.endTurn(tree.id, local.startTurn(tree.id, "侧栏行距再紧一点", undefined, false).turn.id, "completed");
   // 本机总管派到 MacBook 的任务，停在审批上。
   const child = macbook.createSession("p-tenon", "rt-codex", {
     title: "受托：真机安装测试", titleSource: "delegation",
@@ -887,10 +880,20 @@ export function createDemoHosts() {
       rawInput: { command: "pnpm device:install" }, locations: [], content: [], command: "pnpm device:install", output: "",
     },
   });
+  const review = [...local.sessions.values()].find((s) => s.session.title === "受托：运行迁移（上级判断中）")!.session.id;
+  const decided = seedBoard(local, "root", review, { peerId: MACBOOK, sessionId: child.id });
+  seedRelease(local, device.id, { peerId: MACBOOK, sessionId: child.id });
   void macbook.request(child.id, {
     type: "approval", id: "ap-device", turnId: turn.id, parentItemId: "tool-device", status: "pending",
     prompt: "运行 `pnpm device:install`", options: ["allowOnce", "deny"],
-  }).then(() => macbook.endTurn(child.id, turn.id, "completed"));
+  }).then(() => {
+    macbook.endTurn(child.id, turn.id, "completed");
+    decided();
+  });
+  // 同一仓库的附加工作树里的任务。
+  const tree = local.createSession("p-tenon-ui", "rt-claude", { title: "调整侧栏间距" });
+  local.startRun(tree.id);
+  local.endTurn(tree.id, local.startTurn(tree.id, "侧栏行距再紧一点", undefined, false).turn.id, "completed");
   date(local);
   date(macbook);
   return [

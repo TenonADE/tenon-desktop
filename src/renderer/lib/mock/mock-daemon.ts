@@ -207,7 +207,7 @@ export class MockDaemon {
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
   readonly plugins = new Map<string, PluginInfo>();
-  /** 键为“插件 ID/视图 ID”。 */
+  /** 键为“插件 ID/视图 ID”，只属于某个任务的再加“/任务 ID”。 */
   readonly pluginViews = new Map<string, PluginViewContent>();
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
   replayOverlap = 0;
@@ -379,11 +379,11 @@ export class MockDaemon {
   }
 
   /** 改写插件视图，通知已订阅的连接重新读取。 */
-  setPluginView(pluginId: string, viewId: string, content: PluginViewContent): void {
-    this.pluginViews.set(`${pluginId}/${viewId}`, content);
+  setPluginView(pluginId: string, viewId: string, content: PluginViewContent, sessionId?: string): void {
+    this.pluginViews.set([pluginId, viewId, sessionId].filter(Boolean).join("/"), content);
     for (const connection of this.connections) {
       for (const change of connection.views.values()) {
-        if (change.pluginId === pluginId && change.viewId === viewId) this.deliver(connection, change);
+        if (change.pluginId === pluginId && change.viewId === viewId && (sessionId ?? change.sessionId) === change.sessionId) this.deliver(connection, change);
       }
     }
   }
@@ -1076,7 +1076,8 @@ export class MockDaemon {
         const key = JSON.stringify([pluginId, viewId, sessionId, projectId]);
         if (subscribe === true) connection.views.set(key, { type: "PluginViewChanged", pluginId, viewId, sessionId, projectId });
         if (subscribe === false) connection.views.delete(key);
-        return { type: "PluginView", pluginId, viewId, content: this.pluginViews.get(`${pluginId}/${viewId}`) ?? { type: "list", items: [] } };
+        return { type: "PluginView", pluginId, viewId, content: this.pluginViews.get(`${pluginId}/${viewId}/${sessionId}`)
+          ?? this.pluginViews.get(`${pluginId}/${viewId}`) ?? { type: "list", items: [] } };
       }
       case "InvokePluginAction": {
         // 通用回显：把填写的值写成结果和一条视图记录。

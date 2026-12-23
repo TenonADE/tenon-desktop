@@ -1,6 +1,6 @@
 // 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
-import type { DelegationItem, DelegationState, HandoffItem } from "@tenonade/protocol";
+import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
 import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
@@ -10,7 +10,9 @@ import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
 import { delegationRuntimeLabel, sessionHost, sessionOnline, runtimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
+import { Markdown } from "./markdown";
 import { cardClass, Divider } from "./row";
+import { useExpanded } from "./scope";
 
 const STATE_TONE: Partial<Record<DelegationState, string>> = {
   running: "text-status-running",
@@ -28,6 +30,36 @@ export function delegationStatus({ delegation }: DelegationItem, t: ReturnType<t
   return { text: t(delegation.cancelPending ? "delegation.cancelPending" : `delegation.${state}`), tone: STATE_TONE[state] };
 }
 
+/** 总管派出的任务交回的摘要。没有提交时是截取的，全文展开再看。 */
+function Result({ id, receipt, summary }: { id: string; receipt: DelegationReceipt; summary: ResultSummary }) {
+  const t = useT();
+  const [open, setOpen] = useExpanded(id);
+  return (
+    <div className="selectable space-y-1.5 border-t border-line-subtle px-3 py-2.5 text-[13px] text-fg-body">
+      <p className="text-xs text-fg-subtle">{summary.outcome ? t(`result.${summary.outcome}`) : t("result.notSubmitted")}</p>
+      <p className={cn("wrap-break-word whitespace-pre-wrap", !summary.submitted && "line-clamp-4")}>{summary.text || receipt.reason || t("delegation.noReply")}</p>
+      {!!summary.openIssues?.length && (
+        <div>
+          <p className="text-xs text-fg-subtle">{t("result.openIssues")}</p>
+          <ul className="list-disc pl-4.5">{summary.openIssues.map((issue, at) => <li key={at} className="wrap-break-word">{issue}</li>)}</ul>
+        </div>
+      )}
+      {summary.decision && (
+        <div>
+          <p className="text-xs text-status-waiting">{t("result.decision")}</p>
+          <p className="wrap-break-word text-fg">{summary.decision}</p>
+        </div>
+      )}
+      {receipt.text && (
+        <Button size="sm" variant="ghost" className="-ml-2" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t(open ? "steps.collapse" : "result.full")}
+        </Button>
+      )}
+      {open && <Markdown id={id} text={receipt.text} className="max-h-96 overflow-y-auto border-t border-line-subtle pt-2" />}
+    </div>
+  );
+}
+
 export function DelegationCard({ item, sessionId }: { item: DelegationItem; sessionId: string }) {
   const t = useT();
   const { delegation, receipt } = item;
@@ -41,6 +73,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   // 当前档位取委派记录，缺省时用最近一轮回执上报的档位。
   const permission = delegation.permissionMode ?? receipt?.permissionMode;
   const child = delegation.childSessionId;
+  const result = receipt?.summary;
   const summary = receipt ? firstLine(receipt.text) || receipt.reason || t("delegation.noReply") : item.reason;
   const name = view.target ? t("delegation.nameTarget", { runtime, target: view.target }) : t("delegation.name", { runtime });
 
@@ -65,7 +98,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           {child && <ChevronRight className="absolute top-1 right-0 size-3.5 text-fg-subtle group-hover:text-fg" />}
         </div>
         <div className="mt-1.5 truncate text-xs text-fg-muted">{firstLine(item.task)}</div>
-        {summary && (
+        {!result && summary && (
           <div className="mt-1 truncate text-xs text-fg-subtle">
             {receipt ? t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt", { revision: receipt.revision }) : ""}
             {summary}
@@ -86,6 +119,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           </div>
         ))}
       </button>
+      {result && <Result id={item.id} receipt={receipt!} summary={result} />}
       {!waiting && view.cancellable && (
         <div className="flex justify-end border-t border-line-subtle px-2 py-1">
           <Button size="sm" variant="ghost" disabled={!online} onClick={() => void cancelDelegation(sessionId, delegation.id)}>

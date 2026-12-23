@@ -1,13 +1,14 @@
 // 右侧边栏的状态：每个任务各记住打开的标签和宽度，没有任务时按项目记。存在本机，重启后保留。
-import type { JsonValue, OpenPluginPanel, PluginInfo, PluginLink, PluginPanel } from "@tenonade/protocol";
+import type { JsonValue, OpenPluginPanel, PluginInfo, PluginLink, PluginPanel, Session } from "@tenonade/protocol";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import { RequestError, type PanelStream } from "../lib/client";
-import { openSession } from "./actions";
-import { clientFor } from "./connections";
-import { composerHost, useApp, type AppState, type HostState } from "./store";
+import { isCoordinator, superAgent } from "../lib/plugins";
+import { openPeerSession, selectSession } from "./actions";
+import { clientFor, viewKey, type ViewRef } from "./connections";
+import { composerHost, sessionHost, useApp, type AppState, type HostState } from "./store";
 
 export const PANEL_WIDTH = { min: 320, initial: 460 };
 /** 保留最近用过的这么多个任务或项目。 */
@@ -94,13 +95,14 @@ export function updateTab(key: string, id: string, change: Partial<PanelTab>): v
 export const panelOf = (plugin: PluginInfo | undefined, viewId: string) =>
   plugin?.manifest.contributes.panels?.find((panel) => panel.id === viewId);
 
-/** 缺少的条件。在另一台电脑上执行的任务，文件不在这台电脑上。 */
-export function missing(requires: PluginPanel["requires"], { sessionId, projectId }: Place, remote: boolean): "session" | "project" | undefined {
+/** 缺少的条件。协调插件的面板只属于它的总管。在另一台电脑上执行的任务，文件不在这台电脑上。 */
+export function missing({ plugin, panel: { requires } }: PanelOption, { sessionId, projectId }: Place, session: Session | undefined): "agent" | "session" | "project" | undefined {
+  if (isCoordinator(plugin) && !session?.plugins?.some((binding) => binding.pluginId === plugin.manifest.id)) return "agent";
   if (requires === "session" && !sessionId) return "session";
-  if (requires === "project" && (sessionId ? remote : !projectId)) return "project";
+  if (requires === "project" && (sessionId ? session?.remote : !projectId)) return "project";
 }
 
-export const isMirror = (state: AppState, sessionId: string | undefined) => !!sessionId && !!state.sessions[sessionId]?.session?.remote;
+export const placeSession = (state: AppState, { sessionId }: Place) => sessionId === undefined ? undefined : state.sessions[sessionId]?.session;
 
 export interface PanelOption {
   plugin: PluginInfo;
@@ -113,12 +115,12 @@ export const enabledPanels = (host: HostState): PanelOption[] => host.plugins.fi
 /** 这里能打开的面板。hidden 为真表示还有面板因为没选项目或任务而没列出。 */
 export function usePanelOptions(place: Place): { options: PanelOption[]; hidden: boolean } {
   const host = useApp((state) => state.hosts[place.hostId]);
-  const remote = useApp((state) => isMirror(state, place.sessionId));
+  const session = useApp((state) => placeSession(state, place));
   return useMemo(() => {
     const all = host ? enabledPanels(host) : [];
-    const options = all.filter(({ panel }) => !missing(panel.requires, place, remote));
+    const options = all.filter((option) => !missing(option, place, session));
     return { options, hidden: options.length < all.length };
-  }, [host, place, remote]);
+  }, [host, place, session]);
 }
 
 export const togglePanels = (): void => {
@@ -139,18 +141,40 @@ export function openPanel(pluginId: string, viewId: string, { target }: { target
   updatePlace(key, () => ({ open: true, active: tab.id, tabs: existing ? tabs : [...tabs, tab] }));
 }
 
+/** 这个任务是总管时，它的任务面板。插件停用或没有面板时返回 undefined。 */
+export function boardOf(state: AppState, sessionId: string): PanelOption | undefined {
+  const host = sessionHost(state, sessionId);
+  const binding = superAgent(state.sessions[sessionId]?.session?.plugins, host?.plugins ?? []);
+  return binding && host?.features.pluginPanels ? enabledPanels(host).find(({ plugin }) => plugin.manifest.id === binding.pluginId) : undefined;
+}
+
+/** 原生视图给自己标的角标。 */
+export const useViewBadge = (hostId: string, view: ViewRef) => useApp((state) => {
+  const content = state.hosts[hostId]?.pluginViews[viewKey(view)]?.content;
+  return content?.type === "list" ? content.badge : undefined;
+});
+
+/** 打开一个总管，并展开它的任务面板。 */
+export function openAgent(sessionId: string): void {
+  selectSession(sessionId);
+  const board = boardOf(useApp.getState(), sessionId);
+  if (board) openPanel(board.plugin.manifest.id, board.panel.id);
+}
+
 /** 能打开这类内容的面板，没有时返回 undefined。 */
 export function openerFor(state: AppState, type: PluginLink["type"]): PanelOption | undefined {
   const place = placeOf(state);
-  const remote = isMirror(state, place.sessionId);
-  return enabledPanels(composerHost(state)).find(({ plugin, panel }) => !missing(panel.requires, place, remote) &&
+  const session = placeSession(state, place);
+  return enabledPanels(composerHost(state)).find(({ plugin, panel }) => !missing({ plugin, panel }, place, session) &&
     plugin.manifest.contributes.openers?.some((opener) => opener.panel === panel.id && opener.accepts.some((kind) => kind === type)));
 }
 
 /** 打开任务、文件、改动或网址，任务按 hostId 所在的电脑找。没有面板能打开文件或改动时返回 false。 */
 export function openTarget(target: PluginLink, hostId = currentPlace().hostId): boolean {
   if (target.type === "session") {
-    openSession(target.sessionId, hostId);
+    // 已经在这个任务里，要做的就是在输入框答复。
+    if (target.sessionId === currentPlace().sessionId && !useApp.getState().page) useApp.setState(({ focusInput }) => ({ focusInput: focusInput + 1 }));
+    else openPeerSession(target.sessionId, hostId, target.peerId);
     return true;
   }
   const opener = openerFor(useApp.getState(), target.type);

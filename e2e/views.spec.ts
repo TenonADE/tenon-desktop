@@ -70,24 +70,23 @@ test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合
     await expect(row(needs, "检查 codex CLI 更新")).toHaveCount(0);
     await expect(row(needs, "继续核对（额度用完）")).toContainText("本机 · tenon · main");
 
-    const agent = needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 2 件$/ });
+    // 总管自己出错的也在这一行里，点开看过就少一件。
     await expect(row(needs, "受托：真机安装测试")).toHaveCount(0);
-    await agent.click();
-    await expect(row(needs, "受托：运行迁移（上级判断中）")).toBeVisible();
-    await row(needs, "受托：真机安装测试").click();
-    await expect(page.locator("header")).toContainText("受托：真机安装测试");
-    await expect(row(needs, "受托：真机安装测试")).toHaveAttribute("aria-current", "true");
+    await needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 3 件$/ }).click();
+    await expect(needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 2 件$/ })).toHaveAttribute("aria-current", "true");
     await shot(page, "views-needs-you");
 
     // 等审批的看过还在，处理完才离开。
-    await expect(needs.getByRole("button", { name: "11 件需要你", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: /^本次允许/ }).click();
+    await row(computer(page, "MacBook"), "受托：真机安装测试").click();
+    await expect(page.locator("header")).toContainText("受托：真机安装测试");
     await expect(needs.getByRole("button", { name: "10 件需要你", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /^本次允许/ }).click();
+    await expect(needs.getByRole("button", { name: "9 件需要你", exact: true })).toBeVisible();
     await expect(needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 1 件$/ })).toBeVisible();
 
     // 出错的打开看过就离开，原位置仍有出错标记。
     await row(needs, "读取测试配置（进程退出）").click();
-    await expect(needs.getByRole("button", { name: "9 件需要你", exact: true })).toBeVisible();
+    await expect(needs.getByRole("button", { name: "8 件需要你", exact: true })).toBeVisible();
     await expect(row(needs, "读取测试配置（进程退出）")).toHaveCount(0);
     await expect(row(computer(page, "本机"), "读取测试配置（进程退出）").getByLabel(t("status.error"))).toBeVisible();
   });

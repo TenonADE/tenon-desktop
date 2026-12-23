@@ -1,20 +1,27 @@
 // 原生视图：列表、详情和表单。内容由插件给出，桌面端用自己的组件显示，不执行插件代码。
-import type { PluginAction, PluginInfo, PluginLink, PluginViewContent, PluginViewItem } from "@tenonade/protocol";
+import type { PluginAction, PluginInfo, PluginLink, PluginViewContent, PluginViewGroup, PluginViewItem } from "@tenonade/protocol";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ActionButton, ActionForm } from "@/components/plugins/action-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useNow } from "@/components/sidebar/use-tasks";
 import { localized, useT } from "@/i18n";
+import { ago } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { loadPluginView, watchPluginView } from "@/state/actions";
 import { viewKey, type ViewRef } from "@/state/connections";
 import { openerFor, openTarget } from "@/state/panels";
-import { useApp } from "@/state/store";
+import { placeText, useApp } from "@/state/store";
 import { PanelIcon } from "./panel-icon";
 import { PanelNote } from "./panel-note";
 
 const TONE: Record<NonNullable<PluginViewItem["tone"]>, string> = {
   waiting: "bg-status-waiting", running: "bg-status-running", success: "bg-status-success", error: "bg-status-error",
+};
+
+const STATUS: typeof TONE = {
+  waiting: "text-status-waiting", running: "text-fg-muted", success: "text-fg-subtle", error: "text-status-error",
 };
 
 type Scope = { hostId: string; view: ViewRef; actions: PluginAction[] };
@@ -43,17 +50,34 @@ function Actions({ ids, itemId, scope: { hostId, view, actions } }: { ids: strin
   );
 }
 
+/** 在哪台电脑、哪个项目、哪个助手，多久前更新。 */
+function Meta({ item: { place, updatedAt }, hostId }: { item: PluginViewItem; hostId: string }) {
+  useT();
+  const now = useNow();
+  const where = useApp((state) => place && placeText(state, hostId, place));
+  return (
+    <span className="mt-0.5 flex gap-2 text-[11.5px] text-fg-subtle">
+      <span title={where} className="min-w-0 flex-1 truncate">{where}</span>
+      {updatedAt !== undefined && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0">{ago(updatedAt, now)}</time>}
+    </span>
+  );
+}
+
 function Item({ item, scope }: { item: PluginViewItem; scope: Scope }) {
   const { hostId } = scope;
-  const { link } = item;
+  const { link, status, tone } = item;
   const openable = useApp(canOpen(link));
   const body = (
     <>
-      {item.tone ? <span className={cn("mx-1 mt-1.5 size-1.5 shrink-0 rounded-full", TONE[item.tone])} />
+      {tone || status !== undefined ? <span className={cn("mx-1 mt-1.5 size-1.5 shrink-0 rounded-full", tone ? TONE[tone] : "bg-fg-subtle")} />
         : item.icon && <PanelIcon name={item.icon} className="mt-[3px] size-3.5 shrink-0 text-fg-subtle" />}
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] wrap-break-word text-fg">{localized(item.title)}</span>
+        <span className="flex items-baseline gap-2">
+          <span className="min-w-0 flex-1 text-[13px] wrap-break-word text-fg">{localized(item.title)}</span>
+          {status !== undefined && <span className={cn("shrink-0 text-xs", tone ? STATUS[tone] : "text-fg-muted")}>{localized(status)}</span>}
+        </span>
         {item.detail !== undefined && <span className="selectable block text-xs wrap-break-word whitespace-pre-wrap text-fg-muted">{localized(item.detail)}</span>}
+        {(item.place || item.updatedAt !== undefined) && <Meta item={item} hostId={scope.hostId} />}
       </span>
     </>
   );
@@ -68,6 +92,31 @@ function Item({ item, scope }: { item: PluginViewItem; scope: Scope }) {
   );
 }
 
+function Items({ items, label, scope }: { items: PluginViewItem[]; label: string; scope: Scope }) {
+  return <ul aria-label={label}>{items.map((item) => <Item key={item.id} item={item} scope={scope} />)}</ul>;
+}
+
+function Group({ group, items, scope }: { group: PluginViewGroup; items: PluginViewItem[]; scope: Scope }) {
+  const [open, setOpen] = useState(!group.collapsed);
+  if (!items.length && group.empty === undefined) return null;
+  const title = localized(group.title);
+  const heading = <>{title}{items.length > 0 && <span className="font-normal text-fg-subtle tabular-nums">{items.length}</span>}</>;
+  const row = "flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fg-muted";
+  return (
+    <section aria-label={title}>
+      <h3>
+        {group.collapsed ? (
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(row, "outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus")}>
+            {heading}<ChevronRight aria-hidden className={cn("size-3.5 text-fg-subtle transition-transform", open && "rotate-90")} />
+          </button>
+        ) : <span className={row}>{heading}</span>}
+      </h3>
+      {open && (items.length ? <Items items={items} label={title} scope={scope} />
+        : <p className="px-2 py-1.5 text-xs text-fg-subtle">{localized(group.empty!)}</p>)}
+    </section>
+  );
+}
+
 function Value({ text, link, hostId }: { text: string; link?: PluginLink; hostId: string }) {
   const openable = useApp(canOpen(link));
   return openable
@@ -78,15 +127,18 @@ function Value({ text, link, hostId }: { text: string; link?: PluginLink; hostId
 function Content({ content, title, scope }: { content: PluginViewContent; title: string; scope: Scope }) {
   const t = useT();
   switch (content.type) {
-    case "list":
+    case "list": {
+      const { items, groups = [] } = content;
+      const loose = items.filter((item) => !groups.some((group) => group.id === item.group));
       return (
         <>
           <Actions ids={content.actions} scope={scope} />
-          {content.items.length
-            ? <ul aria-label={title}>{content.items.map((item) => <Item key={item.id} item={item} scope={scope} />)}</ul>
-            : <p className="px-2 py-1.5 text-xs text-fg-subtle">{content.empty === undefined ? t("panels.empty") : localized(content.empty)}</p>}
+          {loose.length > 0 && <Items items={loose} label={title} scope={scope} />}
+          {groups.map((group) => <Group key={group.id} group={group} items={items.filter((item) => item.group === group.id)} scope={scope} />)}
+          {!items.length && !groups.length && <p className="px-2 py-1.5 text-xs text-fg-subtle">{content.empty === undefined ? t("panels.empty") : localized(content.empty)}</p>}
         </>
       );
+    }
     case "detail":
       return (
         <>

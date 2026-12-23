@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AssistSettings, Delegation, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginViewContent, Project, RemoteRuntime,
+  AssistSettings, Delegation, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionPlugin, TrustedClient,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
@@ -95,7 +95,8 @@ export interface AppState {
   selectedId: string | null;
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
-  draftOpened: number;
+  /** 每加一次，输入框就取得焦点。 */
+  focusInput: number;
   /** plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
   page?: "plugins" | "settings" | `plugin:${string}/${string}/${string}`;
 }
@@ -116,7 +117,7 @@ export const useApp = create<AppState>(() => ({
   selectedId: null,
   draft: { hostId: LOCAL_HOST },
   nextConfig: {},
-  draftOpened: 0,
+  focusInput: 0,
 }));
 
 export function updateHost(id: string, change: Partial<HostState> | ((host: HostState) => Partial<HostState>)): void {
@@ -172,6 +173,7 @@ export function sessionBranch(state: AppState, id: string): string | undefined {
 export const sessionOnline = (state: AppState, id: string) => sessionHost(state, id)?.connection.status === "open";
 /** 电脑的固定身份。其他电脑的 ID 就是它的公钥，本机的从 daemon 读取。 */
 export const hostPeerId = (state: AppState, hostId: string) => hostId === LOCAL_HOST ? state.hosts.local.peerIdentity?.peerId : hostId;
+/** 某台电脑记录里的 peerId 对应哪台已添加的电脑。 */
 export const peerHostId = (state: AppState, peerId: string) => peerId === state.hosts.local.peerIdentity?.peerId ? LOCAL_HOST : peerId;
 export const draftHost = (state: AppState) => state.hosts[state.draft.hostId]!;
 export const composerHost = (state: AppState) => state.selectedId ? sessionHost(state, state.selectedId)! : draftHost(state);
@@ -191,10 +193,19 @@ export function runHostName(state: AppState, id: string): string | undefined {
 }
 
 export function delegationRuntimeLabel(state: AppState, delegation: Delegation) {
-  const host = delegation.targetPeerId
-    ? state.hosts[peerHostId(state, delegation.targetPeerId)]
-    : sessionHost(state, delegation.parentSessionId);
+  const host = delegation.targetPeerId ? state.hosts[peerHostId(state, delegation.targetPeerId)] : sessionHost(state, delegation.parentSessionId);
   return runtimeLabel(host?.runtimes ?? [], delegation.runtimeId);
+}
+
+/** 插件列出的一项工作在哪里进行：“电脑 · 项目 · 助手”，查不到的部分省略。 */
+export function placeText(state: AppState, hostId: string, { peerId, sessionId, projectId, runtimeId }: PluginItemPlace): string {
+  const host = state.hosts[peerId ? peerHostId(state, peerId) : hostId];
+  const mirror = sessionId !== undefined && !!state.sessions[sessionId]?.session?.remote;
+  const computer = mirror ? runHostName(state, sessionId) : host ? hostName(host)
+    : state.hosts[hostId]?.peers.find((peer) => peer.peerId === peerId)?.name ?? t("panels.otherComputer");
+  const project = host?.projects.find((item) => item.id === projectId);
+  return [computer, project && (isScratch(project) ? t("sessions.noProject") : project.name), runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId)]
+    .filter(Boolean).join(" · ");
 }
 
 export function canAddProject(state: AppState, hostId: string = LOCAL_HOST): boolean {

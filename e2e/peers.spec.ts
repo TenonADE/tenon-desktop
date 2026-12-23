@@ -124,7 +124,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       expect(plugin(homeB, "remote-hand")).toMatchObject({ enabled: false });
       await enable.getByRole("button", { name: "在两台电脑上启用" }).click();
       await expect(target).toHaveAttribute("aria-checked", "true");
-      for (const at of [home, homeB]) expect(plugin(at, "remote-hand")).toMatchObject({ enabled: true, peer: true, status: "running" });
+      for (const at of [home, homeB]) await expect.poll(() => plugin(at, "remote-hand")).toMatchObject({ enabled: true, peer: true, status: "running" });
       await page.keyboard.press("Escape");
       await send(page, "看一下项目");
       // 镜像任务的说明随消息发送，会被模拟驱动复述，这里只看写回完成。
@@ -139,17 +139,18 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       expect(plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });
       expect(plugin(home, "super-agent")).toMatchObject({ enabled: false });
 
-      // 别处开关内置插件时，打开着的面板马上跟着变，也能从这里重新启用。
-      await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+Backslash`);
+      // 任务面板读那台电脑上的总管。别处开关内置插件时，打开着的面板马上跟着变，也能从这里重新启用。
+      const { id: projectId } = tenon(homeB, "project", "add", repo);
+      const runtimeId = (tenon(homeB, "runtime", "list") as ListRuntimesResult).runtimes[0]!.id;
+      tenon(homeB, "session", "create", "--project", projectId, "--runtime", runtimeId, "--title", "总管", "--plugin", "super-agent");
+      await page.getByRole("navigation").getByRole("group", { name: "b-host" }).getByRole("button", { name: "总管", exact: true }).last().click();
+      await page.locator("header").getByRole("button", { name: "任务面板" }).click();
       const side = page.getByRole("complementary", { name: "右侧边栏" });
-      await side.getByRole("button", { name: "注意力队列" }).click();
-      await expect(side.getByText("没有要处理的事项")).toBeVisible();
-      await side.getByRole("button", { name: "刷新注意力队列" }).click();
-      await expect(side.getByRole("status")).toHaveText("已刷新注意力队列");
+      await expect(side.getByText("没有需要你决定的事")).toBeVisible();
       tenon(homeB, "plugin", "disable", "super-agent");
       await expect(side.getByText("“Super agent”已停用")).toBeVisible();
       tenon(homeB, "plugin", "enable", "super-agent");
-      await expect(side.getByText("没有要处理的事项")).toBeVisible();
+      await expect(side.getByText("没有需要你决定的事")).toBeVisible();
       tenon(homeB, "plugin", "disable", "super-agent");
       await side.getByRole("button", { name: "去插件页" }).click();
       await page.getByRole("listitem", { name: /Super agent/ }).getByRole("checkbox").click();

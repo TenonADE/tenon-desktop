@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
 import { setPage } from "@/state/actions";
 import {
-  closeTab, openPanel, PANEL_WIDTH, panelOf, togglePanels, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState,
+  closeTab, openPanel, PANEL_WIDTH, panelOf, togglePanels, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
   type PanelOption, type PanelTab, type Place,
 } from "@/state/panels";
 import { SIDEBAR, useShell } from "@/state/shell";
@@ -77,7 +77,8 @@ function Handle({ place, width, max }: { place: Place; width: number; max: numbe
 function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; active: boolean; onClose(title: string): void }) {
   const t = useT();
   const plugin = useApp((state) => state.hosts[place.hostId]?.plugins.find((item) => item.manifest.id === tab.pluginId));
-  const badge = usePanels((state) => state.badges[tab.id]);
+  const own = usePanels((state) => state.badges[tab.id]);
+  const badge = useViewBadge(place.hostId, { pluginId: tab.pluginId, viewId: tab.viewId, sessionId: place.sessionId, projectId: place.projectId }) ?? own;
   const panel = panelOf(plugin, tab.viewId);
   const title = tab.title || (panel ? localized(panel.title) : tab.viewId);
   const element = useRef<HTMLDivElement>(null);

@@ -5,26 +5,26 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
 import { needsYou, type NeedsYouRow } from "@/lib/sidebar-groups";
+import { openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { selectNeed, sessionHost, useApp, useSlice } from "@/state/store";
 import { TaskItem } from "./task-item";
 import { useAllTasks, useNow } from "./use-tasks";
 
-function FoldRow({ storeKey, icon, label, count, className, children }: {
-  storeKey: string; icon: ReactNode; label: string; count?: string; className?: string; children: ReactNode;
+const rowClass = "relative mb-0.5 flex h-7.5 w-full items-center gap-2 rounded-md pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0";
+
+function FoldRow({ storeKey, icon, label, className, children }: {
+  storeKey: string; icon: ReactNode; label: string; className?: string; children: ReactNode;
 }) {
   const open = useShell((state) => !!state.expanded[storeKey]);
   return (
     <>
       <button
         type="button" data-row aria-expanded={open} onClick={() => toggleExpanded(storeKey)}
-        className={cn(
-          "relative mb-0.5 flex h-7.5 w-full items-center gap-2 rounded-md pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
-          className,
-        )}
+        className={cn(rowClass, className)}
       >
         {icon}
-        <span className="flex min-w-0 flex-1 gap-1"><span className="truncate">{label}</span>{count && <span className="shrink-0">{count}</span>}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
         <ChevronRight aria-hidden className={cn("size-3.5! text-fg-subtle transition-transform", open && "rotate-90")} />
       </button>
       {open && children}
@@ -32,28 +32,28 @@ function FoldRow({ storeKey, icon, label, count, className, children }: {
   );
 }
 
-const tasksOf = (ids: string[], now: number) =>
-  ids.map((id) => <TaskItem key={id} node={{ id, children: [] }} now={now} pinnable={false} />);
-
-/** 总管派出的任务合成一行，点开看是哪几件。 */
-function AgentRow({ id, tasks, now }: { id: string; tasks: string[]; now: number }) {
+/** 总管和它派出的任务合成一行，点开这个总管和它的任务面板。 */
+function AgentRow({ id, count }: { id: string; count: number }) {
   const t = useT();
   const name = useSlice(id, (slice) => slice.session?.title) || t("app.superAgent");
+  const selected = useApp((state) => state.selectedId === id);
   return (
     <li>
-      <FoldRow
-        storeKey={"needs:" + id} icon={<Waypoints aria-hidden className="text-fg-subtle" />} label={name}
-        count={t("needs.agentCount", { count: tasks.length })} className="pl-[22px] text-fg-body hover:text-fg"
+      <button
+        type="button" data-row aria-current={selected || undefined} onClick={() => openAgent(id)}
+        className={cn(rowClass, "pl-[22px]", selected ? "bg-selected text-fg" : "text-fg-body hover:text-fg")}
       >
-        <ul>{tasksOf(tasks, now)}</ul>
-      </FoldRow>
+        <Waypoints aria-hidden className="text-fg-subtle" />
+        <span className="flex min-w-0 flex-1 gap-1"><span className="truncate">{name}</span><span className="shrink-0">{t("needs.agentCount", { count })}</span></span>
+      </button>
     </li>
   );
 }
 
 function Rows({ rows }: { rows: NeedsYouRow[] }) {
   const now = useNow();
-  return <ul>{rows.map(({ id, tasks }) => tasks ? <AgentRow key={"agent:" + id} id={id} tasks={tasks} now={now} /> : tasksOf([id], now))}</ul>;
+  return <ul>{rows.map(({ id, count }) => count
+    ? <AgentRow key={id} id={id} count={count} /> : <TaskItem key={id} node={{ id, children: [] }} now={now} pinnable={false} />)}</ul>;
 }
 
 /** 等审批、提问和出错还没看过的任务，不分电脑。foldable 时只占一行，点开列出。没有时不显示。 */
@@ -68,7 +68,7 @@ export function NeedsYou({ foldable = false }: { foldable?: boolean }) {
     const need = new Map(order.map((id, index) => [id, needs[index]]));
     return needsYou(tasks, (id) => need.get(id), (id) => agents.includes(id));
   }, [tasks, order, needs, agents]);
-  const count = rows.reduce((sum, row) => sum + (row.tasks?.length ?? 1), 0);
+  const count = rows.reduce((sum, row) => sum + (row.count ?? 1), 0);
   if (!count) return null;
   return (
     <section aria-label={t("needs.title")} className="mb-2">

@@ -100,28 +100,24 @@ export function byRecent(tasks: TaskNode[], activeAt: (id: string) => number): T
 
 export interface NeedsYouRow {
   id: string;
-  /** 有它时，这一行是总管 id，里面是它派出的、需要你的任务。 */
-  tasks?: string[];
+  /** 有它时，这一行是总管，数量包括它自己和它派出的任务。 */
+  count?: number;
 }
 
-/** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。总管派出的合并成一行，总管自己需要你时单独一行。 */
+/** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。总管和它派出的合并成一行。 */
 export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, isAgent: (id: string) => boolean): NeedsYouRow[] {
   const rows: Record<"waiting" | "error", { id: string; agent?: string }[]> = { waiting: [], error: [] };
-  const visit = ({ id, children }: TaskNode, agent?: string) => {
+  const visit = ({ id, children }: TaskNode, parent?: string) => {
     const need = needOf(id);
+    const agent = isAgent(id) ? id : parent;
     if (need) rows[need].push({ id, agent });
-    for (const child of children) visit(child, isAgent(id) ? id : agent);
+    for (const child of children) visit(child, agent);
   };
   for (const task of tasks) visit(task);
   const merged = new Map<string, NeedsYouRow>();
   for (const { id, agent } of [...rows.waiting, ...rows.error]) {
-    if (!agent) merged.set(id, { id });
-    else {
-      const key = "\u0000agent" + agent;
-      const row = merged.get(key);
-      if (row) row.tasks!.push(id);
-      else merged.set(key, { id: agent, tasks: [id] });
-    }
+    const key = agent ?? id;
+    merged.set(key, { id: key, ...(agent && { count: (merged.get(key)?.count ?? 0) + 1 }) });
   }
   return [...merged.values()];
 }

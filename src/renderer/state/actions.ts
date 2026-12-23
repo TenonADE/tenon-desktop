@@ -24,7 +24,7 @@ import { clientFor, connections, viewKey, type Connection, type ViewRef } from "
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, sessionConfig, sessionHost, sessionRuntime,
+  LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, peerHostId, sessionConfig, sessionHost, sessionRuntime,
   updateHost, updateSlice, uploads, useApp, type HostState,
   type AppState, type ConnectHostRequest, type Draft,
 } from "./store";
@@ -594,19 +594,22 @@ export async function removeHost(hostId: string): Promise<void> {
 }
 
 function openAcross(request: ConnectHostRequest): void {
-  const { hosts } = useApp.getState();
-  const id = request.hostId === hosts.local.peerIdentity?.peerId ? LOCAL_HOST : request.hostId;
-  if (hosts[id]) openSession(request.sessionId, id);
+  const state = useApp.getState();
+  const id = peerHostId(state, request.hostId);
+  if (state.hosts[id]) openSession(request.sessionId, id);
   else useApp.setState({ connectHost: request });
 }
 
+/** 打开 hostId 上的会话，或它连接的另一台电脑 peerId 上的会话。那台还没添加时先请用户连接。 */
+export function openPeerSession(sessionId: string, hostId: string | undefined, peerId?: string, deviceId?: string): void {
+  if (!peerId) return openSession(sessionId, hostId);
+  const peer = hostId === undefined ? undefined : useApp.getState().hosts[hostId]?.peers.find((item) => item.peerId === peerId);
+  openAcross({ hostId: peerId, name: peer?.name ?? deviceId ?? t("panels.otherComputer"), sessionId, role: "target" });
+}
+
 export function openDelegation({ delegation }: DelegationItem): void {
-  const { childSessionId: child, targetPeerId, parentSessionId } = delegation;
-  if (!child) return;
-  const host = sessionHost(useApp.getState(), parentSessionId);
-  if (!targetPeerId) return openSession(child, host?.id);
-  const name = host?.peers.find((peer) => peer.peerId === targetPeerId)?.name ?? delegation.deviceId;
-  openAcross({ hostId: targetPeerId, name, sessionId: child, role: "target" });
+  const { childSessionId: child, targetPeerId, parentSessionId, deviceId } = delegation;
+  if (child) openPeerSession(child, sessionHost(useApp.getState(), parentSessionId)?.id, targetPeerId, deviceId);
 }
 
 export function openDelegatedFrom(from: DelegatedFrom, hostId?: string): void {
@@ -795,7 +798,7 @@ export function newDraft(options: { hostId?: string; projectId?: string; coordin
     plugins: agent ? [{ pluginId: agent.manifest.id }] : prior?.filter(({ pluginId }) => !coordinators.includes(pluginId)),
   });
   selectSession(null);
-  useApp.setState({ draftOpened: state.draftOpened + 1 });
+  useApp.setState({ focusInput: state.focusInput + 1 });
 }
 
 export async function refreshReferences() {

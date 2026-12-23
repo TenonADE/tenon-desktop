@@ -128,7 +128,7 @@ describe("needsYou", () => {
   function rows(list: [Session, ("waiting" | "error")?][], agents: string[] = []) {
     const status = new Map(list.map(([item, value]) => [item.id, value]));
     return needsYou(treeOf(list.map(([item]) => item)), (id) => status.get(id), (id) => agents.includes(id))
-      .map(({ id, tasks }) => id + (tasks ? `[${tasks.join(" ")}]` : ""));
+      .map(({ id, count }) => id + (count ? `[${count}]` : ""));
   }
 
   it("等你的在前，出错的在后，子任务也列出", () => {
@@ -139,11 +139,11 @@ describe("needsYou", () => {
     expect(rows([[session("run", "a")]])).toEqual([]);
   });
 
-  it("总管派出的合成一行，跨电脑和隔一层的也算；总管自己等你时单独一行", () => {
+  it("总管和它派出的合成一行，跨电脑和隔一层的也算", () => {
     expect(rows([
       [session("boss", "a"), "waiting"], [session("w1", "a", { parentSessionId: "boss" })],
       [session("deep", "a", { parentSessionId: "w1" }), "error"], [remoteChild("far", "boss"), "waiting"],
       [session("other", "a"), "error"],
-    ], ["boss"])).toEqual(["boss", "boss[far deep]", "other"]);
+    ], ["boss"])).toEqual(["boss[3]", "other"]);
   });
 });

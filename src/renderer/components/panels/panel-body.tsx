@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { errorText, setPage, setPluginEnabled } from "@/state/actions";
-import { isMirror, missing, type PanelTab, type Place } from "@/state/panels";
+import { missing, placeSession, type PanelTab, type Place } from "@/state/panels";
 import { canTogglePlugin, hostName, useApp } from "@/state/store";
 import { NativeView } from "./native-view";
 import { PanelNote } from "./panel-note";
@@ -24,7 +24,7 @@ export function PanelBody({ tab, place, find, hidden, onUpdate }: {
   const t = useT();
   const { hostId, sessionId, projectId } = place;
   const host = useApp((state) => state.hosts[hostId]);
-  const remote = useApp((state) => isMirror(state, sessionId));
+  const session = useApp((state) => placeSession(state, place));
   // attempt 变化时重新打开网页。
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState<{ reason: string | undefined }>();
@@ -48,8 +48,8 @@ export function PanelBody({ tab, place, find, hidden, onUpdate }: {
       </PanelNote>
     );
   }
-  const lacks = missing("requires" in view ? view.requires : undefined, place, remote);
-  if (lacks) return <PanelNote title={t(lacks === "session" ? "panels.needsSession" : "panels.needsProject")} />;
+  const lacks = find === "panels" && missing({ plugin, panel: view }, place, session);
+  if (lacks) return <PanelNote title={t(`panels.needs.${lacks}`)} />;
   // 使用时才启动的插件由打开面板启动，不用等它先运行。
   if (!manifest.activation) {
     if (status === "starting") return <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
