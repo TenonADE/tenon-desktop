@@ -1,3 +1,4 @@
+import { Collapsible } from "@base-ui/react/collapsible";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useT } from "@/i18n";
@@ -13,6 +14,22 @@ export function InfoRow({ icon, title, children, className }: {
         {typeof title === "string" ? <span className="min-w-0 truncate" title={title}>{title}</span> : title}
       </div>
       {children && <div className="selectable ml-7.5 pb-1 text-[12.5px] leading-[1.55] whitespace-pre-wrap text-fg-subtle">{children}</div>}
+    </div>
+  );
+}
+
+/**
+ * 点一下展开的一行。label 有值表示行里另有可点的文件名：按钮里不能再放链接，
+ * 所以把按钮铺满整行，文件名盖在它上面，点其他位置仍是展开。
+ */
+export function RowTrigger({ label, open, title, className, children }: {
+  label: string | undefined; open: boolean; title?: string | undefined; className: string; children: ReactNode;
+}) {
+  if (label === undefined) return <Collapsible.Trigger title={title} className={className}>{children}</Collapsible.Trigger>;
+  return (
+    <div data-panel-open={open ? "" : undefined} className={cn("relative", className)}>
+      <Collapsible.Trigger aria-label={label} title={title} className="absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus" />
+      {children}
     </div>
   );
 }

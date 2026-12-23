@@ -9,8 +9,12 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { cn } from "@/lib/cn";
+import { linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
 import { splitMarkdownBlocks } from "@/lib/markdown-blocks";
+import { useSlice } from "@/state/store";
 import { CodeBlock } from "./code-block";
+import { FileLink, useCanOpen } from "./file-link";
+import { ThreadContext, useProjectRoot } from "./scope";
 
 const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype);
 
@@ -39,6 +43,32 @@ function Pre({ node }: { node?: Element }) {
   );
 }
 
+/** 链接里的行内代码不再单独变成链接。 */
+const InLink = createContext(false);
+
+function Anchor({ href = "", children }: { href?: string; children?: ReactNode }) {
+  const root = useProjectRoot(useContext(ThreadContext).sessionId);
+  const canOpen = useCanOpen("file");
+  const file = canOpen && linkedFile(href, root);
+  const content = <InLink value>{children}</InLink>;
+  if (file) return <FileLink target={{ type: "file", ...file }}>{content}</FileLink>;
+  // 桌面端只打开网址，其余的点了没有反应，按文字显示。
+  if (!/^https?:/i.test(href)) return <span title={href}>{content}</span>;
+  return <a href={href} target="_blank" rel="noreferrer">{content}</a>;
+}
+
+function InlineCode({ node }: { node?: Element }) {
+  const text = node!.children.map(textOf).join("");
+  const { sessionId } = useContext(ThreadContext);
+  const root = useProjectRoot(sessionId);
+  const canOpen = useCanOpen("file");
+  const inLink = useContext(InLink);
+  const file = canOpen && !inLink ? mentionedFile(text, root) : undefined;
+  const path = useSlice(sessionId, (slice) => file && resolveMention(file, usedFiles(slice.items, root!)));
+  const code = <code>{text}</code>;
+  return path ? <FileLink target={{ type: "file", path, line: file!.line }}>{code}</FileLink> : code;
+}
+
 const components: Partial<Components> = {
   pre: Pre,
   // 宽表自己横向滚动，不撑开正文。
@@ -47,11 +77,9 @@ const components: Partial<Components> = {
       <table>{children}</table>
     </div>
   ),
-  a: ({ href, children }: { href?: string; children?: ReactNode }) => (
-    <a href={href} target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  ),
+  a: Anchor,
+  // 代码块由 Pre 处理，到这里的都是行内代码。
+  code: InlineCode,
 };
 
 const Block = memo(function Block({ source }: { source: string }) {

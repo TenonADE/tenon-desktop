@@ -3,9 +3,11 @@ import type { ToolItem } from "@tenonade/protocol";
 import { ChevronDown, FileText } from "lucide-react";
 import { useContext, useMemo } from "react";
 import { cn } from "@/lib/cn";
+import { projectPath } from "@/lib/file-refs";
 import { fileChanges, relativePath, type FileChange } from "@/lib/steps";
 import { useT } from "@/i18n";
-import { cardClass } from "./row";
+import { FileLink, rowLinkClass, useCanOpen } from "./file-link";
+import { cardClass, RowTrigger } from "./row";
 import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
 import { DiffCount, DiffView } from "./sections";
 
@@ -26,13 +28,19 @@ export function FilePath({ path }: { path: string }) {
 
 function FileRow({ id, file, root }: { id: string; file: FileChange; root: string | undefined }) {
   const [open, setOpen] = useExpanded(`${id}/file:${file.path}`);
+  const linked = useCanOpen("diff") && !!projectPath(file.path, root);
+  const path = relativePath(file.path, root);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className={rowClass} title={file.path}>
+      <RowTrigger label={linked ? path : undefined} open={open} className={rowClass} title={file.path}>
         <FileText className="text-fg-subtle" />
-        <FilePath path={relativePath(file.path, root)} />
+        {linked ? (
+          <span className="flex min-w-0 flex-1">
+            <FileLink target={{ type: "diff", path: file.path }} className={cn(rowLinkClass, "flex min-w-0")}><FilePath path={path} /></FileLink>
+          </span>
+        ) : <FilePath path={path} />}
         <span className="font-mono text-xs"><DiffCount additions={file.additions} deletions={file.deletions} /></span>
-      </Collapsible.Trigger>
+      </RowTrigger>
       <Fold>
         <div className="space-y-1.5 px-2 pt-1 pb-2">
           {file.diffs.map((diff, at) => <DiffView key={at} diff={diff} />)}

@@ -1,5 +1,5 @@
 // 步骤的说法：一组步骤的摘要、单个步骤在做什么、一轮改了哪些文件。只用协议里的字段，看不出内容的类型用通用说法。
-import type { DiffContent, SessionItem, ToolItem, ToolKind } from "@tenonade/protocol";
+import type { DiffContent, SessionItem, ToolItem, ToolKind, ToolLocation } from "@tenonade/protocol";
 import { joinList, t } from "../i18n";
 import type { StepItem } from "./group-timeline";
 
@@ -25,12 +25,18 @@ function inputText(tool: ToolItem): string | undefined {
   return [input.pattern, input.query, input.url].find((value): value is string => typeof value === "string" && value !== "");
 }
 
+/** 标题里列出的文件，带上工具给的行号。命令、搜索和网页的标题不是文件。 */
+export function stepFiles(step: StepItem): ToolLocation[] {
+  if (step.type === "reasoning" || ["execute", "search", "fetch"].includes(step.kind)) return [];
+  return pathsOf(step).map((path) => step.locations.find((location) => location.path === path) ?? { path });
+}
+
 /** 这一步的对象：命令、文件、查询词或标题。 */
 export function stepDetail(step: StepItem, root?: string): string {
   if (step.type === "reasoning") return firstLine(step.text).replace(/^[#*\s]+|\*+$/g, "");
   if (step.kind === "execute") return firstLine(step.command ?? step.title);
   if (step.kind === "search" || step.kind === "fetch") return inputText(step) ?? step.title;
-  return joinList(pathsOf(step).map((path) => relativePath(path, root))) || step.title;
+  return joinList(stepFiles(step).map(({ path }) => relativePath(path, root))) || step.title;
 }
 
 export const stepRunning = (step: StepItem) => step.status === "running" || step.status === "pending";

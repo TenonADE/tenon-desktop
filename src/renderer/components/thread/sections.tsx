@@ -82,7 +82,7 @@ export function DiffCount({ additions, deletions }: { additions: number; deletio
   );
 }
 
-export function ToolSections({ sections, path }: { sections: ToolSection[]; path(path: string): string }) {
+export function ToolSections({ sections, path }: { sections: ToolSection[]; path(path: string): ReactNode }) {
   const t = useT();
   return sections.map((section, at) => {
     switch (section.type) {

@@ -191,6 +191,9 @@ body {
   background: var(--tn-surface-selected);
   word-break: break-word;
 }
+.prose-tn a code {
+  color: inherit;
+}
 .prose-tn blockquote {
   border-left: 2px solid var(--tn-border-strong);
   padding-left: 14px;

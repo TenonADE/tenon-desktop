@@ -1,17 +1,19 @@
 // 步骤：连续的思考和工具合成一行摘要，展开后逐条列出，每条还能再展开看内容。
 import { Collapsible } from "@base-ui/react/collapsible";
-import type { ToolKind } from "@tenonade/protocol";
+import type { ToolKind, ToolLocation } from "@tenonade/protocol";
 import {
   ArrowRightLeft, Brain, ChevronDown, ChevronRight, ChevronUp, FilePen, FileText, FileX, FolderInput, Globe, SquareTerminal,
   TextSearch, Wrench, type LucideIcon,
 } from "lucide-react";
-import { useContext } from "react";
+import { Fragment, useContext } from "react";
 import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
-import { kindOf, relativePath, stepDetail, stepRunning, stepText, stepVerb, summarizeSteps } from "@/lib/steps";
+import { projectPath } from "@/lib/file-refs";
+import { kindOf, relativePath, stepDetail, stepFiles, stepRunning, stepText, stepVerb, summarizeSteps } from "@/lib/steps";
 import { toolSections } from "@/lib/tool-output";
 import { useT } from "@/i18n";
-import { IconChip } from "./row";
+import { FileLink, rowLinkClass, useCanOpen } from "./file-link";
+import { IconChip, RowTrigger } from "./row";
 import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
 import { DiffCount, preClass, Section, ToolSections } from "./sections";
 
@@ -28,6 +30,7 @@ const ICONS: Record<ToolKind, LucideIcon> = {
   other: Wrench,
 };
 const MONO: ReadonlySet<ToolKind> = new Set(["read", "edit", "delete", "move", "search", "execute"]);
+const CHANGES: ReadonlySet<ToolKind> = new Set(["edit", "delete", "move"]);
 
 function Step({ step, root }: { step: StepItem; root: string | undefined }) {
   const t = useT();
@@ -37,16 +40,29 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
   const sections = step.type === "tool" ? toolSections(step) : [];
   const canOpen = step.type === "tool" ? sections.length > 0 : step.text !== "";
   const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
+  // 改动过的文件看 diff，其余看文件本身。
+  const type = diffs.length > 0 || CHANGES.has(kind) ? "diff" : "file";
+  const canLink = useCanOpen(type);
+  const files = stepFiles(step);
+  const linked = canLink && files.some(({ path }) => projectPath(path, root));
+  const link = ({ path, line }: ToolLocation) => {
+    const text = relativePath(path, root);
+    if (!canLink || !projectPath(path, root)) return text;
+    return <FileLink target={type === "diff" ? { type, path } : { type, path, line }} className={rowLinkClass}>{text}</FileLink>;
+  };
   return (
     <Collapsible.Root data-step={step.id} open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen}
       className={cn("tn-step", stepRunning(step) && "tn-step-live", step.status === "failed" && "tn-step-failed")}>
-      <Collapsible.Trigger
+      <RowTrigger
+        label={linked ? stepText(step, root) : undefined} open={open && canOpen}
         title={step.type === "tool" ? step.title : undefined}
-        className="group flex h-7.5 w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-1 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus data-[panel-open]:rounded-b-none data-[panel-open]:bg-raised data-[panel-open]:shadow-[0_0_0_0.5px_var(--tn-border-strong)]"
+        className="group flex h-7.5 w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-1 text-left outline-none enabled:hover:bg-hover has-[button:enabled]:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus data-[panel-open]:rounded-b-none data-[panel-open]:bg-raised data-[panel-open]:shadow-[0_0_0_0.5px_var(--tn-border-strong)]"
       >
         <IconChip className="size-4.5 [&_svg]:size-3"><Icon /></IconChip>
         <span className="shrink-0 font-medium text-fg-body">{stepVerb(step)}</span>
-        <span className={cn("min-w-0 flex-1 truncate", MONO.has(kind) && "font-mono text-xs")}>{stepDetail(step, root)}</span>
+        <span className={cn("min-w-0 flex-1 truncate", MONO.has(kind) && "font-mono text-xs")}>
+          {linked ? files.map((file, at) => <Fragment key={file.path}>{at > 0 && t("common.listSep")}{link(file)}</Fragment>) : stepDetail(step, root)}
+        </span>
         {diffs.length > 0 && (
           <span className="font-mono text-xs">
             <DiffCount additions={diffs.reduce((sum, diff) => sum + diff.additions, 0)} deletions={diffs.reduce((sum, diff) => sum + diff.deletions, 0)} />
@@ -59,11 +75,11 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
         {canOpen && (
           <ChevronDown className="size-[13px] shrink-0 opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[panel-open]:rotate-180 group-data-[panel-open]:opacity-100" />
         )}
-      </Collapsible.Trigger>
+      </RowTrigger>
       <Fold>
         <div className="mx-px mb-2 space-y-1 rounded-b-md bg-raised px-3 py-2 shadow-[0_0_0_0.5px_var(--tn-border-strong)]">
           {step.type === "tool"
-            ? <ToolSections sections={sections} path={(path) => relativePath(path, root)} />
+            ? <ToolSections sections={sections} path={(path) => link({ path })} />
             : <Section label={t("steps.content")} copy={step.text}><pre className={cn(preClass, "font-sans")}>{step.text}</pre></Section>}
         </div>
       </Fold>

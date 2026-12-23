@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { TopBar } from "@/components/top-bar";
 import { localized, t } from "@/i18n";
 import { useApp, type AppState } from "@/state/store";
+import { usePanels } from "@/state/panels";
 import { PanelBody } from "./panel-body";
 
 /** 带上电脑 ID，后退回来时仍在原来那台电脑上打开。 */
@@ -26,12 +27,15 @@ export function pageTitle(state: AppState, page: AppState["page"]): string | und
 export function PluginPageView({ page }: { page: NonNullable<AppState["page"]> }) {
   const { hostId, pluginId, viewId } = parsePage(page)!;
   const title = useApp((state) => pageTitle(state, page));
-  const tab = useMemo(() => ({ id: page, pluginId, viewId }), [page, pluginId, viewId]);
+  const state = usePanels(({ pages }) => pages[page]);
+  const tab = useMemo(() => ({ id: page, pluginId, viewId, state }), [page, pluginId, viewId, state]);
   return (
     <section aria-label={title} className="flex min-h-0 flex-1 flex-col">
       <TopBar><h1 className="min-w-0 truncate text-[13px] font-medium">{title}</h1></TopBar>
       <div className="min-h-0 flex-1 border-t border-line">
-        <PanelBody tab={tab} place={{ key: page, hostId }} find="pages" onUpdate={() => {}} />
+        <PanelBody tab={tab} place={{ key: page, hostId }} find="pages" onUpdate={({ state: next }) => {
+          if (next !== undefined) usePanels.setState(({ pages }) => ({ pages: { ...pages, [page]: next } }));
+        }} />
       </div>
     </section>
   );

@@ -46,6 +46,8 @@ interface PanelsState {
   badges: Record<string, string>;
   /** 等着交给面板打开的文件、改动或网址。 */
   targets: Record<string, PluginLink[]>;
+  /** 整页存下的内容，键为页面 ID。离开再回来时交还给它。 */
+  pages: Record<string, JsonValue>;
   maximized: boolean;
   dragging: boolean;
 }
@@ -53,7 +55,7 @@ interface PanelsState {
 const EMPTY: PlaceState = { open: false, width: PANEL_WIDTH.initial, tabs: [] };
 
 export const usePanels = create<PanelsState>()(persist((): PanelsState => ({
-  places: {}, badges: {}, targets: {}, maximized: false, dragging: false,
+  places: {}, badges: {}, targets: {}, pages: {}, maximized: false, dragging: false,
 }), {
   name: "tenon:panels",
   partialize: ({ places }) => ({ places }),
