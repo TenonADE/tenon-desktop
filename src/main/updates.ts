@@ -105,6 +105,7 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
   updating = true;
   try {
     if (request.action === "check") {
+      release = undefined;
       release = await latest();
     } else if (request.action === "app") {
       if (!release || release.version !== request.version || !state().newer) throw new Error(t("update.invalid"));
@@ -118,7 +119,7 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
       } else {
         if (request.action === "daemon" && (!release || release.version !== request.version)) throw new Error(t("update.invalid"));
         const result = await remote(target, deviceId, request.action === "daemon" ? release : undefined);
-        return { ...state(), message: t(`update.${result.state}`) + (result.version ? " · " + result.version : "") };
+        return { ...state(), message: target + " · " + t(`update.${result.state}`) + (result.version ? " · " + result.version : "") };
       }
     }
     return state();

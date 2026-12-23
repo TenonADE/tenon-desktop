@@ -75,7 +75,7 @@ it("HTTP 下载要核对清单摘要，签名不完整的 App 不得替换", asy
 });
 
 it.each(["ready", "crash", "missing"])("脱离 App 替换，启动失败还原并重开旧包：%s", mode => {
-  const stage = join(dir, "stage");
+  const stage = mkdtempSync(join(dir, ".tenon-"));
   const path = "Tenon.app/Contents/MacOS";
   mkdirSync(join(dir, path), { recursive: true });
   mkdirSync(join(stage, path), { recursive: true });

@@ -13,6 +13,7 @@ const releases = "https://github.com/TenonADE/tenon-releases/releases";
 const pattern = /^\d+\.\d+\.\d+-(\d{17})\+[a-f0-9]{12}$/;
 export const buildNumber = (version: string) => pattern.exec(version)?.[1] ?? "";
 interface Asset { url: string; sha256: string }
+interface ManifestAsset { name: string; sha256: string }
 export interface Release { version: string; app: Asset; daemon: Asset }
 
 async function download(url: string) {
@@ -24,11 +25,11 @@ async function download(url: string) {
 export async function latest(base = releases): Promise<Release> {
   const response = await download(base + "/latest/download/manifest.json");
   const { version, app, daemon } = await response.json() as {
-    version: string; app: Asset & { name: string }; daemon: Asset & { name: string };
+    version: string; app: ManifestAsset; daemon: ManifestAsset;
   };
   if (!buildNumber(version)) throw new Error(t("update.invalid"));
   // 地址只由固定仓库、版本和已知文件名生成，清单不能指定其他下载主机。
-  function asset(pkg: { name: string; sha256: string }, name: string) {
+  function asset(pkg: ManifestAsset, name: string) {
     if (pkg.name !== name || !/^[a-f0-9]{64}$/.test(pkg.sha256)) throw new Error(t("update.invalid"));
     return { url: base + "/download/v" + encodeURIComponent(version) + "/" + name, sha256: pkg.sha256 };
   }

@@ -4,6 +4,8 @@ set -eu
 pid=$1
 app=$2
 stage=$(dirname "$0")
+# 只允许清理主进程为本次更新创建的相邻目录。
+[[ $pid =~ ^[0-9]+$ && $stage =~ /\.tenon-[a-zA-Z0-9]{6}$ && "$app" == "$(dirname "$stage")/Tenon.app" ]] || exit 2
 old="$stage/previous.app"
 exe=Contents/MacOS/Tenon
 
@@ -11,7 +13,7 @@ for ((i=0; i<300 && pid>0; i++)); do
   kill -0 "$pid" 2>/dev/null || break
   sleep 0.1
 done
-if ((pid>0)) && kill -0 "$pid" 2>/dev/null; then exit 1; fi
+if ((pid>0)) && kill -0 "$pid" 2>/dev/null; then rm -rf "$stage"; exit 1; fi
 
 restore() {
   if [[ -d "$old" ]]; then
