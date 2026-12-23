@@ -94,7 +94,8 @@ test("模拟 daemon · @ 同时找任务和文件，选中文件填入相对路�
   await withDesktop("mock", async (start) => {
     const page = await start();
     await box(page).fill("@");
-    await expect(lookup(page).getByRole("group", { name: "任务" }).getByRole("option")).toHaveCount(5);
+    await expect(lookup(page).getByRole("group", { name: "任务", exact: true }).getByRole("option")).toHaveCount(5);
+    await expect(lookup(page).getByRole("group", { name: "MacBook 上的任务 · 只能读取" }).getByRole("option")).toHaveCount(2);
     await expect(lookup(page).getByRole("group", { name: "文件" }).getByRole("option")).toHaveCount(6);
     await shot(page, "commands-files");
     await box(page).fill("看看 @client");

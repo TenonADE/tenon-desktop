@@ -200,7 +200,7 @@ export class MockDaemon {
   globalDelegationTools = true;
   agentApproval = { sessions: false, superAgent: true };
   autoRefreshPercent = 65;
-  private online = true;
+  online = true;
   private lanEnabled = false;
   private assistSettings: AssistSettings = { type: "AssistSettings", title: { mode: "auto" }, suggestion: { mode: "auto" } };
   private trustedClients: TrustedClient[] = [{
@@ -322,8 +322,8 @@ export class MockDaemon {
       superAgentIds.push(session.id);
       this.update(session.id, { ...session, plugins: session.plugins.map((binding) => {
         const [first, ...rest] = binding.projectIds?.filter((id) => id !== projectId) ?? [];
-        const { projectIds: _, ...others } = binding;
-        return { ...others, ...(first && { projectIds: [first, ...rest] }) };
+        const { projectIds: _, remoteProjects, ...others } = binding;
+        return { ...others, ...(first && { projectIds: [first, ...rest], ...(remoteProjects && { remoteProjects }) }) };
       }) });
     }
     this.listChanged("projects");
@@ -446,7 +446,7 @@ export class MockDaemon {
 
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
   startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
-    attachments?: UserMessageItem["attachments"]): { turn: Turn; signal: AbortSignal } {
+    attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
@@ -461,13 +461,13 @@ export class MockDaemon {
       runId: s.run!.id,
       text,
       config: config ?? s.session.config,
-      ...(references && { references }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }),
       status: "running",
     };
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
       type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
-      ...(references && { references }), ...(attachments && { attachments }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }),
     } });
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
@@ -923,6 +923,9 @@ export class MockDaemon {
       case "ListRemoteRuntimes":
         if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
         return { type: "RemoteRuntimes", runtimes: [...(this.options.remoteRuntimes ?? [])] };
+      // 场景没有登记其他电脑。
+      case "ListRemoteProjects":
+        return { type: "RemoteProjects", computers: [] };
       case "SetUnattended": {
         const s = this.must(command.sessionId);
         if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话跟随所属会话");
@@ -985,7 +988,7 @@ export class MockDaemon {
         if (s.activeTurn) throw commandError("TurnBusy", "会话正在运行");
         const attachments = this.attached(s.session, command.attachments);
         if (command.config) this.update(command.sessionId, { ...s.session, config: command.config });
-        return this.startTurn(command.sessionId, command.text, command.config, true, command.references, attachments).turn;
+        return this.startTurn(command.sessionId, command.text, command.config, true, command.references, attachments, command.remoteReferences).turn;
       }
       case "DecideDelegation": {
         const { sessionId, delegationId, decision } = command;

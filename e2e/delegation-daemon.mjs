@@ -1,9 +1,16 @@
 // 独立测试进程。仅模拟模型，委派、回执、交接和插件都走真实 daemon。
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { syncBuiltinESMExports } from "node:module";
+import os from "node:os";
 import { resolve } from "node:path";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
+// 同一台机器上起两个 daemon 时，用不同的电脑名区分。
+if (process.env.E2E_DEVICE) {
+  os.hostname = () => process.env.E2E_DEVICE;
+  syncBuiltinESMExports();
+}
 const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
 const { Items } = await import(resolve("../daemon/dist/runtime/items.js"));
 
@@ -18,13 +25,22 @@ async function answer(id, turn) {
   try {
     const tool = (name, args) => call(client, id, name, args);
     if (turn.replyFrom) return "已按回复继续";
-    if (turn.references) {
-      const sessionId = turn.references[0];
+    if (turn.references || turn.remoteReferences) {
+      const sessionId = turn.references?.[0] ?? turn.remoteReferences[0].sessionId;
       const history = await tool("session_reference", { sessionId });
       if (turn.text.includes("帮我回复")) await tool("session_reference", { sessionId, text: "按第二个方案继续" });
       return "读到 " + history.messages.at(-1).text;
     }
     if (turn.text.endsWith("列出负责项目")) return (await tool("list_projects", {})).map(p => p.name).join("、");
+    if (turn.text.endsWith("交给另一台电脑")) {
+      const { id: projectId } = (await tool("list_projects", {})).find(p => p.computer);
+      const { targets } = await tool("list_runtimes", { includeRemote: true, projectId });
+      const { peerId: targetPeerId, runtime } = targets[0];
+      await tool("delegate", { delegationId: "far", projectId, targetPeerId, targetRuntimeId: runtime.id, canDelegate: false, task: "检查移动端" });
+      // 那个项目的记忆存在总管所在的电脑，按带电脑的编号读写。
+      await tool("memory_item", { id: "release", op: "create", content: "先不发布", projectId });
+      return "已交给另一台电脑";
+    }
     if (turn.text.endsWith("记录构建命令")) {
       await tool("memory_item", { id: "build", op: "create", content: "pnpm build" });
       return "已记录";

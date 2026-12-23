@@ -170,9 +170,17 @@ export function sessionBranch(state: AppState, id: string): string | undefined {
 }
 
 export const sessionOnline = (state: AppState, id: string) => sessionHost(state, id)?.connection.status === "open";
+/** 电脑的固定身份。其他电脑的 ID 就是它的公钥，本机的从 daemon 读取。 */
+export const hostPeerId = (state: AppState, hostId: string) => hostId === LOCAL_HOST ? state.hosts.local.peerIdentity?.peerId : hostId;
+export const peerHostId = (state: AppState, peerId: string) => peerId === state.hosts.local.peerIdentity?.peerId ? LOCAL_HOST : peerId;
 export const draftHost = (state: AppState) => state.hosts[state.draft.hostId]!;
 export const composerHost = (state: AppState) => state.selectedId ? sessionHost(state, state.selectedId)! : draftHost(state);
 export const hostName = (host: HostInfo) => host.id === LOCAL_HOST ? t("common.localHost") : host.name;
+
+export function peerHostName(state: AppState, peerId: string): string {
+  const host = state.hosts[peerHostId(state, peerId)];
+  return host ? hostName(host) : peerId.slice(0, 8);
+}
 
 /** 会话实际运行的电脑，镜像任务显示运行助手的那台。 */
 export function runHostName(state: AppState, id: string): string | undefined {
@@ -184,7 +192,7 @@ export function runHostName(state: AppState, id: string): string | undefined {
 
 export function delegationRuntimeLabel(state: AppState, delegation: Delegation) {
   const host = delegation.targetPeerId
-    ? state.hosts[delegation.targetPeerId === state.hosts.local.peerIdentity?.peerId ? LOCAL_HOST : delegation.targetPeerId]
+    ? state.hosts[peerHostId(state, delegation.targetPeerId)]
     : sessionHost(state, delegation.parentSessionId);
   return runtimeLabel(host?.runtimes ?? [], delegation.runtimeId);
 }

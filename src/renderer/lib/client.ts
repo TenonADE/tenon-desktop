@@ -38,7 +38,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
-  usageHistory: true, contextRefresh: true,
+  usageHistory: true, contextRefresh: true, remoteProjects: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -186,6 +186,8 @@ export class ProtocolClient {
       (!this.features.projectDirectories && (command.type === "ListDirectory" || (this.hostId !== LOCAL_HOST && command.type === "AddProject"))) ||
       (!this.features.pluginPanels && PANEL_COMMANDS.has(command.type)) ||
       (!this.features.usageHistory && command.type === "ListUsageRequests") ||
+      (!this.features.remoteProjects && (command.type === "ListRemoteProjects" || (command.type === "SendTurn" && command.remoteReferences) ||
+        ((command.type === "CreateSession" || command.type === "SetSessionPlugins") && command.plugins?.some((p) => p.remoteProjects)))) ||
       (!this.features.contextRefresh && CONTEXT_COMMANDS.has(command.type)) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({

@@ -101,6 +101,13 @@ describe("会话绑定", () => {
     expect(added).toEqual([{ pluginId: "super-agent", projectIds: ["p", "q"] }, { pluginId: "memory" }]);
     expect(manageProjects(added, "super-agent", "p", ["p"])).toEqual(bound);
   });
+
+  it("改本机项目时保留其他电脑上的项目，都取消后不留空列表", () => {
+    const remote = { peerId: "b", projectId: "p" };
+    const added = manageProjects([{ pluginId: "super-agent" }], "super-agent", "p", ["p"], [remote]);
+    expect(manageProjects(added, "super-agent", "p", ["p", "q"])).toEqual([{ pluginId: "super-agent", projectIds: ["p", "q"], remoteProjects: [remote] }]);
+    expect(manageProjects(added, "super-agent", "p", ["p"], [])).toEqual([{ pluginId: "super-agent", projectIds: ["p"] }]);
+  });
 });
 
 describe("bindableIds", () => {

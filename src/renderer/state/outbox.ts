@@ -3,7 +3,12 @@ import type { SendTurn, SteerTurn } from "@tenonade/protocol";
 import type { InputAttachment } from "./attachments";
 import { draftHost, sessionHost, updateHost, uploads, useApp, writeStored, type AppState } from "./store";
 
-export interface Mention { id: string; title: string }
+export interface Mention {
+  id: string;
+  title: string;
+  /** 在另一台电脑上的任务，只能读取。 */
+  peerId?: string;
+}
 export interface Input { text: string; mentions: Mention[]; attachments?: InputAttachment[] }
 
 export interface Queued extends Input {

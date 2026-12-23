@@ -1,6 +1,6 @@
 // 插件相关的纯函数：清单贡献的展示、列表更新、会话绑定和动作表单的初值。界面和测试共用。
 import type {
-  PluginActionField, PluginInfo, PluginList, PluginManifest, PluginUpdated, SessionPlugin,
+  ManagedRemoteProject, PluginActionField, PluginInfo, PluginList, PluginManifest, PluginUpdated, SessionPlugin,
 } from "@tenonade/protocol";
 import type { MessageKey } from "../../shared/i18n";
 import { joinList, localized, t } from "../i18n";
@@ -91,11 +91,15 @@ export function toggleBinding(plugins: SessionPlugin[], pluginId: string, bound:
   return bound ? [...others, { pluginId }] : others;
 }
 
-/** 主项目始终是工作目录，也属于负责的项目。 */
-export function manageProjects(bindings: SessionPlugin[], pluginId: string, primary: string, ids: string[]): SessionPlugin[] {
-  return bindings.map((binding) => binding.pluginId === pluginId
-    ? { pluginId, projectIds: [primary, ...ids.filter((id) => id !== primary)] }
-    : binding);
+/** 主项目始终是工作目录，也属于负责的项目。其他电脑上的项目不传就保持不变。 */
+export function manageProjects(
+  bindings: SessionPlugin[], pluginId: string, primary: string, ids: string[], remote?: ManagedRemoteProject[],
+): SessionPlugin[] {
+  return bindings.map((binding) => {
+    if (binding.pluginId !== pluginId) return binding;
+    const [first, ...rest] = remote ?? binding.remoteProjects ?? [];
+    return { pluginId, projectIds: [primary, ...ids.filter((id) => id !== primary)], ...(first && { remoteProjects: [first, ...rest] }) };
+  });
 }
 
 export const isCoordinator = (plugin: PluginInfo) => plugin.manifest.contributes.coordinator === true;

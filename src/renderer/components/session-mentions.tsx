@@ -1,7 +1,9 @@
+import type { Project, Session } from "@tenonade/protocol";
 import { AtSign, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Popover, PopoverPopup } from "@/components/composer/popover";
+import { useComputers } from "@/components/computers/use-computers";
 import { commandAt, rankCommand, useCommands, useFiles, type TenonCommand } from "@/components/composer/lookup";
 import { useTarget } from "@/components/composer/target";
 import { ToolButton } from "@/components/composer/tool-button";
@@ -10,7 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
-import { capitalize, composerHost, useApp } from "@/state/store";
+import { capitalize, composerHost, hostName, hostPeerId, peerHostName, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
@@ -56,6 +58,13 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => m.id === id) ? [session] : [];
   }) : []));
   const projects = useApp((state) => composerHost(state).projects);
+  // 其他电脑由任务所在的电脑去读，它连得上的才列出。
+  const computers = useComputers(useApp((state) => composerHost(state).id), kind === "mention")?.filter(({ state, error }) => state === "online" && !error);
+  const elsewhere = useApp(useShallow((state) => computers?.length ? state.sessionOrder.flatMap((id) => {
+    const { session, hostId = "" } = state.sessions[id] ?? {};
+    return session && state.hosts[hostId]?.connection.status === "open" && hostId !== composerHost(state).id && !mentions.some((m) => m.id === id) &&
+      computers.some(({ peerId }) => peerId === hostPeerId(state, hostId)) ? [session] : [];
+  }) : []));
   const harness = useTarget().runtime?.harness;
   const { commands, loading, incomplete } = useCommands(kind === "command");
   // 带空格的多半已经在写正文，不再当文件名找。
@@ -131,21 +140,28 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   }
   function mentionOptions(): Option[] {
     const needle = query.toLowerCase();
-    const matched = sessions.filter((s) => s.id.toLowerCase().includes(needle) || s.title?.toLowerCase().includes(needle));
+    // 任务多时也要看得到下面的文件，想找更早的任务可以继续输入。
+    const matched = (list: Session[]) => {
+      const found = list.filter((s) => s.id.toLowerCase().includes(needle) || s.title?.toLowerCase().includes(needle));
+      return fileSearch ? found.slice(0, 5) : found;
+    };
+    const task = (s: Session, group: string, places: Project[], peerId?: string): Option => ({
+      key: s.id, group, title: s.id,
+      content: <>
+        <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
+        <span className="max-w-36 truncate text-xs text-fg-muted">{places.find((p) => p.id === s.projectId)?.name}</span>
+        <span className="font-mono text-[11px] text-fg-subtle">{s.id.slice(0, 8)}</span>
+      </>,
+      pick() {
+        const title = s.title?.replace(/\s+/g, " ").trim() || s.id;
+        fill("@" + title, [...mentions, { id: s.id, title, ...(peerId && { peerId }) }]);
+      },
+    });
+    const { hosts, sessions: slices } = useApp.getState();
     return [
-      // 任务多时也要看得到下面的文件，想找更早的任务可以继续输入。
-      ...(fileSearch ? matched.slice(0, 5) : matched).map((s): Option => ({
-        key: s.id, group: t("composer.mentionTasks"), title: s.id,
-        content: <>
-          <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
-          <span className="max-w-36 truncate text-xs text-fg-muted">{projects.find((p) => p.id === s.projectId)?.name}</span>
-          <span className="font-mono text-[11px] text-fg-subtle">{s.id.slice(0, 8)}</span>
-        </>,
-        pick() {
-          const title = s.title?.replace(/\s+/g, " ").trim() || s.id;
-          fill("@" + title, [...mentions, { id: s.id, title }]);
-        },
-      })),
+      ...matched(sessions).map((s) => task(s, t("composer.mentionTasks"), projects)),
+      ...Object.values(hosts).flatMap((host) => matched(elsewhere.filter((s) => slices[s.id]?.hostId === host.id)).map((s) =>
+        task(s, t("composer.mentionRemote", { name: hostName(host) }), host.projects, hostPeerId(useApp.getState(), host.id)))),
       ...files.map((path): Option => {
         const at = path.lastIndexOf("/") + 1;
         return {
@@ -222,14 +238,15 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   );
   const links = mentions.length > 0 && (
     <div className="flex flex-wrap gap-1 px-1 pb-2">
-      {mentions.map(({ id, title }) => (
-        <span key={id} className="flex max-w-56 items-center gap-1 rounded-md bg-hover pl-2 text-xs text-fg-muted">
-          <button type="button" title={id} className="truncate hover:underline" onClick={() => openSession(id)}
-            aria-label={t("composer.sessionLink", { title })}>@{title}</button>
+      {mentions.map(({ id, title, peerId }) => {
+        const computer = peerId && peerHostName(useApp.getState(), peerId);
+        return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-xs text-fg-muted">
+          <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : id} className="truncate hover:underline" onClick={() => openSession(id)}
+            aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>
           <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
             onClick={() => change(text.replace("@" + title, ""), mentions.filter((m) => m.id !== id))}><X /></Button>
-        </span>
-      ))}
+        </span>;
+      })}
     </div>
   );
   const trigger = enabled && (

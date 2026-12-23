@@ -49,7 +49,7 @@ const connect = async () => {
 };
 
 async function setup(steer = true, commands?: CommandHandlers) {
-  daemon = new MockDaemon({ commands, features: { sessionCollaboration: true, attachments: true, inputSuggestions: true }, runtimes: [runtime("r", steer)] });
+  daemon = new MockDaemon({ commands, features: { sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer)] });
   id = daemon.createSession("p", "r").id;
   daemon.startRun(id);
   await connect();
@@ -106,6 +106,19 @@ describe("进行中说话", () => {
     finish();
     await until(() => said().length === 2);
     expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({ type: "userMessage", references: [other] });
+  });
+
+  it("引用其他电脑的任务时带上是哪台电脑，和本机的引用分开", async () => {
+    await setup();
+    finish();
+    await until(() => !slice().activeTurnId);
+    const peerId = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+    setInput(id, { text: "参考 @近 @远", mentions: [{ id: "near", title: "近" }, { id: "far", title: "远", peerId }] });
+    void sendInput(id);
+    await until(() => said().length === 2);
+    expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({
+      type: "userMessage", references: ["near"], remoteReferences: [{ peerId, sessionId: "far", title: "远" }],
+    });
   });
 
   it("排队的可以马上说，也可以放回输入框，不覆盖正在写的", async () => {

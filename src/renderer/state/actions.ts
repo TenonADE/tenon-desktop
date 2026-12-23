@@ -320,9 +320,9 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
   if (!draft.projectId || !listed(draft.projectId)) setDraft({ projectId: projects.find((project) => !isScratch(project))?.id });
   const { plugins } = useApp.getState().draft;
   if (plugins?.some(({ projectIds }) => projectIds?.some((id) => !listed(id)))) {
-    setDraft({ plugins: plugins.map(({ projectIds, ...binding }) => {
+    setDraft({ plugins: plugins.map(({ projectIds, remoteProjects, ...binding }) => {
       const [first, ...rest] = projectIds?.filter(listed) ?? [];
-      return { ...binding, ...(first && { projectIds: [first, ...rest] }) };
+      return { ...binding, ...(first && { projectIds: [first, ...rest], ...(remoteProjects && { remoteProjects }) }) };
     }) });
   }
 }
@@ -922,9 +922,11 @@ function commandFor(id: string, { text, mentions, attachments }: Input, mode: "s
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
   const message = { sessionId: id, text, ...(files && { attachments: files }) };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
-  const [first, ...rest] = mentions.map((mention) => mention.id);
+  const [first, ...rest] = mentions.filter((mention) => !mention.peerId).map((mention) => mention.id);
+  const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
   return {
     type: "SendTurn", ...message, ...(first ? { references: [first, ...rest] } : {}),
+    ...(remote && { remoteReferences: [remote, ...remotes] }),
     ...(state.nextConfig[id] ? { config: sessionConfig(state, id) } : {}),
   };
 }

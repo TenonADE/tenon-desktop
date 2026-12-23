@@ -9,7 +9,7 @@ import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { forkSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
-import { sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
+import { peerHostId, peerHostName, sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ChangesCard } from "./changes-card";
 import { Markdown } from "./markdown";
@@ -111,6 +111,20 @@ function SessionLink({ id, hostId, reply = false }: { id: string; hostId?: strin
   );
 }
 
+/** 另一台电脑上的任务，只读引用。那台电脑没连上时用发送时的标题。 */
+function RemoteLink({ peerId, id, title }: { peerId: string; id: string; title?: string }) {
+  const t = useT();
+  const hostId = useApp((state) => peerHostId(state, peerId));
+  const label = useApp((state) => state.sessions[id]?.session?.title) || title || id;
+  const computer = useApp((state) => peerHostName(state, peerId));
+  return (
+    <button type="button" title={t("composer.remoteMention", { name: computer })} onClick={() => openSession(id, hostId)}
+      className="block max-w-full truncate text-left text-xs text-accent hover:underline">
+      {`@${label} · ${computer}`}
+    </button>
+  );
+}
+
 export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessionId: string }) {
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const wake = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
@@ -118,9 +132,10 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const entry = wake ? <PluginWake sessionId={sessionId} item={item} wake={wake} /> : (
     <div className="flex flex-col items-end gap-2">
       {item.attachments && hostId && <MessageAttachments hostId={hostId} attachments={item.attachments} />}
-      {(item.text || item.references || item.replyFrom) && (
+      {(item.text || item.references || item.remoteReferences || item.replyFrom) && (
         <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 leading-[1.55] break-words whitespace-pre-wrap text-fg">
           {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
+          {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink key={peerId + id} peerId={peerId} id={id} title={title} />)}
           {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
           <span>{item.text}</span>
         </div>

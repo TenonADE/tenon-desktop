@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { bindableIds, bindingBlocked, manageProjects, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
+import { bindableIds, bindingBlocked, manageProjects, pluginStatusLabel, superAgent, toggleBinding } from "@/lib/plugins";
 import { handoffChoices, peerName } from "@/lib/remote";
+import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
 } from "@/state/actions";
@@ -16,6 +17,7 @@ import { useShell } from "@/state/shell";
 import { sessionHost, hostName, pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
 import { Picker } from "../composer";
 import { EnableMirror } from "../composer/enable-mirror";
+import { useComputers } from "../computers/use-computers";
 import { Toggle } from "@/components/ui/toggle";
 import { joinList, localized, useT } from "@/i18n";
 
@@ -77,6 +79,7 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
   const ids = bindableIds(plugins, bound).filter((id) => !session?.delegatedFrom ||
     !plugins.find((p) => p.manifest.id === id)?.manifest.contributes.coordinator);
   const provider = session?.remote?.workspaceProvider;
+  const computers = useComputers(useApp((state) => state.sessions[sessionId]?.hostId), !!superAgent(bound, plugins), sessionId);
   const everywhere = plugins.filter((plugin) => plugin.enabled && plugin.autoBind).map((plugin) => localized(plugin.manifest.name));
 
   const change = async (next: typeof bound) => {
@@ -102,6 +105,7 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
         const info = plugins.find((plugin) => plugin.manifest.id === id);
         const binding = bound.find((p) => p.pluginId === id);
         const managed: string[] = binding?.projectIds ?? (session ? [session.projectId] : []);
+        const remote = binding?.remoteProjects ?? [];
         return (
           <div key={id}>
             <Toggle
@@ -122,6 +126,25 @@ export function SessionPlugins({ sessionId, onChanged }: { sessionId: string; on
                       on ? [...managed, project.id] : managed.filter((p) => p !== project.id)))}
                   />
                 ))}
+                {computers && projectGroups(computers, remote).map((computer) => {
+                  const { peerId, name } = computer;
+                  const note = computerNote(computer);
+                  return (
+                    <div key={peerId} role="group" aria-label={name}>
+                      <p className="mt-1 text-xs text-fg-muted">{note ? `${name} · ${note}` : name}</p>
+                      {computer.projects.map((project) => {
+                        const checked = managesRemote(remote, peerId, project.id);
+                        return (
+                          <Toggle key={project.id} label={project.name} checked={checked} description={note ? undefined : projectNote(project)}
+                            disabled={busy || !!blocked || (!checked && !!project.unavailable)}
+                            onChange={(on) => void change(manageProjects(bound, id, session.projectId, managed,
+                              toggleRemote(remote, { peerId, projectId: project.id }, on)))}
+                          />
+                        );
+                      })}
+                    </div>
+                  );
+                })}
               </fieldset>
             )}
           </div>
