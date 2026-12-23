@@ -226,6 +226,16 @@ export async function setAssistSettings(hostId: string, change: Omit<SetAssistSe
   return assistSettings;
 }
 
+export async function getInstructionSettings(hostId: string): Promise<void> {
+  const { base } = await clientFor(hostId).request({ type: "GetInstructionSettings" });
+  updateHost(hostId, { baseInstructions: base });
+}
+
+export async function setInstructionSettings(hostId: string, on: boolean): Promise<void> {
+  const { base } = await clientFor(hostId).request({ type: "SetInstructionSettings", base: on });
+  updateHost(hostId, { baseInstructions: base });
+}
+
 export function simulateDisconnect(hostId: string = LOCAL_HOST): void {
   connections.get(hostId)?.demo?.dropConnections();
 }
@@ -843,7 +853,7 @@ export const inputKey = (state: AppState) => state.selectedId ?? (agentBinding(s
 
 export type SendMode = "send" | "steer" | "queue";
 
-/** 这段话现在怎么发：空闲时直接发送，进行中能插话就插话，否则排队。协议的插话不能带引用，带引用的一律排队。 */
+/** 这段话现在怎么发：空闲时直接发送，进行中能插话就插话，否则排队。对方不支持插话带引用时，带引用的排队。 */
 export function sendModeOf(state: AppState, id: string, { text, mentions }: Pick<Input, "text" | "mentions">): SendMode {
   const slice = state.sessions[id];
   if (!slice?.activeTurnId) {
@@ -852,7 +862,8 @@ export function sendModeOf(state: AppState, id: string, { text, mentions }: Pick
   }
   const steer = slice.session && sessionRuntime(state, slice.session)?.capabilities.steer;
   // 助手只在一轮开头执行 / 命令，插话时会当成普通文字。
-  return steer && !mentions.length && !/^\/[^\s/]+(\s|$)/.test(text.trim()) ? "steer" : "queue";
+  const mentionable = !mentions.length || sessionHost(state, id)?.features.steerReferences;
+  return steer && mentionable && !/^\/[^\s/]+(\s|$)/.test(text.trim()) ? "steer" : "queue";
 }
 
 /** 发送输入框里的内容。queue 为 true 时进行中也不插话，排到这一轮之后。 */
@@ -923,13 +934,15 @@ function commandFor(id: string, { text, mentions, attachments }: Input, mode: "s
   const state = useApp.getState();
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
-  const message = { sessionId: id, text, ...(files && { attachments: files }) };
-  if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   const [first, ...rest] = mentions.filter((mention) => !mention.peerId).map((mention) => mention.id);
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
+  const message = {
+    sessionId: id, text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
+    ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
+  };
+  if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   return {
-    type: "SendTurn", ...message, ...(first ? { references: [first, ...rest] } : {}),
-    ...(remote && { remoteReferences: [remote, ...remotes] }),
+    type: "SendTurn", ...message,
     ...(state.nextConfig[id] ? { config: sessionConfig(state, id) } : {}),
   };
 }
@@ -969,9 +982,8 @@ async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Pr
 function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: unknown): void {
   const code = errorCode(error);
   const busy = sent.type === "SendTurn" && (code === "TurnBusy" || code === "SessionBusy");
-  const uncertain = sent.type === "SteerTurn" && code !== "AttachmentNotFound" &&
-    code !== "TurnNotActive" && code !== "TurnBusy" && code !== "SessionBusy" &&
-    !(error instanceof RequestError && error.error.type === "UnsupportedCapability");
+  const uncertain = sent.type === "SteerTurn" &&
+    (!(error instanceof RequestError) || code === "SteerUnconfirmed" || code === "InternalError");
   if ((item.direct && !busy) || code === "AttachmentNotFound" || uncertain) {
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
     restoreInput(id, item);

@@ -1,5 +1,5 @@
 import {
-  PROTOCOL_VERSIONS, type Credit, type ListRuntimesResult, type Request, type Runtime, type RuntimeUpdated, type SessionEvent,
+  PROTOCOL_VERSIONS, type Command, type Credit, type ListRuntimesResult, type Request, type Runtime, type RuntimeUpdated, type SessionEvent,
   type PeerTarget, type Snapshot, type Subscribe,
 } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
@@ -333,7 +333,7 @@ describe("跨机能力协商", () => {
       attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
-      usageHistory: false, contextRefresh: false, remoteProjects: false,
+      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -355,7 +355,7 @@ describe("跨机能力协商", () => {
       attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
-      usageHistory: false, contextRefresh: false, remoteProjects: false,
+      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -529,6 +529,27 @@ it("旧端不试发附件、建议和建议设置，仍可单独改名", async (
   expect(daemon.received).toHaveLength(before);
   await expect(client.request({ type: "SetAssistSettings", title: { mode: "off" } })).resolves.toMatchObject({ title: { mode: "off" } });
   client.stop();
+});
+
+it("插话带引用和基础说明设置要对端支持，不支持时不发出", async () => {
+  const features = { sessionCollaboration: true, remoteProjects: true };
+  const steer = { type: "SteerTurn", sessionId: "s", turnId: "t", text: "a" } as const;
+  const remoteReferences: [{ peerId: string; sessionId: string; title: string }] = [{ peerId: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", sessionId: "f", title: "远" }];
+  const denied = { error: { code: "PeerUnsupported" } };
+  const old = new MockDaemon({ features });
+  const { client } = await connect(old);
+  const before = old.received.length;
+  const refused: Command[] = [{ ...steer, references: ["o"] }, { ...steer, remoteReferences }, { type: "GetInstructionSettings" }, { type: "SetInstructionSettings", base: false }];
+  await Promise.all(refused.map((command) => expect(client.request(command)).rejects.toMatchObject(denied)));
+  expect(old.received).toHaveLength(before);
+  client.stop();
+
+  const next = await connect(new MockDaemon({ features: { instructionSettings: true, steerReferences: true } }));
+  await expect(next.client.request({ ...steer, references: ["o"] })).rejects.toMatchObject(denied);
+  await expect(next.client.request({ ...steer, remoteReferences })).rejects.toMatchObject(denied);
+  await expect(next.client.request({ type: "SetInstructionSettings", base: false })).resolves.toEqual({ type: "InstructionSettings", base: false });
+  await expect(next.client.request({ type: "GetInstructionSettings" })).resolves.toMatchObject({ base: false });
+  next.client.stop();
 });
 
 it("旧 daemon 缺少协作能力时本端拒绝引用、多项目绑定和作答，不能删字段退回普通消息", async () => {

@@ -68,7 +68,7 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
 
     // 折叠一段、隐藏卡片，重启后都保留。
     await section(card(page), "任务信息").getByRole("button", { name: "任务信息" }).click();
-    await expect(card(page).getByText("默认模型")).toHaveCount(0);
+    await expect(card(page).getByText("默认（Opus 5.6）")).toHaveCount(0);
     await button(page).click();
     await expect(button(page)).toHaveAttribute("aria-expanded", "false");
 
@@ -80,7 +80,7 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
     await expect(card(again)).toHaveCount(0);
     await button(again).click();
     await expect(section(card(again), /^计划/)).toBeVisible();
-    await expect(card(again).getByText("默认模型")).toHaveCount(0);
+    await expect(card(again).getByText("默认（Opus 5.6）")).toHaveCount(0);
 
     // 放不下时收成按钮，弹层里内容相同，在标题栏下面，不超出窗口。
     await resize(electron(), again, 760, 520);
@@ -120,7 +120,7 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     await expect(info).toContainText("tenon");
     await expect(info).toContainText("~/Developer/tenon");
     await expect(info).toContainText("本机");
-    await expect(info).toContainText("Claude默认模型");
+    await expect(info).toContainText("Claude默认（Opus 5.6）");
     await expect(info).toContainText("额度 · 5 小时40%");
     await expect(info).not.toContainText("对话长度");
     const plan = section(card(page), /^计划/);

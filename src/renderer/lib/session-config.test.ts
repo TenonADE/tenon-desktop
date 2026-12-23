@@ -1,7 +1,7 @@
 import type { Runtime, SessionConfig } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import {
-  choiceLabel, mergeConfig, modeOf, modesOf, nextMode, optionLabel, sameConfig, withMode, withModel, withOption,
+  choiceLabel, defaultModelName, mergeConfig, modeOf, modesOf, nextMode, optionLabel, sameConfig, withMode, withModel, withOption,
 } from "./session-config";
 
 const effort = (...ids: string[]) => ({ type: "select" as const, id: "effort", label: "Reasoning effort", options: ids.map((id) => ({ id, label: id })) as [{ id: string; label: string }] });
@@ -57,4 +57,13 @@ describe("模型和选项", () => {
     expect(choiceLabel(effort("low"), { id: "turbo", label: "Turbo" })).toBe("Turbo");
     expect(optionLabel({ type: "boolean", id: "beta", label: "Beta" })).toBe("Beta");
   });
+});
+
+it("默认项写出实际会用的模型，助手没说明或清单里没有时只写默认模型", () => {
+  const models = [{ id: "opus", label: "Opus 5.6", optionDescriptors: [] }];
+  const named = (defaultModelId?: string) => defaultModelName({ models, defaultModelId } as unknown as Runtime);
+  expect(named("opus")).toBe("默认（Opus 5.6）");
+  expect(named("gone")).toBe("默认模型");
+  expect(named()).toBe("默认模型");
+  expect(defaultModelName(undefined)).toBe("默认模型");
 });

@@ -96,7 +96,7 @@ const codexModels: RuntimeModel[] = [
 function demoRuntimes(now: number): Runtime[] {
   return [
     runtime("rt-claude", "claude", {
-      discoveryStatus: "ready", cliVersion: "2.1.0", models: claudeModels,
+      discoveryStatus: "ready", cliVersion: "2.1.0", models: claudeModels, defaultModelId: "opus",
       capabilities: { ...capabilities, quotaReport: true, refreshQuota: true, checkCliUpdate: true, updateCli: true },
       quota: { windows: [{ id: "5h", label: "5 小时", durationMinutes: 300, usedRatio: 0.4, resetsAt: now + 3 * HOUR, source: "response", updatedAt: now }] },
     }),
@@ -154,6 +154,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Step[], options: PlayOptions = {}) {
   let instant = options.instant ?? false;
   const aborted = () => options.signal?.aborted ?? false;
+  // 瞬间写完的历史步骤不记时间。
+  const now = () => instant ? undefined : Date.now();
 
   const say = async (text: string) => {
     const id = d.id("msg");
@@ -182,13 +184,13 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
       continue;
     }
     if ("think" in step) {
-      const item = { type: "reasoning" as const, id: d.id("think"), turnId, text: step.think };
+      const item = { type: "reasoning" as const, id: d.id("think"), turnId, text: step.think, startedAt: now() };
       if (!instant) {
         d.append(sessionId, { type: "ItemAdded", item: { ...item, status: "running" } });
         await sleep(500);
         if (aborted()) return;
       }
-      d.append(sessionId, { type: instant ? "ItemAdded" : "ItemUpdated", item: { ...item, status: "completed" } });
+      d.append(sessionId, { type: instant ? "ItemAdded" : "ItemUpdated", item: { ...item, status: "completed", endedAt: now() } });
       continue;
     }
     if ("plan" in step) {
@@ -201,14 +203,14 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
       const { edit: path, before, after } = step;
       const count = (text: string) => (text ? text.trimEnd().split("\n").length : 0);
       const item: Omit<ToolItem, "status"> = {
-        type: "tool", id: d.id("tool"), turnId, kind: "edit", title: "Edit", rawInput: { file_path: path }, locations: [{ path }], content: [],
+        type: "tool", id: d.id("tool"), turnId, kind: "edit", title: "Edit", rawInput: { file_path: path }, locations: [{ path }], content: [], startedAt: now(),
       };
       if (!instant) {
         d.append(sessionId, { type: "ItemAdded", item: { ...item, status: "running" } });
         await sleep(400);
         if (aborted()) return;
       }
-      d.append(sessionId, { type: instant ? "ItemAdded" : "ItemUpdated", item: { ...item, status: "completed", content: [{
+      d.append(sessionId, { type: instant ? "ItemAdded" : "ItemUpdated", item: { ...item, status: "completed", endedAt: now(), content: [{
         type: "diff", path, hunks: [{ oldStart: 12, newStart: 12, oldText: before, newText: after }],
         additions: count(after), deletions: count(before), truncated: false,
       }] } });
@@ -257,6 +259,7 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
       rawInput: execute ? { command: step.command ?? "" } : step.path ? { path: step.path } : null,
       locations: step.path ? [{ path: step.path }] : [],
       content: [],
+      startedAt: now(),
       ...(execute ? { command: step.command ?? "", output: "" } : {}),
     };
     d.append(sessionId, { type: "ItemAdded", item: { ...base, status: step.approval ? "pending" : "running" } });
@@ -288,9 +291,9 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
     if (aborted()) return;
     const status = step.fail ? "failed" : "completed";
     if (execute) {
-      d.append(sessionId, { type: "ItemDelta", itemId: toolId, field: "output", delta: step.output, endStatus: status, exitCode: step.fail ? 1 : 0 });
+      d.append(sessionId, { type: "ItemDelta", itemId: toolId, field: "output", delta: step.output, endStatus: status, exitCode: step.fail ? 1 : 0, endedAt: now() });
     } else {
-      d.append(sessionId, { type: "ItemUpdated", item: { ...base, status, content: [{ type: "markdown", text: step.output }] } });
+      d.append(sessionId, { type: "ItemUpdated", item: { ...base, status, endedAt: now(), content: [{ type: "markdown", text: step.output }] } });
     }
   }
   if (aborted()) return;
@@ -325,6 +328,13 @@ const EDIT_REPLY: Step[] = [
 
 function liveReply(text: string): Step[] {
   if (text.startsWith("改配置")) return EDIT_REPLY;
+  // 用来看步骤进行中的用时。
+  if (text.includes("完整构建")) {
+    return [
+      { tool: "execute", title: "完整构建", command: "pnpm build", output: "built in 6.0s\n", ms: 6000 },
+      { say: "构建通过。" },
+    ];
+  }
   return [
     { say: `收到：「${text.slice(0, 40)}」。先看一下相关代码。\n\n` },
     { think: "先弄清楚额度在哪里补发，再看模拟 daemon 怎么配合。" },
@@ -554,7 +564,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {
@@ -951,7 +961,7 @@ export function demoRemote(name: string) {
     })],
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true },
     commands: {
       // 启动助手才能列出，比本机慢一些。
       ListCommands: async (command) => { await sleep(300); return listCommands(remote, command); },

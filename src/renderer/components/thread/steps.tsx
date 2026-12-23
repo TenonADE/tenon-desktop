@@ -9,9 +9,10 @@ import { Fragment, useContext } from "react";
 import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
 import { projectPath } from "@/lib/file-refs";
-import { kindOf, relativePath, stepDetail, stepFiles, stepRunning, stepText, stepVerb, summarizeSteps } from "@/lib/steps";
+import { elapsedText, kindOf, relativePath, stepDetail, stepFiles, stepRunning, stepText, stepVerb, summarizeSteps } from "@/lib/steps";
 import { toolSections } from "@/lib/tool-output";
 import { useT } from "@/i18n";
+import { Elapsed } from "./elapsed";
 import { FileLink, rowLinkClass, useCanOpen } from "./file-link";
 import { IconChip, RowTrigger } from "./row";
 import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
@@ -31,6 +32,15 @@ const ICONS: Record<ToolKind, LucideIcon> = {
 };
 const MONO: ReadonlySet<ToolKind> = new Set(["read", "edit", "delete", "move", "search", "execute"]);
 const CHANGES: ReadonlySet<ToolKind> = new Set(["edit", "delete", "move"]);
+
+/** 不到这么久的步骤不写用时。 */
+const LONG_STEP = 1000;
+
+export function StepTime({ step: { status, startedAt, endedAt } }: { step: StepItem }) {
+  if (startedAt === undefined) return null;
+  if (status === "running") return <Elapsed since={startedAt} from={LONG_STEP} />;
+  return endedAt !== undefined && endedAt - startedAt >= LONG_STEP ? elapsedText(endedAt - startedAt) : null;
+}
 
 function Step({ step, root }: { step: StepItem; root: string | undefined }) {
   const t = useT();
@@ -72,6 +82,7 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
           <span className="shrink-0 rounded-sm bg-status-error-surface px-1.5 text-[11.5px] text-status-error">{t("steps.failedTag")}</span>
         )}
         {step.status === "cancelled" && <span className="shrink-0 text-[11.5px] text-fg-subtle">{t("steps.cancelledTag")}</span>}
+        <span data-step-time className="shrink-0 text-[11.5px] tabular-nums text-fg-subtle empty:hidden"><StepTime step={step} /></span>
         {canOpen && (
           <ChevronDown className="size-[13px] shrink-0 opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[panel-open]:rotate-180 group-data-[panel-open]:opacity-100" />
         )}

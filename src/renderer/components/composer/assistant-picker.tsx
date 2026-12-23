@@ -11,7 +11,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/remote";
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
-import { choiceLabel, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
+import { choiceLabel, defaultModelName, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { changeConfig, errorText, loadRemoteRuntimes, refreshRuntime, setDraft } from "@/state/actions";
 import { composerHost, capitalize, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
 import { EnableMirror } from "./enable-mirror";
@@ -158,7 +158,7 @@ function Models({ runtime, config, inTask }: { runtime: Runtime; config: Session
         key={runtime.id} label={t("assistant.models")} placeholder={t("assistant.searchModel")} empty={t("assistant.noModelMatches")}
         value={config.modelId ?? ""} onPick={(id) => changeConfig(withModel(runtime, config, id || undefined))}
         items={[
-          { id: "", name: t("assistant.defaultModel"), detail: t("assistant.defaultModelHint") },
+          { id: "", name: defaultModelName(runtime), detail: t("assistant.defaultModelHint") },
           ...runtime.models.map(({ id, label }) => ({ id, name: label, ...(id === label ? {} : { detail: id }) })),
         ]}
       />

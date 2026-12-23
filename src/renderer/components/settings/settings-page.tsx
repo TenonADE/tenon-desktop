@@ -17,6 +17,7 @@ import { AppearanceSettings } from "./appearance-settings";
 import { BackgroundSetting } from "./background-setting";
 import { ContextSetting } from "./context-setting";
 import { ComputersPanel } from "./computers-panel";
+import { InstructionSetting } from "./instruction-setting";
 import { LanguageSetting } from "./language-setting";
 import { NamingSetting } from "./naming-setting";
 import { RuntimePanel } from "./runtime-panel";
@@ -69,7 +70,7 @@ export function SettingsPage() {
   useEscape(() => setPage(undefined));
   const current = SECTIONS.find((item) => item.id === section)!;
 
-  const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /><NamingSetting /><ContextSetting /></>
+  const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /><NamingSetting /><ContextSetting /><InstructionSetting /></>
     : section === "appearance" ? <AppearanceSettings />
       : section === "assistant" ? <RuntimePanel />
         : section === "computers" ? <ComputersPanel />

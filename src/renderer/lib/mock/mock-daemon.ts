@@ -83,7 +83,7 @@ interface MockSession {
   log: SessionEvent[];
   /** 这个序号及之前的事件不能再补推，订阅更早的 cursor 会收到 SnapshotRequired。 */
   compactedThrough: number;
-  activeTurn?: { id: string; abort: AbortController };
+  activeTurn?: { id: string; abort: AbortController; startedAt?: number };
   /** 等待回答的审批和提问：条目 ID → 收到回答后继续播放。 */
   waiters: Map<string, (reply: Reply) => void>;
   /** 模型请求记录，从旧到新。 */
@@ -167,16 +167,16 @@ export function itemsOf(log: readonly SessionEvent[]): SessionItem[] {
 export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Snapshot {
   const entities = new Map<string, Entity>();
   let usage: UsageUpdated | undefined;
-  const end = (key: string, status: EndStatus, reason?: string, error?: TurnError) => {
+  const end = (key: string, status: EndStatus, reason?: string, error?: TurnError, endedAt?: number) => {
     const entity = entities.get(key) as Run | Turn;
-    entities.set(key, { ...entity, status, ...(reason ? { reason } : {}), ...(error ? { error } : {}) });
+    entities.set(key, { ...entity, status, ...(reason ? { reason } : {}), ...(error ? { error } : {}), ...(endedAt !== undefined && { endedAt }) });
   };
   for (const event of log) {
     if (event.type === "SessionCreated" || event.type === "SessionUpdated") entities.set("session", event.session);
     if (event.type === "RunStarted") entities.set(`run:${event.run.id}`, event.run);
     if (event.type === "RunEnded") end(`run:${event.runId}`, event.status, event.reason);
     if (event.type === "TurnStarted") entities.set(`turn:${event.turn.id}`, event.turn);
-    if (event.type === "TurnEnded") end(`turn:${event.turnId}`, event.status, event.reason, event.error);
+    if (event.type === "TurnEnded") end(`turn:${event.turnId}`, event.status, event.reason, event.error, event.endedAt);
     if (event.type === "UsageUpdated") usage = event;
   }
   return {
@@ -200,6 +200,7 @@ export class MockDaemon {
   globalDelegationTools = true;
   agentApproval = { sessions: false, superAgent: true };
   autoRefreshPercent = 65;
+  private baseInstructions = true;
   online = true;
   private lanEnabled = false;
   private assistSettings: AssistSettings = { type: "AssistSettings", title: { mode: "auto" }, suggestion: { mode: "auto" } };
@@ -463,6 +464,8 @@ export class MockDaemon {
       config: config ?? s.session.config,
       ...(references && { references }), ...(remoteReferences && { remoteReferences }),
       status: "running",
+      // 预先写好的历史瞬间播完，不记时间。
+      ...(autoplay && { startedAt: Date.now() }),
     };
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
@@ -477,6 +480,7 @@ export class MockDaemon {
   /** 结束一轮：先收尾这一轮还没结束的条目，待答请求标为失效。 */
   endTurn(sessionId: string, turnId: string, status: EndStatus, reason?: string, error?: TurnError): void {
     const s = this.must(sessionId);
+    const timed = s.activeTurn?.id === turnId && s.activeTurn.startedAt !== undefined;
     for (const item of itemsOf(s.log)) {
       // 委派卡片的状态跟随受托会话，不随发起轮结束。
       if (item.turnId !== turnId || item.type === "delegation") continue;
@@ -487,7 +491,7 @@ export class MockDaemon {
         this.append(sessionId, { type: "ItemUpdated", item: { ...item, status: "cancelled" } as SessionItem });
       }
     }
-    this.append(sessionId, { type: "TurnEnded", turnId, status, ...(reason ? { reason } : {}), ...(error ? { error } : {}) });
+    this.append(sessionId, { type: "TurnEnded", turnId, status, ...(reason ? { reason } : {}), ...(error ? { error } : {}), ...(timed && { endedAt: Date.now() }) });
   }
 
   /** 写入一个待答的审批或提问，等待客户端回答。无人值守时有临时许可的审批直接写成已通过。 */
@@ -580,7 +584,7 @@ export class MockDaemon {
       s.runStarted = true;
     }
     if (event.type === "RunEnded" && s.run?.id === event.runId) s.run = { ...s.run, status: event.status };
-    if (event.type === "TurnStarted") s.activeTurn = { id: event.turn.id, abort: new AbortController() };
+    if (event.type === "TurnStarted") s.activeTurn = { id: event.turn.id, abort: new AbortController(), startedAt: event.turn.startedAt };
     if (event.type === "TurnEnded" && s.activeTurn?.id === event.turnId) s.activeTurn = undefined;
     if (event.type === "UsageUpdated" && event.request) {
       s.requests.push({
@@ -843,6 +847,11 @@ export class MockDaemon {
         return { type: "ContextSettings", autoRefreshPercent: this.autoRefreshPercent };
       case "GetContextSettings":
         return { type: "ContextSettings", autoRefreshPercent: this.autoRefreshPercent };
+      case "SetInstructionSettings":
+        this.baseInstructions = command.base;
+        return { type: "InstructionSettings", base: this.baseInstructions };
+      case "GetInstructionSettings":
+        return { type: "InstructionSettings", base: this.baseInstructions };
       case "SuggestInput": {
         const { session, log, activeTurn } = this.must(command.sessionId);
         const last = log.findLast((event) => event.type === "TurnEnded");
@@ -1016,11 +1025,12 @@ export class MockDaemon {
       case "AnswerQuestion":
         return this.answer(command);
       case "SteerTurn": {
-        const { sessionId, turnId, text } = command;
+        const { sessionId, turnId, text, references, remoteReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
         this.append(sessionId, { type: "ItemAdded", item: {
-          type: "userMessage", id: this.id("u"), turnId, status: "completed", text, ...(attachments && { attachments }),
+          type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
+          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }),
         } });
         return { type: "Ok" };
       }

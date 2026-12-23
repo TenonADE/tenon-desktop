@@ -48,8 +48,8 @@ const connect = async () => {
   await until(() => state().sessions[id]?.session !== undefined);
 };
 
-async function setup(steer = true, commands?: CommandHandlers) {
-  daemon = new MockDaemon({ commands, features: { sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer)] });
+async function setup(steer = true, commands?: CommandHandlers, steerReferences = true) {
+  daemon = new MockDaemon({ commands, features: { steerReferences, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer)] });
   id = daemon.createSession("p", "r").id;
   daemon.startRun(id);
   await connect();
@@ -97,8 +97,31 @@ describe("进行中说话", () => {
     expect(said()).toEqual(["第一句", "二", "三"]);
   });
 
-  it("带引用的话不能插，排队后引用照样带上", async () => {
+  it("带引用的话直接插进当前这一轮，两种引用都带上", async () => {
     await setup();
+    const turnId = activeTurn();
+    const peerId = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+    const other = daemon.createSession("p", "r", { title: "旧任务" }).id;
+    setInput(id, { text: "参考 @旧任务 @远", mentions: [{ id: other, title: "旧任务" }, { id: "far", title: "远", peerId }] });
+    void sendInput(id);
+    await until(() => said().length === 2);
+    expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({
+      type: "userMessage", turnId, references: [other], remoteReferences: [{ peerId, sessionId: "far", title: "远" }],
+    });
+  });
+
+  it.each(["TurnBusy", "TargetOffline", "SessionNotFound"])("带引用的插话被拒收（%s）时排队，不说成送达不明", async code => {
+    await setup(true, { SteerTurn: () => { throw commandError(code, "Refused"); } });
+    const other = daemon.createSession("p", "r", { title: "旧任务" }).id;
+    setInput(id, { text: "参考 @旧任务", mentions: [{ id: other, title: "旧任务" }] });
+    void sendInput(id);
+    await until(() => !state().hosts.local.outbox[id]?.items[0]?.sent);
+    expect(queue()).toEqual(["参考 @旧任务"]);
+    expect(state().hosts.local.outbox[id]!.items[0]!.mentions).toEqual([{ id: other, title: "旧任务" }]);
+  });
+
+  it("对方不支持插话带引用时排队，引用照样带上", async () => {
+    await setup(true, undefined, false);
     const other = daemon.createSession("p", "r", { title: "旧任务" }).id;
     setInput(id, { text: "参考 @旧任务", mentions: [{ id: other, title: "旧任务" }] });
     void sendInput(id);
@@ -337,7 +360,7 @@ describe("附件", () => {
   });
 
   it("文字和引用变化时保留附件，纯附件可以插话，队列和撤回编辑保留两边的附件", async () => {
-    await setup();
+    await setup(true, undefined, false);
     const one = await attach("one.txt");
     setInput(id, { text: "写字", mentions: [] });
     setInput(id, { text: "", mentions: [] });

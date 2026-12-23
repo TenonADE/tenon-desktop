@@ -36,6 +36,12 @@ export const sameConfig = (a: SessionConfig, b: SessionConfig) => fingerprint(a)
 export const findModel = (runtime: Runtime | undefined, config: SessionConfig): RuntimeModel | undefined =>
   runtime?.models.find((model) => model.id === config.modelId);
 
+/** 不选模型时的名称。助手说明了实际会用哪个模型时一并写出。 */
+export function defaultModelName(runtime: Runtime | undefined): string {
+  const model = findModel(runtime, { modelId: runtime?.defaultModelId })?.label;
+  return model ? t("assistant.defaultModelNamed", { model }) : t("assistant.defaultModel");
+}
+
 /** 换模型。新模型也有的选项和取值保留，其余丢掉。 */
 export function withModel(runtime: Runtime, config: SessionConfig, modelId: string | undefined): SessionConfig {
   const descriptors = findModel(runtime, { modelId })?.optionDescriptors ?? [];

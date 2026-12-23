@@ -17,7 +17,7 @@ import { cn } from "@/lib/cn";
 import { hasChanges } from "@/lib/group-timeline";
 import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands } from "@/lib/overview";
 import { quotaText } from "@/lib/runtime-status";
-import { findModel } from "@/lib/session-config";
+import { defaultModelName, findModel } from "@/lib/session-config";
 import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } from "@/lib/steps";
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
@@ -116,7 +116,7 @@ function Info({ sessionId }: { sessionId: string }) {
       )}
       <Row icon={<Monitor />} label={t("overview.computer")}>{computer}</Row>
       <Row icon={<HarnessMark name={assistant} />} label={t("overview.assistant")}
-        value={findModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? t("assistant.defaultModel")}>
+        value={findModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? defaultModelName(runtime)}>
         {assistant}
       </Row>
       {context && full !== undefined && (
