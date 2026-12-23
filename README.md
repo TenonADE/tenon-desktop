@@ -242,7 +242,7 @@ A 上的跨电脑交办卡片显示目标电脑、助手、实际权限、授权
 - 颜色写 `#rrggbb` 或 `#rrggbbaa`，圆角写 `8px`，字体写字体名列表。取值不合规时拒绝导入并指出是哪一项，不认识的名字跳过并提示。
 - 名字相同的主题会被替换。用户自选的强调色优先于主题里的。
 
-新增语义 token 时改 `tokens/*.json` 并运行 `pnpm gen`，主题文件会自动支持它。组件只用语义 token，不写死颜色，否则主题改不到。
+新增语义 token 时改同级 `design/`（`tenon-design` 仓库）的 `tokens/*.json`，再在本仓库运行 `pnpm gen`，主题文件会自动支持它。组件只用语义 token，不写死颜色，否则主题改不到。
 
 ## 端到端测试
 
@@ -273,7 +273,6 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 | `src/renderer/lib/mock/` | 渲染层内的模拟 daemon 和演示数据 |
 | `src/renderer/state/` | Zustand store（按电脑和任务分片）、任务事件 reducer、界面动作、草稿和待发队列、后退前进的位置记录 |
 | `src/renderer/components/` | AppShell、图标栏、侧栏任务列表、首页、任务视图、消息流、条目注册表、各类卡片和确认区、`composer/` 输入框组件、`overview/` 任务概览；`ui/` 是原子组件 |
-| `tokens/` | 设计 token（DTCG JSON）：`primitive.json` 和明暗两套 `semantic.*.json` |
 | `src/renderer/styles/` | `tokens.gen.css`（生成物，提交进仓库）和接入 Tailwind 的 `index.css` |
 | `src/shared/theme-tokens.gen.ts` | 生成物：主题文件可以覆盖的 token 清单（`pnpm gen` 生成，提交进仓库） |
 
@@ -344,10 +343,10 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 | `pnpm typecheck` | 分别检查主进程、preload、渲染层和端到端测试 |
 | `pnpm lint` | Oxlint |
 | `pnpm test` | Vitest：任务条目 reducer（按 protocol 样例逐条折叠并与快照比对）、行状态、步骤分组与摘要、任务概览的汇总、平滑输出、工具输出、Markdown 分块、代码高亮、协议客户端（cursor 补推、去重、背压、快照、版本拒绝、幂等重发）、v4 的助手推送、自动放行、分出新任务、无项目任务、交办开关、额度和错误分类文案、MCP 表单校验、命令面板搜索、后退前进和浏览记录、侧栏分组、显示哪些电脑、放行方式和模型选项、草稿与待发队列、主题校验、界面文案字典等 |
-| `pnpm gen` / `pnpm gen:check` | 由 `tokens/` 生成 / 检查 `tokens.gen.css` 和 `theme-tokens.gen.ts` |
+| `pnpm gen` / `pnpm gen:check` | 由 `../design/tokens/` 生成 / 检查 `tokens.gen.css` 和 `theme-tokens.gen.ts`，需要并排检出 `design/` 并在那里运行过 `pnpm install` |
 | `pnpm dist` | 构建并用 electron-builder 打包（`electron-builder.yml`） |
 
-改 token 后运行 `pnpm gen`，把生成的 `tokens.gen.css` 和 `src/shared/theme-tokens.gen.ts` 一起提交。
+改 `../design/tokens/` 后运行 `pnpm gen`，把生成的 `tokens.gen.css` 和 `src/shared/theme-tokens.gen.ts` 一起提交。
 
 ## 已知限制
 

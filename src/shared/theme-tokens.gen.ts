@@ -1,4 +1,4 @@
-// 由 pnpm gen 根据 tokens/*.json 生成，请勿手改。
+// 由 tenon-design 的 tokens/*.json 生成，请勿手改。
 export const themeTokens = {
   "radius.sm": {
     "type": "dimension",

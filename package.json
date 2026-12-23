@@ -17,8 +17,8 @@
     "lint": "oxlint",
     "test": "vitest run",
     "e2e": "pnpm build && playwright test -c e2e",
-    "gen": "node scripts/build-tokens.mjs",
-    "gen:check": "node scripts/build-tokens.mjs --check"
+    "gen": "node ../design/build.mjs css=src/renderer/styles/tokens.gen.css theme=src/shared/theme-tokens.gen.ts",
+    "gen:check": "pnpm gen --check"
   },
   "devDependencies": {
     "@base-ui/react": "1.10.0",
@@ -47,7 +47,6 @@
     "remark-parse": "11.0.0",
     "remark-rehype": "11.1.2",
     "shiki": "4.6.1",
-    "style-dictionary": "5.8.1",
     "tailwind-merge": "3.7.3",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
