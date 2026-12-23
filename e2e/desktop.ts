@@ -66,7 +66,7 @@ export function seedLanguage(profile: string, language: "zh" | "en" | "system" =
 export async function shot(page: Page, name: string) {
   await page.screenshot({
     path: join(artifacts, name + ".png"), scale: "css",
-    animations: "disabled", mask: [page.getByLabel("生成的配对链接")], maskColor: "#dedede",
+    animations: "disabled", mask: [page.getByLabel("生成的配对链接"), page.getByLabel("配对二维码")], maskColor: "#dedede",
   });
 }
 

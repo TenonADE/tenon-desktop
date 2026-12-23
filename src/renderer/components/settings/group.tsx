@@ -2,6 +2,7 @@ import { useState, type ReactNode, type Ref } from "react";
 import { useT } from "@/i18n";
 import { useApp, type HostState } from "@/state/store";
 
+export const cardClass = "rounded-lg border border-line p-3";
 export const selectClass = "h-7 min-w-0 rounded-md border border-line bg-raised px-1.5 text-xs";
 
 /** 设置页里带小标题的一段。 */

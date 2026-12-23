@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AnswerDevice, AssistSettings, Delegation, DisplayIcon, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RemoteRuntime,
+  AnswerDevice, AssistSettings, Delegation, DisplayIcon, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, Welcome,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
@@ -80,6 +80,8 @@ export interface HostState extends HostInfo {
   /** 身份、内网监听和入站信任只从本机 socket 读取。 */
   peerIdentity?: PeerIdentity;
   lanStatus?: LanStatus;
+  /** 没有推送，只在设置页打开时查询。 */
+  relayStatus?: RelayStatus;
   trustedClients?: TrustedClient[];
   globalDelegationTools?: boolean;
   agentApproval?: { sessions: boolean; superAgent: boolean; readOnly: boolean };

@@ -3,7 +3,7 @@ import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
   UpdateDevice, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -46,6 +46,7 @@ export function errorText(error: unknown): string {
     if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });
     if (code === "LanListenFailed") return t("error.lanListen", { port: useApp.getState().hosts.local.lanStatus?.port ?? "" });
     if (code === "LanConfigFailed") return t("error.lanConfig");
+    if (code === "RelayTokenRequired") return t("error.relayToken");
     const hint = peerErrorHint(code);
     if (hint) return hint;
   }
@@ -199,6 +200,19 @@ export async function setLanEnabled(enabled: boolean) {
   const lanStatus = await clientFor(LOCAL_HOST).request({ type: "SetLanEnabled", enabled });
   updateHost(LOCAL_HOST, { lanStatus });
   return lanStatus;
+}
+
+export async function getRelayStatus() {
+  const relayStatus = await clientFor(LOCAL_HOST).request({ type: "GetRelayStatus" });
+  updateHost(LOCAL_HOST, { relayStatus });
+  return relayStatus;
+}
+
+/** 省略的字段沿用后台服务已保存的值。访问令牌只随命令发出，结果里没有。 */
+export async function setRelay(change: Omit<SetRelay, "type">) {
+  const relayStatus = await clientFor(LOCAL_HOST).request({ type: "SetRelay", ...change });
+  updateHost(LOCAL_HOST, { relayStatus });
+  return relayStatus;
 }
 
 export const createPairingOffer = () => clientFor(LOCAL_HOST).request({ type: "CreatePairingOffer" });

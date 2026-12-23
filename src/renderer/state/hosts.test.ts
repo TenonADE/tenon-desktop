@@ -5,9 +5,9 @@ import { ProtocolClient } from "../lib/client";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import {
-  addProject, createPairingOffer, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
+  addProject, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, newDraft,
   openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
-  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
+  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
@@ -47,7 +47,7 @@ function machine(name: string, harness: string, commands: CommandHandlers = {}) 
     projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
     features: {
       sessionManagement: true, sessionCollaboration: true, projectDirectories: true, assistSettings: true, plugins: true, attachments: true, inputSuggestions: true,
-      peerBinding: true, lanControl: name === "A", displaySettings: true,
+      peerBinding: true, lanControl: name === "A", relayControl: name === "A", displaySettings: true,
     },
     commands: {
       GetPeerIdentity: () => ({ type: "PeerIdentity", name, deviceId: name, peerId: A }),
@@ -214,6 +214,33 @@ it("已连接的委派直接往返，未配对时提示连接；移除 B 后本�
   expect(state().connectHost).toMatchObject({ hostId: B, name: "另一台电脑", sessionId: second, itemId: "approval2" });
   expect(state().selectedId).toBe(first);
   expect(state().hosts.local.connection.status).toBe("open");
+});
+
+it("relay 第一次开启要地址和令牌，换地址要重填令牌，停下后可以重试，令牌不进状态和本地存储", async () => {
+  const url = "wss://relay.example.com";
+  const token = "wrong-" + "t".repeat(32);
+  const refused = (code: string) => ({ error: { type: "CommandError", code } });
+  const settled = (status: object) => vi.waitFor(async () => expect(await getRelayStatus()).toMatchObject(status), { timeout: 3000 });
+  expect(await getRelayStatus()).toEqual({ type: "RelayStatus", enabled: false });
+  await expect(setRelay({ enabled: true })).rejects.toMatchObject(refused("RelayNotConfigured"));
+  await expect(setRelay({ enabled: true, url })).rejects.toMatchObject(refused("RelayTokenRequired"));
+  expect(await setRelay({ enabled: true, url, accessToken: token })).toMatchObject({ enabled: true, url, state: "connecting" });
+  await settled({ state: "stopped", reason: "unauthorized" });
+  expect(state().hosts.local.relayStatus).toMatchObject({ state: "stopped" });
+  expect(await setRelay({ enabled: true })).toMatchObject({ state: "connecting" });
+  await setRelay({ enabled: true, url, accessToken: "t".repeat(32) });
+  await settled({ state: "online" });
+
+  // 没开内网也能邀请，链接里只有 relay。
+  const { searchParams } = new URL((await createPairingOffer()).link);
+  expect([searchParams.get("relay"), searchParams.has("addr")]).toEqual([url, false]);
+
+  await expect(setRelay({ enabled: true, url: "wss://other.example.com" })).rejects.toMatchObject(refused("RelayTokenRequired"));
+  expect(await setRelay({ enabled: false })).toEqual({ type: "RelayStatus", enabled: false, url });
+  await expect(createPairingOffer()).rejects.toMatchObject(refused("LanDisabled"));
+  expect(await setRelay({ enabled: true })).toMatchObject({ url, state: "connecting" });
+  expect(requests(remote, "SetRelay")).toHaveLength(0);
+  expect(JSON.stringify([useApp.getState(), ...saved])).not.toContain("t".repeat(32));
 });
 
 it("内网开关、邀请、信任与撤销走本机，读目录、添加项目和自动命名按指定电脑操作", async () => {

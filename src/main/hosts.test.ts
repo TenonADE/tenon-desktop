@@ -100,3 +100,21 @@ it("只有接受新邀请的第一次关联能恢复出站，未完成的关联�
   expect(third.takePendingPeer(id)).toBeUndefined();
   third.close();
 });
+
+it("只有 relay 的邀请不拨号，说明电脑之间不能走 relay；同时有地址时只用地址", async () => {
+  const dir = mkdtempSync(join(process.cwd(), ".hosts-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  find.mockReturnValue({ services: [], update() {}, expire() {}, stop() {} });
+  const directory = new HostDirectory(dir);
+  onTestFinished(() => directory.close());
+  const publicKey = Buffer.alloc(32, 3);
+  const relay = { url: "wss://relay.example.com", routeId: "rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq" };
+  const pair = (addresses: string[]) =>
+    directory.pair(new PairingOffer({ deviceId: "mac", publicKey, addresses, relay }).link, new AbortController().signal);
+  const dial = vi.mocked(openRemote).mockClear();
+  await expect(pair([])).rejects.toThrow("电脑之间不能走 relay");
+  expect(dial).not.toHaveBeenCalled();
+  dial.mockResolvedValueOnce(connected(publicKey, "10.0.0.1:43127"));
+  await pair(["10.0.0.1:43127"]);
+  expect(dial.mock.calls[0]?.[0]).toEqual(["10.0.0.1:43127"]);
+});

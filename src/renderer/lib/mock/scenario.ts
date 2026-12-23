@@ -598,7 +598,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runtimes: demoRuntimes(now),
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
-      lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
+      lanControl: true, relayControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, superAgentSettings: true, topics: true, questionBatches: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
@@ -980,11 +980,12 @@ export function createDemoHosts() {
 export function pairDemoHost(link: string) {
   try {
     decodeCommand({ type: "PairPeer", link });
-    const { searchParams } = new URL(link);
-    return { id: searchParams.get("pk")!, name: searchParams.get("id")! };
   } catch {
     throw new Error(t("main.invalidLink"));
   }
+  const { searchParams } = new URL(link);
+  if (!searchParams.has("addr")) throw new Error(t("main.relayOnlyLink"));
+  return { id: searchParams.get("pk")!, name: searchParams.get("id")! };
 }
 
 export function demoRemote(name: string) {

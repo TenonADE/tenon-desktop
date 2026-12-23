@@ -1,7 +1,8 @@
 // 电脑与内网：谁能连接这台电脑，这台又连接了哪些电脑。监听、邀请和授权只管理本机。
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
 import { Check, Copy, Link2, Plus, ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
+import { encode } from "uqr";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
@@ -12,13 +13,14 @@ import { Toggle } from "@/components/ui/toggle";
 import { intlLocale, useT } from "@/i18n";
 import { accessLabel, peerProblem } from "@/lib/peers";
 import {
-  createPairingOffer, errorCode, errorText, forgetPeer, getPeerGrant, listTrustedClients, revokeTrustedClient, setLanEnabled, setPeerEnabled, setPeerGrant,
+  createPairingOffer, errorCode, errorText, forgetPeer, getPeerGrant, listTrustedClients, revokeTrustedClient, setLanEnabled, setPeerEnabled, setPeerGrant, setRelay,
 } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { AutostartHint } from "./background-setting";
-import { selectClass, SettingsGroup } from "./group";
+import { cardClass, selectClass, SettingsGroup } from "./group";
+import { RelaySetting } from "./relay-setting";
 
 const ACCESS_DETAIL = {
   "read-only": "peer.detailReadOnly",
@@ -26,10 +28,20 @@ const ACCESS_DETAIL = {
   full: "peer.detailFull",
 } as const satisfies Record<PeerAccess, MessageKey>;
 
-const cardClass = "rounded-lg border border-line p-3";
 const listClass = "flex flex-col gap-2";
 
-function Offer({ offer }: { offer: PairingOfferResult }) {
+/** 固定白底黑码，四周留 4 格，不随主题变化，深色下也能扫。倒计时每秒重渲染，不重新生成。 */
+const QrCode = memo(function QrCode({ text, label }: { text: string; label: string }) {
+  const { data, size } = encode(text, { border: 4 });
+  const path = data.flatMap((row, y) => row.map((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : "")).join("");
+  return (
+    <svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} width={size * 4} shapeRendering="crispEdges" className="max-w-full self-center rounded-md bg-white">
+      <path d={path} fill="black" />
+    </svg>
+  );
+});
+
+export function Offer({ offer }: { offer: PairingOfferResult }) {
   const t = useT();
   const [now, setNow] = useState(Date.now);
   const [copied, setCopied] = useState(false);
@@ -47,8 +59,14 @@ function Offer({ offer }: { offer: PairingOfferResult }) {
       toastError(t("common.copyFailed"), t("host.copyManually"));
     }
   };
+  const { searchParams } = new URL(offer.link);
+  const relay = searchParams.has("relay");
+  const route = !relay ? "lan" : searchParams.has("addr") ? "both" : "relay";
   return (
     <div className="mt-3 flex flex-col gap-2">
+      <p className="text-xs text-fg-muted">{t(`host.route.${route}`)}</p>
+      {relay && <p className="text-xs text-fg-muted">{t("host.relayUpgrade")}</p>}
+      <QrCode text={offer.link} label={t("host.qrLabel")} />
       <textarea
         readOnly spellCheck={false} aria-label={t("host.offerLabel")} value={offer.link} rows={3}
         className="selectable resize-none rounded-md border border-line bg-sunken p-2 font-mono text-xs break-all outline-none focus-visible:ring-2 focus-visible:ring-focus"
@@ -74,32 +92,28 @@ function EditButton({ hostId, name, className }: { hostId: string; name: string;
   );
 }
 
-/** 这台电脑的名称、内网开关和邀请。 */
+/** 这台电脑的名称、内网和 relay 开关、邀请。 */
 function Lan() {
   const t = useT();
   const name = useApp((state) => state.hosts.local.name);
   const enabled = useApp((state) => state.hosts.local.lanStatus?.enabled);
-  const [saving, setSaving] = useState(false);
+  const relayControl = useApp((state) => state.hosts.local.features.relayControl);
+  const relayEnabled = useApp((state) => relayControl && state.hosts.local.relayStatus?.enabled);
+  const [busy, setBusy] = useState(false);
   const [offer, setOffer] = useState<PairingOfferResult>();
 
-  async function toggle(next: boolean) {
-    setSaving(true);
+  // 改设置或重新生成都会让旧邀请失效，先清掉。一次只做一件，免得显示改设置之前生成的邀请。
+  async function run<T>(work: () => Promise<T>) {
+    setBusy(true);
     setOffer(undefined);
     try {
-      await setLanEnabled(next);
-    } catch (error) {
-      toastError(t("network.changeFailed"), errorText(error));
+      return await work();
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   }
-  async function generate() {
-    try {
-      setOffer(await createPairingOffer());
-    } catch (error) {
-      toastError(t("host.offerFailed"), errorText(error));
-    }
-  }
+  const toggle = (next: boolean) => run(() => setLanEnabled(next)).catch((error) => toastError(t("network.changeFailed"), errorText(error)));
+  const generate = () => run(createPairingOffer).then(setOffer, (error) => toastError(t("host.offerFailed"), errorText(error)));
 
   return (
     <SettingsGroup title={t("network.access")}>
@@ -109,12 +123,13 @@ function Lan() {
         <LocalMark hostId={LOCAL_HOST} />
         <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
       </div>
-      <Toggle label={t("network.allow")} description={t("network.allowDesc")} checked={enabled} disabled={saving} onChange={(next) => void toggle(next)} />
-      {enabled && <AutostartHint />}
-      {enabled && (
+      <Toggle label={t("network.allow")} description={t("network.allowDesc")} checked={enabled} disabled={busy} onChange={(next) => void toggle(next)} />
+      {relayControl && <RelaySetting busy={busy} save={(change) => run(() => setRelay(change))} />}
+      {(enabled || relayEnabled) && <AutostartHint />}
+      {(enabled || relayEnabled) && (
         <div className={`mt-2 ${cardClass}`}>
           <p className="text-xs text-fg-muted">{t("network.offerDesc")}</p>
-          <Button className="mt-3" onClick={() => void generate()}><Link2 />{t(offer ? "network.regenerate" : "network.generate")}</Button>
+          <Button className="mt-3" disabled={busy} onClick={() => void generate()}><Link2 />{t(offer ? "network.regenerate" : "network.generate")}</Button>
           {offer && <Offer key={offer.link} offer={offer} />}
         </div>
       )}

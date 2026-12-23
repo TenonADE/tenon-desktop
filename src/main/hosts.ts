@@ -117,6 +117,7 @@ export class HostDirectory {
     } catch {
       throw new Error(t("main.invalidLink"));
     }
+    if (!parsed.addresses.length) throw new Error(t("main.relayOnlyLink"));
     const connection = await openRemote(parsed.addresses, this.identity(), { pairingLink: link.trim() }, signal);
     connection.link.close();
     signal.throwIfAborted();

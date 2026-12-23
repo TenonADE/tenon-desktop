@@ -641,7 +641,8 @@ it("旧 daemon 缺多机能力时不试发新命令，远端添加项目额外�
   await settle();
   try {
     for (const command of [
-      { type: "SetLanEnabled", enabled: true }, { type: "ListDirectory" }, { type: "AddProject", path: "/app" },
+      { type: "SetLanEnabled", enabled: true }, { type: "GetRelayStatus" }, { type: "SetRelay", enabled: true },
+      { type: "ListDirectory" }, { type: "AddProject", path: "/app" },
       { type: "GetAssistSettings" }, { type: "SetAssistSettings", title: { mode: "off" } },
     ] as const) {
       await expect(remote.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });

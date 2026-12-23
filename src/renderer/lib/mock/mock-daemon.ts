@@ -37,6 +37,7 @@ import {
   type RemoteRuntime,
   type RemoteTarget,
   type Run,
+  type RelayStatus,
   type Runtime,
   type Session,
   type SessionConfig,
@@ -220,6 +221,8 @@ export class MockDaemon {
   private baseInstructions = true;
   online = true;
   private lanEnabled = false;
+  private relay: RelayStatus = { type: "RelayStatus", enabled: false };
+  private relayToken = "";
   private assistSettings: AssistSettings = { type: "AssistSettings", title: { mode: "auto" }, suggestion: { mode: "auto" } };
   private trustedClients: TrustedClient[] = [{
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
@@ -966,11 +969,30 @@ export class MockDaemon {
       case "GetLanStatus":
         return { type: "LanStatus", enabled: this.lanEnabled, port: 43127 };
       case "CreatePairingOffer":
-        if (!this.lanEnabled) throw commandError("LanDisabled", "LAN disabled");
+        if (!this.lanEnabled && !this.relay.enabled) throw commandError("LanDisabled", "LAN and relay disabled");
         return {
           type: "PairingOfferResult", expiresAt: Date.now() + 300_000,
-          link: "tenon://pair?v=1&id=demo&pk=NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127",
+          link: "tenon://pair?v=1&id=demo&pk=NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc&secret=AAECAwQFBgcICQoLDA0ODw"
+            + (this.lanEnabled ? "&addr=127.0.0.1%3A43127" : "")
+            + (this.relay.enabled ? `&relay=${encodeURIComponent(this.relay.url!)}&route=rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq` : ""),
         };
+      case "GetRelayStatus":
+        return this.relay;
+      case "SetRelay": {
+        const { enabled, url = this.relay.url, accessToken } = command;
+        if (!url) throw commandError("RelayNotConfigured", "Relay not configured");
+        if (!/^wss?:\/\/[^/]+$/.test(url) || (accessToken !== undefined && accessToken.length < 32)) throw commandError("InvalidArguments", "Invalid relay address or token");
+        if (accessToken === undefined && (url !== this.relay.url || !this.relayToken)) throw commandError("RelayTokenRequired", "Relay token required");
+        this.relayToken = accessToken ?? this.relayToken;
+        const connecting: RelayStatus = { type: "RelayStatus", enabled, url, ...(enabled && { state: "connecting" as const }) };
+        this.relay = connecting;
+        // 令牌以 wrong 开头时停下，用来演示令牌错误。
+        if (enabled) setTimeout(() => {
+          if (this.relay !== connecting) return;
+          this.relay = this.relayToken.startsWith("wrong") ? { ...connecting, state: "stopped", reason: "unauthorized" } : { ...connecting, state: "online" };
+        }, 800);
+        return connecting;
+      }
       case "ListTrustedClients":
         return { type: "ListTrustedClientsResult", clients: this.trustedClients };
       case "RevokeTrustedClient":
