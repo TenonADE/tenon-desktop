@@ -20,6 +20,7 @@ import { ComputersPanel } from "./computers-panel";
 import { ComputerSelect, useSettingComputer } from "./group";
 import { InstructionSetting } from "./instruction-setting";
 import { LanguageSetting } from "./language-setting";
+import { LogSetting } from "./log-setting";
 import { NamingSetting } from "./naming-setting";
 import { UpdateSetting } from "./update-setting";
 import { RuntimePanel } from "./runtime-panel";
@@ -93,7 +94,7 @@ export function SettingsPage() {
   useEscape(() => setPage(undefined));
   const current = SECTIONS.find((item) => item.id === section)!;
 
-  const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /><NamingSetting /><ContextSetting /><InstructionSetting /><UpdateSetting /></>
+  const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /><NamingSetting /><ContextSetting /><InstructionSetting /><UpdateSetting /><LogSetting /></>
     : section === "appearance" ? <AppearanceSettings />
       : section === "computers" ? <ComputersPanel />
         : section === "shortcuts" ? <Shortcuts />

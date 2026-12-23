@@ -8,6 +8,7 @@ import { app, dialog } from "electron";
 import replaceScript from "../../scripts/replace-app.sh?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
 import type { UpdateRequest, UpdateState } from "../shared/bridge";
+import type { Logs } from "./logging";
 import type { HostDirectory } from "./hosts";
 import { t } from "./language";
 import { prepareAppUpdate } from "./local-daemon";
@@ -38,8 +39,7 @@ export async function replace(next: Release, installed: string, progress: (perce
     await once(child, "spawn");
     child.unref();
     handedOff = true;
-    // 更新是重启，保留空闲 daemon，交给新 App 的 prepareDaemon 切换。
-    app.exit();
+    return true;
   } finally {
     if (!handedOff) await rm(dir, { recursive: true, force: true });
   }
@@ -91,7 +91,7 @@ async function remote(target: string, deviceId: string, next?: Release) {
   return response === 1 ? send(true) : outcome;
 }
 
-export async function updates(request: UpdateRequest, hosts: () => HostDirectory, progress: (percent: number) => void): Promise<UpdateState> {
+export async function updates(request: UpdateRequest, hosts: () => HostDirectory, logs: Logs, progress: (percent: number) => void): Promise<UpdateState> {
   const file = join(app.getPath("userData"), "settings.json");
   const targets = (readSettings(file).sshTargets ?? {}) as Record<string, string>;
   const current = version();
@@ -99,32 +99,55 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
     current, targets, latest: release?.version, newer: !!release && buildNumber(release.version) > buildNumber(current),
   });
   if (request.action === "get") return state();
-  if (updating) return { ...state(), error: t("update.running") };
+  const started = performance.now();
+  // 请求和返回的文案都可能含 SSH 目标，只记固定的动作和结果。
+  const record = (result: string, code?: string) => {
+    const action = request.action;
+    if (["check", "app", "save", "status", "daemon"].includes(action)) {
+      logs.dailyEvent("Update", { action, result, code, durationMs: Math.round(performance.now() - started) });
+    }
+  };
+  if (updating) {
+    record("busy");
+    return { ...state(), error: t("update.running") };
+  }
   updating = true;
   try {
     if (request.action === "check") {
       release = undefined;
       release = await latest();
+      record(state().newer ? "available" : "current");
     } else if (request.action === "app") {
       if (!release || release.version !== request.version || !state().newer) throw new Error(t("update.invalid"));
       const installed = "/Applications/Tenon.app";
       if (!app.isPackaged || process.execPath !== join(installed, "Contents/MacOS/Tenon")) throw new Error(t("update.location"));
-      await replace(release, installed, progress);
+      if (await replace(release, installed, progress)) {
+        record("restarting");
+        logs.dailyEvent("Desktop stopped");
+        await logs.close();
+        // 更新是重启，保留空闲 daemon，交给新 App 的 prepareDaemon 切换。
+        app.exit();
+      } else record("cancelled");
     } else {
       const { id, target } = request;
       const deviceId = hosts().deviceId(id);
       if (request.action === "save") {
         targets[id] = target;
         saveSettings(file, { sshTargets: targets });
+        record("saved");
       } else {
         if (request.action === "daemon" && (!release || release.version !== request.version)) throw new Error(t("update.invalid"));
         const result = await remote(target, deviceId, request.action === "daemon" ? release : undefined);
+        record(result.state);
         return { ...state(), message: target + " · " + t(`update.${result.state}`) + (result.version ? " · " + result.version : "") };
       }
     }
     return state();
   } catch (error) {
-    return { ...state(), error: (error as Error).message };
+    const message = (error as Error).message;
+    const codes = ["target", "ssh", "location", "download", "signature", "stalled", "checksum", "invalid"] as const;
+    record("failed", codes.find(code => t(`update.${code}`) === message) ?? "unknown");
+    return { ...state(), error: message };
   } finally {
     updating = false;
   }

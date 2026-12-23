@@ -1,7 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { loadLanguage } from "./i18n";
+import { loadLanguage, t } from "./i18n";
+import { toastError } from "./components/ui/toast";
+import { desktopLogs, logException } from "./lib/logging";
+import { useApp, type AppState } from "./state/store";
+import { useShell } from "./state/shell";
 import { loadPanelFile } from "./lib/panel-host";
 import { startClients } from "./state/actions";
 import { flushInputs } from "./state/outbox";
@@ -11,8 +15,29 @@ import "./styles/index.css";
 // ?mock=1（TENON_MOCK=1 或开发菜单）或不在桌面端内运行时，用模拟 daemon。
 const mock = new URLSearchParams(window.location.search).get("mock") === "1" || !window.tenon;
 
+window.addEventListener("error", event => logException(event.error ?? event.message, false));
+window.addEventListener("unhandledrejection", event => logException(event.reason, true));
 window.addEventListener("pagehide", flushInputs);
 window.tenon?.servePanels(loadPanelFile);
+
+// 插件页面的路由含电脑公钥，页面名称只取类别。
+const view = ({ page, selectedId }: AppState) => page?.startsWith("plugin:") ? "plugin" : page ?? (selectedId ? "session" : "draft");
+useApp.subscribe((next, prev) => {
+  const action = next.page !== prev.page ? "navigate" : next.selectedId !== prev.selectedId ? "selectSession"
+    : next.draft.projectId !== prev.draft.projectId ? "selectProject" : undefined;
+  if (action) window.tenon?.log({ kind: "action", action, sessionId: next.selectedId ?? undefined,
+    projectId: next.selectedId ? undefined : next.draft.projectId, before: view(prev), after: view(next) });
+});
+useShell.subscribe((next, prev) => {
+  const editing = next.editing ?? prev.editing;
+  if (editing && next.editing !== prev.editing) {
+    window.tenon?.log({ kind: "action", action: "editing", hostId: editing.hostId, projectId: editing.projectId,
+      before: !!prev.editing, after: !!next.editing });
+  }
+  for (const action of ["open", "allTasks", "palette", "history", "addingHost", "taskSettings", "overview"] as const) {
+    if (next[action] !== prev[action]) window.tenon?.log({ kind: "action", action: action === "open" ? "toggleSidebar" : action, before: prev[action], after: next[action] });
+  }
+});
 
 // 先取到界面语言和外观再渲染，避免先闪一下另一种。
 void Promise.all([loadLanguage(), loadTheme()]).then(() => {
@@ -21,5 +46,10 @@ void Promise.all([loadLanguage(), loadTheme()]).then(() => {
       <App />
     </StrictMode>,
   );
+  if (window.tenon) {
+    const stopped = () => toastError(t("logs.stopped"));
+    window.tenon.onLogStopped(stopped);
+    void desktopLogs().then(status => { if (status.writeStopped) stopped(); });
+  }
   startClients(mock);
 });

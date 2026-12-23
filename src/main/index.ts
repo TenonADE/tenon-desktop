@@ -12,6 +12,7 @@ import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit
 import { initLanguage, languageState, setLanguage, t } from "./language";
 import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
 import { updates } from "./updates";
+import { Logs } from "./logging";
 import { ThemeStore } from "./themes";
 
 const background = process.argv.includes("--background");
@@ -34,6 +35,11 @@ if (!app.requestSingleInstanceLock()) {
   registerPanelScheme();
   let mainWindow: BrowserWindow | null = null;
   let directory: HostDirectory | undefined;
+  const logs = new Logs(app.getPath("userData"), undefined, () => {
+    if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(Channels.logStopped);
+  });
+  void logs.start();
+  logs.dailyEvent("Desktop started", { version: app.getVersion() });
   // TENON_MOCK=1 时渲染层用内置的模拟 daemon；开发菜单里也能切换。
   let mockMode = process.env.TENON_MOCK === "1";
 
@@ -70,11 +76,15 @@ if (!app.requestSingleInstanceLock()) {
       window.setTitle("Tenon Dev");
       window.on("page-title-updated", (event) => event.preventDefault());
     }
+    window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
+      logs.dailyEvent("Renderer gone", { reason, exitCode });
+    });
     window.once("ready-to-show", () => {
       const stage = process.env.TENON_UPDATE_DIR;
       if (app.isPackaged && stage && /^\/Applications\/\.tenon-[a-zA-Z0-9]{6}$/.test(stage)) {
         delete process.env.TENON_UPDATE_DIR;
         writeFileSync(join(stage, "ready"), "", { flag: "wx" });
+        logs.dailyEvent("Update", { action: "app", result: "success" });
       }
       if (background) window.showInactive();
       else window.show();
@@ -204,6 +214,14 @@ if (!app.requestSingleInstanceLock()) {
     function hosts() {
       return directory ??= new HostDirectory(app.getPath("userData"));
     }
+    ipcMain.on(Channels.log, (event, record) => {
+      if (event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame) logs.renderer(record);
+    });
+    ipcMain.handle(Channels.logStatus, (event, action: unknown) => {
+      checkSender(event);
+      if (action !== undefined && action !== "clear" && typeof action !== "boolean") throw new Error("Invalid log action");
+      return logs.status(action);
+    });
     ipcMain.handle(Channels.hostsList, (event) => {
       checkSender(event);
       return hosts().list();
@@ -211,6 +229,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(Channels.hostsPair, async (event, link: string): Promise<HostResult> => {
       checkSender(event);
       try {
+        logs.dailyEvent("Action", { action: "pairHost" });
         const host = await pairHost(event.sender, hosts(), link);
         event.sender.send(Channels.hostsChanged, hosts().list());
         return { ok: true, host };
@@ -228,6 +247,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle(Channels.hostsRemove, (event, id: string) => {
       checkSender(event);
+      logs.dailyEvent("Action", { action: "removeHost" });
       hosts().remove(id);
       closeLinks(t("main.pairFirst"), id);
       event.sender.send(Channels.hostsChanged, hosts().list());
@@ -248,6 +268,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(Channels.languageSet, (event, preference: unknown) => {
       checkSender(event);
       if (!isLanguagePreference(preference)) throw new Error("Invalid language");
+      logs.dailyEvent("Action", { action: "setLanguage" });
       const state = setLanguage(preference);
       buildMenu();
       return state;
@@ -258,6 +279,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle(Channels.themeSet, (event, change: unknown) => {
       checkSender(event);
+      logs.dailyEvent("Action", { action: "setTheme" });
       return applyTheme(themes.set(change));
     });
     ipcMain.handle(Channels.themeImport, async (event): Promise<ImportThemeResult | null> => {
@@ -281,7 +303,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle(Channels.updates, (event, request: UpdateRequest) => {
       checkSender(event);
-      return updates(request, hosts, (percent) => {
+      return updates(request, hosts, logs, (percent) => {
         if (!event.sender.isDestroyed()) event.sender.send(Channels.updates, percent);
       });
     });
@@ -304,6 +326,7 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu();
     createWindow();
     if (process.argv.includes("--tenon-rollback")) {
+      logs.dailyEvent("Update", { action: "app", result: "restored" });
       void dialog.showMessageBox({ type: "error", message: t("update.restored") });
     }
     app.on("activate", () => {
@@ -315,18 +338,17 @@ if (!app.requestSingleInstanceLock()) {
   let quitting: Promise<void> | undefined;
   let stopped = false;
   app.on("before-quit", (event) => {
-    if (!stopped && stopsOnQuit()) {
-      event.preventDefault();
-      quitting ??= stopOnQuit().then((quit) => {
-        stopped = quit;
-        if (quit) app.quit();
-      }).finally(() => {
-        quitting = undefined;
-      });
-      return;
-    }
-    closeLinks(t("main.appQuit"));
-    directory?.close();
+    if (stopped) return;
+    event.preventDefault();
+    quitting ??= (async () => {
+      if (stopsOnQuit() && !await stopOnQuit()) return;
+      closeLinks(t("main.appQuit"));
+      directory?.close();
+      logs.dailyEvent("Desktop stopped");
+      await logs.close();
+      stopped = true;
+      app.quit();
+    })().finally(() => { quitting = undefined; });
   });
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();

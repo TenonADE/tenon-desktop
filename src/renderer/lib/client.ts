@@ -27,6 +27,7 @@ import {
 } from "@tenonade/protocol";
 import { LOCAL_HOST } from "../../shared/bridge";
 import { t } from "../i18n";
+import { logProtocol } from "./logging";
 import type { OpenTransport, Transport } from "./transport";
 
 /** 命令对应的成功结果，按协议的 commandResultTypes 推出。 */
@@ -40,7 +41,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true,
-  displaySettings: true, logManagement: false,
+  displaySettings: true, logManagement: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -128,6 +129,7 @@ interface Subscription {
 }
 
 interface Pending {
+  started: number;
   expected: CommandResult["type"];
   resolve(result: CommandResult): void;
   reject(error: Error): void;
@@ -180,6 +182,7 @@ export class ProtocolClient {
       }));
     }
     if ((!this.features.inputCommands && command.type === "ListCommands") ||
+      (!this.features.logManagement && (command.type === "GetLogStatus" || command.type === "SetTestLogging" || command.type === "ClearLogs")) ||
       (!this.features.fileSearch && command.type === "SearchFiles") ||
       (!this.features.projectRemoval && command.type === "RemoveProject") ||
       (!this.features.lanControl && command.type === "SetLanEnabled") ||
@@ -228,6 +231,7 @@ export class ProtocolClient {
     }
     return new Promise((resolve, reject) => {
       this.pending.set(requestId, {
+        started: performance.now(),
         expected: commandResultTypes[command.type],
         resolve: resolve as (result: CommandResult) => void,
         reject,
@@ -412,6 +416,8 @@ export class ProtocolClient {
       return;
     }
     if (!message) return; // 未知变体，按兼容规则跳过。
+    const started = "requestId" in message ? this.pending.get(message.requestId)?.started : undefined;
+    logProtocol(this.hostId, "receive", message, line.length, started);
     if (!this.ready) return this.onHandshake(message);
 
     switch (message.type) {
@@ -505,10 +511,14 @@ export class ProtocolClient {
   }
 
   private send(message: Message): void {
-    this.transport?.send(JSON.stringify(message));
+    if (!this.transport) return;
+    const line = JSON.stringify(message);
+    logProtocol(this.hostId, "send", message, line.length);
+    this.transport.send(line);
   }
 
   private setStatus(status: ConnectionStatus, detail?: string): void {
+    globalThis.window?.tenon?.log?.({ kind: "connection", hostId: this.hostId, status });
     this.options.onStatus?.(status, detail);
   }
 }

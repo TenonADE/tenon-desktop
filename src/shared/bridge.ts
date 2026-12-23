@@ -1,3 +1,5 @@
+import type { LogStatus } from "@tenonade/protocol";
+import type { RendererLog } from "./logging";
 import type { LanguagePreference, LanguageState } from "./i18n";
 import type { ImportThemeResult, ThemePreference, ThemeState } from "./theme";
 
@@ -5,6 +7,9 @@ import type { ImportThemeResult, ThemePreference, ThemeState } from "./theme";
 // 系统能力的通道一律按 `desktop:<域>:<动作>` 命名；业务消息不走这里，走 MessagePort。
 
 export const Channels = {
+  log: "desktop:logs:record",
+  logStatus: "desktop:logs:status",
+  logStopped: "desktop:logs:stopped",
   /** 按电脑独立连接，成功后主进程经 transportPort 送来 MessagePort。 */
   transportOpen: "desktop:transport:open",
   transportPort: "desktop:transport:port",
@@ -102,6 +107,9 @@ export interface UpdateState {
 }
 
 export interface DesktopBridge {
+  log(event: RendererLog): void;
+  logStatus(action?: boolean | "clear"): Promise<LogStatus>;
+  onLogStopped(listener: () => void): void;
   updates(request: UpdateRequest, progress?: (percent: number) => void): Promise<UpdateState>;
   platform: string;
   openTransport(hostId: string, requestId: string): Promise<TransportOpenResult>;
