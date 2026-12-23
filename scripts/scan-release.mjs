@@ -21,16 +21,16 @@ function scan(file) {
   }
 }
 
-export function scanRelease(manifest) {
+export function scanRelease(manifest, cwd = ".") {
   scan(manifest);
-  scan("package.json");
+  scan(join(cwd, "package.json"));
   for (const root of ["out", "dist/daemon"]) {
-    for (const file of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    for (const file of readdirSync(join(cwd, root), { recursive: true, withFileTypes: true })) {
       if (!file.isFile()) continue;
       // 终端插件直接从 node-pty 复制的第三方预构建二进制。
       if (file.parentPath.includes("/builtins/terminal/prebuilds/")) continue;
       const path = join(file.parentPath, file.name);
-      if (path.includes("/node_modules/") && !path.startsWith("dist/daemon/node_modules/@tenonade/protocol/")) continue;
+      if (path.includes("/node_modules/") && !path.startsWith(join(cwd, "dist/daemon/node_modules/@tenonade/protocol/"))) continue;
       scan(path);
     }
   }

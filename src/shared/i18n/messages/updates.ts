@@ -2,6 +2,13 @@ import { messages } from "../define";
 
 export const updates = messages({
   "update.title": "Tenon 更新",
+  "update.channel": "更新通道",
+  "update.stable": "正式版",
+  "update.beta": "测试版",
+  "update.alpha": "内测版",
+  "update.dev": "开发版",
+  "update.noDowngrade": "切换到更稳定的通道不会降级，有更高版本时才能更新。",
+  "update.empty": "此通道暂无可用版本。",
   "update.current": "当前版本 {version}",
   "update.check": "检查更新",
   "update.latest": "最新版本 {version}",
@@ -28,6 +35,13 @@ export const updates = messages({
   "update.failed": "更新失败，请在目标电脑检查后台服务状态。",
 }, {
   "update.title": "Tenon updates",
+  "update.channel": "Update channel",
+  "update.stable": "Stable",
+  "update.beta": "Beta",
+  "update.alpha": "Alpha",
+  "update.dev": "Development",
+  "update.noDowngrade": "Switching to a more stable channel keeps your current version until a newer one is available.",
+  "update.empty": "No releases are available on this channel yet.",
   "update.current": "Current version {version}",
   "update.check": "Check for updates",
   "update.latest": "Latest version {version}",

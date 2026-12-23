@@ -19,6 +19,7 @@ test("开发版 · 独立的 userData 和 ~/.tenon-dev，窗口标题带 Dev", a
   try {
     const page = await app.firstWindow();
     await expect(page.getByRole("textbox", { name: /消息|Message/ })).toBeVisible();
+    expect(await app.evaluate(({ app: main }) => main.getName())).toBe("Tenon Dev");
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getTitle())).toBe("Tenon Dev");
     expect(realpathSync(await app.evaluate(({ app: main }) => main.getPath("userData"))))
       .toBe(join(home, "Library/Application Support/tenon-desktop-dev"));

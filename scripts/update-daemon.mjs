@@ -21,8 +21,24 @@ const lock = join(home, ".updating");
 const read = file => readFileSync(file, "utf8").trim();
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 });
 const tenon = (...args) => JSON.parse(run(cli, ...args));
-const versionPattern = /^\d+\.\d+\.\d+(?:-(\d{17}))?\+[a-f0-9]{12}$/;
-const build = version => versionPattern.exec(version)?.[1] || "";
+// SSH 和首次安装只分发这一个文件，与桌面端一样按 SemVer 排序，忽略内容摘要。
+function order(version) {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta)\.([1-9]\d*))?\+[a-f0-9]{12}$/.exec(version);
+  if (!match) return;
+  const [, major, minor, patch, stage, number] = match;
+  const parts = [+major, +minor, +patch, stage === "alpha" ? 0 : stage === "beta" ? 1 : 2, Number(number ?? 0)];
+  if (parts.every(Number.isSafeInteger)) return parts;
+}
+
+function canUpdate(version, previous) {
+  const next = order(version), prior = order(previous);
+  if (!next || !prior) return false;
+  for (const [i, n] of next.entries()) {
+    if (n !== prior[i]) return n > prior[i];
+  }
+  return true;
+}
+
 process.env.PATH = join(homedir(), ".local/bin") + ":/opt/homebrew/bin:/usr/local/bin:" + process.env.PATH;
 
 function pointTo(version) {
@@ -45,14 +61,14 @@ async function start(version) {
 
 async function update({ file, url, sha256, version, force, rollback }) {
   const previous = file ? undefined : readlinkSync(current);
-  if (previous && !versionPattern.test(previous)) return { state: "invalid" };
+  if (previous && !order(previous)) return { state: "invalid" };
   const tmp = mkdtempSync(join(root, ".new-"));
   try {
     if (rollback) {
-      version = readdirSync(root).find(name => name !== previous && versionPattern.test(name));
+      version = readdirSync(root).find(name => name !== previous && order(name));
       if (!version || !existsSync(join(root, version, "daemon/dist/cli.js"))) return { state: "invalid" };
     } else {
-      if (!file && (!build(version) || build(version) < build(previous))) return { state: "invalid" };
+      if (!file && !canUpdate(version, previous)) return { state: "invalid" };
       const archive = file ? readFileSync(file) : execFileSync("curl",
         ["-q", "-fsSL", "--proto", "=http,https", "--proto-redir", "=https", "--max-time", "180", url],
         { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
@@ -62,7 +78,7 @@ async function update({ file, url, sha256, version, force, rollback }) {
       run("tar", "-xzf", tar, "-C", tmp);
       rmSync(tar);
       const pkg = JSON.parse(read(join(tmp, "daemon/package.json")));
-      if (!versionPattern.test(pkg.version) || (!file && pkg.version !== version)) return { state: "invalid" };
+      if (!order(pkg.version) || (!file && pkg.version !== version)) return { state: "invalid" };
       version = pkg.version;
     }
 
@@ -95,7 +111,7 @@ async function update({ file, url, sha256, version, force, rollback }) {
       return { state: "restored", version: previous };
     }
     for (const name of readdirSync(root)) {
-      if (previous !== version && name !== previous && name !== version && versionPattern.test(name)) rmSync(join(root, name), { recursive: true });
+      if (previous !== version && name !== previous && name !== version && order(name)) rmSync(join(root, name), { recursive: true });
     }
     return { state: "success", version };
   } finally {

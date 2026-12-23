@@ -37,7 +37,7 @@ pnpm dev
 
 启动时同时连接本机和已配对电脑，本机 daemon 未运行时自动拉起。再次启动只需在 desktop 目录运行 `pnpm dev`。已打开的窗口可按 ⌘R 刷新项目。退出桌面端后 daemon 仍在运行，可在 desktop 目录用 `TENON_HOME=~/.tenon-dev node ../daemon/dist/cli.js daemon stop` 停止。
 
-开发版的窗口标题是 “Tenon Dev”，数据在 `~/.tenon-dev`，桌面端设置在 userData 的 `tenon-desktop-dev`，和安装版（`~/.tenon`、`tenon-desktop`）分开，两边可以同时运行，daemon 也互不替换。同时打开内网访问时要给其中一边换端口。
+开发版的应用名称和窗口标题是 “Tenon Dev”，数据在 `~/.tenon-dev`，桌面端设置在 userData 的 `tenon-desktop-dev`，和安装版（`~/.tenon`、`tenon-desktop`）分开，两边可以同时运行，daemon 也互不替换。同时打开内网访问时要给其中一边换端口。
 
 设置了其他 `TENON_HOME` 时照设置的来，桌面端设置改用安装版那一份。要用开发版打开原来的数据，先退出安装版，再运行 `TENON_HOME=~/.tenon pnpm dev`。此时用的是正式数据，之后打开安装版会把源码启动的 daemon 换成包里的。`pnpm dev:mock` 不连接 daemon，仍用原来的 userData。
 
@@ -60,15 +60,27 @@ pnpm dist   # 产物 dist/Tenon-<版本>-arm64.dmg，不发布
 
 ### 手动发版（Mac mini，Apple Silicon）
 
-1. 并排检出 protocol、daemon、desktop 及 `daemon/build-plugins.mjs` 中列出的全部 `plugins/<名字>`，每仓运行 `pnpm install --frozen-lockfile`。各仓必须干净，HEAD 与各自的 `origin/main` 相同。每次发版都会 fetch 核对。确保 daemon 已支持首次使用 Claude 时按需安装 SDK。
-2. 在 desktop 运行 `pnpm release --dry-run`。先构建 protocol，再打包 daemon 和 ad-hoc 签名的 App。产物在 `dist/<版本>/`，有 `Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单记录各仓提交、文件名、字节数和 SHA-256。版本形如 `0.1.0-20261223120000000+f635b8ccfa03`，按 UTC 毫秒时间比较新旧，末尾为 daemon 内容摘要。没有时间戳的开发包视为旧版。
-3. 确认 TenonADE/tenon-releases 已公开，负责人用有写权限的账号登录 gh，运行 `pnpm release`，重新构建并创建标签为 `v<版本>` 的 GitHub Release。两种模式都会检查自有产物中的常见令牌、私钥、用户目录和内网地址。命中时只报告类别和文件。打包排除 Claude SDK 及其独有依赖，并检查目录中没有该 SDK。
+并排检出 protocol、daemon、desktop 和 `daemon/build-plugins.mjs` 列出的全部 `plugins/<名字>`。保持各仓工作区干净，发新内测版前把每仓 HEAD 同步到各自的 `origin/main`。使用 Node 24 和 pnpm 12，在 desktop 目录执行。先加 `--dry-run` 走完构建和校验，确认后去掉它才会推 tag 和发布。正式执行前用有各仓写权限的账号登录 gh，首次正式发版前确认 TenonADE/tenon-releases 已公开。
+
+```sh
+pnpm release alpha 0.2.0 --dry-run          # 从各仓 origin/main 构建 v0.2.0-alpha.1
+pnpm release beta v0.2.0-alpha.1 --dry-run   # 从选定的内测版构建 v0.2.0-beta.1
+pnpm release stable v0.2.0-beta.1 --dry-run  # 从选定的测试版构建 v0.2.0
+pnpm release stable v0.2.0-alpha.1 --dry-run # 也可直接把内测版升为正式版
+```
+
+- 内测版和测试版按 desktop 远端同一基础版本、同一级别的最大 tag 序号加一。晋级时各仓从指定的远端 tag 检出，插件名单取该版 daemon，每个提交都必须在对应的 `origin/main` 历史中。脚本在临时目录并排检出、按锁文件安装依赖并构建，不切换现有工作区。
+- 构建、ad-hoc 签名校验和扫描全部通过后，产物保存在命令打印的 `dist/<版本>-<随机后缀>/`。扫描自有产物中的常见令牌、私钥、用户目录和内网地址，命中只报告类别和文件。打包排除 Claude SDK 及其独有依赖，并检查目录中没有该 SDK。
+- `manifest.json` 记录各仓提交、`Tenon-arm64.zip` 和 `daemon-arm64.tgz` 的文件名、字节数及 SHA-256。App 和清单的版本对应去掉 v 的 tag，如 `0.2.0-alpha.1`。清单里的 `daemon.version` 和包内运行时另带内容摘要，如 `0.2.0-alpha.1+f635b8ccfa03`，用于判断是否更换 daemon。
+- 发布时先把同一个 tag 推到每个源码仓，再通过 gh 把三个文件上传到 TenonADE/tenon-releases，上传完才公开 Release。内测版、测试版标为 prerelease，正式版标为 latest。
+- 失败时按输出确认中断步骤。开始推送后，`dist/pending-release.json` 固定本次版本和各仓提交。先核对 GitHub，若已发布且附件齐全，核对清单后移走进度文件即可。若仅有同名草稿，清理草稿。未发布时修复错误再运行原命令，脚本会重新构建并补推缺失的 tag，遇到提交冲突就停止。
 
 ### 更新与回退
 
 - 首次安装或还没有更新入口时，从对应 Release 下载 zip，用 `shasum -a 256 Tenon-arm64.zip` 对照同版清单。解压后运行 `codesign --verify --deep --strict Tenon.app`，退出旧版，把 App 放进可写的 `/Applications/Tenon.app`。ad-hoc 签名可检查完整性，不能证明发布者身份。
-- 打开“设置 → 通用 → Tenon 更新”，点“检查更新”才读取公开清单，点“更新”才下载。下载时显示百分比，连续 30 秒没有收到数据才中止，不限总时长。忙时可取消。App 校验摘要和签名后退出，独立脚本换包并重开。换包或启动失败自动还原。需要手动退回时，按首次安装步骤换成上一版 zip，打开后本机 daemon 随 App 切回。仅当前和上一版运行时会保留。
-- 只装 daemon 的 Mac 先按下文安装并配对。先在终端运行 `ssh <目标>`，核对主机密钥，配置好免密登录。通用设置中在对应电脑旁填写 SSH 别名或 `user@host`，只存入本机桌面设置。检查更新后点该行的“更新”。目标机须能访问 GitHub 并已登录图形会话。SSH 使用 BatchMode 和严格主机密钥校验，核对设备 ID 后由目标机直接下载、校验、切换服务。忙时默认不动，确认后才强制。两端均无需 gh 或 GitHub 账号。
+- 三种安装包共用 `~/.tenon`。在“设置 → 通用 → Tenon 更新”选择更新通道，选择只保存在本机桌面设置中。默认正式版只收正式版，测试版也收正式版，内测版三种都收。按 SemVer 取最高版本，同一基础版本下内测版 < 测试版 < 正式版，序号按数字比较。切换通道会清除上次检查结果，不会降级。悬停在版本文字上可看完整版本号。
+- 点“检查更新”才匿名查询 GitHub Release 列表和所选版本的清单，点“更新”才下载。下载时显示百分比，连续 30 秒没有收到数据才中止，不限总时长。忙时可取消。App 校验摘要和签名后退出，独立脚本换包并重开。换包或启动失败自动还原。需要手动退回时，按首次安装步骤换成上一版 zip，打开后本机 daemon 随 App 切回。仅当前和上一版运行时会保留。
+- 只装 daemon 的 Mac 先按下文安装并配对。先在终端运行 `ssh <目标>`，核对主机密钥，配置好免密登录。通用设置中在对应电脑旁填写 SSH 别名或 `user@host`，只存入本机桌面设置。检查更新后点该行的“更新”，目标机会安装 App 本次查到的版本，拒绝降级。目标机须能访问 GitHub 并已登录图形会话。SSH 使用 BatchMode 和严格主机密钥校验，核对设备 ID 后由目标机直接下载、校验、切换服务。忙时默认不动，确认后才强制。两端均无需 gh 或 GitHub 账号。
 - SSH 中断后，在同一行点“查询结果”，也可在目标机看 `~/.tenon/update.json`。启动失败会切回旧版并重装旧版服务。手动退回时在目标机执行 `node update-daemon.mjs rollback`，忙时不切换。更新及回退只换运行时，不回滚数据。
 
 ### 首次安装独立 daemon

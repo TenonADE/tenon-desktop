@@ -1,5 +1,6 @@
 import type { LogStatus } from "@tenonade/protocol";
 import type { RendererLog } from "./logging";
+import type { UpdateChannel } from "./version";
 import type { LanguagePreference, LanguageState } from "./i18n";
 import type { ImportThemeResult, ThemePreference, ThemeState } from "./theme";
 
@@ -93,11 +94,13 @@ export type BackgroundChange = Partial<Pick<BackgroundState, "keepRunning" | "au
 export type UpdateRequest =
   | { action: "get" }
   | { action: "check" }
+  | { action: "channel"; channel: UpdateChannel }
   | { action: "app"; version: string }
   | { action: "save" | "status"; id: string; target: string }
   | { action: "daemon"; id: string; target: string; version: string };
 
 export interface UpdateState {
+  channel: UpdateChannel;
   current: string;
   latest?: string;
   newer: boolean;

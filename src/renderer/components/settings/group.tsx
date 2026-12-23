@@ -6,7 +6,7 @@ export const selectClass = "h-7 min-w-0 rounded-md border border-line bg-raised 
 
 /** 设置页里带小标题的一段。 */
 export function SettingsGroup({ title, description, action, children }: {
-  title: string; description?: string; action?: ReactNode; children: ReactNode;
+  title: string; description?: ReactNode; action?: ReactNode; children: ReactNode;
 }) {
   return (
     <section aria-label={title} className="mt-6 border-t border-line pt-4 first:mt-0 first:border-t-0 first:pt-0">

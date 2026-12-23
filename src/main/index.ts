@@ -28,6 +28,10 @@ if (separateDev) {
   app.setPath("userData", userData);
 }
 
+// 先确定 userData，开发版显示名不参与目录和单实例锁的选择。
+const name = app.isPackaged ? "Tenon" : "Tenon Dev";
+if (!app.isPackaged) app.setName(name);
+
 // 同一份数据只跑一个桌面端实例；第二次启动时聚焦已有窗口。
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -72,8 +76,8 @@ if (!app.requestSingleInstanceLock()) {
         nodeIntegration: false,
       },
     });
-    if (separateDev) {
-      window.setTitle("Tenon Dev");
+    if (!app.isPackaged) {
+      window.setTitle(name);
       window.on("page-title-updated", (event) => event.preventDefault());
     }
     window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
@@ -106,8 +110,7 @@ if (!app.requestSingleInstanceLock()) {
 
   const buildMenu = () => {
     const mac = process.platform === "darwin";
-    const name = "Tenon";
-        const template: Electron.MenuItemConstructorOptions[] = [
+    const template: Electron.MenuItemConstructorOptions[] = [
       ...(mac ? [{
         label: name,
         submenu: [

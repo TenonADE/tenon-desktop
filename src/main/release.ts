@@ -6,15 +6,15 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
+import { channels, newerThan, parseVersion, type UpdateChannel } from "../shared/version";
 import { t } from "./language";
 
 const exec = promisify(execFile);
 const releases = "https://github.com/TenonADE/tenon-releases/releases";
-const pattern = /^\d+\.\d+\.\d+-(\d{17})\+[a-f0-9]{12}$/;
-export const buildNumber = (version: string) => pattern.exec(version)?.[1] ?? "";
+const api = "https://api.github.com/repos/TenonADE/tenon-releases/releases";
 interface Asset { url: string; sha256: string }
 interface ManifestAsset { name: string; sha256: string; size: number }
-export interface Release { version: string; app: Asset & { size: number }; daemon: Asset }
+export interface Release { version: string; app: Asset & { size: number }; daemon: Asset & { version: string } }
 
 async function download(url: string, signal: AbortSignal) {
   const response = await fetch(url, { signal }).catch(() => { throw new Error(t("update.download")); });
@@ -22,18 +22,44 @@ async function download(url: string, signal: AbortSignal) {
   return response;
 }
 
-export async function latest(base = releases): Promise<Release> {
-  const response = await download(base + "/latest/download/manifest.json", AbortSignal.timeout(15_000));
-  const { version, app, daemon } = await response.json() as {
-    version: string; app: ManifestAsset; daemon: ManifestAsset;
+interface Entry { tag_name: string; draft: boolean; prerelease: boolean }
+
+export async function latest(channel: UpdateChannel, base = releases, index = api): Promise<Release | undefined> {
+  const signal = AbortSignal.timeout(15_000);
+  let version: string | undefined;
+  // GitHub 按发布时间分页，旧分支的正式版也可能比新分支的内测版发布得晚。
+  for (let page = 1; ; page++) {
+    const response = await download(index + "?per_page=100&page=" + page, signal);
+    const entries = await response.json() as Entry[];
+    if (!Array.isArray(entries)) throw new Error(t("update.invalid"));
+    for (const { tag_name, draft, prerelease } of entries) {
+      if (draft || !tag_name.startsWith("v")) continue;
+      const candidate = tag_name.slice(1);
+      const parsed = parseVersion(candidate);
+      if (!parsed || parsed.digest || prerelease !== (parsed.channel !== "stable")) continue;
+      if (channels.indexOf(parsed.channel) > channels.indexOf(channel)) continue;
+      if (!version || newerThan(candidate, version)) version = candidate;
+    }
+    if (entries.length < 100) break;
+  }
+  if (!version) return;
+  const prefix = base + "/download/v" + version + "/";
+  const response = await download(prefix + "manifest.json", signal);
+  const manifest = await response.json() as {
+    version: string; app: ManifestAsset; daemon: ManifestAsset & { version: string };
   };
-  if (!buildNumber(version) || !Number.isSafeInteger(app.size) || app.size <= 0) throw new Error(t("update.invalid"));
+  const { app, daemon } = manifest;
+  if (manifest.version !== version || !Number.isSafeInteger(app?.size) || app.size <= 0 ||
+    !parseVersion(daemon?.version)?.digest || !daemon.version.startsWith(version + "+")) throw new Error(t("update.invalid"));
   // 地址只由固定仓库、版本和已知文件名生成，清单不能指定其他下载主机。
   function asset(pkg: ManifestAsset, name: string) {
     if (pkg.name !== name || !/^[a-f0-9]{64}$/.test(pkg.sha256)) throw new Error(t("update.invalid"));
-    return { url: base + "/download/v" + encodeURIComponent(version) + "/" + name, sha256: pkg.sha256 };
+    return { url: prefix + name, sha256: pkg.sha256 };
   }
-  return { version, app: { ...asset(app, "Tenon-arm64.zip"), size: app.size }, daemon: asset(daemon, "daemon-arm64.tgz") };
+  return {
+    version, app: { ...asset(app, "Tenon-arm64.zip"), size: app.size },
+    daemon: { ...asset(daemon, "daemon-arm64.tgz"), version: daemon.version },
+  };
 }
 
 /** 只限制连续无数据的时间，慢速连接每收到一块就重新计时。 */
@@ -73,5 +99,5 @@ export async function stageApp(release: Release, dir: string, progress: (percent
   await exec("/usr/bin/ditto", ["-x", "-k", zip, dir]);
   await exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", path]).catch(() => { throw new Error(t("update.signature")); });
   const pkg = JSON.parse(await readFile(join(path, "Contents/Resources/daemon/package.json"), "utf8"));
-  if (pkg.version !== release.version) throw new Error(t("update.invalid"));
+  if (pkg.version !== release.daemon.version) throw new Error(t("update.invalid"));
 }

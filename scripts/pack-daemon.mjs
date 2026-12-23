@@ -58,7 +58,6 @@ for (const entry of readdirSync(target, { recursive: true, withFileTypes: true }
   hash.update(entry.slice(target.length)).update(readFileSync(entry));
 }
 const manifest = json(join(source, "package.json"));
-const build = process.argv[2] ? `-${process.argv[2]}` : "";
-const version = `${manifest.version}${build}+${hash.digest("hex").slice(0, 12)}`;
+const version = `${process.argv[2] ?? manifest.version}+${hash.digest("hex").slice(0, 12)}`;
 writeFileSync(join(target, "package.json"), JSON.stringify({ name: manifest.name, version, type: manifest.type }));
 console.log(`Packed daemon ${version}: ${copied.size} dependencies`);

@@ -8,11 +8,12 @@ import { app, dialog } from "electron";
 import replaceScript from "../../scripts/replace-app.sh?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
 import type { UpdateRequest, UpdateState } from "../shared/bridge";
+import { channels, newerThan, type UpdateChannel } from "../shared/version";
 import type { Logs } from "./logging";
 import type { HostDirectory } from "./hosts";
 import { t } from "./language";
 import { prepareAppUpdate } from "./local-daemon";
-import { buildNumber, latest, stageApp, type Release } from "./release";
+import { latest, stageApp, type Release } from "./release";
 import { readSettings, saveSettings } from "./settings";
 
 const version = () => app.isPackaged
@@ -80,7 +81,7 @@ export function ssh(target: string, request: object, command = "/usr/bin/ssh"): 
 
 async function remote(target: string, deviceId: string, next?: Release) {
   if (!next) return ssh(target, { deviceId, status: true });
-  const request = { deviceId, version: next.version, ...next.daemon };
+  const request = { deviceId, ...next.daemon };
   const send = (force: boolean) => ssh(target, { ...request, force });
   const outcome = await send(false);
   if (outcome.state !== "busy") return outcome;
@@ -93,10 +94,13 @@ async function remote(target: string, deviceId: string, next?: Release) {
 
 export async function updates(request: UpdateRequest, hosts: () => HostDirectory, logs: Logs, progress: (percent: number) => void): Promise<UpdateState> {
   const file = join(app.getPath("userData"), "settings.json");
-  const targets = (readSettings(file).sshTargets ?? {}) as Record<string, string>;
+  const settings = readSettings(file);
+  const saved = settings.updateChannel as UpdateChannel;
+  let channel: UpdateChannel = channels.includes(saved) ? saved : "stable";
+  const targets = (settings.sshTargets ?? {}) as Record<string, string>;
   const current = version();
   const state = (): UpdateState => ({
-    current, targets, latest: release?.version, newer: !!release && buildNumber(release.version) > buildNumber(current),
+    current, channel, targets, latest: release?.version, newer: !!release && newerThan(release.version, current),
   });
   if (request.action === "get") return state();
   const started = performance.now();
@@ -113,10 +117,16 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
   }
   updating = true;
   try {
-    if (request.action === "check") {
+    if (request.action === "channel") {
+      if (!channels.includes(request.channel)) throw new Error(t("update.invalid"));
+      saveSettings(file, { updateChannel: request.channel });
+      channel = request.channel;
       release = undefined;
-      release = await latest();
+    } else if (request.action === "check") {
+      release = undefined;
+      release = await latest(channel);
       record(state().newer ? "available" : "current");
+      if (!release) return { ...state(), message: t("update.empty") };
     } else if (request.action === "app") {
       if (!release || release.version !== request.version || !state().newer) throw new Error(t("update.invalid"));
       const installed = "/Applications/Tenon.app";

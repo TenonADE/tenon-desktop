@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { useApp } from "@/state/store";
 import { LOCAL_HOST, type UpdateRequest, type UpdateState } from "../../../shared/bridge";
+import { channels, parseVersion, type UpdateChannel } from "../../../shared/version";
 import { SettingsGroup, selectClass } from "./group";
 
 export function UpdateSetting() {
@@ -24,18 +25,37 @@ export function UpdateSetting() {
       setBusy(undefined);
     }
   }
-  const { latest, newer, current, targets, message, error } = state;
+  const { channel, latest, newer, current, targets, message, error } = state;
+  function label(version: string, installed = false) {
+    const parsed = parseVersion(version);
+    if (!parsed) return version;
+    const level = installed && !parsed.digest ? t("update.dev") : t(`update.${parsed.channel}`);
+    return [parsed.base, level, parsed.number].filter(Boolean).join(" ");
+  }
   const status = percent !== undefined ? t("update.progress", { percent })
     : busy === "check" || busy === "status" ? t("update.checking")
-      : busy ? t("update.running") : error || message;
+      : busy === "channel" ? undefined : busy ? t("update.running") : error || message;
   return (
     <SettingsGroup
-      title={t("update.title")} description={t("update.current", { version: current })}
+      title={t("update.title")}
+      description={<span title={current}>{t("update.current", { version: label(current, true) })}</span>}
       action={<Button disabled={!!busy} onClick={() => void run({ action: "check" })}>{t("update.check")}</Button>}
     >
+      <div className="mb-3 flex items-start gap-4">
+        <div className="flex-1 text-xs">
+          <label htmlFor="update-channel">{t("update.channel")}</label>
+          <p className="mt-1 text-fg-muted">{t("update.noDowngrade")}</p>
+        </div>
+        <select
+          id="update-channel" className={selectClass} value={channel} disabled={!!busy}
+          onChange={event => void run({ action: "channel", channel: event.target.value as UpdateChannel })}
+        >
+          {channels.map(value => <option key={value} value={value}>{t(`update.${value}`)}</option>)}
+        </select>
+      </div>
       {latest && (
         <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-          <span>{t("update.latest", { version: latest })}</span>
+          <span title={latest}>{t("update.latest", { version: label(latest) })}</span>
           {newer ? <Button disabled={!!busy} onClick={() => void run({ action: "app", version: latest })}>{t("update.apply")}</Button> : t("update.upToDate")}
         </div>
       )}
