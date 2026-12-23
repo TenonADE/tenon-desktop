@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AssistSettings, Delegation, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RemoteRuntime,
+  AnswerDevice, AssistSettings, Delegation, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionPlugin, TrustedClient,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
@@ -176,6 +176,11 @@ export const hostPeerId = (state: AppState, hostId: string) => hostId === LOCAL_
 /** 某台电脑记录里的 peerId 对应哪台已添加的电脑。 */
 export const peerHostId = (state: AppState, peerId: string) => peerId === state.hosts.local.peerIdentity?.peerId ? LOCAL_HOST : peerId;
 export const draftHost = (state: AppState) => state.hosts[state.draft.hostId]!;
+/** 在别的设备上作答时返回那台设备的名称。在这台电脑上作答时不返回。 */
+export function answeredElsewhere(state: AppState, device: AnswerDevice | undefined): string | undefined {
+  if (device?.deviceId && device.deviceId === state.hosts.local.peerIdentity?.deviceId) return;
+  return device?.name;
+}
 export const composerHost = (state: AppState) => state.selectedId ? sessionHost(state, state.selectedId)! : draftHost(state);
 export const hostName = (host: HostInfo) => host.id === LOCAL_HOST ? t("common.localHost") : host.name;
 

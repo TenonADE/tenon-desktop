@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { answerQuestion } from "@/state/actions";
+import { answeredElsewhere, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { elicitationAnswer } from "./elicitation-card";
 import { cardClass, WaitingRow } from "./row";
@@ -19,6 +20,7 @@ function answerText(item: QuestionItem, t: Translate): string {
 
 export function QuestionCard({ item }: { item: QuestionItem }) {
   const t = useT();
+  const device = useApp((state) => answeredElsewhere(state, item.answeredOn));
   if (item.status === "pending") return <WaitingRow />;
   const expired = item.status === "expired";
   const answer = expired ? "" : answerText(item, t);
@@ -26,7 +28,7 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
     <div className={cn(cardClass, "selectable px-4 pt-3 pb-3.5")}>
       <div className="flex items-center gap-2.5 font-medium text-fg [&_svg]:size-4 [&_svg]:shrink-0">
         {expired ? <CircleX className="text-fg-subtle" /> : <CircleCheck className="text-status-success" />}
-        <span>{t(expired ? "common.expired" : "question.answered")}</span>
+        <span>{expired ? t("common.expired") : device ? t("question.answeredOn", { name: device }) : t("question.answered")}</span>
         {item.elicitation && (
           <span className="min-w-0 truncate font-normal text-fg-subtle">{t("mcp.from", { name: item.elicitation.serverName })}</span>
         )}

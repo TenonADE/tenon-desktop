@@ -1,10 +1,12 @@
 // 模拟模式的演示数据：直接装入 protocol 的 fixtures/events 样例，另有几个按脚本播放的会话，
 // 以及收到消息后播放的一轮回复。
 import type {
+  ApprovalGrant,
   CommandList,
   Delegation,
   DelegationItem,
   Device,
+  DiffContent,
   InputCommand,
   ListCommands,
   PluginActivityItem,
@@ -132,7 +134,8 @@ Installed via Homebrew. Run \`brew upgrade --cask claude-code\` instead.
 type Step =
   | { say: string }
   | { think: string }
-  | { tool: ToolKind; title: string; path?: string; command?: string; output: string; ms?: number; fail?: boolean; approval?: string }
+  | { tool: ToolKind; title: string; path?: string; command?: string; output: string; ms?: number; fail?: boolean; approval?: string;
+    diffs?: DiffContent[]; grant?: ApprovalGrant }
   /** 编辑一个文件，before 和 after 是改动前后的几行。 */
   | { edit: string; before: string; after: string }
   /** 一份计划，全部做完。 */
@@ -265,7 +268,9 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
         parentItemId: toolId,
         status: "pending",
         prompt: step.approval,
-        options: ["allowOnce", "allowSession", "deny"],
+        options: ["allowOnce", step.grant?.decision ?? "allowSession", "deny"],
+        ...(step.diffs ? { diffs: step.diffs } : {}),
+        ...(step.grant ? { grant: step.grant } : {}),
       });
       instant = false;
       if (aborted()) return;
@@ -299,7 +304,27 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
   d.endTurn(sessionId, turnId, end.status, end.reason);
 }
 
+/** 发“改配置”时演示：批准前先看改动，并说明“总是允许”会记住什么。 */
+const EDIT_REPLY: Step[] = [
+  {
+    tool: "edit", title: "Edit", path: "~/Developer/tenon/config.json", output: "已保存", approval: "修改超时，并补一份说明",
+    diffs: [
+      { type: "diff", path: "~/Developer/tenon/config.json", additions: 1, deletions: 1, truncated: false,
+        hunks: [{ oldStart: 3, newStart: 3, oldText: '  "timeout": 10,\n', newText: '  "timeout": 30,\n' }] },
+      { type: "diff", path: "~/Developer/tenon/docs/timeout.md", oldText: "", additions: 2, deletions: 0, truncated: false,
+        hunks: [{ oldStart: 1, newStart: 1, oldText: "", newText: "# 超时\n默认 30 秒。\n" }] },
+    ],
+    grant: { decision: "allowSession", scope: "session", rules: [], acceptEdits: true },
+  },
+  {
+    tool: "execute", title: "运行测试", command: "pnpm test config", output: "Tests  4 passed\n", approval: "运行 `pnpm test config`",
+    grant: { decision: "allowAlways", scope: "project", rules: [{ type: "commandPrefix", value: "pnpm test" }] },
+  },
+  { say: "超时已改成 30 秒，测试通过。" },
+];
+
 function liveReply(text: string): Step[] {
+  if (text.startsWith("改配置")) return EDIT_REPLY;
   return [
     { say: `收到：「${text.slice(0, 40)}」。先看一下相关代码。\n\n` },
     { think: "先弄清楚额度在哪里补发，再看模拟 daemon 怎么配合。" },
@@ -609,6 +634,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   // 协议样例：历史会话。
   d.load(sample("streaming", asClaude), { ...claude, title: "总结这个项目", titleSource: "generated" });
   d.load(sample("edit", asClaude), { ...claude, title: "更新 README 标题和测试命令" });
+  d.load(sample("approval-edit", asClaude), { ...claude, title: "调整超时（在另一台电脑上批准）" });
   d.load(sample("execute", asCodex), { ...codex, title: "运行测试" });
   d.load(sample("plan", asClaude), { ...claude, title: "核对开发流程" });
   d.load(sample("compaction", asCodex), { ...codex, title: "整理现有上下文" });

@@ -1,6 +1,6 @@
 // 固定在输入框上方的确认区：审批、委派授权、提问、MCP 表单和网址。多件待处理时一次显示一件，可以前后切换。
 import { Collapsible } from "@base-ui/react/collapsible";
-import type { ApprovalItem, DelegationItem, QuestionItem } from "@tenonade/protocol";
+import type { ApprovalGrant, ApprovalItem, DelegationItem, QuestionItem } from "@tenonade/protocol";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -131,6 +131,29 @@ function Where({ sessionId }: { sessionId: string }) {
   );
 }
 
+const RULE_LABEL = {
+  command: "approval.grantCommand",
+  commandPrefix: "approval.grantCommandPrefix",
+  host: "approval.grantHost",
+  tool: "approval.grantTool",
+} as const;
+const SCOPE_LABEL = { session: "approval.scopeSession", project: "approval.scopeProject", user: "approval.scopeUser" } as const;
+
+/** 选了不只允许一次的选项后，助手会记住什么、对哪个范围生效。 */
+function GrantNote({ grant }: { grant: ApprovalGrant }) {
+  const t = useT();
+  const what = [
+    ...grant.rules.map(({ type, value }) => t(RULE_LABEL[type], { value })),
+    ...(grant.acceptEdits ? [t("approval.grantEdits")] : []),
+    ...(grant.directories ?? []).map((value) => t("approval.grantDirectory", { value })),
+  ].join(t("common.listSep"));
+  return (
+    <p className="selectable mt-2 text-xs break-words text-fg-muted">
+      {t("approval.grant", { label: t(`approval.${grant.decision}`), what, scope: grant.scope ? t(SCOPE_LABEL[grant.scope]) : "" })}
+    </p>
+  );
+}
+
 const APPROVAL_ORDER = ["allowOnce", "allowSession", "allowAlways", "deny", "cancel"] as const;
 
 interface RequestProps {
@@ -144,7 +167,7 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
   const t = useT();
   const tool = useParentTool(rest.sessionId, item.parentItemId);
   const root = useProjectRoot(rest.sessionId);
-  const diffs = tool?.content.filter((content) => content.type === "diff") ?? [];
+  const diffs = item.diffs ?? tool?.content.filter((content) => content.type === "diff") ?? [];
   return (
     <>
       <div className="mt-1.5 mb-2.5 max-h-[38vh] space-y-2 overflow-y-auto">
@@ -152,7 +175,10 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
         {tool?.command && <pre className={`${preClass} rounded-md border border-line bg-code px-3 py-2 text-fg`}>{tool.command}</pre>}
         {diffs.map((diff, at) => (
           <div key={at} className="space-y-1">
-            <div className="font-mono text-xs">{relativePath(diff.path, root)} <DiffCount additions={diff.additions} deletions={diff.deletions} /></div>
+            <div className="font-mono text-xs">
+              {relativePath(diff.path, root)} <DiffCount additions={diff.additions} deletions={diff.deletions} />
+              {diff.oldText === "" && <span className="ml-1.5 font-sans text-fg-muted">{t("approval.newFile")}</span>}
+            </div>
             <DiffView diff={diff} />
           </div>
         ))}
@@ -161,6 +187,7 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
       <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id)).map((id) => ({
         id, label: t(`approval.${id}`), run: () => decideApproval(rest.sessionId, item.id, id),
       }))} />
+      {item.grant && <GrantNote grant={item.grant} />}
     </>
   );
 }

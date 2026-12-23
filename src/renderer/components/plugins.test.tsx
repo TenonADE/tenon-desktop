@@ -1,5 +1,5 @@
 // 插件相关界面的静态渲染测试。服务端渲染读取 store 的初始状态，所以用 seed 改写初始状态，测完还原。
-import type { ApprovalItem, PluginActivityItem, PluginInfo, PluginManifest, Session, ToolItem, UserMessageItem } from "@tenonade/protocol";
+import type { ApprovalItem, PluginActivityItem, PluginInfo, PluginManifest, QuestionItem, Session, ToolItem, UserMessageItem } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
@@ -14,6 +14,7 @@ import { PluginsPage } from "./plugins/list";
 import { ApprovalRow } from "./thread/approval-card";
 import { MessageEntry } from "./thread/message-entry";
 import { PluginActivityRow } from "./thread/misc-entries";
+import { QuestionCard } from "./thread/question-card";
 import { RequestDock } from "./thread/request-dock";
 
 // 主题模块加载时就要 document，这里的测试没有页面。
@@ -226,6 +227,41 @@ describe("审批", () => {
     const html = dock({ ...approval, reviewingSession: "root" });
     for (const text of ["上级任务正在判断", "本次允许", "拒绝"]) expect(html).toContain(text);
     expect(dock(approval)).not.toContain("正在判断");
+  });
+
+  it("改动取审批自带的，没有时取工具里的；新文件单独标明", () => {
+    const diff = (path: string, more = {}) => ({ type: "diff" as const, path, additions: 1, deletions: 0, truncated: false,
+      hunks: [{ oldStart: 1, newStart: 1, oldText: "", newText: "x\n" }], ...more });
+    const html = dock({ ...approval, diffs: [diff("/repo/a.ts"), diff("/repo/b.ts", { oldText: "" })] });
+    expect(html.match(/新文件/g)).toHaveLength(1);
+    expect(html).toMatch(/b\.ts.*新文件/);
+    const state = waiting(approval);
+    seed({ ...online, sessions: { s: { ...state.s, items: [{ ...read, content: [diff("/repo/c.ts")] }, approval] } } });
+    expect(renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />)).toContain("c.ts");
+  });
+
+  it("说明总是允许会记住什么、对哪里生效；没给出范围时不猜，没给出规则时不显示", () => {
+    const options: ApprovalItem["options"] = ["allowOnce", "allowAlways", "deny"];
+    const rules = [{ type: "commandPrefix" as const, value: "npm test" }, { type: "host" as const, value: "a.dev" }];
+    const html = dock({ ...approval, options, grant: { decision: "allowAlways", scope: "project", rules } });
+    expect(html).toContain("选“总是允许”后不再询问：以「npm test」开头的命令、访问 a.dev。对这个项目的所有任务有效。");
+    expect(dock({ ...approval, options, grant: { decision: "allowAlways", rules: [rules[0]!] } })).toMatch(/以「npm test」开头的命令。<\/p>/);
+    expect(dock({ ...approval, options: ["allowOnce", "allowSession"], grant: { decision: "allowSession", scope: "session", rules: [],
+      acceptEdits: true, directories: ["/data"] } })).toContain("选“本任务允许”后不再询问：修改文件、访问文件夹 /data。只在这个任务里有效。");
+    expect(dock({ ...approval, options })).not.toContain("不再询问");
+  });
+
+  it("只在别的设备上作答时写明设备", () => {
+    const peerIdentity = { type: "PeerIdentity" as const, peerId: "A", deviceId: "here", name: "Mac" };
+    const answered = { ...approval, status: "answered" as const, decision: "allowOnce" as const, decidedBy: "user" as const };
+    seed({ ...online, peerIdentity, sessions: waiting(answered) });
+    const row = (answeredOn?: ApprovalItem["answeredOn"]) => renderToStaticMarkup(<ApprovalRow sessionId="s" item={{ ...answered, answeredOn }} />);
+    expect(row({ deviceId: "b", name: "jasontan" })).toContain("已在 jasontan 上允许（本次）");
+    expect(row({ name: "iPad" })).toContain("已在 iPad 上允许（本次）");
+    for (const html of [row({ deviceId: "here", name: "Mac" }), row()]) expect(html).toContain("已允许（本次）");
+    const question: QuestionItem = { type: "question", id: "q", turnId: "t1", parentItemId: "tool1", status: "answered", prompt: "?", options: [],
+      multiSelect: false, allowFreeText: true, secret: false, answer: { selected: [], text: "ok" }, answeredOn: { deviceId: "b", name: "jasontan" } };
+    expect(renderToStaticMarkup(<QuestionCard item={question} />)).toContain("已在 jasontan 上回答");
   });
 
   it("多件待处理时显示第几件，断线时整块禁用", () => {
