@@ -16,6 +16,7 @@
 - 将 `tenon-protocol` 仓库放在与本仓库同级的 `protocol/`，先构建协议包；`@tenonade/protocol` 通过 `link:../protocol/ts` 引用。
 - 跨端类型只从 `protocol` 生成，不在本仓库手写重复定义。
 - 窗口启用了沙箱，`electron.vite.config.ts` 将 preload 构建为单个 CommonJS 文件，主进程加载 `index.cjs`。
+- 界面里显示电脑名的地方，名字旁放 `ui/place-icons.tsx` 的 `LocalMark`，标出这个 App 所在的电脑，不另写“本机”之类的文字。
 
 ## 多语言
 

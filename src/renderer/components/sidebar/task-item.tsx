@@ -1,5 +1,6 @@
 import { ChevronRight, Waypoints } from "lucide-react";
 import { HarnessMark } from "@/components/harness-mark";
+import { HostPlace, LocalMark } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { ago } from "@/lib/ago";
 import { cn } from "@/lib/cn";
@@ -39,13 +40,14 @@ function worktreeBranch(state: AppState, id: string): string | undefined {
 /** 任务在“电脑 · 文件夹 · 分支”，没有的部分省略。 */
 function Place({ id }: { id: string }) {
   const t = useT();
+  const hostId = useApp((state) => state.sessions[id]?.hostId);
+  const computer = useApp((state) => sessionHost(state, id)?.name);
   const place = useApp((state) => {
-    const host = sessionHost(state, id);
     const project = sessionProject(state, id);
-    const folder = !project || isScratch(project) ? t("sessions.noProject") : folderOf(host!.projects, project).name;
-    return [host?.name, folder, sessionBranch(state, id)].filter(Boolean).join(" · ");
+    const folder = !project || isScratch(project) ? t("sessions.noProject") : folderOf(sessionHost(state, id)!.projects, project).name;
+    return [folder, sessionBranch(state, id)].filter(Boolean).map((part) => ` · ${part}`).join("");
   });
-  return <span title={place} className="min-w-0 flex-1 truncate">{place}</span>;
+  return <HostPlace hostId={hostId} name={computer ?? ""} rest={place} className="flex-1" />;
 }
 
 function Time({ id, now }: { id: string; now: number }) {
@@ -72,6 +74,7 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false, now,
     const host = computer && sessionHost(state, id);
     return host ? host.name : worktreeBranch(state, id);
   });
+  const hostId = useApp((state) => state.sessions[id]?.hostId);
   const offline = useApp((state) => (detailed || computer) && !sessionOnline(state, id));
   const open = useShell((state) => !state.folded[id]);
   const left = indent(depth, !detailed && !computer);
@@ -95,6 +98,7 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false, now,
               <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />
               <span className="min-w-0 flex-1 truncate">{title}</span>
               {note && <span title={note} className={cn("shrink-0 truncate text-[11.5px] font-normal text-fg-subtle", computer ? "max-w-1/3" : "max-w-20")}>{note}</span>}
+              {computer && <LocalMark hostId={hostId} className="-ml-1" />}
               <span className={cn("flex shrink-0", yieldToMenu)}><StatusSlot status={status} /></span>
             </span>
             {dispatcher && (

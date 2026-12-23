@@ -1,10 +1,11 @@
 // 电脑和项目的图标：用户选的表情或内置图标，没选时是电脑和文件夹图标。
 // 自己画的画在 16 见方的画布上，1 像素线条落在半像素处，固定按 16 显示才不会发虚。颜色跟随文字。
 import type { DisplayIcon } from "@tenonade/protocol";
-import { BookOpen, Code, Globe, Smartphone, SquareTerminal } from "lucide-react";
+import { BookOpen, Code, Globe, MapPin, Smartphone, SquareTerminal } from "lucide-react";
 import { createElement, type ReactNode } from "react";
+import { t, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { LOCAL_HOST, useApp } from "@/state/store";
+import { LOCAL_HOST, peerHostId, useApp } from "@/state/store";
 
 function Icon({ className, children }: { className?: string; children: ReactNode }) {
   return (
@@ -101,6 +102,26 @@ function PlaceIcon({ icon, className, children }: { icon?: DisplayIcon; classNam
 export function HostIcon({ hostId, className }: { hostId: string | undefined; className?: string }) {
   const icon = useApp((state) => state.hosts[hostId ?? ""]?.icon);
   return <PlaceIcon icon={icon} className={className}><ComputerIcon kind={computerKind(hostId)} className={className} /></PlaceIcon>;
+}
+
+/** 自带 aria-label 的按钮会盖住里面的标识，用它补上给读屏的说明。 */
+export const localNote = (hostId: string | undefined) => hostId === LOCAL_HOST ? t("common.localHost") : undefined;
+
+/** 这个 App 所在电脑的标识，紧挨电脑名，其他电脑不显示。和用户自选的电脑图标无关。只有 peerId 时传 peerId。 */
+export function LocalMark({ hostId, peerId, className }: { hostId?: string | undefined; peerId?: string | undefined; className?: string }) {
+  useT();
+  const note = localNote(useApp((state) => peerId ? peerHostId(state, peerId) : hostId));
+  return note && <span role="img" aria-label={note} title={note} className={cn("shrink-0 self-center text-accent", className)}><MapPin className="size-3!" /></span>;
+}
+
+/** 一行小字里的“电脑 · 项目”，rest 自带分隔符。放不下时先截项目，再截电脑名，标识不受影响。 */
+export function HostPlace({ hostId, name, rest, className }: { hostId: string | undefined; name: string; rest: string; className?: string }) {
+  return (
+    <span title={name + rest} className={cn("flex min-w-0 items-center", className)}>
+      <span className="truncate">{name}</span><LocalMark hostId={hostId} className="ml-1" />
+      {rest && <span className="min-w-12 shrink-[9999] truncate whitespace-pre">{rest}</span>}
+    </span>
+  );
 }
 
 export function ProjectIcon({ icon, open, className }: { icon?: DisplayIcon; open?: boolean; className?: string }) {

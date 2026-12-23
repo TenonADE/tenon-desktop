@@ -6,12 +6,13 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { LocalMark } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { peerName } from "@/lib/remote";
 import { relativePath } from "@/lib/steps";
 import { currentPeer, type SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
+import { delegationRuntimeLabel, runHostId, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -125,9 +126,11 @@ function Where({ sessionId }: { sessionId: string }) {
     if (!host) return "";
     return peer ? peerName(peer, host.peers, host.remoteRuntimes) : host.name;
   });
+  const hostId = useApp((state) => runHostId(state, sessionId));
   const project = useApp((state) => sessionProject(state, sessionId)?.name);
   return (
     <p className="mb-2.5 text-[12.5px] text-fg-muted">
+      <LocalMark hostId={hostId} className="mr-1 inline-block align-[-1px]" />
       {project ? t("steps.where", { computer, project }) : t("steps.whereComputer", { computer })}
     </p>
   );

@@ -4,6 +4,7 @@ import { Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
+import { LocalMark } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { bindableIds, bindingBlocked, manageProjects, pluginStatusLabel, superAgent, toggleBinding } from "@/lib/plugins";
@@ -183,6 +184,7 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
       <div className="flex items-center gap-2 text-[13px]">
         <span>{t("session.handoff")}</span>
         <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t("session.handoffRemote", { name: peerName(peer, peers, remotes) }) : host.name })}</span>
+        <LocalMark {...(peer ? { peerId: peer } : { hostId: host.id })} />
       </div>
       <p className="text-xs text-fg-muted">{blocked ?? t("session.handoffHint")}</p>
       {!blocked && (

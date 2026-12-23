@@ -2,7 +2,7 @@
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import { HarnessMark } from "@/components/harness-mark";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, HostPlace } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { excerpt } from "@/lib/text";
 import { runHostId, runHostName, sessionProject, sessionRuntime, isScratch, sessionRuntimeLabel, useApp, useRowStatus, useSlice } from "@/state/store";
@@ -37,7 +37,7 @@ function Preview({ id }: { id: string }) {
     <>
       <div className="flex min-w-0 items-center gap-1.5 text-fg-subtle [&_svg]:size-3.5 [&_svg]:shrink-0">
         <HostIcon hostId={hostId} />
-        <span className="truncate">{computer} · {!project || isScratch(project) ? t("sessions.noProject") : project.name}</span>
+        <HostPlace hostId={hostId} name={computer ?? ""} rest={` · ${!project || isScratch(project) ? t("sessions.noProject") : project.name}`} />
       </div>
       <div className="my-1 line-clamp-2 text-[13.5px] font-medium text-fg">{session?.title || t("common.unnamedSession")}</div>
       <div className="flex min-w-0 items-center gap-1.5 text-fg-muted">

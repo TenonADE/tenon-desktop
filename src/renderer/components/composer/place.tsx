@@ -4,7 +4,7 @@ import { useState } from "react";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { useComputers } from "@/components/computers/use-computers";
 import { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
-import { HostIcon, ProjectIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { t as translate, localized, useT } from "@/i18n";
@@ -72,9 +72,10 @@ function ComputerPicker() {
   }
   return (
     <Menu>
-      <MenuTrigger disabled={creating} render={<ToolButton strip />} aria-label={t("input.computer", { name })} title={t("input.computer", { name })}>
+      <MenuTrigger disabled={creating} render={<ToolButton strip />} aria-label={t("input.computer", { name })} aria-description={localNote(current)} title={t("input.computer", { name })}>
         <HostIcon hostId={current} />
         <span className="max-w-32 truncate @max-[480px]:hidden">{name}</span>
+        <LocalMark hostId={current} />
         <ChevronDown className="size-3!" />
       </MenuTrigger>
       <MenuPopup>
@@ -86,10 +87,11 @@ function ComputerPicker() {
             return (
               <MenuRadioItem key={host.id} value={host.id} disabled={!online || !usable} closeOnClick className="data-disabled:opacity-45">
                 <HostIcon hostId={host.id} className="text-fg-muted" />
-                <span className="max-w-56 min-w-0 flex-1 truncate">{host.name}</span>
-                {!online && <span className="text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
-                {online && enable && <span className="text-xs text-fg-subtle">{t("app.enableAgent")}</span>}
-                {online && !usable && <span className="text-xs text-fg-subtle">{t("composer.noAgent")}</span>}
+                <span className="max-w-56 min-w-0 truncate">{host.name}</span>
+                <LocalMark hostId={host.id} />
+                {!online && <span className="ml-auto text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
+                {online && enable && <span className="ml-auto text-xs text-fg-subtle">{t("app.enableAgent")}</span>}
+                {online && !usable && <span className="ml-auto text-xs text-fg-subtle">{t("composer.noAgent")}</span>}
               </MenuRadioItem>
             );
           })}
@@ -116,12 +118,15 @@ export function Computer() {
   });
   if (pickable) return <ComputerPicker />;
   return (
-    <Tooltip content={t("input.computer", { name })}>
-      <span aria-label={t("input.computer", { name })} role="img" className="flex h-6 max-w-40 items-center gap-1.5 px-1.5 text-fg-muted">
-        <HostIcon hostId={hostId} />
-        <span className="truncate @max-[480px]:hidden">{name}</span>
-      </span>
-    </Tooltip>
+    <span className="flex items-center">
+      <Tooltip content={t("input.computer", { name })}>
+        <span aria-label={t("input.computer", { name })} role="img" className="flex h-6 max-w-40 items-center gap-1.5 px-1.5 text-fg-muted">
+          <HostIcon hostId={hostId} />
+          <span className="truncate @max-[480px]:hidden">{name}</span>
+        </span>
+      </Tooltip>
+      <LocalMark hostId={hostId} className="mr-1.5" />
+    </span>
   );
 }
 
@@ -215,7 +220,7 @@ export function ProjectPicker() {
           const note = computerNote(computer);
           return (
             <div key={peerId} role="group" aria-label={name}>
-              <MenuLabel>{note ? `${name} · ${note}` : name}</MenuLabel>
+              <MenuLabel><LocalMark peerId={peerId} className="mr-1 inline-block align-[-1px]" />{note ? `${name} · ${note}` : name}</MenuLabel>
               {computer.projects.map((project) => {
                 const checked = managesRemote(remote, peerId, project.id);
                 return (

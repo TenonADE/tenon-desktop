@@ -4,6 +4,7 @@ import { Blocks, Settings, SquarePen } from "lucide-react";
 import { useState } from "react";
 import { Pill } from "@/components/ui/pill";
 import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
+import { HostPlace } from "@/components/ui/place-icons";
 import { t, useT } from "@/i18n";
 import { ago } from "@/lib/ago";
 import { matches } from "@/lib/palette";
@@ -18,8 +19,8 @@ interface Row {
   title: string;
   /** 任务才有。 */
   agent?: string;
-  /** 任务所在的“电脑 / 项目”。 */
-  place?: string;
+  /** 任务或页面所在的电脑，任务后面还有“ / 项目”。 */
+  place?: { hostId: string; name: string; rest: string };
   page?: Visit["page"];
   current: boolean;
   time: string;
@@ -31,7 +32,7 @@ function rowsOf(state: AppState): Row[] {
     const { page, sessionId, at } = navigation.visits[index]!;
     const row = { index, page, current: index === navigation.index, time: ago(at) };
     const pageHost = state.hosts[parsePage(page)?.hostId ?? ""];
-    if (!sessionId) return { ...row, place: pageHost?.name, title: pageTitle(state, page) ?? t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
+    if (!sessionId) return { ...row, place: pageHost && { hostId: pageHost.id, name: pageHost.name, rest: "" }, title: pageTitle(state, page) ?? t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
     const slice = state.sessions[sessionId];
     const host = sessionHost(state, sessionId);
     const project = sessionProject(state, sessionId);
@@ -39,7 +40,7 @@ function rowsOf(state: AppState): Row[] {
       ...row,
       title: slice?.session?.title || t("common.unnamedSession"),
       agent: slice ? sessionRuntimeLabel(state, sessionId) : "",
-      place: host && `${host.name} / ${!project || isScratch(project) ? t("sessions.noProject") : project.name}`,
+      place: host && { hostId: host.id, name: host.name, rest: ` / ${!project || isScratch(project) ? t("sessions.noProject") : project.name}` },
     };
   });
 }
@@ -55,7 +56,7 @@ function History({ close }: { close(): void }) {
   const [query, setQuery] = useState("");
   // 打开时取一次，选择途中不换位置。
   const [all] = useState(() => rowsOf(useApp.getState()));
-  const rows = all.filter((row) => matches(query, `${row.title} ${row.place ?? ""}`));
+  const rows = all.filter((row) => matches(query, `${row.title} ${row.place ? row.place.name + row.place.rest : ""}`));
   return (
     <Autocomplete.Root
       open inline items={rows} filter={null} autoHighlight="always" keepHighlight
@@ -77,7 +78,7 @@ function History({ close }: { close(): void }) {
           >
             <Mark row={row} />
             <span className="min-w-0 flex-1 truncate">{row.title}</span>
-            {row.place && <Pill className="max-w-56 shrink-0"><span className="truncate">{row.place}</span></Pill>}
+            {row.place && <Pill className="max-w-56 shrink-0"><HostPlace {...row.place} /></Pill>}
             <span className={row.current ? "w-20 shrink-0 text-right text-xs text-accent" : "w-20 shrink-0 text-right text-xs text-fg-subtle"}>
               {row.current ? t("history.current") : row.time}
             </span>

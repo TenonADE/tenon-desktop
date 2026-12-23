@@ -9,6 +9,7 @@ import { useTarget } from "@/components/composer/target";
 import { ToolButton } from "@/components/composer/tool-button";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { LocalMark } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
@@ -31,6 +32,8 @@ const sourceOrder = ["tenon", "plugin", "runtime", "skill"] as const;
 interface Option {
   key: string;
   group: string;
+  /** 这一组任务所在的其他电脑。 */
+  peerId?: string | undefined;
   title?: string;
   content: ReactNode;
   pick(): void;
@@ -150,7 +153,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       return fileSearch ? found.slice(0, 5) : found;
     };
     const task = (s: Session, group: string, places: Project[], peerId?: string): Option => ({
-      key: s.id, group, title: s.id,
+      key: s.id, group, peerId, title: s.id,
       content: <>
         <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
         <span className="max-w-36 truncate text-xs text-fg-muted">{places.find((p) => p.id === s.projectId)?.name}</span>
@@ -225,9 +228,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     <Popover open={open} onOpenChange={(next) => !next && setLookup(undefined)}>
       <PopoverPopup anchor={box} initialFocus={false} finalFocus={false} aria-label={label} className="w-(--anchor-width) p-1.5">
         <div role="listbox" id="lookup" aria-label={label} className="max-h-64 overflow-auto">
-          {[...new Set(options.map((option) => option.group))].map((group) => (
+          {[...new Map(options.map((option) => [option.group, option.peerId]))].map(([group, peerId]) => (
             <div key={group} role="group" aria-label={group}>
-              <p aria-hidden className="px-2 pt-1.5 pb-1 text-xs text-fg-muted">{group}</p>
+              <p className="flex items-center gap-1 px-2 pt-1.5 pb-1 text-xs text-fg-muted"><LocalMark peerId={peerId} /><span aria-hidden>{group}</span></p>
               {options.map((option, at) => option.group === group && (
                 <button key={option.key} type="button" role="option" aria-selected={at === current} id={"lookup-" + at} title={option.title}
                   onMouseDown={(event) => event.preventDefault()} onClick={option.pick}

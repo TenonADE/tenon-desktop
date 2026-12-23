@@ -4,7 +4,7 @@ import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, R
 import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
 import { firstLine } from "@/lib/steps";
@@ -86,12 +86,14 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         disabled={!child}
         onClick={() => openDelegation(item)}
         aria-label={name}
+        aria-description={localNote(targetHost)}
         title={view.remote && child ? t("delegation.openTitle", { target: String(view.target) }) : undefined}
         className="w-full rounded-lg px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         <div className={cn("relative flex min-w-0 flex-wrap items-center gap-1.5", child && "pr-6")}>
           {view.remote ? <HostIcon hostId={targetHost} className="text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
           <span className="shrink-0 font-medium text-fg">{name}</span>
+          <LocalMark hostId={targetHost} />
           <Pill className={status.tone}>{status.text}</Pill>
           {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
           {permission && <Pill>{t("delegation.permission", { mode: t(`delegation.perm.${permission}`) })}</Pill>}
@@ -161,6 +163,7 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
       className="flex h-8 shrink-0 items-center gap-1.5 border-b border-line-subtle px-4 text-left text-xs text-fg-muted hover:bg-hover hover:text-fg"
     >
       <CornerUpLeft className="size-3.5 shrink-0" />
+      <LocalMark peerId={from.peerId} />
       <span className="min-w-0 truncate">
         {origin ? t("delegatedFrom.origin", { origin }) : t("delegatedFrom.session", { title: title || from.sessionId })}
       </span>

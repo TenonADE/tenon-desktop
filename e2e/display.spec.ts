@@ -1,12 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { entries, freePort, launchDesktop, mockOnline, openAddComputer, remotes, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const computer = (page: Page, name: string) => nav(page).getByRole("group", { name, exact: true });
 const project = (page: Page, host: string, name: string) => computer(page, host).getByRole("heading", { name: `项目 ${name}`, exact: true });
+/** 这个 App 所在电脑的标识。 */
+const localMark = (at: Locator) => at.getByRole("img", { name: "本机", exact: true });
 const dialog = (page: Page) => page.getByRole("dialog", { name: /的名称和图标$/ });
 
 /** 从侧栏打开：电脑行的菜单，或项目的图标。 */
@@ -79,10 +81,20 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
     await dialog(page).getByRole("button", { name: "🏠" }).click();
     await shot(page, "display-settings-dark");
     await save(page, "主力机");
-    await expect(page.getByRole("region", { name: "这台电脑" })).toContainText("🏠主力机");
+    await expect(page.getByRole("region", { name: "名称与内网" })).toContainText("🏠主力机");
+    await expect(localMark(page.getByRole("region", { name: "名称与内网" }))).toBeVisible();
+    await expect(localMark(page.getByRole("region", { name: "已连接的电脑" }))).toHaveCount(0);
     await shot(page, "display-settings-list-dark");
     await page.keyboard.press("Escape");
-    await expect(computer(page, "主力机")).toContainText("本机");
+    // 标识只跟着这个 App 所在的电脑，改名换图标后仍在。
+    await expect(computer(page, "主力机").getByRole("button", { name: "主力机", exact: true })).toHaveAccessibleDescription("本机");
+    await expect(computer(page, "主力机").getByTitle("本机", { exact: true })).toBeVisible();
+    await expect(computer(page, "书房电脑").getByTitle("本机", { exact: true })).toHaveCount(0);
+    await remotes(page).click();
+    await expect(localMark(page.getByRole("menuitemcheckbox", { name: /^主力机/ }))).toBeVisible();
+    await expect(localMark(page.getByRole("menuitemcheckbox", { name: /^书房电脑/ }))).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await dark(page, false);
     await shot(page, "display-sidebar-light");
 

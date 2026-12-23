@@ -1,5 +1,5 @@
 import { Pill } from "@/components/ui/pill";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { currentPeer } from "@/state/session-reducer";
 import { runHostId, runHostName, useApp } from "@/state/store";
 import { useT } from "@/i18n";
@@ -16,7 +16,7 @@ export function MirrorPill({ sessionId }: { sessionId: string }) {
   if (!where) return null;
   return (
     <Pill title={t("mirror.tooltip")} className="min-w-0">
-      <HostIcon hostId={hostId} /><span className="truncate">{t("mirror.runningOn", { where })}</span>
+      <HostIcon hostId={hostId} /><LocalMark hostId={hostId} /><span className="truncate">{t("mirror.runningOn", { where })}</span>
     </Pill>
   );
 }

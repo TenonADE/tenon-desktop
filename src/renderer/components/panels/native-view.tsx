@@ -2,8 +2,10 @@
 import type { PluginAction, PluginInfo, PluginLink, PluginViewContent, PluginViewGroup, PluginViewItem } from "@tenonade/protocol";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { ActionButton, ActionForm } from "@/components/plugins/action-form";
 import { Button } from "@/components/ui/button";
+import { HostPlace } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { useNow } from "@/components/sidebar/use-tasks";
 import { localized, useT } from "@/i18n";
@@ -12,7 +14,7 @@ import { cn } from "@/lib/cn";
 import { loadPluginView, watchPluginView } from "@/state/actions";
 import { viewKey, type ViewRef } from "@/state/connections";
 import { openerFor, openTarget } from "@/state/panels";
-import { placeText, useApp } from "@/state/store";
+import { placeOf, useApp } from "@/state/store";
 import { PanelIcon } from "./panel-icon";
 import { PanelNote } from "./panel-note";
 
@@ -54,10 +56,10 @@ function Actions({ ids, itemId, scope: { hostId, view, actions } }: { ids: strin
 function Meta({ item: { place, updatedAt }, hostId }: { item: PluginViewItem; hostId: string }) {
   useT();
   const now = useNow();
-  const where = useApp((state) => place && placeText(state, hostId, place));
+  const [where, name, rest] = useApp(useShallow((state) => place ? placeOf(state, hostId, place) : []));
   return (
     <span className="mt-0.5 flex gap-2 text-[11.5px] text-fg-subtle">
-      <span title={where} className="min-w-0 flex-1 truncate">{where}</span>
+      <HostPlace hostId={where} name={name ?? ""} rest={rest ?? ""} className="flex-1" />
       {updatedAt !== undefined && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0">{ago(updatedAt, now)}</time>}
     </span>
   );

@@ -3,6 +3,7 @@ import { ChevronDown, RefreshCw, Zap } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { Button } from "@/components/ui/button";
+import { LocalMark, localNote } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -13,7 +14,7 @@ import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/r
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
 import { choiceLabel, defaultModelName, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { changeConfig, errorText, loadRemoteRuntimes, refreshRuntime, setDraft } from "@/state/actions";
-import { composerHost, capitalize, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
+import { composerHost, capitalize, peerHostId, runtimeLabel, sessionRuntimeLabel, useApp } from "@/state/store";
 import { EnableMirror } from "./enable-mirror";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -65,9 +66,9 @@ function Assistants({ enabling, onEnabling }: { enabling?: RuntimeChoice; onEnab
   // 只有一项能用 Tab 走到，其余用方向键。
   const tabStop = all.some((choice) => choice.id === current) ? current : all[0]?.id;
 
-  const row = (choice: RuntimeChoice, harness: string, account: string, where?: string) => (
+  const row = (choice: RuntimeChoice, harness: string, account: string, where?: string, peerId?: string) => (
     <button
-      key={choice.id} type="button" role="menuitemradio" aria-label={choice.name} aria-checked={choice.id === current}
+      key={choice.id} type="button" role="menuitemradio" aria-label={choice.name} aria-description={peerId && localNote(peerHostId(useApp.getState(), peerId))} aria-checked={choice.id === current}
       aria-disabled={!!choice.disabled} tabIndex={choice.id === tabStop ? 0 : -1} title={choice.disabled ?? choice.detail}
       onClick={() => {
         if (choice.disabled || choice.id === current) return;
@@ -86,7 +87,10 @@ function Assistants({ enabling, onEnabling }: { enabling?: RuntimeChoice; onEnab
           <span className="shrink-0">{capitalize(harness)}</span>
           <span className="truncate text-fg-subtle">{account}</span>
         </span>
-        <span className="block truncate text-[11px] text-fg-subtle">{[where, choice.disabled ?? choice.detail].filter(Boolean).join(" · ")}</span>
+        <span className="flex items-center gap-1 text-[11px] text-fg-subtle">
+          <LocalMark peerId={peerId} />
+          <span className="truncate">{[where, choice.disabled ?? choice.detail].filter(Boolean).join(" · ")}</span>
+        </span>
       </span>
     </button>
   );
@@ -102,7 +106,7 @@ function Assistants({ enabling, onEnabling }: { enabling?: RuntimeChoice; onEnab
           <div id={groupId} className="px-2 pt-2.5 pb-1 text-[11px] text-fg-subtle">{t("composer.remoteGroup")}</div>
           {remotes.flatMap(({ peerId, runtime }) => choices.remote
             .filter((choice) => choice.runtimeId === runtime.id && choice.id.startsWith(["remote", peerId, ""].join("\n")))
-            .map((choice) => row(choice, runtime.harness, runtime.accountId, peerName(peerId, peers, remotes))))}
+            .map((choice) => row(choice, runtime.harness, runtime.accountId, peerName(peerId, peers, remotes), peerId)))}
         </div>
       )}
     </div>

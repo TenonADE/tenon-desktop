@@ -1,7 +1,7 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
 import { Puzzle, Split } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { replyShowsStats, type ReplyItem } from "@/lib/group-timeline";
@@ -99,7 +99,7 @@ function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: 
     return peerId && host ? peerName(peerId, host.peers, host.remoteRuntimes) : undefined;
   });
   const hostId = useApp((state) => peerId ? peerHostId(state, peerId) : state.sessions[sessionId]?.hostId);
-  return <Divider icon={<HostIcon hostId={hostId} />}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</Divider>;
+  return <Divider icon={<><HostIcon hostId={hostId} />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</Divider>;
 }
 
 function SessionLink({ id, hostId, reply = false }: { id: string; hostId?: string; reply?: boolean }) {

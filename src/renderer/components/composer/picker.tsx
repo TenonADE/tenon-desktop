@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+import { LocalMark } from "@/components/ui/place-icons";
 
 interface Option {
   id: string;
@@ -8,6 +9,8 @@ interface Option {
   detail?: string;
   /** 不可选的原因。 */
   disabled?: string;
+  /** 其他电脑上的选项在哪台电脑。 */
+  peerId?: string;
 }
 
 export function Picker({
@@ -33,6 +36,7 @@ export function Picker({
       key={option.id} value={option.id} title={option.disabled ?? option.detail} disabled={!!option.disabled} closeOnClick
       className="data-[disabled]:opacity-50"
     >
+      <LocalMark peerId={option.peerId} />
       {option.name}
       {(option.disabled ?? option.detail) && (
         <span className="max-w-60 truncate text-fg-muted">{option.disabled ?? option.detail}</span>

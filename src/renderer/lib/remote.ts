@@ -11,6 +11,8 @@ export interface RuntimeChoice {
   runtimeId: string;
   remote?: RemoteTarget;
   name: string;
+  /** 在其他电脑上时是哪一台。 */
+  peerId?: string;
   detail?: string;
   /** 不可选的原因，可选时为 undefined。 */
   disabled?: string;
@@ -42,13 +44,13 @@ function remoteChoices(remotes: RemoteRuntime[], peers: PeerTarget[]): RuntimeCh
       : !runtime.capabilities.sessionMcp ? t("remote.unsupported") : undefined;
     if (disabled || workspaceProviders.length === 0) {
       return [{
-        id: choiceKey(runtime.id, { peerId, workspaceProvider: "" }), runtimeId: runtime.id, name,
+        id: choiceKey(runtime.id, { peerId, workspaceProvider: "" }), runtimeId: runtime.id, name, peerId,
         ...(disabled ? { detail: grant, disabled } : { detail: t("remote.needsEnable"), enablePeer: peerId }),
       }];
     }
     return workspaceProviders.map((workspaceProvider) => {
       const remote = { peerId, workspaceProvider };
-      return { id: choiceKey(runtime.id, remote), runtimeId: runtime.id, remote, name, detail: t("remote.detail", { provider: workspaceProvider, grant }) };
+      return { id: choiceKey(runtime.id, remote), runtimeId: runtime.id, remote, name, peerId, detail: t("remote.detail", { provider: workspaceProvider, grant }) };
     });
   });
 }

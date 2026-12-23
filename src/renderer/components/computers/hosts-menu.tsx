@@ -3,12 +3,11 @@ import { useShallow } from "zustand/react/shallow";
 import { railButton } from "@/components/rail-button";
 import { useNeeds } from "@/components/sidebar/needs-you";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
-import { isMac } from "@/lib/shortcuts";
 import { showHost, useShell, useShownHosts } from "@/state/shell";
 import { LOCAL_HOST, useApp, useRowStatuses } from "@/state/store";
 
@@ -23,7 +22,7 @@ function HostStatus({ hostId, needs }: { hostId: string; needs: number }) {
   const [text, dot] = connection !== "open" ? [t(connection === "connecting" ? "peer.state.connecting" : "peer.state.offline")]
     : needs ? [t("needs.count", { count: needs }), "bg-status-waiting"]
       : working ? [t("hosts.working", { count: working }), "bg-status-running"]
-        : hostId === LOCAL_HOST ? [t(isMac ? "hosts.thisMac" : "hosts.thisComputer")]
+        : hostId === LOCAL_HOST ? []
           : [t("host.lan"), "bg-status-success"];
   return (
     <span className={cn("ml-auto flex shrink-0 items-center gap-1.5 pl-3 text-xs", needs && connection === "open" ? "text-status-waiting" : "text-fg-subtle")}>
@@ -65,6 +64,7 @@ export function HostsMenu() {
               >
                 <HostIcon hostId={host.id} className="text-fg-muted" />
                 <span title={host.name} className="min-w-0 truncate">{host.name}</span>
+                <LocalMark hostId={host.id} />
                 <HostStatus hostId={host.id} needs={elsewhere[host.id] ?? 0} />
               </MenuCheckboxItem>
             );

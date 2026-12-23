@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { formatSize } from "@/components/attachment";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Toggle } from "@/components/ui/toggle";
 import { useT } from "@/i18n";
 import { desktopLogs } from "@/lib/logging";
@@ -69,9 +69,10 @@ function LogRow({ host }: { host: HostState }) {
         <div className="flex min-w-0 items-center gap-2 text-[13px]">
           <HostIcon hostId={id} className="text-fg-muted" />
           <span title={name} className="min-w-0 truncate font-medium">{name}</span>
+          <LocalMark hostId={id} />
         </div>
         <div className="text-xs text-fg-muted">
-          {available && <span>{formatSize(statuses.reduce((total, s) => total + s.sizeBytes, 0))} · {local && connected ? t("logs.both") : local ? t("logs.desktop") : t("logs.daemon")}</span>}
+          {available && <span>{formatSize(statuses.reduce((total, s) => total + s.sizeBytes, 0))}{(!local || !connected) && ` · ${t(local ? "logs.desktop" : "logs.daemon")}`}</span>}
           {available && !stopped && <span> · {t("logs.writing")}</span>}
           {!connected && <p>{old ? t("client.upgrade") : t("peer.state.offline")}</p>}
           {stopped && <p className="text-status-error">{t("logs.stopped")}</p>}

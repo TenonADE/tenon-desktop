@@ -11,7 +11,7 @@ import { delegationStatus } from "@/components/thread/delegation-entries";
 import { STEP_ICON } from "@/components/thread/misc-entries";
 import { feed, Fold, useProjectRoot } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
-import { FolderIcon, HostIcon, ProjectIcon } from "@/components/ui/place-icons";
+import { FolderIcon, HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -116,7 +116,7 @@ function Info({ sessionId }: { sessionId: string }) {
           </Row>
         </>
       )}
-      <Row icon={<HostIcon hostId={hostId} />} label={t("overview.computer")}>{computer}</Row>
+      <Row icon={<HostIcon hostId={hostId} />} label={t("overview.computer")}><span className="truncate">{computer}</span><LocalMark hostId={hostId} className="ml-1.5" /></Row>
       <Row icon={<HarnessMark name={assistant} />} label={t("overview.assistant")}
         value={findModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? defaultModelName(runtime)}>
         {assistant}

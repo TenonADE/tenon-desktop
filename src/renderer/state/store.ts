@@ -244,15 +244,16 @@ export function delegationRuntimeLabel(state: AppState, delegation: Delegation) 
   return runtimeLabel(host?.runtimes ?? [], delegation.runtimeId);
 }
 
-/** 插件列出的一项工作在哪里进行：“电脑 · 项目 · 助手”，查不到的部分省略。 */
-export function placeText(state: AppState, hostId: string, { peerId, sessionId, projectId, runtimeId }: PluginItemPlace): string {
-  const host = state.hosts[peerId ? peerHostId(state, peerId) : hostId];
+/** 插件列出的一项工作在哪里进行：电脑的 ID、名称，以及后面的“ · 项目 · 助手”，查不到的部分省略。 */
+export function placeOf(state: AppState, hostId: string, { peerId, sessionId, projectId, runtimeId }: PluginItemPlace): [string | undefined, string | undefined, string] {
+  const placeId = peerId ? peerHostId(state, peerId) : hostId;
+  const host = state.hosts[placeId];
   const mirror = sessionId !== undefined && !!state.sessions[sessionId]?.session?.remote;
   const computer = mirror ? runHostName(state, sessionId) : host ? host.name
     : state.hosts[hostId]?.peers.find((peer) => peer.peerId === peerId)?.name ?? t("panels.otherComputer");
   const project = host?.projects.find((item) => item.id === projectId);
-  return [computer, project && (isScratch(project) ? t("sessions.noProject") : project.name), runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId)]
-    .filter(Boolean).join(" · ");
+  const rest = [project && (isScratch(project) ? t("sessions.noProject") : project.name), runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId)];
+  return [mirror ? runHostId(state, sessionId) : placeId, computer, rest.filter(Boolean).map((part) => ` · ${part}`).join("")];
 }
 
 export function canAddProject(state: AppState, hostId: string = LOCAL_HOST): boolean {

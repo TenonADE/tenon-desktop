@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
-import { FolderIcon, HostIcon, ProjectIcon } from "@/components/ui/place-icons";
+import { FolderIcon, HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -127,7 +127,7 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
     <div data-row className="group relative mb-0.5 flex h-7.5 items-center rounded-md pr-1">
       <h2 className="h-full min-w-0 flex-1 font-normal">
         <button
-          type="button" aria-label={name} aria-expanded={open} onClick={() => toggleFolded(groupKey(hostId, ""))}
+          type="button" aria-label={name} aria-description={localNote(hostId)} aria-expanded={open} onClick={() => toggleFolded(groupKey(hostId, ""))}
           className={cn(
             "flex size-full items-center gap-1.5 rounded-md px-1.5 text-left text-xs font-medium text-fg-muted outline-none group-hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
             !online && "opacity-60",
@@ -135,6 +135,7 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
         >
           <HostIcon hostId={hostId} />
           <span title={name} className="truncate">{name}</span>
+          <LocalMark hostId={hostId} />
           <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-fg-subtle transition-transform", open && "rotate-90")} />
         </button>
       </h2>
@@ -162,9 +163,9 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
           )}
         </MenuPopup>
       </Menu>
-      <span className="shrink-0 px-1 text-[11.5px] text-fg-subtle">
-        {t(!remote ? "common.localHost" : online ? "host.lan" : connecting ? "peer.state.connecting" : "peer.state.offline")}
-      </span>
+      {remote && <span className="shrink-0 px-1 text-[11.5px] text-fg-subtle">
+        {t(online ? "host.lan" : connecting ? "peer.state.connecting" : "peer.state.offline")}
+      </span>}
     </div>
   );
 }

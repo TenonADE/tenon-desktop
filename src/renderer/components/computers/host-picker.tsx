@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { useApp } from "@/state/store";
 
@@ -14,8 +14,8 @@ export function HostPicker({ ids, value, onChange }: { ids: string[]; value: str
   const name = current?.name ?? t("panels.otherComputer");
   return (
     <Menu>
-      <MenuTrigger render={<Button variant="ghost" size="sm" className="no-drag ml-auto shrink-0" />} aria-label={t("input.computer", { name })}>
-        <HostIcon hostId={value} /><span className="max-w-48 truncate">{name}</span><ChevronDown className="size-3!" />
+      <MenuTrigger render={<Button variant="ghost" size="sm" className="no-drag ml-auto shrink-0" />} aria-label={t("input.computer", { name })} aria-description={localNote(value)}>
+        <HostIcon hostId={value} /><span className="max-w-48 truncate">{name}</span><LocalMark hostId={value} /><ChevronDown className="size-3!" />
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuRadioGroup value={value} onValueChange={onChange}>
@@ -24,8 +24,9 @@ export function HostPicker({ ids, value, onChange }: { ids: string[]; value: str
             return (
               <MenuRadioItem key={id} value={id} closeOnClick>
                 <HostIcon hostId={id} className="text-fg-muted" />
-                <span className="max-w-56 min-w-0 flex-1 truncate">{host.name}</span>
-                {host.connection.status !== "open" && <span className="text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
+                <span className="max-w-56 min-w-0 truncate">{host.name}</span>
+                <LocalMark hostId={id} />
+                {host.connection.status !== "open" && <span className="ml-auto text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
               </MenuRadioItem>
             );
           })}

@@ -34,7 +34,7 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       await expect(dialog).toBeHidden();
       await page.getByRole("button", { name: "通用", exact: true }).click();
       const logs = page.getByRole("region", { name: "日志", exact: true });
-      const local = logs.getByRole("group").filter({ hasText: "桌面端和后台服务" });
+      const local = logs.getByRole("group").filter({ has: page.getByRole("img", { name: "本机", exact: true }) });
       const peer = logs.getByRole("group", { name: "书房电脑", exact: true });
       const toggle = local.getByRole("checkbox");
       await expect(peer).toContainText("🏠书房电脑");

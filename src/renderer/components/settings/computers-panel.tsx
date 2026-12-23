@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Pill } from "@/components/ui/pill";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -102,10 +102,11 @@ function Lan() {
   }
 
   return (
-    <SettingsGroup title={t("network.this")}>
+    <SettingsGroup title={t("network.access")}>
       <div className={`mb-2 flex min-w-0 items-center gap-2 ${cardClass}`}>
         <HostIcon hostId={LOCAL_HOST} className="text-fg-muted" />
         <span title={name} className="min-w-0 truncate font-medium">{name}</span>
+        <LocalMark hostId={LOCAL_HOST} />
         <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
       </div>
       <Toggle label={t("network.allow")} description={t("network.allowDesc")} checked={enabled} disabled={saving} onChange={(next) => void toggle(next)} />
