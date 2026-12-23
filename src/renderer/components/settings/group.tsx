@@ -30,7 +30,8 @@ export function useSettingComputer(feature?: "instructionSettings" | "contextRef
     const current = composerHost(useApp.getState());
     return hosts.includes(current) ? current.id : hosts[0]?.id;
   });
-  const host = picked === undefined ? hosts[0] : hosts.find(({ id }) => id === picked);
+  // 选定的电脑已被移除时，回到还在的第一台。
+  const host = picked === undefined || !all[picked] ? hosts[0] : hosts.find(({ id }) => id === picked);
   return { hosts, host, setPicked, online: host?.connection.status === "open" };
 }
 

@@ -51,7 +51,7 @@ export function ReplyEntry({ item, sessionId }: { item: ReplyItem; sessionId: st
     <div className="group relative">
       <Markdown id={message.id} text={text} />
       {edits.length > 0 && <div className="mt-3.5"><ChangesCard id={message.id} edits={edits} /></div>}
-      {replyShowsStats(message) && (
+      {(replyShowsStats(message) || end === "turn") && (
         <div
           className={cn(
             "flex items-center text-fg-subtle",
@@ -60,7 +60,7 @@ export function ReplyEntry({ item, sessionId }: { item: ReplyItem; sessionId: st
           )}
         >
           <div className={cn("flex items-center gap-0.5 transition-opacity", end !== "latest" && "opacity-0 group-hover:opacity-100 focus-within:opacity-100")}>
-            <ReplyActions message={message} sessionId={sessionId} />
+            {replyShowsStats(message) && <ReplyActions message={message} sessionId={sessionId} />}
           </div>
           {end && message.turnId && <TurnStats sessionId={sessionId} turnId={message.turnId} />}
         </div>

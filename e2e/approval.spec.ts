@@ -50,7 +50,7 @@ test("模拟 daemon · 英文深色下的改动和授权范围", async () => {
     await page.keyboard.press("Enter");
     const dock = page.getByRole("group", { name: "Waiting for you" });
     await expect(dock).toContainText("docs/timeout.md +2 −0New file");
-    await expect(dock).toContainText("“Allow for task” stops asking about: file edits. Only for this task.");
+    await expect(dock).toContainText("“Allow for task” stops asking about: file edits.Only for this task.");
     await keep(page, "approval-edit-dark-en");
   });
 });

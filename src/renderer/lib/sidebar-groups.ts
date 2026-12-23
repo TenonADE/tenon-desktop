@@ -104,20 +104,23 @@ export interface NeedsYouRow {
   count?: number;
 }
 
-/** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。总管和它派出的合并成一行。 */
-export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, boardCount: (id: string) => number | undefined): NeedsYouRow[] {
+/** 总管任务面板里等你决定的事：件数，以及涉及哪些任务。 */
+export interface Board {
+  count: number;
+  sessions: ReadonlySet<string>;
+}
+
+/** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。总管面板列出的合并成一行，面板没列出的单独列。 */
+export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, boardOf: (id: string) => Board | undefined): NeedsYouRow[] {
   const rows: Record<"waiting" | "error", NeedsYouRow[]> = { waiting: [], error: [] };
-  const visit = ({ id, children }: TaskNode) => {
-    const count = boardCount(id);
-    if (count !== undefined) {
-      if (count > 0) rows.waiting.push({ id, count });
-      // 任务面板不计总管自己的失败，单独列出。
-      else if (needOf(id) === "error") rows.error.push({ id });
-      return;
-    }
+  const visit = ({ id, children }: TaskNode, parent?: Board) => {
+    const own = boardOf(id);
+    const board = own ?? parent;
+    if (own?.count) rows.waiting.push({ id, count: own.count });
     const need = needOf(id);
-    if (need) rows[need].push({ id });
-    for (const child of children) visit(child);
+    // 派出的任务出错由总管处理，总管自己出错要用户处理。
+    if (need && !(need === "waiting" ? board?.sessions.has(id) : parent)) rows[need].push({ id });
+    for (const child of children) visit(child, board);
   };
   for (const task of tasks) visit(task);
   return [...rows.waiting, ...rows.error];

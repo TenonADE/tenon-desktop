@@ -72,6 +72,13 @@ describe("needOf", () => {
     expect(needOf({ ...failed, lastTurn: { status: "completed", seq: 10 } }, 0)).toBeUndefined();
   });
 
+  it("上级助手正在判断的审批不算，交还后才算", () => {
+    const item = { type: "approval" as const, id: "a", turnId: "t", parentItemId: "p", status: "pending" as const, prompt: "", options: ["allowOnce"] as ["allowOnce"] };
+    const waiting = { ...emptySlice("s"), pendingRequests: ["a"], index: { a: 0 } };
+    expect(needOf({ ...waiting, items: [{ ...item, reviewingSession: "root" }] }, 0)).toBeUndefined();
+    expect(needOf({ ...waiting, items: [item] }, 0)).toBe("waiting");
+  });
+
   it("不遍历历史条目", () => {
     const slice = { ...failed, get items(): never { throw new Error("读了历史条目"); } };
     expect(needOf(slice, 9)).toBe("error");

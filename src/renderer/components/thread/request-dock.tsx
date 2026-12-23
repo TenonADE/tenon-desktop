@@ -23,6 +23,8 @@ import { DiffCount, DiffView, preClass } from "./sections";
 type Request = ApprovalItem | DelegationItem | QuestionItem;
 
 const NONE: Request[] = [];
+/** 面板给的可以是条目 ID，也可以是委派 ID。 */
+const matches = (request: Request, id: string) => request.id === id || (request.type === "delegation" && request.delegation.id === id);
 const isQuestion = (request: Request) => request.type === "question";
 const pendingOf = (slice: SessionSlice) => slice.pendingRequests.map((id) => slice.items[slice.index[id]!] as Request);
 
@@ -148,9 +150,11 @@ function GrantNote({ grant }: { grant: ApprovalGrant }) {
     ...(grant.directories ?? []).map((value) => t("approval.grantDirectory", { value })),
   ].join(t("common.listSep"));
   return (
-    <p className="selectable mb-2 max-h-[12vh] shrink-0 overflow-y-auto text-xs break-words text-fg-muted">
-      {t("approval.grant", { label: t(`approval.${grant.decision}`), what, scope: grant.scope ? t(SCOPE_LABEL[grant.scope]) : "" })}
-    </p>
+    <div className="selectable mb-2 shrink-0 text-xs break-words text-fg-muted">
+      <p className="max-h-[12vh] overflow-y-auto">{t("approval.grant", { label: t(`approval.${grant.decision}`), what })}</p>
+      {/* 规则再长，范围也一直看得到。 */}
+      {grant.scope && <p>{t(SCOPE_LABEL[grant.scope])}</p>}
+    </div>
   );
 }
 
@@ -251,10 +255,13 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
   const open = pending.length > 0;
 
   const selected = useApp((state) => state.requestId);
-  const at = Math.max(0, shown.findIndex((item) => item.id === selected));
+  const found = selected ? shown.findIndex((item) => matches(item, selected)) : -1;
+  const located = found >= 0;
+  const at = Math.max(0, found);
   const current = shown[at];
   const frame = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
+  const paging = useRef(false);
   const sentAt = useRef(-Infinity);
 
   // 打开任务时聚焦待确认的卡片，按键即可处理。之后新出现的只在没有其他焦点时聚焦，不抢正在用的控件。
@@ -262,13 +269,18 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
   useEffect(() => {
     const active = document.activeElement;
     const idle = active === document.body || (!opened.current && !active?.matches("input, textarea"));
-    if ((open && selected && current?.id === selected) || (focusId && idle)) frame.current?.focus({ preventScroll: true });
+    // 翻页时焦点留在翻页按钮上，接着按回车还是翻页，不会批准刚翻到的这件。
+    if (!paging.current && ((open && located) || (focusId && idle))) frame.current?.focus({ preventScroll: true });
+    paging.current = false;
     if (!open && current?.id && selected !== undefined) useApp.setState({ requestId: undefined });
     opened.current = true;
-  }, [focusId, open, selected, current?.id]);
+  }, [focusId, open, selected, located, current?.id]);
 
   if (!current) return null;
-  const step = (by: number) => useApp.setState({ requestId: shown[(at + by + shown.length) % shown.length]!.id });
+  const step = (by: number) => {
+    paging.current = true;
+    useApp.setState({ requestId: shown[(at + by + shown.length) % shown.length]!.id });
+  };
   return (
     <Collapsible.Root open={open} className="tn-col shrink-0">
       <Fold className="duration-slow">
@@ -291,7 +303,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
             {/* 切换时不卸载，填了一半的表单还在。 */}
             {shown.map((item) => (
               <div key={item.id} hidden={item !== current} className={isQuestion(item) ? "overflow-y-auto" : "flex min-h-0 flex-col"}>
-                <RequestBody item={item} sessionId={sessionId} active={open && item === current && (selected === undefined || selected === item.id)} keys={{ frame, composer, sentAt }} disabled={!online} />
+                <RequestBody item={item} sessionId={sessionId} active={open && item === current && (selected === undefined || located)} keys={{ frame, composer, sentAt }} disabled={!online} />
               </div>
             ))}
           </div>

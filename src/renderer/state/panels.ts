@@ -148,11 +148,16 @@ export function boardOf(state: AppState, sessionId: string): PanelOption | undef
   return binding && host?.features.pluginPanels ? enabledPanels(host).find(({ plugin }) => plugin.manifest.id === binding.pluginId) : undefined;
 }
 
+/** 原生列表视图当前的内容。电脑断线、插件停用或读取失败时没有，不用留下的旧内容。 */
+export function listContent(state: AppState, hostId: string, view: ViewRef) {
+  const host = state.hosts[hostId];
+  if (host?.connection.status !== "open" || !host.plugins.some(({ manifest, enabled }) => enabled && manifest.id === view.pluginId)) return;
+  const { content, error } = host.pluginViews[viewKey(view)] ?? {};
+  return !error && content?.type === "list" ? content : undefined;
+}
+
 /** 原生视图给自己标的角标。 */
-export const useViewBadge = (hostId: string, view: ViewRef) => useApp((state) => {
-  const content = state.hosts[hostId]?.pluginViews[viewKey(view)]?.content;
-  return content?.type === "list" ? content.badge : undefined;
-});
+export const useViewBadge = (hostId: string, view: ViewRef) => useApp((state) => listContent(state, hostId, view)?.badge);
 
 /** 打开一个总管，并展开它的任务面板。 */
 export function openAgent(sessionId: string): void {

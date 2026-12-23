@@ -4,11 +4,10 @@ import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { watchPluginView } from "@/state/actions";
-import { viewKey } from "@/state/connections";
-import { needsYou, type NeedsYouRow } from "@/lib/sidebar-groups";
-import { boardOf, openAgent } from "@/state/panels";
+import { needsYou, type Board, type NeedsYouRow } from "@/lib/sidebar-groups";
+import { boardOf, listContent, openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { selectNeed, sessionHost, useApp, useSlice } from "@/state/store";
+import { selectNeed, useApp, useSlice } from "@/state/store";
 import { TaskItem } from "./task-item";
 import { useAllTasks, useNow } from "./use-tasks";
 
@@ -54,7 +53,7 @@ function AgentRow({ id, count }: { id: string; count: number }) {
 function Rows({ rows }: { rows: NeedsYouRow[] }) {
   const now = useNow();
   return <ul>{rows.map(({ id, count }) => count
-    ? <AgentRow key={id} id={id} count={count} /> : <TaskItem key={id} node={{ id, children: [] }} now={now} pinnable={false} />)}</ul>;
+    ? <AgentRow key={"board:" + id} id={id} count={count} /> : <TaskItem key={id} node={{ id, children: [] }} now={now} pinnable={false} />)}</ul>;
 }
 
 /** 面板未展开时也订阅，和标题栏共用连接。 */
@@ -74,19 +73,21 @@ export function NeedsYou({ foldable = false }: { foldable?: boolean }) {
   const order = useApp((state) => state.sessionOrder);
   const needs = useApp(useShallow((state) => order.map((id) => selectNeed(state, id))));
   const agents = useApp(useShallow((state) => order.filter((id) => boardOf(state, id))));
-  const counts = useApp(useShallow((state) => agents.map((id) => {
+  const contents = useApp(useShallow((state) => agents.map((id) => {
     const board = boardOf(state, id);
-    const host = sessionHost(state, id);
-    if (!board || host?.connection.status !== "open") return;
-    const key = viewKey({ pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: id });
-    const view = host.pluginViews[key];
-    if (!view?.error && view?.content?.type === "list") return Number(view.content.badge ?? 0);
+    return board && listContent(state, state.sessions[id]!.hostId, { pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: id });
   })));
   const rows = useMemo(() => {
     const need = new Map(order.map((id, index) => [id, needs[index]]));
-    const boards = new Map(agents.map((id, index) => [id, counts[index]]));
+    const boards = new Map(agents.flatMap((id, index): [string, Board][] => {
+      const content = contents[index];
+      return content ? [[id, {
+        count: Number(content.badge ?? 0),
+        sessions: new Set(content.items.flatMap(({ tone, link }) => tone === "waiting" && link?.type === "session" ? [link.sessionId] : [])),
+      }]] : [];
+    }));
     return needsYou(tasks, (id) => need.get(id), (id) => boards.get(id));
-  }, [tasks, order, needs, agents, counts]);
+  }, [tasks, order, needs, agents, contents]);
   const count = rows.reduce((sum, row) => sum + (row.count ?? 1), 0);
   const subscriptions = agents.map((id) => <WatchBoard key={id} id={id} />);
   return <>{subscriptions}{count > 0 && (

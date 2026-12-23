@@ -44,7 +44,7 @@ test("模拟 daemon · 任务面板：两个总管各看各的，自动刷新，
     const needs = nav(page).getByRole("region", { name: "需要你" });
     await needs.getByRole("button", { name: /件需要你$/ }).click();
     await expect(needs.getByRole("button", { name: /^总管：准备 1.0 发布\s*· 1 件/ })).toBeVisible();
-    await needs.getByRole("button", { name: /^Super agent 协调（唤醒）/ }).click();
+    await needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 1 件/ }).click();
     await expect(header(page)).toContainText("Super agent 协调（唤醒）");
     await expect(group(page, "等你决定").getByRole("listitem")).toHaveText([/是否批准：运行 pnpm device:install/]);
     await expect(side(page)).not.toContainText("内测版");
@@ -160,6 +160,14 @@ test("真实 daemon · 总管派出的任务结束后，卡片和任务面板自
       await expect(dock).toBeFocused();
       await expect(dock.getByText("修改 client.ts")).toBeVisible();
       await expect(dock.getByText("修改 server.ts")).toBeHidden();
+      // 用键盘翻页时，连按回车只翻页，不会批准翻到的那件。
+      await dock.getByRole("button", { name: "下一件" }).focus();
+      for (const path of ["server.ts", "client.ts"]) {
+        await page.keyboard.press("Enter");
+        await expect(dock.getByText("修改 " + path)).toBeVisible();
+        await page.waitForTimeout(350);
+      }
+      await expect(decisions.getByRole("listitem")).toHaveCount(2);
       const dir = process.env.TENON_SHOT_DIR;
       if (dir) await page.screenshot({ path: dir + "/board.png", animations: "disabled" });
       await header(page).getByRole("button", { name: /^任务面板/ }).click();

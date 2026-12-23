@@ -16,7 +16,7 @@ export type ReplyItem = {
 export type ChangesItem = { type: "changes"; id: string; edits: ToolItem[] };
 export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem;
 
-/** 只有已完成的回复显示操作栏和轮次统计。 */
+/** 已完成的回复显示操作栏和轮次统计。中断的一轮，用时先写在末尾那行，之后留在这条回复下面。 */
 export const replyShowsStats = (message: AgentMessageItem) => message.status === "completed" && !!message.text;
 
 export const hasChanges = (item: SessionItem): item is ToolItem =>

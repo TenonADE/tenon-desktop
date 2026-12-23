@@ -21,7 +21,7 @@ import { RequestDock } from "./thread/request-dock";
 // 主题模块加载时就要 document，这里的测试没有页面。
 vi.mock("@/theme", () => ({}));
 
-const initial = { ...useApp.getInitialState() };
+const initial = { ...useApp.getInitialState(), requestId: undefined };
 const seed = ({ sessions, selectedId, draft, ...host }: Partial<HostState> & Partial<Pick<AppState, "sessions" | "selectedId" | "draft">>) => {
   const state = useApp.getInitialState();
   const { hostId } = draft ?? state.draft;
@@ -251,6 +251,16 @@ describe("审批", () => {
     expect(dock(approval)).not.toContain("正在判断");
   });
 
+  it("用委派 ID 也能选中要授权的那一项", () => {
+    const ask = (id: string) => ({ type: "delegation" as const, id: "card-" + id, status: "pending" as const, task: "任务 " + id, notification: "none" as const,
+      delegation: { type: "Delegation" as const, id, rootSessionId: "s", parentSessionId: "s", depth: 1, deviceId: "d", runtimeId: "r", projectId: "p",
+        state: "queued" as const, revision: 0, permissionRequest: { parentMode: "auto" as const, requestedMode: "full-access" as const, harness: "pi" } } });
+    seed({ ...online, sessions: { s: slice({ items: [ask("d1"), ask("d2")], index: { "card-d1": 0, "card-d2": 1 }, pendingRequests: ["card-d1", "card-d2"] }) } });
+    // 静态渲染读的是初始状态。
+    Object.assign(useApp.getInitialState(), { requestId: "d2" });
+    expect(renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />)).toContain("第 2 件，共 2 件");
+  });
+
   it("改动取审批自带的，没有时取工具里的；新文件单独标明", () => {
     const diff = (path: string, more = {}) => ({ type: "diff" as const, path, additions: 1, deletions: 0, truncated: false,
       hunks: [{ oldStart: 1, newStart: 1, oldText: "", newText: "x\n" }], ...more });
@@ -266,10 +276,10 @@ describe("审批", () => {
     const options: ApprovalItem["options"] = ["allowOnce", "allowAlways", "deny"];
     const rules = [{ type: "commandPrefix" as const, value: "npm test" }, { type: "host" as const, value: "a.dev" }];
     const html = dock({ ...approval, options, grant: { decision: "allowAlways", scope: "project", rules } });
-    expect(html).toContain("选“总是允许”后不再询问：以「npm test」开头的命令、访问 a.dev。对这个项目的所有任务有效。");
-    expect(dock({ ...approval, options, grant: { decision: "allowAlways", rules: [rules[0]!] } })).toMatch(/以「npm test」开头的命令。<\/p>/);
+    expect(html).toContain("选“总是允许”后不再询问：以「npm test」开头的命令、访问 a.dev。</p><p>对这个项目的所有任务有效。</p>");
+    expect(dock({ ...approval, options, grant: { decision: "allowAlways", rules: [rules[0]!] } })).toMatch(/以「npm test」开头的命令。<\/p><\/div>/);
     expect(dock({ ...approval, options: ["allowOnce", "allowSession"], grant: { decision: "allowSession", scope: "session", rules: [],
-      acceptEdits: true, directories: ["/data"] } })).toContain("选“本任务允许”后不再询问：修改文件、访问文件夹 /data。只在这个任务里有效。");
+      acceptEdits: true, directories: ["/data"] } })).toContain("选“本任务允许”后不再询问：修改文件、访问文件夹 /data。</p><p>只在这个任务里有效。</p>");
     expect(dock({ ...approval, options })).not.toContain("不再询问");
   });
 

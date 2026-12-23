@@ -46,7 +46,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const enabled = sessionCollaboration || fileSearch;
   const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
-  const [chosen, setChosen] = useState<number>();
+  const [chosen, setChosen] = useState<string>();
   const ref = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   // 上次判断查找范围时的光标位置。
@@ -62,7 +62,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const computers = useComputers(useApp((state) => composerHost(state).id), kind === "mention")?.filter(({ state, error }) => state === "online" && !error);
   const elsewhere = useApp(useShallow((state) => computers?.length ? state.sessionOrder.flatMap((id) => {
     const { session, hostId = "" } = state.sessions[id] ?? {};
-    return session && state.hosts[hostId]?.connection.status === "open" && hostId !== composerHost(state).id && !mentions.some((m) => m.id === id) &&
+    // 对方只允许读已登记项目的任务，无项目任务不能引用。
+    const project = state.hosts[hostId]?.projects.find((item) => item.id === session?.projectId);
+    return session && project && project.kind !== "scratch" && state.hosts[hostId]?.connection.status === "open" && hostId !== composerHost(state).id && !mentions.some((m) => m.id === id) &&
       computers.some(({ peerId }) => peerId === hostPeerId(state, hostId)) ? [session] : [];
   }) : []));
   const harness = useTarget().runtime?.harness;
@@ -176,7 +178,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     ];
   }
   const { options, best } = kind === "command" ? commandOptions() : { options: kind ? mentionOptions() : [], best: 0 };
-  const current = Math.min(chosen ?? best, Math.max(0, options.length - 1));
+  // 按候选本身记住选中的是哪一个，列表刷新后不会换成别的。
+  const kept = options.findIndex((option) => option.key === chosen);
+  const current = kept < 0 ? best : kept;
   const waiting = kind === "command" ? loading : searching || (remoteProjects && computers === undefined);
   // 读完后没有相符的命令就收起，“/usr”这样的开头照常输入。
   const open = kind === "mention" || (kind === "command" && (options.length > 0 || !query || waiting));
@@ -195,7 +199,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     } else if (open && options.length && ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(event.key) && !event.shiftKey) {
       event.preventDefault();
       if (event.key === "Enter" || event.key === "Tab") options[current]!.pick();
-      else setChosen((current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+      else setChosen(options[(current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]!.key);
     } else if (open && waiting && ["Enter", "Tab"].includes(event.key) && !event.shiftKey) {
       // 还没有候选可选，也不能把没写完的查找词发出去。
       event.preventDefault();
