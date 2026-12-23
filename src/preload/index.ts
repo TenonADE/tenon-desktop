@@ -41,7 +41,15 @@ const bridge: DesktopBridge = {
   importTheme: () => ipcRenderer.invoke(Channels.themeImport) as Promise<ImportThemeResult | null>,
   exportTheme: () => ipcRenderer.invoke(Channels.themeExport) as Promise<void>,
   removeTheme: (id) => ipcRenderer.invoke(Channels.themeRemove, id) as Promise<ThemeState>,
-  updates: (request) => ipcRenderer.invoke(Channels.updates, request) as Promise<UpdateState>,
+  updates: async (request, progress) => {
+    const receive = (_event: Electron.IpcRendererEvent, percent: number) => progress?.(percent);
+    if (progress) ipcRenderer.on(Channels.updates, receive);
+    try {
+      return await ipcRenderer.invoke(Channels.updates, request) as UpdateState;
+    } finally {
+      ipcRenderer.removeListener(Channels.updates, receive);
+    }
+  },
   getBackground: () => ipcRenderer.invoke(Channels.backgroundGet) as Promise<BackgroundState | null>,
   setBackground: (change) => ipcRenderer.invoke(Channels.backgroundSet, change) as Promise<BackgroundState | null>,
   installTool: () => ipcRenderer.invoke(Channels.backgroundInstallTool) as Promise<BackgroundState | null>,

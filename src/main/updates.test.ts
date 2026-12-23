@@ -2,16 +2,18 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import {
-  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { latest, stageApp } from "./release";
-import { ssh } from "./updates";
+import { downloadApp, latest, stageApp } from "./release";
+import { replace, ssh } from "./updates";
 
 vi.mock("electron", () => ({ app: {}, dialog: {} }));
+const stop = vi.hoisted(() => vi.fn<() => Promise<void>>());
+vi.mock("./local-daemon", () => ({ prepareAppUpdate: async () => stop }));
 const version = "0.1.0-20261223120000000+123456789abc";
 const old = "0.1.0+abcdef012345";
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -22,14 +24,25 @@ let base: string;
 let app: Buffer;
 let daemon: Buffer;
 let interrupt = false;
+let stream: "slow" | "stall" | undefined;
 const server = createServer((req, res) => {
   const prefix = "/download/v" + encodeURIComponent(version) + "/";
   if (req.url === "/latest/download/manifest.json") {
     res.end(JSON.stringify({
-      version, app: { name: "Tenon-arm64.zip", sha256: hash(app) }, daemon: { name: "daemon-arm64.tgz", sha256: hash(daemon) },
+      version, app: { name: "Tenon-arm64.zip", size: app.length, sha256: hash(app) }, daemon: { name: "daemon-arm64.tgz", sha256: hash(daemon) },
     }));
-  } else if (req.url === prefix + "Tenon-arm64.zip") res.end(app);
-  else if (req.url === prefix + "daemon-arm64.tgz") {
+  } else if (req.url === prefix + "Tenon-arm64.zip") {
+    if (!stream) return res.end(app);
+    res.write(app.subarray(0, 1));
+    if (stream === "stall") return;
+    let offset = 1;
+    const timer = setInterval(() => {
+      res.write(app.subarray(offset, offset + 1));
+      offset++;
+      if (offset === app.length) res.end();
+    }, 40);
+    res.once("close", () => clearInterval(timer));
+  } else if (req.url === prefix + "daemon-arm64.tgz") {
     if (interrupt) {
       // 请求已到达下载服务器。断开本地假 SSH 和它的前台 Node 进程。
       const pid = readFileSync(join(dir, "ssh.pid"), "utf8").trim();
@@ -47,7 +60,9 @@ beforeEach(async () => {
   vi.stubEnv("TENON_HOME", home);
   vi.stubEnv("HOME", dir);
   vi.stubEnv("TMPDIR", dir);
-  app = daemon = Buffer.from("");
+  stream = undefined;
+  app = Buffer.from("1234567890");
+  daemon = Buffer.from("");
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   base = "http://127.0.0.1:" + (server.address() as { port: number }).port;
@@ -56,6 +71,34 @@ afterEach(() => {
   server.close();
   rmSync(dir, { recursive: true, force: true });
   vi.unstubAllEnvs();
+});
+
+it("持续收到数据时，下载总时长可以超过停顿时限，按清单大小报告进度", async () => {
+  stream = "slow";
+  const next = await latest(base);
+  const zip = join(dir, "app.zip");
+  const values: number[] = [];
+  const start = Date.now();
+  await downloadApp(next.app, zip, value => values.push(value), 200);
+  expect(Date.now() - start).toBeGreaterThan(200);
+  expect(readFileSync(zip)).toEqual(app);
+  expect(values[0]).toBe(0);
+  expect(values.some(value => value > 0 && value < 100)).toBe(true);
+  expect(values.at(-1)).toBe(100);
+});
+
+it("App 下载中途停顿会中止，清理临时目录，保留原包和运行中的服务", async () => {
+  stream = "stall";
+  const next = await latest(base);
+  const installed = join(dir, "Tenon.app");
+  mkdirSync(installed);
+  write(join(installed, "version"), old);
+  const progress = vi.fn<(percent: number) => void>();
+  await expect(replace(next, installed, progress, 200)).rejects.toThrow("没有收到数据");
+  expect(progress).toHaveBeenLastCalledWith(10);
+  expect(readdirSync(dir)).toEqual(["Tenon.app"]);
+  expect(stop).not.toHaveBeenCalled();
+  expect(readFileSync(join(installed, "version"), "utf8")).toBe(old);
 });
 
 it("HTTP 下载要核对清单摘要，签名不完整的 App 不得替换", async () => {
@@ -68,10 +111,10 @@ it("HTTP 下载要核对清单摘要，签名不完整的 App 不得替换", asy
   const next = await latest(base);
   const stage = mkdtempSync(join(dir, "stage-"));
   app = Buffer.from("corrupt");
-  await expect(stageApp(next, stage)).rejects.toThrow("SHA-256");
+  await expect(stageApp(next, stage, vi.fn())).rejects.toThrow("SHA-256");
   expect(existsSync(join(stage, "Tenon.app"))).toBe(false);
   app = readFileSync(zip);
-  await expect(stageApp(next, stage)).rejects.toThrow("签名");
+  await expect(stageApp(next, stage, vi.fn())).rejects.toThrow("签名");
 });
 
 it.each(["ready", "crash", "missing"])("脱离 App 替换，启动失败还原并重开旧包：%s", mode => {

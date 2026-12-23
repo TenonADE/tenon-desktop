@@ -9,6 +9,7 @@ export function UpdateSetting() {
   const t = useT();
   const hosts = useApp(state => state.hosts);
   const peers = Object.values(hosts).filter(host => host.id !== LOCAL_HOST);
+  const [percent, setPercent] = useState<number>();
   const [state, setState] = useState<UpdateState>();
   const [busy, setBusy] = useState<UpdateRequest["action"]>();
   useEffect(() => { void window.tenon?.updates({ action: "get" }).then(setState); }, []);
@@ -17,12 +18,16 @@ export function UpdateSetting() {
   async function run(request: UpdateRequest) {
     setBusy(request.action);
     try {
-      setState(await window.tenon!.updates(request));
+      setState(await window.tenon!.updates(request, request.action === "app" ? setPercent : undefined));
     } finally {
+      setPercent(undefined);
       setBusy(undefined);
     }
   }
   const { latest, newer, current, targets, message, error } = state;
+  const status = percent !== undefined ? t("update.progress", { percent })
+    : busy === "check" || busy === "status" ? t("update.checking")
+      : busy ? t("update.running") : error || message;
   return (
     <SettingsGroup
       title={t("update.title")} description={t("update.current", { version: current })}
@@ -53,7 +58,7 @@ export function UpdateSetting() {
           </div>
         );
       })}
-      <p role="status" className="selectable mt-2 text-xs text-fg-muted">{busy === "check" || busy === "status" ? t("update.checking") : busy ? t("update.running") : error || message}</p>
+      <p role="status" className="selectable mt-2 text-xs text-fg-muted">{status}</p>
     </SettingsGroup>
   );
 }

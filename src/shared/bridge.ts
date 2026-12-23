@@ -102,7 +102,7 @@ export interface UpdateState {
 }
 
 export interface DesktopBridge {
-  updates(request: UpdateRequest): Promise<UpdateState>;
+  updates(request: UpdateRequest, progress?: (percent: number) => void): Promise<UpdateState>;
   platform: string;
   openTransport(hostId: string, requestId: string): Promise<TransportOpenResult>;
   listHosts(): Promise<HostInfo[]>;

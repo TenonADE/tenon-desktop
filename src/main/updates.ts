@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { constants, readFileSync } from "node:fs";
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { app, dialog } from "electron";
 import replaceScript from "../../scripts/replace-app.sh?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
@@ -14,25 +14,23 @@ import { prepareAppUpdate } from "./local-daemon";
 import { buildNumber, latest, stageApp, type Release } from "./release";
 import { readSettings, saveSettings } from "./settings";
 
-const installed = "/Applications/Tenon.app";
 const version = () => app.isPackaged
   ? JSON.parse(readFileSync(join(process.resourcesPath, "daemon/package.json"), "utf8")).version as string
   : app.getVersion();
 let release: Release | undefined;
 let updating = false;
 
-async function replace(next: Release) {
+export async function replace(next: Release, installed: string, progress: (percent: number) => void, idleMs?: number) {
   let dir: string;
   try {
-    if (!app.isPackaged || process.execPath !== join(installed, "Contents/MacOS/Tenon")) throw new Error();
     await access(installed, constants.W_OK);
-    dir = await mkdtemp("/Applications/.tenon-");
+    dir = await mkdtemp(join(dirname(installed), ".tenon-"));
   } catch { throw new Error(t("update.location")); }
   let handedOff = false;
   try {
     const stop = await prepareAppUpdate();
     if (!stop) return;
-    await stageApp(next, dir);
+    await stageApp(next, dir, progress, idleMs);
     const script = join(dir, "replace.sh");
     await writeFile(script, replaceScript);
     await stop();
@@ -93,7 +91,7 @@ async function remote(target: string, deviceId: string, next?: Release) {
   return response === 1 ? send(true) : outcome;
 }
 
-export async function updates(request: UpdateRequest, hosts: () => HostDirectory): Promise<UpdateState> {
+export async function updates(request: UpdateRequest, hosts: () => HostDirectory, progress: (percent: number) => void): Promise<UpdateState> {
   const file = join(app.getPath("userData"), "settings.json");
   const targets = (readSettings(file).sshTargets ?? {}) as Record<string, string>;
   const current = version();
@@ -109,7 +107,9 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
       release = await latest();
     } else if (request.action === "app") {
       if (!release || release.version !== request.version || !state().newer) throw new Error(t("update.invalid"));
-      await replace(release);
+      const installed = "/Applications/Tenon.app";
+      if (!app.isPackaged || process.execPath !== join(installed, "Contents/MacOS/Tenon")) throw new Error(t("update.location"));
+      await replace(release, installed, progress);
     } else {
       const { id, target } = request;
       const deviceId = hosts().deviceId(id);

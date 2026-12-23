@@ -281,7 +281,9 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle(Channels.updates, (event, request: UpdateRequest) => {
       checkSender(event);
-      return updates(request, hosts);
+      return updates(request, hosts, (percent) => {
+        if (!event.sender.isDestroyed()) event.sender.send(Channels.updates, percent);
+      });
     });
     ipcMain.handle(Channels.backgroundGet, (event) => {
       checkSender(event);
