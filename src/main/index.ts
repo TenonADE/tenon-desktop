@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, type BackgroundChange, type HostResult } from "../shared/bridge";
+import { Channels, type BackgroundChange, type HostResult, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { effectiveAppearance, themeTemplate, type ImportThemeResult, type ThemeState } from "../shared/theme";
 import { closeLinks, openTransport, pairHost } from "./daemon-link";
@@ -11,6 +11,7 @@ import { HostDirectory } from "./hosts";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
 import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
+import { updates } from "./updates";
 import { ThemeStore } from "./themes";
 
 const background = process.argv.includes("--background");
@@ -70,6 +71,11 @@ if (!app.requestSingleInstanceLock()) {
       window.on("page-title-updated", (event) => event.preventDefault());
     }
     window.once("ready-to-show", () => {
+      const stage = process.env.TENON_UPDATE_DIR;
+      if (app.isPackaged && stage && /^\/Applications\/\.tenon-[a-zA-Z0-9]{6}$/.test(stage)) {
+        delete process.env.TENON_UPDATE_DIR;
+        writeFileSync(join(stage, "ready"), "", { flag: "wx" });
+      }
       if (background) window.showInactive();
       else window.show();
     });
@@ -273,6 +279,10 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       return applyTheme(themes.remove(id));
     });
+    ipcMain.handle(Channels.updates, (event, request: UpdateRequest) => {
+      checkSender(event);
+      return updates(request, hosts);
+    });
     ipcMain.handle(Channels.backgroundGet, (event) => {
       checkSender(event);
       return backgroundState();
@@ -291,6 +301,9 @@ if (!app.requestSingleInstanceLock()) {
     });
     buildMenu();
     createWindow();
+    if (process.argv.includes("--tenon-rollback")) {
+      void dialog.showMessageBox({ type: "error", message: t("update.restored") });
+    }
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });

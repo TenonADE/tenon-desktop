@@ -90,11 +90,12 @@ async function upgrade(...flags: string[]) {
   };
 }
 
-it("空闲时直接换新，新版启动后才改登录项和删旧运行时", async () => {
+it("空闲时直接换新，新版启动后才改登录项，保留上一版", async () => {
   const { daemon, running, calls, current, runtimes } = await upgrade();
+  mkdirSync(join(process.env.TENON_HOME!, "runtime/0"));
   await daemon.prepareDaemon();
   expect(showMessageBox).not.toHaveBeenCalled();
-  expect([running(), current(), runtimes()]).toEqual(["2", "2", ["2", "current"]]);
+  expect([running(), current(), runtimes()]).toEqual(["2", "2", ["1", "2", "current"]]);
   expect(calls().filter((call) => !call.endsWith("status"))).toEqual([
     "2 daemon stop --if-idle", "2 daemon start --detach --shell-env", "2 service install --next-login",
   ]);
@@ -122,4 +123,16 @@ it("新版启动失败时重新启动旧版并说明原因，旧运行时和登�
   expect([running(), current(), runtimes()]).toEqual(["1", "1", ["1", "2", "current"]]);
   expect(calls().some((call) => call.includes("install"))).toBe(false);
   expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "error", detail: expect.stringContaining("boom") }));
+});
+
+it("App 更新取消或尚未校验完成时，不打断正在运行的任务", async () => {
+  const { daemon, calls } = await upgrade("busy");
+  showMessageBox.mockResolvedValue({ response: 0 });
+  await daemon.prepareDaemon();
+  expect(await daemon.prepareAppUpdate()).toBeUndefined();
+  showMessageBox.mockResolvedValue({ response: 1 });
+  const stop = await daemon.prepareAppUpdate();
+  expect(calls().some(call => call.includes("--force"))).toBe(false);
+  await stop!();
+  expect(calls()).toContain("2 daemon stop --force");
 });

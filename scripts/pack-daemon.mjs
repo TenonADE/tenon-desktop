@@ -22,10 +22,12 @@ function find(name, from) {
   }
 }
 
-// 只带 dependencies：Claude SDK 的可选依赖是整份 Claude Code（300 MB 以上），daemon 用的是用户自己装的 claude。
+// Claude SDK 由 daemon 按需安装。遍历前跳过，连同它独有的间接依赖一起排除。
+const sdk = "@anthropic-ai/claude-agent-sdk";
 const copied = new Map();
 function copyDependencies(from, into) {
   for (const name of Object.keys(json(join(from, "package.json")).dependencies ?? {})) {
+    if (name === sdk) continue;
     const origin = find(name, from);
     if (copied.get(name) === origin) continue;
     // 同名不同版本放在依赖它的包下面，和 npm 的布局一致。
@@ -39,6 +41,9 @@ function copyDependencies(from, into) {
   }
 }
 copyDependencies(source, target);
+if (readdirSync(target, { recursive: true }).some(path => path.endsWith("/" + sdk))) {
+  throw new Error("产物包含 " + sdk);
+}
 
 mkdirSync(join(target, "bin"));
 writeFileSync(join(target, "bin/tenon"), `#!/bin/sh
@@ -53,6 +58,7 @@ for (const entry of readdirSync(target, { recursive: true, withFileTypes: true }
   hash.update(entry.slice(target.length)).update(readFileSync(entry));
 }
 const manifest = json(join(source, "package.json"));
-const version = `${manifest.version}+${hash.digest("hex").slice(0, 12)}`;
+const build = process.argv[2] ? `-${process.argv[2]}` : "";
+const version = `${manifest.version}${build}+${hash.digest("hex").slice(0, 12)}`;
 writeFileSync(join(target, "package.json"), JSON.stringify({ name: manifest.name, version, type: manifest.type }));
 console.log(`Packed daemon ${version}: ${copied.size} dependencies`);

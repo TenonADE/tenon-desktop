@@ -96,6 +96,10 @@ export class HostDirectory {
     return host;
   }
 
+  deviceId(id: string): string {
+    return this.lookup(id).deviceId;
+  }
+
   list(): HostInfo[] {
     return this.hosts.map(info);
   }

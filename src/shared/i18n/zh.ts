@@ -11,6 +11,7 @@ import { settings } from "./messages/settings";
 import { shell } from "./messages/shell";
 import { sidebar } from "./messages/sidebar";
 import { steps } from "./messages/steps";
+import { updates } from "./messages/updates";
 import { thread } from "./messages/thread";
 
-export const zh = { ...common.zh, ...appearance.zh, ...shell.zh, ...composer.zh, ...input.zh, ...thread.zh, ...steps.zh, ...settings.zh, ...lib.zh, ...main.zh, ...sidebar.zh, ...overview.zh, ...pages.zh, ...panels.zh };
+export const zh = { ...common.zh, ...updates.zh, ...appearance.zh, ...shell.zh, ...composer.zh, ...input.zh, ...thread.zh, ...steps.zh, ...settings.zh, ...lib.zh, ...main.zh, ...sidebar.zh, ...overview.zh, ...pages.zh, ...panels.zh };

@@ -24,7 +24,7 @@ git clone git@github.com:TenonADE/tenon-desktop.git desktop
 (cd desktop && pnpm install && pnpm build)
 ```
 
-如需使用内置插件，在上述目录下同时检出 `plugins/memory` 与 `plugins/super-agent`，各运行一次 `pnpm install`，然后在 daemon 中执行 `pnpm build:bundled`。这一步也会构建两个插件，桌面端连接该 daemon 后即可看到入口。
+如需完整内置插件，在上述目录下检出 `daemon/build-plugins.mjs` 列出的所有 `plugins/<名字>`，各运行一次 `pnpm install`，然后在 daemon 中执行 `pnpm build:bundled`。
 
 3. 用 `tenon project add <path>` 登记可信目录。源码检出后直接调用 CLI 入口，无需全局安装。下面登记的是三个仓库的父目录。
 
@@ -47,16 +47,45 @@ pnpm dev
 pnpm dist   # 产物 dist/Tenon-<版本>-arm64.dmg，不发布
 ```
 
-`pnpm dist` 先构建桌面端，再由 `scripts/pack-daemon.mjs` 在同级 daemon 仓执行 `pnpm build:bundled`，把构建结果、内置插件和生产依赖整理到 `dist/daemon`，最后由 electron-builder 放进 `Resources/daemon`。需要先检出内置插件的仓库并装好依赖。包里不带 Claude Code，助手都用用户自己装的。
+`pnpm dist` 先构建桌面端，再由 `scripts/pack-daemon.mjs` 在同级 daemon 仓执行 `pnpm build:bundled`，把构建结果、内置插件和生产依赖整理到 `dist/daemon`，最后由 electron-builder 放进 `Resources/daemon`。需要先检出内置插件的仓库并装好依赖。包里不带 Claude Code 和 Claude SDK，助手都用用户自己装的。
 
 安装版和 `pnpm dev` 的区别（相关代码在 `src/main/local-daemon.ts`）：
 
 - daemon 用 Electron 自带的 Node 运行（`ELECTRON_RUN_AS_NODE=1`），不需要系统里有 Node。每次打开 App 时，把 Electron 和 daemon 复制到 `$TENON_HOME/runtime/<版本>`（约 280 MB，同版本只复制一次）。daemon、登录项和命令行工具都从这份副本运行，移动、替换或删除 App 不影响正在运行的 daemon。复制时不带扩展属性，所以副本没有下载隔离标记。
 - 版本号带内容摘要，如 `0.1.0+f635b8ccfa03`。正在运行的 daemon 版本不同就换成包里的，空闲时用 `daemon stop --if-idle` 直接换。有任务或后台命令在运行时先问用户，选“以后再说”则下次打开时再问。其他电脑借这台运行的任务也算。
-- 新版启动并能握手后，才更新 `runtime/current` 和已有的登录项，再删掉旧副本。启动失败时重新启动旧版并弹窗说明原因，本次打开都用旧版，下次打开再试。旧版也起不来时，连接界面显示新版的错误，旧副本和登录项不变。
+- 新版启动并能握手后，才更新 `runtime/current` 和已有的登录项，保留上一版并清理更早的副本。启动失败时重新启动旧版并弹窗说明原因，本次打开都用旧版，下次打开再试。旧版也起不来时，连接界面显示新版的错误，旧副本和登录项不变。
 - daemon 启动时从登录 shell 读取一次环境变量（PATH、代理、API key 等），效果和在终端里启动一致。不带 `PWD`、`SHLVL` 等会话变量和 `ELECTRON_*`、`TENON_*`，值不写入日志和磁盘。超过 5 秒或读取失败时用现有环境继续，并补上 `~/.local/bin`、mise shims、Homebrew 等常见目录。改了 shell 配置后，重启 daemon 才生效。
 - “设置 → 通用”有“退出后保持运行”（默认开）和“开机自启”（默认关）。关掉前者后，退出时若有任务或后台命令在运行会先问。确认空闲后、停止前又来了新任务时不停止，任务继续跑。开机自启只写入或删除 LaunchAgent 文件，下次登录时生效，不影响正在运行的 daemon。打开 App 时会把已有的登录项改为指向当前副本，更新失败时不改。
 - “安装命令行工具”在 `~/.local/bin/tenon` 建一个链接，不改 shell 配置，已有同名文件时不覆盖。卸载时删除这个链接即可。
+
+### 手动发版（Mac mini，Apple Silicon）
+
+1. 并排检出 protocol、daemon、desktop 及 `daemon/build-plugins.mjs` 中列出的全部 `plugins/<名字>`，每仓运行 `pnpm install --frozen-lockfile`。各仓必须干净，HEAD 与各自的 `origin/main` 相同。每次发版都会 fetch 核对。确保 daemon 已支持首次使用 Claude 时按需安装 SDK。
+2. 在 desktop 运行 `pnpm release --dry-run`。先构建 protocol，再打包 daemon 和 ad-hoc 签名的 App。产物在 `dist/<版本>/`，有 `Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单记录各仓提交、文件名、字节数和 SHA-256。版本形如 `0.1.0-20261223120000000+f635b8ccfa03`，按 UTC 毫秒时间比较新旧，末尾为 daemon 内容摘要。没有时间戳的开发包视为旧版。
+3. 确认 TenonADE/tenon-releases 已公开，负责人用有写权限的账号登录 gh，运行 `pnpm release`，重新构建并创建标签为 `v<版本>` 的 GitHub Release。两种模式都会检查自有产物中的常见令牌、私钥、用户目录和内网地址。命中时只报告类别和文件。打包排除 Claude SDK 及其独有依赖，并检查目录中没有该 SDK。
+
+### 更新与回退
+
+- 首次安装或还没有更新入口时，从对应 Release 下载 zip，用 `shasum -a 256 Tenon-arm64.zip` 对照同版清单。解压后运行 `codesign --verify --deep --strict Tenon.app`，退出旧版，把 App 放进可写的 `/Applications/Tenon.app`。ad-hoc 签名可检查完整性，不能证明发布者身份。
+- 打开“设置 → 通用 → Tenon 更新”，点“检查更新”才读取公开清单，点“更新”才下载。忙时可取消。App 校验摘要和签名后退出，独立脚本换包并重开。换包或启动失败自动还原。需要手动退回时，按首次安装步骤换成上一版 zip，打开后本机 daemon 随 App 切回。仅当前和上一版运行时会保留。
+- 只装 daemon 的 Mac 先按下文安装并配对。先在终端运行 `ssh <目标>`，核对主机密钥，配置好免密登录。通用设置中在对应电脑旁填写 SSH 别名或 `user@host`，只存入本机桌面设置。检查更新后点该行的“更新”。目标机须能访问 GitHub 并已登录图形会话。SSH 使用 BatchMode 和严格主机密钥校验，核对设备 ID 后由目标机直接下载、校验、切换服务。忙时默认不动，确认后才强制。两端均无需 gh 或 GitHub 账号。
+- SSH 中断后，在同一行点“查询结果”，也可在目标机看 `~/.tenon/update.json`。启动失败会切回旧版并重装旧版服务。手动退回时在目标机执行 `node update-daemon.mjs rollback`，忙时不切换。更新及回退只换运行时，不回滚数据。
+
+### 首次安装独立 daemon
+
+目标机需要 Node 24 和全新的 `~/.tenon`。将本仓 `scripts/update-daemon.mjs` 放到目标机，执行下面的命令。安装命令会注册当前用户的 LaunchAgent。包装脚本固定使用这次安装的 Node 绝对路径，后续保留这份 Node。
+
+```sh
+base=https://github.com/TenonADE/tenon-releases/releases
+curl -fLsS "$base/latest/download/manifest.json" -o manifest.json
+version=$(node -p 'require("./manifest.json").version')
+sum=$(node -p 'require("./manifest.json").daemon.sha256')
+curl -fLsS "$base/download/v$version/daemon-arm64.tgz" -o daemon-arm64.tgz
+node update-daemon.mjs install daemon-arm64.tgz "$sum"
+~/.tenon/bin/tenon service status
+~/.tenon/bin/tenon daemon status
+~/.tenon/bin/tenon lan enable
+```
 
 ### 首次打开未签名的包
 
@@ -291,4 +320,3 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 ## 已知限制
 
 - 协议解码用 Ajv，会在运行时编译校验函数，所以渲染层 CSP 放开了 `unsafe-eval`。protocol 提供预编译校验器后可以收紧。
-- 打包后的应用从 Finder 启动时 PATH 可能不含 `node`，拉起 daemon 会失败；目前只覆盖从终端启动的开发场景。

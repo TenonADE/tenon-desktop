@@ -1,0 +1,130 @@
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
+import { constants, readFileSync } from "node:fs";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { app, dialog } from "electron";
+import replaceScript from "../../scripts/replace-app.sh?raw";
+import daemonScript from "../../scripts/update-daemon.mjs?raw";
+import type { UpdateRequest, UpdateState } from "../shared/bridge";
+import type { HostDirectory } from "./hosts";
+import { t } from "./language";
+import { prepareAppUpdate } from "./local-daemon";
+import { buildNumber, latest, stageApp, type Release } from "./release";
+import { readSettings, saveSettings } from "./settings";
+
+const installed = "/Applications/Tenon.app";
+const version = () => app.isPackaged
+  ? JSON.parse(readFileSync(join(process.resourcesPath, "daemon/package.json"), "utf8")).version as string
+  : app.getVersion();
+let release: Release | undefined;
+let updating = false;
+
+async function replace(next: Release) {
+  let dir: string;
+  try {
+    if (!app.isPackaged || process.execPath !== join(installed, "Contents/MacOS/Tenon")) throw new Error();
+    await access(installed, constants.W_OK);
+    dir = await mkdtemp("/Applications/.tenon-");
+  } catch { throw new Error(t("update.location")); }
+  let handedOff = false;
+  try {
+    const stop = await prepareAppUpdate();
+    if (!stop) return;
+    await stageApp(next, dir);
+    const script = join(dir, "replace.sh");
+    await writeFile(script, replaceScript);
+    await stop();
+    const child = spawn("/bin/bash", [script, String(process.pid), installed], { detached: true, stdio: "ignore", cwd: homedir() });
+    await once(child, "spawn");
+    child.unref();
+    handedOff = true;
+    // 更新是重启，保留空闲 daemon，交给新 App 的 prepareDaemon 切换。
+    app.exit();
+  } finally {
+    if (!handedOff) await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const states = ["none", "running", "busy", "success", "restored", "checksum", "invalid", "failed"] as const;
+type Outcome = { state: typeof states[number]; version?: string };
+
+// 从首次安装的包装脚本读取绝对路径。脚本后的一行由 Node 直接读，地址不参与 shell 展开。
+const bootstrap = `set -eu
+umask 077
+node=$(sed -n 's/^exec "\\([^"]*\\)".*/\\1/p' "\${TENON_HOME:-$HOME/.tenon}/bin/tenon")
+test -x "$node"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cat > "$tmp/update.mjs" <<'TENON_SCRIPT'
+${daemonScript}
+TENON_SCRIPT
+"$node" "$tmp/update.mjs" ssh; exit
+`;
+
+export function ssh(target: string, request: object, command = "/usr/bin/ssh"): Promise<Outcome> {
+  if (!/^(?:[\w.][\w.-]*@)?[\w][\w.-]*$/.test(target)) throw new Error(t("update.target"));
+  return new Promise((resolve, reject) => {
+    const child = execFile(command, [
+      "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oConnectTimeout=15", "--", target, "/bin/bash -s",
+    ], { timeout: 360000 }, (error, stdout) => {
+      try {
+        if (error) throw error;
+        const outcome = JSON.parse(stdout) as Outcome;
+        if (!states.includes(outcome.state)) throw new Error();
+        resolve(outcome);
+      } catch { reject(new Error(t("update.ssh"))); }
+    });
+    child.stdin!.on("error", () => reject(new Error(t("update.ssh")))).end(bootstrap + JSON.stringify(request) + "\n");
+  });
+}
+
+async function remote(target: string, deviceId: string, next?: Release) {
+  if (!next) return ssh(target, { deviceId, status: true });
+  const request = { deviceId, version: next.version, ...next.daemon };
+  const send = (force: boolean) => ssh(target, { ...request, force });
+  const outcome = await send(false);
+  if (outcome.state !== "busy") return outcome;
+  const { response } = await dialog.showMessageBox({
+    type: "question", message: t("update.busy"), detail: target + "\n" + t("update.interrupt"),
+    buttons: [t("main.replaceLater"), t("main.replaceNow")], defaultId: 0, cancelId: 0,
+  });
+  return response === 1 ? send(true) : outcome;
+}
+
+export async function updates(request: UpdateRequest, hosts: () => HostDirectory): Promise<UpdateState> {
+  const file = join(app.getPath("userData"), "settings.json");
+  const targets = (readSettings(file).sshTargets ?? {}) as Record<string, string>;
+  const current = version();
+  const state = (): UpdateState => ({
+    current, targets, latest: release?.version, newer: !!release && buildNumber(release.version) > buildNumber(current),
+  });
+  if (request.action === "get") return state();
+  if (updating) return { ...state(), error: t("update.running") };
+  updating = true;
+  try {
+    if (request.action === "check") {
+      release = await latest();
+    } else if (request.action === "app") {
+      if (!release || release.version !== request.version || !state().newer) throw new Error(t("update.invalid"));
+      await replace(release);
+    } else {
+      const { id, target } = request;
+      const deviceId = hosts().deviceId(id);
+      if (request.action === "save") {
+        targets[id] = target;
+        saveSettings(file, { sshTargets: targets });
+      } else {
+        if (request.action === "daemon" && (!release || release.version !== request.version)) throw new Error(t("update.invalid"));
+        const result = await remote(target, deviceId, request.action === "daemon" ? release : undefined);
+        return { ...state(), message: t(`update.${result.state}`) + (result.version ? " · " + result.version : "") };
+      }
+    }
+    return state();
+  } catch (error) {
+    return { ...state(), error: (error as Error).message };
+  } finally {
+    updating = false;
+  }
+}

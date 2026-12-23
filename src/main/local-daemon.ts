@@ -20,7 +20,7 @@ export function tenonHome(): string {
 }
 
 interface Cli { command: string; entry: string; env: NodeJS.ProcessEnv }
-interface Status { running: boolean; version?: string; busy?: boolean }
+interface Status { running: boolean; pid?: number; version?: string; busy?: boolean }
 
 function run(command: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolvePromise, reject) => {
@@ -72,9 +72,10 @@ function useRuntime(root: string, version: string): void {
   renameSync(link, join(root, "current"));
 }
 
-function pruneRuntimes(root: string, version: string): void {
+function pruneRuntimes(root: string, version: string, previous?: string): void {
+  if (previous === version) return;
   for (const name of readdirSync(root)) {
-    if (name !== version && name !== "current") rmSync(join(root, name), { recursive: true, force: true });
+    if (name !== previous && name !== version && name !== "current") rmSync(join(root, name), { recursive: true, force: true });
   }
 }
 
@@ -158,7 +159,7 @@ async function prepareCli(): Promise<Cli> {
   }
   useRuntime(root, version);
   if (await autostart(cli)) await tenon(cli, "service", "install", "--next-login");
-  pruneRuntimes(root, version);
+  pruneRuntimes(root, version, previous);
   return cli;
 }
 
@@ -180,6 +181,17 @@ export function startDaemon(): Promise<unknown> {
     starting = undefined;
   });
   return starting;
+}
+
+/** 下载前询问，校验通过后才打断用户同意停止的进程。其余情况由新版按 --if-idle 切换。 */
+export async function prepareAppUpdate() {
+  const cli = await prepareDaemon();
+  const status = await daemonStatus(cli);
+  const busy = status.running && status.busy !== false;
+  if (busy && !await confirmInterrupt("update.busy", "update.interrupt", "main.replaceLater", "main.replaceNow")) return;
+  return async () => {
+    if (busy && (await daemonStatus(cli)).pid === status.pid) await tenon(cli, "daemon", "stop", "--force");
+  };
 }
 
 const settingsFile = () => join(app.getPath("userData"), "settings.json");

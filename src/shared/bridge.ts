@@ -27,6 +27,7 @@ export const Channels = {
   themeExport: "desktop:theme:export",
   themeRemove: "desktop:theme:remove",
   /** 本机后台服务的运行方式和命令行工具，只有安装版可用。 */
+  updates: "desktop:updates:run",
   backgroundGet: "desktop:background:get",
   backgroundSet: "desktop:background:set",
   backgroundInstallTool: "desktop:background:install-tool",
@@ -84,7 +85,24 @@ export interface BackgroundState {
 
 export type BackgroundChange = Partial<Pick<BackgroundState, "keepRunning" | "autostart">>;
 
+export type UpdateRequest =
+  | { action: "get" }
+  | { action: "check" }
+  | { action: "app"; version: string }
+  | { action: "save" | "status"; id: string; target: string }
+  | { action: "daemon"; id: string; target: string; version: string };
+
+export interface UpdateState {
+  current: string;
+  latest?: string;
+  newer: boolean;
+  targets: Record<string, string>;
+  message?: string;
+  error?: string;
+}
+
 export interface DesktopBridge {
+  updates(request: UpdateRequest): Promise<UpdateState>;
   platform: string;
   openTransport(hostId: string, requestId: string): Promise<TransportOpenResult>;
   listHosts(): Promise<HostInfo[]>;
