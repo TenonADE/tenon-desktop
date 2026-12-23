@@ -46,7 +46,7 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv, timeout: n
   });
 }
 
-/** 按版本复制一份运行时，已有同版本时直接使用。`current` 始终指向最近一次使用的版本。 */
+/** 按版本复制一份运行时，已有同版本时直接使用。 */
 export async function installRuntime(contents: string, root: string, version: string): Promise<string> {
   const target = join(root, version);
   if (!lstatSync(target, { throwIfNoEntry: false })) {
@@ -61,11 +61,15 @@ export async function installRuntime(contents: string, root: string, version: st
     await copy(["Resources/daemon"], "Contents/Resources");
     renameSync(temporary, target);
   }
+  return join(target, "Contents");
+}
+
+/** `current` 指向最近一次成功启动的版本。 */
+function useRuntime(root: string, version: string): void {
   const link = join(root, "current.tmp");
   rmSync(link, { force: true });
   symlinkSync(version, link);
   renameSync(link, join(root, "current"));
-  return join(target, "Contents");
 }
 
 function pruneRuntimes(root: string, version: string): void {
@@ -95,24 +99,66 @@ async function confirmInterrupt(message: MessageKey, detail: MessageKey, cancel:
   return response === 1;
 }
 
-/** 每次打开 App 准备一次：复制运行时，版本不一致时换掉旧 daemon，并让登录项指向当前运行时。 */
+const runtimeCli = (contents: string): Cli => ({
+  command: join(contents, "MacOS", basename(process.execPath)),
+  entry: join(contents, "Resources/daemon/dist/cli.js"),
+  env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+});
+
+const daemonStatus = (cli: Cli) => tenon(cli, "daemon", "status") as Promise<Status>;
+
+/** 从访达打开的安装版没有终端里的环境变量，由 daemon 自己从登录 shell 读取。 */
+async function ensureRunning(cli: Cli): Promise<void> {
+  if (app.isPackaged && (await daemonStatus(cli)).running) return;
+  await tenon(cli, "daemon", "start", "--detach", ...(app.isPackaged ? ["--shell-env"] : []));
+}
+
+/** 让当前版本的 daemon 运行起来并确认能握手。用户选择以后再换时返回 false。 */
+async function replaceDaemon(cli: Cli, version: string): Promise<boolean> {
+  const status = await daemonStatus(cli);
+  if (status.running && status.version !== version) {
+    const { running } = await tenon(cli, "daemon", "stop", "--if-idle") as Status;
+    if (running) {
+      if (!await confirmInterrupt("main.replaceTitle", "main.replaceDetail", "main.replaceLater", "main.replaceNow")) return false;
+      await tenon(cli, "daemon", "stop", "--force");
+    }
+  }
+  await ensureRunning(cli);
+  if ((await daemonStatus(cli)).version !== version) throw new Error(t("main.daemonClosed"));
+  return true;
+}
+
+/**
+ * 每次打开 App 准备一次：复制运行时，版本不一致时换掉旧 daemon。
+ * 新版启动成功后才改 `current` 和登录项、删旧运行时，启动失败就继续用旧版。
+ */
 async function prepareCli(): Promise<Cli> {
   if (!app.isPackaged) return developmentCli();
   const { version } = JSON.parse(readFileSync(join(process.resourcesPath, "daemon/package.json"), "utf8")) as { version: string };
   const root = join(tenonHome(), "runtime");
   mkdirSync(tenonHome(), { recursive: true, mode: 0o700 });
-  const contents = await installRuntime(dirname(process.resourcesPath), root, version);
-  const cli: Cli = {
-    command: join(contents, "MacOS", basename(process.execPath)),
-    entry: join(contents, "Resources/daemon/dist/cli.js"),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-  };
-  const status = await tenon(cli, "daemon", "status") as Status;
-  const outdated = status.running && status.version !== version;
-  const replace = outdated && (!status.busy || await confirmInterrupt("main.replaceTitle", "main.replaceDetail", "main.replaceLater", "main.replaceNow"));
-  if (replace) await tenon(cli, "daemon", "stop", "--force");
+  const current = join(root, "current");
+  const previous = lstatSync(current, { throwIfNoEntry: false }) && readlinkSync(current);
+  let cli: Cli;
+  try {
+    cli = runtimeCli(await installRuntime(dirname(process.resourcesPath), root, version));
+    if (!await replaceDaemon(cli, version)) {
+      if (!previous) useRuntime(root, version);
+      return cli;
+    }
+  } catch (error) {
+    if (!previous || previous === version) throw error;
+    const old = runtimeCli(join(root, previous, "Contents"));
+    await ensureRunning(old).catch(() => { throw error; });
+    // 不等用户关掉提示，界面先连上旧版。
+    void dialog.showMessageBox({
+      type: "error", message: t("main.replaceFailedTitle"), detail: t("main.replaceFailedDetail", { error: (error as Error).message }),
+    });
+    return old;
+  }
+  useRuntime(root, version);
   if (await autostart(cli)) await tenon(cli, "service", "install", "--next-login");
-  if (!outdated || replace) pruneRuntimes(root, version);
+  pruneRuntimes(root, version);
   return cli;
 }
 
@@ -128,12 +174,9 @@ export function prepareDaemon(): Promise<Cli> {
 
 let starting: Promise<unknown> | undefined;
 
-/**
- * `daemon start --detach`：daemon 就绪后命令才退出。多次调用共用同一次启动。
- * 从访达打开的安装版没有终端里的环境变量，由 daemon 自己从登录 shell 读取。
- */
+/** `daemon start --detach`：daemon 就绪后命令才退出。多次调用共用同一次启动。 */
 export function startDaemon(): Promise<unknown> {
-  starting ??= prepareDaemon().then((cli) => tenon(cli, "daemon", "start", "--detach", ...(app.isPackaged ? ["--shell-env"] : []))).finally(() => {
+  starting ??= prepareDaemon().then(ensureRunning).finally(() => {
     starting = undefined;
   });
   return starting;
@@ -148,10 +191,10 @@ export const stopsOnQuit = () => app.isPackaged && !keepRunning() && prepared !=
 export async function stopOnQuit(): Promise<boolean> {
   const cli = await prepareDaemon();
   // 查不到状态时按有任务处理。
-  const { busy } = await (tenon(cli, "daemon", "status") as Promise<Status>).catch(() => ({ busy: true }));
+  const { busy } = await daemonStatus(cli).catch(() => ({ busy: true }));
   if (busy && !await confirmInterrupt("main.quitTitle", "main.quitDetail", "main.quitCancel", "main.quitNow")) return false;
-  // 由独立进程停止，不拖住 App 退出。
-  spawn(cli.command, [cli.entry, "daemon", "stop", "--force"], { cwd: homedir(), env: cli.env, detached: true, stdio: "ignore" }).unref();
+  // 由独立进程停止，不拖住 App 退出。没问过用户时，daemon 这时才发现有任务就不停。
+  spawn(cli.command, [cli.entry, "daemon", "stop", busy ? "--force" : "--if-idle"], { cwd: homedir(), env: cli.env, detached: true, stdio: "ignore" }).unref();
   return true;
 }
 
