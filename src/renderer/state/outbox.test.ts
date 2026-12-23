@@ -455,6 +455,8 @@ describe("提问卡", () => {
     daemon.append(id, { type: "ItemUpdated", item: { ...batchOf(first), status: "answered", results: [{ option: 1 }, {}] } });
     const second = daemon.askQuestions(id, activeTurn()!, questions);
     await until(() => slice().stream === "live" && slice().openBatch === second);
+    expect(queue()).toEqual(["旧话 @旧任务"]);
+    expect(askedBatch(state(), id)).toBe(second);
     const picks = [{ choice: 1 }, { choice: "own" as const, text: "财务" }];
     pick(second, ...picks);
     setInput(id, { text: "新写的", mentions: [] });

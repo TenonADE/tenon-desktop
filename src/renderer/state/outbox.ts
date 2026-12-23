@@ -102,10 +102,10 @@ export function updateOutbox(id: string, change: (box: Outbox) => Outbox): void 
 export const removeQueued = (id: string, itemId: string) =>
   updateOutbox(id, (box) => ({ ...box, items: box.items.filter((item) => item.id !== itemId) }));
 
-/** 还等着用户处理的提问卡。回答已经交出去、在排队或等确认时不算。 */
+/** 还等着用户处理的提问卡。这张卡的回答已经交出去、在排队或等确认时不算。 */
 export function askedBatch(state: AppState, id: string): string | undefined {
   const openBatch = state.sessions[id]?.openBatch;
-  return sessionHost(state, id)?.outbox[id]?.items.some((item) => item.answers) ? undefined : openBatch;
+  return sessionHost(state, id)?.outbox[id]?.items.some((item) => item.answers?.itemId === openBatch) ? undefined : openBatch;
 }
 
 /** 发出的一条排到其他已发出的后面、还在等的前面。插话没成转为排队时，它仍是下一条。 */
