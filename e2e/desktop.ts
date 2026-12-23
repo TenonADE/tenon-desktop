@@ -31,9 +31,14 @@ export async function freePort() {
 }
 
 /** 启动只有模拟助手的真实 daemon。user 是这台电脑的用户主目录，浏览文件夹从这里开始。 */
-export async function startDaemon(home: string, user = home) {
+export async function startDaemon(home: string, user = home, builtins = false) {
+  const env = { ...process.env, TENON_HOME: home, HOME: user } as NodeJS.ProcessEnv;
+  if (builtins) {
+    env.TENON_E2E_BUILTINS = resolve("../daemon/dist/builtins");
+    for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME"]) delete env[name];
+  }
   const child = fork(resolve("e2e/lan-daemon.mjs"), [], {
-    env: { ...process.env, TENON_HOME: home, HOME: user },
+    env,
   });
   try {
     await once(child, "message", { signal: AbortSignal.timeout(10_000) });

@@ -1,4 +1,5 @@
 // 插件提供的整页，入口在最左图标栏。
+import { panelCapabilities } from "@tenonade/protocol/panel";
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HostPicker } from "@/components/computers/host-picker";
@@ -6,7 +7,7 @@ import { TopBar } from "@/components/top-bar";
 import { localized, t } from "@/i18n";
 import { setPage } from "@/state/actions";
 import { chooseHost, pickPageHost, useShownHosts } from "@/state/shell";
-import { pageId, parsePage, useApp, type AppState } from "@/state/store";
+import { LOCAL_HOST, pageId, parsePage, useApp, type AppState } from "@/state/store";
 import { usePanels } from "@/state/panels";
 import { PanelBody } from "./panel-body";
 
@@ -28,12 +29,24 @@ export function pageTitle(state: AppState, page: AppState["page"]): string | und
 const pageHostIds = (state: AppState, shown: string[], pluginId: string, viewId: string): string[] => shown
   .filter((hostId) => state.hosts[hostId]?.plugins.some(({ enabled, manifest }) => enabled && manifest.id === pluginId && manifest.contributes.pages?.some(({ id }) => id === viewId)));
 
+/** 由本机内置网页汇总。取消勾选本机只关闭它的数据通道。 */
+function multiHostPage(state: AppState, pluginId: string, viewId: string) {
+  return state.hosts.local.plugins.some(({ builtin, manifest }) => builtin && manifest.id === pluginId &&
+    manifest.contributes.pages?.some((view) => view.id === viewId && panelCapabilities(view.entry).multiHost));
+}
+
 /** 图标栏列出的整页。几台电脑都有的只列一个。picked 是各整页选过的电脑。 */
 export function pluginPages(state: AppState, shown: string[], picked: Record<string, string>) {
   const keys = new Set(shown.flatMap((id) => (state.hosts[id]?.plugins ?? []).filter(({ enabled }) => enabled)
     .flatMap(({ manifest }) => (manifest.contributes.pages ?? []).map((view) => `${manifest.id}/${view.id}`))));
+  for (const { enabled, builtin, manifest } of state.hosts.local.plugins) {
+    if (enabled && builtin) for (const view of manifest.contributes.pages ?? []) {
+      if (panelCapabilities(view.entry).multiHost) keys.add(`${manifest.id}/${view.id}`);
+    }
+  }
   return [...keys].map((key) => {
     const [pluginId, viewId] = key.split("/") as [string, string];
+    if (multiHostPage(state, pluginId, viewId)) return pageId(LOCAL_HOST, pluginId, viewId);
     return pageId(chooseHost(state.hosts, pageHostIds(state, shown, pluginId, viewId), picked[key])!, pluginId, viewId);
   });
 }
@@ -42,9 +55,13 @@ export function PluginPageView({ page }: { page: NonNullable<AppState["page"]> }
   const { hostId, pluginId, viewId } = parsePage(page)!;
   const title = useApp((state) => pageTitle(state, page));
   const shown = useShownHosts();
+  const multi = useApp((state) => multiHostPage(state, pluginId, viewId));
   const ids = useApp(useShallow((state) => pageHostIds(state, shown, pluginId, viewId)));
   // 正在看的电脑被取消勾选时换到还能看的，没有别的就留在原地。
-  const other = useApp((state) => shown.includes(hostId) ? undefined : chooseHost(state.hosts, ids, undefined));
+  const other = useApp((state) => {
+    if (multi) return hostId === LOCAL_HOST ? undefined : LOCAL_HOST;
+    if (!shown.includes(hostId)) return chooseHost(state.hosts, ids, undefined);
+  });
   useEffect(() => { if (other) setPage(pageId(other, pluginId, viewId)); }, [other, pluginId, viewId]);
   const state = usePanels(({ pages }) => pages[page]);
   const tab = useMemo(() => ({ id: page, pluginId, viewId, state }), [page, pluginId, viewId, state]);
@@ -52,13 +69,13 @@ export function PluginPageView({ page }: { page: NonNullable<AppState["page"]> }
     <section aria-label={title} className="flex min-h-0 flex-1 flex-col">
       <TopBar hostId={hostId}>
         <h1 className="min-w-0 truncate text-[13px] font-medium">{title}</h1>
-        <HostPicker ids={ids} value={hostId} onChange={(id) => {
+        {!multi && <HostPicker ids={ids} value={hostId} onChange={(id) => {
           pickPageHost(`${pluginId}/${viewId}`, id);
           setPage(pageId(id, pluginId, viewId));
-        }} />
+        }} />}
       </TopBar>
       <div className="min-h-0 flex-1 border-t border-line">
-        <PanelBody tab={tab} place={{ key: page, hostId }} find="pages" onUpdate={({ state: next }) => {
+        <PanelBody multiHost={multi && hostId === LOCAL_HOST} tab={tab} place={{ key: page, hostId }} find="pages" onUpdate={({ state: next }) => {
           if (next !== undefined) usePanels.setState(({ pages }) => ({ pages: { ...pages, [page]: next } }));
         }} />
       </div>

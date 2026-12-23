@@ -14,6 +14,7 @@ interface Mount {
   entry: string;
   environment(): PanelEnvironment;
   shortcuts: string[];
+  multiHost?: boolean;
 }
 
 const mounts = new Map<string, Mount>();
@@ -70,7 +71,7 @@ export async function loadPanelFile(id: string, path: string): Promise<Uint8Arra
   const environment = mount.environment();
   if (path === BRIDGE) {
     const options: BridgeOptions = {
-      tag: PANEL_PORT_MESSAGE, stateBytes: PANEL_STATE_BYTES, environment, mac: isMac, shortcuts: mount.shortcuts,
+      tag: PANEL_PORT_MESSAGE, stateBytes: PANEL_STATE_BYTES, environment, mac: isMac, shortcuts: mount.shortcuts, multiHost: mount.multiHost,
     };
     return new TextEncoder().encode(`(${installBridge})(${JSON.stringify(options)});`);
   }

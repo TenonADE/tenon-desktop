@@ -1,0 +1,127 @@
+// 内置整页的附加通道。每台电脑独立打开、分配额度和关闭。
+import { panelCapabilities, type PanelHost, type PanelToPage } from "@tenonade/protocol/panel";
+import { useEffect, useRef } from "react";
+import { HostIcon } from "@/components/ui/place-icons";
+import type { PanelStream } from "@/lib/client";
+import { clientFor } from "@/state/connections";
+import { useShownHosts } from "@/state/shell";
+import { useApp, type HostState } from "@/state/store";
+import { useLanguage } from "@/i18n";
+import { useTheme } from "@/theme";
+
+export function availability(host: HostState, pluginId: string, viewId: string): PanelHost["status"] {
+  if (host.connection.status !== "open") return "offline";
+  if (!host.features.pluginPanels) return "outdated";
+  const plugin = host.plugins.find((item) => item.builtin && item.manifest.id === pluginId);
+  if (!plugin?.enabled) return "disabled";
+  const view = plugin.manifest.contributes.pages?.find((item) => item.id === viewId);
+  return panelCapabilities(view?.entry).multiHost ? "opening" : "outdated";
+}
+
+interface Slot {
+  host: PanelHost;
+  stream?: PanelStream;
+}
+
+export class PanelHosts {
+  private next = 0;
+  private slots = new Map<string, Slot>();
+  private post: (message: PanelToPage) => void;
+
+  constructor(post: (message: PanelToPage) => void) { this.post = post; }
+
+  stream(channel: number) {
+    for (const slot of this.slots.values()) if (slot.host.channel === channel) return slot.stream;
+  }
+
+  private publish() {
+    this.post({ type: "hosts", hosts: Array.from(this.slots.values(), ({ host }) => host) });
+  }
+
+  sync(hosts: PanelHost[], pluginId: string, viewId: string, locale: "zh" | "en") {
+    let changed = false;
+    for (const [id, slot] of this.slots) {
+      if (hosts.some((host) => host.id === id)) continue;
+      this.slots.delete(id);
+      void slot.stream?.close("detached");
+      changed = true;
+    }
+    for (const host of hosts) {
+      const old = this.slots.get(host.id);
+      const available = host.status === "opening";
+      if (old && (old.host.status === host.status || available && ["ready", "failed"].includes(old.host.status))) {
+        if (old.host.name !== host.name || old.host.icon !== host.icon) {
+          Object.assign(old.host, { name: host.name, icon: host.icon });
+          changed = true;
+        }
+        continue;
+      }
+      const slot = { host };
+      this.slots.set(host.id, slot);
+      void old?.stream?.close("detached");
+      changed = true;
+      if (available) void this.open(slot, pluginId, viewId, locale);
+    }
+    if (changed) this.publish();
+  }
+
+  private async open(slot: Slot, pluginId: string, viewId: string, locale: "zh" | "en") {
+    const { host } = slot;
+    const current = () => this.slots.get(host.id) === slot;
+    const fail = () => {
+      if (!current()) return;
+      host.status = "failed";
+      delete host.channel;
+      this.publish();
+    };
+    try {
+      const stream = await clientFor(host.id).openPanel({ type: "OpenPluginPanel", pluginId, viewId, locale }, {
+        onMessage: (payload) => {
+          if (current() && host.channel) this.post({ type: "message", channel: host.channel, payload });
+        },
+        onEnd: fail,
+      });
+      if (!current() || host.status !== "opening") return void stream.close("detached");
+      slot.stream = stream;
+      host.status = "ready";
+      host.channel = ++this.next;
+      this.publish();
+      stream.credit(4);
+    } catch { fail(); }
+  }
+
+  close() {
+    for (const { stream } of this.slots.values()) void stream?.close("detached");
+    this.slots.clear();
+  }
+}
+
+// 直接取 HostIcon 的绘制结果，保留自定义颜色和表情，不向网页传 HTML。
+function iconURL(element: Element) {
+  const color = getComputedStyle(element).color;
+  const svg = element instanceof SVGElement ? element.outerHTML :
+    `<svg viewBox="0 0 16 16"><text x="8" y="13" text-anchor="middle" font-size="14">${element.innerHTML}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg.replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" color="${color}" `));
+}
+
+export function HostChannels({ channels, pluginId, viewId }: { channels: PanelHosts; pluginId: string; viewId: string }) {
+  const shown = useShownHosts();
+  const hosts = useApp((state) => state.hosts);
+  const { locale } = useLanguage();
+  const icons = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sync = () => channels.sync(shown.map((id, i) => {
+      const host = hosts[id]!;
+      return { id, name: host.name, icon: iconURL(icons.current!.children[i]!), status: availability(host, pluginId, viewId) };
+    }), pluginId, viewId, locale);
+    sync();
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    dark.addEventListener("change", sync);
+    const unwatch = useTheme.subscribe(sync);
+    return () => {
+      dark.removeEventListener("change", sync);
+      unwatch();
+    };
+  }, [channels, pluginId, viewId, locale, shown, hosts]);
+  return <div hidden ref={icons}>{shown.map((id) => <HostIcon key={id} hostId={id} />)}</div>;
+}

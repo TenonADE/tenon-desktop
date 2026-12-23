@@ -13,12 +13,13 @@ import { NativeView } from "./native-view";
 import { PanelNote } from "./panel-note";
 import { WebPanel } from "./web-panel";
 
-export function PanelBody({ tab, place, find, hidden, onUpdate }: {
+export function PanelBody({ tab, place, find, hidden, multiHost, onUpdate }: {
   tab: PanelTab;
   place: Place;
   /** 从清单里找到这个视图。 */
   find: "panels" | "pages";
   hidden?: boolean;
+  multiHost?: boolean;
   onUpdate(change: PanelUpdate): void;
 }) {
   const t = useT();
@@ -34,7 +35,15 @@ export function PanelBody({ tab, place, find, hidden, onUpdate }: {
   if (ended && !(plugin?.enabled && (plugin.manifest.activation || plugin.status === "running"))) setEnded(undefined);
   const toPlugins = <Button onClick={() => openPlugins(hostId)}>{t("panels.goPlugins")}</Button>;
 
-  if (host && host.connection.status !== "open") return <PanelNote title={t("panels.offline")} icon={<Spinner />} />;
+  // 已载入的多机网页在本机重连期间仍可用。重连后重新打开本机主通道。
+  const online = host?.connection.status === "open";
+  const [page, setPage] = useState<"loading" | "ready" | "offline">("loading");
+  if (online && page === "offline") {
+    setPage("loading");
+    setAttempt(attempt + 1);
+  }
+  if (!online && page === "ready") setPage("offline");
+  if (host && !online && page === "loading") return <PanelNote title={t("panels.offline")} icon={<Spinner />} />;
   if (host && !host.features.pluginPanels) return <PanelNote title={t("panels.old")} />;
   if (!host || !plugin || !view) return <PanelNote title={t("panels.missing")} detail={t("panels.missingDesc")}>{toPlugins}</PanelNote>;
 
@@ -74,7 +83,7 @@ export function PanelBody({ tab, place, find, hidden, onUpdate }: {
   }
   return (
     <WebPanel
-      key={attempt} id={tab.id} hostId={hostId} pluginId={tab.pluginId} viewId={tab.viewId} entry={view.entry!} title={localized(view.title)}
+      multiHost={multiHost} onReady={multiHost ? () => setPage("ready") : undefined} key={attempt} id={tab.id} hostId={hostId} pluginId={tab.pluginId} viewId={tab.viewId} entry={view.entry!} title={localized(view.title)}
       sessionId={sessionId} projectId={projectId} state={tab.state} hidden={hidden} onUpdate={onUpdate}
       onEnd={(reason) => setEnded({ reason })}
     />

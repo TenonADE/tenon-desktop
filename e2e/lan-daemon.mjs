@@ -32,7 +32,7 @@ function session(nativeSessionId = randomUUID()) {
   };
 }
 
-const daemon = await startDaemon({ drivers: [{
+const daemon = await startDaemon({ builtins: process.env.TENON_E2E_BUILTINS, drivers: [{
   harness: "demo", accountId: "lan",
   // 说明走系统提示，不混进要复述的消息。
   systemInstructions: true,

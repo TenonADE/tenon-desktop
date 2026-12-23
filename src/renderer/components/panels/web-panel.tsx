@@ -9,6 +9,7 @@ import { mountPanel, panelEnvironment } from "@/lib/panel-host";
 import { errorText } from "@/state/actions";
 import { clientFor } from "@/state/connections";
 import { livePanels, openTarget, usePanels, type LivePanel } from "@/state/panels";
+import { HostChannels, PanelHosts } from "./panel-hosts";
 import { useTheme } from "@/theme";
 
 /** 网页最多有这么多条没处理完的消息，处理掉一半再要新的。 */
@@ -25,6 +26,8 @@ export interface WebPanelProps {
   projectId?: string;
   state?: JsonValue;
   hidden?: boolean;
+  multiHost?: boolean;
+  onReady?(): void;
   onUpdate(change: PanelUpdate): void;
   /** 打不开、插件停止或自己结束。 */
   onEnd(reason: string | undefined): void;
@@ -51,7 +54,8 @@ function validUpdate({ title, badge, confirmClose, state }: PanelUpdate): PanelU
 }
 
 export function WebPanel(props: WebPanelProps) {
-  const { id, hostId, pluginId, viewId, entry, sessionId, projectId, title, hidden } = props;
+  const { id, hostId, pluginId, viewId, entry, sessionId, projectId, title, hidden, multiHost } = props;
+  const [channels, setChannels] = useState<PanelHosts>();
   const frame = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState<string>();
   const { locale } = useLanguage();
@@ -61,8 +65,9 @@ export function WebPanel(props: WebPanelProps) {
   const post = useRef<(message: PanelToPage) => void>(undefined);
 
   useEffect(() => {
-    const mount = mountPanel({ hostId, pluginId, entry, shortcuts: PANEL_SHORTCUTS, environment: () => panelEnvironment(latest.current.locale) });
+    const mount = mountPanel({ multiHost, hostId, pluginId, entry, shortcuts: PANEL_SHORTCUTS, environment: () => panelEnvironment(latest.current.locale) });
     let stream: PanelStream | undefined;
+    let extra: PanelHosts | undefined;
     let port: MessagePort | undefined;
     let done = false;
     const live: LivePanel = {};
@@ -75,10 +80,15 @@ export function WebPanel(props: WebPanelProps) {
     // 网页每次加载都送来新的端口，对应一次新的打开。
     function connect(next: MessagePort) {
       void stream?.close("detached");
+      extra?.close();
       port?.close();
       stream = undefined;
       port = next;
       const send = (message: PanelToPage) => next.postMessage(message);
+      if (multiHost) {
+        extra = new PanelHosts(send);
+        setChannels(extra);
+      }
       let consumed = 0;
       const { state } = latest.current;
       send({ type: "environment", environment: panelEnvironment(latest.current.locale) });
@@ -91,6 +101,7 @@ export function WebPanel(props: WebPanelProps) {
         if (live.closing && port === next) return;
         if (done || port !== next) return void panel.close("detached");
         stream = panel;
+        latest.current.onReady?.();
         post.current = send;
         send({ type: "opened", context: panel.context, state });
         panel.credit(WINDOW);
@@ -99,12 +110,14 @@ export function WebPanel(props: WebPanelProps) {
       next.onmessage = ({ data }: MessageEvent<PanelFromPage>) => {
         switch (data?.type) {
           case "received":
+            if (data.channel !== undefined) return extra?.stream(data.channel)?.credit(1);
             if (++consumed < WINDOW / 2) return;
             stream?.credit(consumed);
             consumed = 0;
             return;
           case "send":
-            opened.then((panel) => panel.send(data.payload)).then(
+            (data.channel === undefined ? opened.then((panel) => panel.send(data.payload))
+              : extra?.stream(data.channel)?.send(data.payload) ?? Promise.reject(new Error("Panel closed"))).then(
               () => send({ type: "sent", id: data.id }),
               (error) => send({ type: "sent", id: data.id, error: errorText(error) }),
             );
@@ -140,10 +153,11 @@ export function WebPanel(props: WebPanelProps) {
       livePanels.delete(id);
       post.current = undefined;
       if (!live.closing) void stream?.close("detached");
+      extra?.close();
       port?.close();
       mount.unmount();
     };
-  }, [id, hostId, pluginId, viewId, entry, sessionId, projectId]);
+  }, [id, hostId, pluginId, viewId, entry, sessionId, projectId, multiHost]);
 
   // 语言和主题切换时马上告诉网页。系统深浅变化不经过 useTheme，单独监听。
   useEffect(() => {
@@ -162,9 +176,12 @@ export function WebPanel(props: WebPanelProps) {
   useEffect(() => { if (hidden) frame.current?.blur(); }, [hidden]);
 
   return (
-    <iframe
-      ref={frame} src={src} title={title} sandbox="allow-scripts" allow="clipboard-write"
-      className={cn("size-full border-0 bg-app", dragging && "pointer-events-none")}
-    />
+    <>
+      {multiHost && channels && <HostChannels channels={channels} pluginId={pluginId} viewId={viewId} />}
+      <iframe
+        ref={frame} src={src} title={title} sandbox="allow-scripts" allow="clipboard-write"
+        className={cn("size-full border-0 bg-app", dragging && "pointer-events-none")}
+      />
+    </>
   );
 }
