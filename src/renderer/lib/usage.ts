@@ -1,5 +1,6 @@
 // 用量的合计、每轮的耗时和输出速度。纯函数，界面和测试共用。
 import type { SessionItem, UsageRecord, UsageRequest } from "@tenonade/protocol";
+import type { MessageKey } from "../../shared/i18n";
 
 /** daemon 每个会话最多保留这么多次请求。 */
 export const KEPT_REQUESTS = 2_000;
@@ -37,6 +38,12 @@ export function totalOf(records: readonly UsageRecord[]): UsageTotal | undefined
   }
   if (measured > 0) total.hitRate = total.cached! / measured;
   return total;
+}
+
+/** 费用算到哪里为止。Pi 每次启动都从零累计，其他助手按原生会话累计，整理对话或换助手后重新计算。 */
+export function costLabel(harness: string | undefined, items: readonly SessionItem[]): MessageKey {
+  if (harness === "pi") return "usage.costRun";
+  return items.some((item) => (item.type === "contextRefresh" && item.status === "completed") || item.type === "handoff") ? "usage.costSince" : "usage.cost";
 }
 
 export interface TurnTime {

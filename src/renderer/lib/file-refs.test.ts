@@ -47,7 +47,11 @@ describe("行内代码", () => {
     expect(resolveMention({ path: "a.ts", sure: false }, used)).toBe("src/a.ts");
     expect(resolveMention({ path: "index.ts", sure: false }, used)).toBeUndefined();
     expect(resolveMention({ path: "Node.js", sure: false }, used)).toBeUndefined();
-    expect(resolveMention({ path: "lib/b.ts", sure: true }, used)).toBe("lib/b.ts");
+  });
+
+  it("带目录时按原样打开，不换成别处结尾相同的文件", () => {
+    expect(resolveMention({ path: "src/index.ts", sure: true }, ["packages/web/src/index.ts"])).toBe("src/index.ts");
+    expect(resolveMention({ path: "lib/b.ts", sure: true }, [])).toBe("lib/b.ts");
   });
 });
 

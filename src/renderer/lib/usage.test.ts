@@ -1,6 +1,6 @@
 import type { SessionItem, UsageRecord, UsageRequest } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { modelTime, totalOf, turnUsage } from "./usage";
+import { costLabel, modelTime, totalOf, turnUsage } from "./usage";
 
 const record = (request: Partial<UsageRequest>, turnId = "t1"): UsageRecord =>
   ({ sessionId: "s", runtimeId: "r", runId: "run", turnId, request: { at: 1, inputTokens: 0, ...request } });
@@ -21,6 +21,15 @@ describe("用量合计", () => {
     // 没有报告缓存的请求不拉低命中率。
     expect(totalOf([record({ inputTokens: 100, cacheReadTokens: 100 }), record({ inputTokens: 900 })])!.hitRate).toBe(0.5);
   });
+});
+
+it("费用标明从什么时候算起，Pi 只算本次运行", () => {
+  const refresh = (status: "completed" | "failed"): SessionItem =>
+    ({ type: "contextRefresh", id: "c", status, trigger: "manual", sections: [], estimatedTokens: 0 });
+  expect(costLabel("claude", [refresh("failed")])).toBe("usage.cost");
+  expect(costLabel("claude", [refresh("completed")])).toBe("usage.costSince");
+  expect(costLabel("pi", [])).toBe("usage.costRun");
+  expect(costLabel("pi", [refresh("completed")])).toBe("usage.costRun");
 });
 
 describe("输出速度", () => {

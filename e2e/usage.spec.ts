@@ -55,7 +55,7 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
 
     await open(page, "Pi 用量");
     popup = await details(page, /^对话长度/);
-    await expect(popup).toContainText("$0.083");
+    await expect(popup).toContainText("费用（本次运行）$0.083");
     await page.keyboard.press("Escape");
 
     await open(page, "agy 用量");

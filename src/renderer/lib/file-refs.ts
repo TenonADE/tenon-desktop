@@ -69,9 +69,9 @@ export function usedFiles(items: readonly SessionItem[], root: string): string[]
   return files;
 }
 
-/** 助手常省略前面的目录，只有一个用过的文件对得上时补全。 */
+/** 带目录的按原样打开，以免打开另一个目录里结尾相同的文件。只有文件名时，用过的文件里唯一对得上才算。 */
 export function resolveMention({ path, sure }: { path: string; sure: boolean }, used: readonly string[]): string | undefined {
-  if (used.includes(path)) return path;
+  if (sure || used.includes(path)) return path;
   const matches = used.filter((file) => file.endsWith("/" + path));
-  return matches.length === 1 ? matches[0] : sure ? path : undefined;
+  return matches.length === 1 ? matches[0] : undefined;
 }

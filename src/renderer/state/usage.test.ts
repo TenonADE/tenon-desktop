@@ -1,9 +1,10 @@
 import type { Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MockDaemon } from "../lib/mock/mock-daemon";
+import { KEPT_REQUESTS, turnUsage } from "../lib/usage";
 import { startClients, stopClients } from "./actions";
 import { LOCAL_HOST, useApp } from "./store";
-import { getContextSettings, refreshBlocked, refreshContext, setContextSettings, useUsageState, watchUsage } from "./usage";
+import { canRefreshContext, getContextSettings, refreshBlocked, refreshContext, setContextSettings, useUsageState, watchUsage } from "./usage";
 
 let daemon: MockDaemon;
 vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: LOCAL_HOST, name: "本机", daemon }] }));
@@ -61,6 +62,23 @@ it("打开时翻完全部历史，之后只读新增的部分", async () => {
   expect(asked("GetContextStatus")).toBe(0);
 });
 
+it("新增后仍只留 daemon 保留的条数，最早一轮按新的边界判断", async () => {
+  const id = await open();
+  // 最早的 t0 只有一条，新增一条后被删掉，t1 成为不完整的最早一轮。
+  for (let i = 0; i < KEPT_REQUESTS; i++) daemon.sessions.get(id)!.requests.push({
+    sessionId: id, runtimeId: "r", runId: "x", turnId: i === 0 ? "t0" : i <= 2 ? "t1" : "t2", request: { at: i, inputTokens: 1, outputTokens: 1 },
+  });
+  unwatch = watchUsage(id);
+  await vi.waitFor(() => expect(outputs(id)).toHaveLength(KEPT_REQUESTS));
+  const output = (turnId: string) => turnUsage(useUsageState.getState().records[id]!, [], turnId, {}).output;
+  expect(output("t1")).toBe(2);
+  report(id, 7);
+  await vi.waitFor(() => expect(outputs(id)![0]).toBe(7));
+  expect(outputs(id)).toHaveLength(KEPT_REQUESTS);
+  expect(output("t0")).toBeUndefined();
+  expect(output("t1")).toBeUndefined();
+});
+
 it("旧版本的电脑不读取用量", async () => {
   const id = await open([{ pluginId: "super-agent" }], { usageHistory: false, contextRefresh: false });
   unwatch = watchUsage(id);
@@ -85,6 +103,22 @@ it("总管快满时提示，正在回复时说明原因，整理后占用清空�
   expect(slice.usage).toBeUndefined();
   expect(slice.items.map((item) => item.type)).toEqual(["userMessage", "contextRefresh"]);
   expect(outputs(id)).toEqual([5]);
+});
+
+it("协调插件停用后不能整理，重新启用后再读取状态", async () => {
+  const id = await open([{ pluginId: "super-agent" }]);
+  unwatch = watchUsage(id);
+  await vi.waitFor(() => expect(useUsageState.getState().context[id]).toBeDefined());
+  expect(canRefreshContext(useApp.getState(), id)).toBe(true);
+  const before = asked("GetContextStatus");
+  daemon.setPlugin("super-agent", { ...plugin, enabled: false, status: "disabled" });
+  await vi.waitFor(() => expect(canRefreshContext(useApp.getState(), id)).toBe(false));
+  report(id, 5, 82);
+  await vi.waitFor(() => expect(outputs(id)).toEqual([5]));
+  expect(asked("GetContextStatus")).toBe(before);
+  daemon.setPlugin("super-agent", plugin);
+  await vi.waitFor(() => expect(useUsageState.getState().context[id]?.suggestRefresh).toBe(true));
+  expect(canRefreshContext(useApp.getState(), id)).toBe(true);
 });
 
 it("读写自动整理的阈值", async () => {

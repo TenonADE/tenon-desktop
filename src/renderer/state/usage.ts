@@ -5,6 +5,7 @@ import { toastError } from "../components/ui/toast";
 import { t } from "../i18n";
 import { coalesce } from "../lib/coalesce";
 import { superAgent } from "../lib/plugins";
+import { KEPT_REQUESTS } from "../lib/usage";
 import { errorCode, errorText } from "./actions";
 import { clientFor } from "./connections";
 import { sessionHost, updateHost, useApp, type AppState } from "./store";
@@ -36,7 +37,8 @@ async function loadRecords(sessionId: string): Promise<void> {
     fresh.push(...page.requests);
     cursor = page.nextCursor;
   } while (cursor);
-  useUsageState.setState(({ records }) => ({ records: { ...records, [sessionId]: fresh } }));
+  // daemon 已删掉更早的记录，接上的旧缓存也要去掉。
+  useUsageState.setState(({ records }) => ({ records: { ...records, [sessionId]: fresh.slice(0, KEPT_REQUESTS) } }));
 }
 
 async function loadContext(sessionId: string): Promise<void> {
@@ -59,7 +61,9 @@ const live = (state: AppState, id: string) => state.sessions[id]?.stream === "li
 export const hasUsageHistory = (state: AppState, id: string) => !!sessionHost(state, id)?.features.usageHistory;
 export const canRefreshContext = (state: AppState, id: string) => {
   const host = sessionHost(state, id);
-  return !!host?.features.contextRefresh && !!superAgent(state.sessions[id]?.session?.plugins, host.plugins);
+  // 插件停用后任务仍归在总管下，但 daemon 不再允许整理。
+  return !!host?.features.contextRefresh &&
+    !!superAgent(state.sessions[id]?.session?.plugins, host.plugins.filter((plugin) => plugin.enabled));
 };
 
 const NO_RECORDS: UsageRecord[] = [];

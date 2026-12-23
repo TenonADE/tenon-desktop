@@ -7,7 +7,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatTime, quotaText } from "@/lib/runtime-status";
 import { elapsedText } from "@/lib/steps";
-import { compact, freshInput, KEPT_REQUESTS, totalOf } from "@/lib/usage";
+import { compact, costLabel, freshInput, KEPT_REQUESTS, totalOf } from "@/lib/usage";
 import { capitalize, useApp, useSlice } from "@/state/store";
 import { canRefreshContext, refreshBlocked, refreshContext, useRecords, useUsageState } from "@/state/usage";
 import { Bar, percent, useUsage } from "./usage";
@@ -84,9 +84,8 @@ function Tokens({ id, records }: { id: string; records: UsageRecord[] }) {
   const t = useT();
   const turnId = useSlice(id, (slice) => slice.latestTurn?.id);
   const cost = useSlice(id, (slice) => slice.usage?.costUsd);
-  // 费用由助手按原生会话累计，整理对话或换助手后重新计算。
-  const restarted = useSlice(id, (slice) => slice.items.some((item) =>
-    (item.type === "contextRefresh" && item.status === "completed") || item.type === "handoff"));
+  const { harness } = useUsage(id);
+  const costKey = useSlice(id, (slice) => costLabel(harness, slice.items)) ?? "usage.cost";
   const total = totalOf(records);
   const turn = totalOf(records.filter((record) => record.turnId === turnId));
   if (!total && cost === undefined) return null;
@@ -114,7 +113,7 @@ function Tokens({ id, records }: { id: string; records: UsageRecord[] }) {
           </tbody>
         </table>
       )}
-      {cost !== undefined && <Line label={t(restarted ? "usage.costSince" : "usage.cost")}>${cost.toFixed(cost < 1 ? 3 : 2)}</Line>}
+      {cost !== undefined && <Line label={t(costKey)}>${cost.toFixed(cost < 1 ? 3 : 2)}</Line>}
       {total?.partialOutput && total.output !== undefined && <p className="mt-1.5 text-fg-subtle">{t("usage.partialOutput")}</p>}
       {records.length >= KEPT_REQUESTS && <p className="mt-1.5 text-fg-subtle">{t("usage.kept", { count: KEPT_REQUESTS })}</p>}
     </Section>
