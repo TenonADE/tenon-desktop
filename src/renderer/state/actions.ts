@@ -353,14 +353,14 @@ async function refresh({ client: c, projects, sessions }: Connection): Promise<v
   }
 }
 
-export function selectSession(id: string | null): void {
+export function selectSession(id: string | null, requestId?: string): void {
   if (id && !useApp.getState().sessions[id]) return toastError(t("error.noClient"));
-  useApp.setState({ selectedId: id, page: undefined });
+  useApp.setState({ selectedId: id, requestId, page: undefined });
   if (id) markRead(id);
 }
 
 /** 跳到指定会话。不在列表里的（例如已归档的）只订阅并打开。 */
-export function openSession(id: string, hostId?: string): void {
+export function openSession(id: string, hostId?: string, itemId?: string): void {
   const state = useApp.getState();
   const slice = state.sessions[id];
   if (slice && hostId && slice.hostId !== hostId) return toastError(t("host.duplicateSession"));
@@ -369,7 +369,7 @@ export function openSession(id: string, hostId?: string): void {
     useApp.setState({ sessions: { ...state.sessions, [id]: emptySlice(id, hostId) } });
   }
   follow(id);
-  selectSession(id);
+  selectSession(id, itemId);
 }
 
 // —— 任务整理和项目 ——
@@ -606,15 +606,15 @@ export async function removeHost(hostId: string): Promise<void> {
 function openAcross(request: ConnectHostRequest): void {
   const state = useApp.getState();
   const id = peerHostId(state, request.hostId);
-  if (state.hosts[id]) openSession(request.sessionId, id);
+  if (state.hosts[id]) openSession(request.sessionId, id, request.itemId);
   else useApp.setState({ connectHost: request });
 }
 
 /** 打开 hostId 上的会话，或它连接的另一台电脑 peerId 上的会话。那台还没添加时先请用户连接。 */
-export function openPeerSession(sessionId: string, hostId: string | undefined, peerId?: string, deviceId?: string): void {
-  if (!peerId) return openSession(sessionId, hostId);
+export function openPeerSession(sessionId: string, hostId: string | undefined, peerId?: string, deviceId?: string, itemId?: string): void {
+  if (!peerId) return openSession(sessionId, hostId, itemId);
   const peer = hostId === undefined ? undefined : useApp.getState().hosts[hostId]?.peers.find((item) => item.peerId === peerId);
-  openAcross({ hostId: peerId, name: peer?.name ?? deviceId ?? t("panels.otherComputer"), sessionId, role: "target" });
+  openAcross({ hostId: peerId, name: peer?.name ?? deviceId ?? t("panels.otherComputer"), sessionId, itemId, role: "target" });
 }
 
 export function openDelegation({ delegation }: DelegationItem): void {
@@ -636,7 +636,7 @@ export async function pairAndOpen(link: string): Promise<string | undefined> {
   if (!request) return;
   const host = await pairHost(link);
   closeConnectHost();
-  if (host.id === request.hostId) openSession(request.sessionId, host.id);
+  if (host.id === request.hostId) openSession(request.sessionId, host.id, request.itemId);
   else toastError(t("error.wrongHost"), t("error.wrongHostDetail", { connected: host.name, expected: request.name }));
 }
 

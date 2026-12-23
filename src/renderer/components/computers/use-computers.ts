@@ -4,7 +4,7 @@ import { toastError } from "@/components/ui/toast";
 import { t } from "@/i18n";
 import { errorText } from "@/state/actions";
 import { clientFor } from "@/state/connections";
-import { useApp } from "@/state/store";
+import { LOCAL_HOST, useApp } from "@/state/store";
 
 /** 一台电脑能连到的其他电脑和它们的项目，打开时读取。没读到或不支持时为 undefined。带 sessionId 时还有这个总管已选但不可用的项目。 */
 export function useComputers(hostId: string | undefined, open: boolean, sessionId?: string): RemoteComputer[] | undefined {
@@ -13,14 +13,28 @@ export function useComputers(hostId: string | undefined, open: boolean, sessionI
   const supported = host?.connection.status === "open" && host.features.remoteProjects;
   // 本机连接的电脑上下线时重读。
   const key = JSON.stringify([hostId, sessionId, host?.peers.map((peer) => [peer.peerId, peer.state])]);
+  if (result && (!open || !supported || result.key !== key)) setResult(undefined);
   useEffect(() => {
     if (!open || !hostId || !supported) return;
     let live = true;
-    clientFor(hostId).request({ type: "ListRemoteProjects", ...(sessionId && { sessionId }) }).then(
-      ({ computers }) => { if (live) setResult({ key, computers }); },
-      (error) => { if (live) toastError(t("error.readPeers"), errorText(error)); },
-    );
-    return () => { live = false; };
+    let timer: ReturnType<typeof setTimeout>;
+    let failed = false;
+    const refresh = async () => {
+      try {
+        const { computers } = await clientFor(hostId).request({ type: "ListRemoteProjects", ...(sessionId && { sessionId }) });
+        if (live) setResult({ key, computers });
+        failed = false;
+      } catch (error) {
+        if (!live) return;
+        setResult({ key, computers: [] });
+        if (!failed) toastError(t("error.readPeers"), errorText(error));
+        failed = true;
+      }
+      // PeerUpdated 只在本机可订阅，远端的目录在打开期间串行刷新。
+      if (live && hostId !== LOCAL_HOST) timer = setTimeout(refresh, 3000);
+    };
+    void refresh();
+    return () => { live = false; clearTimeout(timer); };
   }, [open, hostId, supported, sessionId, key]);
   return supported && result?.key === key ? result.computers : undefined;
 }

@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { errorText, getAssistSettings, setAssistSettings } from "@/state/actions";
-import { capitalize, composerHost, useApp } from "@/state/store";
-import { ComputerSelect, selectClass, SettingsGroup } from "./group";
+import { capitalize, useApp } from "@/state/store";
+import { ComputerSelect, useSettingComputer, selectClass, SettingsGroup } from "./group";
 
 type Kind = "naming" | "suggestion";
 
@@ -78,19 +78,16 @@ function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
 
 export function NamingSetting() {
   const t = useT();
-  const hosts = Object.values(useApp((state) => state.hosts))
-    .filter((host) => host.connection.status === "open");
-  const [picked, setPicked] = useState(() => composerHost(useApp.getState()).id);
-  const host = hosts.find(({ id }) => id === picked) ?? hosts[0];
+  const { hosts, host, online, setPicked } = useSettingComputer();
   const hostId = host?.id;
   useEffect(() => {
-    if (hostId) getAssistSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
-  }, [hostId, t]);
+    if (online && hostId) getAssistSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
+  }, [hostId, online, t]);
   if (!host || !hostId) return null;
   return (
     <SettingsGroup title={t("assist.title")} description={t("assist.desc")}>
       <ComputerSelect hosts={hosts} value={hostId} onChange={setPicked} />
-      <div key={hostId} className="flex flex-col gap-5">
+      <fieldset disabled={!online} key={hostId} className="flex flex-col gap-5">
         <AssistChoice hostId={hostId} kind="naming" />
         {host.features.inputSuggestions ? <AssistChoice hostId={hostId} kind="suggestion" /> : (
           <div className="flex flex-col gap-2 text-xs">
@@ -98,7 +95,7 @@ export function NamingSetting() {
             <p className="text-fg-muted">{t("suggestion.outdated")}</p>
           </div>
         )}
-      </div>
+      </fieldset>
     </SettingsGroup>
   );
 }

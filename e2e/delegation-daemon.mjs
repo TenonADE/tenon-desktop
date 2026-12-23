@@ -12,7 +12,7 @@ if (process.env.E2E_DEVICE) {
   syncBuiltinESMExports();
 }
 const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
-const { Items } = await import(resolve("../daemon/dist/runtime/items.js"));
+const { Items, tool: runtimeTool } = await import(resolve("../daemon/dist/runtime/items.js"));
 
 const collaboration = process.argv.includes("--collaboration");
 const { Client } = await import(resolve("../daemon/dist/api/client.js"));
@@ -58,7 +58,16 @@ async function answer(id, turn) {
 function session(id, nativeSessionId = randomUUID()) {
   return {
     nativeSessionId,
-    async *sendTurn(turn) {
+    async *sendTurn(turn, callbacks) {
+      if (turn.text.endsWith("检查两份配置")) {
+        const lines = Array.from({ length: 48 }, (_, i) => `export const timeout${i + 1} = 30;\n`).join("");
+        await Promise.all(["server.ts", "client.ts"].map(path => callbacks.requestPermission({
+          prompt: "修改 " + path, tool: runtimeTool(path, "edit", "Edit", { path }), options: ["allowOnce", "allowSession", "deny"],
+          grant: { decision: "allowSession", scope: "session", rules: [], acceptEdits: true },
+          diffs: [{ type: "diff", path, additions: 48, deletions: 0, truncated: false,
+            hunks: [{ oldStart: 1, newStart: 1, oldText: "", newText: lines }] }],
+        })));
+      }
       const items = new Items();
       const text = "完成：" + await answer(id, turn);
       const messageId = randomUUID();
@@ -77,7 +86,7 @@ const driver = (harness) => ({
   systemInstructions: true,
   capabilities: {
     resume: true, steer: false, sessionMcp: collaboration, disableBuiltinTools: false,
-    nativeRemoteExec: false, permissionRequest: false, subSessions: false, usageReport: false,
+    nativeRemoteExec: false, permissionRequest: collaboration, subSessions: false, usageReport: false,
     reasoning: false, plan: false, planMode: false, subagents: false, fork: false,
     contextCompaction: false, imageInput: false,
     permissionModes: harness === "pi" ? ["full-access"] : ["approval-required", "auto"],

@@ -54,6 +54,7 @@ function ComputerPicker() {
   async function choose(id: string) {
     const { enable } = agentOn(hosts[id]!);
     if (enable) {
+      const { draft } = useApp.getState();
       try {
         await startPlugin(id, enable);
       } catch (error) {
@@ -61,7 +62,7 @@ function ComputerPicker() {
       }
       // 等待期间用户可能已经离开或换了别的电脑。
       const now = useApp.getState();
-      if (now.selectedId || now.draft.hostId !== current) return;
+      if (now.selectedId || now.page || now.draft !== draft) return;
     }
     moveDraft(id);
   }

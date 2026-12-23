@@ -47,6 +47,7 @@ export interface ConnectHostRequest {
   hostId: string;
   name: string;
   sessionId: string;
+  itemId?: string;
   role: "target" | "source";
 }
 
@@ -95,6 +96,8 @@ export interface AppState {
   sessions: Record<string, SessionSlice>;
   /** null 表示新会话草稿。 */
   selectedId: string | null;
+  /** 面板指定的待办。null 表示在输入框答复，不能用快捷键审批其他项。 */
+  requestId?: string | null;
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
   /** 每加一次，输入框就取得焦点。 */
@@ -188,7 +191,7 @@ export const hostName = (host: HostInfo) => host.id === LOCAL_HOST ? t("common.l
 
 export function peerHostName(state: AppState, peerId: string): string {
   const host = state.hosts[peerHostId(state, peerId)];
-  return host ? hostName(host) : peerId.slice(0, 8);
+  return host ? hostName(host) : t("panels.otherComputer");
 }
 
 /** 会话实际运行的电脑，镜像任务显示运行助手的那台。 */

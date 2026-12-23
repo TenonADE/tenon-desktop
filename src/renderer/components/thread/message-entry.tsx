@@ -3,13 +3,13 @@ import { Laptop, Puzzle, Split } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
-import type { ReplyItem } from "@/lib/group-timeline";
+import { replyShowsStats, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
-import { forkSession, openSession } from "@/state/actions";
+import { forkSession, openPeerSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
-import { peerHostId, peerHostName, sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
+import { peerHostName, sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ChangesCard } from "./changes-card";
 import { Markdown } from "./markdown";
@@ -51,7 +51,7 @@ export function ReplyEntry({ item, sessionId }: { item: ReplyItem; sessionId: st
     <div className="group relative">
       <Markdown id={message.id} text={text} />
       {edits.length > 0 && <div className="mt-3.5"><ChangesCard id={message.id} edits={edits} /></div>}
-      {message.status === "completed" && (
+      {replyShowsStats(message) && (
         <div
           className={cn(
             "flex items-center text-fg-subtle",
@@ -112,13 +112,12 @@ function SessionLink({ id, hostId, reply = false }: { id: string; hostId?: strin
 }
 
 /** 另一台电脑上的任务，只读引用。那台电脑没连上时用发送时的标题。 */
-function RemoteLink({ peerId, id, title }: { peerId: string; id: string; title?: string }) {
+function RemoteLink({ peerId, id, title, hostId }: { peerId: string; id: string; title?: string; hostId?: string }) {
   const t = useT();
-  const hostId = useApp((state) => peerHostId(state, peerId));
-  const label = useApp((state) => state.sessions[id]?.session?.title) || title || id;
+  const label = useApp((state) => state.sessions[id]?.session?.title) || title || t("common.unnamedSession");
   const computer = useApp((state) => peerHostName(state, peerId));
   return (
-    <button type="button" title={t("composer.remoteMention", { name: computer })} onClick={() => openSession(id, hostId)}
+    <button type="button" title={t("composer.remoteMention", { name: computer })} onClick={() => openPeerSession(id, hostId, peerId)}
       className="block max-w-full truncate text-left text-xs text-accent hover:underline">
       {`@${label} · ${computer}`}
     </button>
@@ -135,7 +134,7 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
       {(item.text || item.references || item.remoteReferences || item.replyFrom) && (
         <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 leading-[1.55] break-words whitespace-pre-wrap text-fg">
           {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
-          {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink key={peerId + id} peerId={peerId} id={id} title={title} />)}
+          {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
           {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
           <span>{item.text}</span>
         </div>

@@ -2,9 +2,27 @@ import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerIdentity, Project, Session } from "@tenonade/protocol";
-import { freePort, send, shot, stop, tenon, withDesktop } from "./desktop";
+import { entry, freePort, send, shot, stop, tenon, withDesktop } from "./desktop";
+
+/** 暂缓一条真实请求，等用户做完下一步再放行。 */
+async function hold(page: Page, command: string) {
+  await page.evaluate(type => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, line: string) {
+      if (typeof line === "string" && line.includes('"' + type + '"')) {
+        MessagePort.prototype.postMessage = post;
+        window.addEventListener("release", () => this.postMessage(line), { once: true });
+        document.documentElement.dataset.held = type;
+      } else post.call(this, line, {});
+    };
+  }, command);
+  return async () => {
+    await expect(page.locator("html")).toHaveAttribute("data-held", command);
+    await page.evaluate(() => window.dispatchEvent(new Event("release")));
+  };
+}
 
 async function daemon(home: string, name: string) {
   const child = fork(resolve("e2e/delegation-daemon.mjs"), ["--collaboration"], { env: { ...process.env, TENON_HOME: home, E2E_DEVICE: name } });
@@ -53,7 +71,13 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       await main.getByRole("button", { name: "电脑：b-host" }).or(main.getByRole("button", { name: "电脑：本机" })).click();
       await page.getByRole("menuitemradio", { name: "本机" }).click();
       const box = page.getByRole("textbox", { name: "消息" });
+      const releaseLookup = await hold(page, "ListRemoteProjects");
+      // 查找词带空格时不会查文件，只有跨机候选在加载。
+      await box.fill("看看 @登录 重构");
+      await box.press("Enter");
+      await expect(box).toHaveValue("看看 @登录 重构");
       await box.fill("看看 @登录");
+      await releaseLookup();
       const group = page.getByRole("group", { name: "b-host 上的任务 · 只能读取" });
       await expect(group.getByRole("option", { name: /登录重构/ })).toContainText("mobile");
       await shot(page, "remote-projects-mention");
@@ -90,15 +114,62 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       await main.getByRole("button", { name: "电脑：本机" }).click();
       const there = page.getByRole("menuitemradio", { name: /b-host/ });
       await expect(there).toContainText("启用总管");
+      const releaseEnable = await hold(page, "SetPluginEnabled");
+      await there.click();
+      await page.getByRole("button", { name: "新任务", exact: true }).click();
+      await releaseEnable();
+      await expect.poll(() => tenon(homeB, "plugin", "list").plugins.find((p: { manifest: { id: string } }) =>
+        p.manifest.id === "super-agent")?.enabled).toBe(true);
+      await expect(main.getByRole("button", { name: "电脑：本机" })).toBeVisible();
+      await page.getByRole("button", { name: "新建总管" }).click();
+      await main.getByRole("button", { name: "电脑：本机" }).click();
+      await expect(there).not.toContainText("启用总管");
       await there.click();
       await expect(main.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
       await send(page, "列出负责项目");
       await expect(page.getByText("完成：mobile", { exact: true })).toBeVisible();
       expect(sessions(homeB).some((s) => s.plugins?.some((p) => p.pluginId === "super-agent"))).toBe(true);
 
+      // A 没有直接连 C。B 上的总管打开项目选择器时，C 离线。
+      const homeC = join(home, "c");
+      const service = join(homeC, "service");
+      mkdirSync(service, { recursive: true });
+      tenon(homeC, "project", "add", service);
+      const portC = await freePort();
+      tenon(homeC, "lan", "enable", "--port", String(portC));
+      const c = await daemon(homeC, "c-host");
+      try {
+        const link = new URL(tenon(homeC, "pair").link);
+        link.searchParams.set("addr", "127.0.0.1:" + portC);
+        execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
+          env: { ...process.env, TENON_HOME: homeB }, input: link.toString(), timeout: 20_000,
+        });
+        await page.getByRole("button", { name: "新建总管" }).click();
+        await main.getByRole("button", { name: "mobile", exact: true }).click();
+        const third = page.getByRole("group", { name: "c-host" });
+        const selected = third.getByRole("menuitemcheckbox", { name: "service" });
+        await selected.click();
+        await stop(c, "SIGTERM");
+        await expect(third).toContainText("离线");
+        await expect(selected).toHaveAttribute("aria-checked", "true");
+        await selected.click();
+        await expect(selected).toHaveCount(0);
+        await page.keyboard.press("Escape");
+      } finally {
+        await stop(c, "SIGTERM");
+      }
+
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      const instructions = page.getByRole("region", { name: "给助手的基础说明" });
+      const computer = instructions.getByRole("combobox");
+      await computer.selectOption({ label: "b-host" });
+      await expect(instructions.getByRole("checkbox")).toBeEnabled();
       // 离线后已选项目留着并说明原因，@ 菜单不再列出那台电脑。
       await stop(b, "SIGTERM");
       await expect.poll(() => tenon(home, "peer", "list").peers[0].state).not.toBe("online");
+      await expect(computer).toHaveValue(peerId);
+      await expect(instructions.getByRole("checkbox")).toBeDisabled();
+      await page.getByRole("button", { name: "后退", exact: true }).first().click();
       await nav.getByRole("button", { name: /^交给另一台电脑/ }).first().click();
       await page.locator("header").getByRole("button", { name: "任务设置" }).click();
       const far = page.getByRole("dialog", { name: "任务设置" }).getByRole("group", { name: "b-host" });

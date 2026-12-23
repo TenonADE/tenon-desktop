@@ -4,20 +4,16 @@ import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { useT } from "@/i18n";
 import { errorText, getInstructionSettings, setInstructionSettings } from "@/state/actions";
-import { composerHost, useApp } from "@/state/store";
-import { ComputerSelect, SettingsGroup } from "./group";
+import { ComputerSelect, useSettingComputer, SettingsGroup } from "./group";
 
 export function InstructionSetting() {
   const t = useT();
-  const hosts = Object.values(useApp((state) => state.hosts))
-    .filter((host) => host.connection.status === "open" && host.features.instructionSettings);
-  const [picked, setPicked] = useState(() => composerHost(useApp.getState()).id);
+  const { hosts, host, online, setPicked } = useSettingComputer("instructionSettings");
   const [saving, setSaving] = useState(false);
-  const host = hosts.find(({ id }) => id === picked) ?? hosts[0];
   const hostId = host?.id;
   useEffect(() => {
-    if (hostId) getInstructionSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
-  }, [hostId, t]);
+    if (online && hostId) getInstructionSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
+  }, [hostId, online, t]);
   if (!host || !hostId) return null;
 
   async function save(base: boolean) {
@@ -33,7 +29,7 @@ export function InstructionSetting() {
   return (
     <SettingsGroup title={t("instructions.title")} description={t("instructions.desc")}>
       <ComputerSelect hosts={hosts} value={hostId} onChange={setPicked} />
-      <Toggle label={t("instructions.base")} description={t("instructions.baseDesc")} checked={host.baseInstructions} disabled={saving}
+      <Toggle label={t("instructions.base")} description={t("instructions.baseDesc")} checked={host.baseInstructions} disabled={!online || saving}
         onChange={(base) => void save(base)} />
     </SettingsGroup>
   );

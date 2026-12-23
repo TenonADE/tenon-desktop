@@ -105,19 +105,20 @@ export interface NeedsYouRow {
 }
 
 /** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。总管和它派出的合并成一行。 */
-export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, isAgent: (id: string) => boolean): NeedsYouRow[] {
-  const rows: Record<"waiting" | "error", { id: string; agent?: string }[]> = { waiting: [], error: [] };
-  const visit = ({ id, children }: TaskNode, parent?: string) => {
+export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, boardCount: (id: string) => number | undefined): NeedsYouRow[] {
+  const rows: Record<"waiting" | "error", NeedsYouRow[]> = { waiting: [], error: [] };
+  const visit = ({ id, children }: TaskNode) => {
+    const count = boardCount(id);
+    if (count !== undefined) {
+      if (count > 0) rows.waiting.push({ id, count });
+      // 任务面板不计总管自己的失败，单独列出。
+      else if (needOf(id) === "error") rows.error.push({ id });
+      return;
+    }
     const need = needOf(id);
-    const agent = isAgent(id) ? id : parent;
-    if (need) rows[need].push({ id, agent });
-    for (const child of children) visit(child, agent);
+    if (need) rows[need].push({ id });
+    for (const child of children) visit(child);
   };
   for (const task of tasks) visit(task);
-  const merged = new Map<string, NeedsYouRow>();
-  for (const { id, agent } of [...rows.waiting, ...rows.error]) {
-    const key = agent ?? id;
-    merged.set(key, { id: key, ...(agent && { count: (merged.get(key)?.count ?? 0) + 1 }) });
-  }
-  return [...merged.values()];
+  return [...rows.waiting, ...rows.error];
 }

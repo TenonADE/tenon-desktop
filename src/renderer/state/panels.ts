@@ -173,8 +173,11 @@ export function openerFor(state: AppState, type: PluginLink["type"]): PanelOptio
 export function openTarget(target: PluginLink, hostId = currentPlace().hostId): boolean {
   if (target.type === "session") {
     // 已经在这个任务里，要做的就是在输入框答复。
-    if (target.sessionId === currentPlace().sessionId && !useApp.getState().page) useApp.setState(({ focusInput }) => ({ focusInput: focusInput + 1 }));
-    else openPeerSession(target.sessionId, hostId, target.peerId);
+    if (!target.itemId && target.sessionId === currentPlace().sessionId && !useApp.getState().page) {
+      useApp.setState(({ focusInput, sessions }) => ({
+        focusInput: focusInput + 1, requestId: sessions[target.sessionId]?.pendingRequests.length ? null : undefined,
+      }));
+    } else openPeerSession(target.sessionId, hostId, target.peerId, undefined, target.itemId);
     return true;
   }
   const opener = openerFor(useApp.getState(), target.type);

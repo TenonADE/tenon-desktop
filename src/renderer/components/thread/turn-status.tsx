@@ -1,4 +1,5 @@
 import { useShallow } from "zustand/react/shallow";
+import { replyShowsStats } from "@/lib/group-timeline";
 import { currentActivity, elapsedText } from "@/lib/steps";
 import { turnErrorText } from "@/lib/runtime-status";
 import { useApp, useSlice } from "@/state/store";
@@ -23,7 +24,8 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
     const turnId = slice.activeTurnId ?? slice.latestTurn?.id;
     const time = turnId === undefined ? undefined : slice.turnTimes[turnId];
     // 有回复时用时已写在回复末尾。
-    const replied = slice.items.some((item) => item.turnId === turnId && item.type === "agentMessage" && item.text);
+    const reply = slice.items.findLast((item) => item.turnId === turnId && item.type === "agentMessage" && item.text);
+    const replied = reply?.type === "agentMessage" && replyShowsStats(reply);
     return {
       waiting: slice.pendingRequests.length > 0,
       starting: !slice.runStarted || slice.sending,

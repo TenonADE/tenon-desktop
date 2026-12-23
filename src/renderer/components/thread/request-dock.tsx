@@ -99,7 +99,7 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
   }, [active]);
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
       {options.map((option, at) => (
         <Button
           key={option.id} title={option.title} disabled={disabled || busy} onClick={() => void run(option)}
@@ -148,7 +148,7 @@ function GrantNote({ grant }: { grant: ApprovalGrant }) {
     ...(grant.directories ?? []).map((value) => t("approval.grantDirectory", { value })),
   ].join(t("common.listSep"));
   return (
-    <p className="selectable mt-2 text-xs break-words text-fg-muted">
+    <p className="selectable mb-2 max-h-[12vh] shrink-0 overflow-y-auto text-xs break-words text-fg-muted">
       {t("approval.grant", { label: t(`approval.${grant.decision}`), what, scope: grant.scope ? t(SCOPE_LABEL[grant.scope]) : "" })}
     </p>
   );
@@ -170,7 +170,7 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
   const diffs = item.diffs ?? tool?.content.filter((content) => content.type === "diff") ?? [];
   return (
     <>
-      <div className="mt-1.5 mb-2.5 max-h-[38vh] space-y-2 overflow-y-auto">
+      <div className="mt-1.5 mb-2.5 min-h-0 space-y-2 overflow-y-auto">
         <Markdown id={item.id} text={item.prompt} className="max-w-full break-words whitespace-pre-line text-fg" />
         {tool?.command && <pre className={`${preClass} rounded-md border border-line bg-code px-3 py-2 text-fg`}>{tool.command}</pre>}
         {diffs.map((diff, at) => (
@@ -184,10 +184,10 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
         ))}
       </div>
       <Where sessionId={rest.sessionId} />
+      {item.grant && <GrantNote grant={item.grant} />}
       <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id)).map((id) => ({
         id, label: t(`approval.${id}`), run: () => decideApproval(rest.sessionId, item.id, id),
       }))} />
-      {item.grant && <GrantNote grant={item.grant} />}
     </>
   );
 }
@@ -200,7 +200,7 @@ function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationI
   const ask = delegation.permissionRequest!;
   return (
     <>
-      <div className="mt-1.5 mb-2.5 max-h-[38vh] space-y-1 overflow-y-auto">
+      <div className="mt-1.5 mb-2.5 min-h-0 space-y-1 overflow-y-auto">
         <p className="text-fg">{t("delegation.morePermission", {
           from: t(`delegation.perm.${ask.parentMode}`), harness: runtime, to: t(`delegation.perm.${ask.requestedMode}`),
         })}</p>
@@ -250,7 +250,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
   if (pending.length > 0 && pending !== shown) setShown(pending);
   const open = pending.length > 0;
 
-  const [selected, setSelected] = useState<string>();
+  const selected = useApp((state) => state.requestId);
   const at = Math.max(0, shown.findIndex((item) => item.id === selected));
   const current = shown[at];
   const frame = useRef<HTMLDivElement>(null);
@@ -262,21 +262,22 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
   useEffect(() => {
     const active = document.activeElement;
     const idle = active === document.body || (!opened.current && !active?.matches("input, textarea"));
-    if (focusId && idle) frame.current?.focus({ preventScroll: true });
+    if ((open && selected && current?.id === selected) || (focusId && idle)) frame.current?.focus({ preventScroll: true });
+    if (!open && current?.id && selected !== undefined) useApp.setState({ requestId: undefined });
     opened.current = true;
-  }, [focusId]);
+  }, [focusId, open, selected, current?.id]);
 
   if (!current) return null;
-  const step = (by: number) => setSelected(shown[(at + by + shown.length) % shown.length]!.id);
+  const step = (by: number) => useApp.setState({ requestId: shown[(at + by + shown.length) % shown.length]!.id });
   return (
     <Collapsible.Root open={open} className="tn-col shrink-0">
       <Fold className="duration-slow">
         <fieldset disabled={!online || !open} className="tn-lane pt-1 pb-2">
           <div
             ref={frame} role="group" aria-label={t("steps.waiting")} tabIndex={-1}
-            className="max-h-[56vh] overflow-y-auto rounded-xl border border-status-waiting/45 bg-raised px-3.5 pt-3 pb-3 text-[13px] leading-normal text-fg-body shadow-md outline-none focus-visible:border-status-waiting"
+            className="flex max-h-[56vh] flex-col overflow-hidden rounded-xl border border-status-waiting/45 bg-raised px-3.5 pt-3 pb-3 text-[13px] leading-normal text-fg-body shadow-md outline-none focus-visible:border-status-waiting"
           >
-            <div className="flex items-start gap-2.5">
+            <div className="flex shrink-0 items-start gap-2.5">
               <WaitDot className="mt-1.25 ml-0.5" />
               <RequestTitle item={current} />
               {shown.length > 1 && (
@@ -289,8 +290,8 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
             </div>
             {/* 切换时不卸载，填了一半的表单还在。 */}
             {shown.map((item) => (
-              <div key={item.id} hidden={item !== current}>
-                <RequestBody item={item} sessionId={sessionId} active={open && item === current} keys={{ frame, composer, sentAt }} disabled={!online} />
+              <div key={item.id} hidden={item !== current} className={isQuestion(item) ? "overflow-y-auto" : "flex min-h-0 flex-col"}>
+                <RequestBody item={item} sessionId={sessionId} active={open && item === current && (selected === undefined || selected === item.id)} keys={{ frame, composer, sentAt }} disabled={!online} />
               </div>
             ))}
           </div>

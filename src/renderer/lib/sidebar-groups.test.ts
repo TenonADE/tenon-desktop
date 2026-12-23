@@ -125,9 +125,9 @@ describe("byRecent", () => {
 });
 
 describe("needsYou", () => {
-  function rows(list: [Session, ("waiting" | "error")?][], agents: string[] = []) {
+  function rows(list: [Session, ("waiting" | "error")?][], agents: string[] = [], board = 4) {
     const status = new Map(list.map(([item, value]) => [item.id, value]));
-    return needsYou(treeOf(list.map(([item]) => item)), (id) => status.get(id), (id) => agents.includes(id))
+    return needsYou(treeOf(list.map(([item]) => item)), (id) => status.get(id), (id) => agents.includes(id) ? board : undefined)
       .map(({ id, count }) => id + (count ? `[${count}]` : ""));
   }
 
@@ -144,6 +144,12 @@ describe("needsYou", () => {
       [session("boss", "a"), "waiting"], [session("w1", "a", { parentSessionId: "boss" })],
       [session("deep", "a", { parentSessionId: "w1" }), "error"], [remoteChild("far", "boss"), "waiting"],
       [session("other", "a"), "error"],
-    ], ["boss"])).toEqual(["boss[3]", "other"]);
+    ], ["boss"])).toEqual(["boss[4]", "other"]);
+  });
+
+  it("任务面板没有要你决定的，总管自己出错仍列出，派出的出错由总管处理", () => {
+    expect(rows([
+      [session("boss", "a"), "error"], [session("w1", "a", { parentSessionId: "boss" }), "error"],
+    ], ["boss"], 0)).toEqual(["boss"]);
   });
 });

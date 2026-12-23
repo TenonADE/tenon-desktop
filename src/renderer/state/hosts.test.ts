@@ -5,7 +5,7 @@ import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock
 import type { TransportHandlers } from "../lib/transport";
 import {
   addProject, createPairingOffer, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
-  openDelegatedFrom, openDelegation, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
+  openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
   setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, watchPluginView,
 } from "./actions";
 import { viewKey } from "./connections";
@@ -209,6 +209,8 @@ it("已连接的委派直接往返，未配对时提示连接；移除 B 后本�
   expect(state().sessions[second]).toBeUndefined();
   openDelegation(card);
   expect(state().connectHost).toMatchObject({ hostId: B, sessionId: second, role: "target" });
+  openPeerSession(second, LOCAL_HOST, B, undefined, "approval2");
+  expect(state().connectHost).toMatchObject({ hostId: B, name: "另一台电脑", sessionId: second, itemId: "approval2" });
   expect(state().selectedId).toBe(first);
   expect(state().hosts.local.connection.status).toBe("open");
 });

@@ -12,7 +12,8 @@ import { Contributions } from "./plugins/contributions";
 import { PluginDetail } from "./plugins/detail";
 import { PluginsPage } from "./plugins/list";
 import { ApprovalRow } from "./thread/approval-card";
-import { MessageEntry } from "./thread/message-entry";
+import { TurnStatus } from "./thread/turn-status";
+import { MessageEntry, ReplyEntry } from "./thread/message-entry";
 import { PluginActivityRow } from "./thread/misc-entries";
 import { QuestionCard } from "./thread/question-card";
 import { RequestDock } from "./thread/request-dock";
@@ -53,6 +54,27 @@ const approval: ApprovalItem = {
   type: "approval", id: "a1", turnId: "t1", parentItemId: "tool1", status: "pending",
   prompt: "允许本次读取 config.json 吗？", options: ["allowOnce", "deny"],
 };
+
+it.each(["cancelled", "completed"] as const)("中断后末条回复为 %s，只显示一次用时", status => {
+  const message = { type: "agentMessage", id: "m", turnId: "t", text: "部分回复", status } as const;
+  seed({ ...online, sessions: { s: slice({ items: [message], latestTurn: { id: "t", runId: "r" },
+    lastTurn: { status: "cancelled", seq: 4 }, turnTimes: { t: { startedAt: 1000, endedAt: 4000 } } }) } });
+  const html = renderToStaticMarkup(<>
+    <ReplyEntry sessionId="s" item={{ type: "reply", id: "m", message, edits: [], end: "latest" }} />
+    <TurnStatus sessionId="s" />
+  </>);
+  expect(html).toContain("已中断");
+  expect(html.match(/3\s*秒/g)).toHaveLength(1);
+});
+
+it("引用未添加的电脑不暴露公钥", () => {
+  const peerId = "A".repeat(43);
+  seed({ ...online, sessions: { s: slice({}) } });
+  const html = renderToStaticMarkup(<MessageEntry sessionId="s" item={{ type: "userMessage", id: "u", turnId: "t", status: "completed", text: "看一下",
+    remoteReferences: [{ peerId, sessionId: "other", title: "构建" }] }} />);
+  expect(html).toContain("@构建 · 另一台电脑");
+  expect(html).not.toContain(peerId.slice(0, 8));
+});
 
 describe("插件整页", () => {
   it("显示页面所属电脑上的内容，与当前任务在哪台电脑无关", () => {
@@ -270,7 +292,7 @@ describe("审批", () => {
     seed({ ...online, sessions });
     const html = renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />);
     for (const text of ["第 1 件，共 2 件", "上一件", "下一件"]) expect(html).toContain(text);
-    expect(html).toMatch(/<div hidden="">.*第二件/);
+    expect(html).toMatch(/<div hidden=""[^>]*>.*第二件/);
     expect(html).not.toContain("<fieldset disabled");
     seed({ ...online, sessions, connection: { status: "reconnecting" } as never });
     expect(renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />)).toContain('<fieldset disabled=""');

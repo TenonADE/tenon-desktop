@@ -1,11 +1,12 @@
 import { ChevronRight, CircleAlert, Waypoints } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { superAgent } from "@/lib/plugins";
+import { watchPluginView } from "@/state/actions";
+import { viewKey } from "@/state/connections";
 import { needsYou, type NeedsYouRow } from "@/lib/sidebar-groups";
-import { openAgent } from "@/state/panels";
+import { boardOf, openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { selectNeed, sessionHost, useApp, useSlice } from "@/state/store";
 import { TaskItem } from "./task-item";
@@ -56,21 +57,39 @@ function Rows({ rows }: { rows: NeedsYouRow[] }) {
     ? <AgentRow key={id} id={id} count={count} /> : <TaskItem key={id} node={{ id, children: [] }} now={now} pinnable={false} />)}</ul>;
 }
 
+/** 面板未展开时也订阅，和标题栏共用连接。 */
+function WatchBoard({ id }: { id: string }) {
+  const hostId = useApp((state) => state.sessions[id]?.hostId);
+  const board = useApp(useShallow((state) => boardOf(state, id)));
+  useEffect(() => {
+    if (hostId && board) return watchPluginView(hostId, { pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: id });
+  }, [hostId, board, id]);
+  return null;
+}
+
 /** 等审批、提问和出错还没看过的任务，不分电脑。foldable 时只占一行，点开列出。没有时不显示。 */
 export function NeedsYou({ foldable = false }: { foldable?: boolean }) {
   const t = useT();
   const tasks = useAllTasks();
   const order = useApp((state) => state.sessionOrder);
   const needs = useApp(useShallow((state) => order.map((id) => selectNeed(state, id))));
-  const agents = useApp(useShallow((state) =>
-    order.filter((id) => superAgent(state.sessions[id]?.session?.plugins, sessionHost(state, id)?.plugins ?? []))));
+  const agents = useApp(useShallow((state) => order.filter((id) => boardOf(state, id))));
+  const counts = useApp(useShallow((state) => agents.map((id) => {
+    const board = boardOf(state, id);
+    const host = sessionHost(state, id);
+    if (!board || host?.connection.status !== "open") return;
+    const key = viewKey({ pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: id });
+    const view = host.pluginViews[key];
+    if (!view?.error && view?.content?.type === "list") return Number(view.content.badge ?? 0);
+  })));
   const rows = useMemo(() => {
     const need = new Map(order.map((id, index) => [id, needs[index]]));
-    return needsYou(tasks, (id) => need.get(id), (id) => agents.includes(id));
-  }, [tasks, order, needs, agents]);
+    const boards = new Map(agents.map((id, index) => [id, counts[index]]));
+    return needsYou(tasks, (id) => need.get(id), (id) => boards.get(id));
+  }, [tasks, order, needs, agents, counts]);
   const count = rows.reduce((sum, row) => sum + (row.count ?? 1), 0);
-  if (!count) return null;
-  return (
+  const subscriptions = agents.map((id) => <WatchBoard key={id} id={id} />);
+  return <>{subscriptions}{count > 0 && (
     <section aria-label={t("needs.title")} className="mb-2">
       {foldable ? (
         <FoldRow storeKey="needs" icon={<CircleAlert aria-hidden />} label={t("needs.count", { count })} className="pl-1.5 font-medium text-status-waiting">
@@ -85,5 +104,5 @@ export function NeedsYou({ foldable = false }: { foldable?: boolean }) {
         </>
       )}
     </section>
-  );
+  )}</>;
 }

@@ -62,7 +62,7 @@ test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合
     const page = await start();
     const needs = section(page, "需要你");
     // “设计 token”跑到审批后数量固定下来。
-    const summary = needs.getByRole("button", { name: "11 件需要你", exact: true });
+    const summary = needs.getByRole("button", { name: "10 件需要你", exact: true });
     await expect(summary).toHaveAttribute("aria-expanded", "false");
     await expect(needs.getByRole("listitem")).toHaveCount(0);
     await summary.click();
@@ -70,10 +70,10 @@ test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合
     await expect(row(needs, "检查 codex CLI 更新")).toHaveCount(0);
     await expect(row(needs, "继续核对（额度用完）")).toContainText("本机 · tenon · main");
 
-    // 总管自己出错的也在这一行里，点开看过就少一件。
+    // 总管只计面板上的决定，不重复计入会话或正在由上级判断的请求。
     await expect(row(needs, "受托：真机安装测试")).toHaveCount(0);
-    await needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 3 件$/ }).click();
-    await expect(needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 2 件$/ })).toHaveAttribute("aria-current", "true");
+    await needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 1 件$/ }).click();
+    await expect(needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 1 件$/ })).toHaveAttribute("aria-current", "true");
     await shot(page, "views-needs-you");
 
     // 等审批的看过还在，处理完才离开。
@@ -82,7 +82,7 @@ test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合
     await expect(needs.getByRole("button", { name: "10 件需要你", exact: true })).toBeVisible();
     await page.getByRole("button", { name: /^本次允许/ }).click();
     await expect(needs.getByRole("button", { name: "9 件需要你", exact: true })).toBeVisible();
-    await expect(needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 1 件$/ })).toBeVisible();
+    await expect(needs.getByRole("button", { name: /^Super agent 协调（唤醒）\s*· 1 件$/ })).toHaveCount(0);
 
     // 出错的打开看过就离开，原位置仍有出错标记。
     await row(needs, "读取测试配置（进程退出）").click();
@@ -92,12 +92,26 @@ test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合
   });
 });
 
+test("模拟 daemon · 总管停用后需要你保留子任务入口", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("button", { name: "插件", exact: true }).first().click();
+    await page.getByRole("listitem", { name: /插件 Super agent/i }).getByRole("checkbox", { name: "启用" }).click();
+    await page.keyboard.press("Escape");
+    const needs = section(page, "需要你");
+    await needs.getByRole("button", { name: /件需要你$/ }).click();
+    await row(needs, "受托：真机安装测试").click();
+    await expect(page.locator("header")).toContainText("受托：真机安装测试");
+    await expect(page.getByRole("button", { name: /^本次允许/ })).toBeVisible();
+  });
+});
+
 test("模拟 daemon · 全部对话：需要你和置顶在前，跨电脑子任务接在父任务下，新活动排到最前", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await expect(section(page, "需要你").getByRole("button", { name: "11 件需要你" })).toBeVisible();
+    await expect(section(page, "需要你").getByRole("button", { name: "10 件需要你" })).toBeVisible();
     await switchView(page, "全部对话");
-    await expect(nav(page).getByRole("heading")).toHaveText(["需要你11", "全部对话"]);
+    await expect(nav(page).getByRole("heading")).toHaveText(["需要你10", "全部对话"]);
     const all = section(page, "全部对话");
     await expect(row(all, "调整侧栏间距")).toContainText("本机 · tenon · feat/ui");
     await expect(row(all, "调整侧栏间距").locator("time")).toHaveText(/分钟前$/);

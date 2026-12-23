@@ -16,6 +16,9 @@ export type ReplyItem = {
 export type ChangesItem = { type: "changes"; id: string; edits: ToolItem[] };
 export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem;
 
+/** 只有已完成的回复显示操作栏和轮次统计。 */
+export const replyShowsStats = (message: AgentMessageItem) => message.status === "completed" && !!message.text;
+
 export const hasChanges = (item: SessionItem): item is ToolItem =>
   item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
 

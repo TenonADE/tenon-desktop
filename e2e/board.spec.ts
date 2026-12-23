@@ -24,6 +24,16 @@ test("模拟 daemon · 任务面板：两个总管各看各的，自动刷新，
     await group(page, "等你决定").getByRole("button").click();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeFocused();
 
+    // 另有审批时，打开摘要里的决定仍是在输入框答复，回车不能批准。
+    await send(page, "改配置里的超时");
+    const dock = page.getByRole("group", { name: "等你确认" });
+    await expect(dock).toContainText("修改超时");
+    await group(page, "等你决定").getByRole("button").click();
+    await page.waitForTimeout(350);
+    await page.keyboard.press("Enter");
+    await dock.getByRole("button", { name: /^拒绝/ }).click();
+    await expect(page.getByText("已拒绝", { exact: true })).toBeVisible();
+
     // 普通任务里没有这个面板。
     await openTask(page, "查看测试配置");
     await expect(header(page).getByRole("button", { name: /任务面板/ })).toHaveCount(0);
@@ -33,6 +43,7 @@ test("模拟 daemon · 任务面板：两个总管各看各的，自动刷新，
     // 侧栏“需要你”里的总管一行，打开总管并展开面板。
     const needs = nav(page).getByRole("region", { name: "需要你" });
     await needs.getByRole("button", { name: /件需要你$/ }).click();
+    await expect(needs.getByRole("button", { name: /^总管：准备 1.0 发布\s*· 1 件/ })).toBeVisible();
     await needs.getByRole("button", { name: /^Super agent 协调（唤醒）/ }).click();
     await expect(header(page)).toContainText("Super agent 协调（唤醒）");
     await expect(group(page, "等你决定").getByRole("listitem")).toHaveText([/是否批准：运行 pnpm device:install/]);
@@ -104,7 +115,7 @@ test("模拟 daemon · 委派卡片显示交回的摘要，截取的标明，能
 });
 
 test("真实 daemon · 总管派出的任务结束后，卡片和任务面板自动更新", async () => {
-  await withDesktop("board", async (start, home) => {
+  await withDesktop("board", async (start, home, electron) => {
     const project = join(home, "sample");
     mkdirSync(project);
     const { id: projectId } = tenon(home, "project", "add", project);
@@ -136,6 +147,42 @@ test("真实 daemon · 总管派出的任务结束后，卡片和任务面板自
       await finished.getByRole("button", { name: /^已结束/ }).click();
       await finished.getByRole("listitem").getByRole("button").click();
       await expect(page.getByRole("button", { name: "来自「总管甲」的交办" })).toBeVisible();
+
+      await openTask(page, "总管乙");
+      await send(page, "检查两份配置");
+      const needs = nav(page).getByRole("region", { name: "需要你" });
+      await needs.getByRole("button", { name: "2 件需要你" }).click();
+      await needs.getByRole("button", { name: /总管乙\s*· 2 件/ }).click();
+      const dock = page.getByRole("group", { name: "等你确认" });
+      const decisions = group(page, "等你决定");
+      await expect(decisions.getByRole("listitem")).toHaveCount(2);
+      await decisions.getByRole("button", { name: /client.ts/ }).click();
+      await expect(dock).toBeFocused();
+      await expect(dock.getByText("修改 client.ts")).toBeVisible();
+      await expect(dock.getByText("修改 server.ts")).toBeHidden();
+      const dir = process.env.TENON_SHOT_DIR;
+      if (dir) await page.screenshot({ path: dir + "/board.png", animations: "disabled" });
+      await header(page).getByRole("button", { name: /^任务面板/ }).click();
+      await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1060, 550));
+      const allow = dock.getByRole("button", { name: /^本次允许/ });
+      const scope = dock.getByText(/只在这个任务里有效/).filter({ visible: true });
+      await expect(allow).toBeInViewport({ ratio: 1 });
+      await expect(scope).toBeInViewport({ ratio: 1 });
+      expect(await scope.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+      expect((await scope.boundingBox())!.y).toBeLessThan((await allow.boundingBox())!.y);
+      await expect.poll(() => dock.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+      if (dir) await page.screenshot({ path: dir + "/approval.png", animations: "disabled" });
+      await dock.focus();
+      await page.waitForTimeout(350);
+      await page.keyboard.press("Enter");
+      await expect(dock.getByText("修改 server.ts")).toBeVisible();
+      await expect(dock.getByText("修改 client.ts")).toHaveCount(0);
+      await expect(needs.getByRole("button", { name: "1 件需要你" })).toBeVisible();
+      // 原目标已从列表消失，再按回车也不能批准另外一件。
+      await page.waitForTimeout(350);
+      await page.keyboard.press("Enter");
+      await dock.getByRole("button", { name: /^拒绝/ }).click();
+      await expect(dock).toBeHidden();
     } finally {
       await stop(daemon, "SIGTERM");
     }

@@ -10,7 +10,7 @@ import { ToolButton } from "@/components/composer/tool-button";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
-import { openSession, refreshReferences } from "@/state/actions";
+import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
 import { capitalize, composerHost, hostName, hostPeerId, peerHostName, useApp } from "@/state/store";
 import { useT } from "@/i18n";
@@ -42,7 +42,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   onCommand(name: TenonCommand): void;
 }) {
   const t = useT();
-  const { sessionCollaboration, fileSearch, inputCommands } = useApp((state) => composerHost(state).features);
+  const { sessionCollaboration, fileSearch, inputCommands, remoteProjects } = useApp((state) => composerHost(state).features);
   const enabled = sessionCollaboration || fileSearch;
   const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
@@ -177,7 +177,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   }
   const { options, best } = kind === "command" ? commandOptions() : { options: kind ? mentionOptions() : [], best: 0 };
   const current = Math.min(chosen ?? best, Math.max(0, options.length - 1));
-  const waiting = kind === "command" ? loading : searching;
+  const waiting = kind === "command" ? loading : searching || (remoteProjects && computers === undefined);
   // 读完后没有相符的命令就收起，“/usr”这样的开头照常输入。
   const open = kind === "mention" || (kind === "command" && (options.length > 0 || !query || waiting));
   const note = kind === "command"
@@ -241,7 +241,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       {mentions.map(({ id, title, peerId }) => {
         const computer = peerId && peerHostName(useApp.getState(), peerId);
         return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-xs text-fg-muted">
-          <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : id} className="truncate hover:underline" onClick={() => openSession(id)}
+          <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : id} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
             aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>
           <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
             onClick={() => change(text.replace("@" + title, ""), mentions.filter((m) => m.id !== id))}><X /></Button>
