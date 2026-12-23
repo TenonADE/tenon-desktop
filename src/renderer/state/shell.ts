@@ -23,6 +23,8 @@ interface ShellState {
   /** 插件页和各插件整页选了哪台电脑，键为 plugins 或“插件 ID/视图 ID”，只在本次运行里有效。 */
   pageHosts: Record<string, string>;
   dragging: boolean;
+  /** 侧栏的变化要不要滑动：收起展开时滑动，进出整页直接切换，免得刚打开的网页还在移动，点不准。 */
+  sliding: boolean;
   palette: boolean;
   /** 浏览记录弹窗。 */
   history: boolean;
@@ -45,7 +47,7 @@ interface ShellState {
 }
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
-  width: SIDEBAR.initial, open: true, allTasks: false, folded: {}, icons: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false,
+  width: SIDEBAR.initial, open: true, allTasks: false, folded: {}, icons: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
   palette: false, history: false, addingHost: false, taskSettings: false,
   overview: true, overviewPopup: false,
 }), {
@@ -64,8 +66,12 @@ export function useSidebarOpen(): boolean {
 }
 
 export function toggleSidebar(): void {
-  if (!useApp.getState().page) useShell.setState(({ open }) => ({ open: !open }));
+  if (!useApp.getState().page) useShell.setState(({ open }) => ({ open: !open, sliding: true }));
 }
+
+useApp.subscribe(({ page }, before) => {
+  if (page !== before.page) useShell.setState({ sliding: false });
+});
 
 /** 勾选显示的电脑，本机在最前。至少有一台，都没勾选时算本机。 */
 export function shownHostIds(hosts: AppState["hosts"], hidden = useShell.getState().hiddenHosts): string[] {

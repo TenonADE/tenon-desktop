@@ -62,12 +62,12 @@ function Tasks() {
 export function Sidebar() {
   const mock = useApp((state) => state.mock);
   const open = useSidebarOpen();
-  const dragging = useShell((state) => state.dragging);
+  const sliding = useShell((state) => state.sliding && !state.dragging);
   return (
     <aside
       className={cn(
         "flex w-[calc(var(--side)-52px)] shrink-0 flex-col",
-        !dragging && "transition-[margin-left,visibility] duration-slow",
+        sliding && "transition-[margin-left,visibility] duration-slow",
         !open && "invisible -ml-[calc(var(--side)-52px)]",
       )}
     >

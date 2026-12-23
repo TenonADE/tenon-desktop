@@ -64,12 +64,12 @@ function Main() {
   const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
   const open = useSidebarOpen();
-  const dragging = useShell((state) => state.dragging);
+  const sliding = useShell((state) => state.sliding && !state.dragging);
   return (
     <main
       className={cn(
         "my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-app",
-        !dragging && "transition-[margin-left] duration-slow", !open && "ml-2",
+        sliding && "transition-[margin-left] duration-slow", !open && "ml-2",
       )}
     >
       {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page ? <PluginPageView key={page} page={page} /> : (
