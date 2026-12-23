@@ -208,3 +208,32 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     expect(sessions(home).find((s) => s.id === parent.id)?.config.permissionMode).toBe("auto");
   });
 });
+
+test("真实 daemon · 图标栏的“任务”：没有任务时回到新任务，看过总管后回到普通任务", async () => {
+  await collaboration(async (page) => {
+    const tasks = entries(page).getByRole("button", { name: "任务", exact: true });
+    const fresh = entries(page).getByRole("button", { name: "新任务", exact: true });
+    const plugins = entries(page).getByRole("button", { name: "插件", exact: true });
+    await enableAgent(page);
+    await tasks.click();
+    await expect(fresh).toHaveAttribute("aria-current", "true");
+    await plugins.click();
+    await expect(plugins).toHaveAttribute("aria-current", "true");
+    await tasks.click();
+    await expect(fresh).toHaveAttribute("aria-current", "true");
+
+    // 只有总管对话时仍算没有任务。
+    await page.getByRole("button", { name: "新建总管" }).click();
+    await send(page, "列出负责项目");
+    await expect(page.getByText("完成：sample")).toBeVisible();
+    await tasks.click();
+    await expect(fresh).toHaveAttribute("aria-current", "true");
+
+    await send(page, "先看看项目");
+    await expect(page.getByText("完成：先看看项目")).toBeVisible();
+    await page.getByRole("navigation").getByRole("button", { name: "列出负责项目" }).first().click();
+    await expect(page.locator("header")).toContainText("列出负责项目");
+    await tasks.click();
+    await expect(page.locator("header")).toContainText("先看看项目");
+  });
+});

@@ -37,15 +37,18 @@ export function Rail() {
   const plugins = useApp((state) => composerHost(state).plugins);
   const last = useRef<string>(undefined);
   useEffect(() => {
-    if (selectedId) last.current = selectedId;
-  }, [selectedId]);
-  // 回到刚才看的任务；还没看过时打开列表里的第一个。
+    if (selectedId && !inAgent) last.current = selectedId;
+  }, [selectedId, inAgent]);
+  // 回到刚才看的任务；还没看过时打开列表里的第一个，一个都没有时新建。
   const openTasks = () => {
     useShell.setState({ open: true });
-    const { sessionOrder } = useApp.getState();
+    const { sessionOrder, sessions, hosts } = useApp.getState();
+    // 总管有自己的入口，不算在内。
+    const tasks = sessionOrder.filter((id) => !superAgent(sessions[id]?.session?.plugins, hosts[sessions[id]?.hostId ?? ""]?.plugins ?? []));
     // 上次打开的任务可能已经归档。
-    const id = last.current && sessionOrder.includes(last.current) ? last.current : sessionOrder[0];
+    const id = last.current && tasks.includes(last.current) ? last.current : tasks[0];
     if (id) selectSession(id);
+    else newDraft();
   };
   return (
     <div role="group" aria-label={t("sidebar.entries")} className="drag relative z-10 flex w-13 shrink-0 flex-col items-center gap-1 border-r border-line bg-sidebar pt-[17px] pb-3">
