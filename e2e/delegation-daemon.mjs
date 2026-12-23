@@ -40,6 +40,10 @@ async function answer(id, turn) {
       await tool("memory_item", { id: "release", op: "create", content: "先不发布", projectId });
       return "已交给另一台电脑";
     }
+    if (turn.text.endsWith("交回结论")) {
+      await tool("submit_topic", { conclusion: "官网先上线。", noEvidenceReason: "已和你确认" });
+      return "已交回";
+    }
     if (turn.text.endsWith("记录构建命令")) {
       await tool("memory_item", { id: "build", op: "create", content: "pnpm build" });
       return "已记录";

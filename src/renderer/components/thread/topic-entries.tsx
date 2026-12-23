@@ -116,7 +116,7 @@ export function TopicProposal({ item, sessionId }: { item: TopicProposalItem; se
 /** 一次交回。话题和主对话里各有一条，点标题到另一边的那条。 */
 export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessionId: string }) {
   const t = useT();
-  const { topicSessionId, mainSessionId, revision, conclusion, openIssues, deliveredToTurnId } = item;
+  const { topicSessionId, revision, conclusion, openIssues, deliveredToTurnId } = item;
   const inTopic = sessionId === topicSessionId;
   const title = useApp((state) => titleOf(state.sessions[topicSessionId]?.session));
   const latest = useSlice(sessionId, (slice) => latestRevision(slice.items, topicSessionId)) ?? revision;
@@ -124,7 +124,7 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
   const card = (
     <div data-result={item.id} className={cn(cardClass, outdated && "text-fg-muted")}>
       <button
-        type="button" onClick={() => openTopicResult(inTopic ? mainSessionId : topicSessionId, topicSessionId, revision)}
+        type="button" onClick={() => openTopicResult(sessionId, item)}
         className="group flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         {inTopic && <Check aria-hidden className="size-3.5 shrink-0 text-fg-muted" />}

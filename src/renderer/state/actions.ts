@@ -3,7 +3,7 @@ import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
   UpdateDevice, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetSuperAgentSettings, SteerTurn,
+  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -932,7 +932,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     // 话题只能沿用主对话的 remote，这时不能写 Runtime。总管使用自己的目录，不属于项目。
     const session = await c.request(topic ? {
-      type: "OpenTopic", sessionId: topic.mainId, ...(!remote && { runtimeId }), config, message: messageOf(item),
+      type: "OpenTopic", sessionId: topic.mainId, ...(!remote && { runtimeId }), config,
     } : {
       type: "CreateSession", runtimeId, ...(!agent && { projectId }),
       ...(remote ? { remote } : {}),
@@ -941,7 +941,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     });
     if (!active(c)) return;
     saveSessions(c.hostId, [session], "add");
-    if (!topic) post(session.id, { ...item, direct: true }, "send");
+    post(session.id, { ...item, direct: true }, "send");
     // 创建期间仍可增删附件，只从原草稿扣除这次发送的内容。
     const now = useApp.getState();
     const current = now.hosts[draft.hostId]?.inputs[key];
@@ -960,21 +960,16 @@ async function createTask(key: string, item: Queued): Promise<void> {
   }
 }
 
-/** 输入框里的文字、附件和引用写成命令的字段。 */
-function messageOf({ text, mentions, attachments }: Input) {
+function commandFor(id: string, { text, mentions, attachments }: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
+  const state = useApp.getState();
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
   const [first, ...rest] = mentions.filter((mention) => !mention.peerId).map((mention) => mention.id);
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
-  return {
-    text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
+  const message = {
+    sessionId: id, text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
   };
-}
-
-function commandFor(id: string, input: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
-  const state = useApp.getState();
-  const message = { sessionId: id, ...messageOf(input) };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   return {
     type: "SendTurn", ...message,
@@ -1271,10 +1266,10 @@ export async function startProposal(sessionId: string, itemId: string, topicId: 
   }
 }
 
-/** 打开一次交回在另一边的卡片。 */
-export function openTopicResult(sessionId: string, topicSessionId: string, revision: number): void {
-  const hostId = sessionHost(useApp.getState(), sessionId)?.id;
-  openSession(sessionId, hostId);
+/** 打开一次交回在另一边的卡片。两边在同一台电脑，另一边可能已归档、不在列表里，电脑取当前会话的。 */
+export function openTopicResult(from: string, { topicSessionId, mainSessionId, revision }: TopicResultItem): void {
+  const sessionId = from === topicSessionId ? mainSessionId : topicSessionId;
+  openSession(sessionId, sessionHost(useApp.getState(), from)?.id);
   useApp.setState({ revealResult: { sessionId, topicSessionId, revision } });
 }
 

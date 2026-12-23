@@ -2,8 +2,9 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSession, createPairingOffer, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
+  archiveSession, createPairingOffer, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
+import { isResult } from "../lib/topics";
 import { connections } from "./connections";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
@@ -224,6 +225,50 @@ describe("新话题", () => {
     expect(sessionOrder).toHaveLength(count + 1);
     expect(draft.topic).toBeUndefined();
     expect(isSuperAgent(useApp.getState(), selectedId!)).toBe(false);
+  });
+
+  it("第一句带着附件和引用发出", async () => {
+    const { client } = connections.get("local")!;
+    const [reference] = useApp.getState().sessionOrder;
+    const attachment = { id: crypto.randomUUID(), name: "草图.txt", mimeType: "text/plain", size: 2 };
+    await client.request({ type: "UploadAttachment", attachmentId: attachment.id, name: attachment.name, size: attachment.size, offset: 0, data: "aGk=" });
+    newTopic(main());
+    const key = inputKey(useApp.getState());
+    setInput(key, { text: "照着这张图聊", mentions: [{ id: reference!, title: "参考" }], attachments: [attachment] });
+    await sendInput(key);
+    const id = useApp.getState().selectedId!;
+    const first = () => useApp.getState().sessions[id]?.items.find((item) => item.type === "userMessage");
+    await until(() => !!first());
+    expect(first()).toMatchObject({ text: "照着这张图聊", references: [reference], attachments: [{ id: attachment.id }] });
+    expect(useApp.getState().hosts.local.inputs[key]).toBeUndefined();
+  });
+
+  it("话题已建好、首句被拒时，内容回到话题的输入框", async () => {
+    newTopic(main());
+    const key = inputKey(useApp.getState());
+    const input = { text: "先聊聊图标", mentions: [{ id: main(), title: "总管：官网改版" }], attachments: [{ id: crypto.randomUUID(), name: "图标.png", mimeType: "image/png", size: 1 }] };
+    setInput(key, input);
+    await sendInput(key);
+    const id = useApp.getState().selectedId!;
+    expect(useApp.getState().sessions[id]?.session?.topicOf).toBe(main());
+    await until(() => !!useApp.getState().hosts.local.inputs[id]);
+    const { inputs, outbox } = useApp.getState().hosts.local;
+    expect(inputs[id]).toEqual(input);
+    expect(inputs[key]).toBeUndefined();
+    expect(outbox[id]).toBeUndefined();
+    expect(useApp.getState().sessions[id]?.sending).toBe(false);
+  });
+
+  it("交回的话题已归档、不在本地时，仍能从主对话打开并定位到那次交回", async () => {
+    const { demo } = connections.get("local")!;
+    const { id: topicSessionId } = [...demo!.sessions.values()].find(({ session }) => session.title === "栏目命名")!.session;
+    // 已归档的话题重启后不在本地，前面的用例读归档列表时会带进来。
+    useApp.setState(({ sessions }) => ({ sessions: Object.fromEntries(Object.entries(sessions).filter(([id]) => id !== topicSessionId)) }));
+    const result = demo!.submitTopic(topicSessionId, "naming", { conclusion: "栏目名用中文。", noEvidenceReason: "沿用正文" });
+    openTopicResult(main(), result);
+    const target = { topicSessionId, revision: result.revision };
+    expect(useApp.getState()).toMatchObject({ selectedId: topicSessionId, revealResult: { sessionId: topicSessionId, ...target } });
+    await until(() => !!useApp.getState().sessions[topicSessionId]?.items.some((item) => isResult(item, target.topicSessionId, target.revision)));
   });
 
   it("提议的一项开始失败时原因留在这一项上，重试成功后清掉；其他项照常开始", async () => {

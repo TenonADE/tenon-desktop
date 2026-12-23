@@ -1,5 +1,10 @@
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { entries, send, shot, showAll, withDesktop } from "./desktop";
+import type { ListSessionsResult } from "@tenonade/protocol";
+import { entries, send, shot, showAll, stop, tenon, withDesktop } from "./desktop";
 
 const AGENT = "总管：官网改版";
 const nav = (page: Page) => page.getByRole("navigation").first();
@@ -269,5 +274,45 @@ test("模拟 daemon · 总管的面板：按项目工作的面板可以换负责
     await side.getByRole("button", { name: "项目：website" }).click();
     await expect(page.getByRole("menuitemradio", { name: "总管的文件夹" })).toBeVisible();
     await shot(page, "topics-panel-project");
+  });
+});
+
+test("真实 daemon · 话题：建好后发出第一句，归档并重启后仍能从结论打开", async () => {
+  await withDesktop("topics", async (start, home) => {
+    const project = join(home, "sample");
+    mkdirSync(project);
+    const { id: projectId } = tenon(home, "project", "add", project);
+    const daemon = fork(resolve("e2e/delegation-daemon.mjs"), ["--collaboration"], { env: { ...process.env, TENON_HOME: home } });
+    try {
+      await once(daemon, "message", { signal: AbortSignal.timeout(10_000) });
+      tenon(home, "plugin", "enable", "super-agent");
+      const lead = tenon(home, "runtime", "list").runtimes.find((runtime: { harness: string }) => runtime.harness === "lead").id;
+      tenon(home, "session", "create", "--runtime", lead, "--title", "总管甲", "--plugin", "super-agent", "--managed-project", projectId);
+      const page = await start();
+      await row(page, "总管甲").click();
+      await openTopicButton(page).click();
+      await send(page, "先聊聊域名");
+      await expect(page.getByText("完成：先聊聊域名", { exact: true })).toBeVisible();
+      await expect(header(page).getByRole("heading", { name: "先聊聊域名" })).toBeVisible();
+      await send(page, "交回结论");
+      await expect(page.getByText("完成：已交回", { exact: true })).toBeVisible();
+      // 交回之后又聊了几句，那张卡片不在最下面。
+      for (const text of ["第一句", "第二句", "第三句", "第四句"]) {
+        await send(page, text);
+        await expect(page.getByText("完成：" + text, { exact: true })).toBeVisible();
+      }
+      const { sessions }: ListSessionsResult = tenon(home, "session", "list");
+      tenon(home, "session", "archive", sessions.find((session) => session.topicOf)!.id);
+
+      const reopened = await start();
+      await reopened.setViewportSize({ width: 1280, height: 520 });
+      await row(reopened, "总管甲").click();
+      await reopened.getByRole("button", { name: /^结论/ }).click();
+      await expect(header(reopened).getByRole("heading", { name: "先聊聊域名" })).toBeVisible();
+      await expect(reopened.getByRole("button", { name: /^已交给主对话/ })).toBeInViewport();
+      await expect(reopened.getByText("完成：第四句", { exact: true })).not.toBeInViewport();
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
   });
 });
