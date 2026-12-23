@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import { resolve } from "node:path";
+import { taskText } from "./task-text.mjs";
 
 const role = process.argv[2];
 // 带上内置插件，供镜像任务使用。
@@ -21,7 +22,7 @@ function session(nativeSessionId = randomUUID()) {
     nativeSessionId,
     async *sendTurn(turn, callbacks) {
       const items = new Items();
-      const first = turn.text.trim().split("\n", 1)[0];
+      const first = taskText(turn.text).trim().split("\n", 1)[0];
       let suffix = "";
       // 目标机上含“需要审批”的轮次先请求审批，再问一个密文口令。原文只留在目标机。
       if (role === "worker" && turn.text.includes("需要审批")) {

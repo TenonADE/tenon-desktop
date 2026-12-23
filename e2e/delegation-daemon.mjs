@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import { resolve } from "node:path";
+import { taskText } from "./task-text.mjs";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
 // 同一台机器上起两个 daemon 时，用不同的电脑名区分。
@@ -18,7 +19,7 @@ const { paths } = await import(resolve("../daemon/dist/paths.js"));
 const { call } = await import(resolve("../daemon/dist/mcp/server.js"));
 
 async function answer(id, turn) {
-  if (!collaboration) return turn.text.split("\n", 1)[0];
+  if (!collaboration) return taskText(turn.text).split("\n", 1)[0];
   const client = await Client.connect(paths().socket, { sessionId: id, runId: turn.runId });
   try {
     const tool = (name, args) => call(client, id, name, args);
@@ -47,7 +48,7 @@ async function answer(id, turn) {
       const result = await tool("memory_search", { keyword: "build" });
       return JSON.parse(result.text)[0]?.lines[0] ?? "没有记忆";
     }
-    return turn.text.split("\n").at(-1);
+    return taskText(turn.text).split("\n").at(-1);
   } finally {
     client.close();
   }

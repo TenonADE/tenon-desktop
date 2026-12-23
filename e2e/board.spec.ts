@@ -133,7 +133,7 @@ test("真实 daemon · 总管派出的任务结束后，卡片和任务面板自
       await send(page, "准备派活");
       await header(page).getByRole("button", { name: "任务面板" }).click();
       await expect(group(page, "任务清单")).toContainText("没有正在进行的任务");
-      tenon(home, "delegate", "--from", boss, "--runtime", lead, "--task", "核对 README 中的测试命令。");
+      tenon(home, "delegate", "--from", boss, "--runtime", lead, "--project", projectId, "--task", "核对 README 中的测试命令。");
       // 没有记账的委派，做完就归到已结束。
       const finished = group(page, "已结束");
       await finished.getByRole("button", { name: /^已结束/ }).click();
