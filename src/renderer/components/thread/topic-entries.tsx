@@ -122,7 +122,7 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
   const latest = useSlice(sessionId, (slice) => latestRevision(slice.items, topicSessionId)) ?? revision;
   const outdated = revision < latest;
   const card = (
-    <div data-result={item.id} className={cn(cardClass, outdated && "text-fg-muted")}>
+    <div data-reveal={item.id} className={cn(cardClass, outdated && "text-fg-muted")}>
       <button
         type="button" onClick={() => openTopicResult(sessionId, item)}
         className="group flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"

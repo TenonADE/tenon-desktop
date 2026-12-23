@@ -267,8 +267,9 @@ describe("新话题", () => {
     const result = demo!.submitTopic(topicSessionId, "naming", { conclusion: "栏目名用中文。", noEvidenceReason: "沿用正文" });
     openTopicResult(main(), result);
     const target = { topicSessionId, revision: result.revision };
-    expect(useApp.getState()).toMatchObject({ selectedId: topicSessionId, revealResult: { sessionId: topicSessionId, ...target } });
-    await until(() => !!useApp.getState().sessions[topicSessionId]?.items.some((item) => isResult(item, target.topicSessionId, target.revision)));
+    expect(useApp.getState()).toMatchObject({ selectedId: topicSessionId, reveal: { sessionId: topicSessionId } });
+    const { find } = useApp.getState().reveal!;
+    await until(() => !!useApp.getState().sessions[topicSessionId]?.items.some((item) => find(item) && isResult(item, target.topicSessionId, target.revision)));
   });
 
   it("提议的一项开始失败时原因留在这一项上，重试成功后清掉；其他项照常开始", async () => {

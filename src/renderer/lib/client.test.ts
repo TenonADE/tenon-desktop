@@ -334,7 +334,7 @@ describe("跨机能力协商", () => {
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
-      topics: false, remoteMessages: false,
+      topics: false, questionBatches: false, remoteMessages: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -360,7 +360,7 @@ describe("跨机能力协商", () => {
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
-      topics: false, remoteMessages: false,
+      topics: false, questionBatches: false, remoteMessages: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });

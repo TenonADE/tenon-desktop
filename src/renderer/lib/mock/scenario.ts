@@ -14,6 +14,7 @@ import type {
   PluginManifest,
   PluginTool,
   Project,
+  QuestionBatchItem,
   QuestionItem,
   QuestionOption,
   QuotaWindow,
@@ -34,7 +35,7 @@ import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
 import { fixture } from "./fixtures";
 import { seedBoard, seedRelease } from "./board-demo";
-import { seedTopics } from "./topics-demo";
+import { exportQuestions, fileQuestions, seedTopics } from "./topics-demo";
 import { seedUsage } from "./usage-demo";
 import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
@@ -143,7 +144,9 @@ type Step =
   | { edit: string; before: string; after: string }
   /** 一份计划，全部做完。 */
   | { plan: string[] }
-  | { ask: string; options?: QuestionOption[] };
+  | { ask: string; options?: QuestionOption[] }
+  /** 一张提问卡，提完就结束，不等回答。 */
+  | { batch: QuestionBatchItem["questions"] };
 
 interface PlayOptions {
   /** 为 true 时不等待，直接写完；遇到审批或提问后转为实时播放。 */
@@ -194,6 +197,10 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
         if (aborted()) return;
       }
       d.append(sessionId, { type: instant ? "ItemAdded" : "ItemUpdated", item: { ...item, status: "completed", endedAt: now() } });
+      continue;
+    }
+    if ("batch" in step) {
+      d.askQuestions(sessionId, turnId, step.batch);
       continue;
     }
     if ("plan" in step) {
@@ -367,8 +374,13 @@ function liveReply(text: string): Step[] {
   ];
 }
 
-/** 话题里说“交回”就把结论交给主对话，其余只聊。 */
+/** 话题里说“交回”就把结论交给主对话，说“先聊聊”就分两批提问，其余只聊。 */
 function topicReply(d: MockDaemon, sessionId: string, { id, text }: Turn): Step[] {
+  if (text.includes("先聊聊")) return [{ say: "我看了代码：客户列表最多的一家有 8 万行，字段里有手机号。现在没有后台任务，也没有导出权限。\n\n先定下面几件事。" }, { batch: exportQuestions }];
+  if (text.startsWith(`Q: ${exportQuestions[0].question}`)) {
+    return [{ say: `记下了。${text.includes("(no answer)") ? "跳过的题我先按推荐考虑，会写进结论里标明。" : ""}还剩两件事要你定。` }, { batch: fileQuestions }];
+  }
+  if (text.startsWith("Q: ")) return [{ say: "都定了，我整理一下就交给主对话。" }];
   if (!text.includes("交回")) return [{ say: "先对齐目标，再列几种做法比较。你更看重省事，还是更看重能随时撤回？" }];
   d.submitTopic(sessionId, id, { conclusion: "先放一小部分用户试，没问题再全量。", noEvidenceReason: "演示", openIssues: ["试用名单还没定"] });
   return [{ say: "已经交给主对话。" }];
@@ -587,7 +599,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, superAgentSettings: true, topics: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, superAgentSettings: true, topics: true, questionBatches: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {

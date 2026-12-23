@@ -2,7 +2,7 @@
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
   AnswerDevice, AssistSettings, Delegation, DisplayIcon, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RemoteRuntime,
-  RemoteTarget, Runtime, Session, SessionConfig, SessionPlugin, TrustedClient,
+  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -104,8 +104,8 @@ export interface AppState {
   requestId?: string | null;
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
-  /** 打开话题或主对话后要滚到的那次交回。 */
-  revealResult?: { sessionId: string; topicSessionId: string; revision: number };
+  /** 打开会话后要滚到的那张卡片：一次交回，或等待回答的提问卡。 */
+  reveal?: { sessionId: string; find: (item: SessionItem) => boolean };
   /** 每加一次，输入框就取得焦点。 */
   focusInput: number;
   /** superAgent 是当前总管的设置，侧栏照常显示。plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */

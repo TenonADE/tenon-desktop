@@ -1,6 +1,20 @@
 // 总管话题的演示：一个总管带着三项还没开始的提议，和几个进度各不相同的话题。
-import type { SessionItem } from "@tenonade/protocol";
+import type { QuestionBatchItem, SessionItem } from "@tenonade/protocol";
 import type { MockDaemon } from "./mock-daemon";
+
+const question = (text: string, title: string, ...options: [label: string, description: string][]) =>
+  ({ question: text, title, options: options.map(([label, description]) => ({ label, description })) }) as QuestionBatchItem["questions"][number];
+
+/** 话题里分两批提的问题，每题第一个选项是推荐。 */
+export const exportQuestions: QuestionBatchItem["questions"] = [
+  question("首版支持哪种格式？", "格式", ["CSV", "Excel 能直接打开，改动最小"], ["JSON", "方便程序读取，普通用户打不开"], ["两种都做", "都能照顾到，测试多一倍"]),
+  question("数据很多时怎么导出？", "数据多时", ["后台生成，好了通知", "页面不会卡住，要多做一个通知"], ["当场下载", "做起来简单，超过 5 万行会超时"]),
+  question("谁可以导出？", "谁能导出", ["只限管理员", "先收紧，以后容易放开"], ["所有成员", "不用申请，客户手机号也会被带出去"]),
+];
+export const fileQuestions: QuestionBatchItem["questions"] = [
+  question("导出的文件保留多久？", "保留多久", ["7 天", "够补下载，也不会一直占空间"], ["30 天", "方便月底对账，占用约多 4 倍"]),
+  question("手机号要不要遮住中间几位？", "手机号", ["遮住", "文件外传时风险小"], ["完整显示", "方便直接联系客户"]),
+];
 
 export function seedTopics(d: MockDaemon): void {
   const main = d.createAgent("rt-claude", ["p-tenon", "p-site"], { title: "总管：官网改版", config: { modelId: "opus", permissionMode: "auto" } }).id;

@@ -7,6 +7,7 @@ import { ContextRefreshRow } from "./context-refresh";
 import { DelegationCard, HandoffRow } from "./delegation-entries";
 import { MessageEntry, ReplyEntry } from "./message-entry";
 import { CompactionRow, ErrorCard, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
+import { QuestionBatchCard } from "./question-batch";
 import { QuestionCard } from "./question-card";
 import { StepsRow } from "./steps";
 import { TopicProposal, TopicResult } from "./topic-entries";
@@ -29,6 +30,7 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
   notice: NoticeRow,
   approval: ApprovalRow,
   question: QuestionCard,
+  questionBatch: QuestionBatchCard,
   topicProposal: TopicProposal,
   topicResult: TopicResult,
 };

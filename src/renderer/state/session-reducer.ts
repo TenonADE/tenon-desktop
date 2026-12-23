@@ -39,6 +39,8 @@ export interface SessionSlice {
   lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
   /** 待回答的审批、委派授权和提问条目 ID。 */
   pendingRequests: string[];
+  /** 等用户处理的提问卡，最多一张。它不挡归档、忙碌判断和审批，所以不算待回答的请求。 */
+  openBatch?: string;
   /** 当前原生会话最近一次报告的用量。 */
   usage?: Omit<UsageUpdated, "type" | "sessionId" | "seq" | "request">;
   /** 当前或最近一次 Run 的原生会话。 */
@@ -103,7 +105,12 @@ function put(slice: SessionSlice, item: SessionItem): SessionSlice {
       item.delegation.permissionRequest && !item.delegation.permissionRequest.decision : item.status === "pending";
     if (waiting) pendingRequests = [...pendingRequests, item.id];
   }
-  return { ...slice, items, index, pendingRequests };
+  let { openBatch } = slice;
+  if (item.type === "questionBatch") {
+    if (item.status === "pending") openBatch = item.id;
+    else if (openBatch === item.id) openBatch = undefined;
+  }
+  return { ...slice, items, index, pendingRequests, openBatch };
 }
 
 /** Run 失败时补一条错误。轮次内已写过同样的错误条目时不再重复显示。 */
@@ -229,14 +236,17 @@ export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): 
   let slice = emptySlice(snapshot.sessionId, previous?.hostId);
   for (const item of snapshot.items) slice = put(slice, item);
   const natives = new Map<string, string>();
+  let lastRun: Run | undefined;
   for (const entity of snapshot.entities) {
     if (entity.type === "Session" && entity.id === snapshot.sessionId) slice.session = entity;
     if (entity.type === "Run" && entity.sessionId === snapshot.sessionId) {
       natives.set(entity.id, entity.nativeSessionId);
       slice = addRun(slice, entity);
-      if (entity.status === "failed") slice = runFailed(slice, entity.id, entity.reason);
+      lastRun = entity;
     }
   }
+  // 更早失败的 Run 之后已有新内容，不在末尾再报一次。
+  if (lastRun?.status === "failed") slice = runFailed(slice, lastRun.id, lastRun.reason);
   const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && natives.has(entity.runId)) as Turn[];
   slice.activeAt = previous?.activeAt;
   for (const turn of turns) slice = touch(startTurn(slice, turn, false), turn.endedAt ?? turn.startedAt);

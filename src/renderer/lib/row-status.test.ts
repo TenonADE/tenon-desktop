@@ -69,6 +69,8 @@ describe("needOf", () => {
 
   it("待答的请求看过也还在；新回复不算", () => {
     expect(needOf({ ...failed, pendingRequests: ["a"] }, 99)).toBe("waiting");
+    expect(needOf({ ...failed, openBatch: "q" }, 99)).toBe("waiting");
+    expect(deriveRowStatus(rowFacts({ ...failed, openBatch: "q" }, 99))).toBe("waiting");
     expect(needOf({ ...failed, lastTurn: { status: "completed", seq: 10 } }, 0)).toBeUndefined();
   });
 

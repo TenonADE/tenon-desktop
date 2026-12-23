@@ -13,7 +13,7 @@ function eligible(state: AppState, id: string) {
   if (!host?.features.inputSuggestions || host.connection.status !== "open" ||
       slice?.stream !== "live" || !slice.session || slice.session.readOnly || slice.session.delegatedFrom ||
       slice.activeTurnId || slice.sending || slice.lastTurn?.status !== "completed" ||
-      slice.pendingRequests.length || host.outbox[id]?.items.length || host.inputs[id]) return;
+      slice.pendingRequests.length || slice.openBatch || host.outbox[id]?.items.length || host.inputs[id]) return;
   const turnId = slice.latestTurn?.id;
   if (turnId && !slice.pluginTurns[turnId]) return turnId;
 }

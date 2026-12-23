@@ -4,7 +4,7 @@ import { hasBackgroundWork, type SessionSlice } from "../state/session-reducer";
 export type RowStatus = "waiting" | "error" | "running" | "interrupted" | "background" | "starting" | "unread" | "idle";
 
 export interface RowFacts {
-  /** 有待处理的审批或提问。 */
+  /** 有待处理的审批、提问或提问卡。 */
   waiting: boolean;
   /** 最近一轮失败。 */
   failed: boolean;
@@ -36,7 +36,7 @@ export function rowFacts(slice: SessionSlice, readSeq: number, background = hasB
   const running = slice.activeTurnId !== undefined;
   const ended = !running ? slice.lastTurn : undefined;
   return {
-    waiting: slice.pendingRequests.length > 0,
+    waiting: slice.pendingRequests.length > 0 || !!slice.openBatch,
     failed: ended?.status === "failed",
     running,
     interrupted: ended?.status === "cancelled",
@@ -49,9 +49,9 @@ export function rowFacts(slice: SessionSlice, readSeq: number, background = hasB
 /** 有后台工作时改为显示 background 的状态，其余状态不用查后台工作。 */
 export const belowBackground = (status: RowStatus) => status === "starting" || status === "unread" || status === "idle";
 
-/** 任务为什么需要用户：有待答的请求（上级助手正在判断的审批不算），或最近一轮失败而用户还没看过。看过的失败只在行上保留出错标记。 */
+/** 任务为什么需要用户：有待答的请求（上级助手正在判断的审批不算）或提问卡，或最近一轮失败而用户还没看过。看过的失败只在行上保留出错标记。 */
 export function needOf(slice: SessionSlice, readSeq: number): "waiting" | "error" | undefined {
-  if (slice.pendingRequests.some((id) => {
+  if (slice.openBatch || slice.pendingRequests.some((id) => {
     const item = slice.items[slice.index[id]!];
     return item?.type !== "approval" || !item.reviewingSession;
   })) return "waiting";

@@ -35,6 +35,17 @@ describe("步骤分组", () => {
   });
 });
 
+it("只回答提问卡的消息不占行，另写了话或带附件的照常显示", () => {
+  const answer = (id: string, turnId: string, extra: object) => ({ ...user(id, turnId), ...extra }) as SessionItem;
+  const rows = groupTimeline([
+    say("m1"), answer("u2", "t2", { answersTo: { itemId: "q" } }), say("m2", "t2"),
+    answer("u3", "t3", { answersTo: { itemId: "q", text: "另外" } }),
+    answer("u4", "t4", { answersTo: { itemId: "q" }, attachments: [{ id: "f", name: "a.txt", size: 1 }] }),
+  ]);
+  expect(rows.map(({ id }) => id)).toEqual(["m1", "m2", "u3", "u4"]);
+  expect(rows[0]).toMatchObject({ end: "turn" });
+});
+
 describe("一轮结束", () => {
   it("改动卡接在最后一条回复后面，进行中不出现", () => {
     const items = [user("u1", "t1"), edit("a"), say("m")];

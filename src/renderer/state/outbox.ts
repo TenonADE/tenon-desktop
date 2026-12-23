@@ -1,5 +1,6 @@
 // 输入框草稿和待发队列：放在 store 里，按电脑分开存进 localStorage，重启后恢复。
 import type { SendTurn, SteerTurn } from "@tenonade/protocol";
+import type { BatchDraft } from "../lib/question-batch";
 import type { InputAttachment } from "./attachments";
 import { draftHost, sessionHost, updateHost, uploads, useApp, writeStored, type AppState } from "./store";
 
@@ -9,7 +10,7 @@ export interface Mention {
   /** 在另一台电脑上的任务，只能读取。 */
   peerId?: string;
 }
-export interface Input { text: string; mentions: Mention[]; attachments?: InputAttachment[] }
+export interface Input { text: string; mentions: Mention[]; attachments?: InputAttachment[]; answers?: BatchDraft }
 
 export interface Queued extends Input {
   /** 也是请求 ID：断线后用它重发同一条命令，daemon 不会执行两次。 */
@@ -18,6 +19,8 @@ export interface Queued extends Input {
   sent?: SendTurn | SteerTurn;
   /** 直接发送的一条，被拒绝时退回输入框。 */
   direct?: boolean;
+  /** 写这句话时已在等待的提问卡。不带回答的话发出后会跳过它，之后才出现的卡则要等用户处理。 */
+  skips?: string;
 }
 
 export interface Outbox {
@@ -43,11 +46,11 @@ export function flushInputs(): void {
     const host = useApp.getState().hosts[id];
     if (!host) continue;
     const inputs = { ...host.inputs };
-    for (const [key, input] of Object.entries(inputs)) {
-      if (!input.attachments) continue;
-      const attachments = input.attachments.filter((file) => !uploads.getState()[file.id]);
-      if (attachments.length) inputs[key] = { ...input, attachments };
-      else if (input.text) inputs[key] = { text: input.text, mentions: input.mentions };
+    for (const [key, { attachments, ...input }] of Object.entries(inputs)) {
+      if (!attachments) continue;
+      const uploaded = attachments.filter((file) => !uploads.getState()[file.id]);
+      if (uploaded.length) inputs[key] = { ...input, attachments: uploaded };
+      else if (input.text || input.answers) inputs[key] = input;
       else delete inputs[key];
     }
     writeStored("inputs", id, inputs);
@@ -60,24 +63,30 @@ export function setInput(key: string, input: Input, hostId?: string): void {
   const host = hostId ? state.hosts[hostId] : inputHost(state, key);
   if (!host) return;
   const { [key]: _, ...rest } = host.inputs;
-  // 输入法和引用选择器只改文字。显式传空数组才清空附件。
+  // 输入法和引用选择器只改文字。显式传空数组才清空附件，显式传 undefined 才清空提问卡的回答。
   const attachments = input.attachments ?? host.inputs[key]?.attachments;
-  const next = { text: input.text, mentions: input.mentions, ...(attachments?.length && { attachments }) };
-  updateHost(host.id, { inputs: next.text || next.attachments ? { ...rest, [key]: next } : rest });
+  const answers = "answers" in input ? input.answers : host.inputs[key]?.answers;
+  const next = { text: input.text, mentions: input.mentions, ...(attachments?.length && { attachments }), ...(answers && { answers }) };
+  updateHost(host.id, { inputs: next.text || next.attachments || answers ? { ...rest, [key]: next } : rest });
   dirty.add(host.id);
   timer ??= setTimeout(flushInputs, 400);
 }
 
 /** 把一段话放回输入框。已经在写别的时接在前面，两边都不丢。 */
-export function restoreInput(key: string, { text, mentions, attachments }: Input): void {
+export function restoreInput(key: string, { text, mentions, attachments, answers }: Input): void {
   const current = inputHost(useApp.getState(), key)?.inputs[key];
   setInput(key, current ? {
     text: [text, current.text].filter(Boolean).join("\n"),
     mentions: [...mentions, ...current.mentions.filter((mention) => !mentions.some((item) => item.id === mention.id))],
     attachments: [...(attachments ?? []), ...(current.attachments ?? [])],
-  } : { text, mentions, attachments });
+    ...(answers && { answers }),
+  } : { text, mentions, attachments, answers });
   flushInputs();
 }
+
+/** 只改提问卡的回答，输入框里写的话不动。 */
+export const setAnswers = (key: string, answers: BatchDraft | undefined): void =>
+  setInput(key, { text: "", mentions: [], ...inputHost(useApp.getState(), key)?.inputs[key], answers });
 
 /** 队列关系到会不会漏发、重发，每次改动立即写。 */
 export function updateOutbox(id: string, change: (box: Outbox) => Outbox): void {
@@ -92,6 +101,12 @@ export function updateOutbox(id: string, change: (box: Outbox) => Outbox): void 
 
 export const removeQueued = (id: string, itemId: string) =>
   updateOutbox(id, (box) => ({ ...box, items: box.items.filter((item) => item.id !== itemId) }));
+
+/** 还等着用户处理的提问卡。回答已经交出去、在排队或等确认时不算。 */
+export function askedBatch(state: AppState, id: string): string | undefined {
+  const openBatch = state.sessions[id]?.openBatch;
+  return sessionHost(state, id)?.outbox[id]?.items.some((item) => item.answers) ? undefined : openBatch;
+}
 
 /** 发出的一条排到其他已发出的后面、还在等的前面。插话没成转为排队时，它仍是下一条。 */
 export function placeSent(items: Queued[], sent: Queued): Queued[] {

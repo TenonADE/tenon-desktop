@@ -5,6 +5,7 @@ import {
   canRespondToItem,
   delegationItemStatus,
   higherPermission,
+  isValidBatchResults,
   PROTOCOL_VERSIONS,
   sessionConfigError,
   unattendedDecision,
@@ -30,6 +31,8 @@ import {
   type PluginViewContent,
   type Project,
   type ProtocolError,
+  type QuestionBatchAnswers,
+  type QuestionBatchItem,
   type QuestionItem,
   type RemoteRuntime,
   type RemoteTarget,
@@ -480,7 +483,8 @@ export class MockDaemon {
 
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
   startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
-    attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string): { turn: Turn; signal: AbortSignal } {
+    attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string,
+    answersTo?: UserMessageItem["answersTo"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
@@ -503,7 +507,7 @@ export class MockDaemon {
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
       type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
     } });
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
@@ -515,8 +519,8 @@ export class MockDaemon {
     const s = this.must(sessionId);
     const timed = s.activeTurn?.id === turnId && s.activeTurn.startedAt !== undefined;
     for (const item of itemsOf(s.log)) {
-      // 委派卡片的状态跟随受托会话，不随发起轮结束。
-      if (item.turnId !== turnId || item.type === "delegation") continue;
+      // 委派卡片的状态跟随受托会话，提问卡等用户的下一句话，都不随发起轮结束。
+      if (item.turnId !== turnId || item.type === "delegation" || item.type === "questionBatch") continue;
       if ((item.type === "approval" || item.type === "question") && item.status === "pending") {
         s.waiters.delete(item.id);
         this.append(sessionId, { type: "ItemUpdated", item: { ...item, status: "expired" } });
@@ -677,6 +681,13 @@ export class MockDaemon {
     this.append(mainSessionId, { type: "ItemAdded", item });
     if (delivered) this.deliverTopic(mainSessionId, item);
     return item;
+  }
+
+  /** 助手提一批问题，合成一张等用户处理的提问卡。 */
+  askQuestions(sessionId: string, turnId: string, questions: QuestionBatchItem["questions"]): string {
+    const id = this.id("batch");
+    this.append(sessionId, { type: "ItemAdded", item: { type: "questionBatch", id, turnId, status: "pending", questions } });
+    return id;
   }
 
   /** 主对话收下一次交回：正在回复时并入当前轮，否则开新一轮。 */
@@ -878,6 +889,27 @@ export class MockDaemon {
     } catch (error) {
       fail(error);
     }
+  }
+
+  /** 用户的一句话对提问卡的影响：带回答的记成已回答，没带的跳过等待中的卡。返回发给助手的全文。 */
+  private takeAnswers(sessionId: string, text: string, answers?: QuestionBatchAnswers): { text: string; answersTo?: UserMessageItem["answersTo"] } {
+    const cards = itemsOf(this.must(sessionId).log).filter((item) => item.type === "questionBatch");
+    if (!answers) {
+      const open = cards.find((item) => item.status === "pending");
+      if (open) this.append(sessionId, { type: "ItemUpdated", item: { ...open, status: "skipped" } });
+      return { text };
+    }
+    const card = cards.find((item) => item.id === answers.itemId);
+    if (!card) throw commandError("NotFound", "Unknown question batch");
+    if (card.status !== "pending") throw commandError("NotPending", "Question batch already settled");
+    const { results } = answers;
+    if (!isValidBatchResults(card.questions, results)) throw commandError("InvalidArguments", "Answers do not match the questions");
+    this.append(sessionId, { type: "ItemUpdated", item: { ...card, status: "answered", results } });
+    const lines = card.questions.flatMap(({ question, options }, index) => {
+      const { option, text: own } = results[index]!;
+      return [`Q: ${question}`, `A: ${option === undefined ? own ?? "(no answer)" : options[option]!.label}`];
+    });
+    return { text: [lines.join("\n"), ...(text ? [text] : [])].join("\n\n"), answersTo: { itemId: card.id, ...(text && { text }) } };
   }
 
   /** 核对回答后原子写入 answered，密文问题不记录答案。 */
@@ -1139,8 +1171,9 @@ export class MockDaemon {
         if (s.session.readOnly) throw new Error("只读会话不能发送消息");
         if (s.activeTurn) throw commandError("TurnBusy", "会话正在运行");
         const attachments = this.attached(s.session, command.attachments);
+        const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers);
         if (command.config) this.update(command.sessionId, { ...s.session, config: command.config });
-        return this.startTurn(command.sessionId, command.text, command.config, true, command.references, attachments, command.remoteReferences).turn;
+        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo).turn;
       }
       case "DecideDelegation": {
         const { sessionId, delegationId, decision } = command;
@@ -1168,12 +1201,13 @@ export class MockDaemon {
       case "AnswerQuestion":
         return this.answer(command);
       case "SteerTurn": {
-        const { sessionId, turnId, text, references, remoteReferences } = command;
+        const { sessionId, turnId, references, remoteReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
+        const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers);
         this.append(sessionId, { type: "ItemAdded", item: {
           type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
-          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }),
+          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
         } });
         return { type: "Ok" };
       }

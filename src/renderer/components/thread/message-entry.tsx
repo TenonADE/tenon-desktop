@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
-import { replyShowsStats, type ReplyItem } from "@/lib/group-timeline";
+import { replyShowsStats, spokenText, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
@@ -133,15 +133,16 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const wake = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
+  const text = spokenText(item);
   const entry = wake ? <PluginWake sessionId={sessionId} item={item} wake={wake} /> : (
     <div className="flex flex-col items-end gap-2">
       {item.attachments && hostId && <MessageAttachments hostId={hostId} attachments={item.attachments} />}
-      {(item.text || item.references || item.remoteReferences || item.replyFrom) && (
+      {(text || item.references || item.remoteReferences || item.replyFrom) && (
         <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 leading-[1.55] break-words whitespace-pre-wrap text-fg">
           {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
           {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
           {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
-          <span>{item.text}</span>
+          <span>{text}</span>
         </div>
       )}
     </div>

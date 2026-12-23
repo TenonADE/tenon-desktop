@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
+import { answeredCount } from "@/lib/question-batch";
 import { editQueued, resumeQueue, sendModeOf, sendQueuedNow } from "@/state/actions";
 import { removeQueued, type Queued } from "@/state/outbox";
 import { sessionHost, sessionOnline, useApp } from "@/state/store";
@@ -12,7 +13,8 @@ function Row({ id, item }: { id: string; item: Queued }) {
   const t = useT();
   const online = useApp((state) => sessionOnline(state, id));
   const mode = useApp((state) => sendModeOf(state, id, item));
-  const text = item.text || attachmentLabel(item.attachments);
+  const answers = item.answers && t("batch.count", { count: answeredCount(item.answers.picks) });
+  const text = [answers, item.text || attachmentLabel(item.attachments)].filter(Boolean).join(" · ");
   const count = item.attachments?.length ?? 0;
   const steering = item.sent?.type === "SteerTurn";
   return (

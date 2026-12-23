@@ -5,10 +5,11 @@ import { toastError } from "../components/ui/toast";
 import { CHUNK } from "../lib/attachments";
 import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment, retryAttachment, saveAttachment } from "./attachments";
 import { clientFor } from "./connections";
+import type { Pick } from "../lib/question-batch";
 import { commandError, itemsOf, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import { changeConfig, decideDelegation, editQueued, resumeQueue, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
 import { acceptSuggestion, watchSuggestion } from "./suggestions";
-import { flushInputs, setInput, updateOutbox } from "./outbox";
+import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
 import { updateHost, updateSlice, uploads, useApp } from "./store";
 
 vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<typeof toastError>() }));
@@ -48,8 +49,8 @@ const connect = async () => {
   await until(() => state().sessions[id]?.session !== undefined);
 };
 
-async function setup(steer = true, commands?: CommandHandlers, steerReferences = true) {
-  daemon = new MockDaemon({ commands, features: { steerReferences, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer)] });
+async function setup(steer = true, commands?: CommandHandlers, steerReferences = true, questionBatches = true) {
+  daemon = new MockDaemon({ commands, features: { steerReferences, questionBatches, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer)] });
   id = daemon.createSession("p", "r").id;
   daemon.startRun(id);
   await connect();
@@ -314,6 +315,187 @@ describe("重启", () => {
     expect(said()).toEqual(["第一句", "第二句", "之后再做"]);
   });
 
+});
+
+describe("提问卡", () => {
+  const questions: Parameters<MockDaemon["askQuestions"]>[2] = [
+    { question: "哪种格式？", title: "格式", options: [{ label: "CSV", description: "能直接打开" }, { label: "JSON", description: "方便程序读" }] },
+    { question: "谁可以导出？", title: "谁能导出", options: [{ label: "管理员", description: "先收紧" }, { label: "所有人", description: "不用申请" }] },
+  ];
+  const input = () => state().hosts.local.inputs[id];
+  const ask = async () => {
+    const itemId = daemon.askQuestions(id, activeTurn()!, questions);
+    await until(() => slice().openBatch === itemId);
+    return itemId;
+  };
+  const idle = async () => {
+    finish();
+    await until(() => slice().activeTurnId === undefined);
+  };
+  const pick = (itemId: string, ...picks: Pick[]) => setAnswers(id, { itemId, picks });
+  const card = (itemId: string) => itemsOf(daemon.sessions.get(id)!.log).find((item) => item.id === itemId);
+  const last = () => itemsOf(daemon.sessions.get(id)!.log).at(-1);
+
+  it("选了几题又写了话，附件、引用和回答一起发出，发完清空", async () => {
+    await setup();
+    const itemId = await ask();
+    await idle();
+    const attachment = await attach("one.txt");
+    pick(itemId, { choice: 1 }, {});
+    setInput(id, { text: "先做最简单的 @旧任务", mentions: [{ id: "old", title: "旧任务" }] });
+    void sendInput(id);
+    await until(() => said().length === 2);
+    expect(card(itemId)).toMatchObject({ status: "answered", results: [{ option: 1 }, {}] });
+    expect(last()).toMatchObject({
+      text: "Q: 哪种格式？\nA: JSON\nQ: 谁可以导出？\nA: (no answer)\n\n先做最简单的 @旧任务",
+      answersTo: { itemId, text: "先做最简单的 @旧任务" }, attachments: [attachment], references: ["old"],
+    });
+    await until(() => queue().length === 0 && !slice().openBatch);
+    expect(input()).toBeUndefined();
+  });
+
+  it("一题没答时按普通消息发送，卡片变为已跳过；没写话时不发", async () => {
+    await setup();
+    const itemId = await ask();
+    await idle();
+    pick(itemId, { text: "写了又没选" }, { choice: "own", text: "  " });
+    void sendInput(id);
+    expect(queue()).toEqual([]);
+    void say("换个方向");
+    await until(() => said().length === 2);
+    expect(said()[1]).toBe("换个方向");
+    expect(card(itemId)).toMatchObject({ status: "skipped" });
+    expect(last()).not.toHaveProperty("answersTo");
+  });
+
+  it("能插话时回答进当前这一轮", async () => {
+    await setup();
+    const turnId = activeTurn();
+    const itemId = await ask();
+    pick(itemId, { choice: 0 }, { choice: "own", text: " 财务 " });
+    void sendInput(id);
+    await until(() => said().length === 2);
+    expect(last()).toMatchObject({ turnId, answersTo: { itemId } });
+    expect(card(itemId)).toMatchObject({ results: [{ option: 0 }, { text: "财务" }] });
+  });
+
+  it("不能插话时回答排队，本轮结束后越过卡片先发；卡片出现前排队的话随后再发", async () => {
+    await setup(false);
+    void say("之前排的");
+    const itemId = await ask();
+    pick(itemId, { choice: 0 }, {});
+    expect(askedBatch(state(), id)).toBe(itemId);
+    void sendInput(id);
+    expect(queue()).toEqual(["", "之前排的"]);
+    expect(askedBatch(state(), id)).toBeUndefined();
+    finish();
+    await until(() => said().length === 2 && slice().activeTurnId !== undefined);
+    expect(said()[1]).toMatch(/^Q: 哪种格式/);
+    expect(queue()).toEqual(["之前排的"]);
+    finish();
+    await until(() => said().length === 3);
+    expect(said()[2]).toBe("之前排的");
+  });
+
+  it("卡片出现前排队的话等卡片处理后再发，看到卡片后排队的话会跳过它", async () => {
+    await setup(false);
+    void say("之前排的");
+    const itemId = await ask();
+    await idle();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(queue()).toEqual(["之前排的"]);
+    resumeQueue(id);
+    expect(said()).toEqual(["第一句"]);
+    expect(card(itemId)).toMatchObject({ status: "pending" });
+
+    void say("不逐题答了");
+    await until(() => said().length === 2 && slice().activeTurnId !== undefined);
+    expect(card(itemId)).toMatchObject({ status: "skipped" });
+    const second = await ask();
+    void say("这批也先不答");
+    finish();
+    await until(() => said().length === 3);
+    expect(said()[2]).toBe("这批也先不答");
+    expect(card(second)).toMatchObject({ status: "skipped" });
+  });
+
+  it.each([[true, "send"], [true, "steer"], [false, "queue"]] as const)("已在别处回答时，另写的话退回输入框，不重发（插话 %s，%s）", async (steer, mode) => {
+    await setup(steer, { [mode === "steer" ? "SteerTurn" : "SendTurn"]: ((command: { text: string }) => {
+      if (command.text === "第一句") return daemon.startTurn(id, command.text).turn;
+      throw commandError("NotPending", "Settled");
+    }) as never });
+    const itemId = await ask();
+    if (mode === "send") await idle();
+    pick(itemId, { choice: 0 }, {});
+    void say("另外写的");
+    if (mode === "queue") finish();
+    await until(() => input()?.text === "另外写的");
+    expect(queue()).toEqual([]);
+    expect(vi.mocked(toastError)).toHaveBeenLastCalledWith("没有发出，这些问题已在别处处理", "你另写的话已放回输入框。");
+    // 卡片的新状态到了以后，选择才清掉。
+    expect(input()?.answers?.itemId).toBe(itemId);
+    const item = card(itemId) as Extract<ReturnType<typeof card>, { type: "questionBatch" }>;
+    daemon.append(id, { type: "ItemUpdated", item: { ...item, status: "skipped" } });
+    await until(() => !input()?.answers);
+    expect(input()?.text).toBe("另外写的");
+  });
+
+  it("被拒绝或没能送达时选择还在，重启后也在", async () => {
+    await setup();
+    const itemId = await ask();
+    await idle();
+    const picks = [{ choice: 0 }, { choice: "own" as const, text: "财务" }];
+    const session = daemon.sessions.get(id)!;
+    session.session = { ...session.session, readOnly: true };
+    pick(itemId, ...picks);
+    void sendInput(id);
+    expect(input()).toBeUndefined();
+    await until(() => input()?.answers !== undefined);
+    expect(input()).toMatchObject({ text: "", answers: { itemId, picks } });
+    session.session = { ...session.session, readOnly: false };
+
+    await connect();
+    await until(() => slice().stream === "live");
+    expect(input()?.answers).toEqual({ itemId, picks });
+
+    void sendInput(id);
+    await until(() => said().length === 2 && !slice().openBatch);
+    expect(input()).toBeUndefined();
+    // 助手没收到输入，daemon 把卡恢复为等待。
+    const { results: _, ...item } = card(itemId) as Extract<ReturnType<typeof card>, { type: "questionBatch" }>;
+    daemon.append(id, { type: "ItemUpdated", item: { ...item, status: "pending" } });
+    finish("failed");
+    await until(() => slice().openBatch === itemId);
+    expect(input()?.answers).toEqual({ itemId, picks });
+  });
+
+  it("对方没有这项能力时不带回答，说的话照常发出", async () => {
+    await setup(true, undefined, true, false);
+    const itemId = await ask();
+    await idle();
+    pick(itemId, { choice: 0 }, {});
+    void say("直接说");
+    await until(() => said().length === 2);
+    expect(said()[1]).toBe("直接说");
+    await expect(clientFor("local").request({ type: "SendTurn", sessionId: id, text: "", answers: { itemId, results: [{ option: 0 }] } }))
+      .rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+  });
+
+  it("模拟 daemon 按契约拒绝无效回答，卡片不随轮次结束", async () => {
+    await setup();
+    const itemId = await ask();
+    finish("cancelled");
+    await until(() => slice().activeTurnId === undefined);
+    expect(slice().openBatch).toBe(itemId);
+    const answer = (batch: string, results: [{ option: number }] | [{ option: number }, object]) =>
+      clientFor("local").request({ type: "SendTurn", sessionId: id, text: "", answers: { itemId: batch, results } });
+    await expect(answer("other", [{ option: 0 }, {}])).rejects.toMatchObject({ error: { code: "NotFound" } });
+    await expect(answer(itemId, [{ option: 0 }])).rejects.toMatchObject({ error: { code: "InvalidArguments" } });
+    await expect(answer(itemId, [{ option: 5 }, {}])).rejects.toMatchObject({ error: { code: "InvalidArguments" } });
+    await answer(itemId, [{ option: 0 }, {}]);
+    finish();
+    await expect(answer(itemId, [{ option: 0 }, {}])).rejects.toMatchObject({ error: { code: "NotPending" } });
+  });
 });
 
 describe("已有任务改配置", () => {

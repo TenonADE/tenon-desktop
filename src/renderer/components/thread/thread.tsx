@@ -1,16 +1,16 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import type { SessionItem } from "@tenonade/protocol";
-import { ChevronDown, MessageSquareText } from "lucide-react";
+import { ChevronDown, ChevronUp, MessageSquareText } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachmentLabel } from "@/components/attachment";
 import { cn } from "@/lib/cn";
-import { groupTimeline, type ThreadItem } from "@/lib/group-timeline";
-import { isResult } from "@/lib/topics";
-import { topicResultRevealed } from "@/state/actions";
+import { groupTimeline, spokenText, type ThreadItem } from "@/lib/group-timeline";
+import { revealed } from "@/state/actions";
+import { askedBatch } from "@/state/outbox";
 import { sessionOnline, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ThreadRow } from "./registry";
-import { Divider } from "./row";
+import { Divider, WaitDot } from "./row";
 import { feed, setExpanded, ThreadContext } from "./scope";
 import { TurnStatus } from "./turn-status";
 import { TurnTicks, type TurnMark } from "./turn-ticks";
@@ -22,8 +22,21 @@ const AWAY = 40;
 const HOLD_MS = 420;
 /** 跳到某一轮或某一步时，它离顶边的距离。 */
 const JUMP_MARGIN = 32;
+/** 提问卡露出来不到这么多，就算滚出了画面。 */
+const CARD_PEEK = 60;
 /** 跳到某一步后，继续对准的时间。 */
 const SETTLE_MS = 250;
+
+const revealSelector = (id: string) => `[data-reveal="${CSS.escape(id)}"]`;
+
+/** 提问卡在视口的哪一边，看得到时为 undefined。滚远后这一行会卸载，这时按 offset 判断。 */
+function cardSide(feedNode: HTMLElement, id: string, offset: number): Edges["asked"] {
+  const card = feedNode.querySelector(revealSelector(id))?.getBoundingClientRect();
+  if (!card) return offset > 0 ? "below" : "above";
+  const view = feedNode.getBoundingClientRect();
+  if (card.top > view.bottom - CARD_PEEK) return "below";
+  return card.bottom < view.top + CARD_PEEK ? "above" : undefined;
+}
 
 const nextFrame = () => new Promise(requestAnimationFrame);
 
@@ -34,6 +47,8 @@ interface Edges {
   leftAt?: SessionItem[];
   /** 视口里正在看的是第几轮。 */
   turn: number;
+  /** 等待回答的提问卡不在视口里时，它在哪一边。 */
+  asked?: "above" | "below" | undefined;
 }
 
 /** 消息流：虚拟列表，默认贴底；往上翻后不再跟随，出现“回到底部”。断线时内容置灰，仍可翻看和复制。 */
@@ -46,30 +61,36 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const online = useApp((state) => sessionOnline(state, sessionId));
   const items = useMemo(() => groupTimeline(entries, activeTurnId), [entries, activeTurnId]);
   const turns = useMemo(() => items.flatMap((item): TurnMark[] =>
-    item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]) ? [{ id: item.id, text: item.text || attachmentLabel(item.attachments) }] : []), [items, pluginTurns]);
+    item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]) ? [{ id: item.id, text: spokenText(item) || attachmentLabel(item.attachments) }] : []), [items, pluginTurns]);
+
+  const batchId = useApp((state) => askedBatch(state, sessionId));
+  const batch = items.find((item) => item.id === batchId);
+  const questions = batch?.type === "questionBatch" ? batch.questions.length : 0;
 
   const list = useRef<LegendListRef>(null);
   const [edges, setEdges] = useState<Edges>({ start: true, end: true, turn: 0 });
-  const latest = useRef({ entries, items, turns });
+  const latest = useRef({ entries, items, turns, batchId });
   useEffect(() => {
-    latest.current = { entries, items, turns };
+    latest.current = { entries, items, turns, batchId };
   });
 
   const measure = useCallback(() => {
     const state = list.current?.getState();
     if (!state) return;
-    const { entries: now, turns: marks } = latest.current;
+    const { entries: now, turns: marks, batchId: waiting } = latest.current;
     const start = state.scroll <= 1;
     const end = state.distanceFromEnd <= AWAY;
     // 贴着底部时当前轮就是最后一轮，否则取顶边附近往上最近的一句。
     const at = state.distanceFromEnd <= 4 ? marks.length - 1
       : marks.findLastIndex(({ id }) => (state.positionByKey(id) ?? Infinity) <= state.scroll + 90);
     const turn = Math.max(0, at);
-    setEdges((before) => before.start === start && before.end === end && before.turn === turn ? before
-      : { start, end, turn, ...(end ? {} : { leftAt: before.leftAt ?? now }) });
+    const node = list.current!.getScrollableNode();
+    const asked = waiting && node ? cardSide(node, waiting, (state.positionByKey(waiting) ?? 0) - state.scroll) : undefined;
+    setEdges((before) => before.start === start && before.end === end && before.turn === turn && before.asked === asked ? before
+      : { start, end, turn, asked, ...(end ? {} : { leftAt: before.leftAt ?? now }) });
   }, []);
   useEffect(() => list.current?.getState().listen("totalSize", () => requestAnimationFrame(measure)), [measure]);
-  useEffect(measure, [measure, turns.length]);
+  useEffect(measure, [measure, turns.length, batchId]);
 
   const [holding, setHolding] = useState<"expand" | "jump">();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -110,14 +131,15 @@ export function Thread({ sessionId }: { sessionId: string }) {
     setExpanded(sessionId, row.id, true);
     return jump(row.id, `[data-step="${CSS.escape(stepId)}"]`);
   }, [jump, sessionId]);
-  // 从话题或主对话跳过来，等这次交回载入后再滚过去。
-  const target = useApp(({ revealResult }) => revealResult?.sessionId === sessionId ? revealResult : undefined);
-  const resultId = target && entries.find((item) => isResult(item, target.topicSessionId, target.revision))?.id;
+  // 打开会话时要定位的卡片，等它载入后再滚过去。
+  const jumpToCard = useCallback((id: string) => jump(id, revealSelector(id)), [jump]);
+  const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
+  const targetId = target && entries.find(target.find)?.id;
   useEffect(() => {
-    if (!resultId) return;
-    topicResultRevealed();
-    void nextFrame().then(() => jump(resultId, `[data-result="${CSS.escape(resultId)}"]`));
-  }, [jump, resultId]);
+    if (!targetId) return;
+    revealed();
+    void nextFrame().then(() => jumpToCard(targetId));
+  }, [jumpToCard, targetId]);
   useEffect(() => {
     feed.reveal = (stepId) => void reveal(stepId);
     return () => {
@@ -157,13 +179,24 @@ export function Thread({ sessionId }: { sessionId: string }) {
           type="button" aria-label={t(hasNew ? "steps.toBottomNew" : "steps.toBottom")}
           disabled={edges.end} onClick={() => void list.current?.scrollToEnd({ animated: true })}
           className={cn(
-            "absolute bottom-3 left-1/2 -ml-[17px] grid size-8.5 place-items-center rounded-full bg-popover text-fg-body shadow-popover transition-[opacity,transform] outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
+            "absolute left-1/2 -ml-[17px] grid size-8.5 place-items-center rounded-full bg-popover text-fg-body shadow-popover transition-[opacity,transform] outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
+            questions && edges.asked ? "bottom-13" : "bottom-3",
             edges.end && "invisible translate-y-1.5 opacity-0",
           )}
         >
           <ChevronDown className="size-4" />
           {hasNew && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-popover" />}
         </button>
+        {batchId && questions > 0 && edges.asked && (
+          <button
+            type="button" onClick={() => void jumpToCard(batchId)}
+            className="absolute bottom-3 left-1/2 flex h-7.5 -translate-x-1/2 items-center gap-2 rounded-full bg-popover px-3 text-xs whitespace-nowrap text-status-waiting shadow-popover outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <WaitDot />
+            {t("batch.waiting", { count: questions })}
+            {edges.asked === "above" ? <ChevronUp aria-hidden className="size-3.5" /> : <ChevronDown aria-hidden className="size-3.5" />}
+          </button>
+        )}
       </div>
     </ThreadContext>
   );

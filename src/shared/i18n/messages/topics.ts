@@ -1,6 +1,6 @@
 import { messages } from "../define";
 
-/** 总管的话题。 */
+/** 总管的话题，和话题里的提问卡。 */
 export const topics = messages({
   "topic.open": "开话题",
   "topic.new": "新话题",
@@ -38,6 +38,23 @@ export const topics = messages({
   "topic.full": "这个话题快满了",
   "topic.next": "开新话题",
   "topic.nextArchive": "开新话题并归档当前",
+  "batch.waiting": "{count} 个问题等你回答",
+  "batch.recommended": "推荐",
+  "batch.own": "自己输入",
+  "batch.ownOf": "{question}自己输入",
+  "batch.left": "还有 {count} 题没答，可以跳过",
+  "batch.all": "全部按推荐",
+  "batch.rest": "其余按推荐",
+  "batch.send": "发送 {count} 个回答",
+  "batch.count": "{count} 个回答",
+  "batch.queued": "已排队，这一轮结束后发出",
+  "batch.answered": "已回答",
+  "batch.partial": "回答了 {answered} 题，跳过 {skipped} 题",
+  "batch.skipped": "跳过了 {count} 个问题",
+  "batch.skip": "跳过",
+  "batch.placeholder": "不想逐题回答，可以直接在这里说",
+  "batch.taken": "没有发出，这些问题已在别处处理",
+  "batch.takenKept": "你另写的话已放回输入框。",
 }, {
   "topic.open": "New topic",
   "topic.new": "New topic",
@@ -75,4 +92,21 @@ export const topics = messages({
   "topic.full": "This topic is almost full",
   "topic.next": "New topic",
   "topic.nextArchive": "New topic and archive this one",
+  "batch.waiting": { one: "{count} question for you", other: "{count} questions for you" },
+  "batch.recommended": "Recommended",
+  "batch.own": "Type your own",
+  "batch.ownOf": "{question} Type your own",
+  "batch.left": { one: "{count} question left. You can skip it", other: "{count} questions left. You can skip them" },
+  "batch.all": "Use all recommended",
+  "batch.rest": "Use recommended for the rest",
+  "batch.send": { one: "Send {count} answer", other: "Send {count} answers" },
+  "batch.count": { one: "{count} answer", other: "{count} answers" },
+  "batch.queued": "Queued. Sends when this turn ends",
+  "batch.answered": "Answered",
+  "batch.partial": "Answered {answered}, skipped {skipped}",
+  "batch.skipped": { one: "Skipped {count} question", other: "Skipped {count} questions" },
+  "batch.skip": "Skipped",
+  "batch.placeholder": "Rather not go one by one? Just say it here",
+  "batch.taken": "Not sent. These questions were already handled elsewhere",
+  "batch.takenKept": "What you wrote is back in the message box.",
 });

@@ -3,7 +3,7 @@ import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
   UpdateDevice, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -12,14 +12,16 @@ import { MAX_ATTACHMENTS } from "../lib/attachments";
 import { coalesce } from "../lib/coalesce";
 import { peerErrorHint } from "../lib/peers";
 import { applyPlugins, coordinatorPlugin, isCoordinator, manageProjects, superAgent as agentBinding } from "../lib/plugins";
+import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
 import { mergeConfig, sameConfig } from "../lib/session-config";
 import { withinTask } from "../lib/sidebar-groups";
+import { isResult } from "../lib/topics";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import {
-  flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setInput, updateOutbox, type Input, type Queued,
+  flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, updateOutbox, type Input, type Outbox, type Queued,
 } from "./outbox";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
@@ -262,6 +264,7 @@ function follow(id: string): void {
         }
         updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
+        if (isLive && event.type === "ItemUpdated" && event.item.type === "questionBatch") settleAnswers(id, before?.items[before.index[event.item.id]!]);
         // 正在看的会话，新完成的回复和失败直接算已读。进程退出时 RunEnded 紧跟在 TurnEnded 后面。
         const { selectedId, page } = useApp.getState();
         if ((event.type === "TurnEnded" || event.type === "RunEnded") && selectedId === id && !page) markRead(id);
@@ -275,6 +278,7 @@ function follow(id: string): void {
       },
       onLive: () => {
         updateSlice(id, (slice) => ({ ...slice, stream: "live" }));
+        settleAnswers(id);
         pump(id);
       },
     },
@@ -352,8 +356,11 @@ async function refresh({ client: c, projects, sessions }: Connection): Promise<v
 }
 
 export function selectSession(id: string | null, requestId?: string): void {
-  if (id && !useApp.getState().sessions[id]) return toastError(t("error.noClient"));
-  useApp.setState({ selectedId: id, requestId, page: undefined });
+  const slice = id ? useApp.getState().sessions[id] : undefined;
+  if (id && !slice) return toastError(t("error.noClient"));
+  // 有提问卡在等时，打开就定位到它。
+  const reveal = id && slice?.openBatch ? { sessionId: id, find: (item: SessionItem) => item.id === slice.openBatch } : undefined;
+  useApp.setState({ selectedId: id, requestId, page: undefined, reveal });
   if (id) markRead(id);
 }
 
@@ -900,20 +907,24 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   const input = host.inputs[key];
   if (!input) return;
   const text = input.text.trim();
-  if (!text && !input.attachments?.length) return;
+  const openBatch = state.sessions[key]?.openBatch;
+  const { answers: draft, ...message } = input;
+  const answers = draft && host.features.questionBatches && draft.itemId === openBatch && answeredCount(draft.picks) ? draft : undefined;
+  if (!text && !input.attachments?.length && !answers) return;
   if (input.attachments?.length) {
     const blocked = attachmentBlock(state, key);
     if (blocked) return toastError(t(blocked === "remote" ? "file.remote" : "client.upgrade"));
     if (input.attachments.length > MAX_ATTACHMENTS) return toastError(t("file.count"));
     if (input.attachments.some(({ id }) => uploads.getState()[id])) return;
   }
-  const item: Queued = { ...input, id: crypto.randomUUID(), text };
+  const item: Queued = { ...message, id: crypto.randomUUID(), text, ...(answers ? { answers } : openBatch && { skips: openBatch }) };
   if (isDraftKey(key)) return createTask(key, item);
-  setInput(key, { text: "", mentions: [], attachments: [] });
+  setInput(key, { text: "", mentions: [], attachments: [], answers: undefined });
   const mode = sendModeOf(state, key, item);
   if (mode === "send") post(key, { ...item, direct: true }, "send");
   else if (mode === "steer" && !queue) post(key, item, "steer");
-  else updateOutbox(key, (box) => ({ ...box, items: [...box.items, item] }));
+  // 回答排在其他话前面，本轮结束后先发。
+  else updateOutbox(key, (box) => ({ ...box, items: answers ? placeSent(box.items, item) : [...box.items, item] }));
   flushInputs();
 }
 
@@ -960,7 +971,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
   }
 }
 
-function commandFor(id: string, { text, mentions, attachments }: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
+function commandFor(id: string, { text, mentions, attachments, answers }: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
   const state = useApp.getState();
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
@@ -969,6 +980,7 @@ function commandFor(id: string, { text, mentions, attachments }: Input, mode: "s
   const message = {
     sessionId: id, text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
+    ...(answers && { answers: { itemId: answers.itemId, results: resultsOf(answers.picks) } }),
   };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   return {
@@ -1014,10 +1026,14 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
   const busy = sent.type === "SendTurn" && (code === "TurnBusy" || code === "SessionBusy");
   const uncertain = sent.type === "SteerTurn" &&
     (!(error instanceof RequestError) || code === "SteerUnconfirmed" || code === "InternalError");
-  if ((item.direct && !busy) || code === "AttachmentNotFound" || uncertain) {
+  // 回答没被收下时再发也一样，退回去让用户重填。
+  const unanswered = !!item.answers && ["NotPending", "NotFound", "InvalidArguments"].includes(code ?? "");
+  if ((item.direct && !busy) || code === "AttachmentNotFound" || uncertain || unanswered) {
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
     restoreInput(id, item);
-    toastError(t(uncertain ? "error.steerUnconfirmed" : "error.send"), errorText(error));
+    settleAnswers(id);
+    if (code === "NotPending") toastError(t("batch.taken"), item.text || item.attachments ? t("batch.takenKept") : undefined);
+    else toastError(t(uncertain ? "error.steerUnconfirmed" : "error.send"), errorText(error));
     return;
   }
   const { sent: _, direct: _direct, ...queued } = item;
@@ -1033,6 +1049,19 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
   if (busy) setTimeout(() => pump(id), 1000);
 }
 
+/** 提问卡处理完后清掉填到一半的回答。daemon 没能送达而恢复等待时，把交上去的回答填回来。 */
+function settleAnswers(id: string, before?: SessionItem): void {
+  const state = useApp.getState();
+  const draft = sessionHost(state, id)?.inputs[id]?.answers;
+  const openBatch = state.sessions[id]?.openBatch;
+  if (draft && draft.itemId !== openBatch) setAnswers(id, undefined);
+  if (before?.type === "questionBatch" && before.results && before.id === openBatch) setAnswers(id, { itemId: before.id, picks: picksOf(before.results) });
+}
+
+/** 下一条该发的话。提问卡在等时，只发回答它的，和写的时候已经看到它的。 */
+const nextQueued = ({ items }: Outbox, { openBatch }: SessionSlice) =>
+  items.find((item) => item.answers || !openBatch || item.skips === openBatch);
+
 /** 推进一个会话的队列：重发结果不明的；空闲、没有等用户确认的事且上一轮正常结束时，发出下一条。 */
 function pump(id: string): void {
   const state = useApp.getState();
@@ -1043,8 +1072,10 @@ function pump(id: string): void {
   if (slice.stream !== "live") return;
   const { inFlight } = sessionConnection(id);
   for (const item of box.items) if (item.sent && !inFlight.has(item.id)) void deliver(id, item, item.sent);
-  if (box.paused || isBusy(slice) || slice.pendingRequests.length || box.items.some((item) => item.sent)) return;
-  if (slice.lastTurn?.status === "completed") post(id, box.items[0]!, "send");
+  if (box.paused || isBusy(slice) || box.items.some((item) => item.sent)) return;
+  const next = nextQueued(box, slice);
+  if (!next || (slice.pendingRequests.length && !next.answers)) return;
+  if (slice.lastTurn?.status === "completed") post(id, next, "send");
   else updateOutbox(id, (current) => ({ ...current, paused: true }));
 }
 
@@ -1064,8 +1095,10 @@ export function resumeQueue(id: string): void {
   updateOutbox(id, ({ items }) => ({ items }));
   const state = useApp.getState();
   const { sessions } = state;
-  const first = sessionHost(state, id)?.outbox[id]?.items[0];
-  if (first && !first.sent && !isBusy(sessions[id]!)) post(id, first, "send");
+  const box = sessionHost(state, id)?.outbox[id];
+  if (!box || isBusy(sessions[id]!) || box.items.some((item) => item.sent)) return;
+  const next = nextQueued(box, sessions[id]!);
+  if (next) post(id, next, "send");
 }
 
 /** 放回输入框修改。 */
@@ -1270,10 +1303,10 @@ export async function startProposal(sessionId: string, itemId: string, topicId: 
 export function openTopicResult(from: string, { topicSessionId, mainSessionId, revision }: TopicResultItem): void {
   const sessionId = from === topicSessionId ? mainSessionId : topicSessionId;
   openSession(sessionId, sessionHost(useApp.getState(), from)?.id);
-  useApp.setState({ revealResult: { sessionId, topicSessionId, revision } });
+  useApp.setState({ reveal: { sessionId, find: (item) => isResult(item, topicSessionId, revision) } });
 }
 
-export const topicResultRevealed = (): void => useApp.setState({ revealResult: undefined });
+export const revealed = (): void => useApp.setState({ reveal: undefined });
 
 /** 新建无项目会话处理 CLI 更新失败：发出处理目标后打开它，不自动执行任何命令。 */
 export async function handUpdateFailureToAgent(hostId: string, failed: Runtime, runtimeId: string, message: string): Promise<boolean> {

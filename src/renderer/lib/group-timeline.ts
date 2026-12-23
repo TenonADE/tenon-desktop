@@ -1,5 +1,5 @@
 // 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件。
-import type { AgentMessageItem, ReasoningItem, SessionItem, ToolItem } from "@tenonade/protocol";
+import type { AgentMessageItem, ReasoningItem, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
 
 export type StepItem = ToolItem | ReasoningItem;
 export type StepsItem = { type: "steps"; id: string; steps: StepItem[] };
@@ -21,6 +21,9 @@ export const replyShowsStats = (message: AgentMessageItem) => message.status ===
 
 export const hasChanges = (item: SessionItem): item is ToolItem =>
   item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
+
+/** 用户自己写的话。回答提问卡的内容显示在卡上，这里只取另写的。 */
+export const spokenText = ({ text, answersTo }: UserMessageItem) => (answersTo ? answersTo.text ?? "" : text);
 
 /** activeTurnId 是还在进行的一轮，它的改动卡和回复操作等结束后再出现。 */
 export function groupTimeline(items: readonly SessionItem[], activeTurnId?: string): ThreadItem[] {
@@ -56,7 +59,7 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
       if (!item.text) continue;
       reply = { type: "reply", id: item.id, message: item, edits: [] };
       out.push(reply);
-    } else out.push(item);
+    } else if (item.type !== "userMessage" || spokenText(item) || item.attachments) out.push(item);
   }
   endTurn(true);
   return out;

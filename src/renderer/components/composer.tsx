@@ -8,6 +8,7 @@ import { shortcut } from "@/lib/shortcuts";
 import { discoveryHint, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, newDraft, sendInput, sendModeOf, stopTurn } from "@/state/actions";
+import { askedBatch } from "@/state/outbox";
 import { capitalize, composerHost, isSuperAgent, useApp } from "@/state/store";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
 import { useShell } from "@/state/shell";
@@ -55,6 +56,7 @@ export function Composer() {
     return sessionCollaboration && inputCommands && fileSearch;
   });
   const topic = useApp((state) => !id && !!state.draft.topic);
+  const asked = useApp((state) => !!id && !!askedBatch(state, id));
   const agent = useApp((state) => !!id && isSuperAgent(state, id));
   const topicTitle = useApp((state) => {
     const session = id ? state.sessions[id]?.session : undefined;
@@ -73,7 +75,7 @@ export function Composer() {
   const writable = connected && !opening && !readOnly && !creating;
   const canSend = writable && !pending;
   const submit = (queue = false) => {
-    if (!canSend) return;
+    if (!canSend || !hasContent) return;
     if (id) return void sendInput(key, queue);
     trackCreating(sendInput(key));
   };
@@ -102,6 +104,7 @@ export function Composer() {
     if (key === "$agent") return t("composer.superAgentPrompt");
     if (topic) return t("topic.placeholderNew");
     if (!id) return t(lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
+    if (asked) return t("batch.placeholder");
     if (mode === "steer") return t("input.placeholderSteer", { key: shortcut("↵") });
     if (mode === "queue") return t("input.placeholderQueue");
     if (agent) return t("topic.agentPlaceholder");
