@@ -8,9 +8,14 @@ This product includes software adapted from Paseo
     (adapted from packages/desktop/src/daemon/local-transport.ts)
 
 The assistant brand icons in src/renderer/components/harness-mark.tsx (Claude,
-Codex, Pi, Antigravity, Grok) are taken from LobeHub Icons 1.107.0
-(https://github.com/lobehub/lobe-icons). Brand names and logos are trademarks of
-their respective owners. LobeHub Icons is licensed under the MIT License:
+Codex, Antigravity, Grok) are taken from LobeHub Icons 1.107.0
+(https://github.com/lobehub/lobe-icons). The Codex and Antigravity gradients are
+redrawn after the color versions of the same icons. The three-color Pi icon
+follows the official logo at https://pi.dev/logo-auto.svg; the Pi project
+(https://github.com/earendil-works/pi) is licensed under the MIT License,
+Copyright (c) 2026 Earendil Inc. Colors are adjusted for light and dark themes.
+Brand names and logos are trademarks of their respective owners. LobeHub Icons
+is licensed under the MIT License, and the same terms apply to the Pi icon:
 
   MIT License
 
