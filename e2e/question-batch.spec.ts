@@ -1,7 +1,9 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { shot, withDesktop } from "./desktop";
+import { shot, stop, tenon, withDesktop } from "./desktop";
 
 const AGENT = "总管：官网改版";
 const nav = (page: Page) => page.getByRole("navigation").first();
@@ -205,5 +207,64 @@ test("提问卡 · 英文", async () => {
     await expect(region.getByRole("button", { name: "Send 1 answer" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
     await shot(page, "question-batch-en");
+  });
+});
+
+test("真实 daemon · 提问卡：经 MCP 提问，回答和另写的话一起送到，重启后仍能按推荐回答", async () => {
+  await withDesktop("question-batch", async (start, home) => {
+    const project = join(home, "sample");
+    mkdirSync(project);
+    const { id: projectId } = tenon(home, "project", "add", project);
+    const run = async () => {
+      const child = fork(resolve("e2e/delegation-daemon.mjs"), ["--collaboration"], { env: { ...process.env, TENON_HOME: home } });
+      await once(child, "message", { signal: AbortSignal.timeout(10_000) });
+      return child;
+    };
+    let daemon = await run();
+    try {
+      tenon(home, "plugin", "enable", "super-agent");
+      const lead = tenon(home, "runtime", "list").runtimes.find((runtime: { harness: string }) => runtime.harness === "lead").id;
+      tenon(home, "session", "create", "--runtime", lead, "--title", "总管甲", "--plugin", "super-agent", "--managed-project", projectId);
+      const page = await start();
+      const row = (title: string) => nav(page).locator("[data-session-id]").filter({ hasText: title });
+      const needs = nav(page).getByRole("button", { name: /件需要你$/ });
+      await row("总管甲").click();
+      await page.locator("header").getByRole("button", { name: "开话题" }).click();
+      await expect(input(page)).toBeFocused();
+      await say(page, "换域名，先问我几件事");
+      await expect(card(page)).toHaveAccessibleName("2 个问题等你回答");
+      await expect(main(page).getByText("完成：等你定", { exact: true })).toBeVisible();
+      await expect(needs).toHaveText("1 件需要你");
+      await expect(row("换域名，先问我几件事").getByRole("img", { name: "等待你" })).toBeVisible();
+
+      // 选一题，在输入框另写一句，一起发出。
+      await question(page, "1. 域名用哪个？").getByText("换新的").click();
+      await say(page, "旧域名保留一年。");
+      await expect(main(page).getByText("回答了 1 题，跳过 1 题")).toBeVisible();
+      await expect(main(page).getByRole("definition")).toHaveText(["换新的", "跳过"]);
+      await expect(main(page).getByText("旧域名保留一年。", { exact: true })).toBeVisible();
+      const received = "Q: 域名用哪个？\nA: 换新的\nQ: 什么时候切换？\nA: (no answer)\n\n旧域名保留一年。";
+      await expect(main(page).getByText("完成：收到 " + JSON.stringify(received), { exact: true })).toBeVisible();
+      await expect(main(page).getByText(/^Q: /)).toHaveCount(0);
+      await expect(needs).toHaveCount(0);
+      await shot(page, "question-batch-daemon");
+
+      await say(page, "再问我几件事");
+      await expect(card(page)).toBeVisible();
+      await expect(main(page).getByText("完成：等你定", { exact: true })).toHaveCount(2);
+      await stop(daemon, "SIGTERM");
+      await expect(button(page, "全部按推荐")).toBeDisabled();
+      daemon = await run();
+      await expect(button(page, "全部按推荐")).toBeEnabled();
+      await expect(needs).toHaveText("1 件需要你");
+      await button(page, "全部按推荐").click();
+      await expect(main(page).getByText("已回答", { exact: true })).toBeVisible();
+      await expect(main(page).getByRole("definition")).toHaveText(["换新的", "跳过", "沿用现在的", "周末"]);
+      await expect(main(page).getByText("完成：收到 " + JSON.stringify("Q: 域名用哪个？\nA: 沿用现在的\nQ: 什么时候切换？\nA: 周末"), { exact: true })).toBeVisible();
+      await expect(card(page)).toHaveCount(0);
+      await expect(needs).toHaveCount(0);
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
   });
 });

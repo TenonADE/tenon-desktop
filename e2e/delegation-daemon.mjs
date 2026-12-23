@@ -44,6 +44,15 @@ async function answer(id, turn) {
       await tool("submit_topic", { conclusion: "官网先上线。", noEvidenceReason: "已和你确认" });
       return "已交回";
     }
+    if (turn.text.endsWith("问我几件事")) {
+      await tool("ask_questions", { questions: [
+        { question: "域名用哪个？", title: "域名", options: [{ label: "沿用现在的", description: "不用迁移" }, { label: "换新的", description: "更好记，要做跳转" }] },
+        { question: "什么时候切换？", title: "切换时间", options: [{ label: "周末", description: "访问少" }, { label: "工作日", description: "出问题有人处理" }] },
+      ] });
+      return "等你定";
+    }
+    // 回答提问卡时原样报出收到的全文。
+    if (turn.text.startsWith("Q: ")) return "收到 " + JSON.stringify(turn.text);
     if (turn.text.endsWith("记录构建命令")) {
       await tool("memory_item", { id: "build", op: "create", content: "pnpm build" });
       return "已记录";
