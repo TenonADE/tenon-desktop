@@ -108,7 +108,9 @@ test("日志 · 主进程和渲染层的未捕获异常只留长度和调用帧"
       window.dispatchEvent(new ErrorEvent("error", { error: new Error("PRIVATE_RENDERER") }));
       window.dispatchEvent(new PromiseRejectionEvent("unhandledrejection", { promise: Promise.resolve(), reason: "PRIVATE_REASON" }));
     });
-    await electron().evaluate(({ BrowserWindow }) => {
+    await electron().evaluate(async ({ BrowserWindow }) => {
+      // 调试器可能打断 Node 的 stat 回调或 Buffer 分配，回到事件循环再触发同步写日志。
+      await new Promise<void>(resolve => setImmediate(resolve));
       (process as NodeJS.EventEmitter).emit("uncaughtExceptionMonitor", new Error("PRIVATE_MAIN"), "uncaughtException");
       BrowserWindow.getAllWindows()[0]!.webContents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 9 });
     });
