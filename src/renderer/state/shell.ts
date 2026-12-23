@@ -1,4 +1,4 @@
-// 外壳自己的界面状态：侧栏宽度与收起、视图、折叠的分组、项目图标、任务概览、显示哪些电脑，存在本机，重启后保留。
+// 外壳自己的界面状态：侧栏宽度与收起、视图、折叠的分组、任务概览、显示哪些电脑，存在本机，重启后保留。
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
@@ -14,8 +14,6 @@ interface ShellState {
   allTasks: boolean;
   /** 折叠的电脑、分组和父任务，键见 groupKey，电脑的 id 部分为空，父任务用任务 ID，总管一组用 agents，概览的段用 overview:段名。 */
   folded: Record<string, boolean>;
-  /** 项目图标：groupKey → 表情。 */
-  icons: Record<string, string>;
   /** 没勾选显示的电脑。只影响界面列出什么，连接和任务照常。记没勾选的，新添加的电脑就默认显示。 */
   hiddenHosts: string[];
   /** 点过“再显示 N 个”的分组、点开的“需要你”，只在本次运行里有效。 */
@@ -34,6 +32,8 @@ interface ShellState {
   removingHost?: string;
   /** 正要移除的项目。 */
   removingProject?: { hostId: string; projectId: string };
+  /** 正在改名称和图标的电脑，带 projectId 时是它上面的项目。 */
+  editing?: { hostId: string; projectId?: string };
   /** 当前任务的设置弹窗。 */
   taskSettings: boolean;
   /** 正在哪台电脑上选目录，用来添加项目。 */
@@ -47,12 +47,12 @@ interface ShellState {
 }
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
-  width: SIDEBAR.initial, open: true, allTasks: false, folded: {}, icons: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
+  width: SIDEBAR.initial, open: true, allTasks: false, folded: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
   palette: false, history: false, addingHost: false, taskSettings: false,
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",
-  partialize: ({ width, open, allTasks, folded, icons, hiddenHosts, overview }) => ({ width, open, allTasks, folded, icons, hiddenHosts, overview }),
+  partialize: ({ width, open, allTasks, folded, hiddenHosts, overview }) => ({ width, open, allTasks, folded, hiddenHosts, overview }),
 }));
 
 /** 项目 ID 只在一台电脑内唯一，加上电脑 ID。 */
@@ -121,10 +121,3 @@ export function setOverviewSpace(overviewSpace: ShellState["overviewSpace"]): vo
 /** 放得下时显示或隐藏概览并记住，放不下时开关弹层。 */
 export const toggleOverview = () => useShell.setState(({ overviewSpace, overview, overviewPopup }) =>
   overviewSpace === "wide" ? { overview: !overview } : { overviewPopup: overviewSpace === "narrow" && !overviewPopup });
-
-export function setIcon(key: string, icon: string | undefined): void {
-  useShell.setState(({ icons }) => {
-    const { [key]: _, ...others } = icons;
-    return { icons: icon ? { ...others, [key]: icon } : others };
-  });
-}

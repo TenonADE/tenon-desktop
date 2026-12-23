@@ -68,8 +68,8 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
 
       // @ 菜单标明在哪台电脑、只能读取，助手按需读到原话。
       const main = page.getByRole("main");
-      await main.getByRole("button", { name: "电脑：b-host" }).or(main.getByRole("button", { name: "电脑：本机" })).click();
-      await page.getByRole("menuitemradio", { name: "本机" }).click();
+      await main.getByRole("button", { name: "电脑：b-host" }).or(main.getByRole("button", { name: "电脑：a-host" })).click();
+      await page.getByRole("menuitemradio", { name: "a-host" }).click();
       const box = page.getByRole("textbox", { name: "消息" });
       const releaseLookup = await hold(page, "ListRemoteProjects");
       // 查找词带空格时不会查文件，只有跨机候选在加载。
@@ -111,7 +111,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
 
       // 总管也可以放在 b-host 上，没启用时在选项上标明，选中即启用。
       await newAgent(page);
-      await main.getByRole("button", { name: "电脑：本机" }).click();
+      await main.getByRole("button", { name: "电脑：a-host" }).click();
       const there = page.getByRole("menuitemradio", { name: /b-host/ });
       await expect(there).toContainText("启用总管");
       const releaseEnable = await hold(page, "SetPluginEnabled");
@@ -120,9 +120,9 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       await releaseEnable();
       await expect.poll(() => tenon(homeB, "plugin", "list").plugins.find((p: { manifest: { id: string } }) =>
         p.manifest.id === "super-agent")?.enabled).toBe(true);
-      await expect(main.getByRole("button", { name: "电脑：本机" })).toBeVisible();
+      await expect(main.getByRole("button", { name: "电脑：a-host" })).toBeVisible();
       await newAgent(page);
-      await main.getByRole("button", { name: "电脑：本机" }).click();
+      await main.getByRole("button", { name: "电脑：a-host" }).click();
       await expect(there).not.toContainText("启用总管");
       await there.click();
       await expect(main.getByRole("button", { name: "mobile", exact: true })).toBeVisible();

@@ -37,7 +37,7 @@ import { seedBoard, seedRelease } from "./board-demo";
 import { seedUsage } from "./usage-demo";
 import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
-const device: Device = { type: "Device", id: "dev-local", name: "本机（模拟）" };
+const device: Device = { type: "Device", id: "dev-local", name: "本机" };
 
 const projects: Project[] = [
   { type: "Project", id: "p-tenon", deviceId: device.id, name: "tenon", path: "~/Developer/tenon",
@@ -574,7 +574,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {
@@ -972,7 +972,7 @@ export function demoRemote(name: string) {
     })],
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true },
     commands: {
       // 启动助手才能列出，比本机慢一些。
       ListCommands: async (command) => { await sleep(300); return listCommands(remote, command); },

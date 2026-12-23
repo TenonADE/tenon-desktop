@@ -1,9 +1,9 @@
-import { ChevronRight, Ellipsis, FolderPlus, Pin, Plus, SquarePen, Trash2, Unplug } from "lucide-react";
+import { ChevronRight, Ellipsis, FolderPlus, Pencil, Pin, Plus, SquarePen, Trash2, Unplug } from "lucide-react";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
-import { ComputerIcon, computerKind, FolderIcon } from "@/components/ui/place-icons";
+import { FolderIcon, HostIcon, ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -11,9 +11,8 @@ import type { RowStatus } from "@/lib/row-status";
 import { foldTasks, folderOf, groupTasks, type TaskGroup } from "@/lib/sidebar-groups";
 import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell, useShownHosts } from "@/state/shell";
-import { canAddProject, hostName, LOCAL_HOST, useApp, useRowStatuses } from "@/state/store";
+import { canAddProject, LOCAL_HOST, useApp, useRowStatuses } from "@/state/store";
 import { Fold } from "./fold";
-import { ProjectIcon } from "./project-icon";
 import { TaskItem } from "./task-item";
 
 /** 没有项目名的分组叫什么。 */
@@ -25,8 +24,8 @@ const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
 const hostButton =
   "flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-selected hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-selected data-popup-open:opacity-100";
 
-/** 项目行的菜单。同一仓库的几个工作树合在一行，各自移除。 */
-function ProjectMenu({ hostId, projectId, name }: { hostId: string; projectId: string; name: string }) {
+/** 项目行的菜单。同一仓库的几个工作树合在一行，各自修改和移除。 */
+function ProjectMenu({ hostId, projectId, name, removable }: { hostId: string; projectId: string; name: string; removable: boolean }) {
   const t = useT();
   const projects = useApp((state) => state.hosts[hostId]?.projects);
   const folder = projects?.filter((project) => folderOf(projects, project).id === projectId) ?? [];
@@ -35,6 +34,11 @@ function ProjectMenu({ hostId, projectId, name }: { hostId: string; projectId: s
       <MenuTrigger aria-label={t("project.menu", { name })} className={hostButton}><Ellipsis className="size-4" /></MenuTrigger>
       <MenuPopup align="end">
         {folder.map((project) => (
+          <MenuItem key={project.id} onClick={() => useShell.setState({ editing: { hostId, projectId: project.id } })}>
+            <Pencil className="size-3.5" />{folder.length > 1 ? t("display.editOne", { name: project.name }) : t("display.edit")}
+          </MenuItem>
+        ))}
+        {removable && folder.map((project) => (
           <MenuItem key={project.id} onClick={() => useShell.setState({ removingProject: { hostId, projectId: project.id } })}>
             <Trash2 className="size-3.5" />{folder.length > 1 ? t("project.removeOne", { name: project.name }) : t("project.remove")}
           </MenuItem>
@@ -52,15 +56,22 @@ function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep
   // 置顶的全部显示。
   const { visible, hidden } = group.kind === "pinned" ? { visible: group.tasks, hidden: 0 } : foldTasks(group.tasks, keep);
   const name = group.kind === "project" ? group.name! : t(kindLabels[group.kind]);
-  const project = group.kind === "project";
+  const project = useApp((state) => state.hosts[hostId]?.projects.find((item) => item.id === group.key));
   const removable = useApp((state) => {
     const host = state.hosts[hostId];
-    return project && host?.connection.status === "open" && host.features.projectRemoval;
+    return host?.connection.status === "open" && host.features.projectRemoval;
   });
   return (
     <section>
       <div data-row className="group relative mb-0.5 flex h-7.5 items-center rounded-md pr-1 pl-0.5">
-        {project ? <ProjectIcon storeKey={key} name={name} open={open} /> : (
+        {project ? (
+          <button
+            type="button" aria-label={t("display.editOf", { name })} onClick={() => useShell.setState({ editing: { hostId, projectId: project.id } })}
+            className="flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-muted outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <ProjectIcon icon={project.icon} open={open} />
+          </button>
+        ) : (
           <span className="flex size-6 shrink-0 items-center justify-center text-fg-subtle">{group.kind === "pinned" ? <Pin aria-hidden className="size-4" /> : <FolderIcon open={open} />}</span>
         )}
         <h3 className="h-full min-w-0 flex-1 font-normal">
@@ -71,11 +82,11 @@ function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep
             onClick={() => toggleFolded(key)}
             className="flex size-full items-center gap-1.5 rounded-md px-1 text-left text-fg-body outline-none group-hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
           >
-            <span className="truncate">{name}</span>
+            <span title={project?.path} className="truncate">{name}</span>
             <ChevronRight className={cn("size-3.5 shrink-0 text-fg-subtle transition-[transform,opacity]", open && "rotate-90 opacity-0 group-hover:opacity-100")} />
           </button>
         </h3>
-        {removable && <ProjectMenu hostId={hostId} projectId={group.key} name={name} />}
+        {project && <ProjectMenu hostId={hostId} projectId={project.id} name={name} removable={!!removable} />}
         {project && (
           <Tooltip content={t("sidebar.newTaskIn")} side="right">
             <button
@@ -105,7 +116,7 @@ function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep
   );
 }
 
-/** 电脑行：折叠、连接状态、添加项目，其他电脑还有菜单。 */
+/** 电脑行：折叠、连接状态、添加项目和菜单。 */
 function HostRow({ hostId, name, open, online }: { hostId: string; name: string; open: boolean; online: boolean }) {
   const t = useT();
   const mock = useApp((state) => state.mock);
@@ -122,7 +133,7 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
             !online && "opacity-60",
           )}
         >
-          <ComputerIcon kind={computerKind(hostId)} />
+          <HostIcon hostId={hostId} />
           <span title={name} className="truncate">{name}</span>
           <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-fg-subtle transition-transform", open && "rotate-90")} />
         </button>
@@ -134,32 +145,33 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
           </button>
         </Tooltip>
       )}
-      {remote && (
-        <Menu>
-          <MenuTrigger aria-label={t("host.menu", { name })} className={hostButton}><Ellipsis className="size-4" /></MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem disabled={!online} onClick={() => newDraft({ hostId })}><SquarePen className="size-3.5" />{t("host.newTask")}</MenuItem>
-            {mock && (
-              <MenuItem onClick={() => setMockOnline(hostId, !online)}>
-                <Unplug className="size-3.5" />{t(online ? "host.mockOffline" : "host.mockOnline")}
-              </MenuItem>
-            )}
-            <MenuItem onClick={() => useShell.setState({ removingHost: hostId })}><Trash2 className="size-3.5" />{t("host.remove")}</MenuItem>
-          </MenuPopup>
-        </Menu>
-      )}
-      {remote && (
-        <span className="shrink-0 px-1 text-[11.5px] text-fg-subtle">
-          {t(online ? "host.lan" : connecting ? "peer.state.connecting" : "peer.state.offline")}
-        </span>
-      )}
+      <Menu>
+        <MenuTrigger aria-label={t("host.menu", { name })} className={hostButton}><Ellipsis className="size-4" /></MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={() => useShell.setState({ editing: { hostId } })}><Pencil className="size-3.5" />{t("display.edit")}</MenuItem>
+          {remote && (
+            <>
+              <MenuItem disabled={!online} onClick={() => newDraft({ hostId })}><SquarePen className="size-3.5" />{t("host.newTask")}</MenuItem>
+              {mock && (
+                <MenuItem onClick={() => setMockOnline(hostId, !online)}>
+                  <Unplug className="size-3.5" />{t(online ? "host.mockOffline" : "host.mockOnline")}
+                </MenuItem>
+              )}
+              <MenuItem onClick={() => useShell.setState({ removingHost: hostId })}><Trash2 className="size-3.5" />{t("host.remove")}</MenuItem>
+            </>
+          )}
+        </MenuPopup>
+      </Menu>
+      <span className="shrink-0 px-1 text-[11.5px] text-fg-subtle">
+        {t(!remote ? "common.localHost" : online ? "host.lan" : connecting ? "peer.state.connecting" : "peer.state.offline")}
+      </span>
     </div>
   );
 }
 
 function HostGroups({ hostId }: { hostId: string }) {
   // 只取要显示的字段，输入草稿和已读位置变化时不重渲染。移除电脑的瞬间可能取不到。
-  const name = useApp((state) => { const host = state.hosts[hostId]; return host && hostName(host); });
+  const name = useApp((state) => state.hosts[hostId]?.name);
   const online = useApp((state) => state.hosts[hostId]?.connection.status === "open");
   const projects = useApp((state) => state.hosts[hostId]?.projects);
   const plugins = useApp((state) => state.hosts[hostId]?.plugins);

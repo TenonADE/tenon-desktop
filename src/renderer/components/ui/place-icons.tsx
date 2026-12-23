@@ -1,7 +1,10 @@
-// 电脑和文件夹图标。画在 16 见方的画布上，1 像素线条落在半像素处，固定按 16 显示才不会发虚。颜色跟随文字。
-import type { ReactNode } from "react";
+// 电脑和项目的图标：用户选的表情或内置图标，没选时是电脑和文件夹图标。
+// 自己画的画在 16 见方的画布上，1 像素线条落在半像素处，固定按 16 显示才不会发虚。颜色跟随文字。
+import type { DisplayIcon } from "@tenonade/protocol";
+import { BookOpen, Code, Globe, Smartphone, SquareTerminal } from "lucide-react";
+import { createElement, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { LOCAL_HOST } from "@/state/store";
+import { LOCAL_HOST, useApp } from "@/state/store";
 
 function Icon({ className, children }: { className?: string; children: ReactNode }) {
   return (
@@ -69,4 +72,37 @@ export function FolderIcon({ open = false, className }: { open?: boolean; classN
       )}
     </Icon>
   );
+}
+
+const computer = (kind: ComputerKind) => ({ className }: { className?: string }) => <ComputerIcon kind={kind} className={className} />;
+
+/** 可选的内置图标。键写进协议，其他端按同一个名称查找，不能改。 */
+export const BUILTIN_ICONS = {
+  laptop: computer("laptop"), desktop: computer("desktop"), "mini-pc": computer("mini-pc"), server: computer("server"),
+  code: Code, terminal: SquareTerminal, globe: Globe, book: BookOpen, phone: Smartphone,
+};
+
+/** 内置图标的颜色，同样按名称写进协议。所在的行会给图标定色，这里要盖过它。 */
+export const ICON_COLORS = {
+  blue: "text-status-running!", green: "text-status-success!", orange: "text-status-waiting!", red: "text-status-error!",
+};
+
+const own = <T extends object>(map: T, key = ""): T[keyof T] | undefined => Object.hasOwn(map, key) ? map[key as keyof T] : undefined;
+
+/** 不认识的内置图标显示 children，即默认图标。 */
+function PlaceIcon({ icon, className, children }: { icon?: DisplayIcon; className?: string; children: ReactNode }) {
+  if (icon?.type === "emoji") {
+    return <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center text-sm leading-none", className)}>{icon.emoji}</span>;
+  }
+  const Builtin = own(BUILTIN_ICONS, icon?.name);
+  return Builtin ? createElement(Builtin, { className: cn("size-4 shrink-0", className, own(ICON_COLORS, icon?.color)) }) : children;
+}
+
+export function HostIcon({ hostId, className }: { hostId: string | undefined; className?: string }) {
+  const icon = useApp((state) => state.hosts[hostId ?? ""]?.icon);
+  return <PlaceIcon icon={icon} className={className}><ComputerIcon kind={computerKind(hostId)} className={className} /></PlaceIcon>;
+}
+
+export function ProjectIcon({ icon, open, className }: { icon?: DisplayIcon; open?: boolean; className?: string }) {
+  return <PlaceIcon icon={icon} className={className}><FolderIcon open={open} className={className} /></PlaceIcon>;
 }

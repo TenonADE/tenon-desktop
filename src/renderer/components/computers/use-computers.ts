@@ -4,7 +4,7 @@ import { toastError } from "@/components/ui/toast";
 import { t } from "@/i18n";
 import { errorText } from "@/state/actions";
 import { clientFor } from "@/state/connections";
-import { LOCAL_HOST, useApp } from "@/state/store";
+import { LOCAL_HOST, peerHostId, useApp } from "@/state/store";
 
 /** 一台电脑能连到的其他电脑和它们的项目，打开时读取。没读到或不支持时为 undefined。带 sessionId 时还有这个总管已选但不可用的项目。 */
 export function useComputers(hostId: string | undefined, open: boolean, sessionId?: string): RemoteComputer[] | undefined {
@@ -22,7 +22,9 @@ export function useComputers(hostId: string | undefined, open: boolean, sessionI
     const refresh = async () => {
       try {
         const { computers } = await clientFor(hostId).request({ type: "ListRemoteProjects", ...(sessionId && { sessionId }) });
-        if (live) setResult({ key, computers });
+        const state = useApp.getState();
+        // 登记里的名称可能还没更新，已添加的电脑以它自己的为准。
+        if (live) setResult({ key, computers: computers.map((item) => ({ ...item, name: state.hosts[peerHostId(state, item.peerId)]?.name ?? item.name })) });
         failed = false;
       } catch (error) {
         if (!live) return;

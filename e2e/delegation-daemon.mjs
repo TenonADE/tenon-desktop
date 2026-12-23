@@ -7,10 +7,8 @@ import { resolve } from "node:path";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
 // 同一台机器上起两个 daemon 时，用不同的电脑名区分。
-if (process.env.E2E_DEVICE) {
-  os.hostname = () => process.env.E2E_DEVICE;
-  syncBuiltinESMExports();
-}
+os.hostname = () => process.env.E2E_DEVICE ?? "本机";
+syncBuiltinESMExports();
 const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
 const { Items, tool: runtimeTool } = await import(resolve("../daemon/dist/runtime/items.js"));
 

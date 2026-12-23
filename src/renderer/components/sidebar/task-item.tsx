@@ -7,7 +7,7 @@ import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { toggleFolded, useShell } from "@/state/shell";
 import {
-  dispatcherName, hostName, isScratch, sessionBranch, sessionHost, sessionOnline, sessionProject, useApp, useRowStatus, useSlice, type AppState,
+  dispatcherName, isScratch, sessionBranch, sessionHost, sessionOnline, sessionProject, useApp, useRowStatus, useSlice, type AppState,
 } from "@/state/store";
 import { Fold } from "./fold";
 import { StatusSlot } from "./status-slot";
@@ -43,7 +43,7 @@ function Place({ id }: { id: string }) {
     const host = sessionHost(state, id);
     const project = sessionProject(state, id);
     const folder = !project || isScratch(project) ? t("sessions.noProject") : folderOf(host!.projects, project).name;
-    return [host && hostName(host), folder, sessionBranch(state, id)].filter(Boolean).join(" · ");
+    return [host?.name, folder, sessionBranch(state, id)].filter(Boolean).join(" · ");
   });
   return <span title={place} className="min-w-0 flex-1 truncate">{place}</span>;
 }
@@ -70,7 +70,7 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false, now,
   const note = useApp((state) => {
     if (detailed) return;
     const host = computer && sessionHost(state, id);
-    return host ? hostName(host) : worktreeBranch(state, id);
+    return host ? host.name : worktreeBranch(state, id);
   });
   const offline = useApp((state) => (detailed || computer) && !sessionOnline(state, id));
   const open = useShell((state) => !state.folded[id]);

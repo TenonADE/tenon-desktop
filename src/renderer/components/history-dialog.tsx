@@ -9,7 +9,7 @@ import { ago } from "@/lib/ago";
 import { matches } from "@/lib/palette";
 import { reachable, useNavigation, visitAt, type Visit } from "@/state/navigation";
 import { shownHostIds, useShell } from "@/state/shell";
-import { hostName, isScratch, parsePage, sessionHost, sessionProject, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { isScratch, parsePage, sessionHost, sessionProject, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { HarnessMark } from "./harness-mark";
 import { pageTitle } from "./panels/plugin-page";
 
@@ -31,7 +31,7 @@ function rowsOf(state: AppState): Row[] {
     const { page, sessionId, at } = navigation.visits[index]!;
     const row = { index, page, current: index === navigation.index, time: ago(at) };
     const pageHost = state.hosts[parsePage(page)?.hostId ?? ""];
-    if (!sessionId) return { ...row, place: pageHost && hostName(pageHost), title: pageTitle(state, page) ?? t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
+    if (!sessionId) return { ...row, place: pageHost?.name, title: pageTitle(state, page) ?? t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
     const slice = state.sessions[sessionId];
     const host = sessionHost(state, sessionId);
     const project = sessionProject(state, sessionId);
@@ -39,7 +39,7 @@ function rowsOf(state: AppState): Row[] {
       ...row,
       title: slice?.session?.title || t("common.unnamedSession"),
       agent: slice ? sessionRuntimeLabel(state, sessionId) : "",
-      place: host && `${hostName(host)} / ${!project || isScratch(project) ? t("sessions.noProject") : project.name}`,
+      place: host && `${host.name} / ${!project || isScratch(project) ? t("sessions.noProject") : project.name}`,
     };
   });
 }

@@ -13,7 +13,7 @@ import { localized, useT } from "@/i18n";
 import { pluginPurpose } from "@/lib/plugins";
 import { errorText, inspectPlugin, setPage, setPluginEnabled } from "@/state/actions";
 import { chooseHost, pickPageHost, useShell, useShownHosts } from "@/state/shell";
-import { canTogglePlugin, hostName, LOCAL_HOST, useApp, type HostState } from "@/state/store";
+import { canTogglePlugin, LOCAL_HOST, useApp, type HostState } from "@/state/store";
 import { PluginDetail } from "./detail";
 import { PluginStatus } from "./plugin-status";
 import { PreviewDialog } from "./preview";
@@ -103,7 +103,7 @@ export function PluginsPage() {
                 </Button>
               )}
             </div>
-            {!local && <p role="note" className="mb-4 text-xs text-fg-muted">{host.features.builtinPlugins ? t("plugin.remoteNote", { name: hostName(host) }) : t("plugin.readOnlyNote")}</p>}
+            {!local && <p role="note" className="mb-4 text-xs text-fg-muted">{host.features.builtinPlugins ? t("plugin.remoteNote", { name: host.name }) : t("plugin.readOnlyNote")}</p>}
             {plugins.length ? (
               <ul aria-label={t("plugin.installedList")} className="grid grid-cols-1 gap-2.5 @min-[640px]:grid-cols-2">
                 {plugins.map((plugin) => (

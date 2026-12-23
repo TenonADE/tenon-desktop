@@ -43,6 +43,7 @@ import {
   type TurnError,
   type TrustedClient,
   type UnknownEvent,
+  type UpdateDevice,
   type UpdateSession,
   type UsageRecord,
   type UsageUpdated,
@@ -189,6 +190,11 @@ export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Sna
   };
 }
 
+/** null 恢复默认，省略的不变。 */
+function display<T extends Device | Project>(item: T, fallback: string, { name, icon }: Omit<UpdateDevice, "type">): T {
+  return { ...item, ...(name !== undefined && { name: name ?? fallback }), ...(icon !== undefined && { icon: icon ?? undefined }) };
+}
+
 export class MockDaemon {
   /** 所有连接收到的客户端消息，测试用来检查 Subscribe 的 cursor 和 Credit。 */
   readonly received: Message[] = [];
@@ -218,7 +224,10 @@ export class MockDaemon {
   private readonly files = new Map<string, { bytes: Uint8Array; received: number; attachment?: Attachment }>();
   private nextId = 0;
 
+  private device?: Device;
+
   constructor(private readonly options: MockDaemonOptions = {}) {
+    this.device = options.device;
     this.projects = [...(options.projects ?? [])];
     this.runtimes = [...(options.runtimes ?? [])];
   }
@@ -721,7 +730,7 @@ export class MockDaemon {
         type: "Welcome",
         versions: PROTOCOL_VERSIONS,
         version: PROTOCOL_VERSIONS.max,
-        ...(this.options.device ? { device: this.options.device } : {}),
+        ...(this.device ? { device: this.device } : {}),
         ...(this.options.features ? { features: this.options.features } : {}),
       });
       return;
@@ -881,6 +890,19 @@ export class MockDaemon {
           name: path.split("/").pop() || path, path,
           ...(path.startsWith("/Users/demo/Developer/") && { repository: { id: path, root: path, branch: "main", worktree: false } }),
         });
+      }
+      case "UpdateDevice": {
+        const device = display(this.device!, this.options.device!.name, command);
+        this.device = device;
+        for (const other of this.connections) if (other !== connection) this.deliver(other, { type: "DeviceUpdated", device });
+        return device;
+      }
+      case "UpdateProject": {
+        const at = this.projects.findIndex((project) => project.id === command.projectId);
+        const project = this.projects[at]!;
+        this.projects[at] = display(project, project.path.split("/").pop()!, command);
+        this.listChanged("projects");
+        return this.projects[at];
       }
       case "RemoveProject":
         return this.removeProject(command.projectId);

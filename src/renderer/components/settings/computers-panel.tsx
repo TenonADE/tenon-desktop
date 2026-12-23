@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
+import { HostIcon } from "@/components/ui/place-icons";
 import { Pill } from "@/components/ui/pill";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -64,9 +65,19 @@ function Offer({ offer }: { offer: PairingOfferResult }) {
   );
 }
 
-/** 内网开关和邀请。 */
+function EditButton({ hostId, name, className }: { hostId: string; name: string; className?: string }) {
+  const t = useT();
+  return (
+    <Button size="sm" className={className} aria-label={t("display.editOf", { name })} onClick={() => useShell.setState({ editing: { hostId } })}>
+      {t("display.edit")}
+    </Button>
+  );
+}
+
+/** 这台电脑的名称、内网开关和邀请。 */
 function Lan() {
   const t = useT();
+  const name = useApp((state) => state.hosts.local.name);
   const enabled = useApp((state) => state.hosts.local.lanStatus?.enabled);
   const [saving, setSaving] = useState(false);
   const [offer, setOffer] = useState<PairingOfferResult>();
@@ -92,6 +103,11 @@ function Lan() {
 
   return (
     <SettingsGroup title={t("network.this")}>
+      <div className={`mb-2 flex min-w-0 items-center gap-2 ${cardClass}`}>
+        <HostIcon hostId={LOCAL_HOST} className="text-fg-muted" />
+        <span title={name} className="min-w-0 truncate font-medium">{name}</span>
+        <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
+      </div>
       <Toggle label={t("network.allow")} description={t("network.allowDesc")} checked={enabled} disabled={saving} onChange={(next) => void toggle(next)} />
       {enabled && <AutostartHint />}
       {enabled && (
@@ -214,9 +230,12 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
   return (
     <li aria-label={name} className={cardClass}>
       <div className="flex min-w-0 items-center gap-2">
+        <HostIcon hostId={id} className="text-fg-muted" />
         <span title={name} className="min-w-0 truncate font-medium">{name}</span>
         <Pill className={online ? "text-status-success" : undefined}>{t(online ? "peer.state.online" : host ? "peer.state.offline" : "network.notConnected")}</Pill>
-        <Button size="sm" className="ml-auto" aria-label={t("host.removeTitle", { name })} onClick={remove}>{t("network.remove")}</Button>
+        <span className="ml-auto" />
+        {host && <EditButton hostId={id} name={name} />}
+        <Button size="sm" aria-label={t("host.removeTitle", { name })} onClick={remove}>{t("network.remove")}</Button>
       </div>
       {peer && (
         <div className="mt-1">

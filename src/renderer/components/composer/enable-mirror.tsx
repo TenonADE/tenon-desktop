@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { mirrorPlugin } from "@/lib/plugins";
 import { peerName } from "@/lib/remote";
 import { errorText, loadRemoteRuntimes, startPlugin } from "@/state/actions";
-import { canTogglePlugin, hostName, LOCAL_HOST, useApp, type HostState } from "@/state/store";
+import { canTogglePlugin, LOCAL_HOST, useApp, type HostState } from "@/state/store";
 
 /** 这台电脑上的镜像插件：已可用、可以从这里启用，或者只能到那台电脑上启用。 */
 function mirrorState(host: HostState | undefined): "on" | "off" | "elsewhere" {
@@ -26,8 +26,8 @@ export function EnableMirror({ hostId, peerId, className, onEnabled }: {
   const source = hosts[hostId]!;
   const target = hosts[peerId === hosts.local.peerIdentity?.peerId ? LOCAL_HOST : peerId];
   const sides = [
-    { host: source, name: hostName(source), state: mirrorState(source) },
-    { host: target, name: target ? hostName(target) : peerName(peerId, source.peers, source.remoteRuntimes), state: mirrorState(target) },
+    { host: source, name: source.name, state: mirrorState(source) },
+    { host: target, name: target?.name ?? peerName(peerId, source.peers, source.remoteRuntimes), state: mirrorState(target) },
   ];
   const names = (state: "off" | "elsewhere") => sides.filter((side) => side.state === state).map((side) => side.name);
   const elsewhere = names("elsewhere");

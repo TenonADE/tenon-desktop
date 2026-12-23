@@ -8,6 +8,7 @@ import { SIDEBAR, useShell, useSidebarOpen } from "@/state/shell";
 import { composerHost, sessionRuntimeLabel, useApp } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
+import { DisplayDialog } from "./computers/display-dialog";
 import { AddHostDialog, RemoveHostDialog, RemoveProjectDialog } from "./computers/host-dialogs";
 import { DirectoryDialog } from "./computers/directory-dialog";
 import { ConnectHostDialog } from "./connect-host-dialog";
@@ -109,6 +110,7 @@ export function AppShell() {
       <ResizeHandle />
       <ConnectHostDialog />
       <AddHostDialog />
+      <DisplayDialog />
       <RemoveHostDialog />
       <RemoveProjectDialog />
       <DirectoryDialog />

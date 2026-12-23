@@ -11,7 +11,7 @@ import { delegationStatus } from "@/components/thread/delegation-entries";
 import { STEP_ICON } from "@/components/thread/misc-entries";
 import { feed, Fold, useProjectRoot } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
-import { ComputerIcon, computerKind, FolderIcon } from "@/components/ui/place-icons";
+import { FolderIcon, HostIcon, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -23,7 +23,7 @@ import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } fro
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
-import { delegationRuntimeLabel, LOCAL_HOST, runHostId, runHostName, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, runHostId, runHostName, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
 
 const PREVIEW = 5;
 const NO_ITEMS: never[] = [];
@@ -106,7 +106,7 @@ function Info({ sessionId }: { sessionId: string }) {
     <Section id="info" title={t("overview.info")}>
       {project && (
         <>
-          <Row icon={<FolderIcon />} label={t("overview.project")}>{scratch ? t("input.noProject") : project.name}</Row>
+          <Row icon={<ProjectIcon icon={project.icon} />} label={t("overview.project")}>{scratch ? t("input.noProject") : project.name}</Row>
           <Row
             icon={<FolderIcon open />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
             onClick={local ? () => void openFolder(project.path) : undefined}
@@ -116,7 +116,7 @@ function Info({ sessionId }: { sessionId: string }) {
           </Row>
         </>
       )}
-      <Row icon={<ComputerIcon kind={computerKind(hostId)} />} label={t("overview.computer")}>{computer}</Row>
+      <Row icon={<HostIcon hostId={hostId} />} label={t("overview.computer")}>{computer}</Row>
       <Row icon={<HarnessMark name={assistant} />} label={t("overview.assistant")}
         value={findModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? defaultModelName(runtime)}>
         {assistant}
@@ -192,10 +192,11 @@ function DelegationRow({ item }: { item: DelegationItem }) {
   const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
   const target = useApp((state) => delegation.targetPeerId &&
     (sessionHost(state, delegation.parentSessionId)?.peers.find((peer) => peer.peerId === delegation.targetPeerId)?.name ?? delegation.deviceId));
+  const targetHost = useApp((state) => delegation.targetPeerId && peerHostId(state, delegation.targetPeerId));
   const { text, tone: color } = delegationStatus(item, t);
   return (
     <Row
-      icon={target ? <ComputerIcon kind="server" /> : <Send />} value={<span className={color}>{text}</span>}
+      icon={target ? <HostIcon hostId={targetHost} /> : <Send />} value={<span className={color}>{text}</span>}
       title={target ? t("delegation.nameTarget", { runtime, target }) : t("delegation.name", { runtime })}
       onClick={delegation.childSessionId ? () => {
         leave();

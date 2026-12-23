@@ -98,7 +98,7 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
     await page.getByRole("menuitem", { name: "Go online" }).click();
     await page.locator("header").getByRole("button", { name: "Task settings" }).click();
     await pick();
-    await expect(enable).toContainText("Not enabled yet: This computer, MacBook");
+    await expect(enable).toContainText("Not enabled yet: 本机, MacBook");
     await shot(page, "remote-handoff-enable-en-dark");
     await enable.getByRole("button", { name: "Enable on both computers" }).click();
     await expect(enable).toHaveCount(0);

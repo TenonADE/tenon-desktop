@@ -38,9 +38,8 @@ function remoteChoices(remotes: RemoteRuntime[], peers: PeerTarget[]): RuntimeCh
   return remotes.flatMap(({ peerId, runtime, workspaceProviders, access }): RuntimeChoice[] => {
     const name = `${peerName(peerId, peers, remotes)} · ${runtime.harness}/${runtime.accountId}`;
     const grant = accessLevel(access);
-    // daemon 还没核实 agy 能否走镜像，一律不给提供者。
     const disabled = access === "read-only" ? t("remote.readOnlyOnly")
-      : runtime.harness === "agy" || !runtime.capabilities.sessionMcp ? t("remote.unsupported") : undefined;
+      : !runtime.capabilities.sessionMcp ? t("remote.unsupported") : undefined;
     if (disabled || workspaceProviders.length === 0) {
       return [{
         id: choiceKey(runtime.id, { peerId, workspaceProvider: "" }), runtimeId: runtime.id, name,

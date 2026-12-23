@@ -8,6 +8,7 @@ import {
   PROTOCOL_VERSIONS,
   type Command,
   type CommandResult,
+  type Device,
   type JsonValue,
   type ListRuntimesResult,
   type OpenPluginPanel,
@@ -39,6 +40,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true,
+  displaySettings: true, logManagement: false,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -92,6 +94,8 @@ export interface ClientOptions {
   open: OpenTransport;
   hostId?: string;
   onStatus?(status: ConnectionStatus, detail?: string): void;
+  /** 电脑的名称和图标：握手时给一次，之后随任一端的修改更新。 */
+  onDevice?(device: Device): void;
   /** 按收帧顺序交付目录和更新（含刷新命令返回的完整 Runtime），避免慢请求结束后旧目录覆盖新状态。 */
   onRuntimes?(update: ListRuntimesResult | RuntimeUpdated): void;
   /** 已订阅 ListPeers 时，对端状态和授权摘要的变化。 */
@@ -187,6 +191,7 @@ export class ProtocolClient {
       (!this.features.pluginPanels && PANEL_COMMANDS.has(command.type)) ||
       (!this.features.usageHistory && command.type === "ListUsageRequests") ||
       (!this.features.steerReferences && command.type === "SteerTurn" && (command.references || command.remoteReferences)) ||
+      (!this.features.displaySettings && (command.type === "UpdateDevice" || command.type === "UpdateProject")) ||
       (!this.features.instructionSettings && (command.type === "GetInstructionSettings" || command.type === "SetInstructionSettings")) ||
       (!this.features.remoteProjects && (command.type === "ListRemoteProjects" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.remoteReferences) ||
@@ -415,6 +420,7 @@ export class ProtocolClient {
         if (!request) return;
         this.pending.delete(message.requestId);
         if (message.result.type === request.expected) {
+          if (message.result.type === "Device") this.options.onDevice?.(message.result);
           if (message.result.type === "ListRuntimesResult") this.options.onRuntimes?.(message.result);
           if (message.result.type === "Runtime") this.options.onRuntimes?.({ type: "RuntimeUpdated", runtime: message.result });
           if (message.result.type === "PluginList") this.options.onPlugins?.(message.result);
@@ -433,6 +439,8 @@ export class ProtocolClient {
         request.reject(new RequestError(message.error));
         return;
       }
+      case "DeviceUpdated":
+        return this.options.onDevice?.(message.device);
       case "RuntimeUpdated":
         return this.options.onRuntimes?.(message);
       case "PeerUpdated":
@@ -489,6 +497,7 @@ export class ProtocolClient {
     this.ready = true;
     this.everOpened = true;
     this.attempt = 0;
+    if (message.device) this.options.onDevice?.(message.device);
     this.setStatus("open");
     for (const sub of this.subscriptions.values()) {
       if (!sub.resyncing) void this.openStream(sub);

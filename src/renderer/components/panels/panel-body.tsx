@@ -8,7 +8,7 @@ import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { errorText, openPlugins, setPluginEnabled } from "@/state/actions";
 import { missing, placeSession, type PanelTab, type Place } from "@/state/panels";
-import { canTogglePlugin, hostName, useApp } from "@/state/store";
+import { canTogglePlugin, useApp } from "@/state/store";
 import { NativeView } from "./native-view";
 import { PanelNote } from "./panel-note";
 import { WebPanel } from "./web-panel";
@@ -43,7 +43,7 @@ export function PanelBody({ tab, place, find, hidden, onUpdate }: {
   const canToggle = canTogglePlugin(host, plugin);
   if (!plugin.enabled) {
     return (
-      <PanelNote title={t("panels.disabled", { name })} detail={canToggle ? t("panels.disabledDesc") : t("panels.disabledRemote", { host: hostName(host) })}>
+      <PanelNote title={t("panels.disabled", { name })} detail={canToggle ? t("panels.disabledDesc") : t("panels.disabledRemote", { host: host.name })}>
         {toPlugins}
       </PanelNote>
     );
@@ -56,7 +56,7 @@ export function PanelBody({ tab, place, find, hidden, onUpdate }: {
     if (status === "failed") {
       const retry = () => setPluginEnabled(hostId, manifest.id, true).catch((error) => toastError(t("plugin.enableFailed"), errorText(error)));
       return (
-        <PanelNote title={t("panels.failed", { name })} detail={[plugin.error, !canToggle && t("panels.failedRemote", { host: hostName(host) })].filter(Boolean).join("\n")}>
+        <PanelNote title={t("panels.failed", { name })} detail={[plugin.error, !canToggle && t("panels.failedRemote", { host: host.name })].filter(Boolean).join("\n")}>
           {canToggle && <Button onClick={() => void retry()}>{t("common.retry")}</Button>}
         </PanelNote>
       );

@@ -161,7 +161,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await expect(reopened.getByText(/即可启动开发服务器/)).toHaveCount(1);
       await expect(reopened.getByText("已允许（本次）")).toHaveCount(1);
       expect(tenon(home, "daemon", "status").running).toBe(true);
-      expect(tenon(remote, "clients", "list").clients).toEqual(clients);
+      // 忘记来源后，名称从 daemon 的电脑名退回桌面端配对时的主机名，其余不变。
+      expect(tenon(remote, "clients", "list").clients).toEqual([{ ...clients[0], name: expect.any(String) }]);
       await shot(reopened, "lan-reopened");
 
       tenon(remote, "clients", "revoke", clients[0].clientId);

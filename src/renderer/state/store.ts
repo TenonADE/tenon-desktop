@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AnswerDevice, AssistSettings, Delegation, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RemoteRuntime,
+  AnswerDevice, AssistSettings, Delegation, DisplayIcon, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionPlugin, TrustedClient,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
@@ -63,6 +63,7 @@ export interface Draft {
 }
 
 export interface HostState extends HostInfo {
+  icon?: DisplayIcon;
   connection: { status: ConnectionStatus; detail?: string };
   features: Required<PeerFeatures>;
   projects: Project[];
@@ -116,9 +117,10 @@ export function parsePage(page: AppState["page"]) {
   return hostId && pluginId && viewId ? { hostId, pluginId, viewId } : undefined;
 }
 
+/** 没连上时用上次的名称和图标。 */
 export function createHost({ id, name }: HostInfo): HostState {
   return {
-    id, name, connection: { status: "connecting" }, features: negotiatePeerFeatures(),
+    id, name, ...readStored("device", id), connection: { status: "connecting" }, features: negotiatePeerFeatures(),
     projects: [], runtimes: [], remoteRuntimes: [], peers: [], plugins: [], pluginViews: {},
     readSeq: readStored("read-seq", id), inputs: readStored("inputs", id), outbox: readStored("outbox", id),
   };
@@ -140,7 +142,12 @@ export function updateHost(id: string, change: Partial<HostState> | ((host: Host
     const host = state.hosts[id];
     if (!host) return state;
     const patch = typeof change === "function" ? change(host) : change;
-    return { hosts: { ...state.hosts, [id]: { ...host, ...patch } } };
+    const hosts = { ...state.hosts, [id]: { ...host, ...patch } };
+    // 登记里的名称要等 daemon 之间重连才更新，已添加的电脑以它自己的为准。
+    if (patch.peers || patch.name) {
+      hosts.local = { ...hosts.local, peers: hosts.local.peers.map((peer) => ({ ...peer, name: hosts[peer.peerId]?.name ?? peer.name })) };
+    }
+    return { hosts };
   });
 }
 
@@ -197,11 +204,14 @@ export function answeredElsewhere(state: AppState, device: AnswerDevice | undefi
   return device?.name;
 }
 export const composerHost = (state: AppState) => state.selectedId ? sessionHost(state, state.selectedId)! : draftHost(state);
-export const hostName = (host: HostInfo) => host.id === LOCAL_HOST ? t("common.localHost") : host.name;
+
+/** 不能改这台电脑和它的项目的名称、图标的原因，能改时为 undefined。 */
+export const displayLocked = (host: HostState) =>
+  host.connection.status !== "open" ? "display.offline" : host.features.displaySettings ? undefined : "display.unsupported";
 
 export function peerHostName(state: AppState, peerId: string): string {
   const host = state.hosts[peerHostId(state, peerId)];
-  return host ? hostName(host) : t("panels.otherComputer");
+  return host?.name ?? t("panels.otherComputer");
 }
 
 export const isSuperAgent = (state: AppState, id: string) =>
@@ -226,7 +236,7 @@ export function runHostName(state: AppState, id: string): string | undefined {
   const host = sessionHost(state, id);
   if (!host) return;
   const peer = state.sessions[id]?.session?.remote?.peerId;
-  return peer ? peerName(peer, host.peers, host.remoteRuntimes) : hostName(host);
+  return peer ? peerName(peer, host.peers, host.remoteRuntimes) : host.name;
 }
 
 export function delegationRuntimeLabel(state: AppState, delegation: Delegation) {
@@ -238,7 +248,7 @@ export function delegationRuntimeLabel(state: AppState, delegation: Delegation) 
 export function placeText(state: AppState, hostId: string, { peerId, sessionId, projectId, runtimeId }: PluginItemPlace): string {
   const host = state.hosts[peerId ? peerHostId(state, peerId) : hostId];
   const mirror = sessionId !== undefined && !!state.sessions[sessionId]?.session?.remote;
-  const computer = mirror ? runHostName(state, sessionId) : host ? hostName(host)
+  const computer = mirror ? runHostName(state, sessionId) : host ? host.name
     : state.hosts[hostId]?.peers.find((peer) => peer.peerId === peerId)?.name ?? t("panels.otherComputer");
   const project = host?.projects.find((item) => item.id === projectId);
   return [computer, project && (isScratch(project) ? t("sessions.noProject") : project.name), runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId)]

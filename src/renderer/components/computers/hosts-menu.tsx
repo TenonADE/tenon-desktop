@@ -3,14 +3,14 @@ import { useShallow } from "zustand/react/shallow";
 import { railButton } from "@/components/rail-button";
 import { useNeeds } from "@/components/sidebar/needs-you";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
-import { ComputerIcon, computerKind } from "@/components/ui/place-icons";
+import { HostIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import { isMac } from "@/lib/shortcuts";
 import { showHost, useShell, useShownHosts } from "@/state/shell";
-import { hostName, LOCAL_HOST, useApp, useRowStatuses } from "@/state/store";
+import { LOCAL_HOST, useApp, useRowStatuses } from "@/state/store";
 
 const WORKING: RowStatus[] = ["running", "background", "starting"];
 
@@ -63,8 +63,8 @@ export function HostsMenu() {
                 key={host.id} closeOnClick={false} checked={on} disabled={on && shown.length === 1} className="pr-2"
                 onCheckedChange={(checked) => showHost(host.id, checked)}
               >
-                <ComputerIcon kind={computerKind(host.id)} className="text-fg-muted" />
-                <span title={hostName(host)} className="min-w-0 truncate">{hostName(host)}</span>
+                <HostIcon hostId={host.id} className="text-fg-muted" />
+                <span title={host.name} className="min-w-0 truncate">{host.name}</span>
                 <HostStatus hostId={host.id} needs={elsewhere[host.id] ?? 0} />
               </MenuCheckboxItem>
             );

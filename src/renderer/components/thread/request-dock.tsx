@@ -11,7 +11,7 @@ import { peerName } from "@/lib/remote";
 import { relativePath } from "@/lib/steps";
 import { currentPeer, type SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, LOCAL_HOST, useApp } from "@/state/store";
+import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -123,7 +123,7 @@ function Where({ sessionId }: { sessionId: string }) {
     const peer = slice && currentPeer(slice);
     const host = sessionHost(state, sessionId);
     if (!host) return "";
-    return peer ? peerName(peer, host.peers, host.remoteRuntimes) : (host.id === LOCAL_HOST ? t("common.localHostInline") : host.name);
+    return peer ? peerName(peer, host.peers, host.remoteRuntimes) : host.name;
   });
   const project = useApp((state) => sessionProject(state, sessionId)?.name);
   return (

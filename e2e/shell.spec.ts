@@ -55,11 +55,7 @@ test("模拟 daemon · 侧栏拖宽、复位、收起与 ⌘B，重启后保留�
     await resize(electron(), 1280, 820);
     await expect.poll(() => edge(page)).toBe(470);
 
-    // 折叠的项目、项目图标、宽度和收起状态都存在本机。
-    await nav(page).getByRole("button", { name: t("sidebar.icon", { name: "website" }) }).click();
-    await page.getByRole("textbox", { name: t("sidebar.iconInput") }).fill("网站 🦊");
-    await page.getByRole("button", { name: t("sidebar.iconUse"), exact: true }).click();
-    await expect(nav(page).getByRole("button", { name: t("sidebar.icon", { name: "website" }) })).toHaveText("🦊");
+    // 折叠的项目、宽度和收起状态都存在本机。
     await nav(page).getByRole("button", { name: t("sidebar.project", { name: "tenon" }) }).click();
     await expect(nav(page).getByText("查看测试配置")).toBeHidden();
     await page.getByRole("button", { name: t("sidebar.collapse") }).click();
@@ -70,7 +66,6 @@ test("模拟 daemon · 侧栏拖宽、复位、收起与 ⌘B，重启后保留�
     await expect(nav(reopened)).toBeHidden();
     await reopened.getByRole("button", { name: t("sidebar.expand") }).click();
     await expect.poll(() => edge(reopened)).toBe(470);
-    await expect(nav(reopened).getByRole("button", { name: t("sidebar.icon", { name: "website" }) })).toHaveText("🦊");
     await expect(nav(reopened).getByRole("button", { name: t("sidebar.project", { name: "tenon" }) })).toHaveAttribute("aria-expanded", "false");
     await expect(nav(reopened).getByText("查看测试配置")).toBeHidden();
   });

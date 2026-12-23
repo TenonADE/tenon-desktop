@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
-import { hostName, useApp } from "@/state/store";
+import { useApp } from "@/state/store";
 import { LOCAL_HOST, type UpdateRequest, type UpdateState } from "../../../shared/bridge";
 import { SettingsGroup, selectClass } from "./group";
 
@@ -46,7 +46,7 @@ export function UpdateSetting() {
         return (
           <div key={id} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             <label className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="truncate">{hostName(host)}</span>
+              <span className="truncate">{host.name}</span>
               <input
                 className={selectClass + " flex-1"} placeholder="user@host" value={target} disabled={!!busy}
                 onChange={event => setState({ ...state, targets: { ...targets, [id]: event.target.value } })}

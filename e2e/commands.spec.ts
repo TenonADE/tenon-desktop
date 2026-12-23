@@ -165,9 +165,9 @@ test("模拟 daemon · 查找没返回时回车不发送，Esc 后或查完没�
 test("模拟 daemon · 移除项目：说明不删文件，进行中的拒绝，其他电脑同样可用，打开着的任务回首页", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    // 同一仓库的两个工作树各自移除；主工作树里有任务在等。
+    // 同一仓库的两个工作树各自修改和移除；主工作树里有任务在等。
     await removeFrom(page, "本机", "tenon");
-    await expect(page.getByRole("menuitem")).toHaveText(["移除 tenon", "移除 tenon-ui"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["tenon 的名称和图标", "tenon-ui 的名称和图标", "移除 tenon", "移除 tenon-ui"]);
     await page.getByRole("menuitem", { name: "移除 tenon", exact: true }).click();
     const busy = page.getByRole("dialog", { name: "移除项目“tenon”？" });
     await expect(busy).toContainText("不会删除文件夹里的任何文件");

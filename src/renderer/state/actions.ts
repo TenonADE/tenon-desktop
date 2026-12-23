@@ -1,7 +1,7 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
 import type {
-  SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
+  UpdateDevice, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
@@ -26,7 +26,7 @@ import { forgetHost, pickPageHost, startHostId } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
   LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, peerHostId, sessionConfig, sessionHost, sessionRuntime,
-  updateHost, updateSlice, uploads, useApp, type HostState,
+  updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft,
 } from "./store";
 import { t } from "../i18n";
@@ -125,17 +125,18 @@ function detachHost(hostId: string): void {
 }
 
 function connectHost(info: HostInfo, demo?: MockDaemon): void {
-  const { id: hostId, name } = info;
-  if (connections.has(hostId)) {
-    if (useApp.getState().hosts[hostId]?.name !== name) updateHost(hostId, { name });
-    return;
-  }
+  const { id: hostId } = info;
+  if (connections.has(hostId)) return;
   if (hostId !== LOCAL_HOST) {
     useApp.setState((state) => ({ hosts: { ...state.hosts, [hostId]: createHost(info) } }));
   }
   const c: ProtocolClient = new ProtocolClient({
     hostId,
     open: demo ? demo.open : (handlers) => openPortTransport(hostId, handlers),
+    onDevice: ({ name, icon }) => {
+      writeStored("device", hostId, { name, icon });
+      updateHost(hostId, { name, icon });
+    },
     onRuntimes: (update) => updateHost(hostId, (host) => ({
       runtimes: update.type === "ListRuntimesResult" ? update.runtimes
         : host.runtimes.some((runtime) => runtime.id === update.runtime.id)
@@ -470,6 +471,18 @@ export async function addProject(hostId: string, path: string) {
   return project;
 }
 
+/** 改电脑的名称和图标，带 projectId 时改它上面的项目。省略的项不变，null 恢复默认。 */
+export async function updateDisplay(hostId: string, projectId: string | undefined, change: Omit<UpdateDevice, "type">): Promise<void> {
+  const c = clientFor(hostId);
+  if (!projectId) {
+    // 新内容经 onDevice 按收帧顺序写入。
+    await c.request({ type: "UpdateDevice", ...change });
+    return;
+  }
+  const project = await c.request({ type: "UpdateProject", projectId, ...change });
+  if (active(c)) updateHost(hostId, (host) => ({ projects: host.projects.map((item) => (item.id === projectId ? project : item)) }));
+}
+
 /** 只取消登记，侧栏随 daemon 的列表更新。正打开着其中的任务时回首页。 */
 export async function removeProject(hostId: string, projectId: string): Promise<void> {
   const c = clientFor(hostId);
@@ -571,7 +584,7 @@ async function syncPeer(remote: ProtocolClient) {
         if (!target) return bridge.finishPeer(id, host.updateId);
       }
       const peer = await local.request({
-        type: "RegisterPeerTarget", peerId: id, deviceId: host.deviceId, name: host.name,
+        type: "RegisterPeerTarget", peerId: id, deviceId: host.deviceId, name: hosts[id]!.name,
         addresses: host.addresses, pairedClientId,
       });
       if (!current()) return;

@@ -1,9 +1,10 @@
+import type { DisplayIcon } from "@tenonade/protocol";
 import { ChevronDown, FolderPlus, Puzzle } from "lucide-react";
 import { useState } from "react";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { useComputers } from "@/components/computers/use-computers";
 import { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
-import { ComputerIcon, computerKind, FolderIcon } from "@/components/ui/place-icons";
+import { HostIcon, ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { t as translate, localized, useT } from "@/i18n";
@@ -14,7 +15,7 @@ import { errorText, inputKey, newDraft, setDraft, startPlugin } from "@/state/ac
 import { setInput } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
 import { currentPeer } from "@/state/session-reducer";
-import { composerHost, hostName, peerHostId, sessionProject, canAddProject, canTogglePlugin, isScratch, useApp, type HostState } from "@/state/store";
+import { composerHost, peerHostId, sessionProject, canAddProject, canTogglePlugin, isScratch, useApp, type HostState } from "@/state/store";
 import { useDraftCreating } from "./creating";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -35,7 +36,7 @@ export function moveDraft(hostId: string) {
   setInput(key, { text: "", mentions: [], ...(attachments && { attachments }) }, from);
   setInput(nextKey, { ...next, text, mentions: [] }, hostId);
   if (attachments?.length) {
-    toastManager.add({ title: translate("attach.stayed"), description: translate("attach.stayedHint", { name: hostName(before.hosts[from]!) }) });
+    toastManager.add({ title: translate("attach.stayed"), description: translate("attach.stayedHint", { name: before.hosts[from]!.name }) });
   }
 }
 
@@ -46,7 +47,7 @@ function ComputerPicker() {
   const hosts = useApp((state) => state.hosts);
   const shown = useShownHosts();
   const agent = useApp((state) => !!superAgent(state.draft.plugins, state.hosts[current]!.plugins));
-  const name = hostName(hosts[current]!);
+  const name = hosts[current]!.name;
   const [creating] = useDraftCreating();
   /** 总管草稿要那台电脑也有总管插件，没启用的在选项上标明，选中即启用。 */
   const agentOn = (host: HostState) => {
@@ -72,7 +73,7 @@ function ComputerPicker() {
   return (
     <Menu>
       <MenuTrigger disabled={creating} render={<ToolButton strip />} aria-label={t("input.computer", { name })} title={t("input.computer", { name })}>
-        <ComputerIcon kind={computerKind(current)} />
+        <HostIcon hostId={current} />
         <span className="max-w-32 truncate @max-[480px]:hidden">{name}</span>
         <ChevronDown className="size-3!" />
       </MenuTrigger>
@@ -84,7 +85,8 @@ function ComputerPicker() {
             const { usable, enable } = agentOn(host);
             return (
               <MenuRadioItem key={host.id} value={host.id} disabled={!online || !usable} closeOnClick className="data-disabled:opacity-45">
-                <span className="max-w-56 min-w-0 flex-1 truncate">{hostName(host)}</span>
+                <HostIcon hostId={host.id} className="text-fg-muted" />
+                <span className="max-w-56 min-w-0 flex-1 truncate">{host.name}</span>
                 {!online && <span className="text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
                 {online && enable && <span className="text-xs text-fg-subtle">{t("app.enableAgent")}</span>}
                 {online && !usable && <span className="text-xs text-fg-subtle">{t("composer.noAgent")}</span>}
@@ -105,7 +107,7 @@ export function Computer() {
   const name = useApp((state) => {
     const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
     const peer = slice && currentPeer(slice);
-    return peer ? peerName(peer, composerHost(state).peers, composerHost(state).remoteRuntimes) : hostName(composerHost(state));
+    return peer ? peerName(peer, composerHost(state).peers, composerHost(state).remoteRuntimes) : composerHost(state).name;
   });
   const hostId = useApp((state) => {
     const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
@@ -116,7 +118,7 @@ export function Computer() {
   return (
     <Tooltip content={t("input.computer", { name })}>
       <span aria-label={t("input.computer", { name })} role="img" className="flex h-6 max-w-40 items-center gap-1.5 px-1.5 text-fg-muted">
-        <ComputerIcon kind={computerKind(hostId)} />
+        <HostIcon hostId={hostId} />
         <span className="truncate @max-[480px]:hidden">{name}</span>
       </span>
     </Tooltip>
@@ -131,16 +133,16 @@ export function TaskProject({ id }: { id: string }) {
   const scratch = isScratch(project);
   return (
     <span title={project.path} className="flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
-      <FolderIcon />
+      <ProjectIcon icon={project.icon} />
       <span className="truncate">{scratch ? t("input.noProject") : project.name}</span>
     </span>
   );
 }
 
-function ProjectButton({ label }: { label: string }) {
+function ProjectButton({ label, icon }: { label: string; icon?: DisplayIcon }) {
   return (
     <>
-      <FolderIcon />
+      <ProjectIcon icon={icon} />
       <span className="max-w-48 truncate">{label}</span>
       <ChevronDown className="size-3!" />
     </>
@@ -163,7 +165,7 @@ export function ProjectPicker() {
   const label = primary?.name ?? t("composer.selectProject");
   if (!agent || !primary || !collaboration) return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger disabled={creating} render={<ToolButton strip />}><ProjectButton label={label} /></PopoverTrigger>
+      <PopoverTrigger disabled={creating} render={<ToolButton strip />}><ProjectButton label={label} icon={primary?.icon} /></PopoverTrigger>
       <PopoverPopup aria-label={t("composer.project")} className="flex max-h-[min(18rem,var(--available-height))] w-70 flex-col overflow-hidden">
         <SearchList
           label={t("composer.project")} placeholder={t("input.searchProject")} empty={t("input.noProjectMatches")} value={draft.projectId}
@@ -193,7 +195,7 @@ export function ProjectPicker() {
   return (
     <Menu open={open} onOpenChange={setOpen}>
       <MenuTrigger disabled={creating} render={<ToolButton strip />} title={t("app.primaryProject", { name: label })}>
-        <ProjectButton label={count > 1 ? t("composer.projectCount", { name: label, count }) : label} />
+        <ProjectButton label={count > 1 ? t("composer.projectCount", { name: label, count }) : label} icon={primary.icon} />
       </MenuTrigger>
       <MenuPopup>
         <MenuLabel>{t("composer.managed")}</MenuLabel>

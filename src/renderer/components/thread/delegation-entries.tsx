@@ -4,12 +4,12 @@ import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, R
 import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
-import { ComputerIcon } from "@/components/ui/place-icons";
+import { HostIcon } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
 import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
-import { delegationRuntimeLabel, sessionHost, sessionOnline, runtimeLabel, useApp } from "@/state/store";
+import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { Markdown } from "./markdown";
 import { cardClass, Divider } from "./row";
@@ -69,6 +69,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const online = useApp((state) => sessionOnline(state, sessionId));
   const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
   const peer = useApp((state) => sessionHost(state, sessionId)?.peers.find((entry) => entry.peerId === delegation.targetPeerId));
+  const targetHost = useApp((state) => delegation.targetPeerId && peerHostId(state, delegation.targetPeerId));
   const view = describeDelegation(item, peer);
   const status = delegationStatus(item, t);
   // 当前档位取委派记录，缺省时用最近一轮回执上报的档位。
@@ -89,7 +90,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         className="w-full rounded-lg px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         <div className={cn("relative flex min-w-0 flex-wrap items-center gap-1.5", child && "pr-6")}>
-          {view.remote ? <ComputerIcon kind="server" className="text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
+          {view.remote ? <HostIcon hostId={targetHost} className="text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
           <span className="shrink-0 font-medium text-fg">{name}</span>
           <Pill className={status.tone}>{status.text}</Pill>
           {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
@@ -150,9 +151,9 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
   const from = useApp((state) => state.sessions[sessionId]?.session?.delegatedFrom);
   const hostId = useApp((state) => state.sessions[sessionId]?.hostId);
   const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
-  const localPeerId = useApp((state) => state.hosts.local.peerIdentity?.peerId);
+  const host = useApp((state) => (from?.peerId ? state.hosts[peerHostId(state, from.peerId)]?.name : undefined));
   if (!from) return null;
-  const origin = from.peerId === undefined ? undefined : from.peerId === localPeerId ? t("common.localHostInline") : (from.deviceId ?? t("delegatedFrom.originFallback"));
+  const origin = from.peerId && (host ?? from.deviceId ?? t("delegatedFrom.originFallback"));
   return (
     <button
       type="button"

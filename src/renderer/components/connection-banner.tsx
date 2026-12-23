@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
+import { composerHost, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
 /** hostId 省略时看当前任务或草稿的电脑。daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
@@ -19,7 +19,7 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
   }, []);
   if (!host) return null;
   const { status, detail } = host.connection;
-  const name = host.id === LOCAL_HOST ? t("common.localHostInline") : host.name;
+  const { name } = host;
   if (status === "open" || (status === "connecting" && patient)) return null;
 
   const failed = status === "rejected" || status === "closed";

@@ -1,17 +1,18 @@
 import type { Command, DelegationItem, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DesktopBridge, PendingPeer } from "../../shared/bridge";
+import { ProtocolClient } from "../lib/client";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import {
   addProject, createPairingOffer, getAssistSettings, getLanStatus, listDirectory, listTrustedClients, newDraft,
   openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
-  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, watchPluginView,
+  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
 import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment } from "./attachments";
-import { canAddProject, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
+import { canAddProject, displayLocked, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -46,7 +47,7 @@ function machine(name: string, harness: string, commands: CommandHandlers = {}) 
     projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
     features: {
       sessionManagement: true, sessionCollaboration: true, projectDirectories: true, assistSettings: true, plugins: true, attachments: true, inputSuggestions: true,
-      peerBinding: true, lanControl: name === "A",
+      peerBinding: true, lanControl: name === "A", displaySettings: true,
     },
     commands: {
       GetPeerIdentity: () => ({ type: "PeerIdentity", name, deviceId: name, peerId: A }),
@@ -647,4 +648,47 @@ it("每台电脑的建议设置和标题独立修改，也可以一起改", asyn
   expect(await setAssistSettings(LOCAL_HOST, { title, suggestion })).toMatchObject({ title, suggestion });
   await expect(setAssistSettings(LOCAL_HOST, {})).rejects.toThrow(TypeError);
   expect(requests(local, "SetAssistSettings")).toHaveLength(1);
+});
+
+const other = (daemon: MockDaemon) => new Promise<ProtocolClient>((resolve) => {
+  const client: ProtocolClient = new ProtocolClient({ open: daemon.open, onStatus: (status) => { if (status === "open") resolve(client); } });
+  client.start();
+});
+
+it("电脑和项目的名称、图标保存在所属电脑，另一端修改后更新，离线和重开后保留上次的内容", async () => {
+  await updateDisplay(B, undefined, { name: "书房", icon: { type: "emoji", emoji: "🏠" } });
+  await updateDisplay(B, "p", { icon: { type: "builtin", name: "code", color: "blue" } });
+  expect(state().hosts[B]).toMatchObject({ name: "书房", icon: { emoji: "🏠" }, projects: [{ name: "B", path: "/B", icon: { name: "code", color: "blue" } }] });
+  expect(state().hosts.local).toMatchObject({ name: "A", projects: [{ name: "A" }] });
+  expect(requests(local, "UpdateDevice")).toHaveLength(0);
+
+  const client = await other(remote);
+  await client.request({ type: "UpdateDevice", name: "客厅" });
+  await client.request({ type: "UpdateProject", projectId: "p", name: "网站" });
+  await vi.waitFor(() => expect(state().hosts[B]).toMatchObject({ name: "客厅", icon: { emoji: "🏠" }, projects: [{ name: "网站", icon: { name: "code" } }] }));
+
+  expect(displayLocked(state().hosts[B]!)).toBeUndefined();
+  setMockOnline(B, false);
+  await vi.waitFor(() => expect(displayLocked(state().hosts[B]!)).toBe("display.offline"));
+  await expect(updateDisplay(B, undefined, { name: "x" })).rejects.toThrow("后台服务未连接");
+  expect(state().hosts[B]).toMatchObject({ name: "客厅", projects: [{ name: "网站" }] });
+  client.stop();
+  // 重开时那台仍离线，也显示上次的名称和图标，不用配对时的名称。
+  startClients(true);
+  expect(state().hosts[B]).toMatchObject({ name: "客厅", icon: { emoji: "🏠" } });
+  setMockOnline(B, true);
+  await ready();
+  await updateDisplay(B, undefined, { name: null, icon: null });
+  expect(state().hosts[B]).toMatchObject({ name: "B", icon: undefined });
+});
+
+it("交办登记里的旧名称换成那台电脑现在的名称", async () => {
+  stopClients();
+  local = machine("A", "claude", {
+    ListPeers: () => ({ type: "PeerList", peers: [{ type: "PeerTarget", peerId: B, deviceId: "B", name: "旧名称", state: "online", outboundEnabled: true }] }),
+  });
+  startClients(true);
+  await vi.waitFor(() => expect(state().hosts.local.peers[0]?.name).toBe("B"));
+  await updateDisplay(B, undefined, { name: "书房" });
+  expect(state().hosts.local.peers[0]?.name).toBe("书房");
 });

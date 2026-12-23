@@ -3,7 +3,10 @@ export const excerpt = (markdown: string) =>
   markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*`]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
 
+// 和协议的 emoji 格式一致，其他写法 daemon 不收。
+const EMOJI = new RegExp("^(?:\\p{RGI_Emoji}|[\\p{Extended_Pictographic}&&\\p{Emoji}])$", "v");
+
 /** 取输入里的第一个表情，没有时返回 undefined。组合表情（肤色、家庭、旗帜）算一个。 */
 export const firstEmoji = (text: string) =>
   [...new Intl.Segmenter().segment(text)].map(({ segment }) => segment)
-    .find((segment) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(segment));
+    .find((segment) => EMOJI.test(segment));

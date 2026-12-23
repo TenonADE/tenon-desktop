@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { capitalize, composerHost, hostName, hostPeerId, peerHostName, useApp } from "@/state/store";
+import { capitalize, composerHost, hostPeerId, peerHostName, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
@@ -165,7 +165,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     return [
       ...matched(sessions).map((s) => task(s, t("composer.mentionTasks"), projects)),
       ...Object.values(hosts).flatMap((host) => matched(elsewhere.filter((s) => slices[s.id]?.hostId === host.id)).map((s) =>
-        task(s, t("composer.mentionRemote", { name: hostName(host) }), host.projects, hostPeerId(useApp.getState(), host.id)))),
+        task(s, t("composer.mentionRemote", { name: host.name }), host.projects, hostPeerId(useApp.getState(), host.id)))),
       ...files.map((path): Option => {
         const at = path.lastIndexOf("/") + 1;
         return {

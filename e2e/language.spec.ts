@@ -34,7 +34,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeHidden();
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toHaveCount(0);
-    await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "This computer", "tenon", "website", "No project", "MacBook", "mobile"]);
+    await expect(nav.getByRole("heading")).toHaveText(["Super Agent", "本机", "tenon", "website", "No project", "MacBook", "mobile"]);
     await expect(page.getByText("Waiting for your approval")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Allow once/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Deny/ })).toBeVisible();

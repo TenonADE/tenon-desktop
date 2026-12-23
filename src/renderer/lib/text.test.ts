@@ -9,5 +9,7 @@ it("excerpt 去掉标记和代码块", () => {
 it("firstEmoji 只认表情，组合表情不拆开", () => {
   expect(firstEmoji("项目 👩‍💻🚀")).toBe("👩‍💻");
   expect(firstEmoji("🇨🇳")).toBe("🇨🇳");
+  // 半面旗帜和拼不成一个的组合，daemon 不收。
+  expect(firstEmoji("🇨 🚀\u200d🚀 ❤")).toBe("❤");
   expect(firstEmoji("abc 12")).toBeUndefined();
 });

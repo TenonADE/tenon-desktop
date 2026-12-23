@@ -119,7 +119,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       const target = page.getByRole("menuitemradio", { name: /^b-host · worker/ });
       await target.click();
       const enable = page.getByRole("group", { name: "要先启用 Remote hand" });
-      await expect(enable).toContainText("还没启用：本机、b-host");
+      await expect(enable).toContainText("还没启用：a-host、b-host");
       const plugin = (at: string, id: string) => (tenon(at, "plugin", "list") as PluginList).plugins.find((item) => item.manifest.id === id);
       expect(plugin(homeB, "remote-hand")).toMatchObject({ enabled: false });
       await enable.getByRole("button", { name: "在两台电脑上启用" }).click();
@@ -132,7 +132,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       await expect(page.locator("header").getByText("在 b-host 上运行 · 镜像")).toBeVisible();
 
       await page.getByRole("button", { name: "新任务", exact: true }).click();
-      await page.getByRole("button", { name: "电脑：本机" }).click();
+      await page.getByRole("button", { name: "电脑：a-host" }).click();
       await page.getByRole("menuitemradio", { name: "b-host" }).click();
       await newAgent(page, "启用总管");
       await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
@@ -217,7 +217,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await page.reload();
       await expect(nav.getByRole("group", { name: "b-host" }).getByText("内网")).toBeVisible();
       await expect(nav.getByRole("group", { name: "b-host" }).getByText("work")).toBeVisible();
-      await expect(nav.getByRole("group", { name: "本机" }).getByText("work")).toBeVisible();
+      await expect(nav.getByRole("group", { name: "a-host" }).getByText("work")).toBeVisible();
       await page.getByRole("button", { name: "设置" }).click();
       await page.getByRole("button", { name: "电脑与内网" }).click();
       await expect(outbound).toBeVisible();
@@ -318,7 +318,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(page.getByRole("dialog", { name: "连接 b-host" })).toHaveCount(0);
       await expect(nav.getByText("请 B 机核对测试命令")).toBeVisible();
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toBeVisible();
-      const back = page.getByRole("button", { name: "来自 本机 的交办，点击回到发起的任务" });
+      const back = page.getByRole("button", { name: "来自 a-host 的交办，点击回到发起的任务" });
       await expect(back).toBeVisible();
       await shot(page, "peers-child-approval");
       await page.getByRole("button", { name: /^本次允许/ }).click();

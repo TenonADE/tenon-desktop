@@ -14,7 +14,7 @@ import {
 } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
 import { useShell } from "@/state/shell";
-import { sessionHost, hostName, pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
+import { sessionHost, pluginName, sessionRuntimeLabel, useApp } from "@/state/store";
 import { Picker } from "../composer";
 import { EnableMirror } from "../composer/enable-mirror";
 import { useComputers } from "../computers/use-computers";
@@ -182,7 +182,7 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
     <div>
       <div className="flex items-center gap-2 text-[13px]">
         <span>{t("session.handoff")}</span>
-        <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t("session.handoffRemote", { name: peerName(peer, peers, remotes) }) : hostName(host) })}</span>
+        <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t("session.handoffRemote", { name: peerName(peer, peers, remotes) }) : host.name })}</span>
       </div>
       <p className="text-xs text-fg-muted">{blocked ?? t("session.handoffHint")}</p>
       {!blocked && (
