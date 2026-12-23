@@ -1,8 +1,9 @@
-import { ChevronDown, Folder, FolderGit2, FolderPlus, Monitor, Puzzle } from "lucide-react";
+import { ChevronDown, FolderPlus, Puzzle } from "lucide-react";
 import { useState } from "react";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { useComputers } from "@/components/computers/use-computers";
 import { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+import { ComputerIcon, computerKind, FolderIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { t as translate, localized, useT } from "@/i18n";
@@ -11,20 +12,21 @@ import { peerName } from "@/lib/remote";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { errorText, inputKey, newDraft, setDraft, startPlugin } from "@/state/actions";
 import { setInput } from "@/state/outbox";
+import { useShownHosts } from "@/state/shell";
 import { currentPeer } from "@/state/session-reducer";
-import { composerHost, hostName, sessionProject, canAddProject, canTogglePlugin, isScratch, useApp, type HostState } from "@/state/store";
+import { composerHost, hostName, peerHostId, sessionProject, canAddProject, canTogglePlugin, isScratch, useApp, type HostState } from "@/state/store";
 import { useDraftCreating } from "./creating";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { ToolButton } from "./tool-button";
 
 /** 换一台电脑做新任务：项目和助手跟着换，已经写好的话带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。 */
-function moveDraft(hostId: string) {
+export function moveDraft(hostId: string) {
   const before = useApp.getState();
   const from = before.draft.hostId;
   const key = inputKey(before);
   const input = before.hosts[from]!.inputs[key];
-  newDraft({ hostId, coordinator: !!superAgent(before.draft.plugins, before.hosts[from]!.plugins) });
+  newDraft({ hostId, coordinator: !!superAgent(before.draft.plugins, before.hosts[from]!.plugins) && !!coordinatorPlugin(before.hosts[hostId]!.plugins)?.enabled });
   const after = useApp.getState();
   const nextKey = inputKey(after);
   const next = after.hosts[hostId]!.inputs[nextKey];
@@ -42,6 +44,7 @@ function ComputerPicker() {
   const t = useT();
   const current = useApp((state) => state.draft.hostId);
   const hosts = useApp((state) => state.hosts);
+  const shown = useShownHosts();
   const agent = useApp((state) => !!superAgent(state.draft.plugins, state.hosts[current]!.plugins));
   const name = hostName(hosts[current]!);
   const [creating] = useDraftCreating();
@@ -69,13 +72,14 @@ function ComputerPicker() {
   return (
     <Menu>
       <MenuTrigger disabled={creating} render={<ToolButton strip />} aria-label={t("input.computer", { name })} title={t("input.computer", { name })}>
-        <Monitor />
+        <ComputerIcon kind={computerKind(current)} />
         <span className="max-w-32 truncate @max-[480px]:hidden">{name}</span>
         <ChevronDown className="size-3!" />
       </MenuTrigger>
       <MenuPopup>
         <MenuRadioGroup value={current} onValueChange={(id: string) => { if (id !== current) void choose(id); }}>
-          {Object.values(hosts).map((host) => {
+          {shown.map((id) => {
+            const host = hosts[id]!;
             const online = host.connection.status === "open";
             const { usable, enable } = agentOn(host);
             return (
@@ -96,17 +100,23 @@ function ComputerPicker() {
 /** 在哪台电脑上做。已有任务只显示，镜像任务显示实际运行的那台。 */
 export function Computer() {
   const t = useT();
-  const pickable = useApp((state) => !state.selectedId && Object.keys(state.hosts).length > 1);
+  const several = useShownHosts().length > 1;
+  const pickable = useApp((state) => !state.selectedId) && several;
   const name = useApp((state) => {
     const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
     const peer = slice && currentPeer(slice);
     return peer ? peerName(peer, composerHost(state).peers, composerHost(state).remoteRuntimes) : hostName(composerHost(state));
   });
+  const hostId = useApp((state) => {
+    const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
+    const peer = slice && currentPeer(slice);
+    return peer ? peerHostId(state, peer) : composerHost(state).id;
+  });
   if (pickable) return <ComputerPicker />;
   return (
     <Tooltip content={t("input.computer", { name })}>
       <span aria-label={t("input.computer", { name })} role="img" className="flex h-6 max-w-40 items-center gap-1.5 px-1.5 text-fg-muted">
-        <Monitor className="size-3.5 shrink-0" />
+        <ComputerIcon kind={computerKind(hostId)} />
         <span className="truncate @max-[480px]:hidden">{name}</span>
       </span>
     </Tooltip>
@@ -119,10 +129,9 @@ export function TaskProject({ id }: { id: string }) {
   const project = useApp((state) => sessionProject(state, id));
   if (!project) return null;
   const scratch = isScratch(project);
-  const Icon = scratch ? Folder : FolderGit2;
   return (
     <span title={project.path} className="flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
-      <Icon className="size-3.5 shrink-0 text-accent" />
+      <FolderIcon />
       <span className="truncate">{scratch ? t("input.noProject") : project.name}</span>
     </span>
   );
@@ -131,7 +140,7 @@ export function TaskProject({ id }: { id: string }) {
 function ProjectButton({ label }: { label: string }) {
   return (
     <>
-      <FolderGit2 className="text-accent" />
+      <FolderIcon />
       <span className="max-w-48 truncate">{label}</span>
       <ChevronDown className="size-3!" />
     </>

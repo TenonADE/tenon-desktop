@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { inputKey, openSession } from "@/state/actions";
+import { chooseHost, useShownHosts } from "@/state/shell";
 import { draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { Composer } from "./composer";
+import { useDraftCreating } from "./composer/creating";
+import { moveDraft } from "./composer/place";
 import { HarnessMark } from "./harness-mark";
 import { StatusMark, statusLabels } from "./sidebar/status-slot";
 
@@ -16,8 +19,8 @@ function greeting(hour: number): MessageKey {
 }
 
 /** 最值得接着做的几个任务：先等你处理的，再进行中的，最后有新回复的。 */
-export function continueIds(state: AppState): string[] {
-  const ids = state.sessionOrder.filter((id) => state.sessions[id]?.session?.readOnly === false);
+function continueIds(state: AppState, shown: string[]): string[] {
+  const ids = state.sessionOrder.filter((id) => state.sessions[id]?.session?.readOnly === false && shown.includes(state.sessions[id].hostId));
   const status = new Map(ids.map((id) => [id, selectRowStatus(state, id)]));
   return (["waiting", "running", "unread"] as const).flatMap((wanted) => ids.filter((id) => status.get(id) === wanted)).slice(0, 3);
 }
@@ -50,7 +53,8 @@ function ContinueRow({ id }: { id: string }) {
 /** 接着做。开始打字就淡出，位置留着，免得页面跳动。 */
 function Continue({ hidden }: { hidden: boolean }) {
   const t = useT();
-  const ids = useApp(useShallow(continueIds));
+  const shown = useShownHosts();
+  const ids = useApp(useShallow((state) => continueIds(state, shown)));
   if (ids.length === 0) return null;
   return (
     <section
@@ -72,6 +76,11 @@ export function Home() {
     return !!(input?.text.trim() || input?.attachments?.length);
   });
   const agent = key === "$agent";
+  // 草稿所在的电脑没勾选显示时，搬到勾选了的电脑上。正在创建的不搬。
+  const shown = useShownHosts();
+  const [creating] = useDraftCreating();
+  const target = useApp((state) => creating || shown.includes(state.draft.hostId) ? undefined : chooseHost(state.hosts, shown, undefined));
+  useEffect(() => { if (target) moveDraft(target); }, [target]);
   const [hello] = useState(() => greeting(new Date().getHours()));
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">

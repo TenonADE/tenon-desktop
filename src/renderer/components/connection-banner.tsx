@@ -6,17 +6,20 @@ import { cn } from "@/lib/cn";
 import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
-/** daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
-export function ConnectionBanner() {
+/** hostId 省略时看当前任务或草稿的电脑。daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
+export function ConnectionBanner({ hostId }: { hostId?: string }) {
   const t = useT();
-  const { status, detail } = useApp((state) => composerHost(state).connection);
-  const name = useApp((state) => composerHost(state).id === LOCAL_HOST ? t("common.localHostInline") : composerHost(state).name);
+  // 整页选的电脑可能刚被移除，由页面自己说明。
+  const host = useApp((state) => hostId ? state.hosts[hostId] : composerHost(state));
   // 启动后的首次连接给 600ms，连得上就不显示。
   const [patient, setPatient] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setPatient(false), 600);
     return () => clearTimeout(timer);
   }, []);
+  if (!host) return null;
+  const { status, detail } = host.connection;
+  const name = host.id === LOCAL_HOST ? t("common.localHostInline") : host.name;
   if (status === "open" || (status === "connecting" && patient)) return null;
 
   const failed = status === "rejected" || status === "closed";

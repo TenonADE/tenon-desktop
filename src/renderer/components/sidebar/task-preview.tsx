@@ -1,10 +1,11 @@
 // 指针在任务行上停留后出现的预览卡。整个列表共用一张，换行时只换内容。
 import { PreviewCard } from "@base-ui/react/preview-card";
-import { CircleCheck, CircleDashed, Laptop } from "lucide-react";
+import { CircleCheck, CircleDashed } from "lucide-react";
 import { HarnessMark } from "@/components/harness-mark";
+import { ComputerIcon, computerKind } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { excerpt } from "@/lib/text";
-import { runHostName, sessionProject, sessionRuntime, isScratch, sessionRuntimeLabel, useApp, useRowStatus, useSlice } from "@/state/store";
+import { runHostId, runHostName, sessionProject, sessionRuntime, isScratch, sessionRuntimeLabel, useApp, useRowStatus, useSlice } from "@/state/store";
 import { StatusMark, statusLabels } from "./status-slot";
 
 export const previewHandle = PreviewCard.createHandle<string>();
@@ -22,6 +23,7 @@ function Status({ id }: { id: string }) {
 function Preview({ id }: { id: string }) {
   const t = useT();
   const session = useSlice(id, (slice) => slice.session);
+  const hostId = useApp((state) => runHostId(state, id));
   const computer = useApp((state) => runHostName(state, id));
   const project = useApp((state) => sessionProject(state, id));
   const agent = useApp((state) => sessionRuntimeLabel(state, id));
@@ -34,7 +36,7 @@ function Preview({ id }: { id: string }) {
   return (
     <>
       <div className="flex min-w-0 items-center gap-1.5 text-fg-subtle [&_svg]:size-3.5 [&_svg]:shrink-0">
-        <Laptop />
+        <ComputerIcon kind={computerKind(hostId)} />
         <span className="truncate">{computer} · {!project || isScratch(project) ? t("sessions.noProject") : project.name}</span>
       </div>
       <div className="my-1 line-clamp-2 text-[13.5px] font-medium text-fg">{session?.title || t("common.unnamedSession")}</div>

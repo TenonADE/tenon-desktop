@@ -1,7 +1,8 @@
 // 后退、前进和浏览记录共用的一份位置记录，像浏览器一样，只在本次运行有效。
 import { create } from "zustand";
 import { openSession, selectSession, setPage } from "./actions";
-import { useApp, type AppState } from "./store";
+import { shownHostIds } from "./shell";
+import { parsePage, useApp, type AppState } from "./store";
 
 const LIMIT = 50;
 
@@ -34,11 +35,13 @@ useApp.subscribe((state, before) => {
   useNavigation.setState({ visits: next, index: next.length - 1 });
 });
 
-/** 还能去的位置在 visits 里的序号，从旧到新。已经不存在的任务跳过，跳过后相邻的相同位置只留一个。 */
-export function reachable({ visits, index }: Navigation, sessions: AppState["sessions"]): number[] {
+/** 还能去的位置在 visits 里的序号，从旧到新。已经不存在的任务，以及没勾选显示的电脑上的，都跳过。跳过后相邻的相同位置只留一个。 */
+export function reachable({ visits, index }: Navigation, sessions: AppState["sessions"], shown: string[]): number[] {
   const kept: number[] = [];
   visits.forEach((visit, i) => {
-    if (i !== index && visit.sessionId && !sessions[visit.sessionId]?.session) return;
+    const slice = visit.sessionId ? sessions[visit.sessionId] : undefined;
+    const hostId = slice?.hostId ?? parsePage(visit.page)?.hostId;
+    if (i !== index && ((visit.sessionId && !slice?.session) || (hostId && !shown.includes(hostId)))) return;
     const last = kept.at(-1);
     if (last === undefined || !same(visits[last]!, visit)) kept.push(i);
     else if (i === index) kept[kept.length - 1] = i;
@@ -47,8 +50,8 @@ export function reachable({ visits, index }: Navigation, sessions: AppState["ses
 }
 
 /** 后退（-1）或前进（1）会到的序号，没有时为 undefined。 */
-export function neighbor(navigation: Navigation, sessions: AppState["sessions"], step: -1 | 1): number | undefined {
-  const kept = reachable(navigation, sessions);
+export function neighbor(navigation: Navigation, sessions: AppState["sessions"], shown: string[], step: -1 | 1): number | undefined {
+  const kept = reachable(navigation, sessions, shown);
   return kept[kept.indexOf(navigation.index) + step];
 }
 
@@ -62,7 +65,8 @@ export function visitAt(index: number): void {
 }
 
 function move(step: -1 | 1): void {
-  const index = neighbor(useNavigation.getState(), useApp.getState().sessions, step);
+  const { sessions, hosts } = useApp.getState();
+  const index = neighbor(useNavigation.getState(), sessions, shownHostIds(hosts), step);
   if (index !== undefined) visitAt(index);
 }
 

@@ -22,6 +22,7 @@ import {
 } from "./outbox";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
+import { forgetHost, pickPageHost, startHostId } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
   LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, peerHostId, sessionConfig, sessionHost, sessionRuntime,
@@ -120,6 +121,7 @@ function detachHost(hostId: string): void {
       ...(state.draft.hostId === hostId ? { draft: defaultDraft(hosts.local) } : {}),
     };
   });
+  forgetHost(hostId);
 }
 
 function connectHost(info: HostInfo, demo?: MockDaemon): void {
@@ -169,8 +171,6 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         for (const { ref } of connection.views.values()) void loadPluginView(hostId, ref, true);
       }
       if (c.features.remoteRun) void loadRemoteRuntimes(hostId);
-      const state = useApp.getState();
-      if (state.page === "settings" && composerHost(state).id === hostId) loadDelegationSettings();
       if (hostId === LOCAL_HOST) {
         for (const remote of connections.values()) void remote.syncPeer();
       } else void connection.syncPeer();
@@ -797,7 +797,7 @@ export function setDraft(change: Partial<Draft>): void {
 
 export function newDraft(options: { hostId?: string; projectId?: string; coordinator?: boolean } = {}) {
   const state = useApp.getState();
-  const { hostId = composerHost(state).id, projectId, coordinator } = options;
+  const { hostId = startHostId(state), projectId, coordinator } = options;
   const host = state.hosts[hostId];
   if (!host) throw new Error(t("error.noClient"));
   const agent = coordinator ? coordinatorPlugin(host.plugins) : undefined;
@@ -1154,22 +1154,18 @@ export const setAgentApproval = (hostId: string, change: Partial<{ sessions: boo
   return agentApprovalRequest(hostId, { type: "SetAgentApproval", sessions, superAgent });
 };
 
-/** 打开主区的插件页或设置页；传 undefined 回到刚才的任务或首页。 */
+/** 打开主区的整页；传 undefined 回到刚才的任务或没发出的草稿。 */
 export function setPage(page: AppState["page"]): void {
   useApp.setState({ page });
   const { selectedId } = useApp.getState();
   if (!page && selectedId) markRead(selectedId);
-  if (page !== "settings") return;
-  loadDelegationSettings();
-  if (useApp.getState().hosts.local.features.peerBinding) void loadPeers();
+  if (page === "settings" && useApp.getState().hosts.local.features.peerBinding) void loadPeers();
 }
 
-/** 设置页的“交办与审批”。还没连上时不读，连上后再来。 */
-function loadDelegationSettings(): void {
-  const host = composerHost(useApp.getState());
-  if (host.connection.status !== "open") return;
-  void loadGlobalDelegationTools(host.id);
-  if (host.features.agentApproval) void loadAgentApproval(host.id);
+/** 打开某台电脑的插件页。 */
+export function openPlugins(hostId: string): void {
+  pickPageHost("plugins", hostId);
+  setPage("plugins");
 }
 
 // 刷新类命令返回完整 Runtime，客户端已按收帧顺序写进目录；这里只把失败交给调用方显示。

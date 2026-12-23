@@ -9,8 +9,8 @@ import { matches, searchTasks, type PaletteTask } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
 import { pickProject, newDraft, selectSession, setPage } from "@/state/actions";
 import { togglePanels } from "@/state/panels";
-import { toggleOverview, toggleSidebar, useShell } from "@/state/shell";
-import { composerHost, sessionProject, canAddProject, isScratch, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { shownHostIds, toggleOverview, toggleSidebar, useShell, useShownHosts } from "@/state/shell";
+import { composerHost, sessionProject, canAddProject, isScratch, LOCAL_HOST, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
 import { HarnessMark } from "./harness-mark";
 import { StatusSlot } from "./sidebar/status-slot";
@@ -25,7 +25,7 @@ interface Action {
 }
 type Item = PaletteTask | Action;
 
-const tasksOf = (state: AppState): PaletteTask[] => state.sessionOrder.map((id) => {
+const tasksOf = (state: AppState, shown: string[]): PaletteTask[] => state.sessionOrder.filter((id) => shown.includes(state.sessions[id]?.hostId ?? "")).map((id) => {
   const session = state.sessions[id]?.session;
   const project = sessionProject(state, id);
   return {
@@ -36,19 +36,21 @@ const tasksOf = (state: AppState): PaletteTask[] => state.sessionOrder.map((id) 
 
 function useActions(): Action[] {
   const agent = useSuperAgent();
+  const shown = useShownHosts();
   const theme = useTheme((state) => state.theme);
   const hasTask = useApp((state) => state.selectedId !== null && !state.page);
-  const plugins = useApp((state) => composerHost(state).features.plugins);
+  const panels = useApp((state) => composerHost(state).features.plugins);
+  const plugins = useApp((state) => shown.some((id) => state.hosts[id]?.features.plugins));
   const onPage = useApp((state) => !!state.page);
-  const canAdd = useApp(canAddProject);
+  const canAdd = useApp(canAddProject) && shown.includes(LOCAL_HOST);
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return [
     { id: "new", title: t("app.newSession"), icon: SquarePen, keys: shortcut("N"), run: () => newDraft() },
     ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlus, run: () => void pickProject() }] : []),
     ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: Waypoints, run: () => void openSuperAgent(agent) }] : []),
     ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: LayoutList, keys: shortcut("⇧O"), run: toggleOverview }] : []),
-    { id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar },
-    ...(plugins && !onPage ? [{ id: "panels", title: t("panels.title"), icon: PanelRight, keys: shortcut("\\"), run: togglePanels }] : []),
+    ...(onPage ? [] : [{ id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar }]),
+    ...(panels && !onPage ? [{ id: "panels", title: t("panels.title"), icon: PanelRight, keys: shortcut("\\"), run: togglePanels }] : []),
     // 只有一套深浅的主题不能切换。
     ...(!theme || (theme.light && theme.dark) ? [{
       id: "theme", title: t(dark ? "palette.toLight" : "palette.toDark"), icon: SunMoon,
@@ -72,7 +74,7 @@ function Palette({ close }: { close(): void }) {
   useT();
   const [query, setQuery] = useState("");
   // 打开时取一次，任务状态变化时列表不会在选择途中换位置。
-  const [tasks] = useState(() => tasksOf(useApp.getState()));
+  const [tasks] = useState(() => tasksOf(useApp.getState(), shownHostIds(useApp.getState().hosts)));
   const actions = useActions().filter((action) => matches(query, action.title));
   const groups = [
     { label: t(query.trim() ? "palette.tasks" : "palette.recent"), items: searchTasks(tasks, query) as Item[] },

@@ -8,10 +8,10 @@ import { t, useT } from "@/i18n";
 import { ago } from "@/lib/ago";
 import { matches } from "@/lib/palette";
 import { reachable, useNavigation, visitAt, type Visit } from "@/state/navigation";
-import { useShell } from "@/state/shell";
-import { hostName, isScratch, sessionHost, sessionProject, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { shownHostIds, useShell } from "@/state/shell";
+import { hostName, isScratch, parsePage, sessionHost, sessionProject, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { HarnessMark } from "./harness-mark";
-import { pageTitle, parsePage } from "./panels/plugin-page";
+import { pageTitle } from "./panels/plugin-page";
 
 interface Row {
   index: number;
@@ -27,7 +27,7 @@ interface Row {
 
 function rowsOf(state: AppState): Row[] {
   const navigation = useNavigation.getState();
-  return reachable(navigation, state.sessions).toReversed().map((index) => {
+  return reachable(navigation, state.sessions, shownHostIds(state.hosts)).toReversed().map((index) => {
     const { page, sessionId, at } = navigation.visits[index]!;
     const row = { index, page, current: index === navigation.index, time: ago(at) };
     const pageHost = state.hosts[parsePage(page)?.hostId ?? ""];

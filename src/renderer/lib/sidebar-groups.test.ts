@@ -1,6 +1,6 @@
 import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { byRecent, foldTasks, folderOf, groupTasks, needsYou, taskKind, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
+import { byRecent, foldTasks, folderOf, groupTasks, needsYou, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
 const session = (id: string, projectId: string, extra: Partial<Session> = {}): Session =>
@@ -18,10 +18,10 @@ function outline(projects: Project[], list: Session[], plugins: PluginInfo[] = [
 }
 
 describe("groupTasks", () => {
-  it("总管在前、无项目在后，空项目保留，未知项目归到其他", () => {
+  it("不含总管，无项目在后，空项目保留，未知项目归到其他", () => {
     expect(outline([project("tmp", "scratch"), project("a"), project("b")], [
       session("s", "tmp"), session("x", "gone"), session("a1", "a"), session("boss", "a", { plugins: [{ pluginId: "super-agent" }] }),
-    ])).toEqual(["agents::boss", "project:a:a1", "project:b:", "other::x", "scratch::s"]);
+    ])).toEqual(["project:a:a1", "project:b:", "other::x", "scratch::s"]);
   });
 
   it("子任务归到列表里的父任务下，可以多层，也可以跨项目", () => {
@@ -32,7 +32,7 @@ describe("groupTasks", () => {
     ])).toEqual(["project:a:root(worker(sub))", "project:b:"]);
   });
 
-  it("按协调角色识别总管，插件名不是 super-agent 也算；已停用但已安装的旧任务仍算；查不到的插件不算", () => {
+  it("按协调角色识别总管，插件名不是 super-agent 也算；已停用但已安装的仍算；查不到的插件不算", () => {
     const boss = plugin("boss", true, false);
     const other = plugin("other", true);
     const list = [
@@ -40,11 +40,8 @@ describe("groupTasks", () => {
       session("b", "a", { plugins: [{ pluginId: "other" }] }),
       session("c", "a", { plugins: [{ pluginId: "gone" }] }),
     ];
-    expect(outline([project("a")], list, [boss, other])).toEqual(["agents::a b", "project:a:c"]);
-    expect(taskKind(list[0], project("a"), [boss])).toBe("agents");
-    expect(taskKind(list[1], project("a"), [boss, other])).toBe("agents");
-    expect(taskKind(list[2], project("a"), [boss, other])).toBe("project");
-    expect(taskKind(list[0], project("a"), [])).toBe("project");
+    expect(outline([project("a")], list, [boss, other])).toEqual(["project:a:c"]);
+    expect(outline([project("a")], list, [])).toEqual(["project:a:a b c"]);
   });
 
   it("父任务不在列表里时按普通任务显示，例如父任务在另一台电脑上", () => {
@@ -53,6 +50,18 @@ describe("groupTasks", () => {
       session("remote", "a", { delegatedFrom: { sessionId: "far", delegationId: "d1", peerId: "p" } }),
       session("root", "a"),
     ])).toEqual(["project:a:lost remote root"]);
+  });
+
+  it("总管派出的任务归到实际项目，原生子助手和它再派出的仍挂在父任务下", () => {
+    const list = [
+      session("boss", "a", { plugins: [{ pluginId: "super-agent" }] }),
+      session("helper", "a", { kind: "subagent", parentSessionId: "boss" }),
+      session("worker", "b", { delegatedFrom: { sessionId: "boss", delegationId: "d1" } }),
+      session("deep", "b", { delegatedFrom: { sessionId: "worker", delegationId: "d2" } }),
+    ];
+    expect(outline([project("a"), project("b")], list)).toEqual(["project:a:", "project:b:worker(deep)"]);
+    const tree = taskTree(list.map(({ id }) => id), Object.fromEntries(list.map((item) => [item.id, item])), new Set(["boss"]));
+    expect(tree.map(({ id, children }) => [id, children.map((child) => child.id)])).toEqual([["boss", ["helper"]], ["worker", ["deep"]]]);
   });
 
   it("同一仓库的工作树合并到主工作树的文件夹，没登记主工作树时用第一个", () => {
@@ -73,7 +82,7 @@ describe("置顶和下级", () => {
       session("b1", "b"),
       session("boss", "a", { pinned: true, plugins: [{ pluginId: "super-agent" }] }),
     ];
-    expect(outline([project("a"), project("b")], list)).toEqual(["pinned::a1(kid) boss", "project:a:", "project:b:b1"]);
+    expect(outline([project("a"), project("b")], list)).toEqual(["pinned::a1(kid)", "project:a:", "project:b:b1"]);
     expect(outline([project("a")], [session("x", "a", { pinned: false })])).toEqual(["project:a:x"]);
   });
 

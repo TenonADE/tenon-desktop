@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockOnline, shot, withDesktop } from "./desktop";
+import { mockOnline, openAddComputer, shot, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const computer = (page: Page, name: string) => nav(page).getByRole("group", { name, exact: true });
@@ -91,8 +91,8 @@ test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加
     await page.getByRole("dialog").getByRole("button", { name: "撤销" }).click();
     await expect(settings.getByText("还没有电脑能访问这台。")).toBeVisible();
 
-    // 侧栏底部添加，格式不对时留在弹窗里。
-    await page.getByRole("complementary").getByRole("button", { name: "添加电脑" }).click();
+    // 从“远程连接”添加，格式不对时留在弹窗里。
+    await openAddComputer(page);
     const dialog = page.getByRole("dialog", { name: "添加电脑" });
     await dialog.getByLabel("配对链接").fill("invalid");
     await dialog.getByRole("button", { name: "配对并连接" }).click();
@@ -100,13 +100,18 @@ test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加
     await dialog.getByLabel("配对链接").fill(INVITE);
     await dialog.getByRole("button", { name: "配对并连接" }).click();
     await expect(dialog).toBeHidden();
-    await expect(computer(page, "studio")).toContainText("内网");
     const connected = settings.getByRole("region", { name: "已连接的电脑" });
     await expect(connected.getByRole("listitem")).toHaveCount(2);
+    // 回到任务能看到它，再到设置里移除。
+    await page.keyboard.press("Escape");
+    await expect(computer(page, "studio")).toContainText("内网");
+    await openSettings(page, "电脑与内网");
     await connected.getByRole("button", { name: "移除 studio" }).click();
     await page.getByRole("dialog", { name: "移除 studio" }).getByRole("button", { name: "移除电脑" }).click();
-    await expect(computer(page, "studio")).toHaveCount(0);
     await expect(connected.getByRole("listitem")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(computer(page, "MacBook")).toBeVisible();
+    await expect(computer(page, "studio")).toHaveCount(0);
   });
 });
 

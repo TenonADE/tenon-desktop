@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult } from "@tenonade/protocol";
-import { send, shot, switchView, taskById, tenon, withDesktop } from "./desktop";
+import { send, shot, showAll, switchView, taskById, tenon, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const row = (page: Page, title: string) => nav(page).getByRole("button", { name: title }).first();
@@ -27,6 +27,7 @@ const TASK = "总结这个项目（分叉）";
 test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归档里恢复", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
+    await showAll(page);
     await expect(row(page, TASK)).toBeVisible();
 
     // 右键打开同一个菜单，Esc 取消改名。

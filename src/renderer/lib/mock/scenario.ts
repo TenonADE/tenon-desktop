@@ -433,6 +433,16 @@ const memory: PluginManifest = {
   ] } },
 };
 
+/** 带整页的插件，两台电脑都有，各看各的数字。 */
+const usage: PluginManifest = {
+  id: "usage", name: "Usage", version: "0.1.0", api: 1, entry: "dist/main.mjs",
+  contributes: { pages: [{ id: "usage", title: { zh: "用量", en: "Usage" }, icon: "chart", kind: "native" }] },
+};
+function addUsage(d: MockDaemon, models: [name: string, tokens: string][]) {
+  d.setPlugin(usage.id, installed(usage, { builtin: true }));
+  d.setPluginView(usage.id, "usage", { type: "list", items: models.map(([title, tokens]) => ({ id: title, title, status: `${tokens} tokens` })) });
+}
+
 /** 与 protocol 样例 plugins.ndjson 相同的探针插件，供“从目录安装”预览。 */
 const probe: PluginManifest = {
   id: "probe", name: "Probe", version: "0.1.0", api: 1, entry: "dist/main.mjs",
@@ -860,6 +870,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
 
   // 现在本机的重启超限后停下等重试，MacBook 上的已停用。再选 MacBook 的助手要先在两边启用。
   d.setPlugin(remoteHand.id, installed(remoteHand, { builtin: true, status: "failed", error: "进程退出（code 1），60 秒内已重启 3 次，等你重试" }));
+  addUsage(d, [["Claude Opus 5.6", "8.2M"], ["GPT 6.2 Sol", "3.4M"]]);
   macbook.setPlugin(remoteHand.id, installed(remoteHand, off));
 
   // 唤醒轮 token：本轮前后同一 Run 的累计用量之差。
@@ -974,6 +985,7 @@ export function demoRemote(name: string) {
   remote.setPlugin(superAgent.id, installed(superAgent, off));
   remote.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   remote.setPlugin(remoteHand.id, installed(remoteHand, off));
+  addUsage(remote, [["GPT 6.2 Sol", "1.1M"]]);
   const session = remote.createSession("p-tenon", "rt-codex", {
     title: "检查移动端构建", titleSource: "generated",
     workspace: { path: "/Users/demo/mobile-ci", branch: "ci/mobile", worktree: true },

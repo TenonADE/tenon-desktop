@@ -1,13 +1,36 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { taskTree } from "@/lib/sidebar-groups";
-import { useApp } from "@/state/store";
+import { useShownHosts } from "@/state/shell";
+import { isSuperAgent, useApp } from "@/state/store";
 
-/** 所有电脑的任务。跨电脑交办的子任务也接在父任务下。 */
-export function useAllTasks() {
-  const order = useApp((state) => state.sessionOrder);
-  const sessions = useApp(useShallow((state) => order.map((id) => state.sessions[id]?.session)));
-  return useMemo(() => taskTree(order, Object.fromEntries(order.map((id, index) => [id, sessions[index]]))), [order, sessions]);
+/** 勾选显示的电脑上的任务。 */
+export function useShownOrder(): string[] {
+  const shown = useShownHosts();
+  return useApp(useShallow((state) => state.sessionOrder.filter((id) => shown.includes(state.sessions[id]?.hostId ?? ""))));
+}
+
+function useSessions(order: string[]) {
+  const list = useApp(useShallow((state) => order.map((id) => state.sessions[id]?.session)));
+  return useMemo(() => Object.fromEntries(order.map((id, index) => [id, list[index]])), [order, list]);
+}
+
+/** order 里的任务连同父子层级。跨电脑交办的子任务也接在父任务下。 */
+export function useTree(order: string[]) {
+  const sessions = useSessions(order);
+  return useMemo(() => taskTree(order, sessions), [order, sessions]);
+}
+
+/** 显示的电脑上的顶层任务，总管和其他任务分开。总管派出的算其他任务。 */
+export function useTopTasks() {
+  const order = useShownOrder();
+  const sessions = useSessions(order);
+  const agentIds = useApp(useShallow((state) => order.filter((id) => isSuperAgent(state, id))));
+  return useMemo(() => {
+    const ids = new Set(agentIds);
+    const top = taskTree(order, sessions, ids);
+    return { agents: top.filter(({ id }) => ids.has(id)), tasks: top.filter(({ id }) => !ids.has(id)) };
+  }, [order, sessions, agentIds]);
 }
 
 /** 每分钟更新一次的当前时间，给相对时间用。 */

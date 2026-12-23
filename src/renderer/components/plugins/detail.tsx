@@ -13,18 +13,19 @@ import { localized, useT } from "@/i18n";
 import { pluginPurpose } from "@/lib/plugins";
 import { errorText, removePlugin, setPage, setPluginEnabled } from "@/state/actions";
 import { openPanel, usePanelOptions, usePlace } from "@/state/panels";
-import { canTogglePlugin, composerHost, useApp } from "@/state/store";
+import { canTogglePlugin, LOCAL_HOST, type HostState } from "@/state/store";
 import { ActionForm } from "./action-form";
 import { Contributions } from "./contributions";
 import { PluginStatus } from "./plugin-status";
 
 /** 单个插件的详情。移除成功后回到列表。 */
-export function PluginDetail({ plugin, local, onBack }: { plugin: PluginInfo; local: boolean; onBack(): void }) {
+export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; host: HostState; onBack(): void }) {
   const t = useT();
   const { manifest } = plugin;
-  const hostId = useApp((state) => composerHost(state).id);
-  const canToggle = useApp((state) => canTogglePlugin(composerHost(state), plugin));
-  const canAutoBind = useApp((state) => composerHost(state).features.builtinPlugins) && plugin.autoBind !== undefined;
+  const hostId = host.id;
+  const local = hostId === LOCAL_HOST;
+  const canToggle = canTogglePlugin(host, plugin);
+  const canAutoBind = host.features.builtinPlugins && plugin.autoBind !== undefined;
   const [confirm, setConfirm] = useState<"peer" | "remove">();
   const [busy, setBusy] = useState(false);
   const name = localized(manifest.name);

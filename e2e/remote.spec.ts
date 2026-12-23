@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockOnline, send, shot, withDesktop } from "./desktop";
+import { mockOnline, send, shot, showAll, withDesktop } from "./desktop";
 
 // 模拟 daemon 协商了 remoteRun：远端 Run 只按协议模拟目标，不连另一台机器。
 test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分段、交接与唤醒轮 token", async () => {
@@ -34,6 +34,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await page.getByRole("button", { name: "停止" }).click();
 
     // 镜像会话：标题旁标明电脑；准备和钩子是插件活动行；写回失败按插件错误显示。
+    await showAll(page);
     await nav.getByText("镜像：修复登录页暗色样式").click();
     await expect(header.getByText("在 MacBook 上运行 · 镜像")).toBeVisible();
     await expect(page.getByText("以下在 MacBook 上运行 · 镜像")).toBeVisible();
@@ -78,6 +79,7 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
     await page.getByRole("button", { name: "Appearance" }).click();
     await page.getByRole("radio", { name: "Dark" }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await nav.getByText("交接：本机 → MacBook → 本机").click();
     await page.locator("header").getByRole("button", { name: "Task settings" }).click();
     const settings = page.getByRole("dialog", { name: "Task settings" });

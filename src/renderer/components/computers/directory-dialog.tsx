@@ -1,9 +1,10 @@
 // 在其他电脑上逐级选一个文件夹，添加为项目。
 import type { ListDirectoryResult } from "@tenonade/protocol";
-import { ChevronRight, CornerLeftUp, Folder, FolderGit2 } from "lucide-react";
+import { ChevronRight, CornerLeftUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
+import { FolderIcon } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
 import { addProject, errorText, listDirectory, pickProject } from "@/state/actions";
@@ -80,7 +81,7 @@ function Browser({ hostId, close }: { hostId: string; close(): void }) {
             {listing.directories.map((entry) => (
               <li key={entry.path}>
                 <button type="button" disabled={loading} title={entry.name} onClick={() => go(entry.path)} className={rowClass}>
-                  {entry.isGitRepository ? <FolderGit2 aria-hidden className="text-accent" /> : <Folder aria-hidden className="text-fg-subtle" />}
+                  <FolderIcon className="text-fg-muted" />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                   {entry.isGitRepository && <span className="shrink-0 text-xs text-fg-subtle">{t("directory.git")}</span>}
                   <ChevronRight aria-hidden className="size-3.5! text-fg-subtle" />

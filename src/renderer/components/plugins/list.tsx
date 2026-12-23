@@ -2,6 +2,7 @@
 import type { PluginInfo, PluginPreview } from "@tenonade/protocol";
 import { ArrowLeft, FolderOpen } from "lucide-react";
 import { useState } from "react";
+import { HostPicker } from "@/components/computers/host-picker";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
@@ -11,15 +12,14 @@ import { useEscape } from "@/components/use-escape";
 import { localized, useT } from "@/i18n";
 import { pluginPurpose } from "@/lib/plugins";
 import { errorText, inspectPlugin, setPage, setPluginEnabled } from "@/state/actions";
-import { canTogglePlugin, composerHost, hostName, LOCAL_HOST, useApp } from "@/state/store";
+import { chooseHost, pickPageHost, useShell, useShownHosts } from "@/state/shell";
+import { canTogglePlugin, hostName, LOCAL_HOST, useApp, type HostState } from "@/state/store";
 import { PluginDetail } from "./detail";
 import { PluginStatus } from "./plugin-status";
 import { PreviewDialog } from "./preview";
 
-function PluginCard({ plugin, onOpen }: { plugin: PluginInfo; onOpen(): void }) {
+function PluginCard({ host, plugin, onOpen }: { host: HostState; plugin: PluginInfo; onOpen(): void }) {
   const t = useT();
-  const hostId = useApp((state) => composerHost(state).id);
-  const canToggle = useApp((state) => canTogglePlugin(composerHost(state), plugin));
   const { manifest } = plugin;
   const name = localized(manifest.name);
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,7 @@ function PluginCard({ plugin, onOpen }: { plugin: PluginInfo; onOpen(): void }) 
   async function toggle(enabled: boolean) {
     setBusy(true);
     try {
-      await setPluginEnabled(hostId, manifest.id, enabled);
+      await setPluginEnabled(host.id, manifest.id, enabled);
     } catch (error) {
       toastError(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), errorText(error));
     } finally {
@@ -50,7 +50,7 @@ function PluginCard({ plugin, onOpen }: { plugin: PluginInfo; onOpen(): void }) 
         {purpose && <span className="text-xs text-fg-muted">{purpose}</span>}
         <PluginStatus status={plugin.status} />
       </button>
-      {canToggle && (
+      {canTogglePlugin(host, plugin) && (
         <Toggle label={t("plugin.enable")} checked={plugin.enabled} disabled={busy} onChange={(enabled) => void toggle(enabled)} />
       )}
     </li>
@@ -59,10 +59,12 @@ function PluginCard({ plugin, onOpen }: { plugin: PluginInfo; onOpen(): void }) 
 
 export function PluginsPage() {
   const t = useT();
-  const local = useApp((state) => composerHost(state).id === LOCAL_HOST);
-  const name = useApp((state) => hostName(composerHost(state)));
-  const canToggleBuiltin = useApp((state) => composerHost(state).features.builtinPlugins);
-  const plugins = useApp((state) => composerHost(state).plugins);
+  const hosts = useApp((state) => state.hosts);
+  const ids = useShownHosts().filter((id) => hosts[id]?.features.plugins);
+  const picked = useShell((state) => state.pageHosts.plugins);
+  const host = hosts[chooseHost(hosts, ids, picked) ?? LOCAL_HOST]!;
+  const { plugins } = host;
+  const local = host.id === LOCAL_HOST;
   const [selected, setSelected] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [preview, setPreview] = useState<{ path: string; preview: PluginPreview }>();
@@ -84,12 +86,13 @@ export function PluginsPage() {
   useEscape(back);
   return (
     <section aria-label={t("pages.plugins")} className="@container flex min-h-0 flex-1 flex-col">
-      <TopBar>
+      <TopBar hostId={host.id}>
         <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={back}><ArrowLeft />{t("pages.back")}</Button>
+        <HostPicker ids={ids} value={host.id} onChange={(id) => { setSelected(undefined); pickPageHost("plugins", id); }} />
       </TopBar>
       <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
         {current ? (
-          <PluginDetail key={current.manifest.id} plugin={current} local={local} onBack={back} />
+          <PluginDetail key={current.manifest.id} plugin={current} host={host} onBack={back} />
         ) : (
           <div className="mx-auto max-w-[860px] px-6 pt-1 pb-6 @max-[480px]:px-4">
             <div className="mb-4 flex min-w-0 items-center gap-3">
@@ -100,11 +103,11 @@ export function PluginsPage() {
                 </Button>
               )}
             </div>
-            {!local && <p role="note" className="mb-4 text-xs text-fg-muted">{canToggleBuiltin ? t("plugin.remoteNote", { name }) : t("plugin.readOnlyNote")}</p>}
+            {!local && <p role="note" className="mb-4 text-xs text-fg-muted">{host.features.builtinPlugins ? t("plugin.remoteNote", { name: hostName(host) }) : t("plugin.readOnlyNote")}</p>}
             {plugins.length ? (
               <ul aria-label={t("plugin.installedList")} className="grid grid-cols-1 gap-2.5 @min-[640px]:grid-cols-2">
                 {plugins.map((plugin) => (
-                  <PluginCard key={plugin.manifest.id} plugin={plugin} onOpen={() => setSelected(plugin.manifest.id)} />
+                  <PluginCard key={`${host.id}/${plugin.manifest.id}`} host={host} plugin={plugin} onOpen={() => setSelected(plugin.manifest.id)} />
                 ))}
               </ul>
             ) : (

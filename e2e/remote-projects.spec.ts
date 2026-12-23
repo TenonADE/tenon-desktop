@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerIdentity, Project, Session } from "@tenonade/protocol";
-import { entry, freePort, send, shot, stop, tenon, withDesktop } from "./desktop";
+import { entry, freePort, newAgent, openAddComputer, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 /** 暂缓一条真实请求，等用户做完下一步再放行。 */
 async function hold(page: Page, command: string) {
@@ -59,7 +59,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       const page = await start();
       const invite = new URL(tenon(homeB, "pair").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
-      await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+      await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       const nav = page.getByRole("navigation");
@@ -93,7 +93,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
 
       // 总管的工作目录在本机，另选 b-host 上的项目。
       await nav.getByRole("button", { name: /^看看/ }).first().click();
-      await page.getByRole("button", { name: "启用总管" }).click();
+      await newAgent(page, "启用总管");
       await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
       await main.getByRole("button", { name: "sample", exact: true }).click();
       await page.getByRole("group", { name: "b-host" }).getByRole("menuitemcheckbox", { name: "mobile" }).click();
@@ -110,7 +110,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       expect(boss.plugins!.find((p) => p.remoteProjects)!.remoteProjects).toEqual([{ peerId, projectId: project.id, name: "mobile", computer: "b-host" }]);
 
       // 总管也可以放在 b-host 上，没启用时在选项上标明，选中即启用。
-      await page.getByRole("button", { name: "新建总管" }).click();
+      await newAgent(page);
       await main.getByRole("button", { name: "电脑：本机" }).click();
       const there = page.getByRole("menuitemradio", { name: /b-host/ });
       await expect(there).toContainText("启用总管");
@@ -121,7 +121,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       await expect.poll(() => tenon(homeB, "plugin", "list").plugins.find((p: { manifest: { id: string } }) =>
         p.manifest.id === "super-agent")?.enabled).toBe(true);
       await expect(main.getByRole("button", { name: "电脑：本机" })).toBeVisible();
-      await page.getByRole("button", { name: "新建总管" }).click();
+      await newAgent(page);
       await main.getByRole("button", { name: "电脑：本机" }).click();
       await expect(there).not.toContainText("启用总管");
       await there.click();
@@ -144,7 +144,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
         execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
           env: { ...process.env, TENON_HOME: homeB }, input: link.toString(), timeout: 20_000,
         });
-        await page.getByRole("button", { name: "新建总管" }).click();
+        await newAgent(page);
         await main.getByRole("button", { name: "mobile", exact: true }).click();
         const third = page.getByRole("group", { name: "c-host" });
         const selected = third.getByRole("menuitemcheckbox", { name: "service" });

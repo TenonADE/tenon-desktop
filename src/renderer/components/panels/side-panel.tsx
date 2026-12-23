@@ -8,7 +8,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
-import { setPage } from "@/state/actions";
+import { openPlugins } from "@/state/actions";
 import {
   closeTab, openPanel, PANEL_WIDTH, panelOf, togglePanels, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
   type PanelOption, type PanelTab, type Place,
@@ -111,12 +111,12 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
   );
 }
 
-function Empty({ options, hidden }: { options: PanelOption[]; hidden: boolean }) {
+function Empty({ hostId, options, hidden }: { hostId: string; options: PanelOption[]; hidden: boolean }) {
   const t = useT();
   if (!options.length) {
     return (
       <PanelNote title={t("panels.none")} detail={t(hidden ? "panels.noneHere" : "panels.noneDesc")}>
-        {!hidden && <Button onClick={() => setPage("plugins")}>{t("panels.goPlugins")}</Button>}
+        {!hidden && <Button onClick={() => openPlugins(hostId)}>{t("panels.goPlugins")}</Button>}
       </PanelNote>
     );
   }
@@ -205,7 +205,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
         </div>
       </div>
       <div className="relative min-h-0 flex-1 border-t border-line">
-        {tabs.length === 0 && <Empty options={options} hidden={more} />}
+        {tabs.length === 0 && <Empty hostId={place.hostId} options={options} hidden={more} />}
         {tabs.filter((tab) => seen.includes(tab.id)).map((tab) => (
           <div
             key={tab.id} role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}

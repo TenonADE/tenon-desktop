@@ -4,9 +4,8 @@ import { useT } from "@/i18n";
 import { byRecent, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { useApp } from "@/state/store";
-import { NeedsYou } from "./needs-you";
 import { TaskItem } from "./task-item";
-import { useAllTasks, useNow } from "./use-tasks";
+import { useNow, useShownOrder, useTopTasks } from "./use-tasks";
 
 function Section({ name, tasks, now }: { name: string; tasks: TaskNode[]; now: number }) {
   if (!tasks.length) return null;
@@ -18,12 +17,12 @@ function Section({ name, tasks, now }: { name: string; tasks: TaskNode[]; now: n
   );
 }
 
-/** 所有电脑的对话，按最近活动排列。 */
+/** 显示的电脑上的对话，不含总管，按最近活动排列。 */
 export function AllTasks() {
   const t = useT();
   const now = useNow();
-  const tasks = useAllTasks();
-  const order = useApp((state) => state.sessionOrder);
+  const { tasks } = useTopTasks();
+  const order = useShownOrder();
   const times = useApp(useShallow((state) => order.map((id) => { const slice = state.sessions[id]; return slice ? activeAt(slice) : 0; })));
   const pinnedIds = useApp(useShallow((state) => order.filter((id) => state.sessions[id]?.session?.pinned)));
   const [pinned, others] = useMemo(() => {
@@ -33,7 +32,6 @@ export function AllTasks() {
   }, [tasks, order, times, pinnedIds]);
   return (
     <>
-      <NeedsYou />
       <Section name={t("sidebar.pinned")} tasks={pinned} now={now} />
       <Section name={t("view.all")} tasks={others} now={now} />
       {order.length === 0 && <p className="px-2 pt-1 text-[12.5px] text-fg-subtle">{t("sidebar.empty")}</p>}

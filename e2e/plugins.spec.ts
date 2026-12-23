@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { send, shot, withDesktop } from "./desktop";
+import { entries, newAgent, send, shot, withDesktop } from "./desktop";
 
 test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和动作、会话绑定、审批卡、唤醒轮", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
@@ -29,11 +29,15 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     // 任务面板只属于总管，没打开总管时不能从这里打开。
     await expect(plugins.getByRole("button", { name: "任务面板" })).toHaveCount(0);
 
-    // 断线重连后仍能执行动作。
+    // 断线重连后仍能执行动作。断线按钮在侧栏里，先离开插件页。
+    const entry = entries(page).getByRole("button", { name: "插件", exact: true });
+    await entry.click();
     await page.getByRole("button", { name: "模拟断线" }).click();
     const reconnecting = page.getByRole("status").filter({ hasText: "正在重连" });
     await expect(reconnecting).toBeVisible();
     await expect(reconnecting).toBeHidden();
+    await entry.click();
+    await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
 
     // 宿主选择器只列本机任务，动作结果显示在表单里。
     const form = plugins.getByRole("form", { name: "动作 更新策略" });
@@ -124,9 +128,8 @@ test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
-    const entries = page.getByRole("group", { name: "主要入口" });
     const plugins = page.getByRole("region", { name: "插件" });
-    await entries.getByRole("button", { name: "插件", exact: true }).click();
+    await entries(page).getByRole("button", { name: "插件", exact: true }).click();
     await plugins.getByRole("button", { name: "查看 Memory 的详情" }).click();
     const everywhere = plugins.getByRole("checkbox", { name: "对所有任务生效" });
     await expect(everywhere).toBeDisabled();
@@ -142,19 +145,21 @@ test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
 
-    // 换到 MacBook：内置插件可以启停，安装不行；总管没启用时入口显示“启用”。
-    await page.getByRole("button", { name: "电脑：本机" }).click();
+    // 在插件页里换到 MacBook：内置插件可以启停，安装不行。
+    await entries(page).getByRole("button", { name: "插件", exact: true }).click();
+    await plugins.getByRole("button", { name: "电脑：本机" }).click();
     await page.getByRole("menuitemradio", { name: "MacBook" }).click();
-    await expect(entries.getByRole("button", { name: "启用总管" })).toBeVisible();
-    await entries.getByRole("button", { name: "插件", exact: true }).click();
     await expect(plugins.getByRole("note")).toContainText("可以在这里启用或停用 MacBook 的内置插件");
     await expect(plugins.getByRole("button", { name: "从目录安装…" })).toHaveCount(0);
     const memory = plugins.getByRole("listitem", { name: "插件 Memory" });
     await memory.getByRole("checkbox", { name: "启用" }).click();
     await expect(memory).toContainText("运行中");
     await shot(page, "plugins-other-computer");
-    await entries.getByRole("button", { name: "启用总管" }).click();
-    await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
-    await expect(entries.getByRole("button", { name: "新建总管" })).toBeVisible();
+    // 新任务换到 MacBook，总管没启用时菜单里是“启用总管”，启用后是“新建总管”。
+    await entries(page).getByRole("button", { name: "插件", exact: true }).click();
+    await page.getByRole("main").getByRole("button", { name: "电脑：本机" }).click();
+    await page.getByRole("menuitemradio", { name: "MacBook" }).click();
+    await newAgent(page, "启用总管");
+    await newAgent(page);
   });
 });

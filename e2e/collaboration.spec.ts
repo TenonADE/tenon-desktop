@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult } from "@tenonade/protocol";
-import { send, shot, tenon, withDesktop } from "./desktop";
+import { entries, newAgent, send, shot, tenon, withDesktop } from "./desktop";
 
 async function collaboration(run: (page: Page, home: string) => Promise<void>) {
   await withDesktop("collaboration", async (start, home) => {
@@ -66,14 +66,6 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
   });
 });
 
-const entries = (page: Page) => page.getByRole("group", { name: "主要入口" });
-
-/** 总管插件的进程起来后才换成总管草稿。 */
-async function enableAgent(page: Page) {
-  await page.getByRole("button", { name: "启用总管" }).click();
-  await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
-}
-
 async function openMemory(page: Page) {
   await entries(page).getByRole("button", { name: "插件", exact: true }).click();
   await page.getByRole("button", { name: "查看 Memory 的详情" }).click();
@@ -108,7 +100,7 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，总管
     await expect(settings.getByRole("checkbox", { name: "绑定 Memory" })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    await enableAgent(page);
+    await newAgent(page, "启用总管");
     await send(page, "读取构建命令");
     await expect(page.getByText("完成：没有记忆")).toBeVisible();
     await openMemory(page);
@@ -120,7 +112,7 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，总管
 
 test("真实 daemon · 记忆只给单个任务打开：总管自动打开，增减负责项目时保留", async () => {
   await collaboration(async (page, home) => {
-    await enableAgent(page);
+    await newAgent(page, "启用总管");
     await page.getByRole("button", { name: "sample", exact: true }).click();
     await page.getByRole("menuitemcheckbox", { name: "website" }).click();
     await shot(page, "collaboration-managed");
@@ -144,7 +136,7 @@ test("真实 daemon · 记忆只给单个任务打开：总管自动打开，增
     expect(agent!.plugins![0]!.projectIds).toHaveLength(1);
 
     // 第二个总管有自己的记忆。
-    await page.getByRole("button", { name: "新建总管" }).click();
+    await newAgent(page);
     await send(page, "读取构建命令");
     await expect(page.getByText("完成：没有记忆")).toBeVisible();
 
@@ -209,31 +201,50 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
   });
 });
 
-test("真实 daemon · 图标栏的“任务”：没有任务时回到新任务，看过总管后回到普通任务", async () => {
+test("真实 daemon · 图标栏的“任务”：回到上次的位置，包括总管和草稿，没有任务时也有反应", async () => {
   await collaboration(async (page) => {
     const tasks = entries(page).getByRole("button", { name: "任务", exact: true });
     const fresh = entries(page).getByRole("button", { name: "新任务", exact: true });
     const plugins = entries(page).getByRole("button", { name: "插件", exact: true });
-    await enableAgent(page);
-    await tasks.click();
-    await expect(fresh).toHaveAttribute("aria-current", "true");
+    const nav = page.getByRole("navigation");
+    const agent = page.getByRole("heading", { name: "想让总管盯哪件事？" });
+    const box = page.getByRole("textbox", { name: "消息" });
+
+    // 一个任务都没有：从整页回到新任务，已经在新任务时收起或展开侧栏。
     await plugins.click();
     await expect(plugins).toHaveAttribute("aria-current", "true");
     await tasks.click();
     await expect(fresh).toHaveAttribute("aria-current", "true");
-
-    // 只有总管对话时仍算没有任务。
-    await page.getByRole("button", { name: "新建总管" }).click();
-    await send(page, "列出负责项目");
-    await expect(page.getByText("完成：sample")).toBeVisible();
     await tasks.click();
-    await expect(fresh).toHaveAttribute("aria-current", "true");
+    await expect(nav).toBeHidden();
+    await tasks.click();
+    await expect(nav).toBeVisible();
 
+    // 没发出的总管草稿也是上次的位置。
+    await newAgent(page, "启用总管");
+    await box.fill("列出负责项目");
+    await plugins.click();
+    await tasks.click();
+    await expect(agent).toBeVisible();
+    await expect(box).toHaveText("列出负责项目");
+
+    // 只有总管时，“任务”回到这个总管。
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    await expect(page.getByText("完成：sample")).toBeVisible();
+    const group = nav.getByRole("region", { name: "总管", exact: true });
+    await expect(group.getByRole("listitem")).toHaveCount(1);
+    await fresh.click();
+    await tasks.click();
+    await expect(page.locator("header")).toContainText("列出负责项目");
+
+    await fresh.click();
     await send(page, "先看看项目");
     await expect(page.getByText("完成：先看看项目")).toBeVisible();
-    await page.getByRole("navigation").getByRole("button", { name: "列出负责项目" }).first().click();
+    await expect(group.getByRole("button", { name: "先看看项目" })).toHaveCount(0);
+    await group.getByRole("button", { name: "列出负责项目" }).first().click();
+    await plugins.click();
+    await plugins.click();
     await expect(page.locator("header")).toContainText("列出负责项目");
-    await tasks.click();
-    await expect(page.locator("header")).toContainText("先看看项目");
+    await expect(tasks).toHaveAttribute("aria-current", "true");
   });
 });

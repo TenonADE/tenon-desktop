@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDraft, selectSession, setPage, startClients } from "./actions";
 import { goBack, goForward, neighbor, reachable, useNavigation, visitAt } from "./navigation";
-import { useApp } from "./store";
+import { shownHostIds, useShell } from "./shell";
+import { pageId, useApp } from "./store";
 
 let a: string, b: string, c: string;
 
@@ -25,7 +26,7 @@ beforeEach(() => {
 
 const here = () => useApp.getState().page ?? useApp.getState().selectedId ?? "home";
 const trail = () => useNavigation.getState().visits.map(({ page, sessionId }) => page ?? sessionId ?? "home");
-const can = (step: -1 | 1) => neighbor(useNavigation.getState(), useApp.getState().sessions, step) !== undefined;
+const can = (step: -1 | 1) => neighbor(useNavigation.getState(), useApp.getState().sessions, shownHostIds(useApp.getState().hosts), step) !== undefined;
 
 /** 让任务暂时不存在。 */
 function without(id: string, run: () => void) {
@@ -58,7 +59,8 @@ describe("后退、前进和浏览记录", () => {
   });
 
   it("插件整页记下所在的电脑，后退回来仍是原来那台", () => {
-    const local = "plugin:local/p/board", there = "plugin:b-host/p/board";
+    const other = Object.keys(useApp.getState().hosts)[1]!;
+    const local = pageId("local", "p", "board"), there = pageId(other, "p", "board");
     setPage(there);
     selectSession(a);
     setPage(local);
@@ -103,13 +105,30 @@ describe("后退、前进和浏览记录", () => {
     selectSession(b);
     selectSession(a);
     without(b, () => {
-      expect(reachable(useNavigation.getState(), useApp.getState().sessions)).toEqual([0, 3]);
+      expect(reachable(useNavigation.getState(), useApp.getState().sessions, ["local"])).toEqual([0, 3]);
       goBack();
       expect(here()).toBe("home");
       goForward();
       expect(here()).toBe(a);
       expect(can(1)).toBe(false);
     });
+  });
+
+  it("跳过没勾选显示的电脑上的任务和插件整页，正在看的位置保留", () => {
+    const { hostId } = useApp.getState().sessions[a]!;
+    setPage("settings");
+    selectSession(a);
+    setPage(`plugin:${hostId}/p/board`);
+    useShell.setState({ hiddenHosts: [hostId] });
+    try {
+      expect(here()).toBe(`plugin:${hostId}/p/board`);
+      goBack();
+      expect(here()).toBe("settings");
+      expect(can(1)).toBe(false);
+    } finally {
+      useShell.setState({ hiddenHosts: [] });
+    }
+    expect(can(1)).toBe(true);
   });
 
   it("从记录里跳转后，前后的记录不变", () => {

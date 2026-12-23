@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { freePort, send, stop, tenon, withDesktop } from "./desktop";
+import { freePort, openAddComputer, send, stop, tenon, withDesktop } from "./desktop";
 
 const shots = "/tmp/tn-w2-links";
 const shot = (page: Page, name: string) => page.screenshot({ path: join(shots, name + ".png"), animations: "disabled" });
@@ -96,8 +96,7 @@ test("点文件打开文件面板并定位，点改动打开 Git 面板，用量
       await expect(range).toHaveAttribute("aria-pressed", "false");
       await range.click();
       await expect(range).toHaveAttribute("aria-pressed", "true");
-      await page.keyboard.press("Escape");
-      await page.getByRole("navigation").getByText("改一下入口").click();
+      await usage.click();
       await expect(feed(page)).toBeVisible();
       await usage.click();
       await expect(range).toHaveAttribute("aria-pressed", "true");
@@ -119,7 +118,7 @@ test("任务在另一台电脑上时，在那台电脑上打开文件和终端",
       const page = await start();
       const url = new URL(tenon(remote, "pair").link);
       url.searchParams.set("addr", `127.0.0.1:${port}`);
-      await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+      await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(url.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       const group = page.getByRole("navigation").getByRole("group", { name: hostname() });

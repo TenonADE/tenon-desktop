@@ -15,7 +15,7 @@ import {
 import {
   checkRuntimeUpdate, errorText, handUpdateFailureToAgent, refreshQuota, refreshRuntime, updateRuntime,
 } from "@/state/actions";
-import { composerHost, useApp } from "@/state/store";
+import { useApp, type HostState } from "@/state/store";
 import { useT } from "@/i18n";
 
 const TONE: Record<DiscoveryStatus, string> = {
@@ -44,8 +44,7 @@ function useBusy() {
   return [busy, run] as const;
 }
 
-function Quota({ runtime }: { runtime: Runtime }) {
-  const hostId = useApp((state) => composerHost(state).id);
+function Quota({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
   const t = useT();
   const [busy, run] = useBusy();
   const { quotaReport, refreshQuota: canRefresh } = runtime.capabilities;
@@ -73,11 +72,10 @@ function Quota({ runtime }: { runtime: Runtime }) {
 }
 
 /** 交给 agent：选一个同设备的可用 Runtime，新建无项目会话并发出处理目标。 */
-function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: string; onDone(): void }) {
-  const hostId = useApp((state) => composerHost(state).id);
+function HandToAgent({ hostId, runtime, message, onDone }: { hostId: string; runtime: Runtime; message: string; onDone(): void }) {
   const t = useT();
   const candidates = useApp(useShallow((state) =>
-    composerHost(state).runtimes.filter((item) => item.deviceId === runtime.deviceId && isUsable(item))));
+    state.hosts[hostId]?.runtimes.filter((item) => item.deviceId === runtime.deviceId && isUsable(item)) ?? []));
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -121,8 +119,7 @@ function HandToAgent({ runtime, message, onDone }: { runtime: Runtime; message: 
   );
 }
 
-function CliUpdate({ runtime }: { runtime: Runtime }) {
-  const hostId = useApp((state) => composerHost(state).id);
+function CliUpdate({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
   const t = useT();
   const [busy, run] = useBusy();
   const [info, setInfo] = useState<RuntimeUpdateInfo>();
@@ -177,7 +174,7 @@ function CliUpdate({ runtime }: { runtime: Runtime }) {
               <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", showRaw && "rotate-90")} />
               {t("runtime.updateFailed")}
             </button>
-            <HandToAgent runtime={runtime} message={failure} onDone={() => setFailure(undefined)} />
+            <HandToAgent hostId={hostId} runtime={runtime} message={failure} onDone={() => setFailure(undefined)} />
           </div>
           {showRaw && (
             <pre className="selectable mt-1.5 max-h-48 overflow-auto rounded bg-code p-2 font-mono whitespace-pre-wrap">
@@ -199,8 +196,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function RuntimeRow({ runtime }: { runtime: Runtime }) {
-  const hostId = useApp((state) => composerHost(state).id);
+function RuntimeRow({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
   const t = useT();
   const [busy, run] = useBusy();
   const status = discoveryOf(runtime);
@@ -224,19 +220,18 @@ export function RuntimeRow({ runtime }: { runtime: Runtime }) {
       {hint && <p className={cn("mt-1 text-xs", status === "failed" ? "text-status-error" : "text-fg-muted")}>{hint}</p>}
       {status !== "not-installed" && status !== "discovering" && (
         <div className="mt-2 flex flex-col gap-1">
-          {status === "ready" && <Quota runtime={runtime} />}
-          <CliUpdate runtime={runtime} />
+          {status === "ready" && <Quota hostId={hostId} runtime={runtime} />}
+          <CliUpdate hostId={hostId} runtime={runtime} />
         </div>
       )}
     </section>
   );
 }
 
-export function RuntimePanel() {
-  const runtimes = useApp((state) => composerHost(state).runtimes);
+export function RuntimePanel({ host }: { host: HostState }) {
   return (
     <div className="flex flex-col gap-2">
-      {runtimes.map((runtime) => <RuntimeRow key={runtime.id} runtime={runtime} />)}
+      {host.runtimes.map((runtime) => <RuntimeRow key={`${host.id}/${runtime.id}`} hostId={host.id} runtime={runtime} />)}
     </div>
   );
 }

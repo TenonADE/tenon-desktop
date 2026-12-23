@@ -12,6 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
+import { useShownHosts } from "@/state/shell";
 import { capitalize, composerHost, hostName, hostPeerId, peerHostName, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
@@ -60,11 +61,12 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const projects = useApp((state) => composerHost(state).projects);
   // 其他电脑由任务所在的电脑去读，它连得上的才列出。
   const computers = useComputers(useApp((state) => composerHost(state).id), kind === "mention")?.filter(({ state, error }) => state === "online" && !error);
+  const shown = useShownHosts();
   const elsewhere = useApp(useShallow((state) => computers?.length ? state.sessionOrder.flatMap((id) => {
     const { session, hostId = "" } = state.sessions[id] ?? {};
     // 对方只允许读已登记项目的任务，无项目任务不能引用。
     const project = state.hosts[hostId]?.projects.find((item) => item.id === session?.projectId);
-    return session && project && project.kind !== "scratch" && state.hosts[hostId]?.connection.status === "open" && hostId !== composerHost(state).id && !mentions.some((m) => m.id === id) &&
+    return session && shown.includes(hostId) && project && project.kind !== "scratch" && state.hosts[hostId]?.connection.status === "open" && hostId !== composerHost(state).id && !mentions.some((m) => m.id === id) &&
       computers.some(({ peerId }) => peerId === hostPeerId(state, hostId)) ? [session] : [];
   }) : []));
   const harness = useTarget().runtime?.harness;

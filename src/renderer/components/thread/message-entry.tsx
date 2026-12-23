@@ -1,6 +1,7 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
-import { Laptop, Puzzle, Split } from "lucide-react";
+import { Puzzle, Split } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ComputerIcon, computerKind } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { replyShowsStats, type ReplyItem } from "@/lib/group-timeline";
@@ -9,7 +10,7 @@ import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { forkSession, openPeerSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
-import { peerHostName, sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
+import { peerHostId, peerHostName, sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ChangesCard } from "./changes-card";
 import { Markdown } from "./markdown";
@@ -97,7 +98,8 @@ function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: 
     const host = sessionHost(state, sessionId);
     return peerId && host ? peerName(peerId, host.peers, host.remoteRuntimes) : undefined;
   });
-  return <Divider icon={<Laptop />}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</Divider>;
+  const hostId = useApp((state) => peerId ? peerHostId(state, peerId) : state.sessions[sessionId]?.hostId);
+  return <Divider icon={<ComputerIcon kind={computerKind(hostId)} />}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</Divider>;
 }
 
 function SessionLink({ id, hostId, reply = false }: { id: string; hostId?: string; reply?: boolean }) {

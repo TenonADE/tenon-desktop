@@ -6,7 +6,7 @@ import { hostname, networkInterfaces } from "node:os";
 import Bonjour from "bonjour-service";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { delayCommand, freePort, launchDesktop, observe, send, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { delayCommand, freePort, launchDesktop, observe, openAddComputer, send, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
@@ -56,12 +56,11 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const page = await start();
       await observe(page, "tenon-local");
       const nav = page.getByRole("navigation");
-      const add = page.getByRole("button", { name: "添加电脑", exact: true });
       const mdns = await mdnsSees(port);
       console.log("LAN", ip, "mDNS", mdns ? "available" : "unavailable, using pairing address");
       // 即使远端正在广播，侧栏不列出未配对的电脑。
       await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["本机"]);
-      await add.click();
+      await openAddComputer(page);
       const input = page.getByLabel("配对链接", { exact: true });
       await input.fill("invalid");
       await page.getByRole("button", { name: "配对并连接" }).click();
@@ -223,7 +222,7 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
       try {
         const page = await app.firstWindow();
         const nav = page.getByRole("navigation").first();
-        await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+        await openAddComputer(page);
         const pairing = page.getByRole("dialog", { name: "添加电脑" });
         await pairing.getByLabel("配对链接").fill(invite.toString());
         await pairing.getByRole("button", { name: "配对并连接" }).click();
@@ -278,8 +277,8 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         await page.getByRole("button", { name: /^本次允许/ }).click();
         await expect(page.getByText(/即可启动开发服务器/)).toBeVisible();
         await shot(page, "lan-worktree");
-        // 被连接的电脑自己的列表同步更新。
-        await expect(host.getByRole("navigation").first().getByText(title, { exact: true })).toBeVisible();
+        // 被连接的电脑自己的列表同步更新，它停在设置页，侧栏没显示。
+        await expect(host.getByRole("navigation", { includeHidden: true }).first().getByText(title, { exact: true })).toBeAttached();
 
         await allow.click();
         await expect(allow).not.toBeChecked();

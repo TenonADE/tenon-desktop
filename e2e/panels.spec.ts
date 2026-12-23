@@ -7,7 +7,7 @@ import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import type {} from "@tenonade/protocol/panel";
 import { expect, test, type Frame, type Page } from "@playwright/test";
-import { freePort, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { freePort, openAddComputer, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 const fixture = resolve("../daemon/test/fixtures/plugins/panels");
 const key = process.platform === "darwin" ? "Meta" : "Control";
@@ -377,7 +377,7 @@ test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复�
       const url = new URL(tenon(remote, "pair").link);
       url.searchParams.delete("addr");
       url.searchParams.set("addr", `127.0.0.1:${port}`);
-      await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+      await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(url.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(nav.getByRole("group", { name: hostname() })).toContainText("remote");

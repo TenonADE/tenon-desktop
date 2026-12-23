@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Waypoints } from "lucide-react";
 import { HarnessMark } from "@/components/harness-mark";
 import { useT } from "@/i18n";
 import { ago } from "@/lib/ago";
@@ -7,15 +7,18 @@ import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { toggleFolded, useShell } from "@/state/shell";
 import {
-  hostName, isScratch, sessionBranch, sessionHost, sessionOnline, sessionProject, useApp, useRowStatus, useSlice, type AppState,
+  dispatcherName, hostName, isScratch, sessionBranch, sessionHost, sessionOnline, sessionProject, useApp, useRowStatus, useSlice, type AppState,
 } from "@/state/store";
 import { Fold } from "./fold";
 import { StatusSlot } from "./status-slot";
 import { TaskActions, yieldToMenu } from "./task-actions";
 import { TaskTrigger, useTaskAgent } from "./task-trigger";
 
-/** 图标左缘：文件夹视图的第一层与项目名对齐，全部对话给折叠箭头留位，每深一层再缩进 22。 */
-const indent = (depth: number, detailed: boolean) => (detailed ? 22 : 30) + depth * 22;
+/** 图标左缘：文件夹视图的第一层与项目名对齐，不在文件夹里的给折叠箭头留位，每深一层再缩进 22。 */
+const indent = (depth: number, inFolder: boolean) => (inFolder ? 30 : 22) + depth * 22;
+
+/** 标题下面的小字，和标题对齐。 */
+const subline = "-mt-1 flex h-4 w-full shrink-0 pl-6 text-[11.5px] leading-4 font-normal text-fg-subtle";
 
 /** 父子之间的树线，从父任务图标正下方拐到子任务图标前。 */
 function Branch({ left, last }: { left: number; last: boolean }) {
@@ -51,9 +54,11 @@ function Time({ id, now }: { id: string; now: number }) {
   return at ? <time dateTime={new Date(at).toISOString()} className="shrink-0">{ago(at, now)}</time> : null;
 }
 
-/** 任务和它的子任务。给出 now 时多一行，写明在哪里、多久前。 */
-export function TaskItem({ node: { id, children }, depth = 0, last = false, now, pinnable = depth === 0 }: {
+/** 任务和它的子任务。总管派出的多一行，写明由谁派出；给出 now 时再加一行，写在哪里、多久前。 */
+export function TaskItem({ node: { id, children }, depth = 0, last = false, now, pinnable = depth === 0, computer = false }: {
   node: TaskNode; depth?: number; last?: boolean; now?: number; pinnable?: boolean;
+  /** 不在电脑分组里的，行尾标出所在电脑。 */
+  computer?: boolean;
 }) {
   const t = useT();
   const detailed = now !== undefined;
@@ -61,14 +66,19 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false, now,
   const agent = useTaskAgent(id);
   const selected = useApp((state) => state.selectedId === id);
   const status = useRowStatus(id);
-  const branch = useApp((state) => (detailed ? undefined : worktreeBranch(state, id)));
-  const offline = useApp((state) => detailed && !sessionOnline(state, id));
+  const dispatcher = useApp((state) => dispatcherName(state, id));
+  const note = useApp((state) => {
+    if (detailed) return;
+    const host = computer && sessionHost(state, id);
+    return host ? hostName(host) : worktreeBranch(state, id);
+  });
+  const offline = useApp((state) => (detailed || computer) && !sessionOnline(state, id));
   const open = useShell((state) => !state.folded[id]);
-  const left = indent(depth, detailed);
+  const left = indent(depth, !detailed && !computer);
   return (
     <li className="relative flex flex-col">
       {depth > 0 && <Branch left={left - 15} last={last} />}
-      <div data-row className={cn("group relative mb-0.5", detailed ? "h-11.5" : "h-7.5", offline && "opacity-50")}>
+      <div data-row className={cn("group relative mb-0.5", detailed && dispatcher ? "h-15.5" : detailed || dispatcher ? "h-11.5" : "h-7.5", offline && "opacity-50")}>
         <TaskActions
           id={id} pinnable={pinnable} className="h-full" buttonClass="top-[5px] right-1.5"
           inputClass="top-0.5 right-1 h-6.5" inputStyle={{ left: left + 20 }}
@@ -84,12 +94,15 @@ export function TaskItem({ node: { id, children }, depth = 0, last = false, now,
             <span className={cn("flex h-7.5 w-full shrink-0 items-center gap-2", status === "unread" && !selected && "font-medium text-fg")}>
               <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />
               <span className="min-w-0 flex-1 truncate">{title}</span>
-              {branch && <span title={branch} className="max-w-20 shrink-0 truncate text-[11.5px] font-normal text-fg-subtle">{branch}</span>}
+              {note && <span title={note} className={cn("shrink-0 truncate text-[11.5px] font-normal text-fg-subtle", computer ? "max-w-1/3" : "max-w-20")}>{note}</span>}
               <span className={cn("flex shrink-0", yieldToMenu)}><StatusSlot status={status} /></span>
             </span>
-            {detailed && (
-              <span className="-mt-1 flex w-full gap-2 pl-6 text-[11.5px] leading-4 text-fg-subtle"><Place id={id} /><Time id={id} now={now} /></span>
+            {dispatcher && (
+              <span title={t("sidebar.dispatchedBy", { name: dispatcher })} className={cn(subline, "items-center gap-1")}>
+                <Waypoints aria-hidden className="size-3 shrink-0" /><span className="truncate">{t("sidebar.dispatchedBy", { name: dispatcher })}</span>
+              </span>
             )}
+            {detailed && <span className={cn(subline, "gap-2", dispatcher && "mt-0")}><Place id={id} /><Time id={id} now={now} /></span>}
           </TaskTrigger>
         </TaskActions>
         {children.length > 0 && (

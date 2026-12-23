@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, PluginList, Project } from "@tenonade/protocol";
-import { delayCommand, entry, launchDesktop, send, shot, tenon, withDesktop } from "./desktop";
+import { delayCommand, entry, launchDesktop, newAgent, openAddComputer, send, shot, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
 
@@ -69,7 +69,7 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
       const invite = new URL(tenon(homeB, "pair").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
       const page = await start();
-      await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+      await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(page.getByRole("navigation").getByRole("group", { name: "b-host" })).toBeVisible();
@@ -107,7 +107,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       const invite = new URL(tenon(homeB, "pair").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
       const page = await start();
-      await page.getByRole("button", { name: "添加电脑", exact: true }).click();
+      await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(page.getByRole("navigation").getByRole("group", { name: "b-host" })).toBeVisible();
@@ -134,7 +134,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       await page.getByRole("button", { name: "新任务", exact: true }).click();
       await page.getByRole("button", { name: "电脑：本机" }).click();
       await page.getByRole("menuitemradio", { name: "b-host" }).click();
-      await page.getByRole("button", { name: "启用总管" }).click();
+      await newAgent(page, "启用总管");
       await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
       expect(plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });
       expect(plugin(home, "super-agent")).toMatchObject({ enabled: false });
@@ -143,7 +143,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       const { id: projectId } = tenon(homeB, "project", "add", repo);
       const runtimeId = (tenon(homeB, "runtime", "list") as ListRuntimesResult).runtimes[0]!.id;
       tenon(homeB, "session", "create", "--project", projectId, "--runtime", runtimeId, "--title", "总管", "--plugin", "super-agent");
-      await page.getByRole("navigation").getByRole("group", { name: "b-host" }).getByRole("button", { name: "总管", exact: true }).last().click();
+      await page.getByRole("navigation").getByRole("region", { name: "总管", exact: true }).getByRole("listitem").getByRole("button", { name: /^总管/ }).click();
       await page.locator("header").getByRole("button", { name: "任务面板" }).click();
       const side = page.getByRole("complementary", { name: "右侧边栏" });
       await expect(side.getByText("没有需要你决定的事")).toBeVisible();
@@ -209,8 +209,6 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(dialog).toBeHidden();
       const rowB = settings.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "b-host" });
       const outbound = rowB.getByRole("checkbox", { name: "向此电脑交办" });
-      await expect(nav.getByRole("group", { name: "b-host" }).getByText("work")).toBeVisible();
-      await expect(nav.getByRole("group", { name: "本机" }).getByText("work")).toBeVisible();
       await expect(outbound).toBeChecked();
       await outbound.click();
       await expect(outbound).not.toBeChecked();
@@ -218,6 +216,8 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       // 普通重连不改变手动关闭的状态。
       await page.reload();
       await expect(nav.getByRole("group", { name: "b-host" }).getByText("内网")).toBeVisible();
+      await expect(nav.getByRole("group", { name: "b-host" }).getByText("work")).toBeVisible();
+      await expect(nav.getByRole("group", { name: "本机" }).getByText("work")).toBeVisible();
       await page.getByRole("button", { name: "设置" }).click();
       await page.getByRole("button", { name: "电脑与内网" }).click();
       await expect(outbound).toBeVisible();
@@ -234,7 +234,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(settings.getByRole("region", { name: "交办权限" }).getByRole("listitem", { name: "b-host" })).toBeVisible();
       await rowB.getByRole("button", { name: "移除 b-host" }).click();
       await page.getByRole("dialog", { name: "移除 b-host" }).getByRole("button", { name: "移除电脑" }).click();
-      await expect(nav.getByRole("group", { name: "b-host" })).toHaveCount(0);
+      await expect(rowB).toHaveCount(0);
       expect(tenon(home, "peer", "list").peers).toMatchObject([{ peerId: peerB, outboundEnabled: false }]);
       await settings.getByRole("button", { name: "添加电脑" }).click();
       await dialog.getByLabel("配对链接").fill(invite());

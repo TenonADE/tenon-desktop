@@ -190,11 +190,11 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
     await shot(page, "pages-plugin-detail-en-dark");
     await list.getByRole("button", { name: "Back" }).click();
 
-    // 窄窗口：插件页收成一列，设置分类仍可切换，内容不横向溢出。
+    // 窄窗口：整页不带侧栏，插件页仍放得下两列，设置分类仍可切换，内容不横向溢出。
     await resize(electron(), page, 760, 620);
     const grid = list.getByRole("list", { name: "Installed plugins" });
     const boxes = await grid.getByRole("listitem").evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
-    expect(boxes[1]).toBeGreaterThan(boxes[0]!);
+    expect(boxes[1]).toBe(boxes[0]);
     await noOverflow(page);
     await shot(page, "pages-plugins-list-760");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

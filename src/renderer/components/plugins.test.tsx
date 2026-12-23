@@ -4,9 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { viewKey } from "@/state/connections";
-import { useApp, type AppState, type HostState } from "@/state/store";
+import { useShell } from "@/state/shell";
+import { pageId, useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
-import { pageId, PluginPageView } from "./panels/plugin-page";
+import { pluginPages, PluginPageView } from "./panels/plugin-page";
 import { SessionPlugins } from "./settings/session-settings";
 import { Contributions } from "./plugins/contributions";
 import { PluginDetail } from "./plugins/detail";
@@ -30,9 +31,14 @@ const seed = ({ sessions, selectedId, draft, ...host }: Partial<HostState> & Par
   if (selectedId !== undefined) state.selectedId = selectedId;
   if (draft) state.draft = draft;
 };
+/** 插件页选中了哪台电脑。 */
+const pickPluginsHost = (hostId: string) => { useShell.getInitialState().pageHosts = { plugins: hostId }; };
 afterEach(() => {
   Object.assign(useApp.getInitialState(), initial);
+  useShell.getInitialState().pageHosts = {};
 });
+
+const host = (id: string) => useApp.getInitialState().hosts[id]!;
 
 const superAgent: PluginManifest = {
   id: "super-agent", name: "Super agent", version: "0.1.0", api: 1, entry: "dist/main.mjs",
@@ -88,6 +94,19 @@ describe("插件整页", () => {
     expect(html).toContain("另一台的内容");
     expect(html).not.toContain("本机的内容");
   });
+
+  it("几台电脑都有的只列一个：先用选过的，其次第一台在线的，只看勾选显示的电脑", () => {
+    const page: PluginInfo = { ...installed, manifest: { ...superAgent, contributes: { pages: [{ id: "board", title: "看板", icon: "table", kind: "native" }] } } };
+    seed({ ...online, plugins: [page] });
+    const { local } = useApp.getInitialState().hosts;
+    const offline = { status: "reconnecting" as const };
+    const hosts = { local: { ...local, connection: offline }, b: { ...local, id: "b" }, c: { ...local, id: "c", plugins: [{ ...page, enabled: false }] } };
+    const pages = (shown: string[], picked = {}) => pluginPages({ ...useApp.getInitialState(), hosts }, shown, picked);
+    expect(pages(["local", "b", "c"])).toEqual([pageId("b", "super-agent", "board")]);
+    expect(pages(["local", "b"], { "super-agent/board": "local" })).toEqual([pageId("local", "super-agent", "board")]);
+    expect(pages(["local", "c"], { "super-agent/board": "b" })).toEqual([pageId("local", "super-agent", "board")]);
+    expect(pages(["c"])).toEqual([]);
+  });
 });
 
 describe("安装预览", () => {
@@ -120,21 +139,22 @@ describe("插件页", () => {
     const list = renderToStaticMarkup(<PluginsPage />);
     for (const text of ["从目录安装", 'aria-label="启用"']) expect(list).toContain(text);
     expect(list).toContain("查看 Remote hand 的详情");
-    const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} local onBack={() => {}} />);
+    const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} host={host("local")} onBack={() => {}} />);
     for (const text of ["重试", "移除", 'aria-label="启用"', 'aria-label="跨电脑通道"', "进程退出"]) expect(detail).toContain(text);
     // 三个内置插件各有一句用途，其他插件不显示这一行。
-    expect(renderToStaticMarkup(<PluginDetail plugin={installed} local onBack={() => {}} />)).toContain("拆任务、派给助手");
+    expect(renderToStaticMarkup(<PluginDetail plugin={installed} host={host("local")} onBack={() => {}} />)).toContain("拆任务、派给助手");
     expect(detail).toContain("命令仍在本机执行");
     const other: PluginInfo = { ...remoteHand, manifest: { ...remoteHand.manifest, id: "other", name: "Other" } };
-    expect(renderToStaticMarkup(<PluginDetail plugin={other} local onBack={() => {}} />)).not.toContain("用途");
+    expect(renderToStaticMarkup(<PluginDetail plugin={other} host={host("local")} onBack={() => {}} />)).not.toContain("用途");
   });
 
   it("连远端主机时只读：列表和状态照常，没有安装、启停、重试、跨机开关和移除", () => {
-    seed({ ...online, draft: { hostId: "b-host" }, name: "B", plugins: [installed, remoteHand] });
+    seed({ ...online, draft: { hostId: "b-host" }, name: "B", plugins: [installed, remoteHand], features: { ...initial.hosts.local.features, plugins: true } });
+    pickPluginsHost("b-host");
     const list = renderToStaticMarkup(<PluginsPage />);
     expect(list).toContain("插件只能在该电脑上安装和启停");
     for (const text of ["Super agent", "运行中", "Remote hand", "失败"]) expect(list).toContain(text);
-    const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} local={false} onBack={() => {}} />);
+    const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} host={host("b-host")} onBack={() => {}} />);
     expect(detail).toContain("进程退出");
     expect(detail).toContain("跨电脑通道已关闭");
     for (const text of controls) expect(list + detail).not.toContain(text);
@@ -147,7 +167,7 @@ describe("内置插件开关", () => {
     type: "PluginInfo", builtin: true, autoBind: false, enabled: true, peer: false, status: "running",
     manifest: { ...superAgent, id: "memory", name: "Memory", contributes: {} },
   };
-  const detail = (plugin: PluginInfo, local = true) => renderToStaticMarkup(<PluginDetail plugin={plugin} local={local} onBack={() => {}} />);
+  const detail = (plugin: PluginInfo, hostId = "local") => renderToStaticMarkup(<PluginDetail plugin={plugin} host={host(hostId)} onBack={() => {}} />);
 
   it("有 autoBind 字段时可以改为对所有任务生效，插件停用时不能改", () => {
     seed({ ...online, features: builtinPlugins });
@@ -160,13 +180,14 @@ describe("内置插件开关", () => {
 
   it("连远端主机时只能启停内置插件，不能安装、移除和启停其他插件", () => {
     seed({ ...online, draft: { hostId: "b-host" }, name: "B", plugins: [memory, installed], features: builtinPlugins });
+    pickPluginsHost("b-host");
     const list = renderToStaticMarkup(<PluginsPage />);
     expect(list.match(/aria-label="启用"/g)).toHaveLength(1);
     expect(list).toContain("可以在这里启用或停用 B 的内置插件");
     expect(list).not.toContain("从目录安装");
-    expect(detail(memory, false)).toContain('aria-label="启用"');
-    expect(detail(memory, false)).not.toContain("移除");
-    expect(detail(installed, false)).not.toContain('aria-label="启用"');
+    expect(detail(memory, "b-host")).toContain('aria-label="启用"');
+    expect(detail(memory, "b-host")).not.toContain("移除");
+    expect(detail(installed, "b-host")).not.toContain('aria-label="启用"');
   });
 
   it("新任务选了总管，记忆算作已打开；对所有任务生效时不重复计数", () => {

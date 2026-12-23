@@ -4,7 +4,7 @@ import { Pill } from "@/components/ui/pill";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
-import { SIDEBAR, useShell } from "@/state/shell";
+import { SIDEBAR, useShell, useSidebarOpen } from "@/state/shell";
 import { composerHost, sessionRuntimeLabel, useApp } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
@@ -63,7 +63,7 @@ function Header() {
 function Main() {
   const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
-  const open = useShell((state) => state.open);
+  const open = useSidebarOpen();
   const dragging = useShell((state) => state.dragging);
   return (
     <main

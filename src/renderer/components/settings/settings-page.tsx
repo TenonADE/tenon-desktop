@@ -1,6 +1,6 @@
 // 设置页：左侧分类，右侧内容。⌘, 打开，Esc 或返回回到刚才的任务或首页。
 import { ArrowLeft, Bot, Keyboard, MonitorSmartphone, Palette, Settings, ShieldCheck, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Toggle } from "@/components/ui/toggle";
@@ -9,14 +9,15 @@ import { useEscape } from "@/components/use-escape";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
-import { setGlobalDelegationTools, setPage } from "@/state/actions";
-import { composerHost, useApp } from "@/state/store";
+import { loadAgentApproval, loadGlobalDelegationTools, setGlobalDelegationTools, setPage } from "@/state/actions";
+import { LOCAL_HOST, type HostState } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { AgentApprovalSettings } from "./agent-approval-settings";
 import { AppearanceSettings } from "./appearance-settings";
 import { BackgroundSetting } from "./background-setting";
 import { ContextSetting } from "./context-setting";
 import { ComputersPanel } from "./computers-panel";
+import { ComputerSelect, useSettingComputer } from "./group";
 import { InstructionSetting } from "./instruction-setting";
 import { LanguageSetting } from "./language-setting";
 import { NamingSetting } from "./naming-setting";
@@ -62,33 +63,49 @@ function Shortcuts() {
   );
 }
 
+function Delegation({ host }: { host: HostState }) {
+  const t = useT();
+  const { id, features: { agentApproval } } = host;
+  const online = host.connection.status === "open";
+  useEffect(() => {
+    if (!online) return;
+    void loadGlobalDelegationTools(id);
+    if (agentApproval) void loadAgentApproval(id);
+  }, [id, online, agentApproval]);
+  return (
+    <>
+      <Toggle
+        label={t("settings.delegationTools")}
+        description={t("settings.delegationToolsDesc")}
+        checked={host.globalDelegationTools}
+        onChange={(enabled) => void setGlobalDelegationTools(id, enabled)}
+      />
+      <AgentApprovalSettings host={host} />
+    </>
+  );
+}
+
 export function SettingsPage() {
   const t = useT();
-  const hostId = useApp((state) => composerHost(state).id);
-  const global = useApp((state) => composerHost(state).globalDelegationTools);
+  const { hosts, host, setPicked } = useSettingComputer();
   const [section, setSection] = useState<Section>("general");
   useEscape(() => setPage(undefined));
   const current = SECTIONS.find((item) => item.id === section)!;
 
   const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /><NamingSetting /><ContextSetting /><InstructionSetting /></>
     : section === "appearance" ? <AppearanceSettings />
-      : section === "assistant" ? <RuntimePanel />
-        : section === "computers" ? <ComputersPanel />
-          : section === "delegation" ? (
-            <>
-              <Toggle
-                label={t("settings.delegationTools")}
-                description={t("settings.delegationToolsDesc")}
-                checked={global}
-                onChange={(enabled) => void setGlobalDelegationTools(hostId, enabled)}
-              />
-              <AgentApprovalSettings />
-            </>
-          ) : <Shortcuts />;
+      : section === "computers" ? <ComputersPanel />
+        : section === "shortcuts" ? <Shortcuts />
+        : host && (
+          <>
+            {hosts.length > 1 && <ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} />}
+            {section === "assistant" ? <RuntimePanel host={host} /> : <Delegation host={host} />}
+          </>
+        );
 
   return (
     <section aria-label={t("settings.title")} className="@container flex min-h-0 flex-1 flex-col">
-      <TopBar>
+      <TopBar hostId={section === "assistant" || section === "delegation" ? host?.id : LOCAL_HOST}>
         <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeft />{t("pages.back")}</Button>
         <h2 className="text-sm font-semibold text-fg">{t("settings.title")}</h2>
       </TopBar>

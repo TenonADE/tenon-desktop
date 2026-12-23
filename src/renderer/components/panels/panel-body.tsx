@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
-import { errorText, setPage, setPluginEnabled } from "@/state/actions";
+import { errorText, openPlugins, setPluginEnabled } from "@/state/actions";
 import { missing, placeSession, type PanelTab, type Place } from "@/state/panels";
 import { canTogglePlugin, hostName, useApp } from "@/state/store";
 import { NativeView } from "./native-view";
@@ -32,7 +32,7 @@ export function PanelBody({ tab, place, find, hidden, onUpdate }: {
   const view: PluginPanel | PluginPage | undefined = plugin?.manifest.contributes[find]?.find((item) => item.id === tab.viewId);
   // 停用或重启过的插件恢复后直接重新打开，不停在上次的结束提示。
   if (ended && !(plugin?.enabled && (plugin.manifest.activation || plugin.status === "running"))) setEnded(undefined);
-  const toPlugins = <Button onClick={() => setPage("plugins")}>{t("panels.goPlugins")}</Button>;
+  const toPlugins = <Button onClick={() => openPlugins(hostId)}>{t("panels.goPlugins")}</Button>;
 
   if (host && host.connection.status !== "open") return <PanelNote title={t("panels.offline")} icon={<Spinner />} />;
   if (host && !host.features.pluginPanels) return <PanelNote title={t("panels.old")} />;

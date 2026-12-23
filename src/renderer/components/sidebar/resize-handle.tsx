@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { useT } from "@/i18n";
 import { SIDEBAR, useShell } from "@/state/shell";
+import { useApp } from "@/state/store";
 
 /** 主区至少留 420，加上右边距 8。与 app-shell 里 --side 的上限一致。 */
 export const MAIN_SPACE = 428;
@@ -12,6 +13,7 @@ export function ResizeHandle() {
   const t = useT();
   const width = useShell((state) => state.width);
   const open = useShell((state) => state.open);
+  const page = useApp((state) => state.page);
   const before = useRef(width);
   const drag = (event: PointerEvent<HTMLElement>) => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
@@ -25,6 +27,7 @@ export function ResizeHandle() {
     event.preventDefault();
     useShell.setState({ open: true, width: clamp(width + step) });
   };
+  if (page) return null;
   return (
     <div
       role="separator"

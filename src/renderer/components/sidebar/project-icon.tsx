@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
-import { Folder, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { FolderIcon } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { firstEmoji } from "@/lib/text";
 import { setIcon, useShell } from "@/state/shell";
@@ -20,14 +20,13 @@ export function ProjectIcon({ storeKey, name, open }: { storeKey: string; name: 
     setPicking(false);
     setText("");
   };
-  const DefaultIcon = open ? FolderOpen : Folder;
   return (
     <Popover.Root open={picking} onOpenChange={setPicking}>
       <Popover.Trigger
         aria-label={t("sidebar.icon", { name })}
-        className="flex size-6 shrink-0 items-center justify-center rounded-sm text-sm leading-none text-accent outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-selected"
+        className="flex size-6 shrink-0 items-center justify-center rounded-sm text-sm leading-none text-fg-muted outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-selected"
       >
-        {icon ?? <DefaultIcon aria-hidden className="size-4 fill-accent/20" />}
+        {icon ?? <FolderIcon open={open} />}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="start" sideOffset={4} className="z-50">
@@ -52,7 +51,7 @@ export function ProjectIcon({ storeKey, name, open }: { storeKey: string; name: 
               <Button type="submit" disabled={!typed}>{t("sidebar.iconUse")}</Button>
             </form>
             {icon && (
-              <Button variant="ghost" className="mt-1 w-full justify-start px-1.5" onClick={() => pick()}><Folder />{t("sidebar.iconReset")}</Button>
+              <Button variant="ghost" className="mt-1 w-full justify-start px-1.5" onClick={() => pick()}><FolderIcon />{t("sidebar.iconReset")}</Button>
             )}
           </Popover.Popup>
         </Popover.Positioner>

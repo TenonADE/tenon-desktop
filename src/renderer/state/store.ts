@@ -11,6 +11,7 @@ import { LOCAL_HOST, type HostInfo } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { peerName } from "../lib/remote";
 import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } from "../lib/row-status";
+import { superAgent } from "../lib/plugins";
 import { mergeConfig } from "../lib/session-config";
 import type { Input, Outbox } from "./outbox";
 import { currentPeer, hasBackgroundWork, type SessionSlice } from "./session-reducer";
@@ -106,6 +107,15 @@ export interface AppState {
   page?: "plugins" | "settings" | `plugin:${string}/${string}/${string}`;
 }
 
+/** 带上电脑 ID，后退回来时仍在原来那台电脑上打开。 */
+export const pageId = (hostId: string, pluginId: string, viewId: string) => `plugin:${hostId}/${pluginId}/${viewId}` as const;
+
+/** 不是插件整页时返回 undefined。插件和视图的 ID 都不含斜杠。 */
+export function parsePage(page: AppState["page"]) {
+  const [, hostId, pluginId, viewId] = /^plugin:(.+)\/([^/]+)\/([^/]+)$/.exec(page ?? "") ?? [];
+  return hostId && pluginId && viewId ? { hostId, pluginId, viewId } : undefined;
+}
+
 export function createHost({ id, name }: HostInfo): HostState {
   return {
     id, name, connection: { status: "connecting" }, features: negotiatePeerFeatures(),
@@ -194,7 +204,24 @@ export function peerHostName(state: AppState, peerId: string): string {
   return host ? hostName(host) : t("panels.otherComputer");
 }
 
-/** 会话实际运行的电脑，镜像任务显示运行助手的那台。 */
+export const isSuperAgent = (state: AppState, id: string) =>
+  !!superAgent(state.sessions[id]?.session?.plugins, sessionHost(state, id)?.plugins ?? []);
+
+/** 派出这个任务的总管的名称。不是总管派出的，或那个总管不在已连接的电脑上时，返回 undefined。 */
+export function dispatcherName(state: AppState, id: string): string | undefined {
+  const session = state.sessions[id]?.session;
+  const from = session?.parentSessionId ? undefined : session?.delegatedFrom?.sessionId;
+  if (from && isSuperAgent(state, from)) return state.sessions[from]!.session!.title || t("common.unnamedSession");
+}
+
+/** 会话实际运行的电脑，镜像任务是运行助手的那台。 */
+export function runHostId(state: AppState, id: string): string | undefined {
+  const slice = state.sessions[id];
+  const peer = slice?.session?.remote?.peerId;
+  return peer ? peerHostId(state, peer) : slice?.hostId;
+}
+
+/** 会话实际运行的电脑的名称。 */
 export function runHostName(state: AppState, id: string): string | undefined {
   const host = sessionHost(state, id);
   if (!host) return;

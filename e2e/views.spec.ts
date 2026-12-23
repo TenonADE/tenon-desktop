@@ -20,7 +20,7 @@ test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标
     await expect(local.getByText("内网", { exact: true })).toHaveCount(0);
 
     // 附加工作树不单独成文件夹，任务行标出分支；两台电脑相同的仓库 ID 不混在一起。
-    await expect(local.getByRole("heading", { level: 3 })).toHaveText(["总管", "tenon", "website", "无项目"]);
+    await expect(local.getByRole("heading", { level: 3 })).toHaveText(["tenon", "website", "无项目"]);
     await expect(macbook.getByRole("heading", { level: 3 })).toHaveText(["mobile"]);
     await expect(row(local, "调整侧栏间距")).toContainText("feat/ui");
     await expect(row(local, "查看测试配置")).not.toContainText("main");
@@ -106,20 +106,20 @@ test("模拟 daemon · 总管停用后需要你保留子任务入口", async () 
   });
 });
 
-test("模拟 daemon · 全部对话：需要你和置顶在前，跨电脑子任务接在父任务下，新活动排到最前", async () => {
+test("模拟 daemon · 全部对话：需要你、总管和置顶在前，总管派出的标明由谁派出，新活动排到最前", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(section(page, "需要你").getByRole("button", { name: "10 件需要你" })).toBeVisible();
     await switchView(page, "全部对话");
-    await expect(nav(page).getByRole("heading")).toHaveText(["需要你10", "全部对话"]);
+    await expect(nav(page).getByRole("heading")).toHaveText(["需要你10", "总管", "全部对话"]);
     const all = section(page, "全部对话");
     await expect(row(all, "调整侧栏间距")).toContainText("本机 · tenon · feat/ui");
     await expect(row(all, "调整侧栏间距").locator("time")).toHaveText(/分钟前$/);
     await expect(row(all, "检查 codex CLI 更新")).toContainText("本机 · 无项目");
 
-    const parent = all.getByRole("listitem").filter({ has: page.getByRole("button", { name: "“Super agent 协调（唤醒）”的子任务" }) });
-    await expect(row(parent, "受托：真机安装测试")).toContainText("MacBook · mobile · develop");
-    await expect(row(parent, "受托：运行迁移（上级判断中）")).toContainText("本机 · tenon");
+    await expect(row(all, "受托：真机安装测试")).toContainText("由 Super agent 协调（唤醒） 派出MacBook · mobile · develop");
+    await expect(row(all, "受托：运行迁移（上级判断中）")).toContainText("由 Super agent 协调（唤醒） 派出本机 · tenon");
+    await expect(all.getByText("Super agent 协调（唤醒）", { exact: true })).toHaveCount(0);
 
     // 发一句话后排到最前。
     const first = all.getByRole("listitem").first();
@@ -132,7 +132,7 @@ test("模拟 daemon · 全部对话：需要你和置顶在前，跨电脑子任
 
     await row(all, "整理 README").click({ button: "right" });
     await page.getByRole("menuitem", { name: "置顶", exact: true }).click();
-    await expect(nav(page).getByRole("heading")).toHaveText([/^需要你\d+$/, "置顶", "全部对话"]);
+    await expect(nav(page).getByRole("heading")).toHaveText([/^需要你\d+$/, "总管", "置顶", "全部对话"]);
     await expect(section(page, "置顶").getByRole("listitem")).toHaveCount(1);
     await expect(row(all, "整理 README")).toHaveCount(0);
     await shot(page, "views-all");
@@ -158,7 +158,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     await page.mouse.move(200, 400, { steps: 5 });
     await page.mouse.up();
     const fits = async () => {
-      expect(Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(289);
+      await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(289);
       for (const label of await nav(page).getByRole("heading").all()) {
         const [width, height] = await label.evaluate((element) => [element.scrollWidth - element.clientWidth, element.scrollHeight - element.clientHeight]);
         expect([width, height]).toEqual([0, 0]);

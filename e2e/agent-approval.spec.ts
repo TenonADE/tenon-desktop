@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { shot, withDesktop } from "./desktop";
+import { shot, showAll, withDesktop } from "./desktop";
 
 test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已批准（中英文）、插件活动行", async () => {
   await withDesktop("mock", async (start) => {
@@ -50,6 +50,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await expect(page.getByText("is reviewing")).toHaveCount(0);
 
     // 上级已批准：英文先看，再切回中文看；会话标题可点击跳到上级会话。
+    await showAll(page);
     await nav.getByText("受托：读取配置（上级已批准）").click();
     // 消息流是虚拟列表，等条目真正进入视口再截图。
     const byEn = page.getByRole("button", { name: "Approved by Super agent 协调（唤醒）" });

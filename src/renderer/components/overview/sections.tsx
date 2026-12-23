@@ -1,7 +1,7 @@
 // 任务概览的内容，由几段组成，没有内容的段不显示。卡片和弹层共用。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { DelegationItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
-import { Bot, ChevronDown, ExternalLink, FileText, Folder, FolderGit2, FolderOpen, Gauge, Monitor, Send, Server, SquareTerminal } from "lucide-react";
+import { Bot, ChevronDown, ExternalLink, FileText, Gauge, Send, SquareTerminal } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { Bar, percent, Ring, tone, useUsage } from "@/components/composer/usage";
@@ -11,6 +11,7 @@ import { delegationStatus } from "@/components/thread/delegation-entries";
 import { STEP_ICON } from "@/components/thread/misc-entries";
 import { feed, Fold, useProjectRoot } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
+import { ComputerIcon, computerKind, FolderIcon } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -22,7 +23,7 @@ import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } fro
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
-import { delegationRuntimeLabel, LOCAL_HOST, runHostName, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, LOCAL_HOST, runHostId, runHostName, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
 
 const PREVIEW = 5;
 const NO_ITEMS: never[] = [];
@@ -92,6 +93,7 @@ function Info({ sessionId }: { sessionId: string }) {
   const session = useSlice(sessionId, (slice) => slice.session);
   const project = useApp((state) => sessionProject(state, sessionId));
   const local = useApp((state) => sessionHost(state, sessionId)?.id === LOCAL_HOST);
+  const hostId = useApp((state) => runHostId(state, sessionId));
   const computer = useApp((state) => runHostName(state, sessionId));
   const runtime = useApp((state) => session && sessionRuntime(state, session));
   const assistant = useApp((state) => sessionRuntimeLabel(state, sessionId));
@@ -104,9 +106,9 @@ function Info({ sessionId }: { sessionId: string }) {
     <Section id="info" title={t("overview.info")}>
       {project && (
         <>
-          <Row icon={scratch ? <Folder /> : <FolderGit2 />} label={t("overview.project")}>{scratch ? t("input.noProject") : project.name}</Row>
+          <Row icon={<FolderIcon />} label={t("overview.project")}>{scratch ? t("input.noProject") : project.name}</Row>
           <Row
-            icon={<FolderOpen />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
+            icon={<FolderIcon open />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
             onClick={local ? () => void openFolder(project.path) : undefined}
             value={local && <ExternalLink aria-hidden className="size-3 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
           >
@@ -114,7 +116,7 @@ function Info({ sessionId }: { sessionId: string }) {
           </Row>
         </>
       )}
-      <Row icon={<Monitor />} label={t("overview.computer")}>{computer}</Row>
+      <Row icon={<ComputerIcon kind={computerKind(hostId)} />} label={t("overview.computer")}>{computer}</Row>
       <Row icon={<HarnessMark name={assistant} />} label={t("overview.assistant")}
         value={findModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? defaultModelName(runtime)}>
         {assistant}
@@ -193,7 +195,7 @@ function DelegationRow({ item }: { item: DelegationItem }) {
   const { text, tone: color } = delegationStatus(item, t);
   return (
     <Row
-      icon={target ? <Server /> : <Send />} value={<span className={color}>{text}</span>}
+      icon={target ? <ComputerIcon kind="server" /> : <Send />} value={<span className={color}>{text}</span>}
       title={target ? t("delegation.nameTarget", { runtime, target }) : t("delegation.name", { runtime })}
       onClick={delegation.childSessionId ? () => {
         leave();

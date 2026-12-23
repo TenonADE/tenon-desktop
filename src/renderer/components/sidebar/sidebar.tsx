@@ -1,12 +1,13 @@
-import { FolderPlus, MonitorUp, Unplug } from "lucide-react";
+import { FolderPlus, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { pickProject, simulateDisconnect } from "@/state/actions";
-import { useShell } from "@/state/shell";
-import { canAddProject, isScratch, useApp } from "@/state/store";
+import { useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
+import { canAddProject, isScratch, LOCAL_HOST, useApp } from "@/state/store";
+import { Agents } from "./agents";
 import { AllTasks } from "./all-tasks";
 import { ArchivedTasks } from "./archived-tasks";
 import { NeedsYou } from "./needs-you";
@@ -27,10 +28,11 @@ function MockFooter() {
   );
 }
 
-/** 所有电脑上一个项目都没有时，给出明显的入口。 */
+/** 显示的电脑上一个项目都没有时，给出明显的入口。 */
 function FirstProject() {
   const t = useT();
-  const show = useApp((state) => canAddProject(state) && !Object.values(state.hosts).some((host) => host.projects.some((project) => !isScratch(project))));
+  const shown = useShownHosts();
+  const show = useApp((state) => shown.includes(LOCAL_HOST) && canAddProject(state) && !shown.some((id) => state.hosts[id]?.projects.some((project) => !isScratch(project))));
   if (!show) return null;
   return (
     <div className="mb-3 flex flex-col gap-2 px-2">
@@ -47,29 +49,19 @@ function Tasks() {
     <nav className="relative mx-2 pb-3" {...handlers}>
       <div ref={glide} aria-hidden className="glide pointer-events-none absolute inset-x-0 top-0 rounded-md bg-hover" />
       <FirstProject />
-      {allTasks ? <AllTasks /> : <><NeedsYou foldable /><SessionList /></>}
+      <NeedsYou foldable={!allTasks} />
+      <Agents />
+      {allTasks ? <AllTasks /> : <SessionList />}
       <ArchivedTasks />
       <TaskPreview />
     </nav>
   );
 }
 
-function AddComputer() {
-  const t = useT();
-  return (
-    <button
-      type="button" onClick={() => useShell.setState({ addingHost: true })}
-      className="flex h-7.5 w-full items-center gap-2 rounded-md px-1.5 text-left text-fg-body outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
-    >
-      <MonitorUp aria-hidden className="size-4 shrink-0" /><span className="truncate">{t("host.add")}</span>
-    </button>
-  );
-}
-
 /** 任务列表。收起时向左滑到图标栏下面，宽度不变，内容不会重新折行。 */
 export function Sidebar() {
   const mock = useApp((state) => state.mock);
-  const open = useShell((state) => state.open);
+  const open = useSidebarOpen();
   const dragging = useShell((state) => state.dragging);
   return (
     <aside
@@ -81,7 +73,7 @@ export function Sidebar() {
     >
       <SidebarTools />
       <div className="quiet-scroll min-h-0 flex-1"><Tasks /></div>
-      <div className="mx-2 shrink-0 border-t border-line py-2"><AddComputer />{mock && <MockFooter />}</div>
+      {mock && <div className="mx-2 shrink-0 border-t border-line py-2"><MockFooter /></div>}
     </aside>
   );
 }

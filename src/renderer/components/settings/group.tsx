@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useT } from "@/i18n";
-import { composerHost, hostName, useApp, type HostState } from "@/state/store";
+import { hostName, useApp, type HostState } from "@/state/store";
 
 export const selectClass = "h-7 min-w-0 rounded-md border border-line bg-raised px-1.5 text-xs";
 
@@ -22,14 +22,11 @@ export function SettingsGroup({ title, description, action, children }: {
   );
 }
 
-/** 初次选择可用的电脑。用户选定后即使断线，也不能把操作转给另一台。 */
+/** 初次选第一台可用的电脑，不随当前任务变化。用户选定后即使断线，也不能把操作转给另一台。 */
 export function useSettingComputer(feature?: "instructionSettings" | "contextRefresh") {
   const all = useApp((state) => state.hosts);
   const hosts = Object.values(all).filter((host) => !feature || host.features[feature]);
-  const [picked, setPicked] = useState(() => {
-    const current = composerHost(useApp.getState());
-    return hosts.includes(current) ? current.id : hosts[0]?.id;
-  });
+  const [picked, setPicked] = useState(hosts[0]?.id);
   // 选定的电脑已被移除时，回到还在的第一台。
   const host = picked === undefined || !all[picked] ? hosts[0] : hosts.find(({ id }) => id === picked);
   return { hosts, host, setPicked, online: host?.connection.status === "open" };

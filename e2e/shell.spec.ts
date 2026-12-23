@@ -98,6 +98,8 @@ test("模拟 daemon · 侧栏再显示 N 个、子任务、项目内新建和预
     await parent.getByRole("button", { name: t("sidebar.subtasks", { name: "并行跑基准" }) }).click();
     await expect(parent.getByText("受托：跑基准")).toBeHidden();
 
+    // 先全部展开：有行被收起时，等待中的预览卡会取消。
+    await more.click();
     // 预览卡：停一会儿出现，移到下一行直接换内容，离开后消失。
     const card = page.locator("[data-side]:not([role])").filter({ hasText: t("common.localHost") });
     await tenon.getByText("交接：本机 → MacBook → 本机").hover();
@@ -171,10 +173,10 @@ test("模拟 daemon · ⌘K 命令面板与快捷键", async () => {
     const settings = page.getByRole("region", { name: t("settings.title") });
     await expect(settings).toBeVisible();
     await expect(page.getByRole("button", { name: t("app.settings"), exact: true })).toHaveAttribute("aria-current", "true");
-    await page.keyboard.press("ControlOrMeta+b");
+    // 整页不带侧栏，⌘B 不起作用，返回后恢复原样。
     await expect(nav(page)).toBeHidden();
     await page.keyboard.press("ControlOrMeta+b");
-    await expect(nav(page)).toBeVisible();
+    await expect(nav(page)).toBeHidden();
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");

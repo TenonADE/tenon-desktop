@@ -9,7 +9,7 @@ import { boardOf, listContent, openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { selectNeed, useApp, useSlice } from "@/state/store";
 import { TaskItem } from "./task-item";
-import { useAllTasks, useNow } from "./use-tasks";
+import { useNow, useShownOrder, useTree } from "./use-tasks";
 
 const rowClass = "relative mb-0.5 flex h-7.5 w-full items-center gap-2 rounded-md pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0";
 
@@ -66,18 +66,20 @@ function WatchBoard({ id }: { id: string }) {
   return null;
 }
 
-/** 等审批、提问和出错还没看过的任务，不分电脑。foldable 时只占一行，点开列出。没有时不显示。 */
-export function NeedsYou({ foldable = false }: { foldable?: boolean }) {
-  const t = useT();
-  const tasks = useAllTasks();
+/** 等审批、提问和出错还没看过的任务。elsewhere 是没勾选显示的电脑各有几件。总管面板的内容由 NeedsYou 订阅。 */
+export function useNeeds() {
   const order = useApp((state) => state.sessionOrder);
+  const shown = useShownOrder();
+  // 分开算：没勾选的电脑上的事即使由显示着的总管派出，也算在那台电脑上。
+  const tasks = useTree(shown);
+  const hidden = useTree(useMemo(() => order.filter((id) => !shown.includes(id)), [order, shown]));
   const needs = useApp(useShallow((state) => order.map((id) => selectNeed(state, id))));
   const agents = useApp(useShallow((state) => order.filter((id) => boardOf(state, id))));
   const contents = useApp(useShallow((state) => agents.map((id) => {
     const board = boardOf(state, id);
     return board && listContent(state, state.sessions[id]!.hostId, { pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: id });
   })));
-  const rows = useMemo(() => {
+  const [rows, others] = useMemo(() => {
     const need = new Map(order.map((id, index) => [id, needs[index]]));
     const boards = new Map(agents.flatMap((id, index): [string, Board][] => {
       const content = contents[index];
@@ -86,9 +88,23 @@ export function NeedsYou({ foldable = false }: { foldable?: boolean }) {
         sessions: new Set(content.items.flatMap(({ tone, link }) => tone === "waiting" && link?.type === "session" ? [link.sessionId] : [])),
       }]] : [];
     }));
-    return needsYou(tasks, (id) => need.get(id), (id) => boards.get(id));
-  }, [tasks, order, needs, agents, contents]);
-  const count = rows.reduce((sum, row) => sum + (row.count ?? 1), 0);
+    return [tasks, hidden].map((tree) => needsYou(tree, (id) => need.get(id), (id) => boards.get(id))) as [NeedsYouRow[], NeedsYouRow[]];
+  }, [tasks, hidden, order, needs, agents, contents]);
+  const elsewhere = useApp(useShallow((state) => {
+    const counts: Record<string, number> = {};
+    for (const { id, count = 1 } of others) {
+      const hostId = state.sessions[id]?.hostId;
+      if (hostId) counts[hostId] = (counts[hostId] ?? 0) + count;
+    }
+    return counts;
+  }));
+  return { agents, rows, count: rows.reduce((sum, row) => sum + (row.count ?? 1), 0), elsewhere };
+}
+
+/** foldable 时只占一行，点开列出。没有时不显示。 */
+export function NeedsYou({ foldable }: { foldable: boolean }) {
+  const t = useT();
+  const { agents, rows, count } = useNeeds();
   const subscriptions = agents.map((id) => <WatchBoard key={id} id={id} />);
   return <>{subscriptions}{count > 0 && (
     <section aria-label={t("needs.title")} className="mb-2">

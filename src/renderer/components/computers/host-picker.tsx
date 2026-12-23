@@ -1,0 +1,35 @@
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+import { ComputerIcon, computerKind } from "@/components/ui/place-icons";
+import { useT } from "@/i18n";
+import { hostName, useApp } from "@/state/store";
+
+/** 整页自己选看哪台电脑，放在顶栏右侧。只有一台时不显示。 */
+export function HostPicker({ ids, value, onChange }: { ids: string[]; value: string; onChange(id: string): void }) {
+  const t = useT();
+  const hosts = useApp((state) => state.hosts);
+  const current = hosts[value];
+  if (ids.every((id) => id === value)) return null;
+  const name = current ? hostName(current) : t("panels.otherComputer");
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" size="sm" className="no-drag ml-auto shrink-0" />} aria-label={t("input.computer", { name })}>
+        <ComputerIcon kind={computerKind(value)} /><span className="max-w-48 truncate">{name}</span><ChevronDown className="size-3!" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuRadioGroup value={value} onValueChange={onChange}>
+          {ids.map((id) => {
+            const host = hosts[id]!;
+            return (
+              <MenuRadioItem key={id} value={id} closeOnClick>
+                <span className="max-w-56 min-w-0 flex-1 truncate">{hostName(host)}</span>
+                {host.connection.status !== "open" && <span className="text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
+              </MenuRadioItem>
+            );
+          })}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}

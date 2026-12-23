@@ -17,7 +17,7 @@ const agent = "总管：跟进导出功能";
 const stats = (page: Page) => page.locator("[data-turn-stats]").last();
 
 async function details(page: Page, button: RegExp) {
-  await page.getByRole("button", { name: button }).click();
+  await page.getByRole("main").getByRole("button", { name: button }).click();
   const popup = page.getByRole("dialog");
   await expect(popup).toHaveCSS("opacity", "1");
   return popup;

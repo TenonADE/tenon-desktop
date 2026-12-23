@@ -1,0 +1,72 @@
+// 电脑和文件夹图标。画在 16 见方的画布上，1 像素线条落在半像素处，固定按 16 显示才不会发虚。颜色跟随文字。
+import type { ReactNode } from "react";
+import { cn } from "@/lib/cn";
+import { LOCAL_HOST } from "@/state/store";
+
+function Icon({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <svg
+      aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"
+      className={cn("size-4! shrink-0 stroke-1!", className)}
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** 不描边的实心部分。 */
+const solid = { fill: "currentColor", stroke: "none" };
+
+const COMPUTERS = {
+  laptop: (
+    <>
+      <path d="M2.5 11V5A1.5 1.5 0 0 1 4 3.5h8A1.5 1.5 0 0 1 13.5 5v6" />
+      <rect x="1" y="11" width="14" height="2" rx="1" {...solid} />
+    </>
+  ),
+  desktop: (
+    <>
+      <rect x="1.5" y="2.5" width="13" height="8" rx="1.5" />
+      <rect x="7" y="11" width="2" height="2" {...solid} />
+      <path d="M5 13.5h6" />
+    </>
+  ),
+  "mini-pc": (
+    <>
+      <rect x="1.5" y="3.5" width="13" height="8" rx="2" />
+      <path d="M4 9.5h2" />
+      <circle cx="12" cy="9.5" r=".75" {...solid} />
+      <path d="M3 12h2v1H3zM11 12h2v1h-2z" {...solid} />
+    </>
+  ),
+  server: (
+    <>
+      <rect x="1.5" y="2.5" width="13" height="4" rx="1.5" />
+      <rect x="1.5" y="8.5" width="13" height="4" rx="1.5" />
+      <circle cx="12" cy="4.5" r=".75" {...solid} />
+      <circle cx="12" cy="10.5" r=".75" {...solid} />
+    </>
+  ),
+} satisfies Record<string, ReactNode>;
+
+export type ComputerKind = keyof typeof COMPUTERS;
+
+/** 还没有电脑类型的数据，本机按笔记本、其他电脑按服务器显示。 */
+export const computerKind = (hostId: string | undefined): ComputerKind => hostId === LOCAL_HOST ? "laptop" : "server";
+
+export const ComputerIcon = ({ kind, className }: { kind: ComputerKind; className?: string }) => <Icon className={className}>{COMPUTERS[kind]}</Icon>;
+
+export function FolderIcon({ open = false, className }: { open?: boolean; className?: string }) {
+  return (
+    <Icon className={className}>
+      {open ? (
+        <>
+          <path d="M12.5 7.5V6A1.5 1.5 0 0 0 11 4.5H8.84a1 1 0 0 1-.8-.4l-.75-1a1.5 1.5 0 0 0-1.2-.6H3A1.5 1.5 0 0 0 1.5 4v8A1.5 1.5 0 0 0 3 13.5" />
+          <path d="M1.7 12.7 3.6 8.4a1.5 1.5 0 0 1 1.37-.9h8.8a.75.75 0 0 1 .69 1.05l-1.75 4.04a1.5 1.5 0 0 1-1.38.91H3" />
+        </>
+      ) : (
+        <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.09a1.5 1.5 0 0 1 1.2.6l.75 1a1 1 0 0 0 .8.4H13A1.5 1.5 0 0 1 14.5 6v6a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12Z" />
+      )}
+    </Icon>
+  );
+}

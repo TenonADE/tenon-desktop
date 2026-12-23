@@ -1,9 +1,10 @@
 // 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
 import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
-import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send, Server } from "lucide-react";
+import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
+import { ComputerIcon } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
 import { firstLine } from "@/lib/steps";
@@ -88,7 +89,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         className="w-full rounded-lg px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         <div className={cn("relative flex min-w-0 flex-wrap items-center gap-1.5", child && "pr-6")}>
-          {view.remote ? <Server className="size-3.5 shrink-0 text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
+          {view.remote ? <ComputerIcon kind="server" className="text-fg-muted" /> : <Send className="size-3.5 shrink-0 text-fg-muted" />}
           <span className="shrink-0 font-medium text-fg">{name}</span>
           <Pill className={status.tone}>{status.text}</Pill>
           {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}

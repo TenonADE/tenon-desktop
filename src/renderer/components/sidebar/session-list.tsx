@@ -1,22 +1,23 @@
-import { ChevronRight, Ellipsis, Folder, FolderOpen, FolderPlus, Laptop, Pin, Plus, Server, SquarePen, Trash2, Unplug, Waypoints } from "lucide-react";
+import { ChevronRight, Ellipsis, FolderPlus, Pin, Plus, SquarePen, Trash2, Unplug } from "lucide-react";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { ComputerIcon, computerKind, FolderIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import { foldTasks, folderOf, groupTasks, type TaskGroup } from "@/lib/sidebar-groups";
 import { newDraft, setMockOnline } from "@/state/actions";
-import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
+import { groupKey, toggleExpanded, toggleFolded, useShell, useShownHosts } from "@/state/shell";
 import { canAddProject, hostName, LOCAL_HOST, useApp, useRowStatuses } from "@/state/store";
 import { Fold } from "./fold";
 import { ProjectIcon } from "./project-icon";
 import { TaskItem } from "./task-item";
 
 /** 没有项目名的分组叫什么。 */
-const kindLabels = { pinned: "sidebar.pinned", agents: "app.superAgent", scratch: "sessions.noProject", other: "sessions.other" } as const;
+const kindLabels = { pinned: "sidebar.pinned", scratch: "sessions.noProject", other: "sessions.other" } as const;
 
 /** 等你处理和正在做的任务，不会被“再显示 N 个”藏起来。 */
 const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
@@ -56,12 +57,11 @@ function Group({ hostId, group, keep }: { hostId: string; group: TaskGroup; keep
     const host = state.hosts[hostId];
     return project && host?.connection.status === "open" && host.features.projectRemoval;
   });
-  const Icon = group.kind === "pinned" ? Pin : group.kind === "agents" ? Waypoints : open ? FolderOpen : Folder;
   return (
     <section>
       <div data-row className="group relative mb-0.5 flex h-7.5 items-center rounded-md pr-1 pl-0.5">
         {project ? <ProjectIcon storeKey={key} name={name} open={open} /> : (
-          <span className="flex size-6 shrink-0 items-center justify-center text-fg-subtle"><Icon aria-hidden className="size-4" /></span>
+          <span className="flex size-6 shrink-0 items-center justify-center text-fg-subtle">{group.kind === "pinned" ? <Pin aria-hidden className="size-4" /> : <FolderIcon open={open} />}</span>
         )}
         <h3 className="h-full min-w-0 flex-1 font-normal">
           <button
@@ -112,7 +112,6 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
   const connecting = useApp((state) => state.hosts[hostId]?.connection.status === "connecting");
   const canAdd = useApp((state) => canAddProject(state, hostId));
   const remote = hostId !== LOCAL_HOST;
-  const Icon = remote ? Server : Laptop;
   return (
     <div data-row className="group relative mb-0.5 flex h-7.5 items-center rounded-md pr-1">
       <h2 className="h-full min-w-0 flex-1 font-normal">
@@ -123,7 +122,7 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
             !online && "opacity-60",
           )}
         >
-          <Icon aria-hidden className="size-4 shrink-0" />
+          <ComputerIcon kind={computerKind(hostId)} />
           <span title={name} className="truncate">{name}</span>
           <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-fg-subtle transition-transform", open && "rotate-90")} />
         </button>
@@ -187,8 +186,7 @@ function HostGroups({ hostId }: { hostId: string }) {
   );
 }
 
-/** 按电脑、文件夹两层分组，本机在最上。 */
+/** 勾选显示的电脑，按电脑、文件夹两层分组，本机在最上。 */
 export function SessionList() {
-  const ids = useApp(useShallow((state) => Object.keys(state.hosts)));
-  return ids.map((id) => <HostGroups key={id} hostId={id} />);
+  return useShownHosts().map((id) => <HostGroups key={id} hostId={id} />);
 }

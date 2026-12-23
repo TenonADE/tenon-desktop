@@ -195,6 +195,35 @@ export async function switchView(page: Page, name: string) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
+export const entries = (page: Page) => page.getByRole("group", { name: "主要入口" });
+
+/** 图标栏下方的“远程连接”，打开后列出所有电脑。 */
+export const remotes = (page: Page) => entries(page).getByRole("button", { name: /^远程连接 \d+\/\d+$/ });
+
+/** 从“远程连接”的浮层打开“添加电脑”。 */
+export async function openAddComputer(page: Page) {
+  await remotes(page).click();
+  await page.getByRole("menuitem", { name: "添加电脑", exact: true }).click();
+}
+
+/** 在“远程连接”的浮层里勾选或取消几台电脑，再关上。 */
+export async function toggleComputers(page: Page, ...names: string[]) {
+  await remotes(page).click();
+  for (const name of names) await page.getByRole("menuitemcheckbox", { name: new RegExp("^" + name) }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+/** 从“新建”的菜单新建总管，插件没启用时那一项是“启用总管”。 */
+export async function newAgent(page: Page, item: "新建总管" | "启用总管" = "新建总管") {
+  await entries(page).getByRole("button", { name: "更多新建方式" }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
+}
+
+/** 展开第一个项目里收起的任务。 */
+export const showAll = (page: Page) => page.getByRole("navigation").getByRole("button", { name: /^(再显示 \d+ 个|Show \d+ more)$/ }).first().click();
+
 /** 模拟一台其他电脑离线或恢复。 */
 export async function mockOnline(page: Page, name: string, online: boolean) {
   await page.getByRole("button", { name: `${name} 的更多操作` }).click();

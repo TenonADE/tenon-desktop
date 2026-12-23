@@ -8,11 +8,14 @@ import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { matches } from "@/lib/palette";
 import { errorText, listArchived, openSession, restoreSession } from "@/state/actions";
+import { useShownHosts } from "@/state/shell";
 import { sessionProject, isScratch, useApp } from "@/state/store";
 
 function Archived({ close }: { close(): void }) {
   const t = useT();
-  const [tasks, setTasks] = useState<Session[]>();
+  const [all, setTasks] = useState<Session[]>();
+  const shownHosts = useShownHosts();
+  const tasks = useApp(useShallow((state) => all?.filter(({ id }) => shownHosts.includes(state.sessions[id]?.hostId ?? ""))));
   const [query, setQuery] = useState("");
   const projects = useApp(useShallow((state) => (tasks ?? []).map((session) => sessionProject(state, session.id))));
   useEffect(() => {
@@ -69,7 +72,8 @@ function Archived({ close }: { close(): void }) {
 /** 侧栏任务列表末尾的入口。 */
 export function ArchivedTasks() {
   const t = useT();
-  const supported = useApp((state) => Object.values(state.hosts).some((host) => host.features.sessionManagement));
+  const shown = useShownHosts();
+  const supported = useApp((state) => shown.some((id) => state.hosts[id]?.features.sessionManagement));
   const [open, setOpen] = useState(false);
   if (!supported) return null;
   return (

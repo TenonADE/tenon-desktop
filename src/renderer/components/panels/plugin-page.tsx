@@ -1,37 +1,62 @@
 // 插件提供的整页，入口在最左图标栏。
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { HostPicker } from "@/components/computers/host-picker";
 import { TopBar } from "@/components/top-bar";
 import { localized, t } from "@/i18n";
-import { useApp, type AppState } from "@/state/store";
+import { setPage } from "@/state/actions";
+import { chooseHost, pickPageHost, useShownHosts } from "@/state/shell";
+import { pageId, parsePage, useApp, type AppState } from "@/state/store";
 import { usePanels } from "@/state/panels";
 import { PanelBody } from "./panel-body";
 
-/** 带上电脑 ID，后退回来时仍在原来那台电脑上打开。 */
-export const pageId = (hostId: string, pluginId: string, viewId: string) => `plugin:${hostId}/${pluginId}/${viewId}` as const;
-
-/** 不是插件整页时返回 undefined。插件和视图的 ID 都不含斜杠。 */
-export function parsePage(page: AppState["page"]) {
-  const [, hostId, pluginId, viewId] = /^plugin:(.+)\/([^/]+)\/([^/]+)$/.exec(page ?? "") ?? [];
-  return hostId && pluginId && viewId ? { hostId, pluginId, viewId } : undefined;
+/** 整页在清单里的声明，插件已经不在时返回 undefined。 */
+export function pageView(state: AppState, page: AppState["page"]) {
+  const target = parsePage(page);
+  return target && state.hosts[target.hostId]?.plugins.find((plugin) => plugin.manifest.id === target.pluginId)
+    ?.manifest.contributes.pages?.find((item) => item.id === target.viewId);
 }
 
 /** page 不是插件整页时返回 undefined。 */
 export function pageTitle(state: AppState, page: AppState["page"]): string | undefined {
-  const target = parsePage(page);
-  if (!target) return;
-  const view = state.hosts[target.hostId]?.plugins.find((plugin) => plugin.manifest.id === target.pluginId)
-    ?.manifest.contributes.pages?.find((item) => item.id === target.viewId);
+  if (!parsePage(page)) return;
+  const view = pageView(state, page);
   return view ? localized(view.title) : t("panels.missing");
+}
+
+/** 勾选显示的电脑里，哪些启用了这个整页。 */
+const pageHostIds = (state: AppState, shown: string[], pluginId: string, viewId: string): string[] => shown
+  .filter((hostId) => state.hosts[hostId]?.plugins.some(({ enabled, manifest }) => enabled && manifest.id === pluginId && manifest.contributes.pages?.some(({ id }) => id === viewId)));
+
+/** 图标栏列出的整页。几台电脑都有的只列一个。picked 是各整页选过的电脑。 */
+export function pluginPages(state: AppState, shown: string[], picked: Record<string, string>) {
+  const keys = new Set(shown.flatMap((id) => (state.hosts[id]?.plugins ?? []).filter(({ enabled }) => enabled)
+    .flatMap(({ manifest }) => (manifest.contributes.pages ?? []).map((view) => `${manifest.id}/${view.id}`))));
+  return [...keys].map((key) => {
+    const [pluginId, viewId] = key.split("/") as [string, string];
+    return pageId(chooseHost(state.hosts, pageHostIds(state, shown, pluginId, viewId), picked[key])!, pluginId, viewId);
+  });
 }
 
 export function PluginPageView({ page }: { page: NonNullable<AppState["page"]> }) {
   const { hostId, pluginId, viewId } = parsePage(page)!;
   const title = useApp((state) => pageTitle(state, page));
+  const shown = useShownHosts();
+  const ids = useApp(useShallow((state) => pageHostIds(state, shown, pluginId, viewId)));
+  // 正在看的电脑被取消勾选时换到还能看的，没有别的就留在原地。
+  const other = useApp((state) => shown.includes(hostId) ? undefined : chooseHost(state.hosts, ids, undefined));
+  useEffect(() => { if (other) setPage(pageId(other, pluginId, viewId)); }, [other, pluginId, viewId]);
   const state = usePanels(({ pages }) => pages[page]);
   const tab = useMemo(() => ({ id: page, pluginId, viewId, state }), [page, pluginId, viewId, state]);
   return (
     <section aria-label={title} className="flex min-h-0 flex-1 flex-col">
-      <TopBar><h1 className="min-w-0 truncate text-[13px] font-medium">{title}</h1></TopBar>
+      <TopBar hostId={hostId}>
+        <h1 className="min-w-0 truncate text-[13px] font-medium">{title}</h1>
+        <HostPicker ids={ids} value={hostId} onChange={(id) => {
+          pickPageHost(`${pluginId}/${viewId}`, id);
+          setPage(pageId(id, pluginId, viewId));
+        }} />
+      </TopBar>
       <div className="min-h-0 flex-1 border-t border-line">
         <PanelBody tab={tab} place={{ key: page, hostId }} find="pages" onUpdate={({ state: next }) => {
           if (next !== undefined) usePanels.setState(({ pages }) => ({ pages: { ...pages, [page]: next } }));
