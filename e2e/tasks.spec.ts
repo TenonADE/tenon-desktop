@@ -91,7 +91,7 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
     const dialog = page.getByRole("dialog", { name: "已归档", exact: true });
     await dialog.getByRole("textbox").fill("没有这个");
     await expect(dialog.getByText("没有找到")).toBeVisible();
-    await dialog.getByRole("textbox").fill("改版");
+    await dialog.getByRole("textbox").fill("登录页改版");
     await expect(dialog.getByRole("listitem")).toContainText("tenon");
     await expect(dialog).toHaveCSS("opacity", "1");
     await shot(page, "tasks-archived-dialog");

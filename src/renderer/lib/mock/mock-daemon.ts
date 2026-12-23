@@ -4,7 +4,9 @@ import {
   applyItemDelta,
   canRespondToItem,
   delegationItemStatus,
+  higherPermission,
   PROTOCOL_VERSIONS,
+  sessionConfigError,
   unattendedDecision,
   type AnswerQuestion,
   type ApprovalItem,
@@ -20,6 +22,7 @@ import {
   type Handoff,
   type Injection,
   type Message,
+  type OpenTopic,
   type PeerFeatures,
   type PluginInfo,
   type PluginManifest,
@@ -39,6 +42,8 @@ import {
   type SessionPlugin,
   type SessionItem,
   type Snapshot,
+  type TopicProposalItem,
+  type TopicResultItem,
   type Turn,
   type TurnError,
   type TrustedClient,
@@ -152,7 +157,7 @@ export interface MockDaemonOptions {
 }
 
 const parentOf = (session: Session) =>
-  session.parentSessionId ?? (session.delegatedFrom?.peerId ? undefined : session.delegatedFrom?.sessionId);
+  session.parentSessionId ?? session.topicOf ?? (session.delegatedFrom?.peerId ? undefined : session.delegatedFrom?.sessionId);
 
 /** 按日志折叠出每个条目的最新值，保持首次出现的顺序。 */
 export function itemsOf(log: readonly SessionEvent[]): SessionItem[] {
@@ -214,12 +219,14 @@ export class MockDaemon {
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
   readonly plugins = new Map<string, PluginInfo>();
+  /** 开始这些标题的提议时先失败一次，值为原因。 */
+  readonly topicFailures = new Map<string, string>();
   /** 键为“插件 ID/视图 ID”，只属于某个任务的再加“/任务 ID”。 */
   readonly pluginViews = new Map<string, PluginViewContent>();
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
   replayOverlap = 0;
   private readonly connections = new Set<Connection>();
-  /** 发送和插话的回执：请求 ID → 结果。同一 ID 再来时原样返回，不执行第二次。 */
+  /** 发送、插话和开话题的回执：请求 ID → 结果。同一 ID 再来时原样返回，不执行第二次。 */
   private readonly receipts = new Map<string, CommandResult>();
   private readonly files = new Map<string, { bytes: Uint8Array; received: number; attachment?: Attachment }>();
   private nextId = 0;
@@ -283,6 +290,28 @@ export class MockDaemon {
     return session;
   }
 
+  /** 不属于任何项目的私有目录。 */
+  scratch(folder: "scratch" | "agents"): string {
+    const id = this.id("scratch");
+    return this.addProject({
+      type: "Project", kind: "scratch", id, deviceId: this.options.device?.id ?? "dev-local", name: "临时工作区", path: `~/.tenon/${folder}/${id}`,
+    }).id;
+  }
+
+  /** 总管在自己的目录里工作，projectIds 是它负责的本机项目。 */
+  createAgent(runtimeId: string, projectIds: string[], extra: Partial<Session> = {}): Session {
+    const projectId = this.scratch("agents");
+    const [first, ...rest] = projectIds;
+    return this.createSession(projectId, runtimeId, {
+      plugins: this.managed(projectId, [{ pluginId: "super-agent", ...(first && { projectIds: [first, ...rest] }) }]), ...extra,
+    });
+  }
+
+  /** 没有负责的本机项目时，记成总管自己的目录。 */
+  private managed(projectId: string, bindings: SessionPlugin[]): SessionPlugin[] {
+    return bindings.map((binding) => this.coordinates([binding]) ? { ...binding, projectIds: binding.projectIds ?? [projectId] } : binding);
+  }
+
   private listChanged(list: "projects" | "sessions"): void {
     for (const connection of this.connections) {
       if (connection.lists.has(list)) this.deliver(connection, { type: "ListChanged", list });
@@ -295,7 +324,7 @@ export class MockDaemon {
     return project;
   }
 
-  /** 自己和本机的下级：原生子会话和本机委派的受托会话。 */
+  /** 自己和本机的下级：原生子会话、本机委派的受托会话和话题。 */
   private family(sessionId: string): string[] {
     return [sessionId, ...[...this.sessions.values()]
       .filter(({ session }) => parentOf(session) === sessionId)
@@ -320,10 +349,6 @@ export class MockDaemon {
     const sessions = [...this.sessions.values()].map((s) => s.session);
     const busy = sessions.find((session) => session.projectId === projectId && this.busy(session.id));
     if (busy) throw commandError("SessionBusy", "项目里有任务还在进行中", busy.id);
-    const coordinates = (session: Session) => !session.archived && session.plugins?.some(({ pluginId }) =>
-      this.plugins.get(pluginId)?.manifest.contributes.coordinator);
-    const primary = sessions.find((session) => session.projectId === projectId && coordinates(session));
-    if (primary) throw commandError("SuperAgentProject", "这是总管的主项目", primary.id);
     this.projects.splice(this.projects.indexOf(project), 1);
     this.removed.push(project);
     const superAgentIds: string[] = [];
@@ -331,9 +356,8 @@ export class MockDaemon {
       if (!session.plugins?.some(({ projectIds }) => projectIds?.includes(projectId))) continue;
       superAgentIds.push(session.id);
       this.update(session.id, { ...session, plugins: session.plugins.map((binding) => {
-        const [first, ...rest] = binding.projectIds?.filter((id) => id !== projectId) ?? [];
-        const { projectIds: _, remoteProjects, ...others } = binding;
-        return { ...others, ...(first && { projectIds: [first, ...rest], ...(remoteProjects && { remoteProjects }) }) };
+        const [first = session.projectId, ...rest] = binding.projectIds?.filter((id) => id !== projectId) ?? [];
+        return binding.projectIds ? { ...binding, projectIds: [first, ...rest] } : binding;
       }) });
     }
     this.listChanged("projects");
@@ -456,7 +480,7 @@ export class MockDaemon {
 
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
   startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
-    attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"]): { turn: Turn; signal: AbortSignal } {
+    attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
@@ -471,7 +495,7 @@ export class MockDaemon {
       runId: s.run!.id,
       text,
       config: config ?? s.session.config,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(replyFrom && { replyFrom }),
       status: "running",
       // 预先写好的历史瞬间播完，不记时间。
       ...(autoplay && { startedAt: Date.now() }),
@@ -479,7 +503,7 @@ export class MockDaemon {
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
       type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }),
     } });
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
@@ -557,29 +581,121 @@ export class MockDaemon {
   fork(command: ForkSession): Session {
     const s = this.must(command.sessionId);
     if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能分叉");
+    if (s.session.topicOf || this.coordinates(s.session.plugins)) throw commandError("Forbidden", "Open a topic from this message instead");
     if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再分叉");
-    const { at } = command;
+    const { projectId, runtimeId, config, canDelegate, title } = s.session;
+    const session = this.createSession(projectId, runtimeId, {
+      config,
+      canDelegate,
+      title: command.title ?? `${title ?? "未命名会话"}（分叉）`,
+      forkedFrom: this.forkPoint(s, command.at, command.replayBudgetTokens),
+    }, s.delegationTools);
+    setTimeout(() => this.startRun(session.id), this.options.runStartDelayMs ?? 0);
+    return session;
+  }
+
+  private forkPoint(s: MockSession, at: ForkSession["at"], budget = 16_000): NonNullable<Session["forkedFrom"]> {
     const terminal = (item: SessionItem) => !["pending", "running"].includes(item.status);
     const throughSeq = at.kind === "turn"
       ? s.log.find((event) => event.type === "TurnEnded" && event.turnId === at.id)?.seq
       : s.log.find((event) => (event.type === "ItemAdded" || event.type === "ItemUpdated")
         && event.item.id === at.id && terminal(event.item))?.seq;
     if (throughSeq === undefined) throw commandError("InvalidForkPoint", "分叉点不存在或还没结束");
-    const budget = command.replayBudgetTokens ?? 16_000;
     const chars = itemsOf(s.log.slice(0, throughSeq))
       .reduce((sum, item) => sum + (item.type === "userMessage" || item.type === "agentMessage" ? item.text.length : 0), 0);
-    const { projectId, runtimeId, config, canDelegate, title } = s.session;
-    const session = this.createSession(projectId, runtimeId, {
-      config,
-      canDelegate,
-      title: command.title ?? `${title ?? "未命名会话"}（分叉）`,
-      forkedFrom: {
-        sessionId: s.session.id, at, throughSeq, method: "replay",
-        replayedTokens: Math.min(Math.ceil(chars / 4), budget), replayBudgetTokens: budget,
-      },
-    }, s.delegationTools);
-    setTimeout(() => this.startRun(session.id), this.options.runStartDelayMs ?? 0);
-    return session;
+    return {
+      sessionId: s.session.id, at, throughSeq, method: "replay",
+      replayedTokens: Math.min(Math.ceil(chars / 4), budget), replayBudgetTokens: budget,
+    };
+  }
+
+  /** 开话题。提议项已经开始时返回原话题，创建失败时仍可重试。 */
+  openTopic({ sessionId, at, continueFrom, archivePrevious, proposal, title, message, ...chosen }: Omit<OpenTopic, "type">): Session {
+    const main = this.must(sessionId);
+    if (main.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能开话题");
+    if (main.session.topicOf) throw commandError("Forbidden", "Topics cannot open topics");
+    if (!this.coordinates(main.session.plugins)) throw commandError("Forbidden", "Only Super Agent sessions can open topics");
+    const card = proposal && itemsOf(main.log).find((item): item is TopicProposalItem => item.type === "topicProposal" && item.id === proposal.itemId);
+    const topic = card?.topics.find(({ id }) => id === proposal!.topicId);
+    if (proposal && !topic) throw commandError("NotFound", "没有这项提议");
+    if (topic?.topicSessionId) return this.must(topic.topicSessionId).session;
+
+    const { runtimeId, remote } = chosen.runtimeId ? { runtimeId: chosen.runtimeId, remote: undefined } : main.session;
+    const { permissionMode } = main.session.config;
+    const config = chosen.config ?? (runtimeId === main.session.runtimeId ? main.session.config : permissionMode ? { permissionMode } : {});
+    if (!remote) {
+      const runtime = this.runtime(runtimeId);
+      const error = sessionConfigError(runtime, config);
+      if (error) throw new MockError(error);
+      const parent = permissionMode ?? this.runtimes.find((item) => item.id === main.session.runtimeId)?.capabilities.defaultPermissionMode;
+      if (topic && higherPermission(parent ?? "runtime-default", config.permissionMode ?? runtime.capabilities.defaultPermissionMode ?? "runtime-default")) {
+        throw commandError("PermissionDenied", "话题的权限不能高于主对话");
+      }
+    }
+    const previous = continueFrom === undefined ? undefined : this.must(continueFrom).session;
+    if (previous && previous.topicOf !== sessionId) throw commandError("InvalidArguments", "不是这个总管的话题");
+    if (previous && this.busy(previous.id)) throw commandError("SessionBusy", "旧话题还在进行中");
+    const forkedFrom = at && this.forkPoint(main, at);
+    const attachments = this.attached({ ...main.session, remote }, message?.attachments);
+    const failure = topic && this.topicFailures.get(topic.title);
+    if (failure) {
+      this.topicFailures.delete(topic.title);
+      throw commandError("RuntimeFailed", failure);
+    }
+
+    const name = title ?? topic?.title;
+    const plugins = main.session.plugins?.filter((binding) => !this.coordinates([binding]));
+    const session = this.createSession(main.session.projectId, runtimeId, {
+      topicOf: sessionId, canDelegate: false, config,
+      ...(remote && { remote }), ...(plugins?.length && { plugins }), ...(forkedFrom && { forkedFrom }),
+      ...(name && { title: name, titleSource: topic ? "delegation" as const : "user" as const }),
+    }, false);
+    this.startRun(session.id);
+    if (previous) this.append(session.id, { type: "ItemAdded", item: this.refreshItem() });
+    if (previous && archivePrevious) this.update(previous.id, { ...previous, archived: true });
+    if (card && topic) {
+      const topics = card.topics.map((item) => item === topic ? { ...item, topicSessionId: session.id } : item) as TopicProposalItem["topics"];
+      this.append(sessionId, { type: "ItemUpdated", item: { ...card, topics } });
+      this.startTurn(session.id, topic.message, undefined, true, undefined, undefined, undefined, sessionId);
+    } else if (message) {
+      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences);
+    }
+    return this.must(session.id).session;
+  }
+
+  /** 话题交回结论：两边各写一条，空闲的主对话随后开新一轮收下。delivered 为 false 时停在还没送达。 */
+  submitTopic(sessionId: string, turnId: string, content: Pick<TopicResultItem, "conclusion" | "evidence" | "noEvidenceReason" | "openIssues" | "files">, delivered = true): TopicResultItem {
+    const { session, log } = this.must(sessionId);
+    const mainSessionId = session.topicOf!;
+    const base: Omit<TopicResultItem, "id"> = {
+      type: "topicResult", status: "completed", topicSessionId: sessionId, mainSessionId, ...content,
+      revision: itemsOf(log).filter((item) => item.type === "topicResult").length + 1,
+      recordPath: `${this.projects.find(({ id }) => id === session.projectId)?.path}/topics/${session.title}`,
+    };
+    this.append(sessionId, { type: "ItemAdded", item: { ...base, id: this.id("result"), turnId } });
+    const item: TopicResultItem = { ...base, id: this.id("result") };
+    this.append(mainSessionId, { type: "ItemAdded", item });
+    if (delivered) this.deliverTopic(mainSessionId, item);
+    return item;
+  }
+
+  /** 主对话收下一次交回：正在回复时并入当前轮，否则开新一轮。 */
+  private deliverTopic(sessionId: string, item: TopicResultItem): void {
+    const s = this.must(sessionId);
+    const turnId = s.activeTurn?.id ?? this.id("turn");
+    const opened = !s.activeTurn;
+    if (opened) this.append(sessionId, { type: "TurnStarted", turn: { type: "Turn", id: turnId, runId: s.run!.id, text: item.conclusion, config: s.session.config, status: "running" } });
+    this.append(sessionId, { type: "ItemUpdated", item: { ...item, deliveredToTurnId: turnId } });
+    if (!opened) return;
+    this.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: this.id("msg"), turnId, status: "completed", text: "结论收到，我接着安排后面的活。" } });
+    this.endTurn(sessionId, turnId, "completed");
+  }
+
+  private refreshItem(): SessionItem {
+    return {
+      type: "contextRefresh", id: this.id("refresh"), status: "completed", trigger: "manual", sections: carried,
+      estimatedTokens: carried.reduce((sum, section) => sum + section.estimatedTokens, 0),
+    };
   }
 
   /** 已写入日志的条目在被回答后继续播放。 */
@@ -679,10 +795,7 @@ export class MockDaemon {
     if (s.activeTurn || s.waiters.size > 0) throw commandError("SessionBusy", "Session is busy");
     if (s.run?.status === "running") this.append(sessionId, { type: "RunEnded", runId: s.run.id, status: "completed" });
     this.append(sessionId, { type: "RunStarted", run: this.newRun(s.session) });
-    this.append(sessionId, { type: "ItemAdded", item: {
-      type: "contextRefresh", id: this.id("refresh"), status: "completed", trigger: "manual", sections: carried,
-      estimatedTokens: carried.reduce((sum, section) => sum + section.estimatedTokens, 0),
-    } });
+    this.append(sessionId, { type: "ItemAdded", item: this.refreshItem() });
     return { type: "Ok" };
   }
 
@@ -758,7 +871,7 @@ export class MockDaemon {
     if (receipt) return this.deliver(connection, { type: "Response", requestId, result: receipt });
     try {
       const result = this.handle(connection, message.command);
-      if (message.command.type === "SendTurn" || message.command.type === "SteerTurn") this.receipts.set(requestId, result as CommandResult);
+      if (["SendTurn", "SteerTurn", "OpenTopic"].includes(message.command.type)) this.receipts.set(requestId, result as CommandResult);
       if (result instanceof Promise) {
         result.then((value) => this.deliver(connection, { type: "Response", requestId, result: value }), fail);
       } else this.deliver(connection, { type: "Response", requestId, result });
@@ -931,20 +1044,14 @@ export class MockDaemon {
           this.checkRemote(command.runtimeId, command.remote);
           if (!command.projectId) throw commandError("InvalidSessionConfig", "镜像会话必须属于本机项目");
         }
-        let projectId = command.projectId;
-        if (!projectId) {
-          // 省略项目时分配一个私有的临时工作区。
-          projectId = this.id("scratch");
-          this.addProject({
-            type: "Project", kind: "scratch", id: projectId, deviceId: this.options.device?.id ?? "dev-local",
-            name: "临时工作区", path: `~/.tenon/scratch/${projectId}`,
-          });
-        }
+        const agent = this.coordinates(command.plugins);
+        if (agent && command.projectId) throw commandError("InvalidArguments", "总管使用自己的目录，不能指定项目");
+        const projectId = command.projectId ?? this.scratch(agent ? "agents" : "scratch");
         const session = this.createSession(projectId, command.runtimeId, {
           canDelegate: command.canDelegate ?? true,
           ...(command.unattended ? { unattended: true } : {}),
           ...(command.title ? { title: command.title, titleSource: "user" as const } : {}),
-          ...(command.plugins ? { plugins: this.withMemory(command.plugins) } : {}),
+          ...(command.plugins ? { plugins: this.managed(projectId, this.withMemory(command.plugins)) } : {}),
           ...(command.remote ? { remote: command.remote } : {}),
           config: command.config ?? {},
         }, command.delegationTools ?? true);
@@ -953,6 +1060,8 @@ export class MockDaemon {
       }
       case "ForkSession":
         return this.fork(command);
+      case "OpenTopic":
+        return this.openTopic(command);
       case "Handoff":
         return this.handoff(command);
       case "ListRemoteRuntimes":
@@ -1145,9 +1254,10 @@ export class MockDaemon {
             throw commandError("InvalidPlugin", `${pluginId} 是工作区提供者，不能显式绑定`);
           }
         }
-        // 已是总管时照单替换，用户可以关掉记忆。
-        const plugins = this.coordinates(s.session.plugins) ? command.plugins : this.withMemory(command.plugins);
-        return this.update(command.sessionId, { ...s.session, plugins });
+        // 创建时就是总管的，解绑后可以重新绑定，工作目录不变。
+        const agent = !s.session.topicOf && this.projects.find(({ id }) => id === s.session.projectId)?.path.includes("/agents/");
+        if (this.coordinates(command.plugins) && !agent) throw commandError("Forbidden", "Only sessions created as Super Agents can bind a coordinator");
+        return this.update(command.sessionId, { ...s.session, plugins: this.managed(s.session.projectId, command.plugins) });
       }
       default:
         throw new Error(`模拟 daemon 不支持 ${command.type}`);

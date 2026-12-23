@@ -27,7 +27,11 @@ export function rankCommand({ name, description }: InputCommand, query: string):
 const useTargetIds = () => {
   const hostId = useApp((state) => composerHost(state).id);
   const sessionId = useApp((state) => state.selectedId ?? undefined);
-  const projectId = useApp((state) => state.selectedId ? state.sessions[state.selectedId]?.session?.projectId : state.draft.projectId);
+  // 新话题和主对话在同一个目录里工作。
+  const projectId = useApp((state) => {
+    const id = state.selectedId ?? state.draft.topic?.mainId;
+    return id ? state.sessions[id]?.session?.projectId : state.draft.projectId;
+  });
   // 任务换了助手，命令也要重新读。草稿选了镜像时助手在另一台电脑上，这台电脑列不出它的命令。
   const runtimeId = useApp((state) => state.selectedId ? state.sessions[state.selectedId]?.session?.runtimeId
     : state.draft.remote ? undefined : state.draft.runtimeId);

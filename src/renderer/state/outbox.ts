@@ -26,8 +26,11 @@ export interface Outbox {
   paused?: boolean;
 }
 
+/** 还没建成的任务、总管和话题的输入框，键以 $ 开头。 */
+export const isDraftKey = (key: string) => key.startsWith("$");
+
 export const inputHost = (state: AppState, key: string) =>
-  key === "$draft" || key === "$agent" ? draftHost(state) : sessionHost(state, key);
+  isDraftKey(key) ? draftHost(state) : sessionHost(state, key);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 const dirty = new Set<string>();

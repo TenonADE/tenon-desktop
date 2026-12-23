@@ -1,8 +1,9 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
 import { decodeCommand } from "@tenonade/protocol";
+import { create } from "zustand";
 import type {
   UpdateDevice, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetSuperAgentSettings, SteerTurn,
+  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetSuperAgentSettings, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -18,7 +19,7 @@ import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import {
-  flushInputs, inputHost, placeSent, removeQueued, restoreInput, setInput, updateOutbox, type Input, type Queued,
+  flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setInput, updateOutbox, type Input, type Queued,
 } from "./outbox";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
@@ -330,12 +331,8 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
   const listed = (id: string) => projects.some((project) => project.id === id);
   if (!draft.projectId || !listed(draft.projectId)) setDraft({ projectId: projects.find((project) => !isScratch(project))?.id });
   const { plugins } = useApp.getState().draft;
-  if (plugins?.some(({ projectIds }) => projectIds?.some((id) => !listed(id)))) {
-    setDraft({ plugins: plugins.map(({ projectIds, remoteProjects, ...binding }) => {
-      const [first, ...rest] = projectIds?.filter(listed) ?? [];
-      return { ...binding, ...(first && { projectIds: [first, ...rest], ...(remoteProjects && { remoteProjects }) }) };
-    }) });
-  }
+  const agent = plugins?.find(({ projectIds }) => projectIds?.some((id) => !listed(id)));
+  if (agent) setDraft({ plugins: manageProjects(plugins!, agent.pluginId, agent.projectIds!.filter(listed), agent.remoteProjects ?? []) });
 }
 
 async function loadSessions(c: ProtocolClient): Promise<void> {
@@ -419,7 +416,7 @@ export async function archiveSession(sessionId: string): Promise<void> {
   if (!active(c)) return;
   const { selectedId, sessions } = useApp.getState();
   const opened = selectedId && withinTask((id) => sessions[id]?.session, selectedId, sessionId) ? selectedId : undefined;
-  if (opened) newDraft();
+  if (opened || useApp.getState().draft.topic?.mainId === sessionId) newDraft();
   const toast = toastManager.add({
     title: t("task.archived"),
     description: sessions[sessionId]?.session?.title || t("common.unnamedSession"),
@@ -466,7 +463,9 @@ export async function addProject(hostId: string, path: string) {
     projects: host.projects.some((item) => item.id === project.id) ? host.projects : [...host.projects, project],
   }));
   const { selectedId, page, draft } = useApp.getState();
-  if (selectedId || page || draft.hostId !== hostId) newDraft({ hostId, projectId: project.id });
+  const agent = agentBinding(draft.plugins, draftHost(useApp.getState()).plugins);
+  if (selectedId || page || draft.hostId !== hostId || draft.topic) newDraft({ hostId, projectId: project.id });
+  else if (agent) setDraft({ plugins: manageProjects(draft.plugins!, agent.pluginId, [...new Set([...agent.projectIds ?? [], project.id])], agent.remoteProjects ?? []) });
   else setDraft({ projectId: project.id });
   return project;
 }
@@ -799,16 +798,28 @@ export function setDraft(change: Partial<Draft>): void {
     if (!host) throw new Error(t("error.noClient"));
     // 改归属电脑时重选项目、Runtime 和插件，不把同名 ID 带过去。
     const base = state.draft.hostId === host.id ? state.draft : defaultDraft(host);
-    const next = { ...base, ...change, hostId: host.id };
-    const agent = agentBinding(next.plugins, host.plugins);
-    if (host.features.sessionCollaboration && agent && next.projectId) {
-      next.plugins = manageProjects(next.plugins!, agent.pluginId, next.projectId, agent.projectIds ?? []);
-    }
-    return { draft: next };
+    return { draft: { ...base, ...change, hostId: host.id } };
   });
 }
 
+/** 离开新话题页时，换回原来的新任务草稿。 */
+const leaveTopic = () => useApp.setState(({ draft }) => draft.topic ? { draft: draft.topic.before } : {});
+
+/** 打开新话题页，助手、模型和放行方式先沿用主对话。 */
+export function newTopic(mainId: string): void {
+  leaveTopic();
+  const state = useApp.getState();
+  const { hostId, session } = state.sessions[mainId]!;
+  const { runtimeId, remote } = session!;
+  useApp.setState({
+    draft: { hostId, runtimeId, ...(remote && { remote }), config: sessionConfig(state, mainId), topic: { mainId, before: state.draft } },
+    focusInput: state.focusInput + 1,
+  });
+  selectSession(null);
+}
+
 export function newDraft(options: { hostId?: string; projectId?: string; coordinator?: boolean } = {}) {
+  leaveTopic();
   const state = useApp.getState();
   const { hostId = startHostId(state), projectId, coordinator } = options;
   const host = state.hosts[hostId];
@@ -816,9 +827,11 @@ export function newDraft(options: { hostId?: string; projectId?: string; coordin
   const agent = coordinator ? coordinatorPlugin(host.plugins) : undefined;
   const coordinators = host.plugins.filter(isCoordinator).map(({ manifest }) => manifest.id);
   const prior = state.draft.hostId === hostId ? state.draft.plugins : undefined;
+  // 在某个项目里新建总管时先负责这个项目，没指定时取第一个。
+  const managed = projectId ?? (state.draft.hostId === hostId ? state.draft : defaultDraft(host)).projectId;
   setDraft({
     hostId, ...(projectId && { projectId }),
-    plugins: agent ? [{ pluginId: agent.manifest.id }] : prior?.filter(({ pluginId }) => !coordinators.includes(pluginId)),
+    plugins: agent ? [{ pluginId: agent.manifest.id, ...(managed && { projectIds: [managed] }) }] : prior?.filter(({ pluginId }) => !coordinators.includes(pluginId)),
   });
   selectSession(null);
   useApp.setState({ focusInput: state.focusInput + 1 });
@@ -862,7 +875,7 @@ const DRAFT = "$draft";
 const AGENT_DRAFT = "$agent";
 
 /** 当前输入框对应的草稿键。 */
-export const inputKey = (state: AppState) => state.selectedId ?? (agentBinding(state.draft.plugins, draftHost(state).plugins) ? AGENT_DRAFT : DRAFT);
+export const inputKey = (state: AppState) => state.selectedId ?? (state.draft.topic ? `$topic:${state.draft.topic.mainId}` : agentBinding(state.draft.plugins, draftHost(state).plugins) ? AGENT_DRAFT : DRAFT);
 
 export type SendMode = "send" | "steer" | "queue";
 
@@ -895,7 +908,7 @@ export async function sendInput(key: string, queue = false): Promise<void> {
     if (input.attachments.some(({ id }) => uploads.getState()[id])) return;
   }
   const item: Queued = { ...input, id: crypto.randomUUID(), text };
-  if (key === DRAFT || key === AGENT_DRAFT) return createTask(key, item);
+  if (isDraftKey(key)) return createTask(key, item);
   setInput(key, { text: "", mentions: [], attachments: [] });
   const mode = sendModeOf(state, key, item);
   if (mode === "send") post(key, { ...item, direct: true }, "send");
@@ -910,22 +923,25 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const { draft } = state;
   const c = clientFor(draft.hostId);
   const installed = draftHost(state).plugins;
-  const { projectId, runtimeId, remote, plugins } = draft;
+  const { projectId, runtimeId, remote, plugins, topic } = draft;
   const config = mergeConfig(draft.config ?? {}, {});
   try {
     const agent = agentBinding(plugins, installed);
     if (agent && installed.some((p) => p.manifest.id === agent.pluginId && !p.enabled)) throw new Error(t("error.agentDisabled"));
-    if (!projectId || !runtimeId) throw new Error(t("error.pickFirst"));
+    if ((!projectId && !agent && !topic) || !runtimeId) throw new Error(t("error.pickFirst"));
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
-    const session = await c.request({
-      type: "CreateSession", projectId, runtimeId,
+    // 话题只能沿用主对话的 remote，这时不能写 Runtime。总管使用自己的目录，不属于项目。
+    const session = await c.request(topic ? {
+      type: "OpenTopic", sessionId: topic.mainId, ...(!remote && { runtimeId }), config, message: messageOf(item),
+    } : {
+      type: "CreateSession", runtimeId, ...(!agent && { projectId }),
       ...(remote ? { remote } : {}),
       ...(plugins?.length ? { plugins } : {}),
       ...(Object.keys(config).length ? { config } : {}),
     });
     if (!active(c)) return;
     saveSessions(c.hostId, [session], "add");
-    post(session.id, { ...item, direct: true }, "send");
+    if (!topic) post(session.id, { ...item, direct: true }, "send");
     // 创建期间仍可增删附件，只从原草稿扣除这次发送的内容。
     const now = useApp.getState();
     const current = now.hosts[draft.hostId]?.inputs[key];
@@ -936,23 +952,29 @@ async function createTask(key: string, item: Queued): Promise<void> {
       setInput(key, { ...(unchanged ? { text: "", mentions: [] } : current), attachments }, draft.hostId);
       flushInputs();
     }
-    if (now.draft === draft) setDraft({ plugins: [], config: undefined });
+    if (now.draft === draft && topic) leaveTopic();
+    else if (now.draft === draft) setDraft({ plugins: [], config: undefined });
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
   } catch (error) {
     if (active(c)) toastError(t("error.send"), errorText(error));
   }
 }
 
-function commandFor(id: string, { text, mentions, attachments }: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
-  const state = useApp.getState();
+/** 输入框里的文字、附件和引用写成命令的字段。 */
+function messageOf({ text, mentions, attachments }: Input) {
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
   const [first, ...rest] = mentions.filter((mention) => !mention.peerId).map((mention) => mention.id);
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
-  const message = {
-    sessionId: id, text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
+  return {
+    text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
   };
+}
+
+function commandFor(id: string, input: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
+  const state = useApp.getState();
+  const message = { sessionId: id, ...messageOf(input) };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   return {
     type: "SendTurn", ...message,
@@ -1208,6 +1230,55 @@ export async function forkSession(sessionId: string, at: ForkPoint): Promise<voi
     toastError(t("error.fork"), errorText(error));
   }
 }
+
+const openTopic = async (command: Omit<OpenTopic, "type">): Promise<Session | undefined> => {
+  const c = sessionClient(command.sessionId);
+  const session = await c.request({ type: "OpenTopic", ...command });
+  if (!active(c)) return;
+  if (!useApp.getState().sessions[session.id]?.session) saveSessions(c.hostId, [session], "add");
+  return session;
+};
+
+/** 从主对话的一条消息，或接着快满的旧话题开新话题，然后打开它。 */
+export async function openTopicFrom(command: Pick<OpenTopic, "sessionId" | "at" | "continueFrom" | "archivePrevious">): Promise<void> {
+  try {
+    const session = await openTopic(command);
+    if (session) selectSession(session.id);
+  } catch (error) {
+    toastError(t("topic.openFailed"), errorCode(error) === "SessionBusy" ? t("topic.busy") : errorText(error));
+  }
+}
+
+/** 正在开始的提议和上次失败的原因，键见 proposalKey。选过的助手也记在这里，滚出去再回来不丢。 */
+export interface ProposalChoice { runtimeId?: string; config?: SessionConfig; starting?: boolean; error?: string }
+export const useProposals = create<Record<string, ProposalChoice>>(() => ({}));
+export const proposalKey = (itemId: string, topicId: string) => `${itemId}/${topicId}`;
+export const setProposal = (key: string, change: ProposalChoice) =>
+  useProposals.setState((state) => ({ [key]: { ...state[key], ...change } }));
+
+/** 开始总管提议的一项。留在主对话里，失败时原因写在这一项上。 */
+export async function startProposal(sessionId: string, itemId: string, topicId: string): Promise<void> {
+  const key = proposalKey(itemId, topicId);
+  const { runtimeId, config, starting } = useProposals.getState()[key] ?? {};
+  if (starting) return;
+  setProposal(key, { starting: true, error: undefined });
+  try {
+    await openTopic({ sessionId, proposal: { itemId, topicId }, ...(runtimeId && { runtimeId }), ...(config && { config }) });
+  } catch (error) {
+    setProposal(key, { error: errorText(error) });
+  } finally {
+    setProposal(key, { starting: false });
+  }
+}
+
+/** 打开一次交回在另一边的卡片。 */
+export function openTopicResult(sessionId: string, topicSessionId: string, revision: number): void {
+  const hostId = sessionHost(useApp.getState(), sessionId)?.id;
+  openSession(sessionId, hostId);
+  useApp.setState({ revealResult: { sessionId, topicSessionId, revision } });
+}
+
+export const topicResultRevealed = (): void => useApp.setState({ revealResult: undefined });
 
 /** 新建无项目会话处理 CLI 更新失败：发出处理目标后打开它，不自动执行任何命令。 */
 export async function handUpdateFailureToAgent(hostId: string, failed: Runtime, runtimeId: string, message: string): Promise<boolean> {

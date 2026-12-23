@@ -161,10 +161,12 @@ function RoleInstructions({ id, supported, online }: { id: string; supported: bo
 /** 本机和其他电脑上由这个总管负责的项目。 */
 function ManagedProjects({ id, host, bindings: { bound, blocked, disabled, change } }: { id: string; host: HostState; bindings: PluginBindings }) {
   const t = useT();
-  const primary = useSlice(id, (slice) => slice.session?.projectId)!;
-  const { pluginId, projectIds: managed = [primary], remoteProjects: remote = [] } = superAgent(bound, host.plugins)!;
+  // 没有负责的本机项目时，后台服务记的是总管自己的目录。
+  const own = useSlice(id, (slice) => slice.session?.projectId);
+  const { pluginId, projectIds = [], remoteProjects: remote = [] } = superAgent(bound, host.plugins)!;
+  const managed = projectIds.filter((item) => item !== own);
   const computers = useComputers(host.id, true, id);
-  if (!host.features.sessionCollaboration) return <p className="text-xs text-fg-muted">{t("agent.outdated")}</p>;
+  if (!host.features.topics) return <p className="text-xs text-fg-muted">{t("agent.outdated")}</p>;
   return (
     <>
       {blocked && <p className="text-xs text-fg-muted">{blocked}</p>}
@@ -172,9 +174,8 @@ function ManagedProjects({ id, host, bindings: { bound, blocked, disabled, chang
         <p className="text-xs text-fg-muted"><LocalMark hostId={host.id} className="mr-1 inline-block align-[-1px]" />{host.name}</p>
         {host.projects.filter((project) => !isScratch(project)).map((project) => (
           <Toggle key={project.id} label={project.name} checked={managed.includes(project.id)}
-            description={project.id === primary ? t("agent.primary") : undefined}
-            disabled={disabled || project.id === primary}
-            onChange={(on) => void change(manageProjects(bound, pluginId, primary, on ? [...managed, project.id] : managed.filter((item) => item !== project.id)))}
+            disabled={disabled}
+            onChange={(on) => void change(manageProjects(bound, pluginId, on ? [...managed, project.id] : managed.filter((item) => item !== project.id), remote))}
           />
         ))}
       </div>
@@ -189,7 +190,7 @@ function ManagedProjects({ id, host, bindings: { bound, blocked, disabled, chang
               return (
                 <Toggle key={project.id} label={project.name} checked={checked} description={note ? undefined : projectNote(project)}
                   disabled={disabled || (!checked && !!project.unavailable)}
-                  onChange={(on) => void change(manageProjects(bound, pluginId, primary, managed, toggleRemote(remote, { peerId, projectId: project.id }, on)))}
+                  onChange={(on) => void change(manageProjects(bound, pluginId, managed, toggleRemote(remote, { peerId, projectId: project.id }, on)))}
                 />
               );
             })}

@@ -1,5 +1,5 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
-import { Puzzle, Split } from "lucide-react";
+import { MessageSquarePlus, Puzzle, Split } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -8,9 +8,9 @@ import { replyShowsStats, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
-import { forkSession, openPeerSession, openSession } from "@/state/actions";
+import { forkSession, openPeerSession, openSession, openTopicFrom } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
-import { peerHostId, peerHostName, sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
+import { isSuperAgent, peerHostId, peerHostName, sessionHost, sessionOnline, pluginName, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ChangesCard } from "./changes-card";
 import { Markdown } from "./markdown";
@@ -19,24 +19,27 @@ import { Divider, InfoRow } from "./row";
 import { CopyButton } from "./sections";
 import { TurnStats } from "./turn-stats";
 
-/** 复制整条回复；可写、空闲、已连接的会话还可以从已完成的回复处分叉。 */
+/** 复制整条回复；可写、空闲、已连接的会话还可以从已完成的回复处分叉。总管忙时也能从这里开话题，话题不能再分。 */
 function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessionId: string }) {
   const t = useT();
+  const agent = useApp((state) => isSuperAgent(state, sessionId));
   const canFork = useApp((state) => {
     const slice = state.sessions[sessionId];
-    return sessionOnline(state, sessionId) && !!slice?.session && !slice.session.readOnly
-      && slice.activeTurnId === undefined && !slice.sending;
+    if (!sessionOnline(state, sessionId) || !slice?.session || slice.session.readOnly || slice.session.topicOf) return false;
+    return agent ? !!sessionHost(state, sessionId)?.features.topics : slice.activeTurnId === undefined && !slice.sending;
   });
+  const label = t(agent ? "topic.fromHere" : "message.forkHere");
+  const at = { kind: "item", id: message.id } as const;
   return (
     <>
       <CopyButton text={message.text} label={t("steps.copyReply")} className="size-7" />
       {canFork && (
-        <Tooltip content={t("message.forkHere")}>
+        <Tooltip content={label}>
           <Button
-            size="icon" variant="ghost" aria-label={t("message.forkHere")}
-            onClick={() => void forkSession(sessionId, { kind: "item", id: message.id })}
+            size="icon" variant="ghost" aria-label={label}
+            onClick={() => void (agent ? openTopicFrom({ sessionId, at }) : forkSession(sessionId, at))}
           >
-            <Split />
+            {agent ? <MessageSquarePlus /> : <Split />}
           </Button>
         </Tooltip>
       )}

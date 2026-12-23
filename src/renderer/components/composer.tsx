@@ -8,7 +8,7 @@ import { shortcut } from "@/lib/shortcuts";
 import { discoveryHint, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, newDraft, sendInput, sendModeOf, stopTurn } from "@/state/actions";
-import { capitalize, composerHost, useApp } from "@/state/store";
+import { capitalize, composerHost, isSuperAgent, useApp } from "@/state/store";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
 import { useShell } from "@/state/shell";
 import { useT } from "@/i18n";
@@ -19,7 +19,7 @@ import { PermissionMenu } from "./composer/permission-menu";
 import { Computer, PluginPicker, ProjectPicker, TaskProject } from "./composer/place";
 import { QueueTray } from "./composer/queue-tray";
 import { useTarget } from "./composer/target";
-import { ContextHint } from "./composer/context-hint";
+import { ContextHint, TopicHint } from "./composer/context-hint";
 import { Usage } from "./composer/usage-button";
 import { useMessageInput } from "./session-mentions";
 
@@ -53,6 +53,12 @@ export function Composer() {
   const lookups = useApp((state) => {
     const { sessionCollaboration, inputCommands, fileSearch } = composerHost(state).features;
     return sessionCollaboration && inputCommands && fileSearch;
+  });
+  const topic = useApp((state) => !id && !!state.draft.topic);
+  const agent = useApp((state) => !!id && isSuperAgent(state, id));
+  const topicTitle = useApp((state) => {
+    const session = id ? state.sessions[id]?.session : undefined;
+    return session?.topicOf && session.title;
   });
   const [creating, trackCreating] = useDraftCreating();
   const { runtime, config } = useTarget();
@@ -94,9 +100,12 @@ export function Composer() {
     if (readOnly) return t("composer.placeholderReadOnly");
     if (!connected) return t("composer.placeholderOffline");
     if (key === "$agent") return t("composer.superAgentPrompt");
+    if (topic) return t("topic.placeholderNew");
     if (!id) return t(lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
     if (mode === "steer") return t("input.placeholderSteer", { key: shortcut("↵") });
-    return t(mode === "queue" ? "input.placeholderQueue" : "input.placeholderContinue");
+    if (mode === "queue") return t("input.placeholderQueue");
+    if (agent) return t("topic.agentPlaceholder");
+    return topicTitle ? t("topic.placeholder", { title: topicTitle }) : t("input.placeholderContinue");
   };
   const action = t(stop ? "composer.stop" : mode === "steer" ? "input.steer" : mode === "queue" ? "input.enqueue" : "composer.send");
 
@@ -106,6 +115,7 @@ export function Composer() {
       <div className={cn("mx-auto w-full px-8 @max-[560px]:px-4", id ? "max-w-198 pb-3.5" : "max-w-184")}>
         {!id && <AssistantHint />}
         {id && <ContextHint id={id} />}
+        {id && <TopicHint key={`topic:${id}`} id={id} />}
         {id && <QueueTray id={id} />}
         <div ref={input.box} className="rounded-2xl bg-sunken shadow-[0_0_0_0.5px_var(--tn-border-default)]">
           {input.popup}
@@ -166,7 +176,7 @@ export function Composer() {
           </div>
           <div className="flex h-9 items-center gap-0.5 px-2 text-xs">
             <Computer />
-            {id ? <TaskProject id={id} /> : <><ProjectPicker /><PluginPicker /></>}
+            {id || topic ? <TaskProject /> : <><ProjectPicker /><PluginPicker /></>}
             <span className="flex-1" />
             {id && <Usage id={id} />}
           </div>

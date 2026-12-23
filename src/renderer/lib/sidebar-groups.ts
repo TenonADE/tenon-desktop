@@ -23,12 +23,12 @@ export const VISIBLE = 5;
 /** 子任务的父任务，可能在另一台电脑上。 */
 const parentOf = (session: Session) => session.parentSessionId ?? session.delegatedFrom?.sessionId;
 
-/** id 是不是 rootId 自己或它在同一台电脑上的下级。 */
+/** id 是不是 rootId 自己或它在同一台电脑上的下级，总管的话题也算。 */
 export function withinTask(sessionOf: (id: string) => Session | undefined, id: string, rootId: string): boolean {
   for (let at: string | undefined = id; at;) {
     if (at === rootId) return true;
     const session = sessionOf(at);
-    at = session && !session.delegatedFrom?.peerId ? parentOf(session) : undefined;
+    at = session && !session.delegatedFrom?.peerId ? parentOf(session) ?? session.topicOf : undefined;
   }
   return false;
 }
@@ -46,6 +46,10 @@ export function taskTree(order: string[], sessions: Record<string, Session | und
   });
 }
 
+/** 总管，以及话题所属的任务。解绑过的总管仍带着它的话题。 */
+export const agentsIn = (order: string[], sessions: Record<string, Session | undefined>, isAgent: (id: string) => boolean): Set<string> =>
+  new Set(order.flatMap((id) => sessions[id]?.topicOf ?? (isAgent(id) ? id : [])));
+
 /** 代表项目所在文件夹的项目：同一仓库的几个工作树归到主工作树，没登记主工作树时归到第一个。 */
 export function folderOf(projects: Project[], project: Project): Project {
   const { repository } = project;
@@ -54,17 +58,17 @@ export function folderOf(projects: Project[], project: Project): Project {
   return same.find((item) => !item.repository!.worktree) ?? same[0] ?? project;
 }
 
-/** 一台电脑的分组，不含总管：置顶在最前（不在原分组里重复），文件夹按项目原顺序，临时工作区的任务合并到“无项目”放在最后。 */
+/** 一台电脑的分组，不含总管和话题：置顶在最前（不在原分组里重复），文件夹按项目原顺序，临时工作区的任务合并到“无项目”放在最后。 */
 export function groupTasks(projects: Project[], order: string[], sessions: Record<string, Session | undefined>, plugins: PluginInfo[]): TaskGroup[] {
   const pinned: TaskGroup = { key: "\u0000pinned", kind: "pinned", tasks: [] };
   const scratch: TaskGroup = { key: "\u0000scratch", kind: "scratch", tasks: [] };
   const other: TaskGroup = { key: "\u0000other", kind: "other", tasks: [] };
   const named = projects.filter((project) => project.kind !== "scratch" && folderOf(projects, project) === project)
     .map((project): TaskGroup => ({ key: project.id, kind: "project", name: project.name, tasks: [] }));
-  const agents = new Set(order.filter((id) => superAgent(sessions[id]?.plugins, plugins)));
+  const agents = agentsIn(order, sessions, (id) => !!superAgent(sessions[id]?.plugins, plugins));
   for (const node of taskTree(order, sessions, agents)) {
-    if (agents.has(node.id)) continue;
     const session = sessions[node.id];
+    if (agents.has(node.id) || session?.topicOf) continue;
     const project = projects.find((item) => item.id === session?.projectId);
     const group = !project ? other : project.kind === "scratch" ? scratch
       : named.find((item) => item.key === folderOf(projects, project).id)!;

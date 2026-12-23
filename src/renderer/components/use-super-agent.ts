@@ -5,12 +5,12 @@ import { errorText, newDraft, startPlugin } from "@/state/actions";
 import { startHostId, useShownHosts } from "@/state/shell";
 import { canTogglePlugin, useApp } from "@/state/store";
 
-/** 新任务所在电脑的总管插件。没装、那台电脑不支持，或没启用又不能从这里启用时返回 undefined。 */
+/** 新任务所在电脑的总管插件。没装、那台电脑的版本较旧，或没启用又不能从这里启用时返回 undefined。 */
 export function useSuperAgent() {
   const shown = useShownHosts();
   return useApp((state) => {
     const host = state.hosts[startHostId(state, shown)]!;
-    if (!host.features.sessionCollaboration) return undefined;
+    if (!host.features.sessionCollaboration || !host.features.topics) return undefined;
     const plugin = coordinatorPlugin(host.plugins);
     return plugin && (plugin.enabled || canTogglePlugin(host, plugin)) ? plugin : undefined;
   });

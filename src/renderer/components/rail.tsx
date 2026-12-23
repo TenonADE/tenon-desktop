@@ -62,6 +62,8 @@ function TasksButton() {
   const t = useT();
   const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
+  // 新话题页属于它的总管，不算新任务。
+  const topic = useApp((state) => !!state.draft.topic);
   const full = useApp(isFullPage);
   const open = useSidebarOpen();
   const { count } = useNeeds();
@@ -84,7 +86,7 @@ function TasksButton() {
   return (
     <RailButton
       icon={MessagesSquare} label={t("sidebar.tasks")} description={badge ? t("needs.count", { count: badge }) : undefined}
-      active={!full && !!selectedId} onClick={openTasks}
+      active={!full && (!!selectedId || topic)} onClick={openTasks}
     >
       {badge > 0 && (
         <span aria-hidden data-badge className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-[10px] leading-none font-semibold text-sidebar tabular-nums">
@@ -109,6 +111,7 @@ function PageButton({ id }: { id: NonNullable<AppState["page"]> }) {
 /** 最左一条图标栏，收起侧栏后仍保留。 */
 export function Rail() {
   const t = useT();
+  const topic = useApp((state) => !!state.draft.topic);
   const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
   const shown = useShownHosts();
@@ -117,7 +120,7 @@ export function Rail() {
   const plugins = useApp((state) => shown.some((id) => state.hosts[id]?.features.plugins));
   return (
     <div role="group" aria-label={t("sidebar.entries")} className="drag relative z-10 flex w-13 shrink-0 flex-col items-center gap-1 border-r border-line bg-sidebar pt-[17px] pb-3">
-      <RailButton icon={SquarePen} label={t("app.newSession")} keys={shortcut("N")} active={!page && !selectedId} onClick={() => newDraft()} />
+      <RailButton icon={SquarePen} label={t("app.newSession")} keys={shortcut("N")} active={!page && !selectedId && !topic} onClick={() => newDraft()} />
       <NewMenu />
       <span className="my-1 h-px w-4.5 bg-line-strong" />
       <TasksButton />

@@ -34,6 +34,7 @@ import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
 import { fixture } from "./fixtures";
 import { seedBoard, seedRelease } from "./board-demo";
+import { seedTopics } from "./topics-demo";
 import { seedUsage } from "./usage-demo";
 import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
@@ -106,7 +107,9 @@ function demoRuntimes(now: number): Runtime[] {
     }),
     runtime("rt-claude-work", "claude", { accountId: "work", discoveryStatus: "discovering" }),
     runtime("rt-agy", "agy", { discoveryStatus: "not-logged-in", cliVersion: "1.6.1" }),
-    runtime("rt-pi", "pi", { discoveryStatus: "not-installed" }),
+    runtime("rt-pi", "pi", {
+      discoveryStatus: "not-installed", capabilities: { ...bare, permissionModes: ["full-access"], defaultPermissionMode: "full-access" },
+    }),
     runtime("rt-grok", "grok", { discoveryStatus: "failed", cliVersion: "1.0.116", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], discoveryError: "启动超时：10 秒内没有完成 ACP 握手" }),
   ];
 }
@@ -364,6 +367,13 @@ function liveReply(text: string): Step[] {
   ];
 }
 
+/** 话题里说“交回”就把结论交给主对话，其余只聊。 */
+function topicReply(d: MockDaemon, sessionId: string, { id, text }: Turn): Step[] {
+  if (!text.includes("交回")) return [{ say: "先对齐目标，再列几种做法比较。你更看重省事，还是更看重能随时撤回？" }];
+  d.submitTopic(sessionId, id, { conclusion: "先放一小部分用户试，没问题再全量。", noEvidenceReason: "演示", openIssues: ["试用名单还没定"] });
+  return [{ say: "已经交给主对话。" }];
+}
+
 const RUNTIME_KEYS = new Set(["runtimeId", "fromRuntimeId", "toRuntimeId"]);
 const SESSION_KEYS = new Set(["sessionId", "id"]);
 
@@ -450,7 +460,10 @@ const probe: PluginManifest = {
     session: { tools: [pluginTool("probe_echo", "原样返回一段文字。", { text: { type: "string", minLength: 1 } }, ["text"])] },
     actions: [{ id: "echo", title: "回显", fields: [{ id: "text", title: "内容", type: "text" }] }],
     commands: [{ name: "echo", description: "原样返回一段文字", argumentHint: "<文字>", prompt: "Call probe_echo with the text below." }],
-    panels: [{ id: "recent", title: "最近消息", icon: "chat", kind: "native" }],
+    panels: [
+      { id: "recent", title: "最近消息", icon: "chat", kind: "native" },
+      { id: "folder", title: "项目文件夹", icon: "folder", kind: "native", requires: "project" },
+    ],
   },
 };
 
@@ -574,7 +587,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, superAgentSettings: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, superAgentSettings: true, topics: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {
@@ -585,7 +598,8 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => {
       reportUsage(sessionId, turn.runId);
-      void play(d, sessionId, turn.id, liveReply(turn.text), { signal })
+      const { topicOf } = d.sessions.get(sessionId)!.session;
+      void play(d, sessionId, turn.id, topicOf ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal })
         .then(() => {
           const { runtimeId, remote } = d.sessions.get(sessionId)!.session;
           // 镜像任务用的是另一台电脑的额度，本机列表里没有。
@@ -596,7 +610,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       ListCommands: (command) => listCommands(d, command),
       ListRemoteProjects: () => ({ type: "RemoteProjects", computers: [{
         peerId: MACBOOK, name: "MacBook", state: macbook.online ? "online" : "offline",
-        projects: macbook.online ? macbook.projects.map(({ id, name }) => ({ id, name })) : [],
+        projects: macbook.online ? macbook.projects.filter(({ kind }) => kind !== "scratch").map(({ id, name }) => ({ id, name })) : [],
       }] }),
       // 先推“探测中”，再推结果。用户没去安装或登录时，结果保持原状态。
       RefreshRuntime: async ({ runtimeId }) => {
@@ -803,7 +817,9 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   d.fork({ type: "ForkSession", sessionId: summary, at: { kind: "item", id: "m1" }, title: "总结这个项目（分叉）" });
 
   // 唤醒轮：绑定 Super agent 的根会话（root）被审批唤醒；上级批准记录：受托会话的审批由 root 允许一次。
-  d.load(sample("plugin-wake", asClaude), { projectId: "p-tenon", title: "Super agent 协调（唤醒）" });
+  d.load(sample("plugin-wake", asClaude), {
+    projectId: d.scratch("agents"), title: "Super agent 协调（唤醒）", plugins: [{ pluginId: superAgent.id, projectIds: ["p-tenon"] }],
+  });
   d.load(sample("agent-approval", asCodex, { "s-approval": "s-agent-approval" }), {
     projectId: "p-tenon", title: "受托：读取配置（上级已批准）",
   });
@@ -874,9 +890,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   macbook.setPlugin(remoteHand.id, installed(remoteHand, off));
 
   // 唤醒轮 token：本轮前后同一 Run 的累计用量之差。
-  const coord = d.createSession("p-tenon", "rt-claude", {
-    title: "Super agent 协调（唤醒 token）", plugins: [{ pluginId: superAgent.id }],
-  });
+  const coord = d.createAgent("rt-claude", ["p-tenon"], { title: "Super agent 协调（唤醒 token）" });
   d.startRun(coord.id);
   const runId = d.sessions.get(coord.id)!.run!.id;
   const ask = d.startTurn(coord.id, "把数据库迁移派给 Codex，有审批时帮我看一下", undefined, false).turn;
@@ -930,6 +944,7 @@ export function createDemoHosts() {
   const review = [...local.sessions.values()].find((s) => s.session.title === "受托：运行迁移（上级判断中）")!.session.id;
   const decided = seedBoard(local, "root", review, { peerId: MACBOOK, sessionId: child.id });
   seedRelease(local, device.id, { peerId: MACBOOK, sessionId: child.id });
+  seedTopics(local);
   void macbook.request(child.id, {
     type: "approval", id: "ap-device", turnId: turn.id, parentItemId: "tool-device", status: "pending",
     prompt: "运行 `pnpm device:install`", options: ["allowOnce", "deny"],
@@ -970,7 +985,7 @@ export function demoRemote(name: string) {
     runtimes: [runtime("rt-codex", "codex", {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
-    // 没有 superAgentSettings，用来看旧版电脑上总管设置页的提示。
+    // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true },
@@ -994,5 +1009,9 @@ export function demoRemote(name: string) {
   remote.startRun(session.id);
   const { turn } = remote.startTurn(session.id, "检查移动端构建", undefined, false);
   remote.endTurn(session.id, turn.id, "completed");
+  // 升级前建的总管，仍能打开和改设置。
+  const agent = remote.createAgent("rt-codex", ["p-tenon"], { title: "总管：移动端" });
+  remote.startRun(agent.id);
+  remote.endTurn(agent.id, remote.startTurn(agent.id, "盯住移动端发布", undefined, false).turn.id, "completed");
   return remote;
 }

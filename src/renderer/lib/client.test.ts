@@ -334,6 +334,7 @@ describe("跨机能力协商", () => {
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
+      topics: false, remoteMessages: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -359,6 +360,7 @@ describe("跨机能力协商", () => {
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
+      topics: false, remoteMessages: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -481,7 +483,7 @@ describe("远端 Run", () => {
     const manifest = { id: "super-agent", name: "Super agent", version: "0.1.0", api: 1 as const, entry: "main.mjs", contributes: { coordinator: true as const } };
     daemon.setPlugin("super-agent", { type: "PluginInfo", manifest, enabled: true, peer: false, status: "running" });
     const { client } = await connect(daemon);
-    const { id: sessionId } = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "local", plugins: [{ pluginId: "super-agent" }] });
+    const { id: sessionId } = await client.request({ type: "CreateSession", runtimeId: "local", plugins: [{ pluginId: "super-agent" }] });
     const set = async (change: Pick<SetSuperAgentSettings, "agentApproval" | "roleInstructions">) =>
       (await client.request({ type: "SetSuperAgentSettings", sessionId, ...change })).superAgentSettings;
     const role = " 你负责发布 🚀\n\n";

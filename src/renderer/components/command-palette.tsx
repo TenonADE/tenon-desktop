@@ -10,7 +10,7 @@ import { shortcut } from "@/lib/shortcuts";
 import { pickProject, newDraft, selectSession, setPage } from "@/state/actions";
 import { togglePanels } from "@/state/panels";
 import { shownHostIds, toggleOverview, toggleSidebar, useShell, useShownHosts } from "@/state/shell";
-import { composerHost, sessionProject, canAddProject, isFullPage, isScratch, LOCAL_HOST, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { belongsTo, composerHost, canAddProject, isFullPage, LOCAL_HOST, selectRowStatus, sessionRuntimeLabel, titleOf, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
 import { HarnessMark } from "./harness-mark";
 import { StatusSlot } from "./sidebar/status-slot";
@@ -26,12 +26,7 @@ interface Action {
 type Item = PaletteTask | Action;
 
 const tasksOf = (state: AppState, shown: string[]): PaletteTask[] => state.sessionOrder.filter((id) => shown.includes(state.sessions[id]?.hostId ?? "")).map((id) => {
-  const session = state.sessions[id]?.session;
-  const project = sessionProject(state, id);
-  return {
-    id, title: session?.title || t("common.unnamedSession"), status: selectRowStatus(state, id),
-    project: !project || isScratch(project) ? t("sessions.noProject") : project.name,
-  };
+  return { id, title: titleOf(state.sessions[id]?.session), status: selectRowStatus(state, id), project: belongsTo(state, id) };
 });
 
 function useActions(): Action[] {

@@ -1,6 +1,7 @@
-import type { DisplayIcon } from "@tenonade/protocol";
+import type { DisplayIcon, ManagedRemoteProject } from "@tenonade/protocol";
 import { ChevronDown, FolderPlus, Puzzle } from "lucide-react";
 import { useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { useComputers } from "@/components/computers/use-computers";
 import { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
@@ -8,14 +9,14 @@ import { HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/pla
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { t as translate, localized, useT } from "@/i18n";
-import { coordinatorPlugin, isBindable, manageProjects, pluginStatusLabel, superAgent, superAgentMemory, toggleBinding } from "@/lib/plugins";
+import { coordinatorPlugin, isBindable, isCoordinator, manageProjects, pluginStatusLabel, superAgent, superAgentMemory, toggleBinding } from "@/lib/plugins";
 import { peerName } from "@/lib/remote";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { errorText, inputKey, newDraft, setDraft, startPlugin } from "@/state/actions";
 import { setInput } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
 import { currentPeer } from "@/state/session-reducer";
-import { composerHost, peerHostId, sessionProject, canAddProject, canTogglePlugin, isScratch, useApp, type HostState } from "@/state/store";
+import { composerHost, peerHostId, managedNames, sessionProject, canAddProject, canTogglePlugin, isScratch, useApp, type HostState } from "@/state/store";
 import { useDraftCreating } from "./creating";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -27,7 +28,8 @@ export function moveDraft(hostId: string) {
   const from = before.draft.hostId;
   const key = inputKey(before);
   const input = before.hosts[from]!.inputs[key];
-  newDraft({ hostId, coordinator: !!superAgent(before.draft.plugins, before.hosts[from]!.plugins) && !!coordinatorPlugin(before.hosts[hostId]!.plugins)?.enabled });
+  const { plugins, features } = before.hosts[hostId]!;
+  newDraft({ hostId, coordinator: !!superAgent(before.draft.plugins, before.hosts[from]!.plugins) && features.topics && !!coordinatorPlugin(plugins)?.enabled });
   const after = useApp.getState();
   const nextKey = inputKey(after);
   const next = after.hosts[hostId]!.inputs[nextKey];
@@ -52,7 +54,9 @@ function ComputerPicker() {
   /** 总管草稿要那台电脑也有总管插件，没启用的在选项上标明，选中即启用。 */
   const agentOn = (host: HostState) => {
     const plugin = coordinatorPlugin(host.plugins);
-    if (!agent || plugin?.enabled) return { usable: true };
+    if (!agent) return { usable: true };
+    if (!host.features.topics) return { usable: false };
+    if (plugin?.enabled) return { usable: true };
     return plugin && canTogglePlugin(host, plugin) ? { usable: true, enable: plugin.manifest.id } : { usable: false };
   };
   async function choose(id: string) {
@@ -91,7 +95,7 @@ function ComputerPicker() {
                 <LocalMark hostId={host.id} />
                 {!online && <span className="ml-auto text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
                 {online && enable && <span className="ml-auto text-xs text-fg-subtle">{t("app.enableAgent")}</span>}
-                {online && !usable && <span className="ml-auto text-xs text-fg-subtle">{t("composer.noAgent")}</span>}
+                {online && !usable && <span className="ml-auto text-xs text-fg-subtle">{t(host.features.topics ? "composer.noAgent" : "remoteProject.unsupported")}</span>}
               </MenuRadioItem>
             );
           })}
@@ -105,7 +109,7 @@ function ComputerPicker() {
 export function Computer() {
   const t = useT();
   const several = useShownHosts().length > 1;
-  const pickable = useApp((state) => !state.selectedId) && several;
+  const pickable = useApp((state) => !state.selectedId && !state.draft.topic) && several;
   const name = useApp((state) => {
     const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
     const peer = slice && currentPeer(slice);
@@ -130,10 +134,23 @@ export function Computer() {
   );
 }
 
-/** 已有任务的项目，只显示。 */
-export function TaskProject({ id }: { id: string }) {
+/** 负责的项目写成一项，多个时带上数量。 */
+const managedLabel = (names: string[]) => names.length > 1 ? translate("composer.projectCount", { name: names[0]!, count: names.length }) : names[0];
+
+/** 已有任务的项目，只显示。总管和话题显示总管负责的项目。 */
+export function TaskProject() {
   const t = useT();
-  const project = useApp((state) => sessionProject(state, id));
+  const project = useApp((state) => state.selectedId ? sessionProject(state, state.selectedId) : undefined);
+  const managed = useApp(useShallow((state) => managedNames(state)));
+  if (managed) {
+    if (!managed.length) return null;
+    return (
+      <span aria-label={t("composer.managed")} role="group" title={managed.join(t("common.listSep"))} className="flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
+        <ProjectIcon />
+        <span className="truncate">{managedLabel(managed)}</span>
+      </span>
+    );
+  }
   if (!project) return null;
   const scratch = isScratch(project);
   return (
@@ -164,11 +181,11 @@ export function ProjectPicker() {
   const collaboration = useApp((state) => composerHost(state).features.sessionCollaboration);
   const plugins = useApp((state) => composerHost(state).plugins);
   const canAdd = useApp((state) => canAddProject(state, state.draft.hostId));
-  const agent = superAgent(draft.plugins, plugins);
+  const agent = collaboration ? superAgent(draft.plugins, plugins) : undefined;
   const primary = projects.find((project) => project.id === draft.projectId);
   const computers = useComputers(draft.hostId, open && !!agent);
   const label = primary?.name ?? t("composer.selectProject");
-  if (!agent || !primary || !collaboration) return (
+  if (!agent) return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger disabled={creating} render={<ToolButton strip />}><ProjectButton label={label} icon={primary?.icon} /></PopoverTrigger>
       <PopoverPopup aria-label={t("composer.project")} className="flex max-h-[min(18rem,var(--available-height))] w-70 flex-col overflow-hidden">
@@ -194,25 +211,21 @@ export function ProjectPicker() {
       </PopoverPopup>
     </Popover>
   );
-  const ids = agent.projectIds ?? [primary.id];
-  const remote = agent.remoteProjects ?? [];
-  const count = ids.length + remote.length;
+  const ids: string[] = agent.projectIds ?? [];
+  const remote: ManagedRemoteProject[] = agent.remoteProjects ?? [];
+  const names = [...projects.filter(({ id }) => ids.includes(id)).map(({ name }) => name), ...remote.map(({ name, projectId }) => name ?? projectId)];
+  const manage = (local: string[], others: ManagedRemoteProject[]) => setDraft({ plugins: manageProjects(draft.plugins!, agent.pluginId, local, others) });
   return (
     <Menu open={open} onOpenChange={setOpen}>
-      <MenuTrigger disabled={creating} render={<ToolButton strip />} title={t("app.primaryProject", { name: label })}>
-        <ProjectButton label={count > 1 ? t("composer.projectCount", { name: label, count }) : label} icon={primary.icon} />
+      <MenuTrigger disabled={creating} render={<ToolButton strip />} title={names.join(t("common.listSep")) || undefined}>
+        <ProjectButton label={managedLabel(names) ?? t("composer.managed")} />
       </MenuTrigger>
       <MenuPopup>
         <MenuLabel>{t("composer.managed")}</MenuLabel>
         {projects.map((project) => (
           <MenuCheckboxItem key={project.id} title={project.path} checked={ids.includes(project.id)} closeOnClick={false}
-            disabled={ids.length === 1 && project.id === primary.id} onCheckedChange={(checked) => {
-              const next = checked ? [...ids, project.id] : ids.filter((id) => id !== project.id);
-              const projectId = next[0]!;
-              setDraft({ projectId, plugins: manageProjects(draft.plugins!, agent.pluginId, projectId, next) });
-            }}>
+            onCheckedChange={(checked) => manage(checked ? [...ids, project.id] : ids.filter((id) => id !== project.id), remote)}>
             {project.name}
-            {primary.id === project.id && <span className="text-xs text-fg-subtle">{t("composer.primary")}</span>}
           </MenuCheckboxItem>
         ))}
         {computers && projectGroups(computers, remote).map((computer) => {
@@ -225,8 +238,7 @@ export function ProjectPicker() {
                 const checked = managesRemote(remote, peerId, project.id);
                 return (
                   <MenuCheckboxItem key={project.id} title={project.id} checked={checked} closeOnClick={false} disabled={!checked && !!project.unavailable}
-                    onCheckedChange={(on) => setDraft({ plugins: manageProjects(draft.plugins!, agent.pluginId, primary.id, ids,
-                      toggleRemote(remote, { peerId, projectId: project.id, name: project.name, computer: name }, on)) })}>
+                    onCheckedChange={(on) => manage(ids, toggleRemote(remote, { peerId, projectId: project.id, name: project.name, computer: name }, on))}>
                     {project.name}
                     {!note && project.unavailable && <span className="text-xs text-fg-subtle">{projectNote(project)}</span>}
                   </MenuCheckboxItem>
@@ -246,10 +258,11 @@ export function PluginPicker() {
   const t = useT();
   const supported = useApp((state) => composerHost(state).features.plugins);
   const installed = useApp((state) => composerHost(state).plugins);
-  const plugins = installed.filter(isBindable);
+  // 总管只能从“新建总管”建，普通任务不能变成总管。
+  const plugins = installed.filter((plugin) => isBindable(plugin) && !isCoordinator(plugin));
   const bound = useApp((state) => state.draft.plugins) ?? [];
   const memory = superAgent(bound, installed) && superAgentMemory(installed)?.manifest.id;
-  const on = new Set([...bound.map((item) => item.pluginId), ...(memory ? [memory] : [])]);
+  const on = new Set([...bound.map((item) => item.pluginId), ...(memory ? [memory] : [])].filter((id) => plugins.some(({ manifest }) => manifest.id === id)));
   if (!supported || plugins.length === 0) return null;
   return (
     <Menu>
@@ -263,7 +276,7 @@ export function PluginPicker() {
         {plugins.map(({ manifest, enabled }) => (
           <MenuCheckboxItem
             key={manifest.id}
-            disabled={(manifest.contributes.coordinator && !enabled) || manifest.id === memory}
+            disabled={manifest.id === memory}
             checked={on.has(manifest.id)}
             onCheckedChange={(checked) => setDraft({ plugins: toggleBinding(bound, manifest.id, checked) })}
           >

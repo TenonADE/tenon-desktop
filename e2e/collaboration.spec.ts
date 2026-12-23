@@ -88,13 +88,13 @@ test("真实 daemon · 记忆只给单个任务打开：总管自动打开，增
     await page.getByRole("menuitemcheckbox", { name: "website" }).click();
     await shot(page, "collaboration-managed");
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "插件 · 2" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "插件 · 1" })).toBeVisible();
     await send(page, "列出负责项目");
     await expect(page.getByText("完成：sample、website")).toBeVisible();
     const settings = await agentSettings(page);
     const bound = settings.getByRole("checkbox", { name: "绑定 Memory" });
     await expect(bound).toBeChecked();
-    await expect(settings.getByRole("checkbox", { name: "sample" })).toBeDisabled();
+    await expect(settings.getByRole("checkbox", { name: "sample" })).toBeChecked();
     const website = settings.getByRole("checkbox", { name: "website" });
     await expect(website).toBeChecked();
     await website.click();

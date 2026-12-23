@@ -52,6 +52,10 @@ const superAgent: PluginManifest = {
   },
 };
 const installed: PluginInfo = { type: "PluginInfo", manifest: superAgent, enabled: true, peer: false, status: "running" };
+const memory: PluginInfo = {
+  type: "PluginInfo", builtin: true, autoBind: false, enabled: true, peer: false, status: "running",
+  manifest: { ...superAgent, id: "memory", name: "Memory", contributes: {} },
+};
 const session: Session = {
   type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {},
 };
@@ -122,7 +126,7 @@ describe("安装预览", () => {
 
 describe("插件入口", () => {
   it("未协商 plugins 时新会话不显示插件选择，协商后显示", () => {
-    seed({ plugins: [installed], features: { ...initial.hosts.local.features, plugins: false } });
+    seed({ plugins: [memory], features: { ...initial.hosts.local.features, plugins: false } });
     expect(renderToStaticMarkup(<Composer />)).not.toContain(">插件<");
     seed({ features: { ...initial.hosts.local.features, plugins: true } });
     expect(renderToStaticMarkup(<Composer />)).toContain(">插件<");
@@ -165,10 +169,6 @@ describe("插件页", () => {
 
 describe("内置插件开关", () => {
   const builtinPlugins = { ...initial.hosts.local.features, plugins: true, builtinPlugins: true };
-  const memory: PluginInfo = {
-    type: "PluginInfo", builtin: true, autoBind: false, enabled: true, peer: false, status: "running",
-    manifest: { ...superAgent, id: "memory", name: "Memory", contributes: {} },
-  };
   const detail = (plugin: PluginInfo, hostId = "local") => renderToStaticMarkup(<PluginDetail plugin={plugin} host={host(hostId)} onBack={() => {}} />);
 
   it("有 autoBind 字段时可以改为对所有任务生效，插件停用时不能改", () => {
@@ -192,12 +192,12 @@ describe("内置插件开关", () => {
     expect(detail(installed, "b-host")).not.toContain('aria-label="启用"');
   });
 
-  it("新任务选了总管，记忆算作已打开；对所有任务生效时不重复计数", () => {
+  it("新建总管时，记忆算作已打开；对所有任务生效时不重复计数", () => {
     const draft = { hostId: "local", plugins: [{ pluginId: "super-agent" }] };
     seed({ ...online, draft, plugins: [installed, memory], features: builtinPlugins });
-    expect(renderToStaticMarkup(<Composer />)).toContain("插件 · 2");
-    seed({ plugins: [installed, { ...memory, autoBind: true }] });
     expect(renderToStaticMarkup(<Composer />)).toContain("插件 · 1");
+    seed({ plugins: [installed, { ...memory, autoBind: true }] });
+    expect(renderToStaticMarkup(<Composer />)).not.toMatch(/>插件( · \d+)?</);
   });
 
   it("任务设置里，记忆可以单独打开；对所有任务生效时只说明", () => {
@@ -213,17 +213,18 @@ describe("内置插件开关", () => {
 
 describe("会话绑定", () => {
   it("轮次进行中不能修改绑定", () => {
-    seed({ ...online, sessions: { s: slice({ activeTurnId: "t1", session: { ...session, plugins: [] } }) } });
+    seed({ ...online, plugins: [memory], sessions: { s: slice({ activeTurnId: "t1", session: { ...session, plugins: [] } }) } });
     const html = renderToStaticMarkup(<Bindings />);
     expect(html).toContain("这一轮结束后才能修改");
-    expect(html).toMatch(/aria-label="绑定 Super agent"[^>]*disabled/);
+    expect(html).toMatch(/aria-label="绑定 Memory"[^>]*disabled/);
   });
 
-  it("绑定只有开关，没有代批选项", () => {
-    seed({ ...online, sessions: { s: slice({ session: { ...session, plugins: [{ pluginId: "super-agent" }] } }) } });
+  it("绑定只有开关，没有代批选项；总管只能新建，不在这里绑定", () => {
+    seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins: [{ pluginId: "memory" }] } }) } });
     const html = renderToStaticMarkup(<Bindings />);
-    expect(html).toMatch(/aria-label="绑定 Super agent"[^>]*checked/);
+    expect(html).toMatch(/aria-label="绑定 Memory"[^>]*checked/);
     expect(html).not.toContain("代批");
+    expect(html).not.toContain("绑定 Super agent");
   });
 
   const provider: PluginInfo = {
@@ -233,16 +234,16 @@ describe("会话绑定", () => {
 
   it("不列出工作区提供者；镜像会话只读说明工作区由它提供，没有解绑按钮", () => {
     const remote = { peerId: "peer-b", workspaceProvider: "remote-hand" };
-    seed({ ...online, plugins: [installed, provider], sessions: { s: slice({ session: { ...session, remote } }) } });
+    seed({ ...online, plugins: [memory, provider], sessions: { s: slice({ session: { ...session, remote } }) } });
     const html = renderToStaticMarkup(<Bindings />);
-    expect(html).toContain('aria-label="绑定 Super agent"');
+    expect(html).toContain('aria-label="绑定 Memory"');
     expect(html).not.toContain("绑定 Remote hand");
     expect(html).toContain("工作区由 Remote hand 提供");
     expect(html).not.toContain("解绑");
   });
 
   it("本机会话不显示工作区来源，也不列出工作区提供者", () => {
-    seed({ ...online, plugins: [installed, provider], sessions: { s: slice({}) } });
+    seed({ ...online, plugins: [memory, provider], sessions: { s: slice({}) } });
     const html = renderToStaticMarkup(<Bindings />);
     expect(html).not.toContain("工作区由");
     expect(html).not.toContain("Remote hand");

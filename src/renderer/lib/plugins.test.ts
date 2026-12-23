@@ -95,18 +95,13 @@ describe("会话绑定", () => {
     expect(toggleBinding(bound, "a", false)).toEqual([{ pluginId: "b" }]);
   });
 
-  it("总管增减负责的项目时保留记忆绑定", () => {
-    const bound = [{ pluginId: "super-agent", projectIds: ["p"] as [string] }, { pluginId: "memory" }];
-    const added = manageProjects(bound, "super-agent", "p", ["p", "q"]);
-    expect(added).toEqual([{ pluginId: "super-agent", projectIds: ["p", "q"] }, { pluginId: "memory" }]);
-    expect(manageProjects(added, "super-agent", "p", ["p"])).toEqual(bound);
-  });
-
-  it("改本机项目时保留其他电脑上的项目，都取消后不留空列表", () => {
+  it("总管增减负责的项目时保留记忆绑定，都取消后不留空列表", () => {
+    const bound = [{ pluginId: "super-agent" }, { pluginId: "memory" }];
     const remote = { peerId: "b", projectId: "p" };
-    const added = manageProjects([{ pluginId: "super-agent" }], "super-agent", "p", ["p"], [remote]);
-    expect(manageProjects(added, "super-agent", "p", ["p", "q"])).toEqual([{ pluginId: "super-agent", projectIds: ["p", "q"], remoteProjects: [remote] }]);
-    expect(manageProjects(added, "super-agent", "p", ["p"], [])).toEqual([{ pluginId: "super-agent", projectIds: ["p"] }]);
+    const both = manageProjects(bound, "super-agent", ["p", "q"], [remote]);
+    expect(both).toEqual([{ pluginId: "super-agent", projectIds: ["p", "q"], remoteProjects: [remote] }, { pluginId: "memory" }]);
+    expect(manageProjects(both, "super-agent", [], [remote])).toEqual([{ pluginId: "super-agent", remoteProjects: [remote] }, { pluginId: "memory" }]);
+    expect(manageProjects(both, "super-agent", [], [])).toEqual(bound);
   });
 });
 

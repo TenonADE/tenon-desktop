@@ -10,7 +10,7 @@ import { ago } from "@/lib/ago";
 import { matches } from "@/lib/palette";
 import { reachable, useNavigation, visitAt, type Visit } from "@/state/navigation";
 import { shownHostIds, useShell } from "@/state/shell";
-import { isScratch, parsePage, sessionHost, sessionProject, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { belongsTo, parsePage, sessionHost, sessionRuntimeLabel, titleOf, useApp, type AppState } from "@/state/store";
 import { HarnessMark } from "./harness-mark";
 import { pageTitle } from "./panels/plugin-page";
 
@@ -35,12 +35,11 @@ function rowsOf(state: AppState): Row[] {
     if (!sessionId) return { ...row, place: pageHost && { hostId: pageHost.id, name: pageHost.name, rest: "" }, title: pageTitle(state, page) ?? t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
     const slice = state.sessions[sessionId];
     const host = sessionHost(state, sessionId);
-    const project = sessionProject(state, sessionId);
     return {
       ...row,
-      title: [slice?.session?.title || t("common.unnamedSession"), page && t("agent.title")].filter(Boolean).join(" · "),
+      title: [titleOf(slice?.session), page && t("agent.title")].filter(Boolean).join(" · "),
       agent: slice ? sessionRuntimeLabel(state, sessionId) : "",
-      place: host && { hostId: host.id, name: host.name, rest: ` / ${!project || isScratch(project) ? t("sessions.noProject") : project.name}` },
+      place: host && { hostId: host.id, name: host.name, rest: ` / ${belongsTo(state, sessionId)}` },
     };
   });
 }

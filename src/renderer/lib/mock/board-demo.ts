@@ -56,7 +56,7 @@ export function seedBoard(d: MockDaemon, agent: string, review: string, device: 
 
 /** 第二个总管：派出的三件都已交回，分别是有遗留和决定的、做完的、没有提交摘要的。 */
 export function seedRelease(d: MockDaemon, deviceId: string, peer: { peerId: string; sessionId: string }): void {
-  const agent = d.createSession("p-tenon", "rt-claude", { title: "总管：准备 1.0 发布", plugins: [{ pluginId: "super-agent" }] }).id;
+  const agent = d.createAgent("rt-claude", ["p-tenon"], { title: "总管：准备 1.0 发布" }).id;
   d.startRun(agent);
   const { turn } = d.startTurn(agent, "把 1.0 发布前的检查分下去", undefined, false);
   const card = (id: string, task: string, summary: NonNullable<DelegationItem["receipt"]>["summary"], reply: string, fields: Partial<Delegation> = {}) => {

@@ -2,12 +2,12 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSession, createPairingOffer, handoff, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, openSession, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf,
+  archiveSession, createPairingOffer, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { connections } from "./connections";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
-import { updateHost, useApp } from "./store";
+import { isSuperAgent, updateHost, useApp } from "./store";
 
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const onMacbook = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
@@ -200,4 +200,45 @@ it("模拟配对和移除不经过真实桌面端的连接通道", async () => {
   await until(() => useApp.getState().hosts[MACBOOK]?.connection.status === "open");
   expect(bridge.pairHost).not.toHaveBeenCalled();
   expect(bridge.removeHost).not.toHaveBeenCalled();
+});
+
+describe("新话题", () => {
+  const main = () => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "总管：官网改版")!.id;
+
+  it("先沿用主对话的助手和配置，发出第一句才创建；离开后恢复原来的新任务草稿", async () => {
+    newDraft();
+    setDraft({ projectId: "p-site", runtimeId: "rt-codex" });
+    const before = useApp.getState().draft;
+    newTopic(main());
+    expect(useApp.getState()).toMatchObject({ selectedId: null, draft: { runtimeId: "rt-claude", config: { modelId: "opus", permissionMode: "auto" } } });
+    newDraft();
+    expect(useApp.getState().draft).toMatchObject({ projectId: before.projectId, runtimeId: before.runtimeId });
+
+    newTopic(main());
+    const count = useApp.getState().sessionOrder.length;
+    const key = inputKey(useApp.getState());
+    setInput(key, { text: "先聊聊域名", mentions: [] });
+    await sendInput(key);
+    const { selectedId, sessions, sessionOrder, draft } = useApp.getState();
+    expect(sessions[selectedId!]?.session).toMatchObject({ topicOf: main(), runtimeId: "rt-claude", config: { modelId: "opus", permissionMode: "auto" } });
+    expect(sessionOrder).toHaveLength(count + 1);
+    expect(draft.topic).toBeUndefined();
+    expect(isSuperAgent(useApp.getState(), selectedId!)).toBe(false);
+  });
+
+  it("提议的一项开始失败时原因留在这一项上，重试成功后清掉；其他项照常开始", async () => {
+    const start = (id: string) => startProposal(main(), "proposal-site", id);
+    const at = (id: string) => useProposals.getState()[proposalKey("proposal-site", id)];
+    selectSession(main());
+    await Promise.all(["pricing", "legacy", "launch"].map(start));
+    expect(at("legacy")).toMatchObject({ starting: false, error: "Claude 没有启动成功" });
+    const proposal = () => useApp.getState().sessions[main()]!.items.find((item) => item.type === "topicProposal")!;
+    const started = () => { const item = proposal(); return item.type === "topicProposal" ? item.topics.map(({ topicSessionId }) => !!topicSessionId) : []; };
+    await until(() => started().filter(Boolean).length === 2);
+    expect(started()).toEqual([true, false, true]);
+    await start("legacy");
+    await until(() => started().every(Boolean));
+    expect(at("legacy")!.error).toBeUndefined();
+    expect(useApp.getState().selectedId).toBe(main());
+  });
 });

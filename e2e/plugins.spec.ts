@@ -92,28 +92,24 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(page.getByRole("alert")).toContainText("插件出错：插件已退出");
     await shot(page, "plugins-wake");
     const session = await agentSettings(page);
-    await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toBeChecked();
+    // 总管只能新建，插件列表里没有它自己的开关。
+    await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toHaveCount(0);
     await expect(session).toContainText("plugin:super-agent · task");
     await session.getByRole("checkbox", { name: "绑定 Probe" }).click();
     await expect(session).toContainText("plugin:probe · probe_echo");
     await shot(page, "plugins-session-settings");
-    // 解绑后不再是总管，回到对话，设置变回弹窗。
-    await session.getByRole("checkbox", { name: "绑定 Super agent" }).click();
-    await expect(session).toHaveCount(0);
-    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
-    const plain = page.getByRole("dialog", { name: "任务设置" });
-    await expect(plain).toContainText("plugin:probe · probe_echo");
-    await expect(plain).not.toContainText("plugin:super-agent");
     await page.keyboard.press("Escape");
 
-    // 新会话可选绑定。
+    // 新任务可选插件，但不能变成总管。
     await page.getByRole("button", { name: "新任务", exact: true }).click();
     await page.getByRole("main").getByRole("button", { name: "插件", exact: true }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Super agent" }).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: "Probe" })).toBeVisible();
+    await expect(page.getByRole("menuitemcheckbox", { name: "Super agent" })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    // 总管自动打开记忆，不能在这里取消。
-    await expect(page.getByRole("button", { name: "插件 · 2" })).toBeVisible();
-    await page.getByRole("button", { name: "插件 · 2" }).click();
+    // 新建总管时自动打开记忆，不能在这里取消。
+    await newAgent(page);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.getByRole("main").getByRole("button", { name: "插件 · 1" }).click();
     await expect(page.getByRole("menuitemcheckbox", { name: "Memory" })).toBeChecked();
     await expect(page.getByRole("menuitemcheckbox", { name: "Memory" })).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
@@ -123,12 +119,11 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(page.getByText(/收到：「协调发布前检查」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
     await agentSettings(page);
-    await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toBeChecked();
     await expect(session.getByRole("checkbox", { name: "绑定 Memory" })).toBeChecked();
   });
 });
 
-test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台电脑启停插件和启用总管", async () => {
+test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台电脑启停插件，旧版电脑不能新建总管", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
@@ -159,11 +154,11 @@ test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台
     await memory.getByRole("checkbox", { name: "启用" }).click();
     await expect(memory).toContainText("运行中");
     await shot(page, "plugins-other-computer");
-    // 新任务换到 MacBook，总管没启用时菜单里是“启用总管”，启用后是“新建总管”。
+    // 新任务换到 MacBook，那台电脑的 Tenon 还不支持总管的新目录，没有新建总管的入口。
     await entries(page).getByRole("button", { name: "插件", exact: true }).click();
     await page.getByRole("main").getByRole("button", { name: "电脑：本机" }).click();
     await page.getByRole("menuitemradio", { name: "MacBook" }).click();
-    await newAgent(page, "启用总管");
-    await newAgent(page);
+    await expect(page.getByRole("main").getByRole("button", { name: "电脑：MacBook" })).toBeVisible();
+    await expect(entries(page).getByRole("button", { name: "更多新建方式" })).toHaveCount(0);
   });
 });

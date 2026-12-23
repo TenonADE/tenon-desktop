@@ -1,13 +1,16 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import type { SessionItem } from "@tenonade/protocol";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, MessageSquareText } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachmentLabel } from "@/components/attachment";
 import { cn } from "@/lib/cn";
 import { groupTimeline, type ThreadItem } from "@/lib/group-timeline";
+import { isResult } from "@/lib/topics";
+import { topicResultRevealed } from "@/state/actions";
 import { sessionOnline, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ThreadRow } from "./registry";
+import { Divider } from "./row";
 import { feed, setExpanded, ThreadContext } from "./scope";
 import { TurnStatus } from "./turn-status";
 import { TurnTicks, type TurnMark } from "./turn-ticks";
@@ -38,6 +41,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const t = useT();
   const entries = useSlice(sessionId, (slice) => slice.items) ?? NO_ITEMS;
   const activeTurnId = useSlice(sessionId, (slice) => slice.activeTurnId);
+  const topic = useSlice(sessionId, (slice) => !!slice.session?.topicOf);
   const pluginTurns = useSlice(sessionId, (slice) => slice.pluginTurns);
   const online = useApp((state) => sessionOnline(state, sessionId));
   const items = useMemo(() => groupTimeline(entries, activeTurnId), [entries, activeTurnId]);
@@ -84,16 +88,13 @@ export function Thread({ sessionId }: { sessionId: string }) {
       measure();
     }, HOLD_MS);
   }, [measure]);
-  /** 跳到某一步：直接展开它所在的合并行，等排好后把它放到顶边附近，再闪一下。 */
-  const reveal = useCallback(async (stepId: string) => {
-    const row = latest.current.items.find((item) => item.type === "steps" && item.steps.some((step) => step.id === stepId));
-    if (!row) return;
+  /** 把一行里的某个元素放到顶边附近，再闪一下。 */
+  const jump = useCallback(async (rowId: string, selector: string) => {
     hold("jump");
-    setExpanded(sessionId, row.id, true);
     await nextFrame();
-    await list.current?.scrollToKey({ key: row.id, viewOffset: JUMP_MARGIN, viewPosition: 0, animated: false });
+    await list.current?.scrollToKey({ key: rowId, viewOffset: JUMP_MARGIN, viewPosition: 0, animated: false });
     const node = list.current?.getScrollableNode();
-    const step = node?.querySelector(`[data-step="${CSS.escape(stepId)}"]`);
+    const step = node?.querySelector(selector);
     if (!node || !step) return;
     step.firstElementChild!.animate([{ backgroundColor: "var(--color-accent-surface)" }, {}], 1600);
     // 上方的行量出真实高度后位置还会变，稳定之前逐帧对准。
@@ -101,7 +102,22 @@ export function Thread({ sessionId }: { sessionId: string }) {
       const off = step.getBoundingClientRect().top - node.getBoundingClientRect().top - JUMP_MARGIN;
       if (Math.abs(off) >= 1) void list.current?.scrollToOffset({ offset: node.scrollTop + off, animated: false });
     }
-  }, [hold, sessionId]);
+  }, [hold]);
+  /** 跳到某一步，先展开它所在的合并行。 */
+  const reveal = useCallback((stepId: string) => {
+    const row = latest.current.items.find((item) => item.type === "steps" && item.steps.some((step) => step.id === stepId));
+    if (!row) return;
+    setExpanded(sessionId, row.id, true);
+    return jump(row.id, `[data-step="${CSS.escape(stepId)}"]`);
+  }, [jump, sessionId]);
+  // 从话题或主对话跳过来，等这次交回载入后再滚过去。
+  const target = useApp(({ revealResult }) => revealResult?.sessionId === sessionId ? revealResult : undefined);
+  const resultId = target && entries.find((item) => isResult(item, target.topicSessionId, target.revision))?.id;
+  useEffect(() => {
+    if (!resultId) return;
+    topicResultRevealed();
+    void nextFrame().then(() => jump(resultId, `[data-result="${CSS.escape(resultId)}"]`));
+  }, [jump, resultId]);
   useEffect(() => {
     feed.reveal = (stepId) => void reveal(stepId);
     return () => {
@@ -129,6 +145,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             onScroll={measure}
             style={{ height: "100%" }}
             contentContainerStyle={{ paddingTop: 30, paddingBottom: 40 }}
+            ListHeaderComponent={topic ? <div className="tn-lane pb-3.5"><Divider icon={<MessageSquareText />}>{t("topic.opened")}</Divider></div> : undefined}
             ListFooterComponent={<div className="tn-lane pt-4"><TurnStatus sessionId={sessionId} /></div>}
           />
         </div>

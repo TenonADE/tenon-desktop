@@ -1,12 +1,13 @@
-import { ShieldCheck, Waypoints } from "lucide-react";
+import { ChevronRight, MessageSquarePlus, MessageSquareText, ShieldCheck, Waypoints } from "lucide-react";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
-import { setPage } from "@/state/actions";
+import { newTopic, openSession, setPage } from "@/state/actions";
 import { SIDEBAR, useShell, useSidebarOpen } from "@/state/shell";
-import { composerHost, isSuperAgent, sessionRuntimeLabel, useApp } from "@/state/store";
+import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
 import { DisplayDialog } from "./computers/display-dialog";
@@ -34,19 +35,40 @@ import { TaskView } from "./task-view";
 import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
 
+/** 话题标题前面的总管名，点击回到主对话。 */
+function MainLink({ id }: { id: string }) {
+  const name = useApp((state) => titleOf(state.sessions[id]?.session));
+  const hostId = useApp((state) => composerHost(state).id);
+  return (
+    <>
+      <button
+        type="button" title={name} onClick={() => openSession(id, hostId)}
+        className="no-drag max-w-2/5 min-w-0 shrink truncate rounded-sm text-[13px] text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {name}
+      </button>
+      <ChevronRight aria-hidden className="-mx-1 size-3.5 shrink-0 text-fg-subtle" />
+    </>
+  );
+}
+
 function Header() {
   const t = useT();
   const selectedId = useApp((state) => state.selectedId);
-  const title = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.title : undefined));
-  const agent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, composerHost(state).plugins));
+  const title = useApp((state) => (selectedId ? titleOf(state.sessions[selectedId]?.session) : undefined));
+  const agent = useApp((state) => selectedId ? isSuperAgent(state, selectedId) : !!superAgent(state.draft.plugins, composerHost(state).plugins));
+  const topicOf = useApp((state) => selectedId ? state.sessions[selectedId]?.session?.topicOf : state.draft.topic?.mainId);
+  const canOpen = useApp((state) => agent && composerHost(state).connection.status === "open" && composerHost(state).features.topics);
   const runtime = useApp((state) => selectedId ? sessionRuntimeLabel(state, selectedId) : undefined);
   const panels = useApp((state) => composerHost(state).features.plugins);
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
-  const heading = selectedId ? title || t("common.unnamedSession") : t(agent ? "app.newSuperAgent" : "app.newSession");
+  const heading = title ?? t(topicOf ? "topic.new" : agent ? "app.newSuperAgent" : "app.newSession");
   return (
     <TopBar>
       {/* 首页自己有大标题，顶栏只留给读屏。 */}
-      <h1 className={selectedId ? "min-w-0 truncate text-[13px] font-medium" : "sr-only"}>{heading}</h1>
+      {topicOf && <MainLink id={topicOf} />}
+      <h1 title={title} className={selectedId || topicOf ? "min-w-0 truncate text-[13px] font-medium" : "sr-only"}>{heading}</h1>
+      {topicOf && selectedId && <Pill><MessageSquareText />{t("topic.pill")}</Pill>}
       {selectedId && agent && <Pill><Waypoints />{t("app.superAgent")}</Pill>}
       {runtime && <Pill>{runtime}</Pill>}
       {selectedId && <MirrorPill sessionId={selectedId} />}
@@ -54,6 +76,7 @@ function Header() {
         <Pill className="border-status-waiting text-status-waiting"><ShieldCheck />{t("app.unattended")}</Pill>
       )}
       <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
+        {selectedId && canOpen && <Button size="sm" onClick={() => newTopic(selectedId)}><MessageSquarePlus />{t("topic.open")}</Button>}
         {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
         {selectedId && <OverviewButton sessionId={selectedId} />}
         {selectedId && <BoardButton sessionId={selectedId} />}

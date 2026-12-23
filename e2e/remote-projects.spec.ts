@@ -91,7 +91,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       await expect(page.getByText("完成：登录重构", { exact: true })).toBeVisible();
       expect(sessions(homeB)).toHaveLength(1);
 
-      // 总管的工作目录在本机，另选 b-host 上的项目。
+      // 总管在本机，另选 b-host 上的项目。
       await nav.getByRole("button", { name: /^看看/ }).first().click();
       await newAgent(page, "启用总管");
       await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();

@@ -23,7 +23,7 @@ import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } fro
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
-import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, runHostId, runHostName, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, runHostId, runHostName, managedNames, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
 
 const PREVIEW = 5;
 const NO_ITEMS: never[] = [];
@@ -102,11 +102,12 @@ function Info({ sessionId }: { sessionId: string }) {
     if (!await window.tenon?.openDirectory(path)) toastError(t("overview.openFolderFailed"), path);
   };
   const scratch = isScratch(project);
+  const managed = useApp((state) => managedNames(state)?.join(t("common.listSep"))) || undefined;
   return (
     <Section id="info" title={t("overview.info")}>
       {project && (
         <>
-          <Row icon={<ProjectIcon icon={project.icon} />} label={t("overview.project")}>{scratch ? t("input.noProject") : project.name}</Row>
+          <Row icon={<ProjectIcon icon={project.icon} />} label={t(managed ? "composer.managed" : "overview.project")}>{managed ?? (scratch ? t("input.noProject") : project.name)}</Row>
           <Row
             icon={<FolderIcon open />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
             onClick={local ? () => void openFolder(project.path) : undefined}

@@ -1,20 +1,21 @@
 // 右侧边栏：标签、开合、宽度和最大化。内容全部来自插件。
-import { Maximize2, Minimize2, PanelRightClose, Plus, X } from "lucide-react";
+import { ChevronDown, Folder, Maximize2, Minimize2, PanelRightClose, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
 import { openPlugins } from "@/state/actions";
 import {
-  closeTab, openPanel, PANEL_WIDTH, panelOf, togglePanels, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
+  closeTab, openPanel, PANEL_WIDTH, panelContext, panelOf, placeSession, switchProject, togglePanels, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
   type PanelOption, type PanelTab, type Place,
 } from "@/state/panels";
 import { SIDEBAR, useShell } from "@/state/shell";
-import { useApp } from "@/state/store";
+import { managedProjects, useApp } from "@/state/store";
 import { MAIN_SPACE } from "../sidebar/resize-handle";
 import { PanelBody } from "./panel-body";
 import { PanelIcon } from "./panel-icon";
@@ -78,7 +79,7 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
   const t = useT();
   const plugin = useApp((state) => state.hosts[place.hostId]?.plugins.find((item) => item.manifest.id === tab.pluginId));
   const own = usePanels((state) => state.badges[tab.id]);
-  const badge = useViewBadge(place.hostId, { pluginId: tab.pluginId, viewId: tab.viewId, sessionId: place.sessionId, projectId: place.projectId }) ?? own;
+  const badge = useViewBadge(place.hostId, { pluginId: tab.pluginId, viewId: tab.viewId, ...panelContext(place, tab) }) ?? own;
   const panel = panelOf(plugin, tab.viewId);
   const title = tab.title || (panel ? localized(panel.title) : tab.viewId);
   const element = useRef<HTMLDivElement>(null);
@@ -140,6 +141,33 @@ function Empty({ hostId, options, hidden }: { hostId: string; options: PanelOpti
   );
 }
 
+/** 总管可以负责多个项目，在这里选面板打开哪一个。 */
+function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PanelTab; onSwitch(projectId: string | undefined): void }) {
+  const t = useT();
+  const host = useApp((state) => state.hosts[place.hostId]);
+  const plugin = host?.plugins.find((item) => item.manifest.id === tab.pluginId);
+  const managed = useApp(useShallow((state) => managedProjects(state) ?? []));
+  // 在另一台电脑上运行的总管，自己的文件夹不在这台电脑上。
+  const own = useApp((state) => place.sessionId !== undefined && !placeSession(state, place)?.remote);
+  if (!place.agent || panelOf(plugin, tab.viewId)?.requires !== "project" || managed.length + Number(own) < 2) return null;
+  const name = tab.projectId ? host?.projects.find(({ id }) => id === tab.projectId)?.name ?? tab.projectId : t("panels.ownFolder");
+  return (
+    <div className="flex h-9 shrink-0 items-center border-b border-line-subtle px-2">
+      <Menu>
+        <MenuTrigger render={<Button size="sm" variant="ghost" className="min-w-0 shrink" title={name} aria-label={t("panels.project", { name })} />}>
+          <Folder /><span className="truncate">{name}</span><ChevronDown className="size-3!" />
+        </MenuTrigger>
+        <MenuPopup>
+          <MenuRadioGroup value={tab.projectId ?? ""} onValueChange={(id: string) => onSwitch(id || undefined)}>
+            {managed.map((project) => <MenuRadioItem key={project.id} value={project.id} closeOnClick>{project.name}</MenuRadioItem>)}
+            {own && <MenuRadioItem value="" closeOnClick>{t("panels.ownFolder")}</MenuRadioItem>}
+          </MenuRadioGroup>
+        </MenuPopup>
+      </Menu>
+    </div>
+  );
+}
+
 function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
   const t = useT();
   const { tabs, active, width: wanted } = usePlaceState(place.key);
@@ -147,14 +175,14 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
   const maximized = usePanels((state) => state.maximized);
   const sidebar = useShell((state) => state.open);
   const { docked, width, max } = useLayout(wanted);
-  const [closing, setClosing] = useState<{ tab: PanelTab; title: string }>();
+  const [closing, setClosing] = useState<{ tab: PanelTab; title: string; then(): void }>();
   // 点开过的才加载，之后切走也留着。
   const [seen, setSeen] = useState<string[]>([]);
   if (active && !hidden && !seen.includes(active)) setSeen([...seen, active]);
 
-  const close = (tab: PanelTab, title: string) => {
-    if (tab.confirmClose) setClosing({ tab, title });
-    else closeTab(place, tab);
+  const close = (tab: PanelTab, title: string, then = () => closeTab(place, tab)) => {
+    if (tab.confirmClose) setClosing({ tab, title, then });
+    else then();
   };
   const move = (event: KeyboardEvent) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
@@ -209,15 +237,16 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
         {tabs.filter((tab) => seen.includes(tab.id)).map((tab) => (
           <div
             key={tab.id} role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
-            className={cn("absolute inset-0", tab.id !== active && "hidden")}
+            className={cn("absolute inset-0 flex flex-col", tab.id !== active && "hidden")}
           >
-            <PanelBody
+            <ProjectBar place={place} tab={tab} onSwitch={(projectId) => close(tab, tab.title ?? tab.viewId, () => switchProject(place, tab, projectId))} />
+            <div className="relative min-h-0 flex-1"><PanelBody
               tab={tab} place={place} find="panels" hidden={hidden || tab.id !== active}
               onUpdate={({ badge, ...change }) => {
                 if (Object.keys(change).length) updateTab(place.key, tab.id, change);
                 if (badge !== undefined) usePanels.setState(({ badges }) => ({ badges: { ...badges, [tab.id]: badge } }));
               }}
-            />
+            /></div>
           </div>
         ))}
       </div>
@@ -225,7 +254,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
         <DialogPopup title={t("panels.confirmTitle", { title: closing?.title ?? "" })} description={t("panels.confirmDesc")}>
           <div className="flex justify-end gap-2">
             <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
-            <Button variant="primary" onClick={() => { closeTab(place, closing!.tab); setClosing(undefined); }}>{t("common.close")}</Button>
+            <Button variant="primary" onClick={() => { closing!.then(); setClosing(undefined); }}>{t("common.close")}</Button>
           </div>
         </DialogPopup>
       </Dialog>

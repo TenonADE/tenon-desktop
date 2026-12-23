@@ -60,6 +60,8 @@ export interface Draft {
   remote?: RemoteTarget;
   plugins?: SessionPlugin[];
   config?: SessionConfig;
+  /** 正在给哪个总管开新话题。before 是在这之前的新任务草稿，离开时恢复。 */
+  topic?: { mainId: string; before: Draft };
 }
 
 export interface HostState extends HostInfo {
@@ -102,6 +104,8 @@ export interface AppState {
   requestId?: string | null;
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
+  /** 打开话题或主对话后要滚到的那次交回。 */
+  revealResult?: { sessionId: string; topicSessionId: string; revision: number };
   /** 每加一次，输入框就取得焦点。 */
   focusInput: number;
   /** superAgent 是当前总管的设置，侧栏照常显示。plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
@@ -217,8 +221,43 @@ export function peerHostName(state: AppState, peerId: string): string {
   return host?.name ?? t("panels.otherComputer");
 }
 
-export const isSuperAgent = (state: AppState, id: string) =>
-  !!superAgent(state.sessions[id]?.session?.plugins, sessionHost(state, id)?.plugins ?? []);
+export function isSuperAgent(state: AppState, id: string): boolean {
+  const session = state.sessions[id]?.session;
+  return !session?.topicOf && !!superAgent(session?.plugins, sessionHost(state, id)?.plugins ?? []);
+}
+
+/** 还没有名字的话题叫“新话题”，其他任务叫“未命名”。 */
+export const titleOf = (session: Session | undefined) => session?.title || t(session?.topicOf ? "topic.new" : "common.unnamedSession");
+
+/** 任务归在哪里：项目，或话题所属的总管。总管自己不属于项目。 */
+export function belongsTo(state: AppState, id: string): string {
+  const topicOf = state.sessions[id]?.session?.topicOf;
+  if (topicOf) return t("topic.of", { name: titleOf(state.sessions[topicOf]?.session) });
+  if (isSuperAgent(state, id)) return t("app.superAgent");
+  const project = sessionProject(state, id);
+  return !project || isScratch(project) ? t("sessions.noProject") : project.name;
+}
+
+/** 打开的总管、话题或新话题属于哪个总管，其他任务为 undefined。 */
+function openedAgent(state: AppState) {
+  const id = state.selectedId ?? state.draft.topic?.mainId;
+  const mainId = id && (state.sessions[id]?.session?.topicOf ?? id);
+  const host = mainId ? sessionHost(state, mainId) : undefined;
+  const binding = superAgent(mainId ? state.sessions[mainId]?.session?.plugins : undefined, host?.plugins ?? []);
+  return host && binding && { host, binding };
+}
+
+/** 打开的总管负责的本机项目，不含它自己的目录。 */
+export function managedProjects(state: AppState): Project[] | undefined {
+  const agent = openedAgent(state);
+  return agent?.host.projects.filter((project) => !isScratch(project) && agent.binding.projectIds?.includes(project.id));
+}
+
+/** 打开的总管负责的全部项目的名称，本机的在前。 */
+export function managedNames(state: AppState): string[] | undefined {
+  const local = managedProjects(state);
+  return local && [...local.map(({ name }) => name), ...(openedAgent(state)!.binding.remoteProjects ?? []).map(({ name, projectId }) => name ?? projectId)];
+}
 
 /** 派出这个任务的总管的名称。不是总管派出的，或那个总管不在已连接的电脑上时，返回 undefined。 */
 export function dispatcherName(state: AppState, id: string): string | undefined {

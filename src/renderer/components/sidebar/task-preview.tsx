@@ -5,7 +5,7 @@ import { HarnessMark } from "@/components/harness-mark";
 import { HostIcon, HostPlace } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { excerpt } from "@/lib/text";
-import { runHostId, runHostName, sessionProject, sessionRuntime, isScratch, sessionRuntimeLabel, useApp, useRowStatus, useSlice } from "@/state/store";
+import { runHostId, belongsTo, runHostName, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useRowStatus, useSlice } from "@/state/store";
 import { StatusMark, statusLabels } from "./status-slot";
 
 export const previewHandle = PreviewCard.createHandle<string>();
@@ -21,11 +21,10 @@ function Status({ id }: { id: string }) {
 }
 
 function Preview({ id }: { id: string }) {
-  const t = useT();
   const session = useSlice(id, (slice) => slice.session);
   const hostId = useApp((state) => runHostId(state, id));
   const computer = useApp((state) => runHostName(state, id));
-  const project = useApp((state) => sessionProject(state, id));
+  const place = useApp((state) => belongsTo(state, id));
   const agent = useApp((state) => sessionRuntimeLabel(state, id));
   const modelId = session?.config.modelId;
   const model = useApp((state) => session && sessionRuntime(state, session)?.models.find((item) => item.id === modelId)?.label) ?? modelId;
@@ -37,9 +36,9 @@ function Preview({ id }: { id: string }) {
     <>
       <div className="flex min-w-0 items-center gap-1.5 text-fg-subtle [&_svg]:size-3.5 [&_svg]:shrink-0">
         <HostIcon hostId={hostId} />
-        <HostPlace hostId={hostId} name={computer ?? ""} rest={` · ${!project || isScratch(project) ? t("sessions.noProject") : project.name}`} />
+        <HostPlace hostId={hostId} name={computer ?? ""} rest={` · ${place}`} />
       </div>
-      <div className="my-1 line-clamp-2 text-[13.5px] font-medium text-fg">{session?.title || t("common.unnamedSession")}</div>
+      <div className="my-1 line-clamp-2 text-[13.5px] font-medium text-fg">{titleOf(session)}</div>
       <div className="flex min-w-0 items-center gap-1.5 text-fg-muted">
         <HarnessMark name={agent} className="size-4 shrink-0" />
         <span className="truncate">{agent}{model && ` · ${model}`}</span>

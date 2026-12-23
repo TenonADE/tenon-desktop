@@ -71,7 +71,7 @@ function RemoveProject({ hostId, projectId, onDone }: { hostId: string; projectI
   const project = useApp((state) => state.hosts[hostId]?.projects.find((item) => item.id === projectId));
   const agents = useApp(useShallow((state) => state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.hostId === hostId ? state.sessions[id].session : undefined;
-    return session?.projectId !== projectId && session?.plugins?.some(({ projectIds }) => projectIds?.includes(projectId))
+    return session?.plugins?.some(({ projectIds }) => projectIds?.includes(projectId))
       ? [session.title || t("common.unnamedSession")] : [];
   })));
   const [busy, setBusy] = useState(false);
@@ -83,7 +83,6 @@ function RemoveProject({ hostId, projectId, onDone }: { hostId: string; projectI
       const { code, sessionId } = failure.error;
       const name = useApp.getState().sessions[sessionId]?.session?.title || t("common.unnamedSession");
       if (code === "SessionBusy") return t("project.removeBusy", { name });
-      if (code === "SuperAgentProject") return t("project.removeAgent", { name });
     }
     return errorText(failure);
   };

@@ -9,6 +9,7 @@ import { MessageEntry, ReplyEntry } from "./message-entry";
 import { CompactionRow, ErrorCard, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
 import { QuestionCard } from "./question-card";
 import { StepsRow } from "./steps";
+import { TopicProposal, TopicResult } from "./topic-entries";
 
 type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string };
 
@@ -28,6 +29,8 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
   notice: NoticeRow,
   approval: ApprovalRow,
   question: QuestionCard,
+  topicProposal: TopicProposal,
+  topicResult: TopicResult,
 };
 
 /** 与上一行的间距：用户说的话前面空得多一些，紧挨着的次要条目靠近一些。 */

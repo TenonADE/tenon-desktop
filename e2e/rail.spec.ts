@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { entries, mockOnline, newAgent, remotes, seedLanguage, shot, switchView, toggleComputers, withDesktop } from "./desktop";
+import { entries, mockOnline, remotes, seedLanguage, shot, switchView, toggleComputers, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const entry = (page: Page, name: string) => entries(page).getByRole("button", { name, exact: true });
@@ -83,26 +83,21 @@ test("模拟 daemon · 收起侧栏或在整页时，“任务”显示需要你
 test("模拟 daemon · 总管单独成组：多个总管跨电脑，两种视图共用，离线置灰仍能打开，派出的任务归到项目", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
-    await expect(agents(page).getByRole("listitem")).toHaveCount(4);
+    await expect(agents(page).getByRole("listitem")).toHaveCount(6);
     // 派出的任务在自己的项目下，标明由谁派出，不在总管组里再列。
     const worker = computer(page, "MacBook").getByRole("button", { name: /^受托：真机安装测试/ });
     await expect(worker).toContainText("由 Super agent 协调（唤醒） 派出");
     await expect(agents(page)).not.toContainText("受托：真机安装测试");
 
-    // 在 MacBook 上再建一个。
-    await page.getByRole("main").getByRole("button", { name: /本机/ }).click();
-    await page.getByRole("menuitemradio", { name: "MacBook" }).click();
-    await newAgent(page, "启用总管");
-    await box(page).fill("盯住移动端发布");
-    await page.getByRole("button", { name: "发送", exact: true }).click();
-    const remote = agents(page).getByRole("button", { name: /^盯住移动端发布/ }).first();
+    // MacBook 上的一个。
+    const remote = agents(page).getByRole("button", { name: /^总管：移动端/ }).first();
     await expect(remote).toContainText("MacBook");
-    await expect(agents(page).getByRole("listitem")).toHaveCount(5);
+    await remote.click();
     await page.mouse.move(700, 700);
     await shot(page, "rail-agents-light");
     await switchView(page, "全部对话");
-    await expect(agents(page).getByRole("listitem")).toHaveCount(5);
-    await expect(nav(page).getByRole("region", { name: "全部对话" })).not.toContainText("盯住移动端发布");
+    await expect(agents(page).getByRole("listitem")).toHaveCount(6);
+    await expect(nav(page).getByRole("region", { name: "全部对话" })).not.toContainText("总管：移动端");
     await switchView(page, "按文件夹");
 
     // 离线置灰，点击回到原对话。
@@ -110,8 +105,8 @@ test("模拟 daemon · 总管单独成组：多个总管跨电脑，两种视图
     await expect(remote.locator("xpath=ancestor::*[@data-row]")).toHaveCSS("opacity", "0.5");
     await entry(page, "新任务").click();
     await remote.click();
-    await expect(page.locator("header")).toContainText("盯住移动端发布");
-    await expect(agents(page).getByRole("listitem")).toHaveCount(5);
+    await expect(page.locator("header")).toContainText("总管：移动端");
+    await expect(agents(page).getByRole("listitem")).toHaveCount(6);
     await electron().evaluate(({ nativeTheme }) => { nativeTheme.themeSource = "dark"; });
     await page.mouse.move(700, 700);
     await shot(page, "rail-agents-dark");
@@ -119,7 +114,7 @@ test("模拟 daemon · 总管单独成组：多个总管跨电脑，两种视图
     // 从别的页面回来，仍是这个总管。
     await entry(page, "用量").click();
     await entry(page, "任务").click();
-    await expect(page.locator("header")).toContainText("盯住移动端发布");
+    await expect(page.locator("header")).toContainText("总管：移动端");
   });
 });
 
@@ -228,7 +223,7 @@ test("模拟 daemon · 取消勾选时，打开的对话留着，草稿搬到还
     await expect(page.getByRole("main").getByRole("img", { name: "电脑：MacBook" })).toBeVisible();
     await expect(box(page)).toHaveText("换台电脑做");
     await expect(computer(page, "本机")).toHaveCount(0);
-    await expect(agents(page)).toHaveCount(0);
+    await expect(agents(page).getByRole("listitem")).toHaveText([/总管：移动端/]);
   });
 });
 

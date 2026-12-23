@@ -6,10 +6,10 @@ import { Fold } from "./fold";
 import { TaskItem } from "./task-item";
 import { useTopTasks } from "./use-tasks";
 
-/** 显示的电脑上的总管，每个一行。派出的任务在各自的项目下，这里只带原生子助手。没有总管时不显示。 */
+/** 显示的电脑上的总管，每个一行。派出的任务在各自的项目下，这里只带话题和原生子助手。没有总管时不显示。 */
 export function Agents() {
   const t = useT();
-  const { agents } = useTopTasks();
+  const { agents, topics } = useTopTasks();
   const open = useShell((state) => !state.folded.agents);
   if (!agents.length) return null;
   return (
@@ -24,7 +24,7 @@ export function Agents() {
         </button>
       </h3>
       <Fold open={open}>
-        <ul>{agents.map((task) => <TaskItem key={task.id} node={task} pinnable={false} computer />)}</ul>
+        <ul>{agents.map((task) => <TaskItem key={task.id} node={task} topics={topics[task.id]} pinnable={false} computer />)}</ul>
       </Fold>
     </section>
   );

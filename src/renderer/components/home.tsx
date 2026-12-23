@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { inputKey, openSession } from "@/state/actions";
 import { chooseHost, useShownHosts } from "@/state/shell";
-import { draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, useApp, type AppState } from "@/state/store";
+import { belongsTo, draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, titleOf, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { Composer } from "./composer";
@@ -31,7 +31,7 @@ function ContinueRow({ id }: { id: string }) {
   const [title, harness, project] = useApp(useShallow((state) => {
     const session = state.sessions[id]?.session;
     const place = sessionProject(state, id);
-    return [session?.title, session && sessionRuntime(state, session)?.harness, isScratch(place) ? undefined : place?.name];
+    return [titleOf(session), session && sessionRuntime(state, session)?.harness, isScratch(place) && !session?.topicOf ? undefined : belongsTo(state, id)];
   }));
   if (status !== "waiting" && status !== "running" && status !== "unread") return null;
   return (
@@ -40,7 +40,7 @@ function ContinueRow({ id }: { id: string }) {
       className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
     >
       <HarnessMark name={harness ?? ""} className="size-4 shrink-0 text-fg-muted" />
-      <span className="min-w-0 flex-1 truncate">{title || t("common.unnamedSession")}</span>
+      <span className="min-w-0 flex-1 truncate">{title}</span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-fg-subtle">
         <StatusMark status={status} />
         {t(statusLabels[status])}
@@ -76,6 +76,7 @@ export function Home() {
     return !!(input?.text.trim() || input?.attachments?.length);
   });
   const agent = key === "$agent";
+  const topic = useApp((state) => !!state.draft.topic);
   // 草稿所在的电脑没勾选显示时，搬到勾选了的电脑上。正在创建的不搬。
   const shown = useShownHosts();
   const [creating] = useDraftCreating();
@@ -86,12 +87,12 @@ export function Home() {
     <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">
       <div className="mb-7.5 px-8 text-center">
         <h2 className="text-[28px] leading-[34px] font-medium tracking-[-0.02em] text-fg">
-          {t(agent ? "greeting.superAgent" : hello)}
+          {t(topic ? "topic.heading" : agent ? "greeting.superAgent" : hello)}
         </h2>
-        {agent && <p className="mx-auto mt-2 max-w-md text-fg-muted">{t("greeting.superAgentHint")}</p>}
+        {(agent || topic) && <p className="mx-auto mt-2 max-w-md text-fg-muted">{t(topic ? "topic.hint" : "greeting.superAgentHint")}</p>}
       </div>
       <Composer key={key} />
-      {!agent && <Continue hidden={typing} />}
+      {!agent && !topic && <Continue hidden={typing} />}
     </div>
   );
 }

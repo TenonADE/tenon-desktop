@@ -1,6 +1,6 @@
 import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { byRecent, foldTasks, folderOf, groupTasks, needsYou, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
+import { agentsIn, byRecent, foldTasks, folderOf, groupTasks, needsYou, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
 const session = (id: string, projectId: string, extra: Partial<Session> = {}): Session =>
@@ -30,6 +30,20 @@ describe("groupTasks", () => {
       session("worker", "b", { delegatedFrom: { sessionId: "root", delegationId: "d1" } }),
       session("root", "a"),
     ])).toEqual(["project:a:root(worker(sub))", "project:b:"]);
+  });
+
+  it("话题不算任务，按总管归组；总管解绑后，原来的总管和话题都不出现在任务列表里", () => {
+    const list = [
+      session("topic", "tmp", { topicOf: "boss", pinned: true }),
+      session("helper", "tmp", { kind: "subagent", parentSessionId: "topic" }),
+      session("boss", "tmp", { plugins: [{ pluginId: "super-agent" }] }),
+      session("a1", "a"),
+    ];
+    expect(outline([project("tmp", "scratch"), project("a")], list)).toEqual(["project:a:a1"]);
+    expect(outline([project("tmp", "scratch"), project("a")], list, [])).toEqual(["project:a:a1"]);
+    const sessions = Object.fromEntries(list.map((item) => [item.id, item]));
+    expect(agentsIn(["topic", "a1"], sessions, () => false)).toEqual(new Set(["boss"]));
+    expect(withinTask((id) => sessions[id], "helper", "boss")).toBe(true);
   });
 
   it("按协调角色识别总管，插件名不是 super-agent 也算；已停用但已安装的仍算；查不到的插件不算", () => {

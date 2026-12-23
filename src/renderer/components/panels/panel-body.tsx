@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { errorText, openPlugins, setPluginEnabled } from "@/state/actions";
-import { missing, placeSession, type PanelTab, type Place } from "@/state/panels";
+import { missing, panelContext, placeSession, type PanelTab, type Place } from "@/state/panels";
 import { canTogglePlugin, useApp } from "@/state/store";
 import { NativeView } from "./native-view";
 import { PanelNote } from "./panel-note";
@@ -23,7 +23,8 @@ export function PanelBody({ tab, place, find, hidden, multiHost, onUpdate }: {
   onUpdate(change: PanelUpdate): void;
 }) {
   const t = useT();
-  const { hostId, sessionId, projectId } = place;
+  const { hostId } = place;
+  const { sessionId, projectId } = panelContext(place, tab);
   const host = useApp((state) => state.hosts[hostId]);
   const session = useApp((state) => placeSession(state, place));
   // attempt 变化时重新打开网页。

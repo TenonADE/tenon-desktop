@@ -156,7 +156,8 @@ test("模拟 daemon · 总管设置页：侧栏保留，返回后滚动位置和
     await expect(nav.getByText("总管：跟进导出功能")).toBeVisible();
     await expect(conversation(page)).toBeHidden();
     for (const name of ["基本", "负责项目", "权限", "记忆与插件"]) await expect(view.getByRole("region", { name })).toBeVisible();
-    await expect(view.getByRole("checkbox", { name: "tenon", exact: true })).toBeDisabled();
+    await expect(view.getByRole("checkbox", { name: "tenon", exact: true })).toBeChecked();
+    await expect(view.getByRole("checkbox", { name: "tenon", exact: true })).toBeEnabled();
     // 所在电脑、换助手和本机项目分组都带本机标识，其他电脑不带。
     await expect(localMark(view.getByRole("region", { name: "基本" }))).toHaveCount(2);
     const projects = view.getByRole("region", { name: "负责项目" });
@@ -232,17 +233,36 @@ test("模拟 daemon · 总管设置页：侧栏保留，返回后滚动位置和
   });
 });
 
-test("模拟 daemon · 旧版电脑上的总管：角色说明和子任务审批提示更新，其余照常可用", async () => {
+test("模拟 daemon · 新建总管：可以不选项目，旧版电脑置灰并提示更新", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
+    const main = page.getByRole("main");
     await newAgent(page);
-    await page.getByRole("main").getByRole("button", { name: "电脑：本机" }).click();
-    await page.getByRole("menuitemradio", { name: /MacBook/ }).click();
-    await expect(page.getByRole("main").getByRole("button", { name: "电脑：MacBook" })).toBeVisible();
-    await send(page, "盯着移动端构建");
-    await expect(page.locator("header").getByRole("button", { name: "总管设置" })).toBeVisible();
+    await main.getByRole("button", { name: "电脑：本机" }).click();
+    const old = page.getByRole("menuitemradio", { name: /MacBook/ });
+    await expect(old).toHaveAttribute("aria-disabled", "true");
+    await expect(old).toContainText("需要更新");
+    await shot(page, "super-agent-new-outdated");
+    await page.keyboard.press("Escape");
+    // 默认负责一个项目，取消后仍能新建，设置里也不会列出总管自己的文件夹。
+    await main.getByRole("button", { name: "tenon", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "tenon", exact: true }).click();
+    await shot(page, "super-agent-new-projects");
+    await page.keyboard.press("Escape");
+    await send(page, "盯着用户反馈");
     const view = await agentSettings(page);
-    await expect(view.getByText("这台电脑上的 Tenon 版本较旧，还不支持这项设置")).toHaveCount(2);
+    for (const box of await view.getByRole("region", { name: "负责项目" }).getByRole("checkbox").all()) await expect(box).not.toBeChecked();
+  });
+});
+
+test("模拟 daemon · 旧版电脑上的总管：角色说明和子任务审批提示更新，不能开话题，其余照常可用", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("navigation").getByText("总管：移动端").click();
+    await expect(page.locator("header").getByRole("button", { name: "总管设置" })).toBeVisible();
+    await expect(page.locator("header").getByRole("button", { name: "开话题" })).toHaveCount(0);
+    const view = await agentSettings(page);
+    await expect(view.getByText("这台电脑上的 Tenon 版本较旧，还不支持这项设置")).toHaveCount(3);
     await expect(role(page)).toBeDisabled();
     await expect(localMark(view.getByRole("region", { name: "基本" }))).toHaveCount(0);
     await expect(approval(page)).toBeDisabled();

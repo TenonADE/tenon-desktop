@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
 import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
-import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp } from "@/state/store";
+import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Markdown } from "./markdown";
 import { cardClass, Divider } from "./row";
@@ -171,10 +171,10 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** 分叉出的会话顶部：来自哪个会话，点击回到原会话。 */
+/** 分叉出的会话顶部：来自哪个会话，点击回到原会话。话题在消息流开头另有说明。 */
 export function ForkedFrom({ sessionId }: { sessionId: string }) {
   const t = useT();
-  const from = useApp((state) => state.sessions[sessionId]?.session?.forkedFrom);
+  const from = useSlice(sessionId, ({ session }) => session?.topicOf ? undefined : session?.forkedFrom);
   const hostId = useApp((state) => state.sessions[sessionId]?.hostId);
   const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
   if (!from) return null;

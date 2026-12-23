@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { taskTree } from "@/lib/sidebar-groups";
+import { agentsIn, taskTree, type TaskNode } from "@/lib/sidebar-groups";
 import { useShownHosts } from "@/state/shell";
 import { isSuperAgent, useApp } from "@/state/store";
 
@@ -21,15 +21,20 @@ export function useTree(order: string[]) {
   return useMemo(() => taskTree(order, sessions), [order, sessions]);
 }
 
-/** 显示的电脑上的顶层任务，总管和其他任务分开。总管派出的算其他任务。 */
+/** 显示的电脑上的顶层任务，总管、话题和其他任务分开。话题按所属的总管归组。总管派出的算其他任务。 */
 export function useTopTasks() {
   const order = useShownOrder();
   const sessions = useSessions(order);
   const agentIds = useApp(useShallow((state) => order.filter((id) => isSuperAgent(state, id))));
   return useMemo(() => {
-    const ids = new Set(agentIds);
-    const top = taskTree(order, sessions, ids);
-    return { agents: top.filter(({ id }) => ids.has(id)), tasks: top.filter(({ id }) => !ids.has(id)) };
+    const ids = agentsIn(order, sessions, (id) => agentIds.includes(id));
+    const topics: Record<string, TaskNode[]> = {};
+    const top = taskTree(order, sessions, ids).filter((node) => {
+      const owner = sessions[node.id]?.topicOf;
+      if (owner) (topics[owner] ??= []).push(node);
+      return !owner;
+    });
+    return { agents: top.filter(({ id }) => ids.has(id)), topics, tasks: top.filter(({ id }) => !ids.has(id)) };
   }, [order, sessions, agentIds]);
 }
 

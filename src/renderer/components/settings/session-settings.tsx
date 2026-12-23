@@ -24,7 +24,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
   const unattended = useUnattended(sessionId);
 
   useEffect(() => () => { useShell.setState({ taskSettings: false }); }, []);
-  // 总管转到设置页，包括刚在弹窗里绑定成总管的。
+  // 总管转到设置页。
   useEffect(() => {
     if (!wanted || !agent) return;
     useShell.setState({ taskSettings: false });

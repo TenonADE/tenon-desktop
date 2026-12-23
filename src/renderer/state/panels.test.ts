@@ -1,10 +1,12 @@
 // 关闭标签时，不论流是否就绪、是否断线，插件都要收到 closed。
+import type { PluginInfo, Project, Session } from "@tenonade/protocol";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { commandError } from "../lib/mock/mock-daemon";
 import { RequestError, type PanelStream, type ProtocolClient } from "../lib/client";
 import { connections, type Connection } from "./connections";
-import { closeTab, livePanels, usePanels, type PanelTab, type Place } from "./panels";
-import { useApp } from "./store";
+import { closeTab, livePanels, missing, openTarget, panelContext, switchProject, updateTab, usePanels, type PanelTab, type Place } from "./panels";
+import { emptySlice } from "./session-reducer";
+import { updateHost, useApp } from "./store";
 
 const place: Place = { key: "local/p", hostId: "local", projectId: "p" };
 const tab: PanelTab = { id: "t", pluginId: "term", viewId: "shell", state: { terminalId: "1" } };
@@ -68,4 +70,49 @@ it("插件不在运行或没有存下内容时不重试", async () => {
   online("open");
   await settle();
   expect(openPanel).toHaveBeenCalledTimes(1);
+});
+
+it("总管里按项目工作的面板打开负责的项目：文件在哪个项目就用哪个，可以换，关闭时带同一个项目", async () => {
+  const before = useApp.getState();
+  const files: PluginInfo = {
+    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    manifest: { id: "files", name: "Files", version: "1.0.0", api: 1, entry: "main.mjs", contributes: {
+      panels: [{ id: "files", title: "文件", icon: "folder", kind: "web", entry: "index.html", requires: "project" }],
+      openers: [{ panel: "files", accepts: ["file"] }],
+    } },
+  };
+  const boss: PluginInfo = { ...files, manifest: { ...files.manifest, id: "boss", contributes: { coordinator: true } } };
+  const project = (id: string): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/code/" + id });
+  const session: Session = {
+    type: "Session", id: "main", projectId: "own", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {},
+    plugins: [{ pluginId: "boss", projectIds: ["a", "b"] }],
+  };
+  updateHost("local", { plugins: [files, boss], projects: [{ ...project("own"), kind: "scratch" }, project("a"), project("b")] });
+  useApp.setState({ selectedId: "main", sessions: { main: { ...emptySlice("main"), session } } });
+  const at: Place = { key: "main", hostId: "local", sessionId: "main", projectId: "a", agent: true };
+  const tabs = () => usePanels.getState().places.main!.tabs;
+  const contexts = () => tabs().map((item) => panelContext(at, item));
+
+  openTarget({ type: "file", path: "/code/b/x.ts" }, "local");
+  openTarget({ type: "file", path: "/code/a/x.ts" }, "local");
+  openTarget({ type: "file", path: "/code/a/y.ts" }, "local");
+  // 总管自己文件夹里的记录仍按会话打开。
+  openTarget({ type: "file", path: "/agents/main/spec.md" }, "local");
+  expect(contexts()).toEqual([{ projectId: "b" }, { projectId: "a" }, { sessionId: "main" }]);
+
+  openPanel.mockResolvedValue(stream());
+  updateTab("main", tabs()[0]!.id, { state: 1 });
+  switchProject(at, tabs()[0]!, "a");
+  expect(contexts()).toEqual([{ projectId: "a" }, { projectId: "a" }, { sessionId: "main" }]);
+  expect(usePanels.getState().places.main!.active).toBe(tabs()[0]!.id);
+  await settle();
+  expect(openPanel).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: "b", state: 1 }), expect.anything());
+  expect(openPanel.mock.lastCall![0]).not.toHaveProperty("sessionId");
+
+  const option = { plugin: files, panel: files.manifest.contributes.panels![0]! };
+  const remote = { ...session, remote: { peerId: "p", workspaceProvider: "w" } };
+  expect(missing(option, at, remote)).toBeUndefined();
+  expect(missing(option, { ...at, projectId: undefined }, session)).toBeUndefined();
+  expect(missing(option, { ...at, projectId: undefined }, remote)).toBe("project");
+  useApp.setState(before, true);
 });

@@ -8,7 +8,7 @@ import { RequestError, type PanelStream } from "../lib/client";
 import { isCoordinator, superAgent } from "../lib/plugins";
 import { openPeerSession, selectSession } from "./actions";
 import { clientFor, viewKey, type ViewRef } from "./connections";
-import { composerHost, sessionHost, useApp, type AppState, type HostState } from "./store";
+import { composerHost, managedProjects, sessionHost, useApp, type AppState, type HostState } from "./store";
 
 export const PANEL_WIDTH = { min: 320, initial: 460 };
 /** 保留最近用过的这么多个任务或项目。 */
@@ -19,13 +19,18 @@ export interface Place {
   key: string;
   hostId: string;
   sessionId?: string;
+  /** 在总管和它的话题里是默认打开的项目。 */
   projectId?: string;
+  /** 总管和它的话题。它们不属于项目，按项目工作的面板要选一个负责的项目。 */
+  agent?: boolean;
 }
 
 export interface PanelTab {
   id: string;
   pluginId: string;
   viewId: string;
+  /** 总管里打开的是哪个负责的项目，省略时是总管自己的文件夹。 */
+  projectId?: string;
   /** 面板自己改过的标题。 */
   title?: string;
   /** 面板存下的内容，重新打开时交还给它。 */
@@ -71,8 +76,11 @@ export const livePanels = new Map<string, LivePanel>();
 
 function placeOf(state: AppState): Place {
   const hostId = composerHost(state).id;
-  if (state.selectedId) return { key: state.selectedId, hostId, sessionId: state.selectedId };
-  const { projectId } = state.draft;
+  const managed = managedProjects(state);
+  const agent = managed && { agent: true, projectId: managed[0]?.id };
+  if (state.selectedId) return { key: state.selectedId, hostId, sessionId: state.selectedId, ...agent };
+  const { projectId, topic } = state.draft;
+  if (topic) return { key: `topic:${topic.mainId}`, hostId, ...agent };
   return { key: `${hostId}/${projectId ?? ""}`, hostId, projectId };
 }
 
@@ -96,10 +104,24 @@ export const panelOf = (plugin: PluginInfo | undefined, viewId: string) =>
   plugin?.manifest.contributes.panels?.find((panel) => panel.id === viewId);
 
 /** 缺少的条件。协调插件的面板只属于它的总管。在另一台电脑上执行的任务，文件不在这台电脑上。 */
-export function missing({ plugin, panel: { requires } }: PanelOption, { sessionId, projectId }: Place, session: Session | undefined): "agent" | "session" | "project" | undefined {
+export function missing({ plugin, panel: { requires } }: PanelOption, { sessionId, projectId, agent }: Place, session: Session | undefined): "agent" | "session" | "project" | undefined {
   if (isCoordinator(plugin) && !session?.plugins?.some((binding) => binding.pluginId === plugin.manifest.id)) return "agent";
   if (requires === "session" && !sessionId) return "session";
-  if (requires === "project" && (sessionId ? session?.remote : !projectId)) return "project";
+  if (requires === "project" && !(agent && projectId) && (sessionId ? session?.remote : !projectId)) return "project";
+}
+
+/** 打开面板时告诉插件的任务或项目。只带项目时，插件在那个项目的文件夹里工作。 */
+export function panelContext({ sessionId, projectId, agent }: Place, tab: PanelTab): { sessionId?: string; projectId?: string } {
+  if (agent && tab.projectId) return { projectId: tab.projectId };
+  return sessionId ? { sessionId } : { projectId };
+}
+
+/** 在总管里打开面板时用哪个项目：文件在哪个项目里就用哪个，不在负责的项目里就用总管自己的文件夹。 */
+function projectFor({ sessionId, projectId, agent }: Place, { requires }: PluginPanel, target?: PluginLink): string | undefined {
+  if (!agent || requires !== "project") return;
+  if (!sessionId || (target?.type !== "file" && target?.type !== "diff")) return projectId;
+  return managedProjects(useApp.getState())!.filter(({ path }) => target.path.startsWith(path + "/"))
+    .toSorted((a, b) => b.path.length - a.path.length)[0]?.id;
 }
 
 export const placeSession = (state: AppState, { sessionId }: Place) => sessionId === undefined ? undefined : state.sessions[sessionId]?.session;
@@ -130,13 +152,15 @@ export const togglePanels = (): void => {
 
 /** 在右侧边栏打开一个面板。已经打开的切过去，允许多个的面板另开一个。target 交给已打开的面板。 */
 export function openPanel(pluginId: string, viewId: string, { target }: { target?: PluginLink } = {}): void {
-  const { key, hostId } = currentPlace();
+  const place = currentPlace();
+  const { key, hostId } = place;
   const panel = panelOf(useApp.getState().hosts[hostId]?.plugins.find((plugin) => plugin.manifest.id === pluginId), viewId);
   if (!panel) return;
   const { tabs, active } = usePanels.getState().places[key] ?? EMPTY;
-  const same = tabs.filter((tab) => tab.pluginId === pluginId && tab.viewId === viewId);
+  const projectId = projectFor(place, panel, target);
+  const same = tabs.filter((tab) => tab.pluginId === pluginId && tab.viewId === viewId && (!target || tab.projectId === projectId));
   const existing = panel.multiple && !target ? undefined : same.find((tab) => tab.id === active) ?? same.at(-1);
-  const tab = existing ?? { id: crypto.randomUUID(), pluginId, viewId };
+  const tab = existing ?? { id: crypto.randomUUID(), pluginId, viewId, projectId };
   if (target) usePanels.setState(({ targets }) => ({ targets: { ...targets, [tab.id]: [...targets[tab.id] ?? [], target] } }));
   updatePlace(key, () => ({ open: true, active: tab.id, tabs: existing ? tabs : [...tabs, tab] }));
 }
@@ -229,13 +253,22 @@ async function sendClosed(closing: Closing, opened?: Promise<PanelStream>): Prom
 export function closeTab(place: Place, tab: PanelTab): void {
   const live = livePanels.get(tab.id);
   const { pluginId, viewId, state } = tab;
-  const { hostId, sessionId, projectId } = place;
+  const { hostId } = place;
   if (live) live.closing = true;
-  void sendClosed({ hostId, command: { type: "OpenPluginPanel", pluginId, viewId, sessionId, projectId, state } }, live?.opened);
+  void sendClosed({ hostId, command: { type: "OpenPluginPanel", pluginId, viewId, ...panelContext(place, tab), state } }, live?.opened);
   updatePlace(place.key, ({ tabs, active }) => {
     const at = tabs.findIndex((item) => item.id === tab.id);
     const rest = tabs.filter((item) => item.id !== tab.id);
     return { tabs: rest, active: active === tab.id ? (rest[at] ?? rest.at(-1))?.id : active };
   });
   usePanels.setState(({ badges, targets }) => ({ badges: without(badges, tab.id), targets: without(targets, tab.id) }));
+}
+
+/** 把总管里的一个面板换到另一个项目：原来的关掉，在同一位置重新打开。 */
+export function switchProject(place: Place, tab: PanelTab, projectId: string | undefined): void {
+  const at = usePanels.getState().places[place.key]!.tabs.indexOf(tab);
+  const { pluginId, viewId } = tab;
+  closeTab(place, tab);
+  const next = { id: crypto.randomUUID(), pluginId, viewId, projectId };
+  updatePlace(place.key, ({ tabs }) => ({ active: next.id, tabs: tabs.toSpliced(at, 0, next) }));
 }

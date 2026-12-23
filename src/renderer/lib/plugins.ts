@@ -91,14 +91,12 @@ export function toggleBinding(plugins: SessionPlugin[], pluginId: string, bound:
   return bound ? [...others, { pluginId }] : others;
 }
 
-/** 主项目始终是工作目录，也属于负责的项目。其他电脑上的项目不传就保持不变。 */
-export function manageProjects(
-  bindings: SessionPlugin[], pluginId: string, primary: string, ids: string[], remote?: ManagedRemoteProject[],
-): SessionPlugin[] {
-  return bindings.map((binding) => {
-    if (binding.pluginId !== pluginId) return binding;
-    const [first, ...rest] = remote ?? binding.remoteProjects ?? [];
-    return { pluginId, projectIds: [primary, ...ids.filter((id) => id !== primary)], ...(first && { remoteProjects: [first, ...rest] }) };
+/** 总管负责的项目，不分主次，可以只有其他电脑上的。 */
+export function manageProjects(bindings: SessionPlugin[], pluginId: string, ids: string[], remote: ManagedRemoteProject[]): SessionPlugin[] {
+  const [first, ...rest] = ids;
+  const [remoteFirst, ...remoteRest] = remote;
+  return bindings.map((binding) => binding.pluginId !== pluginId ? binding : {
+    pluginId, ...(first && { projectIds: [first, ...rest] }), ...(remoteFirst && { remoteProjects: [remoteFirst, ...remoteRest] }),
   });
 }
 

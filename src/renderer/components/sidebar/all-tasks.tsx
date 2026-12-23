@@ -17,7 +17,7 @@ function Section({ name, tasks, now }: { name: string; tasks: TaskNode[]; now: n
   );
 }
 
-/** 显示的电脑上的对话，不含总管，按最近活动排列。 */
+/** 显示的电脑上的对话，不含总管和话题，按最近活动排列。 */
 export function AllTasks() {
   const t = useT();
   const now = useNow();
@@ -34,7 +34,7 @@ export function AllTasks() {
     <>
       <Section name={t("sidebar.pinned")} tasks={pinned} now={now} />
       <Section name={t("view.all")} tasks={others} now={now} />
-      {order.length === 0 && <p className="px-2 pt-1 text-[12.5px] text-fg-subtle">{t("sidebar.empty")}</p>}
+      {tasks.length === 0 && <p className="px-2 pt-1 text-[12.5px] text-fg-subtle">{t("sidebar.empty")}</p>}
     </>
   );
 }

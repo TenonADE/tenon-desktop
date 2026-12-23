@@ -9,7 +9,7 @@ import { useT } from "@/i18n";
 import { matches } from "@/lib/palette";
 import { errorText, listArchived, openSession, restoreSession } from "@/state/actions";
 import { useShownHosts } from "@/state/shell";
-import { sessionProject, isScratch, useApp } from "@/state/store";
+import { belongsTo, titleOf, useApp } from "@/state/store";
 
 function Archived({ close }: { close(): void }) {
   const t = useT();
@@ -17,7 +17,7 @@ function Archived({ close }: { close(): void }) {
   const shownHosts = useShownHosts();
   const tasks = useApp(useShallow((state) => all?.filter(({ id }) => shownHosts.includes(state.sessions[id]?.hostId ?? ""))));
   const [query, setQuery] = useState("");
-  const projects = useApp(useShallow((state) => (tasks ?? []).map((session) => sessionProject(state, session.id))));
+  const places = useApp(useShallow((state) => (tasks ?? []).map((session) => belongsTo(state, session.id))));
   useEffect(() => {
     let current = true;
     const load = () => void listArchived().then(
@@ -32,13 +32,7 @@ function Archived({ close }: { close(): void }) {
       unsubscribe();
     };
   }, [t]);
-  const rows = (tasks ?? []).map((session, index) => {
-    const project = projects[index];
-    return {
-      id: session.id, title: session.title || t("common.unnamedSession"),
-      place: !project || isScratch(project) ? t("sessions.noProject") : project.name,
-    };
-  });
+  const rows = (tasks ?? []).map((session, index) => ({ id: session.id, title: titleOf(session), place: places[index]! }));
   const shown = rows.filter((row) => matches(query, `${row.title} ${row.place}`));
   return (
     <>

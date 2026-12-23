@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { CHUNK, MAX_ATTACHMENTS, MAX_FILE, decodeBytes, encodeBytes, prepareImage } from "../lib/attachments";
 import { RequestError } from "../lib/client";
 import { clientFor } from "./connections";
-import { flushInputs, inputHost, setInput } from "./outbox";
+import { flushInputs, inputHost, isDraftKey, setInput } from "./outbox";
 import { uploads, useApp, type AppState, type Upload } from "./store";
 
 export type InputAttachment = Attachment;
@@ -16,7 +16,7 @@ export function useUpload(id: string): Upload["status"] | undefined {
 
 export function attachmentBlock(state: AppState, key: string): "unsupported" | "remote" | undefined {
   if (!inputHost(state, key)?.features.attachments) return "unsupported";
-  if (key === "$draft" || key === "$agent" ? state.draft.remote : state.sessions[key]?.session?.remote) return "remote";
+  if (isDraftKey(key) ? state.draft.remote : state.sessions[key]?.session?.remote) return "remote";
 }
 
 export function attachmentError(error: unknown): string {

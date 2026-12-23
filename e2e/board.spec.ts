@@ -124,7 +124,7 @@ test("真实 daemon · 总管派出的任务结束后，卡片和任务面板自
       await once(daemon, "message", { signal: AbortSignal.timeout(10_000) });
       tenon(home, "plugin", "enable", "super-agent");
       const lead = tenon(home, "runtime", "list").runtimes.find((runtime: { harness: string }) => runtime.harness === "lead").id;
-      const create = (title: string) => tenon(home, "session", "create", "--project", projectId, "--runtime", lead, "--title", title, "--plugin", "super-agent").id;
+      const create = (title: string) => tenon(home, "session", "create", "--runtime", lead, "--title", title, "--plugin", "super-agent", "--managed-project", projectId).id;
       const boss = create("总管甲");
       create("总管乙");
       const page = await start();

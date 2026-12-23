@@ -16,7 +16,7 @@ interface ShellState {
   folded: Record<string, boolean>;
   /** 没勾选显示的电脑。只影响界面列出什么，连接和任务照常。记没勾选的，新添加的电脑就默认显示。 */
   hiddenHosts: string[];
-  /** 点过“再显示 N 个”的分组、点开的“需要你”，只在本次运行里有效。 */
+  /** 点过“再显示 N 个”的分组、点开的“需要你”、展开的话题（topics:总管 ID），只在本次运行里有效。 */
   expanded: Record<string, boolean>;
   /** 插件页和各插件整页选了哪台电脑，键为 plugins 或“插件 ID/视图 ID”，只在本次运行里有效。 */
   pageHosts: Record<string, string>;
@@ -40,6 +40,8 @@ interface ShellState {
   tidyHost?: string;
   /** 正在哪台电脑上选目录，用来添加项目。 */
   browsingHost?: string;
+  /** 关掉了快满提醒的话题。 */
+  quietTopics: Record<string, boolean>;
   /** 主区够宽时是否显示任务概览。 */
   overview: boolean;
   /** 打开的任务旁边放不放得下概览，没有打开任务时为 undefined。 */
@@ -50,11 +52,11 @@ interface ShellState {
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
   width: SIDEBAR.initial, open: true, allTasks: false, folded: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
-  palette: false, history: false, addingHost: false, taskSettings: false,
+  palette: false, history: false, addingHost: false, taskSettings: false, quietTopics: {},
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",
-  partialize: ({ width, open, allTasks, folded, hiddenHosts, overview }) => ({ width, open, allTasks, folded, hiddenHosts, overview }),
+  partialize: ({ width, open, allTasks, folded, hiddenHosts, quietTopics, overview }) => ({ width, open, allTasks, folded, hiddenHosts, quietTopics, overview }),
 }));
 
 /** 项目 ID 只在一台电脑内唯一，加上电脑 ID。 */

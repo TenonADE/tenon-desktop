@@ -222,20 +222,14 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     tenon(home, "project", "add", root);
     await expect(nav(page).getByText("留着的任务", { exact: true })).toBeVisible();
 
-    // 总管的工作目录不能移除，它负责的其他项目可以，先说明会缩小负责范围。
+    // 总管负责的项目可以移除，先说明会缩小负责范围。
     tenon(home, "plugin", "enable", "super-agent");
     const other = join(home, "other");
     mkdirSync(other);
     const managed = tenon(home, "project", "add", other);
-    const agent = tenon(home, "session", "create", "--project", added.id, "--runtime", runtimes[0].id, "--title", "盯发布",
+    tenon(home, "session", "create", "--runtime", runtimes[0].id, "--title", "盯发布",
       "--plugin", "super-agent", "--managed-project", managed.id);
     await expect(nav(page).getByText("盯发布", { exact: true })).toBeVisible();
-    await removeFrom(page, "本机", "sample");
-    await page.getByRole("menuitem", { name: "移除项目" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "移除项目" }).click();
-    await expect(page.getByRole("alert")).toContainText("这是总管“盯发布”的工作目录");
-    await shot(page, "project-remove-agent");
-    await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
     await removeFrom(page, "本机", "other");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
     await expect(page.getByRole("dialog")).toContainText("总管 盯发布 将不再负责这个项目");
@@ -244,7 +238,6 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     await page.getByRole("dialog").getByRole("button", { name: "移除项目" }).click();
     await expect(project(page, "本机", "other")).toHaveCount(0);
 
-    tenon(home, "session", "archive", agent.id);
     await removeFrom(page, "本机", "sample");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "移除项目" }).click();

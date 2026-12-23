@@ -172,13 +172,12 @@ export function usePluginBindings(sessionId: string, onChanged: (injections: Ses
 
 export type PluginBindings = ReturnType<typeof usePluginBindings>;
 
-/** 绑定插件的开关。 */
+/** 绑定插件的开关。总管插件只在新建总管时绑定，这里不列。 */
 export function SessionPlugins({ sessionId, bindings: { bound, blocked, disabled, change } }: { sessionId: string; bindings: PluginBindings }) {
   const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
   const plugins = useApp((state) => sessionHost(state, sessionId)?.plugins) ?? [];
-  const ids = bindableIds(plugins, bound).filter((id) => !session?.delegatedFrom ||
-    !plugins.find((p) => p.manifest.id === id)?.manifest.contributes.coordinator);
+  const ids = bindableIds(plugins, bound).filter((id) => !plugins.find((p) => p.manifest.id === id)?.manifest.contributes.coordinator);
   const provider = session?.remote?.workspaceProvider;
   const everywhere = plugins.filter((plugin) => plugin.enabled && plugin.autoBind).map((plugin) => localized(plugin.manifest.name));
 
