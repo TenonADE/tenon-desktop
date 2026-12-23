@@ -1,7 +1,7 @@
 // 内置整页的附加通道。每台电脑独立打开、分配额度和关闭。
 import { panelCapabilities, type PanelHost, type PanelToPage } from "@tenonade/protocol/panel";
 import { useEffect, useRef } from "react";
-import { HostIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import type { PanelStream } from "@/lib/client";
 import { clientFor } from "@/state/connections";
 import { useShownHosts } from "@/state/shell";
@@ -50,8 +50,9 @@ export class PanelHosts {
       const old = this.slots.get(host.id);
       const available = host.status === "opening";
       if (old && (old.host.status === host.status || available && ["ready", "failed"].includes(old.host.status))) {
-        if (old.host.name !== host.name || old.host.icon !== host.icon) {
-          Object.assign(old.host, { name: host.name, icon: host.icon });
+        if (old.host.name !== host.name || old.host.icon !== host.icon ||
+            old.host.localMark?.icon !== host.localMark?.icon || old.host.localMark?.label !== host.localMark?.label) {
+          Object.assign(old.host, { name: host.name, icon: host.icon, localMark: host.localMark });
           changed = true;
         }
         continue;
@@ -96,10 +97,10 @@ export class PanelHosts {
   }
 }
 
-// 直接取 HostIcon 的绘制结果，保留自定义颜色和表情，不向网页传 HTML。
+// 直接取 HostIcon 和 LocalMark 的绘制结果，保留自定义颜色和表情，不向网页传 HTML。
 function iconURL(element: Element) {
   const color = getComputedStyle(element).color;
-  const svg = element instanceof SVGElement ? element.outerHTML :
+  const svg = element instanceof SVGElement ? element.outerHTML.replace(' xmlns="http://www.w3.org/2000/svg"', "") :
     `<svg viewBox="0 0 16 16"><text x="8" y="13" text-anchor="middle" font-size="14">${element.innerHTML}</text></svg>`;
   return "data:image/svg+xml," + encodeURIComponent(svg.replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" color="${color}" `));
 }
@@ -112,7 +113,10 @@ export function HostChannels({ channels, pluginId, viewId }: { channels: PanelHo
   useEffect(() => {
     const sync = () => channels.sync(shown.map((id, i) => {
       const host = hosts[id]!;
-      return { id, name: host.name, icon: iconURL(icons.current!.children[i]!), status: availability(host, pluginId, viewId) };
+      const row = icons.current!.children[i]!;
+      const mark = row.querySelector<HTMLElement>('[role="img"]');
+      const localMark = mark ? { icon: iconURL(mark.firstElementChild!), label: mark.title } : undefined;
+      return { id, name: host.name, icon: iconURL(row.firstElementChild!), localMark, status: availability(host, pluginId, viewId) };
     }), pluginId, viewId, locale);
     sync();
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -123,5 +127,5 @@ export function HostChannels({ channels, pluginId, viewId }: { channels: PanelHo
       unwatch();
     };
   }, [channels, pluginId, viewId, locale, shown, hosts]);
-  return <div hidden ref={icons}>{shown.map((id) => <HostIcon key={id} hostId={id} />)}</div>;
+  return <div hidden ref={icons}>{shown.map((id) => <span key={id}><HostIcon hostId={id} /><LocalMark hostId={id} /></span>)}</div>;
 }
