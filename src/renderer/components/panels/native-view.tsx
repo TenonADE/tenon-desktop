@@ -44,6 +44,7 @@ function Actions({ ids, itemId, scope: { hostId, view, actions } }: { ids: strin
 }
 
 function Item({ item, scope }: { item: PluginViewItem; scope: Scope }) {
+  const { hostId } = scope;
   const { link } = item;
   const openable = useApp(canOpen(link));
   const body = (
@@ -60,17 +61,17 @@ function Item({ item, scope }: { item: PluginViewItem; scope: Scope }) {
   return (
     <li className="border-line-subtle py-1 not-last:border-b">
       {openable
-        ? <button type="button" className={cn(row, "outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus")} onClick={() => openTarget(link!)}>{body}</button>
+        ? <button type="button" className={cn(row, "outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus")} onClick={() => openTarget(link!, hostId)}>{body}</button>
         : <div className={row}>{body}</div>}
       {!!item.actions?.length && <div className="px-2 pb-1.5 pl-7.5"><Actions ids={item.actions} itemId={item.id} scope={scope} /></div>}
     </li>
   );
 }
 
-function Value({ text, link }: { text: string; link?: PluginLink }) {
+function Value({ text, link, hostId }: { text: string; link?: PluginLink; hostId: string }) {
   const openable = useApp(canOpen(link));
   return openable
-    ? <button type="button" className="text-left wrap-break-word text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus" onClick={() => openTarget(link!)}>{text}</button>
+    ? <button type="button" className="text-left wrap-break-word text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus" onClick={() => openTarget(link!, hostId)}>{text}</button>
     : <span className="selectable wrap-break-word whitespace-pre-wrap">{text}</span>;
 }
 
@@ -94,7 +95,7 @@ function Content({ content, title, scope }: { content: PluginViewContent; title:
             {content.fields.map((field, at) => (
               <div key={at} className="contents">
                 <dt className="text-fg-muted">{localized(field.label)}</dt>
-                <dd className="text-fg"><Value text={localized(field.value)} link={field.link} /></dd>
+                <dd className="text-fg"><Value text={localized(field.value)} link={field.link} hostId={scope.hostId} /></dd>
               </div>
             ))}
           </dl>

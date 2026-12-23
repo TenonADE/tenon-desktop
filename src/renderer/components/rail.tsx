@@ -33,6 +33,7 @@ export function Rail() {
   const pluginsSupported = useApp((state) => composerHost(state).features.plugins);
   const inAgent = useApp((state) => !!superAgent(selectedId ? state.sessions[selectedId]?.session?.plugins : state.draft.plugins, composerHost(state).plugins));
   const agent = useSuperAgent();
+  const hostId = useApp((state) => composerHost(state).id);
   const plugins = useApp((state) => composerHost(state).plugins);
   const last = useRef<string>(undefined);
   useEffect(() => {
@@ -55,7 +56,7 @@ export function Rail() {
         <RailButton icon={Waypoints} label={superAgentLabel(agent)} active={!page && inAgent} disabled={agent.status === "starting"} onClick={() => void openSuperAgent(agent)} />
       )}
       {plugins.filter((plugin) => plugin.enabled).flatMap(({ manifest }) => (manifest.contributes.pages ?? []).map((view) => {
-        const id = pageId(manifest.id, view.id);
+        const id = pageId(hostId, manifest.id, view.id);
         return <RailButton key={id} icon={view.icon} label={localized(view.title)} active={page === id} onClick={() => setPage(id)} />;
       }))}
       {pluginsSupported && (

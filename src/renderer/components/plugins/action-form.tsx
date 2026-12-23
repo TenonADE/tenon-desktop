@@ -97,10 +97,16 @@ function useAction({ action, hostId, target }: ActionProps) {
   };
 }
 
-/** 没有字段的动作只是一个按钮。 */
+/** 没有字段的动作只是一个按钮，结果在按钮下方另起一行。 */
 export function ActionButton(props: ActionProps) {
-  const { busy, title, run, dialog } = useAction(props);
-  return <><Button size="sm" disabled={busy} onClick={() => run({})}>{busy && <Spinner />}{title}</Button>{dialog}</>;
+  const { busy, result, title, run, dialog } = useAction(props);
+  return (
+    <>
+      <Button size="sm" disabled={busy} onClick={() => run({})}>{busy && <Spinner />}{title}</Button>
+      {result && <p role="status" className="selectable order-last basis-full text-xs whitespace-pre-wrap text-fg-muted">{result}</p>}
+      {dialog}
+    </>
+  );
 }
 
 /** 动作表单：只有文本、布尔、枚举和宿主选择器，按清单字段原生渲染。 */
@@ -123,7 +129,7 @@ export function ActionForm({ initial, ...props }: ActionProps & { initial?: Plug
           onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />
       ))}
       <div className="flex items-center gap-2">
-        {result !== undefined && <p role="status" className="selectable min-w-0 flex-1 text-xs whitespace-pre-wrap text-fg-muted">{result}</p>}
+        {result && <p role="status" className="selectable min-w-0 flex-1 text-xs whitespace-pre-wrap text-fg-muted">{result}</p>}
         <Button type="submit" size="sm" className="ml-auto" disabled={busy || !ready}>
           {busy && <Spinner />}{title}
         </Button>

@@ -8,7 +8,7 @@ import type { PanelStream } from "@/lib/client";
 import { mountPanel, panelEnvironment } from "@/lib/panel-host";
 import { errorText } from "@/state/actions";
 import { clientFor } from "@/state/connections";
-import { livePanels, openTarget, usePanels } from "@/state/panels";
+import { livePanels, openTarget, usePanels, type LivePanel } from "@/state/panels";
 import { useTheme } from "@/theme";
 
 /** 网页最多有这么多条没处理完的消息，处理掉一半再要新的。 */
@@ -30,12 +30,13 @@ export interface WebPanelProps {
   onEnd(reason: string | undefined): void;
 }
 
-function validLink(link: PluginLink): boolean {
+/** focused 表示这个面板正显示着，而且焦点在它里面。 */
+function validLink(link: PluginLink, focused: boolean): boolean {
   switch (link?.type) {
     case "session": return typeof link.sessionId === "string";
     case "file": case "diff": return typeof link.path === "string";
-    // 只有用户点击才能打开网址，避免面板自己把内容带出去。
-    case "url": return /^https?:\/\//i.test(link.url) && navigator.userActivation.isActive;
+    // 只有用户在这个面板里点击才能打开网址，避免面板自己把内容带出去。userActivation 是整个窗口的，点别处也算，所以还要看焦点。
+    case "url": return focused && /^https?:\/\//i.test(link.url) && navigator.userActivation.isActive;
     default: return false;
   }
 }
@@ -64,6 +65,7 @@ export function WebPanel(props: WebPanelProps) {
     let stream: PanelStream | undefined;
     let port: MessagePort | undefined;
     let done = false;
+    const live: LivePanel = {};
     const finish = (reason?: string) => {
       if (done) return;
       done = true;
@@ -72,7 +74,7 @@ export function WebPanel(props: WebPanelProps) {
 
     // 网页每次加载都送来新的端口，对应一次新的打开。
     function connect(next: MessagePort) {
-      stream?.close("detached");
+      void stream?.close("detached");
       port?.close();
       stream = undefined;
       port = next;
@@ -84,8 +86,10 @@ export function WebPanel(props: WebPanelProps) {
         onMessage: (payload) => { if (port === next) send({ type: "message", payload }); },
         onEnd: (reason) => { if (port === next) finish(reason); },
       });
+      live.opened = opened;
       opened.then((panel) => {
-        if (done || port !== next) return panel.close("detached");
+        if (live.closing && port === next) return;
+        if (done || port !== next) return void panel.close("detached");
         stream = panel;
         post.current = send;
         send({ type: "opened", context: panel.context, state });
@@ -107,7 +111,7 @@ export function WebPanel(props: WebPanelProps) {
             return;
           case "update": return latest.current.onUpdate(validUpdate(data.change));
           case "open":
-            if (validLink(data.link)) openTarget(data.link);
+            if (validLink(data.link, !latest.current.hidden && document.activeElement === frame.current)) openTarget(data.link, hostId);
             return;
           case "shortcut":
             if (PANEL_SHORTCUTS.includes(data.key)) runShortcut(data.key);
@@ -127,7 +131,7 @@ export function WebPanel(props: WebPanelProps) {
     }
     window.addEventListener("message", receive);
     const unwatch = usePanels.subscribe((state, before) => { if (state.targets !== before.targets) deliver(); });
-    livePanels.set(id, { close: () => stream?.close("closed") });
+    livePanels.set(id, live);
     setSrc(mount.url);
     return () => {
       done = true;
@@ -135,7 +139,7 @@ export function WebPanel(props: WebPanelProps) {
       unwatch();
       livePanels.delete(id);
       post.current = undefined;
-      stream?.close("detached");
+      if (!live.closing) void stream?.close("detached");
       port?.close();
       mount.unmount();
     };

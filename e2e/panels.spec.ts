@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
@@ -20,8 +20,8 @@ function prepare(home: string, name = "sample") {
   return project;
 }
 
-function install(home: string) {
-  tenon(home, "plugin", "install", fixture, "--yes");
+function install(home: string, path = fixture) {
+  tenon(home, "plugin", "install", path, "--yes");
   tenon(home, "plugin", "enable", "panels");
 }
 
@@ -45,7 +45,13 @@ async function openFrom(page: Page, name: string) {
 }
 
 async function say(page: Page, text: string) {
-  await web(page).locator("#text").fill(text);
+  const input = web(page).locator("#text");
+  // 应用刚启动时，第一次鼠标点击偶尔到不了 iframe，先确认能点到。
+  await expect(async () => {
+    await input.click();
+    await expect(input).toBeFocused({ timeout: 500 });
+  }).toPass();
+  await input.fill(text);
   await web(page).locator("#send").click();
 }
 
@@ -124,6 +130,15 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       await expect(side).toBeHidden();
       await page.keyboard.press(`${key}+Backslash`);
 
+      // 其他组合键归网页。
+      for (const [text, combo] of [["设置", `${key}+Comma`], ["后退", `${key}+BracketLeft`], ["新任务", `${key}+n`]] as const) {
+        await web(page).locator("#text").focus();
+        await page.keyboard.press(combo);
+        await page.waitForTimeout(150);
+        await expect(web(page).locator("body"), text).toHaveAttribute("data-kept", "yes");
+        await expect(side, text).toBeVisible();
+      }
+
       // 语言和深浅即时生效，网页不重新加载。
       const background = () => web(page).locator("html").evaluate((node) => getComputedStyle(node).backgroundColor);
       const light = await background();
@@ -160,7 +175,7 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
 
       // 重启后标签、宽度和面板自己存的内容都在，没点开的标签不加载。
       page = await start();
-      const again = sidebar(page);
+      let again = sidebar(page);
       await expect(again.getByRole("tab")).toHaveText(["列表", "网页", "第二个"]);
       await expect(web(page).locator("#log")).toHaveText("第二个");
       await expect(again.locator("iframe")).toHaveCount(1);
@@ -173,10 +188,34 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       const confirm = page.getByRole("dialog", { name: "关闭“busy”？" });
       await confirm.getByRole("button", { name: "取消" }).click();
       await expect(again.getByRole("tab")).toHaveCount(3);
-      await again.getByRole("button", { name: "关闭 busy" }).click();
-      await confirm.getByRole("button", { name: "关闭", exact: true }).last().click();
+      // 重启后还没点开也照样确认，关闭时插件收到 closed。
+      await again.getByRole("tab", { name: "列表" }).click();
+      page = await start();
+      again = sidebar(page);
+      await expect(again.getByRole("list", { name: "列表" })).toBeVisible();
+      await expect(again.locator("iframe")).toHaveCount(0);
+      await again.getByRole("button", { name: "关闭 busy" }).click({ force: true });
+      await page.getByRole("dialog", { name: "关闭“busy”？" }).getByRole("button", { name: "关闭", exact: true }).last().click();
       await expect(again.getByRole("tab")).toHaveCount(2);
       await expect.poll(() => calls(home, "panel.close").at(-1)?.params.reason).toBe("closed");
+
+      // 插件还没答应打开就关闭：随后收到 closed，不是 detached。
+      const pid = Number(readFileSync(join(home, "plugin-data/panels/starts"), "utf8").trim().split("\n").at(-1));
+      const closes = calls(home, "panel.close").length;
+      const opens = calls(home, "panel.open").length;
+      process.kill(pid, "SIGSTOP");
+      try {
+        await openFrom(page, "网页");
+        await expect(web(page).locator("#send")).toHaveText("发送");
+        await page.waitForTimeout(300);
+        await again.getByRole("button", { name: /^关闭 / }).last().click();
+        await expect(again.getByRole("tab")).toHaveCount(2);
+      } finally {
+        process.kill(pid, "SIGCONT");
+      }
+      await expect.poll(() => calls(home, "panel.close").length).toBe(closes + 1);
+      const { streamId } = calls(home, "panel.open")[opens]!.params;
+      expect(calls(home, "panel.close").at(-1)!.params).toEqual({ streamId, reason: "closed" });
 
       // 崩溃后说明原因，点一下重新打开；停用后引导去插件页，启用后自己恢复。
       await again.getByRole("tab", { name: "网页" }).click();
@@ -208,7 +247,14 @@ test("web 面板 · 沙箱不能联网、读桌面端或打开网址，大量输
     await once(udp, "listening");
     const ports = { tcp: (tcp.address() as AddressInfo).port, udp: udp.address().port };
     const daemon = await startDaemon(home);
-    install(home);
+    // 去掉夹具登记的打开方式，网址才会交给系统浏览器。
+    const plugin = join(home, "no-openers");
+    cpSync(fixture, plugin, { recursive: true });
+    const file = join(plugin, "tenon-plugin.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8"));
+    delete manifest.contributes.openers;
+    writeFileSync(file, JSON.stringify(manifest));
+    install(home, plugin);
     try {
       const page = await start();
       await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
@@ -282,6 +328,15 @@ test("web 面板 · 沙箱不能联网、读桌面端或打开网址，大量输
       await (await frame(page)).evaluate(() => window.tenonPanel.open({ type: "url", url: "https://example.com/silent" }));
       await page.waitForTimeout(300);
       expect(await opened()).toEqual([]);
+      // 点的是桌面端别的地方，不算在面板里点过。
+      await page.getByRole("main").getByRole("textbox").first().click();
+      await (await frame(page)).evaluate(() => window.tenonPanel.open({ type: "url", url: "https://example.com/elsewhere" }));
+      await page.waitForTimeout(300);
+      expect(await opened()).toEqual([]);
+      // 确认上面确实处在用户点击的有效期内。
+      expect(await page.evaluate(() => navigator.userActivation.isActive)).toBe(true);
+      await say(page, "https://example.com/inside");
+      await expect.poll(opened).toEqual(["https://example.com/inside"]);
 
       // 每条要 20 毫秒处理：插件发出的数量最多比处理完的多一个窗口。
       const sent = () => existsSync(join(home, "plugin-data/panels/sent")) ? readFileSync(join(home, "plugin-data/panels/sent"), "utf8").trim().split("\n").length : 0;
@@ -348,6 +403,15 @@ test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复�
       await expect(web(page).locator("#cwd")).toHaveText(project, { timeout: 30_000 });
       await expect(web(page).locator("#log")).toHaveText("远端");
       expect(existsSync(join(home, "plugin-data/panels"))).toBe(false);
+
+      // 断线时关闭，重新连上后插件仍会收到 closed。
+      await stop(daemon, "SIGTERM");
+      await expect(side.getByRole("status").filter({ hasText: "正在重新连接" })).toBeVisible();
+      await side.getByRole("button", { name: "关闭 远端" }).click();
+      expect(calls(remote, "panel.close").filter(({ params }) => params.reason === "closed")).toEqual([]);
+      daemon = await startDaemon(remote);
+      await expect.poll(() => calls(remote, "panel.close").at(-1)?.params.reason, { timeout: 30_000 }).toBe("closed");
+      expect(calls(remote, "panel.open").at(-1)!.params.state).toEqual({ log: "远端\n" });
     } finally {
       await stop(daemon, "SIGTERM");
     }

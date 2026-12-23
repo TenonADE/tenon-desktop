@@ -17,8 +17,8 @@ const actions: Record<string, () => void> = {
   "\\": togglePanels,
 };
 
-/** 面板网页会拦下这些键转给桌面端。Windows 和 Linux 的 Ctrl 组合键在终端里另有用处，只留必要的几个。 */
-export const PANEL_SHORTCUTS = isMac ? Object.keys(actions) : ["\\", "k", "b"];
+/** 面板网页只拦下协议约定的这几个键转给桌面端，其余都归网页。 */
+export const PANEL_SHORTCUTS = ["\\", "k", "b"];
 
 /** 返回 false 表示不是全局快捷键。有对话框时只认再按一次 ⌘K 关闭命令面板。 */
 export function runShortcut(key: string): boolean {

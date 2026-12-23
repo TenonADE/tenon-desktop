@@ -94,8 +94,8 @@ export interface AppState {
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
   draftOpened: number;
-  /** plugin: 后面是插件 ID 和整页的视图 ID。 */
-  page?: "plugins" | "settings" | `plugin:${string}/${string}`;
+  /** plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
+  page?: "plugins" | "settings" | `plugin:${string}/${string}/${string}`;
 }
 
 export function createHost({ id, name }: HostInfo): HostState {

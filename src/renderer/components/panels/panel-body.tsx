@@ -34,9 +34,9 @@ export function PanelBody({ tab, place, find, hidden, onUpdate }: {
   if (ended && !(plugin?.enabled && (plugin.manifest.activation || plugin.status === "running"))) setEnded(undefined);
   const toPlugins = <Button onClick={() => setPage("plugins")}>{t("panels.goPlugins")}</Button>;
 
-  if (host?.connection.status !== "open") return <PanelNote title={t("panels.offline")} icon={<Spinner />} />;
-  if (!host.features.pluginPanels) return <PanelNote title={t("panels.old")} />;
-  if (!plugin || !view) return <PanelNote title={t("panels.missing")} detail={t("panels.missingDesc")}>{toPlugins}</PanelNote>;
+  if (host && host.connection.status !== "open") return <PanelNote title={t("panels.offline")} icon={<Spinner />} />;
+  if (host && !host.features.pluginPanels) return <PanelNote title={t("panels.old")} />;
+  if (!host || !plugin || !view) return <PanelNote title={t("panels.missing")} detail={t("panels.missingDesc")}>{toPlugins}</PanelNote>;
 
   const { manifest, status } = plugin;
   const name = localized(manifest.name);

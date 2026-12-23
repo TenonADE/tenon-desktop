@@ -152,7 +152,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
   if (active && !hidden && !seen.includes(active)) setSeen([...seen, active]);
 
   const close = (tab: PanelTab, title: string) => {
-    if (usePanels.getState().confirms[tab.id]) setClosing({ tab, title });
+    if (tab.confirmClose) setClosing({ tab, title });
     else closeTab(place, tab);
   };
   const move = (event: KeyboardEvent) => {
@@ -212,10 +212,9 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
           >
             <PanelBody
               tab={tab} place={place} find="panels" hidden={hidden || tab.id !== active}
-              onUpdate={({ badge, confirmClose, ...change }) => {
+              onUpdate={({ badge, ...change }) => {
                 if (Object.keys(change).length) updateTab(place.key, tab.id, change);
                 if (badge !== undefined) usePanels.setState(({ badges }) => ({ badges: { ...badges, [tab.id]: badge } }));
-                if (confirmClose !== undefined) usePanels.setState(({ confirms }) => ({ confirms: { ...confirms, [tab.id]: confirmClose } }));
               }}
             />
           </div>

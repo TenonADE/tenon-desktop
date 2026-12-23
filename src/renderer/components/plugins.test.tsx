@@ -1,10 +1,12 @@
 // 插件相关界面的静态渲染测试。服务端渲染读取 store 的初始状态，所以用 seed 改写初始状态，测完还原。
 import type { ApprovalItem, PluginActivityItem, PluginInfo, PluginManifest, Session, ToolItem, UserMessageItem } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
+import { viewKey } from "@/state/connections";
 import { useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
+import { pageId, PluginPageView } from "./panels/plugin-page";
 import { SessionPlugins } from "./settings/session-settings";
 import { Contributions } from "./plugins/contributions";
 import { PluginDetail } from "./plugins/detail";
@@ -13,6 +15,9 @@ import { ApprovalRow } from "./thread/approval-card";
 import { MessageEntry } from "./thread/message-entry";
 import { PluginActivityRow } from "./thread/misc-entries";
 import { RequestDock } from "./thread/request-dock";
+
+// 主题模块加载时就要 document，这里的测试没有页面。
+vi.mock("@/theme", () => ({}));
 
 const initial = { ...useApp.getInitialState() };
 const seed = ({ sessions, selectedId, draft, ...host }: Partial<HostState> & Partial<Pick<AppState, "sessions" | "selectedId" | "draft">>) => {
@@ -47,6 +52,20 @@ const approval: ApprovalItem = {
   type: "approval", id: "a1", turnId: "t1", parentItemId: "tool1", status: "pending",
   prompt: "允许本次读取 config.json 吗？", options: ["allowOnce", "deny"],
 };
+
+describe("插件整页", () => {
+  it("显示页面所属电脑上的内容，与当前任务在哪台电脑无关", () => {
+    const page: PluginInfo = { ...installed, manifest: { ...superAgent, contributes: { pages: [{ id: "board", title: "看板", icon: "table", kind: "native" }] } } };
+    const features = { ...initial.hosts.local.features, plugins: true, pluginPanels: true };
+    const board = (title: string) => ({ [viewKey({ pluginId: "super-agent", viewId: "board" })]: { content: { type: "list" as const, items: [{ id: "1", title }] } } });
+    seed({ ...online, features, plugins: [page], pluginViews: board("本机的内容") });
+    const { local } = useApp.getInitialState().hosts;
+    useApp.getInitialState().hosts = { local, "b-host": { ...local, id: "b-host", pluginViews: board("另一台的内容") } };
+    const html = renderToStaticMarkup(<PluginPageView page={pageId("b-host", "super-agent", "board")} />);
+    expect(html).toContain("另一台的内容");
+    expect(html).not.toContain("本机的内容");
+  });
+});
 
 describe("安装预览", () => {
   it("列出清单的全部贡献", () => {

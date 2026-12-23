@@ -34,11 +34,24 @@ export async function blockPanelNetwork(devUrl: string | undefined): Promise<voi
 }
 
 export function servePanels(contents: () => WebContents | undefined): void {
-  const pending = new Map<number, (data: Uint8Array<ArrayBuffer> | null) => void>();
+  const pending = new Map<number, { target: WebContents; resolve(data: Uint8Array<ArrayBuffer> | null): void }>();
   let next = 0;
+  // 窗口刷新、崩溃或关闭后，之前的请求不会再有回应。
+  app.on("web-contents-created", (_event, created) => {
+    const clear = () => {
+      for (const [id, { target, resolve }] of pending) {
+        if (target !== created) continue;
+        pending.delete(id);
+        resolve(null);
+      }
+    };
+    created.on("did-navigate", clear);
+    created.on("render-process-gone", clear);
+    created.on("destroyed", clear);
+  });
   ipcMain.on(Channels.panelAsset, (event, requestId: number, data: Uint8Array<ArrayBuffer> | null) => {
     if (event.sender !== contents() || event.senderFrame !== event.sender.mainFrame) return;
-    pending.get(requestId)?.(data);
+    pending.get(requestId)?.resolve(data);
     pending.delete(requestId);
   });
   protocol.handle(PANEL_SCHEME, async ({ url, method }) => {
@@ -47,7 +60,7 @@ export function servePanels(contents: () => WebContents | undefined): void {
     const { host, pathname } = new URL(url);
     const path = decodeURIComponent(pathname.slice(1));
     const data = await new Promise<Uint8Array<ArrayBuffer> | null>((resolve) => {
-      pending.set(++next, resolve);
+      pending.set(++next, { target, resolve });
       target.send(Channels.panelAsset, next, host, path);
     });
     return new Response(data, {

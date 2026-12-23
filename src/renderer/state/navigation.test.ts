@@ -57,6 +57,17 @@ describe("后退、前进和浏览记录", () => {
     expect(trail()).toHaveLength(5);
   });
 
+  it("插件整页记下所在的电脑，后退回来仍是原来那台", () => {
+    const local = "plugin:local/p/board", there = "plugin:b-host/p/board";
+    setPage(there);
+    selectSession(a);
+    setPage(local);
+    expect(trail()).toEqual(["home", there, a, local]);
+    goBack();
+    goBack();
+    expect(useApp.getState().page).toBe(there);
+  });
+
   it("到头时不动，去新位置会清掉前进项", () => {
     goBack();
     expect(here()).toBe("home");

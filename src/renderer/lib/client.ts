@@ -81,8 +81,8 @@ export interface PanelStream {
   context: PluginContext;
   credit(count: number): void;
   send(payload: JsonValue): Promise<unknown>;
-  /** closed 表示用户关掉了面板，detached 只是暂时不看。 */
-  close(reason: "closed" | "detached"): void;
+  /** closed 表示用户关掉了面板，没送到时失败。detached 只是暂时不看，不会失败。 */
+  close(reason: "closed" | "detached"): Promise<unknown>;
 }
 
 export interface ClientOptions {
@@ -244,10 +244,10 @@ export class ProtocolClient {
       context,
       credit: (credit) => { if (this.panels.has(streamId)) this.send({ type: "Credit", streamId, credit }); },
       send: (payload) => this.request({ type: "PluginPanelMessage", streamId, payload }),
-      close: (reason) => {
-        if (this.panels.delete(streamId)) {
-          this.request({ type: reason === "closed" ? "ClosePluginPanel" : "Unsubscribe", streamId }).catch(() => {});
-        }
+      close: async (reason) => {
+        if (!this.panels.delete(streamId)) return;
+        if (reason === "closed") await this.request({ type: "ClosePluginPanel", streamId });
+        else await this.request({ type: "Unsubscribe", streamId }).catch(() => {});
       },
     };
   }

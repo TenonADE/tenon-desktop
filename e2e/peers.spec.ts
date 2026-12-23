@@ -144,6 +144,8 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       const side = page.getByRole("complementary", { name: "右侧边栏" });
       await side.getByRole("button", { name: "注意力队列" }).click();
       await expect(side.getByText("没有要处理的事项")).toBeVisible();
+      await side.getByRole("button", { name: "刷新注意力队列" }).click();
+      await expect(side.getByRole("status")).toHaveText("已刷新注意力队列");
       tenon(homeB, "plugin", "disable", "super-agent");
       await expect(side.getByText("“Super agent”已停用")).toBeVisible();
       tenon(homeB, "plugin", "enable", "super-agent");

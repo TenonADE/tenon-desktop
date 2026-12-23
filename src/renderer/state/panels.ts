@@ -1,11 +1,12 @@
 // 右侧边栏的状态：每个任务各记住打开的标签和宽度，没有任务时按项目记。存在本机，重启后保留。
-import type { JsonValue, PluginInfo, PluginLink, PluginPanel } from "@tenonade/protocol";
+import type { JsonValue, OpenPluginPanel, PluginInfo, PluginLink, PluginPanel } from "@tenonade/protocol";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
+import { RequestError, type PanelStream } from "../lib/client";
 import { openSession } from "./actions";
-import { connections } from "./connections";
+import { clientFor } from "./connections";
 import { composerHost, useApp, type AppState, type HostState } from "./store";
 
 export const PANEL_WIDTH = { min: 320, initial: 460 };
@@ -28,6 +29,8 @@ export interface PanelTab {
   title?: string;
   /** 面板存下的内容，重新打开时交还给它。 */
   state?: JsonValue;
+  /** 有没完成的工作，关闭前先确认。 */
+  confirmClose?: boolean;
 }
 
 interface PlaceState {
@@ -41,7 +44,6 @@ interface PanelsState {
   places: Record<string, PlaceState>;
   /** 以下只在本次运行有效，键为标签 ID。 */
   badges: Record<string, string>;
-  confirms: Record<string, boolean>;
   /** 等着交给面板打开的文件、改动或网址。 */
   targets: Record<string, PluginLink[]>;
   maximized: boolean;
@@ -51,14 +53,18 @@ interface PanelsState {
 const EMPTY: PlaceState = { open: false, width: PANEL_WIDTH.initial, tabs: [] };
 
 export const usePanels = create<PanelsState>()(persist((): PanelsState => ({
-  places: {}, badges: {}, confirms: {}, targets: {}, maximized: false, dragging: false,
+  places: {}, badges: {}, targets: {}, maximized: false, dragging: false,
 }), {
   name: "tenon:panels",
   partialize: ({ places }) => ({ places }),
 }));
 
-/** 正在显示的 web 面板，关闭标签时要先告诉插件。 */
-export const livePanels = new Map<string, { close(): void }>();
+/** 正在显示的 web 面板。closing 之后由 closeTab 负责关闭，面板卸载时不再当作暂时断开。 */
+export interface LivePanel {
+  opened?: Promise<PanelStream>;
+  closing?: boolean;
+}
+export const livePanels = new Map<string, LivePanel>();
 
 function placeOf(state: AppState): Place {
   const hostId = composerHost(state).id;
@@ -139,10 +145,10 @@ export function openerFor(state: AppState, type: PluginLink["type"]): PanelOptio
     plugin.manifest.contributes.openers?.some((opener) => opener.panel === panel.id && opener.accepts.some((kind) => kind === type)));
 }
 
-/** 打开任务、文件、改动或网址。没有面板能打开文件或改动时返回 false。 */
-export function openTarget(target: PluginLink): boolean {
+/** 打开任务、文件、改动或网址，任务按 hostId 所在的电脑找。没有面板能打开文件或改动时返回 false。 */
+export function openTarget(target: PluginLink, hostId = currentPlace().hostId): boolean {
   if (target.type === "session") {
-    openSession(target.sessionId, currentPlace().hostId);
+    openSession(target.sessionId, hostId);
     return true;
   }
   const opener = openerFor(useApp.getState(), target.type);
@@ -157,23 +163,45 @@ const without = <T,>(record: Record<string, T>, id: string) => {
   return others;
 };
 
+interface Closing {
+  hostId: string;
+  command: OpenPluginPanel;
+}
+
+/** 因为断线没能告诉插件的关闭，重新连上后补发。 */
+const unsent: Closing[] = [];
+
+useApp.subscribe(({ hosts }) => {
+  for (const closing of unsent.splice(0)) {
+    const host = hosts[closing.hostId];
+    if (host?.connection.status === "open") void sendClosed(closing);
+    else if (host) unsent.push(closing);
+  }
+});
+
+/** 没有打开着的面板时，带着它存下的内容接上再关，插件才知道是哪份工作不再需要。 */
+async function sendClosed(closing: Closing, opened?: Promise<PanelStream>): Promise<void> {
+  const { hostId, command } = closing;
+  if (!opened && command.state === undefined) return;
+  try {
+    const panel = await (opened ?? clientFor(hostId).openPanel(command, { onMessage() {}, onEnd() {} }));
+    await panel.close("closed");
+  } catch (error) {
+    // daemon 明确拒绝时插件已经不在运行，其余是断线。
+    if (!(error instanceof RequestError)) unsent.push(closing);
+  }
+}
+
 export function closeTab(place: Place, tab: PanelTab): void {
   const live = livePanels.get(tab.id);
-  const client = connections.get(place.hostId)?.client;
   const { pluginId, viewId, state } = tab;
-  const { sessionId, projectId } = place;
-  if (live) live.close();
-  // 重启后还没点开过的标签，插件那边可能留着上次的工作，接上再关掉它才知道不再需要。
-  else if (state !== undefined && client?.features.pluginPanels) {
-    client.openPanel({ type: "OpenPluginPanel", pluginId, viewId, sessionId, projectId, state }, { onMessage() {}, onEnd() {} })
-      .then((panel) => panel.close("closed"), () => {});
-  }
+  const { hostId, sessionId, projectId } = place;
+  if (live) live.closing = true;
+  void sendClosed({ hostId, command: { type: "OpenPluginPanel", pluginId, viewId, sessionId, projectId, state } }, live?.opened);
   updatePlace(place.key, ({ tabs, active }) => {
     const at = tabs.findIndex((item) => item.id === tab.id);
     const rest = tabs.filter((item) => item.id !== tab.id);
     return { tabs: rest, active: active === tab.id ? (rest[at] ?? rest.at(-1))?.id : active };
   });
-  usePanels.setState(({ badges, confirms, targets }) => ({
-    badges: without(badges, tab.id), confirms: without(confirms, tab.id), targets: without(targets, tab.id),
-  }));
+  usePanels.setState(({ badges, targets }) => ({ badges: without(badges, tab.id), targets: without(targets, tab.id) }));
 }
