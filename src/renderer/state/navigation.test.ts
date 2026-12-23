@@ -1,9 +1,9 @@
 // 位置记录跟着 useApp 走，任务来自模拟 daemon。
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { newDraft, selectSession, setPage, startClients } from "./actions";
+import { newDraft, openSuperAgentSettings, selectSession, setPage, startClients } from "./actions";
 import { goBack, goForward, neighbor, reachable, useNavigation, visitAt } from "./navigation";
 import { shownHostIds, useShell } from "./shell";
-import { pageId, useApp } from "./store";
+import { isSuperAgent, pageId, useApp } from "./store";
 
 let a: string, b: string, c: string;
 
@@ -26,7 +26,7 @@ beforeEach(() => {
 
 const here = () => useApp.getState().page ?? useApp.getState().selectedId ?? "home";
 const trail = () => useNavigation.getState().visits.map(({ page, sessionId }) => page ?? sessionId ?? "home");
-const can = (step: -1 | 1) => neighbor(useNavigation.getState(), useApp.getState().sessions, shownHostIds(useApp.getState().hosts), step) !== undefined;
+const can = (step: -1 | 1) => neighbor(useNavigation.getState(), useApp.getState(), shownHostIds(useApp.getState().hosts), step) !== undefined;
 
 /** 让任务暂时不存在。 */
 function without(id: string, run: () => void) {
@@ -56,6 +56,31 @@ describe("后退、前进和浏览记录", () => {
     goForward();
     expect(here()).toBe("plugins");
     expect(trail()).toHaveLength(5);
+  });
+
+  it("总管的设置页记下是哪个总管，后退前进回到它；不再是总管时跳过", () => {
+    const { sessionOrder, sessions } = useApp.getState();
+    const agent = sessionOrder.find((id) => isSuperAgent(useApp.getState(), id))!;
+    const other = sessionOrder.find((id) => id !== agent && !isSuperAgent(useApp.getState(), id))!;
+    selectSession(agent);
+    openSuperAgentSettings(agent);
+    selectSession(other);
+    expect(useNavigation.getState().visits.slice(1)).toMatchObject([{ sessionId: agent }, { page: "superAgent", sessionId: agent }, { sessionId: other }]);
+    goBack();
+    expect(useApp.getState()).toMatchObject({ page: "superAgent", selectedId: agent });
+    expect(useNavigation.getState().visits).toHaveLength(4);
+    goBack();
+    expect(useApp.getState()).toMatchObject({ page: undefined, selectedId: agent });
+    goForward();
+    goForward();
+    const slice = sessions[agent]!;
+    useApp.setState({ sessions: { ...sessions, [agent]: { ...slice, session: { ...slice.session!, plugins: [] } } } });
+    try {
+      goBack();
+      expect(useApp.getState()).toMatchObject({ page: undefined, selectedId: agent });
+    } finally {
+      useApp.setState({ sessions });
+    }
   });
 
   it("插件整页记下所在的电脑，后退回来仍是原来那台", () => {
@@ -105,7 +130,7 @@ describe("后退、前进和浏览记录", () => {
     selectSession(b);
     selectSession(a);
     without(b, () => {
-      expect(reachable(useNavigation.getState(), useApp.getState().sessions, ["local"])).toEqual([0, 3]);
+      expect(reachable(useNavigation.getState(), useApp.getState(), ["local"])).toEqual([0, 3]);
       goBack();
       expect(here()).toBe("home");
       goForward();

@@ -2,7 +2,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
-import { composerHost, LOCAL_HOST, useApp, type AppState } from "./store";
+import { composerHost, isFullPage, LOCAL_HOST, useApp, type AppState } from "./store";
 
 /** 侧栏宽度，含左侧 52 的图标栏。 */
 export const SIDEBAR = { min: 289, max: 480, initial: 324 };
@@ -34,8 +34,10 @@ interface ShellState {
   removingProject?: { hostId: string; projectId: string };
   /** 正在改名称和图标的电脑，带 projectId 时是它上面的项目。 */
   editing?: { hostId: string; projectId?: string };
-  /** 当前任务的设置弹窗。 */
+  /** 打开当前任务的设置：普通任务是弹窗，总管转到它的设置页。 */
   taskSettings: boolean;
+  /** 打开设置页时直接定位到这台电脑的“总管自动整理对话”。 */
+  tidyHost?: string;
   /** 正在哪台电脑上选目录，用来添加项目。 */
   browsingHost?: string;
   /** 主区够宽时是否显示任务概览。 */
@@ -61,12 +63,12 @@ export const groupKey = (hostId: string | undefined, id: string) => `${hostId ??
 /** 侧栏是否显示。插件页、插件整页和设置不带侧栏，离开后恢复原来的状态。 */
 export function useSidebarOpen(): boolean {
   const open = useShell((state) => state.open);
-  const page = useApp((state) => state.page);
-  return open && !page;
+  const full = useApp(isFullPage);
+  return open && !full;
 }
 
 export function toggleSidebar(): void {
-  if (!useApp.getState().page) useShell.setState(({ open }) => ({ open: !open, sliding: true }));
+  if (!isFullPage(useApp.getState())) useShell.setState(({ open }) => ({ open: !open, sliding: true }));
 }
 
 useApp.subscribe(({ page }, before) => {

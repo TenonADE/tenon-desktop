@@ -5,7 +5,7 @@ import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
-import type { Message, SessionEvent } from "@tenonade/protocol";
+import type { ListSessionsResult, Message, SessionEvent } from "@tenonade/protocol";
 import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge";
 
 const artifacts = resolve("e2e/artifacts");
@@ -256,4 +256,40 @@ export async function disconnected(page: Page, name: string) {
   await expect(banner).toBeVisible();
   await shot(page, name + "-disconnected");
   await expect(banner).toBeHidden();
+}
+
+/** 两个项目、只模拟模型的真实 daemon，委派和插件都是真的。 */
+export async function collaboration(run: (page: Page, home: string, start: () => Promise<Page>) => Promise<void>) {
+  await withDesktop("collaboration", async (start, home) => {
+    for (const project of ["sample", "website"]) {
+      const path = join(home, project);
+      mkdirSync(path);
+      tenon(home, "project", "add", path);
+    }
+    const daemon = fork(resolve("e2e/delegation-daemon.mjs"), ["--collaboration"], { env: { ...process.env, TENON_HOME: home } });
+    try {
+      await once(daemon, "message", { signal: AbortSignal.timeout(10_000) });
+      const page = await start();
+      await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
+      await run(page, home, start);
+    } finally {
+      if (daemon.exitCode === null && daemon.signalCode === null) {
+        const exit = once(daemon, "exit");
+        daemon.kill("SIGTERM");
+        await exit;
+      }
+    }
+  });
+}
+
+export function sessions(home: string) {
+  return (tenon(home, "session", "list") as ListSessionsResult).sessions;
+}
+
+/** 从标题栏打开当前总管的设置页。 */
+export async function agentSettings(page: Page) {
+  await page.locator("header").getByRole("button", { name: "总管设置" }).click();
+  const view = page.getByRole("region", { name: "总管设置" });
+  await expect(view).toBeVisible();
+  return view;
 }

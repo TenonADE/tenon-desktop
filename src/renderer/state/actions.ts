@@ -2,7 +2,7 @@
 import { decodeCommand } from "@tenonade/protocol";
 import type {
   UpdateDevice, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SteerTurn,
+  QuestionAnswer, RemoteTarget, Runtime, SendTurn, Session, SessionConfig, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetSuperAgentSettings, SteerTurn,
 } from "@tenonade/protocol";
 import type { HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -117,7 +117,7 @@ function detachHost(hostId: string): void {
     }
     return {
       hosts, sessions, nextConfig, sessionOrder: state.sessionOrder.filter((id) => sessions[id]),
-      ...(state.selectedId && !sessions[state.selectedId] ? { selectedId: null } : {}),
+      ...(state.selectedId && !sessions[state.selectedId] ? { selectedId: null, ...(state.page === "superAgent" && { page: undefined }) } : {}),
       ...(state.draft.hostId === hostId ? { draft: defaultDraft(hosts.local) } : {}),
     };
   });
@@ -1127,6 +1127,11 @@ export function setDelegationTools(sessionId: string, enabled: boolean) {
   return sessionClient(sessionId).request({ type: "SetDelegationTools", sessionId, enabled });
 }
 
+/** 只传要改的项，null 恢复默认。失败由调用方提示。 */
+export async function setSuperAgentSettings(sessionId: string, change: Omit<SetSuperAgentSettings, "type" | "sessionId">): Promise<void> {
+  putSession(sessionId, await sessionClient(sessionId).request({ type: "SetSuperAgentSettings", sessionId, ...change }));
+}
+
 export async function loadGlobalDelegationTools(hostId: string): Promise<void> {
   try {
     const { enabled } = await clientFor(hostId).request({ type: "GetGlobalDelegationTools" });
@@ -1173,6 +1178,11 @@ export function setPage(page: AppState["page"]): void {
   const { selectedId } = useApp.getState();
   if (!page && selectedId) markRead(selectedId);
   if (page === "settings" && useApp.getState().hosts.local.features.peerBinding) void loadPeers();
+}
+
+/** 打开一个总管的设置页。 */
+export function openSuperAgentSettings(id: string): void {
+  useApp.setState({ selectedId: id, requestId: undefined, page: "superAgent" });
 }
 
 /** 打开某台电脑的插件页。 */

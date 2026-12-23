@@ -536,7 +536,11 @@ export class MockDaemon {
     const enabled = !s.session.readOnly && s.session.canDelegate && this.globalDelegationTools && s.delegationTools;
     const plugins = [...this.plugins.values()].flatMap((plugin) => plugin.enabled &&
       (plugin.autoBind || s.session.plugins?.some((p) => p.pluginId === plugin.manifest.id)) ? pluginInjections(plugin.manifest) : []);
-    const items = [...(enabled ? DELEGATION_TOOLS : []), ...plugins];
+    const role = s.session.superAgentSettings?.roleInstructions;
+    const agent = s.session.plugins?.find(({ pluginId }) => this.plugins.get(pluginId)?.enabled && this.coordinates([{ pluginId }]));
+    const items = [...(enabled ? DELEGATION_TOOLS : []), ...plugins, ...(agent && role ? [{
+      source: `plugin:${agent.pluginId}`, name: "roleInstructions", kind: "prompt" as const, estimatedTokens: Math.ceil([...role].length / 4),
+    }] : [])];
     return {
       type: "SessionInjections",
       sessionId,
@@ -989,6 +993,14 @@ export class MockDaemon {
       case "SetAgentApproval":
         this.agentApproval = { sessions: command.sessions, superAgent: command.superAgent };
         return { type: "AgentApproval", ...this.agentApproval };
+      case "SetSuperAgentSettings": {
+        const { session } = this.must(command.sessionId);
+        if (!this.coordinates(session.plugins)) throw commandError("Forbidden", "Only users can change settings on Super Agent sessions");
+        const { superAgentSettings, ...rest } = session;
+        const { agentApproval = superAgentSettings?.agentApproval, roleInstructions = superAgentSettings?.roleInstructions } = command;
+        const settings = { ...(agentApproval !== null && agentApproval !== undefined && { agentApproval }), ...(roleInstructions && { roleInstructions }) };
+        return this.update(command.sessionId, { ...rest, ...(Object.keys(settings).length > 0 && { superAgentSettings: settings }) });
+      }
       case "UploadAttachment": {
         const { attachmentId: id, offset, size, name } = command;
         const file = this.files.get(id) ?? { bytes: new Uint8Array(size), received: 0, attachment: undefined };

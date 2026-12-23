@@ -1,15 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { useT } from "@/i18n";
 import { useApp, type HostState } from "@/state/store";
 
 export const selectClass = "h-7 min-w-0 rounded-md border border-line bg-raised px-1.5 text-xs";
 
 /** 设置页里带小标题的一段。 */
-export function SettingsGroup({ title, description, action, children }: {
-  title: string; description?: ReactNode; action?: ReactNode; children: ReactNode;
+export function SettingsGroup({ ref, title, description, action, children }: {
+  ref?: Ref<HTMLElement>; title: string; description?: ReactNode; action?: ReactNode; children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="mt-6 border-t border-line pt-4 first:mt-0 first:border-t-0 first:pt-0">
+    <section ref={ref} aria-label={title} className="mt-6 border-t border-line pt-4 first:mt-0 first:border-t-0 first:pt-0">
       <div className="mb-3 flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <h4 className="text-[13px] font-medium text-fg">{title}</h4>

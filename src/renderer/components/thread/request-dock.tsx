@@ -42,6 +42,8 @@ interface KeyScope {
 
 /** 这次按键能不能用来处理确认：焦点在卡片上，或输入框为空且没有打开的弹层。 */
 function acceptsKey(event: KeyboardEvent, { frame, composer, sentAt }: KeyScope): boolean {
+  // 总管设置页盖在对话上面时，看不见的卡片不接按键。
+  if (frame.current?.closest("[inert]")) return false;
   if (event.isComposing || event.keyCode === 229 || event.repeat) return false;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
   if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return false;

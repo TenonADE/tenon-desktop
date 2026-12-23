@@ -10,7 +10,7 @@ import { shortcut } from "@/lib/shortcuts";
 import { pickProject, newDraft, selectSession, setPage } from "@/state/actions";
 import { togglePanels } from "@/state/panels";
 import { shownHostIds, toggleOverview, toggleSidebar, useShell, useShownHosts } from "@/state/shell";
-import { composerHost, sessionProject, canAddProject, isScratch, LOCAL_HOST, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { composerHost, sessionProject, canAddProject, isFullPage, isScratch, LOCAL_HOST, selectRowStatus, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
 import { HarnessMark } from "./harness-mark";
 import { StatusSlot } from "./sidebar/status-slot";
@@ -42,6 +42,7 @@ function useActions(): Action[] {
   const panels = useApp((state) => composerHost(state).features.plugins);
   const plugins = useApp((state) => shown.some((id) => state.hosts[id]?.features.plugins));
   const onPage = useApp((state) => !!state.page);
+  const full = useApp(isFullPage);
   const canAdd = useApp(canAddProject) && shown.includes(LOCAL_HOST);
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return [
@@ -49,7 +50,7 @@ function useActions(): Action[] {
     ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlus, run: () => void pickProject() }] : []),
     ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: Waypoints, run: () => void openSuperAgent(agent) }] : []),
     ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: LayoutList, keys: shortcut("⇧O"), run: toggleOverview }] : []),
-    ...(onPage ? [] : [{ id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar }]),
+    ...(full ? [] : [{ id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar }]),
     ...(panels && !onPage ? [{ id: "panels", title: t("panels.title"), icon: PanelRight, keys: shortcut("\\"), run: togglePanels }] : []),
     // 只有一套深浅的主题不能切换。
     ...(!theme || (theme.light && theme.dark) ? [{

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { entries, newAgent, send, shot, withDesktop } from "./desktop";
+import { agentSettings, entries, newAgent, send, shot, withDesktop } from "./desktop";
 
 test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和动作、会话绑定、审批卡、唤醒轮", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
@@ -91,15 +91,19 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(page.getByText("Check the task ledger for updates.")).toBeVisible();
     await expect(page.getByRole("alert")).toContainText("插件出错：插件已退出");
     await shot(page, "plugins-wake");
-    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
-    const session = page.getByRole("dialog", { name: "任务设置" });
+    const session = await agentSettings(page);
     await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toBeChecked();
     await expect(session).toContainText("plugin:super-agent · task");
     await session.getByRole("checkbox", { name: "绑定 Probe" }).click();
     await expect(session).toContainText("plugin:probe · probe_echo");
     await shot(page, "plugins-session-settings");
+    // 解绑后不再是总管，回到对话，设置变回弹窗。
     await session.getByRole("checkbox", { name: "绑定 Super agent" }).click();
-    await expect(session).not.toContainText("plugin:super-agent");
+    await expect(session).toHaveCount(0);
+    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
+    const plain = page.getByRole("dialog", { name: "任务设置" });
+    await expect(plain).toContainText("plugin:probe · probe_echo");
+    await expect(plain).not.toContainText("plugin:super-agent");
     await page.keyboard.press("Escape");
 
     // 新会话可选绑定。
@@ -118,7 +122,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await send(page, "协调发布前检查");
     await expect(page.getByText(/收到：「协调发布前检查」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
-    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
+    await agentSettings(page);
     await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toBeChecked();
     await expect(session.getByRole("checkbox", { name: "绑定 Memory" })).toBeChecked();
   });

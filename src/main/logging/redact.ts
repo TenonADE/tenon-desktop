@@ -10,7 +10,7 @@ const id = (value?: string) => typeof value === "string" && uuid.test(value) ? v
 const number = (value?: number) => Number.isSafeInteger(value) ? value : undefined;
 const results = new Set(Object.values(commandResultTypes));
 const actions = ["navigate", "selectSession", "selectProject", "toggleSidebar", "allTasks", "palette", "history", "addingHost", "editing", "taskSettings", "overview"];
-const pages = ["settings", "plugins", "plugin", "session", "draft"];
+const pages = ["settings", "superAgent", "plugins", "plugin", "session", "draft"];
 const state = (value: unknown) => typeof value === "boolean" || (typeof value === "string" && pages.includes(value)) ? value : undefined;
 
 function stackFrames({ messageLength, frames }: ReturnType<typeof errorInfo>) {

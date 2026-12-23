@@ -6,7 +6,7 @@ import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
 import { MirrorPill } from "./mirror-pill";
-import { SessionHandoff } from "./settings/session-settings";
+import { SessionHandoff } from "./settings/session-controls";
 import { MessageEntry } from "./thread/message-entry";
 
 const initial = { ...useApp.getInitialState() };

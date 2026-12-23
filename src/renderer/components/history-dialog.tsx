@@ -28,7 +28,7 @@ interface Row {
 
 function rowsOf(state: AppState): Row[] {
   const navigation = useNavigation.getState();
-  return reachable(navigation, state.sessions, shownHostIds(state.hosts)).toReversed().map((index) => {
+  return reachable(navigation, state, shownHostIds(state.hosts)).toReversed().map((index) => {
     const { page, sessionId, at } = navigation.visits[index]!;
     const row = { index, page, current: index === navigation.index, time: ago(at) };
     const pageHost = state.hosts[parsePage(page)?.hostId ?? ""];
@@ -38,7 +38,7 @@ function rowsOf(state: AppState): Row[] {
     const project = sessionProject(state, sessionId);
     return {
       ...row,
-      title: slice?.session?.title || t("common.unnamedSession"),
+      title: [slice?.session?.title || t("common.unnamedSession"), page && t("agent.title")].filter(Boolean).join(" · "),
       agent: slice ? sessionRuntimeLabel(state, sessionId) : "",
       place: host && { hostId: host.id, name: host.name, rest: ` / ${!project || isScratch(project) ? t("sessions.noProject") : project.name}` },
     };

@@ -1,6 +1,6 @@
 import {
   PROTOCOL_VERSIONS, type Command, type Credit, type ListRuntimesResult, type Request, type Runtime, type RuntimeUpdated, type SessionEvent,
-  type PeerTarget, type Snapshot, type Subscribe,
+  type PeerTarget, type SetSuperAgentSettings, type Snapshot, type Subscribe,
 } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { DESKTOP_FEATURES, ProtocolClient, type ConnectionStatus } from "./client";
@@ -333,14 +333,15 @@ describe("跨机能力协商", () => {
       attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
-      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: false, logManagement: false,
+      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
     });
     for (const command of [{ type: "ListUsageRequests" }, { type: "GetContextSettings" }, { type: "ListRemoteProjects" },
       { type: "GetLogStatus" }, { type: "ClearLogs" }, { type: "SetTestLogging", enabled: true },
-      { type: "UpdateDevice", name: "a" }, { type: "UpdateProject", projectId: "p", icon: null }] as const) {
+      { type: "UpdateDevice", name: "a" }, { type: "UpdateProject", projectId: "p", icon: null },
+      { type: "SetSuperAgentSettings", sessionId: "s", agentApproval: null }] as const) {
       await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
     }
     expect(old.received.some((m) => m.type === "Request")).toBe(false);
@@ -357,7 +358,7 @@ describe("跨机能力协商", () => {
       attachments: false, sessionManagement: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
-      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: true, logManagement: true,
+      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -472,6 +473,26 @@ describe("远端 Run", () => {
     expect(await client.request({ type: "SetAgentApproval", sessions: true, superAgent: false }))
       .toEqual({ type: "AgentApproval", sessions: true, superAgent: false });
     expect(await client.request({ type: "GetAgentApproval" })).toMatchObject({ sessions: true, superAgent: false });
+    client.stop();
+  });
+
+  it("总管设置只改传了的项，null 恢复默认，都没设置时省略整个字段；普通任务不能改", async () => {
+    const daemon = new MockDaemon({ features: { plugins: true, superAgentSettings: true }, runtimes: [{ ...runtime, id: "local" }] });
+    const manifest = { id: "super-agent", name: "Super agent", version: "0.1.0", api: 1 as const, entry: "main.mjs", contributes: { coordinator: true as const } };
+    daemon.setPlugin("super-agent", { type: "PluginInfo", manifest, enabled: true, peer: false, status: "running" });
+    const { client } = await connect(daemon);
+    const { id: sessionId } = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "local", plugins: [{ pluginId: "super-agent" }] });
+    const set = async (change: Pick<SetSuperAgentSettings, "agentApproval" | "roleInstructions">) =>
+      (await client.request({ type: "SetSuperAgentSettings", sessionId, ...change })).superAgentSettings;
+    const role = " 你负责发布 🚀\n\n";
+    expect(await set({ roleInstructions: role })).toEqual({ roleInstructions: role });
+    expect(await set({ agentApproval: false })).toEqual({ agentApproval: false, roleInstructions: role });
+    const { items } = await client.request({ type: "GetSessionInjections", sessionId });
+    expect(items.at(-1)).toEqual({ source: "plugin:super-agent", name: "roleInstructions", kind: "prompt", estimatedTokens: 3 });
+    expect(await set({ roleInstructions: null })).toEqual({ agentApproval: false });
+    expect(await set({ agentApproval: null })).toBeUndefined();
+    const plain = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "local" });
+    await expect(client.request({ type: "SetSuperAgentSettings", sessionId: plain.id, agentApproval: true })).rejects.toMatchObject({ error: { code: "Forbidden" } });
     client.stop();
   });
 

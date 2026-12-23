@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
 import { goBack, goForward, neighbor, useNavigation } from "@/state/navigation";
 import { toggleSidebar, useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
-import { useApp } from "@/state/store";
+import { isFullPage, useApp } from "@/state/store";
 
 const iconButton = "no-drag [&_svg]:size-4";
 
@@ -28,14 +28,14 @@ function Tool({ icon: Icon, label, keys, expanded, disabled, onClick }: {
 export function WindowTools() {
   const t = useT();
   const open = useSidebarOpen();
-  const page = useApp((state) => state.page);
+  const full = useApp(isFullPage);
   const navigation = useNavigation();
   const shown = useShownHosts();
-  const canGoBack = useApp((state) => neighbor(navigation, state.sessions, shown, -1) !== undefined);
-  const canGoForward = useApp((state) => neighbor(navigation, state.sessions, shown, 1) !== undefined);
+  const canGoBack = useApp((state) => neighbor(navigation, state, shown, -1) !== undefined);
+  const canGoForward = useApp((state) => neighbor(navigation, state, shown, 1) !== undefined);
   return (
     <div className={cn("absolute top-[23px] z-20 flex", isMac ? "left-[141px]" : "left-[68px]")}>
-      <Tool icon={PanelLeft} label={t(open ? "sidebar.collapse" : "sidebar.expand")} keys="B" expanded={open} disabled={!!page} onClick={toggleSidebar} />
+      <Tool icon={PanelLeft} label={t(open ? "sidebar.collapse" : "sidebar.expand")} keys="B" expanded={open} disabled={full} onClick={toggleSidebar} />
       <Tool icon={ArrowLeft} label={t("history.back")} keys="[" disabled={!canGoBack} onClick={goBack} />
       <Tool icon={ArrowRight} label={t("history.forward")} keys="]" disabled={!canGoForward} onClick={goForward} />
     </div>

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerIdentity, Project, Session } from "@tenonade/protocol";
-import { entry, freePort, newAgent, openAddComputer, send, shot, stop, tenon, withDesktop } from "./desktop";
+import { agentSettings, entry, freePort, newAgent, openAddComputer, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 /** 暂缓一条真实请求，等用户做完下一步再放行。 */
 async function hold(page: Page, command: string) {
@@ -171,8 +171,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       await expect(instructions.getByRole("checkbox")).toBeDisabled();
       await page.getByRole("button", { name: "后退", exact: true }).first().click();
       await nav.getByRole("button", { name: /^交给另一台电脑/ }).first().click();
-      await page.locator("header").getByRole("button", { name: "任务设置" }).click();
-      const far = page.getByRole("dialog", { name: "任务设置" }).getByRole("group", { name: "b-host" });
+      const far = (await agentSettings(page)).getByRole("group", { name: "b-host" });
       await expect(far).toContainText("离线");
       await expect(far.getByRole("checkbox", { name: "mobile" })).toBeChecked();
       await far.scrollIntoViewIfNeeded();

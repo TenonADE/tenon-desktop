@@ -24,7 +24,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** 总管的手动整理入口。不能整理时说明原因。 */
-export function RefreshAction({ id }: { id: string }) {
+export function RefreshAction({ id, label }: { id: string; label?: string }) {
   const t = useT();
   const blocked = useApp((state) => refreshBlocked(state, id));
   const busy = useUsageState((state) => !!state.refreshing[id]);
@@ -32,7 +32,7 @@ export function RefreshAction({ id }: { id: string }) {
     <span className="flex min-w-0 items-center gap-2">
       {blocked && !busy && <span className="min-w-0 text-fg-muted">{blocked}</span>}
       <Button size="sm" disabled={!!blocked || busy} onClick={() => void refreshContext(id)}>
-        {busy && <Spinner />}{t(busy ? "context.refreshing" : "context.refresh")}
+        {busy && <Spinner />}{busy ? t("context.refreshing") : label ?? t("context.refresh")}
       </Button>
     </span>
   );

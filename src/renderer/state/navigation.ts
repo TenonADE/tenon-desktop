@@ -1,12 +1,12 @@
 // 后退、前进和浏览记录共用的一份位置记录，像浏览器一样，只在本次运行有效。
 import { create } from "zustand";
-import { openSession, selectSession, setPage } from "./actions";
+import { openSession, openSuperAgentSettings, selectSession, setPage } from "./actions";
 import { shownHostIds } from "./shell";
-import { parsePage, useApp, type AppState } from "./store";
+import { isSuperAgent, parsePage, useApp, type AppState } from "./store";
 
 const LIMIT = 50;
 
-/** 去过的一个位置。page 和 sessionId 都没有时是首页。 */
+/** 去过的一个位置。page 和 sessionId 都没有时是首页，总管的设置页两个都有。 */
 export interface Visit {
   page?: AppState["page"];
   sessionId?: string;
@@ -20,7 +20,7 @@ interface Navigation {
   index: number;
 }
 
-const locate = ({ page, selectedId }: AppState): Visit => ({ at: Date.now(), ...(page ? { page } : selectedId ? { sessionId: selectedId } : {}) });
+const locate = ({ page, selectedId }: AppState): Visit => ({ at: Date.now(), ...(page && { page }), ...(selectedId && (!page || page === "superAgent") && { sessionId: selectedId }) });
 const same = (a: Visit, b: Visit) => a.page === b.page && a.sessionId === b.sessionId;
 
 export const useNavigation = create<Navigation>(() => ({ visits: [locate(useApp.getState())], index: 0 }));
@@ -35,13 +35,13 @@ useApp.subscribe((state, before) => {
   useNavigation.setState({ visits: next, index: next.length - 1 });
 });
 
-/** 还能去的位置在 visits 里的序号，从旧到新。已经不存在的任务，以及没勾选显示的电脑上的，都跳过。跳过后相邻的相同位置只留一个。 */
-export function reachable({ visits, index }: Navigation, sessions: AppState["sessions"], shown: string[]): number[] {
+/** 还能去的位置在 visits 里的序号，从旧到新。已经不存在的任务、不再是总管的设置页，以及没勾选显示的电脑上的，都跳过。跳过后相邻的相同位置只留一个。 */
+export function reachable({ visits, index }: Navigation, state: AppState, shown: string[]): number[] {
   const kept: number[] = [];
   visits.forEach((visit, i) => {
-    const slice = visit.sessionId ? sessions[visit.sessionId] : undefined;
+    const slice = visit.sessionId ? state.sessions[visit.sessionId] : undefined;
     const hostId = slice?.hostId ?? parsePage(visit.page)?.hostId;
-    if (i !== index && ((visit.sessionId && !slice?.session) || (hostId && !shown.includes(hostId)))) return;
+    if (i !== index && ((visit.sessionId && !slice?.session) || (visit.page === "superAgent" && !isSuperAgent(state, visit.sessionId!)) || (hostId && !shown.includes(hostId)))) return;
     const last = kept.at(-1);
     if (last === undefined || !same(visits[last]!, visit)) kept.push(i);
     else if (i === index) kept[kept.length - 1] = i;
@@ -50,8 +50,8 @@ export function reachable({ visits, index }: Navigation, sessions: AppState["ses
 }
 
 /** 后退（-1）或前进（1）会到的序号，没有时为 undefined。 */
-export function neighbor(navigation: Navigation, sessions: AppState["sessions"], shown: string[], step: -1 | 1): number | undefined {
-  const kept = reachable(navigation, sessions, shown);
+export function neighbor(navigation: Navigation, state: AppState, shown: string[], step: -1 | 1): number | undefined {
+  const kept = reachable(navigation, state, shown);
   return kept[kept.indexOf(navigation.index) + step];
 }
 
@@ -59,14 +59,15 @@ export function neighbor(navigation: Navigation, sessions: AppState["sessions"],
 export function visitAt(index: number): void {
   const { page, sessionId } = useNavigation.getState().visits[index]!;
   useNavigation.setState({ index });
-  if (page) setPage(page);
+  if (page === "superAgent") openSuperAgentSettings(sessionId!);
+  else if (page) setPage(page);
   else if (sessionId) openSession(sessionId);
   else selectSession(null);
 }
 
 function move(step: -1 | 1): void {
-  const { sessions, hosts } = useApp.getState();
-  const index = neighbor(useNavigation.getState(), sessions, shownHostIds(hosts), step);
+  const state = useApp.getState();
+  const index = neighbor(useNavigation.getState(), state, shownHostIds(state.hosts), step);
   if (index !== undefined) visitAt(index);
 }
 

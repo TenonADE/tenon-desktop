@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { newDraft, selectSession, setPage } from "@/state/actions";
 import { shownHostIds, toggleSidebar, useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
-import { parsePage, useApp, type AppState } from "@/state/store";
+import { isFullPage, parsePage, useApp, type AppState } from "@/state/store";
 import { HostsMenu } from "./computers/hosts-menu";
 import { PanelIcon } from "./panels/panel-icon";
 import { pageTitle, pageView, pluginPages } from "./panels/plugin-page";
@@ -62,6 +62,7 @@ function TasksButton() {
   const t = useT();
   const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
+  const full = useApp(isFullPage);
   const open = useSidebarOpen();
   const { count } = useNeeds();
   // 侧栏在时它自己会列出。
@@ -83,7 +84,7 @@ function TasksButton() {
   return (
     <RailButton
       icon={MessagesSquare} label={t("sidebar.tasks")} description={badge ? t("needs.count", { count: badge }) : undefined}
-      active={!page && !!selectedId} onClick={openTasks}
+      active={!full && !!selectedId} onClick={openTasks}
     >
       {badge > 0 && (
         <span aria-hidden data-badge className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-[10px] leading-none font-semibold text-sidebar tabular-nums">

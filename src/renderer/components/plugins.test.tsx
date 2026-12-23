@@ -8,7 +8,7 @@ import { useShell } from "@/state/shell";
 import { pageId, useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
 import { pluginPages, PluginPageView } from "./panels/plugin-page";
-import { SessionPlugins } from "./settings/session-settings";
+import { SessionPlugins, usePluginBindings } from "./settings/session-controls";
 import { Contributions } from "./plugins/contributions";
 import { PluginDetail } from "./plugins/detail";
 import { PluginsPage } from "./plugins/list";
@@ -21,6 +21,8 @@ import { RequestDock } from "./thread/request-dock";
 
 // 主题模块加载时就要 document，这里的测试没有页面。
 vi.mock("@/theme", () => ({}));
+
+const Bindings = () => <SessionPlugins sessionId="s" bindings={usePluginBindings("s", () => {})} />;
 
 const initial = { ...useApp.getInitialState(), requestId: undefined };
 const seed = ({ sessions, selectedId, draft, ...host }: Partial<HostState> & Partial<Pick<AppState, "sessions" | "selectedId" | "draft">>) => {
@@ -201,9 +203,9 @@ describe("内置插件开关", () => {
   it("任务设置里，记忆可以单独打开；对所有任务生效时只说明", () => {
     const plugins = [{ pluginId: "super-agent" }, { pluginId: "memory" }];
     seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins } }) } });
-    expect(renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />)).toMatch(/aria-label="绑定 Memory"[^>]*checked/);
+    expect(renderToStaticMarkup(<Bindings />)).toMatch(/aria-label="绑定 Memory"[^>]*checked/);
     seed({ plugins: [installed, { ...memory, autoBind: true }] });
-    const html = renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />);
+    const html = renderToStaticMarkup(<Bindings />);
     expect(html).not.toContain("绑定 Memory");
     expect(html).toContain("Memory 已对所有任务生效");
   });
@@ -212,14 +214,14 @@ describe("内置插件开关", () => {
 describe("会话绑定", () => {
   it("轮次进行中不能修改绑定", () => {
     seed({ ...online, sessions: { s: slice({ activeTurnId: "t1", session: { ...session, plugins: [] } }) } });
-    const html = renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />);
+    const html = renderToStaticMarkup(<Bindings />);
     expect(html).toContain("这一轮结束后才能修改");
     expect(html).toMatch(/aria-label="绑定 Super agent"[^>]*disabled/);
   });
 
   it("绑定只有开关，没有代批选项", () => {
     seed({ ...online, sessions: { s: slice({ session: { ...session, plugins: [{ pluginId: "super-agent" }] } }) } });
-    const html = renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />);
+    const html = renderToStaticMarkup(<Bindings />);
     expect(html).toMatch(/aria-label="绑定 Super agent"[^>]*checked/);
     expect(html).not.toContain("代批");
   });
@@ -232,7 +234,7 @@ describe("会话绑定", () => {
   it("不列出工作区提供者；镜像会话只读说明工作区由它提供，没有解绑按钮", () => {
     const remote = { peerId: "peer-b", workspaceProvider: "remote-hand" };
     seed({ ...online, plugins: [installed, provider], sessions: { s: slice({ session: { ...session, remote } }) } });
-    const html = renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />);
+    const html = renderToStaticMarkup(<Bindings />);
     expect(html).toContain('aria-label="绑定 Super agent"');
     expect(html).not.toContain("绑定 Remote hand");
     expect(html).toContain("工作区由 Remote hand 提供");
@@ -241,7 +243,7 @@ describe("会话绑定", () => {
 
   it("本机会话不显示工作区来源，也不列出工作区提供者", () => {
     seed({ ...online, plugins: [installed, provider], sessions: { s: slice({}) } });
-    const html = renderToStaticMarkup(<SessionPlugins sessionId="s" onChanged={() => {}} />);
+    const html = renderToStaticMarkup(<Bindings />);
     expect(html).not.toContain("工作区由");
     expect(html).not.toContain("Remote hand");
   });

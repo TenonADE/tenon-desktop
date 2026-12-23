@@ -104,8 +104,8 @@ export interface AppState {
   nextConfig: Record<string, SessionConfig>;
   /** 每加一次，输入框就取得焦点。 */
   focusInput: number;
-  /** plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
-  page?: "plugins" | "settings" | `plugin:${string}/${string}/${string}`;
+  /** superAgent 是当前总管的设置，侧栏照常显示。plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
+  page?: "plugins" | "settings" | "superAgent" | `plugin:${string}/${string}/${string}`;
 }
 
 /** 带上电脑 ID，后退回来时仍在原来那台电脑上打开。 */
@@ -116,6 +116,9 @@ export function parsePage(page: AppState["page"]) {
   const [, hostId, pluginId, viewId] = /^plugin:(.+)\/([^/]+)\/([^/]+)$/.exec(page ?? "") ?? [];
   return hostId && pluginId && viewId ? { hostId, pluginId, viewId } : undefined;
 }
+
+/** 不带侧栏的整页。 */
+export const isFullPage = ({ page }: Pick<AppState, "page">) => page !== undefined && page !== "superAgent";
 
 /** 没连上时用上次的名称和图标。 */
 export function createHost({ id, name }: HostInfo): HostState {

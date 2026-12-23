@@ -1,11 +1,12 @@
 import { ShieldCheck, Waypoints } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Pill } from "@/components/ui/pill";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
+import { setPage } from "@/state/actions";
 import { SIDEBAR, useShell, useSidebarOpen } from "@/state/shell";
-import { composerHost, sessionRuntimeLabel, useApp } from "@/state/store";
+import { composerHost, isSuperAgent, sessionRuntimeLabel, useApp } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
 import { DisplayDialog } from "./computers/display-dialog";
@@ -25,6 +26,7 @@ import { PluginsPage } from "./plugins/list";
 import { Rail } from "./rail";
 import { SessionSettings } from "./settings/session-settings";
 import { SettingsPage } from "./settings/settings-page";
+import { SuperAgentPage } from "./settings/super-agent-page";
 import { MAIN_SPACE, ResizeHandle } from "./sidebar/resize-handle";
 import { Sidebar } from "./sidebar/sidebar";
 import { WindowTools } from "./sidebar/toolbar";
@@ -61,8 +63,31 @@ function Header() {
   );
 }
 
-function Main() {
+/** 首页或打开的任务。总管设置页盖在对话上面，对话仍按原样排版，返回时滚动位置和输入框都不变。 */
+function Task() {
   const selectedId = useApp((state) => state.selectedId);
+  const settings = useApp((state) => state.page === "superAgent");
+  const agent = useApp((state) => !!selectedId && isSuperAgent(state, selectedId));
+  const host = useApp(composerHost);
+  // 在设置页里解绑了总管插件，回到对话。
+  useEffect(() => {
+    if (settings && !agent) setPage(undefined);
+  }, [settings, agent]);
+  const covered = settings && agent;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div inert={covered} className={cn("flex min-h-0 flex-1 flex-col", covered && "invisible")}>
+        <DropArea>
+          <Header />
+          {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
+        </DropArea>
+      </div>
+      {covered && <SuperAgentPage key={selectedId} id={selectedId!} host={host} />}
+    </div>
+  );
+}
+
+function Main() {
   const page = useApp((state) => state.page);
   const open = useSidebarOpen();
   const sliding = useShell((state) => state.sliding && !state.dragging);
@@ -73,12 +98,7 @@ function Main() {
         sliding && "transition-[margin-left] duration-slow", !open && "ml-2",
       )}
     >
-      {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page ? <PluginPageView key={page} page={page} /> : (
-        <DropArea>
-          <Header />
-          {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
-        </DropArea>
-      )}
+      {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page && page !== "superAgent" ? <PluginPageView key={page} page={page} /> : <Task />}
     </main>
   );
 }

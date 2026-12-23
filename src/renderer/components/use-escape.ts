@@ -4,7 +4,7 @@ import { useEffect } from "react";
 export function useEscape(onEscape: () => void): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       if (document.querySelector('[role="dialog"][data-open]:not([aria-modal="false"]), [role="menu"], [role="listbox"]')) return;
       onEscape();
     };

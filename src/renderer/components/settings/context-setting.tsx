@@ -1,8 +1,9 @@
 // 总管自动整理对话的阈值：每台电脑各存一份。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { errorText } from "@/state/actions";
+import { useShell } from "@/state/shell";
 import { getContextSettings, setContextSettings } from "@/state/usage";
 import { ComputerSelect, useSettingComputer, selectClass, SettingsGroup } from "./group";
 
@@ -18,6 +19,15 @@ export function ContextSetting() {
   useEffect(() => {
     if (online && hostId) getContextSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
   }, [hostId, online, t]);
+  const group = useRef<HTMLElement>(null);
+  // 从总管设置页过来时，选中那台电脑并滚到这里。
+  useEffect(() => {
+    const { tidyHost } = useShell.getState();
+    if (!tidyHost) return;
+    useShell.setState({ tidyHost: undefined });
+    setPicked(tidyHost);
+    group.current?.scrollIntoView();
+  }, [setPicked]);
   if (!host || !hostId) return null;
   const { autoRefreshPercent: percent } = host;
   // 用命令行可以设成任意整数，照样列出。
@@ -34,7 +44,7 @@ export function ContextSetting() {
     }
   }
   return (
-    <SettingsGroup title={t("tidy.title")} description={t("tidy.desc")}>
+    <SettingsGroup ref={group} title={t("tidy.title")} description={t("tidy.desc")}>
       <ComputerSelect hosts={hosts} value={hostId} onChange={setPicked} />
       <label className="flex items-center gap-2 text-xs">
         <span className="min-w-0 flex-1">{t("tidy.percent")}</span>

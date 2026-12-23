@@ -1,37 +1,8 @@
-import { fork } from "node:child_process";
-import { once } from "node:events";
-import { mkdirSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import type { ListRuntimesResult, ListSessionsResult } from "@tenonade/protocol";
-import { entries, newAgent, send, shot, tenon, withDesktop } from "./desktop";
-
-async function collaboration(run: (page: Page, home: string) => Promise<void>) {
-  await withDesktop("collaboration", async (start, home) => {
-    for (const project of ["sample", "website"]) {
-      const path = join(home, project);
-      mkdirSync(path);
-      tenon(home, "project", "add", path);
-    }
-    const daemon = fork(resolve("e2e/delegation-daemon.mjs"), ["--collaboration"], { env: { ...process.env, TENON_HOME: home } });
-    try {
-      await once(daemon, "message", { signal: AbortSignal.timeout(10_000) });
-      const page = await start();
-      await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
-      await run(page, home);
-    } finally {
-      if (daemon.exitCode === null && daemon.signalCode === null) {
-        const exit = once(daemon, "exit");
-        daemon.kill("SIGTERM");
-        await exit;
-      }
-    }
-  });
-}
-
-function sessions(home: string) {
-  return (tenon(home, "session", "list") as ListSessionsResult).sessions;
-}
+import type { ListRuntimesResult } from "@tenonade/protocol";
+import { agentSettings, collaboration, entries, newAgent, send, sessions, shot, tenon } from "./desktop";
 
 test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话、回复并跳回来源", async () => {
   await collaboration(async (page, home) => {
@@ -120,8 +91,7 @@ test("真实 daemon · 记忆只给单个任务打开：总管自动打开，增
     await expect(page.getByRole("button", { name: "插件 · 2" })).toBeVisible();
     await send(page, "列出负责项目");
     await expect(page.getByText("完成：sample、website")).toBeVisible();
-    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
-    const settings = page.getByRole("dialog", { name: "任务设置" });
+    const settings = await agentSettings(page);
     const bound = settings.getByRole("checkbox", { name: "绑定 Memory" });
     await expect(bound).toBeChecked();
     await expect(settings.getByRole("checkbox", { name: "sample" })).toBeDisabled();
@@ -160,11 +130,13 @@ test("真实 daemon · 记忆只给单个任务打开：总管自动打开，增
     await send(page, "先看看项目");
     await expect(page.getByText("完成：先看看项目")).toBeVisible();
     await page.locator("header").getByRole("button", { name: "任务设置" }).click();
-    await expect(bound).not.toBeChecked();
-    await expect(settings).not.toContainText("plugin:memory");
-    await bound.click();
-    await expect(bound).toBeChecked();
-    await expect(settings).toContainText("plugin:memory");
+    const dialog = page.getByRole("dialog", { name: "任务设置" });
+    const memory = dialog.getByRole("checkbox", { name: "绑定 Memory" });
+    await expect(memory).not.toBeChecked();
+    await expect(dialog).not.toContainText("plugin:memory");
+    await memory.click();
+    await expect(memory).toBeChecked();
+    await expect(dialog).toContainText("plugin:memory");
     await page.keyboard.press("Escape");
     await send(page, "读取构建命令");
     await expect(page.getByText("完成：pnpm build")).toBeVisible();
