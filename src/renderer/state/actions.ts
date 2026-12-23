@@ -264,12 +264,13 @@ function follow(id: string): void {
         }
         updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
-        if (isLive && event.type === "ItemUpdated" && event.item.type === "questionBatch") settleAnswers(id, before?.items[before.index[event.item.id]!]);
+        const batch = isLive && event.type === "ItemUpdated" && event.item.type === "questionBatch" ? event.item : undefined;
+        if (batch) settleAnswers(id, before?.items[before.index[batch.id]!]);
         // 正在看的会话，新完成的回复和失败直接算已读。进程退出时 RunEnded 紧跟在 TurnEnded 后面。
         const { selectedId, page } = useApp.getState();
         if ((event.type === "TurnEnded" || event.type === "RunEnded") && selectedId === id && !page) markRead(id);
         const confirmed = !!before?.pendingRequests.length && !useApp.getState().sessions[id]!.pendingRequests.length;
-        if (event.type === "TurnEnded" || confirmed) pump(id);
+        if (event.type === "TurnEnded" || confirmed || batch) pump(id);
       },
       onSnapshot: (snapshot) => {
         const before = useApp.getState().sessions[id]?.session;

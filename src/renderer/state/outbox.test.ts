@@ -334,6 +334,7 @@ describe("提问卡", () => {
   };
   const pick = (itemId: string, ...picks: Pick[]) => setAnswers(id, { itemId, picks });
   const card = (itemId: string) => itemsOf(daemon.sessions.get(id)!.log).find((item) => item.id === itemId);
+  const batchOf = (itemId: string) => card(itemId) as Extract<ReturnType<typeof card>, { type: "questionBatch" }>;
   const last = () => itemsOf(daemon.sessions.get(id)!.log).at(-1);
 
   it("选了几题又写了话，附件、引用和回答一起发出，发完清空", async () => {
@@ -434,10 +435,49 @@ describe("提问卡", () => {
     expect(vi.mocked(toastError)).toHaveBeenLastCalledWith("没有发出，这些问题已在别处处理", "你另写的话已放回输入框。");
     // 卡片的新状态到了以后，选择才清掉。
     expect(input()?.answers?.itemId).toBe(itemId);
-    const item = card(itemId) as Extract<ReturnType<typeof card>, { type: "questionBatch" }>;
-    daemon.append(id, { type: "ItemUpdated", item: { ...item, status: "skipped" } });
+    daemon.append(id, { type: "ItemUpdated", item: { ...batchOf(itemId), status: "skipped" } });
     await until(() => !input()?.answers);
     expect(input()?.text).toBe("另外写的");
+  });
+
+  it("旧卡的回答被退回时，不动新卡里填的，正文、附件和引用照旧退回", async () => {
+    await setup(false);
+    const first = await ask();
+    const attachment = await attach("one.txt");
+    pick(first, { choice: 0 }, {});
+    setInput(id, { text: "旧话 @旧任务", mentions: [{ id: "old", title: "旧任务" }] });
+    void sendInput(id);
+    expect(queue()).toEqual(["旧话 @旧任务"]);
+
+    // 断线期间第一张在别处答完，同一轮里又问了第二批。
+    daemon.dropConnections();
+    await until(() => state().hosts.local.connection.status !== "open");
+    daemon.append(id, { type: "ItemUpdated", item: { ...batchOf(first), status: "answered", results: [{ option: 1 }, {}] } });
+    const second = daemon.askQuestions(id, activeTurn()!, questions);
+    await until(() => slice().stream === "live" && slice().openBatch === second);
+    const picks = [{ choice: 1 }, { choice: "own" as const, text: "财务" }];
+    pick(second, ...picks);
+    setInput(id, { text: "新写的", mentions: [] });
+
+    finish();
+    await until(() => queue().length === 0);
+    expect(input()).toEqual({
+      text: "旧话 @旧任务\n新写的", mentions: [{ id: "old", title: "旧任务" }], attachments: [attachment], answers: { itemId: second, picks },
+    });
+    expect(said()).toEqual(["第一句"]);
+  });
+
+  it("轮次先结束、卡片随后才在别处处理完，排队的话接着发", async () => {
+    await setup();
+    void say("之前排的", true);
+    const itemId = await ask();
+    await idle();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(queue()).toEqual(["之前排的"]);
+    daemon.append(id, { type: "ItemUpdated", item: { ...batchOf(itemId), status: "answered", results: [{ option: 0 }, {}] } });
+    await until(() => said().length === 2);
+    expect(said()[1]).toBe("之前排的");
+    await until(() => queue().length === 0);
   });
 
   it("被拒绝或没能送达时选择还在，重启后也在", async () => {
@@ -462,7 +502,7 @@ describe("提问卡", () => {
     await until(() => said().length === 2 && !slice().openBatch);
     expect(input()).toBeUndefined();
     // 助手没收到输入，daemon 把卡恢复为等待。
-    const { results: _, ...item } = card(itemId) as Extract<ReturnType<typeof card>, { type: "questionBatch" }>;
+    const { results: _, ...item } = batchOf(itemId);
     daemon.append(id, { type: "ItemUpdated", item: { ...item, status: "pending" } });
     finish("failed");
     await until(() => slice().openBatch === itemId);

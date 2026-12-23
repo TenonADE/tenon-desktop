@@ -72,14 +72,14 @@ export function setInput(key: string, input: Input, hostId?: string): void {
   timer ??= setTimeout(flushInputs, 400);
 }
 
-/** 把一段话放回输入框。已经在写别的时接在前面，两边都不丢。 */
+/** 把一段话放回输入框。已经在写别的时接在前面，两边都不丢。已在填另一张提问卡时，不用退回的回答覆盖它。 */
 export function restoreInput(key: string, { text, mentions, attachments, answers }: Input): void {
   const current = inputHost(useApp.getState(), key)?.inputs[key];
   setInput(key, current ? {
     text: [text, current.text].filter(Boolean).join("\n"),
     mentions: [...mentions, ...current.mentions.filter((mention) => !mentions.some((item) => item.id === mention.id))],
     attachments: [...(attachments ?? []), ...(current.attachments ?? [])],
-    ...(answers && { answers }),
+    answers: current.answers ?? answers,
   } : { text, mentions, attachments, answers });
   flushInputs();
 }
