@@ -177,6 +177,7 @@ test("模拟 daemon · 远程连接：勾选决定显示哪些电脑，至少一
     await expect(page.getByRole("main").getByRole("button", { name: /本机/ })).toHaveCount(0);
     const palette = page.getByRole("dialog", { name: "搜索任务和操作" });
     await page.keyboard.press("ControlOrMeta+k");
+    await expect(palette.getByRole("combobox")).toBeFocused();
     await page.keyboard.type("检查移动端构建");
     await expect(palette.getByRole("option")).toHaveCount(0);
     await page.keyboard.press("Escape");

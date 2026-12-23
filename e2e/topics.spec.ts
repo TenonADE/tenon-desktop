@@ -141,6 +141,7 @@ test("模拟 daemon · 侧栏：默认收起，先列 3 个，收起时看得到
     await page.getByRole("menuitem", { name: "归档" }).click();
     await expect(row(page, AGENT)).toContainText("4 个话题");
     await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.getByRole("dialog", { name: "搜索任务和操作" }).getByRole("combobox")).toBeFocused();
     await page.keyboard.type("图标风格");
     await expect(page.getByRole("option", { name: /图标风格/ })).toContainText(`${AGENT} · 话题`);
     await page.keyboard.press("Escape");
