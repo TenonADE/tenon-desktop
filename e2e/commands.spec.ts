@@ -58,6 +58,8 @@ test("模拟 daemon · / 命令：新任务和任务里都能列出，过滤、�
     await box(page).fill("/tidy");
     await box(page).press("Enter");
     await expect(box(page)).toHaveValue("$tidy-docs ");
+    // 光标在下一帧才放到末尾，马上换文字会接在后面。
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
     // 换助手打开任务设置，新任务回首页，都不发消息。
     await box(page).fill("/");
