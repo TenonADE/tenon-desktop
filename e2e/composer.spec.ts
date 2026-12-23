@@ -36,7 +36,7 @@ test("模拟 daemon · 草稿按任务分开保存，切换和重启后还在，
     await expect(page.getByRole("region", { name: "接着做" })).toHaveCSS("opacity", "0");
     await openEarlier(page, "总结这个项目");
     await expect(box(page)).toHaveValue("");
-    await box(page).fill("参考 @核对");
+    await box(page).fill("参考 @核对开发");
     await page.getByRole("option", { name: /核对开发流程/ }).click();
     await expect(box(page)).toHaveValue("参考 @核对开发流程 ");
     await page.getByRole("button", { name: "新任务", exact: true }).click();
