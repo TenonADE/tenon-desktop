@@ -73,7 +73,10 @@ test("模拟 daemon · 附件：粘贴和移除，只有附件也能发送，历
 
     // 点图片旁边的空白也能关闭。
     await sent.getByRole("button", { name: "查看图片 详情.png" }).click();
-    const image = (await second.getByRole("img", { name: "详情.png" }).boundingBox())!;
+    const picture = second.getByRole("img", { name: "详情.png" });
+    // 图片载入后才有最终大小，之前量的位置会偏到图片上。
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    const image = (await picture.boundingBox())!;
     await page.mouse.click(image.x + image.width / 2, image.y - 20);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });

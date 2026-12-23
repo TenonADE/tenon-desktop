@@ -28,8 +28,9 @@ const useTargetIds = () => {
   const hostId = useApp((state) => composerHost(state).id);
   const sessionId = useApp((state) => state.selectedId ?? undefined);
   const projectId = useApp((state) => state.selectedId ? state.sessions[state.selectedId]?.session?.projectId : state.draft.projectId);
-  // 镜像任务的助手在另一台电脑上，这台电脑列不出它的命令。
-  const runtimeId = useApp((state) => state.selectedId || state.draft.remote ? undefined : state.draft.runtimeId);
+  // 任务换了助手，命令也要重新读。草稿选了镜像时助手在另一台电脑上，这台电脑列不出它的命令。
+  const runtimeId = useApp((state) => state.selectedId ? state.sessions[state.selectedId]?.session?.runtimeId
+    : state.draft.remote ? undefined : state.draft.runtimeId);
   return { hostId, sessionId, projectId, runtimeId };
 };
 
