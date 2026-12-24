@@ -1,7 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { fork, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
-import { shot, withDesktop } from "./desktop";
+import { entry, freePort, shot, stop, tenon, withDesktop } from "./desktop";
 
 // 只拦截测试 App 主进程的网络请求，仍走设置、IPC、版本筛选和清单校验。
 const mockRelease = (electron: ElectronApplication) => electron.evaluate(() => {
@@ -48,6 +50,14 @@ test("Tenon 更新 · 通道只存本机，手动检查，切换时清除旧结�
   });
 });
 
+// 主进程启动 ssh 时换成本机的假脚本，不连任何电脑。
+const useSsh = (electron: ElectronApplication, fake: string) => electron.evaluate((_, path) => {
+  const child = process.getBuiltinModule("node:child_process");
+  const { execFile } = child;
+  child.execFile = ((file: string, ...rest: [string[]]) => execFile(file === "/usr/bin/ssh" ? path : file, ...rest)) as typeof execFile;
+  process.getBuiltinModule("node:module").syncBuiltinESMExports();
+}, fake);
+
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const INVITE = "tenon://pair?v=1&id=studio&pk=2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127";
 
@@ -58,15 +68,10 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
     writeFileSync(join(home, "profile/paired-hosts.json"), JSON.stringify({ hosts: [{ deviceId: "macbook", name: "MacBook", publicKey: MACBOOK, addresses: ["127.0.0.1:9"] }] }));
     const page = await start();
     await mockRelease(electron());
-    // 主进程启动 ssh 时换成本机的假脚本，记下目标，不连任何电脑。
+    // 假 SSH 记下目标，按 body 决定结果。
     const fake = join(home, "ssh");
     const ssh = (body: string) => writeFileSync(fake, `#!/bin/bash\necho "\${@: -2:1}" >> "${home}/targets"\ncat > /dev/null\n${body}\n`, { mode: 0o755 });
-    await electron().evaluate((_, path) => {
-      const child = process.getBuiltinModule("node:child_process");
-      const { execFile } = child;
-      child.execFile = ((file: string, ...rest: [string[]]) => execFile(file === "/usr/bin/ssh" ? path : file, ...rest)) as typeof execFile;
-      process.getBuiltinModule("node:module").syncBuiltinESMExports();
-    }, fake);
+    await useSsh(electron(), fake);
 
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByRole("button", { name: "电脑与内网" }).click();
@@ -150,5 +155,84 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
     await english.scrollIntoViewIfNeeded();
     await shot(page, "updates-error-en-dark-narrow");
     expect(readFileSync(join(home, "targets"), "utf8").trim().split("\n")).toEqual(Array(5).fill("me@mac"));
+  });
+});
+
+/** 按安装后的目录布局摆放 daemon 并启动。没有 runtime 时直接用源码目录。 */
+async function startInstalled(home: string, name: string, runtime?: string, source = dirname(dirname(entry))) {
+  const port = await freePort();
+  tenon(home, "lan", "enable", "--port", String(port));
+  const config = join(home, "config.json");
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), device: { name } }), { mode: 0o600 });
+  let root = source;
+  if (runtime) {
+    const version = "0.2.0-alpha.1+f635b8ccfa03";
+    root = join(home, "runtime", version, runtime);
+    mkdirSync(root, { recursive: true });
+    cpSync(join(source, "dist"), join(root, "dist"), { recursive: true });
+    symlinkSync(join(source, "node_modules"), join(root, "node_modules"));
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "tenon-daemon", type: "module", version }));
+    symlinkSync(version, join(home, "runtime/current"));
+  }
+  const child = fork(join(root, "dist/cli.js"), ["daemon", "start"], { env: { ...process.env, TENON_HOME: home, HOME: home } });
+  await once(child, "message", { signal: AbortSignal.timeout(15_000) });
+  const invite = new URL(tenon(home, "pair").link);
+  invite.searchParams.set("addr", "127.0.0.1:" + port);
+  return { child, invite: invite.toString() };
+}
+
+test("真实 daemon · 版本和安装方式来自握手，断开后不再显示版本", async () => {
+  await withDesktop("updates", async (start, home, electron) => {
+    const children: ChildProcess[] = [];
+    try {
+      const page = await start();
+      await mockRelease(electron());
+      const computers = [
+        { name: "app", runtime: "Contents/Resources/daemon" }, { name: "standalone", runtime: "daemon" }, { name: "source" },
+      ];
+      for (const { name, runtime } of computers) {
+        const { child, invite } = await startInstalled(join(home, name), name, runtime);
+        children.push(child);
+        const result = await page.evaluate(link => window.tenon!.pairHost(link), invite);
+        if (!result.ok) throw new Error(result.error);
+      }
+      // 用登录地址选电脑，在它的数据目录里执行传来的脚本。
+      const fake = join(home, "ssh");
+      writeFileSync(fake, `#!/bin/bash\nTENON_HOME="${home}/\${@: -2:1}" exec /bin/bash -s\n`, { mode: 0o755 });
+      await useSsh(electron(), fake);
+
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      const group = page.getByRole("region", { name: "Tenon 更新" });
+      const row = (name: string) => group.getByRole("group", { name, exact: true });
+      const button = (name: string, label: string) => row(name).getByRole("button", { name: label, exact: true });
+      const { version } = JSON.parse(readFileSync(resolve("../daemon/package.json"), "utf8")) as { version: string };
+      await expect(row("app")).toContainText("当前版本 0.2.0 内测版 1");
+      await expect(row("standalone")).toContainText("当前版本 0.2.0 内测版 1");
+      await expect(row("source")).toContainText(`当前版本 ${version} 开发版`);
+      await expect(group).not.toContainText("已是最新");
+      await group.getByRole("combobox", { name: "更新通道" }).selectOption("alpha");
+      await group.getByRole("button", { name: "检查更新" }).click();
+      await expect(row("app")).toContainText("请在那台电脑的 Tenon App 里更新");
+      await expect(row("app").getByRole("button")).toHaveCount(0);
+      await expect(row("standalone").getByRole("status")).toHaveText("");
+      await expect(button("standalone", "更新")).toBeEnabled();
+      await group.scrollIntoViewIfNeeded();
+      await shot(page, "updates-real");
+
+      // 判断不了安装方式时，点更新后由 SSH 核对。
+      await button("source", "更新").click();
+      await row("source").getByLabel("登录地址").fill("source");
+      await button("source", "更新").click();
+      await expect(row("source").getByRole("status")).toContainText("没有单独安装 Tenon 后台服务");
+
+      await stop(children[1]!, "SIGTERM");
+      await expect(row("standalone")).toContainText("没有连上，暂时看不到版本");
+      await expect(row("standalone")).not.toContainText("内测版 1");
+      await expect(button("standalone", "更新")).toBeEnabled();
+      await group.scrollIntoViewIfNeeded();
+      await shot(page, "updates-real-offline");
+    } finally {
+      await Promise.all(children.map(child => stop(child, "SIGTERM")));
+    }
   });
 });
