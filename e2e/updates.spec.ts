@@ -258,22 +258,23 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
   });
 });
 
-/** 按安装后的目录布局摆放 daemon 并启动。没有 runtime 时直接用源码目录。 */
-async function startInstalled(home: string, name: string, runtime?: string, source = dirname(dirname(entry))) {
+/** 按安装后的目录布局摆放 daemon 并启动，没有 runtime 时和源码目录的布局相同。副本去掉远程更新，代表还不支持它的旧版，也不会碰到测试机上安装的 App。 */
+async function startInstalled(home: string, name: string, runtime?: string) {
+  const source = dirname(dirname(entry));
   const port = await freePort();
   tenon(home, "lan", "enable", "--port", String(port));
   const config = join(home, "config.json");
   writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), device: { name } }), { mode: 0o600 });
-  let root = source;
-  if (runtime) {
-    const version = "0.2.0-alpha.1+f635b8ccfa03";
-    root = join(home, "runtime", version, runtime);
-    mkdirSync(root, { recursive: true });
-    cpSync(join(source, "dist"), join(root, "dist"), { recursive: true });
-    symlinkSync(join(source, "node_modules"), join(root, "node_modules"));
-    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "tenon-daemon", type: "module", version }));
-    symlinkSync(version, join(home, "runtime/current"));
-  }
+  const installed = "0.2.0-alpha.1+f635b8ccfa03";
+  const root = runtime ? join(home, "runtime", installed, runtime) : join(home, "source");
+  mkdirSync(root, { recursive: true });
+  cpSync(join(source, "dist"), join(root, "dist"), { recursive: true });
+  const connection = join(root, "dist/api/connection.js");
+  writeFileSync(connection, readFileSync(connection, "utf8").replace("remoteUpdate: !mcp", "remoteUpdate: false"));
+  symlinkSync(join(source, "node_modules"), join(root, "node_modules"));
+  const { version } = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as { version: string };
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "tenon-daemon", type: "module", version: runtime ? installed : version }));
+  if (runtime) symlinkSync(installed, join(home, "runtime/current"));
   const child = fork(join(root, "dist/cli.js"), ["daemon", "start"], { env: { ...process.env, TENON_HOME: home, HOME: home } });
   await once(child, "message", { signal: AbortSignal.timeout(15_000) });
   const invite = new URL(tenon(home, "pair").link);

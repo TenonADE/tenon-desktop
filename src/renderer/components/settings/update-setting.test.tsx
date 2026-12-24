@@ -144,6 +144,7 @@ it.each([
 
 it.each([
   ["sourceRun", "从源码运行"], ["notInApplications", "“应用程序”文件夹"], ["notWritable", "没有权限"], ["unsupportedPlatform", "没有适合那台电脑的安装包"],
+  ["updating", "正在进行另一次更新"],
   ["somethingNew", "现在不能从这里更新"], ["toString", "现在不能从这里更新"],
 ])("不能更新的原因 %s 有说明，没有更新按钮", (blockedReason, text) => {
   const { app: blocked, daemon } = remote({ status: { ...status, app: { ...status.app!, blockedReason } } });

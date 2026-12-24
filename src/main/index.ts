@@ -89,12 +89,14 @@ if (!app.requestSingleInstanceLock()) {
     });
     window.once("ready-to-show", () => {
       const stage = process.env.TENON_UPDATE_DIR;
-      if (app.isPackaged && stage && /^\/Applications\/\.tenon-[a-zA-Z0-9]{6}$/.test(stage)) {
+      const updated = app.isPackaged && stage && /^\/Applications\/\.tenon-[a-zA-Z0-9]{6}$/.test(stage);
+      if (updated) {
         delete process.env.TENON_UPDATE_DIR;
         writeFileSync(join(stage, "ready"), "", { flag: "wx" });
         logs.dailyEvent("Update", { action: "app", result: "success" });
       }
-      if (background) window.showInactive();
+      // 更新后是否到前台由重新打开它的命令决定：本机更新会激活 App，远程更新不打扰正在用这台电脑的人。
+      if (background || updated) window.showInactive();
       else window.show();
     });
     // 外部链接交给系统浏览器，页面本身不跳转。

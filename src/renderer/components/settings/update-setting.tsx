@@ -96,6 +96,7 @@ function Versions({ version, latest, quiet, app = false }: { version: string; la
 const blockedText = {
   sourceRun: "update.blocked.sourceRun", notInApplications: "update.blocked.notInApplications",
   notWritable: "update.blocked.notWritable", unsupportedPlatform: "update.blocked.unsupportedPlatform",
+  updating: "update.remote.other",
 } as const satisfies Record<string, MessageKey>;
 
 /** 不认识的原因按不能更新处理。 */
