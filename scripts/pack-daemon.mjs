@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import electron from "electron";
 
 const source = resolve(import.meta.dirname, "../../daemon");
 const target = resolve(import.meta.dirname, "../dist/daemon");
@@ -24,9 +25,14 @@ function find(name, from) {
 
 // Claude SDK 由 daemon 按需安装。遍历前跳过，连同它独有的间接依赖一起排除。
 const sdk = "@anthropic-ai/claude-agent-sdk";
+// node-datachannel 的二进制在按平台区分的可选依赖里，只带目标平台这一个，和 electron-builder.yml 的 arch 一致。其他可选依赖都不带。
+const native = "@node-datachannel/darwin-arm64";
 const copied = new Map();
 function copyDependencies(from, into) {
-  for (const name of Object.keys(json(join(from, "package.json")).dependencies ?? {})) {
+  const manifest = json(join(from, "package.json"));
+  const names = Object.keys(manifest.dependencies ?? {});
+  if (manifest.name === "node-datachannel") names.push(native);
+  for (const name of names) {
     if (name === sdk) continue;
     const origin = find(name, from);
     if (copied.get(name) === origin) continue;
@@ -41,9 +47,15 @@ function copyDependencies(from, into) {
   }
 }
 copyDependencies(source, target);
-if (readdirSync(target, { recursive: true }).some(path => path.endsWith("/" + sdk))) {
-  throw new Error("产物包含 " + sdk);
-}
+const paths = readdirSync(target, { recursive: true });
+if (paths.some(path => path.endsWith("/" + sdk))) throw new Error("产物包含 " + sdk);
+const natives = paths.filter(path => path.startsWith("node_modules/") && path.endsWith(".node"));
+if (natives.join() !== `node_modules/${native}/node_datachannel.node`) throw new Error("原生库不符：" + natives);
+if (!paths.includes("node_modules/node-datachannel/LICENSE")) throw new Error("缺少 node-datachannel 的许可证");
+// 用 Electron 的 Node 实际加载一次，和安装后的 daemon 一致。
+execFileSync(electron, ["-e", 'require("node-datachannel")'], {
+  cwd: target, stdio: "inherit", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+});
 
 mkdirSync(join(target, "bin"));
 writeFileSync(join(target, "bin/tenon"), `#!/bin/sh
