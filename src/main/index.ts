@@ -2,8 +2,9 @@ import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { HostRoutes } from "@tenonade/protocol";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, type BackgroundChange, type HostResult, type UpdateRequest } from "../shared/bridge";
+import { Channels, type BackgroundChange, type HostResult, type Route, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { effectiveAppearance, themeTemplate, type ImportThemeResult, type ThemeState } from "../shared/theme";
 import { parseVersion } from "../shared/version";
@@ -251,6 +252,10 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       hosts().finishPeer(id, updateId);
     });
+    ipcMain.handle(Channels.hostsSaveRoutes, (event, id: string, routes: HostRoutes, direct: boolean) => {
+      checkSender(event);
+      return hosts().saveRoutes(id, routes, direct);
+    });
     ipcMain.handle(Channels.hostsRemove, (event, id: string) => {
       checkSender(event);
       logs.dailyEvent("Action", { action: "removeHost" });
@@ -325,9 +330,9 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       return installTool();
     });
-    ipcMain.handle(Channels.transportOpen, (event, id: string, requestId: string) => {
+    ipcMain.handle(Channels.transportOpen, (event, id: string, requestId: string, route: Route) => {
       checkSender(event);
-      return openTransport(event.sender, hosts, id, requestId);
+      return openTransport(event.sender, hosts, id, requestId, route);
     });
     if (isInstalled()) void cleanStages().catch(() => logs.dailyEvent("Update", { action: "clean", result: "failed" }));
     buildMenu();

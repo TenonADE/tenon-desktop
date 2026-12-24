@@ -336,7 +336,7 @@ test("模拟 daemon · 两台电脑同项目 ID，单侧离线保留任务，另
     await expect(box).toHaveValue("本机未发送的草稿");
     await expect(page.getByRole("button", { name: "发送" })).toBeEnabled();
     await mockOnline(page, "MacBook", true);
-    await expect(remote.getByText("内网", { exact: true })).toBeVisible();
+    await expect(remote.getByText("直连", { exact: true })).toBeVisible();
     await expect(box).toHaveValue("本机未发送的草稿");
     await expect(remote.getByText("只发给 MacBook")).toHaveCount(1);
   });

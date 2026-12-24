@@ -1,4 +1,4 @@
-import type { LogStatus } from "@tenonade/protocol";
+import type { HostRoutes, LogStatus } from "@tenonade/protocol";
 import type { RendererLog } from "./logging";
 import type { UpdateChannel } from "./version";
 import type { LanguagePreference, LanguageState } from "./i18n";
@@ -18,6 +18,8 @@ export const Channels = {
   hostsPair: "desktop:hosts:pair",
   hostsPendingPeer: "desktop:hosts:pending-peer",
   hostsFinishPeer: "desktop:hosts:finish-peer",
+  /** 电脑推送了最新地址。 */
+  hostsSaveRoutes: "desktop:hosts:save-routes",
   hostsRemove: "desktop:hosts:remove",
   hostsChanged: "desktop:hosts:changed",
   /** 选本地目录，例如安装插件。取消时返回 null。 */
@@ -50,7 +52,25 @@ export const TRANSPORT_PORT_MESSAGE = "tenon:transport-port";
 /** NDJSON 单行上限（字节），与 daemon 约定一致。 */
 export const MAX_LINE_BYTES = 1024 * 1024;
 
-export type TransportOpenResult = { ok: true } | { ok: false; error: string };
+/** 到一台电脑的途径，越靠前越优先。 */
+export const ROUTES = ["direct", "relay"] as const;
+export type Route = (typeof ROUTES)[number];
+
+/**
+ * 连不上的原因：
+ * - unreachable：所有地址都连不上；
+ * - relayUnreachable：连不上 relay；
+ * - relayLimited：relay 的连接太多或太频繁，至少隔 1 分钟再试；
+ * - relayUnsupported：relay 不支持这个版本，重试也不会变；
+ * - offline：relay 能连上，但电脑不在线或没有应答；
+ * - handshake：能连上，但没有完成握手。
+ */
+export type DialFailure = "unreachable" | "relayUnreachable" | "relayLimited" | "relayUnsupported" | "offline" | "handshake";
+
+/** unavailable 表示没有这条途径，rejected 表示对方明确拒绝，不会因重试而改变。 */
+export type OpenFailure = DialFailure | "unavailable" | "rejected";
+
+export type TransportOpenResult = { ok: true } | { ok: false; error: string; failure?: OpenFailure };
 
 /** 远端 ID 是配对时核验的公钥，本机 Unix socket 单独保留一个键。 */
 export const LOCAL_HOST = "local";
@@ -76,10 +96,13 @@ export type HostResult = { ok: true; host: HostInfo } | { ok: false; error: stri
  * MessagePort 上主进程发往渲染层的帧：
  * - string：daemon 发来的一行 NDJSON（不含换行），主进程不解析；
  * - LinkClosed：socket 已断开，之后该端口不再有数据。
- * 渲染层发往主进程的帧只有 string，即要写给 daemon 的一行。
+ * 渲染层发往主进程的帧：
+ * - string：要写给 daemon 的一行；
+ * - LinkHeartbeat：双方协商到了心跳，由主进程计时，窗口在后台时不会被降频。
  */
 export type LinkClosed = { link: "closed"; reason: string };
 export type PortFrame = string | LinkClosed;
+export type LinkHeartbeat = { link: "heartbeat" };
 
 export interface BackgroundState {
   /** 退出 App 后后台服务继续运行。 */
@@ -123,13 +146,15 @@ export interface DesktopBridge {
   onLogStopped(listener: () => void): void;
   updates(request: UpdateRequest, progress?: (percent: number) => void): Promise<UpdateState>;
   platform: string;
-  openTransport(hostId: string, requestId: string): Promise<TransportOpenResult>;
+  openTransport(hostId: string, requestId: string, route: Route): Promise<TransportOpenResult>;
   listHosts(): Promise<HostInfo[]>;
   onHostsChanged(listener: (hosts: HostInfo[]) => void): () => void;
   removeHost(hostId: string): Promise<void>;
   pairHost(link: string): Promise<HostResult>;
   takePendingPeer(hostId: string): Promise<PendingPeer | undefined>;
   finishPeer(hostId: string, updateId: string): Promise<void>;
+  /** 用电脑推送的地址替换已保存的。direct 表示当前是直连，正在用的地址会保留。返回直连地址有没有变。 */
+  saveRoutes(hostId: string, routes: HostRoutes, direct: boolean): Promise<boolean>;
   pickDirectory(title: string): Promise<string | null>;
   /** 路径不是已有的文件夹，或系统打不开时返回 false。 */
   openDirectory(path: string): Promise<boolean>;

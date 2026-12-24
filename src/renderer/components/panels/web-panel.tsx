@@ -29,8 +29,8 @@ export interface WebPanelProps {
   multiHost?: boolean;
   onReady?(): void;
   onUpdate(change: PanelUpdate): void;
-  /** 打不开、插件停止或自己结束。 */
-  onEnd(reason: string | undefined): void;
+  /** 打不开、插件停止或自己结束。lost 表示只是它所在的连接断了，重新打开即可。 */
+  onEnd(reason: string | undefined, lost?: boolean): void;
 }
 
 /** focused 表示这个面板正显示着，而且焦点在它里面。 */
@@ -71,10 +71,10 @@ export function WebPanel(props: WebPanelProps) {
     let port: MessagePort | undefined;
     let done = false;
     const live: LivePanel = {};
-    const finish = (reason?: string) => {
+    const finish = (reason?: string, lost?: boolean) => {
       if (done) return;
       done = true;
-      latest.current.onEnd(reason);
+      latest.current.onEnd(reason, lost);
     };
 
     // 网页每次加载都送来新的端口，对应一次新的打开。
@@ -94,7 +94,7 @@ export function WebPanel(props: WebPanelProps) {
       send({ type: "environment", environment: panelEnvironment(latest.current.locale) });
       const opened = clientFor(hostId).openPanel({ type: "OpenPluginPanel", pluginId, viewId, sessionId, projectId, locale: latest.current.locale, state }, {
         onMessage: (payload) => { if (port === next) send({ type: "message", payload }); },
-        onEnd: (reason) => { if (port === next) finish(reason); },
+        onEnd: (reason, lost) => { if (port === next) finish(reason, lost); },
       });
       live.opened = opened;
       opened.then((panel) => {

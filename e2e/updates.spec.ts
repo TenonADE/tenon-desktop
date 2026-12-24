@@ -74,7 +74,7 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
     await useSsh(electron(), fake);
 
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "电脑与内网" }).click();
+    await page.getByRole("button", { name: "电脑与连接" }).click();
     await page.getByRole("button", { name: "添加电脑" }).first().click();
     const dialog = page.getByRole("dialog", { name: "添加电脑" });
     await dialog.getByLabel("配对链接").fill(INVITE);

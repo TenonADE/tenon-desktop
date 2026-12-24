@@ -7,7 +7,7 @@ import { desktopLogs, logException } from "./lib/logging";
 import { useApp, type AppState } from "./state/store";
 import { useShell } from "./state/shell";
 import { loadPanelFile } from "./lib/panel-host";
-import { startClients } from "./state/actions";
+import { retryClients, startClients } from "./state/actions";
 import { flushInputs } from "./state/outbox";
 import { loadTheme } from "./theme";
 import "./styles/index.css";
@@ -18,6 +18,7 @@ const mock = new URLSearchParams(window.location.search).get("mock") === "1" || 
 window.addEventListener("error", event => logException(event.error ?? event.message, false));
 window.addEventListener("unhandledrejection", event => logException(event.reason, true));
 window.addEventListener("pagehide", flushInputs);
+window.addEventListener("focus", retryClients);
 window.tenon?.servePanels(loadPanelFile);
 
 // 插件页面的路由含电脑公钥，页面名称只取类别。

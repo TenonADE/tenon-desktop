@@ -69,11 +69,11 @@ test("模拟 daemon · 新任务换电脑，项目和助手跟着换，写好的
   });
 });
 
-test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加和移除电脑", async () => {
+test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加和移除电脑", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    const settings = await openSettings(page, "电脑与内网");
-    const allow = settings.getByRole("checkbox", { name: "允许其他设备连接这台" });
+    const settings = await openSettings(page, "电脑与连接");
+    const allow = settings.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" });
     await expect(allow).not.toBeChecked();
     await expect(settings.getByRole("button", { name: "生成邀请" })).toHaveCount(0);
     await allow.click();
@@ -104,8 +104,8 @@ test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加
     await expect(connected.getByRole("listitem")).toHaveCount(2);
     // 回到任务能看到它，再到设置里移除。
     await page.keyboard.press("Escape");
-    await expect(computer(page, "studio")).toContainText("内网");
-    await openSettings(page, "电脑与内网");
+    await expect(computer(page, "studio")).toContainText("直连");
+    await openSettings(page, "电脑与连接");
     await connected.getByRole("button", { name: "移除 studio" }).click();
     await page.getByRole("dialog", { name: "移除 studio" }).getByRole("button", { name: "移除电脑" }).click();
     await expect(connected.getByRole("listitem")).toHaveCount(1);
@@ -118,8 +118,8 @@ test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加
 test("模拟 daemon · relay：第一次填地址和令牌，令牌错误停下，换地址要令牌，改设置清掉邀请", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    const settings = await openSettings(page, "电脑与内网");
-    const relay = settings.getByRole("checkbox", { name: "允许手机通过 relay 连接这台" });
+    const settings = await openSettings(page, "电脑与连接");
+    const relay = settings.getByRole("checkbox", { name: "允许其他设备通过 relay 连接这台" });
     const url = settings.getByLabel("relay 地址");
     const token = settings.getByLabel("访问令牌", { exact: true });
     const save = settings.getByRole("button", { name: "保存并开启" });
@@ -157,7 +157,7 @@ test("模拟 daemon · relay：第一次填地址和令牌，令牌错误停下�
     const generate = settings.getByRole("button", { name: "生成邀请" });
     await generate.click();
     await expect(qr).toBeVisible();
-    await expect(settings.getByText(/只有手机能用这份邀请/)).toBeVisible();
+    await expect(settings.getByText(/经 relay 连接，手机可以扫码/)).toBeVisible();
     await shot(page, "computers-relay");
     await edit.click();
     await url.fill("wss://other.example.com");
@@ -168,10 +168,10 @@ test("模拟 daemon · relay：第一次填地址和令牌，令牌错误停下�
     await settings.getByRole("button", { name: "取消" }).click();
     await generate.click();
     await expect(qr).toBeVisible();
-    await settings.getByRole("checkbox", { name: "允许其他设备连接这台" }).click();
+    await settings.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" }).click();
     await expect(qr).toHaveCount(0);
     await generate.click();
-    await expect(settings.getByText(/经同一网络或 relay 连接/)).toBeVisible();
+    await expect(settings.getByText(/否则经 relay 连接/)).toBeVisible();
 
     // 关掉再开不用重填。
     await relay.click();

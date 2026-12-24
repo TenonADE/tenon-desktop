@@ -24,7 +24,7 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       if (!result.ok) throw new Error(result.error);
       await page.getByRole("button", { name: "设置", exact: true }).click();
       // 两个 daemon 的默认主机名一样，按设置分区选中远端并改名。
-      await page.getByRole("button", { name: "电脑与内网" }).click();
+      await page.getByRole("button", { name: "电脑与连接" }).click();
       const peers = page.getByRole("region", { name: "已连接的电脑" });
       await peers.getByRole("button", { name: /的名称和图标$/ }).click();
       const dialog = page.getByRole("dialog");

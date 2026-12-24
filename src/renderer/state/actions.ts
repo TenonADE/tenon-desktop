@@ -5,7 +5,7 @@ import type {
   UpdateDevice, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
-import type { HostInfo } from "../../shared/bridge";
+import { ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { MAX_ATTACHMENTS } from "../lib/attachments";
@@ -96,6 +96,11 @@ export function startClients(mock: boolean): void {
   void bridge.listHosts().then(syncHosts, () => toastError(t("connection.hostsFailed")));
 }
 
+/** 用户回到窗口时，不等重试间隔到期。 */
+export function retryClients(): void {
+  for (const { client } of connections.values()) client.retry();
+}
+
 function syncHosts(hosts: HostInfo[]): void {
   for (const id of connections.keys()) {
     if (id !== LOCAL_HOST && !hosts.some((host) => host.id === id)) detachHost(id);
@@ -136,7 +141,8 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
   }
   const c: ProtocolClient = new ProtocolClient({
     hostId,
-    open: demo ? demo.open : (handlers) => openPortTransport(hostId, handlers),
+    routes: demo || hostId === LOCAL_HOST ? undefined : ROUTES,
+    open: demo ? demo.open : (handlers, route) => openPortTransport(hostId, handlers, route),
     onDevice: ({ name, icon }) => {
       writeStored("device", hostId, { name, icon });
       updateHost(hostId, { name, icon });
@@ -153,8 +159,15 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onListChanged: (list) => void connection[list]().catch((error) => {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
+    onRoutes: (routes) => void window.tenon!.saveRoutes(hostId, routes, c.route === "direct").then((moved) => {
+      if (!moved || !active(c)) return;
+      c.retry(true);
+      void connection.syncPeer();
+    }, (error) => toastError(t("error.saveRoutes"), errorText(error))),
     onStatus: (status, detail) => {
-      updateHost(hostId, { connection: { status, detail }, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
+      // 只是换了途径时没有断线，请求和关联照常进行，只有按连接订阅的列表要重新读取。
+      const switched = status === "open" && useApp.getState().hosts[hostId]?.connection.status === "open";
+      updateHost(hostId, { ...(!switched && { connection: { status, detail } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
       if (status !== "open") {
         const sessions = { ...useApp.getState().sessions };
         for (const slice of Object.values(sessions)) {
@@ -163,7 +176,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         useApp.setState({ sessions });
         return;
       }
-      resumeUploads(hostId);
+      if (!switched) resumeUploads(hostId);
       void refresh(connection);
       if (hostId === LOCAL_HOST) {
         void getLanStatus().catch((error) => {
@@ -543,12 +556,15 @@ export async function pairHost(link: string): Promise<HostInfo> {
     if (!connections.has(host.id)) connectHost(host, demoRemote(host.name));
     return host;
   }
+  const before = new Set(connections.keys());
   const result = await window.tenon!.pairHost(link);
   if (!result.ok) throw new Error(result.error);
   const { host } = result;
   connectHost(host);
-  // 已在线的电脑重新接受邀请时不会再触发连接打开。
-  void connections.get(host.id)!.syncPeer();
+  // 已有的电脑换用新邀请里的地址。已在线时不会再触发连接打开。
+  const connection = connections.get(host.id)!;
+  if (before.has(host.id)) connection.client.retry(true);
+  void connection.syncPeer();
   return host;
 }
 

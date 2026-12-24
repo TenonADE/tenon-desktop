@@ -1,4 +1,4 @@
-// 电脑与内网页的静态渲染：relay 设置按能力显示，邀请说明能怎么连。
+// 电脑与连接页的静态渲染：relay 设置按能力显示，邀请说明能怎么连。
 import type { RelayStatus } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
@@ -26,7 +26,7 @@ function panel(relayControl: boolean, host: Partial<HostState> = {}) {
 
 it("后台服务不支持时不显示 relay 设置，内网开关照常", () => {
   const html = panel(false);
-  expect(html).toContain("允许其他设备连接这台");
+  expect(html).toContain("允许其他设备通过局域网连接这台");
   expect(html).not.toContain("relay");
 });
 
@@ -57,8 +57,8 @@ it("邀请带二维码，按链接说明能怎么连，过期后都不显示", (
   expect(lan).toContain("配对二维码");
   expect(lan).toContain("同一网络或 VPN 里的手机和电脑");
   expect(lan).not.toContain("旧版 Tenon");
-  expect(offer(RELAY)).toMatch(/只有手机能用.*旧版 Tenon/);
-  expect(offer(ADDR + RELAY)).toMatch(/经同一网络或 relay 连接.*旧版 Tenon/);
+  expect(offer(RELAY)).toMatch(/手机和其他电脑都可以用这份邀请，经 relay 连接.*旧版 Tenon/);
+  expect(offer(ADDR + RELAY)).toMatch(/直接连接，否则经 relay 连接.*旧版 Tenon/);
   const expired = offer(ADDR, Date.now() - 1);
   expect(expired).toContain("链接已过期");
   expect(expired).not.toMatch(/svg|tenon:/);

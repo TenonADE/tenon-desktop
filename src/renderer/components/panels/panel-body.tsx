@@ -86,7 +86,7 @@ export function PanelBody({ tab, place, find, hidden, multiHost, onUpdate }: {
     <WebPanel
       multiHost={multiHost} onReady={multiHost ? () => setPage("ready") : undefined} key={attempt} id={tab.id} hostId={hostId} pluginId={tab.pluginId} viewId={tab.viewId} entry={view.entry!} title={localized(view.title)}
       sessionId={sessionId} projectId={projectId} state={tab.state} hidden={hidden} onUpdate={onUpdate}
-      onEnd={(reason) => setEnded({ reason })}
+      onEnd={(reason, lost) => lost ? setAttempt((now) => now + 1) : setEnded({ reason })}
     />
   );
 }

@@ -16,6 +16,8 @@ export function logException(error: unknown, rejection: boolean) {
 // 协议已经在客户端解码，主进程不再解析原文。日常模式下增量帧不产生额外 IPC。
 export function logProtocol(hostId: string, direction: "send" | "receive", message: Message, length: number, started?: number) {
   const { type } = message;
+  // 心跳不写日志。
+  if (type === "Pong") return;
   // 内测版的到期时间会顺延，到点后再问一次主进程。
   if (expires && Date.now() >= expires) {
     expires = 0;

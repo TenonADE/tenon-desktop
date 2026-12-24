@@ -16,8 +16,8 @@ test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标
     const local = computer(page, "本机");
     const macbook = computer(page, "MacBook");
     await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook"]);
-    await expect(macbook.getByText("内网", { exact: true })).toBeVisible();
-    await expect(local.getByText("内网", { exact: true })).toHaveCount(0);
+    await expect(macbook.getByText("直连", { exact: true })).toBeVisible();
+    await expect(local.getByText("直连", { exact: true })).toHaveCount(0);
 
     // 附加工作树不单独成文件夹，任务行标出分支；两台电脑相同的仓库 ID 不混在一起。
     await expect(local.getByRole("heading", { level: 3 })).toHaveText(["tenon", "website", "无项目"]);
@@ -53,7 +53,7 @@ test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标
     await expect(reopened.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
     await shot(reopened, "views-offline");
     await mockOnline(reopened, "MacBook", true);
-    await expect(offline.getByText("内网", { exact: true })).toBeVisible();
+    await expect(offline.getByText("直连", { exact: true })).toBeVisible();
   });
 });
 

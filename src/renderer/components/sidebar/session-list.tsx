@@ -121,6 +121,7 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
   const t = useT();
   const mock = useApp((state) => state.mock);
   const connecting = useApp((state) => state.hosts[hostId]?.connection.status === "connecting");
+  const route = useApp((state) => state.hosts[hostId]?.route);
   const canAdd = useApp((state) => canAddProject(state, hostId));
   const remote = hostId !== LOCAL_HOST;
   return (
@@ -164,7 +165,7 @@ function HostRow({ hostId, name, open, online }: { hostId: string; name: string;
         </MenuPopup>
       </Menu>
       {remote && <span className="shrink-0 px-1 text-[11.5px] text-fg-subtle">
-        {t(online ? "host.lan" : connecting ? "peer.state.connecting" : "peer.state.offline")}
+        {t(route ? `host.via.${route}` : connecting ? "peer.state.connecting" : "peer.state.offline")}
       </span>}
     </div>
   );

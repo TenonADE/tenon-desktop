@@ -2,18 +2,22 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import { join } from "node:path";
-import { generateKeyPair, parseMdnsTxt, parsePairingLink } from "@tenonade/protocol/connection";
+import type { HostRoutes } from "@tenonade/protocol";
+import { ConnectionRejected, generateKeyPair, parseMdnsTxt, parsePairingLink, type PairingRelay } from "@tenonade/protocol/connection";
 import Bonjour from "bonjour-service";
-import type { HostInfo, PendingPeer } from "../shared/bridge";
+import type { HostInfo, PendingPeer, Route } from "../shared/bridge";
 import { t } from "./language";
-import { openRemote } from "./remote-link";
+import { clientIdOf, openRemote } from "./remote-link";
 
 interface Host {
   deviceId: string;
   name: string;
   publicKey: string;
+  /** 只能经 relay 连接时为空。 */
   addresses: string[];
   lastAddress?: string;
+  /** 早期配对的没有，由电脑推送后补上。 */
+  relay?: PairingRelay;
   pendingPeer?: { updateId: string; pairedClientId?: string };
 }
 
@@ -29,10 +33,21 @@ function info(host: Host): HostInfo {
   return { id: host.publicKey, name: host.name };
 }
 
-// 只保留最近一次核验过的地址和邀请中的备选地址，不累积过期的 mDNS 记录。
-function knownAddresses(host: Host): PendingPeer["addresses"] {
-  const first = host.lastAddress ?? host.addresses[0]!;
-  return [first, ...host.addresses.filter(address => address !== first)];
+// 上次连通的排在最前，不累积过期的 mDNS 记录。
+function knownAddresses({ lastAddress, addresses }: Host): string[] {
+  return [...new Set(lastAddress ? [lastAddress, ...addresses] : addresses)];
+}
+
+/** 把对方明确拒绝的原因写成给用户看的说明。 */
+function explain(error: unknown): never {
+  if (!(error instanceof ConnectionRejected)) throw error;
+  const reasons = {
+    unknown_client: t("main.unknownClient"),
+    pairing_expired: t("main.pairingExpired"),
+    pairing_used: t("main.pairingUsed"),
+    version: t("main.versionIncompatible"),
+  };
+  throw new Error(reasons[error.reason], { cause: error });
 }
 
 // TXT 只用来找地址。即使广播与已配对主机同名，也不能更改本地信任。
@@ -117,14 +132,14 @@ export class HostDirectory {
     } catch {
       throw new Error(t("main.invalidLink"));
     }
-    if (!parsed.addresses.length) throw new Error(t("main.relayOnlyLink"));
-    const connection = await openRemote(parsed.addresses, this.identity(), { pairingLink: link.trim() }, signal);
+    const connection = await openRemote(parsed, this.identity(), { pairingLink: link.trim() }, signal).catch(explain);
     connection.link.close();
     signal.throwIfAborted();
     const { deviceId, name, publicKey } = connection.host;
     const host = {
       deviceId, name, publicKey: Buffer.from(publicKey).toString("base64url"),
-      addresses: [...new Set([connection.address, ...parsed.addresses])],
+      addresses: [...new Set(connection.address ? [connection.address, ...parsed.addresses] : parsed.addresses)],
+      relay: parsed.relay,
       pendingPeer: { updateId: randomUUID() },
     };
     this.save([...this.hosts.filter((item) => item.publicKey !== host.publicKey), host]);
@@ -134,10 +149,12 @@ export class HostDirectory {
 
   takePendingPeer(id: string): PendingPeer | undefined {
     const host = this.lookup(id);
-    if (!host.pendingPeer) return;
+    const [first, ...rest] = knownAddresses(host);
+    // 电脑之间的派活目前只走直连。没有直连地址时先留着，等电脑推送地址后再关联。
+    if (!host.pendingPeer || !first) return;
     // 只持久化待关联的事实。重试和重启后绝不重放用户接受邀请时的开启动作。
     return { ...info(host), ...host.pendingPeer, deviceId: host.deviceId,
-      addresses: knownAddresses(host), restoreOutbound: this.freshInvites.delete(id) };
+      addresses: [first, ...rest], restoreOutbound: this.freshInvites.delete(id) };
   }
 
   finishPeer(id: string, updateId: string) {
@@ -147,15 +164,21 @@ export class HostDirectory {
     this.save(this.hosts.map(item => item === host ? { ...host, pendingPeer: undefined } : item));
   }
 
-  async connect(id: string, signal: AbortSignal) {
+  /** 用一条途径连接，没有这条途径时返回 undefined。 */
+  async connect(id: string, route: Route, signal: AbortSignal) {
     const host = this.lookup(id);
+    const trustedHost = { deviceId: host.deviceId, publicKey: Buffer.from(host.publicKey, "base64url") };
+    if (route === "relay") {
+      if (!host.relay) return;
+      return (await openRemote({ addresses: [], relay: host.relay }, this.identity(), { trustedHost }, signal).catch(explain)).link;
+    }
     const found = advertisedHosts(this.browser.services)
       .filter((h) => h.deviceId === host.deviceId && h.publicKey === host.publicKey);
     const addresses = [...knownAddresses(host), ...found.flatMap((h) => h.addresses)];
-    const trustedHost = { deviceId: host.deviceId, publicKey: Buffer.from(host.publicKey, "base64url") };
+    if (!addresses.length) return;
     let connection;
     try {
-      connection = await openRemote(addresses, this.identity(), { trustedHost }, signal);
+      connection = await openRemote({ addresses }, this.identity(), { trustedHost }, signal).catch(explain);
     } catch (error) {
       // bonjour-service 对仅 A 记录变化的服务会保留旧地址。重试前重新查询。
       if (!signal.aborted) {
@@ -164,19 +187,45 @@ export class HostDirectory {
       }
       throw error;
     }
-    const { address, clientId, link } = connection;
+    const { address, link } = connection;
     const current = this.hosts.find(item => item.publicKey === id);
     if (current && !signal.aborted && address !== knownAddresses(current)[0]) {
-      // 仅采纳通过固定公钥握手的实际地址。配对尚未完成时仍需先绑定。
-      const pendingPeer = { updateId: randomUUID(), pairedClientId: current.pendingPeer ? current.pendingPeer.pairedClientId : clientId };
       try {
-        this.save(this.hosts.map(item => item === current ? { ...current, lastAddress: address, pendingPeer } : item));
+        // 仅采纳通过固定公钥握手的实际地址。
+        this.move(current, { lastAddress: address });
       } catch (error) {
         link.close();
         throw error;
       }
     }
     return link;
+  }
+
+  /** 保存新的地址，并留下待办，让本机 daemon 的出站登记跟着更新。 */
+  private move(host: Host, change: Partial<Host>) {
+    // 配对尚未完成时仍需先绑定。
+    const pairedClientId = host.pendingPeer ? host.pendingPeer.pairedClientId : clientIdOf(this.identity());
+    const next = { ...host, ...change, pendingPeer: { updateId: randomUUID(), pairedClientId } };
+    this.save(this.hosts.map(item => item === host ? next : item));
+  }
+
+  /**
+   * 用电脑推送的地址整体替换，规则见 `../protocol/docs/connection.md` 的“更新主机地址”。返回直连地址有没有变。
+   * 新地址只是拨号的候选，用配对时固定的公钥握手成功才算连上这台电脑。
+   */
+  saveRoutes(id: string, { addresses, relay }: HostRoutes, direct: boolean): boolean {
+    const host = this.hosts.find(item => item.publicKey === id);
+    if (!host || (!addresses.length && !relay)) return false;
+    const before = knownAddresses(host);
+    // 正在用的地址电脑不一定知道，例如经过端口转发。直连成功时它已排在最前。
+    const next = [...new Set(direct ? [before[0]!, ...addresses] : addresses)];
+    const change = { addresses: next, relay, lastAddress: next.find(address => address === host.lastAddress) };
+    const moved = next.length !== before.length || next.some(address => !before.includes(address));
+    if (moved && next.length) this.move(host, change);
+    else if (moved || JSON.stringify(relay) !== JSON.stringify(host.relay)) {
+      this.save(this.hosts.map(item => item === host ? { ...host, ...change } : item));
+    }
+    return moved;
   }
 
   close() {

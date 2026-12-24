@@ -1,4 +1,4 @@
-// 电脑与内网：谁能连接这台电脑，这台又连接了哪些电脑。监听、邀请和授权只管理本机。
+// 电脑与连接：谁能连接这台电脑，这台又连接了哪些电脑。监听、邀请和授权只管理本机。
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
 import { Check, Copy, Link2, Plus, ShieldAlert } from "lucide-react";
 import { memo, useEffect, useState } from "react";
@@ -92,7 +92,7 @@ function EditButton({ hostId, name, className }: { hostId: string; name: string;
   );
 }
 
-/** 这台电脑的名称、内网和 relay 开关、邀请。 */
+/** 这台电脑的名称、局域网和 relay 开关、邀请。 */
 function Lan() {
   const t = useT();
   const name = useApp((state) => state.hosts.local.name);
@@ -249,10 +249,12 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
         <HostIcon hostId={id} className="text-fg-muted" />
         <span title={name} className="min-w-0 truncate font-medium">{name}</span>
         <Pill className={online ? "text-status-success" : undefined}>{t(online ? "peer.state.online" : host ? "peer.state.offline" : "network.notConnected")}</Pill>
+        {host?.route && <span className="shrink-0 text-xs text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
         <span className="ml-auto" />
         {host && <EditButton hostId={id} name={name} />}
         <Button size="sm" aria-label={t("host.removeTitle", { name })} onClick={remove}>{t("network.remove")}</Button>
       </div>
+      {!online && host?.connection.detail && <p className="mt-1 text-xs text-fg-muted">{host.connection.detail}</p>}
       {peer && (
         <div className="mt-1">
           <Toggle label={t("peer.outbound")} description={t("peer.outboundDesc")} checked={peer.outboundEnabled} onChange={(enabled) => void outbound(enabled)} />

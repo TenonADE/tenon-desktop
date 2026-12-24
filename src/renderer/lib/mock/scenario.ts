@@ -984,7 +984,6 @@ export function pairDemoHost(link: string) {
     throw new Error(t("main.invalidLink"));
   }
   const { searchParams } = new URL(link);
-  if (!searchParams.has("addr")) throw new Error(t("main.relayOnlyLink"));
   return { id: searchParams.get("pk")!, name: searchParams.get("id")! };
 }
 

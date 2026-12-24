@@ -1,6 +1,6 @@
 // 本机和远端都由主进程接到 MessagePort，这里只收发完整的协议帧。
-import { TRANSPORT_PORT_MESSAGE, type PortFrame } from "../../shared/bridge";
-import type { Transport, TransportHandlers } from "./transport";
+import { TRANSPORT_PORT_MESSAGE, type LinkHeartbeat, type PortFrame, type Route } from "../../shared/bridge";
+import { OpenError, type Transport, type TransportHandlers } from "./transport";
 import { t } from "../i18n";
 
 function nextPort(signal: AbortSignal, requestId: string): Promise<MessagePort> {
@@ -17,7 +17,7 @@ function nextPort(signal: AbortSignal, requestId: string): Promise<MessagePort> 
   });
 }
 
-export async function openPortTransport(hostId: string, handlers: TransportHandlers): Promise<Transport> {
+export async function openPortTransport(hostId: string, handlers: TransportHandlers, route: Route): Promise<Transport> {
   const bridge = window.tenon;
   if (!bridge) throw new Error(t("error.notDesktop"));
 
@@ -27,8 +27,8 @@ export async function openPortTransport(hostId: string, handlers: TransportHandl
   const port = nextPort(abort.signal, requestId);
   let messagePort: MessagePort;
   try {
-    const result = await bridge.openTransport(hostId, requestId);
-    if (!result.ok) throw new Error(result.error);
+    const result = await bridge.openTransport(hostId, requestId, route);
+    if (!result.ok) throw new OpenError(result.error, result.failure);
     messagePort = await port;
   } finally {
     abort.abort();
@@ -46,6 +46,7 @@ export async function openPortTransport(hostId: string, handlers: TransportHandl
 
   return {
     send: (line) => messagePort.postMessage(line),
+    heartbeat: () => messagePort.postMessage({ link: "heartbeat" } satisfies LinkHeartbeat),
     close: () => {
       if (closed) return;
       closed = true;

@@ -1,4 +1,4 @@
-// 手机经用户自建的 relay 连接本机。开关、地址和访问令牌都存在后台服务里。
+// 其他设备经用户自建的 relay 连接本机。开关、地址和访问令牌都存在后台服务里。
 import type { RelayStatus, SetRelay } from "@tenonade/protocol";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";

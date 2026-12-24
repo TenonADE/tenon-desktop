@@ -1,5 +1,5 @@
 // 跨机委派涉及的主机还没和桌面端配对时的引导。daemon 之间的配对和授权不给桌面端访问权限，
-// 桌面端要用自己的一次性邀请直连那台主机。
+// 桌面端要用自己的一次性邀请连接那台主机。
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { closeConnectHost, pairAndOpen } from "@/state/actions";
 import { useApp } from "@/state/store";

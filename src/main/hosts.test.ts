@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PairingOffer } from "@tenonade/protocol/connection";
+import { ConnectionRejected, PairingOffer } from "@tenonade/protocol/connection";
 import type Bonjour from "bonjour-service";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { HostDirectory } from "./hosts";
@@ -16,11 +16,14 @@ vi.mock("bonjour-service", () => ({
     destroy() {}
   },
 }));
-vi.mock("./remote-link", () => ({ openRemote: vi.fn<typeof openRemote>() }));
+vi.mock("./remote-link", () => ({ openRemote: vi.fn<typeof openRemote>(), clientIdOf: () => "desktop-a" }));
 
-function connected(publicKey: Buffer, address: string) {
+const relay = { url: "wss://relay.example.com", routeId: "rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq" };
+const signal = new AbortController().signal;
+
+function connected(publicKey: Buffer, address?: string) {
   return {
-    host: { type: "HostHello" as const, deviceId: "mac", name: "Mac", publicKey }, address, clientId: "desktop-a",
+    host: { type: "HostHello" as const, deviceId: "mac", name: "Mac", publicKey }, address,
     link: { start() {}, send() {}, close() {} },
   };
 }
@@ -48,15 +51,17 @@ it("重连优先尝试配对地址，只用与已固定公钥匹配的发现记�
   expect(() => directory.remove(other)).toThrow("请先配对");
   const dial = vi.mocked(openRemote);
   dial.mockRejectedValueOnce(new Error("offline"));
-  await expect(directory.connect(publicKey, new AbortController().signal)).rejects.toThrow("offline");
-  expect(dial.mock.calls[0]?.[0]).toEqual(["10.0.0.1:43127", "10.0.0.2:43127"]);
+  await expect(directory.connect(publicKey, "direct", signal)).rejects.toThrow("offline");
+  expect(dial.mock.calls[0]?.[0]).toEqual({ addresses: ["10.0.0.1:43127", "10.0.0.2:43127"] });
+  // 早期配对的电脑没有 relay，不拨这条途径。
+  expect(await directory.connect(publicKey, "relay", signal)).toBeUndefined();
   expect(dial.mock.calls[0]?.[2]).toEqual({
     trustedHost: { deviceId: "mac", publicKey: Buffer.from(publicKey, "base64url") },
   });
   expect(find).toHaveBeenCalledTimes(2);
   expect(directory.takePendingPeer(publicKey)).toBeUndefined();
   dial.mockResolvedValueOnce(connected(Buffer.from(publicKey, "base64url"), "10.0.0.2:43127"));
-  await directory.connect(publicKey, new AbortController().signal);
+  await directory.connect(publicKey, "direct", signal);
   const update = directory.takePendingPeer(publicKey)!;
   expect(update).toMatchObject({
     addresses: ["10.0.0.2:43127", "10.0.0.1:43127"], pairedClientId: "desktop-a", restoreOutbound: false,
@@ -67,7 +72,7 @@ it("重连优先尝试配对地址，只用与已固定公钥匹配的发现记�
   expect(directory.list()).toHaveLength(1);
   directory.remove(publicKey);
   expect(directory.list()).toEqual([]);
-  await expect(directory.connect(publicKey, new AbortController().signal)).rejects.toThrow("请先配对");
+  await expect(directory.connect(publicKey, "direct", signal)).rejects.toThrow("请先配对");
 });
 
 it("只有接受新邀请的第一次关联能恢复出站，未完成的关联跨重启保留，旧回执不清新邀请", async () => {
@@ -101,20 +106,81 @@ it("只有接受新邀请的第一次关联能恢复出站，未完成的关联�
   third.close();
 });
 
-it("只有 relay 的邀请不拨号，说明电脑之间不能走 relay；同时有地址时只用地址", async () => {
+function emptyDirectory(hosts?: object[]) {
   const dir = mkdtempSync(join(process.cwd(), ".hosts-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   find.mockReturnValue({ services: [], update() {}, expire() {}, stop() {} });
+  if (hosts) writeFileSync(join(dir, "paired-hosts.json"), JSON.stringify({ hosts }));
   const directory = new HostDirectory(dir);
   onTestFinished(() => directory.close());
+  return { directory, saved: () => JSON.parse(readFileSync(join(dir, "paired-hosts.json"), "utf8")).hosts[0] };
+}
+
+it.each([
+  ["直连和 relay 都有", ["10.0.0.1:43127"], relay],
+  ["只有 relay", [], relay],
+  ["只有直连", ["10.0.0.1:43127"], undefined],
+])("邀请里%s时全部保存，各条途径按保存的内容拨号", async (_, addresses, invited) => {
+  const { directory, saved } = emptyDirectory();
   const publicKey = Buffer.alloc(32, 3);
-  const relay = { url: "wss://relay.example.com", routeId: "rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq" };
-  const pair = (addresses: string[]) =>
-    directory.pair(new PairingOffer({ deviceId: "mac", publicKey, addresses, relay }).link, new AbortController().signal);
-  const dial = vi.mocked(openRemote).mockClear();
-  await expect(pair([])).rejects.toThrow("电脑之间不能走 relay");
-  expect(dial).not.toHaveBeenCalled();
-  dial.mockResolvedValueOnce(connected(publicKey, "10.0.0.1:43127"));
-  await pair(["10.0.0.1:43127"]);
-  expect(dial.mock.calls[0]?.[0]).toEqual(["10.0.0.1:43127"]);
+  const { link } = new PairingOffer({ deviceId: "mac", publicKey, addresses, ...(invited && { relay: invited }) });
+  const dial = vi.mocked(openRemote).mockClear().mockResolvedValueOnce(connected(publicKey, invited ? undefined : addresses[0]));
+  const { id } = await directory.pair(link, signal);
+  expect(dial.mock.calls[0]?.[0]).toMatchObject({ addresses, ...(invited && { relay: invited }) });
+  expect(saved().addresses).toEqual(addresses);
+  expect(saved().relay).toEqual(invited);
+  // 本机 daemon 之间只直连，没有直连地址时先不关联，待办留着。
+  expect(directory.takePendingPeer(id)?.addresses).toEqual(addresses.length ? addresses : undefined);
+  expect(saved().pendingPeer).toBeDefined();
+
+  dial.mockClear().mockResolvedValue(connected(publicKey, addresses[0]));
+  expect(!!await directory.connect(id, "direct", signal)).toBe(addresses.length > 0);
+  expect(!!await directory.connect(id, "relay", signal)).toBe(!!invited);
+  expect(dial.mock.calls.map(([target]) => target)).toEqual([
+    ...(addresses.length ? [{ addresses }] : []), ...(invited ? [{ addresses: [], relay: invited }] : []),
+  ]);
+});
+
+it("对方明确拒绝时说明原因，并保留原错误供停止重连", async () => {
+  const { directory } = emptyDirectory([{ deviceId: "mac", name: "Mac", publicKey: "a", addresses: ["10.0.0.1:1"], relay }]);
+  const cause = new ConnectionRejected("unknown_client");
+  vi.mocked(openRemote).mockRejectedValue(cause);
+  for (const route of ["direct", "relay"] as const) {
+    await expect(directory.connect("a", route, signal)).rejects.toMatchObject({ message: "对方不再信任这台电脑，请重新配对", cause });
+  }
+  vi.mocked(openRemote).mockReset();
+});
+
+it("旧文件直接可用，推送的地址整体替换，补上 relay，关掉后删除，空内容不清空", () => {
+  // 早期版本写下的内容，没有 relay。
+  const { directory, saved } = emptyDirectory([
+    { deviceId: "mac", name: "Mac", publicKey: "a", addresses: ["10.0.0.1:1", "10.0.0.2:1"], lastAddress: "10.0.0.2:1" },
+  ]);
+  const push = (addresses: string[], direct: boolean, next?: typeof relay) =>
+    directory.saveRoutes("a", { type: "HostRoutes", addresses, ...(next && { relay: next }) }, direct);
+  expect(directory.list()).toEqual([{ id: "a", name: "Mac" }]);
+
+  // 只补上 relay，直连地址没变，不惊动本机 daemon。
+  expect(push(["10.0.0.1:1", "10.0.0.2:1"], true, relay)).toBe(false);
+  expect(saved()).toMatchObject({ relay, lastAddress: "10.0.0.2:1" });
+  expect(directory.takePendingPeer("a")).toBeUndefined();
+
+  // 正在用的地址不在列表里时保留，本机 daemon 的登记跟着更新。
+  expect(push(["10.0.0.3:1"], true, relay)).toBe(true);
+  expect(saved().addresses).toEqual(["10.0.0.2:1", "10.0.0.3:1"]);
+  expect(directory.takePendingPeer("a")).toMatchObject({ addresses: ["10.0.0.2:1", "10.0.0.3:1"], pairedClientId: "desktop-a", restoreOutbound: false });
+
+  // 经 relay 连着时旧地址不再保留，也不再优先。
+  expect(push(["10.0.0.4:1"], false, relay)).toBe(true);
+  expect(saved()).toMatchObject({ addresses: ["10.0.0.4:1"], relay });
+  expect(saved().lastAddress).toBeUndefined();
+
+  expect(push([], false)).toBe(false);
+  expect(saved()).toMatchObject({ addresses: ["10.0.0.4:1"], relay });
+  expect(push([], false, relay)).toBe(true);
+  expect(saved()).toMatchObject({ addresses: [], relay });
+  expect(directory.takePendingPeer("a")).toBeUndefined();
+  expect(push(["10.0.0.5:1"], false)).toBe(true);
+  expect(saved().relay).toBeUndefined();
+  expect(directory.takePendingPeer("a")).toMatchObject({ addresses: ["10.0.0.5:1"] });
 });

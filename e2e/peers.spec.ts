@@ -200,7 +200,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       const nav = page.getByRole("navigation");
       await expect(nav.getByText("work")).toBeVisible();
       await page.getByRole("button", { name: "设置" }).click();
-      await page.getByRole("button", { name: "电脑与内网" }).click();
+      await page.getByRole("button", { name: "电脑与连接" }).click();
       const settings = page.getByRole("region", { name: "设置" });
       await settings.getByRole("button", { name: "添加电脑" }).click();
       const dialog = page.getByRole("dialog", { name: "添加电脑" });
@@ -215,11 +215,11 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
 
       // 普通重连不改变手动关闭的状态。
       await page.reload();
-      await expect(nav.getByRole("group", { name: "b-host" }).getByText("内网")).toBeVisible();
+      await expect(nav.getByRole("group", { name: "b-host" }).getByText("直连")).toBeVisible();
       await expect(nav.getByRole("group", { name: "b-host" }).getByText("work")).toBeVisible();
       await expect(nav.getByRole("group", { name: "a-host" }).getByText("work")).toBeVisible();
       await page.getByRole("button", { name: "设置" }).click();
-      await page.getByRole("button", { name: "电脑与内网" }).click();
+      await page.getByRole("button", { name: "电脑与连接" }).click();
       await expect(outbound).toBeVisible();
       await expect(outbound).not.toBeChecked();
       await outbound.click();
@@ -249,7 +249,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         const pageB = await appB.firstWindow();
         await expect(pageB.getByRole("navigation").getByText("work")).toBeVisible();
         await pageB.getByRole("button", { name: "设置" }).click();
-        await pageB.getByRole("button", { name: "电脑与内网" }).click();
+        await pageB.getByRole("button", { name: "电脑与连接" }).click();
         const rowA = pageB.getByRole("region", { name: "交办权限" }).getByRole("listitem", { name: "a-host" });
         const allow = rowA.getByRole("checkbox", { name: "允许 a-host 向本机交办" });
         await expect(allow).toBeEnabled();
@@ -275,7 +275,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         await projectGrant.selectOption("read-only");
         await pageB.getByRole("button", { name: "外观", exact: true }).click();
         await expect(rowA).toHaveCount(0);
-        await pageB.getByRole("button", { name: "电脑与内网" }).click();
+        await pageB.getByRole("button", { name: "电脑与连接" }).click();
         await otherGrant.selectOption("read-only");
         await expect(otherGrant).toHaveValue("read-only");
         await expect(projectGrant).toHaveValue("read-only");

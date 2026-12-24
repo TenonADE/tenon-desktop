@@ -1,6 +1,6 @@
 import type { Command, DelegationItem, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { DesktopBridge, PendingPeer } from "../../shared/bridge";
+import type { DesktopBridge, PendingPeer, Route } from "../../shared/bridge";
 import { ProtocolClient } from "../lib/client";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
@@ -22,12 +22,18 @@ let first: string;
 let second: string;
 const state = useApp.getState;
 const saved = new Map<string, string>();
+/** 其他电脑的每条途径等它完成才连上，默认立即连上。 */
+let dialing: Partial<Record<Route, Promise<unknown>>> = {};
 vi.mock("../lib/mock/scenario", () => ({
   createDemoHosts: () => [{ id: LOCAL_HOST, name: "本机", daemon: local }, { id: B, name: "B", daemon: remote }],
 }));
 
 vi.mock("../lib/port-transport", () => ({
-  openPortTransport: (hostId: string, handlers: TransportHandlers) => (hostId === LOCAL_HOST ? local : remote).open(handlers),
+  openPortTransport: async (hostId: string, handlers: TransportHandlers, route: Route) => {
+    if (hostId === LOCAL_HOST) return local.open(handlers, route);
+    await dialing[route];
+    return remote.open(handlers, route);
+  },
 }));
 
 function machine(name: string, harness: string, commands: CommandHandlers = {}) {
@@ -70,6 +76,7 @@ async function ready() {
 }
 
 beforeEach(async () => {
+  dialing = {};
   saved.clear();
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => saved.get(key) ?? null,
@@ -411,6 +418,7 @@ function pairingBridge(pending?: PendingPeer) {
   const host = { id: B, name: "B" };
   const bridge = {
     listHosts: async () => pending ? [host] : [], onHostsChanged: () => () => {}, removeHost: async () => {},
+    saveRoutes: vi.fn<DesktopBridge["saveRoutes"]>(async () => true),
     pairHost: async (updateId) => {
       pending = { ...host, updateId, deviceId: "B", addresses: ["127.0.0.1:1"], restoreOutbound: true };
       return { ok: true, host };
@@ -499,6 +507,40 @@ it("等待远端关联期间本机重连，迟到的回复不能在新连接上�
   await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"));
   expect(requests(local, "RegisterPeerTarget")).toHaveLength(1);
   expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
+});
+
+it("关联途中从 relay 换到直连，不算断线，仍按这次邀请恢复交办；推送的地址立即保存", async () => {
+  stopClients();
+  const direct = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<void>();
+  dialing = { direct: direct.promise };
+  const target: PeerTarget = { type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "disabled", outboundEnabled: false };
+  local = machine("A", "claude", {
+    RegisterPeerTarget: () => target,
+    SetPeerEnabled: ({ enabled }) => ({ ...target, outboundEnabled: enabled }),
+  });
+  remote = machine("B", "codex", {
+    BindDelegationPeer: async ({ daemonPublicKey }) => {
+      await reply.promise;
+      return { type: "PeerBinding", peerId: daemonPublicKey, pairedClientId: "a" };
+    },
+  });
+  const bridge = pairingBridge();
+  startClients(false);
+  await pairHost("invite");
+  await vi.waitFor(() => expect(requests(remote, "BindDelegationPeer")).toHaveLength(1));
+  expect(state().hosts[B]?.route).toBe("relay");
+  const routes = { type: "HostRoutes" as const, addresses: ["10.0.0.1:1"] };
+  remote.broadcast(routes);
+  await vi.waitFor(() => expect(bridge.saveRoutes).toHaveBeenCalledWith(B, routes, false));
+  const lists = requests(remote, "ListSessions").length;
+  direct.resolve();
+  await vi.waitFor(() => expect(state().hosts[B]?.route).toBe("direct"));
+  // 列表按连接订阅，换了途径要重新读取。
+  await vi.waitFor(() => expect(requests(remote, "ListSessions").length).toBeGreaterThan(lists));
+  reply.resolve();
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"));
+  expect(requests(local, "SetPeerEnabled")).toMatchObject([{ enabled: true }]);
 });
 
 it("对方明确拒绝关联后结束待办，重连不再请求", async () => {

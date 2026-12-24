@@ -75,14 +75,14 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
 
     // 设置里的入口打开同一个弹窗，本机也能改。
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "电脑与内网", exact: true }).click();
+    await page.getByRole("button", { name: "电脑与连接", exact: true }).click();
     await expect(page.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "书房电脑" })).toBeVisible();
     await page.getByRole("button", { name: "改 本机 的名称和图标" }).click();
     await dialog(page).getByRole("button", { name: "🏠" }).click();
     await shot(page, "display-settings-dark");
     await save(page, "主力机");
-    await expect(page.getByRole("region", { name: "名称与内网" })).toContainText("🏠主力机");
-    await expect(localMark(page.getByRole("region", { name: "名称与内网" }))).toBeVisible();
+    await expect(page.getByRole("region", { name: "名称与连接" })).toContainText("🏠主力机");
+    await expect(localMark(page.getByRole("region", { name: "名称与连接" }))).toBeVisible();
     await expect(localMark(page.getByRole("region", { name: "已连接的电脑" }))).toHaveCount(0);
     await shot(page, "display-settings-list-dark");
     await page.keyboard.press("Escape");
@@ -111,7 +111,7 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
     await expect(dialog(page).getByRole("button", { name: "保存" })).toBeDisabled();
     await dialog(page).getByRole("button", { name: "取消" }).click();
     await mockOnline(page, "书房电脑", true);
-    await expect(computer(page, "书房电脑")).toContainText("内网");
+    await expect(computer(page, "书房电脑")).toContainText("直连");
 
     await edit(page, "书房电脑", "computer");
     await save(page, undefined, "恢复默认");

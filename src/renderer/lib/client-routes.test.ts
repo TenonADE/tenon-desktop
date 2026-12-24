@@ -1,0 +1,237 @@
+// 多条途径的拨号、切换和重试。每条途径各自控制何时连上，背后是同一个模拟 daemon。
+import type { HostRoutes, Message, Request, SessionEvent } from "@tenonade/protocol";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ROUTES, type Route } from "../../shared/bridge";
+import { ProtocolClient, type ConnectionStatus } from "./client";
+import { MockDaemon } from "./mock/mock-daemon";
+import { OpenError, type Transport, type TransportHandlers } from "./transport";
+
+interface Attempt {
+  route: Route;
+  /** 之后才交给 daemon 的消息，用来让请求停在途中。 */
+  held?: string[];
+  sent: Message[];
+  closed: boolean;
+  heartbeat: number;
+  open(): Promise<void>;
+  fail(error: OpenError): void;
+  drop(): void;
+  receive(message: Message): void;
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+function setup(features = {}) {
+  const daemon = new MockDaemon({ features: { heartbeat: true, hostRoutes: true, pluginPanels: true, ...features } });
+  const session = daemon.createSession("p", "rt");
+  const attempts: Attempt[] = [];
+  const statuses: [status: ConnectionStatus, detail?: string][] = [];
+  const pushed: HostRoutes[] = [];
+  const client = new ProtocolClient({
+    hostId: "remote", routes: ROUTES, onStatus: (...status) => statuses.push(status), onRoutes: (routes) => pushed.push(routes),
+    open: (handlers: TransportHandlers, route) => new Promise<Transport>((resolve, reject) => {
+      const attempt: Attempt = {
+        route, sent: [], closed: false, heartbeat: 0,
+        async open() {
+          const inner = await daemon.open({
+            ...handlers, onLine: (line) => { if (!attempt.closed) handlers.onLine(line); },
+          }, route);
+          resolve({
+            send(line) {
+              attempt.sent.push(JSON.parse(line));
+              if (attempt.held) attempt.held.push(line);
+              else inner.send(line);
+            },
+            heartbeat: () => { attempt.heartbeat++; },
+            close() { attempt.closed = true; inner.close(); },
+          });
+          attempt.drop = () => { inner.close(); handlers.onClose("断开"); };
+          await settle();
+        },
+        fail: reject,
+        drop() {},
+        receive: (message) => handlers.onLine(JSON.stringify(message)),
+      };
+      attempts.push(attempt);
+    }),
+  });
+  client.start();
+  const last = (route: Route) => attempts.findLast((attempt) => attempt.route === route)!;
+  const count = (route: Route) => attempts.filter((attempt) => attempt.route === route).length;
+  const events: SessionEvent[] = [];
+  const say = (text: string) => daemon.append(session.id, { type: "ItemAdded", item: { type: "notice", id: daemon.id("n"), status: "completed", text } });
+  const requests = (attempt: Attempt, type: Request["command"]["type"]) =>
+    attempt.sent.filter((message): message is Request => message.type === "Request" && message.command.type === type);
+  const subscribe = () => client.subscribe(session.id, { onEvent: (event) => events.push(event), onSnapshot() {} });
+  return { daemon, session, client, attempts, statuses, pushed, last, count, events, say, requests, subscribe };
+}
+
+it("先连上 relay 时先用，直连成功后切过去，会话从处理到的位置接上，旧连接用完再关", async () => {
+  const { client, daemon, last, events, say, requests, subscribe, statuses, session } = setup();
+  await last("relay").open();
+  const relay = last("relay");
+  expect(client.route).toBe("relay");
+  expect(relay.heartbeat).toBe(1);
+  subscribe();
+  say("a");
+  await settle();
+  relay.held = [];
+  const slow = client.request({ type: "ListSessions" });
+  await last("direct").open();
+  expect(client.route).toBe("direct");
+  // 对上层一直是连着的。
+  expect(statuses.map(([status]) => status)).toEqual(["connecting", "open", "open"]);
+  say("b");
+  say("c");
+  await settle();
+  expect(events.map((event) => event.seq)).toEqual([1, 2, 3, 4]);
+  expect(requests(last("direct"), "Subscribe")).toMatchObject([{ command: { sessionId: session.id, cursor: 2 } }]);
+  expect(relay.closed).toBe(false);
+  // 在途的请求在旧连接上等到结果。
+  relay.drop();
+  await expect(slow).resolves.toMatchObject({ type: "ListSessionsResult" });
+  // 旧连接断了就用同一个 ID 在新连接上重发。
+  expect(requests(last("direct"), "ListSessions")[0]?.requestId).toBe(requests(relay, "ListSessions")[0]?.requestId);
+  expect(client.route).toBe("direct");
+  expect(daemon.received.filter((message) => message.type === "Hello")).toHaveLength(2);
+  client.stop();
+});
+
+it("旧连接没有在途请求时立即关闭；直连先连上就放弃 relay", async () => {
+  const first = setup();
+  await first.last("relay").open();
+  await first.last("direct").open();
+  expect(first.last("relay").closed).toBe(true);
+  first.client.stop();
+
+  const second = setup();
+  await second.last("direct").open();
+  await second.last("relay").open();
+  expect(second.client.route).toBe("direct");
+  expect(second.last("relay")).toMatchObject({ closed: true, sent: [] });
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(second.attempts).toHaveLength(2);
+  second.client.stop();
+});
+
+it("直连断开后两条都重拨，回到 relay，期间的内容补齐；之后隔一段再试直连", async () => {
+  const { client, last, count, events, say, subscribe, statuses } = setup();
+  await last("direct").open();
+  subscribe();
+  say("a");
+  await settle();
+  last("direct").drop();
+  say("b");
+  expect(statuses.at(-1)).toEqual(["reconnecting", "断开"]);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect([count("direct"), count("relay")]).toEqual([2, 2]);
+  last("direct").fail(new OpenError("连不上", "unreachable"));
+  await last("relay").open();
+  expect(client.route).toBe("relay");
+  expect(events.map((event) => event.seq)).toEqual([1, 2, 3]);
+  await vi.advanceTimersByTimeAsync(1000);
+  const before = count("direct");
+  last("direct").fail(new OpenError("连不上", "unreachable"));
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(count("direct")).toBe(before);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(count("direct")).toBe(before + 1);
+  await last("direct").open();
+  expect(client.route).toBe("direct");
+  client.stop();
+});
+
+it("收到新地址后交给上层保存，force 立即重拨更优的途径", async () => {
+  const { client, daemon, last, count, pushed } = setup();
+  last("direct").fail(new OpenError("没有", "unavailable"));
+  await last("relay").open();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(count("direct")).toBe(1);
+  const routes: HostRoutes = { type: "HostRoutes", addresses: ["10.0.0.1:1"] };
+  daemon.broadcast(routes);
+  await settle();
+  expect(pushed).toEqual([routes]);
+  client.retry();
+  expect(count("direct")).toBe(1);
+  client.retry(true);
+  expect([count("direct"), count("relay")]).toEqual([2, 1]);
+  await last("direct").open();
+  client.retry(true);
+  expect(count("direct")).toBe(2);
+  client.stop();
+});
+
+it("连不上时以 relay 的原因为准，限流隔 1 分钟，版本不支持不再重试", async () => {
+  const { client, last, count, statuses } = setup();
+  last("relay").fail(new OpenError("太频繁", "relayLimited"));
+  last("direct").fail(new OpenError("连不上", "unreachable"));
+  await settle();
+  expect(statuses.at(-1)).toEqual(["connecting", "太频繁"]);
+  client.retry();
+  expect([count("direct"), count("relay")]).toEqual([2, 1]);
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(count("relay")).toBe(1);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(count("relay")).toBe(2);
+  last("relay").fail(new OpenError("版本不兼容", "relayUnsupported"));
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(count("relay")).toBe(2);
+  expect(statuses.at(-1)).toEqual(["connecting", "版本不兼容"]);
+  client.stop();
+});
+
+it("对方明确拒绝时全部停下，重新配对后再连；已有连接在用时不受影响", async () => {
+  const { client, last, attempts, statuses } = setup();
+  last("relay").fail(new OpenError("不再信任", "rejected"));
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(statuses.at(-1)).toEqual(["rejected", "不再信任"]);
+  expect(attempts).toHaveLength(2);
+  client.retry();
+  expect(attempts).toHaveLength(2);
+  client.retry(true);
+  expect(attempts).toHaveLength(4);
+  await last("relay").open();
+  last("direct").fail(new OpenError("不再信任", "rejected"));
+  await settle();
+  expect(statuses.at(-1)).toEqual(["open", undefined]);
+  client.stop();
+});
+
+it("连上后 10 秒没有完成协商就换下一次", async () => {
+  const { client, last, count, statuses } = setup();
+  last("relay").fail(new OpenError("没有", "unavailable"));
+  last("direct").held = [];
+  await last("direct").open();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(last("direct").closed).toBe(true);
+  expect(statuses.at(-1)).toEqual(["connecting", "电脑没有应答"]);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(count("direct")).toBe(2);
+  client.stop();
+});
+
+it("打开着的面板留在原来的连接上，那条断开时通知重新打开", async () => {
+  const { client, last } = setup();
+  await last("relay").open();
+  const relay = last("relay");
+  relay.held = [];
+  const onMessage = vi.fn<(payload: unknown) => void>();
+  const onEnd = vi.fn<(reason?: string, lost?: boolean) => void>();
+  const opening = client.openPanel({ type: "OpenPluginPanel", pluginId: "x", viewId: "y", locale: "zh" }, { onMessage, onEnd });
+  const { requestId } = relay.sent.at(-1) as Request;
+  await last("direct").open();
+  relay.receive({ type: "Response", requestId, result: { type: "PluginPanelOpened", streamId: "panel", context: { locale: "zh" } } });
+  const panel = await opening;
+  await settle();
+  expect(relay.closed).toBe(false);
+  panel.credit(1);
+  expect(relay.sent.at(-1)).toEqual({ type: "Credit", streamId: "panel", credit: 1 });
+  relay.receive({ type: "PluginPanelData", streamId: "panel", payload: "hi" });
+  expect(onMessage).toHaveBeenCalledWith("hi");
+  relay.drop();
+  expect(onEnd).toHaveBeenCalledWith(undefined, true);
+  expect(client.route).toBe("direct");
+  client.stop();
+});

@@ -24,7 +24,7 @@ const bridge: DesktopBridge = {
   log: event => ipcRenderer.send(Channels.log, event),
   logStatus: action => ipcRenderer.invoke(Channels.logStatus, action),
   onLogStopped: listener => { ipcRenderer.on(Channels.logStopped, () => listener()); },
-  openTransport: (id, requestId) => ipcRenderer.invoke(Channels.transportOpen, id, requestId) as Promise<TransportOpenResult>,
+  openTransport: (id, requestId, route) => ipcRenderer.invoke(Channels.transportOpen, id, requestId, route) as Promise<TransportOpenResult>,
   listHosts: () => ipcRenderer.invoke(Channels.hostsList) as Promise<HostInfo[]>,
   onHostsChanged: (listener) => {
     const receive = (_event: Electron.IpcRendererEvent, hosts: HostInfo[]) => listener(hosts);
@@ -35,6 +35,7 @@ const bridge: DesktopBridge = {
   pairHost: (link) => ipcRenderer.invoke(Channels.hostsPair, link) as Promise<HostResult>,
   takePendingPeer: (id) => ipcRenderer.invoke(Channels.hostsPendingPeer, id) as Promise<PendingPeer | undefined>,
   finishPeer: (id, updateId) => ipcRenderer.invoke(Channels.hostsFinishPeer, id, updateId) as Promise<void>,
+  saveRoutes: (id, routes, direct) => ipcRenderer.invoke(Channels.hostsSaveRoutes, id, routes, direct) as Promise<boolean>,
   pickDirectory: (title) => ipcRenderer.invoke(Channels.dialogPickDirectory, title) as Promise<string | null>,
   openDirectory: (path) => ipcRenderer.invoke(Channels.shellOpenDirectory, path) as Promise<boolean>,
   getLanguage: () => ipcRenderer.invoke(Channels.languageGet) as Promise<LanguageState>,

@@ -80,7 +80,13 @@ export class PanelHosts {
         onMessage: (payload) => {
           if (current() && host.channel) this.post({ type: "message", channel: host.channel, payload });
         },
-        onEnd: fail,
+        onEnd: (_reason, lost) => {
+          if (!lost || !current()) return fail();
+          host.status = "opening";
+          delete host.channel;
+          this.publish();
+          void this.open(slot, pluginId, viewId, locale);
+        },
       });
       if (!current() || host.status !== "opening") return void stream.close("detached");
       slot.stream = stream;

@@ -196,9 +196,7 @@ it("模拟配对和移除不经过真实桌面端的连接通道", async () => {
   const { link } = await createPairingOffer();
   await removeHost(MACBOOK);
   await expect(pairHost("invalid")).rejects.toThrow("配对链接格式无效");
-  await expect(pairHost(link.replace(/&addr=.*/, "&relay=wss%3A%2F%2Frelay.example.com&route=rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq")))
-    .rejects.toThrow("电脑之间不能走 relay");
-  const paired = await pairHost(link);
+  const paired = await pairHost(link.replace(/&addr=.*/, "&relay=wss%3A%2F%2Frelay.example.com&route=rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq"));
   expect(paired.id).toBe(MACBOOK);
   await until(() => useApp.getState().hosts[MACBOOK]?.connection.status === "open");
   expect(bridge.pairHost).not.toHaveBeenCalled();

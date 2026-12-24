@@ -7,8 +7,9 @@ import { join } from "node:path";
 import { connect, type Socket } from "node:net";
 import { MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
 import type { HostDirectory } from "./hosts";
-import type { DaemonLink } from "./remote-link";
-import { Channels, LOCAL_HOST, MAX_LINE_BYTES, type LinkClosed, type TransportOpenResult } from "../shared/bridge";
+import { ConnectionRejected } from "@tenonade/protocol/connection";
+import { DialError, type DaemonLink } from "./remote-link";
+import { Channels, LOCAL_HOST, MAX_LINE_BYTES, type LinkClosed, type Route, type TransportOpenResult } from "../shared/bridge";
 import { t } from "./language";
 import { prepareDaemon, startDaemon, tenonHome } from "./local-daemon";
 
@@ -121,7 +122,7 @@ export async function pairHost(contents: WebContents, hosts: HostDirectory, link
 }
 
 export async function openTransport(
-  contents: WebContents, hosts: () => HostDirectory, hostId: string, requestId: string,
+  contents: WebContents, hosts: () => HostDirectory, hostId: string, requestId: string, route: Route,
 ): Promise<TransportOpenResult> {
   const links = linksOf(contents);
   const abort = new AbortController();
@@ -142,7 +143,11 @@ export async function openTransport(
   try {
     link = hostId === LOCAL_HOST
       ? localLink(await connectDaemon())
-      : await hosts().connect(hostId, abort.signal);
+      : await hosts().connect(hostId, route, abort.signal);
+    if (!link) {
+      close(t("main.connectFailed"));
+      return { ok: false, error: t("main.connectFailed"), failure: "unavailable" };
+    }
     if (abort.signal.aborted || contents.isDestroyed()) {
       link.close();
       return { ok: false, error: t("main.portClosed") };
@@ -150,7 +155,9 @@ export async function openTransport(
     const { port1, port2 } = new MessageChannelMain();
     port = port1;
     port.on("message", ({ data }) => {
-      if (typeof data !== "string" || abort.signal.aborted) return;
+      if (abort.signal.aborted) return;
+      if (data?.link === "heartbeat") return link?.heartbeat?.();
+      if (typeof data !== "string") return;
       if (Buffer.byteLength(data) > MAX_LINE_BYTES) return close(t("main.frameTooLong"));
       try {
         link?.send(data);
@@ -165,7 +172,10 @@ export async function openTransport(
     return { ok: true };
   } catch (error) {
     close(t("main.connectFailed"));
-    return { ok: false, error: error instanceof Error ? error.message : t("main.connectFailed") };
+    return {
+      ok: false, error: error instanceof Error ? error.message : t("main.connectFailed"),
+      failure: error instanceof DialError ? error.failure : error instanceof Error && error.cause instanceof ConnectionRejected ? "rejected" : undefined,
+    };
   }
 }
 

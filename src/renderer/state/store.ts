@@ -7,7 +7,7 @@ import type {
 import { useMemo } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
-import { LOCAL_HOST, type HostInfo } from "../../shared/bridge";
+import { LOCAL_HOST, type HostInfo, type Route } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { peerName } from "../lib/remote";
 import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } from "../lib/row-status";
@@ -67,6 +67,8 @@ export interface Draft {
 export interface HostState extends HostInfo {
   icon?: DisplayIcon;
   connection: { status: ConnectionStatus; detail?: string };
+  /** 当前走的途径，只用来显示，功能不得按它区分。 */
+  route?: Route;
   /** 只在连着时有，断开后对方可能已换版本。旧 daemon 不提供。 */
   daemon?: Welcome["daemon"];
   features: Required<PeerFeatures>;

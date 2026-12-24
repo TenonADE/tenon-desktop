@@ -1,5 +1,6 @@
 // 协议客户端：握手、按 requestId 关联请求、带 cursor 订阅会话事件、用 Credit 控制背压、
 // 断线后按 cursor 重连补推、收到 SnapshotRequired 时拉快照。消息类型和解码都来自 @tenonade/protocol。
+// 各条途径同时拨号，先协商好的先用，之后换到更优的那条，见 adopt。上层不用管走的是哪条。
 import {
   commandResultTypes,
   decodeMessage,
@@ -9,6 +10,7 @@ import {
   type Command,
   type CommandResult,
   type Device,
+  type HostRoutes,
   type JsonValue,
   type ListRuntimesResult,
   type OpenPluginPanel,
@@ -26,13 +28,21 @@ import {
   type Subscribed,
   type Welcome,
 } from "@tenonade/protocol";
-import { LOCAL_HOST } from "../../shared/bridge";
+import { LOCAL_HOST, type Route } from "../../shared/bridge";
 import { t } from "../i18n";
 import { logProtocol } from "./logging";
-import type { OpenTransport, Transport } from "./transport";
+import { OpenError, type OpenTransport, type Transport } from "./transport";
 
 /** 命令对应的成功结果，按协议的 commandResultTypes 推出。 */
 type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof commandResultTypes)[C["type"]] }>;
+
+/** 第 n 次重试前的等待时间，超出后取最后一项。 */
+const RELAY_DELAYS = [1000, 2000, 5000, 10_000, 30_000];
+/** 已经连上，再试更优途径的间隔。 */
+const UPGRADE_DELAYS = [30_000, 60_000, 120_000, 300_000];
+/** relay 限流时至少隔这么久。 */
+const LIMITED_DELAY = 60_000;
+const WELCOME_TIMEOUT = 10_000;
 
 /** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。pluginPeer 只在 daemon 之间使用。 */
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
@@ -42,7 +52,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: true, hostRoutes: false, directChannel: false,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -79,8 +89,9 @@ export interface StreamHandlers {
 
 export interface PanelHandlers {
   onMessage(payload: JsonValue): void;
-  /** 插件停止或自己结束面板。连接断开时不通知，由连接状态说明。 */
-  onEnd(reason?: string): void;
+  /** 插件停止或自己结束面板。连接断开时不通知，由连接状态说明。
+   *  换途径后面板仍留在原来的连接上，那条断开时 lost 为 true，重新打开即可。 */
+  onEnd(reason?: string, lost?: boolean): void;
 }
 
 /** 打开着的面板。初始额度为 0，补多少就最多再收多少条。 */
@@ -95,6 +106,9 @@ export interface PanelStream {
 export interface ClientOptions {
   open: OpenTransport;
   hostId?: string;
+  /** 可以用的途径，越靠前越优先。本机只有一条。 */
+  routes?: readonly Route[];
+  /** 换到更优的途径后会再次以 open 调用，按连接订阅的列表要重新读取。 */
   onStatus?(status: ConnectionStatus, detail?: string): void;
   /** 电脑的名称和图标：握手时给一次，之后随任一端的修改更新。 */
   onDevice?(device: Device): void;
@@ -108,9 +122,11 @@ export interface ClientOptions {
   onPluginView?(change: PluginViewChanged): void;
   /** 已订阅的项目或任务列表有变化，需要重新读取。 */
   onListChanged?(list: "projects" | "sessions"): void;
+  /** 电脑推送了最新地址，要立即保存。 */
+  onRoutes?(routes: HostRoutes): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
   creditWindow?: number;
-  /** 第 n 次重连前的等待时间，超出后取最后一项。 */
+  /** 直连第 n 次重连前的等待时间，超出后取最后一项。 */
   reconnectDelaysMs?: number[];
 }
 
@@ -136,6 +152,32 @@ interface Pending {
   reject(error: Error): void;
 }
 
+/** 一条连接，从拨号到断开。请求、流和面板都属于发起它们的那条连接。 */
+interface Link {
+  route: Route;
+  transport?: Transport;
+  /** 已完成 Hello/Welcome。 */
+  ready: boolean;
+  welcomeTimer?: ReturnType<typeof setTimeout>;
+  pending: Map<string, Pending>;
+  streams: Map<string, Subscription>;
+  panels: Map<string, PanelHandlers>;
+}
+
+/** 一条途径的拨号和重试。 */
+interface Dialer {
+  /** 正在拨号的连接，连上或放弃后清空。 */
+  link?: Link;
+  timer?: ReturnType<typeof setTimeout>;
+  /** 上次连上或断开后失败的次数。 */
+  attempt: number;
+  available: boolean;
+  failure?: OpenError;
+}
+
+/** 等结果时连接断开。写操作可能已经执行。 */
+class LinkLost extends Error {}
+
 export class ProtocolClient {
   readonly hostId: string;
   readonly creditWindow: number;
@@ -144,41 +186,70 @@ export class ProtocolClient {
   /** 旧 daemon 不提供。 */
   daemon: Welcome["daemon"];
   private readonly reconnectDelays: number[];
-  private transport?: Transport;
-  private ready = false;
+  private readonly routes: readonly Route[];
+  private readonly dialers: Map<Route, Dialer>;
+  /** 正在用的连接。 */
+  private link?: Link;
+  /** 所有没关的连接，包括正在拨号的，和被取代后等在途请求结束的。 */
+  private readonly links = new Set<Link>();
   private everOpened = false;
   private stopped = false;
-  private attempt = 0;
-  private reconnectTimer?: ReturnType<typeof setTimeout>;
-  private readonly pending = new Map<string, Pending>();
   private readonly subscriptions = new Map<string, Subscription>();
-  private readonly streams = new Map<string, Subscription>();
-  private readonly panels = new Map<string, PanelHandlers>();
 
   constructor(private readonly options: ClientOptions) {
     this.hostId = options.hostId ?? LOCAL_HOST;
     this.creditWindow = options.creditWindow ?? 64;
     this.reconnectDelays = options.reconnectDelaysMs ?? [250, 500, 1000, 2000, 5000];
+    this.routes = options.routes ?? ["direct"];
+    this.dialers = new Map(this.routes.map((route) => [route, { attempt: 0, available: true }]));
   }
 
+  /** 正在用的途径，只用来显示。 */
+  get route(): Route | undefined {
+    return this.link?.route;
+  }
+
+  /** 所有途径同时开始拨号。 */
   start(): void {
     this.stopped = false;
-    void this.connect();
+    this.setStatus(this.everOpened ? "reconnecting" : "connecting");
+    for (const route of this.routes) void this.dial(route);
   }
 
   stop(): void {
-    this.stopped = true;
-    clearTimeout(this.reconnectTimer);
-    const transport = this.transport;
-    this.dropConnection(t("client.closed"));
-    transport?.close();
+    this.halt(t("client.closed"));
     this.setStatus("closed");
+  }
+
+  /** 立即重试比现在更优的途径，还没连上时重试全部。
+   *  默认只提前正在等待的重试，被 relay 限流的仍等够时间。换了地址或重新配对时用 force 从头再拨。 */
+  retry(force = false): void {
+    if (force && this.stopped) return this.start();
+    for (const [route, dialer] of this.dialers) {
+      if (this.link && this.rank(route) >= this.rank(this.link.route)) return;
+      if (force) dialer.attempt = 0;
+      else if (!dialer.timer || dialer.failure?.failure === "relayLimited") continue;
+      void this.dial(route);
+    }
+  }
+
+  private rank(route: Route): number {
+    return this.routes.indexOf(route);
+  }
+
+  private halt(reason: string): void {
+    this.stopped = true;
+    for (const dialer of this.dialers.values()) this.reset(dialer);
+    this.link = undefined;
+    this.detach();
+    for (const link of this.links) this.drop(link, reason);
   }
 
   /** daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。断线后结果不明时，用原来的 ID 重发同一条命令不会执行两次。
    *  signal 中止时让 daemon 停下，只用于读取类命令。 */
   request<C extends Command>(command: C, requestId: string = crypto.randomUUID(), signal?: AbortSignal): Promise<ResultOf<C>> {
-    if (!this.transport || !this.ready) return Promise.reject(new Error(t("client.notConnected")));
+    const { link } = this;
+    if (!link) return Promise.reject(new Error(t("client.notConnected")));
     if (PEER_COMMANDS.has(command.type) && !this.features.peerBinding) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.peerOld"),
@@ -235,19 +306,45 @@ export class ProtocolClient {
         type: "CommandError", code: "RemoteRunUnsupported", message: t("client.remoteRunOld"),
       }));
     }
+    return this.requestOn(link, command, requestId, signal).catch((error) => {
+      // 换了途径，旧连接没等到结果就断了：用同一个 ID 在新连接上重发。
+      if (!(error instanceof LinkLost) || !this.link || this.link === link) throw error;
+      return this.request(command, requestId, signal);
+    });
+  }
+
+  /** 只在这条连接上请求，断开就失败。 */
+  private requestOn<C extends Command>(
+    link: Link, command: C, requestId: string = crypto.randomUUID(), signal?: AbortSignal,
+  ): Promise<ResultOf<C>> {
     return new Promise((resolve, reject) => {
-      this.pending.set(requestId, {
+      link.pending.set(requestId, {
         started: performance.now(),
         expected: commandResultTypes[command.type],
         resolve: resolve as (result: CommandResult) => void,
         reject,
       });
-      this.send({ type: "Request", requestId, command });
+      this.send(link, { type: "Request", requestId, command });
       signal?.addEventListener("abort", () => {
-        if (!this.pending.delete(requestId)) return;
-        this.send({ type: "Cancel", requestId });
+        if (!this.take(link, requestId)) return;
+        this.send(link, { type: "Cancel", requestId });
         reject(signal.reason);
       }, { once: true });
+    });
+  }
+
+  private take(link: Link, requestId: string): Pending | undefined {
+    const request = link.pending.get(requestId);
+    link.pending.delete(requestId);
+    this.closeIfDone(link);
+    return request;
+  }
+
+  /** 被取代的连接等在途的请求和打开着的面板都结束后关闭。 */
+  private closeIfDone(link: Link): void {
+    // 等请求方处理完结果，它可能接着登记面板。
+    setTimeout(() => {
+      if (link.ready && link !== this.link && !link.pending.size && !link.panels.size) this.drop(link, t("client.closed"));
     });
   }
 
@@ -256,23 +353,28 @@ export class ProtocolClient {
     this.unsubscribe(sessionId);
     const sub: Subscription = { sessionId, handlers, cursor, highWater: 0, consumed: 0, resyncing: false, active: true };
     this.subscriptions.set(sessionId, sub);
-    if (this.ready) void this.openStream(sub);
+    if (this.link) void this.openStream(this.link, sub);
     return () => {
       if (this.subscriptions.get(sessionId) === sub) this.unsubscribe(sessionId);
     };
   }
 
   async openPanel(command: OpenPluginPanel, handlers: PanelHandlers): Promise<PanelStream> {
-    const { streamId, context } = await this.request(command);
-    this.panels.set(streamId, handlers);
+    const { link } = this;
+    if (!link) throw new Error(t("client.notConnected"));
+    if (!this.features.pluginPanels) {
+      throw new RequestError({ type: "CommandError", code: "PeerUnsupported", message: t("client.upgrade") });
+    }
+    const { streamId, context } = await this.requestOn(link, command);
+    link.panels.set(streamId, handlers);
     return {
       context,
-      credit: (credit) => { if (this.panels.has(streamId)) this.send({ type: "Credit", streamId, credit }); },
-      send: (payload) => this.request({ type: "PluginPanelMessage", streamId, payload }),
+      credit: (credit) => { if (link.panels.has(streamId)) this.send(link, { type: "Credit", streamId, credit }); },
+      send: (payload) => this.requestOn(link, { type: "PluginPanelMessage", streamId, payload }),
       close: async (reason) => {
-        if (!this.panels.delete(streamId)) return;
-        if (reason === "closed") await this.request({ type: "ClosePluginPanel", streamId });
-        else await this.request({ type: "Unsubscribe", streamId }).catch(() => {});
+        if (!link.panels.delete(streamId)) return;
+        if (reason === "closed") await this.requestOn(link, { type: "ClosePluginPanel", streamId });
+        else await this.requestOn(link, { type: "Unsubscribe", streamId }).catch(() => {});
       },
     };
   }
@@ -290,23 +392,26 @@ export class ProtocolClient {
   }
 
   private closeStream(sub: Subscription): void {
-    const streamId = sub.streamId;
-    if (!streamId) return;
+    const { link } = this;
+    const { streamId } = sub;
+    if (!link || !streamId) return;
     sub.streamId = undefined;
-    this.streams.delete(streamId);
-    this.request({ type: "Unsubscribe", streamId }).catch(() => {});
+    link.streams.delete(streamId);
+    this.requestOn(link, { type: "Unsubscribe", streamId }).catch(() => {});
   }
 
-  private async openStream(sub: Subscription): Promise<void> {
+  private async openStream(link: Link, sub: Subscription): Promise<void> {
     let subscribed: Subscribed;
     try {
-      subscribed = await this.request({ type: "Subscribe", sessionId: sub.sessionId, cursor: sub.cursor });
+      subscribed = await this.requestOn(link, { type: "Subscribe", sessionId: sub.sessionId, cursor: sub.cursor });
     } catch (error) {
       if (error instanceof RequestError) console.warn(`订阅 ${sub.sessionId} 失败`, error.error);
       return; // 断线时由重连重新订阅。
     }
+    // 等待期间换了途径，已在新连接上重新订阅，旧连接随后关闭。
+    if (link !== this.link) return;
     if (!sub.active || this.subscriptions.get(sub.sessionId) !== sub) {
-      this.request({ type: "Unsubscribe", streamId: subscribed.streamId }).catch(() => {});
+      this.requestOn(link, { type: "Unsubscribe", streamId: subscribed.streamId }).catch(() => {});
       return;
     }
     sub.streamId = subscribed.streamId;
@@ -314,9 +419,9 @@ export class ProtocolClient {
     sub.highWater = subscribed.highWater ?? Infinity;
     sub.consumed = 0;
     sub.caughtUp = false;
-    this.streams.set(subscribed.streamId, sub);
+    link.streams.set(subscribed.streamId, sub);
     // 每条流的初始额度为 0，先给满一个窗口。
-    this.send({ type: "Credit", streamId: subscribed.streamId, credit: this.creditWindow });
+    this.send(link, { type: "Credit", streamId: subscribed.streamId, credit: this.creditWindow });
     this.checkLive(sub);
   }
 
@@ -341,11 +446,11 @@ export class ProtocolClient {
     } finally {
       sub.resyncing = false;
     }
-    await this.openStream(sub);
+    if (this.link) await this.openStream(this.link, sub);
   }
 
-  private onStreamData(streamId: string, event: SessionEvent): void {
-    const sub = this.streams.get(streamId);
+  private onStreamData(link: Link, streamId: string, event: SessionEvent): void {
+    const sub = link.streams.get(streamId);
     if (!sub) return; // 已退订或已被快照替换的旧流。
     sub.consumed++;
     if (event.type === "SnapshotRequired") {
@@ -359,61 +464,148 @@ export class ProtocolClient {
     }
     // 事件处理完才补发额度，消费跟不上时 daemon 自然暂停发送。
     if (sub.consumed >= this.creditWindow / 2 && sub.streamId === streamId) {
-      this.send({ type: "Credit", streamId, credit: sub.consumed });
+      this.send(link, { type: "Credit", streamId, credit: sub.consumed });
       sub.consumed = 0;
     }
   }
 
-  private async connect(): Promise<void> {
-    this.setStatus(this.everOpened ? "reconnecting" : "connecting");
+  /** 用一条途径拨号，放弃它上一次的尝试。 */
+  private async dial(route: Route): Promise<void> {
+    const dialer = this.dialers.get(route)!;
+    this.cancel(dialer);
+    const link: Link = { route, ready: false, pending: new Map(), streams: new Map(), panels: new Map() };
+    dialer.link = link;
+    this.links.add(link);
     let transport: Transport;
     try {
       transport = await this.options.open({
         onLine: (line) => {
-          if (this.transport === transport) this.onLine(line);
+          if (this.links.has(link)) this.onLine(link, line);
         },
-        onClose: (reason) => {
-          if (this.transport === transport) this.onClose(reason);
-        },
-      });
+        onClose: (reason) => this.onClose(link, reason),
+      }, route);
     } catch (error) {
-      this.scheduleReconnect(error instanceof Error ? error.message : String(error));
+      if (dialer.link === link) this.onDialFailed(dialer, link, error instanceof OpenError ? error : new OpenError(error instanceof Error ? error.message : String(error)));
       return;
     }
-    if (this.stopped) return transport.close();
-    this.transport = transport;
-    this.send({ type: "Hello", versions: PROTOCOL_VERSIONS, features: DESKTOP_FEATURES });
+    // 拨号期间已经放弃。
+    if (dialer.link !== link) return transport.close();
+    link.transport = transport;
+    // 本机刚启动时可能要忙一会儿，不设时限。
+    if (this.hostId !== LOCAL_HOST) link.welcomeTimer = setTimeout(() => this.onClose(link, t("client.noAnswer")), WELCOME_TIMEOUT);
+    this.send(link, { type: "Hello", versions: PROTOCOL_VERSIONS, features: DESKTOP_FEATURES });
   }
 
-  private onClose(reason: string): void {
-    this.dropConnection(reason);
-    this.scheduleReconnect(reason);
+  private onDialFailed(dialer: Dialer, link: Link, error: OpenError): void {
+    dialer.link = undefined;
+    this.drop(link, error.message);
+    dialer.available = error.failure !== "unavailable";
+    if (!dialer.available) return;
+    if (error.failure === "rejected" && !this.link) return this.reject(error.message);
+    dialer.failure = error;
+    this.retryLater(link.route);
+    if (!this.link) this.setWaiting();
   }
 
-  private dropConnection(reason: string): void {
-    this.transport = undefined;
-    this.ready = false;
+  /** 对方明确拒绝不会因重试而改变，停止重连。 */
+  private reject(detail: string): void {
+    this.halt(detail);
+    this.setStatus("rejected", detail);
+  }
+
+  private retryLater(route: Route): void {
+    const dialer = this.dialers.get(route)!;
+    const failure = dialer.failure?.failure;
+    if (failure === "relayUnsupported") return;
+    const delays = this.link ? UPGRADE_DELAYS : route === "relay" ? RELAY_DELAYS : this.reconnectDelays;
+    const delay = failure === "relayLimited" ? LIMITED_DELAY : delays[Math.min(dialer.attempt++, delays.length - 1)] ?? 1000;
+    dialer.timer = setTimeout(() => void this.dial(route), delay);
+  }
+
+  private cancel(dialer: Dialer): void {
+    clearTimeout(dialer.timer);
+    dialer.timer = undefined;
+    const { link } = dialer;
+    dialer.link = undefined;
+    if (link) this.drop(link, t("client.closed"));
+  }
+
+  private reset(dialer: Dialer): void {
+    this.cancel(dialer);
+    dialer.attempt = 0;
+    dialer.failure = undefined;
+  }
+
+  /** 正在等待重试。有 relay 时以 relay 的原因为准，它能区分电脑在不在线。 */
+  private setWaiting(detail = [...this.dialers.values()].findLast((dialer) => dialer.available)?.failure?.message): void {
+    this.setStatus(this.everOpened ? "reconnecting" : "connecting", detail);
+  }
+
+  /** 会话不再属于任何连接，下次连上时从处理到的位置重新订阅。 */
+  private detach(): void {
     this.features = negotiatePeerFeatures();
-    for (const request of this.pending.values()) request.reject(new Error(t("client.lost", { reason })));
-    this.pending.clear();
-    this.streams.clear();
-    this.panels.clear();
     for (const sub of this.subscriptions.values()) {
       sub.streamId = undefined;
       sub.consumed = 0;
     }
   }
 
-  private scheduleReconnect(detail: string): void {
-    if (this.stopped) return;
-    const delay = this.reconnectDelays[Math.min(this.attempt, this.reconnectDelays.length - 1)] ?? 1000;
-    this.attempt++;
-    this.setStatus(this.everOpened ? "reconnecting" : "connecting", detail);
-    clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(() => void this.connect(), delay);
+  /** 关闭一条连接，让等着它的请求和面板结束。 */
+  private drop(link: Link, reason: string): void {
+    if (!this.links.delete(link)) return;
+    clearTimeout(link.welcomeTimer);
+    link.transport?.close();
+    link.streams.clear();
+    for (const request of link.pending.values()) request.reject(new LinkLost(t("client.lost", { reason })));
+    link.pending.clear();
+    const panels = [...link.panels.values()];
+    link.panels.clear();
+    if (this.link) for (const panel of panels) panel.onEnd(undefined, true);
   }
 
-  private onLine(line: string): void {
+  private onClose(link: Link, reason: string): void {
+    const own = this.dialers.get(link.route)!;
+    if (own.link === link) return this.onDialFailed(own, link, new OpenError(reason, "handshake"));
+    if (link !== this.link) return this.drop(link, reason);
+    this.link = undefined;
+    this.detach();
+    this.drop(link, reason);
+    for (const [route, dialer] of this.dialers) {
+      this.reset(dialer);
+      this.retryLater(route);
+    }
+    this.setWaiting(reason);
+  }
+
+  /**
+   * 换用刚协商好的 next。它是第一条，或比正在用的更优，因为连上后只有更优的途径还在拨号。
+   *
+   * 新请求和订阅立即转到 next，订阅从处理到的位置接上。旧连接只等在途的请求和打开着的面板。
+   */
+  private adopt(next: Link, welcome: Welcome): void {
+    const old = this.link;
+    this.link = next;
+    this.dialers.get(next.route)!.link = undefined;
+    for (const [route, dialer] of this.dialers) {
+      if (this.rank(route) >= this.rank(next.route)) this.reset(dialer);
+      // 更优的还在拨，之后按连上后的间隔重试。
+      else dialer.attempt = 0;
+    }
+    this.detach();
+    old?.streams.clear();
+    this.features = negotiatePeerFeatures(DESKTOP_FEATURES, welcome.features);
+    this.daemon = welcome.daemon;
+    if (this.features.heartbeat) next.transport!.heartbeat?.();
+    this.everOpened = true;
+    if (welcome.device) this.options.onDevice?.(welcome.device);
+    this.setStatus("open");
+    for (const sub of this.subscriptions.values()) {
+      if (!sub.resyncing) void this.openStream(next, sub);
+    }
+    if (old) this.closeIfDone(old);
+  }
+
+  private onLine(link: Link, line: string): void {
     let message: Message | undefined;
     try {
       message = decodeMessage(JSON.parse(line));
@@ -422,56 +614,61 @@ export class ProtocolClient {
       return;
     }
     if (!message) return; // 未知变体，按兼容规则跳过。
-    const started = "requestId" in message ? this.pending.get(message.requestId)?.started : undefined;
+    const started = "requestId" in message ? link.pending.get(message.requestId)?.started : undefined;
     logProtocol(this.hostId, "receive", message, line.length, started);
-    if (!this.ready) return this.onHandshake(message);
+    if (!link.ready) return this.onHandshake(link, message);
+    // 被取代的连接只等响应和面板。它的推送在新连接上会重新得到，迟到的旧值不能盖掉新的。
+    const options: Partial<ClientOptions> = link === this.link ? this.options : {};
 
     switch (message.type) {
       case "Response": {
-        const request = this.pending.get(message.requestId);
+        const request = this.take(link, message.requestId);
         if (!request) return;
-        this.pending.delete(message.requestId);
         if (message.result.type === request.expected) {
-          if (message.result.type === "Device") this.options.onDevice?.(message.result);
-          if (message.result.type === "ListRuntimesResult") this.options.onRuntimes?.(message.result);
-          if (message.result.type === "Runtime") this.options.onRuntimes?.({ type: "RuntimeUpdated", runtime: message.result });
-          if (message.result.type === "PluginList") this.options.onPlugins?.(message.result);
+          if (message.result.type === "Device") options.onDevice?.(message.result);
+          if (message.result.type === "ListRuntimesResult") options.onRuntimes?.(message.result);
+          if (message.result.type === "Runtime") options.onRuntimes?.({ type: "RuntimeUpdated", runtime: message.result });
+          if (message.result.type === "PluginList") options.onPlugins?.(message.result);
           if (message.result.type === "PluginInfo") {
             const plugin = message.result;
-            this.options.onPlugins?.({ type: "PluginUpdated", pluginId: plugin.manifest.id, plugin });
+            options.onPlugins?.({ type: "PluginUpdated", pluginId: plugin.manifest.id, plugin });
           }
           request.resolve(message.result);
         } else request.reject(new Error(t("client.badResponse", { expected: request.expected, actual: message.result.type })));
         return;
       }
       case "Error": {
-        const request = this.pending.get(message.requestId);
+        const request = this.take(link, message.requestId);
         if (!request) return;
-        this.pending.delete(message.requestId);
         request.reject(new RequestError(message.error));
         return;
       }
       case "DeviceUpdated":
-        return this.options.onDevice?.(message.device);
+        return options.onDevice?.(message.device);
+      case "HostRoutes":
+        return options.onRoutes?.(message);
       case "RuntimeUpdated":
-        return this.options.onRuntimes?.(message);
+        return options.onRuntimes?.(message);
       case "PeerUpdated":
-        return this.options.onPeer?.(message.peer);
+        return options.onPeer?.(message.peer);
       case "PluginUpdated":
-        return this.options.onPlugins?.(message);
+        return options.onPlugins?.(message);
       case "PluginViewChanged":
-        return this.options.onPluginView?.(message);
+        return options.onPluginView?.(message);
       case "ListChanged":
-        return this.options.onListChanged?.(message.list);
+        return options.onListChanged?.(message.list);
       case "StreamData":
-        return this.onStreamData(message.streamId, message.event);
+        return this.onStreamData(link, message.streamId, message.event);
       case "PluginPanelData":
-        return this.panels.get(message.streamId)?.onMessage(message.payload);
+        return link.panels.get(message.streamId)?.onMessage(message.payload);
       case "StreamEnd": {
-        const panel = this.panels.get(message.streamId);
-        if (this.panels.delete(message.streamId)) return panel!.onEnd(message.reason);
-        const sub = this.streams.get(message.streamId);
-        this.streams.delete(message.streamId);
+        const panel = link.panels.get(message.streamId);
+        if (link.panels.delete(message.streamId)) {
+          this.closeIfDone(link);
+          return panel!.onEnd(message.reason);
+        }
+        const sub = link.streams.get(message.streamId);
+        link.streams.delete(message.streamId);
         if (sub?.streamId === message.streamId) sub.streamId = undefined;
         return;
       }
@@ -480,16 +677,11 @@ export class ProtocolClient {
     }
   }
 
-  private onHandshake(message: Message): void {
-    if (message.type === "Reject") {
-      // 版本不兼容不会因重试而改变，停止重连。
-      const transport = this.transport;
-      this.stopped = true;
-      this.dropConnection(message.reason);
-      transport?.close();
-      this.setStatus("rejected", t("client.refused", { reason: message.reason }));
-      return;
-    }
+  private onHandshake(link: Link, message: Message): void {
+    // 版本不兼容不会因重试而改变。已有别的连接在用时，只当这条途径没连上。
+    const refuse = (detail: string) =>
+      this.onDialFailed(this.dialers.get(link.route)!, link, new OpenError(detail, "rejected"));
+    if (message.type === "Reject") return refuse(t("client.refused", { reason: message.reason }));
     if (message.type !== "Welcome") return;
     let chosen: number | null;
     try {
@@ -498,30 +690,18 @@ export class ProtocolClient {
       chosen = null;
     }
     if (chosen !== message.version) {
-      const transport = this.transport;
-      this.dropConnection(t("client.versionMismatchShort"));
-      transport?.close();
-      this.stopped = true;
-      this.setStatus("rejected", t("client.versionMismatch", { server: message.version, chosen: String(chosen) }));
-      return;
+      return refuse(t("client.versionMismatch", { server: message.version, chosen: String(chosen) }));
     }
-    this.features = negotiatePeerFeatures(DESKTOP_FEATURES, message.features);
-    this.daemon = message.daemon;
-    this.ready = true;
-    this.everOpened = true;
-    this.attempt = 0;
-    if (message.device) this.options.onDevice?.(message.device);
-    this.setStatus("open");
-    for (const sub of this.subscriptions.values()) {
-      if (!sub.resyncing) void this.openStream(sub);
-    }
+    clearTimeout(link.welcomeTimer);
+    link.ready = true;
+    this.adopt(link, message);
   }
 
-  private send(message: Message): void {
-    if (!this.transport) return;
+  private send(link: Link, message: Message): void {
+    if (!link.transport) return;
     const line = JSON.stringify(message);
     logProtocol(this.hostId, "send", message, line.length);
-    this.transport.send(line);
+    link.transport.send(line);
   }
 
   private setStatus(status: ConnectionStatus, detail?: string): void {

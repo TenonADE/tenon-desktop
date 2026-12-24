@@ -7,7 +7,7 @@ export const pages = messages({
   "pages.detailOf": "查看 {name} 的详情",
   "pages.purpose": "用途",
   "pages.settings.general": "通用",
-  "pages.settings.computers": "电脑与内网",
+  "pages.settings.computers": "电脑与连接",
   "pages.settings.delegation": "交办与审批",
   "pages.settings.shortcuts": "快捷键",
   "pages.settings.nav": "设置分类",

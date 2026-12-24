@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { composerHost, useApp } from "@/state/store";
+import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
 /** hostId 省略时看当前任务或草稿的电脑。daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
@@ -23,12 +23,14 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
   if (status === "open" || (status === "connecting" && patient)) return null;
 
   const failed = status === "rejected" || status === "closed";
-  const text = {
+  const title = {
     connecting: t("connection.connecting", { name }),
     reconnecting: t("connection.reconnecting", { name }),
     rejected: t("connection.rejected", { name }),
     closed: t("connection.closed", { name }),
   }[status];
+  // 其他电脑连不上的原因都写成了给用户看的说明，直接显示。
+  const text = detail && host.id !== LOCAL_HOST ? `${title} ${detail}` : title;
 
   return (
     <div
@@ -39,11 +41,11 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
       )}
     >
       {!failed && <Spinner />}
-      <span className="min-w-0 flex-1 truncate">{text}</span>
+      <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
       {detail && (
         <Dialog>
           <DialogTrigger render={<Button variant="ghost" size="sm" />}>{t("connection.details")}</DialogTrigger>
-          <DialogPopup title={t("connection.detailsTitle")} description={text}>
+          <DialogPopup title={t("connection.detailsTitle")} description={title}>
             <pre className="selectable max-h-72 overflow-auto rounded-md bg-code p-3 font-mono text-xs whitespace-pre-wrap">
               {detail}
             </pre>

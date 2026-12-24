@@ -17,8 +17,8 @@ function remoteDaemon(home: string, port: number) {
 
 async function openNetwork(page: Page) {
   await page.getByRole("button", { name: "设置", exact: true }).click();
-  await page.getByRole("button", { name: "电脑与内网" }).click();
-  return page.getByRole("checkbox", { name: "允许其他设备连接这台" });
+  await page.getByRole("button", { name: "电脑与连接" }).click();
+  return page.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" });
 }
 
 // 不依赖界面判断本机能否收发 mDNS：在测试进程里查一次 _tenon._tcp，看能否看到指定端口的远端 daemon。
@@ -89,7 +89,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       }
       const saved = readFileSync(join(profile, "paired-hosts.json"), "utf8");
       expect(saved.includes("secret")).toBe(false);
-      expect(JSON.parse(saved).hosts[0].addresses).toEqual([address]);
+      expect(JSON.parse(saved).hosts[0].addresses).toContain(address);
       const clients = tenon(remote, "clients", "list").clients;
       expect(clients).toHaveLength(1);
       expect(JSON.parse(saved)).not.toHaveProperty("selected");
@@ -166,7 +166,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await shot(reopened, "lan-reopened");
 
       tenon(remote, "clients", "revoke", clients[0].clientId);
-      await expect(reopened.getByText(/正在重连/)).toBeVisible();
+      // 撤销后重试也不会成功，停止重连并说明原因。
+      await expect(reopened.getByText(/拒绝了连接.*请重新配对/)).toBeVisible();
       await expect(reopened.getByRole("navigation").getByText(title)).toBeVisible();
       await reopened.evaluate(async () => {
         const [host] = await window.tenon!.listHosts();
@@ -229,7 +230,7 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         await pairing.getByRole("button", { name: "配对并连接" }).click();
         await expect(pairing).toBeHidden();
         const remote = nav.getByRole("group", { name: hostname(), exact: true });
-        await expect(remote.getByText("内网", { exact: true })).toBeVisible();
+        await expect(remote.getByText("直连", { exact: true })).toBeVisible();
 
         // 从那台电脑的主目录开始，逐级找到主工作树和附加工作树，分别添加。
         const browse = page.getByRole("dialog", { name: `在 ${hostname()} 上添加项目` });
@@ -294,7 +295,7 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
 
         await allow.click();
         await expect(allow).toBeChecked();
-        await expect(remote.getByText("内网", { exact: true })).toBeVisible({ timeout: 40_000 });
+        await expect(remote.getByText("直连", { exact: true })).toBeVisible({ timeout: 40_000 });
         await expect(task).toBeVisible();
       } finally {
         await app.close();
