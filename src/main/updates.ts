@@ -5,7 +5,7 @@ import { access, lstat, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { app, dialog } from "electron";
+import { app, dialog, type BrowserWindow } from "electron";
 import replaceScript from "../../scripts/replace-app.sh?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
 import type { UpdateOutcome, UpdateRequest, UpdateState } from "../shared/bridge";
@@ -62,6 +62,12 @@ export async function replace(next: Release, installed: string, progress: (perce
   } finally {
     if (!handedOff) await remove(dir);
   }
+}
+
+/** 更新后重新打开时用。本机更新会激活 App，窗口直接到前台。远程更新不激活，等用户切到 Tenon 再显示，不盖住正在看的窗口。 */
+export function showWhenActive(window: BrowserWindow) {
+  if (app.isActive()) window.show();
+  else app.once("did-become-active", () => window.show());
 }
 
 const stageFiles = ["app.zip", "Tenon.app", "replace.sh", "job.plist", "ready", "previous", "failed", "previous.app", "failed.app"];

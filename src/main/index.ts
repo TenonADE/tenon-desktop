@@ -13,7 +13,7 @@ import { HostDirectory } from "./hosts";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
 import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
-import { cleanStages, isInstalled, updates } from "./updates";
+import { cleanStages, isInstalled, showWhenActive, updates } from "./updates";
 import { Logs } from "./logging";
 import { ThemeStore } from "./themes";
 
@@ -95,8 +95,8 @@ if (!app.requestSingleInstanceLock()) {
         writeFileSync(join(stage, "ready"), "", { flag: "wx" });
         logs.dailyEvent("Update", { action: "app", result: "success" });
       }
-      // 更新后是否到前台由重新打开它的命令决定：本机更新会激活 App，远程更新不打扰正在用这台电脑的人。
-      if (background || updated) window.showInactive();
+      if (background) window.showInactive();
+      else if (updated) showWhenActive(window);
       else window.show();
     });
     // 外部链接交给系统浏览器，页面本身不跳转。

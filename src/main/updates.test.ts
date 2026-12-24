@@ -12,9 +12,16 @@ import { downloadApp, latest, stageApp } from "./release";
 import { newerThan } from "../shared/version";
 import type { HostDirectory } from "./hosts";
 import type { Logs } from "./logging";
-import { cleanStages, replace, ssh, updateDaemon, updates } from "./updates";
+import { cleanStages, replace, showWhenActive, ssh, updateDaemon, updates } from "./updates";
 
-vi.mock("electron", () => ({ app: { getPath: () => dir, getVersion: () => installedVersion }, dialog: {} }));
+const electron = vi.hoisted(() => ({ active: true, activated: [] as (() => void)[] }));
+vi.mock("electron", () => ({
+  app: {
+    getPath: () => dir, getVersion: () => installedVersion, isActive: () => electron.active,
+    once: (event: string, listener: () => void) => { if (event === "did-become-active") electron.activated.push(listener); },
+  },
+  dialog: {},
+}));
 const stop = vi.hoisted(() => vi.fn<() => Promise<void>>());
 vi.mock("./local-daemon", () => ({ prepareAppUpdate: async () => stop }));
 const tagVersion = "0.2.0-alpha.1";
@@ -392,6 +399,19 @@ it("认不出的失败和对方脚本出错都不猜原因", async () => {
   expect(await ssh("mac", {}, fakeSsh("echo 'Permission denied (publickey).' >&2; exit 1"))).toEqual({ state: "unknown" });
   expect(await ssh("mac", {}, fakeSsh("echo hello"))).toEqual({ state: "unknown" });
   expect(() => ssh("-oProxyCommand=x", {})).toThrow("登录地址");
+});
+
+it("更新后重新打开时，App 被激活才显示窗口", () => {
+  const show = vi.fn<() => void>();
+  const window = { show } as unknown as Parameters<typeof showWhenActive>[0];
+  electron.active = true;
+  showWhenActive(window);
+  expect(show).toHaveBeenCalledTimes(1);
+  electron.active = false;
+  showWhenActive(window);
+  expect(show).toHaveBeenCalledTimes(1);
+  electron.activated.forEach((listener) => listener());
+  expect(show).toHaveBeenCalledTimes(2);
 });
 
 it("真实 OpenSSH 的连接、身份和登录错误分别归类", async () => {
