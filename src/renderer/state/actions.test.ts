@@ -2,7 +2,7 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSession, createPairingOffer, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPinned, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
+  archiveSessions, createPairingOffer, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPin, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { isResult } from "../lib/topics";
 import { connections } from "./connections";
@@ -136,12 +136,12 @@ describe("任务整理", () => {
     const { id } = find("登录改成验证码方式");
     const listed = () => useApp.getState().sessionOrder.includes(id);
     await renameSession(id, "登录改版");
-    await setPinned(id, true);
+    await setPin([id], "global");
     await until(() => useApp.getState().sessions[id]?.session?.title === "登录改版" && !!useApp.getState().sessions[id]?.session?.pinned);
 
     await until(() => useApp.getState().sessions[id]?.activeTurnId === undefined);
     openSession(id);
-    await archiveSession(id);
+    await archiveSessions([id]);
     expect(useApp.getState().selectedId).toBeNull();
     await until(() => !listed());
     expect((await listArchived()).map((session) => session.id)).toContain(id);

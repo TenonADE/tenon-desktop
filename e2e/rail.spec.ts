@@ -86,7 +86,7 @@ test("模拟 daemon · 总管单独成组：多个总管跨电脑，两种视图
     await expect(agents(page).getByRole("listitem")).toHaveCount(6);
     // 派出的任务在自己的项目下，标明由谁派出，不在总管组里再列。
     const worker = computer(page, "MacBook").getByRole("button", { name: /^受托：真机安装测试/ });
-    await expect(worker).toContainText("由 Super agent 协调（唤醒） 派出");
+    await expect(worker.getByRole("img", { name: "由 Super agent 协调（唤醒） 派出" })).toBeVisible();
     await expect(agents(page)).not.toContainText("受托：真机安装测试");
 
     // MacBook 上的一个。
@@ -233,7 +233,7 @@ test("模拟 daemon · 英文界面：图标栏、总管组和远程连接的文
     seedLanguage(join(home, "profile"), "en");
     const page = await start();
     await expect(nav(page).getByRole("region", { name: "Super Agent", exact: true })).toBeVisible();
-    await expect(nav(page).getByText(/^Dispatched by /).first()).toBeVisible();
+    await expect(nav(page).getByRole("img", { name: /^Dispatched by / }).first()).toBeVisible();
     await page.getByRole("button", { name: "More ways to start" }).click();
     await expect(page.getByRole("menuitem", { name: "New Super Agent" })).toBeVisible();
     await page.keyboard.press("Escape");

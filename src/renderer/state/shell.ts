@@ -1,4 +1,5 @@
 // 外壳自己的界面状态：侧栏宽度与收起、视图、折叠的分组、任务概览、显示哪些电脑，存在本机，重启后保留。
+import type { UpdateGroup } from "@tenonade/protocol";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
@@ -12,12 +13,14 @@ interface ShellState {
   open: boolean;
   /** 任务列表看全部对话，否则按电脑和文件夹分组。 */
   allTasks: boolean;
-  /** 折叠的电脑、分组和父任务，键见 groupKey，电脑的 id 部分为空，父任务用任务 ID，总管一组用 agents，概览的段用 overview:段名。 */
+  /** 折叠的电脑、项目、分组和父任务，键见 groupKey，电脑的 id 部分为空，分组用 group:分组 ID，父任务用任务 ID，概览的段用 overview:段名。 */
   folded: Record<string, boolean>;
   /** 没勾选显示的电脑。只影响界面列出什么，连接和任务照常。记没勾选的，新添加的电脑就默认显示。 */
   hiddenHosts: string[];
   /** 点过“再显示 N 个”的分组、点开的“需要你”、展开的话题（topics:总管 ID），只在本次运行里有效。 */
   expanded: Record<string, boolean>;
+  /** 侧栏底部展开的一项，一次只展开一个，只在本次运行里有效。 */
+  foot?: "later";
   /** 插件页和各插件整页选了哪台电脑，键为 plugins 或“插件 ID/视图 ID”，只在本次运行里有效。 */
   pageHosts: Record<string, string>;
   dragging: boolean;
@@ -34,6 +37,10 @@ interface ShellState {
   removingProject?: { hostId: string; projectId: string };
   /** 正在改名称和图标的电脑，带 projectId 时是它上面的项目。 */
   editing?: { hostId: string; projectId?: string };
+  /** 正在给哪个分组起名。带 id 的是改名，否则是新建，名字定下后把 sessionId 或 projectIds 加进去。 */
+  naming?: { list: UpdateGroup["list"]; hostId: string; id?: string; name?: string; sessionId?: string; projectIds?: string[] };
+  /** 正在给哪些对话自选提醒时间。 */
+  snoozing?: string[];
   /** 打开当前任务的设置：普通任务是弹窗，总管转到它的设置页。 */
   taskSettings: boolean;
   /** 打开设置页时直接定位到这台电脑的“总管自动整理对话”。 */
@@ -116,6 +123,7 @@ export const startHostId = (state: AppState, shown = shownHostIds(state.hosts)):
 
 export const pickPageHost = (key: string, hostId: string) => useShell.setState(({ pageHosts }) => ({ pageHosts: { ...pageHosts, [key]: hostId } }));
 export const toggleFolded = (key: string) => useShell.setState(({ folded }) => ({ folded: { ...folded, [key]: !folded[key] } }));
+export const toggleFoot = (item: NonNullable<ShellState["foot"]>) => useShell.setState(({ foot }) => ({ foot: foot === item ? undefined : item }));
 export const toggleExpanded = (key: string) => useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [key]: !expanded[key] } }));
 
 export function setOverviewSpace(overviewSpace: ShellState["overviewSpace"]): void {

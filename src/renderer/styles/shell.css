@@ -1,6 +1,6 @@
 /* 外壳：侧栏的滑动高亮、进行中的小点和滚动条。 */
 
-/* 高亮的位置和高度由 use-glide.ts 直接写在元素上。没显示时不带位移过渡，首次进入才不会从别处飞来。 */
+/* 高亮的位置和高度由 glide.tsx 直接写在元素上。没显示时不带位移过渡，首次进入才不会从别处飞来。 */
 .glide {
   opacity: 0;
   transition: opacity var(--tn-duration-fast);

@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult } from "@tenonade/protocol";
-import { send, shot, showAll, switchView, taskById, tenon, withDesktop } from "./desktop";
+import { pickSub, send, shot, showAll, switchView, taskById, tenon, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const row = (page: Page, title: string) => nav(page).getByRole("button", { name: title }).first();
@@ -32,7 +32,7 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
 
     // 右键打开同一个菜单，Esc 取消改名。
     await row(page, TASK).click({ button: "right" });
-    await expect(page.getByRole("menuitem")).toHaveText(["改名", "置顶", "归档"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["改名", "置顶", "稍后提醒", "对话分组", "归档"]);
     await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
     await shot(page, "tasks-menu");
     await page.getByRole("menuitem", { name: "改名" }).click();
@@ -65,8 +65,11 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
     await page.getByRole("main").click();
     await expect(row(page, "登录页改版")).toBeVisible();
 
-    await choose(page, "登录页改版", "置顶");
-    await expect(group(page, "置顶").getByRole("button", { name: "登录页改版" }).first()).toBeVisible();
+    await row(page, "登录页改版").hover();
+    await menuButton(page, "登录页改版").click();
+    await page.getByRole("menuitem", { name: "置顶", exact: true }).click();
+    await pickSub(page, page.getByRole("menuitemcheckbox", { name: "全局" }));
+    await expect(row(page, "登录页改版")).toBeVisible();
     await expect(group(page, "项目 tenon").getByRole("button", { name: "登录页改版" })).toHaveCount(0);
     await shot(page, "tasks-pinned");
 
@@ -104,7 +107,8 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
     await dialog.getByRole("button", { name: "恢复“登录页改版”" }).click();
     await expect(dialog.getByRole("listitem").filter({ hasText: "登录页改版" })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(group(page, "置顶").getByRole("button", { name: "登录页改版" }).first()).toBeVisible();
+    await expect(row(page, "登录页改版")).toBeVisible();
+    await expect(group(page, "项目 tenon").getByRole("button", { name: "登录页改版" })).toHaveCount(0);
 
     // 全部对话用同一个菜单，置顶也在前面。
     await switchView(page, "全部对话");

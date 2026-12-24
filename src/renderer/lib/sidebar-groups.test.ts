@@ -1,105 +1,149 @@
-import type { PluginInfo, Project, Session } from "@tenonade/protocol";
+import type { Project, Session, SessionPin } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { agentsIn, byRecent, foldTasks, folderOf, groupTasks, needsYou, taskTree, withinTask, type TaskNode } from "./sidebar-groups";
+import { agentsIn, byRecent, chatGroups, foldTasks, folderOf, groupTasks, needsYou, OTHER, SCRATCH, sortTasks, taskTree, withinTask, type TaskFolder, type TaskNode } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
 const session = (id: string, projectId: string, extra: Partial<Session> = {}): Session =>
   ({ type: "Session", id, projectId, runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {}, ...extra });
 
-const plugin = (id: string, coordinator = false, enabled = true): PluginInfo => ({
-  type: "PluginInfo", enabled, peer: false, status: enabled ? "running" : "disabled",
-  manifest: { id, name: id, version: "1.0.0", api: 1, entry: "dist/main.mjs", contributes: { coordinator } },
-});
+const recordOf = (list: Session[]) => Object.fromEntries(list.map((item) => [item.id, item]));
+const text = (nodes: TaskNode[]): string => nodes.map((node) => node.id + (node.children.length ? `(${text(node.children)})` : "")).join(" ");
+const boss = (id: string, projectId: string, extra: Partial<Session> = {}) => session(id, projectId, { plugins: [{ pluginId: "super-agent" }], ...extra });
+const from = (sessionId: string): Partial<Session> => ({ delegatedFrom: { sessionId, delegationId: "d-" + sessionId } });
+const pin = (scope: SessionPin["scope"], at = 1): Partial<Session> => ({ pin: { scope, at }, pinned: scope === "global" });
 
-function outline(projects: Project[], list: Session[], plugins: PluginInfo[] = [plugin("super-agent", true)]) {
-  const text = (node: TaskNode): string => node.id + (node.children.length ? `(${node.children.map(text).join(" ")})` : "");
-  return groupTasks(projects, list.map((item) => item.id), Object.fromEntries(list.map((item) => [item.id, item])), plugins)
-    .map((group) => `${group.kind}:${group.name ?? ""}:${group.tasks.map(text).join(" ")}`);
+/** 归类。带 super-agent 的是总管，项目 ID 相同算同一个文件夹，times 是最近活动时间。 */
+function sort(list: Session[], { snoozed = [], needs = [], times = {} }: { snoozed?: string[]; needs?: string[]; times?: Record<string, number> } = {}) {
+  const sessions = recordOf(list);
+  const order = list.map(({ id }) => id);
+  return sortTasks(order, sessions, {
+    agents: agentsIn(order, sessions, (id) => !!sessions[id]?.plugins?.length),
+    folders: Object.fromEntries(list.map(({ id, projectId }) => [id, projectId])),
+    snoozed: new Set(snoozed), needs: new Set(needs), activeAt: (id) => times[id] ?? 0,
+  });
 }
 
-describe("groupTasks", () => {
-  it("不含总管，无项目在后，空项目保留，未知项目归到其他", () => {
-    expect(outline([project("tmp", "scratch"), project("a"), project("b")], [
-      session("s", "tmp"), session("x", "gone"), session("a1", "a"), session("boss", "a", { plugins: [{ pluginId: "super-agent" }] }),
-    ])).toEqual(["project:a:a1", "project:b:", "other::x", "scratch::s"]);
+/** 一台电脑上的显示顺序，每行一处。 */
+function outline(projects: Project[], list: Session[], options?: Parameters<typeof sort>[1]) {
+  const sorted = sort(list, options);
+  const host = groupTasks(projects, sorted.tasks, recordOf(list), [...sorted.later, ...sorted.pinned]);
+  const line = ({ key, pins, groups, tasks }: TaskFolder) => [
+    `${key === SCRATCH ? "scratch" : key === OTHER ? "other" : key}:`,
+    ...(pins.length ? [`置顶[${text(pins)}]`] : []), ...groups.map((group) => `${group.id}[${text(group.tasks)}]`), ...(tasks.length ? [text(tasks)] : []),
+  ].join(" ");
+  return [
+    ...(host.pins.length ? [`置顶[${text(host.pins)}]`] : []),
+    ...host.groups.map(({ group, folders }) => `${group.name}{${folders.map(line).join("; ")}}`),
+    ...host.folders.map(line),
+  ];
+}
+
+describe("sortTasks", () => {
+  it("总管、话题、稍后提醒、全局置顶和其余各归一处，不重复", () => {
+    const result = sort([
+      boss("boss", "a", pin("global")), session("topic", "a", { topicOf: "boss", ...pin("global") }),
+      session("later", "a", { snoozedUntil: 9, ...pin("global") }), session("top", "a", pin("global")), session("dev", "a", pin("device")), session("rest", "a"),
+    ], { snoozed: ["later"] });
+    expect({ ...result, agents: text(result.agents), topics: text(result.topics.boss!), later: text(result.later), pinned: text(result.pinned), tasks: text(result.tasks) })
+      .toEqual({ agents: "boss", topics: "topic", later: "later", pinned: "top", tasks: "dev rest" });
   });
 
-  it("子任务归到列表里的父任务下，可以多层，也可以跨项目", () => {
+  it("需要用户处理的不进稍后提醒，子任务需要处理时也不进；子任务自己的提醒不影响位置", () => {
+    const list = [
+      session("ask", "a", { snoozedUntil: 5 }), session("root", "a", { snoozedUntil: 5 }), session("kid", "a", { parentSessionId: "root" }),
+      session("quiet", "a", { snoozedUntil: 5 }), session("top", "a"), session("sub", "a", { parentSessionId: "top", snoozedUntil: 5 }),
+    ];
+    const snoozed = ["ask", "root", "quiet", "sub"];
+    expect(text(sort(list, { snoozed, needs: ["ask", "kid"] }).later)).toBe("quiet");
+    expect(text(sort(list, { snoozed, needs: ["ask", "kid"] }).tasks)).toBe("ask root(kid) top(sub)");
+    expect(text(sort(list, { snoozed }).later)).toBe("ask root(kid) quiet");
+  });
+
+  it("提醒早的在前，后置顶的在前、时间未知的在最后，其余最近活动的在前", () => {
+    const result = sort([
+      session("l1", "a", { snoozedUntil: 9 }), session("l2", "a", { snoozedUntil: 3 }),
+      session("old", "a", { pinned: true }), session("p1", "a", pin("global", 1)), session("p2", "a", pin("global", 2)),
+      session("t1", "a"), session("t2", "a"),
+    ], { snoozed: ["l1", "l2"], times: { t1: 1, t2: 2 } });
+    expect([result.later, result.pinned, result.tasks].map(text)).toEqual(["l2 l1", "p2 p1 old", "t2 t1"]);
+  });
+
+  it("同一项目里派出的留在父任务下；总管派出的和派到其他项目的单独列出，原生子助手始终跟着父任务", () => {
     expect(outline([project("a"), project("b")], [
-      session("sub", "b", { kind: "subagent", parentSessionId: "worker" }),
-      session("worker", "b", { delegatedFrom: { sessionId: "root", delegationId: "d1" } }),
-      session("root", "a"),
-    ])).toEqual(["project:a:root(worker(sub))", "project:b:"]);
-  });
-
-  it("话题不算任务，按总管归组；总管解绑后，原来的总管和话题都不出现在任务列表里", () => {
-    const list = [
-      session("topic", "tmp", { topicOf: "boss", pinned: true }),
-      session("helper", "tmp", { kind: "subagent", parentSessionId: "topic" }),
-      session("boss", "tmp", { plugins: [{ pluginId: "super-agent" }] }),
-      session("a1", "a"),
-    ];
-    expect(outline([project("tmp", "scratch"), project("a")], list)).toEqual(["project:a:a1"]);
-    expect(outline([project("tmp", "scratch"), project("a")], list, [])).toEqual(["project:a:a1"]);
-    const sessions = Object.fromEntries(list.map((item) => [item.id, item]));
-    expect(agentsIn(["topic", "a1"], sessions, () => false)).toEqual(new Set(["boss"]));
-    expect(withinTask((id) => sessions[id], "helper", "boss")).toBe(true);
-  });
-
-  it("按协调角色识别总管，插件名不是 super-agent 也算；已停用但已安装的仍算；查不到的插件不算", () => {
-    const boss = plugin("boss", true, false);
-    const other = plugin("other", true);
-    const list = [
-      session("a", "a", { plugins: [{ pluginId: "boss" }] }),
-      session("b", "a", { plugins: [{ pluginId: "other" }] }),
-      session("c", "a", { plugins: [{ pluginId: "gone" }] }),
-    ];
-    expect(outline([project("a")], list, [boss, other])).toEqual(["project:a:c"]);
-    expect(outline([project("a")], list, [])).toEqual(["project:a:a b c"]);
+      boss("boss", "a"), session("helper", "a", { kind: "subagent", parentSessionId: "boss" }),
+      session("worker", "a", from("boss")), session("deep", "a", from("worker")), session("away", "b", from("worker")),
+      session("sub", "b", { kind: "subagent", parentSessionId: "away" }),
+    ])).toEqual(["a: worker(deep)", "b: away(sub)"]);
   });
 
   it("父任务不在列表里时按普通任务显示，例如父任务在另一台电脑上", () => {
-    expect(outline([project("a")], [
-      session("lost", "a", { parentSessionId: "gone" }),
-      session("remote", "a", { delegatedFrom: { sessionId: "far", delegationId: "d1", peerId: "p" } }),
-      session("root", "a"),
-    ])).toEqual(["project:a:lost remote root"]);
+    expect(outline([project("a")], [session("lost", "a", { parentSessionId: "gone" }), remoteChild("far", "elsewhere"), session("root", "a")]))
+      .toEqual(["a: lost far root"]);
   });
 
-  it("总管派出的任务归到实际项目，原生子助手和它再派出的仍挂在父任务下", () => {
-    const list = [
-      session("boss", "a", { plugins: [{ pluginId: "super-agent" }] }),
-      session("helper", "a", { kind: "subagent", parentSessionId: "boss" }),
-      session("worker", "b", { delegatedFrom: { sessionId: "boss", delegationId: "d1" } }),
-      session("deep", "b", { delegatedFrom: { sessionId: "worker", delegationId: "d2" } }),
-    ];
-    expect(outline([project("a"), project("b")], list)).toEqual(["project:a:", "project:b:worker(deep)"]);
-    const tree = taskTree(list.map(({ id }) => id), Object.fromEntries(list.map((item) => [item.id, item])), new Set(["boss"]));
-    expect(tree.map(({ id, children }) => [id, children.map((child) => child.id)])).toEqual([["boss", ["helper"]], ["worker", ["deep"]]]);
+  it("总管解绑后，仍按它的话题认出来", () => {
+    const list = [session("topic", "a", { topicOf: "boss" }), session("helper", "a", { kind: "subagent", parentSessionId: "topic" }), session("boss", "a")];
+    expect(agentsIn(["topic"], recordOf(list), () => false)).toEqual(new Set(["boss"]));
+    expect(sort(list)).toMatchObject({ tasks: [], agents: [{ id: "boss" }] });
+    expect(withinTask((id) => recordOf(list)[id], "helper", "boss")).toBe(true);
+  });
+});
+
+describe("groupTasks", () => {
+  const chat = (id: string, name = id): Partial<Session> => ({ group: { id, name, updatedAt: 1 } });
+
+  it("无项目在后，空项目保留，未知项目归到其他", () => {
+    expect(outline([project("tmp", "scratch"), project("a"), project("b")], [session("s", "tmp"), session("x", "gone"), session("a1", "a")]))
+      .toEqual(["a: a1", "b:", "other: x", "scratch: s"]);
   });
 
-  it("同一仓库的工作树合并到主工作树的文件夹，没登记主工作树时用第一个", () => {
+  it("机器置顶在电脑下单列，项目里依次是项目置顶、对话分组和其他对话", () => {
+    expect(outline([project("a"), project("b")], [
+      session("rest", "a"), session("g1", "a", chat("G")), session("p1", "a", { ...pin("project", 1), ...chat("G") }), session("p2", "a", pin("project", 2)),
+      session("g2", "a", chat("G")), session("dev", "b", { ...pin("device"), ...chat("G") }), session("g3", "b", chat("G")),
+    ])).toEqual(["置顶[dev]", "a: 置顶[p2 p1] G[g1 g2] rest", "b: G[g3]"]);
+  });
+
+  it("分组按成员最近的活动排先后，只剩一个成员也保留", () => {
+    expect(outline([project("a")], [session("x", "a", chat("X")), session("y", "a", chat("Y")), session("z", "a", chat("X"))], { times: { x: 1, y: 2 } }))
+      .toEqual(["a: Y[y] X[x z]"]);
+  });
+
+  it("项目分组排在没分组的项目前面，组里没有对话的项目也在", () => {
+    const grouped = (id: string): Project => ({ ...project(id), group: { id: "G", name: "网站" } });
+    expect(outline([project("a"), grouped("b"), grouped("c")], [session("b1", "b")])).toEqual(["网站{b: b1; c:}", "a:"]);
+  });
+
+  it("有对话显示在置顶或稍后提醒里时记下来，空项目据此决定要不要提示", () => {
+    const list = [session("top", "a", pin("global")), session("dev", "b", pin("device")), session("later", "c", { snoozedUntil: 5 })];
+    const { tasks, pinned, later } = sort(list, { snoozed: ["later"] });
+    const { folders } = groupTasks(["a", "b", "c", "d"].map((id) => project(id)), tasks, recordOf(list), [...later, ...pinned]);
+    expect(folders.map(({ key, moved }) => [key, moved])).toEqual([["a", true], ["b", true], ["c", true], ["d", false]]);
+  });
+
+  it("同一仓库的工作树合并到主工作树的文件夹，没登记主工作树时用第一个；任一工作树的项目分组都算", () => {
     const tree = (id: string, repo: string, worktree: boolean): Project =>
       ({ ...project(id), repository: { id: repo, root: "/" + id, worktree } });
-    const projects = [tree("a-ui", "repo", true), project("plain"), tree("a", "repo", false), tree("b-1", "other", true), tree("b-2", "other", true)];
+    const projects = [
+      { ...tree("a-ui", "repo", true), group: { id: "G", name: "组" } }, project("plain"), tree("a", "repo", false), tree("b-1", "other", true), tree("b-2", "other", true),
+    ];
     expect(outline(projects, [session("ui", "a-ui"), session("main", "a"), session("b", "b-2"), session("p", "plain")]))
-      .toEqual(["project:plain:p", "project:a:ui main", "project:b-1:b"]);
+      .toEqual(["组{a: ui main}", "plain: p", "b-1: b"]);
     expect(folderOf(projects, projects[0]!).name).toBe("a");
   });
 });
 
-describe("置顶和下级", () => {
-  it("置顶的顶层任务单独成组、不在原分组重复；置顶的子任务留在父任务下", () => {
-    const list = [
-      session("a1", "a", { pinned: true }),
-      session("kid", "a", { parentSessionId: "a1", pinned: true }),
-      session("b1", "b"),
-      session("boss", "a", { pinned: true, plugins: [{ pluginId: "super-agent" }] }),
-    ];
-    expect(outline([project("a"), project("b")], list)).toEqual(["pinned::a1(kid)", "project:a:", "project:b:b1"]);
-    expect(outline([project("a")], [session("x", "a", { pinned: false })])).toEqual(["project:a:x"]);
-  });
+describe("chatGroups", () => {
+  const member = (hostId: string, name: string, updatedAt: number) => ({ hostId, session: session(name, "a", { group: { id: "G", name, updatedAt } }) });
 
+  it("各台电脑上的名字不同时取最后改的，并给出要改正的电脑", () => {
+    expect(chatGroups([member("m1", "旧", 1), member("m2", "新", 2), member("m1", "旧", 1), { hostId: "m3", session: session("x", "a") }]))
+      .toEqual([{ id: "G", name: "新", updatedAt: 2, outdated: ["m1"] }]);
+    expect(chatGroups([member("m1", "同", 1), member("m2", "同", 2)])).toMatchObject([{ name: "同", outdated: [] }]);
+  });
+});
+
+describe("withinTask", () => {
   it("withinTask 沿父任务向上找，跨电脑的发起任务不算", () => {
     const sessions = new Map([
       session("root", "a"), session("worker", "a", { delegatedFrom: { sessionId: "root", delegationId: "d" } }),
@@ -130,11 +174,10 @@ describe("foldTasks", () => {
   });
 });
 
-const treeOf = (list: Session[]) => taskTree(list.map((item) => item.id), Object.fromEntries(list.map((item) => [item.id, item])));
+const treeOf = (list: Session[]) => taskTree(list.map((item) => item.id), recordOf(list));
 const remoteChild = (id: string, sessionId: string) => session(id, "a", { delegatedFrom: { sessionId, delegationId: id, peerId: "p" } });
 
 describe("byRecent", () => {
-  const text = (nodes: TaskNode[]): string => nodes.map((node) => node.id + (node.children.length ? `(${text(node.children)})` : "")).join(" ");
   const recent = (list: Session[], times: Record<string, number>) => text(byRecent(treeOf(list), (id) => times[id] ?? 0));
 
   it("最近活动的在前，跨电脑的子任务接在父任务下，它的活动也算父任务的", () => {

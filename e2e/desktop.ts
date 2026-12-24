@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
+import { _electron, expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import type { ListSessionsResult, Message, SessionEvent } from "@tenonade/protocol";
 import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge";
 
@@ -208,6 +208,15 @@ export async function chooseRuntime(page: Page, name: string, account: string) {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toBeHidden();
   await expect(page.getByRole("button", { name: new RegExp("^" + name + "$", "i") })).toBeVisible();
+}
+
+/** 点子菜单里的一项。先移过去：鼠标还在上一级菜单时，子菜单不接受点击。 */
+export async function pickSub(page: Page, item: Locator) {
+  await item.waitFor();
+  const { x, y, height } = (await item.boundingBox())!;
+  await page.mouse.move(x + 20, y + height / 2, { steps: 6 });
+  await item.click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
 /** 用侧栏工具栏的“切换视图”换一种查看方式。 */

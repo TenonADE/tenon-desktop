@@ -8,3 +8,10 @@ export function ago(at: number, now = Date.now()): string {
   if (minutes < 60) return format.format(-minutes, "minute");
   return minutes < 1440 ? format.format(-Math.floor(minutes / 60), "hour") : format.format(-Math.floor(minutes / 1440), "day");
 }
+
+/** 行尾用的最短写法，例如“5m”“3h”“2d”，不到一分钟也算 1m。 */
+export function shortAgo(at: number, now: number): string {
+  const minutes = Math.max(1, Math.floor((now - at) / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  return minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
+}

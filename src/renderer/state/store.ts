@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AnswerDevice, AssistSettings, Delegation, DisplayIcon, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
+  AnswerDevice, AssistSettings, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, Welcome,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
@@ -61,6 +61,8 @@ export interface Draft {
   remote?: RemoteTarget;
   plugins?: SessionPlugin[];
   config?: SessionConfig;
+  /** 建好后加入的对话分组。 */
+  group?: Group;
   /** 正在给哪个总管开新话题。before 是在这之前的新任务草稿，离开时恢复。 */
   topic?: { mainId: string; before: Draft };
 }
@@ -109,6 +111,8 @@ export interface AppState {
   connectHost?: ConnectHostRequest;
   sessionOrder: string[];
   sessions: Record<string, SessionSlice>;
+  /** 界面当前用的时间，每到整分钟更新，见 reminders。 */
+  now: number;
   /** null 表示新会话草稿。 */
   selectedId: string | null;
   /** 面板指定的待办。null 表示在输入框答复，不能用快捷键审批其他项。 */
@@ -150,6 +154,7 @@ export const useApp = create<AppState>(() => ({
   hosts: { local: createHost({ id: LOCAL_HOST, name: t("common.localHost") }) },
   sessionOrder: [],
   sessions: {},
+  now: Date.now(),
   selectedId: null,
   draft: { hostId: LOCAL_HOST },
   nextConfig: {},
@@ -271,11 +276,25 @@ export function managedNames(state: AppState): string[] | undefined {
   return local && [...local.map(({ name }) => name), ...(openedAgent(state)!.binding.remoteProjects ?? []).map(({ name, projectId }) => name ?? projectId)];
 }
 
-/** 派出这个任务的总管的名称。不是总管派出的，或那个总管不在已连接的电脑上时，返回 undefined。 */
-export function dispatcherName(state: AppState, id: string): string | undefined {
+/** 派出这个任务的会话。不是派出的，或查不到派出方时，返回 undefined。 */
+export function dispatcherOf(state: AppState, id: string): Session | undefined {
   const session = state.sessions[id]?.session;
-  const from = session?.parentSessionId ? undefined : session?.delegatedFrom?.sessionId;
-  if (from && isSuperAgent(state, from)) return state.sessions[from]!.session!.title || t("common.unnamedSession");
+  return session?.parentSessionId ? undefined : state.sessions[session?.delegatedFrom?.sessionId ?? ""]?.session;
+}
+
+/** 稍后提醒还没到时间（later），或到了时间、用户还没看过（due）。总管和话题没有提醒。 */
+export function reminderOf(state: AppState, id: string): "later" | "due" | undefined {
+  const session = state.sessions[id]?.session;
+  if (session?.snoozedUntil === undefined || session.topicOf || isSuperAgent(state, id)) return;
+  return state.now < session.snoozedUntil ? "later" : "due";
+}
+
+/** 能不能加入对话分组。总管、话题和总管派出的不能；从其他电脑派来的查不出是不是总管派出的，也不能。 */
+export function canGroup(state: AppState, id: string): boolean {
+  const session = state.sessions[id]?.session;
+  if (!session || session.topicOf || isSuperAgent(state, id) || session.delegatedFrom?.peerId) return false;
+  const from = dispatcherOf(state, id);
+  return !from || !isSuperAgent(state, from.id);
 }
 
 /** 会话实际运行的电脑，镜像任务是运行助手的那台。 */
@@ -325,11 +344,13 @@ export const isScratch = (project: Project | undefined) => project?.kind === "sc
 /** 不查后台工作的状态，不遍历历史条目。 */
 function selectForeground(state: AppState, id: string): RowStatus {
   const slice = state.sessions[id];
-  return slice ? deriveRowStatus(rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false)) : "starting";
+  if (!slice) return "starting";
+  return deriveRowStatus({ ...rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false), due: reminderOf(state, id) === "due" });
 }
 
 /** 要靠后台工作决定状态的会话才返回，其余为 undefined。 */
-const selectQuiet = (state: AppState, id: string) => belowBackground(selectForeground(state, id)) ? state.sessions[id] : undefined;
+const selectQuiet = (state: AppState, id: string) =>
+  belowBackground(selectForeground(state, id)) && reminderOf(state, id) !== "due" ? state.sessions[id] : undefined;
 
 export function selectRowStatus(state: AppState, id: string): RowStatus {
   const quiet = selectQuiet(state, id);

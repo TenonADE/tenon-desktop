@@ -1,33 +1,30 @@
-import { ChevronRight, Waypoints } from "lucide-react";
-import { useEffect } from "react";
+import { CornerDownRight, Pin, Waypoints } from "lucide-react";
+import { useContext, useEffect, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { HostPlace, LocalMark } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
-import { ago } from "@/lib/ago";
+import { ago, shortAgo } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
+import { folderOf, idsOf, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { toggleExpanded, toggleFolded, useShell } from "@/state/shell";
 import {
-  belongsTo, dispatcherName, isScratch, LOCAL_HOST, sessionBranch, sessionHost, sessionOnline, sessionProject, titleOf, useApp, useRowStatus, useRowStatuses, useSlice, type AppState,
+  belongsTo, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, sessionBranch, sessionHost, sessionOnline, sessionProject, titleOf, useApp, useRowStatus, useRowStatuses, useSlice, type AppState,
 } from "@/state/store";
-import { Fold } from "./fold";
+import { Fold, Folded } from "./fold";
+import { Chevron, iconSlot, rowEnd, STEP, X0, yieldToActions } from "./row";
 import { statusLabels, StatusMark, StatusSlot } from "./status-slot";
-import { TaskActions, yieldToMenu } from "./task-actions";
+import { TaskActions } from "./task-actions";
 import { TaskTrigger, useTaskAgent } from "./task-trigger";
+import { useUrgent } from "./use-tasks";
 
-/** 图标左缘：文件夹视图的第一层与项目名对齐，不在文件夹里的给折叠箭头留位，每深一层再缩进 22。 */
-const indent = (depth: number, inFolder: boolean) => (inFolder ? 30 : 22) + depth * 22;
-
-/** 标题下面的小字，和标题对齐。 */
-const subline = "-mt-1 flex h-4 w-full shrink-0 pl-6 text-[11.5px] leading-4 font-normal text-fg-subtle";
-
-/** 父子之间的树线，从父任务图标正下方拐到子任务图标前。 */
-function Branch({ left, last }: { left: number; last: boolean }) {
+/** 子对话的连线，从父对话图标正下方拐到子对话图标前。 */
+function Branch({ x, last }: { x: number; last: boolean }) {
+  const left = x - STEP + 7;
   return (
     <>
-      <span aria-hidden className="absolute top-0 h-[15px] w-2 rounded-bl-sm border-b border-l border-line-strong" style={{ left }} />
-      {!last && <span aria-hidden className="absolute inset-y-0 border-l border-line-strong" style={{ left }} />}
+      <span aria-hidden className="absolute top-0 h-[15px] w-[11px] rounded-bl-md border-b-[1.25px] border-l-[1.25px] border-line-strong" style={{ left }} />
+      {!last && <span aria-hidden className="absolute inset-y-0 border-l-[1.25px] border-line-strong" style={{ left }} />}
     </>
   );
 }
@@ -38,166 +35,223 @@ function worktreeBranch(state: AppState, id: string): string | undefined {
   return (workspace ?? sessionProject(state, id)?.repository)?.worktree ? sessionBranch(state, id) : undefined;
 }
 
-/** 任务在“电脑 · 文件夹 · 分支”，没有的部分省略。 */
-function Place({ id }: { id: string }) {
+/** 任务在哪个文件夹，不带电脑名。 */
+export function folderName(state: AppState, id: string): string {
+  const project = sessionProject(state, id);
+  return !project || isScratch(project) ? belongsTo(state, id) : folderOf(sessionHost(state, id)!.projects, project).name;
+}
+
+/** 第二行：任务在“电脑 · 文件夹 · 分支”，没有的部分省略，以及多久前。 */
+export function TaskPlace({ id }: { id: string }) {
+  useT();
   const hostId = useApp((state) => state.sessions[id]?.hostId);
   const computer = useApp((state) => sessionHost(state, id)?.name);
-  const place = useApp((state) => {
-    const project = sessionProject(state, id);
-    const folder = !project || isScratch(project) ? belongsTo(state, id) : folderOf(sessionHost(state, id)!.projects, project).name;
-    return [folder, sessionBranch(state, id)].filter(Boolean).map((part) => ` · ${part}`).join("");
-  });
-  return <HostPlace hostId={hostId} name={computer ?? ""} rest={place} className="flex-1" />;
-}
-
-function Time({ id, now }: { id: string; now: number }) {
-  useT();
+  const place = useApp((state) => [folderName(state, id), sessionBranch(state, id)].filter(Boolean).map((part) => ` · ${part}`).join(""));
   const at = useSlice(id, activeAt);
-  return at ? <time dateTime={new Date(at).toISOString()} className="shrink-0">{ago(at, now)}</time> : null;
-}
-
-/** 收起时也要让人看到的话题状态，先列最要紧的。 */
-const TOPIC_STATUS = ["waiting", "error", "running", "background", "starting", "unread"] as const;
-/** 展开后先列这么多个话题。 */
-const TOPICS = 3;
-
-/** 总管行上的话题数，收起时带上其中最要紧的状态。 */
-function TopicCount({ topics, open }: { topics: TaskNode[]; open: boolean }) {
-  const t = useT();
-  const statuses = useRowStatuses(topics.map(({ id }) => id));
-  const status = open ? undefined : TOPIC_STATUS.find((item) => statuses.includes(item));
+  const now = useApp((state) => state.now);
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-[11.5px] font-normal text-fg-subtle">
-      {t("topic.count", { count: topics.length })}
-      {status && <span role="img" aria-label={t("topic.status", { status: t(statusLabels[status]) })} className="flex min-w-3 justify-center"><StatusMark status={status} /></span>}
-    </span>
+    <>
+      <HostPlace hostId={hostId} name={computer ?? ""} rest={place} className="flex-1" />
+      {!!at && <time dateTime={new Date(at).toISOString()} className="shrink-0">{ago(at, now)}</time>}
+    </>
   );
 }
 
-/** 展开的话题，前几个之外的点了再列。正打开的和在进行的不收起。 */
-function Topics({ id, topics }: { id: string; topics: TaskNode[] }) {
+function Time({ id }: { id: string }) {
+  const at = useSlice(id, activeAt);
+  const now = useApp((state) => state.now);
+  return at ? <time dateTime={new Date(at).toISOString()}>{shortAgo(at, now)}</time> : null;
+}
+
+/** 由谁派出。总管派出的和其他项目的对话派出的图标不同。 */
+function Dispatcher({ id }: { id: string }) {
   const t = useT();
+  const name = useApp((state) => {
+    const from = dispatcherOf(state, id);
+    return from && titleOf(from);
+  });
+  const agent = useApp((state) => isSuperAgent(state, dispatcherOf(state, id)?.id ?? ""));
+  if (name === undefined) return null;
+  const label = t("sidebar.dispatchedBy", { name });
+  const Icon = agent ? Waypoints : CornerDownRight;
+  return <span role="img" aria-label={label} title={label}><Icon aria-hidden className="mx-0.5 size-3" /></span>;
+}
+
+/** 一行对话。行尾有状态就显示状态，没有才显示时间。 */
+function TaskRow({ id, x, icon, note, end, detail, time = true, organize = false, dim = false, fold }: {
+  id: string;
+  /** 图标左缘。 */
+  x: number;
+  /** 省略时用助手的图标。 */
+  icon?: ReactNode;
+  /** 行尾的一小段文字，放不下时先截它。 */
+  note?: string;
+  /** 状态前面的标记。 */
+  end?: ReactNode;
+  /** 第二行。 */
+  detail?: ReactNode;
+  time?: boolean;
+  organize?: boolean;
+  dim?: boolean;
+  /** 有下级时，图标前面的箭头。 */
+  fold?: { open: boolean; label: string; toggle(): void };
+}) {
+  const title = useApp((state) => titleOf(state.sessions[id]?.session));
+  const agent = useTaskAgent(id);
+  const selected = useApp((state) => state.selectedId === id);
+  const status = useRowStatus(id);
+  return (
+    <TaskActions id={id} x={x} organize={organize} className={cn(dim && "opacity-50")}>
+      <TaskTrigger
+        id={id} selected={selected} style={{ paddingLeft: x }}
+        className={cn(
+          "w-full flex-col pr-2 group-data-actions/row:group-hover/row:pr-14 group-data-actions/row:group-has-focus-visible/row:pr-14 group-data-open/row:pr-14",
+          detail ? "h-11.5" : "h-7.5", selected ? "bg-selected text-fg" : "text-fg-body group-hover/row:text-fg",
+        )}
+      >
+        <span className={cn("flex h-7.5 w-full shrink-0 items-center", status === "unread" && !selected && "font-medium text-fg")}>
+          <span className={cn(iconSlot, "text-fg-subtle")}>
+            {icon ?? <HarnessMark name={agent} className={cn("size-3.5", (status === "idle" || status === "interrupted") && "opacity-50 grayscale")} />}
+          </span>
+          <span className="min-w-12 flex-1 truncate">{title}</span>
+          {note && <span title={note} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{note}</span>}
+          <span className={cn(rowEnd, yieldToActions, note && "ml-1.5")}>
+            {end}
+            {status !== "idle" ? <StatusSlot status={status} /> : time && <Time id={id} />}
+          </span>
+        </span>
+        {detail && <span className="-mt-1 flex h-4 w-full shrink-0 gap-2 pl-5.5 text-[11.5px] leading-4 font-normal text-fg-subtle">{detail}</span>}
+      </TaskTrigger>
+      {fold && (
+        <button
+          type="button" aria-label={fold.label} aria-expanded={fold.open} onClick={fold.toggle}
+          className="absolute top-[7px] flex size-4 items-center justify-center rounded-sm outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-focus"
+          style={{ left: Math.max(x - STEP - 1, -5) }}
+        >
+          <Chevron open={fold.open} />
+        </button>
+      )}
+    </TaskActions>
+  );
+}
+
+/** 对话和它的子对话。 */
+export function TaskItem({ node: { id, children }, x, note, pin = false, organize = true, line, ...row }: {
+  node: TaskNode; x: number; note?: string;
+  /** 行尾带图钉，不再显示时间。 */
+  pin?: boolean;
+  organize?: boolean;
+  /** 是子对话时画连线，last 表示后面没有了。 */
+  line?: "more" | "last";
+  detail?: ReactNode; time?: boolean; dim?: boolean;
+}) {
+  const t = useT();
+  const title = useApp((state) => titleOf(state.sessions[id]?.session));
+  const branch = useApp((state) => worktreeBranch(state, id));
+  const open = useShell((state) => !state.folded[id]);
+  const folded = useContext(Folded);
+  const selected = useApp((state) => state.selectedId === id);
+  if (folded && selected) return null;
+  return (
+    <li className="relative">
+      {line && <Branch x={x} last={line === "last"} />}
+      <TaskRow
+        id={id} x={x} note={note ?? (row.detail ? undefined : branch)} organize={organize} {...row} time={!pin && row.time}
+        end={<>
+          {!open && children.length > 0 && <span title={t("sidebar.childCount", { count: children.length })}>+{children.length}</span>}
+          {!line && <Dispatcher id={id} />}
+          {pin && <Pin aria-hidden className="mx-0.5 size-3" />}
+        </>}
+        fold={children.length ? { open, label: t("sidebar.subtasks", { name: title }), toggle: () => toggleFolded(id) } : undefined}
+      />
+      {children.length > 0 && (
+        <Fold open={open} nodes={children} renderKept={(node) => <TaskItem node={node} x={x + STEP} organize={false} line="last" />}>
+          <ul>{children.map((child, index) => <TaskItem key={child.id} node={child} x={x + STEP} organize={false} line={index < children.length - 1 ? "more" : "last"} />)}</ul>
+        </Fold>
+      )}
+    </li>
+  );
+}
+
+/** 展开后先列这么多个话题。 */
+const TOPICS = 3;
+
+/** 话题，前几个之外的点了再列。正打开的和在进行的不收起。 */
+function Topics({ id, topics }: { id: string; topics: TaskNode[] }) {
   const key = `topics:${id}/all`;
   const all = useShell((state) => state.expanded[key]);
   const selectedId = useApp((state) => state.selectedId);
   const statuses = useRowStatuses(topics.map((topic) => topic.id));
   const visible = topics.filter((topic, index) => index < TOPICS || topic.id === selectedId || !["idle", "unread", "interrupted"].includes(statuses[index]!));
   const hidden = topics.length - visible.length;
-  const shown = all ? topics : visible;
   return (
     <>
-      {shown.map((topic, index) => <TaskItem key={topic.id} node={topic} depth={1} flat last={index === shown.length - 1 && !hidden} />)}
-      {hidden > 0 && (
-        <li className="relative">
-          <Branch left={indent(1, false) - 15} last />
-          <button
-            type="button" data-row onClick={() => toggleExpanded(key)} style={{ paddingLeft: indent(1, false) }}
-            className="mb-0.5 flex h-7 w-full items-center rounded-md text-[12.5px] text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
-          >
-            {all ? t("sidebar.showLess") : t("sidebar.showMore", { count: hidden })}
-          </button>
-        </li>
-      )}
+      {(all ? topics : visible).map((topic) => <TaskItem key={topic.id} node={topic} x={X0 + STEP} organize={false} />)}
+      {hidden > 0 && <li><MoreRow x={X0 + STEP * 2} open={!!all} hidden={hidden} onToggle={() => toggleExpanded(key)} /></li>}
+    </>
+  );
+}
+
+/** “再显示 N 个”和“收起”，x 是文字左缘。 */
+export function MoreRow({ x, open, hidden, onToggle }: { x: number; open: boolean; hidden: number; onToggle(): void }) {
+  const t = useT();
+  return (
+    <button
+      type="button" data-row onClick={onToggle} style={{ paddingLeft: x }}
+      className="mb-px flex h-7.5 w-full items-center rounded-md text-[12.5px] text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+    >
+      {open ? t("sidebar.showLess") : t("sidebar.showMore", { count: hidden })}
+    </button>
+  );
+}
+
+/** 总管行尾的话题数，收起时带上其中最要紧的状态。 */
+function TopicCount({ topics, open }: { topics: TaskNode[]; open: boolean }) {
+  const t = useT();
+  const urgent = useUrgent(topics);
+  const status = open ? undefined : urgent;
+  return (
+    <>
+      {t("topic.count", { count: topics.length })}
+      {status && <span role="img" aria-label={t("topic.status", { status: t(statusLabels[status]) })} className="flex min-w-3 justify-center"><StatusMark status={status} /></span>}
     </>
   );
 }
 
 const NO_TOPICS: TaskNode[] = [];
 
-/** 任务和它的子任务。总管派出的多一行，写明由谁派出；给出 now 时再加一行，写在哪里、多久前。 */
-export function TaskItem({ node: { id, children }, topics = NO_TOPICS, depth = 0, last = false, now, pinnable = depth === 0, computer = false, flat = computer }: {
-  node: TaskNode; depth?: number; last?: boolean; now?: number; pinnable?: boolean;
-  /** 不在电脑分组里的，行尾标出所在电脑。 */
-  computer?: boolean;
-  /** 不在文件夹里，缩进少一些。 */
-  flat?: boolean;
-  /** 总管的话题，默认收起。 */
-  topics?: TaskNode[];
-}) {
+/** 总管一行，下面是它的话题和原生子助手，默认收起。派出的任务在各自的项目里。 */
+export function AgentItem({ node: { id, children }, x, topics = NO_TOPICS }: { node: TaskNode; x: number; topics?: TaskNode[] }) {
   const t = useT();
-  const detailed = now !== undefined;
-  const hasTopics = topics.length > 0;
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
-  const agent = useTaskAgent(id);
-  const selected = useApp((state) => state.selectedId === id);
-  const status = useRowStatus(id);
-  const dispatcher = useApp((state) => dispatcherName(state, id));
-  const note = useApp((state) => {
-    if (detailed) return;
-    const host = computer && sessionHost(state, id);
-    if (!host) return worktreeBranch(state, id);
-    // 有话题的总管行还要放数量，本机只留标识，给名字让出位置。
-    return hasTopics && host.id === LOCAL_HOST ? undefined : host.name;
-  });
   const hostId = useApp((state) => state.sessions[id]?.hostId);
-  const offline = useApp((state) => (detailed || computer) && !sessionOnline(state, id));
-  const topicsKey = `topics:${id}`;
-  const open = useShell((state) => hasTopics ? !!state.expanded[topicsKey] : !state.folded[id]);
-  const inside = useApp((state) => hasTopics && topics.some((topic) => topic.id === state.selectedId));
+  const host = useApp((state) => sessionHost(state, id)?.name);
+  const offline = useApp((state) => !sessionOnline(state, id));
+  const dispatched = useApp((state) => state.sessionOrder.filter((item) => state.sessions[item]?.session?.delegatedFrom?.sessionId === id).length);
+  const key = `topics:${id}`;
+  const open = useShell((state) => !!state.expanded[key]);
+  const nodes = [...children, ...topics];
+  const inside = useApp((state) => !!state.selectedId && idsOf(topics).includes(state.selectedId));
   // 打开一个话题时让它在侧栏里看得见，之后仍可收起。
   useEffect(() => {
-    if (inside) useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [topicsKey]: true } }));
-  }, [inside, topicsKey]);
-  const nested = children.length > 0 || hasTopics;
-  const left = indent(depth, !detailed && !flat);
+    if (inside) useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [key]: true } }));
+  }, [inside, key]);
   return (
-    <li className="relative flex flex-col">
-      {depth > 0 && <Branch left={left - 15} last={last} />}
-      <div data-row className={cn("group relative mb-0.5", detailed && dispatcher ? "h-15.5" : detailed || dispatcher ? "h-11.5" : "h-7.5", offline && "opacity-50")}>
-        <TaskActions
-          id={id} pinnable={pinnable} className="h-full" buttonClass="top-[5px] right-1.5"
-          inputClass="top-0.5 right-1 h-6.5" inputStyle={{ left: left + 20 }}
-        >
-          <TaskTrigger
-            id={id} selected={selected}
-            className={cn(
-              "size-full min-w-0 flex-col pr-2",
-              selected ? "bg-selected text-fg" : "text-fg-body group-hover:text-fg",
-            )}
-            style={{ paddingLeft: left }}
-          >
-            <span className={cn("flex h-7.5 w-full shrink-0 items-center gap-2", status === "unread" && !selected && "font-medium text-fg")}>
-              <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />
-              <span className="min-w-0 flex-1 truncate">{title}</span>
-              {note && <span title={note} className={cn("shrink-0 truncate text-[11.5px] font-normal text-fg-subtle", computer ? "max-w-1/3" : "max-w-20")}>{note}</span>}
-              {computer && <LocalMark hostId={hostId} className="-ml-1" />}
-              {hasTopics && <TopicCount topics={topics} open={open} />}
-              <span className={cn("flex shrink-0", yieldToMenu)}><StatusSlot status={status} /></span>
-            </span>
-            {dispatcher && (
-              <span title={t("sidebar.dispatchedBy", { name: dispatcher })} className={cn(subline, "items-center gap-1")}>
-                <Waypoints aria-hidden className="size-3 shrink-0" /><span className="truncate">{t("sidebar.dispatchedBy", { name: dispatcher })}</span>
-              </span>
-            )}
-            {detailed && <span className={cn(subline, "gap-2", dispatcher && "mt-0")}><Place id={id} /><Time id={id} now={now} /></span>}
-          </TaskTrigger>
-        </TaskActions>
-        {nested && (
-          <button
-            type="button"
-            aria-label={t(hasTopics ? "topic.list" : "sidebar.subtasks", { name: title })}
-            aria-expanded={open}
-            onClick={() => hasTopics ? toggleExpanded(topicsKey) : toggleFolded(id)}
-            className={cn(
-              "absolute top-[5px] flex size-5 items-center justify-center rounded-sm text-fg-subtle outline-none hover:bg-selected hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus",
-              open && "opacity-0 group-hover:opacity-100",
-            )}
-            style={{ left: left - 22 }}
-          >
-            <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
-          </button>
-        )}
-        {nested && open && (
-          <span aria-hidden className="absolute top-[23px] -bottom-0.5 border-l border-line-strong" style={{ left: left + 7 }} />
-        )}
-      </div>
-      {nested && (
-        <Fold open={open}>
+    <li>
+      <TaskRow
+        id={id} x={x} icon={<Waypoints aria-hidden className="size-3.5" />} note={hostId === LOCAL_HOST ? undefined : host} time={false} dim={offline}
+        end={<>
+          <LocalMark hostId={hostId} />
+          {topics.length > 0 && <TopicCount topics={topics} open={open} />}
+          {dispatched > 0 && <span>{t("sidebar.dispatched", { count: dispatched })}</span>}
+        </>}
+        fold={nodes.length ? { open, label: t(topics.length ? "topic.list" : "sidebar.subtasks", { name: title }), toggle: () => toggleExpanded(key) } : undefined}
+      />
+      {nodes.length > 0 && (
+        <Fold open={open} nodes={nodes} renderKept={(node) => <TaskItem node={node} x={x + STEP} organize={false} />}>
           <ul>
-            {children.map((child, index) => (
-              <TaskItem key={child.id} node={child} depth={depth + 1} flat={flat} last={index === children.length - 1 && !hasTopics} now={now} />
-            ))}
-            {hasTopics && <Topics id={id} topics={topics} />}
+            {children.map((child, index) => <TaskItem key={child.id} node={child} x={x + STEP} organize={false} line={index < children.length - 1 ? "more" : "last"} />)}
+            <Topics id={id} topics={topics} />
           </ul>
         </Fold>
       )}

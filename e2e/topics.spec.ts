@@ -97,7 +97,9 @@ test("模拟 daemon · 从消息开话题：主对话忙时也可以，普通任
     await expect(row(page, AGENT)).toContainText("6 个话题");
     // 收起话题，剩下的“再显示 n 个”才是任务列表的。
     await topics(page).click();
-    await expect(row(page, "新话题")).toBeHidden();
+    // 正打开的话题仍留一行。
+    await expect(group(page).getByRole("button", { name: /^再显示/ })).toHaveCount(0);
+    await expect(row(page, "新话题")).toBeVisible();
     await showAll(page);
     await nav(page).getByText("总结这个项目", { exact: true }).click();
     await page.getByText("Tenon 管理跨设备会话。").hover();
@@ -130,6 +132,7 @@ test("模拟 daemon · 侧栏：默认收起，先列 3 个，收起时看得到
     await send(page, "再说说首屏");
     await row(page, AGENT).click();
     await topics(page).click();
+    await page.mouse.move(800, 600);
     await expect(row(page, AGENT).getByRole("img", { name: /^话题：/ })).toBeVisible();
     await expect(row(page, AGENT).getByRole("img", { name: "话题：有未读回复" })).toBeVisible();
     await shot(page, "topics-sidebar-unread");

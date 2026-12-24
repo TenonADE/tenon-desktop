@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
@@ -55,6 +55,20 @@ export function MenuCheckboxItem({ children, className, ...props }: ComponentPro
     </BaseMenu.CheckboxItem>
   );
 }
+
+/** 菜单里再展开一层。 */
+export function Submenu({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <BaseMenu.SubmenuRoot>
+      <BaseMenu.SubmenuTrigger className={cn(itemClass, "data-popup-open:bg-hover")}>
+        {icon}{label}<ChevronRight aria-hidden className="ml-auto size-3 text-fg-subtle" />
+      </BaseMenu.SubmenuTrigger>
+      <MenuPopup>{children}</MenuPopup>
+    </BaseMenu.SubmenuRoot>
+  );
+}
+
+export const MenuSeparator = () => <BaseMenu.Separator className="mx-2 my-1 h-px bg-line" />;
 
 export function MenuLabel({ children }: { children: ReactNode }) {
   return <div className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-fg-subtle">{children}</div>;

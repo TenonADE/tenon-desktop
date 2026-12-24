@@ -80,6 +80,7 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
     await page.getByRole("button", { name: "Appearance" }).click();
     await page.getByRole("radio", { name: "Dark" }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
+    await showAll(page);
     await nav.getByText("交接：本机 → MacBook → 本机").click();
     await page.locator("header").getByRole("button", { name: "Task settings" }).click();
     const settings = page.getByRole("dialog", { name: "Task settings" });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { translate, type MessageKey } from "../src/shared/i18n";
-import { mockOnline, shot, switchView, withDesktop } from "./desktop";
+import { mockOnline, pickSub, shot, switchView, withDesktop } from "./desktop";
 
 const t = (key: MessageKey, params?: Record<string, string | number>) => translate("zh", key, params);
 
@@ -15,7 +15,7 @@ test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标
     const page = await start();
     const local = computer(page, "本机");
     const macbook = computer(page, "MacBook");
-    await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook"]);
+    await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook直连"]);
     await expect(macbook.getByText("直连", { exact: true })).toBeVisible();
     await expect(local.getByText("直连", { exact: true })).toHaveCount(0);
 
@@ -117,8 +117,10 @@ test("模拟 daemon · 全部对话：需要你、总管和置顶在前，总管
     await expect(row(all, "调整侧栏间距").locator("time")).toHaveText(/分钟前$/);
     await expect(row(all, "检查 codex CLI 更新")).toContainText("本机 · 无项目");
 
-    await expect(row(all, "受托：真机安装测试")).toContainText("由 Super agent 协调（唤醒） 派出MacBook · mobile · develop");
-    await expect(row(all, "受托：运行迁移（上级判断中）")).toContainText("由 Super agent 协调（唤醒） 派出本机 · tenon");
+    for (const [title, place] of [["受托：真机安装测试", "MacBook · mobile · develop"], ["受托：运行迁移（上级判断中）", "本机 · tenon"]] as const) {
+      await expect(row(all, title)).toContainText(place);
+      await expect(row(all, title).getByRole("img", { name: "由 Super agent 协调（唤醒） 派出" })).toBeVisible();
+    }
     await expect(all.getByText("Super agent 协调（唤醒）", { exact: true })).toHaveCount(0);
 
     // 发一句话后排到最前。
@@ -132,6 +134,7 @@ test("模拟 daemon · 全部对话：需要你、总管和置顶在前，总管
 
     await row(all, "整理 README").click({ button: "right" });
     await page.getByRole("menuitem", { name: "置顶", exact: true }).click();
+    await pickSub(page, page.getByRole("menuitemcheckbox", { name: "全局" }));
     await expect(nav(page).getByRole("heading")).toHaveText([/^需要你\d+$/, "总管", "置顶", "全部对话"]);
     await expect(section(page, "置顶").getByRole("listitem")).toHaveCount(1);
     await expect(row(all, "整理 README")).toHaveCount(0);
@@ -166,7 +169,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
       // 每一行都不超出侧栏。
       expect(await nav(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
     };
-    await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook"]);
+    await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook直连"]);
     await fits();
     await switchView(page, "全部对话");
     await expect(nav(page).getByRole("heading").first()).toHaveText(/^需要你\d+$/);

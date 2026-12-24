@@ -6,10 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
+import { HarnessMark } from "@/components/harness-mark";
+import { ago } from "@/lib/ago";
 import { matches } from "@/lib/palette";
 import { errorText, listArchived, openSession, restoreSession } from "@/state/actions";
 import { useShownHosts } from "@/state/shell";
-import { belongsTo, titleOf, useApp } from "@/state/store";
+import { belongsTo, sessionRuntimeLabel, titleOf, useApp } from "@/state/store";
+import { iconSlot } from "./row";
 
 function Archived({ close }: { close(): void }) {
   const t = useT();
@@ -32,7 +35,12 @@ function Archived({ close }: { close(): void }) {
       unsubscribe();
     };
   }, [t]);
-  const rows = (tasks ?? []).map((session, index) => ({ id: session.id, title: titleOf(session), place: places[index]! }));
+  const agents = useApp(useShallow((state) => (tasks ?? []).map(({ id }) => sessionRuntimeLabel(state, id))));
+  const now = useApp((state) => state.now);
+  const rows = (tasks ?? []).map((session, index) => {
+    const at = session.updatedAt ?? session.createdAt;
+    return { id: session.id, title: titleOf(session), agent: agents[index]!, place: places[index]!, time: at && ago(at, now) };
+  });
   const shown = rows.filter((row) => matches(query, `${row.title} ${row.place}`));
   return (
     <>
@@ -45,10 +53,13 @@ function Archived({ close }: { close(): void }) {
           <li key={row.id} className="flex items-center gap-2 rounded-md pr-1.5 hover:bg-hover">
             <button
               type="button" title={row.title} onClick={() => { close(); openSession(row.id); }}
-              className="min-w-0 flex-1 rounded-md px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
             >
-              <span className="block truncate">{row.title}</span>
-              <span className="block truncate text-xs text-fg-subtle">{row.place}</span>
+              <HarnessMark name={row.agent} className="size-3.5 shrink-0 opacity-50 grayscale" />
+              <span className="min-w-0">
+                <span className="block truncate text-fg">{row.title}</span>
+                <span className="block truncate text-[11.5px] text-fg-subtle">{[row.place, row.time].filter(Boolean).join(" · ")}</span>
+              </span>
             </button>
             <Button size="sm" aria-label={t("archived.restoreTask", { name: row.title })} onClick={() => void restoreSession(row.id)}>
               {t("archived.restore")}
@@ -63,7 +74,7 @@ function Archived({ close }: { close(): void }) {
   );
 }
 
-/** 侧栏任务列表末尾的入口。 */
+/** 侧栏底部的入口，点开是弹窗。 */
 export function ArchivedTasks() {
   const t = useT();
   const shown = useShownHosts();
@@ -73,12 +84,12 @@ export function ArchivedTasks() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
-        render={<button type="button" data-row />}
-        className="relative mt-2 flex h-7.5 w-full items-center gap-2 rounded-md px-2 text-[12.5px] text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+        render={<button type="button" />}
+        className="flex h-7.5 w-full items-center rounded-md px-2 text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
       >
-        <Archive aria-hidden className="size-3.5" />{t("archived.title")}
+        <span className={iconSlot}><Archive aria-hidden className="size-3.5" /></span>{t("archived.title")}
       </DialogTrigger>
-      <DialogPopup title={t("archived.title")}>
+      <DialogPopup title={t("archived.title")} className="w-[440px]">
         <Archived close={() => setOpen(false)} />
       </DialogPopup>
     </Dialog>

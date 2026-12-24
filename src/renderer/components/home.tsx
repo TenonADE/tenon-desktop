@@ -77,6 +77,7 @@ export function Home() {
   });
   const agent = key === "$agent";
   const topic = useApp((state) => !!state.draft.topic);
+  const group = useApp((state) => draftHost(state).features.sessionOrganization ? state.draft.group?.name : undefined);
   // 草稿所在的电脑没勾选显示时，搬到勾选了的电脑上。正在创建的不搬。
   const shown = useShownHosts();
   const [creating] = useDraftCreating();
@@ -90,6 +91,7 @@ export function Home() {
           {t(topic ? "topic.heading" : agent ? "greeting.superAgent" : hello)}
         </h2>
         {(agent || topic) && <p className="mx-auto mt-2 max-w-md text-fg-muted">{t(topic ? "topic.hint" : "greeting.superAgentHint")}</p>}
+        {group && <p className="mx-auto mt-2 max-w-md truncate text-fg-muted">{t("group.draft", { name: group })}</p>}
       </div>
       <Composer key={key} />
       {!agent && !topic && <Continue hidden={typing} />}

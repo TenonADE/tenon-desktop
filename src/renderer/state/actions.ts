@@ -2,7 +2,7 @@
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
-  UpdateDevice, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
+  Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
@@ -14,7 +14,7 @@ import { peerErrorHint } from "../lib/peers";
 import { applyPlugins, coordinatorPlugin, isCoordinator, manageProjects, superAgent as agentBinding } from "../lib/plugins";
 import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
 import { mergeConfig, sameConfig } from "../lib/session-config";
-import { withinTask } from "../lib/sidebar-groups";
+import { chatGroups, withinTask } from "../lib/sidebar-groups";
 import { isResult } from "../lib/topics";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
@@ -29,11 +29,11 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, peerHostId, sessionConfig, sessionHost, sessionRuntime,
+  LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, peerHostId, sessionConfig, sessionHost, sessionOnline, sessionRuntime,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft,
 } from "./store";
-import { t } from "../i18n";
+import { joinList, t } from "../i18n";
 
 export function errorText(error: unknown): string {
   if (error instanceof RequestError && error.error.type === "UnsupportedCapability") {
@@ -371,7 +371,9 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
 
 async function loadSessions(c: ProtocolClient): Promise<void> {
   const { sessions } = await c.request({ type: "ListSessions", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
-  if (active(c)) saveSessions(c.hostId, sessions, "list");
+  if (!active(c)) return;
+  saveSessions(c.hostId, sessions, "list");
+  alignGroups();
 }
 
 async function refresh({ client: c, projects, sessions }: Connection): Promise<void> {
@@ -409,25 +411,62 @@ export function openSession(id: string, hostId?: string, itemId?: string): void 
 
 // —— 任务整理和项目 ——
 
-async function updateSession(change: { sessionId: string; title?: string; archived?: boolean; pinned?: boolean }): Promise<void> {
+async function updateSession(change: Omit<UpdateSession, "type">): Promise<void> {
   const c = sessionClient(change.sessionId);
   const session = await c.request({ type: "UpdateSession", ...change });
   if (active(c)) putSession(change.sessionId, session);
 }
 
-export async function renameSession(sessionId: string, title: string): Promise<void> {
+async function changeSessions(ids: string[], change: Omit<UpdateSession, "type" | "sessionId">): Promise<void> {
   try {
-    await updateSession({ sessionId, title });
+    await Promise.all(ids.map((sessionId) => updateSession({ sessionId, ...change })));
   } catch (error) {
     toastError(t("task.updateFailed"), errorText(error));
   }
 }
 
-export async function setPinned(sessionId: string, pinned: boolean): Promise<void> {
+export const renameSession = (id: string, title: string) => changeSessions([id], { title });
+
+/** 三种置顶同一时间只有一种，null 取消。旧 daemon 只有全局置顶，用 pinned 读写。 */
+export const setPin = (ids: string[], scope: PinScope | null) =>
+  Promise.all(ids.map((id) => changeSessions([id], sessionHost(useApp.getState(), id)?.features.sessionOrganization ? { pin: scope } : { pinned: scope === "global" })));
+
+/** 设置稍后提醒，null 取消。 */
+export const snooze = (ids: string[], until: number | null) => changeSessions(ids, { snoozedUntil: until });
+
+export const setChatGroup = (id: string, group: Group | null) => changeSessions([id], { group });
+
+/** 对话分组里能修改的成员，可能在几台电脑上。 */
+export const groupMembers = (state: AppState, groupId: string) =>
+  state.sessionOrder.filter((id) => state.sessions[id]?.session?.group?.id === groupId && sessionOnline(state, id));
+
+export async function setProjectGroup(hostId: string, projectIds: string[], group: Group | null): Promise<void> {
   try {
-    await updateSession({ sessionId, pinned });
+    await Promise.all(projectIds.map((id) => updateDisplay(hostId, id, { group })));
   } catch (error) {
-    toastError(t("task.updateFailed"), errorText(error));
+    toastError(t("group.updateFailed"), errorText(error));
+  }
+}
+
+/** 改分组的名字，null 解散。项目分组只在 hostId 上，对话分组要发给每一台已连接的电脑，那里的成员可能都已归档。 */
+export async function updateGroup(list: UpdateGroup["list"], hostId: string, groupId: string, name: string | null): Promise<void> {
+  const clients = [...connections.values()].map(({ client }) => client)
+    .filter((c) => c.features.sessionOrganization && (list === "projects" ? c.hostId === hostId : useApp.getState().hosts[c.hostId]?.connection.status === "open"));
+  try {
+    await Promise.all(clients.map((c) => c.request({ type: "UpdateGroup", list, groupId, name })));
+  } catch (error) {
+    toastError(t("group.updateFailed"), errorText(error));
+  }
+}
+
+/** 改名时离线的电脑还是旧名字，读到后改正。没改成时下次读取列表再试。 */
+function alignGroups(): void {
+  const { hosts, sessionOrder, sessions } = useApp.getState();
+  for (const { id, name, outdated } of chatGroups(sessionOrder.map((sessionId) => sessions[sessionId]!))) {
+    for (const hostId of outdated) {
+      if (hosts[hostId]?.connection.status !== "open" || !hosts[hostId].features.sessionOrganization) continue;
+      clientFor(hostId).request({ type: "UpdateGroup", list: "sessions", groupId: id, name }).catch(() => {});
+    }
   }
 }
 
@@ -441,27 +480,25 @@ export async function restoreSession(sessionId: string): Promise<boolean> {
   }
 }
 
-/** 归档。正打开着它或它的下级时回首页，撤销时再打开。 */
-export async function archiveSession(sessionId: string): Promise<void> {
-  const c = sessionClient(sessionId);
-  try {
-    await updateSession({ sessionId, archived: true });
-  } catch (error) {
-    toastError(t("task.archiveFailed"), errorCode(error) === "SessionBusy" ? t("task.archiveBusy") : errorText(error));
-    return;
-  }
-  if (!active(c)) return;
-  const { selectedId, sessions } = useApp.getState();
-  const opened = selectedId && withinTask((id) => sessions[id]?.session, selectedId, sessionId) ? selectedId : undefined;
-  if (opened || useApp.getState().draft.topic?.mainId === sessionId) newDraft();
+/** 归档。正打开着其中一个或它的下级时回首页，撤销时再打开。 */
+export async function archiveSessions(ids: string[]): Promise<void> {
+  const results = await Promise.allSettled(ids.map((sessionId) => updateSession({ sessionId, archived: true })));
+  const failed = results.find((result) => result.status === "rejected")?.reason;
+  if (failed) toastError(t("task.archiveFailed"), errorCode(failed) === "SessionBusy" ? t("task.archiveBusy") : errorText(failed));
+  const { selectedId, sessions, draft } = useApp.getState();
+  const done = ids.filter((id, index) => results[index]!.status === "fulfilled" && sessions[id]);
+  if (!done.length) return;
+  const opened = selectedId && done.some((id) => withinTask((item) => sessions[item]?.session, selectedId, id)) ? selectedId : undefined;
+  if (opened || done.includes(draft.topic?.mainId ?? "")) newDraft();
   const toast = toastManager.add({
     title: t("task.archived"),
-    description: sessions[sessionId]?.session?.title || t("common.unnamedSession"),
+    description: joinList(done.map((id) => sessions[id]!.session?.title || t("common.unnamedSession"))),
     actionProps: {
       children: t("task.undo"),
       onClick: async () => {
         toastManager.close(toast);
-        if (!await restoreSession(sessionId)) return;
+        const restored = await Promise.all(done.map(restoreSession));
+        if (restored.includes(false)) return;
         // 撤销期间没有去别处时，回到原来打开的任务。
         const { selectedId: now, page } = useApp.getState();
         if (opened && now === null && !page) openSession(opened);
@@ -507,8 +544,8 @@ export async function addProject(hostId: string, path: string) {
   return project;
 }
 
-/** 改电脑的名称和图标，带 projectId 时改它上面的项目。省略的项不变，null 恢复默认。 */
-export async function updateDisplay(hostId: string, projectId: string | undefined, change: Omit<UpdateDevice, "type">): Promise<void> {
+/** 改电脑的名称和图标，带 projectId 时改它上面的项目，项目还能改分组。省略的项不变，null 恢复默认。 */
+export async function updateDisplay(hostId: string, projectId: string | undefined, change: Omit<UpdateProject, "type" | "projectId">): Promise<void> {
   const c = clientFor(hostId);
   if (!projectId) {
     // 新内容经 onDevice 按收帧顺序写入。
@@ -844,8 +881,8 @@ export function setDraft(change: Partial<Draft>): void {
   useApp.setState((state) => {
     const host = state.hosts[change.hostId ?? state.draft.hostId];
     if (!host) throw new Error(t("error.noClient"));
-    // 改归属电脑时重选项目、Runtime 和插件，不把同名 ID 带过去。
-    const base = state.draft.hostId === host.id ? state.draft : defaultDraft(host);
+    // 改归属电脑时重选项目、Runtime 和插件，不把同名 ID 带过去。对话分组可以跨电脑，保留。
+    const base = state.draft.hostId === host.id ? state.draft : { ...defaultDraft(host), group: state.draft.group };
     return { draft: { ...base, ...change, hostId: host.id } };
   });
 }
@@ -866,10 +903,10 @@ export function newTopic(mainId: string): void {
   selectSession(null);
 }
 
-export function newDraft(options: { hostId?: string; projectId?: string; coordinator?: boolean } = {}) {
+export function newDraft(options: { hostId?: string; projectId?: string; coordinator?: boolean; group?: Group } = {}) {
   leaveTopic();
   const state = useApp.getState();
-  const { hostId = startHostId(state), projectId, coordinator } = options;
+  const { hostId = startHostId(state), projectId, coordinator, group } = options;
   const host = state.hosts[hostId];
   if (!host) throw new Error(t("error.noClient"));
   const agent = coordinator ? coordinatorPlugin(host.plugins) : undefined;
@@ -878,7 +915,7 @@ export function newDraft(options: { hostId?: string; projectId?: string; coordin
   // 在某个项目里新建总管时先负责这个项目，没指定时取第一个。
   const managed = projectId ?? (state.draft.hostId === hostId ? state.draft : defaultDraft(host)).projectId;
   setDraft({
-    hostId, ...(projectId && { projectId }),
+    hostId, ...(projectId && { projectId }), group,
     plugins: agent ? [{ pluginId: agent.manifest.id, ...(managed && { projectIds: [managed] }) }] : prior?.filter(({ pluginId }) => !coordinators.includes(pluginId)),
   });
   selectSession(null);
@@ -975,7 +1012,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const { draft } = state;
   const c = clientFor(draft.hostId);
   const installed = draftHost(state).plugins;
-  const { projectId, runtimeId, remote, plugins, topic } = draft;
+  const { projectId, runtimeId, remote, plugins, topic, group } = draft;
   const config = mergeConfig(draft.config ?? {}, {});
   try {
     const agent = agentBinding(plugins, installed);
@@ -994,6 +1031,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     if (!active(c)) return;
     saveSessions(c.hostId, [session], "add");
     post(session.id, { ...item, direct: true }, "send");
+    if (group && c.features.sessionOrganization) void setChatGroup(session.id, group);
     // 创建期间仍可增删附件，只从原草稿扣除这次发送的内容。
     const now = useApp.getState();
     const current = now.hosts[draft.hostId]?.inputs[key];
@@ -1005,7 +1043,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
       flushInputs();
     }
     if (now.draft === draft && topic) leaveTopic();
-    else if (now.draft === draft) setDraft({ plugins: [], config: undefined });
+    else if (now.draft === draft) setDraft({ plugins: [], config: undefined, group: undefined });
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
   } catch (error) {
     if (active(c)) toastError(t("error.send"), errorText(error));

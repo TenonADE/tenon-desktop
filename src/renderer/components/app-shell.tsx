@@ -29,6 +29,7 @@ import { SessionSettings } from "./settings/session-settings";
 import { SettingsPage } from "./settings/settings-page";
 import { SuperAgentPage } from "./settings/super-agent-page";
 import { MAIN_SPACE, ResizeHandle } from "./sidebar/resize-handle";
+import { SidebarDialogs } from "./sidebar/dialogs";
 import { Sidebar } from "./sidebar/sidebar";
 import { WindowTools } from "./sidebar/toolbar";
 import { TaskView } from "./task-view";
@@ -154,6 +155,7 @@ export function AppShell() {
       <ConnectHostDialog />
       <AddHostDialog />
       <DisplayDialog />
+      <SidebarDialogs />
       <RemoveHostDialog />
       <RemoveProjectDialog />
       <DirectoryDialog />

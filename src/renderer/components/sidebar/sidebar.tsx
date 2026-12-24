@@ -7,14 +7,13 @@ import { cn } from "@/lib/cn";
 import { pickProject, simulateDisconnect } from "@/state/actions";
 import { useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
 import { canAddProject, isScratch, LOCAL_HOST, useApp } from "@/state/store";
-import { Agents } from "./agents";
 import { AllTasks } from "./all-tasks";
-import { ArchivedTasks } from "./archived-tasks";
-import { NeedsYou } from "./needs-you";
+import { Foot } from "./foot";
+import { Glide } from "./glide";
 import { SessionList } from "./session-list";
 import { TaskPreview } from "./task-preview";
 import { SidebarTools } from "./toolbar";
-import { useGlide } from "./use-glide";
+import { useSidebarTasks } from "./use-tasks";
 
 function MockFooter() {
   const t = useT();
@@ -44,15 +43,16 @@ function FirstProject() {
 
 function Tasks() {
   const allTasks = useShell((state) => state.allTasks);
-  const { glide, handlers } = useGlide();
+  const tasks = useSidebarTasks();
   return (
-    <nav className="relative mx-2 pb-3" {...handlers}>
-      <div ref={glide} aria-hidden className="glide pointer-events-none absolute inset-x-0 top-0 rounded-md bg-hover" />
-      <FirstProject />
-      <NeedsYou foldable={!allTasks} />
-      <Agents />
-      {allTasks ? <AllTasks /> : <SessionList />}
-      <ArchivedTasks />
+    <nav className="flex min-h-0 flex-1 flex-col">
+      <div className="quiet-scroll min-h-0 flex-1 px-2 pb-2">
+        <Glide>
+          <FirstProject />
+          {allTasks ? <AllTasks {...tasks} /> : <SessionList {...tasks} />}
+        </Glide>
+      </div>
+      <Foot later={tasks.later} />
       <TaskPreview />
     </nav>
   );
@@ -72,7 +72,7 @@ export function Sidebar() {
       )}
     >
       <SidebarTools />
-      <div className="quiet-scroll min-h-0 flex-1"><Tasks /></div>
+      <Tasks />
       {mock && <div className="mx-2 shrink-0 border-t border-line py-2"><MockFooter /></div>}
     </aside>
   );

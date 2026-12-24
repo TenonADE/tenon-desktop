@@ -7,7 +7,6 @@ import { ActionButton, ActionForm } from "@/components/plugins/action-form";
 import { Button } from "@/components/ui/button";
 import { HostPlace } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
-import { useNow } from "@/components/sidebar/use-tasks";
 import { localized, useT } from "@/i18n";
 import { ago } from "@/lib/ago";
 import { cn } from "@/lib/cn";
@@ -55,7 +54,7 @@ function Actions({ ids, itemId, scope: { hostId, view, actions } }: { ids: strin
 /** 在哪台电脑、哪个项目、哪个助手，多久前更新。 */
 function Meta({ item: { place, updatedAt }, hostId }: { item: PluginViewItem; hostId: string }) {
   useT();
-  const now = useNow();
+  const now = useApp((state) => state.now);
   const [where, name, rest] = useApp(useShallow((state) => place ? placeOf(state, hostId, place) : []));
   return (
     <span className="mt-0.5 flex gap-2 text-[11.5px] text-fg-subtle">

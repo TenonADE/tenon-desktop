@@ -1,5 +1,5 @@
-import { ChevronRight, CircleAlert, Waypoints } from "lucide-react";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { CircleAlert, Waypoints } from "lucide-react";
+import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -8,29 +8,9 @@ import { needsYou, type Board, type NeedsYouRow } from "@/lib/sidebar-groups";
 import { boardOf, listContent, openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { selectNeed, useApp, useSlice } from "@/state/store";
-import { TaskItem } from "./task-item";
-import { useNow, useShownOrder, useTree } from "./use-tasks";
-
-const rowClass = "relative mb-0.5 flex h-7.5 w-full items-center gap-2 rounded-md pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0";
-
-function FoldRow({ storeKey, icon, label, className, children }: {
-  storeKey: string; icon: ReactNode; label: string; className?: string; children: ReactNode;
-}) {
-  const open = useShell((state) => !!state.expanded[storeKey]);
-  return (
-    <>
-      <button
-        type="button" data-row aria-expanded={open} onClick={() => toggleExpanded(storeKey)}
-        className={cn(rowClass, className)}
-      >
-        {icon}
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        <ChevronRight aria-hidden className={cn("size-3.5! text-fg-subtle transition-transform", open && "rotate-90")} />
-      </button>
-      {open && children}
-    </>
-  );
-}
+import { HALF, HeadRow, iconSlot, X0 } from "./row";
+import { TaskItem, TaskPlace } from "./task-item";
+import { useShownOrder, useTree } from "./use-tasks";
 
 /** 总管和它派出的任务合成一行，点开这个总管和它的任务面板。 */
 function AgentRow({ id, count }: { id: string; count: number }) {
@@ -41,9 +21,10 @@ function AgentRow({ id, count }: { id: string; count: number }) {
     <li>
       <button
         type="button" data-row aria-current={selected || undefined} onClick={() => openAgent(id)}
-        className={cn(rowClass, "pl-[22px]", selected ? "bg-selected text-fg" : "text-fg-body hover:text-fg")}
+        style={{ paddingLeft: X0 + HALF }}
+        className={cn("mb-px flex h-7.5 w-full items-center rounded-md pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset", selected ? "bg-selected text-fg" : "text-fg-body hover:text-fg")}
       >
-        <Waypoints aria-hidden className="text-fg-subtle" />
+        <span className={cn(iconSlot, "text-fg-subtle")}><Waypoints aria-hidden className="size-3.5" /></span>
         <span className="flex min-w-0 flex-1 gap-1"><span className="truncate">{name}</span><span className="shrink-0">{t("needs.agentCount", { count })}</span></span>
       </button>
     </li>
@@ -51,9 +32,8 @@ function AgentRow({ id, count }: { id: string; count: number }) {
 }
 
 function Rows({ rows }: { rows: NeedsYouRow[] }) {
-  const now = useNow();
   return <ul>{rows.map(({ id, count }) => count
-    ? <AgentRow key={"board:" + id} id={id} count={count} /> : <TaskItem key={id} node={{ id, children: [] }} now={now} pinnable={false} />)}</ul>;
+    ? <AgentRow key={"board:" + id} id={id} count={count} /> : <TaskItem key={id} node={{ id, children: [] }} x={X0 + HALF} organize={false} detail={<TaskPlace id={id} />} time={false} />)}</ul>;
 }
 
 /** 面板未展开时也订阅，和标题栏共用连接。 */
@@ -105,16 +85,21 @@ export function useNeeds() {
 export function NeedsYou({ foldable }: { foldable: boolean }) {
   const t = useT();
   const { agents, rows, count } = useNeeds();
+  const open = useShell((state) => !!state.expanded.needs);
   const subscriptions = agents.map((id) => <WatchBoard key={id} id={id} />);
   return <>{subscriptions}{count > 0 && (
-    <section aria-label={t("needs.title")} className="mb-2">
+    <section aria-label={t("needs.title")}>
       {foldable ? (
-        <FoldRow storeKey="needs" icon={<CircleAlert aria-hidden />} label={t("needs.count", { count })} className="pl-1.5 font-medium text-status-waiting">
-          <Rows rows={rows} />
-        </FoldRow>
+        <>
+          <HeadRow
+            level="needs" x={X0} open={open} onToggle={() => toggleExpanded("needs")}
+            icon={<CircleAlert aria-hidden className="size-3.5" />} name={t("needs.count", { count })}
+          />
+          {open && <Rows rows={rows} />}
+        </>
       ) : (
         <>
-          <h3 className="flex h-7 items-center gap-1.5 px-2 text-xs font-normal text-status-waiting">
+          <h3 className="flex h-6.5 items-center gap-1.5 px-2 text-xs font-medium text-status-waiting">
             {t("needs.title")}<span className="tabular-nums">{count}</span>
           </h3>
           <Rows rows={rows} />

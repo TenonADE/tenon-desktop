@@ -11,12 +11,11 @@ const project = (page: Page, host: string, name: string) => computer(page, host)
 const localMark = (at: Locator) => at.getByRole("img", { name: "本机", exact: true });
 const dialog = (page: Page) => page.getByRole("dialog", { name: /的名称和图标$/ });
 
-/** 从侧栏打开：电脑行的菜单，或项目的图标。 */
+/** 从侧栏的菜单打开。 */
 async function edit(page: Page, name: string, kind: "computer" | "project") {
-  if (kind === "computer") {
-    await page.getByRole("button", { name: `${name} 的更多操作` }).click();
-    await page.getByRole("menuitem", { name: "改名和图标" }).click();
-  } else await nav(page).getByRole("button", { name: `改 ${name} 的名称和图标` }).click();
+  const row = nav(page).getByRole("button", { name: kind === "computer" ? name : `项目 ${name}`, exact: true });
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "改名和图标" }).click();
   await expect(dialog(page)).toBeVisible();
 }
 
@@ -50,8 +49,7 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
     await shot(page, "display-project-light");
     await save(page, "官网");
     await expect(project(page, "本机", "官网")).toBeVisible();
-    await expect(nav(page).getByRole("button", { name: "改 官网 的名称和图标" })).toHaveText("🦊");
-    await expect(nav(page).getByTitle("~/Developer/website")).toHaveText("官网");
+    await expect(nav(page).getByTitle("~/Developer/website")).toHaveText("🦊官网");
 
     // 新任务的电脑和项目选择、远程连接、插件整页、设置。
     await main.getByRole("button", { name: "电脑：本机" }).click();
@@ -154,7 +152,7 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
       await save(page, "官网", "🚀");
       for (const at of [page, host]) {
         await expect(project(at, "工作站", "官网")).toBeVisible();
-        await expect(nav(at).getByRole("button", { name: "改 官网 的名称和图标" })).toHaveText("🚀");
+        await expect(project(at, "工作站", "官网")).toHaveText("🚀官网");
       }
       expect(tenon(home, "project", "list").projects).toMatchObject([{ name: "官网", path: site, icon: { type: "emoji", emoji: "🚀" } }]);
 
@@ -207,7 +205,7 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
       }
       for (const at of [page, host]) {
         await expect(project(at, hostname(), "site")).toBeVisible();
-        await expect(nav(at).getByRole("button", { name: "改 site 的名称和图标" })).toHaveText("");
+        await expect(project(at, hostname(), "site")).toHaveText("site");
       }
       expect(tenon(home, "project", "list").projects[0]).not.toHaveProperty("icon");
     } finally {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveRowStatus, needOf, rowFacts, type RowFacts } from "./row-status";
+import { deriveRowStatus, mostUrgent, needOf, rowFacts, type RowFacts } from "./row-status";
 import { emptySlice } from "../state/session-reducer";
 
 const none: RowFacts = {
@@ -26,6 +26,23 @@ describe("deriveRowStatus", () => {
       for (const lower of order.slice(index)) facts[lower] = true;
       expect(deriveRowStatus(facts)).toBe(expected[index]);
     });
+  });
+});
+
+describe("提醒到期", () => {
+  it("显示成未读，盖过已经看过的出错和中断；等你处理和运行中仍优先", () => {
+    expect(deriveRowStatus({ ...none, due: true })).toBe("unread");
+    expect(deriveRowStatus({ ...none, due: true, failed: true, interrupted: true })).toBe("unread");
+    expect(deriveRowStatus({ ...none, due: true, waiting: true })).toBe("waiting");
+    expect(deriveRowStatus({ ...none, due: true, running: true })).toBe("running");
+  });
+});
+
+describe("mostUrgent", () => {
+  it("取最要紧的，没有要让人看到的状态时为 undefined", () => {
+    expect(mostUrgent(["idle", "unread", "running", "waiting", "error"])).toBe("waiting");
+    expect(mostUrgent(["unread", "running"])).toBe("running");
+    expect(mostUrgent(["idle", "interrupted"])).toBeUndefined();
   });
 });
 

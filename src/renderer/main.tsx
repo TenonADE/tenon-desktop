@@ -9,6 +9,7 @@ import { useShell } from "./state/shell";
 import { loadPanelFile } from "./lib/panel-host";
 import { retryClients, startClients } from "./state/actions";
 import { flushInputs } from "./state/outbox";
+import { startClock } from "./state/reminders";
 import { loadTheme } from "./theme";
 import "./styles/index.css";
 
@@ -52,5 +53,6 @@ void Promise.all([loadLanguage(), loadTheme()]).then(() => {
     window.tenon.onLogStopped(stopped);
     void desktopLogs().then(status => { if (status.writeStopped) stopped(); });
   }
+  startClock();
   startClients(mock);
 });

@@ -1,40 +1,30 @@
-import { useMemo } from "react";
-import { useShallow } from "zustand/react/shallow";
+import type { ReactNode } from "react";
 import { useT } from "@/i18n";
-import { byRecent, type TaskNode } from "@/lib/sidebar-groups";
-import { activeAt } from "@/state/session-reducer";
-import { useApp } from "@/state/store";
-import { TaskItem } from "./task-item";
-import { useNow, useShownOrder, useTopTasks } from "./use-tasks";
+import type { SidebarTasks, TaskNode } from "@/lib/sidebar-groups";
+import { Agents } from "./agents";
+import { NeedsYou } from "./needs-you";
+import { HALF, X0 } from "./row";
+import { TaskItem, TaskPlace } from "./task-item";
 
-function Section({ name, tasks, now }: { name: string; tasks: TaskNode[]; now: number }) {
-  if (!tasks.length) return null;
-  return (
-    <section aria-label={name} className="mb-2">
-      <h3 className="flex h-7 items-center px-2 text-xs font-normal text-fg-subtle">{name}</h3>
-      <ul>{tasks.map((task) => <TaskItem key={task.id} node={task} now={now} />)}</ul>
-    </section>
-  );
+const heading = "flex h-6.5 items-center gap-1.5 px-2 text-xs font-medium text-fg-subtle";
+
+function Section({ name, children }: { name: string; children: ReactNode }) {
+  return <section aria-label={name} className="mt-3.5"><h3 className={heading}>{name}</h3>{children}</section>;
 }
 
-/** 显示的电脑上的对话，不含总管和话题，按最近活动排列。 */
-export function AllTasks() {
+const list = (tasks: TaskNode[]) =>
+  <ul>{tasks.map((node) => <TaskItem key={node.id} node={node} x={X0 + HALF} detail={<TaskPlace id={node.id} />} time={false} />)}</ul>;
+
+/** 显示的电脑上的对话，按最近活动排列，不含话题和稍后提醒。 */
+export function AllTasks({ agents, topics, pinned, tasks }: SidebarTasks) {
   const t = useT();
-  const now = useNow();
-  const { tasks } = useTopTasks();
-  const order = useShownOrder();
-  const times = useApp(useShallow((state) => order.map((id) => { const slice = state.sessions[id]; return slice ? activeAt(slice) : 0; })));
-  const pinnedIds = useApp(useShallow((state) => order.filter((id) => state.sessions[id]?.session?.pinned)));
-  const [pinned, others] = useMemo(() => {
-    const at = new Map(order.map((id, index) => [id, times[index]!]));
-    const recent = byRecent(tasks, (id) => at.get(id)!);
-    return [recent.filter(({ id }) => pinnedIds.includes(id)), recent.filter(({ id }) => !pinnedIds.includes(id))];
-  }, [tasks, order, times, pinnedIds]);
   return (
     <>
-      <Section name={t("sidebar.pinned")} tasks={pinned} now={now} />
-      <Section name={t("view.all")} tasks={others} now={now} />
-      {tasks.length === 0 && <p className="px-2 pt-1 text-[12.5px] text-fg-subtle">{t("sidebar.empty")}</p>}
+      <NeedsYou foldable={false} />
+      {agents.length > 0 && <div className="mt-3.5"><h3 className={heading}>{t("app.superAgent")}</h3><Agents agents={agents} topics={topics} x={X0 + HALF} /></div>}
+      {pinned.length > 0 && <Section name={t("sidebar.pinned")}>{list(pinned)}</Section>}
+      {tasks.length > 0 && <Section name={t("view.all")}>{list(tasks)}</Section>}
+      {!pinned.length && !tasks.length && <p className="px-2 pt-1 text-[12.5px] text-fg-subtle">{t("sidebar.empty")}</p>}
     </>
   );
 }

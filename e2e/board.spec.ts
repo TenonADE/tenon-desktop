@@ -50,7 +50,7 @@ test("模拟 daemon · 任务面板：两个总管各看各的，自动刷新，
     await expect(side(page)).not.toContainText("内测版");
     const tasks = group(page, "任务清单").getByRole("listitem");
     await expect(tasks).toHaveCount(4);
-    await expect(tasks.nth(0)).toContainText(/真机安装测试等你MacBook · mobile · Codex3分钟前/);
+    await expect(tasks.nth(0)).toContainText(/真机安装测试等你MacBook · mobile · Codex[23]分钟前/);
     await expect(tasks.nth(1)).toContainText(/运行数据库迁移等总管本机 · tenon · Codex/);
     await expect(tasks.nth(2)).toContainText(/核对测试命令进行中README 已核对，正在跑测试。本机 · website · Claude/);
     await expect(tasks.nth(3)).toContainText(/出错额度用完了MacBook/);

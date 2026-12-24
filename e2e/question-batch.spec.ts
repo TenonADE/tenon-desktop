@@ -133,6 +133,7 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     await expect(hint(page)).toHaveCount(0);
     // 收起话题后，总管行上看得到有事等你。
     await nav(page).getByRole("button", { name: `“${AGENT}”的话题` }).click();
+    await main(page).hover();
     await expect(nav(page).locator("[data-session-id]").filter({ hasText: AGENT }).first().getByRole("img", { name: "话题：等待你" })).toBeVisible();
     const feed = main(page).locator(".tn-feed");
     await feed.hover();
@@ -152,7 +153,7 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     await nav(page).locator("[data-session-id]").filter({ hasText: AGENT }).first().click();
     await expect(card(page)).toHaveCount(0);
     await nav(page).getByRole("button", { name: "11 件需要你" }).click();
-    await nav(page).locator("[data-session-id]").filter({ hasText: "发版流程" }).first().click();
+    await nav(page).getByRole("region", { name: "需要你" }).locator("[data-session-id]").filter({ hasText: "发版流程" }).click();
     await expect(card(page)).toBeInViewport({ ratio: 0.7 });
     await expect(hint(page)).toHaveCount(0);
 
