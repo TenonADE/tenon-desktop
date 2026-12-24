@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { downloadApp, latest, stageApp } from "./release";
 import { newerThan } from "../shared/version";
+import type { HostDirectory } from "./hosts";
 import type { Logs } from "./logging";
 import { cleanStages, replace, ssh, updateDaemon, updates } from "./updates";
 
@@ -147,6 +148,20 @@ it("旧开发包可升内测；换稳定通道清空结果，不联网、不允�
   expect(await run({ action: "check" })).toMatchObject({ latest: "0.1.1", newer: false });
   expect((await run({ action: "app", version: "0.1.1" })).error).toBeTruthy();
   expect(fetch).toHaveBeenCalledTimes(4);
+});
+
+it("更新其他电脑不受这台电脑正在进行的操作影响", async () => {
+  github([tagVersion]);
+  const save = vi.fn<(id: string) => string>(() => "device");
+  const run = (request: Parameters<typeof updates>[0]) =>
+    updates(request, () => ({ deviceId: save }) as unknown as HostDirectory, { dailyEvent: vi.fn<Logs["dailyEvent"]>() } as unknown as Logs, vi.fn());
+  await run({ action: "channel", channel: "alpha" });
+  const checking = run({ action: "check" });
+  expect((await run({ action: "app", version: tagVersion })).error).toBe("正在更新…");
+  expect((await run({ action: "save", id: "a", target: "me@a" })).error).toBeUndefined();
+  expect((await run({ action: "daemon", id: "a", target: "me@a", version: "9.9.9" })).error).not.toBe("正在更新…");
+  expect(save).toHaveBeenCalledTimes(2);
+  expect((await checking).latest).toBe(tagVersion);
 });
 
 it("持续收到数据时，下载总时长可以超过停顿时限，按清单大小报告进度", async () => {

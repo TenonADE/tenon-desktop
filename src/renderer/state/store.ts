@@ -14,6 +14,7 @@ import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } fr
 import { superAgent } from "../lib/plugins";
 import { mergeConfig } from "../lib/session-config";
 import type { Input, Outbox } from "./outbox";
+import type { PeerUpdates } from "./peer-updates";
 import { currentPeer, hasBackgroundWork, type SessionSlice } from "./session-reducer";
 import { localized, t } from "../i18n";
 
@@ -92,6 +93,8 @@ export interface HostState extends HostInfo {
   autoRefreshPercent?: number;
   /** 新对话是否带 Tenon 的基础说明。 */
   baseInstructions?: boolean;
+  /** 这台电脑的更新，见 peer-updates。 */
+  updates: PeerUpdates;
   readSeq: Record<string, number>;
   /** 会话键为 UUID，普通草稿和总管草稿分别用 $draft 和 $agent。 */
   inputs: Record<string, Input>;
@@ -136,6 +139,7 @@ export function createHost({ id, name }: HostInfo): HostState {
     id, name, ...readStored("device", id), connection: { status: "connecting" }, features: negotiatePeerFeatures(),
     projects: [], runtimes: [], remoteRuntimes: [], peers: [], plugins: [], pluginViews: {},
     readSeq: readStored("read-seq", id), inputs: readStored("inputs", id), outbox: readStored("outbox", id),
+    updates: readStored("updates", id),
   };
 }
 

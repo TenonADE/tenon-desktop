@@ -52,7 +52,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: false,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -88,9 +88,10 @@ const RESENDABLE = new Set<Command["type"]>([
   "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SuggestInput", "ReadHistory", "ReadAttachment",
   "GetSnapshot", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAgentApproval", "GetAssistSettings",
   "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetLogStatus", "GetPluginView", "GetPluginAsset",
-  "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
+  "GetUpdateStatus", "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
   // 没有回执，但重复执行结果相同：附件分段按位置去重，已有的项目和绑定原样返回，其余写入固定的值或清空。
-  "UploadAttachment", "AddProject", "BindDelegationPeer", "UpdateProject", "UpdateDevice", "SetTestLogging", "ClearLogs",
+  // StartUpdate 按 updateId 去重，参数相同就返回已有记录，不再执行，见 `../protocol/docs/v4.md` 的“更新电脑”。
+  "UploadAttachment", "AddProject", "BindDelegationPeer", "UpdateProject", "UpdateDevice", "SetTestLogging", "ClearLogs", "StartUpdate",
 ]);
 
 export type ConnectionStatus = "connecting" | "open" | "reconnecting" | "rejected" | "closed";
@@ -285,6 +286,7 @@ export class ProtocolClient {
       (!this.features.projectRemoval && command.type === "RemoveProject") ||
       (!this.features.lanControl && command.type === "SetLanEnabled") ||
       (!this.features.relayControl && (command.type === "GetRelayStatus" || command.type === "SetRelay")) ||
+      (!this.features.remoteUpdate && (command.type === "GetUpdateStatus" || command.type === "StartUpdate")) ||
       (!this.features.builtinPlugins && command.type === "SetPluginEnabled" && (this.hostId !== LOCAL_HOST || command.autoBind !== undefined)) ||
       (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
       (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
@@ -701,11 +703,11 @@ export class ProtocolClient {
   }
 
   private onHandshake(link: Link, message: Message): void {
-    // 信任在加密握手时已经核对，这里的拒绝都是协议对不上。
-    const refuse = (detail: string) =>
-      this.onDialFailed(this.dialers.get(link.route)!, link, new OpenError(detail, "incompatible"));
+    if (message.type !== "Reject" && message.type !== "Welcome") return;
+    // 信任在加密握手时已经核对，这里的拒绝都是协议对不上。对方只支持更新的协议时，要更新的是这个 App。
+    const refuse = (detail: string) => this.onDialFailed(this.dialers.get(link.route)!, link,
+      new OpenError(message.versions.min > PROTOCOL_VERSIONS.max ? t("client.appOld") : detail, "incompatible"));
     if (message.type === "Reject") return refuse(t("client.refused", { reason: message.reason }));
-    if (message.type !== "Welcome") return;
     let chosen: number | null;
     try {
       chosen = negotiateVersion(PROTOCOL_VERSIONS, message.versions);

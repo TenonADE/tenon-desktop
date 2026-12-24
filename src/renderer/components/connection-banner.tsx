@@ -29,8 +29,8 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
     rejected: t("connection.rejected", { name }),
     closed: t("connection.closed", { name }),
   }[status];
-  // 其他电脑连不上的原因都写成了给用户看的说明，直接显示。
-  const text = detail && host.id !== LOCAL_HOST ? `${title} ${detail}` : title;
+  // 其他电脑连不上的原因都写成了给用户看的说明，直接显示。本机被拒绝时要说明更新哪一边。
+  const text = !detail ? title : status === "rejected" ? `${title} · ${detail}` : host.id !== LOCAL_HOST ? `${title} ${detail}` : title;
 
   return (
     <div

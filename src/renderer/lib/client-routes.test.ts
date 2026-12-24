@@ -257,6 +257,17 @@ it("业务握手被拒绝也按版本不兼容重试", async () => {
   client.stop();
 });
 
+it("对方只支持更新的协议时提示更新这台的 App，两条途径都一样", async () => {
+  const { client, last, statuses } = setup();
+  for (const route of ROUTES) {
+    last(route).held = [];
+    await last(route).open();
+    last(route).receive({ type: "Reject", versions: { min: 98, max: 99 }, reason: "no-common-version" });
+    expect(statuses.at(-1)).toEqual(["rejected", "后台服务的版本较新，请更新这台电脑上的 Tenon App"]);
+  }
+  client.stop();
+});
+
 it("连上后 10 秒没有完成协商就换下一次", async () => {
   const { client, last, count, statuses } = setup();
   last("relay").fail(new OpenError("没有", "unavailable"));

@@ -183,11 +183,13 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
       logs.dailyEvent("Update", { action, result, code, durationMs: Math.round(performance.now() - started) });
     }
   };
-  if (updating) {
+  // 其他电脑各更新各的，不占用这台电脑的更新。
+  const local = request.action !== "daemon" && request.action !== "save";
+  if (local && updating) {
     record("busy");
     return { ...state(), error: t("update.running") };
   }
-  updating = true;
+  if (local) updating = true;
   try {
     if (request.action === "channel") {
       if (!channels.includes(request.channel)) throw new Error(t("update.invalid"));
@@ -230,6 +232,6 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
     record("failed", codes.find(code => t(`update.${code}`) === message) ?? "unknown");
     return { ...state(), error: message };
   } finally {
-    updating = false;
+    if (local) updating = false;
   }
 }

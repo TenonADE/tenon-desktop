@@ -233,6 +233,20 @@ describe("ProtocolClient", () => {
     expect(statuses.at(-1)).toBe("rejected");
     expect(opened).toBe(1);
   });
+
+  it("daemon 只支持更新的协议时，提示更新 App", async () => {
+    const details: (string | undefined)[] = [];
+    const versions = { min: PROTOCOL_VERSIONS.max + 1, max: PROTOCOL_VERSIONS.max + 1 };
+    for (const reply of [{ type: "Reject", versions, reason: "too-old" }, { type: "Welcome", versions, version: versions.max }]) {
+      const client = new ProtocolClient({
+        onStatus: (status, detail) => { if (status === "rejected") details.push(detail); },
+        open: async (handlers) => ({ send: () => queueMicrotask(() => handlers.onLine(JSON.stringify(reply))), close: () => {} }),
+      });
+      client.start();
+      await settle();
+    }
+    expect(details).toEqual(Array(2).fill("后台服务的版本较新，请更新这台电脑上的 Tenon App"));
+  });
 });
 
 const rt = (discoveryStatus: Runtime["discoveryStatus"]): Runtime => ({
@@ -334,13 +348,13 @@ describe("跨机能力协商", () => {
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
-      topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false,
+      topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false, remoteUpdate: false, peerRelay: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
     });
     for (const command of [{ type: "ListUsageRequests" }, { type: "GetContextSettings" }, { type: "ListRemoteProjects" },
-      { type: "GetLogStatus" }, { type: "ClearLogs" }, { type: "SetTestLogging", enabled: true },
+      { type: "GetUpdateStatus" }, { type: "StartUpdate", updateId: "u", component: "daemon", targetVersion: "0.2.0" }, { type: "GetLogStatus" }, { type: "ClearLogs" }, { type: "SetTestLogging", enabled: true },
       { type: "UpdateDevice", name: "a" }, { type: "UpdateProject", projectId: "p", icon: null },
       { type: "SetSuperAgentSettings", sessionId: "s", agentApproval: null }] as const) {
       await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
@@ -360,7 +374,7 @@ describe("跨机能力协商", () => {
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
-      topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false,
+      topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false, remoteUpdate: false, peerRelay: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });

@@ -2,7 +2,7 @@ import { fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { expect, test, type ElectronApplication } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { entry, freePort, shot, stop, tenon, withDesktop } from "./desktop";
 
 // 只拦截测试 App 主进程的网络请求，仍走设置、IPC、版本筛选和清单校验。
@@ -59,7 +59,114 @@ const useSsh = (electron: ElectronApplication, fake: string) => electron.evaluat
 }, fake);
 
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
-const INVITE = "tenon://pair?v=1&id=studio&pk=2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127";
+const demoInvite = (name: string, key = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y") => `tenon://pair?v=1&id=${name}&pk=${key}&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127`;
+
+/** 演示模式下在设置里添加几台模拟电脑，再回到“通用”。 */
+async function pairDemo(page: Page, ...links: string[]) {
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "电脑与连接" }).click();
+  for (const link of links) {
+    await page.getByRole("button", { name: "添加电脑" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "添加电脑" });
+    await dialog.getByLabel("配对链接").fill(link);
+    await dialog.getByRole("button", { name: "配对并连接" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await page.getByRole("button", { name: "通用", exact: true }).click();
+}
+
+test("Tenon 更新 · 经连接分别更新其他电脑的后台服务和 App，断线重连后显示结果", async () => {
+  await withDesktop("mock", async (start, _home, electron) => {
+    const page = await start();
+    await mockRelease(electron());
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    // 模拟电脑只用公钥当 ID，按名字演示不同情况。
+    const names = ["mini", "server", "busy-mac", "broken-mac"];
+    await pairDemo(page, ...names.map((name, index) => demoInvite(name, String.fromCharCode(66 + index).repeat(42) + "A")), demoInvite("studio"));
+    const group = page.getByRole("region", { name: "Tenon 更新" });
+    const row = (name: string, component: "后台服务" | "桌面 App") =>
+      group.getByRole("group", { name, exact: true }).getByRole("group", { name: component, exact: true });
+    const update = (name: string, component: "后台服务" | "桌面 App") => row(name, component).getByRole("button", { name: "更新", exact: true });
+    const status = (name: string, component: "后台服务" | "桌面 App") => row(name, component).getByRole("status");
+    await group.getByRole("combobox", { name: "更新通道" }).selectOption("alpha");
+    await group.getByRole("button", { name: "检查更新" }).click();
+    await expect(row("mini", "后台服务")).toContainText("当前版本 0.2.0 内测版 1 → 0.2.0 内测版 10");
+    await expect(row("mini", "桌面 App")).toContainText("当前版本 0.2.0 内测版 1 → 0.2.0 内测版 10");
+    // 只装后台服务的没有 App 那一行，能远程更新的都不显示 SSH 设置。
+    await expect(row("server", "桌面 App")).toHaveCount(0);
+    await expect(group.getByRole("button", { name: "连接设置" })).toHaveCount(1);
+    await expect(group.getByRole("group", { name: "studio", exact: true })).toContainText("请先在那台电脑上更新一次");
+    await group.scrollIntoViewIfNeeded();
+    await shot(page, "remote-updates-idle");
+
+    // 两台同时更新，互不阻塞。同一台的另一项要等。
+    await update("mini", "后台服务").click();
+    await update("broken-mac", "桌面 App").click();
+    await expect(status("mini", "后台服务")).toHaveText(/正在下载 · (25|50|75)%/);
+    await expect(status("broken-mac", "桌面 App")).toHaveText(/正在下载 · \d+%/);
+    await expect(update("mini", "桌面 App")).toBeDisabled();
+    await expect(update("server", "后台服务")).toBeEnabled();
+    await shot(page, "remote-updates-downloading");
+    // 重启时断线不算错误，离开设置页再回来仍能看到。
+    await expect(status("mini", "后台服务")).toHaveText("正在重启，会断开几秒再自动连上…");
+    await expect(row("mini", "桌面 App")).toContainText("当前版本 0.2.0 内测版 1");
+    await expect(group.getByRole("group", { name: "mini", exact: true })).not.toContainText(/没有连上|连接设置/);
+    await shot(page, "remote-updates-restarting");
+    await page.getByRole("button", { name: "外观", exact: true }).click();
+    await page.getByRole("button", { name: "通用", exact: true }).click();
+    await expect(status("mini", "后台服务")).toHaveText("更新成功");
+    await expect(row("mini", "后台服务")).toContainText("当前版本 0.2.0 内测版 10");
+    await expect(update("mini", "后台服务")).toHaveCount(0);
+    await expect(status("broken-mac", "桌面 App")).toContainText("新版没能启动，已恢复原来的版本");
+    await expect(update("broken-mac", "桌面 App")).toBeEnabled();
+    await group.scrollIntoViewIfNeeded();
+    await shot(page, "remote-updates-failed");
+
+    // App 单独更新，后台服务的结果还在。
+    await update("mini", "桌面 App").click();
+    await expect(status("mini", "桌面 App")).toHaveText("更新成功");
+    await expect(status("mini", "后台服务")).toHaveText("更新成功");
+
+    // 有任务在跑先问，默认稍后。
+    await update("busy-mac", "后台服务").click();
+    const dialog = page.getByRole("dialog", { name: "busy-mac 有任务在运行" });
+    await expect(dialog.getByRole("button", { name: "稍后" })).toBeFocused();
+    await expect(dialog).toHaveCSS("opacity", "1");
+    await shot(page, "remote-updates-busy");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(status("busy-mac", "后台服务")).toHaveText("那台电脑有任务在运行，这次没有更新。");
+    await update("busy-mac", "后台服务").click();
+    await dialog.getByRole("button", { name: "现在更新" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(status("busy-mac", "后台服务")).toHaveText("更新成功");
+
+    await update("server", "后台服务").click();
+    await expect(status("server", "后台服务")).toHaveText(/正在下载/);
+    await page.getByRole("button", { name: "外观", exact: true }).click();
+    await page.getByRole("radio", { name: "深色" }).click();
+    await page.getByRole("button", { name: "通用", exact: true }).click();
+    await expect(status("server", "后台服务")).toHaveText("正在安装…");
+    await group.scrollIntoViewIfNeeded();
+    await shot(page, "remote-updates-dark");
+    await expect(status("server", "后台服务")).toHaveText("更新成功");
+
+    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    const english = page.getByRole("region", { name: "Tenon updates" });
+    await expect(english.getByRole("group", { name: "broken-mac", exact: true })).toContainText("The new version couldn't start");
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
+    await page.getByRole("radio", { name: "Light" }).click();
+    await page.getByRole("button", { name: "General", exact: true }).click();
+    await english.scrollIntoViewIfNeeded();
+    await shot(page, "remote-updates-en");
+    await page.setViewportSize({ width: 760, height: 1000 });
+    await english.scrollIntoViewIfNeeded();
+    await shot(page, "remote-updates-en-narrow");
+    // 重新检查后，之前的结果不再显示。
+    await english.getByRole("button", { name: "Check for updates" }).click();
+    await expect(english).not.toContainText("The new version couldn't start");
+  });
+});
 
 test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留在自己那一行", async () => {
   await withDesktop("mock", async (start, home, electron) => {
@@ -73,14 +180,7 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
     const ssh = (body: string) => writeFileSync(fake, `#!/bin/bash\necho "\${@: -2:1}" >> "${home}/targets"\ncat > /dev/null\n${body}\n`, { mode: 0o755 });
     await useSsh(electron(), fake);
 
-    await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "电脑与连接" }).click();
-    await page.getByRole("button", { name: "添加电脑" }).first().click();
-    const dialog = page.getByRole("dialog", { name: "添加电脑" });
-    await dialog.getByLabel("配对链接").fill(INVITE);
-    await dialog.getByRole("button", { name: "配对并连接" }).click();
-    await expect(dialog).toBeHidden();
-    await page.getByRole("button", { name: "通用", exact: true }).click();
+    await pairDemo(page, demoInvite("studio"));
 
     const group = page.getByRole("region", { name: "Tenon 更新" });
     const macbook = group.getByRole("group", { name: "MacBook", exact: true });
@@ -91,7 +191,7 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
     await expect(update).toHaveCount(0);
     await group.getByRole("combobox", { name: "更新通道" }).selectOption("alpha");
     await group.getByRole("button", { name: "检查更新" }).click();
-    await expect(studio).toContainText("请在那台电脑的 Tenon App 里更新");
+    await expect(studio).toContainText("请先在那台电脑上更新一次");
     await expect(studio.getByRole("button")).toHaveCount(0);
 
     // 没填过地址，第一次点更新只展开输入框。
@@ -138,7 +238,7 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
     await expect(macbook.getByRole("status")).toHaveText("");
     ssh(`echo '{"state":"app"}'`);
     await update.click();
-    await expect(macbook).toContainText("请在那台电脑的 Tenon App 里更新");
+    await expect(macbook).toContainText("请先在那台电脑上更新一次");
     await expect(macbook.getByRole("button")).toHaveCount(0);
 
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
@@ -212,7 +312,7 @@ test("真实 daemon · 版本和安装方式来自握手，断开后不再显示
       await expect(group).not.toContainText("已是最新");
       await group.getByRole("combobox", { name: "更新通道" }).selectOption("alpha");
       await group.getByRole("button", { name: "检查更新" }).click();
-      await expect(row("app")).toContainText("请在那台电脑的 Tenon App 里更新");
+      await expect(row("app")).toContainText("请先在那台电脑上更新一次");
       await expect(row("app").getByRole("button")).toHaveCount(0);
       await expect(row("standalone").getByRole("status")).toHaveText("");
       await expect(button("standalone", "更新")).toBeEnabled();

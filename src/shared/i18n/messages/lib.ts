@@ -165,6 +165,7 @@ export const lib = messages({
   "client.lost": "连接已断开：{reason}",
   "client.badResponse": "响应类型不符：期望 {expected}，收到 {actual}",
   "client.refused": "后台服务拒绝连接：{reason}",
+  "client.appOld": "后台服务的版本较新，请更新这台电脑上的 Tenon App",
   "client.versionMismatchShort": "握手版本不一致",
   "client.versionMismatch": "握手版本不一致：后台服务选择 {server}，本端计算为 {chosen}",
 }, {
@@ -332,6 +333,7 @@ export const lib = messages({
   "client.lost": "Connection lost: {reason}",
   "client.badResponse": "Unexpected response type: expected {expected}, got {actual}",
   "client.refused": "The background service refused the connection: {reason}",
+  "client.appOld": "The background service is newer. Update the Tenon app on this computer",
   "client.versionMismatchShort": "Handshake version mismatch",
   "client.versionMismatch": "Handshake version mismatch: the background service chose {server}, this client computed {chosen}",
 });

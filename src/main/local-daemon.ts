@@ -4,12 +4,13 @@
 // TENON_HOME/runtime/<版本>，daemon、登录项和命令行工具都从那里运行，App 被移动、替换、
 // 推出安装盘或被系统放到随机路径时都不受影响。开发时直接用 desktop 仓库旁边的 daemon 构建产物。
 import { spawn } from "node:child_process";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { app, BrowserWindow, dialog } from "electron";
+import { app, BrowserWindow, dialog, type MessageBoxOptions } from "electron";
 import type { BackgroundChange, BackgroundState } from "../shared/bridge";
 import type { MessageKey } from "../shared/i18n";
+import { newerThan } from "../shared/version";
 import { t } from "./language";
 import { readSettings, saveSettings } from "./settings";
 
@@ -94,9 +95,12 @@ async function tenon(cli: Cli, ...args: string[]): Promise<unknown> {
 
 /** 会打断正在进行的任务时先问用户，默认按钮不打断。 */
 async function confirmInterrupt(message: MessageKey, detail: MessageKey, cancel: MessageKey, proceed: MessageKey): Promise<boolean> {
-  const { response } = await dialog.showMessageBox({
+  const options: MessageBoxOptions = {
     type: "question", message: t(message), detail: t(detail), buttons: [t(cancel), t(proceed)], defaultId: 0, cancelId: 0,
-  });
+  };
+  // 没有父窗口的提示会在 macOS 上卡住主线程，新窗口报不了就绪，也收不到退出信号。
+  const [window] = BrowserWindow.getAllWindows();
+  const { response } = await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
   return response === 1;
 }
 
@@ -106,6 +110,12 @@ const runtimeCli = (contents: string): Cli => ({
   env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
 });
 
+/** 已安装的某个版本。单独安装的后台服务没有 Contents，用它自己的命令运行。 */
+function installedCli(root: string, version: string): Cli {
+  const contents = join(root, version, "Contents");
+  return existsSync(contents) ? runtimeCli(contents) : { command: "/bin/sh", entry: join(tenonHome(), "bin/tenon"), env: process.env };
+}
+
 const daemonStatus = (cli: Cli) => tenon(cli, "daemon", "status") as Promise<Status>;
 
 /** 从访达打开的安装版没有终端里的环境变量，由 daemon 自己从登录 shell 读取。 */
@@ -114,10 +124,11 @@ async function ensureRunning(cli: Cli): Promise<void> {
   await tenon(cli, "daemon", "start", "--detach", ...(app.isPackaged ? ["--shell-env"] : []));
 }
 
-/** 让当前版本的 daemon 运行起来并确认能握手。用户选择以后再换时返回 false。 */
+/** 让当前版本的 daemon 运行起来并确认能握手。正在运行的更新，或用户选择以后再换时返回 false。 */
 async function replaceDaemon(cli: Cli, version: string): Promise<boolean> {
   const status = await daemonStatus(cli);
   if (status.running && status.version !== version) {
+    if (status.version && newerThan(status.version, version)) return false;
     const { running } = await tenon(cli, "daemon", "stop", "--if-idle") as Status;
     if (running) {
       if (!await confirmInterrupt("main.replaceTitle", "main.replaceDetail", "main.replaceLater", "main.replaceNow")) return false;
@@ -130,7 +141,7 @@ async function replaceDaemon(cli: Cli, version: string): Promise<boolean> {
 }
 
 /**
- * 每次打开 App 准备一次：复制运行时，版本不一致时换掉旧 daemon。
+ * 每次打开 App 准备一次：复制运行时，换掉较旧的 daemon。后台服务可以单独更新，比 App 自带的新时照常使用。
  * 新版启动成功后才改 `current` 和登录项、删旧运行时，启动失败就继续用旧版。
  */
 async function prepareCli(): Promise<Cli> {
@@ -140,6 +151,11 @@ async function prepareCli(): Promise<Cli> {
   mkdirSync(tenonHome(), { recursive: true, mode: 0o700 });
   const current = join(root, "current");
   const previous = lstatSync(current, { throwIfNoEntry: false }) && readlinkSync(current);
+  if (previous && newerThan(previous, version)) {
+    const newer = installedCli(root, previous);
+    await ensureRunning(newer);
+    return newer;
+  }
   let cli: Cli;
   try {
     cli = runtimeCli(await installRuntime(dirname(process.resourcesPath), root, version));
@@ -200,11 +216,12 @@ const keepRunning = () => readSettings(settingsFile()).keepDaemonRunning !== fal
 
 export const stopsOnQuit = () => app.isPackaged && !keepRunning() && prepared !== undefined;
 
-/** 关掉“退出后保持运行”时停止 daemon，有任务在跑先问用户。返回 false 表示不退出。 */
-export async function stopOnQuit(): Promise<boolean> {
+/** 关掉“退出后保持运行”时停止 daemon，有任务在跑先问用户。返回 false 表示不退出。
+ *  收到退出信号时没有人在电脑前，不提问，有任务就让 daemon 继续运行。 */
+export async function stopOnQuit(unattended = false): Promise<boolean> {
   const cli = await prepareDaemon();
   // 查不到状态时按有任务处理。
-  const { busy } = await daemonStatus(cli).catch(() => ({ busy: true }));
+  const busy = !unattended && (await daemonStatus(cli).catch(() => ({ busy: true }))).busy;
   if (busy && !await confirmInterrupt("main.quitTitle", "main.quitDetail", "main.quitCancel", "main.quitNow")) return false;
   // 由独立进程停止，不拖住 App 退出。没问过用户时，daemon 这时才发现有任务就不停。
   spawn(cli.command, [cli.entry, "daemon", "stop", busy ? "--force" : "--if-idle"], { cwd: homedir(), env: cli.env, detached: true, stdio: "ignore" }).unref();

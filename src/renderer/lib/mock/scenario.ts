@@ -37,6 +37,7 @@ import { fixture } from "./fixtures";
 import { seedBoard, seedRelease } from "./board-demo";
 import { exportQuestions, fileQuestions, seedTopics } from "./topics-demo";
 import { seedUsage } from "./usage-demo";
+import { demoUpdates } from "./update-demo";
 import { commandError, MockDaemon, MockError, type Reply } from "./mock-daemon";
 
 const device: Device = { type: "Device", id: "dev-local", name: "本机" };
@@ -988,10 +989,14 @@ export function pairDemoHost(link: string) {
 }
 
 export function demoRemote(name: string) {
+  // MacBook 只装后台服务，studio 装完整 App，两台都是旧版，不能远程更新。
+  const old = name === "MacBook" || name === "studio";
+  const updates = demoUpdates(name, () => remote);
   const remote: MockDaemon = new MockDaemon({
     device: { type: "Device", id: name, name },
-    // MacBook 只装后台服务，另外配对进来的都装完整 App。
-    daemon: { version: "0.2.0-alpha.1+f635b8ccfa03", install: name === "MacBook" ? "standalone" : "app" },
+    get daemon() {
+      return name === "MacBook" ? { ...updates.daemon(), install: "standalone" as const } : updates.daemon();
+    },
     projects: [{
       type: "Project", deviceId: name, id: "p-tenon", name: "mobile", path: "/Users/demo/mobile",
       repository: { id: "repo-tenon", root: "/Users/demo/mobile", branch: "develop", worktree: false },
@@ -1002,8 +1007,9 @@ export function demoRemote(name: string) {
     // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old },
     commands: {
+      ...updates.commands,
       // 启动助手才能列出，比本机慢一些。
       ListCommands: async (command) => { await sleep(300); return listCommands(remote, command); },
       // 任务在自己的 worktree 里，比登记的目录多一个文件。

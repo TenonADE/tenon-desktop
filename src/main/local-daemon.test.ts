@@ -1,5 +1,5 @@
 // 安装版的后台运行环境：按版本复制的运行时。
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -44,6 +44,8 @@ it("按版本复制运行时，App 移走后仍完整", async () => {
   expect(existsSync(join(root, "1.0.0+c"))).toBe(false);
 });
 
+const V0 = "0.1.0+000000000000", V1 = "0.2.0-alpha.1+111111111111", V2 = "0.2.0-alpha.2+222222222222";
+
 // 用脚本代替运行时。daemon 的版本记在 running 文件，busy、broken 文件控制是否忙、哪个版本起不来。
 const script = `#!/bin/sh
 shift
@@ -64,20 +66,23 @@ esac
 status
 `;
 
-/** 旧版 1 在运行，打开带版本 2 的 App。 */
-async function upgrade(...flags: string[]) {
+/** 旧版 V1 在运行，打开带版本 V2 的 App。 */
+const upgrade = (...flags: string[]) => open(V2, ...flags);
+
+/** V1 在运行，打开带 bundled 版的 App。 */
+async function open(bundled: string, ...flags: string[]) {
   const home = temporary();
   const app = join(temporary(), "Contents");
   for (const directory of ["MacOS", "Frameworks", "Resources/daemon"]) mkdirSync(join(app, directory), { recursive: true });
   writeFileSync(join(app, "Info.plist"), "");
   writeFileSync(join(app, "MacOS", basename(process.execPath)), script);
   chmodSync(join(app, "MacOS", basename(process.execPath)), 0o755);
-  writeFileSync(join(app, "Resources/daemon/package.json"), '{"version":"2"}');
-  mkdirSync(join(home, "runtime/1"), { recursive: true });
-  cpSync(app, join(home, "runtime/1/Contents"), { recursive: true });
-  symlinkSync("1", join(home, "runtime/current"));
-  writeFileSync(join(home, "running"), "1");
-  for (const flag of flags) writeFileSync(join(home, flag), "2\n");
+  writeFileSync(join(app, "Resources/daemon/package.json"), JSON.stringify({ version: bundled }));
+  mkdirSync(join(home, "runtime", V1), { recursive: true });
+  cpSync(app, join(home, "runtime", V1, "Contents"), { recursive: true });
+  symlinkSync(V1, join(home, "runtime/current"));
+  writeFileSync(join(home, "running"), V1);
+  for (const flag of flags) writeFileSync(join(home, flag), bundled + "\n");
   vi.stubEnv("TENON_HOME", home);
   Object.defineProperty(process, "resourcesPath", { value: join(app, "Resources"), configurable: true });
   vi.resetModules();
@@ -96,9 +101,9 @@ it("空闲时直接换新，新版启动后才改登录项，保留上一版", a
   mkdirSync(join(process.env.TENON_HOME!, "runtime/0"));
   await daemon.prepareDaemon();
   expect(showMessageBox).not.toHaveBeenCalled();
-  expect([running(), current(), runtimes()]).toEqual(["2", "2", ["1", "2", "current"]]);
+  expect([running(), current(), runtimes()]).toEqual([V2, V2, [V1, V2, "current"]]);
   expect(calls().filter((call) => !call.endsWith("status"))).toEqual([
-    "2 daemon stop --if-idle", "2 daemon start --detach --shell-env", "2 service install --next-login",
+    V2 + " daemon stop --if-idle", V2 + " daemon start --detach --shell-env", V2 + " service install --next-login",
   ]);
   await daemon.startDaemon();
   expect(calls().filter((call) => call.includes("start"))).toHaveLength(1);
@@ -108,20 +113,63 @@ it("忙时先问，选以后再说就什么都不动，确认后才强制停止"
   const later = await upgrade("busy");
   showMessageBox.mockResolvedValue({ response: 0 });
   await later.daemon.prepareDaemon();
-  expect([later.running(), later.current(), later.runtimes()]).toEqual(["1", "1", ["1", "2", "current"]]);
+  expect([later.running(), later.current(), later.runtimes()]).toEqual([V1, V1, [V1, V2, "current"]]);
   expect(later.calls().some((call) => /--force|install/.test(call))).toBe(false);
   const now = await upgrade("busy");
   showMessageBox.mockResolvedValue({ response: 1 });
   await now.daemon.prepareDaemon();
-  expect(now.calls()).toContain("2 daemon stop --force");
-  expect([now.running(), now.current()]).toEqual(["2", "2"]);
+  expect(now.calls()).toContain(V2 + " daemon stop --force");
+  expect([now.running(), now.current()]).toEqual([V2, V2]);
+});
+
+it("后台服务比 App 自带的新时照常使用，不换回旧版，也不清理它的运行时", async () => {
+  // 只有正在运行的较新。
+  const ahead = await open(V0);
+  symlinkSync(V0, join(process.env.TENON_HOME!, "runtime/next"));
+  renameSync(join(process.env.TENON_HOME!, "runtime/next"), join(process.env.TENON_HOME!, "runtime/current"));
+  await ahead.daemon.prepareDaemon();
+  expect(ahead.running()).toBe(V1);
+  expect(ahead.runtimes()).toContain(V1);
+  expect(ahead.calls().filter((call) => /stop|start|install/.test(call))).toEqual([]);
+  // current 较新：不论是否在运行，都用它，连 App 自带的都不复制。
+  for (const running of [true, false]) {
+    const { daemon, calls, current, runtimes, running: version } = await open(V0);
+    if (!running) rmSync(join(process.env.TENON_HOME!, "running"));
+    expect((await daemon.prepareDaemon()).command).toContain("/runtime/" + V1 + "/");
+    expect([version(), current(), runtimes()]).toEqual([V1, V1, [V1, "current"]]);
+    expect(calls().filter((call) => !call.endsWith("status"))).toEqual(running ? [] : [V1 + " daemon start --detach --shell-env"]);
+  }
+  expect(showMessageBox).not.toHaveBeenCalled();
+});
+
+it("单独安装的后台服务较新时，用它自己的命令启动", async () => {
+  const { daemon, running } = await open(V0);
+  const home = process.env.TENON_HOME!;
+  mkdirSync(join(home, "bin"));
+  writeFileSync(join(home, "bin/tenon"), `echo '{"running":true,"version":"${V1}"}'`);
+  rmSync(join(home, "runtime", V1, "Contents"), { recursive: true });
+  expect(await daemon.prepareDaemon()).toMatchObject({ command: "/bin/sh", entry: join(home, "bin/tenon") });
+  expect(running()).toBe(V1);
+});
+
+it("收到退出信号时不提问，只在空闲时停止 daemon；用户自己退出时照常先问", async () => {
+  const { daemon, calls } = await upgrade("busy");
+  showMessageBox.mockResolvedValue({ response: 0 });
+  await daemon.prepareDaemon();
+  showMessageBox.mockClear();
+  expect(await daemon.stopOnQuit(true)).toBe(true);
+  expect(showMessageBox).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(calls().at(-1)).toBe(V2 + " daemon stop --if-idle"));
+  expect(await daemon.stopOnQuit()).toBe(false);
+  // 提示挂在主窗口上，不卡住主线程。
+  expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(mainWindow, expect.objectContaining({ defaultId: 0 }));
 });
 
 it("新版启动失败时重新启动旧版并说明原因，旧运行时和登录项不变", async () => {
   const { daemon, running, calls, current, runtimes } = await upgrade("broken");
   const cli = await daemon.prepareDaemon();
-  expect(cli.command).toContain("/runtime/1/");
-  expect([running(), current(), runtimes()]).toEqual(["1", "1", ["1", "2", "current"]]);
+  expect(cli.command).toContain("/runtime/" + V1 + "/");
+  expect([running(), current(), runtimes()]).toEqual([V1, V1, [V1, V2, "current"]]);
   expect(calls().some((call) => call.includes("install"))).toBe(false);
   expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(mainWindow, expect.objectContaining({ type: "error", detail: expect.stringContaining("boom") }));
 });
@@ -135,5 +183,5 @@ it("App 更新取消或尚未校验完成时，不打断正在运行的任务", 
   const stop = await daemon.prepareAppUpdate();
   expect(calls().some(call => call.includes("--force"))).toBe(false);
   await stop!();
-  expect(calls()).toContain("2 daemon stop --force");
+  expect(calls()).toContain(V2 + " daemon stop --force");
 });

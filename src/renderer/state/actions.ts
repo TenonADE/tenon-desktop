@@ -25,6 +25,7 @@ import {
 } from "./outbox";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
+import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
@@ -177,6 +178,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         return;
       }
       if (!switched) resumeUploads(hostId);
+      if (hostId !== LOCAL_HOST) void syncUpdates(hostId);
       void refresh(connection);
       if (hostId === LOCAL_HOST) {
         void getLanStatus().catch((error) => {

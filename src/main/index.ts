@@ -351,11 +351,12 @@ if (!app.requestSingleInstanceLock()) {
   // daemon 是独立进程，默认窗口关闭和应用退出都不停止它，只断开本端连接。
   let quitting: Promise<void> | undefined;
   let stopped = false;
+  let signalled = false;
   app.on("before-quit", (event) => {
     if (stopped) return;
     event.preventDefault();
     quitting ??= (async () => {
-      if (stopsOnQuit() && !await stopOnQuit()) return;
+      if (stopsOnQuit() && !await stopOnQuit(signalled)) return;
       closeLinks(t("main.appQuit"));
       directory?.close();
       logs.dailyEvent("Desktop stopped");
@@ -368,6 +369,9 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== "darwin") app.quit();
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-    process.once(signal, () => app.quit());
+    process.once(signal, () => {
+      signalled = true;
+      app.quit();
+    });
   }
 }
