@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import {
-  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { downloadApp, latest, stageApp } from "./release";
 import { newerThan } from "../shared/version";
 import type { Logs } from "./logging";
-import { replace, ssh, updates } from "./updates";
+import { cleanStages, replace, ssh, updates } from "./updates";
 
 vi.mock("electron", () => ({ app: { getPath: () => dir, getVersion: () => installedVersion }, dialog: {} }));
 const stop = vi.hoisted(() => vi.fn<() => Promise<void>>());
@@ -61,7 +61,7 @@ const server = createServer((req, res) => {
 });
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "tenon update-"));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "tenon update-")));
   installedVersion = old;
   home = join(dir, "data");
   vi.stubEnv("TENON_HOME", home);
@@ -193,20 +193,64 @@ it("HTTP 下载要核对清单摘要，签名不完整的 App 不得替换", asy
   await expect(stageApp(next, stage, vi.fn())).rejects.toThrow("签名");
 });
 
-it.each(["ready", "crash", "missing"])("脱离 App 替换，启动失败还原并重开旧包：%s", mode => {
-  const stage = mkdtempSync(join(dir, ".tenon-"));
-  const path = "Tenon.app/Contents/MacOS";
-  mkdirSync(join(dir, path), { recursive: true });
-  mkdirSync(join(stage, path), { recursive: true });
-  write(join(dir, path, "Tenon"), '#!/bin/sh\necho old > "$HOME/result"');
-  write(join(stage, path, "Tenon"), mode === "ready"
-    ? '#!/bin/sh\necho new > "$HOME/result"\ntouch "$TENON_UPDATE_DIR/ready"\nsleep 0.5' : "#!/bin/sh\nexit 1");
-  if (mode === "missing") rmSync(join(stage, "Tenon.app"), { recursive: true });
-  const script = join(stage, "replace.sh");
-  copyFileSync("scripts/replace-app.sh", script);
-  execFileSync("/bin/bash", [script, "0", join(dir, "Tenon.app")], { stdio: "ignore", timeout: 4000 });
-  expect(readFileSync(join(dir, "result"), "utf8").trim()).toBe(mode === "ready" ? "new" : "old");
-  expect(existsSync(join(stage, "previous.app"))).toBe(false);
+// 用脚本充当 App：把启动时的父进程和参数记到安装目录，新版按 body 决定成败。
+function fakeApp(root: string, name: string, body = "") {
+  const contents = join(root, "Tenon.app/Contents");
+  mkdirSync(join(contents, "MacOS"), { recursive: true });
+  mkdirSync(join(contents, "Resources/daemon"), { recursive: true });
+  writeFileSync(join(contents, "Info.plist"), `<plist version="1.0"><dict>
+    <key>CFBundleIdentifier</key><string>ade.tenon.updatetest</string><key>CFBundleExecutable</key><string>Tenon</string>
+    <key>CFBundlePackageType</key><string>APPL</string><key>LSBackgroundOnly</key><true/></dict></plist>`);
+  writeFileSync(join(contents, "Resources/daemon/package.json"), JSON.stringify({ version }));
+  write(join(contents, "MacOS/Tenon"), `#!/bin/bash\necho "${name} $PPID $1" >> "$(dirname "$0")/../../../result"\n${body}\n`);
+  execFileSync("codesign", ["--force", "--sign", "-", join(root, "Tenon.app")], { stdio: "ignore" });
+}
+
+const job = (stage: string) => `gui/${process.getuid!()}/ade.tenon.desktop.update.${stage.slice(-6)}`;
+const loaded = (stage: string) => spawnSync("launchctl", ["print", job(stage)]).status === 0;
+
+function descendants(pid: number): number[] {
+  const children = spawnSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).stdout.split("\n").filter(Boolean).map(Number);
+  return children.flatMap(child => [child, ...descendants(child)]);
+}
+
+it.each(["ready", "crash"])("旧 App 退出、系统结束它的全部子进程后，更新照常完成或还原：%s", async mode => {
+  const source = join(dir, "source");
+  fakeApp(source, "new", mode === "ready" ? 'touch "$TENON_UPDATE_DIR/ready"\nsleep 1' : "exit 1");
+  app = execFileSync("ditto", ["-c", "-k", "--keepParent", join(source, "Tenon.app"), "-"], { maxBuffer: 1 << 24 });
+  const root = join(dir, "apps");
+  fakeApp(root, "old");
+  const result = () => readFileSync(join(root, "result"), "utf8").split("\n").map(line => line.trim()).filter(Boolean);
+  const parent = spawn("sleep", ["60"]);
+  vi.spyOn(process, "pid", "get").mockReturnValue(parent.pid!);
+  expect(await replace(await localRelease(), join(root, "Tenon.app"), vi.fn())).toBe(true);
+  vi.restoreAllMocks();
+  const stage = join(root, readdirSync(root).find(name => name.startsWith(".tenon-"))!);
+  // 替换任务还在运行，这时打开的 App 不能清掉它的目录。
+  await cleanStages(join(root, "Tenon.app"));
+  expect(existsSync(join(stage, "Tenon.app"))).toBe(true);
+  for (const pid of descendants(process.pid)) process.kill(pid, "SIGTERM");
+  // 父进程都是 1：替换后打开的 App 归 launchd，不是脚本或旧 App 的子进程。
+  await vi.waitFor(() => {
+    expect(loaded(stage)).toBe(false);
+    expect(result()).toEqual(mode === "ready" ? ["new 1"] : ["new 1", "old 1 --tenon-rollback"]);
+  }, { timeout: 15000, interval: 100 });
+  expect(readFileSync(join(root, "Tenon.app/Contents/MacOS/Tenon"), "utf8")).toContain(mode === "ready" ? "new" : "old");
+  expect(readdirSync(root).toSorted()).toEqual(["Tenon.app", "result"]);
+}, 20000);
+
+it("启动时只清理本更新器留下的目录，保留来历不明和正由旧版脚本更新的目录", async () => {
+  const make = (name: string, ...files: string[]) => {
+    mkdirSync(join(dir, name));
+    for (const file of files) write(join(dir, name, file), "");
+  };
+  make(".tenon-aaaaa1", "app.zip", "previous.app", "replace.sh");
+  make(".tenon-aaaaa2", "replace.sh", "ready");
+  make(".tenon-aaaaa3", "app.zip", "notes.txt");
+  make(".tenon-backup1", "app.zip");
+  vi.stubEnv("TENON_UPDATE_DIR", join(dir, ".tenon-aaaaa2"));
+  await cleanStages(join(dir, "Tenon.app"));
+  expect(readdirSync(dir).toSorted()).toEqual([".tenon-aaaaa2", ".tenon-aaaaa3", ".tenon-backup1"]);
 });
 
 // 假 CLI 只用 TENON_HOME 下的文件模拟服务，绝不注册 LaunchAgent。

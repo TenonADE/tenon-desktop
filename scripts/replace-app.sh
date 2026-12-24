@@ -1,4 +1,5 @@
 #!/bin/bash
+# 由 launchd 一次性任务运行，不受旧 App 退出影响。
 # 临时目录与 App 在同一卷，改名即可替换。新窗口就绪前保留旧包。
 set -eu
 pid=$1
@@ -6,35 +7,40 @@ app=$2
 stage=$(dirname "$0")
 # 只允许清理主进程为本次更新创建的相邻目录。
 [[ $pid =~ ^[0-9]+$ && $stage =~ /\.tenon-[a-zA-Z0-9]{6}$ && "$app" == "$(dirname "$stage")/Tenon.app" ]] || exit 2
-old="$stage/previous.app"
-exe=Contents/MacOS/Tenon
+# 备份不带 .app 后缀，避免被系统当成应用打开。
+old="$stage/previous"
 
-for ((i=0; i<300 && pid>0; i++)); do
+# bootout 会结束本脚本，只能放在最后。
+finish() {
+  rm -rf "$stage"
+  exec launchctl bootout "gui/$UID/ade.tenon.desktop.update.${stage: -6}"
+}
+restore() {
+  if [[ -d "$old" ]]; then
+    if [[ -d "$app" ]]; then mv "$app" "$stage/failed"; fi
+    mv "$old" "$app"
+  fi
+  open -n "$app" --args --tenon-rollback || true
+  finish
+}
+
+for ((i=0; i<300; i++)); do
   kill -0 "$pid" 2>/dev/null || break
   sleep 0.1
 done
-if ((pid>0)) && kill -0 "$pid" 2>/dev/null; then rm -rf "$stage"; exit 1; fi
+if kill -0 "$pid" 2>/dev/null; then finish; fi
 
-restore() {
-  if [[ -d "$old" ]]; then
-    if [[ -d "$app" ]]; then mv "$app" "$stage/failed.app"; fi
-    mv "$old" "$app"
-  fi
-  rm -rf "$stage"
-  exec "$app/$exe" --tenon-rollback
-}
+# App 退出后，macOS 会立即按原路径查它能否留下后台进程。这时包不在原处，daemon 会被结束，所以等查完再换。
+sleep 2
 mv "$app" "$old" || restore
 mv "$stage/Tenon.app" "$app" || restore
-TENON_UPDATE_DIR="$stage" "$app/$exe" &
-child=$!
+# -W 在新版退出或打不开时返回。
+open -n -W --env "TENON_UPDATE_DIR=$stage" "$app" &
+opener=$!
 for ((i=0; i<300; i++)); do
-  kill -0 "$child" 2>/dev/null || restore
-  if [[ -f "$stage/ready" ]]; then
-    rm -rf "$stage"
-    exit 0
-  fi
+  if [[ -f "$stage/ready" ]]; then finish; fi
+  kill -0 "$opener" 2>/dev/null || restore
   sleep 0.1
 done
-kill -KILL "$child" 2>/dev/null || true
-wait "$child" || true
+pkill -KILL -f "^$app/Contents/" || true
 restore

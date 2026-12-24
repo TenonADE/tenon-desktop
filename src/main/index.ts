@@ -11,7 +11,7 @@ import { HostDirectory } from "./hosts";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
 import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
-import { updates } from "./updates";
+import { cleanStages, isInstalled, updates } from "./updates";
 import { Logs } from "./logging";
 import { ThemeStore } from "./themes";
 
@@ -326,6 +326,7 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       return openTransport(event.sender, hosts, id, requestId);
     });
+    if (isInstalled()) void cleanStages().catch(() => logs.dailyEvent("Update", { action: "clean", result: "failed" }));
     buildMenu();
     createWindow();
     if (process.argv.includes("--tenon-rollback")) {

@@ -1,9 +1,8 @@
-import { execFile, spawn } from "node:child_process";
-import { once } from "node:events";
+import { execFile } from "node:child_process";
 import { constants, readFileSync } from "node:fs";
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { access, lstat, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 import { app, dialog } from "electron";
 import replaceScript from "../../scripts/replace-app.sh?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
@@ -19,8 +18,24 @@ import { readSettings, saveSettings } from "./settings";
 const version = () => app.isPackaged
   ? JSON.parse(readFileSync(join(process.resourcesPath, "daemon/package.json"), "utf8")).version as string
   : app.getVersion();
+const exec = promisify(execFile);
+const installedApp = "/Applications/Tenon.app";
+export const isInstalled = () => app.isPackaged && process.execPath === join(installedApp, "Contents/MacOS/Tenon");
 let release: Release | undefined;
 let updating = false;
+
+// Electron 的 fs 把 app.asar 当成目录，删不掉含 App 的目录。
+const remove = (dir: string) => exec("/bin/rm", ["-rf", dir]);
+
+// 每个更新目录对应一个 launchd 任务，标签取目录名末尾的随机串，与 replace-app.sh 一致。
+const jobDomain = `gui/${process.getuid!()}`;
+const jobLabel = (dir: string) => `ade.tenon.desktop.update.${dir.slice(-6)}`;
+const jobPlist = (dir: string, args: string[]) => `<plist version="1.0"><dict>
+  <key>Label</key><string>${jobLabel(dir)}</string>
+  <key>ProgramArguments</key><array>${args.map((arg) => `<string>${arg}</string>`).join("")}</array>
+  <key>RunAtLoad</key><true/>
+</dict></plist>
+`;
 
 export async function replace(next: Release, installed: string, progress: (percent: number) => void, idleMs?: number) {
   let dir: string;
@@ -35,14 +50,36 @@ export async function replace(next: Release, installed: string, progress: (perce
     await stageApp(next, dir, progress, idleMs);
     const script = join(dir, "replace.sh");
     await writeFile(script, replaceScript);
+    const plist = join(dir, "job.plist");
+    await writeFile(plist, jobPlist(dir, ["/bin/bash", script, String(process.pid), installed]));
     await stop();
-    const child = spawn("/bin/bash", [script, String(process.pid), installed], { detached: true, stdio: "ignore", cwd: homedir() });
-    await once(child, "spawn");
-    child.unref();
+    // 子进程可能在 App 退出后被 macOS 一起结束，所以交给 launchd。
+    await exec("/bin/launchctl", ["bootstrap", jobDomain, plist]);
     handedOff = true;
     return true;
   } finally {
-    if (!handedOff) await rm(dir, { recursive: true, force: true });
+    if (!handedOff) await remove(dir);
+  }
+}
+
+const stageFiles = ["app.zip", "Tenon.app", "replace.sh", "job.plist", "ready", "previous", "failed", "previous.app", "failed.app"];
+
+/** 清理上次中断留下的更新目录。名称、所有者或内容对不上的不动，替换任务还在运行的也不动。 */
+export async function cleanStages(installed = installedApp) {
+  // 0.2.0-alpha.2 及更早的版本不用 launchd，由它们启动时靠这个变量认出正在进行的更新。
+  const active = process.env.TENON_UPDATE_DIR;
+  const root = dirname(installed);
+  for (const name of await readdir(root)) {
+    const dir = join(root, name);
+    if (!/^\.tenon-[a-zA-Z0-9]{6}$/.test(name) || dir === active) continue;
+    const info = await lstat(dir);
+    if (!info.isDirectory() || info.uid !== process.getuid!()) continue;
+    if (!(await readdir(dir)).every((file) => stageFiles.includes(file))) continue;
+    const job = `${jobDomain}/${jobLabel(dir)}`;
+    const { stdout } = await exec("/bin/launchctl", ["print", job]).catch(() => ({ stdout: "" }));
+    if (stdout && !/\bstate = not running\b/.test(stdout)) continue;
+    await remove(dir);
+    if (stdout) await exec("/bin/launchctl", ["bootout", job]);
   }
 }
 
@@ -129,9 +166,8 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
       if (!release) return { ...state(), message: t("update.empty") };
     } else if (request.action === "app") {
       if (!release || release.version !== request.version || !state().newer) throw new Error(t("update.invalid"));
-      const installed = "/Applications/Tenon.app";
-      if (!app.isPackaged || process.execPath !== join(installed, "Contents/MacOS/Tenon")) throw new Error(t("update.location"));
-      if (await replace(release, installed, progress)) {
+      if (!isInstalled()) throw new Error(t("update.location"));
+      if (await replace(release, installedApp, progress)) {
         record("restarting");
         logs.dailyEvent("Desktop stopped");
         await logs.close();
