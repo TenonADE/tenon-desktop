@@ -1,5 +1,5 @@
 // Domo 的头像。内置形象按状态有动画，上传的图片不动，用角上的点表示状态。
-import type { Avatar } from "@tenonade/protocol";
+import type { Avatar, AvatarUpdate } from "@tenonade/protocol";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import manifest from "@/assets/domo/manifest.json";
 import { backgroundOf, figureOf, MOOD_LAYERS, motionOf, originOf, phaseOf, type AvatarFigure, type AvatarMood } from "@/lib/avatar";
@@ -9,7 +9,7 @@ const files = import.meta.glob<string>("../assets/domo/*/*/*.webp", { query: "?n
 const layerUrl = ({ category, name }: AvatarFigure, layer: string) => files[`../assets/domo/${category}/${name}/${layer}.webp`];
 
 /** 圆角是边长的比例。 */
-const RADIUS = "26%";
+export const RADIUS = "26%";
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)");
 function watchReducedMotion(change: () => void) {
@@ -92,8 +92,8 @@ function Photo({ src, mood, size, onError }: { src: string; mood: AvatarMood; si
 /** 状态对读屏不可见，旁边要另外写明。 */
 export function DomoAvatar({ avatar, image, id, mood, size }: {
   /** 没设时用默认形象。 */
-  avatar?: Avatar;
-  /** 上传的图片的 data URL，见 HostState.avatars。没读到时显示默认形象。 */
+  avatar?: Avatar | AvatarUpdate | null;
+  /** 上传的图片的 data URL。没读到时显示默认形象。 */
   image?: string;
   /** 会话 ID，用来错开几个头像的动作。 */
   id: string;

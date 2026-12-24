@@ -63,6 +63,7 @@ import {
   type Welcome,
 } from "@tenonade/protocol";
 import { localized } from "../../i18n";
+import { MAX_AVATAR } from "../avatar-image";
 import { CHUNK, decodeBytes, encodeBytes, imageType } from "../attachments";
 import type { OpenTransport, TransportHandlers } from "../transport";
 import { carried } from "./usage-demo";
@@ -875,10 +876,13 @@ export class MockDaemon {
   setAvatar(sessionId: string, avatar: AvatarUpdate | null): Session {
     const { session } = this.must(sessionId);
     const { avatar: _, ...settings } = session.superAgentSettings ?? {};
+    const bytes = avatar?.type === "image" ? decodeBytes(avatar.data) : undefined;
+    const mimeType = bytes && imageType(bytes);
+    if (bytes && (!mimeType || mimeType === "image/gif" || bytes.length > MAX_AVATAR)) throw commandError("InvalidArguments", "Avatar must be a PNG, JPEG or WebP image up to 64 KB");
     this.avatars.delete(sessionId);
     if (avatar?.type === "image") {
       const id = digestOf(avatar.data).slice("sha256:".length);
-      this.avatars.set(sessionId, { type: "AvatarData", id, mimeType: imageType(decodeBytes(avatar.data)) as AvatarData["mimeType"], data: avatar.data });
+      this.avatars.set(sessionId, { type: "AvatarData", id, mimeType: mimeType as AvatarData["mimeType"], data: avatar.data });
       return this.update(sessionId, { ...session, superAgentSettings: { ...settings, avatar: { type: "image", id } } });
     }
     return this.update(sessionId, { ...session, superAgentSettings: avatar ? { ...settings, avatar } : settings });
@@ -1225,8 +1229,9 @@ export class MockDaemon {
         this.agentApproval = { sessions: command.sessions, superAgent: command.superAgent };
         return { type: "AgentApproval", ...this.agentApproval };
       case "SetSuperAgentSettings": {
+        if (!this.coordinates(this.must(command.sessionId).session.plugins)) throw commandError("Forbidden", "Only users can change settings on Domo sessions");
+        if (command.avatar !== undefined) this.setAvatar(command.sessionId, command.avatar);
         const { session } = this.must(command.sessionId);
-        if (!this.coordinates(session.plugins)) throw commandError("Forbidden", "Only users can change settings on Domo sessions");
         const { superAgentSettings, ...rest } = session;
         const { agentApproval = superAgentSettings?.agentApproval, roleInstructions = superAgentSettings?.roleInstructions } = command;
         const avatar = superAgentSettings?.avatar;

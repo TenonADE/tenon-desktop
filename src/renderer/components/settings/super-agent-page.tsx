@@ -1,7 +1,8 @@
 // 总管设置页：盖在它的对话上面，侧栏照常显示。Esc 或返回回到对话。
-import type { SetSuperAgentSettings } from "@tenonade/protocol";
+import type { AvatarUpdate, SetSuperAgentSettings } from "@tenonade/protocol";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AvatarPicker } from "@/components/avatar-picker";
 import { AssistantPicker } from "@/components/composer/assistant-picker";
 import { PermissionMenu } from "@/components/composer/permission-menu";
 import { useTarget } from "@/components/composer/target";
@@ -14,14 +15,15 @@ import { toastError, toastManager } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { useEscape } from "@/components/use-escape";
 import { t as translate, useT } from "@/i18n";
+import { imageUrl } from "@/lib/avatar-image";
 import { cn } from "@/lib/cn";
 import { manageProjects, superAgent } from "@/lib/plugins";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { modesOf } from "@/lib/session-config";
-import { errorText, loadAgentApproval, openSuperAgentSettings, renameSession, setPage, setSuperAgentSettings } from "@/state/actions";
+import { errorText, loadAgentApproval, openSuperAgentSettings, renameSession, setAvatar, setPage, setSuperAgentSettings } from "@/state/actions";
 import { leaveRoleDraft, roleChanged, roleValue, setRoleDraft, useRoleDrafts } from "@/state/role-drafts";
 import { useShell } from "@/state/shell";
-import { isScratch, useApp, useSlice, type HostState } from "@/state/store";
+import { isScratch, supportsAvatar, useApp, useSessionAvatar, useSlice, type HostState } from "@/state/store";
 import { canRefreshContext, useUsageState } from "@/state/usage";
 import { selectClass, SettingsGroup } from "./group";
 import {
@@ -84,6 +86,25 @@ function Name({ id, disabled }: { id: string; disabled: boolean }) {
       className={cn(fieldClass, "h-7 w-72 min-w-0")}
     />
   );
+}
+
+/** 选了就保存。先显示新选的，没存成时回到已保存的。 */
+function AvatarSetting({ id, locked }: { id: string; locked?: string }) {
+  const t = useT();
+  const saved = useSessionAvatar(id);
+  const [pending, setPending] = useState<{ avatar: AvatarUpdate | null; image?: string }>();
+  const save = async (avatar: AvatarUpdate | null) => {
+    const next = { avatar, image: avatar?.type === "image" ? imageUrl(avatar.data) : undefined };
+    setPending(next);
+    try {
+      await setAvatar(id, avatar);
+    } catch (error) {
+      toastError(t("avatar.saveFailed"), errorText(error));
+    }
+    // 保存期间又选了别的，等那一次的结果。
+    setPending((now) => now === next ? undefined : now);
+  };
+  return <AvatarPicker id={id} {...pending ?? saved} size={36} locked={locked} onPick={(avatar) => void save(avatar)} />;
 }
 
 /** 改过的内容先存在本机，点保存才发给后台服务。 */
@@ -242,6 +263,7 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
   const title = useSlice(id, (slice) => slice.session?.title) || t("common.unnamedSession");
   const online = host.connection.status === "open";
   const { agentApproval, superAgentSettings: supported, contextRefresh, sessionManagement } = host.features;
+  const avatarLocked = !online ? t("avatar.offline") : supportsAvatar(host) ? undefined : t("avatar.outdated");
   const [injections, setInjections] = useInjections(id, online);
   const bindings = usePluginBindings(id, setInjections);
   const unattended = useUnattended(id);
@@ -263,7 +285,10 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
         <div className="mx-auto w-full max-w-[720px] px-6 pt-1 pb-6">
           {inactive && <p role="note" className="mb-4 rounded-md bg-status-waiting-surface p-2 text-xs text-status-waiting">{t("agent.inactive")}</p>}
           <SettingsGroup title={t("agent.basics")}>
-            <Row label={t("agent.name")}><Name id={id} disabled={!online || !sessionManagement} /></Row>
+            <Row label={t("agent.name")} hint={avatarLocked}>
+              <AvatarSetting id={id} locked={avatarLocked} />
+              <Name id={id} disabled={!online || !sessionManagement} />
+            </Row>
             <Row label={t("agent.computer")}>
               <span className="flex min-w-0 items-center gap-1.5 text-fg-muted"><HostIcon hostId={host.id} /><span className="truncate">{host.name}</span><LocalMark hostId={host.id} /></span>
             </Row>

@@ -25,7 +25,7 @@ test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、
     await newAgent(page, "启用 Domo");
     await send(page, "列出负责项目");
     await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
-    const settings = () => sessions(home)[0]!.superAgentSettings;
+    const own = () => sessions(home)[0]!.superAgentSettings?.agentApproval;
     // 审批工具只在生效的开关打开时提供，用附加内容明细核对实际效果。
     const tool = (await agentSettings(page)).getByRole("listitem").filter({ hasText: /· approve$|· approve\d/ });
     const selected = approval(page).locator("option:checked");
@@ -34,7 +34,7 @@ test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、
     await expect(tool).toHaveCount(1);
     await approval(page).selectOption({ label: "关闭" });
     await expect(tool).toHaveCount(0);
-    expect(settings()).toEqual({ agentApproval: false });
+    expect(own()).toBe(false);
     await page.keyboard.press("Escape");
 
     await setGlobal(page, false);
@@ -42,12 +42,12 @@ test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、
     await expect(selected).toHaveText("关闭");
     await approval(page).selectOption({ label: "开启" });
     await expect(tool).toHaveCount(1);
-    expect(settings()).toEqual({ agentApproval: true });
+    expect(own()).toBe(true);
 
     await approval(page).selectOption("follow");
     await expect(selected).toHaveText("跟随全局（现在关闭）");
     await expect(tool).toHaveCount(0);
-    expect(settings()).toBeUndefined();
+    expect(own()).toBeUndefined();
     await expect(page.getByRole("region", { name: "权限" })).toContainText("由你选择授权一次或允许本会话");
 
     // 命令行改了，页面跟着变。
@@ -130,7 +130,7 @@ test("真实 daemon · 角色说明：未保存离开不丢，原文保存，重
     await save(page).click();
     await expect(page.getByText("已保存", { exact: true })).toBeVisible();
     await expect(role(page)).toHaveValue("");
-    expect(sessions(home)[0]!.superAgentSettings).toBeUndefined();
+    expect(saved()).toBeUndefined();
     await expect(page.getByRole("listitem").filter({ hasText: "roleInstructions" })).toHaveCount(0);
   });
 });

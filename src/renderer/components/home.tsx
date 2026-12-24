@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
-import { inputKey, openSession } from "@/state/actions";
+import { imageUrl } from "@/lib/avatar-image";
+import { inputKey, openSession, setDraft } from "@/state/actions";
 import { chooseHost, useShownHosts } from "@/state/shell";
-import { belongsTo, draftGroup, draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, titleOf, useApp, type AppState } from "@/state/store";
+import { belongsTo, draftGroup, draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, supportsAvatar, titleOf, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
+import { AvatarPicker } from "./avatar-picker";
 import { Composer } from "./composer";
 import { useDraftCreating } from "./composer/creating";
 import { moveDraft } from "./composer/place";
@@ -77,6 +79,8 @@ export function Home() {
   });
   const agent = key === "$agent";
   const topic = useApp((state) => !!state.draft.topic);
+  const showAvatar = useApp((state) => agent && supportsAvatar(draftHost(state)));
+  const avatar = useApp((state) => state.draft.avatar);
   const group = useApp((state) => draftGroup(state)?.name);
   // 草稿所在的电脑没勾选显示时，搬到勾选了的电脑上。正在创建的不搬。
   const shown = useShownHosts();
@@ -87,6 +91,14 @@ export function Home() {
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">
       <div className="mb-7.5 px-8 text-center">
+        {showAvatar && (
+          <div className="mb-5 flex justify-center">
+            <AvatarPicker
+              id="draft" avatar={avatar} image={avatar?.type === "image" ? imageUrl(avatar.data) : undefined} size={72} disabled={creating}
+              onPick={(next) => setDraft({ avatar: next })}
+            />
+          </div>
+        )}
         <h2 className="text-[28px] leading-[34px] font-medium tracking-[-0.02em] text-fg">
           {t(topic ? "topic.heading" : agent ? "greeting.superAgent" : hello)}
         </h2>

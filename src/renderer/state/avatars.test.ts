@@ -1,18 +1,19 @@
-// 侧栏 Domo 的头像和短文字，连一台模拟 daemon。
-import type { PeerFeatures } from "@tenonade/protocol";
+// Domo 的头像和侧栏的短文字，连一台模拟 daemon。
+import type { AvatarUpdate, PeerFeatures } from "@tenonade/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Route } from "../../shared/bridge";
 import { MockDaemon } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import { toastError } from "../components/ui/toast";
-import { startClients, stopClients } from "./actions";
-import { LOCAL_HOST, useApp } from "./store";
+import { newDraft, sendInput, setAvatar, setDraft, startClients, stopClients } from "./actions";
+import { setInput } from "./outbox";
+import { LOCAL_HOST, supportsAvatar, useApp } from "./store";
 
 let daemon: MockDaemon;
 vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: LOCAL_HOST, name: "本机", daemon }] }));
 vi.mock("../lib/port-transport", () => ({ openPortTransport: async (_: string, handlers: TransportHandlers, route: Route) => daemon.open(handlers, route) }));
 
-vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<() => void>() }));
+vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<(title: string) => void>() }));
 
 const PNG = "iVBORw0KGgo=";
 const JPEG = "/9j/4AAQ";
@@ -47,7 +48,11 @@ async function start(prepare: (boss: string) => void = () => {}, features: PeerF
   const task = daemon.createSession("p", "r").id;
   prepare(boss);
   startClients(true);
-  await vi.waitFor(() => expect(useApp.getState().sessions[task]?.session).toBeDefined());
+  await vi.waitFor(() => {
+    expect(useApp.getState().sessions[task]?.session).toBeDefined();
+    expect(host().plugins).toHaveLength(1);
+    expect(host().runtimes).toHaveLength(1);
+  });
   return { boss, task };
 }
 
@@ -59,7 +64,7 @@ function say(id: string, text: string) {
 
 afterEach(() => {
   stopClients();
-  vi.restoreAllMocks();
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -93,6 +98,79 @@ it("没读到时不提示，下次读列表再试", async () => {
   expect(host().avatars).toEqual({});
   daemon.setAvatar(boss, { type: "image", data: PNG });
   await vi.waitFor(() => expect(Object.keys(host().avatars)).toEqual([avatarOf(boss)]));
+  expect(toastError).not.toHaveBeenCalled();
+});
+
+const OLD: PeerFeatures = { superAgentSettings: true, sessionCollaboration: true, topics: true };
+const ORGANIZED: PeerFeatures = { ...OLD, sessionOrganization: true };
+const sets = () => daemon.received.flatMap((message) => message.type === "Request" && message.command.type === "SetSuperAgentSettings" ? [message.command.avatar] : []);
+
+it("设置后立即显示，上传的图片不用再读", async () => {
+  const { boss } = await start(undefined, ORGANIZED);
+  await setAvatar(boss, { type: "image", data: PNG });
+  expect(host().avatars).toEqual({ [avatarOf(boss)!]: `data:image/png;base64,${PNG}` });
+  await setAvatar(boss, { type: "builtin", name: "bunny", color: "mint" });
+  expect(useApp.getState().sessions[boss]!.session!.superAgentSettings).toEqual({ avatar: { type: "builtin", name: "bunny", color: "mint" } });
+  await setAvatar(boss, null);
+  expect(useApp.getState().sessions[boss]!.session!.superAgentSettings).toBeUndefined();
+  expect(reads()).toEqual([]);
+});
+
+it("不合格的图片存不进去，原来的不变", async () => {
+  const { boss } = await start((id) => daemon.setAvatar(id, { type: "builtin", name: "kite" }), ORGANIZED);
+  for (const data of [btoa("GIF89a"), btoa("text"), PNG.replace("=", "A") + "A".repeat(90_000)]) {
+    await expect(setAvatar(boss, { type: "image", data })).rejects.toThrow("64 KB");
+  }
+  expect(useApp.getState().sessions[boss]!.session!.superAgentSettings).toEqual({ avatar: { type: "builtin", name: "kite" } });
+});
+
+/** 新建一个 Domo，返回会话。 */
+async function create(avatar?: AvatarUpdate | null) {
+  setDraft({ avatar: undefined });
+  newDraft({ coordinator: true });
+  if (avatar !== undefined) setDraft({ avatar });
+  setInput("$agent", { text: "盯着发布", mentions: [] });
+  await sendInput("$agent");
+  const id = useApp.getState().selectedId!;
+  await vi.waitFor(() => expect(daemon.received).toContainEqual(expect.objectContaining({ command: expect.objectContaining({ type: "SendTurn", sessionId: id, text: "盯着发布" }) })));
+  return () => useApp.getState().sessions[id]!.session!;
+}
+
+it("新建 Domo 随机给一个内置形象，草稿期间不变，建好后设置", async () => {
+  await start(undefined, ORGANIZED);
+  setDraft({ avatar: undefined });
+  newDraft({ coordinator: true });
+  const { avatar } = useApp.getState().draft;
+  expect(avatar).toMatchObject({ type: "builtin" });
+  newDraft();
+  newDraft({ coordinator: true });
+  expect(useApp.getState().draft.avatar).toEqual(avatar);
+  const session = await create(avatar);
+  await vi.waitFor(() => expect(session().superAgentSettings).toEqual({ avatar }));
+  expect(useApp.getState().draft.avatar).toBeUndefined();
+});
+
+it("新建时上传的图片也会设置，恢复默认的不设置", async () => {
+  await start(undefined, ORGANIZED);
+  const photo = await create({ type: "image", data: PNG });
+  await vi.waitFor(() => expect(photo().superAgentSettings?.avatar?.type).toBe("image"));
+  await create(null);
+  expect(sets()).toHaveLength(1);
+});
+
+it("头像没设置上时提示一次，会话和第一条消息不受影响", async () => {
+  await start(undefined, ORGANIZED);
+  const session = await create({ type: "image", data: btoa("text") });
+  await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(toastError).mock.calls[0]![0]).toContain("头像没设置上");
+  expect(session().superAgentSettings).toBeUndefined();
+});
+
+it("旧 daemon 不能保存头像，新建时不发", async () => {
+  await start(undefined, OLD);
+  expect(supportsAvatar(host())).toBe(false);
+  await create({ type: "builtin", name: "kite" });
+  expect(sets()).toEqual([]);
   expect(toastError).not.toHaveBeenCalled();
 });
 

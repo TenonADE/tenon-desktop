@@ -1,4 +1,5 @@
 // Domo 的内置头像：选哪个形象、什么底色、叠哪些图层、怎么动。数值都来自 ../design/domo 复制过来的清单，格式见 ../design/README.md。
+import type { BuiltinIcon } from "@tenonade/protocol";
 import manifest from "../assets/domo/manifest.json";
 import type { RowStatus } from "./row-status";
 
@@ -22,6 +23,9 @@ export function moodOf(status: RowStatus, unseenError: boolean): AvatarMood {
 
 /** 没设或不认识的名字用第一个形象。 */
 export const figureOf = (name?: string): AvatarFigure => manifest.items.find((item) => item.name === name) ?? manifest.items[0]!;
+
+/** 随机一个内置形象，底色用它默认的。 */
+export const randomAvatar = (): BuiltinIcon => ({ type: "builtin", name: manifest.items[Math.floor(Math.random() * manifest.items.length)]!.name });
 
 /** 没设或不认识的底色用形象默认的。 */
 export function backgroundOf({ background }: AvatarFigure, color = background): string {

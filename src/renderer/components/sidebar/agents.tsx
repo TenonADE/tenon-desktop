@@ -9,7 +9,7 @@ import { mostUrgent } from "@/lib/row-status";
 import { idsOf, type TaskNode } from "@/lib/sidebar-groups";
 import { openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { LOCAL_HOST, selectNeed, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useRowStatuses } from "@/state/store";
+import { LOCAL_HOST, selectNeed, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useRowStatuses, useSessionAvatar } from "@/state/store";
 import { Fold } from "./fold";
 import { rowEnd, STEP, X0, yieldToActions } from "./row";
 import { statusLabels, StatusSlot } from "./status-slot";
@@ -41,8 +41,10 @@ function Topics({ id, topics }: { id: string; topics: TaskNode[] }) {
   );
 }
 
+const NONE: TaskNode[] = [];
+
 /** 这一行的状态，和由它得出的头像状态。任务面板上有事等用户决定也算等待；收起时，下面更要紧的状态也标在这里。 */
-function useAgentStatus(id: string, note: string | undefined, below: TaskNode[]) {
+export function useAgentStatus(id: string, note: string | undefined, below = NONE) {
   const row = useRowStatus(id);
   const failed = useApp((state) => selectNeed(state, id) === "error");
   const urgent = useUrgent(below);
@@ -52,8 +54,6 @@ function useAgentStatus(id: string, note: string | undefined, below: TaskNode[])
   const asked = urgent === "waiting" || urgent === "error";
   return { status, inside: status !== own, mood: moodOf(status === own || asked ? status : own, failed || urgent === "error") };
 }
-
-const NONE: TaskNode[] = [];
 
 /** 一个 Domo 占两行，下面是它的话题和原生子助手，默认收起。hidden 是它派出的、没有在别处列出的任务，只有正打开的留一行。 */
 function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note }: { node: TaskNode; topics?: TaskNode[]; hidden?: TaskNode[]; note?: string }) {
@@ -65,8 +65,7 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
   const offline = useApp((state) => !sessionOnline(state, id));
   const selected = useApp((state) => state.selectedId === id);
   const summary = useApp((state) => sessionHost(state, id)?.agentTexts[id]);
-  const avatar = session?.superAgentSettings?.avatar;
-  const image = useApp((state) => avatar?.type === "image" ? sessionHost(state, id)?.avatars[avatar.id] : undefined);
+  const avatar = useSessionAvatar(id);
   const dispatched = useApp((state) => state.sessionOrder.filter((item) => state.sessions[item]?.session?.delegatedFrom?.sessionId === id).length);
   const key = `topics:${id}`;
   const open = useShell((state) => !!state.expanded[key]);
@@ -91,7 +90,7 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
         className={cn(offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}
       >
         <TaskTrigger id={id} selected={selected} className="h-11.5 w-full items-center gap-2 pr-2" style={{ paddingLeft: X0 }}>
-          <DomoAvatar avatar={avatar} image={image} id={id} mood={mood} size={AVATAR} />
+          <DomoAvatar {...avatar} id={id} mood={mood} size={AVATAR} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span
               className={cn(

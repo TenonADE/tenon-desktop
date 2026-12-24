@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AnswerDevice, AssistSettings, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
+  AnswerDevice, AssistSettings, AvatarUpdate, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
@@ -65,6 +65,8 @@ export interface Draft {
   config?: SessionConfig;
   /** 建好后加入的对话分组。 */
   group?: Group;
+  /** 新 Domo 的头像，建好后设置。null 表示用默认形象。 */
+  avatar?: AvatarUpdate | null;
   /** 正在给哪个总管开新话题。before 是在这之前的新任务草稿，离开时恢复。 */
   topic?: { mainId: string; before: Draft };
 }
@@ -241,6 +243,16 @@ export const composerHost = (state: AppState) => state.selectedId ? sessionHost(
 /** 不能改这台电脑和它的项目的名称、图标的原因，能改时为 undefined。 */
 export const displayLocked = (host: HostState) =>
   host.connection.status !== "open" ? "display.offline" : host.features.displaySettings ? undefined : "display.unsupported";
+
+/** 这台电脑能不能保存 Domo 的头像。 */
+export const supportsAvatar = ({ features }: HostState) => features.superAgentSettings && features.sessionOrganization;
+
+/** 已保存的头像。上传的图片没读到时没有 image。 */
+export function useSessionAvatar(id: string) {
+  const avatar = useSlice(id, ({ session }) => session?.superAgentSettings?.avatar);
+  const image = useApp((state) => avatar?.type === "image" ? sessionHost(state, id)?.avatars[avatar.id] : undefined);
+  return { avatar, image };
+}
 
 export function peerHostName(state: AppState, peerId: string): string {
   const host = state.hosts[peerHostId(state, peerId)];

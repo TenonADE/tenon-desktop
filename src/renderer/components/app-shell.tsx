@@ -1,4 +1,4 @@
-import { ChevronRight, MessageSquarePlus, MessageSquareText, ShieldCheck, Waypoints } from "lucide-react";
+import { ChevronRight, MessageSquarePlus, MessageSquareText, ShieldCheck } from "lucide-react";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
@@ -7,13 +7,14 @@ import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
 import { newTopic, openSession, setPage } from "@/state/actions";
 import { SIDEBAR, useShell, useSidebarOpen } from "@/state/shell";
-import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp } from "@/state/store";
+import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp, useSessionAvatar } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
 import { DisplayDialog } from "./computers/display-dialog";
 import { AddHostDialog, RemoveHostDialog, RemoveProjectDialog } from "./computers/host-dialogs";
 import { DirectoryDialog } from "./computers/directory-dialog";
 import { ConnectHostDialog } from "./connect-host-dialog";
+import { DomoAvatar } from "./domo-avatar";
 import { HistoryDialog } from "./history-dialog";
 import { Home } from "./home";
 import { Lightbox } from "./lightbox";
@@ -29,7 +30,9 @@ import { SessionSettings } from "./settings/session-settings";
 import { SettingsPage } from "./settings/settings-page";
 import { SuperAgentPage } from "./settings/super-agent-page";
 import { MAIN_SPACE, ResizeHandle } from "./sidebar/resize-handle";
+import { useAgentStatus } from "./sidebar/agents";
 import { SidebarDialogs } from "./sidebar/dialogs";
+import { useNeeds } from "./sidebar/needs-you";
 import { Sidebar } from "./sidebar/sidebar";
 import { WindowTools } from "./sidebar/toolbar";
 import { TaskView } from "./task-view";
@@ -53,6 +56,15 @@ function MainLink({ id }: { id: string }) {
   );
 }
 
+/** 标题前的头像，状态和侧栏里那一行相同，下级任务的状态不算。 */
+function AgentMark({ id }: { id: string }) {
+  const avatar = useSessionAvatar(id);
+  const { rows } = useNeeds();
+  const note = rows.find((row) => row.id === id)?.note;
+  const { mood } = useAgentStatus(id, note);
+  return <DomoAvatar {...avatar} id={id} mood={mood} size={22} />;
+}
+
 function Header() {
   const t = useT();
   const selectedId = useApp((state) => state.selectedId);
@@ -68,9 +80,10 @@ function Header() {
     <TopBar>
       {/* 首页自己有大标题，顶栏只留给读屏。 */}
       {topicOf && <MainLink id={topicOf} />}
+      {selectedId && agent && <AgentMark id={selectedId} />}
       <h1 title={title} className={selectedId || topicOf ? "min-w-0 truncate text-[13px] font-medium" : "sr-only"}>{heading}</h1>
       {topicOf && selectedId && <Pill><MessageSquareText />{t("topic.pill")}</Pill>}
-      {selectedId && agent && <Pill><Waypoints />{t("app.superAgent")}</Pill>}
+      {selectedId && agent && <Pill>{t("app.superAgent")}</Pill>}
       {runtime && <Pill>{runtime}</Pill>}
       {selectedId && <MirrorPill sessionId={selectedId} />}
       {unattended && (

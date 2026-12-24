@@ -2,13 +2,15 @@
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
-  Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
+  AvatarUpdate, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { MAX_ATTACHMENTS } from "../lib/attachments";
+import { randomAvatar } from "../lib/avatar";
+import { imageUrl } from "../lib/avatar-image";
 import { coalesce } from "../lib/coalesce";
 import { peerErrorHint } from "../lib/peers";
 import { applyPlugins, coordinatorPlugin, isCoordinator, manageProjects, superAgent as agentBinding } from "../lib/plugins";
@@ -29,7 +31,7 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionRuntime,
+  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionRuntime, supportsAvatar,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat,
 } from "./store";
@@ -959,8 +961,10 @@ export function newDraft(options: { hostId?: string; projectId?: string; coordin
   const prior = state.draft.hostId === hostId ? state.draft.plugins : undefined;
   // 在某个项目里新建总管时先负责这个项目，没指定时取第一个。
   const managed = projectId ?? (state.draft.hostId === hostId ? state.draft : defaultDraft(host)).projectId;
+  // 换电脑或离开再回来，还是原来的头像。
+  const { avatar = agent && randomAvatar() } = state.draft;
   setDraft({
-    hostId, ...(projectId && { projectId }), group,
+    hostId, ...(projectId && { projectId }), group, avatar,
     plugins: agent ? [{ pluginId: agent.manifest.id, ...(managed && { projectIds: [managed] }) }] : prior?.filter(({ pluginId }) => !coordinators.includes(pluginId)),
   });
   selectSession(null);
@@ -1058,7 +1062,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const c = clientFor(draft.hostId);
   const installed = draftHost(state).plugins;
   const group = draftGroup(state);
-  const { projectId, runtimeId, remote, plugins, topic } = draft;
+  const { projectId, runtimeId, remote, plugins, topic, avatar } = draft;
   const config = mergeConfig(draft.config ?? {}, {});
   try {
     const agent = agentBinding(plugins, installed);
@@ -1076,6 +1080,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     });
     if (!active(c)) return;
     saveSessions(c.hostId, [session], "add");
+    if (agent && avatar && supportsAvatar(draftHost(state))) void setAvatar(session.id, avatar).catch((error) => toastError(t("avatar.createFailed"), errorText(error)));
     post(session.id, { ...item, direct: true }, "send");
     if (group) void setChatGroup(session.id, group);
     // 创建期间仍可增删附件，只从原草稿扣除这次发送的内容。
@@ -1089,7 +1094,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
       flushInputs();
     }
     if (now.draft === draft && topic) leaveTopic();
-    else if (now.draft === draft) setDraft({ plugins: [], config: undefined, group: undefined });
+    else if (now.draft === draft) setDraft({ plugins: [], config: undefined, group: undefined, avatar: undefined });
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
   } catch (error) {
     if (active(c)) toastError(t("error.send"), errorText(error));
@@ -1305,6 +1310,18 @@ export function setDelegationTools(sessionId: string, enabled: boolean) {
 /** 只传要改的项，null 恢复默认。失败由调用方提示。 */
 export async function setSuperAgentSettings(sessionId: string, change: Omit<SetSuperAgentSettings, "type" | "sessionId">): Promise<void> {
   putSession(sessionId, await sessionClient(sessionId).request({ type: "SetSuperAgentSettings", sessionId, ...change }));
+}
+
+/** 设置头像，null 恢复默认。失败由调用方提示。 */
+export async function setAvatar(sessionId: string, avatar: AvatarUpdate | null): Promise<void> {
+  const c = sessionClient(sessionId);
+  const session = await c.request({ type: "SetSuperAgentSettings", sessionId, avatar });
+  const saved = session.superAgentSettings?.avatar;
+  // 刚上传的图片不用再读一次。
+  if (avatar?.type === "image" && saved?.type === "image") {
+    updateHost(c.hostId, ({ avatars }) => ({ avatars: { ...avatars, [saved.id]: imageUrl(avatar.data) } }));
+  }
+  putSession(sessionId, session);
 }
 
 export async function loadGlobalDelegationTools(hostId: string): Promise<void> {
