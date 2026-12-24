@@ -89,7 +89,7 @@ test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加
 
     await settings.getByRole("button", { name: "撤销 Demo tablet" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "撤销" }).click();
-    await expect(settings.getByText("还没有电脑能访问这台。")).toBeVisible();
+    await expect(settings.getByText("还没有设备能访问这台。")).toBeVisible();
 
     // 从“远程连接”添加，格式不对时留在弹窗里。
     await openAddComputer(page);
