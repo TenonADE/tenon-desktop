@@ -67,8 +67,13 @@ export type Route = (typeof ROUTES)[number];
  */
 export type DialFailure = "unreachable" | "relayUnreachable" | "relayLimited" | "relayUnsupported" | "offline" | "handshake";
 
-/** unavailable 表示没有这条途径，rejected 表示对方明确拒绝，不会因重试而改变。 */
-export type OpenFailure = DialFailure | "unavailable" | "rejected";
+/**
+ * 另外几种不属于网络问题：
+ * - unavailable：没有这条途径；
+ * - rejected：对方不再信任本机，停止重连，等重新配对；
+ * - incompatible：版本不兼容，隔较长时间再试，任一端更新后自动恢复。
+ */
+export type OpenFailure = DialFailure | "unavailable" | "rejected" | "incompatible";
 
 export type TransportOpenResult = { ok: true } | { ok: false; error: string; failure?: OpenFailure };
 

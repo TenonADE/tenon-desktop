@@ -6,9 +6,8 @@
 import { join } from "node:path";
 import { connect, type Socket } from "node:net";
 import { MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
-import type { HostDirectory } from "./hosts";
-import { ConnectionRejected } from "@tenonade/protocol/connection";
-import { DialError, type DaemonLink } from "./remote-link";
+import { failureOf, type HostDirectory } from "./hosts";
+import type { DaemonLink } from "./remote-link";
 import { Channels, LOCAL_HOST, MAX_LINE_BYTES, type LinkClosed, type Route, type TransportOpenResult } from "../shared/bridge";
 import { t } from "./language";
 import { prepareDaemon, startDaemon, tenonHome } from "./local-daemon";
@@ -174,7 +173,7 @@ export async function openTransport(
     close(t("main.connectFailed"));
     return {
       ok: false, error: error instanceof Error ? error.message : t("main.connectFailed"),
-      failure: error instanceof DialError ? error.failure : error instanceof Error && error.cause instanceof ConnectionRejected ? "rejected" : undefined,
+      failure: failureOf(error),
     };
   }
 }

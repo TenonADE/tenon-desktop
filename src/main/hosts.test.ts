@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ConnectionRejected, PairingOffer } from "@tenonade/protocol/connection";
 import type Bonjour from "bonjour-service";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { HostDirectory } from "./hosts";
+import { failureOf, HostDirectory } from "./hosts";
 import { openRemote } from "./remote-link";
 
 type Browser = Pick<Bonjour.Browser, "update" | "expire" | "stop"> & {
@@ -16,7 +16,7 @@ vi.mock("bonjour-service", () => ({
     destroy() {}
   },
 }));
-vi.mock("./remote-link", () => ({ openRemote: vi.fn<typeof openRemote>(), clientIdOf: () => "desktop-a" }));
+vi.mock("./remote-link", async (original) => ({ ...await original<object>(), openRemote: vi.fn<typeof openRemote>(), clientIdOf: () => "desktop-a" }));
 
 const relay = { url: "wss://relay.example.com", routeId: "rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq" };
 const signal = new AbortController().signal;
@@ -141,13 +141,18 @@ it.each([
   ]);
 });
 
-it("对方明确拒绝时说明原因，并保留原错误供停止重连", async () => {
+it("对方明确拒绝时说明原因，并只有不再信任时停止重连", async () => {
   const { directory } = emptyDirectory([{ deviceId: "mac", name: "Mac", publicKey: "a", addresses: ["10.0.0.1:1"], relay }]);
   const cause = new ConnectionRejected("unknown_client");
   vi.mocked(openRemote).mockRejectedValue(cause);
   for (const route of ["direct", "relay"] as const) {
     await expect(directory.connect("a", route, signal)).rejects.toMatchObject({ message: "对方不再信任这台电脑，请重新配对", cause });
   }
+  expect(failureOf(await directory.connect("a", "direct", signal).catch((error: unknown) => error))).toBe("rejected");
+  vi.mocked(openRemote).mockRejectedValue(new ConnectionRejected("version"));
+  const version: unknown = await directory.connect("a", "direct", signal).catch((error: unknown) => error);
+  expect(version).toMatchObject({ message: "两台电脑的 Tenon 版本不兼容，请都更新到最新版" });
+  expect(failureOf(version)).toBe("incompatible");
   vi.mocked(openRemote).mockReset();
 });
 

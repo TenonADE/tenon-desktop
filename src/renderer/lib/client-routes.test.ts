@@ -99,6 +99,29 @@ it("先连上 relay 时先用，直连成功后切过去，会话从处理到的
   client.stop();
 });
 
+it("旧连接断开时，插件动作等重复执行会有影响的命令不重发，报连接断开", async () => {
+  const { client, last, requests } = setup({ plugins: true, builtinPlugins: true, projectRemoval: true });
+  await last("relay").open();
+  const relay = last("relay");
+  relay.held = [];
+  const lost = [
+    client.request({ type: "InvokePluginAction", pluginId: "p", viewId: "v", actionId: "a", values: {} }),
+    client.request({ type: "SetPluginEnabled", pluginId: "p", enabled: true }),
+    client.request({ type: "RemoveProject", projectId: "p" }),
+  ].map((request) => expect(request).rejects.toThrow("断开"));
+  const read = client.request({ type: "GetAgentApproval" });
+  await last("direct").open();
+  relay.drop();
+  await Promise.all(lost);
+  await expect(read).resolves.toMatchObject({ type: "AgentApproval" });
+  for (const type of ["InvokePluginAction", "SetPluginEnabled", "RemoveProject"] as const) {
+    expect(requests(relay, type)).toHaveLength(1);
+    expect(requests(last("direct"), type)).toEqual([]);
+  }
+  expect(client.route).toBe("direct");
+  client.stop();
+});
+
 it("旧连接没有在途请求时立即关闭；直连先连上就放弃 relay", async () => {
   const first = setup();
   await first.last("relay").open();
@@ -196,6 +219,41 @@ it("对方明确拒绝时全部停下，重新配对后再连；已有连接在�
   last("direct").fail(new OpenError("不再信任", "rejected"));
   await settle();
   expect(statuses.at(-1)).toEqual(["open", undefined]);
+  client.stop();
+});
+
+it("版本不兼容时隔较长时间再试，窗口获得焦点时立即试，更新后恢复", async () => {
+  const { client, last, count, statuses } = setup();
+  last("direct").fail(new OpenError("版本不兼容", "incompatible"));
+  last("relay").fail(new OpenError("不在线", "offline"));
+  await settle();
+  // 直连已经问到了原因，不被 relay 的盖掉。
+  expect(statuses.at(-1)).toEqual(["rejected", "版本不兼容"]);
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(count("direct")).toBe(1);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(count("direct")).toBe(2);
+  last("direct").fail(new OpenError("版本不兼容", "incompatible"));
+  await settle();
+  client.retry();
+  expect(count("direct")).toBe(3);
+  await last("direct").open();
+  expect(statuses.at(-1)).toEqual(["open", undefined]);
+  expect(client.route).toBe("direct");
+  client.stop();
+});
+
+it("业务握手被拒绝也按版本不兼容重试", async () => {
+  const { client, last, count, statuses } = setup();
+  last("relay").fail(new OpenError("没有", "unavailable"));
+  last("direct").held = [];
+  await last("direct").open();
+  last("direct").receive({ type: "Reject", versions: { min: 98, max: 99 }, reason: "no-common-version" });
+  expect(statuses.at(-1)?.[0]).toBe("rejected");
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(count("direct")).toBe(2);
+  await last("direct").open();
+  expect(statuses.at(-1)?.[0]).toBe("open");
   client.stop();
 });
 

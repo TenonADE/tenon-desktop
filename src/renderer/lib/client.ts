@@ -38,7 +38,7 @@ type ResultOf<C extends Command> = Extract<CommandResult, { type: (typeof comman
 
 /** 第 n 次重试前的等待时间，超出后取最后一项。 */
 const RELAY_DELAYS = [1000, 2000, 5000, 10_000, 30_000];
-/** 已经连上，再试更优途径的间隔。 */
+/** 已经连上时再试更优途径，或版本不兼容时等对方更新的间隔。 */
 const UPGRADE_DELAYS = [30_000, 60_000, 120_000, 300_000];
 /** relay 限流时至少隔这么久。 */
 const LIMITED_DELAY = 60_000;
@@ -69,6 +69,29 @@ const PLUGIN_COMMANDS = new Set<Command["type"]>([
 const CONTEXT_COMMANDS = new Set<Command["type"]>(["RefreshContext", "GetContextStatus", "GetContextSettings", "SetContextSettings"]);
 
 const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPanel", "PluginPanelMessage", "ClosePluginPanel"]);
+
+/**
+ * 换途径时旧连接没等到结果就断了，可以在新连接上重发的命令。没列出的都不重发，新增命令先核对 daemon 再加进来。
+ * 依据是 daemon 的 `api/connection.ts` 和 `core/core.ts`。
+ *
+ * 不重发的写操作：InvokePluginAction 直接调用插件，会再执行一次；SetPluginEnabled 会再次启停进程，停止期间还会报忙；
+ * RemoveProject 第二次报项目不存在，也拿不回受影响的总管。
+ */
+const RESENDABLE = new Set<Command["type"]>([
+  // 按请求 ID 写回执，重发得到第一次的结果。
+  "CreateSession", "ForkSession", "OpenTopic", "UpdateSession", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "CancelSession",
+  "DecideApproval", "AnswerQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
+  "SetGlobalDelegationTools", "SetAgentApproval", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
+  "SetInstructionSettings", "RefreshContext", "UpdateRuntime",
+  // 没有回执，只读取或重新探测。
+  "ListProjects", "ListSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
+  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SuggestInput", "ReadHistory", "ReadAttachment",
+  "GetSnapshot", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAgentApproval", "GetAssistSettings",
+  "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetLogStatus", "GetPluginView", "GetPluginAsset",
+  "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
+  // 没有回执，但重复执行结果相同：附件分段按位置去重，已有的项目和绑定原样返回，其余写入固定的值或清空。
+  "UploadAttachment", "AddProject", "BindDelegationPeer", "UpdateProject", "UpdateDevice", "SetTestLogging", "ClearLogs",
+]);
 
 export type ConnectionStatus = "connecting" | "open" | "reconnecting" | "rejected" | "closed";
 
@@ -245,7 +268,7 @@ export class ProtocolClient {
     for (const link of this.links) this.drop(link, reason);
   }
 
-  /** daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。断线后结果不明时，用原来的 ID 重发同一条命令不会执行两次。
+  /** daemon 按请求 ID 持久化写回执，跨窗口、跨重启也不能复用。换途径后只自动重发 RESENDABLE 里的命令。
    *  signal 中止时让 daemon 停下，只用于读取类命令。 */
   request<C extends Command>(command: C, requestId: string = crypto.randomUUID(), signal?: AbortSignal): Promise<ResultOf<C>> {
     const { link } = this;
@@ -307,8 +330,8 @@ export class ProtocolClient {
       }));
     }
     return this.requestOn(link, command, requestId, signal).catch((error) => {
-      // 换了途径，旧连接没等到结果就断了：用同一个 ID 在新连接上重发。
-      if (!(error instanceof LinkLost) || !this.link || this.link === link) throw error;
+      // 换了途径，旧连接没等到结果就断了：能重发的用同一个 ID 在新连接上重发。
+      if (!(error instanceof LinkLost) || !RESENDABLE.has(command.type) || !this.link || this.link === link) throw error;
       return this.request(command, requestId, signal);
     });
   }
@@ -501,23 +524,20 @@ export class ProtocolClient {
     this.drop(link, error.message);
     dialer.available = error.failure !== "unavailable";
     if (!dialer.available) return;
-    if (error.failure === "rejected" && !this.link) return this.reject(error.message);
+    if (error.failure === "rejected" && !this.link) {
+      this.halt(error.message);
+      return this.setStatus("rejected", error.message);
+    }
     dialer.failure = error;
     this.retryLater(link.route);
     if (!this.link) this.setWaiting();
-  }
-
-  /** 对方明确拒绝不会因重试而改变，停止重连。 */
-  private reject(detail: string): void {
-    this.halt(detail);
-    this.setStatus("rejected", detail);
   }
 
   private retryLater(route: Route): void {
     const dialer = this.dialers.get(route)!;
     const failure = dialer.failure?.failure;
     if (failure === "relayUnsupported") return;
-    const delays = this.link ? UPGRADE_DELAYS : route === "relay" ? RELAY_DELAYS : this.reconnectDelays;
+    const delays = this.link || failure === "incompatible" ? UPGRADE_DELAYS : route === "relay" ? RELAY_DELAYS : this.reconnectDelays;
     const delay = failure === "relayLimited" ? LIMITED_DELAY : delays[Math.min(dialer.attempt++, delays.length - 1)] ?? 1000;
     dialer.timer = setTimeout(() => void this.dial(route), delay);
   }
@@ -536,9 +556,12 @@ export class ProtocolClient {
     dialer.failure = undefined;
   }
 
-  /** 正在等待重试。有 relay 时以 relay 的原因为准，它能区分电脑在不在线。 */
-  private setWaiting(detail = [...this.dialers.values()].findLast((dialer) => dialer.available)?.failure?.message): void {
-    this.setStatus(this.everOpened ? "reconnecting" : "connecting", detail);
+  /** 正在等待重试。任一途径确认版本不兼容就显示被拒绝，否则有 relay 时以 relay 的原因为准，它能区分电脑在不在线。 */
+  private setWaiting(detail?: string): void {
+    const failures = [...this.dialers.values()].filter((dialer) => dialer.available).map((dialer) => dialer.failure);
+    const incompatible = failures.find((error) => error?.failure === "incompatible");
+    if (incompatible) return this.setStatus("rejected", incompatible.message);
+    this.setStatus(this.everOpened ? "reconnecting" : "connecting", detail ?? failures.at(-1)?.message);
   }
 
   /** 会话不再属于任何连接，下次连上时从处理到的位置重新订阅。 */
@@ -678,9 +701,9 @@ export class ProtocolClient {
   }
 
   private onHandshake(link: Link, message: Message): void {
-    // 版本不兼容不会因重试而改变。已有别的连接在用时，只当这条途径没连上。
+    // 信任在加密握手时已经核对，这里的拒绝都是协议对不上。
     const refuse = (detail: string) =>
-      this.onDialFailed(this.dialers.get(link.route)!, link, new OpenError(detail, "rejected"));
+      this.onDialFailed(this.dialers.get(link.route)!, link, new OpenError(detail, "incompatible"));
     if (message.type === "Reject") return refuse(t("client.refused", { reason: message.reason }));
     if (message.type !== "Welcome") return;
     let chosen: number | null;

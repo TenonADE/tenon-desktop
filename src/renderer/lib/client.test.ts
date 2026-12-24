@@ -211,7 +211,7 @@ describe("ProtocolClient", () => {
     client.stop();
   });
 
-  it("daemon 拒绝版本时停止重连", async () => {
+  it("daemon 拒绝版本时不按断线的间隔重连", async () => {
     const statuses: ConnectionStatus[] = [];
     let opened = 0;
     const client = new ProtocolClient({

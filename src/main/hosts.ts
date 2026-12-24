@@ -5,9 +5,9 @@ import { join } from "node:path";
 import type { HostRoutes } from "@tenonade/protocol";
 import { ConnectionRejected, generateKeyPair, parseMdnsTxt, parsePairingLink, type PairingRelay } from "@tenonade/protocol/connection";
 import Bonjour from "bonjour-service";
-import type { HostInfo, PendingPeer, Route } from "../shared/bridge";
+import type { HostInfo, OpenFailure, PendingPeer, Route } from "../shared/bridge";
 import { t } from "./language";
-import { clientIdOf, openRemote } from "./remote-link";
+import { clientIdOf, DialError, openRemote } from "./remote-link";
 
 interface Host {
   deviceId: string;
@@ -48,6 +48,12 @@ function explain(error: unknown): never {
     version: t("main.versionIncompatible"),
   };
   throw new Error(reasons[error.reason], { cause: error });
+}
+
+/** 连不上的原因，决定渲染层怎么重试。 */
+export function failureOf(error: unknown): OpenFailure | undefined {
+  if (error instanceof DialError) return error.failure;
+  if (error instanceof Error && error.cause instanceof ConnectionRejected) return error.cause.reason === "version" ? "incompatible" : "rejected";
 }
 
 // TXT 只用来找地址。即使广播与已配对主机同名，也不能更改本地信任。
