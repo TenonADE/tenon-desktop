@@ -211,7 +211,7 @@ export class MockDaemon {
   /** 所有连接收到的客户端消息，测试用来检查 Subscribe 的 cursor 和 Credit。 */
   readonly received: Message[] = [];
   readonly sessions = new Map<string, MockSession>();
-  readonly projects: Project[];
+  projects: Project[];
   /** 已移除的项目：任务保留但不列出，重新添加同一目录时恢复。 */
   private readonly removed: Project[] = [];
   readonly runtimes: Runtime[];
@@ -384,17 +384,24 @@ export class MockDaemon {
     this.update(session.id, rest);
   }
 
+  private groupMembers(groupId: string): Session[] {
+    return [...this.sessions.values()].map(({ session }) => session).filter(({ group }) => group?.id === groupId);
+  }
+
   private updateSession(command: UpdateSession): Session {
     const { session } = this.must(command.sessionId);
     if (session.readOnly) throw commandError("ReadOnlySession", "只读会话不能修改");
-    const { title, pinned, archived } = command;
+    const { title, pinned, pin, snoozedUntil, group, archived } = command;
     if (archived && this.family(session.id).some((id) => this.busy(id))) throw commandError("SessionBusy", "会话还在进行中");
     if (archived === false) this.unarchive(session.id);
     const current = this.must(command.sessionId).session;
+    const scope = pinned === undefined ? pin : pinned ? "global" as const : null;
     const next: Session = {
       ...current,
       ...(title === undefined ? {} : { title, titleSource: "user" as const }),
-      ...(pinned === undefined ? {} : { pinned }),
+      ...(scope === undefined ? {} : { pinned: scope === "global", pin: scope ? { scope, at: Date.now() } : undefined }),
+      ...(snoozedUntil === undefined ? {} : { snoozedUntil: snoozedUntil ?? undefined }),
+      ...(group === undefined ? {} : { group: group ? this.groupMembers(group.id)[0]?.group ?? { ...group, updatedAt: Date.now() } : undefined }),
       ...(archived ? { archived } : {}),
     };
     return JSON.stringify(next) === JSON.stringify(current) ? current : this.update(session.id, next);
@@ -1075,9 +1082,18 @@ export class MockDaemon {
       case "UpdateProject": {
         const at = this.projects.findIndex((project) => project.id === command.projectId);
         const project = this.projects[at]!;
-        this.projects[at] = display(project, project.path.split("/").pop()!, command);
+        const { group } = command;
+        this.projects[at] = { ...display(project, project.path.split("/").pop()!, command), ...(group === undefined ? {} : { group: group ?? undefined }) };
         this.listChanged("projects");
         return this.projects[at];
+      }
+      case "UpdateGroup": {
+        const { list, groupId, name } = command;
+        if (list === "projects") {
+          this.projects = this.projects.map((project) => project.group?.id === groupId ? { ...project, group: name ? { id: groupId, name } : undefined } : project);
+          this.listChanged("projects");
+        } else for (const session of this.groupMembers(groupId)) this.update(session.id, { ...session, group: name ? { id: groupId, name, updatedAt: Date.now() } : undefined });
+        return { type: "Ok" };
       }
       case "RemoveProject":
         return this.removeProject(command.projectId);
@@ -1198,7 +1214,7 @@ export class MockDaemon {
         if (s.activeTurn) throw commandError("TurnBusy", "会话正在运行");
         const attachments = this.attached(s.session, command.attachments);
         const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers);
-        if (command.config) this.update(command.sessionId, { ...s.session, config: command.config });
+        if (command.config || s.session.snoozedUntil) this.update(command.sessionId, { ...s.session, ...(command.config ? { config: command.config } : {}), snoozedUntil: undefined });
         return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo).turn;
       }
       case "DecideDelegation": {
