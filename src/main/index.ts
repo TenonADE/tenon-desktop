@@ -244,13 +244,13 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: error instanceof Error ? error.message : t("main.connectFailed") };
       }
     });
-    ipcMain.handle(Channels.hostsPendingPeer, (event, id: string) => {
+    ipcMain.handle(Channels.hostsPendingPeer, (event, id: string, peerRelay: boolean) => {
       checkSender(event);
-      return hosts().takePendingPeer(id);
+      return hosts().takePendingPeer(id, peerRelay);
     });
-    ipcMain.handle(Channels.hostsFinishPeer, (event, id: string, updateId: string) => {
+    ipcMain.handle(Channels.hostsFinishPeer, (event, id: string, updateId: string, peerRelay: boolean) => {
       checkSender(event);
-      hosts().finishPeer(id, updateId);
+      hosts().finishPeer(id, updateId, peerRelay);
     });
     ipcMain.handle(Channels.hostsSaveRoutes, (event, id: string, routes: HostRoutes, direct: boolean) => {
       checkSender(event);

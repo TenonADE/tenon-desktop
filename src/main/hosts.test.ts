@@ -59,15 +59,15 @@ it("重连优先尝试配对地址，只用与已固定公钥匹配的发现记�
     trustedHost: { deviceId: "mac", publicKey: Buffer.from(publicKey, "base64url") },
   });
   expect(find).toHaveBeenCalledTimes(2);
-  expect(directory.takePendingPeer(publicKey)).toBeUndefined();
+  expect(directory.takePendingPeer(publicKey, false)).toBeUndefined();
   dial.mockResolvedValueOnce(connected(Buffer.from(publicKey, "base64url"), "10.0.0.2:43127"));
   await directory.connect(publicKey, "direct", signal);
-  const update = directory.takePendingPeer(publicKey)!;
+  const update = directory.takePendingPeer(publicKey, false)!;
   expect(update).toMatchObject({
     addresses: ["10.0.0.2:43127", "10.0.0.1:43127"], pairedClientId: "desktop-a", restoreOutbound: false,
   });
   const reopened = new HostDirectory(dir);
-  expect(reopened.takePendingPeer(publicKey)).toEqual(update);
+  expect(reopened.takePendingPeer(publicKey, false)).toEqual(update);
   reopened.close();
   expect(directory.list()).toHaveLength(1);
   directory.remove(publicKey);
@@ -88,21 +88,21 @@ it("只有接受新邀请的第一次关联能恢复出站，未完成的关联�
   };
   const first = new HostDirectory(dir);
   const { id } = await invite(first);
-  const pending = first.takePendingPeer(id)!;
+  const pending = first.takePendingPeer(id, false)!;
   expect(pending.restoreOutbound).toBe(true);
-  expect(first.takePendingPeer(id)).toEqual({ ...pending, restoreOutbound: false });
+  expect(first.takePendingPeer(id, false)).toEqual({ ...pending, restoreOutbound: false });
   first.close();
   const second = new HostDirectory(dir);
-  expect(second.takePendingPeer(id)).toEqual({ ...pending, restoreOutbound: false });
+  expect(second.takePendingPeer(id, false)).toEqual({ ...pending, restoreOutbound: false });
   await invite(second);
-  second.finishPeer(id, pending.updateId);
-  const latest = second.takePendingPeer(id)!;
+  second.finishPeer(id, pending.updateId, false);
+  const latest = second.takePendingPeer(id, false)!;
   expect(latest.restoreOutbound).toBe(true);
   expect(latest.updateId).not.toBe(pending.updateId);
-  second.finishPeer(id, latest.updateId);
+  second.finishPeer(id, latest.updateId, false);
   second.close();
   const third = new HostDirectory(dir);
-  expect(third.takePendingPeer(id)).toBeUndefined();
+  expect(third.takePendingPeer(id, false)).toBeUndefined();
   third.close();
 });
 
@@ -111,9 +111,12 @@ function emptyDirectory(hosts?: object[]) {
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   find.mockReturnValue({ services: [], update() {}, expire() {}, stop() {} });
   if (hosts) writeFileSync(join(dir, "paired-hosts.json"), JSON.stringify({ hosts }));
-  const directory = new HostDirectory(dir);
-  onTestFinished(() => directory.close());
-  return { directory, saved: () => JSON.parse(readFileSync(join(dir, "paired-hosts.json"), "utf8")).hosts[0] };
+  const reopen = () => {
+    const directory = new HostDirectory(dir);
+    onTestFinished(() => directory.close());
+    return directory;
+  };
+  return { directory: reopen(), reopen, saved: () => JSON.parse(readFileSync(join(dir, "paired-hosts.json"), "utf8")).hosts[0] };
 }
 
 it.each([
@@ -129,8 +132,11 @@ it.each([
   expect(dial.mock.calls[0]?.[0]).toMatchObject({ addresses, ...(invited && { relay: invited }) });
   expect(saved().addresses).toEqual(addresses);
   expect(saved().relay).toEqual(invited);
-  // 本机 daemon 之间只直连，没有直连地址时先不关联，待办留着。
-  expect(directory.takePendingPeer(id)?.addresses).toEqual(addresses.length ? addresses : undefined);
+  // 本机 daemon 不支持 relay 又没有地址时登记不了，恢复出站的动作留到支持以后。
+  expect(directory.takePendingPeer(id, false)).toMatchObject({ addresses, restoreOutbound: addresses.length > 0 });
+  const pending = directory.takePendingPeer(id, true)!;
+  expect(pending).toMatchObject({ addresses, restoreOutbound: !addresses.length });
+  expect(pending.relay).toEqual(invited);
   expect(saved().pendingPeer).toBeDefined();
 
   dial.mockClear().mockResolvedValue(connected(publicKey, addresses[0]));
@@ -165,15 +171,19 @@ it("旧文件直接可用，推送的地址整体替换，补上 relay，关掉�
     directory.saveRoutes("a", { type: "HostRoutes", addresses, ...(next && { relay: next }) }, direct);
   expect(directory.list()).toEqual([{ id: "a", name: "Mac" }]);
 
-  // 只补上 relay，直连地址没变，不惊动本机 daemon。
-  expect(push(["10.0.0.1:1", "10.0.0.2:1"], true, relay)).toBe(false);
+  // 只补上 relay，直连地址没变，也要更新本机 daemon 的登记。
+  expect(push(["10.0.0.1:1", "10.0.0.2:1"], true, relay)).toBe(true);
   expect(saved()).toMatchObject({ relay, lastAddress: "10.0.0.2:1" });
-  expect(directory.takePendingPeer("a")).toBeUndefined();
+  const added = directory.takePendingPeer("a", true)!;
+  expect(added).toMatchObject({ addresses: ["10.0.0.2:1", "10.0.0.1:1"], relay, pairedClientId: "desktop-a" });
+  directory.finishPeer("a", added.updateId, true);
+  expect(push(["10.0.0.1:1", "10.0.0.2:1"], true, { routeId: relay.routeId, url: relay.url })).toBe(false);
+  expect(directory.takePendingPeer("a", true)).toBeUndefined();
 
   // 正在用的地址不在列表里时保留，本机 daemon 的登记跟着更新。
   expect(push(["10.0.0.3:1"], true, relay)).toBe(true);
   expect(saved().addresses).toEqual(["10.0.0.2:1", "10.0.0.3:1"]);
-  expect(directory.takePendingPeer("a")).toMatchObject({ addresses: ["10.0.0.2:1", "10.0.0.3:1"], pairedClientId: "desktop-a", restoreOutbound: false });
+  expect(directory.takePendingPeer("a", false)).toMatchObject({ addresses: ["10.0.0.2:1", "10.0.0.3:1"], pairedClientId: "desktop-a", restoreOutbound: false });
 
   // 经 relay 连着时旧地址不再保留，也不再优先。
   expect(push(["10.0.0.4:1"], false, relay)).toBe(true);
@@ -184,8 +194,34 @@ it("旧文件直接可用，推送的地址整体替换，补上 relay，关掉�
   expect(saved()).toMatchObject({ addresses: ["10.0.0.4:1"], relay });
   expect(push([], false, relay)).toBe(true);
   expect(saved()).toMatchObject({ addresses: [], relay });
-  expect(directory.takePendingPeer("a")).toBeUndefined();
+  expect(directory.takePendingPeer("a", true)).toMatchObject({ addresses: [], relay });
+  const moved = { ...relay, url: "wss://other.example.com" };
+  expect(push([], false, moved)).toBe(true);
+  expect(directory.takePendingPeer("a", true)).toMatchObject({ addresses: [], relay: moved });
   expect(push(["10.0.0.5:1"], false)).toBe(true);
   expect(saved().relay).toBeUndefined();
-  expect(directory.takePendingPeer("a")).toMatchObject({ addresses: ["10.0.0.5:1"] });
+  expect(directory.takePendingPeer("a", false)).toMatchObject({ addresses: ["10.0.0.5:1"] });
+  expect(directory.takePendingPeer("a", true)?.relay).toBeUndefined();
+});
+
+it("本机 daemon 第一次支持 relay 时，只给已保存 relay 的电脑补登记一次，重启后不重复", () => {
+  const host = { deviceId: "mac", name: "Mac", addresses: ["10.0.0.1:1"] };
+  // 桌面端以前保存了 relay，但登记时没有带上。
+  const { directory, saved, reopen } = emptyDirectory([{ ...host, publicKey: "a", relay }, { ...host, publicKey: "b" }]);
+  expect(directory.takePendingPeer("a", false)).toBeUndefined();
+  expect(directory.takePendingPeer("b", true)).toBeUndefined();
+  const pending = directory.takePendingPeer("a", true)!;
+  expect(pending).toMatchObject({ addresses: ["10.0.0.1:1"], relay, pairedClientId: "desktop-a", restoreOutbound: false });
+  // 没登记完就重启，待办还在。
+  expect(reopen().takePendingPeer("a", true)).toEqual(pending);
+  directory.finishPeer("a", pending.updateId, true);
+  expect(directory.takePendingPeer("a", true)).toBeUndefined();
+  expect(reopen().takePendingPeer("a", true)).toBeUndefined();
+
+  // 在旧 daemon 上登记的只有地址，升级后再补。
+  directory.saveRoutes("a", { type: "HostRoutes", addresses: ["10.0.0.2:1"], relay }, false);
+  directory.finishPeer("a", directory.takePendingPeer("a", false)!.updateId, false);
+  expect(saved().pendingPeer).toBeUndefined();
+  expect(directory.takePendingPeer("a", false)).toBeUndefined();
+  expect(directory.takePendingPeer("a", true)).toMatchObject({ addresses: ["10.0.0.2:1"], relay });
 });

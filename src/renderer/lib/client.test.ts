@@ -388,6 +388,38 @@ describe("跨机能力协商", () => {
   });
 });
 
+describe("登记其他电脑的 relay", () => {
+  const relay = { url: "wss://relay.example.com", routeId: "rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq" };
+  const peerId = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+  const command = { type: "RegisterPeerTarget" as const, peerId, deviceId: "b", name: "b", pairedClientId: "a" };
+  const register = () => ({ type: "PeerTarget" as const, peerId, deviceId: "b", name: "b", state: "connecting" as const, outboundEnabled: true });
+
+  it("本机旧 daemon 只收到带地址、不带 relay 的登记", async () => {
+    const old = new MockDaemon({ features: { peerBinding: true }, commands: { RegisterPeerTarget: register } });
+    const { client } = await connect(old);
+    for (const targets of [{ addresses: [], relay }, { addresses: ["10.0.0.1:1"], relay }, { addresses: [] }]) {
+      await expect(client.request({ ...command, ...targets })).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+    }
+    await client.request({ ...command, addresses: ["10.0.0.1:1"] });
+    expect(old.received.filter((m) => m.type === "Request")).toHaveLength(1);
+    client.stop();
+  });
+
+  it("只向本机声明 peerRelay，协商后可以只登记 relay", async () => {
+    const daemon = new MockDaemon({ features: { peerBinding: true, peerRelay: true }, commands: { RegisterPeerTarget: register } });
+    const { client } = await connect(daemon);
+    await client.request({ ...command, addresses: [], relay });
+    expect(daemon.received.at(-1)).toMatchObject({ command: { addresses: [], relay } });
+    const other = new ProtocolClient({ hostId: "other", open: daemon.open });
+    other.start();
+    await settle();
+    expect(daemon.received.at(-1)).toMatchObject({ type: "Hello", features: { peerBinding: true, peerRelay: false } });
+    expect(other.features.peerRelay).toBe(false);
+    client.stop();
+    other.stop();
+  });
+});
+
 describe("插件", () => {
   it("未协商 plugins 时插件命令在本端拒绝，不发给 daemon", async () => {
     const old = new MockDaemon();

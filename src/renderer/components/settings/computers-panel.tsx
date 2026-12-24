@@ -255,6 +255,7 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
         <Button size="sm" aria-label={t("host.removeTitle", { name })} onClick={remove}>{t("network.remove")}</Button>
       </div>
       {!online && host?.connection.detail && <p className="mt-1 text-xs text-fg-muted">{host.connection.detail}</p>}
+      {host?.peerNeedsUpgrade && <p className="mt-1 text-xs text-fg-muted">{t("host.peerUpgradeDetail")}</p>}
       {peer && (
         <div className="mt-1">
           <Toggle label={t("peer.outbound")} description={t("peer.outboundDesc")} checked={peer.outboundEnabled} onChange={(enabled) => void outbound(enabled)} />

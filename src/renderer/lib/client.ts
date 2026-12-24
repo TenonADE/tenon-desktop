@@ -44,7 +44,7 @@ const UPGRADE_DELAYS = [30_000, 60_000, 120_000, 300_000];
 const LIMITED_DELAY = 60_000;
 const WELCOME_TIMEOUT = 10_000;
 
-/** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。pluginPeer 只在 daemon 之间使用。 */
+/** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。pluginPeer 只在 daemon 之间使用，peerRelay 只向本机声明。 */
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
@@ -52,7 +52,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: false,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -209,6 +209,7 @@ export class ProtocolClient {
   features: Required<PeerFeatures> = negotiatePeerFeatures();
   /** 旧 daemon 不提供。 */
   daemon: Welcome["daemon"];
+  private readonly offered: Required<PeerFeatures>;
   private readonly reconnectDelays: number[];
   private readonly routes: readonly Route[];
   private readonly dialers: Map<Route, Dialer>;
@@ -222,6 +223,7 @@ export class ProtocolClient {
 
   constructor(private readonly options: ClientOptions) {
     this.hostId = options.hostId ?? LOCAL_HOST;
+    this.offered = { ...DESKTOP_FEATURES, peerRelay: this.hostId === LOCAL_HOST };
     this.creditWindow = options.creditWindow ?? 64;
     this.reconnectDelays = options.reconnectDelaysMs ?? [250, 500, 1000, 2000, 5000];
     this.routes = options.routes ?? ["direct"];
@@ -286,6 +288,8 @@ export class ProtocolClient {
       (!this.features.projectRemoval && command.type === "RemoveProject") ||
       (!this.features.lanControl && command.type === "SetLanEnabled") ||
       (!this.features.relayControl && (command.type === "GetRelayStatus" || command.type === "SetRelay")) ||
+      // 旧 daemon 把空地址当成格式错误，会断开本机连接。
+      (!this.features.peerRelay && command.type === "RegisterPeerTarget" && (command.relay || !command.addresses.length)) ||
       (!this.features.remoteUpdate && (command.type === "GetUpdateStatus" || command.type === "StartUpdate")) ||
       (!this.features.builtinPlugins && command.type === "SetPluginEnabled" && (this.hostId !== LOCAL_HOST || command.autoBind !== undefined)) ||
       (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
@@ -518,7 +522,7 @@ export class ProtocolClient {
     link.transport = transport;
     // 本机刚启动时可能要忙一会儿，不设时限。
     if (this.hostId !== LOCAL_HOST) link.welcomeTimer = setTimeout(() => this.onClose(link, t("client.noAnswer")), WELCOME_TIMEOUT);
-    this.send(link, { type: "Hello", versions: PROTOCOL_VERSIONS, features: DESKTOP_FEATURES });
+    this.send(link, { type: "Hello", versions: PROTOCOL_VERSIONS, features: this.offered });
   }
 
   private onDialFailed(dialer: Dialer, link: Link, error: OpenError): void {
@@ -618,7 +622,7 @@ export class ProtocolClient {
     }
     this.detach();
     old?.streams.clear();
-    this.features = negotiatePeerFeatures(DESKTOP_FEATURES, welcome.features);
+    this.features = negotiatePeerFeatures(this.offered, welcome.features);
     this.daemon = welcome.daemon;
     if (this.features.heartbeat) next.transport!.heartbeat?.();
     this.everOpened = true;

@@ -85,11 +85,13 @@ export interface HostInfo {
   name: string;
 }
 
-/** 一次配对或已验证的地址更新。只有新邀请的首次尝试可以恢复出站。 */
+/** 一次配对，或地址、relay 的更新。只有新邀请的首次尝试可以恢复出站。 */
 export interface PendingPeer extends HostInfo {
   updateId: string;
   deviceId: string;
-  addresses: [string, ...string[]];
+  /** 只能经 relay 连接时为空。 */
+  addresses: string[];
+  relay?: HostRoutes["relay"];
   restoreOutbound: boolean;
   /** 只刷新地址时已知用户身份，不再向对方请求绑定。 */
   pairedClientId?: string;
@@ -156,9 +158,10 @@ export interface DesktopBridge {
   onHostsChanged(listener: (hosts: HostInfo[]) => void): () => void;
   removeHost(hostId: string): Promise<void>;
   pairHost(link: string): Promise<HostResult>;
-  takePendingPeer(hostId: string): Promise<PendingPeer | undefined>;
-  finishPeer(hostId: string, updateId: string): Promise<void>;
-  /** 用电脑推送的地址替换已保存的。direct 表示当前是直连，正在用的地址会保留。返回直连地址有没有变。 */
+  /** peerRelay 表示本机 daemon 能保存其他电脑的 relay，第一次支持时会补一次登记。 */
+  takePendingPeer(hostId: string, peerRelay: boolean): Promise<PendingPeer | undefined>;
+  finishPeer(hostId: string, updateId: string, peerRelay: boolean): Promise<void>;
+  /** 用电脑推送的地址替换已保存的。direct 表示当前是直连，正在用的地址会保留。返回地址或 relay 有没有变。 */
   saveRoutes(hostId: string, routes: HostRoutes, direct: boolean): Promise<boolean>;
   pickDirectory(title: string): Promise<string | null>;
   /** 路径不是已有的文件夹，或系统打不开时返回 false。 */

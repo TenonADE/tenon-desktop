@@ -593,6 +593,7 @@ async function syncPeer(remote: ProtocolClient) {
   if (mock || id === LOCAL_HOST || !active(remote) ||
       hosts.local.connection.status !== "open" || hosts[id]?.connection.status !== "open") return;
   const local = clientFor(LOCAL_HOST);
+  const { peerRelay } = local.features;
   const bridge = window.tenon!;
   // ProtocolClient 跨重连复用。任一端重新握手后，旧回包不能再触发本次邀请的开启动作。
   const current = () => {
@@ -600,8 +601,15 @@ async function syncPeer(remote: ProtocolClient) {
     return latest.local.connection === hosts.local.connection && latest[id]?.connection === hosts[id]?.connection;
   };
   try {
-    const host = await bridge.takePendingPeer(id);
-    if (!host || !current()) return;
+    const host = await bridge.takePendingPeer(id, peerRelay);
+    if (!current()) return;
+    // 本机后台服务升级后，或对方推送了直连地址，再接着登记。
+    const needsUpgrade = !!host && !peerRelay && !host.addresses.length;
+    if (needsUpgrade && !useApp.getState().hosts[id]!.peerNeedsUpgrade) {
+      toastError(t("host.peerUpgrade", { name: hosts[id]!.name }), t("host.peerUpgradeDetail"));
+    }
+    updateHost(id, { peerNeedsUpgrade: needsUpgrade });
+    if (!host || needsUpgrade) return;
     let { pairedClientId } = host;
     if (!pairedClientId) {
       const identity = await local.request({ type: "GetPeerIdentity" });
@@ -609,7 +617,7 @@ async function syncPeer(remote: ProtocolClient) {
       pairedClientId = await bindPeer(remote, identity).catch(async error => {
         // 对方明确拒绝时结束这次尝试。断线不代表拒绝，仍要补做。
         if (current() && ["PeerIdentityMismatch", "Forbidden", "PermissionDenied", "PeerUnsupported"].includes(errorCode(error) ?? "")) {
-          await bridge.finishPeer(id, host.updateId);
+          await bridge.finishPeer(id, host.updateId, peerRelay);
         }
         throw error;
       });
@@ -620,16 +628,16 @@ async function syncPeer(remote: ProtocolClient) {
       if (host.pairedClientId) {
         const target = await outboundTarget(local, id);
         if (!current()) return;
-        if (!target) return bridge.finishPeer(id, host.updateId);
+        if (!target) return bridge.finishPeer(id, host.updateId, peerRelay);
       }
       const peer = await local.request({
         type: "RegisterPeerTarget", peerId: id, deviceId: host.deviceId, name: hosts[id]!.name,
-        addresses: host.addresses, pairedClientId,
+        addresses: host.addresses, ...(peerRelay && host.relay && { relay: host.relay }), pairedClientId,
       });
       if (!current()) return;
       updateHost(LOCAL_HOST, (state) => ({ peers: putPeer(state.peers, peer) }));
       if (host.restoreOutbound && !peer.outboundEnabled) await setPeerEnabled(id, true);
-      await bridge.finishPeer(id, host.updateId);
+      await bridge.finishPeer(id, host.updateId, peerRelay);
     });
   } catch (error) {
     if (current()) toastError(t("host.bindFailed", { name: hosts[id].name }), errorText(error));

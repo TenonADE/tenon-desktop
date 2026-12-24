@@ -73,6 +73,8 @@ export interface HostState extends HostInfo {
   /** 只在连着时有，断开后对方可能已换版本。旧 daemon 不提供。 */
   daemon?: Welcome["daemon"];
   features: Required<PeerFeatures>;
+  /** 这台只能经 relay 连接，本机后台服务升级后才能向它交办。 */
+  peerNeedsUpgrade?: boolean;
   projects: Project[];
   runtimes: Runtime[];
   remoteRuntimes: RemoteRuntime[];

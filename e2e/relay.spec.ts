@@ -60,8 +60,6 @@ test("relay · 只经 relay 配对、打开会话和续聊，能直连时切过�
       await via("经 relay");
       const saved = () => JSON.parse(readFileSync(join(home, "profile", "paired-hosts.json"), "utf8")).hosts[0];
       expect(saved()).toMatchObject({ addresses: [], relay: { url: `ws://127.0.0.1:${relayPort}` } });
-      // 电脑之间派活目前只走直连，没有直连地址时先不关联。
-      expect(tenon(home, "peer", "list").peers).toEqual([]);
 
       await page.getByRole("button", { name: `${hostname()} 的更多操作` }).last().click();
       await page.getByRole("menuitem", { name: "在这台电脑上新建任务" }).click();

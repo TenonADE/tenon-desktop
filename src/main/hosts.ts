@@ -19,6 +19,8 @@ interface Host {
   /** 早期配对的没有，由电脑推送后补上。 */
   relay?: PairingRelay;
   pendingPeer?: { updateId: string; pairedClientId?: string };
+  /** 上次登记时本机 daemon 能保存 relay。旧 daemon 只收到地址，升级后要补一次。 */
+  peerRelay?: boolean;
 }
 
 function readPrivate(file: string) {
@@ -153,21 +155,24 @@ export class HostDirectory {
     return info(host);
   }
 
-  takePendingPeer(id: string): PendingPeer | undefined {
+  /** peerRelay 表示本机 daemon 能保存其他电脑的 relay。 */
+  takePendingPeer(id: string, peerRelay: boolean): PendingPeer | undefined {
+    const saved = this.lookup(id);
+    if (peerRelay && saved.relay && !saved.peerRelay && !saved.pendingPeer) this.move(saved, {});
     const host = this.lookup(id);
-    const [first, ...rest] = knownAddresses(host);
-    // 电脑之间的派活目前只走直连。没有直连地址时先留着，等电脑推送地址后再关联。
-    if (!host.pendingPeer || !first) return;
+    if (!host.pendingPeer) return;
+    const addresses = knownAddresses(host);
     // 只持久化待关联的事实。重试和重启后绝不重放用户接受邀请时的开启动作。
-    return { ...info(host), ...host.pendingPeer, deviceId: host.deviceId,
-      addresses: [first, ...rest], restoreOutbound: this.freshInvites.delete(id) };
+    // 旧 daemon 登记不了没有地址的电脑，开启动作留到能登记时。
+    return { ...info(host), ...host.pendingPeer, deviceId: host.deviceId, addresses, relay: host.relay,
+      restoreOutbound: (peerRelay || addresses.length > 0) && this.freshInvites.delete(id) };
   }
 
-  finishPeer(id: string, updateId: string) {
+  finishPeer(id: string, updateId: string, peerRelay: boolean) {
     const host = this.hosts.find(item => item.publicKey === id);
     // 旧请求的回执不能清掉后来的邀请或地址变化。
     if (host?.pendingPeer?.updateId !== updateId) return;
-    this.save(this.hosts.map(item => item === host ? { ...host, pendingPeer: undefined } : item));
+    this.save(this.hosts.map(item => item === host ? { ...host, pendingPeer: undefined, peerRelay } : item));
   }
 
   /** 用一条途径连接，没有这条途径时返回 undefined。 */
@@ -207,7 +212,7 @@ export class HostDirectory {
     return link;
   }
 
-  /** 保存新的地址，并留下待办，让本机 daemon 的出站登记跟着更新。 */
+  /** 保存新的地址和 relay，并留下待办，让本机 daemon 的出站登记跟着更新。 */
   private move(host: Host, change: Partial<Host>) {
     // 配对尚未完成时仍需先绑定。
     const pairedClientId = host.pendingPeer ? host.pendingPeer.pairedClientId : clientIdOf(this.identity());
@@ -216,7 +221,7 @@ export class HostDirectory {
   }
 
   /**
-   * 用电脑推送的地址整体替换，规则见 `../protocol/docs/connection.md` 的“更新主机地址”。返回直连地址有没有变。
+   * 用电脑推送的地址整体替换，规则见 `../protocol/docs/connection.md` 的“更新主机地址”。返回地址或 relay 有没有变。
    * 新地址只是拨号的候选，用配对时固定的公钥握手成功才算连上这台电脑。
    */
   saveRoutes(id: string, { addresses, relay }: HostRoutes, direct: boolean): boolean {
@@ -226,12 +231,10 @@ export class HostDirectory {
     // 正在用的地址电脑不一定知道，例如经过端口转发。直连成功时它已排在最前。
     const next = [...new Set(direct ? [before[0]!, ...addresses] : addresses)];
     const change = { addresses: next, relay, lastAddress: next.find(address => address === host.lastAddress) };
-    const moved = next.length !== before.length || next.some(address => !before.includes(address));
-    if (moved && next.length) this.move(host, change);
-    else if (moved || JSON.stringify(relay) !== JSON.stringify(host.relay)) {
-      this.save(this.hosts.map(item => item === host ? { ...host, ...change } : item));
-    }
-    return moved;
+    const changed = next.length !== before.length || next.some(address => !before.includes(address)) ||
+      relay?.url !== host.relay?.url || relay?.routeId !== host.relay?.routeId;
+    if (changed) this.move(host, change);
+    return changed;
   }
 
   close() {

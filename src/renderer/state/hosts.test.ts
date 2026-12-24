@@ -1,6 +1,7 @@
-import type { Command, DelegationItem, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Command, DelegationItem, PeerFeatures, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { DesktopBridge, PendingPeer, Route } from "../../shared/bridge";
+import { toastManager } from "../components/ui/toast";
 import { ProtocolClient } from "../lib/client";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
@@ -36,7 +37,7 @@ vi.mock("../lib/port-transport", () => ({
   },
 }));
 
-function machine(name: string, harness: string, commands: CommandHandlers = {}) {
+function machine(name: string, harness: string, commands: CommandHandlers = {}, features: PeerFeatures = {}) {
   const project: Project = {
     type: "Project", id: "p", deviceId: name, name, path: "/" + name,
     repository: { id: "repo", root: "/" + name, branch: name + "-main", worktree: false },
@@ -53,7 +54,7 @@ function machine(name: string, harness: string, commands: CommandHandlers = {}) 
     projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
     features: {
       sessionManagement: true, sessionCollaboration: true, projectDirectories: true, assistSettings: true, plugins: true, attachments: true, inputSuggestions: true,
-      peerBinding: true, lanControl: name === "A", relayControl: name === "A", displaySettings: true,
+      peerBinding: true, lanControl: name === "A", relayControl: name === "A", displaySettings: true, ...features,
     },
     commands: {
       GetPeerIdentity: () => ({ type: "PeerIdentity", name, deviceId: name, peerId: A }),
@@ -476,7 +477,7 @@ it("登记已生效但回包前断线，补做保留此后手动关闭的出站"
   const bridge = pairingBridge();
   startClients(false);
   await pairHost("invite");
-  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"), 3000);
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite", false), 3000);
   expect(requests(local, "RegisterPeerTarget")).toHaveLength(2);
   expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
   expect(state().hosts.local.peers[0]?.outboundEnabled).toBe(false);
@@ -504,7 +505,7 @@ it("等待远端关联期间本机重连，迟到的回复不能在新连接上�
   local.dropConnections();
   await vi.waitFor(() => expect(requests(local, "ListPeers")).toHaveLength(2), 3000);
   release();
-  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"));
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite", false));
   expect(requests(local, "RegisterPeerTarget")).toHaveLength(1);
   expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
 });
@@ -539,8 +540,88 @@ it("关联途中从 relay 换到直连，不算断线，仍按这次邀请恢复
   // 列表按连接订阅，换了途径要重新读取。
   await vi.waitFor(() => expect(requests(remote, "ListSessions").length).toBeGreaterThan(lists));
   reply.resolve();
-  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"));
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite", false));
   expect(requests(local, "SetPeerEnabled")).toMatchObject([{ enabled: true }]);
+});
+
+const relay = { url: "wss://relay.example.com", routeId: "rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq" };
+const registered: PeerTarget = {
+  type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "online", outboundEnabled: true, outboundRegistered: true,
+};
+const registrar = (peerRelay: boolean) => machine("A", "claude", {
+  ListPeers: () => ({ type: "PeerList", peers: [registered] }),
+  RegisterPeerTarget: () => registered,
+}, { peerRelay });
+
+it.each([
+  ["新 daemon，直连和 relay 都有", true, ["10.0.0.1:1"], relay],
+  ["新 daemon，只有 relay", true, [], relay],
+  ["新 daemon，对方关了 relay", true, ["10.0.0.1:1"], undefined],
+  ["旧 daemon，直连和 relay 都有", false, ["10.0.0.1:1"], relay],
+] as const)("登记时按本机 daemon 的能力带上 relay（%s）", async (_, peerRelay, addresses, hostRelay) => {
+  stopClients();
+  local = registrar(peerRelay);
+  const bridge = pairingBridge({
+    id: B, name: "B", deviceId: "B", addresses: [...addresses], relay: hostRelay, restoreOutbound: false, updateId: "move", pairedClientId: "a",
+  });
+  startClients(false);
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "move", peerRelay));
+  expect(bridge.takePendingPeer).toHaveBeenCalledWith(B, peerRelay);
+  expect(requests(local, "RegisterPeerTarget")).toEqual([{
+    type: "RegisterPeerTarget", peerId: B, deviceId: "B", name: "B", addresses, pairedClientId: "a", ...(peerRelay && hostRelay && { relay: hostRelay }),
+  }]);
+  expect(state().hosts[B]?.peerNeedsUpgrade).toBe(false);
+});
+
+it("旧 daemon 上只有 relay 的电脑不关联、不登记，只提示一次；升级后自动补上", async () => {
+  stopClients();
+  const notify = vi.spyOn(toastManager, "add");
+  onTestFinished(() => notify.mockRestore());
+  const old = local = registrar(false);
+  remote = machine("B", "codex", {
+    BindDelegationPeer: ({ daemonPublicKey }) => ({ type: "PeerBinding", peerId: daemonPublicKey, pairedClientId: "a" }),
+  });
+  const bridge = pairingBridge({ id: B, name: "B", deviceId: "B", addresses: [], relay, restoreOutbound: false, updateId: "invite" });
+  startClients(false);
+  await vi.waitFor(() => expect(state().hosts[B]?.peerNeedsUpgrade).toBe(true));
+  const taken = bridge.takePendingPeer.mock.calls.length;
+  old.dropConnections();
+  await vi.waitFor(() => expect(bridge.takePendingPeer.mock.calls.length).toBeGreaterThan(taken), 3000);
+  await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("open"));
+  expect(notify.mock.calls.filter(([toast]) => toast.title === "暂时不能向 B 交办")).toHaveLength(1);
+  expect(requests(remote, "BindDelegationPeer")).toHaveLength(0);
+  expect(requests(old, "RegisterPeerTarget")).toHaveLength(0);
+  expect(bridge.finishPeer).not.toHaveBeenCalled();
+
+  local = registrar(true);
+  old.dropConnections();
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite", true), 3000);
+  expect(requests(local, "RegisterPeerTarget")).toMatchObject([{ addresses: [], relay, pairedClientId: "a" }]);
+  expect(state().hosts[B]?.peerNeedsUpgrade).toBe(false);
+});
+
+it("对方推送的 relay 有变化时重新登记，没有变化时不登记", async () => {
+  stopClients();
+  local = registrar(true);
+  let pending: PendingPeer | undefined;
+  const bridge = pairingBridge({ id: B, name: "B", deviceId: "B", addresses: [], restoreOutbound: false, updateId: "first", relay, pairedClientId: "a" });
+  startClients(false);
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "first", true));
+  bridge.takePendingPeer.mockImplementation(async () => pending);
+  bridge.finishPeer.mockImplementation(async () => { pending = undefined; });
+  bridge.saveRoutes.mockResolvedValueOnce(false);
+  const taken = bridge.takePendingPeer.mock.calls.length;
+  remote.broadcast({ type: "HostRoutes", addresses: [], relay });
+  await vi.waitFor(() => expect(bridge.saveRoutes).toHaveBeenCalledTimes(1));
+  const moved = { ...relay, url: "wss://other.example.com" };
+  bridge.saveRoutes.mockImplementationOnce(async () => {
+    pending = { id: B, name: "B", deviceId: "B", addresses: [], restoreOutbound: false, updateId: "second", relay: moved, pairedClientId: "a" };
+    return true;
+  });
+  remote.broadcast({ type: "HostRoutes", addresses: [], relay: moved });
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "second", true));
+  expect(bridge.takePendingPeer).toHaveBeenCalledTimes(taken + 1);
+  expect(requests(local, "RegisterPeerTarget")).toMatchObject([{ relay }, { relay: moved }]);
 });
 
 it("对方明确拒绝关联后结束待办，重连不再请求", async () => {
@@ -551,7 +632,7 @@ it("对方明确拒绝关联后结束待办，重连不再请求", async () => {
   const bridge = pairingBridge();
   startClients(false);
   await pairHost("invite");
-  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite"));
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "invite", false));
   const previous = bridge.takePendingPeer.mock.calls.length;
   remote.dropConnections();
   await vi.waitFor(() => expect(bridge.takePendingPeer.mock.calls.length).toBeGreaterThan(previous), 3000);
@@ -577,7 +658,7 @@ it.each([
     id: B, name: "B", deviceId: "B", addresses: ["127.0.0.1:2"], restoreOutbound: false, updateId: "move", pairedClientId: "a",
   });
   startClients(false);
-  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "move"));
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "move", false));
   expect(requests(remote, "BindDelegationPeer")).toHaveLength(0);
   expect(requests(local, "SetPeerEnabled")).toHaveLength(0);
   expect(requests(local, "RegisterPeerTarget")).toMatchObject(refresh ? [{
@@ -620,7 +701,7 @@ it.each([false, true])("登记在途时移除电脑停止出站，立即重新�
   expect(requests(local, "ForgetPeer")).toHaveLength(inbound ? 0 : 1);
   expect(state().hosts[B]).toBeUndefined();
   await pairHost("again");
-  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "again"));
+  await vi.waitFor(() => expect(bridge.finishPeer).toHaveBeenCalledWith(B, "again", false));
   expect(peer?.outboundEnabled).toBe(true);
   expect(requests(local, "SetPeerEnabled")).toMatchObject(inbound ? [{ enabled: false }, { enabled: true }] : []);
 });
