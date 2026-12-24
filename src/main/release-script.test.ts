@@ -22,7 +22,7 @@ function fixture() {
     test ! -f "$ROOT/fail-push"
   else exec "${gitReal}" "$@"; fi`);
   stub("gh", 'echo "$*" >> "$ROOT/calls"');
-  stub("pnpm", 'if [ "$1" = build ]; then mkdir -p out; if [ -f "$ROOT/leak" ]; then echo "/Users/example/app" > out/main.js; fi; fi');
+  stub("pnpm", 'if [ "$1" = typecheck ] && [ -f "$ROOT/fail-types" ]; then exit 1; fi; if [ "$1" = build ]; then mkdir -p out; if [ -f "$ROOT/leak" ]; then echo "/Users/example/app" > out/main.js; fi; fi');
   stub("codesign", 'test ! -f "$ROOT/fail-sign"');
   stub("ditto", 'echo app > "$5"');
   stub("tar", 'echo daemon > "$2"');
@@ -63,10 +63,15 @@ function fixture() {
     git(cwd, "clone", "-q", "--bare", cwd, bare);
     git(cwd, "remote", "add", "origin", bare);
   }
+  const evidence = join(root, "evidence");
+  mkdirSync(evidence);
+  writeFileSync(join(evidence, "run.log"), "Launch e2e\nCleanup exit=0 Evidence: x\n");
+  writeFileSync(join(evidence, "revisions"), ["desktop", "protocol", "daemon", "plugins/sample", "plugins/other"]
+    .map((name) => `/job/work/${name} main ${git(join(root, name), "rev-parse", "HEAD")}\n`).join(""));
   const run = (...args: string[]) => spawnSync(process.execPath, ["scripts/release.mjs", ...args], {
     cwd: desktop, encoding: "utf8", env: { ...process.env, ROOT: root, PATH: bin + ":" + process.env.PATH },
   });
-  return { root, desktop, calls, commits, source, run };
+  return { root, desktop, calls, commits, source, evidence, run };
 }
 
 it("按原 tag 晋级，使用原插件名单和提交；签名通过后才推 tag 并创建对应级别的 Release", () => {
@@ -121,10 +126,10 @@ it("插件脏、远端缺 tag、tag 不在 main 或目标 tag 冲突均中止", 
 }, 30000);
 
 it("内测版按最大序号递增，推送中断时没有 Release，重试沿用原版本", () => {
-  const { root, calls, run } = fixture();
+  const { root, calls, evidence, run } = fixture();
   const fail = join(root, "fail-push");
   writeFileSync(fail, "");
-  expect(run("alpha", "0.2.0").stderr).toContain("推送 desktop v0.2.0-alpha.10失败");
+  expect(run("alpha", "0.2.0", evidence).stderr).toContain("推送 desktop v0.2.0-alpha.10失败");
   expect(read(calls)).not.toContain("release create");
   rmSync(fail);
   git(join(root, "desktop.git"), "tag", "v0.2.0-alpha.10");
@@ -132,4 +137,31 @@ it("内测版按最大序号递增，推送中断时没有 Release，重试沿�
   expect(retry).toMatchObject({ status: 0 });
   expect(read(calls).match(/desktop push/g)).toHaveLength(1);
   expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*--prerelease/);
+}, 30000);
+
+it("正式发内测版时没给证据、验收未通过、提交不一致或类型检查失败均不推送", () => {
+  const { root, desktop, calls, evidence, run } = fixture();
+  const reject = (reason: string, ...args: string[]) => {
+    const result = run("alpha", "0.2.0", ...args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(reason);
+    expect(existsSync(calls)).toBe(false);
+    expect(existsSync(join(desktop, "dist/pending-release.json"))).toBe(false);
+  };
+  reject("没给已验收的提交");
+  const types = join(root, "fail-types");
+  writeFileSync(types, "");
+  reject("plugins/sample 的 pnpm typecheck", evidence);
+  reject("plugins/sample 的 pnpm typecheck", "--dry-run");
+  rmSync(types);
+  const revisions = read(join(evidence, "revisions"));
+  for (const name of ["protocol", "plugins/other"]) {
+    const head = git(join(root, name), "rev-parse", "HEAD");
+    const old = git(join(root, name), "rev-parse", "HEAD~");
+    writeFileSync(join(evidence, "revisions"), revisions.replace(head, old));
+    reject(`${name}：将打包 ${head}，已验收 ${old}`, evidence);
+  }
+  writeFileSync(join(evidence, "revisions"), revisions);
+  writeFileSync(join(evidence, "run.log"), "Launch e2e\nCleanup exit=1 Evidence: x\n");
+  reject("不是通过的 e2e 验收", evidence);
 }, 30000);
