@@ -95,11 +95,11 @@ export async function observe(page: Page, project = "sample") {
 }
 
 /** 同一用例内的多个桌面端共用生命周期，各自使用独立的数据目录。 */
-export async function launchDesktop(home: string, owner: string, env: Record<string, string | undefined> = {}) {
+export async function launchDesktop(home: string, owner: string, env: Record<string, string | undefined> = {}, args: string[] = []) {
   seedLanguage(join(home, "profile"));
   const path = join(owner, "owner.sock");
   const desktop = await _electron.launch({
-    args: ["--user-data-dir=" + join(home, "profile"), process.cwd(), "--background"],
+    args: ["--user-data-dir=" + join(home, "profile"), process.cwd(), "--background", ...args],
     env: { ...process.env, TENON_HOME: home, TENON_DAEMON_ENTRY: resolve("e2e/daemon-entry.mjs"),
       TENON_E2E_OWNER: path, TENON_MOCK: "0", ...env } as Record<string, string>,
     // 深浅由应用自己的外观设置决定，不用 Playwright 的模拟值。
@@ -118,6 +118,7 @@ export async function launchDesktop(home: string, owner: string, env: Record<str
 export async function withDesktop(
   name: string,
   run: (start: () => Promise<Page>, home: string, electron: () => ElectronApplication) => Promise<void>,
+  args: string[] = [],
 ) {
   const mock = name === "mock";
   if (!mock && !existsSync(entry)) {
@@ -136,7 +137,7 @@ export async function withDesktop(
   let app: ElectronApplication | undefined;
   async function start() {
     await app?.close();
-    app = await launchDesktop(home, home, env);
+    app = await launchDesktop(home, home, env, args);
     return app.firstWindow();
   }
   try {

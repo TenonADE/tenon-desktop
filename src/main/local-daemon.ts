@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { app, dialog } from "electron";
+import { app, BrowserWindow, dialog } from "electron";
 import type { BackgroundChange, BackgroundState } from "../shared/bridge";
 import type { MessageKey } from "../shared/i18n";
 import { t } from "./language";
@@ -151,8 +151,9 @@ async function prepareCli(): Promise<Cli> {
     if (!previous || previous === version) throw error;
     const old = runtimeCli(join(root, previous, "Contents"));
     await ensureRunning(old).catch(() => { throw error; });
-    // 不等用户关掉提示，界面先连上旧版。
-    void dialog.showMessageBox({
+    // 不等用户关掉提示，界面先连上旧版。没有父窗口的提示会在 macOS 上卡住主线程，所以挂到主窗口；窗口已关就不提示。
+    const [window] = BrowserWindow.getAllWindows();
+    if (window) void dialog.showMessageBox(window, {
       type: "error", message: t("main.replaceFailedTitle"), detail: t("main.replaceFailedDetail", { error: (error as Error).message }),
     });
     return old;

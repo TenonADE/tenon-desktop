@@ -236,3 +236,26 @@ test("真实 daemon · 版本和安装方式来自握手，断开后不再显示
     }
   });
 });
+
+test("更新失败后重开 · 提示没关时主窗口可见可用，也能退出", async () => {
+  test.skip(process.platform !== "darwin", "提示挂在窗口上是 macOS 的行为");
+  // 主线程卡住时启动不会返回，不必等满默认时限。
+  test.setTimeout(30_000);
+  await withDesktop("rollback", async (start, home, electron) => {
+    mkdirSync(join(home, "sample"));
+    tenon(home, "project", "add", join(home, "sample"));
+    const page = await start();
+    await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
+    expect(await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true);
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Tenon 更新" })).toBeVisible();
+    await shot(page, "update-rollback");
+    const exited = once(electron().process(), "exit");
+    // 退出时才收到 sheet-end，说明前面的操作都在提示开着时完成。
+    await electron().evaluate(({ app, BrowserWindow }) => new Promise<void>((done) => {
+      BrowserWindow.getAllWindows()[0]!.once("sheet-end", () => done());
+      app.quit();
+    }));
+    await exited;
+  }, ["--tenon-rollback"]);
+});

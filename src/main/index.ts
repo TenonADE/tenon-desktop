@@ -331,7 +331,9 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     if (process.argv.includes("--tenon-rollback")) {
       logs.dailyEvent("Update", { action: "app", result: "restored" });
-      void dialog.showMessageBox({ type: "error", message: t("update.restored") });
+      // 没有父窗口的提示会在 macOS 上卡住主线程，等主窗口显示后再挂上去。createWindow 先注册的监听已经显示了窗口。
+      const window = mainWindow!;
+      window.once("ready-to-show", () => void dialog.showMessageBox(window, { type: "error", message: t("update.restored") }));
     }
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

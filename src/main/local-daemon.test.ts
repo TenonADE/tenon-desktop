@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
-const showMessageBox = vi.hoisted(() => vi.fn<(options: Electron.MessageBoxOptions) => Promise<{ response: number }>>());
-vi.mock("electron", () => ({ app: { isPackaged: true }, dialog: { showMessageBox } }));
+const showMessageBox = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<{ response: number }>>());
+const mainWindow = vi.hoisted(() => ({}));
+vi.mock("electron", () => ({ app: { isPackaged: true }, BrowserWindow: { getAllWindows: () => [mainWindow] }, dialog: { showMessageBox } }));
 const { installRuntime } = await import("./local-daemon");
 
 const roots: string[] = [];
@@ -122,7 +123,7 @@ it("新版启动失败时重新启动旧版并说明原因，旧运行时和登�
   expect(cli.command).toContain("/runtime/1/");
   expect([running(), current(), runtimes()]).toEqual(["1", "1", ["1", "2", "current"]]);
   expect(calls().some((call) => call.includes("install"))).toBe(false);
-  expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "error", detail: expect.stringContaining("boom") }));
+  expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(mainWindow, expect.objectContaining({ type: "error", detail: expect.stringContaining("boom") }));
 });
 
 it("App 更新取消或尚未校验完成时，不打断正在运行的任务", async () => {
