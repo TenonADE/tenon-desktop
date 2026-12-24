@@ -12,14 +12,15 @@ const pending = join(dist, "pending-release.json");
 const read = file => readFileSync(file, "utf8");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
-const [channel, input, flag, ...rest] = process.argv.slice(2);
-const dry = flag === "--dry-run";
+const args = process.argv.slice(2);
+const dry = args.at(-1) === "--dry-run";
+const [channel, input, evidence, ...rest] = dry ? args.slice(0, -1) : args;
 const source = channel === "alpha" ? undefined : input;
 const from = parseVersion(source ? source.slice(1) : input);
-if (!from || from.digest || rest.length || (flag !== undefined && !dry) || !(source
+if (!from || from.digest || rest.length || (source && evidence !== undefined) || !(source
   ? source.startsWith("v") && (channel === "beta" && from.channel === "alpha" || channel === "stable" && from.channel !== "stable")
   : channel === "alpha" && from.channel === "stable")) {
-  throw new Error("pnpm release alpha 0.2.0 | beta v0.2.0-alpha.1 | stable v0.2.0-beta.1 [--dry-run]");
+  throw new Error("pnpm release alpha 0.2.0 <验收证据目录> | beta v0.2.0-alpha.1 | stable v0.2.0-beta.1 [--dry-run]");
 }
 
 const work = mkdtempSync(join(tmpdir(), "tenon-release-"));
@@ -51,6 +52,19 @@ function checkout(name, retry) {
   commits[name] = commit;
 }
 
+// 证据目录由根仓的 verify.sh 生成，revisions 每行是“检出路径 请求的版本 实际提交”。
+function checkVerified() {
+  step = "核对已验收提交";
+  const log = read(join(evidence, "run.log"));
+  if (!/^Launch e2e$/m.test(log) || !/^Cleanup exit=0 /m.test(log)) throw new Error(evidence + " 不是通过的 e2e 验收");
+  const revisions = read(join(evidence, "revisions"));
+  const wrong = Object.entries(commits).flatMap(([name, commit]) => {
+    const verified = revisions.match(new RegExp(`/work/${name} \\S+ ([0-9a-f]{40})$`, "m"))?.[1];
+    return verified === commit ? [] : [`${name}：将打包 ${commit}，已验收 ${verified ?? "无记录"}`];
+  });
+  if (wrong.length) throw new Error("提交不一致\n" + wrong.join("\n"));
+}
+
 function nextVersion() {
   if (git(build, "tag", "-l", "v" + from.base)) throw new Error(from.base + " 已发正式版");
   if (channel === "stable") return from.base;
@@ -70,6 +84,10 @@ async function asset(dir, name) {
 async function release() {
   const retry = !dry && existsSync(pending) ? JSON.parse(read(pending)) : undefined;
   if (retry && retry.command !== command) throw new Error("请先完成 " + retry.command);
+  // 重试用进度文件里固定的提交，首次运行时已核对过。
+  if (channel === "alpha" && !dry && !retry && !evidence) {
+    throw new Error("没给已验收的提交，请传入 verify.sh e2e 的证据目录：" + command + " <验收证据目录>");
+  }
   for (const name of ["desktop", "protocol", "daemon"]) checkout(name, retry);
   const list = read(join(work, "daemon/build-plugins.mjs")).match(/for\s*\(const id of (\[[^\]]+\])\)/)?.[1];
   if (!list) throw new Error("无法读取 daemon/build-plugins.mjs 的插件名单");
@@ -77,6 +95,7 @@ async function release() {
   if (!ids.length || !ids.every(id => /^[a-z0-9-]+$/.test(id))) throw new Error("插件名单无效");
   const plugins = ids.map(id => "plugins/" + id);
   for (const name of plugins) checkout(name, retry);
+  if (evidence) checkVerified();
   step = "核对目标 tag";
   const version = retry?.version ?? nextVersion();
   const parsed = parseVersion(version);
@@ -97,10 +116,10 @@ async function release() {
   for (const name of ["protocol", ...plugins, "daemon", "desktop"]) {
     step = "安装依赖 " + name;
     run(join(work, name), "pnpm", "install", "--frozen-lockfile");
-    if (name === "protocol") {
-      step = "构建 protocol";
-      run(join(work, name), "pnpm", "build");
-    }
+    // protocol 没有 typecheck 脚本，它的 build 就是 tsc，类型错误同样会失败。
+    const script = name === "protocol" ? "build" : "typecheck";
+    step = `${name} 的 pnpm ${script} `;
+    run(join(work, name), "pnpm", script);
   }
   step = "打包 daemon";
   run(build, "node", "scripts/pack-daemon.mjs", version);
@@ -147,7 +166,7 @@ try {
 } catch (error) {
   console.error(`${step}失败：${error.message}`);
   if (!dry && existsSync(pending)) console.error("请先核对 GitHub Release，如有未发布的同名草稿，清理草稿后再重试。进度保存在 " + pending);
-  console.error(`修复后重试：${command}${dry ? " --dry-run" : ""}`);
+  console.error(`修复后重试：${command}${evidence ? " " + evidence : ""}${dry ? " --dry-run" : ""}`);
   process.exitCode = 1;
 } finally {
   rmSync(work, { recursive: true, force: true });
