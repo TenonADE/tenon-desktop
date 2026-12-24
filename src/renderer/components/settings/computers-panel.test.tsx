@@ -26,7 +26,7 @@ function panel(relayControl: boolean, host: Partial<HostState> = {}) {
 
 it("后台服务不支持时不显示 relay 设置，内网开关照常", () => {
   const html = panel(false);
-  expect(html).toContain("允许其他电脑连接这台");
+  expect(html).toContain("允许其他设备连接这台");
   expect(html).not.toContain("relay");
 });
 

@@ -18,7 +18,7 @@ function remoteDaemon(home: string, port: number) {
 async function openNetwork(page: Page) {
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByRole("button", { name: "电脑与内网" }).click();
-  return page.getByRole("checkbox", { name: "允许其他电脑连接这台" });
+  return page.getByRole("checkbox", { name: "允许其他设备连接这台" });
 }
 
 // 不依赖界面判断本机能否收发 mDNS：在测试进程里查一次 _tenon._tcp，看能否看到指定端口的远端 daemon。

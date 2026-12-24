@@ -73,7 +73,7 @@ test("模拟 daemon · 电脑与内网：开关、邀请、撤销访问，添加
   await withDesktop("mock", async (start) => {
     const page = await start();
     const settings = await openSettings(page, "电脑与内网");
-    const allow = settings.getByRole("checkbox", { name: "允许其他电脑连接这台" });
+    const allow = settings.getByRole("checkbox", { name: "允许其他设备连接这台" });
     await expect(allow).not.toBeChecked();
     await expect(settings.getByRole("button", { name: "生成邀请" })).toHaveCount(0);
     await allow.click();
@@ -168,7 +168,7 @@ test("模拟 daemon · relay：第一次填地址和令牌，令牌错误停下�
     await settings.getByRole("button", { name: "取消" }).click();
     await generate.click();
     await expect(qr).toBeVisible();
-    await settings.getByRole("checkbox", { name: "允许其他电脑连接这台" }).click();
+    await settings.getByRole("checkbox", { name: "允许其他设备连接这台" }).click();
     await expect(qr).toHaveCount(0);
     await generate.click();
     await expect(settings.getByText(/经同一网络或 relay 连接/)).toBeVisible();
