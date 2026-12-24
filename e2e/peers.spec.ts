@@ -1,45 +1,13 @@
-import { execFileSync, fork, type ChildProcess } from "node:child_process";
+import { execFileSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, PluginList, Project } from "@tenonade/protocol";
-import { delayCommand, entry, launchDesktop, newAgent, openAddComputer, send, shot, tenon, withDesktop } from "./desktop";
+import { delayCommand, entry, freePort, git, launchDesktop, newAgent, openAddComputer, peerDaemon, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
-
-const git = (cwd: string, ...args: string[]) => execFileSync("git", [
-  "-c", "user.name=E2E", "-c", "user.email=e2e@example.org", "-c", "commit.gpgSign=false", ...args,
-], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
-
-async function freePort() {
-  const server = createServer().listen(0);
-  await once(server, "listening");
-  const address = server.address();
-  server.close();
-  await once(server, "close");
-  if (!address || typeof address === "string") throw new Error("Missing port");
-  return address.port;
-}
-
-async function peerDaemon(home: string, device: string, role: "lead" | "worker", ...args: string[]) {
-  const child = fork(resolve("e2e/peer-daemon.mjs"), [role, ...args], { env: { ...process.env, TENON_HOME: home, E2E_DEVICE: device } });
-  try {
-    await once(child, "message", { signal: AbortSignal.timeout(10_000) });
-    return child;
-  } catch (error) {
-    child.kill("SIGKILL");
-    throw error;
-  }
-}
-
-async function stop(child: ChildProcess, signal: NodeJS.Signals) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const done = once(child, "exit");
-  child.kill(signal);
-  await done;
-}
 
 /** 目录下所有文件里是否出现 text。跳过 skip 中的子目录。 */
 function contains(dir: string, text: string, skip: string[]): boolean {

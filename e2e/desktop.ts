@@ -49,6 +49,22 @@ export async function startDaemon(home: string, user = home, builtins = false) {
   }
 }
 
+/** 启动只模拟助手的真实 daemon，device 是它的主机名。lead 发起交办，worker 执行。 */
+export async function peerDaemon(home: string, device: string, role: "lead" | "worker", ...args: string[]) {
+  const child = fork(resolve("e2e/peer-daemon.mjs"), [role, ...args], { env: { ...process.env, TENON_HOME: home, E2E_DEVICE: device } });
+  try {
+    await once(child, "message", { signal: AbortSignal.timeout(10_000) });
+    return child;
+  } catch (error) {
+    child.kill("SIGKILL");
+    throw error;
+  }
+}
+
+export const git = (cwd: string, ...args: string[]) => execFileSync("git", [
+  "-c", "user.name=E2E", "-c", "user.email=e2e@example.org", "-c", "commit.gpgSign=false", ...args,
+], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+
 export async function stop(child: ChildProcess, signal: NodeJS.Signals) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const done = once(child, "exit");
