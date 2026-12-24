@@ -1,4 +1,4 @@
-// 外观：深浅、强调色和主题文件。偏好和导入的主题保存在主进程，选择后立即生效。
+// 外观：深浅、强调色、主题文件和活动视图的最近范围。偏好和导入的主题保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
 import { Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { type Appearance } from "../../../shared/theme";
@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { RECENT_RANGES } from "@/lib/sidebar-groups";
 import { errorText } from "@/state/actions";
+import { useShell } from "@/state/shell";
 import { changeTheme, importTheme, removeTheme, useTheme } from "@/theme";
 
 const MODES = ["system", "light", "dark"] as const satisfies readonly Appearance[];
@@ -38,9 +40,27 @@ function Swatch({ label, checked, color, onSelect }: { label: string; checked: b
   );
 }
 
+function Choice<T extends string>({ label, options, value, disabled, onChange }: {
+  label: string; options: { value: T; label: string }[]; value: T; disabled?: boolean; onChange(value: T): void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex rounded-md bg-sunken p-0.5">
+      {options.map((option) => (
+        <button
+          key={option.value} type="button" role="radio" aria-checked={value === option.value} disabled={disabled} onClick={() => onChange(option.value)}
+          className={cn("h-6 rounded-sm px-2.5 text-fg-muted disabled:opacity-60", value === option.value && "bg-selected text-fg")}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AppearanceSettings() {
   const t = useT();
   const { appearance, accent, themeId, themes, theme } = useTheme();
+  const range = useShell((state) => state.recentRange);
   const fixed = theme && !(theme.light && theme.dark) ? (theme.light ? "light" : "dark") : undefined;
   const run = (action: Promise<unknown>) => void action.catch((error) => toastError(t("theme.failed"), errorText(error)));
 
@@ -57,20 +77,10 @@ export function AppearanceSettings() {
   return (
     <div>
       <Row label={fixed ? t("theme.modeFixed") : t("theme.mode")}>
-        <div role="radiogroup" aria-label={t("theme.mode")} className="flex rounded-md bg-sunken p-0.5">
-          {MODES.map((mode) => {
-            const checked = (fixed ?? appearance) === mode;
-            return (
-              <button
-                key={mode} type="button" role="radio" aria-checked={checked} disabled={!!fixed}
-                onClick={() => run(changeTheme({ appearance: mode }))}
-                className={cn("h-6 rounded-sm px-2.5 text-fg-muted disabled:opacity-60", checked && "bg-selected text-fg")}
-              >
-                {t(`theme.${mode}`)}
-              </button>
-            );
-          })}
-        </div>
+        <Choice
+          label={t("theme.mode")} options={MODES.map((mode) => ({ value: mode, label: t(`theme.${mode}`) }))} value={fixed ?? appearance} disabled={!!fixed}
+          onChange={(mode) => run(changeTheme({ appearance: mode }))}
+        />
       </Row>
       <Row label={t("theme.accent")}>
         <div role="radiogroup" aria-label={t("theme.accent")} className="flex items-center gap-2">
@@ -103,6 +113,15 @@ export function AppearanceSettings() {
         <Button size="sm" onClick={() => run(pickFile())}>{t("theme.import")}</Button>
       </Row>
       <p className="text-xs text-fg-subtle">{t("theme.hint")}</p>
+      <div className="mt-4 border-t border-line pt-3">
+        <Row label={t("activity.range")}>
+          <Choice
+            label={t("activity.range")} options={RECENT_RANGES.map((value) => ({ value, label: t(`activity.range.${value}`) }))} value={range}
+            onChange={(recentRange) => useShell.setState({ recentRange })}
+          />
+        </Row>
+        <p className="text-xs text-fg-subtle">{t("activity.rangeHint")}</p>
+      </div>
     </div>
   );
 }

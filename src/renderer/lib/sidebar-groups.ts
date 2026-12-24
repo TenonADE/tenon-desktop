@@ -1,4 +1,4 @@
-// 侧栏的归类、父子层级、分组、“再显示 N 个”、最近活动排序和“需要你”。纯函数，不依赖 React。
+// 侧栏的归类、父子层级、分组、活动视图的分区、“再显示 N 个”、最近活动排序和“需要你”。纯函数，不依赖 React。
 import type { Group, Project, Session, SessionPin } from "@tenonade/protocol";
 
 export interface TaskNode {
@@ -21,15 +21,19 @@ export interface SidebarTasks {
   tasks: TaskNode[];
 }
 
-export interface TaskFolder {
+/** 对话分组排在没分组的前面。 */
+export interface TaskBlocks {
+  groups: { id: string; tasks: TaskNode[] }[];
+  tasks: TaskNode[];
+}
+
+export interface TaskFolder extends TaskBlocks {
   /** 代表这个文件夹的项目 ID，或 SCRATCH、OTHER。 */
   key: string;
   project?: Project;
   /** 所属的项目分组。 */
   group?: Group;
   pins: TaskNode[];
-  groups: { id: string; tasks: TaskNode[] }[];
-  tasks: TaskNode[];
   /** 有对话显示在置顶或稍后提醒里。 */
   moved: boolean;
 }
@@ -103,6 +107,15 @@ const includesTask = (node: TaskNode, ids: ReadonlySet<string>): boolean => ids.
 /** 任务和它的全部子任务的 ID。 */
 export const idsOf = (nodes: TaskNode[]): string[] => nodes.flatMap(({ id, children }) => [id, ...idsOf(children)]);
 
+function splitGroups(nodes: TaskNode[], sessions: Sessions): TaskBlocks {
+  const groups = Map.groupBy(nodes, ({ id }) => sessions[id]?.group?.id);
+  const tasks = groups.get(undefined) ?? [];
+  return { groups: [...groups].flatMap(([id, members]) => id === undefined ? [] : { id, tasks: members }), tasks };
+}
+
+/** 对话分组和没分组的里面的全部顶层对话。 */
+export const membersOf = ({ groups, tasks }: TaskBlocks): TaskNode[] => [...groups.flatMap((group) => group.tasks), ...tasks];
+
 /**
  * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子助手，以及同一个文件夹里派出的子任务归到父任务下；
  * 总管或其他项目派出的在自己的项目里单独列出。需要用户处理的不进稍后提醒。
@@ -153,22 +166,17 @@ export function groupTasks(projects: Project[], tasks: TaskNode[], sessions: Ses
   for (const node of elsewhere) placeOf(node).moved = true;
   for (const node of tasks) {
     const place = placeOf(node);
-    const session = sessions[node.id];
-    const scope = pinOf(session)?.scope;
+    const scope = pinOf(sessions[node.id])?.scope;
     if (scope === "device") {
       pins.push(node);
       place.moved = true;
     } else if (scope === "project") place.pins.push(node);
-    else if (session?.group) {
-      const { id } = session.group;
-      const group = place.groups.find((item) => item.id === id);
-      if (group) group.tasks.push(node);
-      else place.groups.push({ id, tasks: [node] });
-    } else place.tasks.push(node);
+    else place.tasks.push(node);
   }
   const result: HostTasks = { pins: byPin(pins, sessions), groups: [], folders: [] };
   for (const item of all) {
-    if (!item.project && !item.pins.length && !item.groups.length && !item.tasks.length) continue;
+    if (!item.project && !item.pins.length && !item.tasks.length) continue;
+    Object.assign(item, splitGroups(item.tasks, sessions));
     item.pins = byPin(item.pins, sessions);
     const { group } = item;
     const own = group && result.groups.find((entry) => entry.group.id === group.id);
@@ -209,10 +217,84 @@ export function foldTasks(tasks: TaskNode[], keep: ReadonlySet<string>): { visib
   return hidden >= 2 ? { visible, hidden } : { visible: tasks, hidden: 0 };
 }
 
+const latest = (node: TaskNode, activeAt: (id: string) => number): number =>
+  Math.max(activeAt(node.id), ...node.children.map((child) => latest(child, activeAt)));
+
 /** 最近有活动的在前，子任务的活动也算父任务的。没有时间（0）的排在后面，保持原顺序。 */
 export function byRecent(tasks: TaskNode[], activeAt: (id: string) => number): TaskNode[] {
-  const latest = (node: TaskNode): number => Math.max(activeAt(node.id), ...node.children.map(latest));
-  return tasks.map(({ id, children }) => ({ id, children: byRecent(children, activeAt) })).toSorted((a, b) => latest(b) - latest(a));
+  return tasks.map(({ id, children }) => ({ id, children: byRecent(children, activeAt) })).toSorted((a, b) => latest(b, activeAt) - latest(a, activeAt));
+}
+
+export const RECENT_RANGES = ["today", "h12", "h24", "h48"] as const;
+export type RecentRange = (typeof RECENT_RANGES)[number];
+
+/** 最近范围从什么时候开始。今天从本机时间零点算起。 */
+export const recentSince = (range: RecentRange, now: number): number =>
+  range === "today" ? new Date(now).setHours(0, 0, 0, 0) : now - Number(range.slice(1)) * 3_600_000;
+
+/** 越靠前越优先，对话分组放在成员中最靠前的分区。 */
+const PLACES = ["review", "running", "recent", "earlier"] as const;
+type Place = (typeof PLACES)[number];
+
+/** 活动视图的分区。总管、话题和稍后提醒见 SidebarTasks。 */
+export interface Activity extends Record<Place, TaskBlocks> {
+  /** 需要用户处理的子任务也单独列出，不再留在父任务下。 */
+  needs: TaskNode[];
+  pinned: TaskNode[];
+  /** 正在跑或有后台工作的顶层对话。同组的其他成员也会在“运行中”。 */
+  busy: ReadonlySet<string>;
+  /** 总管 ID → 它派出的、没有单独列出的任务。 */
+  dispatched: Record<string, TaskNode[]>;
+}
+
+/** 每个顶层对话归入第一个符合的分区。总管派出的只在需要处理、已置顶或提醒到期时列出。 */
+export function byActivity({ agents, pinned, tasks }: Pick<SidebarTasks, "agents" | "pinned" | "tasks">, sessions: Sessions, { needs, due, unread, busy, since, activeAt }: {
+  /** 需要用户处理的，总管和话题也算。 */
+  needs: string[];
+  /** 提醒时间到了的。 */
+  due: ReadonlySet<string>;
+  /** 跑完还没看过，或看过还没切走的。 */
+  unread: ReadonlySet<string>;
+  /** 自己在跑、在等或有后台工作的，子任务也算。 */
+  busy: ReadonlySet<string>;
+  since: number;
+  activeAt(id: string): number;
+}): Activity {
+  const asked = new Map(needs.map((id): [string, TaskNode] => [id, { id, children: [] }]));
+  /** 取走需要用户处理的，返回剩下的。 */
+  const take = (nodes: TaskNode[]): TaskNode[] => nodes.flatMap(({ id, children }) => {
+    const node = { id, children: take(children) };
+    if (!asked.has(id)) return node;
+    asked.set(id, node);
+    return [];
+  });
+  const placeOf = (task: TaskNode): Place => {
+    if (due.has(task.id)) return "review";
+    if (includesTask(task, busy)) return "running";
+    if (unread.has(task.id)) return "review";
+    return latest(task, activeAt) >= since ? "recent" : "earlier";
+  };
+
+  const bosses = new Set(agents.map(({ id }) => id));
+  const dispatched: Activity["dispatched"] = {};
+  const listed: { node: TaskNode; own: Place; group?: string }[] = [];
+  for (const task of tasks) {
+    const [node] = take([task]);
+    if (!node) continue;
+    const { delegatedFrom, group } = sessions[task.id] ?? {};
+    if (delegatedFrom && bosses.has(delegatedFrom.sessionId) && !due.has(task.id)) (dispatched[delegatedFrom.sessionId] ??= []).push(node);
+    else listed.push({ node, own: placeOf(task), group: group?.id });
+  }
+  const placed = Map.groupBy(listed, ({ own, group }) =>
+    group === undefined ? own : PLACES.find((place) => listed.some((item) => item.group === group && item.own === place))!);
+  const blocks = (place: Place) => splitGroups(placed.get(place)?.map(({ node }) => node) ?? [], sessions);
+  return {
+    pinned: take(pinned),
+    // 到这里子任务也取完了。
+    needs: [...asked.values()].sort((a, b) => latest(b, activeAt) - latest(a, activeAt)),
+    review: blocks("review"), running: blocks("running"), recent: blocks("recent"), earlier: blocks("earlier"),
+    busy: new Set(listed.flatMap(({ node, own }) => own === "running" ? node.id : [])), dispatched,
+  };
 }
 
 export interface NeedsYouRow {
@@ -221,10 +303,10 @@ export interface NeedsYouRow {
   count?: number;
 }
 
-/** 总管任务面板里等你决定的事：件数，以及涉及哪些任务。 */
+/** 总管任务面板里等你决定的事：件数，以及每件写的是什么、在哪个任务里。 */
 export interface Board {
   count: number;
-  sessions: ReadonlySet<string>;
+  items: { text: string; sessionId?: string }[];
 }
 
 /** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。总管面板列出的合并成一行，面板没列出的单独列。 */
@@ -236,9 +318,22 @@ export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | 
     if (own?.count) rows.waiting.push({ id, count: own.count });
     const need = needOf(id);
     // 派出的任务出错由总管处理，总管自己出错要用户处理。
-    if (need && !(need === "waiting" ? board?.sessions.has(id) : parent)) rows[need].push({ id });
+    if (need && !(need === "waiting" ? board?.items.some(({ sessionId }) => sessionId === id) : parent)) rows[need].push({ id });
     for (const child of children) visit(child, board);
   };
   for (const task of tasks) visit(task);
   return [...rows.waiting, ...rows.error];
+}
+
+/** 和 needsYou 是同样的事，不合并：各任务单独列出，面板上其余的决定归总管自己，note 是要决定什么。 */
+export function needsEach(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, boardOf: (id: string) => Board | undefined): { id: string; note?: string }[] {
+  const waiting = new Set(idsOf(tasks).filter((id) => needOf(id) === "waiting"));
+  const visit = ({ id, children }: TaskNode, managed: boolean): { id: string; note?: string }[] => {
+    const board = boardOf(id);
+    const need = needOf(id);
+    const note = board?.items.find(({ sessionId }) => sessionId === undefined || !waiting.has(sessionId))?.text;
+    const own = need === "waiting" || (need && !managed) ? [{ id }] : note !== undefined ? [{ id, note }] : [];
+    return [...own, ...children.flatMap((child) => visit(child, managed || !!board))];
+  };
+  return tasks.flatMap((task) => visit(task, false));
 }

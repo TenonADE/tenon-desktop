@@ -1,35 +1,29 @@
-import { Archive, FolderPlus, Folders, Pencil, Pin, Plus, SquarePen, Trash2, Ungroup, Unplug } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { FolderPlus, Folders, Pencil, Plus, SquarePen, Trash2, Unplug } from "lucide-react";
+import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { Group } from "@tenonade/protocol";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { FolderIcon, HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
-import { joinList, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
-import { chatGroups, foldTasks, folderOf, groupTasks, idsOf, SCRATCH, type SidebarTasks, type TaskFolder, type TaskNode } from "@/lib/sidebar-groups";
-import { archiveSessions, groupMembers, newDraft, setMockOnline, setPin, setProjectGroup, updateGroup } from "@/state/actions";
+import { foldTasks, folderOf, groupTasks, idsOf, membersOf, SCRATCH, type SidebarTasks, type TaskFolder, type TaskNode } from "@/lib/sidebar-groups";
+import { newDraft, setMockOnline, setProjectGroup } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell, useShownHosts } from "@/state/shell";
 import { canAddProject, LOCAL_HOST, sessionHost, useApp, useRowStatuses } from "@/state/store";
 import { Agents } from "./agents";
+import { ChatGroup, GroupItems, Urgent } from "./chat-group";
 import { Fold } from "./fold";
 import { NeedsYou } from "./needs-you";
 import { HALF, HeadRow, rowAction, STEP, X0 } from "./row";
-import { StatusSlot } from "./status-slot";
-import { GroupMenu, SnoozeMenu } from "./task-actions";
+import { GroupMenu } from "./task-actions";
 import { folderName, MoreRow, TaskItem } from "./task-item";
-import { useSessions, useUrgent } from "./use-tasks";
+import { useSessions } from "./use-tasks";
 
 /** 等你处理和正在做的任务，不会被“再显示 N 个”藏起来。 */
 const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
-
-/** 收起时显示里面最要紧的状态。 */
-function Urgent({ open, nodes }: { open: boolean; nodes: TaskNode[] }) {
-  const status = useUrgent(nodes);
-  return !open && status ? <StatusSlot status={status} /> : null;
-}
 
 /** 不在自己项目里显示的对话，行尾写项目名。 */
 function PlacedTask({ node, x, pin, organize, dim }: { node: TaskNode; x: number; pin?: boolean; organize?: boolean; dim?: boolean }) {
@@ -41,60 +35,6 @@ function PlacedTask({ node, x, pin, organize, dim }: { node: TaskNode; x: number
 function Pinned({ node }: { node: TaskNode }) {
   const offline = useApp((state) => sessionHost(state, node.id)?.connection.status !== "open");
   return <PlacedTask node={node} x={X0} pin dim={offline} />;
-}
-
-/** 改名和解散。对话分组和项目分组共用。 */
-function GroupItems({ list, hostId, group, children }: { list: "sessions" | "projects"; hostId: string; group: Group; children?: ReactNode }) {
-  const t = useT();
-  return (
-    <>
-      <MenuItem onClick={() => useShell.setState({ naming: { list, hostId, ...group } })}><Pencil className="size-3.5" />{t("task.rename")}</MenuItem>
-      {children}
-      <MenuSeparator />
-      <MenuItem onClick={() => void updateGroup(list, hostId, group.id, null)}><Ungroup className="size-3.5" />{t("group.dissolve")}</MenuItem>
-    </>
-  );
-}
-
-/** 对话分组在一个项目里的成员。只有一个时不列标题，在行尾写分组名。 */
-function ChatGroup({ hostId, folder, id, tasks, x }: { hostId: string; folder: TaskFolder; id: string; tasks: TaskNode[]; x: number }) {
-  const t = useT();
-  const slices = useApp(useShallow((state) => state.sessionOrder.flatMap((item) => state.sessions[item]?.session?.group?.id === id ? [state.sessions[item]!] : [])));
-  const name = chatGroups(slices)[0]?.name ?? "";
-  // 还没归到这里的成员在哪：别的项目，或置顶和稍后提醒里。
-  const away = useApp(useShallow((state) => slices.filter((slice) => !tasks.some((task) => task.id === slice.id)).map((slice) =>
-    slice.hostId === hostId ? folderName(state, slice.id) : `${state.hosts[slice.hostId]?.name} · ${folderName(state, slice.id)}`)));
-  const members = useApp(useShallow((state) => groupMembers(state, id)));
-  const online = useApp((state) => state.hosts[hostId]?.connection.status === "open");
-  const key = groupKey(hostId, `${folder.key}/group:${id}`);
-  const open = useShell((state) => !state.folded[key]);
-  if (tasks.length === 1) return <ul><TaskItem node={tasks[0]!} x={x} note={name} /></ul>;
-  return (
-    <section aria-label={name}>
-      <HeadRow
-        level="group" heading="h4" x={x} open={open} onToggle={() => toggleFolded(key)} name={name}
-        title={away.length ? t("group.away", { count: away.length, places: joinList([...new Set(away)]) }) : undefined}
-        after={<span className="ml-1.5 text-xs font-normal text-fg-subtle">{tasks.length}</span>}
-        end={<Urgent open={open} nodes={tasks} />}
-        menu={online ? {
-          label: t("group.menu", { name }),
-          items: (
-            <>
-              <MenuItem onClick={() => newDraft({ hostId, projectId: folder.project?.id, group: { id, name } })}><Plus className="size-3.5" />{t("group.newTask")}</MenuItem>
-              <GroupItems list="sessions" hostId={hostId} group={{ id, name }}>
-                <MenuItem onClick={() => void setPin(members, "global")}><Pin className="size-3.5" />{t("group.pin")}</MenuItem>
-                <SnoozeMenu ids={members} label={t("group.snooze")} />
-                <MenuItem onClick={() => void archiveSessions(members)}><Archive className="size-3.5" />{t("group.archive")}</MenuItem>
-              </GroupItems>
-            </>
-          ),
-        } : undefined}
-      />
-      <Fold open={open} nodes={tasks} renderKept={(node, top) => <TaskItem node={node} x={x + HALF} organize={top} />}>
-        <ul>{tasks.map((task) => <TaskItem key={task.id} node={task} x={x + HALF} />)}</ul>
-      </Fold>
-    </section>
-  );
 }
 
 /** 项目行的菜单。同一仓库的几个工作树合在一行，各自修改和移除，一起换分组。 */
@@ -132,7 +72,7 @@ function ProjectItems({ hostId, folder }: { hostId: string; folder: TaskFolder }
   );
 }
 
-const nodesOf = ({ pins, groups, tasks }: TaskFolder) => [...pins, ...groups.flatMap((group) => group.tasks), ...tasks];
+const nodesOf = (folder: TaskFolder) => [...folder.pins, ...membersOf(folder)];
 
 /** 一个项目：项目置顶、对话分组、其他对话。 */
 function Folder({ hostId, folder, x }: { hostId: string; folder: TaskFolder; x: number }) {
@@ -164,7 +104,12 @@ function Folder({ hostId, folder, x }: { hostId: string; folder: TaskFolder; x: 
       />
       <Fold open={open} nodes={nodes} renderKept={(node, top) => <TaskItem node={node} x={inner} organize={top} />}>
         <ul>{pins.map((task) => <TaskItem key={task.id} node={task} x={inner} pin />)}</ul>
-        {groups.map((group) => <ChatGroup key={group.id} hostId={hostId} folder={folder} id={group.id} tasks={group.tasks} x={inner} />)}
+        {groups.map((group) => (
+          <ChatGroup
+            key={group.id} {...group} x={inner} foldKey={`${key}/group:${group.id}`} hostId={hostId} draft={{ hostId, projectId: project?.id }}
+            renderRow={(node, props) => <TaskItem key={node.id} node={node} {...props} />}
+          />
+        ))}
         <ul>{(all ? tasks : visible).map((task) => <TaskItem key={task.id} node={task} x={inner} />)}</ul>
         {!nodes.length && !folder.moved && <p className="flex h-7.5 items-center text-[12.5px] text-fg-subtle" style={{ paddingLeft: inner + STEP }}>{t("sidebar.empty")}</p>}
         {hidden > 0 && <MoreRow x={inner + STEP} open={!!all} hidden={hidden} onToggle={() => toggleExpanded(key)} />}
@@ -275,7 +220,7 @@ export function SessionList({ agents, topics, pinned, later, tasks }: SidebarTas
     <div className="flex flex-col gap-5">
       <div className="empty:hidden">
         <Agents agents={agents} topics={topics} x={X0} />
-        <NeedsYou foldable />
+        <NeedsYou />
         {pinned.length > 0 && <ul>{pinned.map((node) => <Pinned key={node.id} node={node} />)}</ul>}
       </div>
       {shown.map((id) => <HostGroups key={id} hostId={id} pinned={pinned} later={later} tasks={tasks} />)}

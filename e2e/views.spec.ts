@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { translate, type MessageKey } from "../src/shared/i18n";
-import { mockOnline, pickSub, shot, switchView, withDesktop } from "./desktop";
+import { mockOnline, shot, showActivity, withDesktop } from "./desktop";
 
 const t = (key: MessageKey, params?: Record<string, string | number>) => translate("zh", key, params);
 
@@ -68,7 +68,7 @@ test("模拟 daemon · 需要你：按文件夹时是一行，总管派出的合
     await summary.click();
     // 新回复不算，出错的算。
     await expect(row(needs, "检查 codex CLI 更新")).toHaveCount(0);
-    await expect(row(needs, "继续核对（额度用完）")).toContainText("本机 · tenon · main");
+    await expect(row(needs, "继续核对（额度用完）")).toContainText(/额度已用完.*Weekly limit reached/);
 
     // 总管只计面板上的决定，不重复计入会话或正在由上级判断的请求。
     await expect(row(needs, "受托：真机安装测试")).toHaveCount(0);
@@ -106,52 +106,6 @@ test("模拟 daemon · 总管停用后需要你保留子任务入口", async () 
   });
 });
 
-test("模拟 daemon · 全部对话：需要你、总管和置顶在前，总管派出的标明由谁派出，新活动排到最前", async () => {
-  await withDesktop("mock", async (start) => {
-    const page = await start();
-    await expect(section(page, "需要你").getByRole("button", { name: "10 件需要你" })).toBeVisible();
-    await switchView(page, "全部对话");
-    await expect(nav(page).getByRole("heading")).toHaveText(["需要你10", "总管", "全部对话"]);
-    const all = section(page, "全部对话");
-    await expect(row(all, "调整侧栏间距")).toContainText("本机 · tenon · feat/ui");
-    await expect(row(all, "调整侧栏间距").locator("time")).toHaveText(/分钟前$/);
-    await expect(row(all, "检查 codex CLI 更新")).toContainText("本机 · 无项目");
-
-    for (const [title, place] of [["受托：真机安装测试", "MacBook · mobile · develop"], ["受托：运行迁移（上级判断中）", "本机 · tenon"]] as const) {
-      await expect(row(all, title)).toContainText(place);
-      await expect(row(all, title).getByRole("img", { name: "由 Super agent 协调（唤醒） 派出" })).toBeVisible();
-    }
-    await expect(all.getByText("Super agent 协调（唤醒）", { exact: true })).toHaveCount(0);
-
-    // 发一句话后排到最前。
-    const first = all.getByRole("listitem").first();
-    await expect(first).not.toContainText("整理 README");
-    await row(all, "整理 README").click();
-    await page.getByRole("textbox", { name: "消息" }).fill("继续整理");
-    await page.getByRole("button", { name: "发送", exact: true }).click();
-    await expect(first).toContainText("整理 README");
-    await expect(first.locator("time")).toHaveText("刚刚");
-
-    await row(all, "整理 README").click({ button: "right" });
-    await page.getByRole("menuitem", { name: "置顶", exact: true }).click();
-    await pickSub(page, page.getByRole("menuitemcheckbox", { name: "全局" }));
-    await expect(nav(page).getByRole("heading")).toHaveText([/^需要你\d+$/, "总管", "置顶", "全部对话"]);
-    await expect(section(page, "置顶").getByRole("listitem")).toHaveCount(1);
-    await expect(row(all, "整理 README")).toHaveCount(0);
-    await shot(page, "views-all");
-
-    // 离线电脑的对话仍在列表里。选择的视图重启后保留。
-    await switchView(page, "按文件夹");
-    await mockOnline(page, "MacBook", false);
-    await switchView(page, "全部对话");
-    await expect(row(all, "检查移动端构建")).toBeVisible();
-    const reopened = await start();
-    await expect(section(reopened, "全部对话")).toBeVisible();
-    await switchView(reopened, "按文件夹");
-    await expect(nav(reopened).getByRole("heading", { name: "tenon" })).toBeVisible();
-  });
-});
-
 test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中英文标题都完整显示", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
@@ -171,17 +125,17 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     };
     await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook直连"]);
     await fits();
-    await switchView(page, "全部对话");
-    await expect(nav(page).getByRole("heading").first()).toHaveText(/^需要你\d+$/);
+    await showActivity(page);
+    await expect(nav(page).getByRole("heading").first()).toHaveText("总管");
     await fits();
     // 六个按钮从左到右依次排开，都在侧栏里。
-    const boxes = await Promise.all((["sidebar.collapse", "history.back", "history.forward", "sidebar.search", "view.label", "history.title"] as const)
+    const boxes = await Promise.all((["sidebar.collapse", "history.back", "history.forward", "sidebar.search", "activity.view", "history.title"] as const)
       .map(async (key) => (await page.getByRole("button", { name: t(key), exact: true }).boundingBox())!));
     boxes.forEach((box, i) => expect(box.x + box.width).toBeLessThanOrEqual(boxes[i + 1]?.x ?? 289));
     await page.getByRole("button", { name: t("app.settings"), exact: true }).click();
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(nav(page).getByRole("heading").first()).toHaveText(/^Needs you\d+$/);
+    await expect(nav(page).getByRole("heading").nth(1)).toHaveText(/^Needs you\d+$/);
     await fits();
     await shot(page, "views-narrow-en");
   });

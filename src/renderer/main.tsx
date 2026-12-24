@@ -36,7 +36,7 @@ useShell.subscribe((next, prev) => {
     window.tenon?.log({ kind: "action", action: "editing", hostId: editing.hostId, projectId: editing.projectId,
       before: !!prev.editing, after: !!next.editing });
   }
-  for (const action of ["open", "allTasks", "palette", "history", "addingHost", "taskSettings", "overview"] as const) {
+  for (const action of ["open", "activity", "palette", "history", "addingHost", "taskSettings", "overview"] as const) {
     if (next[action] !== prev[action]) window.tenon?.log({ kind: "action", action: action === "open" ? "toggleSidebar" : action, before: prev[action], after: next[action] });
   }
 });

@@ -12,6 +12,7 @@ import type { ConnectionStatus } from "../lib/client";
 import { peerName } from "../lib/remote";
 import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } from "../lib/row-status";
 import { superAgent } from "../lib/plugins";
+import { failureText } from "../lib/runtime-status";
 import { mergeConfig } from "../lib/session-config";
 import type { Input, Outbox } from "./outbox";
 import type { PeerUpdates } from "./peer-updates";
@@ -115,6 +116,8 @@ export interface AppState {
   now: number;
   /** null 表示新会话草稿。 */
   selectedId: string | null;
+  /** 正在看的对话，打开时或看着时有了新结果。切走前仍留在活动视图的“待查看”。 */
+  reviewing?: string;
   /** 面板指定的待办。null 表示在输入框答复，不能用快捷键审批其他项。 */
   requestId?: string | null;
   draft: Draft;
@@ -187,6 +190,7 @@ export function markRead(id: string): void {
   const host = sessionHost(state, id);
   const cursor = state.sessions[id]?.cursor ?? 0;
   if (!host || (host.readSeq[id] ?? -1) >= cursor) return;
+  if (rowFacts(state.sessions[id]!, host.readSeq[id] ?? 0, false).unread) useApp.setState({ reviewing: id });
   const readSeq = { ...host.readSeq, [id]: cursor };
   writeStored("read-seq", host.id, readSeq);
   updateHost(host.id, { readSeq });
@@ -367,9 +371,33 @@ export function useRowStatuses(ids: string[]): RowStatus[] {
 
 export const useRowStatus = (id: string) => useRowStatuses([id])[0]!;
 
+/** 任务为什么需要用户。子助手和总管派出的出错由上级处理。 */
 export function selectNeed(state: AppState, id: string) {
   const slice = state.sessions[id];
-  return slice && needOf(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0);
+  const need = slice && needOf(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0);
+  return need === "error" && (slice?.session?.parentSessionId || isSuperAgent(state, dispatcherOf(state, id)?.id ?? "")) ? undefined : need;
+}
+
+/** 要用户决定什么：要批准的操作、提问内容，或出错原因。 */
+export function needText(state: AppState, id: string): string {
+  const slice = state.sessions[id];
+  if (!slice) return "";
+  const line = (text: string) => text.replace(/[`\s]+/g, " ").trim();
+  const itemOf = (itemId: string | undefined) => itemId === undefined ? undefined : slice.items[slice.index[itemId]!];
+  const item = slice.pendingRequests.map(itemOf).find((request) => request?.type !== "approval" || !request.reviewingSession) ?? itemOf(slice.openBatch);
+  if (item?.type === "approval") {
+    const tool = itemOf(item.parentItemId);
+    return t("needs.approve", { what: line(tool?.type === "tool" && tool.command ? tool.command : item.prompt) });
+  }
+  if (item?.type === "question") return line(item.prompt);
+  if (item?.type === "questionBatch") return line(item.questions[0].question);
+  if (item?.type === "delegation") {
+    const { parentMode, requestedMode } = item.delegation.permissionRequest!;
+    return t("delegation.morePermission", {
+      from: t(`delegation.perm.${parentMode}`), harness: delegationRuntimeLabel(state, item.delegation), to: t(`delegation.perm.${requestedMode}`),
+    });
+  }
+  return slice.lastTurn ? line(failureText(slice.lastTurn)) : "";
 }
 
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

@@ -57,4 +57,8 @@ export function turnErrorText(error: TurnError, now = Date.now()): string {
   return error.retryAt !== undefined ? t("turnError.retryAt", { text, time: formatTime(error.retryAt, now) }) : text;
 }
 
+/** 失败的一轮为什么失败。有分类时写对应提示，原生原因放在后面供核对。 */
+export const failureText = ({ error, reason }: { error?: TurnError; reason?: string }): string =>
+  (error ? turnErrorText(error) : t("turnError.other")) + (reason ? `：${reason}` : "");
+
 export const formatTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));

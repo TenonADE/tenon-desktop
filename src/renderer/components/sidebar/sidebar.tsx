@@ -1,13 +1,15 @@
 import { FolderPlus, Unplug } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
+import type { SidebarTasks, TaskBlocks } from "@/lib/sidebar-groups";
 import { pickProject, simulateDisconnect } from "@/state/actions";
 import { useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
 import { canAddProject, isScratch, LOCAL_HOST, useApp } from "@/state/store";
-import { AllTasks } from "./all-tasks";
+import { Activity, useActivity } from "./activity";
 import { Foot } from "./foot";
 import { Glide } from "./glide";
 import { SessionList } from "./session-list";
@@ -41,21 +43,30 @@ function FirstProject() {
   );
 }
 
-function Tasks() {
-  const allTasks = useShell((state) => state.allTasks);
-  const tasks = useSidebarTasks();
+function Layout({ tasks, earlier, children }: { tasks: SidebarTasks; earlier?: TaskBlocks; children: ReactNode }) {
   return (
     <nav className="flex min-h-0 flex-1 flex-col">
       <div className="quiet-scroll min-h-0 flex-1 px-2 pb-2">
         <Glide>
           <FirstProject />
-          {allTasks ? <AllTasks {...tasks} /> : <SessionList {...tasks} />}
+          {children}
         </Glide>
       </div>
-      <Foot later={tasks.later} />
+      <Foot later={tasks.later} earlier={earlier} />
       <TaskPreview />
     </nav>
   );
+}
+
+function ActivityView({ tasks }: { tasks: SidebarTasks }) {
+  const activity = useActivity(tasks);
+  return <Layout tasks={tasks} earlier={activity.places.earlier}><Activity tasks={tasks} {...activity} /></Layout>;
+}
+
+function Tasks() {
+  const activity = useShell((state) => state.activity);
+  const tasks = useSidebarTasks();
+  return activity ? <ActivityView tasks={tasks} /> : <Layout tasks={tasks}><SessionList {...tasks} /></Layout>;
 }
 
 /** 任务列表。收起时向左滑到图标栏下面，宽度不变，内容不会重新折行。 */

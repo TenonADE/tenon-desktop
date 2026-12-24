@@ -219,11 +219,11 @@ export async function pickSub(page: Page, item: Locator) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
-/** 用侧栏工具栏的“切换视图”换一种查看方式。 */
-export async function switchView(page: Page, name: string) {
-  await page.getByRole("button", { name: "切换视图", exact: true }).click();
-  await page.getByRole("menuitemradio", { name, exact: true }).click();
-  await expect(page.getByRole("menu")).toHaveCount(0);
+/** 用侧栏工具栏的开关换到活动视图，或换回按文件夹。 */
+export async function showActivity(page: Page, on = true) {
+  const toggle = page.getByRole("button", { name: "活动视图", exact: true });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", String(on));
 }
 
 export const entries = (page: Page) => page.getByRole("group", { name: "主要入口" });

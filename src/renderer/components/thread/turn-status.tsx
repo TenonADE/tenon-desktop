@@ -1,7 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { replyShowsStats } from "@/lib/group-timeline";
 import { currentActivity, elapsedText } from "@/lib/steps";
-import { turnErrorText } from "@/lib/runtime-status";
+import { failureText } from "@/lib/runtime-status";
 import { useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { cardClass } from "./row";
@@ -50,12 +50,11 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
     );
   }
   if (last?.status === "failed") {
-    // 有分类时显示对应提示，原生原因放在后面供核对。
     return (
       <div role="alert" className={cn(cardClass, "flex gap-2.5 px-3.5 py-2.5")}>
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-status-error" />
         <span className="selectable min-w-0 break-words text-fg">
-          {last.error ? turnErrorText(last.error) : t("turnError.other")}{last.reason ? `：${last.reason}` : ""}
+          {failureText(last)}
           {took && <span className="mt-0.5 block text-xs text-fg-subtle">{took}</span>}
         </span>
       </div>

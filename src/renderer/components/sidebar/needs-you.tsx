@@ -1,15 +1,15 @@
 import { CircleAlert, Waypoints } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { useT } from "@/i18n";
+import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { watchPluginView } from "@/state/actions";
-import { needsYou, type Board, type NeedsYouRow } from "@/lib/sidebar-groups";
+import { needsEach, needsYou, type Board, type NeedsYouRow } from "@/lib/sidebar-groups";
 import { boardOf, listContent, openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { selectNeed, useApp, useSlice } from "@/state/store";
 import { HALF, HeadRow, iconSlot, X0 } from "./row";
-import { TaskItem, TaskPlace } from "./task-item";
+import { TaskItem, TaskNeed } from "./task-item";
 import { useShownOrder, useTree } from "./use-tasks";
 
 /** 总管和它派出的任务合成一行，点开这个总管和它的任务面板。 */
@@ -33,7 +33,7 @@ function AgentRow({ id, count }: { id: string; count: number }) {
 
 function Rows({ rows }: { rows: NeedsYouRow[] }) {
   return <ul>{rows.map(({ id, count }) => count
-    ? <AgentRow key={"board:" + id} id={id} count={count} /> : <TaskItem key={id} node={{ id, children: [] }} x={X0 + HALF} organize={false} detail={<TaskPlace id={id} />} time={false} />)}</ul>;
+    ? <AgentRow key={"board:" + id} id={id} count={count} /> : <TaskItem key={id} node={{ id, children: [] }} x={X0 + HALF} organize={false} detail={<TaskNeed id={id} />} time={false} />)}</ul>;
 }
 
 /** 面板未展开时也订阅，和标题栏共用连接。 */
@@ -46,7 +46,10 @@ function WatchBoard({ id }: { id: string }) {
   return null;
 }
 
-/** 等审批、提问和出错还没看过的任务。elsewhere 是没勾选显示的电脑各有几件。总管面板的内容由 NeedsYou 订阅。 */
+/** 需要你的数量要从各总管的面板里取，列出“需要你”的地方负责订阅。 */
+export const WatchBoards = ({ agents }: { agents: string[] }) => agents.map((id) => <WatchBoard key={id} id={id} />);
+
+/** 等审批、提问和出错还没看过的任务。rows 按总管合并，each 逐个列出。elsewhere 是没勾选显示的电脑各有几件。 */
 export function useNeeds() {
   const order = useApp((state) => state.sessionOrder);
   const shown = useShownOrder();
@@ -59,16 +62,19 @@ export function useNeeds() {
     const board = boardOf(state, id);
     return board && listContent(state, state.sessions[id]!.hostId, { pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: id });
   })));
-  const [rows, others] = useMemo(() => {
+  const [rows, others, each] = useMemo(() => {
     const need = new Map(order.map((id, index) => [id, needs[index]]));
+    const needOf = (id: string) => need.get(id);
     const boards = new Map(agents.flatMap((id, index): [string, Board][] => {
       const content = contents[index];
       return content ? [[id, {
         count: Number(content.badge ?? 0),
-        sessions: new Set(content.items.flatMap(({ tone, link }) => tone === "waiting" && link?.type === "session" ? [link.sessionId] : [])),
+        items: content.items.filter(({ tone }) => tone === "waiting")
+          .map(({ title, link }) => ({ text: localized(title), sessionId: link?.type === "session" ? link.sessionId : undefined })),
       }]] : [];
     }));
-    return [tasks, hidden].map((tree) => needsYou(tree, (id) => need.get(id), (id) => boards.get(id))) as [NeedsYouRow[], NeedsYouRow[]];
+    const boardFor = (id: string) => boards.get(id);
+    return [needsYou(tasks, needOf, boardFor), needsYou(hidden, needOf, boardFor), needsEach(tasks, needOf, boardFor)];
   }, [tasks, hidden, order, needs, agents, contents]);
   const elsewhere = useApp(useShallow((state) => {
     const counts: Record<string, number> = {};
@@ -78,33 +84,26 @@ export function useNeeds() {
     }
     return counts;
   }));
-  return { agents, rows, count: rows.reduce((sum, row) => sum + (row.count ?? 1), 0), elsewhere };
+  return { agents, rows, each, count: rows.reduce((sum, row) => sum + (row.count ?? 1), 0), elsewhere };
 }
 
-/** foldable 时只占一行，点开列出。没有时不显示。 */
-export function NeedsYou({ foldable }: { foldable: boolean }) {
+/** 按文件夹时只占一行，点开列出。没有时不显示。 */
+export function NeedsYou() {
   const t = useT();
   const { agents, rows, count } = useNeeds();
   const open = useShell((state) => !!state.expanded.needs);
-  const subscriptions = agents.map((id) => <WatchBoard key={id} id={id} />);
-  return <>{subscriptions}{count > 0 && (
-    <section aria-label={t("needs.title")}>
-      {foldable ? (
-        <>
+  return (
+    <>
+      <WatchBoards agents={agents} />
+      {count > 0 && (
+        <section aria-label={t("needs.title")}>
           <HeadRow
             level="needs" x={X0} open={open} onToggle={() => toggleExpanded("needs")}
             icon={<CircleAlert aria-hidden className="size-3.5" />} name={t("needs.count", { count })}
           />
           {open && <Rows rows={rows} />}
-        </>
-      ) : (
-        <>
-          <h3 className="flex h-6.5 items-center gap-1.5 px-2 text-xs font-medium text-status-waiting">
-            {t("needs.title")}<span className="tabular-nums">{count}</span>
-          </h3>
-          <Rows rows={rows} />
-        </>
+        </section>
       )}
-    </section>
-  )}</>;
+    </>
+  );
 }

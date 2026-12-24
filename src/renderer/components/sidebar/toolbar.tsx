@@ -1,13 +1,12 @@
 // 侧栏顶部的工具栏。前三个固定在窗口左上角，收起侧栏后仍在；后三个随侧栏收起。
 import { ArrowLeft, ArrowRight, History, ListFilter, PanelLeft, Search, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
 import { goBack, goForward, neighbor, useNavigation } from "@/state/navigation";
-import { toggleSidebar, useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
+import { toggleActivity, toggleSidebar, useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
 import { isFullPage, useApp } from "@/state/store";
 
 const iconButton = "no-drag [&_svg]:size-4";
@@ -42,34 +41,29 @@ export function WindowTools() {
   );
 }
 
-/** 按文件夹看，还是看全部对话。 */
-function ViewMenu() {
+/** 按下时侧栏显示活动视图，再点一次回到按文件夹。 */
+function ActivityToggle() {
   const t = useT();
-  const allTasks = useShell((state) => state.allTasks);
+  const activity = useShell((state) => state.activity);
   return (
-    <Menu>
-      <Tooltip content={t("view.label")} side="bottom">
-        <MenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("view.label")} className={cn(iconButton, "data-popup-open:bg-hover")} />}>
-          <ListFilter />
-        </MenuTrigger>
-      </Tooltip>
-      <MenuPopup>
-        <MenuRadioGroup value={allTasks} onValueChange={(value) => useShell.setState({ allTasks: value })}>
-          <MenuRadioItem value={false} closeOnClick>{t("view.folders")}</MenuRadioItem>
-          <MenuRadioItem value closeOnClick>{t("view.all")}</MenuRadioItem>
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
+    <Tooltip content={t("activity.view")} side="bottom">
+      <Button
+        variant="ghost" size="icon-sm" aria-label={t("activity.view")} aria-pressed={activity} onClick={toggleActivity}
+        className={cn(iconButton, activity && "bg-accent-surface text-accent hover:bg-accent-surface hover:text-accent")}
+      >
+        <ListFilter />
+      </Button>
+    </Tooltip>
   );
 }
 
-/** 搜索、切换视图、浏览记录。侧栏最窄时正好接在“前进”后面。 */
+/** 搜索、活动视图、浏览记录。侧栏最窄时正好接在“前进”后面。 */
 export function SidebarTools() {
   const t = useT();
   return (
     <div className="drag flex h-[61px] shrink-0 items-center justify-end pt-2 pr-1">
       <Tool icon={Search} label={t("sidebar.search")} keys="K" onClick={() => useShell.setState({ palette: true })} />
-      <ViewMenu />
+      <ActivityToggle />
       <Tool icon={History} label={t("history.title")} keys="⇧H" onClick={() => useShell.setState({ history: true })} />
     </div>
   );

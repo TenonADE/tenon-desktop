@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { entries, mockOnline, remotes, seedLanguage, shot, switchView, toggleComputers, withDesktop } from "./desktop";
+import { entries, mockOnline, remotes, seedLanguage, shot, showActivity, toggleComputers, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const entry = (page: Page, name: string) => entries(page).getByRole("button", { name, exact: true });
@@ -95,10 +95,10 @@ test("模拟 daemon · 总管单独成组：多个总管跨电脑，两种视图
     await remote.click();
     await page.mouse.move(700, 700);
     await shot(page, "rail-agents-light");
-    await switchView(page, "全部对话");
+    await showActivity(page);
     await expect(agents(page).getByRole("listitem")).toHaveCount(6);
-    await expect(nav(page).getByRole("region", { name: "全部对话" })).not.toContainText("总管：移动端");
-    await switchView(page, "按文件夹");
+    await expect(nav(page).getByText("总管：移动端")).toHaveCount(1);
+    await showActivity(page, false);
 
     // 离线置灰，点击回到原对话。
     await mockOnline(page, "MacBook", false);
@@ -173,7 +173,7 @@ test("模拟 daemon · 远程连接：勾选决定显示哪些电脑，至少一
     await expect(remotes(page)).toHaveAccessibleDescription(/没显示的电脑上有 \d+ 件需要你/);
     await expect(computer(page, "MacBook")).toHaveCount(0);
 
-    // 新任务不能选它，搜索、全部对话和浏览记录里也没有。
+    // 新任务不能选它，搜索、活动视图和浏览记录里也没有。
     await expect(page.getByRole("main").getByRole("button", { name: /本机/ })).toHaveCount(0);
     const palette = page.getByRole("dialog", { name: "搜索任务和操作" });
     await page.keyboard.press("ControlOrMeta+k");
@@ -182,10 +182,10 @@ test("模拟 daemon · 远程连接：勾选决定显示哪些电脑，至少一
     await expect(palette.getByRole("option")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
-    await switchView(page, "全部对话");
+    await showActivity(page);
     await expect(nav(page).getByText("检查测试配置").or(nav(page).getByText("查看测试配置")).first()).toBeVisible();
     await expect(nav(page).getByText("检查移动端构建")).toHaveCount(0);
-    await switchView(page, "按文件夹");
+    await showActivity(page, false);
 
     const reopened = await start();
     await expect(remotes(reopened)).toHaveAccessibleName("远程连接 1/2");

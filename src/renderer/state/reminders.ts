@@ -1,4 +1,4 @@
-// 稍后提醒：到时间后重新归类，用户看过到期的对话并切走后清除。daemon 到期时不发消息。
+// 稍后提醒：到时间后重新归类，daemon 到期时不发消息。用户看过对话并切走后，清除到期的提醒，它也离开“待查看”。
 import { snooze } from "./actions";
 import { reminderOf, sessionOnline, useApp, type AppState } from "./store";
 
@@ -18,5 +18,7 @@ const viewing = ({ selectedId, page }: AppState) => page ? null : selectedId;
 
 useApp.subscribe((state, before) => {
   const left = viewing(before);
-  if (left && left !== viewing(state) && reminderOf(state, left) === "due" && sessionOnline(state, left)) void snooze([left], null);
+  if (left === viewing(state)) return;
+  if (state.reviewing) useApp.setState({ reviewing: undefined });
+  if (left && reminderOf(state, left) === "due" && sessionOnline(state, left)) void snooze([left], null);
 });

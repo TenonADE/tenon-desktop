@@ -105,7 +105,7 @@ test("模拟 daemon · 五个助手的品牌图标都能显示，英文界面有
       await expect(page.getByRole("menu").locator(`svg[data-mark="${mark}"]`).first()).toBeVisible();
     }
     await page.keyboard.press("Escape");
-    for (const name of ["Collapse sidebar", "Go back", "Go forward", "Search", "Switch view", "History"]) {
+    for (const name of ["Collapse sidebar", "Go back", "Go forward", "Search", "Activity view", "History"]) {
       await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     }
   });
