@@ -9,6 +9,8 @@ import { useT } from "@/i18n";
 import { desktopLogs } from "@/lib/logging";
 import { clientFor } from "@/state/connections";
 import { LOCAL_HOST, useApp, type HostState } from "@/state/store";
+import { useUpdates } from "@/state/updates";
+import { parseVersion } from "../../../shared/version";
 import { SettingsGroup } from "./group";
 
 type Action = boolean | "clear";
@@ -25,6 +27,25 @@ async function manage(id: string, connected: boolean, action?: Action) {
   return { statuses, remaining: until - Date.now() };
 }
 
+/** 正式版没有测试日志，内测版不会自动关闭。版本未知和开发版同测试版。 */
+export function TestLogging({ version = "", statuses, remaining, busy, onChange }: {
+  version?: string; statuses: LogStatus[]; remaining: number; busy: boolean; onChange: (enabled: boolean) => void;
+}) {
+  const t = useT();
+  const parsed = parseVersion(version);
+  const level = parsed?.digest ? parsed.channel : "beta";
+  if (level === "stable") return null;
+  const enabled = statuses.some(s => s.testEnabled);
+  return (
+    <div className="min-w-28">
+      <Toggle label={t("logs.test")} checked={enabled} disabled={busy}
+        description={level === "beta" && remaining > 0 ? t("logs.remaining", { count: Math.ceil(remaining / 60_000) }) : undefined}
+        onChange={onChange} />
+      {enabled && statuses.some(s => !s.testEnabled) && <p className="text-xs text-fg-muted">{t("logs.partial")}</p>}
+    </div>
+  );
+}
+
 function LogRow({ host }: { host: HostState }) {
   const t = useT();
   const { id, name } = host;
@@ -32,6 +53,7 @@ function LogRow({ host }: { host: HostState }) {
   const online = host.connection.status === "open";
   const old = online || host.connection.status === "rejected";
   const connected = online && host.features.logManagement;
+  const appVersion = useUpdates(({ state }) => state?.current);
   const [{ statuses, remaining }, setResult] = useState<{ statuses: LogStatus[]; remaining: number }>({ statuses: [], remaining: 0 });
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,7 +83,6 @@ function LogRow({ host }: { host: HostState }) {
     }
   }
 
-  const partial = statuses.some(s => s.testEnabled) && statuses.some(s => !s.testEnabled);
   const stopped = statuses.some(s => s.writeStopped);
   return (
     <div role="group" aria-label={name} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line-subtle py-2 last:border-0">
@@ -80,12 +101,8 @@ function LogRow({ host }: { host: HostState }) {
         </div>
       </div>
       {available && <>
-        <div className="min-w-28">
-          <Toggle label={t("logs.test")} checked={statuses.some(s => s.testEnabled)} disabled={busy}
-            description={remaining > 0 ? t("logs.remaining", { count: Math.ceil(remaining / 60_000) }) : undefined}
-            onChange={enabled => void change(enabled)} />
-          {partial && <p className="text-xs text-fg-muted">{t("logs.partial")}</p>}
-        </div>
+        {(connected || appVersion) && <TestLogging version={connected ? host.daemon?.version : appVersion} statuses={statuses} remaining={remaining} busy={busy}
+          onChange={enabled => void change(enabled)} />}
         <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>{t("logs.clear")}</Button>
         <Dialog open={confirming} onOpenChange={setConfirming}>
           <DialogPopup title={t("logs.confirm", { name })} description={t("logs.irreversible")}>

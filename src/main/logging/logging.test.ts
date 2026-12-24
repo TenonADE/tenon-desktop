@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { errorInfo } from "../../shared/logging";
 import { Logs } from "./index";
 import { LogFiles, minFree } from "./files";
 
+const hour = 3_600_000;
 let root: string;
 let dir: string;
 let logs: Logs;
@@ -26,7 +27,7 @@ const hello = { kind: "protocol", hostId: "local", type: "Hello", direction: "se
 
 it("测试默认关闭，重启、清空不延长两小时，到期立即停记", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  logs = await new Logs(root).start();
+  logs = await new Logs(root, "beta").start();
   expect(await logs.status()).toMatchObject({ testEnabled: false, sizeBytes: 0, writeStopped: false });
   logs.renderer(hello);
   const until = Date.now() + 7_200_000;
@@ -34,13 +35,72 @@ it("测试默认关闭，重启、清空不延长两小时，到期立即停记"
   expect(statSync(join(root, "test-logging-until")).mode & 0o777).toBe(0o600);
   await logs.close();
   vi.setSystemTime(until - 1);
-  logs = await new Logs(root).start();
+  logs = await new Logs(root, "beta").start();
   logs.renderer(hello);
   expect((await logs.status()).sizeBytes).toBeGreaterThan(0);
   expect(await logs.status("clear")).toMatchObject({ sizeBytes: 0, testEnabled: true, testExpiresAt: until });
   vi.setSystemTime(until);
   logs.renderer(hello);
   expect(await logs.status()).toMatchObject({ testEnabled: false, sizeBytes: 0 });
+});
+
+it("内测版默认打开，超过两小时仍记录，关闭后重启仍关闭，可以再打开", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const state = join(root, "test-logging-until");
+  logs = await new Logs(root, "alpha").start();
+  expect(await logs.status()).toMatchObject({ testEnabled: true, testExpiresAt: Date.now() + 2 * hour });
+  vi.setSystemTime(Date.now() + 3 * hour);
+  await logs.maintain();
+  logs.renderer(hello);
+  expect(await logs.status()).toMatchObject({ testEnabled: true, testExpiresAt: Date.now() + 2 * hour });
+  expect(read("test")).toContain("Hello");
+  expect((await logs.status(false)).testEnabled).toBe(false);
+  expect(readFileSync(state, "utf8")).toBe("0");
+  await logs.close();
+  vi.setSystemTime(Date.now() + 3 * hour);
+  logs = await new Logs(root, "alpha").start();
+  expect((await logs.status("clear")).testEnabled).toBe(false);
+  logs.renderer(hello);
+  expect((await logs.status()).sizeBytes).toBe(0);
+  expect((await logs.status(true)).testEnabled).toBe(true);
+  await logs.close();
+  logs = await new Logs(root, "alpha").start();
+  expect((await logs.status()).testEnabled).toBe(true);
+});
+
+it("正式版忽略旧状态文件，不能打开，仍清理旧测试日志，可以清空", async () => {
+  mkdirSync(dir);
+  const old = (age: number) => join(dir, "test-" + (Date.now() - age * 24 * hour) + "-abc.jsonl");
+  const expired = old(3), recent = old(1);
+  for (const path of [expired, recent]) writeFileSync(path, "{}\n");
+  writeFileSync(join(root, "test-logging-until"), String(Date.now() + hour));
+  logs = await new Logs(root, "stable").start();
+  expect(existsSync(expired)).toBe(false);
+  expect(existsSync(recent)).toBe(true);
+  expect((await logs.status()).testEnabled).toBe(false);
+  expect(await logs.status(true)).not.toHaveProperty("testExpiresAt");
+  logs.renderer(hello);
+  expect(await logs.status()).toMatchObject({ testEnabled: false, sizeBytes: 3 });
+  expect((await logs.status("clear")).sizeBytes).toBe(0);
+});
+
+it.each([
+  ["alpha", undefined, "beta", false],
+  ["alpha", false, "beta", false],
+  ["alpha", false, "stable", false],
+  ["beta", undefined, "alpha", true],
+  ["beta", true, "alpha", true],
+  ["beta", false, "alpha", true],
+  ["beta", true, "stable", false],
+  ["stable", undefined, "alpha", true],
+] as const)("从 %s（操作 %s）换到 %s 三小时后，测试日志打开为 %s", async (from, action, to, enabled) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  logs = await new Logs(root, from).start();
+  await logs.status(action);
+  await logs.close();
+  vi.setSystemTime(Date.now() + 3 * hour);
+  logs = await new Logs(root, to).start();
+  expect((await logs.status()).testEnabled).toBe(enabled);
 });
 
 it("单文件按 2 MB 轮转，启动、追加、定时清理分别遵守 10 MB / 7 天和 20 MB / 3 天", async () => {
@@ -61,7 +121,7 @@ it("单文件按 2 MB 轮转，启动、追加、定时清理分别遵守 10 MB 
       if (!age) truncateSync(path, limit - 10);
     }
   }
-  logs = await new Logs(root).start();
+  logs = await new Logs(root, "beta").start();
   expect(readdirSync(dir)).toHaveLength(2);
   expect((await logs.status(true)).sizeBytes).toBe(29_999_980);
   logs.dailyEvent("Desktop started");
@@ -79,7 +139,7 @@ it("单文件按 2 MB 轮转，启动、追加、定时清理分别遵守 10 MB 
 it("低磁盘空间或写入失败时停写并提示，恢复后沿用到期时间", async () => {
   let space = minFree;
   const notify = vi.fn<() => void>();
-  logs = await new Logs(root, async () => space, notify).start();
+  logs = await new Logs(root, "beta", async () => space, notify).start();
   const { testExpiresAt } = await logs.status(true);
   space--;
   logs.dailyEvent("Desktop started");
@@ -104,14 +164,14 @@ it.each(["directory", "file", "state"])("不跟随符号链接 %s", async target
     writeFileSync(path, "private");
     symlinkSync(path, target === "file" ? join(dir, "daily-1-abc.jsonl") : join(root, "test-logging-until"));
   }
-  logs = await new Logs(root).start();
+  logs = await new Logs(root, "beta").start();
   logs.dailyEvent("Desktop started");
   expect((await logs.status()).writeStopped).toBe(true);
   expect(target === "directory" ? readdirSync(path) : readFileSync(path, "utf8")).toEqual(target === "directory" ? [] : "private");
 });
 
 it("只写受限元数据和调用帧，忽略透传的正文、令牌、路径、邀请、公钥和 SSH 目标", async () => {
-  logs = await new Logs(root).start();
+  logs = await new Logs(root, "beta").start();
   await logs.status(true);
   const requestId = randomUUID();
   const projectId = "/Users/PRIVATE/project";

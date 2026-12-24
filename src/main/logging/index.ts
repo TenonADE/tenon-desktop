@@ -4,6 +4,7 @@ import { open, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LogStatus } from "@tenonade/protocol";
 import type { RendererLog } from "../../shared/logging";
+import type { UpdateChannel } from "../../shared/version";
 import { freeBytes, LogFiles, minFree, prepare, type Category } from "./files";
 import { exception, rendererRecord } from "./redact";
 
@@ -15,6 +16,7 @@ export class Logs {
   private state: string;
   private daily: LogFiles;
   private test: LogFiles;
+  // 0 为关闭，内测版打开时为 Infinity。
   private expires = 0;
   private dirty = false;
   private stopped = false;
@@ -26,7 +28,7 @@ export class Logs {
   private queue = { daily: [] as string[], test: [] as string[] };
   private bytes = 0;
   private dropped = { daily: 0, test: 0 };
-  constructor(root: string, private space = freeBytes, private onStop?: () => void) {
+  constructor(root: string, private level: UpdateChannel, private space = freeBytes, private onStop?: () => void) {
     this.dir = join(root, "logs");
     this.state = join(root, "test-logging-until");
     this.daily = new LogFiles(this.dir, "daily");
@@ -65,8 +67,9 @@ export class Logs {
     return free >= minFree;
   }
 
+  // 内测版只在用户关掉时留下 0，测试版只在打开时留下到期时间。
   private async persist() {
-    if (this.expires <= Date.now()) {
+    if (this.level === "alpha" ? this.expires : this.expires <= Date.now()) {
       await rm(this.state, { force: true });
     } else {
       const temp = this.state + "." + randomUUID();
@@ -87,13 +90,14 @@ export class Logs {
         await prepare(this.dir);
         await this.daily.scan();
         await this.test.scan();
-        if (!this.dirty) {
+        if (!this.dirty && this.level !== "stable") {
           const handle = await open(this.state, constants.O_RDONLY | constants.O_NOFOLLOW).catch(err => {
             if (err.code !== "ENOENT") throw err;
           });
           try {
             const until = handle && Number(await handle.readFile("utf8"));
-            this.expires = until && Number.isSafeInteger(until) && until <= Date.now() + 2 * hour ? until : 0;
+            if (this.level === "alpha") this.expires = until === 0 ? 0 : Infinity;
+            else this.expires = until && Number.isSafeInteger(until) && until <= Date.now() + 2 * hour ? until : 0;
           } finally {
             await handle?.close();
           }
@@ -160,14 +164,15 @@ export class Logs {
         await prepare(this.dir);
         await this.daily.scan(true);
         await this.test.scan(true);
-      } else if (typeof action === "boolean") {
-        this.expires = action ? Date.now() + 2 * hour : 0;
+      } else if (typeof action === "boolean" && this.level !== "stable") {
+        this.expires = !action ? 0 : this.level === "alpha" ? Infinity : Date.now() + 2 * hour;
         this.dirty = true;
         if (!action || await this.checkSpace()) await this.persist();
       }
     });
     const testEnabled = this.expires > Date.now();
-    return { type: "LogStatus", testEnabled, ...(testEnabled && { testExpiresAt: this.expires }),
+    // 协议要求打开时必有到期时间，内测版每次查询都往后顺延。
+    return { type: "LogStatus", testEnabled, ...(testEnabled && { testExpiresAt: Math.min(this.expires, Date.now() + 2 * hour) }),
       sizeBytes: this.daily.size + this.test.size, writeStopped: this.stopped };
   }
 

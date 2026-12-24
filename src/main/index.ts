@@ -6,6 +6,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell,
 import { Channels, type BackgroundChange, type HostResult, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { effectiveAppearance, themeTemplate, type ImportThemeResult, type ThemeState } from "../shared/theme";
+import { parseVersion } from "../shared/version";
 import { closeLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
@@ -39,7 +40,9 @@ if (!app.requestSingleInstanceLock()) {
   registerPanelScheme();
   let mainWindow: BrowserWindow | null = null;
   let directory: HostDirectory | undefined;
-  const logs = new Logs(app.getPath("userData"), undefined, () => {
+  // 未打包时同测试版。
+  const level = app.isPackaged && parseVersion(app.getVersion())?.channel || "beta";
+  const logs = new Logs(app.getPath("userData"), level, undefined, () => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(Channels.logStopped);
   });
   void logs.start();
