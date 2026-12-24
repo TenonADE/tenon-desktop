@@ -24,7 +24,9 @@ restore() {
   finish
 }
 
-for ((i=0; i<300; i++)); do
+# launchd 任务里的 sleep 会被系统拉长，时限按 SECONDS 计，不按循环次数。
+SECONDS=0
+while ((SECONDS<30)); do
   kill -0 "$pid" 2>/dev/null || break
   sleep 0.1
 done
@@ -37,7 +39,8 @@ mv "$stage/Tenon.app" "$app" || restore
 # -W 在新版退出或打不开时返回。
 open -n -W --env "TENON_UPDATE_DIR=$stage" "$app" &
 opener=$!
-for ((i=0; i<300; i++)); do
+SECONDS=0
+while ((SECONDS<30)); do
   if [[ -f "$stage/ready" ]]; then finish; fi
   kill -0 "$opener" 2>/dev/null || restore
   sleep 0.1
