@@ -158,7 +158,7 @@ it("正式发内测版时没给证据、验收未通过、提交不一致或类�
   for (const name of ["protocol", "plugins/other"]) {
     const head = git(join(root, name), "rev-parse", "HEAD");
     const old = git(join(root, name), "rev-parse", "HEAD~");
-    writeFileSync(join(evidence, "revisions"), revisions.replace(head, old));
+    writeFileSync(join(evidence, "revisions"), revisions.replace(`/${name} main ${head}`, `/${name} main ${old}`));
     reject(`${name}：将打包 ${head}，已验收 ${old}`, evidence);
   }
   writeFileSync(join(evidence, "revisions"), revisions);
