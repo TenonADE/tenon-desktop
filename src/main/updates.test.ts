@@ -2,7 +2,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import {
-  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { downloadApp, latest, stageApp } from "./release";
 import { newerThan } from "../shared/version";
 import type { Logs } from "./logging";
-import { cleanStages, replace, ssh, updates } from "./updates";
+import { cleanStages, replace, ssh, updateDaemon, updates } from "./updates";
 
 vi.mock("electron", () => ({ app: { getPath: () => dir, getVersion: () => installedVersion }, dialog: {} }));
 const stop = vi.hoisted(() => vi.fn<() => Promise<void>>());
@@ -273,13 +273,21 @@ function archive(ver: string, broken = false) {
   return execFileSync("tar", ["-czf", "-", "-C", dir, "daemon"]);
 }
 
-function setup() {
+// 假 SSH 在本机执行传来的脚本。前台进程被杀时像真 SSH 断线一样以 255 退出。
+function fakeSsh(body = `bash -c 'echo $$ > "$HOME/ssh.pid"; exec /bin/bash -s'
+code=$?
+[[ $code == 137 ]] && exit 255
+exit $code`) {
   const cmd = join(dir, "ssh");
   write(cmd, `#!/bin/bash
 [[ "$*" == *"-oBatchMode=yes -oStrictHostKeyChecking=yes"* ]] || exit 1
-echo $$ > "$HOME/ssh.pid"
-exec /bin/bash -s
+${body}
 `);
+  return cmd;
+}
+
+function setup() {
+  const cmd = fakeSsh();
   const initial = archive(old);
   const file = join(dir, "initial.tgz");
   writeFileSync(file, initial);
@@ -288,12 +296,12 @@ exec /bin/bash -s
   return (request: object) => ssh("user@alias", { deviceId: "test", ...request }, cmd);
 }
 
-it("校验失败、目标填错和忙碌都不切换，确认后才强制，保留上一版并可退回", async () => {
+it("校验失败、连错电脑和忙碌都不切换，确认后才强制，保留上一版并可退回", async () => {
   const run = setup();
   const current = () => readlinkSync(join(home, "runtime/current"));
   daemon = archive(version);
   const next = (await localRelease()).daemon;
-  expect((await run({ ...next, deviceId: "wrong" })).state).toBe("invalid");
+  expect((await run({ ...next, deviceId: "wrong" })).state).toBe("device");
   expect((await run({ ...next, sha256: "bad" })).state).toBe("checksum");
   write(join(home, "busy"), "");
   expect((await run(next)).state).toBe("busy");
@@ -302,7 +310,7 @@ it("校验失败、目标填错和忙碌都不切换，确认后才强制，保�
   mkdirSync(stale);
   expect((await run({ ...next, force: true })).state).toBe("success");
   expect(current()).toBe(version);
-  expect((await run({ ...next, version: old, force: true })).state).toBe("invalid");
+  expect(await run({ ...next, version: old, force: true })).toMatchObject({ state: "current", version });
   expect((await run({ ...next, version: "0.3.0-alpha.01+123456789abc" })).state).toBe("invalid");
   expect(current()).toBe(version);
   expect(existsSync(stale)).toBe(false);
@@ -320,21 +328,83 @@ it("SSH 按数字和级别比较，强制更新也不能降级", async () => {
     return (await run({ ...next, version: target, sha256: hash(daemon), force: true })).state;
   }
   expect(await change("-alpha.10")).toBe("success");
-  expect(await change("-alpha.9")).toBe("invalid");
+  expect(await change("-alpha.9")).toBe("current");
   expect(await change("-beta.1")).toBe("success");
   expect(await change("")).toBe("success");
-  expect(await change("-beta.2")).toBe("invalid");
+  expect(await change("-beta.2")).toBe("current");
 }, 15000);
 
-it.each([true, false])("下载期间 SSH 中断，重连可查结果，启动失败回退：%s", async broken => {
-  const run = setup();
+it.each([true, false])("下载期间 SSH 中断，自动重连并给出这次更新的最终结果，启动失败回退：%s", async broken => {
+  setup();
   daemon = archive(version, broken);
   interrupt = true;
-  await expect(run((await localRelease()).daemon)).rejects.toThrow("SSH");
   const expected = broken ? old : version;
-  await vi.waitFor(async () => {
-    expect(await run({ status: true })).toEqual({ state: broken ? "restored" : "success", version: expected });
-  }, { timeout: 8000, interval: 200 });
+  const next = { ...(await localRelease()).daemon, deviceId: "test" };
+  expect(await updateDaemon("user@alias", next, join(dir, "ssh"), 200)).toMatchObject({ state: broken ? "restored" : "success", version: expected });
+  expect(interrupt).toBe(false);
   expect(readlinkSync(join(home, "runtime/current"))).toBe(expected);
   expect(readFileSync(join(home, "running"), "utf8")).toBe(expected);
 }, 15000);
+
+it("断线时更新还没开始，不把上一次的成功当成这次的结果", async () => {
+  const run = setup();
+  daemon = archive(version);
+  const next = { ...(await localRelease()).daemon, deviceId: "test" };
+  expect((await run(next)).state).toBe("success");
+  const cmd = fakeSsh(`if [[ -e "$HOME/dropped" ]]; then exec /bin/bash -s; fi
+touch "$HOME/dropped"
+echo TENON_STARTED
+exit 255`);
+  expect(await updateDaemon("user@alias", next, cmd, 10)).toEqual({ state: "unconfirmed" });
+}, 15000);
+
+it("经 SSH 认出完整 App 和没有安装独立服务的电脑，不做任何改动", async () => {
+  const cmd = fakeSsh();
+  mkdirSync(home);
+  expect(await ssh("mac", {}, cmd)).toEqual({ state: "missing" });
+  mkdirSync(join(home, "runtime", version, "Contents"), { recursive: true });
+  symlinkSync(version, join(home, "runtime/current"));
+  // 以前装过独立服务，后来改用 App，以正在使用的为准。
+  mkdirSync(join(home, "bin"));
+  write(join(home, "bin/tenon"), "");
+  expect(await ssh("mac", {}, cmd)).toEqual({ state: "app" });
+  expect(readdirSync(home).toSorted()).toEqual(["bin", "runtime"]);
+});
+
+it("认不出的失败和对方脚本出错都不猜原因", async () => {
+  expect(await ssh("mac", {}, fakeSsh("echo 'kex_exchange_identification: Connection closed by remote host' >&2; exit 255"))).toEqual({ state: "unknown" });
+  // 脚本自己的报错里即使有相同的字样，也不是 SSH 的问题。
+  expect(await ssh("mac", {}, fakeSsh("echo 'Permission denied (publickey).' >&2; exit 1"))).toEqual({ state: "unknown" });
+  expect(await ssh("mac", {}, fakeSsh("echo hello"))).toEqual({ state: "unknown" });
+  expect(() => ssh("-oProxyCommand=x", {})).toThrow("登录地址");
+});
+
+it("真实 OpenSSH 的连接、身份和登录错误分别归类", async () => {
+  // 临时 sshd 只监听本机，不接受任何登录，不会执行到更新脚本。
+  const key = (name: string) => execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(dir, name)]);
+  key("host"); key("other"); key("user");
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as { port: number };
+  probe.close();
+  await once(probe, "close");
+  const known = join(dir, "known");
+  writeFileSync(join(dir, "sshd_config"), `ListenAddress 127.0.0.1:${port}\nHostKey "${join(dir, "host")}"\nPidFile none\nAuthorizedKeysFile none\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\n`);
+  writeFileSync(join(dir, "ssh_config"), `Host mac\n  HostName 127.0.0.1\n  Port ${port}\nHost nowhere\n  HostName tenon.invalid\nHost *\n  UserKnownHostsFile "${known}"\n  GlobalKnownHostsFile none\n  IdentitiesOnly yes\n  IdentityAgent none\n  IdentityFile "${join(dir, "user")}"\n`);
+  const cmd = join(dir, "real-ssh");
+  write(cmd, `#!/bin/bash\nexec /usr/bin/ssh -F "${join(dir, "ssh_config")}" "$@"\n`);
+  const run = async (target = "mac") => (await ssh(target, {}, cmd)).state;
+  expect(await run("nowhere")).toBe("unreachable");
+  expect(await run()).toBe("unreachable");
+  const sshd = spawn("/usr/sbin/sshd", ["-D", "-e", "-f", join(dir, "sshd_config")], { stdio: "ignore" });
+  try {
+    await vi.waitFor(async () => expect(await run()).toBe("hostKey"), { timeout: 5000 });
+    const trust = (name: string) => writeFileSync(known, `[127.0.0.1]:${port} ` + readFileSync(join(dir, name + ".pub"), "utf8"));
+    trust("other");
+    expect(await run()).toBe("hostChanged");
+    trust("host");
+    expect(await run()).toBe("login");
+  } finally {
+    sshd.kill();
+  }
+}, 20000);

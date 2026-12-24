@@ -2,7 +2,7 @@
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
   AnswerDevice, AssistSettings, Delegation, DisplayIcon, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RemoteRuntime,
-  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient,
+  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, Welcome,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -67,6 +67,8 @@ export interface Draft {
 export interface HostState extends HostInfo {
   icon?: DisplayIcon;
   connection: { status: ConnectionStatus; detail?: string };
+  /** 只在连着时有，断开后对方可能已换版本。旧 daemon 不提供。 */
+  daemon?: Welcome["daemon"];
   features: Required<PeerFeatures>;
   projects: Project[];
   runtimes: Runtime[];

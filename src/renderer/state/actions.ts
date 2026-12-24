@@ -153,7 +153,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
     onStatus: (status, detail) => {
-      updateHost(hostId, { connection: { status, detail }, ...(status === "open" && { features: c.features }) });
+      updateHost(hostId, { connection: { status, detail }, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
       if (status !== "open") {
         const sessions = { ...useApp.getState().sessions };
         for (const slice of Object.values(sessions)) {

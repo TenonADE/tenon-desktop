@@ -56,6 +56,7 @@ import {
   type UsageRecord,
   type UsageUpdated,
   type UserMessageItem,
+  type Welcome,
 } from "@tenonade/protocol";
 import { localized } from "../../i18n";
 import { CHUNK, decodeBytes, encodeBytes, imageType } from "../attachments";
@@ -143,6 +144,8 @@ export interface MockDaemonOptions {
   device?: Device;
   /** Welcome 里返回的跨机能力；省略时模拟不支持跨机的旧 daemon。 */
   features?: PeerFeatures;
+  /** 省略时模拟不提供版本的旧 daemon。 */
+  daemon?: Welcome["daemon"];
   projects?: Project[];
   runtimes?: Runtime[];
   /** 收到 SendTurn 后要播放的内容；不提供时只记录 TurnStarted 和用户消息。 */
@@ -859,6 +862,7 @@ export class MockDaemon {
         versions: PROTOCOL_VERSIONS,
         version: PROTOCOL_VERSIONS.max,
         ...(this.device ? { device: this.device } : {}),
+        ...(this.options.daemon ? { daemon: this.options.daemon } : {}),
         ...(this.options.features ? { features: this.options.features } : {}),
       });
       return;

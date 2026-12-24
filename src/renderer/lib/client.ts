@@ -24,6 +24,7 @@ import {
   type SessionEvent,
   type Snapshot,
   type Subscribed,
+  type Welcome,
 } from "@tenonade/protocol";
 import { LOCAL_HOST } from "../../shared/bridge";
 import { t } from "../i18n";
@@ -140,6 +141,8 @@ export class ProtocolClient {
   readonly creditWindow: number;
   /** 本次连接协商出的跨机能力，握手前全部为 false。 */
   features: Required<PeerFeatures> = negotiatePeerFeatures();
+  /** 旧 daemon 不提供。 */
+  daemon: Welcome["daemon"];
   private readonly reconnectDelays: number[];
   private transport?: Transport;
   private ready = false;
@@ -502,6 +505,7 @@ export class ProtocolClient {
       return;
     }
     this.features = negotiatePeerFeatures(DESKTOP_FEATURES, message.features);
+    this.daemon = message.daemon;
     this.ready = true;
     this.everOpened = true;
     this.attempt = 0;

@@ -96,8 +96,15 @@ export type UpdateRequest =
   | { action: "check" }
   | { action: "channel"; channel: UpdateChannel }
   | { action: "app"; version: string }
-  | { action: "save" | "status"; id: string; target: string }
+  | { action: "save"; id: string; target: string }
   | { action: "daemon"; id: string; target: string; version: string };
+
+/** 其他电脑这次更新的结果。 */
+export interface UpdateOutcome {
+  state: "success" | "current" | "busy" | "restored" | "checksum" | "invalid" | "failed" | "app" | "missing" | "device"
+    | "unreachable" | "hostKey" | "hostChanged" | "login" | "unconfirmed" | "unknown";
+  version?: string;
+}
 
 export interface UpdateState {
   channel: UpdateChannel;
@@ -107,6 +114,7 @@ export interface UpdateState {
   targets: Record<string, string>;
   message?: string;
   error?: string;
+  outcome?: UpdateOutcome;
 }
 
 export interface DesktopBridge {

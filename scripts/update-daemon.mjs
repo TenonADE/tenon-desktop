@@ -32,7 +32,6 @@ function order(version) {
 
 function canUpdate(version, previous) {
   const next = order(version), prior = order(previous);
-  if (!next || !prior) return false;
   for (const [i, n] of next.entries()) {
     if (n !== prior[i]) return n > prior[i];
   }
@@ -68,7 +67,8 @@ async function update({ file, url, sha256, version, force, rollback }) {
       version = readdirSync(root).find(name => name !== previous && order(name));
       if (!version || !existsSync(join(root, version, "daemon/dist/cli.js"))) return { state: "invalid" };
     } else {
-      if (!file && !canUpdate(version, previous)) return { state: "invalid" };
+      if (!file && !order(version)) return { state: "invalid" };
+      if (!file && !canUpdate(version, previous)) return { state: "current", version: previous };
       const archive = file ? readFileSync(file) : execFileSync("curl",
         ["-q", "-fsSL", "--proto", "=http,https", "--proto-redir", "=https", "--max-time", "180", url],
         { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
@@ -119,17 +119,18 @@ async function update({ file, url, sha256, version, force, rollback }) {
   }
 }
 
-function record(value) {
-  writeFileSync(result + ".tmp", JSON.stringify(value));
+// id 标明是哪一次更新的结果，SSH 断开重连后据此核对。
+function record(value, id) {
+  writeFileSync(result + ".tmp", JSON.stringify({ ...value, id }));
   renameSync(result + ".tmp", result);
 }
 
 async function execute(request) {
   try { mkdirSync(lock); } catch { return { state: "running" }; }
   try {
-    record({ state: "running" });
+    record({ state: "running" }, request.id);
     const outcome = await update(request).catch(() => ({ state: "failed" }));
-    record(outcome);
+    record(outcome, request.id);
     return outcome;
   } finally {
     rmSync(lock, { recursive: true });
@@ -150,7 +151,7 @@ async function main() {
   const input = readFileSync(0, "utf8");
   const request = JSON.parse(input);
   if (action === "worker") return execute(request);
-  if (action !== "ssh" || !request.deviceId || request.deviceId !== read(join(home, "device-id"))) return { state: "invalid" };
+  if (action !== "ssh" || !request.deviceId || request.deviceId !== read(join(home, "device-id"))) return { state: "device" };
   if (request.status) return existsSync(result) ? JSON.parse(read(result)) : { state: "none" };
   const worker = spawn(process.execPath, [process.argv[1], "worker"], {
     detached: true, stdio: ["pipe", "ignore", "ignore"],

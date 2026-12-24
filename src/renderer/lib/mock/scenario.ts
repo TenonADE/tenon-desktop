@@ -990,6 +990,8 @@ export function pairDemoHost(link: string) {
 export function demoRemote(name: string) {
   const remote: MockDaemon = new MockDaemon({
     device: { type: "Device", id: name, name },
+    // MacBook 只装后台服务，另外配对进来的都装完整 App。
+    daemon: { version: "0.2.0-alpha.1+f635b8ccfa03", install: name === "MacBook" ? "standalone" : "app" },
     projects: [{
       type: "Project", deviceId: name, id: "p-tenon", name: "mobile", path: "/Users/demo/mobile",
       repository: { id: "repo-tenon", root: "/Users/demo/mobile", branch: "develop", worktree: false },

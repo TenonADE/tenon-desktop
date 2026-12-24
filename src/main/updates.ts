@@ -1,12 +1,14 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { constants, readFileSync } from "node:fs";
 import { access, lstat, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { app, dialog } from "electron";
 import replaceScript from "../../scripts/replace-app.sh?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
-import type { UpdateRequest, UpdateState } from "../shared/bridge";
+import type { UpdateOutcome, UpdateRequest, UpdateState } from "../shared/bridge";
 import { channels, newerThan, type UpdateChannel } from "../shared/version";
 import type { Logs } from "./logging";
 import type { HostDirectory } from "./hosts";
@@ -83,43 +85,76 @@ export async function cleanStages(installed = installedApp) {
   }
 }
 
-const states = ["none", "running", "busy", "success", "restored", "checksum", "invalid", "failed"] as const;
-type Outcome = { state: typeof states[number]; version?: string };
+/** running、none 来自对方的记录，disconnected 表示更新开始后 SSH 断了，都不是最终结果。 */
+type Reply = Omit<UpdateOutcome, "state"> & { state: UpdateOutcome["state"] | "running" | "none" | "disconnected"; id?: string };
+const isFinal = (reply: Reply): reply is UpdateOutcome => !["running", "none", "disconnected"].includes(reply.state);
 
-// 从首次安装的包装脚本读取绝对路径。脚本后的一行由 Node 直接读，地址不参与 shell 展开。
+// 完整 App 的运行时在 Contents 里，独立服务才有 bin/tenon。从包装脚本读取 Node 的绝对路径，
+// 脚本后的一行由 Node 直接读，地址不参与 shell 展开。
+const startMark = "TENON_STARTED";
 const bootstrap = `set -eu
 umask 077
-node=$(sed -n 's/^exec "\\([^"]*\\)".*/\\1/p' "\${TENON_HOME:-$HOME/.tenon}/bin/tenon")
+home="\${TENON_HOME:-$HOME/.tenon}"
+if test -d "$home/runtime/current/Contents"; then echo '{"state":"app"}'; exit; fi
+if ! test -f "$home/bin/tenon"; then echo '{"state":"missing"}'; exit; fi
+node=$(sed -n 's/^exec "\\([^"]*\\)".*/\\1/p' "$home/bin/tenon")
 test -x "$node"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/update.mjs" <<'TENON_SCRIPT'
 ${daemonScript}
 TENON_SCRIPT
+echo ${startMark}
 "$node" "$tmp/update.mjs" ssh; exit
 `;
 
-export function ssh(target: string, request: object, command = "/usr/bin/ssh"): Promise<Outcome> {
+/** ssh 自身失败时退出码是 255，再按 OpenSSH 的固定英文报错归类。认不出的不猜。 */
+function sshFailure(code: unknown, stdout: string, stderr: string): Reply["state"] {
+  if (code !== 255) return "unknown";
+  if (stdout.includes(startMark)) return "disconnected";
+  if (stderr.includes("REMOTE HOST IDENTIFICATION HAS CHANGED")) return "hostChanged";
+  if (stderr.includes("Host key verification failed")) return "hostKey";
+  if (/Permission denied \(|Too many authentication failures/.test(stderr)) return "login";
+  if (/^ssh: (connect to host|Could not resolve hostname) |timed out during banner exchange/m.test(stderr)) return "unreachable";
+  return "unknown";
+}
+
+export function ssh(target: string, request: object, command = "/usr/bin/ssh"): Promise<Reply> {
   if (!/^(?:[\w.][\w.-]*@)?[\w][\w.-]*$/.test(target)) throw new Error(t("update.target"));
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const child = execFile(command, [
-      "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oConnectTimeout=15", "--", target, "/bin/bash -s",
-    ], { timeout: 360000 }, (error, stdout) => {
+      "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oConnectTimeout=15", "-oServerAliveInterval=15", "--", target, "/bin/bash -s",
+    ], { timeout: 360000 }, (error, stdout, stderr) => {
+      if (error) return resolve({ state: sshFailure(error.code, stdout, stderr) });
       try {
-        if (error) throw error;
-        const outcome = JSON.parse(stdout) as Outcome;
-        if (!states.includes(outcome.state)) throw new Error();
-        resolve(outcome);
-      } catch { reject(new Error(t("update.ssh"))); }
+        // 对方的登录脚本可能先输出别的内容，结果总在最后一行。
+        resolve(JSON.parse(stdout.trim().split("\n").at(-1)!) as Reply);
+      } catch { resolve({ state: "unknown" }); }
     });
-    child.stdin!.on("error", () => reject(new Error(t("update.ssh")))).end(bootstrap + JSON.stringify(request) + "\n");
+    // 连接失败时写不进去，原因以退出码和报错为准。
+    child.stdin!.on("error", () => {}).end(bootstrap + JSON.stringify(request) + "\n");
   });
 }
 
-async function remote(target: string, deviceId: string, next?: Release) {
-  if (!next) return ssh(target, { deviceId, status: true });
-  const request = { deviceId, ...next.daemon };
-  const send = (force: boolean) => ssh(target, { ...request, force });
+/** 更新在对方独立运行，SSH 断开后重连，直到读到同一次更新的最终结果。 */
+export async function updateDaemon(target: string, request: Release["daemon"] & { deviceId: string; force?: boolean }, command?: string, waitMs = 5000): Promise<UpdateOutcome> {
+  let id: string | undefined = randomUUID();
+  let reply = await ssh(target, { ...request, id }, command);
+  // 已有另一次更新在进行时，等它的结果。
+  if (reply.state === "running") id = reply.id;
+  const deadline = Date.now() + 300_000;
+  while (!isFinal(reply)) {
+    if (Date.now() > deadline) return { state: "unconfirmed" };
+    await delay(waitMs);
+    reply = await ssh(target, { deviceId: request.deviceId, status: true }, command);
+    if (["unreachable", "disconnected", "unknown"].includes(reply.state)) reply = { state: "disconnected" };
+    else if (reply.id !== id) return { state: "unconfirmed" };
+  }
+  return reply;
+}
+
+async function remote(target: string, deviceId: string, next: Release): Promise<UpdateOutcome> {
+  const send = (force: boolean) => updateDaemon(target, { deviceId, ...next.daemon, force });
   const outcome = await send(false);
   if (outcome.state !== "busy") return outcome;
   const { response } = await dialog.showMessageBox({
@@ -141,10 +176,10 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
   });
   if (request.action === "get") return state();
   const started = performance.now();
-  // 请求和返回的文案都可能含 SSH 目标，只记固定的动作和结果。
+  // 请求和返回的文案都可能含 SSH 地址，只记固定的动作和结果。
   const record = (result: string, code?: string) => {
     const action = request.action;
-    if (["check", "app", "save", "status", "daemon"].includes(action)) {
+    if (["check", "app", "save", "daemon"].includes(action)) {
       logs.dailyEvent("Update", { action, result, code, durationMs: Math.round(performance.now() - started) });
     }
   };
@@ -182,16 +217,16 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
         saveSettings(file, { sshTargets: targets });
         record("saved");
       } else {
-        if (request.action === "daemon" && (!release || release.version !== request.version)) throw new Error(t("update.invalid"));
-        const result = await remote(target, deviceId, request.action === "daemon" ? release : undefined);
-        record(result.state);
-        return { ...state(), message: target + " · " + t(`update.${result.state}`) + (result.version ? " · " + result.version : "") };
+        if (!release || release.version !== request.version) throw new Error(t("update.invalid"));
+        const outcome = await remote(target, deviceId, release);
+        record(outcome.state);
+        return { ...state(), outcome };
       }
     }
     return state();
   } catch (error) {
     const message = (error as Error).message;
-    const codes = ["target", "ssh", "location", "download", "signature", "stalled", "checksum", "invalid"] as const;
+    const codes = ["target", "location", "download", "signature", "stalled", "checksum", "invalid"] as const;
     record("failed", codes.find(code => t(`update.${code}`) === message) ?? "unknown");
     return { ...state(), error: message };
   } finally {
