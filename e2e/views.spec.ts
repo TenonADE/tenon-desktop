@@ -57,12 +57,12 @@ test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标
   });
 });
 
-test("模拟 daemon · 需要你：按文件夹时是一行，Domo 派出的合并，出错的看过、等你的处理完就少一件", async () => {
+test("模拟 daemon · 需要你：按文件夹时是一行，不列 Domo，它派出的照常列，出错的看过、等你的处理完就少一件", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const needs = section(page, "需要你");
     // “设计 token”跑到审批后数量固定下来。
-    const summary = needs.getByRole("button", { name: "10 件需要你", exact: true });
+    const summary = needs.getByRole("button", { name: "9 件需要你", exact: true });
     await expect(summary).toHaveAttribute("aria-expanded", "false");
     await expect(needs.getByRole("listitem")).toHaveCount(0);
     await summary.click();
@@ -70,23 +70,23 @@ test("模拟 daemon · 需要你：按文件夹时是一行，Domo 派出的合�
     await expect(row(needs, "检查 codex CLI 更新")).toHaveCount(0);
     await expect(row(needs, "继续核对（额度用完）")).toContainText(/额度已用完.*Weekly limit reached/);
 
-    // 总管只计面板上的决定，不重复计入会话或正在由上级判断的请求。
-    await expect(row(needs, "受托：真机安装测试")).toHaveCount(0);
-    await needs.getByRole("button", { name: /^Domo 协调（唤醒）\s*· 1 件$/ }).click();
-    await expect(needs.getByRole("button", { name: /^Domo 协调（唤醒）\s*· 1 件$/ })).toHaveAttribute("aria-current", "true");
+    // Domo 要你决定的事只写在它自己那行，它派出的由那个任务单独列。
+    await expect(needs).not.toContainText("Domo");
+    const agent = row(section(page, "Domo"), "Domo：准备 1.0 发布");
+    await expect(agent).toContainText("先发内测版，还是直接发正式版？");
+    await expect(agent.getByRole("img", { name: t("status.waiting") })).toBeVisible();
     await shot(page, "views-needs-you");
 
     // 等审批的看过还在，处理完才离开。
-    await row(computer(page, "MacBook"), "受托：真机安装测试").click();
+    await row(needs, "受托：真机安装测试").click();
     await expect(page.locator("header")).toContainText("受托：真机安装测试");
-    await expect(needs.getByRole("button", { name: "10 件需要你", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: /^本次允许/ }).click();
     await expect(needs.getByRole("button", { name: "9 件需要你", exact: true })).toBeVisible();
-    await expect(needs.getByRole("button", { name: /^Domo 协调（唤醒）\s*· 1 件$/ })).toHaveCount(0);
+    await page.getByRole("button", { name: /^本次允许/ }).click();
+    await expect(needs.getByRole("button", { name: "8 件需要你", exact: true })).toBeVisible();
 
     // 出错的打开看过就离开，原位置仍有出错标记。
     await row(needs, "读取测试配置（进程退出）").click();
-    await expect(needs.getByRole("button", { name: "8 件需要你", exact: true })).toBeVisible();
+    await expect(needs.getByRole("button", { name: "7 件需要你", exact: true })).toBeVisible();
     await expect(row(needs, "读取测试配置（进程退出）")).toHaveCount(0);
     await expect(row(computer(page, "本机"), "读取测试配置（进程退出）").getByLabel(t("status.error"))).toBeVisible();
   });
@@ -96,7 +96,7 @@ test("模拟 daemon · Domo 停用后需要你保留子任务入口", async () =
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "插件", exact: true }).first().click();
-    await page.getByRole("listitem", { name: /插件 Super agent/i }).getByRole("checkbox", { name: "启用" }).click();
+    await page.getByRole("listitem", { name: /插件 Domo/i }).getByRole("checkbox", { name: "启用" }).click();
     await page.keyboard.press("Escape");
     const needs = section(page, "需要你");
     await needs.getByRole("button", { name: /件需要你$/ }).click();
@@ -126,7 +126,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook直连"]);
     await fits();
     await showActivity(page);
-    await expect(nav(page).getByRole("heading").first()).toHaveText("Domo");
+    await expect(nav(page).getByRole("heading").first()).toHaveText(/^需要你\d+$/);
     await fits();
     // 六个按钮从左到右依次排开，都在侧栏里。
     const boxes = await Promise.all((["sidebar.collapse", "history.back", "history.forward", "sidebar.search", "activity.view", "history.title"] as const)
@@ -135,7 +135,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     await page.getByRole("button", { name: t("app.settings"), exact: true }).click();
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(nav(page).getByRole("heading").nth(1)).toHaveText(/^Needs you\d+$/);
+    await expect(nav(page).getByRole("heading").first()).toHaveText(/^Needs you\d+$/);
     await fits();
     await shot(page, "views-narrow-en");
   });

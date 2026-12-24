@@ -9,10 +9,13 @@ import {
   PROTOCOL_VERSIONS,
   sessionConfigError,
   unattendedDecision,
+  type ActivitySummary,
   type AnswerQuestion,
   type ApprovalItem,
   type AssistSettings,
   type Attachment,
+  type AvatarData,
+  type AvatarUpdate,
   type Command,
   type CommandResult,
   type DecideApproval,
@@ -131,6 +134,8 @@ interface Connection {
   streams: Map<string, Stream>;
   open: boolean;
   greeted: boolean;
+  /** 协商了活动摘要，列表带摘要，订阅后推送变化。 */
+  activity: boolean;
   /** 已用 ListRuntimes(subscribe) 订阅目录变更。 */
   runtimes: boolean;
   /** 已订阅变化的项目、任务列表。 */
@@ -238,6 +243,8 @@ export class MockDaemon {
   /** 发送、插话和开话题的回执：请求 ID → 结果。同一 ID 再来时原样返回，不执行第二次。 */
   private readonly receipts = new Map<string, CommandResult>();
   private readonly files = new Map<string, { bytes: Uint8Array; received: number; attachment?: Attachment }>();
+  /** 会话 ID → 上传的头像。 */
+  private readonly avatars = new Map<string, AvatarData>();
   private nextId = 0;
 
   private device?: Device;
@@ -256,7 +263,7 @@ export class MockDaemon {
   open: OpenTransport = async (handlers) => {
     if (!this.online) throw new Error("Mock daemon offline");
     const connection: Connection = {
-      handlers, streams: new Map(), open: true, greeted: false, runtimes: false, plugins: false, views: new Map(), lists: new Set(),
+      handlers, streams: new Map(), open: true, greeted: false, activity: false, runtimes: false, plugins: false, views: new Map(), lists: new Set(),
     };
     this.connections.add(connection);
     return {
@@ -631,7 +638,7 @@ export class MockDaemon {
     const main = this.must(sessionId);
     if (main.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能开话题");
     if (main.session.topicOf) throw commandError("Forbidden", "Topics cannot open topics");
-    if (!this.coordinates(main.session.plugins)) throw commandError("Forbidden", "Only Super Agent sessions can open topics");
+    if (!this.coordinates(main.session.plugins)) throw commandError("Forbidden", "Only Domo sessions can open topics");
     const card = proposal && itemsOf(main.log).find((item): item is TopicProposalItem => item.type === "topicProposal" && item.id === proposal.itemId);
     const topic = card?.topics.find(({ id }) => id === proposal!.topicId);
     if (proposal && !topic) throw commandError("NotFound", "没有这项提议");
@@ -746,6 +753,9 @@ export class MockDaemon {
     }
     if (event.type === "SessionCreated" || event.type === "SessionUpdated") this.listChanged("sessions");
     for (const connection of this.connections) {
+      if (connection.activity && connection.lists.has("sessions") && ["TurnStarted", "TurnEnded", "ItemAdded", "ItemUpdated"].includes(event.type)) {
+        this.deliver(connection, { type: "ActivityUpdated", activity: this.activityOf(sessionId) });
+      }
       for (const stream of connection.streams.values()) {
         if (stream.sessionId !== sessionId) continue;
         stream.queue.push(event);
@@ -815,7 +825,7 @@ export class MockDaemon {
   /** 总管换到全新的原生会话，留下一条整理记录。 */
   refreshContext(sessionId: string): CommandResult {
     const s = this.must(sessionId);
-    if (!this.coordinates(s.session.plugins)) throw commandError("Forbidden", "Only Super Agent sessions can refresh context");
+    if (!this.coordinates(s.session.plugins)) throw commandError("Forbidden", "Only Domo sessions can refresh context");
     if (s.activeTurn || s.waiters.size > 0) throw commandError("SessionBusy", "Session is busy");
     if (s.run?.status === "running") this.append(sessionId, { type: "RunEnded", runId: s.run.id, status: "completed" });
     this.append(sessionId, { type: "RunStarted", run: this.newRun(s.session) });
@@ -834,6 +844,44 @@ export class MockDaemon {
       suggestRefresh: canRefresh && used !== undefined && !!limit && used / limit >= 0.8,
       ...(used !== undefined && { usedTokens: used }), ...(limit !== undefined && { limitTokens: limit }),
     };
+  }
+
+  /** 活动摘要。只有总管带短文字：要用户决定什么、出错原因、正在做什么或最近一条回复。 */
+  private activityOf(sessionId: string): ActivitySummary {
+    const { session, log } = this.must(sessionId);
+    const items = itemsOf(log);
+    const pending = items.filter((item) => ["approval", "question", "questionBatch"].includes(item.type) && item.status === "pending");
+    const { status, reason, id } = (snapshotOf(sessionId, log).entities.findLast((entity) => entity.type === "Turn") ?? {}) as Partial<Turn & { reason: string }>;
+    const reply = (item: SessionItem) => item.type === "agentMessage" && item.text ? item.text : undefined;
+    const tool = (item: SessionItem) => item.type === "tool" ? item.command ?? item.title : undefined;
+    const last = (list: SessionItem[], pick: typeof reply) => list.map(pick).findLast((text) => text);
+    const text = () => {
+      const [first] = pending;
+      if (first?.type === "approval") return items.map((item) => item.id === first.parentItemId ? tool(item) : undefined).find(Boolean) ?? first.prompt;
+      if (first?.type === "question") return first.prompt;
+      if (first?.type === "questionBatch") return first.questions[0].title;
+      if (status === "failed") return reason;
+      const current = items.filter((item) => item.turnId === id);
+      return status === "running" ? last(current, reply) ?? last(current, tool) : last(items, reply);
+    };
+    const line = this.coordinates(session.plugins) ? [...(text() ?? "").replace(/[`*\s]+/g, " ").trim()] : [];
+    return {
+      sessionId, waitingCount: pending.length, updatedAt: session.updatedAt, ...(status && { status }),
+      ...(line.length > 0 && { text: line.length > 120 ? line.slice(0, 119).join("") + "…" : line.join("") }),
+    };
+  }
+
+  /** 设置头像，图片按内容给出 ID。null 恢复默认。 */
+  setAvatar(sessionId: string, avatar: AvatarUpdate | null): Session {
+    const { session } = this.must(sessionId);
+    const { avatar: _, ...settings } = session.superAgentSettings ?? {};
+    this.avatars.delete(sessionId);
+    if (avatar?.type === "image") {
+      const id = digestOf(avatar.data).slice("sha256:".length);
+      this.avatars.set(sessionId, { type: "AvatarData", id, mimeType: imageType(decodeBytes(avatar.data)) as AvatarData["mimeType"], data: avatar.data });
+      return this.update(sessionId, { ...session, superAgentSettings: { ...settings, avatar: { type: "image", id } } });
+    }
+    return this.update(sessionId, { ...session, superAgentSettings: avatar ? { ...settings, avatar } : settings });
   }
 
   /** 会话属性变化：用完整实体写 SessionUpdated，省略的可选字段随之清除。 */
@@ -867,6 +915,7 @@ export class MockDaemon {
     if (!connection.greeted) {
       if (message.type !== "Hello") return;
       connection.greeted = true;
+      connection.activity = !!message.features?.sessionActivity && !!this.options.features?.sessionActivity;
       this.deliver(connection, {
         type: "Welcome",
         versions: PROTOCOL_VERSIONS,
@@ -1103,16 +1152,15 @@ export class MockDaemon {
       }
       case "UpdateSession":
         return this.updateSession(command);
-      case "ListSessions":
+      case "ListSessions": {
         if (command.subscribe !== undefined) connection.lists[command.subscribe ? "add" : "delete"]("sessions");
-        return {
-          type: "ListSessionsResult",
-          sessions: [...this.sessions.values()]
-            .map((s) => s.session)
-            .filter((s) => !command.projectId || s.projectId === command.projectId)
-            .filter((s) => command.includeArchived || !this.hidden(s))
-            .reverse(),
-        };
+        const sessions = [...this.sessions.values()]
+          .map((s) => s.session)
+          .filter((s) => !command.projectId || s.projectId === command.projectId)
+          .filter((s) => command.includeArchived || !this.hidden(s))
+          .reverse();
+        return { type: "ListSessionsResult", sessions, ...(connection.activity && { activities: sessions.map(({ id }) => this.activityOf(id)) }) };
+      }
       case "CreateSession": {
         if (command.remote) {
           this.checkRemote(command.runtimeId, command.remote);
@@ -1178,11 +1226,17 @@ export class MockDaemon {
         return { type: "AgentApproval", ...this.agentApproval };
       case "SetSuperAgentSettings": {
         const { session } = this.must(command.sessionId);
-        if (!this.coordinates(session.plugins)) throw commandError("Forbidden", "Only users can change settings on Super Agent sessions");
+        if (!this.coordinates(session.plugins)) throw commandError("Forbidden", "Only users can change settings on Domo sessions");
         const { superAgentSettings, ...rest } = session;
         const { agentApproval = superAgentSettings?.agentApproval, roleInstructions = superAgentSettings?.roleInstructions } = command;
-        const settings = { ...(agentApproval !== null && agentApproval !== undefined && { agentApproval }), ...(roleInstructions && { roleInstructions }) };
+        const avatar = superAgentSettings?.avatar;
+        const settings = { ...(avatar && { avatar }), ...(agentApproval !== null && agentApproval !== undefined && { agentApproval }), ...(roleInstructions && { roleInstructions }) };
         return this.update(command.sessionId, { ...rest, ...(Object.keys(settings).length > 0 && { superAgentSettings: settings }) });
+      }
+      case "ReadAvatar": {
+        const avatar = this.avatars.get(command.sessionId);
+        if (!avatar) throw commandError("NotFound", "No uploaded avatar");
+        return avatar;
       }
       case "UploadAttachment": {
         const { attachmentId: id, offset, size, name } = command;
@@ -1332,7 +1386,7 @@ export class MockDaemon {
         }
         // 创建时就是总管的，解绑后可以重新绑定，工作目录不变。
         const agent = !s.session.topicOf && this.projects.find(({ id }) => id === s.session.projectId)?.path.includes("/agents/");
-        if (this.coordinates(command.plugins) && !agent) throw commandError("Forbidden", "Only sessions created as Super Agents can bind a coordinator");
+        if (this.coordinates(command.plugins) && !agent) throw commandError("Forbidden", "Create a new Domo instead. This session was not created as one");
         return this.update(command.sessionId, { ...s.session, plugins: this.managed(s.session.projectId, command.plugins) });
       }
       default:

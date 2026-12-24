@@ -65,7 +65,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await shot(page, "agent-approval-approved-zh");
     await byZh.click();
     await expect(page.locator("header").getByText("Domo 协调（唤醒）", { exact: true })).toBeVisible();
-    await expect(page.getByText("由插件 Super agent 唤醒")).toBeInViewport();
+    await expect(page.getByText("由插件 Domo 唤醒")).toBeInViewport();
 
     // 插件活动：准备工作区、轮次钩子各占一行，写回失败用错误色，进度文字取最新一条。
     await nav.getByText("镜像：修复登录页暗色样式").click();

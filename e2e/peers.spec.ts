@@ -116,12 +116,12 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       const side = page.getByRole("complementary", { name: "右侧边栏" });
       await expect(side.getByText("没有需要你决定的事")).toBeVisible();
       tenon(homeB, "plugin", "disable", "super-agent");
-      await expect(side.getByText("“Super agent”已停用")).toBeVisible();
+      await expect(side.getByText("“Domo”已停用")).toBeVisible();
       tenon(homeB, "plugin", "enable", "super-agent");
       await expect(side.getByText("没有需要你决定的事")).toBeVisible();
       tenon(homeB, "plugin", "disable", "super-agent");
       await side.getByRole("button", { name: "去插件页" }).click();
-      await page.getByRole("listitem", { name: /Super agent/ }).getByRole("checkbox").click();
+      await page.getByRole("listitem", { name: /Domo/ }).getByRole("checkbox").click();
       await expect.poll(() => plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });
     } finally {
       await Promise.all(daemons.map((daemon) => stop(daemon, "SIGTERM")));

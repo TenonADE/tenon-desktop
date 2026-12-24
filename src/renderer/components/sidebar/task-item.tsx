@@ -1,30 +1,26 @@
 import { CornerDownRight, Pin, Waypoints } from "lucide-react";
-import { useContext, useEffect, type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
-import { LocalMark } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { ago, shortAgo } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { folderOf, idsOf, type TaskNode } from "@/lib/sidebar-groups";
-import { openAgent } from "@/state/panels";
+import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { toggleExpanded, toggleFolded, useShell } from "@/state/shell";
 import {
-  belongsTo, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, needText, selectNeed, sessionBranch, sessionHost, sessionOnline, sessionProject, titleOf, useApp, useRowStatus, useRowStatuses, useSlice, type AppState,
+  belongsTo, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, needText, selectNeed, sessionBranch, sessionHost, sessionProject, titleOf, useApp, useRowStatus, useSlice, type AppState,
 } from "@/state/store";
 import { Fold, Folded } from "./fold";
-import { Chevron, iconSlot, rowEnd, STEP, X0, yieldToActions } from "./row";
-import { statusLabels, StatusMark, StatusSlot } from "./status-slot";
+import { Chevron, iconSlot, rowEnd, STEP, yieldToActions } from "./row";
+import { StatusSlot } from "./status-slot";
 import { TaskActions } from "./task-actions";
 import { TaskTrigger, useTaskAgent } from "./task-trigger";
-import { useUrgent } from "./use-tasks";
 
 /** 子对话的连线，从父对话图标正下方拐到子对话图标前。 */
-function Branch({ x, last }: { x: number; last: boolean }) {
-  const left = x - STEP + 7;
+function Branch({ x, left, last }: { x: number; left: number; last: boolean }) {
   return (
     <>
-      <span aria-hidden className="absolute top-0 h-[15px] w-[11px] rounded-bl-md border-b-[1.25px] border-l-[1.25px] border-line-strong" style={{ left }} />
+      <span aria-hidden className="absolute top-0 h-[15px] rounded-bl-md border-b-[1.25px] border-l-[1.25px] border-line-strong" style={{ left, width: x - left - 4 }} />
       {!last && <span aria-hidden className="absolute inset-y-0 border-l-[1.25px] border-line-strong" style={{ left }} />}
     </>
   );
@@ -60,16 +56,15 @@ export function TaskPlace({ id }: { id: string }) {
   );
 }
 
-/** “需要你”的第二行：要决定什么。note 是总管面板上的决定。 */
-export function TaskNeed({ id, note }: { id: string; note?: string }) {
+/** “需要你”的第二行：要决定什么。 */
+export function TaskNeed({ id }: { id: string }) {
   useT();
-  const own = useApp((state) => needText(state, id));
+  const text = useApp((state) => needText(state, id));
   const failed = useApp((state) => selectNeed(state, id) === "error");
-  const text = note ?? own;
   return <span title={text} className={cn("truncate", failed ? "text-status-error" : "text-status-waiting")}>{text}</span>;
 }
 
-function Time({ id }: { id: string }) {
+export function Time({ id }: { id: string }) {
   const at = useSlice(id, activeAt);
   const now = useApp((state) => state.now);
   return at ? <time dateTime={new Date(at).toISOString()}>{shortAgo(at, now)}</time> : null;
@@ -89,19 +84,27 @@ function Dispatcher({ id }: { id: string }) {
   return <span role="img" aria-label={label} title={label}><Icon aria-hidden className="mx-0.5 size-3" /></span>;
 }
 
+/** 图标前面的箭头，展开或收起下级。 */
+export function FoldArrow({ open, label, toggle, top, left }: { open: boolean; label: string; toggle(): void; top: number; left: number }) {
+  return (
+    <button
+      type="button" aria-label={label} aria-expanded={open} onClick={toggle} style={{ top, left }}
+      className="absolute flex size-4 items-center justify-center rounded-sm outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      <Chevron open={open} />
+    </button>
+  );
+}
+
 /** 一行对话。行尾有状态就显示状态，没有才显示时间。 */
-function TaskRow({ id, x, icon, note, end, tail, detail, time = true, busy = false, organize = false, dim = false, fold }: {
+function TaskRow({ id, x, note, end, detail, time = true, busy = false, organize = false, dim = false, fold }: {
   id: string;
   /** 图标左缘。 */
   x: number;
-  /** 省略时用助手的图标。 */
-  icon?: ReactNode;
   /** 行尾的一小段文字，放不下时先截它。 */
   note?: string;
   /** 状态前面的标记。 */
   end?: ReactNode;
-  /** 行尾能点的内容，和状态一起一直显示，不给悬停时的按钮让位。 */
-  tail?: ReactNode;
   /** 第二行。 */
   detail?: ReactNode;
   time?: boolean;
@@ -117,12 +120,8 @@ function TaskRow({ id, x, icon, note, end, tail, detail, time = true, busy = fal
   const selected = useApp((state) => state.selectedId === id);
   const own = useRowStatus(id);
   const status = busy && (own === "idle" || own === "unread") ? "background" : own;
-  const slot = status !== "idle" && <StatusSlot status={status} />;
   return (
-    <TaskActions
-      id={id} x={x} organize={organize} className={cn(dim && "opacity-50", selected && "bg-selected data-open:bg-selected")}
-      tail={tail && <div className={cn(rowEnd, "mr-2 ml-0")}>{tail}{slot}</div>}
-    >
+    <TaskActions id={id} x={x} organize={organize} className={cn(dim && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
       <TaskTrigger
         id={id} selected={selected} style={{ paddingLeft: x }}
         className={cn(
@@ -132,39 +131,33 @@ function TaskRow({ id, x, icon, note, end, tail, detail, time = true, busy = fal
       >
         <span className={cn("flex h-7.5 w-full shrink-0 items-center", status === "unread" && !selected && "font-medium text-fg")}>
           <span className={cn(iconSlot, "text-fg-subtle")}>
-            {icon ?? <HarnessMark name={agent} className={cn("size-3.5", (status === "idle" || status === "interrupted") && "opacity-50 grayscale")} />}
+            <HarnessMark name={agent} className={cn("size-3.5", (status === "idle" || status === "interrupted") && "opacity-50 grayscale")} />
           </span>
           <span className="min-w-12 flex-1 truncate">{title}</span>
           {note && <span title={note} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{note}</span>}
           <span className={cn(rowEnd, yieldToActions, "empty:hidden", note && "ml-1.5")}>
             {end}
-            {!tail && (slot || (time && <Time id={id} />))}
+            {status !== "idle" ? <StatusSlot status={status} /> : time && <Time id={id} />}
           </span>
         </span>
         {detail && <span className="-mt-1 flex h-4 w-full shrink-0 pl-5.5 text-[11.5px] leading-4 font-normal text-fg-subtle">{detail}</span>}
       </TaskTrigger>
-      {fold && (
-        <button
-          type="button" aria-label={fold.label} aria-expanded={fold.open} onClick={fold.toggle}
-          className="absolute top-[7px] flex size-4 items-center justify-center rounded-sm outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-focus"
-          style={{ left: Math.max(x - STEP - 1, -5) }}
-        >
-          <Chevron open={fold.open} />
-        </button>
-      )}
+      {fold && <FoldArrow {...fold} top={7} left={Math.max(x - STEP - 1, -5)} />}
     </TaskActions>
   );
 }
 
 /** 对话和它的子对话。 */
-export function TaskItem({ node: { id, children }, x, note, pin = false, organize = true, line, ...row }: {
+export function TaskItem({ node: { id, children }, x, note, pin = false, organize = true, line, lineX = x - STEP + 7, ...row }: {
   node: TaskNode; x: number; note?: string;
   /** 行尾带图钉，不再显示时间。 */
   pin?: boolean;
   organize?: boolean;
   /** 是子对话时画连线，last 表示后面没有了。 */
   line?: "more" | "last";
-  icon?: ReactNode; detail?: ReactNode; time?: boolean; busy?: boolean; dim?: boolean;
+  /** 连线的位置，即父对话图标的中线。 */
+  lineX?: number;
+  detail?: ReactNode; time?: boolean; busy?: boolean; dim?: boolean;
 }) {
   const t = useT();
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
@@ -177,7 +170,7 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
   if (folded && selected) return null;
   return (
     <li className="relative">
-      {line && <Branch x={x} last={line === "last"} />}
+      {line && <Branch x={x} left={lineX} last={line === "last"} />}
       <TaskRow
         id={id} x={x} note={note ?? (row.detail ? undefined : branch)} organize={organize} {...row} time={!pin && row.time}
         end={<>
@@ -196,25 +189,6 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
   );
 }
 
-/** 展开后先列这么多个话题。 */
-const TOPICS = 3;
-
-/** 话题，前几个之外的点了再列。正打开的和在进行的不收起。 */
-function Topics({ id, topics }: { id: string; topics: TaskNode[] }) {
-  const key = `topics:${id}/all`;
-  const all = useShell((state) => state.expanded[key]);
-  const selectedId = useApp((state) => state.selectedId);
-  const statuses = useRowStatuses(topics.map((topic) => topic.id));
-  const visible = topics.filter((topic, index) => index < TOPICS || topic.id === selectedId || !["idle", "unread", "interrupted"].includes(statuses[index]!));
-  const hidden = topics.length - visible.length;
-  return (
-    <>
-      {(all ? topics : visible).map((topic) => <TaskItem key={topic.id} node={topic} x={X0 + STEP} organize={false} />)}
-      {hidden > 0 && <li><MoreRow x={X0 + STEP * 2} open={!!all} hidden={hidden} onToggle={() => toggleExpanded(key)} /></li>}
-    </>
-  );
-}
-
 /** “再显示 N 个”和“收起”，x 是文字左缘。 */
 export function MoreRow({ x, open, hidden, onToggle }: { x: number; open: boolean; hidden: number; onToggle(): void }) {
   const t = useT();
@@ -225,64 +199,5 @@ export function MoreRow({ x, open, hidden, onToggle }: { x: number; open: boolea
     >
       {open ? t("sidebar.showLess") : t("sidebar.showMore", { count: hidden })}
     </button>
-  );
-}
-
-/** 总管行尾的话题数，收起时带上其中最要紧的状态。 */
-function TopicCount({ topics, open }: { topics: TaskNode[]; open: boolean }) {
-  const t = useT();
-  const urgent = useUrgent(topics);
-  const status = open ? undefined : urgent;
-  return (
-    <>
-      {t("topic.count", { count: topics.length })}
-      {status && <span role="img" aria-label={t("topic.status", { status: t(statusLabels[status]) })} className="flex min-w-3 justify-center"><StatusMark status={status} /></span>}
-    </>
-  );
-}
-
-const NONE: TaskNode[] = [];
-
-/** 总管一行，下面是它的话题和原生子助手，默认收起。hidden 是它派出的、没有在别处列出的任务，只有正打开的留一行。 */
-export function AgentItem({ node: { id, children }, x, topics = NONE, hidden = NONE }: { node: TaskNode; x: number; topics?: TaskNode[]; hidden?: TaskNode[] }) {
-  const t = useT();
-  const title = useApp((state) => titleOf(state.sessions[id]?.session));
-  const hostId = useApp((state) => state.sessions[id]?.hostId);
-  const host = useApp((state) => sessionHost(state, id)?.name);
-  const offline = useApp((state) => !sessionOnline(state, id));
-  const dispatched = useApp((state) => state.sessionOrder.filter((item) => state.sessions[item]?.session?.delegatedFrom?.sessionId === id).length);
-  const key = `topics:${id}`;
-  const open = useShell((state) => !!state.expanded[key]);
-  const nodes = [...children, ...topics];
-  const inside = useApp((state) => !!state.selectedId && idsOf(topics).includes(state.selectedId));
-  // 打开一个话题时让它在侧栏里看得见，之后仍可收起。
-  useEffect(() => {
-    if (inside) useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [key]: true } }));
-  }, [inside, key]);
-  return (
-    <li>
-      <TaskRow
-        id={id} x={x} icon={<Waypoints aria-hidden className="size-3.5" />} note={hostId === LOCAL_HOST ? undefined : host} time={false} dim={offline}
-        end={<>
-          <LocalMark hostId={hostId} />
-          {topics.length > 0 && <TopicCount topics={topics} open={open} />}
-        </>}
-        tail={dispatched > 0 && (
-          <button type="button" aria-label={t("sidebar.openBoard", { name: title, count: dispatched })} onClick={() => openAgent(id)} className="rounded-sm outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
-            {t("sidebar.dispatched", { count: dispatched })}
-          </button>
-        )}
-        fold={nodes.length ? { open, label: t(topics.length ? "topic.list" : "sidebar.subtasks", { name: title }), toggle: () => toggleExpanded(key) } : undefined}
-      />
-      {nodes.length > 0 && (
-        <Fold open={open} nodes={nodes} renderKept={(node) => <TaskItem node={node} x={x + STEP} organize={false} />}>
-          <ul>
-            {children.map((child, index) => <TaskItem key={child.id} node={child} x={x + STEP} organize={false} line={index < children.length - 1 ? "more" : "last"} />)}
-            <Topics id={id} topics={topics} />
-          </ul>
-        </Fold>
-      )}
-      <Fold open={false} nodes={hidden} renderKept={(node) => <TaskItem node={node} x={x + STEP} />}>{null}</Fold>
-    </li>
   );
 }

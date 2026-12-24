@@ -37,7 +37,7 @@ export function deriveRowStatus(facts: RowFacts): RowStatus {
 /** 收起的一组任务里要让人看到的状态，先列最要紧的。 */
 const URGENT = ["waiting", "error", "running", "background", "starting", "unread"] as const;
 
-export const mostUrgent = (statuses: RowStatus[]) => URGENT.find((status) => statuses.includes(status));
+export const mostUrgent = (statuses: (RowStatus | undefined)[]) => URGENT.find((status) => statuses.includes(status));
 
 /** 从会话状态取出 deriveRowStatus 需要的事实。readSeq 是用户上次看过这个会话时的 cursor。后台工作要遍历历史条目，可以先不查。 */
 export function rowFacts(slice: SessionSlice, readSeq: number, background = hasBackgroundWork(slice)): RowFacts {

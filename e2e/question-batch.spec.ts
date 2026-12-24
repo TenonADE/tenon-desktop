@@ -129,7 +129,7 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     await say(page, "发版前还有几件事，先聊聊。");
     await expect(card(page)).toBeInViewport();
     await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
-    await expect(nav(page).getByRole("button", { name: "11 件需要你" })).toBeVisible();
+    await expect(nav(page).getByRole("button", { name: "10 件需要你" })).toBeVisible();
     await expect(hint(page)).toHaveCount(0);
     // 收起话题后，总管行上看得到有事等你。
     await nav(page).getByRole("button", { name: `“${AGENT}”的话题` }).click();
@@ -152,7 +152,7 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     await expect(hint(page)).toBeVisible();
     await nav(page).locator("[data-session-id]").filter({ hasText: AGENT }).first().click();
     await expect(card(page)).toHaveCount(0);
-    await nav(page).getByRole("button", { name: "11 件需要你" }).click();
+    await nav(page).getByRole("button", { name: "10 件需要你" }).click();
     await nav(page).getByRole("region", { name: "需要你" }).locator("[data-session-id]").filter({ hasText: "发版流程" }).click();
     await expect(card(page)).toBeInViewport({ ratio: 0.7 });
     await expect(hint(page)).toHaveCount(0);
@@ -162,7 +162,7 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     await expect(main(page).getByText("跳过了 3 个问题")).toBeVisible();
     await expect(main(page).getByRole("listitem").filter({ hasText: "谁可以导出？" })).toBeVisible();
     await expect(card(page)).toHaveCount(0);
-    await expect(nav(page).getByRole("button", { name: "10 件需要你" })).toBeVisible();
+    await expect(nav(page).getByRole("button", { name: "9 件需要你" })).toBeVisible();
     await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
     await shot(page, "question-batch-skipped");
   });

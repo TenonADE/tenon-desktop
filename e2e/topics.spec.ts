@@ -296,14 +296,14 @@ test("真实 daemon · 话题：建好后发出第一句，归档并重启后仍
       await row(page, "Domo 甲").click();
       await openTopicButton(page).click();
       await send(page, "先聊聊域名");
-      await expect(page.getByText("完成：先聊聊域名", { exact: true })).toBeVisible();
+      await expect(page.getByRole("main").getByText("完成：先聊聊域名", { exact: true })).toBeVisible();
       await expect(header(page).getByRole("heading", { name: "先聊聊域名" })).toBeVisible();
       await send(page, "交回结论");
-      await expect(page.getByText("完成：已交回", { exact: true })).toBeVisible();
+      await expect(page.getByRole("main").getByText("完成：已交回", { exact: true })).toBeVisible();
       // 交回之后又聊了几句，那张卡片不在最下面。
       for (const text of ["第一句", "第二句", "第三句", "第四句"]) {
         await send(page, text);
-        await expect(page.getByText("完成：" + text, { exact: true })).toBeVisible();
+        await expect(page.getByRole("main").getByText("完成：" + text, { exact: true })).toBeVisible();
       }
       const { sessions }: ListSessionsResult = tenon(home, "session", "list");
       tenon(home, "session", "archive", sessions.find((session) => session.topicOf)!.id);

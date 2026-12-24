@@ -35,6 +35,7 @@ import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
 import { fixture } from "./fixtures";
 import { seedBoard, seedRelease } from "./board-demo";
+import { seedDomos } from "./domo-demo";
 import { handbook, landing, seedGroups } from "./groups-demo";
 import { exportQuestions, fileQuestions, seedTopics } from "./topics-demo";
 import { seedUsage } from "./usage-demo";
@@ -339,6 +340,10 @@ const EDIT_REPLY: Step[] = [
   { say: "超时已改成 30 秒，测试通过。" },
 ];
 
+/** 发带这几个字的话，等 3 秒后这一轮出错。 */
+const FAIL = "模拟出错";
+const endOf = (text: string): PlayOptions => text.includes(FAIL) ? { end: { status: "failed", reason: FAIL } } : {};
+
 function liveReply(text: string): Step[] {
   if (text.startsWith("改配置")) return EDIT_REPLY;
   // 用来看步骤进行中的用时。
@@ -348,6 +353,7 @@ function liveReply(text: string): Step[] {
       { say: "构建通过。" },
     ];
   }
+  if (text.includes(FAIL)) return [{ tool: "execute", title: "等一会儿", command: "sleep 3", output: "", ms: 3000 }];
   return [
     { say: `收到：「${text.slice(0, 40)}」。先看一下相关代码。\n\n` },
     { think: "先弄清楚额度在哪里补发，再看模拟 daemon 怎么配合。" },
@@ -409,7 +415,7 @@ const pluginTool = (name: string, description: string, properties: Record<string
 const nonEmpty = { type: "string", minLength: 1 };
 
 const superAgent: PluginManifest = {
-  id: "super-agent", name: "Super agent", version: "0.1.0", api: 1, entry: "dist/main.mjs",
+  id: "super-agent", name: "Domo", version: "0.1.0", api: 1, entry: "dist/main.mjs",
   restart: { max: 3, windowSec: 60 },
   contributes: {
     coordinator: true,
@@ -602,7 +608,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, relayControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {
@@ -614,7 +620,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     onTurn: (sessionId, turn, signal) => {
       reportUsage(sessionId, turn.runId);
       const { topicOf } = d.sessions.get(sessionId)!.session;
-      void play(d, sessionId, turn.id, topicOf ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal })
+      void play(d, sessionId, turn.id, topicOf ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
         .then(() => {
           const { runtimeId, remote } = d.sessions.get(sessionId)!.session;
           // 镜像任务用的是另一台电脑的额度，本机列表里没有。
@@ -674,7 +680,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   const asClaude = { r1: "rt-claude" };
   const asCodex = { r1: "rt-codex" };
 
-  // 插件：Super agent 运行中，记忆停用。
+  // 插件：Domo 运行中，记忆停用。
   d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
   d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   // 放在最前面，排在列表最后。
@@ -832,7 +838,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   const summary = [...d.sessions.values()].find((s) => s.session.title === "总结这个项目")!.session.id;
   d.fork({ type: "ForkSession", sessionId: summary, at: { kind: "item", id: "m1" }, title: "总结这个项目（分叉）" });
 
-  // 唤醒轮：绑定 Super agent 的根会话（root）被审批唤醒；上级批准记录：受托会话的审批由 root 允许一次。
+  // 唤醒轮：绑定 Domo 的根会话（root）被审批唤醒；上级批准记录：受托会话的审批由 root 允许一次。
   d.load(sample("plugin-wake", asClaude), {
     projectId: d.scratch("agents"), title: "Domo 协调（唤醒）", plugins: [{ pluginId: superAgent.id, projectIds: ["p-tenon"] }],
   });
@@ -961,6 +967,7 @@ export function createDemoHosts() {
   const decided = seedBoard(local, "root", review, { peerId: MACBOOK, sessionId: child.id });
   seedRelease(local, device.id, { peerId: MACBOOK, sessionId: child.id });
   seedTopics(local);
+  seedDomos(local);
   void macbook.request(child.id, {
     type: "approval", id: "ap-device", turnId: turn.id, parentItemId: "tool-device", status: "pending",
     prompt: "运行 `pnpm device:install`", options: ["allowOnce", "deny"],
@@ -1007,7 +1014,7 @@ export function demoRemote(name: string) {
     runtimes: [runtime("rt-codex", "codex", {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
-    // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization，只有全局置顶。
+    // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization，只有全局置顶。都没有 sessionActivity，Domo 那一行没有文字。
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old, sessionOrganization: name !== "studio" },
@@ -1019,7 +1026,7 @@ export function demoRemote(name: string) {
       SearchFiles: ({ sessionId, query }) => ({ type: "FileMatches",
         paths: [...demoFiles, ...(sessionId ? ["ci/mobile.yml"] : [])].filter((path) => path.includes(query.toLowerCase())) }),
     },
-    onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal }); },
+    onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal, ...endOf(turn.text) }); },
   });
   remote.setPlugin(superAgent.id, installed(superAgent, off));
   remote.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));

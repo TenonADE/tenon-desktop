@@ -7,6 +7,7 @@ import {
   negotiatePeerFeatures,
   negotiateVersion,
   PROTOCOL_VERSIONS,
+  type ActivitySummary,
   type Command,
   type CommandResult,
   type Device,
@@ -52,7 +53,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -85,7 +86,7 @@ const RESENDABLE = new Set<Command["type"]>([
   "SetInstructionSettings", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
   "ListProjects", "ListSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
-  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SuggestInput", "ReadHistory", "ReadAttachment",
+  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadAvatar",
   "GetSnapshot", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAgentApproval", "GetAssistSettings",
   "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetLogStatus", "GetPluginView", "GetPluginAsset",
   "GetUpdateStatus", "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
@@ -146,6 +147,8 @@ export interface ClientOptions {
   onPluginView?(change: PluginViewChanged): void;
   /** 已订阅的项目或任务列表有变化，需要重新读取。 */
   onListChanged?(list: "projects" | "sessions"): void;
+  /** 订阅任务列表后，某个会话的活动摘要有变化，整条替换。 */
+  onActivity?(activity: ActivitySummary): void;
   /** 电脑推送了最新地址，要立即保存。 */
   onRoutes?(routes: HostRoutes): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
@@ -686,6 +689,8 @@ export class ProtocolClient {
         return options.onPluginView?.(message);
       case "ListChanged":
         return options.onListChanged?.(message.list);
+      case "ActivityUpdated":
+        return options.onActivity?.(message.activity);
       case "StreamData":
         return this.onStreamData(link, message.streamId, message.event);
       case "PluginPanelData":

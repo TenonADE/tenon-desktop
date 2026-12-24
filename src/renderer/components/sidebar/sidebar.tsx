@@ -5,13 +5,15 @@ import { Pill } from "@/components/ui/pill";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import type { SidebarTasks, TaskNode } from "@/lib/sidebar-groups";
+import type { SidebarTasks } from "@/lib/sidebar-groups";
 import { pickProject, simulateDisconnect } from "@/state/actions";
 import { useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
 import { canAddProject, isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import { Activity, useActivity } from "./activity";
+import { Agents } from "./agents";
 import { Foot } from "./foot";
 import { Glide } from "./glide";
+import { useNeeds, WatchBoards } from "./needs-you";
 import { SessionList } from "./session-list";
 import { TaskPreview } from "./task-preview";
 import { SidebarTools } from "./toolbar";
@@ -43,30 +45,50 @@ function FirstProject() {
   );
 }
 
-function Layout({ tasks, earlier, children }: { tasks: SidebarTasks; earlier?: TaskNode[]; children: ReactNode }) {
+interface ViewProps {
+  tasks: SidebarTasks;
+  /** 需要用户处理的，不含 Domo。 */
+  needs: string[];
+  /** 各 Domo 的任务面板里要用户决定的事。 */
+  notes: Map<string, string | undefined>;
+}
+
+/** Domo 在最上面，两种视图的位置相同。 */
+function Layout({ tasks, notes, places, children }: Omit<ViewProps, "needs"> & { places?: ReturnType<typeof useActivity>; children: ReactNode }) {
   return (
     <nav className="flex min-h-0 flex-1 flex-col">
       <div className="quiet-scroll min-h-0 flex-1 px-2 pb-2">
         <Glide>
           <FirstProject />
+          <Agents agents={tasks.agents} topics={tasks.topics} dispatched={places?.dispatched} notes={notes} />
           {children}
         </Glide>
       </div>
-      <Foot later={tasks.later} earlier={earlier} />
+      <Foot later={tasks.later} earlier={places?.earlier} />
       <TaskPreview />
     </nav>
   );
 }
 
-function ActivityView({ tasks }: { tasks: SidebarTasks }) {
-  const activity = useActivity(tasks);
-  return <Layout tasks={tasks} earlier={activity.places.earlier}><Activity tasks={tasks} {...activity} /></Layout>;
+function ActivityView({ tasks, needs, notes }: ViewProps) {
+  const places = useActivity(tasks, needs);
+  return <Layout tasks={tasks} notes={notes} places={places}><Activity tasks={tasks} places={places} /></Layout>;
 }
 
 function Tasks() {
   const activity = useShell((state) => state.activity);
   const tasks = useSidebarTasks();
-  return activity ? <ActivityView tasks={tasks} /> : <Layout tasks={tasks}><SessionList {...tasks} /></Layout>;
+  const { boards, rows } = useNeeds();
+  const agents = new Set(tasks.agents.map(({ id }) => id));
+  const needs = rows.filter(({ id }) => !agents.has(id)).map(({ id }) => id);
+  const notes = new Map(rows.map(({ id, note }) => [id, note]));
+  return (
+    <>
+      <WatchBoards agents={boards} />
+      {activity ? <ActivityView tasks={tasks} needs={needs} notes={notes} />
+        : <Layout tasks={tasks} notes={notes}><SessionList tasks={tasks} needs={needs} /></Layout>}
+    </>
+  );
 }
 
 /** 任务列表。收起时向左滑到图标栏下面，宽度不变，内容不会重新折行。 */

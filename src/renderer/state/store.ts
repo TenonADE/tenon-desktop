@@ -101,6 +101,10 @@ export interface HostState extends HostInfo {
   baseInstructions?: boolean;
   /** 这台电脑的更新，见 peer-updates。 */
   updates: PeerUpdates;
+  /** Domo 的会话 ID → 那一行显示的短文字，来自活动摘要。 */
+  agentTexts: Record<string, string>;
+  /** 上传的头像，图片 ID → data URL。 */
+  avatars: Record<string, string>;
   readSeq: Record<string, number>;
   /** 会话键为 UUID，普通草稿和总管草稿分别用 $draft 和 $agent。 */
   inputs: Record<string, Input>;
@@ -147,7 +151,7 @@ export const isFullPage = ({ page }: Pick<AppState, "page">) => page !== undefin
 export function createHost({ id, name }: HostInfo): HostState {
   return {
     id, name, ...readStored("device", id), connection: { status: "connecting" }, features: negotiatePeerFeatures(),
-    projects: [], runtimes: [], remoteRuntimes: [], peers: [], plugins: [], pluginViews: {},
+    projects: [], runtimes: [], remoteRuntimes: [], peers: [], plugins: [], pluginViews: {}, agentTexts: {}, avatars: {},
     readSeq: readStored("read-seq", id), inputs: readStored("inputs", id), outbox: readStored("outbox", id),
     updates: readStored("updates", id),
   };

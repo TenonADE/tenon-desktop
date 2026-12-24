@@ -1,8 +1,8 @@
 import type { Project, Session, SessionPin } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import {
-  agentsIn, byActivity, byRecent, canJoin, chatPlace, foldTasks, folderOf, groupNames, groupTasks, inHost, inProjectGroup, leavingChats, needsEach, needsYou, OTHER,
-  recentSince, SCRATCH, sortTasks, taskTree, withinTask, type Board, type ChatGroup, type FolderTasks, type ProjectGroup, type TaskFolder, type TaskNode,
+  agentsIn, byActivity, byRecent, canJoin, chatPlace, foldTasks, folderOf, groupNames, groupTasks, inHost, inProjectGroup, leavingChats, needsYou, OTHER,
+  recentSince, SCRATCH, sortTasks, taskTree, withinTask, type BoardItem, type ChatGroup, type FolderTasks, type ProjectGroup, type TaskFolder, type TaskNode,
 } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
@@ -352,31 +352,12 @@ describe("recentSince", () => {
   });
 });
 
-describe("needsEach", () => {
-  function rows(list: [Session, ("waiting" | "error")?][], boards: Record<string, Board["items"]>) {
-    const status = new Map(list.map(([item, value]) => [item.id, value]));
-    return needsEach(treeOf(list.map(([item]) => item)), (id) => status.get(id), (id) => boards[id] && { count: boards[id].length, items: boards[id] })
-      .map(({ id, note }) => id + (note ? `：${note}` : ""));
-  }
-
-  it("面板列出的审批仍由各任务单独列出，其余的决定归总管", () => {
-    const list: [Session, "waiting"?][] = [[session("boss", "a")], [session("w1", "a", from("boss")), "waiting"], [session("other", "a"), "waiting"]];
-    expect(rows(list, { boss: [{ text: "批准", sessionId: "w1" }] })).toEqual(["w1", "other"]);
-    expect(rows(list, { boss: [{ text: "批准", sessionId: "w1" }, { text: "先发哪版", sessionId: "boss" }] })).toEqual(["boss：先发哪版", "w1", "other"]);
-    // 所在的电脑没显示，只能从总管进去。
-    expect(rows(list, { boss: [{ text: "远处的审批", sessionId: "far" }] })).toEqual(["boss：远处的审批", "w1", "other"]);
-  });
-
-  it("总管自己在等你时只列一行，它派出的出错不列", () => {
-    expect(rows([[session("boss", "a"), "waiting"], [session("w1", "a", from("boss")), "error"]], { boss: [{ text: "先发哪版", sessionId: "boss" }] })).toEqual(["boss"]);
-  });
-});
-
 describe("needsYou", () => {
-  function rows(list: [Session, ("waiting" | "error")?][], agents: string[] = [], count = 4, covered: string[] = []) {
+  type Need = "waiting" | "error";
+  function rows(list: [Session, Need?][], boards: Record<string, BoardItem[]> = {}) {
     const status = new Map(list.map(([item, value]) => [item.id, value]));
-    return needsYou(treeOf(list.map(([item]) => item)), (id) => status.get(id), (id) => agents.includes(id) ? { count, items: covered.map((sessionId) => ({ text: "", sessionId })) } : undefined)
-      .map((row) => row.id + (row.count ? `[${row.count}]` : ""));
+    return needsYou(treeOf(list.map(([item]) => item)), (id) => status.get(id), (id) => boards[id])
+      .map(({ id, note, count }) => id + (count > 1 ? `[${count}]` : "") + (note ? `：${note}` : ""));
   }
 
   it("等你的在前，出错的在后，子任务也列出", () => {
@@ -387,23 +368,26 @@ describe("needsYou", () => {
     expect(rows([[session("run", "a")]])).toEqual([]);
   });
 
-  it("总管和它派出的合成一行，跨电脑和隔一层的也算", () => {
-    expect(rows([
-      [session("boss", "a"), "waiting"], [session("w1", "a", { parentSessionId: "boss" })],
-      [session("deep", "a", { parentSessionId: "w1" }), "error"], [remoteChild("far", "boss"), "waiting"],
-      [session("other", "a"), "error"],
-    ], ["boss"], 4, ["boss", "far"])).toEqual(["boss[4]", "other"]);
+  it("面板列出的审批仍由各任务单独列出，其余的决定归总管", () => {
+    const list: [Session, Need?][] = [[session("boss", "a")], [session("w1", "a", from("boss")), "waiting"], [session("other", "a"), "waiting"]];
+    expect(rows(list, { boss: [{ text: "批准", sessionId: "w1" }] })).toEqual(["w1", "other"]);
+    expect(rows(list, { boss: [{ text: "批准", sessionId: "w1" }, { text: "先发哪版", sessionId: "boss" }] })).toEqual(["boss：先发哪版", "w1", "other"]);
+    // 所在的电脑没显示，只能从总管进去。
+    expect(rows(list, { boss: [{ text: "远处的审批", sessionId: "far", itemId: "a1" }] })).toEqual(["boss：远处的审批", "w1", "other"]);
   });
 
-  it("面板没列出的审批单独列出，不会漏掉", () => {
-    expect(rows([
-      [session("boss", "a")], [remoteChild("far", "boss"), "waiting"], [session("w1", "a", { parentSessionId: "boss" }), "waiting"],
-    ], ["boss"], 1, ["w1"])).toEqual(["boss[1]", "far"]);
+  it("总管自己的审批计入件数，但不写成面板上的决定；同时有决定时写决定", () => {
+    const list: [Session, Need?][] = [[session("boss", "a"), "waiting"]];
+    const own = [{ text: "批准甲", sessionId: "boss", itemId: "a1" }, { text: "批准乙", sessionId: "boss", itemId: "a2" }];
+    expect(rows(list)).toEqual(["boss"]);
+    expect(rows(list, { boss: [] })).toEqual(["boss"]);
+    expect(rows(list, { boss: own })).toEqual(["boss[2]"]);
+    expect(rows(list, { boss: [...own, { text: "先发哪版", sessionId: "boss" }] })).toEqual(["boss[3]：先发哪版"]);
   });
 
-  it("总管自己出错单独列出，派出的出错由总管处理", () => {
-    const list: [Session, "error"][] = [[session("boss", "a"), "error"], [session("w1", "a", { parentSessionId: "boss" }), "error"]];
-    expect(rows(list, ["boss"], 0)).toEqual(["boss"]);
-    expect(rows(list, ["boss"], 2)).toEqual(["boss[2]", "boss"]);
+  it("总管自己出错要列出，派出的出错由总管处理", () => {
+    const list: [Session, Need][] = [[session("boss", "a"), "error"], [session("w1", "a", { parentSessionId: "boss" }), "error"]];
+    expect(rows(list, { boss: [] })).toEqual(["boss"]);
+    expect(rows(list, { boss: [{ text: "先发哪版", sessionId: "boss" }] })).toEqual(["boss[2]：先发哪版"]);
   });
 });

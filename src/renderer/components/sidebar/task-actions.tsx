@@ -145,13 +145,15 @@ function Organize({ id }: { id: string }) {
 }
 
 /** 一行任务和它的按钮：悬停出现归档和“⋯”，右键打开同一个菜单。只读任务和旧版后台服务没有。 */
-export function TaskActions({ id, x, organize, className, tail, children }: {
-  id: string; x: number;
+export function TaskActions({ id, x, organize, className, top = 15, children }: {
+  id: string;
+  /** 改名的输入框按它对齐，比标题左缘少一层缩进。 */
+  x: number;
   /** 顶层任务才能置顶、稍后提醒和分组。 */
   organize: boolean;
   className?: string;
-  /** 接在行尾，按钮出现在它左边。 */
-  tail?: ReactNode;
+  /** 按钮的中线。 */
+  top?: number;
   children: ReactNode;
 }) {
   const t = useT();
@@ -169,32 +171,29 @@ export function TaskActions({ id, x, organize, className, tail, children }: {
   };
   return (
     <div
-      data-row data-actions={available || undefined} data-open={open || undefined} className={cn("group/row relative mb-px flex items-center rounded-md data-open:bg-hover", className)}
+      data-row data-actions={available || undefined} data-open={open || undefined} className={cn("group/row relative mb-px rounded-md data-open:bg-hover", className)}
       onContextMenu={(event) => {
         if (!available || renaming) return;
         event.preventDefault();
         show(true);
       }}
     >
-      <div className="relative min-w-0 flex-1">
-        {children}
-        {available && (
-          <div className={cn(rowActions, "top-[15px]")}>
-            <button type="button" aria-label={t("task.archiveOne", { name: title })} title={t("task.archive")} onClick={() => void archiveSessions([id])} className={rowAction}><Archive /></button>
-            <Menu open={open} onOpenChange={show}>
-              <MenuTrigger ref={button} aria-label={t("task.menu", { name: title })} className={rowAction}><Ellipsis /></MenuTrigger>
-              {/* 改名时焦点交给输入框，不回到按钮。 */}
-              <MenuPopup finalFocus={() => input.current ?? true}>
-                <MenuItem onClick={() => setRenaming(true)}><Pencil className="size-3.5" />{t("task.rename")}</MenuItem>
-                {organize && !agent && !session.topicOf && <Organize id={id} />}
-                <MenuSeparator />
-                <MenuItem onClick={() => void archiveSessions([id])}><Archive className="size-3.5" />{t("task.archive")}</MenuItem>
-              </MenuPopup>
-            </Menu>
-          </div>
-        )}
-      </div>
-      {tail}
+      {children}
+      {available && (
+        <div className={rowActions} style={{ top }}>
+          <button type="button" aria-label={t("task.archiveOne", { name: title })} title={t("task.archive")} onClick={() => void archiveSessions([id])} className={rowAction}><Archive /></button>
+          <Menu open={open} onOpenChange={show}>
+            <MenuTrigger ref={button} aria-label={t("task.menu", { name: title })} className={rowAction}><Ellipsis /></MenuTrigger>
+            {/* 改名时焦点交给输入框，不回到按钮。 */}
+            <MenuPopup finalFocus={() => input.current ?? true}>
+              <MenuItem onClick={() => setRenaming(true)}><Pencil className="size-3.5" />{t("task.rename")}</MenuItem>
+              {organize && !agent && !session.topicOf && <Organize id={id} />}
+              <MenuSeparator />
+              <MenuItem onClick={() => void archiveSessions([id])}><Archive className="size-3.5" />{t("task.archive")}</MenuItem>
+            </MenuPopup>
+          </Menu>
+        </div>
+      )}
       {renaming && (
         <RenameInput
           ref={input} title={session?.title ?? ""} x={x}

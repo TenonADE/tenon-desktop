@@ -84,11 +84,11 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await group.getByRole("option", { name: /登录重构/ }).click();
       await expect(page.getByRole("button", { name: "查看任务 登录重构" })).toContainText("b-host");
       await box.press("Enter");
-      await expect(page.getByText("完成：读到 完成：登录重构", { exact: true })).toBeVisible();
+      await expect(page.getByRole("main").getByText("完成：读到 完成：登录重构", { exact: true })).toBeVisible();
       await shot(page, "remote-projects-read");
       await page.getByRole("button", { name: "@登录重构 · b-host" }).click();
       await expect(page.locator("header")).toContainText("登录重构");
-      await expect(page.getByText("完成：登录重构", { exact: true })).toBeVisible();
+      await expect(page.getByRole("main").getByText("完成：登录重构", { exact: true })).toBeVisible();
       expect(sessions(homeB)).toHaveLength(1);
 
       // 总管在本机，另选 b-host 上的项目。
@@ -101,7 +101,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await page.keyboard.press("Escape");
       await expect(main.getByRole("button", { name: "sample 等 2 个项目" })).toBeVisible();
       await send(page, "交给另一台电脑");
-      await expect(page.getByText("完成：已交给另一台电脑", { exact: true })).toBeVisible();
+      await expect(page.getByRole("main").getByText("完成：已交给另一台电脑", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "交给 Lead · b-host" })).toBeVisible();
       await expect.poll(() => sessions(homeB).some((s) => s.delegatedFrom?.delegationId === "far" && s.projectId === project.id)).toBe(true);
       expect(existsSync(join(home, "plugin-data", "memory"))).toBe(true);
@@ -127,7 +127,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await there.click();
       await expect(main.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
       await send(page, "列出负责项目");
-      await expect(page.getByText("完成：mobile", { exact: true })).toBeVisible();
+      await expect(page.getByRole("main").getByText("完成：mobile", { exact: true })).toBeVisible();
       expect(sessions(homeB).some((s) => s.plugins?.some((p) => p.pluginId === "super-agent"))).toBe(true);
 
       // A 没有直接连 C。B 上的总管打开项目选择器时，C 离线。

@@ -67,7 +67,7 @@ function TasksButton() {
   const full = useApp(isFullPage);
   const open = useSidebarOpen();
   const { count } = useNeeds();
-  // 侧栏在时它自己会列出。
+  // 侧栏在时它自己会列出。这里连 Domo 自己的一起数。
   const badge = open ? 0 : count;
   const last = useRef<string>(undefined);
   useEffect(() => {

@@ -12,7 +12,6 @@ import {
 import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
 import { canAddProject, LOCAL_HOST, savedGroups, sessionOnline, useApp, useRowStatuses } from "@/state/store";
-import { Agents } from "./agents";
 import { ChatGroup, GroupItems, Urgent } from "./chat-group";
 import { startMove } from "./dialogs";
 import { Fold } from "./fold";
@@ -206,15 +205,15 @@ function HostGroups({ hostId, tasks }: { hostId: string; tasks: HostTasks }) {
   );
 }
 
-/** 按文件夹：Domo、“需要你”和全局置顶合成一组，然后是跨电脑的项目分组和勾选显示的电脑，本机在最上。 */
-export function SessionList(tasks: SidebarTasks) {
-  const { agents, topics, pinned } = tasks;
+/** 按文件夹：“需要你”和全局置顶接在 Domo 下面，然后是跨电脑的项目分组和勾选显示的电脑，本机在最上。 */
+export function SessionList({ tasks, needs }: { tasks: SidebarTasks; needs: string[] }) {
+  const { agents, pinned } = tasks;
   const { shared, hosts } = useFolderTasks(tasks);
   return (
     <div className="flex flex-col gap-5">
-      <div className="empty:hidden">
-        <Agents agents={agents} topics={topics} x={X0} />
-        <NeedsYou />
+      {/* 上面有 Domo 时，空着也留出和下面的间距。 */}
+      <div className={cn(!agents.length && "empty:hidden")}>
+        <NeedsYou ids={needs} />
         {pinned.length > 0 && <ul>{pinned.map((node) => <PlacedTask key={node.id} node={node} x={X0} outside pin />)}</ul>}
       </div>
       {shared.length > 0 && <div>{shared.map((group) => <ProjectGroup key={group.id} group={group} outside />)}</div>}

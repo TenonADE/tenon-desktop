@@ -95,7 +95,7 @@ test("模拟 daemon · Domo 快满时提示，整理后仍是同一个对话", a
     await expect(page.getByText("盯着导出功能，周五前别发布").first()).toBeVisible();
     await rows.last().click();
     await expect(page.getByText("你之前说过的话 · 3 条 · 约 1.8K token · 另有 12 条没带上")).toBeVisible();
-    await expect(page.getByText("Super agent · 没有取到内容")).toBeVisible();
+    await expect(page.getByText("Domo · 没有取到内容")).toBeVisible();
     // 等展开动画结束，再滚到最后一段。
     await page.waitForTimeout(600);
     await page.getByText("最近的对话 · 2 条 · 约 62 token").scrollIntoViewIfNeeded();

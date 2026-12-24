@@ -309,7 +309,7 @@ export interface Activity extends Record<Place, TaskNode[]> {
 
 /** 每个顶层对话归入第一个符合的分区。总管派出的只在需要处理、已置顶或提醒到期时列出。 */
 export function byActivity({ agents, pinned, tasks }: Pick<SidebarTasks, "agents" | "pinned" | "tasks">, sessions: Sessions, { needs, due, unread, busy, since, activeAt }: {
-  /** 需要用户处理的，总管和话题也算。 */
+  /** 需要用户处理的，话题也算，总管自己的不算。 */
   needs: string[];
   /** 提醒时间到了的。 */
   due: ReadonlySet<string>;
@@ -353,43 +353,35 @@ export function byActivity({ agents, pinned, tasks }: Pick<SidebarTasks, "agents
   };
 }
 
-export interface NeedsYouRow {
+export interface Need {
   id: string;
-  /** 有它时，这一行是总管，数量包括它自己和它派出的任务。 */
-  count?: number;
-}
-
-/** 总管任务面板里等你决定的事：件数，以及每件写的是什么、在哪个任务里。 */
-export interface Board {
+  /** 总管任务面板里要用户决定什么，不含在各任务里等着的审批和提问。 */
+  note?: string;
   count: number;
-  items: { text: string; sessionId?: string }[];
 }
 
-/** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。总管面板列出的合并成一行，面板没列出的单独列。 */
-export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, boardOf: (id: string) => Board | undefined): NeedsYouRow[] {
-  const rows: Record<"waiting" | "error", NeedsYouRow[]> = { waiting: [], error: [] };
-  const visit = ({ id, children }: TaskNode, parent?: Board) => {
-    const own = boardOf(id);
-    const board = own ?? parent;
-    if (own?.count) rows.waiting.push({ id, count: own.count });
-    const need = needOf(id);
-    // 派出的任务出错由总管处理，总管自己出错要用户处理。
-    if (need && !(need === "waiting" ? board?.items.some(({ sessionId }) => sessionId === id) : parent)) rows[need].push({ id });
-    for (const child of children) visit(child, board);
-  };
-  for (const task of tasks) visit(task);
-  return [...rows.waiting, ...rows.error];
+/** 总管任务面板里等你决定的一件事：写的是什么，在哪个任务里。审批和提问带 itemId。 */
+export interface BoardItem {
+  text: string;
+  sessionId?: string;
+  itemId?: string;
 }
 
-/** 和 needsYou 是同样的事，不合并：各任务单独列出，面板上其余的决定归总管自己，note 是要决定什么。 */
-export function needsEach(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, boardOf: (id: string) => Board | undefined): { id: string; note?: string }[] {
+/** 等你处理或刚出错的任务（见 needOf），子任务也算，等你的在前。面板上在各任务里等着的事由那个任务列出，其余的归总管自己。 */
+export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, boardOf: (id: string) => BoardItem[] | undefined): Need[] {
   const waiting = new Set(idsOf(tasks).filter((id) => needOf(id) === "waiting"));
-  const visit = ({ id, children }: TaskNode, managed: boolean): { id: string; note?: string }[] => {
+  const rows: Record<"waiting" | "error", Need[]> = { waiting: [], error: [] };
+  const visit = ({ id, children }: TaskNode, managed: boolean) => {
     const board = boardOf(id);
     const need = needOf(id);
-    const note = board?.items.find(({ sessionId }) => sessionId === undefined || !waiting.has(sessionId))?.text;
-    const own = need === "waiting" || (need && !managed) ? [{ id }] : note !== undefined ? [{ id, note }] : [];
-    return [...own, ...children.flatMap((child) => visit(child, managed || !!board))];
+    const own = board?.filter(({ sessionId }) => sessionId === undefined || sessionId === id || !waiting.has(sessionId)) ?? [];
+    const note = own.find(({ sessionId, itemId }) => !(sessionId === id && itemId && need === "waiting"))?.text;
+    // 派出的任务出错由总管处理，总管自己出错要用户处理。
+    const extra = need === "error" ? !managed : need && !own.length;
+    const count = own.length + (extra ? 1 : 0);
+    if (count) rows[own.length || need === "waiting" ? "waiting" : "error"].push({ id, count, ...(note !== undefined && { note }) });
+    for (const child of children) visit(child, managed || !!board);
   };
-  return tasks.flatMap((task) => visit(task, false));
+  for (const task of tasks) visit(task, false);
+  return [...rows.waiting, ...rows.error];
 }

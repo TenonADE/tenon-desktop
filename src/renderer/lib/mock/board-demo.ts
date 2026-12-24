@@ -6,7 +6,7 @@ const text = (zh: string, en: string) => ({ zh, en });
 
 const STATUS = {
   you: { status: text("等你", "Needs you"), tone: "waiting" },
-  agent: { status: text("等总管", "With Super Agent") },
+  agent: { status: text("等 Domo", "With Domo") },
   running: { status: text("进行中", "In progress"), tone: "running" },
   error: { status: text("出错", "Error"), tone: "error" },
   done: { status: text("完成", "Done"), tone: "success" },

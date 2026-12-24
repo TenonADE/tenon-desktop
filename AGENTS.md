@@ -13,7 +13,7 @@
 ## 依赖与约定
 
 - 将 `tenon-protocol` 仓库放在与本仓库同级的 `protocol/`，先构建协议包；`@tenonade/protocol` 通过 `link:../protocol/ts` 引用。
-- 设计 token 来自同级 `design/`（`tenon-design` 仓库），只有 `pnpm gen` 和 `pnpm gen:check` 用到它，要先在那里运行 `pnpm install`。构建只用本仓库里的生成物。
+- 设计 token 和 Domo 的内置头像来自同级 `design/`（`tenon-design` 仓库），只有 `pnpm gen` 和 `pnpm gen:check` 用到它，要先在那里运行 `pnpm install`。构建只用本仓库里的生成物。
 - 跨端类型只从 `protocol` 生成，不在本仓库手写重复定义。
 - 窗口启用了沙箱，`electron.vite.config.ts` 将 preload 构建为单个 CommonJS 文件，主进程加载 `index.cjs`。
 - 界面里显示电脑名的地方，名字旁放 `ui/place-icons.tsx` 的 `LocalMark`，标出这个 App 所在的电脑，不另写“本机”之类的文字。
@@ -28,6 +28,7 @@
 
 - `pnpm dev` 启动开发环境；`pnpm dev:mock` 使用内置模拟 daemon，无需启动真实 daemon 即可调试界面。
 - 修改 `../design/tokens/*.json` 后运行 `pnpm gen` 并提交生成物，不要手改 `src/renderer/styles/tokens.gen.css` 和 `src/shared/theme-tokens.gen.ts`。组件只用语义 token，不写死颜色，自定义主题才改得到。
+- `src/renderer/assets/domo/` 由 `pnpm gen` 从 `../design/domo/` 复制，不要手改。动画数值都读其中的 `manifest.json`，代码里不另写。
 - 改完代码至少运行 `pnpm test`、`pnpm typecheck`、`pnpm build` 和 `pnpm gen:check`。
 - `pnpm e2e` 先构建桌面端，再运行 Playwright 测试。
 

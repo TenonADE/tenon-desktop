@@ -10,6 +10,7 @@ export const viewKey = ({ pluginId, viewId, sessionId, projectId }: ViewRef) => 
 
 export interface Connection {
   client: ProtocolClient;
+  /** 正在等结果的发送和头像读取，用消息或图片的 ID。 */
   inFlight: Set<string>;
   /** 正在显示的视图和显示它的地方有几处。 */
   views: Map<string, { ref: ViewRef; count: number }>;

@@ -14,15 +14,15 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     // 插件页：列表两列卡片，运行中、失败待重试；点卡片进详情。
     await page.getByRole("group", { name: "主要入口" }).getByRole("button", { name: "插件", exact: true }).click();
     const plugins = page.getByRole("region", { name: "插件" });
-    const superAgent = plugins.getByRole("listitem", { name: "插件 Super agent" });
+    const superAgent = plugins.getByRole("listitem", { name: "插件 Domo" });
     const remoteHand = plugins.getByRole("listitem", { name: "插件 Remote hand" });
     await expect(superAgent).toContainText("运行中");
     await expect(superAgent).toContainText("拆任务、派给助手");
     await expect(remoteHand).toContainText("失败");
     await shot(page, "plugins-page");
 
-    await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
-    await expect(plugins.getByRole("heading", { name: "Super agent" })).toBeVisible();
+    await superAgent.getByRole("button", { name: "查看 Domo 的详情" }).click();
+    await expect(plugins.getByRole("heading", { name: "Domo" })).toBeVisible();
     await expect(plugins.getByRole("heading", { name: "用途" })).toBeVisible();
     await shot(page, "plugins-view");
 
@@ -37,7 +37,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(reconnecting).toBeVisible();
     await expect(reconnecting).toBeHidden();
     await entry.click();
-    await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
+    await superAgent.getByRole("button", { name: "查看 Domo 的详情" }).click();
 
     // 宿主选择器只列本机任务，动作结果显示在表单里。
     const form = plugins.getByRole("form", { name: "动作 更新策略" });
@@ -87,13 +87,13 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     // 唤醒轮：不是用户气泡；插件错误按分类显示。会话设置里显示绑定。
     await nav.getByText("Domo 协调（唤醒）", { exact: true }).click();
     // 消息流是虚拟列表，等条目真正进入视口再截图。
-    await expect(page.getByText("由插件 Super agent 唤醒")).toBeInViewport();
+    await expect(page.getByText("由插件 Domo 唤醒")).toBeInViewport();
     await expect(page.getByText("Check the task ledger for updates.")).toBeVisible();
     await expect(page.getByRole("alert")).toContainText("插件出错：插件已退出");
     await shot(page, "plugins-wake");
     const session = await agentSettings(page);
     // 总管只能新建，插件列表里没有它自己的开关。
-    await expect(session.getByRole("checkbox", { name: "绑定 Super agent" })).toHaveCount(0);
+    await expect(session.getByRole("checkbox", { name: "绑定 Domo" })).toHaveCount(0);
     await expect(session).toContainText("plugin:super-agent · task");
     await session.getByRole("checkbox", { name: "绑定 Probe" }).click();
     await expect(session).toContainText("plugin:probe · probe_echo");
@@ -104,7 +104,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await page.getByRole("button", { name: "新任务", exact: true }).click();
     await page.getByRole("main").getByRole("button", { name: "插件", exact: true }).click();
     await expect(page.getByRole("menuitemcheckbox", { name: "Probe" })).toBeVisible();
-    await expect(page.getByRole("menuitemcheckbox", { name: "Super agent" })).toHaveCount(0);
+    await expect(page.getByRole("menuitemcheckbox", { name: "Domo" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     // 新建总管时自动打开记忆，不能在这里取消。
     await newAgent(page);
@@ -116,7 +116,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await shot(page, "plugins-agent-memory");
     await page.keyboard.press("Escape");
     await send(page, "协调发布前检查");
-    await expect(page.getByText(/收到：「协调发布前检查」/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/收到：「协调发布前检查」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
     await agentSettings(page);
     await expect(session.getByRole("checkbox", { name: "绑定 Memory" })).toBeChecked();

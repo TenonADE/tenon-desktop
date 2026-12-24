@@ -24,7 +24,7 @@ test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、
   await collaboration(async (page, home) => {
     await newAgent(page, "启用 Domo");
     await send(page, "列出负责项目");
-    await expect(page.getByText("完成：sample")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
     const settings = () => sessions(home)[0]!.superAgentSettings;
     // 审批工具只在生效的开关打开时提供，用附加内容明细核对实际效果。
     const tool = (await agentSettings(page)).getByRole("listitem").filter({ hasText: /· approve$|· approve\d/ });
@@ -62,7 +62,7 @@ test("真实 daemon · 角色说明：未保存离开不丢，原文保存，重
     let page = first;
     await newAgent(page, "启用 Domo");
     await send(page, "列出负责项目");
-    await expect(page.getByText("完成：sample")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
     const saved = () => sessions(home)[0]!.superAgentSettings?.roleInstructions;
     const text = "  你负责发布 🚀\n\n合并前先跑完整测试 👩🏽‍💻\n";
 
@@ -143,7 +143,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await page.setViewportSize({ width: 1000, height: 560 });
     await nav.getByText("Domo：跟进导出功能").click();
     const feed = page.locator(".tn-feed > *").first();
-    await expect(page.getByText("测试补完了，等你确认后合并。周五前不发布。")).toBeInViewport();
+    await expect(page.getByRole("main").getByText("测试补完了，等你确认后合并。周五前不发布。")).toBeInViewport();
     await feed.hover();
     await page.mouse.wheel(0, -160);
     await expect(page.getByRole("button", { name: /^回到底部/ })).toBeEnabled();

@@ -66,24 +66,25 @@ test("模拟 daemon · 收起侧栏或在整页时，“任务”显示需要你
   await withDesktop("mock", async (start) => {
     const page = await start();
     const badge = entry(page, "任务").locator("[data-badge]");
-    await expect(nav(page).getByRole("button", { name: "10 件需要你" })).toBeVisible();
+    await expect(nav(page).getByRole("button", { name: "9 件需要你" })).toBeVisible();
     await expect(badge).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+b");
-    await expect(badge).toHaveText("10");
-    await expect(entry(page, "任务")).toHaveAccessibleDescription("10 件需要你");
+    // 加上三个 Domo 自己的。
+    await expect(badge).toHaveText("12");
+    await expect(entry(page, "任务")).toHaveAccessibleDescription("12 件需要你");
     await page.mouse.move(700, 700);
     await shot(page, "rail-collapsed");
     await page.keyboard.press("ControlOrMeta+b");
     await expect(badge).toHaveCount(0);
     await entry(page, "设置").click();
-    await expect(badge).toHaveText("10");
+    await expect(badge).toHaveText("12");
   });
 });
 
 test("模拟 daemon · Domo 单独成组：多个 Domo 跨电脑，两种视图共用，离线置灰仍能打开，派出的任务归到项目", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
-    await expect(agents(page).getByRole("listitem")).toHaveCount(6);
+    await expect(agents(page).getByRole("listitem")).toHaveCount(8);
     // 派出的任务在自己的项目下，标明由谁派出，不在总管组里再列。
     const worker = computer(page, "MacBook").getByRole("button", { name: /^受托：真机安装测试/ });
     await expect(worker.getByRole("img", { name: "由 Domo 协调（唤醒） 派出" })).toBeVisible();
@@ -96,7 +97,7 @@ test("模拟 daemon · Domo 单独成组：多个 Domo 跨电脑，两种视图�
     await page.mouse.move(700, 700);
     await shot(page, "rail-agents-light");
     await showActivity(page);
-    await expect(agents(page).getByRole("listitem")).toHaveCount(6);
+    await expect(agents(page).getByRole("listitem")).toHaveCount(8);
     await expect(nav(page).getByText("Domo：移动端")).toHaveCount(1);
     await showActivity(page, false);
 
@@ -106,7 +107,7 @@ test("模拟 daemon · Domo 单独成组：多个 Domo 跨电脑，两种视图�
     await entry(page, "新任务").click();
     await remote.click();
     await expect(page.locator("header")).toContainText("Domo：移动端");
-    await expect(agents(page).getByRole("listitem")).toHaveCount(6);
+    await expect(agents(page).getByRole("listitem")).toHaveCount(8);
     await electron().evaluate(({ nativeTheme }) => { nativeTheme.themeSource = "dark"; });
     await page.mouse.move(700, 700);
     await shot(page, "rail-agents-dark");

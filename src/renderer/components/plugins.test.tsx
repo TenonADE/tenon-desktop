@@ -43,7 +43,7 @@ afterEach(() => {
 const host = (id: string) => useApp.getInitialState().hosts[id]!;
 
 const superAgent: PluginManifest = {
-  id: "super-agent", name: "Super agent", version: "0.1.0", api: 1, entry: "dist/main.mjs",
+  id: "super-agent", name: "Domo", version: "0.1.0", api: 1, entry: "dist/main.mjs",
   contributes: {
     coordinator: true,
     sessionMessages: true,
@@ -159,7 +159,7 @@ describe("插件页", () => {
     pickPluginsHost("b-host");
     const list = renderToStaticMarkup(<PluginsPage />);
     expect(list).toContain("插件只能在该电脑上安装和启停");
-    for (const text of ["Super agent", "运行中", "Remote hand", "失败"]) expect(list).toContain(text);
+    for (const text of ["Domo", "运行中", "Remote hand", "失败"]) expect(list).toContain(text);
     const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} host={host("b-host")} onBack={() => {}} />);
     expect(detail).toContain("进程退出");
     expect(detail).toContain("跨电脑通道已关闭");
@@ -224,7 +224,7 @@ describe("会话绑定", () => {
     const html = renderToStaticMarkup(<Bindings />);
     expect(html).toMatch(/aria-label="绑定 Memory"[^>]*checked/);
     expect(html).not.toContain("代批");
-    expect(html).not.toContain("绑定 Super agent");
+    expect(html).not.toContain("绑定 Domo");
   });
 
   const provider: PluginInfo = {
@@ -340,7 +340,7 @@ describe("审批", () => {
   });
 
   it("处理后写明允许了什么；由上级批准时显示上级会话标题和原因", () => {
-    const root = { ...slice({}), id: "root", session: { ...session, id: "root", title: "Super agent 协调" } };
+    const root = { ...slice({}), id: "root", session: { ...session, id: "root", title: "Domo 协调" } };
     const answered = { ...approval, status: "answered" as const, decision: "allowOnce" as const };
     seed({ ...online, projects: [{ type: "Project", id: "p", deviceId: "d", name: "demo", path: "/repo" }], sessions: { ...waiting(answered), root } });
     const mine = renderToStaticMarkup(<ApprovalRow sessionId="s" item={answered} />);
@@ -349,7 +349,7 @@ describe("审批", () => {
     const html = renderToStaticMarkup(<ApprovalRow sessionId="s" item={{
       ...answered, decidedBy: "agent", decidedByAgent: { sessionId: "root", reason: "只读测试配置，在任务范围内。" },
     }} />);
-    expect(html).toMatch(/<button[^>]*>由 Super agent 协调 批准<\/button>/);
+    expect(html).toMatch(/<button[^>]*>由 Domo 协调 批准<\/button>/);
     expect(html).toContain("只读测试配置，在任务范围内。");
   });
 
@@ -370,7 +370,7 @@ describe("插件活动", () => {
   it("一行显示插件名、阶段、状态和最新进度", () => {
     seed({ ...online, sessions: { s: slice({}) } });
     const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={activity} />);
-    expect(html).toContain("Super agent · 轮次结束前 · 进行中 · 正在写回");
+    expect(html).toContain("Domo · 轮次结束前 · 进行中 · 正在写回");
   });
 
   it("没有进度文字时只到状态；插件未安装时显示插件 ID", () => {
@@ -387,7 +387,7 @@ describe("插件唤醒轮", () => {
   it("显示为插件唤醒，不画成用户气泡", () => {
     seed({ ...online, sessions: { s: slice({ pluginTurns: { wake: { pluginId: "super-agent", runId: "run" } } }) } });
     const html = renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />);
-    expect(html).toContain("由插件 Super agent 唤醒");
+    expect(html).toContain("由插件 Domo 唤醒");
     expect(html).toContain("请判断审批 a1。");
     expect(html).not.toContain("rounded-xl bg-hover");
   });

@@ -9,7 +9,7 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
     tenon(home, "delegation", "tools", "off");
     const box = page.getByRole("textbox", { name: "消息" });
     await send(page, "登录重构");
-    await expect(page.getByText("完成：登录重构", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：登录重构", { exact: true })).toBeVisible();
     const old = sessions(home)[0]!;
     await page.getByRole("button", { name: "新任务", exact: true }).click();
     await box.fill("参考@登录");
@@ -24,10 +24,10 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
     await shot(page, "collaboration-mention");
     await option.click();
     await box.press("Enter");
-    await expect(page.getByText("完成：读到 完成：登录重构", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：读到 完成：登录重构", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "@登录重构", exact: true }).click();
     await expect(page.getByText("按第二个方案继续", { exact: true })).toBeVisible();
-    await expect(page.getByText("完成：已按回复继续", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：已按回复继续", { exact: true })).toBeVisible();
     const from = page.getByRole("button", { name: "来自任务 帮我回复 @登录重构 的回复" });
     await expect(from).toBeInViewport();
     await shot(page, "collaboration-reply");
@@ -59,10 +59,10 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await send(page, "记录构建命令");
-    await expect(page.getByText("完成：已记录")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：已记录")).toBeVisible();
     await page.getByRole("button", { name: "新任务", exact: true }).click();
     await send(page, "读取构建命令");
-    await expect(page.getByText("完成：pnpm build")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：pnpm build")).toBeVisible();
     expect(sessions(home).every((s) => !s.plugins?.length)).toBe(true);
     expect(readdirSync(join(home, "sample"))).toEqual([]);
     await page.locator("header").getByRole("button", { name: "任务设置" }).click();
@@ -73,7 +73,7 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
 
     await newAgent(page, "启用 Domo");
     await send(page, "读取构建命令");
-    await expect(page.getByText("完成：没有记忆")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：没有记忆")).toBeVisible();
     await openMemory(page);
     await enabled.click();
     await expect(plugins.getByText("已停用")).toBeVisible();
@@ -90,7 +90,7 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "插件 · 1" })).toBeVisible();
     await send(page, "列出负责项目");
-    await expect(page.getByText("完成：sample、website")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：sample、website")).toBeVisible();
     const settings = await agentSettings(page);
     const bound = settings.getByRole("checkbox", { name: "绑定 Memory" });
     await expect(bound).toBeChecked();
@@ -108,7 +108,7 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     // 第二个总管有自己的记忆。
     await newAgent(page);
     await send(page, "读取构建命令");
-    await expect(page.getByText("完成：没有记忆")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：没有记忆")).toBeVisible();
 
     // 总管启用了记忆，但没有改成对所有任务生效。
     const { enabled, everywhere } = await openMemory(page);
@@ -123,12 +123,12 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     await page.getByRole("menuitemcheckbox", { name: "Memory" }).click();
     await page.keyboard.press("Escape");
     await send(page, "记录构建命令");
-    await expect(page.getByText("完成：已记录")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：已记录")).toBeVisible();
 
     // 没打开的任务用不了，在任务设置里打开后可用。
     await page.getByRole("button", { name: "新任务", exact: true }).click();
     await send(page, "先看看项目");
-    await expect(page.getByText("完成：先看看项目")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：先看看项目")).toBeVisible();
     await page.locator("header").getByRole("button", { name: "任务设置" }).click();
     const dialog = page.getByRole("dialog", { name: "任务设置" });
     const memory = dialog.getByRole("checkbox", { name: "绑定 Memory" });
@@ -139,7 +139,7 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     await expect(dialog).toContainText("plugin:memory");
     await page.keyboard.press("Escape");
     await send(page, "读取构建命令");
-    await expect(page.getByText("完成：pnpm build")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：pnpm build")).toBeVisible();
   });
 });
 
@@ -149,7 +149,7 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     await page.getByRole("button", { name: "让助手自己判断", exact: true }).click();
     await page.getByRole("menuitemradio", { name: /^让助手自己判断/ }).click();
     await send(page, "核对项目");
-    await expect(page.getByText("完成：核对项目")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：核对项目")).toBeVisible();
     const parent = sessions(home)[0]!;
     expect(parent.config.permissionMode).toBe("auto");
     const delegate = (task: string) => tenon(home, "delegate", "--from", parent.id, "--task", task, "--runtime", runtime.id, "--notify", "none");
@@ -202,7 +202,7 @@ test("真实 daemon · 图标栏的“任务”：回到上次的位置，包括
 
     // 只有总管时，“任务”回到这个总管。
     await page.getByRole("button", { name: "发送", exact: true }).click();
-    await expect(page.getByText("完成：sample")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
     const group = nav.getByRole("region", { name: "Domo", exact: true });
     await expect(group.getByRole("listitem")).toHaveCount(1);
     await fresh.click();
@@ -211,7 +211,7 @@ test("真实 daemon · 图标栏的“任务”：回到上次的位置，包括
 
     await fresh.click();
     await send(page, "先看看项目");
-    await expect(page.getByText("完成：先看看项目")).toBeVisible();
+    await expect(page.getByRole("main").getByText("完成：先看看项目")).toBeVisible();
     await expect(group.getByRole("button", { name: "先看看项目" })).toHaveCount(0);
     await group.getByRole("button", { name: "列出负责项目" }).first().click();
     await plugins.click();

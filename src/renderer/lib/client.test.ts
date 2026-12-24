@@ -526,7 +526,7 @@ describe("远端 Run", () => {
 
   it("总管设置只改传了的项，null 恢复默认，都没设置时省略整个字段；普通任务不能改", async () => {
     const daemon = new MockDaemon({ features: { plugins: true, superAgentSettings: true }, runtimes: [{ ...runtime, id: "local" }] });
-    const manifest = { id: "super-agent", name: "Super agent", version: "0.1.0", api: 1 as const, entry: "main.mjs", contributes: { coordinator: true as const } };
+    const manifest = { id: "super-agent", name: "Domo", version: "0.1.0", api: 1 as const, entry: "main.mjs", contributes: { coordinator: true as const } };
     daemon.setPlugin("super-agent", { type: "PluginInfo", manifest, enabled: true, peer: false, status: "running" });
     const { client } = await connect(daemon);
     const { id: sessionId } = await client.request({ type: "CreateSession", runtimeId: "local", plugins: [{ pluginId: "super-agent" }] });

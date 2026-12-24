@@ -39,7 +39,7 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await expect(memory).toContainText("v0.1.0");
     await expect(memory).toContainText("已停用");
     await expect(memory).toContainText("让助手记住你的偏好和项目约定");
-    const superAgent = list.getByRole("listitem", { name: "插件 Super agent" });
+    const superAgent = list.getByRole("listitem", { name: "插件 Domo" });
     await expect(superAgent).toContainText("运行中");
     await expect(superAgent).toContainText("拆任务、派给助手");
     // 其他插件没有用途一行。
@@ -56,8 +56,8 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await expect(memory).toContainText("已停用");
 
     // 详情：点卡片进入，含用途、权限、面板、动作和返回按钮。
-    await superAgent.getByRole("button", { name: "查看 Super agent 的详情" }).click();
-    await expect(list.getByRole("heading", { name: "Super agent", level: 2 })).toBeVisible();
+    await superAgent.getByRole("button", { name: "查看 Domo 的详情" }).click();
+    await expect(list.getByRole("heading", { name: "Domo", level: 2 })).toBeVisible();
     await expect(list.getByRole("heading", { name: "用途" })).toBeVisible();
     await expect(list.getByText("面板「任务面板」")).toBeVisible();
     await expect(list.getByRole("form", { name: "动作 更新策略" })).toBeVisible();
@@ -185,8 +185,8 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
     const list = plugins(page);
     await expect(list.getByRole("heading", { name: "Plugins", level: 2 })).toBeVisible();
     await shot(page, "pages-plugins-list-en-dark");
-    await list.getByRole("listitem", { name: "Plugin Super agent" }).getByRole("button", { name: "View details for Super agent" }).click();
-    await expect(list.getByRole("heading", { name: "Super agent", level: 2 })).toBeVisible();
+    await list.getByRole("listitem", { name: "Plugin Domo" }).getByRole("button", { name: "View details for Domo" }).click();
+    await expect(list.getByRole("heading", { name: "Domo", level: 2 })).toBeVisible();
     await shot(page, "pages-plugin-detail-en-dark");
     await list.getByRole("button", { name: "Back" }).click();
 

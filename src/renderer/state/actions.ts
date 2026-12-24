@@ -160,6 +160,13 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onListChanged: (list) => void connection[list]().catch((error) => {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
+    onActivity: ({ sessionId, text }) => {
+      // 每个会话的状态变化都会推送，只有 Domo 带文字。
+      const texts = useApp.getState().hosts[hostId]!.agentTexts;
+      if (texts[sessionId] === text) return;
+      const { [sessionId]: _, ...others } = texts;
+      updateHost(hostId, { agentTexts: text === undefined ? others : { ...others, [sessionId]: text } });
+    },
     onRoutes: (routes) => void window.tenon!.saveRoutes(hostId, routes, c.route === "direct").then((moved) => {
       if (!moved || !active(c)) return;
       c.retry(true);
@@ -371,10 +378,33 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
 }
 
 async function loadSessions(c: ProtocolClient): Promise<void> {
-  const { sessions } = await c.request({ type: "ListSessions", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
+  const { sessions, activities = [] } = await c.request({ type: "ListSessions", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
   if (!active(c)) return;
   saveSessions(c.hostId, sessions, "list");
+  updateHost(c.hostId, { agentTexts: Object.fromEntries(activities.flatMap(({ sessionId, text }) => text === undefined ? [] : [[sessionId, text]])) });
   alignGroups("sessions");
+  void loadAvatars(c, sessions);
+}
+
+/** 读取列表里还没有的上传头像，去掉不再使用的。没读到时先显示默认形象，下次读列表时再读。 */
+async function loadAvatars(c: ProtocolClient, sessions: Session[]): Promise<void> {
+  const used = new Map(sessions.flatMap(({ id, superAgentSettings }): [string, string][] =>
+    superAgentSettings?.avatar?.type === "image" ? [[superAgentSettings.avatar.id, id]] : []));
+  updateHost(c.hostId, ({ avatars }) => ({ avatars: Object.fromEntries(Object.entries(avatars).filter(([id]) => used.has(id))) }));
+  const { inFlight } = connections.get(c.hostId)!;
+  await Promise.all([...used].map(async ([id, sessionId]) => {
+    if (useApp.getState().hosts[c.hostId]!.avatars[id] || inFlight.has(id)) return;
+    inFlight.add(id);
+    try {
+      // 读取前可能又换了图片，以返回的 ID 为准。
+      const image = await c.request({ type: "ReadAvatar", sessionId });
+      if (active(c)) updateHost(c.hostId, ({ avatars }) => ({ avatars: { ...avatars, [image.id]: `data:${image.mimeType};base64,${image.data}` } }));
+    } catch {
+      // 不提示，界面上仍是默认形象。
+    } finally {
+      inFlight.delete(id);
+    }
+  }));
 }
 
 async function refresh({ client: c, projects, sessions }: Connection): Promise<void> {

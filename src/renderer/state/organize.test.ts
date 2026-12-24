@@ -237,7 +237,7 @@ it("Domo 派出的和其他电脑派来的可以进对话分组；Domo 和话题
   await vi.waitFor(() => expect(sessionOf(far)).toBeDefined());
   updateHost(LOCAL_HOST, { plugins: [{
     type: "PluginInfo", enabled: true, peer: false, status: "running",
-    manifest: { id: "super-agent", name: "Super agent", version: "1.0.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
+    manifest: { id: "super-agent", name: "Domo", version: "1.0.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
   }] });
   expect(groupMembers(state(), "g")).toEqual([sent]);
   expect(joinableGroups(state(), far)).toMatchObject([{ id: "g" }]);

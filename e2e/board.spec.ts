@@ -12,7 +12,7 @@ const header = (page: Page) => page.locator("header");
 
 const openTask = (page: Page, title: string) => nav(page).getByRole("button", { name: new RegExp("^" + title) }).first().click();
 
-test("模拟 daemon · 任务面板：两个 Domo 各看各的，自动刷新，跨电脑跳转，从需要你打开", async () => {
+test("模拟 daemon · 任务面板：两个 Domo 各看各的，自动刷新，跨电脑跳转，从派出数打开", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await openTask(page, "Domo：准备 1.0 发布");
@@ -40,18 +40,15 @@ test("模拟 daemon · 任务面板：两个 Domo 各看各的，自动刷新，
     await header(page).getByRole("button", { name: "右侧边栏" }).click();
     await expect(side(page).getByRole("button", { name: "任务面板" })).toHaveCount(0);
 
-    // 侧栏“需要你”里的总管一行，打开总管并展开面板。
-    const needs = nav(page).getByRole("region", { name: "需要你" });
-    await needs.getByRole("button", { name: /件需要你$/ }).click();
-    await expect(needs.getByRole("button", { name: /^Domo：准备 1.0 发布\s*· 1 件/ })).toBeVisible();
-    await needs.getByRole("button", { name: /^Domo 协调（唤醒）\s*· 1 件/ }).click();
+    // 点侧栏里的派出数，打开 Domo 并展开面板。
+    await nav(page).getByRole("button", { name: "“Domo 协调（唤醒）”派出 3，打开任务面板" }).click();
     await expect(header(page)).toContainText("Domo 协调（唤醒）");
     await expect(group(page, "等你决定").getByRole("listitem")).toHaveText([/是否批准：运行 pnpm device:install/]);
     await expect(side(page)).not.toContainText("内测版");
     const tasks = group(page, "任务清单").getByRole("listitem");
     await expect(tasks).toHaveCount(4);
     await expect(tasks.nth(0)).toContainText(/真机安装测试等你MacBook · mobile · Codex[23]分钟前/);
-    await expect(tasks.nth(1)).toContainText(/运行数据库迁移等总管本机 · tenon · Codex/);
+    await expect(tasks.nth(1)).toContainText(/运行数据库迁移等 Domo本机 · tenon · Codex/);
     await expect(tasks.nth(2)).toContainText(/核对测试命令进行中README 已核对，正在跑测试。本机 · website · Claude/);
     await expect(tasks.nth(3)).toContainText(/出错额度用完了MacBook/);
     await shot(page, "board-light");
@@ -104,7 +101,7 @@ test("模拟 daemon · 委派卡片显示交回的摘要，截取的标明，能
     await page.getByRole("button", { name: "Back", exact: true }).click();
     const panel = side(page, "Right sidebar");
     await expect(panel.getByRole("region", { name: "Needs your decision" })).toContainText("Approve: run pnpm device:install");
-    await expect(panel).toContainText("With Super Agent");
+    await expect(panel).toContainText("With Domo");
     expect(await panel.getByRole("tabpanel").evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
     await shot(page, "board-dark-en");
     await openTask(page, "Domo：准备 1.0 发布");
@@ -150,9 +147,8 @@ test("真实 daemon · Domo 派出的任务结束后，卡片和任务面板自�
 
       await openTask(page, "Domo 乙");
       await send(page, "检查两份配置");
-      const needs = nav(page).getByRole("region", { name: "需要你" });
-      await needs.getByRole("button", { name: "2 件需要你" }).click();
-      await needs.getByRole("button", { name: /Domo 乙\s*· 2 件/ }).click();
+      await expect(nav(page).getByRole("region", { name: "Domo" }).getByRole("img", { name: "等待你" })).toBeVisible();
+      await expect(nav(page).getByRole("region", { name: "需要你" })).toHaveCount(0);
       const dock = page.getByRole("group", { name: "等你确认" });
       const decisions = group(page, "等你决定");
       await expect(decisions.getByRole("listitem")).toHaveCount(2);
@@ -185,7 +181,7 @@ test("真实 daemon · Domo 派出的任务结束后，卡片和任务面板自�
       await page.keyboard.press("Enter");
       await expect(dock.getByText("修改 server.ts")).toBeVisible();
       await expect(dock.getByText("修改 client.ts")).toHaveCount(0);
-      await expect(needs.getByRole("button", { name: "1 件需要你" })).toBeVisible();
+      await expect(header(page).getByRole("button", { name: "任务面板，1 件等你决定" })).toBeVisible();
       // 原目标已从列表消失，再按回车也不能批准另外一件。
       await page.waitForTimeout(350);
       await page.keyboard.press("Enter");

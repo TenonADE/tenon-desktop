@@ -13,7 +13,7 @@ async function open(start: () => Promise<Page>, time = new Date(2026, 7, 5, 15, 
   await page.clock.install({ time });
   await page.reload();
   // “设计 token”跑到审批后分区固定下来。
-  await expect(nav(page).getByRole("button", { name: "11 件需要你" })).toBeVisible();
+  await expect(nav(page).getByRole("button", { name: "9 件需要你" })).toBeVisible();
   await showActivity(page);
   return page;
 }
@@ -50,11 +50,10 @@ test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const toggle = page.getByRole("button", { name: "活动视图", exact: true });
-    await expect(headings(page)).toHaveText(["Domo", "需要你11", "待查看", "运行中2", "今天", "更早1"]);
-    // 除了要处理的总管，没有重复的行。
+    await expect(headings(page)).toHaveText(["需要你9", "待查看", "运行中2", "今天", "更早1"]);
+    // 没有重复的行，Domo 也只在自己那行。
     const ids = await nav(page).locator("[data-session-id]:visible").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
-    const agents = await section(page, "Domo").locator("[data-session-id]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
-    expect(ids.filter((id, index) => ids.indexOf(id) !== index).every((id) => agents.includes(id))).toBe(true);
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
 
     // 不在本机的才写电脑名。
     const review = section(page, "待查看");
@@ -77,9 +76,12 @@ test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独
     const needs = section(page, "需要你");
     for (const [title, text] of [
       ["设计 token 明暗主题", "是否批准：pnpm test"], ["受托：真机安装测试", "是否批准：pnpm device:install"], ["准备报告", "需要哪些内容？"],
-      ["Domo：准备 1.0 发布", "先发内测版，还是直接发正式版？"], ["读取测试配置（进程退出）", "原生进程已退出"],
+      ["读取测试配置（进程退出）", "原生进程已退出"],
     ] as const) await expect(task(needs, title)).toContainText(text);
-    // 上级在判断的不用你处理，和其他派出的一样收在总管下。
+    // Domo 要你决定的事只写在它自己那行。
+    await expect(needs).not.toContainText("Domo");
+    await expect(task(section(page, "Domo"), "Domo：准备 1.0 发布")).toContainText("先发内测版，还是直接发正式版？");
+    // 上级在判断的不用你处理，和其他派出的一样收在 Domo 下。
     await expect(task(nav(page), "受托：运行迁移（上级判断中）")).toHaveCount(0);
 
     await task(needs, "受托：真机安装测试").click();
