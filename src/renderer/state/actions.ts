@@ -14,7 +14,7 @@ import { peerErrorHint } from "../lib/peers";
 import { applyPlugins, coordinatorPlugin, isCoordinator, manageProjects, superAgent as agentBinding } from "../lib/plugins";
 import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
 import { mergeConfig, sameConfig } from "../lib/session-config";
-import { chatGroups, withinTask } from "../lib/sidebar-groups";
+import { chatPlace, leavingChats, withinTask } from "../lib/sidebar-groups";
 import { isResult } from "../lib/topics";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
@@ -26,12 +26,12 @@ import {
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
 import { syncUpdates } from "./peer-updates";
-import { forgetHost, pickPageHost, startHostId } from "./shell";
+import { forgetHost, pickPageHost, startHostId, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftHost, isScratch, markRead, peerHostId, sessionConfig, sessionHost, sessionOnline, sessionRuntime,
+  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionRuntime,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
-  type AppState, type ConnectHostRequest, type Draft,
+  type AppState, type ConnectHostRequest, type Draft, type GroupedChat,
 } from "./store";
 import { joinList, t } from "../i18n";
 
@@ -359,6 +359,7 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
   const { projects } = await c.request({ type: "ListProjects", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
   if (!active(c)) return;
   updateHost(c.hostId, { projects });
+  alignGroups("projects");
   const { draft } = useApp.getState();
   if (draft.hostId !== c.hostId) return;
   // 草稿选的项目可能刚在别处移除。
@@ -373,7 +374,7 @@ async function loadSessions(c: ProtocolClient): Promise<void> {
   const { sessions } = await c.request({ type: "ListSessions", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
   if (!active(c)) return;
   saveSessions(c.hostId, sessions, "list");
-  alignGroups();
+  alignGroups("sessions");
 }
 
 async function refresh({ client: c, projects, sessions }: Connection): Promise<void> {
@@ -438,34 +439,48 @@ export const setChatGroup = (id: string, group: Group | null) => changeSessions(
 
 /** 对话分组里能修改的成员，可能在几台电脑上。 */
 export const groupMembers = (state: AppState, groupId: string) =>
-  state.sessionOrder.filter((id) => state.sessions[id]?.session?.group?.id === groupId && sessionOnline(state, id));
+  groupedChats(state).filter((chat) => chat.groupId === groupId && sessionOnline(state, chat.id)).map(({ id }) => id);
 
-export async function setProjectGroup(hostId: string, projectIds: string[], group: Group | null): Promise<void> {
+/** 项目离开原来的分组时，要退出跨项目对话分组的对话。离线的电脑改不了，那里的保持原样。 */
+export function chatsLeaving(state: AppState, move: ProjectMove): GroupedChat[] {
+  const folders = Object.values(state.hosts).filter(({ connection }) => connection.status === "open").flatMap(({ id, projects }) => projects.flatMap((project) => {
+    const leaving = "dissolve" in move ? project.group?.id === move.dissolve
+      : id === move.hostId && move.projectIds.includes(project.id) && project.group && project.group.id !== move.group?.id;
+    return leaving ? chatPlace(id, projects, project.id).folder : [];
+  }));
+  return leavingChats(groupedChats(state), new Set(folders));
+}
+
+/** 先让对话退出，再改项目分组。 */
+export async function moveProjects(move: ProjectMove): Promise<void> {
   try {
-    await Promise.all(projectIds.map((id) => updateDisplay(hostId, id, { group })));
+    await Promise.all(chatsLeaving(useApp.getState(), move).map(({ id }) => updateSession({ sessionId: id, group: null })));
+    if ("dissolve" in move) await sendGroup("projects", move.dissolve, null);
+    else await Promise.all(move.projectIds.map((id) => updateDisplay(move.hostId, id, { group: move.group })));
   } catch (error) {
     toastError(t("group.updateFailed"), errorText(error));
   }
 }
 
-/** 改分组的名字，null 解散。项目分组只在 hostId 上，对话分组要发给每一台已连接的电脑，那里的成员可能都已归档。 */
-export async function updateGroup(list: UpdateGroup["list"], hostId: string, groupId: string, name: string | null): Promise<void> {
+/** 发给每一台已连接的电脑，那里的成员可能都已归档或移除。 */
+async function sendGroup(list: UpdateGroup["list"], groupId: string, name: string | null): Promise<void> {
   const clients = [...connections.values()].map(({ client }) => client)
-    .filter((c) => c.features.sessionOrganization && (list === "projects" ? c.hostId === hostId : useApp.getState().hosts[c.hostId]?.connection.status === "open"));
-  try {
-    await Promise.all(clients.map((c) => c.request({ type: "UpdateGroup", list, groupId, name })));
-  } catch (error) {
-    toastError(t("group.updateFailed"), errorText(error));
-  }
+    .filter((c) => c.features.sessionOrganization && useApp.getState().hosts[c.hostId]?.connection.status === "open");
+  await Promise.all(clients.map((c) => c.request({ type: "UpdateGroup", list, groupId, name })));
 }
+
+/** 改分组的名字。name 为 null 时解散对话分组，解散项目分组见 moveProjects。 */
+export const updateGroup = (list: UpdateGroup["list"], groupId: string, name: string | null) =>
+  sendGroup(list, groupId, name).catch((error) => toastError(t("group.updateFailed"), errorText(error)));
 
 /** 改名时离线的电脑还是旧名字，读到后改正。没改成时下次读取列表再试。 */
-function alignGroups(): void {
-  const { hosts, sessionOrder, sessions } = useApp.getState();
-  for (const { id, name, outdated } of chatGroups(sessionOrder.map((sessionId) => sessions[sessionId]!))) {
+function alignGroups(list: UpdateGroup["list"]): void {
+  const state = useApp.getState();
+  for (const { id, name, outdated } of savedGroups(state, list)) {
     for (const hostId of outdated) {
-      if (hosts[hostId]?.connection.status !== "open" || !hosts[hostId].features.sessionOrganization) continue;
-      clientFor(hostId).request({ type: "UpdateGroup", list: "sessions", groupId: id, name }).catch(() => {});
+      const host = state.hosts[hostId]!;
+      if (host.connection.status !== "open" || !host.features.sessionOrganization) continue;
+      clientFor(hostId).request({ type: "UpdateGroup", list, groupId: id, name }).catch(() => {});
     }
   }
 }
@@ -881,7 +896,7 @@ export function setDraft(change: Partial<Draft>): void {
   useApp.setState((state) => {
     const host = state.hosts[change.hostId ?? state.draft.hostId];
     if (!host) throw new Error(t("error.noClient"));
-    // 改归属电脑时重选项目、Runtime 和插件，不把同名 ID 带过去。对话分组可以跨电脑，保留。
+    // 改归属电脑时重选项目、Runtime 和插件，不把同名 ID 带过去。对话分组可以跨电脑，保留，能不能加入见 draftGroup。
     const base = state.draft.hostId === host.id ? state.draft : { ...defaultDraft(host), group: state.draft.group };
     return { draft: { ...base, ...change, hostId: host.id } };
   });
@@ -1012,7 +1027,8 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const { draft } = state;
   const c = clientFor(draft.hostId);
   const installed = draftHost(state).plugins;
-  const { projectId, runtimeId, remote, plugins, topic, group } = draft;
+  const group = draftGroup(state);
+  const { projectId, runtimeId, remote, plugins, topic } = draft;
   const config = mergeConfig(draft.config ?? {}, {});
   try {
     const agent = agentBinding(plugins, installed);
@@ -1031,7 +1047,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     if (!active(c)) return;
     saveSessions(c.hostId, [session], "add");
     post(session.id, { ...item, direct: true }, "send");
-    if (group && c.features.sessionOrganization) void setChatGroup(session.id, group);
+    if (group) void setChatGroup(session.id, group);
     // 创建期间仍可增删附件，只从原草稿扣除这次发送的内容。
     const now = useApp.getState();
     const current = now.hosts[draft.hostId]?.inputs[key];

@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { inputKey, openSession } from "@/state/actions";
 import { chooseHost, useShownHosts } from "@/state/shell";
-import { belongsTo, draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, titleOf, useApp, type AppState } from "@/state/store";
+import { belongsTo, draftGroup, draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, titleOf, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { Composer } from "./composer";
@@ -77,7 +77,7 @@ export function Home() {
   });
   const agent = key === "$agent";
   const topic = useApp((state) => !!state.draft.topic);
-  const group = useApp((state) => draftHost(state).features.sessionOrganization ? state.draft.group?.name : undefined);
+  const group = useApp((state) => draftGroup(state)?.name);
   // 草稿所在的电脑没勾选显示时，搬到勾选了的电脑上。正在创建的不搬。
   const shown = useShownHosts();
   const [creating] = useDraftCreating();

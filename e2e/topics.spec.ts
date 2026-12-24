@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { ListSessionsResult } from "@tenonade/protocol";
 import { entries, send, shot, showAll, stop, tenon, withDesktop } from "./desktop";
 
-const AGENT = "总管：官网改版";
+const AGENT = "Domo：官网改版";
 const nav = (page: Page) => page.getByRole("navigation").first();
 const header = (page: Page) => page.locator("header");
 const row = (page: Page, title: string) => nav(page).locator("[data-session-id]").filter({ hasText: title }).first();
@@ -49,7 +49,7 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的助手
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     // 按钮在总管设置左边。
-    const [left, right] = await Promise.all([openTopicButton(page), header(page).getByRole("button", { name: "总管设置" })].map((at) => at.boundingBox()));
+    const [left, right] = await Promise.all([openTopicButton(page), header(page).getByRole("button", { name: "Domo 设置" })].map((at) => at.boundingBox()));
     expect(left!.x).toBeLessThan(right!.x);
     await expect(row(page, AGENT)).toContainText("5 个话题");
     await openTopicButton(page).click();
@@ -151,7 +151,7 @@ test("模拟 daemon · 侧栏：默认收起，先列 3 个，收起时看得到
   });
 });
 
-test("模拟 daemon · 总管提议：选助手，单项失败不影响其他项，重试后都能打开", async () => {
+test("模拟 daemon · Domo 提议：选助手，单项失败不影响其他项，重试后都能打开", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const first = item(page, "定价页怎么写");
@@ -256,7 +256,7 @@ test("模拟 daemon · 快满提醒：可以接着开新话题并归档当前，
   });
 });
 
-test("模拟 daemon · 总管的面板：按项目工作的面板可以换负责的项目", async () => {
+test("模拟 daemon · Domo 的面板：按项目工作的面板可以换负责的项目", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await open(start);
     await electron().evaluate(({ dialog }) => {
@@ -276,7 +276,7 @@ test("模拟 daemon · 总管的面板：按项目工作的面板可以换负责
     await expect(side.getByRole("button", { name: "项目：website" })).toBeVisible();
     await expect(side.getByRole("tab")).toHaveCount(1);
     await side.getByRole("button", { name: "项目：website" }).click();
-    await expect(page.getByRole("menuitemradio", { name: "总管的文件夹" })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: "Domo 的文件夹" })).toBeVisible();
     await shot(page, "topics-panel-project");
   });
 });
@@ -291,9 +291,9 @@ test("真实 daemon · 话题：建好后发出第一句，归档并重启后仍
       await once(daemon, "message", { signal: AbortSignal.timeout(10_000) });
       tenon(home, "plugin", "enable", "super-agent");
       const lead = tenon(home, "runtime", "list").runtimes.find((runtime: { harness: string }) => runtime.harness === "lead").id;
-      tenon(home, "session", "create", "--runtime", lead, "--title", "总管甲", "--plugin", "super-agent", "--managed-project", projectId);
+      tenon(home, "session", "create", "--runtime", lead, "--title", "Domo 甲", "--plugin", "super-agent", "--managed-project", projectId);
       const page = await start();
-      await row(page, "总管甲").click();
+      await row(page, "Domo 甲").click();
       await openTopicButton(page).click();
       await send(page, "先聊聊域名");
       await expect(page.getByText("完成：先聊聊域名", { exact: true })).toBeVisible();
@@ -310,7 +310,7 @@ test("真实 daemon · 话题：建好后发出第一句，归档并重启后仍
 
       const reopened = await start();
       await reopened.setViewportSize({ width: 1280, height: 520 });
-      await row(reopened, "总管甲").click();
+      await row(reopened, "Domo 甲").click();
       await reopened.getByRole("button", { name: /^结论/ }).click();
       await expect(header(reopened).getByRole("heading", { name: "先聊聊域名" })).toBeVisible();
       await expect(reopened.getByRole("button", { name: /^已交给主对话/ })).toBeInViewport();

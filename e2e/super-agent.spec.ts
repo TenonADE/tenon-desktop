@@ -13,16 +13,16 @@ async function setGlobal(page: Page, on: boolean) {
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const settings = page.getByRole("region", { name: "设置", exact: true });
   await settings.getByRole("button", { name: "交办与审批" }).click();
-  const toggle = settings.getByRole("checkbox", { name: "总管审批" });
+  const toggle = settings.getByRole("checkbox", { name: "Domo 审批" });
   await expect(toggle).toBeChecked({ checked: !on });
   await toggle.click();
   await expect(toggle).toBeChecked({ checked: on });
   await page.keyboard.press("Escape");
 }
 
-test("真实 daemon · 单个总管的子任务审批：全局开时单独关、全局关时单独开、恢复跟随", async () => {
+test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、全局关时单独开、恢复跟随", async () => {
   await collaboration(async (page, home) => {
-    await newAgent(page, "启用总管");
+    await newAgent(page, "启用 Domo");
     await send(page, "列出负责项目");
     await expect(page.getByText("完成：sample")).toBeVisible();
     const settings = () => sessions(home)[0]!.superAgentSettings;
@@ -60,7 +60,7 @@ test("真实 daemon · 角色说明：未保存离开不丢，原文保存，重
   test.setTimeout(120_000);
   await collaboration(async (first, home, start) => {
     let page = first;
-    await newAgent(page, "启用总管");
+    await newAgent(page, "启用 Domo");
     await send(page, "列出负责项目");
     await expect(page.getByText("完成：sample")).toBeVisible();
     const saved = () => sessions(home)[0]!.superAgentSettings?.roleInstructions;
@@ -135,13 +135,13 @@ test("真实 daemon · 角色说明：未保存离开不丢，原文保存，重
   });
 });
 
-test("模拟 daemon · 总管设置页：侧栏保留，返回后滚动位置和草稿不变，普通任务仍是弹窗", async () => {
+test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和草稿不变，普通任务仍是弹窗", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const nav = page.getByRole("navigation");
     const header = page.locator("header");
     await page.setViewportSize({ width: 1000, height: 560 });
-    await nav.getByText("总管：跟进导出功能").click();
+    await nav.getByText("Domo：跟进导出功能").click();
     const feed = page.locator(".tn-feed > *").first();
     await expect(page.getByText("测试补完了，等你确认后合并。周五前不发布。")).toBeInViewport();
     await feed.hover();
@@ -153,7 +153,7 @@ test("模拟 daemon · 总管设置页：侧栏保留，返回后滚动位置和
     expect(before).toBeGreaterThan(0);
 
     const view = await agentSettings(page);
-    await expect(nav.getByText("总管：跟进导出功能")).toBeVisible();
+    await expect(nav.getByText("Domo：跟进导出功能")).toBeVisible();
     await expect(conversation(page)).toBeHidden();
     for (const name of ["基本", "负责项目", "权限", "记忆与插件"]) await expect(view.getByRole("region", { name })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "tenon", exact: true })).toBeChecked();
@@ -193,7 +193,7 @@ test("模拟 daemon · 总管设置页：侧栏保留，返回后滚动位置和
 
     // 跳到全局的自动整理，后退回到设置页。
     await view.getByRole("button", { name: "去设置" }).click();
-    await expect(page.getByRole("region", { name: "总管自动整理对话" })).toBeInViewport();
+    await expect(page.getByRole("region", { name: "Domo 自动整理对话" })).toBeInViewport();
     await page.getByRole("button", { name: "后退", exact: true }).first().click();
     await expect(view).toBeVisible();
 
@@ -214,7 +214,7 @@ test("模拟 daemon · 总管设置页：侧栏保留，返回后滚动位置和
     await approval(page).selectOption("off");
     await expect(approval(page)).toHaveValue("off");
     // 盖在下面的审批卡不接按键：回车不会批准，Esc 只是返回。
-    await view.getByRole("heading", { name: "总管设置" }).click();
+    await view.getByRole("heading", { name: "Domo 设置" }).click();
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
     await page.keyboard.press("Escape");
@@ -223,7 +223,7 @@ test("模拟 daemon · 总管设置页：侧栏保留，返回后滚动位置和
 
     // 普通任务仍是弹窗。
     await nav.getByText("查看测试配置").click();
-    await expect(header.getByRole("button", { name: "总管设置" })).toHaveCount(0);
+    await expect(header.getByRole("button", { name: "Domo 设置" })).toHaveCount(0);
     await header.getByRole("button", { name: "任务设置" }).click();
     const dialog = page.getByRole("dialog", { name: "任务设置" });
     await expect(dialog).toContainText("能否继续交办可以");
@@ -233,7 +233,7 @@ test("模拟 daemon · 总管设置页：侧栏保留，返回后滚动位置和
   });
 });
 
-test("模拟 daemon · 新建总管：可以不选项目，旧版电脑置灰并提示更新", async () => {
+test("模拟 daemon · 新建 Domo：可以不选项目，旧版电脑置灰并提示更新", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const main = page.getByRole("main");
@@ -255,26 +255,26 @@ test("模拟 daemon · 新建总管：可以不选项目，旧版电脑置灰并
   });
 });
 
-test("模拟 daemon · 旧版电脑上的总管：角色说明和子任务审批提示更新，不能开话题，其余照常可用", async () => {
+test("模拟 daemon · 旧版电脑上的 Domo：角色说明和子任务审批提示更新，不能开话题，其余照常可用", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await page.getByRole("navigation").getByText("总管：移动端").click();
-    await expect(page.locator("header").getByRole("button", { name: "总管设置" })).toBeVisible();
+    await page.getByRole("navigation").getByText("Domo：移动端").click();
+    await expect(page.locator("header").getByRole("button", { name: "Domo 设置" })).toBeVisible();
     await expect(page.locator("header").getByRole("button", { name: "开话题" })).toHaveCount(0);
     const view = await agentSettings(page);
     await expect(view.getByText("这台电脑上的 Tenon 版本较旧，还不支持这项设置")).toHaveCount(3);
     await expect(role(page)).toBeDisabled();
     await expect(localMark(view.getByRole("region", { name: "基本" }))).toHaveCount(0);
     await expect(approval(page)).toBeDisabled();
-    await view.getByRole("textbox", { name: "名称" }).fill("移动端总管");
+    await view.getByRole("textbox", { name: "名称" }).fill("移动端 Domo");
     await view.getByRole("textbox", { name: "名称" }).press("Enter");
-    await expect(page.getByRole("navigation").getByText("移动端总管")).toBeVisible();
+    await expect(page.getByRole("navigation").getByText("移动端 Domo")).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "自动放行" })).toBeEnabled();
     await shot(page, "super-agent-outdated");
   });
 });
 
-test("模拟 daemon · 总管设置页截图：中英文、深浅色、窄窗口", async () => {
+test("模拟 daemon · Domo 设置页截图：中英文、深浅色、窄窗口", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const nav = page.getByRole("navigation");
@@ -285,9 +285,9 @@ test("模拟 daemon · 总管设置页截图：中英文、深浅色、窄窗口
       await page.getByRole("button", { name: /^(外观|Appearance)$/ }).click();
       await page.getByRole("radio", { name: dark ? /^(深色|Dark)$/ : /^(浅色|Light)$/ }).click();
       await page.keyboard.press("Escape");
-      await nav.getByText("总管：跟进导出功能").click();
-      await page.locator("header").getByRole("button", { name: /^(总管设置|Super Agent settings)$/ }).click();
-      await expect(page.getByRole("heading", { name: /^(总管设置|Super Agent settings)$/ })).toBeVisible();
+      await nav.getByText("Domo：跟进导出功能").click();
+      await page.locator("header").getByRole("button", { name: /^Domo (设置|settings)$/ }).click();
+      await expect(page.getByRole("heading", { name: /^Domo (设置|settings)$/ })).toBeVisible();
       await expect(page.getByRole("listitem").filter({ hasText: "plugin:super-agent" }).first()).toBeVisible();
     };
     await open("zh", false);

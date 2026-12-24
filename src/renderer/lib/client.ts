@@ -52,7 +52,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。

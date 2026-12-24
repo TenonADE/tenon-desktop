@@ -50,10 +50,10 @@ test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const toggle = page.getByRole("button", { name: "活动视图", exact: true });
-    await expect(headings(page)).toHaveText(["总管", "需要你11", "待查看", "运行中2", "今天", "更早1"]);
+    await expect(headings(page)).toHaveText(["Domo", "需要你11", "待查看", "运行中2", "今天", "更早1"]);
     // 除了要处理的总管，没有重复的行。
     const ids = await nav(page).locator("[data-session-id]:visible").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
-    const agents = await section(page, "总管").locator("[data-session-id]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
+    const agents = await section(page, "Domo").locator("[data-session-id]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
     expect(ids.filter((id, index) => ids.indexOf(id) !== index).every((id) => agents.includes(id))).toBe(true);
 
     // 不在本机的才写电脑名。
@@ -71,13 +71,13 @@ test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分
   });
 });
 
-test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独列出，处理完离开；总管派出的平时不列", async () => {
+test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独列出，处理完离开；Domo 派出的平时不列", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const needs = section(page, "需要你");
     for (const [title, text] of [
       ["设计 token 明暗主题", "是否批准：pnpm test"], ["受托：真机安装测试", "是否批准：pnpm device:install"], ["准备报告", "需要哪些内容？"],
-      ["总管：准备 1.0 发布", "先发内测版，还是直接发正式版？"], ["读取测试配置（进程退出）", "原生进程已退出"],
+      ["Domo：准备 1.0 发布", "先发内测版，还是直接发正式版？"], ["读取测试配置（进程退出）", "原生进程已退出"],
     ] as const) await expect(task(needs, title)).toContainText(text);
     // 上级在判断的不用你处理，和其他派出的一样收在总管下。
     await expect(task(nav(page), "受托：运行迁移（上级判断中）")).toHaveCount(0);
@@ -86,21 +86,21 @@ test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独
     await page.getByRole("button", { name: /^本次允许/ }).click();
     await expect(task(needs, "受托：真机安装测试")).toHaveCount(0);
     // 正打开的留一行，在派出它的总管下面，切走后收起。
-    await expect(task(section(page, "总管"), "受托：真机安装测试")).toBeVisible();
+    await expect(task(section(page, "Domo"), "受托：真机安装测试")).toBeVisible();
     await task(needs, "准备报告").click();
     await expect(task(nav(page), "受托：真机安装测试")).toHaveCount(0);
   });
 });
 
-test("模拟 daemon · 总管行的“派出 n”打开任务面板，悬停时仍能点", async () => {
+test("模拟 daemon · Domo 行的“派出 n”打开任务面板，悬停时仍能点", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
-    const board = section(page, "总管").getByRole("button", { name: "“Super agent 协调（唤醒）”派出 3，打开任务面板" });
+    const board = section(page, "Domo").getByRole("button", { name: "“Domo 协调（唤醒）”派出 3，打开任务面板" });
     const before = await board.boundingBox();
     await board.hover();
     expect(await board.boundingBox()).toEqual(before);
     await board.click();
-    await expect(page.locator("header")).toContainText("Super agent 协调（唤醒）");
+    await expect(page.locator("header")).toContainText("Domo 协调（唤醒）");
     await expect(page.getByRole("complementary", { name: "右侧边栏" }).getByRole("region", { name: "任务清单" })).toBeVisible();
   });
 });
@@ -134,37 +134,30 @@ test("模拟 daemon · 待查看：看过的切走后才离开，看着时跑完
   });
 });
 
-test("模拟 daemon · 置顶、提醒和分组：提醒到期写明，分组跟着最靠前的成员，只剩一个时行尾写分组名", async () => {
+test("模拟 daemon · 置顶、提醒和分组：提醒到期写明，对话分组的成员各归各的分区，不显示分组名", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const review = section(page, "待查看");
     await choose(page, task(review, "整理现有上下文"), "全局", "置顶");
     await expect(task(section(page, "置顶"), "整理现有上下文")).toContainText("website");
 
-    await read(page, "调整侧栏间距", "运行测试", "核对开发流程", "总结这个项目");
-    const today = section(page, "今天");
-    await expect(task(today, "调整侧栏间距")).toBeVisible();
-    // 新建分组后拉进还没看过的，整组移到“待查看”。
-    await choose(page, task(today, "调整侧栏间距"), "新建分组…", "对话分组");
-    const dialog = page.getByRole("dialog", { name: "新建分组", exact: true });
-    await dialog.getByRole("textbox").fill("侧栏改版");
-    await dialog.getByRole("textbox").press("Enter");
-    await expect(task(today, "调整侧栏间距")).toContainText("侧栏改版");
-    await choose(page, task(review, "登录改成验证码方式"), "侧栏改版", "对话分组");
-    const group = review.getByRole("region", { name: "侧栏改版", exact: true });
-    await expect(group.locator("[data-session-id]")).toHaveText([/^登录改成验证码方式.*tenon · main/, /^调整侧栏间距tenon$/]);
-    await expect(review.locator("[data-session-id]").first()).toContainText("登录改成验证码方式");
+    await read(page, "写新版安装说明", "调整侧栏间距", "总结这个项目");
+    await expect(task(section(page, "更早"), "写新版安装说明").getByTitle("handbook", { exact: true })).toHaveCount(1);
+    await expect(task(review, "改发布页首屏文案")).toContainText("landing · MacBook");
+    await expect(nav(page).getByText("1.0 发布说明")).toHaveCount(0);
 
-    await choose(page, task(group, "调整侧栏间距"), /^1 小时后/, "稍后提醒");
+    const row = task(section(page, "今天"), "调整侧栏间距");
+    await choose(page, row, /^1 小时后/, "稍后提醒");
     await expect(task(section(page, "稍后提醒"), "调整侧栏间距")).toBeHidden();
     await section(page, "稍后提醒").getByRole("button", { name: "稍后提醒", exact: true }).click();
     await expect(task(section(page, "稍后提醒"), "调整侧栏间距")).toContainText("16:3");
     await page.clock.fastForward("01:01:00");
-    await expect(task(group, "调整侧栏间距")).toContainText("提醒时间到了 · tenon");
-    await task(group, "调整侧栏间距").click();
-    await expect(task(group, "调整侧栏间距")).toContainText("提醒时间到了 · tenon");
+    const due = task(review, "调整侧栏间距");
+    await expect(due).toContainText("提醒时间到了 · tenon");
+    await due.click();
+    await expect(due).toContainText("提醒时间到了 · tenon");
     await task(section(page, "置顶"), "整理现有上下文").click();
-    await expect(task(group, "调整侧栏间距")).not.toContainText("提醒时间到了");
+    await expect(due).toHaveCount(0);
   });
 });
 
@@ -250,11 +243,6 @@ test("模拟 daemon · 活动视图的深色、浅色和最窄宽度都不溢出
     await read(page, "补导出功能的测试（Grok 用量）", "补导出功能的测试（agy 用量）", "补导出功能的测试（Pi 用量）", "补导出功能的测试（Codex 用量）",
       "补导出功能的测试（Claude 用量）", "整理现有上下文", "核对开发流程", "运行测试", "更新 README 标题和测试命令", "调整超时（在另一台电脑上批准）",
       "交接：本机 → MacBook → 本机", "请同事核对测试和构建命令", "整理依赖版本（长任务）");
-    await choose(page, task(section(page, "待查看"), "调整侧栏间距"), "新建分组…", "对话分组");
-    const dialog = page.getByRole("dialog", { name: "新建分组", exact: true });
-    await dialog.getByRole("textbox").fill("侧栏改版");
-    await dialog.getByRole("textbox").press("Enter");
-    await choose(page, task(section(page, "运行中"), "并行跑基准"), "侧栏改版", "对话分组");
     await task(section(page, "今天"), "补导出功能的测试（Pi 用量）").click();
     await page.mouse.move(800, 600);
 
@@ -267,9 +255,7 @@ test("模拟 daemon · 活动视图的深色、浅色和最窄宽度都不溢出
     for (const appearance of ["dark", "light"] as const) {
       await theme(appearance);
       if (appearance === "dark") {
-        // 同组在跑的写一行，行尾和其他分区对齐。
-        const review = section(page, "待查看");
-        await expect(task(review, "并行跑基准")).not.toContainText("前");
+        // 各分区的行尾对齐。
         const right = async (row: ReturnType<typeof nav>) => { const box = (await row.boundingBox())!; return Math.round(box.x + box.width); };
         expect(await right(task(section(page, "今天"), "补导出功能的测试（Pi 用量）").getByTitle("tenon", { exact: true })))
           .toBe(await right(section(page, "更早").getByText("7", { exact: true })));

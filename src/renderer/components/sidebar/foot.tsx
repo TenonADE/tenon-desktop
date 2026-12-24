@@ -2,11 +2,11 @@
 import { AlarmClock, Clock } from "lucide-react";
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
-import { membersOf, type TaskBlocks, type TaskNode } from "@/lib/sidebar-groups";
+import type { TaskNode } from "@/lib/sidebar-groups";
 import { whenText } from "@/lib/snooze";
 import { toggleFoot, useShell } from "@/state/shell";
 import { useApp } from "@/state/store";
-import { Blocks, BriefTask } from "./activity";
+import { BriefTask } from "./activity";
 import { ArchivedTasks } from "./archived-tasks";
 import { Fold } from "./fold";
 import { Glide } from "./glide";
@@ -37,7 +37,7 @@ function LaterRow({ node, organize }: { node: TaskNode; organize?: boolean }) {
 }
 
 /** earlier 只在活动视图里有。 */
-export function Foot({ later, earlier }: { later: TaskNode[]; earlier?: TaskBlocks }) {
+export function Foot({ later, earlier }: { later: TaskNode[]; earlier?: TaskNode[] }) {
   const t = useT();
   return (
     <div className="mx-2 shrink-0 border-t border-line pt-1.5 pb-2">
@@ -49,10 +49,10 @@ export function Foot({ later, earlier }: { later: TaskNode[]; earlier?: TaskBloc
       </FootItem>
       {earlier && (
         <FootItem
-          item="earlier" icon={<Clock aria-hidden className="size-3.5" />} name={t("activity.earlier")} nodes={membersOf(earlier)}
+          item="earlier" icon={<Clock aria-hidden className="size-3.5" />} name={t("activity.earlier")} nodes={earlier}
           renderKept={(node, top) => <BriefTask node={node} organize={top} time />}
         >
-          <Blocks blocks={earlier} renderRow={(props) => <BriefTask key={props.node.id} {...props} time />} />
+          <ul>{earlier.map((node) => <BriefTask key={node.id} node={node} time />)}</ul>
         </FootItem>
       )}
       <ArchivedTasks />

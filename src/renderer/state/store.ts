@@ -2,7 +2,7 @@
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
   AnswerDevice, AssistSettings, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
-  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, Welcome,
+  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -14,6 +14,7 @@ import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } fr
 import { superAgent } from "../lib/plugins";
 import { failureText } from "../lib/runtime-status";
 import { mergeConfig } from "../lib/session-config";
+import { canJoin, chatPlace, groupNames, type ChatPlace, type GroupName } from "../lib/sidebar-groups";
 import type { Input, Outbox } from "./outbox";
 import type { PeerUpdates } from "./peer-updates";
 import { currentPeer, hasBackgroundWork, type SessionSlice } from "./session-reducer";
@@ -293,12 +294,38 @@ export function reminderOf(state: AppState, id: string): "later" | "due" | undef
   return state.now < session.snoozedUntil ? "later" : "due";
 }
 
-/** 能不能加入对话分组。总管、话题和总管派出的不能；从其他电脑派来的查不出是不是总管派出的，也不能。 */
-export function canGroup(state: AppState, id: string): boolean {
-  const session = state.sessions[id]?.session;
-  if (!session || session.topicOf || isSuperAgent(state, id) || session.delegatedFrom?.peerId) return false;
-  const from = dispatcherOf(state, id);
-  return !from || !isSuperAgent(state, from.id);
+export interface GroupedChat extends ChatPlace {
+  id: string;
+  hostId: string;
+  /** 对话分组的 ID。 */
+  groupId: string;
+}
+
+/** 已进对话分组的对话和它们的位置。Domo 和话题不进分组，绑定前留下的归属忽略。 */
+export const groupedChats = (state: AppState): GroupedChat[] => state.sessionOrder.flatMap((id) => {
+  const { hostId, session } = state.sessions[id]!;
+  if (!session?.group || session.topicOf || isSuperAgent(state, id)) return [];
+  return { id, hostId, groupId: session.group.id, ...chatPlace(hostId, state.hosts[hostId]?.projects ?? [], session.projectId) };
+});
+
+/** 各台电脑上的对话分组或项目分组。 */
+export const savedGroups = (state: AppState, list: UpdateGroup["list"]): GroupName[] => groupNames(list === "projects"
+  ? Object.values(state.hosts).flatMap(({ id: hostId, projects }) => projects.map(({ group }) => ({ hostId, group })))
+  : groupedChats(state).map(({ id, hostId }) => ({ hostId, group: state.sessions[id]!.session!.group })));
+
+const fits = (state: AppState, hostId: string, projectId: string | undefined, groupId: string) =>
+  canJoin(chatPlace(hostId, state.hosts[hostId]?.projects ?? [], projectId), groupedChats(state).filter((chat) => chat.groupId === groupId));
+
+/** 这个对话能进的对话分组，不含已经在的。 */
+export function joinableGroups(state: AppState, id: string): Group[] {
+  const { hostId, session } = state.sessions[id]!;
+  return savedGroups(state, "sessions").filter((group) => group.id !== session?.group?.id && fits(state, hostId, session?.projectId, group.id));
+}
+
+/** 草稿建好后加入的对话分组，所选的项目不在分组的范围内时没有。 */
+export function draftGroup(state: AppState): Group | undefined {
+  const { hostId, projectId, group } = state.draft;
+  return group && draftHost(state).features.sessionOrganization && fits(state, hostId, projectId, group.id) ? group : undefined;
 }
 
 /** 会话实际运行的电脑，镜像任务是运行助手的那台。 */

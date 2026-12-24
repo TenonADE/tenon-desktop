@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { pickSub, sessions, shot, showAll, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { freePort, mockOnline, openAddComputer, peerDaemon, pickSub, sessions, shot, showAll, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const computer = (page: Page, name: string) => nav(page).getByRole("group", { name, exact: true });
@@ -26,10 +26,16 @@ const settled = async (menu: ReturnType<typeof nav>) => {
   await expect(menu).toHaveCSS("scale", "none");
 };
 
-/** 右键打开菜单，再点开其中的子菜单。 */
-async function submenu(page: Page, target: ReturnType<typeof nav>, label: string) {
+/** 等上一个菜单收完，再右键打开。 */
+async function openMenu(page: Page, target: ReturnType<typeof nav>) {
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await target.click({ button: "right" });
   await settled(page.getByRole("menu"));
+}
+
+/** 右键打开菜单，再点开其中的子菜单。 */
+async function submenu(page: Page, target: ReturnType<typeof nav>, label: string) {
+  await openMenu(page, target);
   await page.getByRole("menuitem", { name: label, exact: true }).click();
   const menu = page.getByRole("menu").nth(1);
   await settled(menu);
@@ -49,8 +55,7 @@ async function shotMenu(page: Page, file: string) {
 async function choose(page: Page, target: ReturnType<typeof nav>, item: string | RegExp, parent?: string) {
   if (parent) await pickSub(page, (await submenu(page, target, parent)).getByText(item, { exact: true }));
   else {
-    await target.click({ button: "right" });
-    await settled(page.getByRole("menu"));
+    await openMenu(page, target);
     await page.getByRole("menu").getByText(item, { exact: true }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
   }
@@ -63,6 +68,8 @@ async function fillName(page: Page, title: string, value: string) {
   await dialog.getByRole("textbox").fill(value);
   await dialog.getByRole("textbox").press("Enter");
   await expect(dialog).toHaveCount(0);
+  // 弹窗挡住时，正在关的菜单不算在内。
+  await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
 test("模拟 daemon · 三种置顶：选一种就换掉另一种，各在自己的位置，再点一次取消", async () => {
@@ -161,17 +168,16 @@ test("模拟 daemon · 等你处理的对话设了提醒也留在原位置", asy
   });
 });
 
-test("模拟 daemon · 对话分组：新建、加入、改名、整组操作、从标题新建对话和解散；总管派出的没有入口", async () => {
+test("模拟 daemon · 对话分组：新建、加入、改名、整组操作、从标题新建对话和解散；Domo 派出的也能进，Domo 自己不能", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const website = folder(page, "website");
     await choose(page, task(website, "整理 README"), "新建分组…", "对话分组");
     await fillName(page, "新建分组", "文档");
-    // 只有一个成员时不列标题，行尾写分组名。
-    await expect(task(website, "整理 README")).toContainText("文档");
-    await expect(website.getByRole("heading", { level: 4 })).toHaveCount(0);
+    // 只有一个成员也显示标题。
+    await expect(website.getByRole("heading", { level: 4 })).toHaveText("文档1");
 
-    await submenu(page, task(website, "整理现有上下文"), "对话分组");
+    await expect((await submenu(page, task(website, "整理现有上下文"), "对话分组")).getByRole("menuitemradio")).toHaveText(["文档"]);
     await shotMenu(page, "sidebar-menu-group");
     await choose(page, task(website, "整理现有上下文"), "文档", "对话分组");
     const group = section(page, "文档");
@@ -209,16 +215,15 @@ test("模拟 daemon · 对话分组：新建、加入、改名、整组操作、
     await expect(section(page, "资料").locator("[data-session-id]")).toHaveCount(2);
     await choose(page, section(page, "资料").getByRole("button", { name: "资料", exact: true }), "解散分组");
     await expect(section(page, "资料")).toHaveCount(0);
-    await expect(task(website, "整理 README")).not.toContainText("资料");
 
-    // 总管派出的归在实际项目里，标出由谁派出，没有分组入口。
+    // Domo 派出的归在实际项目里，标出由谁派出，可以进分组。
     const sent = task(folder(page, "tenon"), "受托：运行迁移（上级判断中）");
-    await expect(sent.getByRole("img", { name: "由 Super agent 协调（唤醒） 派出" })).toBeVisible();
-    await sent.click({ button: "right" });
-    await expect(page.getByRole("menuitem")).toHaveText(["改名", "置顶", "稍后提醒", "归档"]);
-    await page.keyboard.press("Escape");
-    // 总管只能改名和归档。
-    await task(section(page, "总管"), "总管：跟进导出功能").click({ button: "right" });
+    await expect(sent.getByRole("img", { name: "由 Domo 协调（唤醒） 派出" })).toBeVisible();
+    await choose(page, sent, "新建分组…", "对话分组");
+    await fillName(page, "新建分组", "数据库");
+    await expect(section(page, "数据库").locator("[data-session-id]")).toHaveText([/^受托：运行迁移/]);
+    // Domo 只能改名和归档。
+    await task(section(page, "Domo"), "Domo：跟进导出功能").click({ button: "right" });
     await expect(page.getByRole("menuitem")).toHaveText(["改名", "归档"]);
   });
 });
@@ -250,18 +255,130 @@ test("模拟 daemon · 项目分组：新建、加入、改名、折叠和解散
   });
 });
 
+/** 侧栏里从上到下的标题。 */
+const headings = (scope: ReturnType<typeof nav>) => scope.getByRole("heading").evaluateAll((items) => items.map((item) => item.querySelector(".truncate")!.textContent));
+
+test("模拟 daemon · 跨电脑的项目分组：排在各台电脑前，标明电脑，跨项目的对话分组在各项目前面；离线时仍列出", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await open(start);
+    const group = section(page, "发布材料");
+    // 不在各自的电脑下重复。
+    expect(await headings(group)).toEqual(["发布材料", "1.0 发布说明", "handbook", "英文版", "landing"]);
+    for (const name of ["handbook", "landing"]) await expect(nav(page).getByRole("button", { name: `项目 ${name}`, exact: true })).toHaveCount(1);
+    expect((await group.boundingBox())!.y).toBeLessThan((await computer(page, "本机").boundingBox())!.y);
+    await expect(group.getByRole("button", { name: "项目 landing", exact: true })).toContainText("MacBook");
+    await expect(group.getByRole("button", { name: "项目 handbook", exact: true }).getByRole("img", { name: "本机" })).toBeVisible();
+
+    // 行尾写项目名，不是本机时再写电脑名。
+    const notes = section(page, "1.0 发布说明");
+    await expect(task(notes, "写新版安装说明").getByTitle("handbook", { exact: true })).toBeVisible();
+    await expect(task(notes, "改发布页首屏文案").getByTitle("landing · MacBook", { exact: true })).toBeVisible();
+    for (const title of ["写新版安装说明", "改发布页首屏文案"]) await expect(task(nav(page), title)).toHaveCount(1);
+    // 只有一个成员的在自己的项目里。
+    await expect(section(page, "英文版").locator("[data-session-id]")).toHaveText([/^翻译成英文/]);
+    await shot(page, "sidebar-shared-open");
+
+    // 收起后留下打开的对话。
+    await task(notes, "改发布页首屏文案").click();
+    const head = group.getByRole("button", { name: "发布材料", exact: true });
+    await head.click();
+    await page.mouse.move(800, 600);
+    await expect(group.locator("[data-session-id]:visible")).toHaveText([/^改发布页首屏文案/]);
+    await shot(page, "sidebar-shared-folded");
+    await head.click();
+
+    await mockOnline(page, "MacBook", false);
+    await page.mouse.move(800, 600);
+    expect(await headings(group)).toEqual(["发布材料", "1.0 发布说明", "handbook", "英文版", "landing"]);
+    await expect(task(notes, "改发布页首屏文案").locator("xpath=ancestor::*[@data-row]")).toHaveCSS("opacity", "0.5");
+    await expect(task(notes, "写新版安装说明").locator("xpath=ancestor::*[@data-row]")).toHaveCSS("opacity", "1");
+    await head.evaluate((element) => element.scrollIntoView({ block: "start" }));
+    await shot(page, "sidebar-shared-offline");
+  });
+});
+
+test("模拟 daemon · 把项目加入其他电脑上的分组，再让不同项目的对话进同一组；移出和解散前说明几个对话会退出", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await open(start);
+    const project = (label: string) => nav(page).getByRole("button", { name: `项目 ${label}`, exact: true });
+    const readme = () => task(nav(page), "整理 README");
+    // 还不在同一个项目分组里，只能新建，并说明怎么办。
+    const menu = await submenu(page, readme(), "对话分组");
+    await expect(menu).toContainText("先把这两个项目放进同一个项目分组");
+    await expect(menu.getByRole("menuitemradio")).toHaveCount(0);
+    await shotMenu(page, "sidebar-menu-group-none");
+
+    await expect((await submenu(page, project("mobile"), "项目分组")).getByRole("menuitemradio")).toHaveText(["发布材料"]);
+    await shotMenu(page, "sidebar-menu-project-shared");
+    await choose(page, project("mobile"), "发布材料", "项目分组");
+    await choose(page, project("website"), "发布材料", "项目分组");
+    const group = section(page, "发布材料");
+    expect(await headings(group)).toEqual(["发布材料", "1.0 发布说明", "website", "handbook", "英文版", "mobile", "landing"]);
+
+    // 在同一个项目分组里了，里面各项目的对话分组都能进。
+    await expect((await submenu(page, readme(), "对话分组")).getByRole("menuitemradio")).toHaveText(["1.0 发布说明", "英文版"]);
+    await shotMenu(page, "sidebar-menu-group-join");
+    await choose(page, readme(), "1.0 发布说明", "对话分组");
+    const notes = section(page, "1.0 发布说明");
+    await expect(notes.locator("[data-session-id]")).toHaveCount(3);
+    await expect(task(notes, "整理 README").getByTitle("website", { exact: true })).toBeVisible();
+
+    // 新建的对话换到范围外的项目就不加入。
+    await choose(page, notes.getByRole("button", { name: "1.0 发布说明", exact: true }), "在分组里新建对话");
+    const main = page.getByRole("main");
+    await expect(main).toContainText("建好后加入“1.0 发布说明”分组");
+    await main.getByRole("button", { name: "电脑：MacBook" }).click();
+    await page.getByRole("menuitemradio", { name: /^本机/ }).click();
+    await expect(main).not.toContainText("建好后加入");
+
+    const dialog = (title: string) => page.getByRole("dialog", { name: title, exact: true });
+    await choose(page, project("website"), "移出分组", "项目分组");
+    const leave = dialog("把 website 移出项目分组“发布材料”？");
+    await expect(leave).toContainText("1 个对话会退出跨项目的对话分组“1.0 发布说明”。");
+    await shot(page, "sidebar-leave-confirm");
+    await leave.getByRole("button", { name: "取消" }).click();
+    await expect(notes.locator("[data-session-id]")).toHaveCount(3);
+    await choose(page, project("website"), "移出分组", "项目分组");
+    await leave.getByRole("button", { name: "移出分组" }).click();
+    await expect(notes.locator("[data-session-id]")).toHaveCount(2);
+    await expect(task(folder(page, "website"), "整理 README")).toBeVisible();
+    // 没有对话受影响时不问。
+    await choose(page, project("mobile"), "移出分组", "项目分组");
+    await expect(computer(page, "MacBook").getByRole("button", { name: "项目 mobile", exact: true })).toBeVisible();
+
+    await choose(page, project("handbook"), "新建分组…", "项目分组");
+    await fillName(page, "新建分组", "文档");
+    await expect(dialog("把 handbook 移出项目分组“发布材料”？").getByRole("button", { name: "移到“文档”" })).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
+    await choose(page, group.getByRole("button", { name: "发布材料", exact: true }), "解散分组");
+    const dissolve = dialog("解散项目分组“发布材料”？");
+    await expect(dissolve).toContainText("2 个对话会退出跨项目的对话分组“1.0 发布说明”。");
+    await shot(page, "sidebar-dissolve-confirm");
+    await dissolve.getByRole("button", { name: "解散分组" }).click();
+    await expect(group).toHaveCount(0);
+    await expect(notes).toHaveCount(0);
+    await expect(task(computer(page, "本机"), "写新版安装说明")).toBeVisible();
+    await expect(task(computer(page, "MacBook"), "改发布页首屏文案")).toBeVisible();
+    // 只在一个项目里的分组还在。
+    await expect(section(page, "英文版")).toBeVisible();
+  });
+});
+
 test("模拟 daemon · 旧版电脑只有全局置顶，没有其他整理入口", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
-    const macbook = computer(page, "MacBook");
+    await openAddComputer(page);
+    await page.getByLabel("配对链接", { exact: true }).fill("tenon://pair?v=1&id=studio&pk=2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127");
+    await page.getByRole("button", { name: "配对并连接" }).click();
+    const studio = computer(page, "studio");
     const title = "检查移动端构建";
-    await task(macbook, title).click({ button: "right" });
+    await task(studio, title).click({ button: "right" });
     await expect(page.getByRole("menuitem")).toHaveText(["改名", "置顶", "归档"]);
     await page.getByRole("menuitem", { name: "置顶", exact: true }).click();
-    await expect(task(macbook, title)).toHaveCount(0);
-    await choose(page, task(nav(page), title), "取消置顶");
-    await expect(task(macbook, title)).toBeVisible();
-    await macbook.getByRole("button", { name: "项目 mobile", exact: true }).click({ button: "right" });
+    await expect(task(studio, title)).toHaveCount(0);
+    await choose(page, task(nav(page), title).first(), "取消置顶");
+    await expect(task(studio, title)).toBeVisible();
+    await studio.getByRole("button", { name: "项目 mobile", exact: true }).click({ button: "right" });
     await expect(page.getByRole("menuitem")).toHaveText(["改名和图标", "移除项目"]);
   });
 });
@@ -309,8 +426,9 @@ test("模拟 daemon · 各种置顶、分组和子对话放在一起：深色、
     await fillName(page, "新建分组", "官网第二期内容整理");
     await choose(page, task(website, "读取测试配置（进程退出）"), "官网第二期内容整理", "对话分组");
     await choose(page, task(nav(page), "检查 codex CLI 更新"), /^明天早上/, "稍后提醒");
-    await choose(page, project("website"), "新建分组…", "项目分组");
-    await fillName(page, "新建分组", "对外网站");
+    await choose(page, project("website"), "发布材料", "项目分组");
+    await choose(page, task(website, "整理现有上下文"), "移出分组", "对话分组");
+    await choose(page, task(website, "整理现有上下文"), "1.0 发布说明", "对话分组");
     await task(nav(page), "整理现有上下文").click();
     await page.mouse.move(800, 600);
 
@@ -361,7 +479,7 @@ test("真实 daemon · 置顶、分组和稍后提醒写进 daemon，重启桌�
       await choose(page, task(sample(), "发布清单"), "在 sample", "置顶");
       await choose(page, task(sample(), "更新日志"), "新建分组…", "对话分组");
       await fillName(page, "新建分组", "1.0 发布");
-      await expect(task(sample(), "更新日志")).toContainText("1.0 发布");
+      await expect(section(page, "1.0 发布").locator("[data-session-id]")).toHaveText([/^更新日志/]);
       await choose(page, task(sample(), "清理依赖"), /^明天早上/, "稍后提醒");
       await choose(page, nav(page).getByRole("button", { name: "项目 sample", exact: true }), "新建分组…", "项目分组");
       await fillName(page, "新建分组", "工作");
@@ -374,7 +492,7 @@ test("真实 daemon · 置顶、分组和稍后提醒写进 daemon，重启桌�
 
       page = await start();
       await expect(section(page, "工作")).toBeVisible();
-      await expect(sample().locator("[data-session-id]")).toHaveText([/^发布清单/, /^更新日志1.0 发布/]);
+      await expect(sample().locator("[data-session-id]")).toHaveText([/^发布清单/, /^更新日志/]);
       await section(page, "稍后提醒").getByRole("button", { name: "稍后提醒", exact: true }).click();
       await choose(page, task(section(page, "稍后提醒"), "清理依赖"), "取消提醒");
       await expect(task(sample(), "清理依赖")).toBeVisible();
@@ -383,6 +501,68 @@ test("真实 daemon · 置顶、分组和稍后提醒写进 daemon，重启桌�
       expect(sessions(home).every((session) => session.snoozedUntil === undefined)).toBe(true);
     } finally {
       await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
+test("真实 daemon · 两台电脑：项目和对话跨电脑分组，离线时改的名字连上后改正，解散时对话一起退出", async () => {
+  test.setTimeout(120_000);
+  await withDesktop("sidebar-shared", async (start, home) => {
+    const homeB = join(home, "b");
+    const port = await freePort();
+    const add = (at: string, name: string) => {
+      const path = join(at, name);
+      mkdirSync(path, { recursive: true });
+      return tenon(at, "project", "add", path).id as string;
+    };
+    const [sample, mobile] = [add(home, "sample"), add(homeB, "mobile")];
+    tenon(homeB, "lan", "enable", "--port", String(port));
+    const a = await peerDaemon(home, "a-host", "lead");
+    let b = await peerDaemon(homeB, "b-host", "worker");
+    const create = (at: string, project: string, title: string) =>
+      tenon(at, "session", "create", "--project", project, "--runtime", tenon(at, "runtime", "list").runtimes[0].id, "--title", title);
+    try {
+      create(home, sample, "发布清单");
+      create(homeB, mobile, "真机验收");
+      const page = await start();
+      const invite = new URL(tenon(homeB, "pair").link);
+      invite.searchParams.set("addr", "127.0.0.1:" + port);
+      await openAddComputer(page);
+      await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
+      await page.getByRole("button", { name: "配对并连接" }).click();
+      await expect(task(computer(page, "b-host"), "真机验收")).toBeVisible();
+
+      const project = (label: string) => nav(page).getByRole("button", { name: `项目 ${label}`, exact: true });
+      await choose(page, project("sample"), "新建分组…", "项目分组");
+      await fillName(page, "新建分组", "产品");
+      await choose(page, project("mobile"), "产品", "项目分组");
+      await expect(section(page, "产品").getByRole("button", { name: "项目 mobile", exact: true })).toContainText("b-host");
+      await choose(page, task(nav(page), "发布清单"), "新建分组…", "对话分组");
+      await fillName(page, "新建分组", "1.0");
+      await choose(page, task(nav(page), "真机验收"), "1.0", "对话分组");
+      const chats = section(page, "1.0");
+      await expect(chats.locator("[data-session-id]")).toHaveCount(2);
+      const stored = (at: string) => ({ project: tenon(at, "project", "list").projects[0].group, chat: sessions(at)[0]!.group });
+      expect(stored(homeB)).toMatchObject({ project: { id: stored(home).project.id, name: "产品" }, chat: { id: stored(home).chat!.id, name: "1.0" } });
+
+      await stop(b, "SIGTERM");
+      await expect(computer(page, "b-host")).toContainText("离线");
+      for (const [from, to] of [["产品", "主线"], ["1.0", "1.1"]] as const) {
+        await choose(page, section(page, from).getByRole("button", { name: from, exact: true }), "改名");
+        await fillName(page, "分组改名", to);
+      }
+      await expect(section(page, "1.1").locator("[data-session-id]")).toHaveCount(2);
+      b = await peerDaemon(homeB, "b-host", "worker");
+      await expect.poll(() => { const at = stored(homeB); return [at.project.name, at.chat?.name]; }, { timeout: 45_000 }).toEqual(["主线", "1.1"]);
+
+      await choose(page, section(page, "主线").getByRole("button", { name: "主线", exact: true }), "解散分组");
+      const dialog = page.getByRole("dialog", { name: "解散项目分组“主线”？", exact: true });
+      await expect(dialog).toContainText("2 个对话会退出跨项目的对话分组“1.1”。");
+      await dialog.getByRole("button", { name: "解散分组" }).click();
+      await expect(task(computer(page, "b-host"), "真机验收")).toBeVisible();
+      for (const at of [home, homeB]) expect(stored(at)).toEqual({ project: undefined, chat: undefined });
+    } finally {
+      await Promise.all([a, b].map((daemon) => stop(daemon, "SIGTERM")));
     }
   });
 });

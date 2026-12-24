@@ -173,7 +173,7 @@ describe("内置插件开关", () => {
 
   it("有 autoBind 字段时可以改为对所有任务生效，插件停用时不能改", () => {
     seed({ ...online, features: builtinPlugins });
-    expect(detail(memory)).toContain("新建总管时会自动打开");
+    expect(detail(memory)).toContain("新建 Domo 时会自动打开");
     expect(detail(memory)).not.toMatch(/aria-label="对所有任务生效"[^>]*(checked|disabled)/);
     expect(detail({ ...memory, autoBind: true })).toMatch(/aria-label="对所有任务生效"[^>]*checked/);
     expect(detail({ ...memory, enabled: false })).toMatch(/aria-label="对所有任务生效"[^>]*disabled/);

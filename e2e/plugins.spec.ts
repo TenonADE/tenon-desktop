@@ -43,7 +43,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     const form = plugins.getByRole("form", { name: "动作 更新策略" });
     await expect(form.getByRole("option", { name: "检查移动端构建" })).toHaveCount(0);
     await expect(form.getByRole("button", { name: "更新策略" })).toBeDisabled();
-    await form.getByRole("combobox", { name: "协调会话" }).selectOption({ label: "Super agent 协调（唤醒）" });
+    await form.getByRole("combobox", { name: "协调会话" }).selectOption({ label: "Domo 协调（唤醒）" });
     await form.getByRole("textbox", { name: "备注" }).fill("只批只读");
     await form.getByRole("button", { name: "更新策略" }).click();
     await expect(form.getByRole("status")).toContainText("先问我 · false · root · 只批只读");
@@ -85,7 +85,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(plugins).toBeHidden();
 
     // 唤醒轮：不是用户气泡；插件错误按分类显示。会话设置里显示绑定。
-    await nav.getByText("Super agent 协调（唤醒）", { exact: true }).click();
+    await nav.getByText("Domo 协调（唤醒）", { exact: true }).click();
     // 消息流是虚拟列表，等条目真正进入视口再截图。
     await expect(page.getByText("由插件 Super agent 唤醒")).toBeInViewport();
     await expect(page.getByText("Check the task ledger for updates.")).toBeVisible();
@@ -123,7 +123,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
   });
 });
 
-test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台电脑启停插件，旧版电脑不能新建总管", async () => {
+test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台电脑启停插件，旧版电脑不能新建 Domo", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();

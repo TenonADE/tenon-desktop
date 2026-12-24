@@ -1,15 +1,14 @@
 import type { Group } from "@tenonade/protocol";
 import { AlarmClock, Archive, Ellipsis, MessagesSquare, Pencil, Pin, PinOff, Plus } from "lucide-react";
 import { useRef, useState, type ReactNode, type Ref } from "react";
-import { useShallow } from "zustand/react/shallow";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, Submenu } from "@/components/ui/menu";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { chatGroups, folderOf, pinOf } from "@/lib/sidebar-groups";
+import { folderOf, pinOf } from "@/lib/sidebar-groups";
 import { snoozeChoices, whenText } from "@/lib/snooze";
 import { archiveSessions, renameSession, setChatGroup, setPin, snooze } from "@/state/actions";
 import { useShell } from "@/state/shell";
-import { canGroup, isScratch, isSuperAgent, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
+import { isScratch, isSuperAgent, joinableGroups, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { rowAction, rowActions, STEP } from "./row";
 import { previewHandle } from "./task-preview";
 
@@ -80,37 +79,41 @@ export function SnoozeMenu({ ids, label }: { ids: string[]; label: string }) {
 
 function ChatGroupMenu({ id }: { id: string }) {
   const t = useT();
-  const hostId = useApp((state) => state.sessions[id]!.hostId);
-  const current = useSlice(id, ({ session }) => session?.group);
-  const slices = useApp(useShallow((state) => state.sessionOrder.map((item) => state.sessions[item]!)));
+  const state = useApp();
   return (
     <GroupMenu
-      icon={<MessagesSquare className="size-3.5" />} label={t("group.chats")} groups={chatGroups(slices)} current={current?.id}
-      onPick={(group) => void setChatGroup(id, group)} onCreate={() => useShell.setState({ naming: { list: "sessions", hostId, sessionId: id } })}
+      icon={<MessagesSquare className="size-3.5" />} label={t("group.chats")} groups={joinableGroups(state, id)} current={state.sessions[id]?.session?.group}
+      none={t("group.none")} onPick={(group) => void setChatGroup(id, group)} onCreate={() => useShell.setState({ naming: { sessionId: id } })}
     />
   );
 }
 
 /** 换到别的分组、新建和移出。对话分组和项目分组共用。 */
-export function GroupMenu({ icon, label, groups, current, onPick, onCreate }: {
-  icon: ReactNode; label: string; groups: Group[]; current?: string; onPick(group: Group | null): void; onCreate(): void;
+export function GroupMenu({ icon, label, groups, current, none, onPick, onCreate }: {
+  icon: ReactNode; label: string;
+  /** 能换到的分组，不含当前的。 */
+  groups: Group[]; current?: Group;
+  /** 没有能换到的分组时的说明。 */
+  none?: string;
+  onPick(group: Group | null): void; onCreate(): void;
 }) {
   const t = useT();
   return (
     <Submenu icon={icon} label={label}>
-      {groups.length > 0 && (
-        <>
-          <MenuRadioGroup
-            value={current ?? ""} onValueChange={(value: string) => {
-              const { id, name } = groups.find((group) => group.id === value)!;
-              onPick({ id, name });
-            }}
-          >
-            {groups.map((group) => <MenuRadioItem key={group.id} value={group.id} closeOnClick><span className="max-w-56 truncate">{group.name}</span></MenuRadioItem>)}
-          </MenuRadioGroup>
-          <MenuSeparator />
-        </>
+      {(current || groups.length > 0) && (
+        <MenuRadioGroup
+          value={current?.id ?? ""} onValueChange={(value: string) => {
+            const { id, name } = groups.find((group) => group.id === value)!;
+            onPick({ id, name });
+          }}
+        >
+          {[...(current ? [current] : []), ...groups].map((group) => (
+            <MenuRadioItem key={group.id} value={group.id} closeOnClick><span className="max-w-56 truncate">{group.name}</span></MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
       )}
+      {none && !groups.length && <p className="max-w-60 px-2 py-1.5 text-xs text-fg-subtle">{none}</p>}
+      {(current || groups.length > 0 || none) && <MenuSeparator />}
       <MenuItem onClick={onCreate}><Plus className="size-3.5" />{t("group.create")}</MenuItem>
       {current && <MenuItem onClick={() => onPick(null)}>{t("group.leave")}</MenuItem>}
     </Submenu>
@@ -123,7 +126,6 @@ function Organize({ id }: { id: string }) {
   const supported = useApp((state) => sessionHost(state, id)?.features.sessionOrganization);
   const pinned = useSlice(id, ({ session }) => !!pinOf(session));
   const later = useApp((state) => reminderOf(state, id) === "later");
-  const groupable = useApp((state) => canGroup(state, id));
   if (!supported) {
     return (
       <MenuItem onClick={() => void setPin([id], pinned ? null : "global")}>
@@ -137,7 +139,7 @@ function Organize({ id }: { id: string }) {
       {later
         ? <MenuItem onClick={() => void snooze([id], null)}><AlarmClock className="size-3.5" />{t("snooze.cancel")}</MenuItem>
         : <SnoozeMenu ids={[id]} label={t("snooze.title")} />}
-      {groupable && <ChatGroupMenu id={id} />}
+      <ChatGroupMenu id={id} />
     </>
   );
 }

@@ -32,7 +32,7 @@ async function daemon(home: string, name: string) {
 
 const sessions = (home: string) => (tenon(home, "session", "list") as ListSessionsResult).sessions;
 
-test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只在那台电脑上的项目", async () => {
+test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只在那台电脑上的项目", async () => {
   test.setTimeout(120_000);
   await withDesktop("remote-projects", async (start, home) => {
     const homeB = join(home, "b");
@@ -93,8 +93,8 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
 
       // 总管在本机，另选 b-host 上的项目。
       await nav.getByRole("button", { name: /^看看/ }).first().click();
-      await newAgent(page, "启用总管");
-      await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
+      await newAgent(page, "启用 Domo");
+      await expect(page.getByRole("heading", { name: "想让 Domo 盯哪件事？" })).toBeVisible();
       await main.getByRole("button", { name: "sample", exact: true }).click();
       await page.getByRole("group", { name: "b-host" }).getByRole("menuitemcheckbox", { name: "mobile" }).click();
       await shot(page, "remote-projects-picker");
@@ -113,7 +113,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       await newAgent(page);
       await main.getByRole("button", { name: "电脑：a-host" }).click();
       const there = page.getByRole("menuitemradio", { name: /b-host/ });
-      await expect(there).toContainText("启用总管");
+      await expect(there).toContainText("启用 Domo");
       const releaseEnable = await hold(page, "SetPluginEnabled");
       await there.click();
       await page.getByRole("button", { name: "新任务", exact: true }).click();
@@ -123,7 +123,7 @@ test("真实 daemon · 引用另一台电脑的任务，总管负责并派到只
       await expect(main.getByRole("button", { name: "电脑：a-host" })).toBeVisible();
       await newAgent(page);
       await main.getByRole("button", { name: "电脑：a-host" }).click();
-      await expect(there).not.toContainText("启用总管");
+      await expect(there).not.toContainText("启用 Domo");
       await there.click();
       await expect(main.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
       await send(page, "列出负责项目");

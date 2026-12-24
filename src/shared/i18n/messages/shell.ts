@@ -1,11 +1,11 @@
 import { messages } from "../define";
 
 export const shell = messages({
-  "app.newSuperAgent": "新建总管",
-  "app.enableAgent": "启用总管",
-  "app.superAgent": "总管",
+  "app.newSuperAgent": "新建 Domo",
+  "app.enableAgent": "启用 Domo",
+  "app.superAgent": "Domo",
   "client.collaborationOld": "请升级当前电脑的后台服务以使用任务协作功能。",
-  "error.agentDisabled": "请先在插件页中启用总管",
+  "error.agentDisabled": "请先在插件页中启用 Domo",
   "app.newSession": "新任务",
   "app.newMore": "更多新建方式",
   "app.settings": "设置",
@@ -76,11 +76,11 @@ export const shell = messages({
   "host.removeFailed": "移除电脑失败",
   "host.removeDesc": "它和它的任务会从侧栏消失，本机也不再向它交办。那台电脑上的内容不受影响，重新连接需要新的邀请。",
 }, {
-  "app.newSuperAgent": "New Super Agent",
-  "app.enableAgent": "Enable Super Agent",
-  "app.superAgent": "Super Agent",
+  "app.newSuperAgent": "New Domo",
+  "app.enableAgent": "Enable Domo",
+  "app.superAgent": "Domo",
   "client.collaborationOld": "Update the background service on the connected computer to use task collaboration.",
-  "error.agentDisabled": "Enable Super Agent on the Plugins page first",
+  "error.agentDisabled": "Enable Domo on the Plugins page first",
   "app.newSession": "New task",
   "app.newMore": "More ways to start",
   "app.settings": "Settings",

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { shot, stop, tenon, withDesktop } from "./desktop";
 
-const AGENT = "总管：官网改版";
+const AGENT = "Domo：官网改版";
 const nav = (page: Page) => page.getByRole("navigation").first();
 const main = (page: Page) => page.getByRole("main");
 const input = (page: Page) => page.getByRole("textbox", { name: "消息" });
@@ -225,11 +225,11 @@ test("真实 daemon · 提问卡：经 MCP 提问，回答和另写的话一起�
     try {
       tenon(home, "plugin", "enable", "super-agent");
       const lead = tenon(home, "runtime", "list").runtimes.find((runtime: { harness: string }) => runtime.harness === "lead").id;
-      tenon(home, "session", "create", "--runtime", lead, "--title", "总管甲", "--plugin", "super-agent", "--managed-project", projectId);
+      tenon(home, "session", "create", "--runtime", lead, "--title", "Domo 甲", "--plugin", "super-agent", "--managed-project", projectId);
       const page = await start();
       const row = (title: string) => nav(page).locator("[data-session-id]").filter({ hasText: title });
       const needs = nav(page).getByRole("button", { name: /件需要你$/ });
-      await row("总管甲").click();
+      await row("Domo 甲").click();
       await page.locator("header").getByRole("button", { name: "开话题" }).click();
       await expect(input(page)).toBeFocused();
       await say(page, "换域名，先问我几件事");

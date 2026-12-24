@@ -92,7 +92,7 @@ export function seedUsage(d: MockDaemon): void {
 
   // 总管：自动整理失败过一次，手动整理成功过一次，现在又快满了。
   const agent = d.createAgent("rt-claude", ["p-tenon"], {
-    title: "总管：跟进导出功能", plugins: [{ pluginId: "super-agent", projectIds: ["p-tenon"] }, { pluginId: "memory" }],
+    title: "Domo：跟进导出功能", plugins: [{ pluginId: "super-agent", projectIds: ["p-tenon"] }, { pluginId: "memory" }],
   }).id;
   d.startRun(agent);
   playTurn(d, agent, { ...first, text: "盯着导出功能，周五前别发布", reply: "好的，周五前不发布。测试已经派出去了。",

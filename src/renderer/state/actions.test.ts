@@ -204,7 +204,7 @@ it("模拟配对和移除不经过真实桌面端的连接通道", async () => {
 });
 
 describe("新话题", () => {
-  const main = () => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "总管：官网改版")!.id;
+  const main = () => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "Domo：官网改版")!.id;
 
   it("先沿用主对话的助手和配置，发出第一句才创建；离开后恢复原来的新任务草稿", async () => {
     newDraft();
@@ -246,7 +246,7 @@ describe("新话题", () => {
   it("话题已建好、首句被拒时，内容回到话题的输入框", async () => {
     newTopic(main());
     const key = inputKey(useApp.getState());
-    const input = { text: "先聊聊图标", mentions: [{ id: main(), title: "总管：官网改版" }], attachments: [{ id: crypto.randomUUID(), name: "图标.png", mimeType: "image/png", size: 1 }] };
+    const input = { text: "先聊聊图标", mentions: [{ id: main(), title: "Domo：官网改版" }], attachments: [{ id: crypto.randomUUID(), name: "图标.png", mimeType: "image/png", size: 1 }] };
     setInput(key, input);
     await sendInput(key);
     const id = useApp.getState().selectedId!;

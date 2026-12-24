@@ -95,7 +95,7 @@ test("模拟 daemon · @ 同时找任务和文件，选中文件填入相对路�
     const page = await start();
     await box(page).fill("@");
     await expect(lookup(page).getByRole("group", { name: "任务", exact: true }).getByRole("option")).toHaveCount(5);
-    await expect(lookup(page).getByRole("group", { name: "MacBook 上的任务 · 只能读取" }).getByRole("option")).toHaveCount(2);
+    await expect(lookup(page).getByRole("group", { name: "MacBook 上的任务 · 只能读取" }).getByRole("option")).toHaveCount(3);
     await expect(lookup(page).getByRole("group", { name: "文件" }).getByRole("option")).toHaveCount(6);
     await shot(page, "commands-files");
     await box(page).fill("看看 @client");
@@ -232,7 +232,7 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     await expect(nav(page).getByText("盯发布", { exact: true })).toBeVisible();
     await removeFrom(page, "本机", "other");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
-    await expect(page.getByRole("dialog")).toContainText("总管 盯发布 将不再负责这个项目");
+    await expect(page.getByRole("dialog")).toContainText("Domo 盯发布 将不再负责这个项目");
     await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1");
     await shot(page, "project-remove-managed");
     await page.getByRole("dialog").getByRole("button", { name: "移除项目" }).click();

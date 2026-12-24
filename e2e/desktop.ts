@@ -246,10 +246,10 @@ export async function toggleComputers(page: Page, ...names: string[]) {
 }
 
 /** 从“新建”的菜单新建总管，插件没启用时那一项是“启用总管”。 */
-export async function newAgent(page: Page, item: "新建总管" | "启用总管" = "新建总管") {
+export async function newAgent(page: Page, item: "新建 Domo" | "启用 Domo" = "新建 Domo") {
   await entries(page).getByRole("button", { name: "更多新建方式" }).click();
   await page.getByRole("menuitem", { name: item, exact: true }).click();
-  await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "想让 Domo 盯哪件事？" })).toBeVisible();
 }
 
 /** 展开第一个项目里收起的任务。 */
@@ -314,8 +314,8 @@ export function sessions(home: string) {
 
 /** 从标题栏打开当前总管的设置页。 */
 export async function agentSettings(page: Page) {
-  await page.locator("header").getByRole("button", { name: "总管设置" }).click();
-  const view = page.getByRole("region", { name: "总管设置" });
+  await page.locator("header").getByRole("button", { name: "Domo 设置" }).click();
+  const view = page.getByRole("region", { name: "Domo 设置" });
   await expect(view).toBeVisible();
   return view;
 }

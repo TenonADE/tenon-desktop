@@ -5,15 +5,15 @@ import type { ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { joinList, useT } from "@/i18n";
-import { chatGroups, type TaskNode } from "@/lib/sidebar-groups";
+import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
 import { archiveSessions, groupMembers, newDraft, setPin, updateGroup } from "@/state/actions";
 import { toggleFolded, useShell } from "@/state/shell";
-import { useApp } from "@/state/store";
+import { groupedChats, isScratch, savedGroups, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
 import { Fold } from "./fold";
 import { HALF, HeadRow } from "./row";
 import { StatusSlot } from "./status-slot";
 import { SnoozeMenu } from "./task-actions";
-import { folderName } from "./task-item";
+import { placeText } from "./task-item";
 import { useUrgent } from "./use-tasks";
 
 /** 收起时显示里面最要紧的状态。 */
@@ -23,38 +23,39 @@ export function Urgent({ open, nodes }: { open: boolean; nodes: TaskNode[] }) {
 }
 
 /** 改名和解散。对话分组和项目分组共用。 */
-export function GroupItems({ list, hostId, group, children }: { list: "sessions" | "projects"; hostId: string; group: Group; children?: ReactNode }) {
+export function GroupItems({ list, group, onDissolve, children }: { list: "sessions" | "projects"; group: Group; onDissolve(): void; children?: ReactNode }) {
   const t = useT();
   return (
     <>
-      <MenuItem onClick={() => useShell.setState({ naming: { list, hostId, ...group } })}><Pencil className="size-3.5" />{t("task.rename")}</MenuItem>
+      <MenuItem onClick={() => useShell.setState({ naming: { list, group } })}><Pencil className="size-3.5" />{t("task.rename")}</MenuItem>
       {children}
       <MenuSeparator />
-      <MenuItem onClick={() => void updateGroup(list, hostId, group.id, null)}><Ungroup className="size-3.5" />{t("group.dissolve")}</MenuItem>
+      <MenuItem onClick={onDissolve}><Ungroup className="size-3.5" />{t("group.dissolve")}</MenuItem>
     </>
   );
 }
 
-/** 对话分组在这个位置的成员。只有一个时不列标题，在行尾写分组名。 */
-export function ChatGroup({ id, tasks, x, foldKey, hostId, draft, renderRow }: {
-  id: string; tasks: TaskNode[]; x: number; foldKey: string;
-  /** 说明其余成员在哪时，不在这台电脑上的写明电脑名。 */
-  hostId: string;
-  /** 从标题新建的对话放在哪里。 */
-  draft: { hostId: string; projectId?: string };
+/** 对话分组在这个位置的成员，container 是所在的项目或项目分组的折叠键。 */
+export function ChatGroup({ id, tasks, x, container, renderRow }: {
+  id: string; tasks: TaskNode[]; x: number; container: string;
   /** organize 为 false 的是收起后留下的子对话。 */
-  renderRow(node: TaskNode, props: { x: number; note?: string; organize?: boolean }): ReactNode;
+  renderRow(node: TaskNode, props: { x: number; organize?: boolean }): ReactNode;
 }) {
   const t = useT();
-  const slices = useApp(useShallow((state) => state.sessionOrder.flatMap((item) => state.sessions[item]?.session?.group?.id === id ? [state.sessions[item]!] : [])));
-  const name = chatGroups(slices)[0]?.name ?? "";
-  // 还没归到这里的成员在哪：别的项目或分区，或置顶和稍后提醒里。
-  const away = useApp(useShallow((state) => slices.filter((slice) => !tasks.some((task) => task.id === slice.id)).map((slice) =>
-    slice.hostId === hostId ? folderName(state, slice.id) : `${state.hosts[slice.hostId]?.name} · ${folderName(state, slice.id)}`)));
+  const name = useApp((state) => savedGroups(state, "sessions").find((group) => group.id === id)?.name ?? "");
+  // 不在这里的成员在哪：置顶或稍后提醒里，或者暂时没法放在一起。
+  const away = useApp(useShallow((state) => groupedChats(state)
+    .filter((chat) => chat.groupId === id && !tasks.some((task) => task.id === chat.id)).map((chat) => placeText(state, chat.id))));
   const members = useApp(useShallow((state) => groupMembers(state, id)));
-  const online = useApp((state) => state.hosts[draft.hostId]?.connection.status === "open");
+  // 新对话放在第一个在线成员的项目里。
+  const draft = useApp(useShallow((state) => {
+    const first = tasks.find((task) => sessionOnline(state, task.id))?.id;
+    const project = first && sessionProject(state, first);
+    const host = first && sessionHost(state, first);
+    return project && host && !isScratch(project) ? { hostId: host.id, projectId: folderOf(host.projects, project).id } : undefined;
+  }));
+  const foldKey = `${container}/group:${id}`;
   const open = useShell((state) => !state.folded[foldKey]);
-  if (tasks.length === 1) return <ul>{renderRow(tasks[0]!, { x, note: name })}</ul>;
   return (
     <section aria-label={name}>
       <HeadRow
@@ -62,12 +63,12 @@ export function ChatGroup({ id, tasks, x, foldKey, hostId, draft, renderRow }: {
         title={away.length ? t("group.away", { count: away.length, places: joinList([...new Set(away)]) }) : undefined}
         after={<span className="ml-1.5 text-xs font-normal text-fg-subtle">{tasks.length}</span>}
         end={<Urgent open={open} nodes={tasks} />}
-        menu={online ? {
+        menu={members.length ? {
           label: t("group.menu", { name }),
           items: (
             <>
-              <MenuItem onClick={() => newDraft({ ...draft, group: { id, name } })}><Plus className="size-3.5" />{t("group.newTask")}</MenuItem>
-              <GroupItems list="sessions" hostId={hostId} group={{ id, name }}>
+              {draft && <MenuItem onClick={() => newDraft({ ...draft, group: { id, name } })}><Plus className="size-3.5" />{t("group.newTask")}</MenuItem>}
+              <GroupItems list="sessions" group={{ id, name }} onDissolve={() => void updateGroup("sessions", id, null)}>
                 <MenuItem onClick={() => void setPin(members, "global")}><Pin className="size-3.5" />{t("group.pin")}</MenuItem>
                 <SnoozeMenu ids={members} label={t("group.snooze")} />
                 <MenuItem onClick={() => void archiveSessions(members)}><Archive className="size-3.5" />{t("group.archive")}</MenuItem>

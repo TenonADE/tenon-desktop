@@ -64,7 +64,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await expect(page.getByText("以下回到本机运行")).toHaveCount(0); // 交接后还没有新一轮。
 
     // 唤醒轮：显示本轮 token。
-    await nav.getByText("Super agent 协调（唤醒 token）").click();
+    await nav.getByText("Domo 协调（唤醒 token）").click();
     await expect(page.getByText("本轮输入 3.4k · 输出 150 tokens")).toBeInViewport();
     await shot(page, "remote-wake-tokens");
   });

@@ -35,6 +35,7 @@ import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
 import { fixture } from "./fixtures";
 import { seedBoard, seedRelease } from "./board-demo";
+import { handbook, landing, seedGroups } from "./groups-demo";
 import { exportQuestions, fileQuestions, seedTopics } from "./topics-demo";
 import { seedUsage } from "./usage-demo";
 import { demoUpdates } from "./update-demo";
@@ -48,6 +49,7 @@ const projects: Project[] = [
   { type: "Project", id: "p-tenon-ui", deviceId: device.id, name: "tenon-ui", path: "~/Developer/tenon-ui",
     repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon-ui", branch: "feat/ui", worktree: true } },
   { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "~/Developer/website" },
+  handbook,
   { type: "Project", kind: "scratch", id: "p-scratch-demo", deviceId: device.id, name: "临时工作区", path: "~/.tenon/scratch/demo" },
 ];
 
@@ -676,6 +678,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
   d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   // 放在最前面，排在列表最后。
+  seedGroups(d, macbook);
   seedUsage(d);
 
   // 协议样例：历史会话。
@@ -831,7 +834,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
 
   // 唤醒轮：绑定 Super agent 的根会话（root）被审批唤醒；上级批准记录：受托会话的审批由 root 允许一次。
   d.load(sample("plugin-wake", asClaude), {
-    projectId: d.scratch("agents"), title: "Super agent 协调（唤醒）", plugins: [{ pluginId: superAgent.id, projectIds: ["p-tenon"] }],
+    projectId: d.scratch("agents"), title: "Domo 协调（唤醒）", plugins: [{ pluginId: superAgent.id, projectIds: ["p-tenon"] }],
   });
   d.load(sample("agent-approval", asCodex, { "s-approval": "s-agent-approval" }), {
     projectId: "p-tenon", title: "受托：读取配置（上级已批准）",
@@ -903,7 +906,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   macbook.setPlugin(remoteHand.id, installed(remoteHand, off));
 
   // 唤醒轮 token：本轮前后同一 Run 的累计用量之差。
-  const coord = d.createAgent("rt-claude", ["p-tenon"], { title: "Super agent 协调（唤醒 token）" });
+  const coord = d.createAgent("rt-claude", ["p-tenon"], { title: "Domo 协调（唤醒 token）" });
   d.startRun(coord.id);
   const runId = d.sessions.get(coord.id)!.run!.id;
   const ask = d.startTurn(coord.id, "把数据库迁移派给 Codex，有审批时帮我看一下", undefined, false).turn;
@@ -1000,14 +1003,14 @@ export function demoRemote(name: string) {
     projects: [{
       type: "Project", deviceId: name, id: "p-tenon", name: "mobile", path: "/Users/demo/mobile",
       repository: { id: "repo-tenon", root: "/Users/demo/mobile", branch: "develop", worktree: false },
-    }],
+    }, ...(name === "MacBook" ? [landing] : [])],
     runtimes: [runtime("rt-codex", "codex", {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
-    // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。MacBook 和 studio 也没有 sessionOrganization，只有全局置顶。
+    // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization，只有全局置顶。
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old, sessionOrganization: !old },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old, sessionOrganization: name !== "studio" },
     commands: {
       ...updates.commands,
       // 启动助手才能列出，比本机慢一些。
@@ -1030,7 +1033,7 @@ export function demoRemote(name: string) {
   const { turn } = remote.startTurn(session.id, "检查移动端构建", undefined, false);
   remote.endTurn(session.id, turn.id, "completed");
   // 升级前建的总管，仍能打开和改设置。
-  const agent = remote.createAgent("rt-codex", ["p-tenon"], { title: "总管：移动端" });
+  const agent = remote.createAgent("rt-codex", ["p-tenon"], { title: "Domo：移动端" });
   remote.startRun(agent.id);
   remote.endTurn(agent.id, remote.startTurn(agent.id, "盯住移动端发布", undefined, false).turn.id, "completed");
   return remote;

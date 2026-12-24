@@ -650,7 +650,7 @@ export class MockDaemon {
       }
     }
     const previous = continueFrom === undefined ? undefined : this.must(continueFrom).session;
-    if (previous && previous.topicOf !== sessionId) throw commandError("InvalidArguments", "不是这个总管的话题");
+    if (previous && previous.topicOf !== sessionId) throw commandError("InvalidArguments", "不是这个 Domo 的话题");
     if (previous && this.busy(previous.id)) throw commandError("SessionBusy", "旧话题还在进行中");
     const forkedFrom = at && this.forkPoint(main, at);
     const attachments = this.attached({ ...main.session, remote }, message?.attachments);
@@ -1083,14 +1083,14 @@ export class MockDaemon {
         const at = this.projects.findIndex((project) => project.id === command.projectId);
         const project = this.projects[at]!;
         const { group } = command;
-        this.projects[at] = { ...display(project, project.path.split("/").pop()!, command), ...(group === undefined ? {} : { group: group ?? undefined }) };
+        this.projects[at] = { ...display(project, project.path.split("/").pop()!, command), ...(group === undefined ? {} : { group: group ? this.projects.find((item) => item.group?.id === group.id)?.group ?? { ...group, updatedAt: Date.now() } : undefined }) };
         this.listChanged("projects");
         return this.projects[at];
       }
       case "UpdateGroup": {
         const { list, groupId, name } = command;
         if (list === "projects") {
-          this.projects = this.projects.map((project) => project.group?.id === groupId ? { ...project, group: name ? { id: groupId, name } : undefined } : project);
+          this.projects = this.projects.map((project) => project.group?.id === groupId ? { ...project, group: name ? { id: groupId, name, updatedAt: Date.now() } : undefined } : project);
           this.listChanged("projects");
         } else for (const session of this.groupMembers(groupId)) this.update(session.id, { ...session, group: name ? { id: groupId, name, updatedAt: Date.now() } : undefined });
         return { type: "Ok" };
@@ -1119,7 +1119,7 @@ export class MockDaemon {
           if (!command.projectId) throw commandError("InvalidSessionConfig", "镜像会话必须属于本机项目");
         }
         const agent = this.coordinates(command.plugins);
-        if (agent && command.projectId) throw commandError("InvalidArguments", "总管使用自己的目录，不能指定项目");
+        if (agent && command.projectId) throw commandError("InvalidArguments", "Domo 使用自己的目录，不能指定项目");
         const projectId = command.projectId ?? this.scratch(agent ? "agents" : "scratch");
         const session = this.createSession(projectId, command.runtimeId, {
           canDelegate: command.canDelegate ?? true,

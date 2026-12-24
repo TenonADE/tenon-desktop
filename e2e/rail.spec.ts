@@ -5,7 +5,7 @@ import { entries, mockOnline, remotes, seedLanguage, shot, showActivity, toggleC
 const nav = (page: Page) => page.getByRole("navigation").first();
 const entry = (page: Page, name: string) => entries(page).getByRole("button", { name, exact: true });
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
-const agents = (page: Page) => nav(page).getByRole("region", { name: "总管", exact: true });
+const agents = (page: Page) => nav(page).getByRole("region", { name: "Domo", exact: true });
 const computer = (page: Page, name: string) => nav(page).getByRole("group", { name, exact: true });
 const row = (page: Page, name: string) => page.getByRole("menuitemcheckbox", { name: new RegExp("^" + name) });
 
@@ -80,24 +80,24 @@ test("模拟 daemon · 收起侧栏或在整页时，“任务”显示需要你
   });
 });
 
-test("模拟 daemon · 总管单独成组：多个总管跨电脑，两种视图共用，离线置灰仍能打开，派出的任务归到项目", async () => {
+test("模拟 daemon · Domo 单独成组：多个 Domo 跨电脑，两种视图共用，离线置灰仍能打开，派出的任务归到项目", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
     await expect(agents(page).getByRole("listitem")).toHaveCount(6);
     // 派出的任务在自己的项目下，标明由谁派出，不在总管组里再列。
     const worker = computer(page, "MacBook").getByRole("button", { name: /^受托：真机安装测试/ });
-    await expect(worker.getByRole("img", { name: "由 Super agent 协调（唤醒） 派出" })).toBeVisible();
+    await expect(worker.getByRole("img", { name: "由 Domo 协调（唤醒） 派出" })).toBeVisible();
     await expect(agents(page)).not.toContainText("受托：真机安装测试");
 
     // MacBook 上的一个。
-    const remote = agents(page).getByRole("button", { name: /^总管：移动端/ }).first();
+    const remote = agents(page).getByRole("button", { name: /^Domo：移动端/ }).first();
     await expect(remote).toContainText("MacBook");
     await remote.click();
     await page.mouse.move(700, 700);
     await shot(page, "rail-agents-light");
     await showActivity(page);
     await expect(agents(page).getByRole("listitem")).toHaveCount(6);
-    await expect(nav(page).getByText("总管：移动端")).toHaveCount(1);
+    await expect(nav(page).getByText("Domo：移动端")).toHaveCount(1);
     await showActivity(page, false);
 
     // 离线置灰，点击回到原对话。
@@ -105,7 +105,7 @@ test("模拟 daemon · 总管单独成组：多个总管跨电脑，两种视图
     await expect(remote.locator("xpath=ancestor::*[@data-row]")).toHaveCSS("opacity", "0.5");
     await entry(page, "新任务").click();
     await remote.click();
-    await expect(page.locator("header")).toContainText("总管：移动端");
+    await expect(page.locator("header")).toContainText("Domo：移动端");
     await expect(agents(page).getByRole("listitem")).toHaveCount(6);
     await electron().evaluate(({ nativeTheme }) => { nativeTheme.themeSource = "dark"; });
     await page.mouse.move(700, 700);
@@ -114,7 +114,7 @@ test("模拟 daemon · 总管单独成组：多个总管跨电脑，两种视图
     // 从别的页面回来，仍是这个总管。
     await entry(page, "用量").click();
     await entry(page, "任务").click();
-    await expect(page.locator("header")).toContainText("总管：移动端");
+    await expect(page.locator("header")).toContainText("Domo：移动端");
   });
 });
 
@@ -224,18 +224,18 @@ test("模拟 daemon · 取消勾选时，打开的对话留着，草稿搬到还
     await expect(page.getByRole("main").getByRole("img", { name: "电脑：MacBook" })).toBeVisible();
     await expect(box(page)).toHaveText("换台电脑做");
     await expect(computer(page, "本机")).toHaveCount(0);
-    await expect(agents(page).getByRole("listitem")).toHaveText([/总管：移动端/]);
+    await expect(agents(page).getByRole("listitem")).toHaveText([/Domo：移动端/]);
   });
 });
 
-test("模拟 daemon · 英文界面：图标栏、总管组和远程连接的文案", async () => {
+test("模拟 daemon · 英文界面：图标栏、Domo 组和远程连接的文案", async () => {
   await withDesktop("mock", async (start, home) => {
     seedLanguage(join(home, "profile"), "en");
     const page = await start();
-    await expect(nav(page).getByRole("region", { name: "Super Agent", exact: true })).toBeVisible();
+    await expect(nav(page).getByRole("region", { name: "Domo", exact: true })).toBeVisible();
     await expect(nav(page).getByRole("img", { name: /^Dispatched by / }).first()).toBeVisible();
     await page.getByRole("button", { name: "More ways to start" }).click();
-    await expect(page.getByRole("menuitem", { name: "New Super Agent" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "New Domo" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Remote connections 2/2" }).click();
     await expect(page.getByRole("menuitemcheckbox", { name: /^All computers/ })).toBeChecked();

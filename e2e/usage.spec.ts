@@ -13,7 +13,7 @@ async function open(page: Page, title: string) {
   await page.getByRole("option", { name: new RegExp(title) }).first().click();
   await expect(page.locator("[data-turn-stats]").last()).toBeVisible();
 }
-const agent = "总管：跟进导出功能";
+const agent = "Domo：跟进导出功能";
 const stats = (page: Page) => page.locator("[data-turn-stats]").last();
 
 async function details(page: Page, button: RegExp) {
@@ -73,7 +73,7 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
   });
 });
 
-test("模拟 daemon · 总管快满时提示，整理后仍是同一个对话", async () => {
+test("模拟 daemon · Domo 快满时提示，整理后仍是同一个对话", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await open(page, agent);
@@ -111,7 +111,7 @@ test("模拟 daemon · 自动整理的阈值按电脑分别设置", async () => 
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    const group = page.getByRole("region", { name: "总管自动整理对话" });
+    const group = page.getByRole("region", { name: "Domo 自动整理对话" });
     const percent = group.getByRole("combobox", { name: "用到多少时整理" });
     const computer = group.getByRole("combobox", { name: "设置哪台电脑" });
     await expect(percent).toHaveValue("65");

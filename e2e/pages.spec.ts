@@ -114,7 +114,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await view.getByRole("button", { name: "交办与审批" }).click();
     await expect(view.getByRole("heading", { name: "交办与审批", level: 3 })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "允许助手交办任务" })).toBeChecked();
-    await expect(view.getByRole("checkbox", { name: "总管审批" })).toBeChecked();
+    await expect(view.getByRole("checkbox", { name: "Domo 审批" })).toBeChecked();
     await shot(page, "pages-settings-delegation-zh");
     await view.getByRole("button", { name: "快捷键" }).click();
     await expect(view.getByRole("heading", { name: "快捷键", level: 3 })).toBeVisible();

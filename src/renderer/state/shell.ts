@@ -1,5 +1,5 @@
 // 外壳自己的界面状态：侧栏宽度与收起、视图、折叠的分组、任务概览、显示哪些电脑，存在本机，重启后保留。
-import type { UpdateGroup } from "@tenonade/protocol";
+import type { Group, UpdateGroup } from "@tenonade/protocol";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
@@ -9,6 +9,9 @@ import { composerHost, isFullPage, LOCAL_HOST, useApp, type AppState } from "./s
 /** 侧栏宽度，含左侧 52 的图标栏。 */
 export const SIDEBAR = { min: 289, max: 480, initial: 324 };
 
+/** 把 hostId 上的几个项目移到 group，null 是移出；或者解散一个项目分组。 */
+export type ProjectMove = { hostId: string; projectIds: string[]; group: Group | null } | { dissolve: string };
+
 interface ShellState {
   width: number;
   open: boolean;
@@ -16,7 +19,7 @@ interface ShellState {
   activity: boolean;
   /** 活动视图的“最近”从什么时候算起。 */
   recentRange: RecentRange;
-  /** 折叠的电脑、项目、分组和父任务，键见 groupKey，电脑的 id 部分为空，分组用 group:分组 ID，父任务用任务 ID，概览的段用 overview:段名。 */
+  /** 折叠的电脑、项目、分组和父任务，键见 groupKey，电脑的 id 部分为空，项目分组用 group:分组 ID，对话分组再接在所在的项目或项目分组后面，父任务用任务 ID，概览的段用 overview:段名。 */
   folded: Record<string, boolean>;
   /** 没勾选显示的电脑。只影响界面列出什么，连接和任务照常。记没勾选的，新添加的电脑就默认显示。 */
   hiddenHosts: string[];
@@ -40,8 +43,10 @@ interface ShellState {
   removingProject?: { hostId: string; projectId: string };
   /** 正在改名称和图标的电脑，带 projectId 时是它上面的项目。 */
   editing?: { hostId: string; projectId?: string };
-  /** 正在给哪个分组起名。带 id 的是改名，否则是新建，名字定下后把 sessionId 或 projectIds 加进去。 */
-  naming?: { list: UpdateGroup["list"]; hostId: string; id?: string; name?: string; sessionId?: string; projectIds?: string[] };
+  /** 正在给分组起名：已有的分组改名，或名字定下后把一个对话、几个项目加进新分组。 */
+  naming?: { list: UpdateGroup["list"]; group: Group } | { sessionId: string } | { hostId: string; projectIds: string[] };
+  /** 会让对话退出对话分组，等用户确认的项目调整。 */
+  moving?: ProjectMove;
   /** 正在给哪些对话自选提醒时间。 */
   snoozing?: string[];
   /** 打开当前任务的设置：普通任务是弹窗，总管转到它的设置页。 */

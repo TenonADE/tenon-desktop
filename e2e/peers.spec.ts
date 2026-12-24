@@ -59,7 +59,7 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
   });
 });
 
-test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote hand，随后能跑镜像任务，也能启用那台的总管", async () => {
+test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote hand，随后能跑镜像任务，也能启用那台的 Domo", async () => {
   await withDesktop("mirror", async (start, home) => {
     const homeB = join(home, "b");
     const repo = join(home, "work");
@@ -102,16 +102,16 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       await page.getByRole("button", { name: "新任务", exact: true }).click();
       await page.getByRole("button", { name: "电脑：a-host" }).click();
       await page.getByRole("menuitemradio", { name: "b-host" }).click();
-      await newAgent(page, "启用总管");
-      await expect(page.getByRole("heading", { name: "想让总管盯哪件事？" })).toBeVisible();
+      await newAgent(page, "启用 Domo");
+      await expect(page.getByRole("heading", { name: "想让 Domo 盯哪件事？" })).toBeVisible();
       expect(plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });
       expect(plugin(home, "super-agent")).toMatchObject({ enabled: false });
 
       // 任务面板读那台电脑上的总管。别处开关内置插件时，打开着的面板马上跟着变，也能从这里重新启用。
       const { id: projectId } = tenon(homeB, "project", "add", repo);
       const runtimeId = (tenon(homeB, "runtime", "list") as ListRuntimesResult).runtimes[0]!.id;
-      tenon(homeB, "session", "create", "--runtime", runtimeId, "--title", "总管", "--plugin", "super-agent", "--managed-project", projectId);
-      await page.getByRole("navigation").getByRole("region", { name: "总管", exact: true }).getByRole("listitem").getByRole("button", { name: /^总管/ }).click();
+      tenon(homeB, "session", "create", "--runtime", runtimeId, "--title", "Domo", "--plugin", "super-agent", "--managed-project", projectId);
+      await page.getByRole("navigation").getByRole("region", { name: "Domo", exact: true }).getByRole("listitem").getByRole("button", { name: /^Domo/ }).click();
       await page.locator("header").getByRole("button", { name: "任务面板" }).click();
       const side = page.getByRole("complementary", { name: "右侧边栏" });
       await expect(side.getByText("没有需要你决定的事")).toBeVisible();

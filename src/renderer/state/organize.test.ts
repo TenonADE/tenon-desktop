@@ -4,10 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Route } from "../../shared/bridge";
 import { MockDaemon } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
-import { archiveSessions, groupMembers, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, setProjectGroup, snooze, startClients, stopClients, updateGroup } from "./actions";
+import { archiveSessions, chatsLeaving, groupMembers, moveProjects, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, snooze, startClients, stopClients, updateGroup } from "./actions";
 import { setInput } from "./outbox";
 import { startClock } from "./reminders";
-import { canGroup, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
+import { draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
 
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 let local: MockDaemon;
@@ -89,7 +89,8 @@ it("提醒到时间后变成未读；看过并切走才清除，停在设置页�
   vi.useFakeTimers({ now: until - 1000 });
   const stop = startClock();
   expect(reminderOf(state(), id!)).toBe("later");
-  vi.advanceTimersByTime(60_000);
+  // 时钟在整分钟更新，多推 1 秒，提醒刚过整分时也能赶上下一次。
+  vi.advanceTimersByTime(61_000);
   expect(reminderOf(state(), id!)).toBe("due");
   expect(selectRowStatus(state(), id!)).toBe("unread");
   stop();
@@ -121,9 +122,9 @@ it("对话分组改名和解散发给每一台已连接的新 daemon", async () 
   await setChatGroup(mine!, group);
   await setChatGroup(theirs!, group);
   expect(groupMembers(state(), "g").toSorted()).toEqual([mine, theirs].toSorted());
-  await updateGroup("sessions", LOCAL_HOST, "g", "上线");
+  await updateGroup("sessions", "g", "上线");
   await vi.waitFor(() => expect([mine, theirs].map((id) => sessionOf(id!)?.group?.name)).toEqual(["上线", "上线"]));
-  await updateGroup("sessions", LOCAL_HOST, "g", null);
+  await updateGroup("sessions", "g", null);
   await vi.waitFor(() => expect([mine, theirs].map((id) => sessionOf(id!)?.group)).toEqual([undefined, undefined]));
   for (const daemon of [local, remote]) expect(requests(daemon, "UpdateGroup")).toMatchObject([{ groupId: "g", name: "上线" }, { groupId: "g", name: null }]);
 });
@@ -137,25 +138,87 @@ it("改名时离线的电脑连上后，名字按最后改的改正", async () =
 
 it("旧 daemon 收不到分组命令", async () => {
   await start([{ group: { id: "g", name: "发布", updatedAt: 1 } }], [{}], {});
-  await updateGroup("sessions", LOCAL_HOST, "g", "上线");
+  await updateGroup("sessions", "g", "上线");
   expect(requests(local, "UpdateGroup")).toHaveLength(1);
   expect(requests(remote, "UpdateGroup")).toEqual([]);
 });
 
-it("项目分组只改所在的电脑", async () => {
-  await start([]);
-  await setProjectGroup(LOCAL_HOST, ["p", "q"], { id: "g", name: "网站" });
-  await vi.waitFor(() => expect(state().hosts.local.projects.map(({ group }) => group?.name)).toEqual(["网站", "网站"]));
-  await updateGroup("projects", LOCAL_HOST, "g", null);
-  await vi.waitFor(() => expect(state().hosts.local.projects.map(({ group }) => group)).toEqual([undefined, undefined]));
-  expect(requests(remote, "UpdateGroup")).toEqual([]);
+const projectsOf = (hostId: string) => state().hosts[hostId]!.projects;
+const web = { id: "web", name: "网站" };
+
+/** 两台电脑的项目 p 都在“网站”分组里。 */
+async function startGrouped(mine: Partial<Session>[], theirs: Partial<Session>[] = []) {
+  const ids = await start(mine, theirs);
+  await vi.waitFor(() => expect(projectsOf(B)).toHaveLength(2));
+  for (const hostId of [LOCAL_HOST, B]) await moveProjects({ hostId, projectIds: ["p"], group: web });
+  return ids;
+}
+
+it("项目分组可以跨电脑，改名和解散发给每一台已连接的电脑", async () => {
+  await startGrouped([]);
+  const names = () => [LOCAL_HOST, B].map((id) => projectsOf(id).map(({ group }) => group?.name));
+  expect(names()).toEqual([["网站", undefined], ["网站", undefined]]);
+  await updateGroup("projects", "web", "官网");
+  await vi.waitFor(() => expect(names()).toEqual([["官网", undefined], ["官网", undefined]]));
+  await moveProjects({ dissolve: "web" });
+  await vi.waitFor(() => expect(names()).toEqual([[undefined, undefined], [undefined, undefined]]));
+  // 先收到一台的新名字时，会给另一台再发一次，结果相同。
+  for (const daemon of [local, remote]) expect([...new Set(requests(daemon, "UpdateGroup").map((command) => command.type === "UpdateGroup" && command.name))]).toEqual(["官网", null]);
 });
 
-it("从分组标题新建的对话，建好后加入分组；换电脑也保留", async () => {
-  await start([]);
+it("项目分组在离线时改的名字，连上后按最后改的改正", async () => {
+  await startGrouped([]);
+  remote.setOnline(false);
+  await vi.waitFor(() => expect(state().hosts[B]?.connection.status).not.toBe("open"));
+  await updateGroup("projects", "web", "官网");
+  expect(requests(remote, "UpdateGroup")).toEqual([]);
+  remote.setOnline(true);
+  await vi.waitFor(() => expect(projectsOf(B)[0]!.group?.name).toBe("官网"), { timeout: 5000 });
+});
+
+it("对话只能进同一个项目，或同一个项目分组里的分组", async () => {
+  const [mine, theirs] = await start([{}], [{}]);
+  await setChatGroup(mine!, { id: "g", name: "发布" });
+  const other = local.createSession("p", "r", {}).id;
+  await vi.waitFor(() => expect(sessionOf(other)).toBeDefined());
+  expect(joinableGroups(state(), other)).toMatchObject([{ id: "g", name: "发布" }]);
+  expect(joinableGroups(state(), mine!)).toEqual([]);
+  expect(joinableGroups(state(), theirs!)).toEqual([]);
+  for (const hostId of [LOCAL_HOST, B]) await moveProjects({ hostId, projectIds: ["p"], group: web });
+  expect(joinableGroups(state(), theirs!)).toMatchObject([{ id: "g" }]);
+});
+
+it("项目移出、换分组和解散时，只有跨项目分组里的对话退出，离线的保持原样", async () => {
+  const solo = { group: { id: "solo", name: "只在 p", updatedAt: 1 } };
+  const both = { group: { id: "both", name: "两边", updatedAt: 1 } };
+  const [mine, only, theirs] = await startGrouped([both, solo], [both]);
+  const leaving = (move: Parameters<typeof chatsLeaving>[1]) => chatsLeaving(state(), move).map(({ id }) => id);
+  const move = { hostId: LOCAL_HOST, projectIds: ["p"] };
+  expect(leaving({ ...move, group: null })).toEqual([mine]);
+  expect(leaving({ ...move, group: { id: "other", name: "工具" } })).toEqual([mine]);
+  expect(leaving({ ...move, group: web })).toEqual([]);
+  expect(leaving({ hostId: LOCAL_HOST, projectIds: ["q"], group: web })).toEqual([]);
+  expect(leaving({ dissolve: "web" }).toSorted()).toEqual([mine, theirs].toSorted());
+
+  await moveProjects({ ...move, group: null });
+  expect(projectsOf(LOCAL_HOST)[0]!.group).toBeUndefined();
+  expect([mine, only, theirs].map((id) => sessionOf(id!)?.group?.id)).toEqual([undefined, "solo", "both"]);
+
+  await moveProjects({ ...move, group: web });
+  await setChatGroup(mine!, { id: "both", name: "两边" });
+  remote.setOnline(false);
+  await vi.waitFor(() => expect(state().hosts[B]?.connection.status).not.toBe("open"));
+  expect(leaving({ dissolve: "web" })).toEqual([mine]);
+});
+
+it("从分组标题新建的对话，建好后加入分组；换到分组范围外的项目就不加入，换回来仍加入", async () => {
+  await startGrouped([{ group: { id: "g", name: "发布", updatedAt: 1 } }]);
   newDraft({ hostId: LOCAL_HOST, projectId: "p", group: { id: "g", name: "发布" } });
-  setDraft({ hostId: B });
-  expect(state().draft.group?.id).toBe("g");
+  expect(draftGroup(state())?.id).toBe("g");
+  setDraft({ projectId: "q" });
+  expect(draftGroup(state())).toBeUndefined();
+  setDraft({ hostId: B, projectId: "p" });
+  expect(draftGroup(state())?.id).toBe("g");
   setInput("$draft", { text: "发个版本", mentions: [] });
   await sendInput("$draft");
   const id = state().selectedId!;
@@ -164,21 +227,20 @@ it("从分组标题新建的对话，建好后加入分组；换电脑也保留"
   expect(state().draft.group).toBeUndefined();
 });
 
-it("总管、话题、总管派出的和其他电脑派来的不能加入分组，总管和话题没有提醒", async () => {
-  const past = { snoozedUntil: 1 };
+it("Domo 派出的和其他电脑派来的可以进对话分组；Domo 和话题的归属忽略，也没有提醒", async () => {
+  const past = { snoozedUntil: 1, group: { id: "g", name: "发布", updatedAt: 1 } };
   const [boss] = await start([{ plugins: [{ pluginId: "super-agent" }], ...past }]);
   const add = (extra: Partial<Session>) => local.createSession("p", "r", extra).id;
   const topic = add({ topicOf: boss!, canDelegate: false, ...past });
   const sent = add({ delegatedFrom: { sessionId: boss!, delegationId: "d1" }, ...past });
   const far = add({ delegatedFrom: { sessionId: crypto.randomUUID(), delegationId: "d2", deviceId: crypto.randomUUID(), peerId: B } });
-  const plain = add({});
-  const kid = add({ delegatedFrom: { sessionId: plain, delegationId: "d3" } });
-  await vi.waitFor(() => expect(sessionOf(kid)).toBeDefined());
+  await vi.waitFor(() => expect(sessionOf(far)).toBeDefined());
   updateHost(LOCAL_HOST, { plugins: [{
     type: "PluginInfo", enabled: true, peer: false, status: "running",
-    manifest: { id: "super-agent", name: "总管", version: "1.0.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
+    manifest: { id: "super-agent", name: "Super agent", version: "1.0.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
   }] });
-  expect([boss!, topic, sent, far, plain, kid].map((id) => canGroup(state(), id))).toEqual([false, false, false, false, true, true]);
+  expect(groupMembers(state(), "g")).toEqual([sent]);
+  expect(joinableGroups(state(), far)).toMatchObject([{ id: "g" }]);
   expect([boss!, topic, sent].map((id) => reminderOf(state(), id))).toEqual([undefined, undefined, "due"]);
 });
 

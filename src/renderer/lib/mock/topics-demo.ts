@@ -17,7 +17,7 @@ export const fileQuestions: QuestionBatchItem["questions"] = [
 ];
 
 export function seedTopics(d: MockDaemon): void {
-  const main = d.createAgent("rt-claude", ["p-tenon", "p-site"], { title: "总管：官网改版", config: { modelId: "opus", permissionMode: "auto" } }).id;
+  const main = d.createAgent("rt-claude", ["p-tenon", "p-site"], { title: "Domo：官网改版", config: { modelId: "opus", permissionMode: "auto" } }).id;
   d.startRun(main);
   const turn = (sessionId: string, text: string, reply: string, extra: (turnId: string) => void = () => {}) => {
     const { id } = d.startTurn(sessionId, text, undefined, false).turn;

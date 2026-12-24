@@ -1,8 +1,8 @@
 import type { Project, Session, SessionPin } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import {
-  agentsIn, byActivity, byRecent, chatGroups, foldTasks, folderOf, groupTasks, needsEach, needsYou, OTHER, recentSince, SCRATCH, sortTasks, taskTree, withinTask,
-  type Board, type TaskBlocks, type TaskFolder, type TaskNode,
+  agentsIn, byActivity, byRecent, canJoin, chatPlace, foldTasks, folderOf, groupNames, groupTasks, inHost, inProjectGroup, leavingChats, needsEach, needsYou, OTHER,
+  recentSince, SCRATCH, sortTasks, taskTree, withinTask, type Board, type ChatGroup, type FolderTasks, type ProjectGroup, type TaskFolder, type TaskNode,
 } from "./sidebar-groups";
 
 const project = (id: string, kind?: Project["kind"]): Project => ({ type: "Project", id, deviceId: "d", name: id, path: "/" + id, ...(kind ? { kind } : {}) });
@@ -26,20 +26,27 @@ function sort(list: Session[], { snoozed = [], needs = [], times = {} }: { snooz
   });
 }
 
-/** 一台电脑上的显示顺序，每行一处。 */
-function outline(projects: Project[], list: Session[], options?: Parameters<typeof sort>[1]) {
-  const sorted = sort(list, options);
-  const host = groupTasks(projects, sorted.tasks, recordOf(list), [...sorted.later, ...sorted.pinned]);
-  const line = ({ key, pins, groups, tasks }: TaskFolder) => [
-    `${key === SCRATCH ? "scratch" : key === OTHER ? "other" : key}:`,
-    ...(pins.length ? [`置顶[${text(pins)}]`] : []), ...groups.map((group) => `${group.id}[${text(group.tasks)}]`), ...(tasks.length ? [text(tasks)] : []),
-  ].join(" ");
-  return [
-    ...(host.pins.length ? [`置顶[${text(host.pins)}]`] : []),
-    ...host.groups.map(({ group, folders }) => `${group.name}{${folders.map(line).join("; ")}}`),
-    ...host.folders.map(line),
-  ];
+/** 按文件夹排列，places 是各任务所在的电脑，没写的在 A。 */
+function arrange(computers: Record<string, Project[]>, list: Session[], { places = {}, ...options }: Parameters<typeof sort>[1] & { places?: Record<string, string> } = {}) {
+  const folders = Object.fromEntries(list.map(({ id, projectId }) => {
+    const hostId = places[id] ?? "A";
+    return [id, chatPlace(hostId, computers[hostId]!, projectId).folder];
+  }));
+  return groupTasks(Object.entries(computers).map(([id, projects]) => ({ id, projects })), sort(list, options), recordOf(list), folders);
 }
+
+const chatLine = (groups: ChatGroup[]) => groups.map((group) => `${group.id}[${text(group.tasks)}]`);
+const folderLine = ({ id, pins, groups, tasks }: TaskFolder) => [
+  `${id === SCRATCH ? "scratch" : id === OTHER ? "other" : id}:`, ...(pins.length ? [`置顶[${text(pins)}]`] : []), ...chatLine(groups), ...(tasks.length ? [text(tasks)] : []),
+].join(" ");
+const groupLine = ({ name, chats, folders }: ProjectGroup, line = folderLine) => `${name}{${[...chatLine(chats), ...folders.map(line)].join("; ")}}`;
+const hostLines = ({ hosts }: FolderTasks, hostId = "A") => {
+  const { pins, groups, folders } = hosts[hostId]!;
+  return [...(pins.length ? [`置顶[${text(pins)}]`] : []), ...groups.map((group) => groupLine(group)), ...folders.map(folderLine)];
+};
+
+/** 一台电脑上的显示顺序，每行一处。 */
+const outline = (projects: Project[], list: Session[], options?: Parameters<typeof sort>[1]) => hostLines(arrange({ A: projects }, list, options));
 
 describe("sortTasks", () => {
   it("总管、话题、稍后提醒、全局置顶和其余各归一处，不重复", () => {
@@ -93,7 +100,8 @@ describe("sortTasks", () => {
 });
 
 describe("groupTasks", () => {
-  const chat = (id: string, name = id): Partial<Session> => ({ group: { id, name, updatedAt: 1 } });
+  const chat = (id: string): Partial<Session> => ({ group: { id, name: id, updatedAt: 1 } });
+  const grouped = (id: string, group = "G", name = "网站", updatedAt = 1): Project => ({ ...project(id), group: { id: group, name, updatedAt } });
 
   it("无项目在后，空项目保留，未知项目归到其他", () => {
     expect(outline([project("tmp", "scratch"), project("a"), project("b")], [session("s", "tmp"), session("x", "gone"), session("a1", "a")]))
@@ -113,22 +121,20 @@ describe("groupTasks", () => {
   });
 
   it("项目分组排在没分组的项目前面，组里没有对话的项目也在", () => {
-    const grouped = (id: string): Project => ({ ...project(id), group: { id: "G", name: "网站" } });
     expect(outline([project("a"), grouped("b"), grouped("c")], [session("b1", "b")])).toEqual(["网站{b: b1; c:}", "a:"]);
   });
 
   it("有对话显示在置顶或稍后提醒里时记下来，空项目据此决定要不要提示", () => {
     const list = [session("top", "a", pin("global")), session("dev", "b", pin("device")), session("later", "c", { snoozedUntil: 5 })];
-    const { tasks, pinned, later } = sort(list, { snoozed: ["later"] });
-    const { folders } = groupTasks(["a", "b", "c", "d"].map((id) => project(id)), tasks, recordOf(list), [...later, ...pinned]);
-    expect(folders.map(({ key, moved }) => [key, moved])).toEqual([["a", true], ["b", true], ["c", true], ["d", false]]);
+    const { folders } = arrange({ A: ["a", "b", "c", "d"].map((id) => project(id)) }, list, { snoozed: ["later"] }).hosts.A!;
+    expect(folders.map(({ id, moved }) => [id, moved])).toEqual([["a", true], ["b", true], ["c", true], ["d", false]]);
   });
 
   it("同一仓库的工作树合并到主工作树的文件夹，没登记主工作树时用第一个；任一工作树的项目分组都算", () => {
     const tree = (id: string, repo: string, worktree: boolean): Project =>
       ({ ...project(id), repository: { id: repo, root: "/" + id, worktree } });
     const projects = [
-      { ...tree("a-ui", "repo", true), group: { id: "G", name: "组" } }, project("plain"), tree("a", "repo", false), tree("b-1", "other", true), tree("b-2", "other", true),
+      { ...tree("a-ui", "repo", true), group: { id: "G", name: "组", updatedAt: 1 } }, project("plain"), tree("a", "repo", false), tree("b-1", "other", true), tree("b-2", "other", true),
     ];
     expect(outline(projects, [session("ui", "a-ui"), session("main", "a"), session("b", "b-2"), session("p", "plain")]))
       .toEqual(["组{a: ui main}", "plain: p", "b-1: b"]);
@@ -136,13 +142,79 @@ describe("groupTasks", () => {
   });
 });
 
-describe("chatGroups", () => {
-  const member = (hostId: string, name: string, updatedAt: number) => ({ hostId, session: session(name, "a", { group: { id: "G", name, updatedAt } }) });
+describe("跨电脑和跨项目的分组", () => {
+  const chat: Partial<Session> = { group: { id: "发布", name: "发布", updatedAt: 1 } };
+  const grouped = (id: string, group = "G", name = "网站", updatedAt = 1): Project => ({ ...project(id), group: { id: group, name, updatedAt } });
+  /** 各台电脑外面的项目分组，项目前写电脑。 */
+  const sharedLines = ({ shared }: FolderTasks) => shared.map((group) => groupLine(group, (folder) => `${folder.hostId}/${folderLine(folder)}`));
 
-  it("各台电脑上的名字不同时取最后改的，并给出要改正的电脑", () => {
-    expect(chatGroups([member("m1", "旧", 1), member("m2", "新", 2), member("m1", "旧", 1), { hostId: "m3", session: session("x", "a") }]))
+  it("项目分组的成员在不同电脑时单列，不在各自电脑下重复；机器置顶仍在电脑下；名字取最后改的", () => {
+    const result = arrange({ A: [project("x"), grouped("a")], B: [grouped("a", "G", "新网站", 2), grouped("b", "H", "工具")] }, [
+      session("a1", "a"), session("b1", "a"), session("top", "a", pin("device")), session("b2", "b"),
+    ], { places: { b1: "B", b2: "B" } });
+    expect(sharedLines(result)).toEqual(["新网站{A/a: a1; B/a: b1}"]);
+    expect(hostLines(result, "A")).toEqual(["置顶[top]", "x:"]);
+    expect(hostLines(result, "B")).toEqual(["工具{b: b2}"]);
+    // 收起时的状态和留下的对话按显示的位置算。
+    expect(text(inHost(result.hosts.A!))).toBe("top");
+    expect(text(inProjectGroup(result.shared[0]!))).toBe("a1 b1");
+  });
+
+  it("对话分组的成员在同一个项目分组的几个项目里时，放在各项目前面，不在项目里重复", () => {
+    const list = [session("a1", "a", chat), session("a2", "a"), session("b1", "b", chat), session("p", "b", { ...chat, ...pin("project") })];
+    const same = arrange({ A: [grouped("a"), grouped("b")] }, list);
+    expect(hostLines(same)).toEqual(["网站{发布[a1 b1]; a: a2; b: 置顶[p]}"]);
+    expect(same.hosts.A!.groups[0]!.folders.map(({ moved }) => moved)).toEqual([true, true]);
+    expect(sharedLines(arrange({ A: [grouped("a")], B: [grouped("b")] }, list, { places: { b1: "B", p: "B" } }))).toEqual(["网站{发布[a1 b1]; A/a: a2; B/b: 置顶[p]}"]);
+  });
+
+  it("成员都在一个项目里时留在项目里；其他成员只是置顶或稍后提醒时，分组的位置不变", () => {
+    const projects = [grouped("a"), grouped("b")];
+    expect(outline(projects, [session("a1", "a", chat)])).toEqual(["网站{a: 发布[a1]; b:}"]);
+    for (const extra of [pin("global"), pin("device"), { snoozedUntil: 9 }]) {
+      expect(outline(projects, [session("a1", "a", chat), session("b1", "b", { ...chat, ...extra })], { snoozed: extra.snoozedUntil ? ["b1"] : [] }))
+        .toContain("网站{发布[a1]; a:; b:}");
+    }
+  });
+
+  it("成员暂时不在同一个项目分组时，各项目分别列出自己的", () => {
+    const list = [session("a1", "a", chat), session("b1", "b", chat)];
+    expect(outline([grouped("a"), project("b")], list)).toEqual(["网站{a: 发布[a1]}", "b: 发布[b1]"]);
+    expect(outline([grouped("a"), grouped("b", "H", "工具")], list)).toEqual(["网站{a: 发布[a1]}", "工具{b: 发布[b1]}"]);
+    // 两台电脑上的项目 ID 相同也不算同一个项目。
+    const twin = arrange({ A: [project("a")], B: [project("a")] }, [list[0]!, session("b2", "a", chat)], { places: { b2: "B" } });
+    expect([hostLines(twin, "A"), hostLines(twin, "B")]).toEqual([["a: 发布[a1]"], ["a: 发布[b2]"]]);
+  });
+
+  it("Domo 派出的可以进对话分组，Domo 和话题留下的归属忽略", () => {
+    const result = arrange({ A: [project("a")] }, [boss("boss", "a", chat), session("topic", "a", { topicOf: "boss", ...chat }), session("sent", "a", { ...from("boss"), ...chat })]);
+    expect(hostLines(result)).toEqual(["a: 发布[sent]"]);
+  });
+
+  it("canJoin：全部成员在同一个项目，或都在同一个项目分组里", () => {
+    const [a, b, c] = [{ folder: "A/a", group: "G" }, { folder: "B/b", group: "G" }, { folder: "A/c" }];
+    expect(canJoin(a, [a, b])).toBe(true);
+    expect(canJoin(c, [c])).toBe(true);
+    expect(canJoin(c, [a])).toBe(false);
+    expect(canJoin(c, [{ folder: "A/d" }])).toBe(false);
+    expect(canJoin(a, [a, c])).toBe(false);
+    expect(canJoin(c, [])).toBe(true);
+  });
+
+  it("leavingChats：只有同组还有其他项目成员的才退出，留在分组里的项目不动", () => {
+    const member = (id: string, groupId: string, folder: string) => ({ id, groupId, folder });
+    const list = [member("a1", "发布", "A/a"), member("a2", "发布", "A/a"), member("b1", "发布", "B/b"), member("a3", "只在 a", "A/a")];
+    const leaving = (...folders: string[]) => leavingChats(list, new Set(folders)).map(({ id }) => id);
+    expect(leaving("A/a")).toEqual(["a1", "a2"]);
+    expect(leaving("A/a", "B/b")).toEqual(["a1", "a2", "b1"]);
+    expect(leaving("A/c")).toEqual([]);
+  });
+
+  it("groupNames：各台电脑上的名字不同时取最后改的，并给出要改正的电脑", () => {
+    const member = (hostId: string, name: string, updatedAt: number) => ({ hostId, group: { id: "G", name, updatedAt } });
+    expect(groupNames([member("m1", "旧", 1), member("m2", "新", 2), member("m1", "旧", 1), { hostId: "m3" }]))
       .toEqual([{ id: "G", name: "新", updatedAt: 2, outdated: ["m1"] }]);
-    expect(chatGroups([member("m1", "同", 1), member("m2", "同", 2)])).toMatchObject([{ name: "同", outdated: [] }]);
+    expect(groupNames([member("m1", "同", 1), member("m2", "同", 2)])).toMatchObject([{ name: "同", outdated: [] }]);
   });
 });
 
@@ -195,9 +267,6 @@ describe("byRecent", () => {
 
 describe("byActivity", () => {
   const SINCE = 100;
-  const chat = (id: string): Partial<Session> => ({ group: { id, name: id, updatedAt: 1 } });
-  const show = ({ groups, tasks }: TaskBlocks) => [...groups.map((group) => `${group.id}[${text(group.tasks)}]`), ...(tasks.length ? [text(tasks)] : [])].join(" ");
-
   /** 各分区里有什么，空的不列。时间没给时算最近的。 */
   function places(list: Session[], { needs = [], due = [], unread = [], busy = [], times = {}, snoozed = [] }: {
     needs?: string[]; due?: string[]; unread?: string[]; busy?: string[]; times?: Record<string, number>; snoozed?: string[];
@@ -208,8 +277,8 @@ describe("byActivity", () => {
       needs, due: new Set(due), unread: new Set(unread), busy: new Set(busy), since: SINCE, activeAt: (id) => at[id]!,
     });
     return Object.fromEntries(Object.entries({
-      later: text(sorted.later), needs: text(result.needs), pinned: text(result.pinned), review: show(result.review), running: show(result.running),
-      recent: show(result.recent), earlier: show(result.earlier), dispatched: Object.entries(result.dispatched).map(([id, tasks]) => `${id}:${text(tasks)}`).join(" "),
+      later: text(sorted.later), needs: text(result.needs), pinned: text(result.pinned), review: text(result.review), running: text(result.running),
+      recent: text(result.recent), earlier: text(result.earlier), dispatched: Object.entries(result.dispatched).map(([id, tasks]) => `${id}:${text(tasks)}`).join(" "),
     }).filter(([, value]) => value));
   }
 
@@ -256,20 +325,9 @@ describe("byActivity", () => {
       .toEqual({ needs: "ask boss topic", pinned: "top", review: "back", recent: "next", dispatched: "boss:run done" });
   });
 
-  it("对话分组整组放在成员中最靠前的分区，需要你、稍后提醒和置顶的成员不算", () => {
-    const member = (id: string, extra: Partial<Session> = {}) => session(id, "a", { ...chat("G"), ...extra });
-    expect(places([
-      member("ask"), member("later", { snoozedUntil: 9 }), member("top", pin("global")), member("run"), member("new"), member("old"), session("solo", "a"), session("gone", "a"),
-    ], { needs: ["ask"], snoozed: ["later"], busy: ["run", "solo"], times: { old: 1, gone: 1 } }))
-      .toEqual({ needs: "ask", later: "later", pinned: "top", running: "G[run new old] solo", earlier: "gone" });
-    expect(places([member("run"), member("done"), session("x", "a", chat("X")), session("y", "a", chat("Y"))], { unread: ["done"], busy: ["run"], times: { x: 1 } }))
-      .toEqual({ review: "G[run done]", recent: "Y[y]", earlier: "X[x]" });
-  });
-
-  it("busy 只记真正在跑的，不含同组的其他成员", () => {
-    const list = [session("run", "a", chat("G")), session("idle", "a", chat("G"))];
-    const result = byActivity(sort(list), recordOf(list), { needs: [], due: new Set(), unread: new Set(), busy: new Set(["run"]), since: SINCE, activeAt: () => SINCE });
-    expect([...result.busy]).toEqual(["run"]);
+  it("同一个对话分组的成员各归各的分区", () => {
+    const member = (id: string) => session(id, "a", { group: { id: "G", name: "G", updatedAt: 1 } });
+    expect(places([member("run"), member("done"), member("old")], { unread: ["done"], busy: ["run"], times: { old: 1 } })).toEqual({ review: "done", running: "run", earlier: "old" });
   });
 });
 
@@ -290,7 +348,7 @@ describe("recentSince", () => {
     const list = [session("in", "a"), session("out", "a")];
     const activeAt = (id: string) => id === "in" ? since : since - 1;
     const result = byActivity(sort(list), recordOf(list), { needs: [], due: new Set(), unread: new Set(), busy: new Set(), since, activeAt });
-    expect([text(result.recent.tasks), text(result.earlier.tasks)]).toEqual(["in", "out"]);
+    expect([text(result.recent), text(result.earlier)]).toEqual(["in", "out"]);
   });
 });
 

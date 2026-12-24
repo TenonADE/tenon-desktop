@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { seedLanguage, shot, withDesktop } from "./desktop";
 import { join } from "node:path";
 
+// 演示数据里跨电脑的项目分组，排在所有电脑之前。
+const SHARED = [/^发布材料/, /^1\.0 发布说明/, /^handbook/, /^英文版/, /^landing/];
+
 test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立即生效，重启后保留", async () => {
   await withDesktop("mock", async (start, home, electron) => {
     const page = await start();
@@ -9,7 +12,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     const menuLabels = () => electron().evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map((item) => item.label) ?? []);
 
     // 默认中文：主界面、审批卡、设置和菜单。
-    await expect(nav.getByRole("heading")).toHaveText([/^\d+ 件需要你$/, "本机", "tenon", "website", "无项目", /^MacBook/, "mobile"]);
+    await expect(nav.getByRole("heading")).toHaveText([/^\d+ 件需要你$/, ...SHARED, "本机", "tenon", "website", "无项目", /^MacBook/, "mobile"]);
     await nav.getByText("查看测试配置").click();
     await expect(page.getByText("等待你审批")).toBeVisible();
     await expect(page.getByRole("button", { name: /^本次允许/ })).toBeVisible();
@@ -34,7 +37,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeHidden();
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toHaveCount(0);
-    await expect(nav.getByRole("heading")).toHaveText([/^Needs you: \d+$/, "本机", "tenon", "website", "No project", /^MacBook/, "mobile"]);
+    await expect(nav.getByRole("heading")).toHaveText([/^Needs you: \d+$/, ...SHARED, "本机", "tenon", "website", "No project", /^MacBook/, "mobile"]);
     await expect(page.getByText("Waiting for your approval")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Allow once/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Deny/ })).toBeVisible();

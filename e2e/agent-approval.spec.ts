@@ -12,7 +12,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await page.getByRole("button", { name: "交办与审批" }).click();
     const settings = page.getByRole("region", { name: "设置" });
     const sessions = settings.getByRole("checkbox", { name: "普通任务的助手审批" });
-    const superAgent = settings.getByRole("checkbox", { name: "总管审批" });
+    const superAgent = settings.getByRole("checkbox", { name: "Domo 审批" });
     await expect(sessions).not.toBeChecked();
     await expect(superAgent).toBeChecked();
     await expect(settings).toContainText("提问、密文、表单和网址确认始终交给你");
@@ -53,18 +53,18 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await showAll(page);
     await nav.getByText("受托：读取配置（上级已批准）").click();
     // 消息流是虚拟列表，等条目真正进入视口再截图。
-    const byEn = page.getByRole("button", { name: "Approved by Super agent 协调（唤醒）" });
+    const byEn = page.getByRole("button", { name: "Approved by Domo 协调（唤醒）" });
     await expect(byEn).toBeInViewport();
     await expect(page.getByText(/Reading the test configuration is in scope\./)).toBeVisible();
     await shot(page, "agent-approval-approved-en");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("combobox", { name: "Language" }).selectOption("zh");
     await page.getByRole("button", { name: "返回", exact: true }).click();
-    const byZh = page.getByRole("button", { name: "由 Super agent 协调（唤醒） 批准" });
+    const byZh = page.getByRole("button", { name: "由 Domo 协调（唤醒） 批准" });
     await expect(byZh).toBeInViewport();
     await shot(page, "agent-approval-approved-zh");
     await byZh.click();
-    await expect(page.locator("header").getByText("Super agent 协调（唤醒）", { exact: true })).toBeVisible();
+    await expect(page.locator("header").getByText("Domo 协调（唤醒）", { exact: true })).toBeVisible();
     await expect(page.getByText("由插件 Super agent 唤醒")).toBeInViewport();
 
     // 插件活动：准备工作区、轮次钩子各占一行，写回失败用错误色，进度文字取最新一条。
