@@ -51,7 +51,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
   attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
-  inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
+  inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
   displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true,
 };
