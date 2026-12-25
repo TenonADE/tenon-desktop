@@ -227,6 +227,7 @@ export class MockDaemon {
   agentApproval = { sessions: false, superAgent: true };
   autoRefreshPercent = 65;
   private baseInstructions = true;
+  private questionCards = false;
   online = true;
   private lanEnabled = false;
   private relay: RelayStatus = { type: "RelayStatus", enabled: false };
@@ -1128,11 +1129,14 @@ export class MockDaemon {
         return { type: "ContextSettings", autoRefreshPercent: this.autoRefreshPercent };
       case "GetContextSettings":
         return { type: "ContextSettings", autoRefreshPercent: this.autoRefreshPercent };
-      case "SetInstructionSettings":
-        this.baseInstructions = command.base;
-        return { type: "InstructionSettings", base: this.baseInstructions };
       case "GetInstructionSettings":
-        return { type: "InstructionSettings", base: this.baseInstructions };
+      case "SetInstructionSettings":
+        if (command.type === "SetInstructionSettings") {
+          this.baseInstructions = command.base ?? this.baseInstructions;
+          this.questionCards = command.questionCards ?? this.questionCards;
+        }
+        return { type: "InstructionSettings", base: this.baseInstructions,
+          ...(this.options.features?.questionCards && { questionCards: this.questionCards }) };
       case "SuggestInput": {
         const { session, log, activeTurn } = this.must(command.sessionId);
         const last = log.findLast((event) => event.type === "TurnEnded");

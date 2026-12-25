@@ -52,7 +52,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
-  usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true,
+  usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
   displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true,
 };
 
@@ -310,6 +310,7 @@ export class ProtocolClient {
       (!this.features.steerReferences && command.type === "SteerTurn" && (command.references || command.remoteReferences)) ||
       (!this.features.questionBatches && (command.type === "SendTurn" || command.type === "SteerTurn") && command.answers) ||
       (!this.features.displaySettings && (command.type === "UpdateDevice" || command.type === "UpdateProject")) ||
+      (!this.features.questionCards && command.type === "SetInstructionSettings" && command.questionCards !== undefined) ||
       (!this.features.instructionSettings && (command.type === "GetInstructionSettings" || command.type === "SetInstructionSettings")) ||
       (!this.features.remoteProjects && (command.type === "ListRemoteProjects" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.remoteReferences) ||

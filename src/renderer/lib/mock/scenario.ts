@@ -691,7 +691,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, relayControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, projectAvatars: true },
+      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {

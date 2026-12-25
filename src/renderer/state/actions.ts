@@ -2,7 +2,7 @@
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
-  Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
+  Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
@@ -284,13 +284,13 @@ export async function setAssistSettings(hostId: string, change: Omit<SetAssistSe
 }
 
 export async function getInstructionSettings(hostId: string): Promise<void> {
-  const { base } = await clientFor(hostId).request({ type: "GetInstructionSettings" });
-  updateHost(hostId, { baseInstructions: base });
+  const instructionSettings = await clientFor(hostId).request({ type: "GetInstructionSettings" });
+  updateHost(hostId, { instructionSettings });
 }
 
-export async function setInstructionSettings(hostId: string, on: boolean): Promise<void> {
-  const { base } = await clientFor(hostId).request({ type: "SetInstructionSettings", base: on });
-  updateHost(hostId, { baseInstructions: base });
+export async function setInstructionSettings(hostId: string, change: Omit<SetInstructionSettings, "type">): Promise<void> {
+  const instructionSettings = await clientFor(hostId).request({ type: "SetInstructionSettings", ...change });
+  updateHost(hostId, { instructionSettings });
 }
 
 export function simulateDisconnect(hostId: string = LOCAL_HOST): void {

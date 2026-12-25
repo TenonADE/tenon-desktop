@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AnswerDevice, AssistSettings, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
+  AnswerDevice, AssistSettings, InstructionSettings, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useEffect, useMemo } from "react";
@@ -104,8 +104,7 @@ export interface HostState extends HostInfo {
   assistSettings?: AssistSettings;
   /** 总管自动整理对话的阈值，100 为关闭。 */
   autoRefreshPercent?: number;
-  /** 新对话是否带 Tenon 的基础说明。 */
-  baseInstructions?: boolean;
+  instructionSettings?: InstructionSettings;
   /** 这台电脑的更新，见 peer-updates。 */
   updates: PeerUpdates;
   /** Domo 的会话 ID → 那一行显示的短文字，来自活动摘要。 */

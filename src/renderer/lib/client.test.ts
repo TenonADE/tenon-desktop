@@ -365,7 +365,7 @@ describe("跨机能力协商", () => {
       attachments: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
-      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
+      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
       topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
@@ -391,7 +391,7 @@ describe("跨机能力协商", () => {
       attachments: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
-      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
+      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
       topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
@@ -636,6 +636,7 @@ it("插话带引用和基础说明设置要对端支持，不支持时不发出"
   const next = await connect(new MockDaemon({ features: { instructionSettings: true, steerReferences: true } }));
   await expect(next.client.request({ ...steer, references: ["o"] })).rejects.toMatchObject(denied);
   await expect(next.client.request({ ...steer, remoteReferences })).rejects.toMatchObject(denied);
+  await expect(next.client.request({ type: "SetInstructionSettings", questionCards: true })).rejects.toMatchObject(denied);
   await expect(next.client.request({ type: "SetInstructionSettings", base: false })).resolves.toEqual({ type: "InstructionSettings", base: false });
   await expect(next.client.request({ type: "GetInstructionSettings" })).resolves.toMatchObject({ base: false });
   next.client.stop();
