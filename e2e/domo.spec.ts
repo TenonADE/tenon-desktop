@@ -2,8 +2,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { send, shot, showActivity, withDesktop } from "./desktop";
 
-const nav = (page: Page) => page.getByRole("navigation").first();
-const agents = (page: Page) => nav(page).getByRole("region", { name: "Domo", exact: true });
+/** 收起侧栏后仍要读里面的动画，隐藏的也算。 */
+const nav = (page: Page) => page.getByRole("navigation", { includeHidden: true }).first();
+const agents = (page: Page) => nav(page).getByRole("region", { name: "Domo", exact: true, includeHidden: true });
 const row = (page: Page, title: string) => agents(page).locator("[data-session-id]").filter({ hasText: title }).first();
 const avatar = (page: Page, title: string) => row(page, title).locator("[data-avatar]");
 
