@@ -43,8 +43,12 @@ test("Tenon 更新 · 通道只存本机，手动检查，切换时清除旧结�
     await expect(channel.locator("option")).toHaveText(["正式版", "测试版", "内测版"]);
     await channel.selectOption("alpha");
     await expect(group).not.toContainText("最新版本");
+    const hint = group.getByText("点“检查更新”，查看内测版有没有新版本。");
+    await expect(hint).toBeVisible();
+    await shot(page, "updates-channel-zh");
     await group.getByRole("button", { name: "检查更新" }).click();
     await expect(group.getByText("最新版本 0.2.0 内测版 10").first()).toHaveAttribute("title", "0.2.0-alpha.10");
+    await expect(hint).toHaveCount(0);
     await group.scrollIntoViewIfNeeded();
     await shot(page, "updates-alpha-zh");
     await useEnglish(page);
@@ -56,6 +60,7 @@ test("Tenon 更新 · 通道只存本机，手动检查，切换时清除旧结�
     await select.selectOption("beta");
     await expect(english).not.toContainText("Latest version");
     await expect(english).toContainText("keeps your current version");
+    await expect(english).toContainText("see what's available on the Beta channel");
     const reopened = await start();
     await reopened.getByRole("button", { name: "Settings", exact: true }).click();
     await reopened.getByRole("button", { name: "Updates & logs" }).click();

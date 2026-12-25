@@ -265,6 +265,8 @@ export function UpdateSetting() {
   const { state, busy } = useUpdates();
   useEffect(() => { void loadUpdates(); }, []);
   if (!state) return null;
+  // 换通道会清掉上次的结果，在重新查询前说明怎么看这个通道的版本。
+  const unchecked = !busy && !state.latest && !state.message && !state.error;
   const others = Object.values(hosts).filter((host) => host.id !== LOCAL_HOST);
   return (
     <SettingsGroup
@@ -275,6 +277,7 @@ export function UpdateSetting() {
         <div className="flex-1 text-ui">
           <label htmlFor="update-channel">{t("update.channel")}</label>
           <p className="text-meta text-fg-muted">{t("update.noDowngrade")}</p>
+          <p role="status" className="text-meta text-fg">{unchecked && t("update.unchecked", { channel: t(`update.${state.channel}`) })}</p>
         </div>
         <select
           id="update-channel" className={selectClass} value={state.channel} disabled={!!busy}
@@ -287,7 +290,7 @@ export function UpdateSetting() {
       <LocalRow host={hosts.local} state={state} />
       {others.length > 0 && (
         <>
-          <h5 className="mt-3 text-meta text-fg-muted">{t("update.others")}{!state.latest && " · " + t("update.othersHint")}</h5>
+          <h5 className="mt-3 text-meta text-fg-muted">{t("update.others")}</h5>
           {others.some(({ features }) => features.remoteUpdate) && <p className="mt-1 text-meta text-fg-muted">{t("update.remoteHint")}</p>}
           {others.map((host) => <PeerUpdate key={host.id} host={host} state={state} />)}
           <InterruptDialog hosts={others} />
