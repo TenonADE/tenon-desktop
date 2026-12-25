@@ -210,7 +210,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
       const cards = page.getByRole("button", { name: "交给 Worker · b-host" });
       const tasksB = () => (tenon(homeB, "session", "list") as ListSessionsResult).sessions.map((session) => session.title).sort();
       delegate("only-relay", "核对测试命令");
-      await expect(cards).toContainText("回执 #1：完成：核对测试命令");
+      await expect(cards).toContainText("结果：完成：核对测试命令");
       expect(peerRoutes(home)).toEqual(["connect:relay"]);
       await shot(page, "relay-peers-receipt");
 
@@ -222,7 +222,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
         const seen: string[] = [];
         Object.assign(window, { seen });
         new MutationObserver(() => {
-          const found = /状态未知|结果不明|那台电脑离线/.exec(document.body.innerText);
+          const found = /状态未知|还不知道结果|那台电脑离线/.exec(document.body.innerText);
           if (found) seen.push(found[0]);
         }).observe(document.body, { childList: true, subtree: true, characterData: true });
       });
@@ -235,7 +235,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
       const done = page.getByText("完成：需要审批：核对构建命令（已收到口令）", { exact: true });
       await expect(done).toHaveCount(1);
       await page.getByRole("button", { name: "来自 a-host 的交办，点击回到发起的任务" }).click();
-      await expect(card).toContainText("回执 #1：完成：需要审批：核对构建命令（已收到口令）");
+      await expect(card).toContainText("结果：完成：需要审批：核对构建命令（已收到口令）");
       expect(tasksB()).toEqual(["核对测试命令", "需要审批：核对构建命令"].sort());
       expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
       await shot(page, "relay-peers-switched");
@@ -244,7 +244,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
       tenon(homeB, "relay", "disable");
       await expect.poll(() => saved().map((host) => host.relay)).toEqual([undefined, undefined]);
       delegate("only-direct", "核对检查命令");
-      await expect(cards.last()).toContainText("回执 #1：完成：核对检查命令");
+      await expect(cards.last()).toContainText("结果：完成：核对检查命令");
 
       // 重新开启 relay 再关掉局域网，对方只剩 relay。
       await enableRelay(homeB, relayPort);
@@ -255,7 +255,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
       await online();
       expect(peerRoutes(home)).toEqual(["connect:relay", "switch:direct", "connect:relay"]);
       delegate("relay-again", "核对发布命令");
-      await expect(cards.last()).toContainText("回执 #1：完成：核对发布命令");
+      await expect(cards.last()).toContainText("结果：完成：核对发布命令");
       expect(tasksB()).toHaveLength(4);
       await shot(page, "relay-peers-back");
     } finally {

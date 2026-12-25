@@ -96,7 +96,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       await page.keyboard.press("Escape");
       await send(page, "看一下项目");
       // 镜像任务的说明随消息发送，会被模拟驱动复述，这里只看写回完成。
-      await expect(page.getByText(/^Remote hand · 轮次结束前 · 已完成/)).toBeVisible();
+      await expect(page.getByText(/^Remote hand · 助手做完后 · 已完成/)).toBeVisible();
       await expect(page.locator("header").getByText("在 b-host 上运行 · 镜像")).toBeVisible();
 
       await page.getByRole("button", { name: "新任务", exact: true }).click();
@@ -304,7 +304,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       // 来源条回到 A 的发起会话，回执 #1 已到。
       await back.click();
       await expect(page.locator("header")).toContainText("请 B 机核对测试命令");
-      await expect(card).toContainText("回执 #1：完成：需要审批：核对 B 机测试命令（已收到口令）");
+      await expect(card).toContainText("结果：完成：需要审批：核对 B 机测试命令（已收到口令）");
       await expect(card).not.toContainText("待审批");
 
       // 已配对 B：点卡片直接续聊，第二轮回执回到 A。
@@ -314,7 +314,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await send(page, "再核对一次构建命令");
       await expect(page.getByText("完成：再核对一次构建命令", { exact: true })).toBeVisible();
       await back.click();
-      await expect(card).toContainText("回执 #2：完成：再核对一次构建命令");
+      await expect(card).toContainText("结果：完成：再核对一次构建命令");
       await shot(page, "peers-card-receipt");
       // 密文只经过 B，A 的 daemon 数据里没有。
       expect(contains(home, SECRET, [homeB, join(home, "profile")])).toBe(false);
@@ -340,23 +340,23 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await back.click();
       await expect(page.locator("header")).toContainText("请 B 机核对测试命令");
       await expect(card).toContainText("状态未知");
-      await expect(card).toContainText("结果不明");
+      await expect(card).toContainText("还不知道结果");
       await expect(card).toContainText("那台电脑离线");
       await shot(page, "peers-card-unknown");
       await page.getByRole("button", { name: "取消交办" }).click();
-      await expect(card).toContainText("取消待确认");
+      await expect(card).toContainText("正在取消");
       await shot(page, "peers-card-cancel-pending");
 
       // B 重启后 A 自动重连并到 B 核对，卡片离开 unknown。
       b = await peerDaemon(homeB, "b-host", "worker");
       await expect(card).not.toContainText("状态未知", { timeout: 60_000 });
-      await expect(card).not.toContainText("取消待确认");
+      await expect(card).not.toContainText("正在取消");
       await shot(page, "peers-card-reconciled");
 
       // 桌面端重启后卡片从 daemon 恢复。
       const reopened = await start();
       await reopened.getByRole("navigation").getByText("请 B 机核对测试命令").click();
-      await expect(reopened.getByRole("button", { name: "交给 Worker · b-host" })).toContainText("回执 #");
+      await expect(reopened.getByRole("button", { name: "交给 Worker · b-host" })).toContainText("结果：");
       expect(contains(home, SECRET, [homeB, join(home, "profile")])).toBe(false);
     } finally {
       await stop(b, "SIGTERM");

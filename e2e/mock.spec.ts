@@ -75,7 +75,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await nav.getByText("请同事核对测试和构建命令").click();
     const card = page.getByRole("button", { name: "交给 Codex" });
     await expect(card).toContainText("已完成");
-    await expect(card).toContainText("回执 #2：构建命令是 `pnpm build`。");
+    await expect(card).toContainText("结果：构建命令是 `pnpm build`。");
     await shot(page, "mock-delegation");
     await card.click();
     const source = page.getByRole("button", { name: "来自「请同事核对测试和构建命令」的交办" });
@@ -102,18 +102,18 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
       await expect(remote.nth(0)).toContainText(text);
     }
     await expect(remote.nth(1)).toContainText("状态未知");
-    await expect(remote.nth(1)).toContainText("结果不明");
-    await expect(remote.nth(2)).toContainText("取消待确认");
-    await expect(remote.nth(2)).toContainText("等待目标电脑确认");
-    await expect(remote.nth(3)).toContainText("回执 #2：README 的安装步骤与 package.json 一致。");
+    await expect(remote.nth(1)).toContainText("还不知道结果");
+    await expect(remote.nth(2)).toContainText("正在取消");
+    await expect(remote.nth(2)).toContainText("等那台电脑确认");
+    await expect(remote.nth(3)).toContainText("结果：README 的安装步骤与 package.json 一致。");
     await expect(page.getByRole("button", { name: "取消交办" })).toHaveCount(2);
     await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
     await shot(page, "mock-remote-delegation");
 
     // 交接留在同一会话，标题栏的 Runtime 跟随最后一次交接。
     await nav.getByText("整理发布检查表（交接）").click();
-    await expect(page.getByText("换助手 · Claude → Codex · 原生续接")).toBeVisible();
-    await expect(page.getByText("换助手 · Codex → Claude · 回放 12 / 16 tokens")).toBeVisible();
+    await expect(page.getByText("换助手 · Claude → Codex · 接着原来的对话")).toBeVisible();
+    await expect(page.getByText("换助手 · Codex → Claude · 带上了最近约 12 token 的对话")).toBeVisible();
     await expect(page.locator("header").getByText("Claude")).toBeVisible();
     await shot(page, "mock-handoff");
   });

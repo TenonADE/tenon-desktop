@@ -81,7 +81,9 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const permission = delegation.permissionMode ?? receipt?.permissionMode;
   const child = delegation.childSessionId;
   const result = receipt?.summary;
-  const summary = receipt ? firstLine(receipt.text) || receipt.reason || t("delegation.noReply") : item.reason;
+  // 状态未知时的原因是 daemon 的英文原文，下面的说明已经讲清楚。
+  const reason = delegation.state === "unknown" ? undefined : item.reason;
+  const summary = receipt ? firstLine(receipt.text) || receipt.reason || t("delegation.noReply") : reason;
   const name = view.target ? t("delegation.nameTarget", { runtime, target: view.target }) : t("delegation.name", { runtime });
 
   return (
@@ -112,7 +114,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         </BriefHead>
         {!result && summary && (
           <p className="mt-2 line-clamp-2 wrap-break-word text-ui text-fg-body">
-            {receipt && <span className="text-fg-subtle">{t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt", { revision: receipt.revision })}</span>}
+            {receipt && <span className="text-fg-subtle">{t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt")}</span>}
             {summary}
           </p>
         )}
@@ -144,7 +146,7 @@ export function HandoffRow({ item, sessionId }: { item: HandoffItem; sessionId: 
   const from = useApp((state) => runtimeLabel(sessionHost(state, sessionId)?.runtimes ?? [], item.fromRuntimeId));
   const to = useApp((state) => runtimeLabel(sessionHost(state, sessionId)?.runtimes ?? [], item.toRuntimeId));
   const method =
-    item.method === "native" ? t("handoff.native") : t("handoff.replay", { replayed: item.replayedTokens, budget: item.replayBudgetTokens ?? "?" });
+    item.method === "native" ? t("handoff.native") : t("handoff.replay", { replayed: item.replayedTokens });
   return (
     <WallNote icon={<ArrowsLeftRightIcon />}>{t("handoff.row", { from, to, method })}</WallNote>
   );

@@ -92,7 +92,7 @@ describe("唤醒轮", () => {
     );
     expect(render("failed")).toContain("话题已建好，第一句没发出去");
     expect(render("failed")).toContain("重发");
-    expect(render("unconfirmed")).toContain("未确认");
+    expect(render("unconfirmed")).toContain("不确定第一句有没有送到");
     expect(render("unconfirmed")).not.toContain("重发");
     expect(render()).toContain("已开始");
     expect(render()).not.toContain("重发");
@@ -132,7 +132,7 @@ describe("唤醒轮", () => {
       ...online,
       sessions: { s: slice({ items: [wake], pluginTurns: { w: { pluginId: "super-agent", runId: "run", base: { inputTokens: 12_000, outputTokens: 800 }, tokens: { inputTokens: 3400, outputTokens: 150 } } } }) },
     });
-    expect(renderToStaticMarkup(<MessageEntry item={wake} sessionId="s" />)).toContain("本轮输入 3.4k · 输出 150 tokens");
+    expect(renderToStaticMarkup(<MessageEntry item={wake} sessionId="s" />)).toContain("这一轮输入 3.4k · 输出 150 token");
     seed({ sessions: { s: slice({ items: [wake], pluginTurns: { w: { pluginId: "super-agent", runId: "run" } } }) } });
     expect(renderToStaticMarkup(<MessageEntry item={wake} sessionId="s" />)).not.toContain("本轮");
   });

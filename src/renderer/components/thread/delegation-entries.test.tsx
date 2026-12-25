@@ -18,3 +18,12 @@ it("写明结果有没有交给发起的对话", () => {
 it("还没有完整的结果时不提送达", () => {
   for (const html of [card({ partial: true }), card()]) expect(html).not.toMatch(/结果已交给|尚未确认|自动交回/);
 });
+
+it("状态未知时只显示说明，不显示 daemon 的原文", () => {
+  const delegation: DelegationItem["delegation"] = {
+    type: "Delegation", id: "d", rootSessionId: "s", parentSessionId: "s", childSessionId: "c", depth: 1, deviceId: "dev", runtimeId: "r", projectId: "p", state: "unknown", revision: 0,
+  };
+  const html = card(undefined, { reason: "Remote connection lost", delegation });
+  expect(html).toContain("还不知道结果");
+  expect(html).not.toContain("Remote connection lost");
+});

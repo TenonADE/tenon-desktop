@@ -42,7 +42,7 @@ describe("委派卡片", () => {
   it("unknown 说明结果不明且不会自动重跑，离线时置灰并说明", () => {
     const view = describeDelegation(card({ state: "unknown" }), peer("offline"));
     expect(view.notes).toEqual([
-      "与目标电脑的连接中断，结果不明。重连后会到目标电脑核对，不会自动重跑",
+      "和那台电脑的连接断了，还不知道结果。连上后会自动核对，不会重做一遍",
       "那台电脑离线。它开机、联网并运行 Tenon 后会自动连上",
     ]);
     expect(view).toMatchObject({ unreachable: true, cancellable: true });
@@ -53,7 +53,7 @@ describe("委派卡片", () => {
   it("取消待确认时不再提供取消，已结束的委派不受对端离线影响", () => {
     const pending = describeDelegation(card({ state: "unknown", cancelPending: true }), peer("online"));
     expect(pending.cancellable).toBe(false);
-    expect(pending.notes).toContain("已请求取消，等待目标电脑确认");
+    expect(pending.notes).toContain("已经请求取消，等那台电脑确认");
     const done = describeDelegation(card({ state: "completed" }), peer("offline"));
     expect(done).toMatchObject({ notes: [], cancellable: false, unreachable: false });
   });

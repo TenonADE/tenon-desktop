@@ -308,10 +308,10 @@ describe("审批", () => {
     const item: QuestionItem = { type: "question", id: "q", turnId: "t", parentItemId: "tool", prompt: "?", options: [],
       multiSelect: false, allowFreeText: true, secret: false, status: "expired", submission: { answer: { selected: [], text: "蓝色" } } };
     const html = renderToStaticMarkup(<QuestionCard item={item} />);
-    expect(html).toContain("答案送达未确认");
+    expect(html).toContain("不确定助手有没有收到这个回答");
     expect(html).toContain("蓝色");
     expect(html).not.toContain("已回答");
-    expect(renderToStaticMarkup(<QuestionCard item={{ ...item, status: "pending" }} />)).toContain("等待助手确认");
+    expect(renderToStaticMarkup(<QuestionCard item={{ ...item, status: "pending" }} />)).toContain("已提交，等助手收到");
   });
 
   it("只在别的设备上作答时写明设备", () => {
@@ -377,13 +377,13 @@ describe("插件活动", () => {
   it("一行显示插件名、阶段、状态和最新进度", () => {
     seed({ ...online, sessions: { s: slice({}) } });
     const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={activity} />);
-    expect(html).toContain("Domo · 轮次结束前 · 进行中 · 正在写回");
+    expect(html).toContain("Domo · 助手做完后 · 进行中 · 正在写回");
   });
 
   it("没有进度文字时只到状态；插件未安装时显示插件 ID", () => {
     seed({ plugins: [], sessions: { s: slice({}) } });
     const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={{ ...activity, phase: "prepare", status: "failed", message: undefined }} />);
-    expect(html).toContain("super-agent · 准备工作区 · 失败");
+    expect(html).toContain("super-agent · 准备工作文件夹 · 失败");
     expect(html).not.toContain("· 失败 ·");
   });
 });
