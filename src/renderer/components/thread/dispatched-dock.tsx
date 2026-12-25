@@ -32,8 +32,8 @@ function TaskNeed({ id, item }: { id: string; item: SessionItem | undefined }) {
   if (item?.type === "delegation") return <DelegationRequest key={item.id} item={item} {...request} />;
   return (
     <>
-      <p className={cn("selectable mt-1.5 mb-2 min-h-0 overflow-y-auto wrap-break-word", item ? "text-fg" : "text-status-error")}>{text}</p>
-      <Where sessionId={id} />
+      <p className={cn("selectable mt-2 mb-2 min-h-0 overflow-y-auto wrap-break-word", item ? "text-fg" : "text-status-error")}>{text}</p>
+      <div className="mb-3 shrink-0"><Where sessionId={id} /></div>
       <Button variant="primary" className="self-start" onClick={() => openSession(id, undefined, item?.id)}>{t("domo.handle")}</Button>
     </>
   );
@@ -43,7 +43,7 @@ function FarNeed({ item, hostId }: { item: PluginViewItem; hostId: string }) {
   const t = useT();
   return (
     <>
-      <p className="selectable mt-1.5 mb-2.5 min-h-0 overflow-y-auto wrap-break-word text-fg">{localized(item.title)}</p>
+      <p className="selectable mt-2 mb-3 min-h-0 overflow-y-auto wrap-break-word text-fg">{localized(item.title)}</p>
       <Button variant="primary" className="self-start" onClick={() => openTarget(item.link!, hostId)}>{t("domo.handle")}</Button>
     </>
   );
@@ -69,8 +69,8 @@ export function DispatchedDock({ agentId }: { agentId: string }) {
   return (
     <div className="tn-col shrink-0">
       <div className="tn-lane pt-1 pb-2">
-        <div role="group" aria-label={t("domo.asks")} className="flex max-h-[44vh] flex-col overflow-hidden rounded-lg bg-raised px-4 pt-3 pb-3.5 text-ui text-fg-body shadow-1">
-          <div className="mb-0.5 flex shrink-0 items-center gap-2.5">
+        <div role="group" aria-label={t("domo.asks")} className="flex max-h-[44vh] flex-col overflow-hidden rounded-lg bg-raised p-4 pt-3 text-ui text-fg-body shadow-1">
+          <div className="flex shrink-0 items-center gap-2">
             {id ? <TaskAvatar id={id} size="var(--tn-size-avatar-medium)" /> : <WaitDot className="mx-1" />}
             <div className="flex min-w-0 flex-1 flex-col">
               <span title={title} className="truncate font-semibold text-fg">{title}</span>
