@@ -11,6 +11,9 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
 
     // 新会话：同一菜单里另列其他电脑上的 Runtime，只读档的不能选。
     await page.getByRole("button", { name: "新对话", exact: true }).click();
+    const project = page.getByRole("dialog", { name: "项目" }).getByRole("option");
+    await page.getByRole("main").getByRole("button", { name: "tenon", exact: true }).click();
+    await project.filter({ hasText: "无项目" }).click();
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("menu")).toContainText("其他电脑上的助手 · 镜像");
     await expect(page.getByRole("menuitemradio", { name: /^lab · codex\/personal/ })).toHaveAttribute("aria-disabled", "true");
@@ -28,6 +31,9 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await shot(page, "remote-new-session");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Codex · MacBook · 镜像" })).toBeVisible();
+    // 其他电脑上的助手不支持“无项目”：项目留空，等用户选。
+    await page.getByRole("main").getByRole("button", { name: "选择项目", exact: true }).click();
+    await project.filter({ hasText: "tenon" }).first().click();
     await send(page, "在 MacBook 上看一下登录页");
     await expect(header.getByText("在 MacBook 上运行 · 镜像")).toBeVisible();
     await expect(page.getByText(/收到：「在 MacBook 上看一下登录页」/)).toBeVisible();

@@ -63,6 +63,22 @@ test("模拟 daemon · 新任务换电脑，项目和助手跟着换，写好的
     await page.getByRole("menuitemradio", { name: "本机" }).click();
     await expect(main.getByRole("button", { name: "tenon", exact: true })).toBeVisible();
     await expect(box).toHaveText("");
+
+    // 选了“无项目”也一起带过去，不替用户选一个项目。
+    await main.getByRole("button", { name: "tenon", exact: true }).click();
+    await page.getByRole("dialog", { name: "项目" }).getByRole("option", { name: /^无项目/ }).click();
+    await box.fill("想三个周末去处");
+    await main.getByRole("button", { name: "电脑：本机" }).click();
+    await page.getByRole("menuitemradio", { name: "MacBook" }).click();
+    await expect(box).toHaveText("想三个周末去处");
+    await expect(main.getByRole("button", { name: "无项目", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    await expect(page.locator("header")).toContainText("想三个周末去处");
+    await expect(page.locator("header")).toContainText("无项目");
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
+    await main.getByRole("button", { name: "电脑：MacBook" }).click();
+    await page.getByRole("menuitemradio", { name: "本机" }).click();
+
     await mockOnline(page, "MacBook", false);
     await main.getByRole("button", { name: "电脑：本机" }).click();
     await expect(page.getByRole("menuitemradio", { name: /MacBook/ })).toHaveAttribute("aria-disabled", "true");

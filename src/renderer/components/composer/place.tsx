@@ -13,7 +13,7 @@ import { isBindable, isCoordinator, pluginStatusLabel, toggleBinding } from "@/l
 import { peerName } from "@/lib/remote";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { inputKey, newDraft, setDraft } from "@/state/actions";
-import { setInput } from "@/state/outbox";
+import { DRAFT, setInput } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
 import { currentPeer } from "@/state/session-reducer";
 import { composerHost, peerHostId, managedNames, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
@@ -22,22 +22,22 @@ import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { stripClass, ToolButton } from "./tool-button";
 
-/** 换一台电脑做新任务：项目和助手跟着换，已经写好的话带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。 */
+/** 换一台电脑做新任务：项目和助手跟着换，已经写好的话和“无项目”带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。
+ *  那台电脑上已经写着别的话时，用它自己的草稿。 */
 export function moveDraft(hostId: string) {
-  const before = useApp.getState();
-  const from = before.draft.hostId;
-  const key = inputKey(before);
-  const input = before.hosts[from]!.inputs[key];
-  newDraft({ hostId });
-  const after = useApp.getState();
-  const nextKey = inputKey(after);
-  const next = after.hosts[hostId]!.inputs[nextKey];
-  if (!input || next?.text) return;
-  const { text, attachments } = input;
-  setInput(key, { text: "", mentions: [], ...(attachments && { attachments }) }, from);
-  setInput(nextKey, { ...next, text, mentions: [] }, hostId);
+  const state = useApp.getState();
+  const { draft, hosts } = state;
+  const from = hosts[draft.hostId]!;
+  const key = inputKey(state);
+  const input = from.inputs[key];
+  const next = hosts[hostId]!.inputs[DRAFT];
+  if (next?.text) return newDraft({ hostId });
+  const { text = "", attachments } = input ?? {};
+  if (input) setInput(key, { text: "", mentions: [], ...(attachments && { attachments }) }, from.id);
+  newDraft({ hostId, ...(draft.projectId === null && { projectId: null }) });
+  if (text) setInput(DRAFT, { ...next, text, mentions: [] }, hostId);
   if (attachments?.length) {
-    toastManager.add({ title: translate("attach.stayed"), description: translate("attach.stayedHint", { name: before.hosts[from]!.name }) });
+    toastManager.add({ title: translate("attach.stayed"), description: translate("attach.stayedHint", { name: from.name }) });
   }
 }
 
@@ -152,7 +152,8 @@ export function ProjectPicker() {
   const projects = useApp((state) => composerHost(state).projects).filter((project) => !isScratch(project));
   const canAdd = useApp((state) => canAddProject(state, state.draft.hostId));
   const primary = projects.find((project) => project.id === draft.projectId);
-  const none = draft.projectId === null;
+  // 其他电脑的助手要有项目才能跑，这时等用户选。
+  const none = draft.projectId === null && !draft.remote;
   const label = primary?.name ?? t(none ? "sessions.noProject" : "composer.selectProject");
   return (
     <Popover open={open} onOpenChange={setOpen}>

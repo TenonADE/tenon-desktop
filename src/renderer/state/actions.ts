@@ -1082,11 +1082,11 @@ export function newTopic(mainId: string): void {
   selectSession(null);
 }
 
-export function newDraft(options: { hostId?: string; projectId?: string; group?: Group } = {}) {
+export function newDraft(options: { hostId?: string; projectId?: string | null; group?: Group } = {}) {
   leaveTopic();
   const state = useApp.getState();
   const { hostId = startHostId(state), projectId, group } = options;
-  setDraft({ hostId, ...(projectId && { projectId }), group });
+  setDraft({ hostId, ...(projectId !== undefined && { projectId }), group });
   selectSession(null);
   useApp.setState({ focusInput: state.focusInput + 1 });
 }
