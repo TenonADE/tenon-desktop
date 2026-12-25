@@ -28,6 +28,8 @@ const JUMP_MARGIN = 32;
 const CARD_PEEK = 60;
 /** 跳到某一步后，继续对准的时间。 */
 const SETTLE_MS = 250;
+/** 搜到的词标出多久。 */
+const FOUND_MS = 3000;
 
 const revealSelector = (id: string) => `[data-reveal="${CSS.escape(id)}"]`;
 
@@ -40,8 +42,42 @@ function cardSide(feedNode: HTMLElement, id: string, offset: number): Edges["ask
   return card.bottom < view.top + CARD_PEEK ? "above" : undefined;
 }
 
+/** 标出搜到的词，过一会儿去掉。代码块着色后文字节点会换，所以跳转期间每帧重新标。 */
+function markFound(range: Range): void {
+  const box = range.startContainer.parentElement!.closest(".overflow-x-auto");
+  if (box) {
+    const [{ left, right }, hit] = [box.getBoundingClientRect(), range.getBoundingClientRect()];
+    if (hit.left < left || hit.right > right) box.scrollLeft += hit.left - left - JUMP_MARGIN;
+  }
+  const mark = new Highlight(range);
+  CSS.highlights.set("found", mark);
+  setTimeout(() => {
+    if (CSS.highlights.get("found") === mark) CSS.highlights.delete("found");
+  }, FOUND_MS);
+}
+
 /** 每个对话上次看到哪里：视口里第一行，和它已经滚出顶边多少。停在末尾的不记。只在本次运行有效。 */
 const positions = new Map<string, { key: string; offset: number; leftAt: readonly SessionItem[] }>();
+
+/** 在一条消息里找 text 第一次出现的位置，不分大小写。 */
+function rangeOf(root: Element, text: string): Range | undefined {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: [node: Node, start: number][] = [];
+  let all = "";
+  while (walker.nextNode()) {
+    nodes.push([walker.currentNode, all.length]);
+    all += walker.currentNode.nodeValue!;
+  }
+  const hit = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu").exec(all);
+  if (!hit) return;
+  const range = document.createRange();
+  const at = (offset: number) => nodes.findLast(([, start]) => start <= offset)!;
+  const [first, from] = at(hit.index);
+  const [last, to] = at(hit.index + hit[0].length - 1);
+  range.setStart(first, hit.index - from);
+  range.setEnd(last, hit.index + hit[0].length - to);
+  return range;
+}
 
 const nextFrame = () => new Promise(requestAnimationFrame);
 
@@ -142,8 +178,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
     await list.current?.scrollToEnd({ animated: true });
     setReturning(false);
   };
-  /** 把一行里的某个元素放到顶边附近，再闪一下。 */
-  const jump = useCallback(async (rowId: string, selector: string) => {
+  /** 把一行里的某个元素放到顶边附近，再闪一下。给了 text 时让它露出来并标出，太靠下就对准它。 */
+  const jump = useCallback(async (rowId: string, selector: string, text?: string) => {
     hold("jump");
     await nextFrame();
     await list.current?.scrollToKey({ key: rowId, viewOffset: JUMP_MARGIN, viewPosition: 0, animated: false });
@@ -151,12 +187,21 @@ export function Thread({ sessionId }: { sessionId: string }) {
     const step = node?.querySelector(selector);
     if (!node || !step) return;
     step.firstElementChild!.animate([{ backgroundColor: "var(--tn-surface-selected)" }, {}], 1600);
+    if (text && !rangeOf(step, text)) {
+      step.querySelectorAll<HTMLElement>("[data-folded]").forEach(({ dataset }) => setExpanded(sessionId, dataset.folded!, true));
+      await nextFrame();
+    }
     // 上方的行量出真实高度后位置还会变，稳定之前逐帧对准。
     for (const end = performance.now() + SETTLE_MS; performance.now() < end; await nextFrame()) {
-      const off = step.getBoundingClientRect().top - node.getBoundingClientRect().top - JUMP_MARGIN;
+      const range = text ? rangeOf(step, text) : undefined;
+      if (range) markFound(range);
+      const view = node.getBoundingClientRect();
+      const { top } = step.getBoundingClientRect();
+      const hit = range?.getBoundingClientRect().top ?? top;
+      const off = (hit - top > view.height / 2 ? hit - view.height / 3 : top - JUMP_MARGIN) - view.top;
       if (Math.abs(off) >= 1) void list.current?.scrollToOffset({ offset: node.scrollTop + off, animated: false });
     }
-  }, [hold]);
+  }, [hold, sessionId]);
   /** 跳到某一步，先展开它所在的合并行。 */
   const reveal = useCallback((stepId: string) => {
     const row = latest.current.items.find((item) => item.type === "steps" && item.steps.some((step) => step.id === stepId));
@@ -165,15 +210,18 @@ export function Thread({ sessionId }: { sessionId: string }) {
     return jump(row.id, `[data-step="${CSS.escape(stepId)}"]`);
   }, [jump, sessionId]);
   // 打开会话时要定位的卡片，等它载入后再滚过去。
-  const jumpToCard = useCallback((id: string) => jump(id, revealSelector(id)), [jump]);
+  const jumpToCard = useCallback((id: string, text?: string) => jump(id, revealSelector(id), text), [jump]);
   const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
-  const targetId = target && entries.find(target.find)?.id;
-  useReadAtEnd(sessionId, edges.end && !targetId && holding !== "jump");
+  const text = target?.text;
+  // 搜到的消息可能很早，等后面的都载入再跳，否则刚跳到就算在末尾，会一路跟到底。
+  const live = useSlice(sessionId, (slice) => slice.stream === "live");
+  const targetId = target && (live || !text) ? entries.find(target.find)?.id : undefined;
+  useReadAtEnd(sessionId, edges.end && !targetId && !text && holding !== "jump");
   useEffect(() => {
     if (!targetId) return;
     revealed();
-    void nextFrame().then(() => jumpToCard(targetId));
-  }, [jumpToCard, targetId]);
+    void nextFrame().then(() => jumpToCard(targetId, text));
+  }, [jumpToCard, targetId, text]);
   useEffect(() => {
     feed.reveal = (stepId) => void reveal(stepId);
     return () => {
@@ -186,7 +234,6 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const historyScope = useMemo(() => ({ sessionId: from?.sessionId ?? "", hold, liveTurns: [] }), [from?.sessionId, hold]);
 
   const blank = useSlice(sessionId, isBlank);
-  const live = useSlice(sessionId, (slice) => slice.stream === "live");
   const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
   return (
     <ThreadContext value={scope}>

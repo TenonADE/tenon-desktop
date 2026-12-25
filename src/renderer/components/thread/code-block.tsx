@@ -57,7 +57,7 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
   );
 
   return (
-    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code overflow-hidden rounded-md bg-code-surface">
+    <Collapsible.Root data-folded={open ? undefined : id} open={open} onOpenChange={setExpanded} className="group/code overflow-hidden rounded-md bg-code-surface">
       {name && (
         <div className="flex h-button items-center gap-1 pr-2 pl-3 text-meta text-fg-subtle select-none">
           <span className="min-w-0 flex-1 truncate">{name}</span>{actions}

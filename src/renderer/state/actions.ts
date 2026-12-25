@@ -2,7 +2,7 @@
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
-  Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
+  Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
@@ -897,6 +897,12 @@ export function openDelegatedFrom(from: DelegatedFrom, hostId?: string): void {
 export function openForkedFrom({ sessionId }: { sessionId: string }, hostId: string, replyId?: string): void {
   openSession(sessionId, hostId);
   if (replyId) useApp.setState({ reveal: { sessionId, find: ({ id }) => id === replyId } });
+}
+
+/** 打开对话，定位到搜到的那条消息里的 text。 */
+export function openMessage(hostId: string, { sessionId, itemId }: Pick<MessageMatch, "sessionId" | "itemId">, text: string): void {
+  openSession(sessionId, hostId);
+  useApp.setState({ reveal: { sessionId, find: ({ id }) => id === itemId, text } });
 }
 
 export function closeConnectHost(): void {

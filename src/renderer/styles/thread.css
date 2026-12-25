@@ -105,6 +105,11 @@
   transition: none !important;
 }
 
+/* 从搜索跳过来时标出的词。 */
+::highlight(found) {
+  background-color: color-mix(in srgb, var(--tn-accent-vivid) 40%, transparent);
+}
+
 /* 展开的步骤：一条竖线串起圆图标。 */
 .tn-step {
   position: relative;

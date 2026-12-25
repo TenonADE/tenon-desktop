@@ -108,13 +108,15 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
     <div className="flex flex-col items-end gap-2">
       {item.attachments && hostId && <MessageAttachments hostId={hostId} attachments={item.attachments} />}
       {(text || item.references || item.remoteReferences || item.replyFrom) && (
-        <div className="selectable max-w-[76%] rounded-lg bg-mine px-3 py-2 break-words whitespace-pre-wrap text-fg shadow-1">
-          {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
-          {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
-          {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
-          <span>{text}</span>
-          {/* 靠右下，最后一行放得下就接在后面。 */}
-          {at !== undefined && <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-body tabular-nums select-none">{hourMinute(at)}</time>}
+        <div data-reveal={item.id} className="max-w-[76%]">
+          <div className="selectable rounded-lg bg-mine px-3 py-2 break-words whitespace-pre-wrap text-fg shadow-1">
+            {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
+            {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
+            {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
+            <span>{text}</span>
+            {/* 靠右下，最后一行放得下就接在后面。 */}
+            {at !== undefined && <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-body tabular-nums select-none">{hourMinute(at)}</time>}
+          </div>
         </div>
       )}
     </div>

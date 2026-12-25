@@ -134,8 +134,8 @@ export interface AppState {
   requestId?: string | null;
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
-  /** 打开会话后要滚到的那张卡片：一次交回，或等待回答的提问卡。 */
-  reveal?: { sessionId: string; find: (item: SessionItem) => boolean };
+  /** 打开会话后要滚到的那一条：一次交回、等待回答的提问卡，或搜到的消息。text 是消息里要露出来的那句。 */
+  reveal?: { sessionId: string; find: (item: SessionItem) => boolean; text?: string };
   /** 每加一次，输入框就取得焦点。 */
   focusInput: number;
   /** superAgent 是当前总管的设置，侧栏照常显示。plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
