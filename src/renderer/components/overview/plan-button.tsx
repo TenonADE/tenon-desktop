@@ -1,10 +1,10 @@
 import { useRef } from "react";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/composer/popover";
+import { PlanSteps, StepIcon, usePlan } from "@/components/thread/plan-steps";
 import { Pill } from "@/components/ui/pill";
 import { useT } from "@/i18n";
 import { headerPlan } from "@/lib/overview";
 import { useSlice } from "@/state/store";
-import { PlanSteps, StepIcon, usePlan } from "./sections";
 
 /**
  * 标题栏里名字后面的计划：做完几步、正在做哪一步，点开看全部步骤。

@@ -1,15 +1,12 @@
 import type {
-  CompactionItem, ItemStatus, NoticeItem, PlanItem, PluginActivityItem, SubagentItem,
+  CompactionItem, NoticeItem, PlanItem, PluginActivityItem, SubagentItem,
 } from "@tenonade/protocol";
-import {
-  ArrowsInSimpleIcon, CheckCircleIcon, CircleIcon, InfoIcon, ListChecksIcon, ProhibitIcon, PuzzlePieceIcon, RadioButtonIcon, RobotIcon,
-  XCircleIcon,
-} from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { ArrowsInSimpleIcon, InfoIcon, ListChecksIcon, PuzzlePieceIcon, RobotIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
 import { sessionHost, pluginName, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { Markdown } from "./markdown";
+import { PlanSteps } from "./plan-steps";
 import { cardClass, InfoRow } from "./row";
 
 export function NoticeRow({ item }: { item: NoticeItem }) {
@@ -26,32 +23,14 @@ export function PluginActivityRow({ item, sessionId }: { item: PluginActivityIte
   );
 }
 
-export const STEP_ICON: Record<ItemStatus, ReactNode> = {
-  pending: <CircleIcon className="text-fg-disabled" />,
-  running: <RadioButtonIcon className="text-link" />,
-  completed: <CheckCircleIcon className="text-status-success" />,
-  failed: <XCircleIcon className="text-status-error" />,
-  cancelled: <ProhibitIcon className="text-fg-subtle" />,
-};
-
-export function PlanBlock({ item }: { item: PlanItem }) {
+export function PlanBlock({ item, sessionId }: { item: PlanItem; sessionId: string }) {
   const t = useT();
   // 助手提交的完整方案是多行 Markdown，单行的是计划标题。
   const document = item.text?.includes("\n") ? item.text : undefined;
   return (
     <>
       <InfoRow icon={<ListChecksIcon />} title={item.text && !document ? t("plan.titleWithText", { text: item.text }) : t("plan.title")}>
-        {item.steps.length > 0 && (
-          <ol className="space-y-1">
-            {item.steps.map((step, at) => (
-              <li key={at} className="flex gap-2 [&_svg]:mt-[3px] [&_svg]:size-icon [&_svg]:shrink-0">
-                {STEP_ICON[step.status]}
-                <span className="sr-only">{t(`item.${step.status}`)}</span>
-                <span className={step.status === "running" ? "text-fg" : undefined}>{step.text}</span>
-              </li>
-            ))}
-          </ol>
-        )}
+        {item.steps.length > 0 && <PlanSteps wrap sessionId={sessionId} plan={item} />}
       </InfoRow>
       {document && <div className={cn(cardClass, "mt-1 p-3")}><Markdown id={item.id} text={document} /></div>}
     </>

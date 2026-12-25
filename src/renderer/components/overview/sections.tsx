@@ -1,14 +1,14 @@
 // 任务概览的内容，由几段组成，没有内容的段不显示。卡片和弹层共用。
 import { Collapsible } from "@base-ui/react/collapsible";
-import type { DelegationItem, ItemStatus, PlanItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
-import { ArrowSquareOutIcon, CaretDownIcon, ClockCounterClockwiseIcon, FileTextIcon, GaugeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@phosphor-icons/react";
+import type { DelegationItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
+import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@phosphor-icons/react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { Bar, percent, Ring, tone, useUsage } from "@/components/composer/usage";
 import { NativeView } from "@/components/panels/native-view";
 import { FilePath } from "@/components/thread/changes-card";
 import { delegationStatus } from "@/components/thread/delegation-entries";
-import { STEP_ICON } from "@/components/thread/misc-entries";
+import { PlanSteps, usePlan } from "@/components/thread/plan-steps";
 import { feed, Fold, useAwaiting, useProjectRoot } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
 import { HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
@@ -16,14 +16,14 @@ import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { hasChanges } from "@/lib/group-timeline";
-import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, settleSteps, splitCommands } from "@/lib/overview";
+import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands } from "@/lib/overview";
 import { quotaText } from "@/lib/runtime-status";
 import { defaultModelName, findModel } from "@/lib/session-config";
 import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } from "@/lib/steps";
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
-import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, runHostId, runHostName, managedNames, sessionHost, sessionLive, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, runHostId, runHostName, managedNames, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
 
 const PREVIEW = 5;
 const NO_ITEMS: never[] = [];
@@ -137,33 +137,6 @@ function Info({ sessionId }: { sessionId: string }) {
         </Row>
       ))}
     </Section>
-  );
-}
-
-/** 计划的各步、做完几步和所在一轮的结果。stale 是断线时还没结束，只知道上次同步时的状态。 */
-export function usePlan(sessionId: string, plan: PlanItem | undefined) {
-  const end = useSlice(sessionId, (slice) => plan && slice.turnEnds[plan.turnId]?.status);
-  const live = useApp((state) => sessionLive(state, sessionId));
-  const steps = settleSteps(plan?.steps ?? [], end);
-  return { steps, end, stale: !live && !end, done: steps.filter((step) => step.status === "completed").length };
-}
-
-export const StepIcon = ({ status, stale }: { status: ItemStatus; stale: boolean }) =>
-  stale && status === "running" ? <ClockCounterClockwiseIcon className="text-fg-muted" /> : STEP_ICON[status];
-
-export function PlanSteps({ sessionId, plan }: { sessionId: string; plan: PlanItem }) {
-  const t = useT();
-  const { steps, stale } = usePlan(sessionId, plan);
-  return (
-    <ol>
-      {steps.map((step, at) => (
-        <li key={at} title={step.text} className="flex h-row items-center gap-2 px-2 text-ui [&>svg]:size-icon [&>svg]:shrink-0">
-          <StepIcon status={step.status} stale={stale} />
-          <span className="sr-only">{t(stale && step.status === "running" ? "status.stale" : `item.${step.status}`)}</span>
-          <span className={cn("truncate", step.status === "running" ? "text-fg" : step.status !== "pending" && "text-fg-muted")}>{step.text}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
