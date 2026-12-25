@@ -117,7 +117,7 @@ export function Composer() {
 
   const placeholder = () => {
     if (readOnly) return t("composer.placeholderReadOnly");
-    if (!connected) return t("composer.placeholderOffline");
+    if (!connected) return t(id ? "composer.placeholderOffline" : "composer.placeholderWaiting");
     if (topic) return t("topic.placeholderNew");
     if (!id) return t(lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
     if (asked) return t("batch.placeholder");

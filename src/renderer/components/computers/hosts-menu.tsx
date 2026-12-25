@@ -17,10 +17,11 @@ const WORKING: RowStatus[] = ["running", "background", "starting"];
 function HostStatus({ hostId, needs }: { hostId: string; needs: number }) {
   const t = useT();
   const connection = useApp((state) => state.hosts[hostId]?.connection.status);
+  const notStarted = useApp((state) => hostId === LOCAL_HOST && !!state.hosts[hostId]?.connection.failed);
   const route = useApp((state) => state.hosts[hostId]?.route);
   const ids = useApp(useShallow((state) => state.sessionOrder.filter((id) => state.sessions[id]?.hostId === hostId)));
   const working = useRowStatuses(ids).filter((status) => WORKING.includes(status)).length;
-  const [text, dot] = connection !== "open" ? [t(connection === "connecting" ? "peer.state.connecting" : "peer.state.offline")]
+  const [text, dot] = connection !== "open" ? [t(notStarted ? "hosts.notStarted" : connection === "connecting" ? "peer.state.connecting" : "peer.state.offline")]
     : needs ? [t("needs.count", { count: needs }), "bg-status-waiting"]
       : working ? [t("hosts.working", { count: working }), "bg-status-running"]
         : hostId === LOCAL_HOST ? []

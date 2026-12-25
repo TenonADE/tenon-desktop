@@ -74,8 +74,8 @@ export interface Draft {
 
 export interface HostState extends HostInfo {
   icon?: DisplayIcon;
-  /** revoked 表示对方不再信任这台电脑，要重新配对。 */
-  connection: { status: ConnectionStatus; detail?: string; revoked?: boolean };
+  /** revoked 表示对方不再信任这台电脑，要重新配对。failed 表示没拨通，在等下一次重试，本机就是后台服务没能启动。 */
+  connection: { status: ConnectionStatus; detail?: string; revoked?: boolean; failed?: boolean };
   /** 当前走的途径，只用来显示，功能不得按它区分。 */
   route?: Route;
   /** 只在连着时有，断开后对方可能已换版本。旧 daemon 不提供。 */

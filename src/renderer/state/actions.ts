@@ -192,7 +192,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onStatus: (status, detail) => {
       // 只是换了途径时没有断线，请求和关联照常进行，只有按连接订阅的列表要重新读取。
       const switched = status === "open" && useApp.getState().hosts[hostId]?.connection.status === "open";
-      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
+      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
       if (status !== "open") {
         const sessions = { ...useApp.getState().sessions };
         for (const slice of Object.values(sessions)) {
@@ -1534,6 +1534,12 @@ export function openPlugins(hostId: string): void {
 }
 
 // 刷新类命令返回完整 Runtime，客户端已按收帧顺序写进目录；这里只把失败交给调用方显示。
+/** 本机后台服务没能启动时立即再试。先回到正在连接，再失败时重新写明。 */
+export function retryLocal(): void {
+  updateHost(LOCAL_HOST, ({ connection: { status } }) => ({ connection: { status } }));
+  clientFor(LOCAL_HOST).retry();
+}
+
 export const refreshRuntime = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "RefreshRuntime", runtimeId });
 export const refreshQuota = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "RefreshQuota", runtimeId });
 export const checkRuntimeUpdate = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "CheckRuntimeUpdate", runtimeId });

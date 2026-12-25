@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
+import { retryLocal } from "@/state/actions";
 import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
@@ -23,8 +24,10 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
   const { name } = host;
   if (status === "open" || (status === "connecting" && patient)) return null;
 
-  const failed = status === "rejected" || status === "closed";
-  const title = {
+  // 本机只有后台服务没启动这一种拨不通。仍会自动重试，但不能一直写“正在连接”。
+  const notStarted = host.id === LOCAL_HOST && !!host.connection.failed && (status === "connecting" || status === "reconnecting");
+  const failed = notStarted || status === "rejected" || status === "closed";
+  const title = notStarted ? t("connection.notStarted") : {
     connecting: t("connection.connecting", { name }),
     reconnecting: t("connection.reconnecting", { name }),
     rejected: t("connection.rejected", { name }),
@@ -43,9 +46,10 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
     >
       {!failed && <Spinner />}
       <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
+      {notStarted && <Button variant="ghost" size="sm" onClick={retryLocal}>{t("connection.retry")}</Button>}
       {detail && (
         <Dialog>
-          <DialogTrigger render={<Button variant="ghost" size="sm" />}>{t("connection.details")}</DialogTrigger>
+          <DialogTrigger render={<Button variant="ghost" size="sm" />}>{t(notStarted ? "connection.why" : "connection.details")}</DialogTrigger>
           <DialogPopup title={t("connection.detailsTitle")} description={title}>
             <pre className="selectable max-h-72 overflow-auto rounded-md bg-code-surface p-3 font-mono text-code whitespace-pre-wrap">
               {detail}

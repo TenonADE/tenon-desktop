@@ -243,6 +243,11 @@ export class ProtocolClient {
     return this.link?.route;
   }
 
+  /** 各条途径上次都没拨通，正在等下一次重试。连上后又断开、握手中断的不算。 */
+  get failed(): boolean {
+    return [...this.dialers.values()].every(({ failure }) => failure && failure.failure !== "handshake");
+  }
+
   /** 所有途径同时开始拨号。 */
   start(): void {
     this.stopped = false;
