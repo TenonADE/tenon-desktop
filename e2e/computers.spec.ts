@@ -8,7 +8,7 @@ const INVITE = "tenon://pair?v=1&id=studio&pk=2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6
 async function openSettings(page: Page, section: string) {
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const settings = page.getByRole("region", { name: "设置", exact: true });
-  await settings.getByRole("button", { name: section, exact: true }).click();
+  await page.getByRole("group", { name: "设置分类" }).getByRole("button", { name: section, exact: true }).click();
   return settings;
 }
 
@@ -49,7 +49,7 @@ test("模拟 daemon · 新任务换电脑，项目和助手跟着换，写好的
     await expect(main.getByRole("button", { name: "Claude", exact: true })).toBeVisible();
     const box = page.getByRole("textbox", { name: "消息" });
     await box.fill("跑一遍真机测试");
-    await main.getByRole("button", { name: /本机/ }).click();
+    await main.getByRole("button", { name: "电脑：本机" }).click();
     await page.getByRole("menuitemradio", { name: "MacBook" }).click();
     await expect(main.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
     await expect(main.getByRole("button", { name: "Codex", exact: true })).toBeVisible();
@@ -59,12 +59,12 @@ test("模拟 daemon · 新任务换电脑，项目和助手跟着换，写好的
     await expect(computer(page, "MacBook").getByRole("button", { name: /^跑一遍真机测试/ }).first()).toBeVisible();
 
     await page.getByRole("button", { name: "新任务", exact: true }).click();
-    await main.getByRole("button", { name: /MacBook/ }).click();
+    await main.getByRole("button", { name: "电脑：MacBook" }).click();
     await page.getByRole("menuitemradio", { name: "本机" }).click();
     await expect(main.getByRole("button", { name: "tenon", exact: true })).toBeVisible();
     await expect(box).toHaveText("");
     await mockOnline(page, "MacBook", false);
-    await main.getByRole("button", { name: /本机/ }).click();
+    await main.getByRole("button", { name: "电脑：本机" }).click();
     await expect(page.getByRole("menuitemradio", { name: /MacBook/ })).toHaveAttribute("aria-disabled", "true");
   });
 });

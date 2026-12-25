@@ -56,7 +56,7 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
     await failed.click();
     await expect(page.getByText("expected 'expired' to be 'resend'")).toBeVisible();
     await expect(page.getByText("输出 · 退出码 1")).toBeVisible();
-    await page.locator(".tn-step-failed").getByRole("button", { name: "复制" }).first().click();
+    await page.locator(".tn-step", { hasText: "code-login失败" }).getByRole("button", { name: "复制" }).first().click();
     await expect.poll(clipboard).toBe("pnpm vitest run code-login");
 
     // 轮次刻度：悬停列出每次说的话，点一下跳过去；切走再回来展开状态还在。

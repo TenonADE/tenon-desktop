@@ -5,6 +5,8 @@ const nav = (page: Page) => page.getByRole("navigation").first();
 const section = (page: Page, name: string) => nav(page).getByRole("region", { name, exact: true });
 /** 一行对话，按标题开头找。 */
 const task = (scope: ReturnType<typeof nav>, title: string) => scope.locator("[data-session-id]").filter({ hasText: title });
+/** 侧栏底部“稍后提醒”“更早”的按钮，列表在同名的区域里。 */
+const foot = (page: Page, name: string) => nav(page).getByRole("button", { name, exact: true });
 const headings = (page: Page) => nav(page).getByRole("heading", { level: 3 });
 
 /** 8 月 5 日 15:30 打开活动视图。演示对话的活动时间从这时往前推。 */
@@ -50,17 +52,18 @@ test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const toggle = page.getByRole("button", { name: "活动", exact: true });
-    await expect(headings(page)).toHaveText(["需要你9", "待查看", "运行中2", "今天", "更早1"]);
+    await expect(headings(page)).toHaveText(["需要你9", "待查看", "运行中2", "今天"]);
+    await expect(foot(page, "更早")).toHaveText("更早1");
     // 没有重复的行，Domo 也只在自己那行。
     const ids = await nav(page).locator("[data-session-id]:visible").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
 
-    // 不在本机的才写电脑名。
+    // 第一行是名字和时间，第二行是项目、分支和电脑。
     const review = section(page, "待查看");
-    await expect(task(review, "调整侧栏间距")).toContainText(/tenon · feat\/ui · \d+分钟前/);
-    await expect(task(review, "检查移动端构建")).toContainText(/mobile · ci\/mobile · MacBook · \d小时前/);
+    await expect(task(review, "调整侧栏间距")).toContainText(/\d\d:\d\dtenon·feat\/ui·本机/);
+    await expect(task(review, "检查移动端构建")).toContainText(/\d\d:\d\dmobile·ci\/mobile·MacBook/);
 
-    await toggle.click();
+    await page.getByRole("button", { name: "按文件夹", exact: true }).click();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(nav(page).getByRole("button", { name: "项目 tenon", exact: true })).toBeVisible();
     await toggle.click();
@@ -144,20 +147,20 @@ test("模拟 daemon · 置顶、提醒和分组：提醒到期写明，对话分
     await expect(task(section(page, "置顶"), "整理现有上下文")).toContainText("website");
 
     await read(page, "写新版安装说明", "调整侧栏间距", "总结这个项目");
-    await expect(task(section(page, "更早"), "写新版安装说明").getByTitle("handbook", { exact: true })).toHaveCount(1);
-    await expect(task(review, "改发布页首屏文案")).toContainText("landing · MacBook");
+    await expect(task(section(page, "更早"), "写新版安装说明")).toContainText("handbook");
+    await expect(task(review, "改发布页首屏文案")).toContainText("landing·MacBook");
     await expect(nav(page).getByText("1.0 发布说明")).toHaveCount(0);
 
     const row = task(section(page, "今天"), "调整侧栏间距");
     await choose(page, row, /^1 小时后/, "稍后提醒");
     await expect(task(section(page, "稍后提醒"), "调整侧栏间距")).toBeHidden();
-    await section(page, "稍后提醒").getByRole("button", { name: "稍后提醒", exact: true }).click();
+    await foot(page, "稍后提醒").click();
     await expect(task(section(page, "稍后提醒"), "调整侧栏间距")).toContainText("16:3");
     await page.clock.fastForward("01:01:00");
     const due = task(review, "调整侧栏间距");
-    await expect(due).toContainText("提醒时间到了 · tenon");
+    await expect(due).toContainText("提醒时间到了·tenon");
     await due.click();
-    await expect(due).toContainText("提醒时间到了 · tenon");
+    await expect(due).toContainText("提醒时间到了·tenon");
     await task(section(page, "置顶"), "整理现有上下文").click();
     await expect(due).toHaveCount(0);
   });
@@ -192,7 +195,7 @@ test("模拟 daemon · 更早：悬停可以归档，收起时留下正打开的
     const earlier = section(page, "更早");
     const old = "整理现有上下文";
     await read(page, old, "运行测试", "调整侧栏间距", "总结这个项目");
-    const head = earlier.getByRole("button", { name: "更早", exact: true });
+    const head = foot(page, "更早");
     await expect(task(earlier, old)).toBeHidden();
     await head.click();
     await expect(task(earlier, old)).toContainText("website");
@@ -259,13 +262,13 @@ test("模拟 daemon · 活动视图的深色、浅色和最窄宽度都不溢出
       if (appearance === "dark") {
         // 各分区的行尾对齐。
         const right = async (row: ReturnType<typeof nav>) => { const box = (await row.boundingBox())!; return Math.round(box.x + box.width); };
-        expect(await right(task(section(page, "今天"), "补导出功能的测试（Pi 用量）").getByTitle("tenon", { exact: true })))
-          .toBe(await right(section(page, "更早").getByText("7", { exact: true })));
+        expect(await right(task(section(page, "今天"), "补导出功能的测试（Pi 用量）").locator("time")))
+          .toBe(await right(task(section(page, "待查看"), "调整侧栏间距").locator("time")));
       }
       await shot(page, `activity-${appearance}`);
     }
     await theme("dark");
-    await section(page, "更早").getByRole("button", { name: "更早", exact: true }).click();
+    await foot(page, "更早").click();
     await page.mouse.move(800, 600);
     await page.waitForTimeout(250);
     await shot(page, "activity-earlier");
@@ -276,7 +279,7 @@ test("模拟 daemon · 活动视图的深色、浅色和最窄宽度都不溢出
     await page.mouse.move(200, 400, { steps: 5 });
     await page.mouse.up();
     await page.mouse.move(800, 600);
-    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(289);
+    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(332);
     expect(await nav(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
     const titles = await nav(page).locator("[data-session-id] .min-w-12:visible").evaluateAll((items) => items.map((item) => item.clientWidth));
     expect(Math.min(...titles)).toBeGreaterThanOrEqual(48);

@@ -3,7 +3,8 @@ import { send, shot, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const queue = (page: Page) => page.getByRole("list", { name: "排队的内容" });
-const bubble = (page: Page, text: string) => page.locator(".selectable", { hasText: new RegExp(`^${text}$`) });
+/** 我发的话，后面接着时间。 */
+const bubble = (page: Page, text: string) => page.locator(".selectable", { hasText: new RegExp(`^${text}(\\d{2}:\\d{2})?$`) });
 
 /** 侧栏每个项目默认只显示最近几条，较早的任务要先展开。 */
 async function openEarlier(page: Page, title: string) {
@@ -30,7 +31,7 @@ test("模拟 daemon · 草稿按任务分开保存，切换和重启后还在，
     await expect(box(page)).toBeFocused();
     const rows = page.getByRole("region", { name: "接着做" }).getByRole("button");
     await expect(rows).toHaveCount(3);
-    await expect(rows.first()).toContainText("等待你");
+    await expect(rows.first()).toHaveAccessibleName(/等待你$/);
 
     await box(page).fill("首页写到一半");
     await expect(page.getByRole("region", { name: "接着做" })).toHaveCSS("opacity", "0");

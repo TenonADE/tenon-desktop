@@ -12,7 +12,7 @@ const localMark = (at: Locator) => at.getByRole("img", { name: "本机", exact: 
 async function setGlobal(page: Page, on: boolean) {
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const settings = page.getByRole("region", { name: "设置", exact: true });
-  await settings.getByRole("button", { name: "交办与审批" }).click();
+  await page.getByRole("button", { name: "交办与审批" }).click();
   const toggle = settings.getByRole("checkbox", { name: "Domo 审批" });
   await expect(toggle).toBeChecked({ checked: !on });
   await toggle.click();

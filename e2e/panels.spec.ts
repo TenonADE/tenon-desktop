@@ -161,7 +161,7 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       expect(await width()).toBeLessThan(before - 60);
       const saved = await width();
       await side.getByRole("button", { name: "最大化" }).click();
-      expect(await width()).toBeGreaterThan(900);
+      expect(await width()).toBeGreaterThan(800);
       await expect(web(page).locator("body")).toHaveAttribute("data-kept", "yes");
       await side.getByRole("button", { name: "还原" }).click();
       expect(await width()).toBe(saved);

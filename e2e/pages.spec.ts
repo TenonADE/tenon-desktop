@@ -3,6 +3,9 @@ import { shot, withDesktop } from "./desktop";
 
 const rail = (page: Page) => page.getByRole("group", { name: /^(主要入口|Main actions)$/ });
 const settings = (page: Page) => page.getByRole("region", { name: /^(设置|Settings)$/ });
+/** 左侧面板里的设置分类，“返回”和标题在它上面。 */
+const sections = (page: Page) => page.getByRole("group", { name: /^(设置分类|Settings sections)$/ }).getByRole("button");
+const section = (page: Page, name: string) => sections(page).filter({ hasText: name });
 const plugins = (page: Page) => page.getByRole("region", { name: /^(插件|Plugins)$/ });
 
 async function resize(app: ElectronApplication, page: Page, width: number, height: number) {
@@ -90,7 +93,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await page.keyboard.press("ControlOrMeta+,");
     const view = settings(page);
     await expect(view).toBeVisible();
-    await expect(view.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
     await expect(page.getByRole("button", { name: "任务设置" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "任务概览" })).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Shift+o");
@@ -98,25 +101,24 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(page.getByRole("dialog", { name: "任务概览" })).toHaveCount(0);
 
     // 各分类可切换。
-    const tabs = view.getByRole("group", { name: "设置分类" }).getByRole("button");
-    await expect(tabs).toHaveText(["通用", "外观", "助手", "电脑与连接", "交办与审批", "快捷键"]);
+    await expect(sections(page)).toHaveText(["通用", "外观", "助手", "电脑与连接", "交办与审批", "快捷键"]);
     await expect(view.getByRole("heading", { name: "通用", level: 3 })).toBeVisible();
     await expect(view.getByRole("combobox", { name: "语言" })).toBeVisible();
     await shot(page, "pages-settings-general-zh");
-    await view.getByRole("button", { name: "外观" }).click();
+    await section(page, "外观").click();
     await expect(view.getByRole("heading", { name: "外观", level: 3 })).toBeVisible();
     await expect(view.getByRole("radio", { name: "浅色" })).toBeVisible();
     await shot(page, "pages-settings-appearance-zh");
-    await view.getByRole("button", { name: "助手" }).click();
+    await section(page, "助手").click();
     await expect(view.getByRole("heading", { name: "助手", level: 3 })).toBeVisible();
     await expect(view.getByRole("region", { name: "claude/personal" })).toBeVisible();
     await shot(page, "pages-settings-assistant-zh");
-    await view.getByRole("button", { name: "交办与审批" }).click();
+    await section(page, "交办与审批").click();
     await expect(view.getByRole("heading", { name: "交办与审批", level: 3 })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "允许助手交办任务" })).toBeChecked();
     await expect(view.getByRole("checkbox", { name: "Domo 审批" })).toBeChecked();
     await shot(page, "pages-settings-delegation-zh");
-    await view.getByRole("button", { name: "快捷键" }).click();
+    await section(page, "快捷键").click();
     await expect(view.getByRole("heading", { name: "快捷键", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-shortcuts-zh");
     const shortcuts = view.getByRole("list", { name: "快捷键" });
@@ -167,7 +169,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(palette.getByRole("option")).toHaveText([/^设置/]);
     await page.keyboard.press("Enter");
     await expect(settings(page)).toBeVisible();
-    await settings(page).getByRole("button", { name: "返回" }).click();
+    await page.getByRole("button", { name: "返回", exact: true }).click();
     await expect(settings(page)).toHaveCount(0);
   });
 });
@@ -177,10 +179,10 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await settings(page).getByRole("combobox", { name: "语言" }).selectOption("en");
-    await settings(page).getByRole("button", { name: "Appearance" }).click();
+    await section(page, "Appearance").click();
     await settings(page).getByRole("radio", { name: "Dark" }).click();
     await noOverflow(page);
-    await settings(page).getByRole("button", { name: "Back" }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await rail(page).getByRole("button", { name: "Plugins", exact: true }).click();
     const list = plugins(page);
     await expect(list.getByRole("heading", { name: "Plugins", level: 2 })).toBeVisible();
@@ -201,21 +203,21 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
 
     await rail(page).getByRole("button", { name: "Settings", exact: true }).click();
     const view = settings(page);
-    await expect(view.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
     await shot(page, "pages-settings-general-en-dark");
-    await view.getByRole("button", { name: "Appearance" }).click();
+    await section(page, "Appearance").click();
     await expect(view.getByRole("heading", { name: "Appearance", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-appearance-en-dark");
-    await view.getByRole("button", { name: "Assistants" }).click();
+    await section(page, "Assistants").click();
     await expect(view.getByRole("heading", { name: "Assistants", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-assistant-en-dark");
-    await view.getByRole("button", { name: "Delegation & approval" }).click();
+    await section(page, "Delegation & approval").click();
     await expect(view.getByRole("heading", { name: "Delegation & approval", level: 3 })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "Let assistants delegate tasks" })).toBeChecked();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await noOverflow(page);
     await shot(page, "pages-settings-760");
-    await view.getByRole("button", { name: "Shortcuts" }).click();
+    await section(page, "Shortcuts").click();
     await expect(view.getByRole("list", { name: "Shortcuts" })).toBeVisible();
     await noOverflow(page);
     await shot(page, "pages-settings-shortcuts-760");

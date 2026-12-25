@@ -44,8 +44,8 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
     const input = page.getByRole("textbox", { name: "消息" });
     const main = await box(page.getByRole("main"));
     const shown = await box(card(page));
-    expect((await box(lane)).width).toBe(792);
-    expect((await box(lane)).x + 792).toBeLessThanOrEqual(shown.x);
+    expect(Math.round((await box(lane)).width)).toBe(800);
+    expect((await box(lane)).x + 800).toBeLessThanOrEqual(shown.x);
     expect((await box(input)).x + (await box(input)).width).toBeLessThan(shown.x);
     await section(card(page), /^命令/).getByRole("button", { name: /^另外 \d+ 条$/ }).click();
     await expect.poll(() => card(page).evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
@@ -58,7 +58,7 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
     const from = await scrollTop(page);
     await page.keyboard.press("ControlOrMeta+Shift+o");
     await expect(card(page)).toHaveCount(0);
-    expect((await box(lane)).width).toBe(792);
+    expect(Math.round((await box(lane)).width)).toBe(800);
     await page.waitForTimeout(500);
     expect(await scrollTop(page)).toBe(from);
     await button(page).click();
@@ -172,7 +172,7 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     await button(page).click();
     await popup(page).getByRole("button", { name: /失败$/ }).click();
     await expect(popup(page)).toHaveCount(0);
-    await expectAtTop(page, page.locator(".tn-step-failed"));
+    await expectAtTop(page, page.locator(".tn-step", { hasText: "code-login失败" }));
 
     // 文件夹：只打开已有的本机文件夹。
     await electron().evaluate(({ shell }) => {

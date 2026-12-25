@@ -33,7 +33,7 @@ test("模拟 daemon · 后退和前进：按钮、快捷键，去新位置清掉
     // 收起侧栏后按钮留在左上角，标题给它们让位。
     await page.keyboard.press("ControlOrMeta+b");
     await expect(nav(page)).toBeHidden();
-    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(60);
+    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(84);
     const forward = (await button(page, "history.forward").boundingBox())!;
     await expect.poll(async () => (await header.getByRole("heading").boundingBox())!.x).toBeGreaterThan(forward.x + forward.width);
     await button(page, "history.back").click();
@@ -105,7 +105,7 @@ test("模拟 daemon · 五个助手的品牌图标都能显示，英文界面有
       await expect(page.getByRole("menu").locator(`svg[data-mark="${mark}"]`).first()).toBeVisible();
     }
     await page.keyboard.press("Escape");
-    for (const name of ["Collapse sidebar", "Go back", "Go forward", "Search", "Activity view", "History"]) {
+    for (const name of ["Collapse sidebar", "Go back", "Go forward", "Search", "Activity", "History"]) {
       await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     }
   });

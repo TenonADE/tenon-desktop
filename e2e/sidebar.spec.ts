@@ -123,14 +123,14 @@ test("模拟 daemon · 稍后提醒：进底部固定区，可以取消和自选
     await expect(task(website, title)).toHaveCount(0);
 
     // 标题在底部，点开后列表在标题下面，标题往上移。
-    const head = later.getByRole("button", { name: "稍后提醒", exact: true });
+    const head = nav(page).getByRole("button", { name: "稍后提醒", exact: true });
     await expect(head).toHaveAttribute("aria-expanded", "false");
     const before = (await head.boundingBox())!.y;
     await head.click();
     await expect(task(later, title)).toContainText("20:00");
     await expect.poll(async () => (await head.boundingBox())!.y).toBeLessThan(before);
     await choose(page, task(website, "运行测试"), /^1 小时后/, "稍后提醒");
-    await expect(later.locator("[data-session-id]")).toHaveText([/^运行测试/, /^整理 README/]);
+    await expect(later.locator("[data-session-id]")).toHaveText([/运行测试16:30/, /整理 README20:00/]);
     await shot(page, "sidebar-foot-later");
 
     await choose(page, task(later, "运行测试"), "取消提醒");
@@ -379,7 +379,7 @@ test("模拟 daemon · 旧版电脑只有全局置顶，没有其他整理入口
     await choose(page, task(nav(page), title).first(), "取消置顶");
     await expect(task(studio, title)).toBeVisible();
     await studio.getByRole("button", { name: "项目 mobile", exact: true }).click({ button: "right" });
-    await expect(page.getByRole("menuitem")).toHaveText(["改名和图标", "移除项目"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["编辑项目", "移除项目"]);
   });
 });
 
@@ -389,7 +389,7 @@ test("模拟 daemon · 层级对齐：每层缩进一致，行尾落在同一条
     await showAll(page);
     const side = (await nav(page).boundingBox())!.x;
     /** 行里图标左缘到侧栏内容左缘的距离。 */
-    const icon = async (scope: ReturnType<typeof nav>) => Math.round((await scope.locator("svg").first().boundingBox())!.x - side - 8);
+    const icon = async (scope: ReturnType<typeof nav>) => Math.round((await scope.locator("svg").first().boundingBox())!.x - side - 4);
     const local = computer(page, "本机");
     const project = local.getByRole("button", { name: "项目 tenon", exact: true });
     expect(await icon(project)).toBe(8);
@@ -449,7 +449,7 @@ test("模拟 daemon · 各种置顶、分组和子对话放在一起：深色、
     await page.mouse.move(200, 400, { steps: 5 });
     await page.mouse.up();
     await page.mouse.move(800, 600);
-    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(289);
+    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(332);
     expect(await nav(page).evaluate((element) => [...element.querySelectorAll("*")].filter((item) => item.scrollWidth > item.clientWidth && getComputedStyle(item).overflowX === "auto").length)).toBe(0);
     const right = (await nav(page).boundingBox())!.x + (await nav(page).boundingBox())!.width;
     for (const item of await nav(page).locator("[data-session-id]:visible").all()) {
@@ -493,7 +493,7 @@ test("真实 daemon · 置顶、分组和稍后提醒写进 daemon，重启桌�
       page = await start();
       await expect(section(page, "工作")).toBeVisible();
       await expect(sample().locator("[data-session-id]")).toHaveText([/^发布清单/, /^更新日志/]);
-      await section(page, "稍后提醒").getByRole("button", { name: "稍后提醒", exact: true }).click();
+      await nav(page).getByRole("button", { name: "稍后提醒", exact: true }).click();
       await choose(page, task(section(page, "稍后提醒"), "清理依赖"), "取消提醒");
       await expect(task(sample(), "清理依赖")).toBeVisible();
       await choose(page, section(page, "工作").getByRole("button", { name: "工作", exact: true }), "解散分组");
