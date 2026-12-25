@@ -48,7 +48,7 @@ function FileTile({ hostId, file }: { hostId: string; file: InputAttachment }) {
         setSaving(true);
         void save(hostId, file).finally(() => setSaving(false));
       }}
-      className="flex h-13 w-60 max-w-full items-center gap-2.5 rounded-lg bg-raised px-3 shadow-1 text-left text-meta outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+      className="flex h-13 w-60 max-w-full items-center gap-2 rounded-lg bg-raised px-3 shadow-1 text-left text-meta outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
     >
       <FileIcon file={file} className="size-icon-nav shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1">

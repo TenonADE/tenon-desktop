@@ -59,7 +59,7 @@ export function ChangesCard({ id, edits }: { id: string; edits: ToolItem[] }) {
   const [all, setAll] = useExpanded(`${id}/files`);
   const row = (file: FileChange) => <FileRow key={file.path} id={id} file={file} root={root} />;
   return (
-    <Collapsible.Root open={all} onOpenChange={setAll} render={<section aria-label={t("steps.filesChanged", { count: files.length })} />} className={cn(cardClass, "p-2")}>
+    <Collapsible.Root open={all} onOpenChange={setAll} render={<section aria-label={t("steps.filesChanged", { count: files.length })} />} className={cn(cardClass, "p-1")}>
       <div className="flex h-row items-center gap-2 px-2 font-semibold text-fg">
         {t("steps.filesChanged", { count: files.length })}
         <span className="font-normal">

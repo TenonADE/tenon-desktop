@@ -53,7 +53,7 @@ export function PlanBlock({ item }: { item: PlanItem }) {
           </ol>
         )}
       </InfoRow>
-      {document && <div className={cn(cardClass, "mt-1 px-4 py-3")}><Markdown id={item.id} text={document} /></div>}
+      {document && <div className={cn(cardClass, "mt-1 p-3")}><Markdown id={item.id} text={document} /></div>}
     </>
   );
 }

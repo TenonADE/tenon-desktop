@@ -73,5 +73,13 @@ export function WaitingRow() {
   );
 }
 
-/** 回复卡片里再套的一块。 */
+/*
+ * 对话里的底只有三档，圆角逐层小一级：
+ * 卡片（回复、待处理）lg，左右 16，文字行上下 12、自带底色的块上下 16；
+ * 子卡（cardClass）md，四边 12；气泡和文件用 lg，边距同样是 12，上下 8；
+ * 内容块（blockClass）md，左右 12、上下 8，放在子卡里时 sm。
+ */
+/** 回复卡片里再套的一块，边距用 p-3。 */
 export const cardClass = "tn-sub rounded-md bg-code-surface text-ui text-fg-body";
+/** 命令、出错原因、遗留问题这类有底色的内容。 */
+export const blockClass = "rounded-md px-3 py-2 in-[.tn-sub]:rounded-sm";

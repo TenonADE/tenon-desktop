@@ -59,7 +59,7 @@ const LINE_CLASS = {
 export function DiffView({ diff }: { diff: DiffContent }) {
   const t = useT();
   return (
-    <div className="selectable max-h-[220px] overflow-auto rounded-md bg-code-surface py-1.5 font-mono text-code text-fg-body">
+    <div className="selectable max-h-[220px] overflow-auto rounded-md in-[.tn-sub]:rounded-sm bg-code-surface py-2 font-mono text-code text-fg-body">
       <div className="w-max min-w-full">
         {diffLines(diff).map((line, at) => (
           <div key={at} className={cn("flex px-3 whitespace-pre", LINE_CLASS[line.mark])}>

@@ -109,7 +109,7 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
         )}
       </RowTrigger>
       <Fold>
-        <div className="mt-0.5 mb-2 ml-7 space-y-1 rounded-md bg-code-surface px-3 py-1.5">
+        <div className="mt-0.5 mb-2 ml-7 space-y-1 rounded-md bg-code-surface px-3 py-2">
           {step.type === "tool"
             ? <ToolSections sections={sections} path={(path) => link({ path })} />
             : <Section label={t("steps.content")} copy={step.text}><pre className={cn(preClass, "font-sans")}>{step.text}</pre></Section>}

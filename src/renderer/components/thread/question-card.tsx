@@ -26,15 +26,15 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
   const expired = item.status === "expired";
   const answer = answerText(item, t);
   return (
-    <div className={cn(cardClass, "selectable px-4 pt-3 pb-3.5")}>
-      <div className="flex items-center gap-2.5 font-medium text-fg [&_svg]:size-icon-toolbar [&_svg]:shrink-0">
+    <div className={cn(cardClass, "selectable p-3")}>
+      <div className="flex items-center gap-2 font-medium text-fg [&_svg]:size-icon [&_svg]:shrink-0">
         {item.submission ? <ClockIcon className="text-fg-subtle" /> : expired ? <XCircleIcon className="text-fg-subtle" /> : <CheckCircleIcon className="text-status-success" />}
         <span>{item.submission ? t(expired ? "question.unconfirmed" : "question.sending") : expired ? t("common.expired") : device ? t("question.answeredOn", { name: device }) : t("question.answered")}</span>
         {item.elicitation && (
           <span className="min-w-0 truncate font-normal text-fg-subtle">{t("mcp.from", { name: item.elicitation.serverName })}</span>
         )}
       </div>
-      <div className="pt-1.5 pl-6.5">
+      <div className="pt-1 pl-5.5">
         <div className="text-ui whitespace-pre-wrap text-fg-subtle">{item.prompt}</div>
         {answer && <div className="whitespace-pre-wrap text-fg">{answer}</div>}
       </div>
@@ -65,7 +65,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
   };
 
   return (
-    <div className="mt-1.5">
+    <div className="mt-2">
       <div className="selectable whitespace-pre-wrap text-fg">{item.prompt}</div>
       {item.options.some(({ description }) => description) ? (
         <div className="mt-2 space-y-0.5">
@@ -73,7 +73,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
             <button
               key={id} type="button" aria-label={label} aria-description={description}
               aria-pressed={direct ? undefined : selected.includes(id)} onClick={() => toggle(id)}
-              className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 aria-pressed:bg-selected"
+              className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 aria-pressed:bg-selected"
             >
               <span className="min-w-0 flex-1 break-words">
                 <span className="block font-medium text-fg">{label}</span>
@@ -84,7 +84,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
           ))}
         </div>
       ) : item.options.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-2">
           {item.options.map((option) => (
             <Button
               key={option.id}
@@ -99,7 +99,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
         </div>
       )}
       {!direct && (
-        <div className="mt-2.5 flex items-center gap-1.5">
+        <div className="mt-3 flex items-center gap-2">
           {item.allowFreeText && (
             <input
               type={item.secret ? "password" : "text"}
@@ -111,7 +111,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
               aria-label={t("question.answerLabel")}
               autoComplete="off"
               placeholder={t(item.secret ? "question.secretPlaceholder" : "question.placeholder")}
-              className="selectable h-button min-w-0 flex-1 rounded-md bg-raised px-2.5 text-ui outline-none placeholder:text-fg-subtle focus:inset-ring-2 focus:inset-ring-focus"
+              className="selectable h-button min-w-0 flex-1 rounded-md bg-raised px-3 text-ui outline-none placeholder:text-fg-subtle focus:inset-ring-2 focus:inset-ring-focus"
             />
           )}
           <Button variant="primary" className="ml-auto" disabled={!valid} onClick={() => submit()}>

@@ -33,7 +33,7 @@ function Field({ name, field, value, secret, onChange }: {
     case "boolean":
       // 不预设取值，可选字段不选就省略。
       control = (
-        <div role="radiogroup" aria-label={field.label} className="flex gap-1.5">
+        <div role="radiogroup" aria-label={field.label} className="flex gap-2">
           {[true, false].map((option) => (
             <Button key={String(option)} size="sm" variant={value === option ? "primary" : "secondary"} aria-pressed={value === option}
               onClick={() => onChange(value === option && !field.required ? undefined : option)}>
@@ -51,7 +51,7 @@ function Field({ name, field, value, secret, onChange }: {
         onChange(selected.includes(id) ? selected.filter((other) => other !== id) : [...selected, id]);
       };
       control = (
-        <div role="group" aria-label={field.label} className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label={field.label} className="flex flex-wrap gap-2">
           {options.map((option) => (
             <Button key={option.id} size="sm" variant={selected.includes(option.id) ? "primary" : "secondary"}
               aria-pressed={selected.includes(option.id)} title={option.description} onClick={() => toggle(option.id)}>
@@ -92,7 +92,7 @@ function answerSummary(item: QuestionItem, t: Translate, form?: McpForm): string
 }
 
 function Prompt({ item }: { item: QuestionItem }) {
-  return <div className="selectable mt-1.5 whitespace-pre-wrap text-fg">{item.prompt}</div>;
+  return <div className="selectable mt-2 whitespace-pre-wrap text-fg">{item.prompt}</div>;
 }
 
 /** 外层的拒绝、取消按钮：只带所选的选项 ID，不带表单内容。 */
@@ -120,7 +120,7 @@ function FormRequest({ item, form, sessionId }: { item: QuestionItem; form: McpF
     <>
       <Prompt item={item} />
       <form
-        className="mt-2.5 flex flex-col gap-2"
+        className="mt-3 flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           setTouched(true);
@@ -144,7 +144,7 @@ function FormRequest({ item, form, sessionId }: { item: QuestionItem; form: McpF
             )}
           </div>
         ))}
-        <div className="flex justify-end gap-1.5">
+        <div className="flex justify-end gap-2">
           <Dismiss item={item} onAnswer={send} />
           {item.options.some((option) => option.id === "accept") && (
             <Button type="submit" variant="primary">{acceptLabel}</Button>
@@ -186,7 +186,7 @@ function UrlRequest({ item, link, sessionId }: { item: QuestionItem; link: McpUr
           <div className="text-status-error">{t("elicitation.unsafeUrl")}</div>
         )}
       </div>
-      <div className="mt-2 flex justify-end gap-1.5">
+      <div className="mt-2 flex justify-end gap-2">
         <Dismiss item={item} onAnswer={(answer) => void answerQuestion(sessionId, item.id, answer)} />
         {url && item.options.some((option) => option.id === "accept") && (
           <Button variant="primary" onClick={() => void confirm()}>{t("elicitation.confirmOpen")}</Button>

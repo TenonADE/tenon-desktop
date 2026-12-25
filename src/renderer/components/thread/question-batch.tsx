@@ -16,7 +16,7 @@ export function QuestionBatchCard(props: Props) {
   return <div data-reveal={props.item.id} className="@container">{props.item.status === "pending" ? <Waiting {...props} /> : <Settled {...props} />}</div>;
 }
 
-const optionClass = "grid grid-cols-[var(--tn-size-icon)_1fr] items-start gap-x-2.5 rounded-md px-2 py-1 group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
+const optionClass = "grid grid-cols-[var(--tn-size-icon)_1fr] items-start gap-x-2 rounded-sm px-2 py-1 group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
 const radioClass = "mt-[calc((1lh-var(--tn-size-icon))/2)] size-icon appearance-none rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-code-surface";
 
 function Waiting({ item: { id, questions }, sessionId }: Props) {
@@ -54,11 +54,11 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
 
   return (
     <section aria-label={t("batch.waiting", { count: questions.length })} className={cardClass}>
-      <div className="flex items-center gap-2 px-4 pt-3 text-ui font-medium text-status-waiting">
+      <div className="flex items-center gap-2 px-3 pt-3 text-ui font-medium text-status-waiting">
         <WaitDot />{t("batch.waiting", { count: questions.length })}
       </div>
       {questions.map(({ question, options }, at) => (
-        <fieldset key={question} disabled={!!posted || !host?.features.questionBatches} className="group min-w-0 px-2 pt-3">
+        <fieldset key={question} disabled={!!posted || !host?.features.questionBatches} className="group min-w-0 px-1 pt-3">
           <legend className="selectable float-left w-full px-2 pb-1 text-title font-medium break-words text-fg">{at + 1}. {question}</legend>
           {options.map(({ label, description }, index) => (
             <label key={label} className={cn(optionClass, "clear-both")}>
@@ -80,7 +80,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
           </div>
         </fieldset>
       ))}
-      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2 p-3">
         <span className="min-w-0 flex-1 text-ui text-fg-muted @max-[560px]:basis-full @max-[560px]:empty:hidden">
           {posted ? !posted.sent && t("batch.queued") : uploading ? t("attach.wait") : count > 0 && left > 0 && t("batch.left", { count: left })}
         </span>
@@ -109,14 +109,14 @@ function Settled({ item: { questions, results } }: Props) {
   const skipped = questions.length - (results?.filter(isAnswered).length ?? 0);
   const Icon = results ? CheckIcon : SkipForwardIcon;
   return (
-    <section className={cn(cardClass, "selectable px-4 py-3")}>
+    <section className={cn(cardClass, "selectable p-3")}>
       <p className="flex items-center gap-2 font-medium text-fg">
         <Icon aria-hidden className="size-icon shrink-0 text-fg-subtle" />
         {!results ? t("batch.skipped", { count: skipped })
           : skipped ? t("batch.partial", { answered: questions.length - skipped, skipped }) : t("batch.answered")}
       </p>
       {results ? (
-        <dl className="mt-2 ml-5.5 grid grid-cols-[fit-content(40%)_1fr] gap-x-5 gap-y-1 @max-[560px]:grid-cols-1 @max-[560px]:gap-y-0">
+        <dl className="mt-2 ml-5.5 grid grid-cols-[fit-content(40%)_1fr] gap-x-4 gap-y-1 @max-[560px]:grid-cols-1 @max-[560px]:gap-y-0">
           {questions.map(({ question, title, options }, index) => {
             const { option, text } = results[index]!;
             const answer = option === undefined ? text : options[option]!.label;

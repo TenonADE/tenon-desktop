@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { Markdown } from "./markdown";
+import { blockClass } from "./row";
 import { useExpanded } from "./scope";
 
 /** 一行说明，各段之间用点隔开，没有内容的段不显示。点在每段前面，折到行首的那个移到框外裁掉。 */
@@ -64,7 +65,7 @@ export function OpenIssues({ issues }: { issues?: readonly string[] | undefined 
   const t = useT();
   if (!issues?.length) return null;
   return (
-    <section aria-label={t("result.openIssues")} className="selectable rounded-md bg-hover px-3 py-2 text-ui">
+    <section aria-label={t("result.openIssues")} className={cn(blockClass, "selectable bg-hover text-ui")}>
       <p className="flex items-center gap-2 font-medium text-fg">
         <WarningCircleIcon aria-hidden className="size-icon shrink-0 text-fg-subtle" />{t("result.openIssues")}
         <span className="text-meta text-fg-subtle tabular-nums">{issues.length}</span>

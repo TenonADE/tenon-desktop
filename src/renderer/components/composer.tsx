@@ -128,7 +128,7 @@ export function Composer() {
         {id && <QueueTray id={id} />}
         <div ref={input.box}>
           {input.popup}
-          <div className="rounded-xl bg-raised px-2.5 pt-3.5 pb-2.5 shadow-1">
+          <div className="rounded-xl bg-raised p-3 shadow-1">
             {input.links}
             {attachments.length > 0 && <AttachmentList inputKey={key} attachments={attachments} onStatus={onStatus} onRemoved={input.focus} />}
             {/* 一直留着这个节点，建议出现时读屏才会念出来。 */}
@@ -148,21 +148,21 @@ export function Composer() {
                 disabled={opening || readOnly}
                 readOnly={creating}
                 placeholder={placeholder()}
-                className={cn("selectable block max-h-[min(240px,35vh)] w-full resize-none bg-transparent px-1.5 text-body text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", !id && "min-h-11", suggestion && "placeholder:text-transparent")}
+                className={cn("selectable block max-h-[min(240px,35vh)] w-full resize-none bg-transparent px-1 text-body text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", !id && "min-h-11", suggestion && "placeholder:text-transparent")}
               />
               {suggestion && (
-                <div aria-hidden data-suggestion className="pointer-events-none absolute inset-x-1.5 top-0 flex items-start gap-2 text-body text-fg-subtle">
+                <div aria-hidden data-suggestion className="pointer-events-none absolute inset-x-1 top-0 flex items-start gap-2 text-body text-fg-subtle">
                   <span className="line-clamp-2 min-w-0 break-words">{suggestion}</span>
                   <span className="flex h-[1.55em] shrink-0 items-center gap-1 text-meta"><Kbd>Tab</Kbd>{t("suggest.accept")}</span>
                 </div>
               )}
             </div>
             {byPath && (
-              <p role="note" className="mt-2 flex items-start gap-1.5 px-1.5 text-meta text-fg-muted">
+              <p role="note" className="mt-2 flex items-start gap-1.5 px-1 text-meta text-fg-muted">
                 <InfoIcon aria-hidden className="mt-0.5 size-icon shrink-0" />{t("attach.noImages", { name: capitalize(runtime.harness) })}
               </p>
             )}
-            {pending && <p id="input-pending" className="mt-2 px-1.5 text-meta text-fg-muted">{t(pending)}</p>}
+            {pending && <p id="input-pending" className="mt-2 px-1 text-meta text-fg-muted">{t(pending)}</p>}
             <div className="mt-3 flex items-center gap-0.5">
               {!readOnly && <AttachButton onAdded={input.focus} />}
               {writable && input.trigger}
@@ -183,7 +183,7 @@ export function Composer() {
               </button>
             </div>
           </div>
-          <div className="mt-2.5 flex items-center gap-2 text-meta">
+          <div className="mt-2 flex items-center gap-2 text-meta">
             <Computer />
             {id || topic ? <TaskProject /> : <><ProjectPicker /><PluginPicker /></>}
             <span className="flex-1" />

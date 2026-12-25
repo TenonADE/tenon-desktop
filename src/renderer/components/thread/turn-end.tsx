@@ -4,17 +4,19 @@ import type { AgentMessageItem, ErrorItem } from "@tenonade/protocol";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
+import { cn } from "@/lib/cn";
 import type { TurnEndItem } from "@/lib/group-timeline";
 import { turnErrorText } from "@/lib/runtime-status";
 import { forkSession, openTopicFrom } from "@/state/actions";
 import { isSuperAgent, sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
+import { blockClass } from "./row";
 import { CopyButton } from "./sections";
 import { TurnStats } from "./turn-stats";
 
 /** 出错的说明，detail 是助手报的原文。 */
 function Failure({ title, detail, role }: { title: string; detail?: string | undefined; role?: "alert" | undefined }) {
   return (
-    <div role={role} className="flex gap-2 rounded-md bg-status-error-surface px-3 py-2 text-ui">
+    <div role={role} className={cn(blockClass, "flex gap-2 bg-status-error-surface text-ui")}>
       <WarningIcon aria-hidden className="mt-px size-icon-toolbar shrink-0 text-status-error" />
       <div className="selectable min-w-0 wrap-break-word whitespace-pre-wrap">
         <p className={detail ? "font-medium text-fg" : "text-fg"}>{title}</p>

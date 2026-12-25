@@ -13,7 +13,7 @@ import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtime
 import { useT } from "@/i18n";
 import { BriefHead, LongText, Note, OpenIssues } from "./brief";
 import { Markdown } from "./markdown";
-import { cardClass, WallNote } from "./row";
+import { blockClass, cardClass, WallNote } from "./row";
 import { useExpanded } from "./scope";
 
 const STATE_TONE: Partial<Record<DelegationState, string>> = {
@@ -45,7 +45,7 @@ function Result({ id, receipt, summary }: { id: string; receipt: DelegationRecei
       {open ? <Markdown id={id} text={receipt.text} /> : <LongText id={`${id}/summary`} text={text || receipt.reason || t("delegation.noReply")} />}
       <OpenIssues issues={openIssues} />
       {decision && (
-        <section className="rounded-md bg-status-waiting-surface px-3 py-2 text-ui">
+        <section className={cn(blockClass, "bg-status-waiting-surface text-ui")}>
           <p className="font-medium text-status-waiting">{t("result.decision")}</p>
           <p className="mt-1 wrap-break-word text-fg">{decision}</p>
         </section>
