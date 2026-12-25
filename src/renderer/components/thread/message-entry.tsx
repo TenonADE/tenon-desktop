@@ -5,11 +5,12 @@ import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
 import { spokenText, wakeOf, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
+import { firstLine } from "@/lib/steps";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { openPeerSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
-import { peerHostId, peerHostName, sessionHost, pluginName, useApp, useSlice } from "@/state/store";
+import { peerHostId, peerHostName, sessionHost, pluginName, titleOf, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { LiveContext } from "./code-block";
 import { Markdown } from "./markdown";
@@ -80,19 +81,28 @@ function RemoteLink({ peerId, id, title, hostId }: { peerId: string; id: string;
   );
 }
 
+/** 其他对话插进来的话，和派出的任务请求批准。查不到对方的名字时只写类别。 */
+function ChatInput({ origin, text, sessionId }: { origin: NonNullable<UserMessageItem["origin"]>; text: string; sessionId: string }) {
+  const t = useT();
+  const task = useSlice(sessionId, ({ items }) => {
+    const item = items.find((entry) => entry.type === "delegation" && entry.delegation.id === origin.delegationId);
+    return item?.type === "delegation" ? firstLine(item.task) : undefined;
+  });
+  const sender = useApp((state) => origin.sessionId ? state.sessions[origin.sessionId]?.session : undefined);
+  const title = origin.kind === "delegation"
+    ? task ? t("message.approvalFrom", { name: task }) : t("message.approvalFromTask")
+    : sender ? t("message.chatInput", { name: titleOf(sender) }) : t(origin.remote ? "message.remoteInput" : "message.otherInput");
+  return <InfoRow icon={<GitBranchIcon />} title={title}>{text}</InfoRow>;
+}
+
 export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessionId: string }) {
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const wake = useSlice(sessionId, (slice) => wakeOf(slice.items, slice.pluginTurns, item));
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
   const at = useSlice(sessionId, (slice) => (item.turnId ? slice.turnTimes[item.turnId]?.startedAt : undefined));
-  const t = useT();
   const { origin } = item;
   if (origin?.kind === "plugin") return <PluginWake item={item} wake={{ pluginId: origin.pluginId! }} sessionId={sessionId} />;
-  if (origin) {
-    const title = origin.kind === "delegation" ? t("message.approvalFrom", { id: origin.delegationId! })
-      : t(origin.remote ? "message.remoteInput" : "message.sessionInput", { id: origin.sessionId! });
-    return <InfoRow icon={<GitBranchIcon />} title={title}>{item.text}</InfoRow>;
-  }
+  if (origin) return <ChatInput origin={origin} text={item.text} sessionId={sessionId} />;
   const text = spokenText(item);
   const entry = wake ? <PluginWake sessionId={sessionId} item={item} wake={wake} /> : (
     <div className="flex flex-col items-end gap-2">
