@@ -44,7 +44,20 @@ function linkDemo(d: MockDaemon, parent: string, turn: Turn, macbook: MockDaemon
   } }), 5000);
 }
 
-const DEMOS = { 演示对话链接: linkDemo };
+/** 回复结束后后台命令还在跑，过一会儿结束。 */
+function backgroundDemo(d: MockDaemon, sessionId: string, turn: Turn): void {
+  d.append(sessionId, { type: "ItemAdded", item: {
+    type: "agentMessage", id: d.id("msg"), turnId: turn.id, status: "completed", text: "完整构建放到后台跑了，大约要几分钟，跑完我再说结果。",
+  } });
+  d.update(sessionId, { ...d.sessions.get(sessionId)!.session, background: true });
+  d.endTurn(sessionId, turn.id, "completed");
+  setTimeout(() => {
+    const { background: _, ...session } = d.sessions.get(sessionId)!.session;
+    d.update(sessionId, session);
+  }, 5000);
+}
+
+const DEMOS = { 演示对话链接: linkDemo, 演示后台命令: backgroundDemo };
 
 /** 这句话对应一段演示时播放它，返回 true。新建的对话要先等助手启动。 */
 export function playChatDemo(d: MockDaemon, sessionId: string, turn: Turn, macbook: MockDaemon, peerId: string): boolean {

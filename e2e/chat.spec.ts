@@ -2,6 +2,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { send, withDesktop } from "./desktop";
 
+const feed = (page: Page) => page.locator(".tn-feed > *");
+const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
 const heading = (page: Page, title: string) => page.getByRole("heading", { level: 1, name: title });
 
 test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开，其他电脑上的也能打开，找不到的只显示标题", async () => {
@@ -27,5 +29,18 @@ test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开
     await link("真机安装测试").click();
     await expect(heading(page, "受托：真机安装测试")).toBeVisible();
     await expect(page.locator("header")).toContainText("MacBook");
+  });
+});
+
+test("模拟 daemon · 回复结束后后台还在跑，末尾写明，跑完后消失", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await send(page, "演示后台命令");
+    const note = page.locator(".tn-feed").getByText("后台还在跑", { exact: true });
+    await expect(note).toBeInViewport();
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+    await expect(note).toHaveCount(0, { timeout: 10_000 });
+    await expect.poll(() => fromEnd(page)).toBe(0);
   });
 });
