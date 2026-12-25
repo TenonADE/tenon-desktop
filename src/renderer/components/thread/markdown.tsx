@@ -1,6 +1,6 @@
 // Markdown 渲染：remark/rehype 生成 hast，再转成 React 元素。按块切分并逐块缓存，
 // 流式输出时只有最后一块重新解析。
-import type { Element, ElementContent } from "hast";
+import type { Element, ElementContent, Nodes, Text } from "hast";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
 import { createContext, memo, useContext, type ReactNode } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
@@ -23,6 +23,27 @@ function textOf(node: ElementContent): string {
   if (node.type === "text") return node.value;
   if (node.type === "element") return node.children.map(textOf).join("");
   return "";
+}
+
+const CJK = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\u3000-\\u303f\\uff01-\\uff60";
+/** 中英文共用的标点，只有另一边是中文时才算中文。 */
+const SHARED = "“”‘’…—·";
+const CJK_BREAK = new RegExp(`(?<=[${CJK}])\\n(?=[${CJK}${SHARED}])|(?<=[${SHARED}])\\n(?=[${CJK}])`, "gu");
+
+/** 单个换行会显示成空格，两边都是中文时去掉。换行可能挨着加粗和链接，所以连着前后的文字一起看。代码不动。 */
+function joinCjkLines(tree: Nodes) {
+  const texts: [at: number, node: Text][] = [];
+  let all = "";
+  const visit = (node: Nodes) => {
+    if (node.type === "text") {
+      texts.push([all.length, node]);
+      all += node.value;
+    } else if (node.type === "element" && (node.tagName === "code" || node.tagName === "pre")) all += "\0";
+    else if ("children" in node) node.children.forEach(visit);
+  };
+  visit(tree);
+  const breaks = new Set(Array.from(all.matchAll(CJK_BREAK), ({ index }) => index));
+  for (const [at, node] of texts) node.value = node.value.replace(/\n/g, (line, index: number) => (breaks.has(at + index) ? "" : line));
 }
 
 /** 当前渲染的块在整条消息里的编号，代码块用它记住有没有展开。 */
@@ -85,19 +106,22 @@ const components: Partial<Components> = {
   code: InlineCode,
 };
 
-const Block = memo(function Block({ source }: { source: string }) {
+const Block = memo(function Block({ source, keepLines }: { source: string; keepLines: boolean }) {
   const tree = processor.runSync(processor.parse(source));
+  if (!keepLines) joinCjkLines(tree);
   return toJsxRuntime(tree, { Fragment, jsx, jsxs, components, passNode: true });
 });
 
 /** id 用来记住代码块的展开状态，消息用条目 ID。 */
 export function Markdown({ id, text, className }: { id: string; text: string; className?: string }) {
   const blocks = splitMarkdownBlocks(text);
+  // 审批的说明按原样换行，不合并。
+  const keepLines = !!className?.includes("whitespace-pre-line");
   return (
     <div className={cn("prose-tn selectable", className)}>
       {blocks.map((block, index) => (
         <BlockContext key={index} value={`${id}/${index}`}>
-          <Block source={block} />
+          <Block source={block} keepLines={keepLines} />
         </BlockContext>
       ))}
     </div>
