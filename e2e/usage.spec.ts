@@ -30,7 +30,7 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
     // 48 秒里有 12 秒在跑命令，速度只按剩下的 36 秒算。
     await expect(stats(page)).toHaveText("48 秒 · 输出 3.5K token · 98 token/秒");
     await shot(page, "turn-end");
-    let popup = await details(page, /^对话长度 37%/);
+    let popup = await details(page, /^上下文 37%/);
     for (const text of ["Messages", "后过期", "本轮", "整个任务", "缓存命中率", "$1.28", "有些请求没有报告输出"]) await expect(popup).toContainText(text);
     await expect(popup).toContainText("Claude 额度");
     await expect(popup.locator("[data-request]")).toHaveCount(11);
@@ -47,28 +47,28 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
     await page.keyboard.press("Escape");
 
     await open(page, "Codex 用量");
-    popup = await details(page, /^对话长度/);
+    popup = await details(page, /^上下文/);
     await expect(popup).toContainText("缓存命中率");
     await expect(popup).not.toContainText("费用");
     await expect(popup).not.toContainText("过期");
     await page.keyboard.press("Escape");
 
     await open(page, "Pi 用量");
-    popup = await details(page, /^对话长度/);
+    popup = await details(page, /^上下文/);
     await expect(popup).toContainText("费用（本次运行）$0.083");
     await page.keyboard.press("Escape");
 
     await open(page, "agy 用量");
-    popup = await details(page, /^对话长度/);
+    popup = await details(page, /^上下文/);
     await expect(popup).toContainText("26K / 1M");
     await page.keyboard.press("Escape");
 
     // Grok 没有占用，每条是一整轮的合计。
     await open(page, "Grok 用量");
-    await expect(page.getByRole("button", { name: /^对话长度/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^上下文/ })).toHaveCount(0);
     popup = await details(page, /^用量$/);
     await expect(popup).toContainText("grok-5 · 4 次请求合计");
-    await expect(popup).not.toContainText("对话长度");
+    await expect(popup).not.toContainText("上下文");
     await shot(page, "details-grok");
   });
 });
@@ -82,7 +82,7 @@ test("模拟 daemon · Domo 快满时提示，整理后仍是同一个对话", a
     await shot(page, "hint-80");
     await expect(page.getByText("整理对话没有成功，接着用原来的对话")).toBeVisible();
     await expect(page.getByText("Runtime start failed")).toBeVisible();
-    const popup = await details(page, /^对话长度 82%/);
+    const popup = await details(page, /^上下文 82%/);
     await expect(popup.getByRole("button", { name: "整理对话" })).toBeEnabled();
     await expect(popup).toContainText("费用（上次整理或换助手后）");
     await shot(page, "details-super-agent");
@@ -103,7 +103,7 @@ test("模拟 daemon · Domo 快满时提示，整理后仍是同一个对话", a
 
     // 普通任务没有整理入口。
     await open(page, "Claude 用量");
-    await expect((await details(page, /^对话长度/)).getByRole("button", { name: "整理对话" })).toHaveCount(0);
+    await expect((await details(page, /^上下文/)).getByRole("button", { name: "整理对话" })).toHaveCount(0);
   });
 });
 
@@ -134,7 +134,7 @@ test("模拟 daemon · 英文、深色和最小窗口", async () => {
     const page = await start();
     await open(page, "Claude 用量");
     await expect(stats(page)).toHaveText("48s · 3.5K output tokens · 98 tokens/s");
-    await details(page, /^Conversation length 37%/);
+    await details(page, /^Context 37%/);
     await shot(page, "details-en");
     await page.keyboard.press("Escape");
     await open(page, agent);
@@ -143,7 +143,7 @@ test("模拟 daemon · 英文、深色和最小窗口", async () => {
       BrowserWindow.getAllWindows()[0]!.setSize(760, 520);
     });
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(760);
-    const popup = await details(page, /^Conversation length 82%/);
+    const popup = await details(page, /^Context 82%/);
     const area = (await popup.boundingBox())!;
     expect(area.y).toBeGreaterThanOrEqual(0);
     expect(area.x + area.width).toBeLessThanOrEqual(760);
@@ -153,14 +153,14 @@ test("模拟 daemon · 英文、深色和最小窗口", async () => {
     // 正在回复时不能整理，说明原因。
     await page.getByRole("textbox", { name: "Message" }).fill("Keep going");
     await page.getByRole("button", { name: "Send", exact: true }).click();
-    const busy = await details(page, /^Conversation length/);
+    const busy = await details(page, /^Context/);
     await expect(busy).toContainText("Available when this reply finishes");
     await expect(busy.getByRole("button", { name: "Tidy up" })).toBeDisabled();
     await shot(page, "narrow-dark-en-blocked");
     await page.keyboard.press("Escape");
     await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 860));
     await open(page, "Claude 用量");
-    await details(page, /^Conversation length 37%/);
+    await details(page, /^Context 37%/);
     await shot(page, "details-dark");
   });
 });

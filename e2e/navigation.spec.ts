@@ -100,7 +100,7 @@ test("模拟 daemon · 五个助手的品牌图标都能显示，英文界面有
   await withDesktop("mock", async (start, home) => {
     seedLanguage(join(home, "profile"), "en");
     const page = await start();
-    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     for (const mark of ["claude", "codex", "pi", "agy", "grok"]) {
       await expect(page.getByRole("menu").locator(`svg[data-mark="${mark}"]`).first()).toBeVisible();
     }

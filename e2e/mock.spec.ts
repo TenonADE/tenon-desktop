@@ -135,7 +135,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
 
     // 选择器里显示探测状态和 CLI 版本，不可用的 Runtime 给一句提示和刷新按钮。
     await page.getByRole("button", { name: "新任务", exact: true }).click();
-    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("可用 · v2.1.0");
     await expect(page.getByRole("menuitemradio", { name: /^claude\/work/ })).toContainText("探测中");
     await expect(page.getByRole("menuitemradio", { name: /^agy\/personal/ })).toContainText("未登录 · v1.6.1");

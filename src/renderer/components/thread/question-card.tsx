@@ -66,14 +66,29 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
   return (
     <div className="mt-1.5">
       <div className="selectable whitespace-pre-wrap text-fg">{item.prompt}</div>
-      {item.options.length > 0 && (
+      {item.options.some(({ description }) => description) ? (
+        <div className="mt-2 space-y-0.5">
+          {item.options.map(({ id, label, description }) => (
+            <button
+              key={id} type="button" aria-label={label} aria-description={description}
+              aria-pressed={direct ? undefined : selected.includes(id)} onClick={() => toggle(id)}
+              className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 aria-pressed:bg-selected"
+            >
+              <span className="min-w-0 flex-1 break-words">
+                <span className="block font-medium text-fg">{label}</span>
+                {description && <span className="block text-fg-muted">{description}</span>}
+              </span>
+              {selected.includes(id) && <CheckIcon className="mt-0.5 size-icon shrink-0 text-link" />}
+            </button>
+          ))}
+        </div>
+      ) : item.options.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {item.options.map((option) => (
             <Button
               key={option.id}
               variant={selected.includes(option.id) ? "primary" : "secondary"}
               aria-pressed={direct ? undefined : selected.includes(option.id)}
-              title={option.description}
               onClick={() => toggle(option.id)}
             >
               {selected.includes(option.id) && <CheckIcon />}

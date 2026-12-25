@@ -79,33 +79,33 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
     await expect(mode("每一步都问我")).toBeVisible();
 
     // 搜索并用键盘选模型，再选深度。
-    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     const search = page.getByRole("combobox", { name: "找模型" });
     await expect(search).toBeFocused();
     await search.fill("sonnet");
     await expect(page.getByRole("option")).toHaveCount(1);
     await page.keyboard.press("Enter");
-    await page.getByRole("radio", { name: "高", exact: true }).click();
+    await page.getByRole("radio", { name: "High", exact: true }).click();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Sonnet 5.6 · 高" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sonnet 5.6 · High" })).toBeVisible();
     await waiting(page, "换个模型试试");
-    await expect(page.getByRole("button", { name: "Sonnet 5.6 · 高" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sonnet 5.6 · High" })).toBeVisible();
     await expect(mode("每一步都问我")).toBeVisible();
 
     // 已有任务里没有换助手，改动从下一轮生效：这一轮结束后配置仍是新选的。
-    await page.getByRole("button", { name: "Sonnet 5.6 · 高" }).click();
+    await page.getByRole("button", { name: "Sonnet 5.6 · High" }).click();
     await expect(page.getByRole("menuitemradio")).toHaveCount(0);
     await expect(page.getByText("从下一轮开始生效")).toBeVisible();
     await page.getByRole("option", { name: /^Opus/ }).click();
     await page.keyboard.press("Escape");
     // 新模型也有这一档深度，保留。
-    await expect(page.getByRole("button", { name: "Opus 5.6 · 高" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Opus 5.6 · High" })).toBeVisible();
     await page.getByRole("button", { name: /^拒绝/ }).click();
     await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
     await send(page, "再来一轮");
     await expect(page.getByText("收到：「再来一轮」")).toBeVisible();
     // 发出后没有退回旧模型。
-    await expect(page.getByRole("button", { name: "Opus 5.6 · 高" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Opus 5.6 · High" })).toBeVisible();
   });
 });
 
@@ -175,12 +175,12 @@ test("模拟 daemon · 进行中插话和排队：马上说、修改、移除、
   });
 });
 
-test("模拟 daemon · 对话长度和额度：百分比常驻，点开看明细", async () => {
+test("模拟 daemon · 上下文和额度：百分比常驻，点开看明细", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await waiting(page, "看看用量");
-    await expect(page.getByRole("button", { name: "额度 40%" })).toBeVisible();
-    const context = page.getByRole("button", { name: "对话长度 23%" });
+    await expect(page.getByRole("button", { name: "5 小时额度 40%" })).toBeVisible();
+    const context = page.getByRole("button", { name: "上下文 23%" });
     await context.click();
     const details = page.getByRole("dialog");
     await expect(details).toContainText("46K / 200K");
@@ -190,7 +190,7 @@ test("模拟 daemon · 对话长度和额度：百分比常驻，点开看明细
     await page.keyboard.press("Escape");
     // 没有上报过的任务不显示。
     await openEarlier(page, "整理 README");
-    await expect(page.getByRole("button", { name: /^对话长度/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^上下文/ })).toHaveCount(0);
   });
 });
 
@@ -208,17 +208,17 @@ test("模拟 daemon · 最小窗口：文字逐级收起，按钮仍有名字，
       expect(area.y + area.height).toBeLessThanOrEqual(view[1]!);
     };
     await expect(box(page)).toBeInViewport();
-    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "找模型" })).toBeVisible();
     await inside("dialog");
     await page.getByRole("option", { name: /^Opus/ }).click();
-    await page.getByRole("radio", { name: "最高" }).click();
+    await page.getByRole("radio", { name: "Max" }).click();
     await shot(page, "composer-min-model");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // 主区 504 宽：深度收起，名字里仍读得到。
-    const model = page.getByRole("button", { name: "Opus 5.6 · 最高" });
-    await expect(model.getByText("最高")).toBeHidden();
+    const model = page.getByRole("button", { name: "Opus 5.6 · Max" });
+    await expect(model.getByText("Max")).toBeHidden();
     await expect(model.getByText("Opus 5.6")).toBeVisible();
     await page.getByRole("button", { name: "跟随助手" }).click();
     await expect(page.getByRole("menu").getByText("完全放手")).toBeVisible();

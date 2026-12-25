@@ -16,8 +16,8 @@ export function QuestionBatchCard(props: Props) {
   return <div data-reveal={props.item.id} className="@container">{props.item.status === "pending" ? <Waiting {...props} /> : <Settled {...props} />}</div>;
 }
 
-const optionClass = "grid grid-cols-[var(--tn-size-icon)_fit-content(60%)_1fr] items-baseline gap-x-2.5 rounded-md px-2 py-1 @max-[560px]:grid-cols-[var(--tn-size-icon)_1fr] group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
-const radioClass = "size-icon appearance-none self-center rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-code-surface";
+const optionClass = "grid grid-cols-[var(--tn-size-icon)_1fr] items-start gap-x-2.5 rounded-md px-2 py-1 group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
+const radioClass = "mt-[calc((1lh-var(--tn-size-icon))/2)] size-icon appearance-none rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-code-surface";
 
 function Waiting({ item: { id, questions }, sessionId }: Props) {
   const t = useT();
@@ -64,9 +64,9 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
             <label key={label} className={cn(optionClass, "clear-both")}>
               <input {...radio(at, index)} />
               <span className="min-w-0 break-words text-fg">
-                {label}{index === 0 && <span className="ml-2 text-meta whitespace-nowrap text-link">{t("batch.recommended")}</span>}
+                <span>{label}</span>{index === 0 && <span className="ml-2 text-meta whitespace-nowrap text-link">{t("batch.recommended")}</span>}
+                {" "}<span className="ml-2 text-fg-muted @max-[560px]:ml-0 @max-[560px]:block">{description}</span>
               </span>
-              <span className="min-w-0 text-ui break-words text-fg-muted @max-[560px]:col-start-2">{description}</span>
             </label>
           ))}
           <div className={optionClass}>
@@ -75,7 +75,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
               type="text" aria-label={t("batch.ownOf", { question })} placeholder={t("batch.own")} maxLength={2000} value={picks[at]!.text ?? ""}
               onClick={() => set(at, { choice: "own" })}
               onChange={(event) => set(at, { choice: "own", text: event.target.value })}
-              className="selectable col-start-2 -col-end-1 w-full min-w-0 bg-transparent text-fg outline-none placeholder:text-fg-subtle"
+              className="selectable w-full min-w-0 bg-transparent text-fg outline-none placeholder:text-fg-subtle"
             />
           </div>
         </fieldset>

@@ -40,6 +40,12 @@ test("提问卡 · 逐题选、再点取消、自己输入，只答一部分也�
     await expect(button(page, "发送")).toBeDisabled();
     await expect(question(page, "1. 首版支持哪种格式？").getByRole("radio").first()).toHaveAccessibleName(/^CSV\s*推荐\s*Excel/);
     await shot(page, "question-batch-waiting");
+    // 圆圈和选项名的第一行对齐。
+    const offsets = await card(page).locator("label").evaluateAll((all) => all.map((el) => {
+      const [dot, name] = [el.children[0]!.getBoundingClientRect(), el.children[1]!.getClientRects()[0]!];
+      return Math.abs(dot.top + dot.height / 2 - (name.top + parseFloat(getComputedStyle(el).lineHeight) / 2));
+    }));
+    expect(Math.max(...offsets)).toBeLessThan(1.5);
 
     const format = question(page, "1. 首版支持哪种格式？");
     const csv = format.getByRole("radio", { name: /^CSV/ });

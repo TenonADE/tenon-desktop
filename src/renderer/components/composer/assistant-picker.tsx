@@ -12,7 +12,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/remote";
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
-import { choiceLabel, defaultModelName, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
+import { activeModel, choiceLabel, defaultModelName, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { carryMode } from "@/lib/topics";
 import { changeConfig, errorText, loadRemoteRuntimes, refreshRuntime, setDraft } from "@/state/actions";
 import { composerHost, capitalize, peerHostId, runtimeLabel, sessionRuntimeLabel, useApp, type Draft } from "@/state/store";
@@ -197,10 +197,10 @@ export function Models({ runtime, config, inTask = false, onChange }: {
   );
 }
 
-/** 按钮上的名字：选了模型显示模型，没选显示助手。新任务选了其他电脑时带上电脑名。 */
+/** 按钮上的名字：显示实际会用的模型，助手没说明默认模型时显示助手。新任务选了其他电脑时带上电脑名。 */
 function useLabel(runtime: Runtime | undefined, config: SessionConfig): string {
   const t = useT();
-  const model = findModel(runtime, config)?.label;
+  const model = activeModel(runtime, config)?.label;
   return useApp((state) => {
     if (state.selectedId) return model ?? sessionRuntimeLabel(state, state.selectedId);
     const { runtimeId, remote } = state.draft;
@@ -231,7 +231,7 @@ export function AssistantPicker() {
     setDraft({ runtimeId, remote, config: carried });
   };
   const label = useLabel(runtime, config);
-  const options = findModel(runtime, config)?.optionDescriptors ?? [];
+  const options = activeModel(runtime, config)?.optionDescriptors ?? [];
   const [depth] = options.flatMap((option) => {
     if (option.type !== "select") return [];
     const picked = option.options.find((item) => item.id === optionValue(config, option));
@@ -258,9 +258,9 @@ export function AssistantPicker() {
       if (open && !inTask && mirrors) void loadRemoteRuntimes(hostId);
     }}>
       <Tooltip content={name}>
-        <PopoverTrigger render={<ToolButton aria-label={name} />}>
+        <PopoverTrigger render={<ToolButton aria-label={name} data-harness={runtime?.harness} />}>
           <HarnessMark name={runtime?.harness ?? ""} />
-          <span className={cn("max-w-48 truncate", config.modelId && "font-medium text-link")}>{label}</span>
+          <span className="max-w-48 truncate font-medium text-fg">{label}</span>
           {depth && <span className="@max-[560px]:hidden">{depth}</span>}
           {fast && <LightningIcon className="size-icon-sm! @max-[560px]:hidden" aria-label={t("option.fast")} />}
           <CaretDownIcon className="size-icon-sm!" />

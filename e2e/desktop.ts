@@ -198,7 +198,7 @@ export function taskById(page: Page, sessionId: string) {
 }
 
 export async function chooseRuntime(page: Page, name: string, account: string) {
-  await page.getByRole("button", { name: "Claude", exact: true }).click();
+  await page.locator("button[data-harness]").click();
   // 选项名后面跟着探测状态和 CLI 版本。
   const item = page.getByRole("menuitemradio", { name: new RegExp("^" + name + "/" + account) });
   await expect(item).toContainText("可用");
@@ -207,7 +207,7 @@ export async function chooseRuntime(page: Page, name: string, account: string) {
   await item.click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toBeHidden();
-  await expect(page.getByRole("button", { name: new RegExp("^" + name + "$", "i") })).toBeVisible();
+  await expect(page.locator(`button[data-harness="${name}"]`)).toBeVisible();
 }
 
 /** 点子菜单里的一项。先移过去：鼠标还在上一级菜单时，子菜单不接受点击。 */

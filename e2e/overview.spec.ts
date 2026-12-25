@@ -122,7 +122,7 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     await expect(info).toContainText("本机");
     await expect(info).toContainText("Claude默认（Opus 5.6）");
     await expect(info).toContainText("额度 · 5 小时40%");
-    await expect(info).not.toContainText("对话长度");
+    await expect(info).not.toContainText("上下文");
     const plan = section(card(page), /^计划/);
     await expect(plan.getByRole("button")).toHaveText("计划4/4");
     await expect(plan.getByRole("listitem")).toHaveText([/核对现有分支$/, /接入短信验证码$/, /替换登录页$/, /跑全部测试$/]);
@@ -210,7 +210,7 @@ test("任务概览 · 进行中内容跟着更新，滚动位置不动", async (
     await expect.poll(() => scrollTop(page)).toBeLessThan(end);
     const from = await scrollTop(page);
 
-    await expect(section(card(page), "任务信息")).toContainText("对话长度92%");
+    await expect(section(card(page), "任务信息")).toContainText("上下文92%");
     await expect(section(card(page), "改动的文件 6")).toBeVisible();
     const commands = section(card(page), "命令").getByRole("button");
     await expect(commands).toHaveText(["命令5", "pnpm test等待中", "pnpm vitest run code-login失败", "另外 3 条"]);

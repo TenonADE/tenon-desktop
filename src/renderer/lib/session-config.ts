@@ -37,9 +37,13 @@ export const sameConfig = (a: SessionConfig, b: SessionConfig) => fingerprint(a)
 export const findModel = (runtime: Runtime | undefined, config: SessionConfig): RuntimeModel | undefined =>
   runtime?.models.find((model) => model.id === config.modelId);
 
+/** 实际会用的模型：选了的，或助手说明的默认模型。 */
+export const activeModel = (runtime: Runtime | undefined, config: SessionConfig): RuntimeModel | undefined =>
+  findModel(runtime, { modelId: config.modelId ?? runtime?.defaultModelId });
+
 /** 不选模型时的名称。助手说明了实际会用哪个模型时一并写出。 */
 export function defaultModelName(runtime: Runtime | undefined): string {
-  const model = findModel(runtime, { modelId: runtime?.defaultModelId })?.label;
+  const model = activeModel(runtime, {})?.label;
   return model ? t("assistant.defaultModelNamed", { model }) : t("assistant.defaultModel");
 }
 
@@ -60,7 +64,7 @@ export function withOption(config: SessionConfig, id: string, value: string | bo
 
 export const optionValue = (config: SessionConfig, option: ModelOptionDescriptor) => config.options?.[option.id] ?? option.defaultValue;
 
-// 各助手给深度起的编号不同，取值是同一套英文词。
+// 各助手给深度起的编号不同，取值是同一套英文词，不翻译，和助手自己的叫法一致。
 const EFFORT = ["effort", "thinking", "reasoning_effort"];
 
 export function optionLabel(option: ModelOptionDescriptor): string {
@@ -69,6 +73,5 @@ export function optionLabel(option: ModelOptionDescriptor): string {
 }
 
 export function choiceLabel(option: ModelOptionDescriptor, choice: { id: string; label: string }): string {
-  const key = `effort.${choice.id}`;
-  return EFFORT.includes(option.id) && hasMessage(key) ? t(key) : choice.label;
+  return EFFORT.includes(option.id) ? choice.label.charAt(0).toUpperCase() + choice.label.slice(1) : choice.label;
 }

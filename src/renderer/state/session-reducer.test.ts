@@ -24,7 +24,7 @@ const view = ({
 });
 
 describe("reduceSession", () => {
-  it("对话长度沿用同一 Run 上次的上报，换 Run 后没有新数据就不显示", () => {
+  it("上下文占用沿用同一 Run 上次的上报，换 Run 后没有新数据就不显示", () => {
     const at = { sessionId: "s", seq: 1 };
     const turn = (id: string, runId: string): SessionEvent =>
       ({ type: "TurnStarted", ...at, turn: { type: "Turn", id, runId, text: "", config: {}, status: "running" } });

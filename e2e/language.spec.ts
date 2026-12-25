@@ -48,7 +48,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await page.getByRole("button", { name: "New task" }).click();
     await expect(page.getByRole("heading", { name: /^(Good |It's late)/ })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", /^Describe what you want to do/);
-    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("Ready · v2.1.0");
     await page.keyboard.press("Escape");
     await shot(page, "i18n-new-session-en");

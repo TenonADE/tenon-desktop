@@ -177,7 +177,7 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
       }
     }
     case "UsageUpdated": {
-      // 不是每次上报都带对话长度，同一 Run 内沿用上次的。
+      // 不是每次上报都带上下文占用，同一 Run 内沿用上次的。
       const previous = slice.usage?.runId === event.runId ? slice.usage : undefined;
       const { type: _type, sessionId: _session, seq: _seq, request: _request, ...reported } = event;
       const usage = { ...previous, ...reported };

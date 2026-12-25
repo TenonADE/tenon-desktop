@@ -46,7 +46,7 @@ test("模拟 daemon · 新任务换电脑，项目和助手跟着换，写好的
     const page = await start();
     const main = page.getByRole("main");
     await expect(computer(page, "MacBook")).toBeVisible();
-    await expect(main.getByRole("button", { name: "Claude", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Opus 5.6 · Medium", exact: true })).toBeVisible();
     const box = page.getByRole("textbox", { name: "消息" });
     await box.fill("跑一遍真机测试");
     await main.getByRole("button", { name: "电脑：本机" }).click();

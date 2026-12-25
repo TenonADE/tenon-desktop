@@ -51,9 +51,9 @@ describe("模型和选项", () => {
     expect(sameConfig(config, { modelId: "big" })).toBe(false);
   });
 
-  it("认识的深度用界面语言，不认识的显示助手给的名字", () => {
+  it("深度的取值用英文，不翻译", () => {
     expect(optionLabel(effort("low"))).toBe("思考深度");
-    expect(choiceLabel(effort("low"), { id: "low", label: "low" })).toBe("低");
+    expect(choiceLabel(effort("low"), { id: "low", label: "low" })).toBe("Low");
     expect(choiceLabel(effort("low"), { id: "turbo", label: "Turbo" })).toBe("Turbo");
     expect(optionLabel({ type: "boolean", id: "beta", label: "Beta" })).toBe("Beta");
   });

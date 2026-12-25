@@ -89,7 +89,7 @@ const effort = (...levels: [string, ...string[]]): SelectOptionDescriptor => {
   return { type: "select", id: "effort", label: "Reasoning effort", options: [first!, ...rest] };
 };
 const claudeModels: RuntimeModel[] = [
-  { id: "opus", label: "Opus 5.6", optionDescriptors: [effort("low", "medium", "high", "xhigh", "max"), { type: "boolean", id: "fast", label: "Fast mode" }] },
+  { id: "opus", label: "Opus 5.6", optionDescriptors: [{ ...effort("low", "medium", "high", "xhigh", "max"), defaultValue: "medium" }, { type: "boolean", id: "fast", label: "Fast mode" }] },
   { id: "sonnet", label: "Sonnet 5.6", optionDescriptors: [effort("low", "medium", "high")] },
   { id: "haiku", label: "Haiku 5.5", optionDescriptors: [] },
 ];
@@ -351,6 +351,16 @@ function liveReply(text: string): Step[] {
     return [
       { tool: "execute", title: "完整构建", command: "pnpm build", output: "built in 6.0s\n", ms: 6000 },
       { say: "构建通过。" },
+    ];
+  }
+  // 用来看每个选项都带说明的提问。
+  if (text.includes("带说明的提问")) {
+    return [
+      { ask: "Domo 的名字怎么来？", options: [
+        { id: "own", label: "必填，由用户起", description: "输入框留空，提示“例如：Tenon 发布”。多个 Domo 容易分清，代价是每次要想一个名字，建好以后也只能由用户自己修改。" },
+        { id: "default", label: "预填默认名，可以改", description: "直接点创建也行。" },
+      ] },
+      { say: "记下了。" },
     ];
   }
   // 用来看一行放不下的命令。

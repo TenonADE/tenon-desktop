@@ -9,14 +9,15 @@ import { ToolButton } from "./tool-button";
 import { Bar, percent, Ring, tone, useUsage } from "./usage";
 import { UsageDetails } from "./usage-details";
 
-/** 对话长度、用量和额度，点开看同一份明细。没有数据的不显示。 */
+/** 上下文、用量和额度，点开看同一份明细。没有数据的不显示。 */
 export function Usage({ id }: { id: string }) {
   const t = useT();
   useEffect(() => watchUsage(id), [id]);
   const { full, windows } = useUsage(id);
   const measured = useRecords(id).length > 0;
-  const used = windows?.flatMap((window) => window.usedRatio ?? []) ?? [];
-  const highest = used.length ? Math.max(...used) : undefined;
+  // 用得最多的一段额度，写明是哪一段。
+  const highest = windows?.filter((window) => window.usedRatio !== undefined).toSorted((a, b) => b.usedRatio! - a.usedRatio!)[0];
+  const quota = highest?.durationMinutes === 300 ? t("usage.window5h") : highest?.durationMinutes === 10080 ? t("usage.windowWeek") : t("usage.quota");
 
   const button = (label: string, ratio: number | undefined, className: string | undefined, content: ReactNode) => (
     <Popover>
@@ -31,10 +32,10 @@ export function Usage({ id }: { id: string }) {
   );
   return (
     <>
-      {!!windows?.length && button(t("usage.quota"), highest, "@max-[560px]:hidden", highest === undefined ? t("usage.quota")
-        : <><Bar ratio={highest} className="w-5" />{percent(highest)}</>)}
+      {!!windows?.length && button(quota, highest?.usedRatio, "@max-[560px]:hidden", highest
+        ? <><Bar ratio={highest.usedRatio!} className="w-5" />{quota} {percent(highest.usedRatio!)}</> : quota)}
       {full !== undefined ? button(t("usage.context"), full, undefined,
-        <><Ring ratio={full} /><span className="@max-[400px]:hidden">{percent(full)}</span></>)
+        <><Ring ratio={full} /><span className="@max-[560px]:hidden">{t("usage.context")}</span><span className="@max-[400px]:hidden">{percent(full)}</span></>)
         : measured && button(t("usage.title"), undefined, undefined, <ChartBarIcon />)}
     </>
   );

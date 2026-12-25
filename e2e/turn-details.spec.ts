@@ -62,11 +62,25 @@ test("模拟 daemon · 命令太长时只截命令，用时和前面的摘要保
   });
 });
 
+test("模拟 daemon · 助手自带的提问：选项的说明直接写出来", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await send(page, "来一个带说明的提问");
+    await expect(page.getByText("直接点创建也行。")).toBeVisible();
+    const option = page.getByRole("button", { name: "必填，由用户起", exact: true });
+    await option.click();
+    await expect(option).toHaveAttribute("aria-pressed", "true");
+    await shot(page, "question-described-light");
+    await page.getByRole("button", { name: "提交" }).click();
+    await expect(page.getByText("记下了。")).toBeVisible();
+  });
+});
+
 test("模拟 daemon · 默认项写出实际模型；助手运行中 @ 任务直接插话", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const box = page.getByRole("textbox", { name: "消息" });
-    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("option", { name: /^默认（Opus 5.6）/ })).toBeVisible();
     await shot(page, "default-model-light");
     // 没有说明默认模型的助手保持原样。
@@ -123,7 +137,7 @@ test("模拟 daemon · 英文深色和窄窗口", async () => {
     await group.scrollIntoViewIfNeeded();
     await shot(page, "instructions-en-dark");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("option", { name: /^Default \(Opus 5.6\)/ })).toBeVisible();
     await shot(page, "default-model-en-dark");
     await page.keyboard.press("Escape");

@@ -41,7 +41,7 @@ function AssistantHint() {
   );
 }
 
-/** 输入框。里层写字和选助手，外层下沿显示在哪做、对话长度和额度。进行中也能输入：插话，或排到这一轮之后。 */
+/** 输入框。里层写字和选助手，外层下沿显示在哪做、上下文占用和额度。进行中也能输入：插话，或排到这一轮之后。 */
 export function Composer() {
   const t = useT();
   const id = useApp((state) => state.selectedId);
