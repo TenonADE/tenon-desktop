@@ -384,10 +384,13 @@ function defaultRuntime(host: HostState) {
     ?? host.runtimes.find(isUsable) ?? host.runtimes[0])?.id;
 }
 
+/** 新对话默认放在第一个项目里，一个都没有时不放进项目。 */
+const firstProject = (host: HostState) => host.projects.find((project) => !isScratch(project))?.id ?? (host.projectsLoaded ? null : undefined);
+
 function defaultDraft(host: HostState): Draft {
   return {
     hostId: host.id,
-    projectId: host.projects.find((project) => !isScratch(project))?.id,
+    projectId: firstProject(host),
     runtimeId: defaultRuntime(host),
     autoRuntime: !host.inputs[DRAFT]?.target?.runtimeId,
     ...host.inputs[DRAFT]?.target,
@@ -401,9 +404,9 @@ function checkDraft(hostId: string): void {
   if (draft.hostId !== hostId || draft.topic) return;
   const host = draftHost(state);
   const change: Partial<Draft> = {};
-  if (host.projectsLoaded && !host.projects.some((project) => project.id === draft.projectId)) {
+  if (host.projectsLoaded && draft.projectId !== null && !host.projects.some((project) => project.id === draft.projectId)) {
     if (draft.projectId && host.inputs[DRAFT]) toastError(t("composer.draftProjectGone"));
-    change.projectId = host.projects.find((project) => !isScratch(project))?.id;
+    change.projectId = firstProject(host);
   }
   const ready = host.runtimesLoaded && (!draft.remote || !host.features.remoteRun || host.remoteRuntimesLoaded);
   if (ready && draft.autoRuntime) {
@@ -1181,13 +1184,14 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const { projectId, runtimeId, remote, plugins, topic } = draft;
   const config = mergeConfig(draft.config ?? {}, {});
   try {
-    if ((!projectId && !topic) || !runtimeId) throw new Error(t("error.pickFirst"));
+    if ((projectId === undefined && !topic) || !runtimeId) throw new Error(t("error.pickFirst"));
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     // 话题只能沿用主对话的 remote，这时不能写 Runtime。
     const session = await c.request(topic ? {
       type: "OpenTopic", sessionId: topic.mainId, ...(!remote && { runtimeId }), config,
     } : {
-      type: "CreateSession", runtimeId, projectId,
+      type: "CreateSession", runtimeId,
+      ...(projectId ? { projectId } : {}),
       ...(remote ? { remote } : {}),
       ...(plugins?.length ? { plugins } : {}),
       ...(Object.keys(config).length ? { config } : {}),

@@ -36,7 +36,7 @@ const useTargetIds = () => {
   // 新话题和主对话在同一个目录里工作。
   const projectId = useApp((state) => {
     const id = state.selectedId ?? state.draft.topic?.mainId;
-    return id ? state.sessions[id]?.session?.projectId : state.draft.projectId;
+    return id ? state.sessions[id]?.session?.projectId : state.draft.projectId ?? undefined;
   });
   // 任务换了助手，命令也要重新读。草稿选了镜像时助手在另一台电脑上，这台电脑列不出它的命令。
   const runtimeId = useApp((state) => state.selectedId ? state.sessions[state.selectedId]?.session?.runtimeId

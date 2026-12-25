@@ -1,5 +1,5 @@
 import type { ManagedRemoteProject, Project } from "@tenonade/protocol";
-import { CaretDownIcon, FolderPlusIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, ChatCircleIcon, FolderPlusIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
@@ -128,15 +128,15 @@ export function TaskProject() {
   return (
     <span title={project.path} className={stripClass}>
       <ProjectIcon project={project} />
-      <span className="truncate">{scratch ? t("input.noProject") : project.name}</span>
+      <span className="truncate">{scratch ? t("sessions.noProject") : project.name}</span>
     </span>
   );
 }
 
-function ProjectButton({ label, project }: { label: string; project?: Project }) {
+function ProjectButton({ label, project, none }: { label: string; project?: Project; none?: boolean }) {
   return (
     <>
-      <ProjectIcon project={project} />
+      {none ? <ChatCircleIcon /> : <ProjectIcon project={project} />}
       <span className="max-w-48 truncate">{label}</span>
       <CaretDownIcon className="size-icon-sm!" />
     </>
@@ -152,16 +152,17 @@ export function ProjectPicker() {
   const projects = useApp((state) => composerHost(state).projects).filter((project) => !isScratch(project));
   const canAdd = useApp((state) => canAddProject(state, state.draft.hostId));
   const primary = projects.find((project) => project.id === draft.projectId);
-  const label = primary?.name ?? t("composer.selectProject");
+  const none = draft.projectId === null;
+  const label = primary?.name ?? t(none ? "sessions.noProject" : "composer.selectProject");
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger disabled={creating} render={<ToolButton strip />}><ProjectButton label={label} project={primary} /></PopoverTrigger>
+      <PopoverTrigger disabled={creating} render={<ToolButton strip />}><ProjectButton label={label} project={primary} none={none} /></PopoverTrigger>
       <PopoverPopup aria-label={t("composer.project")} className="flex max-h-[min(18rem,var(--available-height))] w-70 flex-col overflow-hidden">
         <SearchList
-          label={t("composer.project")} placeholder={t("input.searchProject")} empty={t("input.noProjectMatches")} value={draft.projectId}
-          items={projects.map(({ id, name, path }) => ({ id, name, detail: path }))}
+          label={t("composer.project")} placeholder={t("input.searchProject")} empty={t("input.noProjectMatches")} value={draft.projectId ?? (none ? "" : undefined)}
+          items={[{ id: "", name: t("sessions.noProject"), detail: t("composer.noProjectHint") }, ...projects.map(({ id, name, path }) => ({ id, name, detail: path }))]}
           onPick={(projectId) => {
-            setDraft({ projectId });
+            setDraft({ projectId: projectId || null });
             setOpen(false);
           }}
         />

@@ -39,7 +39,7 @@ useApp.subscribe((next, prev) => {
   const action = next.page !== prev.page ? "navigate" : next.selectedId !== prev.selectedId ? "selectSession"
     : next.draft.projectId !== prev.draft.projectId ? "selectProject" : undefined;
   if (action) window.tenon?.log({ kind: "action", action, sessionId: next.selectedId ?? undefined,
-    projectId: next.selectedId ? undefined : next.draft.projectId, before: view(prev), after: view(next) });
+    projectId: next.selectedId ? undefined : next.draft.projectId ?? undefined, before: view(prev), after: view(next) });
 });
 useShell.subscribe((next, prev) => {
   const editing = next.editing ?? prev.editing;

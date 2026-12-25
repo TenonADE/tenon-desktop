@@ -57,7 +57,8 @@ export interface ConnectHostRequest {
 
 export interface Draft {
   hostId: string;
-  projectId?: string;
+  /** null 是不放在任何项目里，没有值时项目列表还没读到。 */
+  projectId?: string | null;
   runtimeId?: string;
   /** 仍用默认助手时才跟随探测结果，不覆盖手选或恢复的助手。 */
   autoRuntime?: boolean;
@@ -373,7 +374,7 @@ export function joinableGroups(state: AppState, id: string): Group[] {
 /** 草稿建好后加入的对话分组，所选的项目不在分组的范围内时没有。 */
 export function draftGroup(state: AppState): Group | undefined {
   const { hostId, projectId, group } = state.draft;
-  return group && draftHost(state).features.sessionOrganization && fits(state, hostId, projectId, group.id) ? group : undefined;
+  return group && draftHost(state).features.sessionOrganization && fits(state, hostId, projectId ?? undefined, group.id) ? group : undefined;
 }
 
 /** 会话实际运行的电脑，镜像任务是运行助手的那台。 */

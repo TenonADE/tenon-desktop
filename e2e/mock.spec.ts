@@ -151,9 +151,9 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(hint.getByRole("button", { name: "刷新" })).toBeEnabled();
     await expect(hint).toContainText("请先安装");
 
-    // 普通项目选择器里没有临时工作区。
+    // 项目选择器：无项目在最前面，已有的临时工作区不列出来。
     await page.getByRole("button", { name: "tenon", exact: true }).click();
-    await expect(page.getByRole("option")).toHaveText([/^tenon~/, /^tenon-ui/, /^website/, /^handbook/]);
+    await expect(page.getByRole("option")).toHaveText([/^无项目/, /^tenon~/, /^tenon-ui/, /^website/, /^handbook/]);
     await page.keyboard.press("Escape");
 
     // 设置：五种状态、额度、全局注入开关。

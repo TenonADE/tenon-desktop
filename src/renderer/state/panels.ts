@@ -84,7 +84,7 @@ function placeOf(state: AppState): Place {
   if (state.selectedId) return { key: state.selectedId, hostId, sessionId: state.selectedId, ...agent };
   const { projectId, topic } = state.draft;
   if (topic) return { key: `topic:${topic.mainId}`, hostId, ...agent };
-  return { key: `${hostId}/${projectId ?? ""}`, hostId, projectId };
+  return { key: `${hostId}/${projectId ?? ""}`, hostId, ...(projectId && { projectId }) };
 }
 
 export const usePlace = () => useApp(useShallow(placeOf));

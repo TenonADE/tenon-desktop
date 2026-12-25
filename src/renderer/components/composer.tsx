@@ -20,6 +20,7 @@ import { useDraftCreating } from "./composer/creating";
 import { PermissionMenu } from "./composer/permission-menu";
 import { Computer, PluginPicker, ProjectPicker, TaskProject } from "./composer/place";
 import { QueueTray } from "./composer/queue-tray";
+import { NoAssistant, useNoAssistant } from "./composer/no-assistant";
 import { useTarget } from "./composer/target";
 import { ContextHint, TopicHint } from "./composer/context-hint";
 import { Usage } from "./composer/usage-button";
@@ -27,20 +28,28 @@ import { useMessageInput } from "./session-mentions";
 
 export { Picker } from "./composer/picker";
 
-/** 新任务选中的助手用不了时，说明原因并给刷新按钮。 */
+/** 新任务还不能发送的原因：选中的助手用不了，或镜像助手缺项目。 */
 function AssistantHint() {
   const t = useT();
   const { runtime } = useTarget();
   const remote = useApp((state) => !!state.draft.remote);
   const hostId = useApp((state) => state.draft.hostId);
-  const hint = runtime && !remote && discoveryHint(runtime);
+  const needsProject = useApp(({ draft }) => !!draft.remote && draft.projectId === null);
+  const hint = needsProject ? t("composer.mirrorNeedsProject") : runtime && !remote && discoveryHint(runtime);
   if (!hint) return null;
   return (
     <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-raised px-4 py-2 shadow-1 text-meta text-fg-muted">
-      <span className="min-w-0 flex-1">{discoveryOf(runtime) === "failed" ? t("composer.probeFailed", { hint }) : hint}</span>
-      <RefreshButton hostId={hostId} runtimeId={runtime.id} />
+      <span className="min-w-0 flex-1">{runtime && discoveryOf(runtime) === "failed" ? t("composer.probeFailed", { hint }) : hint}</span>
+      {runtime && !needsProject && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
     </div>
   );
+}
+
+/** 新任务的项目和助手都定下来才能发。没装、没登录的助手发了也会失败，上方已写明原因。 */
+function useDraftReady(): boolean {
+  const { runtime } = useTarget();
+  const placed = useApp(({ draft: { topic, projectId, remote } }) => !!topic || !!projectId || (projectId === null && !remote));
+  return placed && !!runtime && !["not-installed", "not-logged-in"].includes(discoveryOf(runtime));
 }
 
 /** 输入框。里层写字和选助手，外层下沿显示在哪做、上下文占用和额度。进行中也能输入：插话，或排到这一轮之后。 */
@@ -79,7 +88,9 @@ export function Composer() {
   const attach = useAttach();
 
   const writable = connected && !opening && !readOnly && !creating;
-  const canSend = writable && !pending;
+  const missing = useNoAssistant();
+  const ready = useDraftReady();
+  const canSend = writable && !pending && (!!id || (ready && !missing));
   const submit = (queue = false) => {
     if (!canSend || !hasContent) return;
     if (id) return void sendInput(key, queue);
@@ -122,13 +133,14 @@ export function Composer() {
     <div className="tn-col @container w-full shrink-0">
       {/* 任务里和正文栏同宽，左右对齐。 */}
       <div className={cn("tn-lane", id ? "pb-3" : "max-w-179!")}>
-        {!id && <AssistantHint />}
+        {!id && !missing && <AssistantHint />}
         {id && <ContextHint id={id} />}
         {id && <TopicHint key={`topic:${id}`} id={id} />}
         {id && <QueueTray id={id} />}
         <div ref={input.box}>
           {input.popup}
-          <div className="rounded-xl bg-raised p-3 shadow-1">
+          {missing && <NoAssistant />}
+          <div className={cn("rounded-xl bg-raised p-3 shadow-1", missing && "hidden")}>
             {input.links}
             {attachments.length > 0 && <AttachmentList inputKey={key} attachments={attachments} onStatus={onStatus} onRemoved={input.focus} />}
             {/* 一直留着这个节点，建议出现时读屏才会念出来。 */}
