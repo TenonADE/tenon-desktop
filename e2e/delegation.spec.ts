@@ -40,6 +40,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       const card = page.getByRole("button", { name: "交给 Worker" });
       await expect(card).toContainText("已完成");
       await expect(card).toContainText("权限：让助手自己判断");
+      await expect(card).toContainText("结果已交给本对话");
       await expect(card).toContainText("回执 #1：完成：核对 README 中的测试命令。");
       await shot(page, "delegation-card");
 

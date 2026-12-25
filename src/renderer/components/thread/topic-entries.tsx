@@ -1,6 +1,6 @@
 // 总管提议的话题，以及话题交回主对话的结论。
 import type { ProposedTopic, SessionConfig, TopicProposalItem, TopicResultItem } from "@tenonade/protocol";
-import { CaretDownIcon, CaretRightIcon, ChatTextIcon, CheckIcon, ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, ChatTextIcon, CheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Assistants, Models } from "@/components/composer/assistant-picker";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/composer/popover";
@@ -12,7 +12,7 @@ import { findModel } from "@/lib/session-config";
 import { latestRevision, proposalConfig } from "@/lib/topics";
 import { openSession, openTopicResult, proposalKey, setProposal, startProposal, useProposals } from "@/state/actions";
 import { capitalize, runtimeLabel, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
-import { BriefHead, LongText, Note, OpenIssues } from "./brief";
+import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
 import { cardClass } from "./row";
 import { useExpanded } from "./scope";
 
@@ -139,7 +139,7 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
           !inTopic && t("topic.conclusion"),
           latest > 1 && t("topic.times", { count: revision }),
           outdated ? t("topic.outdated") : !inTopic && (deliveredToTurnId ? t("topic.delivered")
-            : <span className="flex items-center gap-1 rounded-full bg-selected px-2 font-medium text-link"><ClockIcon aria-hidden className="size-icon-sm" />{t("topic.undelivered")}</span>),
+            : <PendingTag key="undelivered">{t("topic.undelivered")}</PendingTag>),
         ]} />}
       >
         <Button size="sm" variant={outdated ? "ghost" : inTopic ? "raised" : "secondary"} onClick={() => openTopicResult(sessionId, item)}>{t(inTopic ? "topic.toMain" : "topic.toTopic")}</Button>

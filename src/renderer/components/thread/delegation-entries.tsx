@@ -11,7 +11,7 @@ import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
 import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
-import { BriefHead, LongText, Note, OpenIssues } from "./brief";
+import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
 import { Markdown } from "./markdown";
 import { blockClass, cardClass, WallNote } from "./row";
 import { useExpanded } from "./scope";
@@ -25,12 +25,21 @@ const STATE_TONE: Partial<Record<DelegationState, string>> = {
   unknown: "text-status-waiting",
 };
 
+const ENDED: DelegationState[] = ["completed", "failed", "cancelled"];
+
 /** 交办的状态文字和颜色。 */
 export function delegationStatus(item: DelegationItem, t: ReturnType<typeof useT>): { text: string; tone: string | undefined } {
   const { delegation } = item;
   const { state } = delegation;
   if (needsGrant(item)) return { text: t("delegation.authorize"), tone: "text-status-waiting" };
   return { text: t(delegation.cancelPending ? "delegation.cancelPending" : `delegation.${state}`), tone: STATE_TONE[state] };
+}
+
+/** 结果有没有交给发起的对话。没交到可能是还在等它空闲，也可能是送达没有确认，卡片上分不出来。 */
+function Handover({ receipt }: { receipt: DelegationReceipt | undefined }) {
+  const t = useT();
+  if (!receipt) return t("delegation.notSentBack");
+  return receipt.deliveredToTurnId ? t("delegation.delivered") : <PendingTag>{t("delegation.undelivered")}</PendingTag>;
 }
 
 /** 派出的任务交回的结论。没有提交时是从最后的回复截取的，全文展开再看。 */
@@ -91,6 +100,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           note={<Note parts={[
             <span key="name" className="flex items-center gap-1">{name}<LocalMark hostId={targetHost} /></span>,
             <span key="status" className={cn("font-medium", status.tone)}>{status.text}</span>,
+            (receipt ? !receipt.partial : item.notification === "none" && ENDED.includes(delegation.state)) && <Handover key="handover" receipt={receipt} />,
             ask?.decision && t("delegation.decision", { decision: t(`delegation.${ask.decision}`) }),
             permission && t("delegation.permission", { mode: modeLabel(permission) }),
             view.access && t("delegation.access", { access: view.access }),

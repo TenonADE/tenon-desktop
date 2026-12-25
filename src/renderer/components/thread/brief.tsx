@@ -1,5 +1,5 @@
 // 话题、交办这几种卡片共用的部分：圆图标加标题和一行说明，长文先收起，遗留问题单独一块。
-import { CaretDownIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -20,6 +20,11 @@ export function Note({ parts, className }: { parts: ReactNode[]; className?: str
     </span>
   );
 }
+
+/** 说明里还没送到的一段。 */
+export const PendingTag = ({ children }: { children: string }) => (
+  <span className="flex items-center gap-1 rounded-full bg-selected px-2 font-medium text-link"><ClockIcon aria-hidden className="size-icon-sm" />{children}</span>
+);
 
 /** 卡片的开头，children 是右侧的动作，放不下时换到下一行靠右。muted 用在已经被新的一次取代的卡片上。 */
 export function BriefHead({ icon, title, note, muted = false, children }: {

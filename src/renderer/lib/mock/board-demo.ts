@@ -74,8 +74,8 @@ export function seedRelease(d: MockDaemon, deviceId: string, peer: { peerId: str
       projectId: "p-tenon", state: "completed", permissionMode: "auto", revision: 1, ...fields,
     };
     d.append(agent, { type: "ItemAdded", item: {
-      type: "delegation", id: d.id("work"), turnId: turn.id, status: delegationItemStatus(delegation.state), task, notification: "after_turn", delegation,
-      receipt: { turnId: "t1", revision: 1, status: "completed", text: reply, ...(summary && { summary }) },
+      type: "delegation", id: d.id("work"), turnId: turn.id, status: delegationItemStatus(delegation.state), task, notification: "steer", delegation,
+      receipt: { turnId: "t1", revision: 1, status: "completed", text: reply, deliveredToTurnId: turn.id, ...(summary && { summary }) },
     } });
   };
   card("dl-upgrade", "检查从 0.9 升级是否丢数据", {
