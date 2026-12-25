@@ -88,7 +88,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
         {!posted && (
           <>
             {left > 0 && (
-              <Button disabled={!online || uploading || !host?.features.questionBatches} onClick={() => {
+              <Button variant="raised" disabled={!online || uploading || !host?.features.questionBatches} onClick={() => {
                 save(picks.map((pick, index) => (answered[index] ? pick : { ...pick, choice: 0 })));
                 void sendInput(sessionId);
               }}>
