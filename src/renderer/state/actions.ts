@@ -23,7 +23,7 @@ import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import {
-  askedBatch, flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, updateOutbox, type Input, type Outbox, type Queued,
+  DRAFT, DRAFT_HOST, askedBatch, flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, updateOutbox, type Input, type Outbox, type Queued,
 } from "./outbox";
 import { setRoleDraft } from "./role-drafts";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
@@ -32,7 +32,7 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionProject, sessionRuntime, titleOf,
+  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionProject, sessionRuntime, titleOf,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat,
 } from "./store";
@@ -89,15 +89,23 @@ export function stopClients(): void {
 export function startClients(mock: boolean): void {
   stopClients();
   const local = createHost({ id: LOCAL_HOST, name: t("common.localHost") });
-  useApp.setState({ ...useApp.getInitialState(), mock, hosts: { local } }, true);
+  useApp.setState({ ...useApp.getInitialState(), mock, hosts: { local }, draft: defaultDraft(local) }, true);
+  const savedHost = localStorage.getItem(DRAFT_HOST);
+  const restoreHost = () => {
+    const state = useApp.getState();
+    if (savedHost && savedHost !== LOCAL_HOST && !state.focusInput && state.hosts[savedHost]?.inputs[DRAFT]) {
+      setDraft({ hostId: savedHost });
+    }
+  };
   if (mock) {
     for (const { id, name, daemon } of createDemoHosts()) connectHost({ id, name }, daemon);
+    restoreHost();
     return;
   }
   connectHost(local);
   const bridge = window.tenon!;
   unwatchHosts = bridge.onHostsChanged(syncHosts);
-  void bridge.listHosts().then(syncHosts, () => toastError(t("connection.hostsFailed")));
+  void bridge.listHosts().then((hosts) => { syncHosts(hosts); restoreHost(); }, () => toastError(t("connection.hostsFailed")));
 }
 
 /** 用户回到窗口时，不等重试间隔到期。 */
@@ -152,6 +160,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       updateHost(hostId, { name, icon });
     },
     onRuntimes: (update) => updateHost(hostId, (host) => ({
+      runtimesLoaded: update.type === "ListRuntimesResult" || host.runtimesLoaded,
       runtimes: update.type === "ListRuntimesResult" ? update.runtimes
         : host.runtimes.some((runtime) => runtime.id === update.runtime.id)
           ? host.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime)
@@ -369,19 +378,38 @@ function defaultDraft(host: HostState): Draft {
     hostId: host.id,
     projectId: host.projects.find((project) => !isScratch(project))?.id,
     runtimeId: host.runtimes[0]?.id,
+    ...host.inputs[DRAFT]?.target,
   };
+}
+
+/** 各目录独立返回，只核对已经读到的部分。 */
+function checkDraft(hostId: string): void {
+  const state = useApp.getState();
+  const { draft } = state;
+  if (draft.hostId !== hostId || draft.topic) return;
+  const host = draftHost(state);
+  const change: Partial<Draft> = {};
+  if (host.projectsLoaded && !host.projects.some((project) => project.id === draft.projectId)) {
+    if (draft.projectId && host.inputs[DRAFT]) toastError(t("composer.draftProjectGone"));
+    change.projectId = host.projects.find((project) => !isScratch(project))?.id;
+  }
+  const ready = host.runtimesLoaded && (!draft.remote || !host.features.remoteRun || host.remoteRuntimesLoaded);
+  if (ready && (!draft.runtimeId || !hostRuntime(host, draft.runtimeId, draft.remote?.peerId))) {
+    if (draft.runtimeId && host.inputs[DRAFT]) toastError(t("composer.draftAssistantGone"));
+    change.runtimeId = host.runtimes[0]?.id;
+    change.remote = undefined;
+    change.config = undefined;
+  }
+  if (Object.keys(change).length) setDraft(change);
 }
 
 async function loadProjects(c: ProtocolClient): Promise<void> {
   const { projects } = await c.request({ type: "ListProjects", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
   if (!active(c)) return;
-  updateHost(c.hostId, { projects });
+  updateHost(c.hostId, { projects, projectsLoaded: true });
   alignGroups("projects");
   void loadAvatars(c);
-  const { draft } = useApp.getState();
-  if (draft.hostId !== c.hostId) return;
-  // 草稿选的项目可能刚在别处移除。
-  if (!projects.some((project) => project.id === draft.projectId)) setDraft({ projectId: projects.find((project) => !isScratch(project))?.id });
+  checkDraft(c.hostId);
 }
 
 async function loadSessions(c: ProtocolClient): Promise<void> {
@@ -425,8 +453,7 @@ async function refresh({ client: c, projects, sessions }: Connection): Promise<v
   try {
     await Promise.all([projects(), sessions(), c.request({ type: "ListRuntimes", subscribe: true })]);
     if (!active(c)) return;
-    const state = useApp.getState();
-    if (state.draft.hostId === c.hostId && !state.draft.runtimeId) setDraft({ runtimeId: draftHost(state).runtimes[0]?.id });
+    checkDraft(c.hostId);
   } catch (error) {
     if (active(c)) toastError(t("error.listSessions"), errorText(error));
   }
@@ -990,13 +1017,17 @@ export async function setSessionPlugins(sessionId: string, plugins: SessionPlugi
 }
 
 export function setDraft(change: Partial<Draft>): void {
-  useApp.setState((state) => {
-    const host = state.hosts[change.hostId ?? state.draft.hostId];
-    if (!host) throw new Error(t("error.noClient"));
-    // 改归属电脑时重选项目、Runtime 和插件，不把同名 ID 带过去。对话分组可以跨电脑，保留，能不能加入见 draftGroup。
-    const base = state.draft.hostId === host.id ? state.draft : { ...defaultDraft(host), group: state.draft.group };
-    return { draft: { ...base, ...change, hostId: host.id } };
-  });
+  const { hosts, draft } = useApp.getState();
+  const host = hosts[change.hostId ?? draft.hostId];
+  if (!host) throw new Error(t("error.noClient"));
+  // 换电脑时恢复它自己的草稿，不把同名 ID 带过去。只有对话分组可以跨电脑。
+  const switched = host.id !== draft.hostId;
+  const base = switched ? { ...defaultDraft(host), group: draft.group } : draft;
+  const next = { ...base, ...change, hostId: host.id };
+  useApp.setState({ draft: next });
+  const input = host.inputs[DRAFT];
+  if (input && !next.topic) setInput(DRAFT, input);
+  if (switched) checkDraft(host.id);
 }
 
 /** 离开新话题页时，换回原来的新任务草稿。 */
@@ -1039,7 +1070,9 @@ export async function loadRemoteRuntimes(hostId: string): Promise<void> {
   if (!c.features.remoteRun) return;
   try {
     const { runtimes } = await c.request({ type: "ListRemoteRuntimes" });
-    if (active(c)) updateHost(hostId, { remoteRuntimes: runtimes });
+    if (!active(c)) return;
+    updateHost(hostId, { remoteRuntimes: runtimes, remoteRuntimesLoaded: true });
+    checkDraft(hostId);
   } catch (error) {
     if (active(c)) toastError(t("error.readRemoteRuntimes"), errorText(error));
   }
@@ -1057,8 +1090,6 @@ export async function handoff(sessionId: string, toRuntimeId: string, remote?: R
 }
 
 // —— 发送、插话和排队 ——
-
-const DRAFT = "$draft";
 
 /** 当前输入框对应的草稿键。 */
 export const inputKey = (state: AppState) => state.selectedId ?? (state.draft.topic ? `$topic:${state.draft.topic.mainId}` : DRAFT);
@@ -1087,7 +1118,7 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   if (!input) return;
   const text = input.text.trim();
   const openBatch = state.sessions[key]?.openBatch;
-  const { answers: draft, ...message } = input;
+  const { answers: draft, target: _target, ...message } = input;
   const answers = draft && host.features.questionBatches && draft.itemId === openBatch && answeredCount(draft.picks) ? draft : undefined;
   if (!text && !input.attachments?.length && !answers) return;
   if (input.attachments?.length) {

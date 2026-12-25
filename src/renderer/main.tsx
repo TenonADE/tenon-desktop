@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { loadLanguage, t } from "./i18n";
@@ -43,11 +44,13 @@ useShell.subscribe((next, prev) => {
 
 // 先取到界面语言和外观再渲染，避免先闪一下另一种。
 void Promise.all([loadLanguage(), loadTheme()]).then(() => {
-  createRoot(document.getElementById("root")!).render(
+  // 先挂载提示组件，避免启动时恢复草稿的提示早于订阅。
+  const root = createRoot(document.getElementById("root")!);
+  flushSync(() => root.render(
     <StrictMode>
       <App />
     </StrictMode>,
-  );
+  ));
   if (window.tenon) {
     const stopped = () => toastError(t("logs.stopped"));
     window.tenon.onLogStopped(stopped);

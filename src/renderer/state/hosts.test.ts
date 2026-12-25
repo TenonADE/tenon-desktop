@@ -346,7 +346,7 @@ it("创建期间在同一台电脑打开新草稿，不清除新文字或切走�
   setInput("$draft", { text: "参考 @A", mentions: [{ id: first, title: "A" }] });
   await sent;
   expect(state().selectedId).toBeNull();
-  expect(state().hosts.local.inputs.$draft).toEqual({ text: "参考 @A", mentions: [{ id: first, title: "A" }] });
+  expect(state().hosts.local.inputs.$draft).toEqual({ text: "参考 @A", mentions: [{ id: first, title: "A" }], target: { projectId: "p", runtimeId: "r" } });
   expect(requests(local, "SendTurn")).toMatchObject([{ text: "旧内容" }]);
 });
 
@@ -853,4 +853,59 @@ it("断线保留最后一轮，重新追上事件流后才恢复运行标记", a
   expect(selectRowStatus(state(), second)).toBe("stale");
   setMockOnline(B, true);
   await vi.waitFor(() => expect(selectRowStatus(state(), second)).toBe("running"));
+});
+
+it("重启恢复最后编辑的电脑和目标，切回本机仍用本机草稿配置", async () => {
+  remote.projects.push({ ...remote.projects[0]!, id: "other", name: "其他项目" });
+  remote.runtimes.push({ ...remote.runtimes[0]!, id: "other" });
+  setDraft({ config: { planMode: true } });
+  setInput("$draft", { text: "本机", mentions: [] });
+  newDraft({ hostId: B });
+  setInput("$draft", { text: "远端", mentions: [] });
+  flushInputs();
+  const config = { permissionMode: "auto" as const, modelId: "m" };
+  setDraft({ projectId: "other", runtimeId: "other", config });
+  startClients(true);
+  await ready();
+  expect(state().draft).toMatchObject({ hostId: B, projectId: "other", runtimeId: "other", config });
+  newDraft({ hostId: LOCAL_HOST });
+  expect(state().draft).toMatchObject({ projectId: "p", runtimeId: "r", config: { planMode: true } });
+  newDraft({ hostId: B });
+  await sendInput("$draft");
+  expect(requests(remote, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "other", runtimeId: "other", config }]);
+  expect(requests(local, "CreateSession")).toHaveLength(0);
+});
+
+it("草稿项目和助手都已移除时保留内容，提示回到默认并清除原权限", async () => {
+  const notify = vi.spyOn(toastManager, "add");
+  onTestFinished(() => notify.mockRestore());
+  setDraft({ projectId: "gone", runtimeId: "gone", config: { permissionMode: "full-access" } });
+  setInput("$draft", { text: "别丢", mentions: [] });
+  startClients(true);
+  await ready();
+  expect(state().hosts.local.inputs.$draft?.text).toBe("别丢");
+  expect(state().draft).toMatchObject({ projectId: "p", runtimeId: "r" });
+  expect(state().draft.config).toBeUndefined();
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的项目已不存在，请核对发送位置" }));
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的助手已不存在，请核对助手和权限" }));
+});
+
+it("镜像草稿等远端目录返回再核对助手，不会误用本机同名助手", async () => {
+  const target = { peerId: B, workspaceProvider: "remote-hand" };
+  const runtime = local.runtimes[0]!;
+  const gate = Promise.withResolvers<void>();
+  local = machine("A", "claude", { ListRemoteRuntimes: async () => {
+    await gate.promise;
+    return { type: "RemoteRuntimes", runtimes: [{ peerId: B, runtime, workspaceProviders: ["remote-hand"], access: "full" }] };
+  } }, { remoteRun: true });
+  first = local.createSession("p", "r").id;
+  local.startRun(first);
+  setDraft({ runtimeId: "r", remote: target });
+  setInput("$draft", { text: "镜像", mentions: [] });
+  startClients(true);
+  await ready();
+  expect(state().draft.remote).toEqual(target);
+  gate.resolve();
+  await vi.waitFor(() => expect(state().hosts.local.remoteRuntimes).toHaveLength(1));
+  expect(state().draft.remote).toEqual(target);
 });

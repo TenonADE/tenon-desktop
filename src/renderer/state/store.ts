@@ -80,6 +80,10 @@ export interface HostState extends HostInfo {
   features: Required<PeerFeatures>;
   /** 这台只能经 relay 连接，本机后台服务升级后才能向它交办。 */
   peerNeedsUpgrade?: boolean;
+  /** 目录尚未读到时不能把草稿目标当成已删除。 */
+  projectsLoaded?: boolean;
+  runtimesLoaded?: boolean;
+  remoteRuntimesLoaded?: boolean;
   projects: Project[];
   runtimes: Runtime[];
   remoteRuntimes: RemoteRuntime[];

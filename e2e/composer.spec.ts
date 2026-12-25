@@ -245,3 +245,19 @@ test("模拟 daemon · 最小窗口：文字逐级收起，按钮仍有名字，
     await shot(page, "composer-min-task");
   });
 });
+
+test("模拟 daemon · 重启时草稿的项目和助手已移除，输入框保留文字并提示核对", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(box(page)).toBeFocused();
+    await page.evaluate(() => {
+      localStorage.setItem("tenon:inputs:local", JSON.stringify({
+        $draft: { text: "待核对", mentions: [], target: { projectId: "removed", runtimeId: "removed" } },
+      }));
+    });
+    const reopened = await start();
+    await expect(box(reopened)).toHaveValue("待核对");
+    await expect(reopened.getByText("草稿原来的项目已不存在，请核对发送位置")).toBeVisible({ timeout: 4000 });
+    await expect(reopened.getByText("草稿原来的助手已不存在，请核对助手和权限")).toBeVisible({ timeout: 4000 });
+  });
+});

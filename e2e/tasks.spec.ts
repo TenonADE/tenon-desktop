@@ -121,6 +121,7 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
 test("模拟 daemon · 三个添加项目入口，选中后成为新任务的项目", async () => {
   await withDesktop("mock", async (start, home, electron) => {
     const page = await start();
+    await showAll(page);
     await expect(row(page, TASK)).toBeVisible();
     const picker = (name: string) => page.getByRole("main").getByRole("button", { name, exact: true });
 

@@ -3,7 +3,7 @@ import type { SendTurn, SteerTurn } from "@tenonade/protocol";
 import { pendingBatch } from "../lib/row-status";
 import type { BatchDraft } from "../lib/question-batch";
 import type { InputAttachment } from "./attachments";
-import { draftHost, sessionHost, updateHost, uploads, useApp, writeStored, type AppState } from "./store";
+import { draftHost, sessionHost, updateHost, uploads, useApp, writeStored, type AppState, type Draft } from "./store";
 
 export interface Mention {
   id: string;
@@ -11,7 +11,17 @@ export interface Mention {
   /** 在另一台电脑上的任务，只能读取。 */
   peerId?: string;
 }
-export interface Input { text: string; mentions: Mention[]; attachments?: InputAttachment[]; answers?: BatchDraft }
+export interface Input {
+  text: string;
+  mentions: Mention[];
+  attachments?: InputAttachment[];
+  answers?: BatchDraft;
+  /** 仅新任务。归属电脑由 inputs 的存储键确定。 */
+  target?: Pick<Draft, "projectId" | "runtimeId" | "remote" | "config">;
+}
+
+export const DRAFT = "$draft";
+export const DRAFT_HOST = "tenon:draft-host";
 
 export interface Queued extends Input {
   /** 也是请求 ID：断线后用它重发同一条命令，daemon 不会执行两次。 */
@@ -55,6 +65,7 @@ export function flushInputs(): void {
       else delete inputs[key];
     }
     writeStored("inputs", id, inputs);
+    if (inputs[DRAFT] && useApp.getState().draft.hostId === id) localStorage.setItem(DRAFT_HOST, id);
   }
   dirty.clear();
 }
@@ -67,7 +78,13 @@ export function setInput(key: string, input: Input, hostId?: string): void {
   // 输入法和引用选择器只改文字。显式传空数组才清空附件，显式传 undefined 才清空提问卡的回答。
   const attachments = input.attachments ?? host.inputs[key]?.attachments;
   const answers = "answers" in input ? input.answers : host.inputs[key]?.answers;
-  const next = { text: input.text, mentions: input.mentions, ...(attachments?.length && { attachments }), ...(answers && { answers }) };
+  const next: Input = { text: input.text, mentions: input.mentions, ...(attachments?.length && { attachments }), ...(answers && { answers }) };
+  if (key === DRAFT) {
+    // 异步上传收尾时用户可能已经切到了另一台电脑或新话题。
+    const draft = state.draft.topic?.before ?? state.draft;
+    const { projectId, runtimeId, remote, config } = draft;
+    next.target = host.id === draft.hostId ? { projectId, runtimeId, remote, config } : host.inputs[key]?.target;
+  }
   updateHost(host.id, { inputs: next.text || next.attachments || answers ? { ...rest, [key]: next } : rest });
   dirty.add(host.id);
   timer ??= setTimeout(flushInputs, 400);
