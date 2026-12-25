@@ -231,15 +231,15 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     await expect(nav(page).getByText("盯发布", { exact: true })).toBeVisible();
     await removeFrom(page, "本机", "other");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
-    await expect(page.getByRole("dialog")).toContainText("Domo 盯发布 将不再负责这个项目");
-    await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1");
+    await expect(page.getByRole("dialog", { name: "移除项目“other”？" })).toContainText("Domo 盯发布 将不再负责这个项目");
+    await expect(page.getByRole("dialog", { name: "移除项目“other”？" })).toHaveCSS("opacity", "1");
     await shot(page, "project-remove-managed");
-    await page.getByRole("dialog").getByRole("button", { name: "移除项目" }).click();
+    await page.getByRole("dialog", { name: "移除项目“other”？" }).getByRole("button", { name: "移除项目" }).click();
     await expect(project(page, "本机", "other")).toHaveCount(0);
 
     await removeFrom(page, "本机", "sample");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "移除项目" }).click();
+    await page.getByRole("dialog", { name: "移除项目“sample”？" }).getByRole("button", { name: "移除项目" }).click();
     await expect(project(page, "本机", "sample")).toHaveCount(0);
     expect(tenon(home, "project", "list").projects.filter((item: { id: string }) => item.id === added.id)).toEqual([]);
   });
