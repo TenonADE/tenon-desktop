@@ -1084,7 +1084,7 @@ export class MockDaemon {
         count++;
         const start = Math.max(0, at - 48);
         result.matches.push({
-          sessionId: session.id, itemId: item.id, role: item.type === "agentMessage" ? "assistant" : "user", startedAt: item.startedAt ?? session.updatedAt ?? Date.now(),
+          sessionId: session.id, itemId: item.id, role: item.type === "agentMessage" ? "assistant" : "user", startedAt: item.startedAt,
           snippet: text.slice(start, at + word.length + 48), matchStart: at - start, matchEnd: at - start + word.length,
           ...(this.hidden(session) && { archived: true, projectId: session.projectId, title: session.title }),
         });

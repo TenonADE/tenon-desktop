@@ -72,7 +72,7 @@ export function MessageResult({ item }: { item: MessageRow }) {
           {item.archived && <Pill className="shrink-0">{t("archived.title")}</Pill>}
           <span className="flex max-w-1/2 shrink-0 gap-1.5 text-meta text-fg-subtle">
             <HostPlace hostId={hostId} name={host} rest={` / ${place}`} />
-            <time className="shrink-0" dateTime={new Date(startedAt).toISOString()} title={new Date(startedAt).toLocaleString(intlLocale())}>{ago(startedAt)}</time>
+            {startedAt !== undefined && <time className="shrink-0" dateTime={new Date(startedAt).toISOString()} title={new Date(startedAt).toLocaleString(intlLocale())}>{ago(startedAt)}</time>}
           </span>
         </span>
         <span className="line-clamp-2 break-words text-fg-muted">
