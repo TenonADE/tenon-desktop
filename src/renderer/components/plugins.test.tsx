@@ -123,7 +123,7 @@ describe("插件整页", () => {
 describe("安装预览", () => {
   it("列出清单的全部贡献", () => {
     const html = renderToStaticMarkup(<Contributions manifest={superAgent} />);
-    for (const text of ["协调其他任务", "给任务发消息", "给助手的工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "出错退出后不会自动重启"]) {
+    for (const text of ["协调其他任务", "给对话发消息", "给助手的工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "出错退出后不会自动重启"]) {
       expect(html).toContain(text);
     }
   });
@@ -176,13 +176,13 @@ describe("内置插件开关", () => {
   const builtinPlugins = { ...initial.hosts.local.features, plugins: true, builtinPlugins: true };
   const detail = (plugin: PluginInfo, hostId = "local") => renderToStaticMarkup(<PluginDetail plugin={plugin} host={host(hostId)} onBack={() => {}} />);
 
-  it("有 autoBind 字段时可以改为对所有任务生效，插件停用时不能改", () => {
+  it("有 autoBind 字段时可以改为对所有对话生效，插件停用时不能改", () => {
     seed({ ...online, features: builtinPlugins });
     expect(detail(memory)).toContain("新建 Domo 时会自动打开");
-    expect(detail(memory)).not.toMatch(/aria-label="对所有任务生效"[^>]*(checked|disabled)/);
-    expect(detail({ ...memory, autoBind: true })).toMatch(/aria-label="对所有任务生效"[^>]*checked/);
-    expect(detail({ ...memory, enabled: false })).toMatch(/aria-label="对所有任务生效"[^>]*disabled/);
-    expect(detail(installed)).not.toContain("对所有任务生效");
+    expect(detail(memory)).not.toMatch(/aria-label="对所有对话生效"[^>]*(checked|disabled)/);
+    expect(detail({ ...memory, autoBind: true })).toMatch(/aria-label="对所有对话生效"[^>]*checked/);
+    expect(detail({ ...memory, enabled: false })).toMatch(/aria-label="对所有对话生效"[^>]*disabled/);
+    expect(detail(installed)).not.toContain("对所有对话生效");
   });
 
   it("连远端主机时只能启停内置插件，不能安装、移除和启停其他插件", () => {
@@ -197,14 +197,14 @@ describe("内置插件开关", () => {
     expect(detail(installed, "b-host")).not.toContain('aria-label="启用"');
   });
 
-  it("任务设置里，记忆可以单独打开；对所有任务生效时只说明", () => {
+  it("对话设置里，记忆可以单独打开；对所有对话生效时只说明", () => {
     const plugins = [{ pluginId: "super-agent" }, { pluginId: "memory" }];
     seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins } }) } });
     expect(renderToStaticMarkup(<Bindings />)).toMatch(/aria-label="使用 Memory"[^>]*checked/);
     seed({ plugins: [installed, { ...memory, autoBind: true }] });
     const html = renderToStaticMarkup(<Bindings />);
     expect(html).not.toContain("使用 Memory");
-    expect(html).toContain("Memory 已对所有任务生效");
+    expect(html).toContain("Memory 已对所有对话生效");
   });
 });
 
@@ -268,7 +268,7 @@ describe("审批", () => {
 
   it("上级会话判断中仍可作答，交还后标记清除", () => {
     const html = dock({ ...approval, reviewingSession: "root" });
-    for (const text of ["上级任务正在判断", "本次允许", "拒绝"]) expect(html).toContain(text);
+    for (const text of ["上级对话正在判断", "本次允许", "拒绝"]) expect(html).toContain(text);
     expect(dock(approval)).not.toContain("正在判断");
   });
 
@@ -297,10 +297,10 @@ describe("审批", () => {
     const options: ApprovalItem["options"] = ["allowOnce", "allowAlways", "deny"];
     const rules = [{ type: "commandPrefix" as const, value: "npm test" }, { type: "host" as const, value: "a.dev" }];
     const html = dock({ ...approval, options, grant: { decision: "allowAlways", scope: "project", rules } });
-    expect(html).toContain("选“总是允许”后不再询问：以「npm test」开头的命令、访问 a.dev。</p><p>对这个项目的所有任务有效。</p>");
+    expect(html).toContain("选“总是允许”后不再询问：以「npm test」开头的命令、访问 a.dev。</p><p>对这个项目的所有对话有效。</p>");
     expect(dock({ ...approval, options, grant: { decision: "allowAlways", rules: [rules[0]!] } })).toMatch(/以「npm test」开头的命令。<\/p><\/div>/);
     expect(dock({ ...approval, options: ["allowOnce", "allowSession"], grant: { decision: "allowSession", scope: "session", rules: [],
-      acceptEdits: true, directories: ["/data"] } })).toContain("选“本任务允许”后不再询问：修改文件、访问文件夹 /data。</p><p>只在这个任务里有效。</p>");
+      acceptEdits: true, directories: ["/data"] } })).toContain("选“本对话允许”后不再询问：修改文件、访问文件夹 /data。</p><p>只在这个对话里有效。</p>");
     expect(dock({ ...approval, options })).not.toContain("不再询问");
   });
 
@@ -365,7 +365,7 @@ describe("审批", () => {
     const html = renderToStaticMarkup(<ApprovalRow sessionId="s" item={{
       ...approval, status: "answered", decision: "allowOnce", decidedBy: "agent", decidedByAgent: { sessionId: "gone", reason: "在范围内。" },
     }} />);
-    expect(html).toContain("由 上级任务 批准");
+    expect(html).toContain("由 上级对话 批准");
   });
 });
 

@@ -117,7 +117,7 @@ describe("唤醒轮", () => {
       [{ kind: "plugin", pluginId: "probe" }, "插件 probe"],
       [{ kind: "delegation", delegationId: "d" }, "派出的任务请求批准"],
       [{ kind: "session", sessionId: "parent" }, "来自其他对话"],
-      [{ kind: "session", sessionId: "s" }, "来自“未命名任务”"],
+      [{ kind: "session", sessionId: "s" }, "来自“未命名对话”"],
     ] as const) {
       const html = render(origin);
       expect(html).toContain(label);

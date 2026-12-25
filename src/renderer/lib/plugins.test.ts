@@ -36,11 +36,11 @@ const info = (manifest: PluginManifest, status: PluginInfo["status"] = "disabled
 describe("contributionRows", () => {
   it("逐项列出全部贡献，每个工具单独一行", () => {
     expect(contributionRows(FULL).map((row) => row.label)).toEqual([
-      "准备任务的工作文件夹",
+      "准备对话的工作文件夹",
       "每一轮自动运行：开始前、结束前",
       "跨电脑通道",
       "协调其他任务",
-      "给任务发消息",
+      "给对话发消息",
       "查看用量",
       "Domo 整理对话时带上内容",
       "给助手的说明",
@@ -50,7 +50,7 @@ describe("contributionRows", () => {
       "面板「队列」",
       "面板「文件」",
       "整页「看板」",
-      "任务概览卡片「用量」",
+      "对话概览卡片「用量」",
       "用「文件」打开文件、改动",
       "动作「执行」",
     ]);
@@ -85,7 +85,7 @@ describe("会话绑定", () => {
     expect(bindingBlocked(idle)).toBeUndefined();
     expect(bindingBlocked({ ...idle, activeTurnId: "t1" })).toBe("这一轮结束后才能修改");
     expect(bindingBlocked({ ...idle, sending: true })).toBe("这一轮结束后才能修改");
-    expect(bindingBlocked({ ...idle, session: { ...session, readOnly: true } })).toBe("只读任务不能使用插件");
+    expect(bindingBlocked({ ...idle, session: { ...session, readOnly: true } })).toBe("只读对话不能使用插件");
     expect(bindingBlocked(emptySlice("s"))).toBeDefined();
   });
 

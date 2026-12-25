@@ -2,8 +2,8 @@ import { messages } from "../define";
 
 /** 任务概览。 */
 export const overview = messages({
-  "overview.title": "任务概览",
-  "overview.info": "任务信息",
+  "overview.title": "对话概览",
+  "overview.info": "对话信息",
   "overview.project": "项目",
   "overview.computer": "电脑",
   "overview.path": "路径",
@@ -16,8 +16,8 @@ export const overview = messages({
   "overview.moreCommands": "另外 {count} 条",
   "overview.allCommands": "{count} 条命令",
 }, {
-  "overview.title": "Task overview",
-  "overview.info": "About this task",
+  "overview.title": "Chat overview",
+  "overview.info": "About this chat",
   "overview.project": "Project",
   "overview.computer": "Computer",
   "overview.path": "Path",

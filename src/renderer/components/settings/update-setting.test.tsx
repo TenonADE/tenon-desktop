@@ -128,7 +128,7 @@ it("后台服务和 App 各一行，写明当前和可更新到的版本；没�
 });
 
 it.each([
-  ["succeeded", "更新成功", false], ["upToDate", "已经是这个版本或更新的版本", false], ["busy", "有任务在运行", false],
+  ["succeeded", "更新成功", false], ["upToDate", "已经是这个版本或更新的版本", false], ["busy", "有对话在运行", false],
   ["downloadFailed", "下载失败，仍在用原来的版本", true], ["verificationFailed", "没有通过安全检查", true],
   ["rolledBack", "已恢复原来的版本。请稍后再试。详情：boom", true], ["confirmationRequired", "请到那台电脑上确认", true],
   ["failed", "更新没有完成。请到那台电脑上看看 Tenon 是否正常。详情：boom", true],
