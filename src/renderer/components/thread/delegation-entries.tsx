@@ -12,6 +12,7 @@ import { cancelDelegation, openDelegatedFrom, openDelegation } from "@/state/act
 import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
+import { Quoted } from "./chat-link";
 import { Markdown } from "./markdown";
 import { blockClass, cardClass, WallNote } from "./row";
 import { useExpanded } from "./scope";
@@ -51,7 +52,9 @@ function Result({ id, receipt, summary }: { id: string; receipt: DelegationRecei
     <div className="selectable space-y-3 px-3 pb-3">
       {/* 正常做完的不用再说一遍，状态已经写在开头。 */}
       {outcome !== "done" && <p className="text-meta text-fg-muted">{t(submitted && outcome ? `result.${outcome}` : "result.notSubmitted")}</p>}
-      {open ? <Markdown id={id} text={receipt.text} /> : <LongText id={`${id}/summary`} text={text || receipt.reason || t("delegation.noReply")} />}
+      <Quoted value>
+        {open ? <Markdown id={id} text={receipt.text} /> : <LongText id={`${id}/summary`} text={text || receipt.reason || t("delegation.noReply")} />}
+      </Quoted>
       <OpenIssues issues={openIssues} />
       {decision && (
         <section className={cn(blockClass, "bg-status-waiting-surface text-ui")}>

@@ -1,6 +1,6 @@
 // 回复里指向其他对话的链接，写作 tenon://delegation/<ID> 或 tenon://session/<ID>。
 import { CheckIcon } from "@phosphor-icons/react";
-import { useContext, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { StatusMark } from "@/components/sidebar/status-slot";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -73,9 +73,13 @@ function OpenSessionLink({ id, title, children }: { id: string; title: string; c
   return <Tag status={status} offline={!online} title={title} onOpen={() => openSession(id)}>{children}</Tag>;
 }
 
+/** 其他对话写的原文。委派 ID 只在写它的对话里有效，在这里查会对上别的任务。 */
+export const Quoted = createContext(false);
+
 /** 找不到对应的对话时只显示标题。 */
 export function ChatLink({ kind, id, ...rest }: { kind: "delegation" | "session"; id: string; title: string; children: ReactNode }) {
   const known = useApp((state) => !!state.sessions[id]?.session);
-  if (kind === "delegation") return <DelegationLink id={id} {...rest} />;
+  const quoted = useContext(Quoted);
+  if (kind === "delegation") return quoted ? rest.children : <DelegationLink id={id} {...rest} />;
   return known ? <OpenSessionLink id={id} {...rest} /> : rest.children;
 }

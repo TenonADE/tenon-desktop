@@ -1,11 +1,14 @@
 // 回复里的对话链接：只认两种写法，找得到才能点。服务端渲染读取 store 的初始状态，测完还原。
 import type { DelegationItem, DelegationState, Session } from "@tenonade/protocol";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { createHost, LOCAL_HOST, useApp } from "@/state/store";
+import { DelegationCard } from "./delegation-entries";
 import { Markdown } from "./markdown";
 import { ThreadContext } from "./scope";
+import { TopicResult } from "./topic-entries";
 
 vi.mock("@/theme", () => ({}));
 
@@ -62,4 +65,17 @@ it("找不到的和其他写法只显示标题", () => {
     expect(words(html)).toBe("标题");
     expect(html).not.toMatch(/<(a|button)\b/);
   }
+});
+
+it("别人交回的原文里，任务链接不按当前对话查，对话链接照常", () => {
+  const text = "[核对](tenon://delegation/d1)，[日志](tenon://session/other)";
+  show("", [card("completed")], { activeTurnId: "t" });
+  const receipt = { turnId: "t1", revision: 1, status: "completed", text, summary: { submitted: true, outcome: "done", text } };
+  const result = { type: "topicResult", id: "r", status: "completed", topicSessionId: "topic", mainSessionId: "s", revision: 1, conclusion: text, recordPath: "/r", noEvidenceReason: "无" } as const;
+  const render = (node: ReactNode, sessionId = "s") => words(renderToStaticMarkup(<ThreadContext value={{ sessionId, liveTurns: [], hold() {} }}>{node}</ThreadContext>));
+  expect(render(<DelegationCard sessionId="s" item={card("completed", {}, { receipt })} />)).toContain("核对，日志在跑");
+  expect(render(<TopicResult sessionId="s" item={result} />)).toContain("核对，日志在跑");
+  // 话题自己的结论在话题里照常查。
+  useApp.getInitialState().sessions.topic = { ...emptySlice("topic"), session: session("topic"), items: [card("completed")] };
+  expect(render(<TopicResult sessionId="topic" item={result} />, "topic")).toContain("核对完成，日志在跑");
 });

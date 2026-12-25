@@ -13,6 +13,7 @@ import { latestRevision, proposalConfig } from "@/lib/topics";
 import { openSession, openTopicResult, proposalKey, setProposal, startProposal, useProposals } from "@/state/actions";
 import { capitalize, runtimeLabel, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
 import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
+import { Quoted } from "./chat-link";
 import { cardClass } from "./row";
 import { useExpanded } from "./scope";
 
@@ -151,7 +152,7 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
       </BriefHead>
       {(!outdated || expanded) && (
         <div className="mt-3 space-y-3">
-          <LongText id={item.id} text={conclusion} />
+          <Quoted value={!inTopic}><LongText id={item.id} text={conclusion} /></Quoted>
           <OpenIssues issues={openIssues} />
         </div>
       )}
