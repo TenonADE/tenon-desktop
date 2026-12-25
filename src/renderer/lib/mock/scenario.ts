@@ -347,6 +347,8 @@ const EDIT_REPLY: Step[] = [
 
 /** 发带这几个字的话，等 3 秒后这一轮出错。 */
 const FAIL = "模拟出错";
+/** 发带这几个字的话，回复结束后后台命令还在跑。 */
+const BACKGROUND = "后台构建";
 const endOf = (text: string): PlayOptions => text.includes(FAIL) ? { end: { status: "failed", reason: FAIL } } : {};
 
 function liveReply(text: string): Step[] {
@@ -358,6 +360,8 @@ function liveReply(text: string): Step[] {
       { say: "构建通过。" },
     ];
   }
+  // 回复结束后命令一直在后台跑，用来看侧栏的标记和归档前的确认。
+  if (text.includes(BACKGROUND)) return [{ say: "构建放到后台跑了，跑完我再说结果。" }];
   // 用来看每个选项都带说明的提问。
   if (text.includes("带说明的提问")) {
     return [
@@ -684,7 +688,9 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     onTurn: (sessionId, turn, signal) => {
       if (playChatDemo(d, sessionId, turn, macbook, MACBOOK)) return;
       reportUsage(sessionId, turn.runId);
-      const { topicOf } = d.sessions.get(sessionId)!.session;
+      const { session } = d.sessions.get(sessionId)!;
+      const { topicOf } = session;
+      if (turn.text.includes(BACKGROUND)) d.update(sessionId, { ...session, background: true });
       void play(d, sessionId, turn.id, topicOf ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
         .then(() => {
           const { runtimeId, remote } = d.sessions.get(sessionId)!.session;

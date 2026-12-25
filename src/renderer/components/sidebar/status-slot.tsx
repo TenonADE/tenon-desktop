@@ -1,4 +1,4 @@
-import { WarningIcon } from "@phosphor-icons/react";
+import { HourglassMediumIcon, WarningIcon } from "@phosphor-icons/react";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/cn";
@@ -24,7 +24,8 @@ export function StatusMark({ status }: { status: Exclude<RowStatus, "idle"> }) {
     case "waiting": return <StatusDot tone="waiting" className="animate-none" />;
     case "error": return <WarningIcon aria-hidden className="size-icon text-status-error" />;
     case "running": return <Hop className="text-status-running" />;
-    case "background": return <Hop className="text-status-background" />;
+    // 不动，和正在回复的跳动点区分开。
+    case "background": return <HourglassMediumIcon aria-hidden className="size-icon text-status-background" />;
     case "starting": return <Spinner className="text-status-starting" />;
     case "unread": return <StatusDot tone="unread" />;
     case "interrupted": return <StatusDot tone="interrupted" />;
@@ -35,8 +36,9 @@ export function StatusMark({ status }: { status: Exclude<RowStatus, "idle"> }) {
 export function StatusSlot({ status }: { status: RowStatus }) {
   const t = useT();
   if (status === "idle") return <span className="w-4 shrink-0" />;
+  const label = t(statusLabels[status]);
   return (
-    <span role="img" aria-label={t(statusLabels[status])} className="flex size-icon-toolbar shrink-0 items-center justify-center">
+    <span role="img" aria-label={label} title={label} className="flex size-icon-toolbar shrink-0 items-center justify-center">
       <StatusMark status={status} />
     </span>
   );

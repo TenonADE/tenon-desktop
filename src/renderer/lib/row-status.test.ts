@@ -17,9 +17,9 @@ describe("deriveRowStatus", () => {
     expect(deriveRowStatus(none)).toBe("idle");
   });
 
-  it("按 等待你 → 错误 → 运行中 → 中断 → 后台 → 启动中 → 未读 的优先级取第一个", () => {
-    const order = ["waiting", "failed", "running", "interrupted", "background", "starting", "unread"] as const;
-    const expected = ["waiting", "error", "running", "interrupted", "background", "starting", "unread"];
+  it("按 等待你 → 错误 → 运行中 → 后台 → 中断 → 启动中 → 未读 的优先级取第一个", () => {
+    const order = ["waiting", "failed", "running", "background", "interrupted", "starting", "unread"] as const;
+    const expected = ["waiting", "error", "running", "background", "interrupted", "starting", "unread"];
     order.forEach((fact, index) => {
       // 打开这一项以及所有更低优先级的项，结果仍是这一项。
       const facts = { ...none };
