@@ -639,6 +639,24 @@ describe("附件", () => {
     expect(vi.mocked(toastManager.add).mock.calls.map(([toast]) => toast.description)).toEqual(["a.txt", "b.txt（和 a.txt 内容相同）"]);
   });
 
+  it("比对期间移除了先加的附件，后加的照常留下", async () => {
+    await setup();
+    vi.mocked(toastManager.add).mockClear();
+    await attach("same");
+    const old = files()[0]!;
+    const next = new File(["same"], "next.txt", { type: "text/plain" });
+    // 读完新附件、正要比较时，用户移除了旧的。
+    const read = next.arrayBuffer.bind(next);
+    vi.spyOn(next, "arrayBuffer").mockImplementation(async () => {
+      removeAttachment(id, old.id);
+      return read();
+    });
+    attachFiles(id, [next]);
+    await until(() => files().length === 1 && !uploads.getState()[files()[0]!.id]);
+    expect(files().map(({ name }) => name)).toEqual(["next.txt"]);
+    expect(toastManager.add).not.toHaveBeenCalled();
+  });
+
   it("文字和引用变化时保留附件，纯附件可以插话，队列和撤回编辑保留两边的附件", async () => {
     await setup(true, undefined, false);
     const one = await attach("one.txt");

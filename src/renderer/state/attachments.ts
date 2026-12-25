@@ -83,15 +83,17 @@ function meta(id: string, file: File): Attachment {
   return { id, name: file.name, mimeType: file.type || "application/octet-stream", size: file.size };
 }
 
-/** 同一个输入框里排在前面、要发送的内容逐字节相同的附件。名字不同也算，读不到的当作不同。 */
+/** 同一个输入框里排在前面、要发送的内容逐字节相同的附件。名字不同也算，读不到的当作不同，比对期间被移除的不算。 */
 async function findTwin(id: string, { hostId, key, file }: Upload): Promise<Attachment | undefined> {
-  const list = useApp.getState().hosts[hostId]?.inputs[key]?.attachments ?? [];
+  const attached = () => useApp.getState().hosts[hostId]?.inputs[key]?.attachments ?? [];
+  const list = attached();
   const before = list.slice(0, list.findIndex((a) => a.id === id)).filter((a) => a.size === file.size);
   if (!before.length) return;
   const bytes = new Uint8Array(await file.arrayBuffer());
   for (const other of before) {
     const blob = await attachmentBlob(hostId, other).catch(() => undefined);
-    if (blob && new Uint8Array(await blob.arrayBuffer()).every((byte, at) => byte === bytes[at])) return other;
+    const equal = blob && new Uint8Array(await blob.arrayBuffer()).every((byte, at) => byte === bytes[at]);
+    if (equal && attached().some((a) => a.id === other.id)) return other;
   }
 }
 
