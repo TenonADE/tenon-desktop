@@ -14,7 +14,7 @@ export function SettingsGroup({ ref, title, description, action, children }: {
 }) {
   return (
     <section ref={ref} aria-label={title} className="mb-3.5 rounded-lg bg-raised px-4 pt-1.5 pb-3">
-      <div className="flex min-h-7.5 items-center gap-4">
+      <div className={cn("flex min-h-7.5 items-center gap-4", action && "mb-1.5")}>
         <h4 className="min-w-0 flex-1 text-meta font-semibold text-link">{title}</h4>
         {action}
       </div>

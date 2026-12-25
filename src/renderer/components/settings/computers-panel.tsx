@@ -265,7 +265,8 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
     setConfirming(false);
     forgetPeer(id).catch((error) => toastError(t("host.removeFailed"), errorText(error)));
   };
-  const problem = outboundError || (peer?.outboundEnabled ? peerProblem(peer) : undefined);
+  // 对方撤销信任时上面已经写明原因和“重新配对”，不再重复交办那边的报错。
+  const problem = outboundError || (peer?.outboundEnabled && !host?.connection.revoked ? peerProblem(peer) : undefined);
   return (
     <li aria-label={name} className={cardClass}>
       <div className="flex min-w-0 items-center gap-2">
