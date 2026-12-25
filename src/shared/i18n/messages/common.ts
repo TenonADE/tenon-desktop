@@ -3,6 +3,7 @@ import { messages } from "../define";
 export const common = messages({
   "common.cancel": "取消",
   "common.close": "关闭",
+  "common.details": "详情",
   "common.refresh": "刷新",
   "common.refreshFailed": "刷新失败",
   "common.retry": "重试",
@@ -29,6 +30,7 @@ export const common = messages({
 }, {
   "common.cancel": "Cancel",
   "common.close": "Close",
+  "common.details": "Details",
   "common.refresh": "Refresh",
   "common.refreshFailed": "Refresh failed",
   "common.retry": "Retry",

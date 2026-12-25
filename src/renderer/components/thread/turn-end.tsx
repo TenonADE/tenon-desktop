@@ -1,6 +1,7 @@
 // 一轮的末行：失败原因或“已中断”，复制和分叉，用时和用量。整轮只有这一条，在卡片最底部。
-import { ArrowsSplitIcon, ChatsIcon, ProhibitIcon, WarningIcon } from "@phosphor-icons/react";
+import { ArrowsSplitIcon, CaretRightIcon, ChatsIcon, ProhibitIcon, WarningIcon } from "@phosphor-icons/react";
 import type { AgentMessageItem, ErrorItem } from "@tenonade/protocol";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
@@ -13,14 +14,32 @@ import { blockClass } from "./row";
 import { CopyButton } from "./sections";
 import { TurnStats } from "./turn-stats";
 
-/** 出错的说明，detail 是助手报的原文。 */
-function Failure({ title, detail, role }: { title: string; detail?: string | undefined; role?: "alert" | undefined }) {
+/** 出错的说明，detail 是正文说明，raw 是可展开查看的报错原文。 */
+function Failure({ title, detail, raw, role }: { title: string; detail?: string | undefined; raw?: string | undefined; role?: "alert" | undefined }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
   return (
     <div role={role} className={cn(blockClass, "flex gap-2 bg-status-error-surface text-ui")}>
       <WarningIcon aria-hidden className="mt-px size-icon-toolbar shrink-0 text-status-error" />
-      <div className="selectable min-w-0 wrap-break-word whitespace-pre-wrap">
-        <p className={detail ? "font-medium text-fg" : "text-fg"}>{title}</p>
+      <div className="selectable min-w-0 flex-1 wrap-break-word whitespace-pre-wrap">
+        <p className={detail || raw ? "font-medium text-fg" : "text-fg"}>{title}</p>
         {detail && <p className="mt-1 max-h-40 overflow-y-auto text-fg-body">{detail}</p>}
+        {raw && (
+          <div className="mt-1.5">
+            <button
+              type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+              className="flex items-center gap-1 rounded-sm text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <CaretRightIcon aria-hidden className={cn("size-icon-sm shrink-0 transition-transform", open && "rotate-90")} />
+              {t("common.details")}
+            </button>
+            {open && (
+              <pre className="selectable mt-1.5 max-h-40 overflow-auto rounded bg-code-surface p-2 font-mono text-meta whitespace-pre-wrap text-fg-body">
+                {raw}
+              </pre>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -62,7 +81,11 @@ export function TurnEnd({ item: { turnId, reply, end }, sessionId }: { item: Tur
   const latest = useSlice(sessionId, (slice) => slice.latestTurn?.id === turnId);
   return (
     <div className="[.tn-card[data-first]>&]:pt-1">
-      {end?.status === "failed" && <Failure title={end.error ? turnErrorText(end.error) : t("turnError.other")} detail={end.reason} role={latest ? "alert" : undefined} />}
+      {end?.status === "failed" && (
+        end.error?.kind === "plugin"
+          ? <Failure title={turnErrorText(end.error)} detail={t("turnError.pluginDesc")} raw={end.reason} role={latest ? "alert" : undefined} />
+          : <Failure title={end.error ? turnErrorText(end.error) : t("turnError.other")} detail={end.reason} role={latest ? "alert" : undefined} />
+      )}
       <div className="-mb-1 flex h-button items-center gap-2 text-fg-subtle empty:hidden">
         {end?.status === "cancelled" && (
           <span className="flex shrink-0 items-center gap-1 text-ui text-status-interrupted"><ProhibitIcon aria-hidden className="size-icon" />{t("turn.interrupted")}</span>

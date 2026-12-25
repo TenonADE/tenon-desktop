@@ -1301,7 +1301,8 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     restoreInput(id, written ? { ...item, answers: undefined, text: [written, item.text].filter(Boolean).join("\n") } : item);
     settleAnswers(id);
     if (code === "NotPending") toastError(t("batch.taken"), written || item.text || item.attachments ? t("batch.takenKept") : undefined);
-    else toastError(t(uncertain ? "error.steerUnconfirmed" : "error.send"), errorText(error));
+    else if (uncertain) toastError(t("error.steerUnconfirmed"), t("error.steerUnconfirmedDesc"), errorText(error));
+    else toastError(t("error.send"), errorText(error));
     return;
   }
   const { sent: _, direct: _direct, ...queued } = item;
