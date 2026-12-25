@@ -132,6 +132,11 @@ export const thread = messages({
   "delegatedFrom.session": "来自「{title}」的交办",
   "fork.native": "原生分出",
   "fork.from": "从「{title}」分出",
+  "chatLink.running": "在跑",
+  "chatLink.background": "后台在跑",
+  "chatLink.waiting": "等你",
+  "chatLink.done": "完成",
+  "chatLink.error": "出错",
 }, {
   "delegation.authorize": "Authorization required",
   "delegation.morePermission": "This task uses “{from}”. Creating a {harness} task requires “{to}”.",
@@ -264,4 +269,9 @@ export const thread = messages({
   "delegatedFrom.session": "Delegated from “{title}”",
   "fork.native": "Native branch",
   "fork.from": "Branched from “{title}”",
+  "chatLink.running": "Running",
+  "chatLink.background": "Running in background",
+  "chatLink.waiting": "Waiting for you",
+  "chatLink.done": "Done",
+  "chatLink.error": "Error",
 });

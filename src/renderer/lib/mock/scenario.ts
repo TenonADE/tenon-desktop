@@ -36,6 +36,7 @@ import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
 import { fixture } from "./fixtures";
 import { seedBoard, seedRelease } from "./board-demo";
+import { playChatDemo } from "./chat-demo";
 import { seedDomos } from "./domo-demo";
 import { handbook, landing, seedGroups } from "./groups-demo";
 import { exportQuestions, fileQuestions, seedTopics } from "./topics-demo";
@@ -681,6 +682,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => {
+      if (playChatDemo(d, sessionId, turn, macbook, MACBOOK)) return;
       reportUsage(sessionId, turn.runId);
       const { topicOf } = d.sessions.get(sessionId)!.session;
       void play(d, sessionId, turn.id, topicOf ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })

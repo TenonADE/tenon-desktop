@@ -5,7 +5,7 @@ import { ArrowBendUpLeftIcon, ArrowsLeftRightIcon, CaretRightIcon, GitBranchIcon
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
-import { describeDelegation } from "@/lib/peers";
+import { describeDelegation, needsGrant } from "@/lib/peers";
 import { modeLabel } from "@/lib/session-config";
 import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
@@ -26,9 +26,10 @@ const STATE_TONE: Partial<Record<DelegationState, string>> = {
 };
 
 /** 交办的状态文字和颜色。 */
-export function delegationStatus({ delegation }: DelegationItem, t: ReturnType<typeof useT>): { text: string; tone: string | undefined } {
-  const { state, permissionRequest } = delegation;
-  if (state === "queued" && permissionRequest && !permissionRequest.decision) return { text: t("delegation.authorize"), tone: "text-status-waiting" };
+export function delegationStatus(item: DelegationItem, t: ReturnType<typeof useT>): { text: string; tone: string | undefined } {
+  const { delegation } = item;
+  const { state } = delegation;
+  if (needsGrant(item)) return { text: t("delegation.authorize"), tone: "text-status-waiting" };
   return { text: t(delegation.cancelPending ? "delegation.cancelPending" : `delegation.${state}`), tone: STATE_TONE[state] };
 }
 
@@ -60,7 +61,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const t = useT();
   const { delegation, receipt } = item;
   const ask = delegation.permissionRequest;
-  const waiting = delegation.state === "queued" && ask && !ask.decision;
+  const waiting = needsGrant(item);
   const online = useApp((state) => sessionOnline(state, sessionId));
   const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
   const peer = useApp((state) => sessionHost(state, sessionId)?.peers.find((entry) => entry.peerId === delegation.targetPeerId));

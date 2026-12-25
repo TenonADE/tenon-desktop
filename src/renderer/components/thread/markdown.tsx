@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
 import { splitMarkdownBlocks } from "@/lib/markdown-blocks";
 import { useSlice } from "@/state/store";
+import { ChatLink, parseChatLink } from "./chat-link";
 import { CodeBlock } from "./code-block";
 import { FileLink, useCanOpen } from "./file-link";
 import { ThreadContext, useProjectRoot } from "./scope";
@@ -46,11 +47,13 @@ function Pre({ node }: { node?: Element }) {
 /** 链接里的行内代码不再单独变成链接。 */
 const InLink = createContext(false);
 
-function Anchor({ href = "", children }: { href?: string; children?: ReactNode }) {
+function Anchor({ node, href = "", children }: { node?: Element; href?: string; children?: ReactNode }) {
   const root = useProjectRoot(useContext(ThreadContext).sessionId);
   const canOpen = useCanOpen("file");
   const file = canOpen && linkedFile(href, root);
   const content = <InLink value>{children}</InLink>;
+  const chat = parseChatLink(href);
+  if (chat) return <ChatLink {...chat} title={node!.children.map(textOf).join("")}>{content}</ChatLink>;
   if (file) return <FileLink target={{ type: "file", ...file }}>{content}</FileLink>;
   // 桌面端只打开网址，其余的点了没有反应，按文字显示。
   if (!/^https?:/i.test(href)) return <span title={href}>{content}</span>;

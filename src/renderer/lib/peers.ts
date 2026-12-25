@@ -53,6 +53,10 @@ export function shortBase(base: DelegationBase | undefined): string | undefined 
   return commit;
 }
 
+/** 等用户授权后才会创建。 */
+export const needsGrant = ({ delegation: { state, permissionRequest } }: DelegationItem) =>
+  state === "queued" && !!permissionRequest && !permissionRequest.decision;
+
 const OPEN_STATES: DelegationState[] = ["queued", "accepted", "running", "awaiting_input", "reported", "unknown"];
 
 export interface DelegationView {
