@@ -9,12 +9,11 @@ import {
   type Snapshot,
   type Run,
   type Turn,
-  type TurnError,
   type UsageUpdated,
 } from "@tenonade/protocol";
 import { LOCAL_HOST } from "../../shared/bridge";
 import { t } from "../i18n";
-import type { TurnTime } from "../lib/usage";
+import type { TurnEnd, TurnTime } from "../lib/usage";
 
 export interface SessionSlice {
   id: string;
@@ -36,7 +35,7 @@ export interface SessionSlice {
   activeAt?: number;
   /** 已发出 SendTurn、还没收到 TurnStarted。 */
   sending: boolean;
-  lastTurn?: { status: EndStatus; reason?: string; error?: TurnError; seq: number };
+  lastTurn?: TurnEnd & { seq: number };
   /** 待回答的审批、委派授权和提问条目 ID。 */
   pendingRequests: string[];
   /** 等用户处理的提问卡，最多一张。它不挡归档、忙碌判断和审批，所以不算待回答的请求。 */
@@ -47,6 +46,8 @@ export interface SessionSlice {
   nativeSessionId?: string;
   /** 每一轮的开始和结束时间，旧数据没有。 */
   turnTimes: Record<string, TurnTime>;
+  /** 每一轮的结果，进行中的没有。 */
+  turnEnds: Record<string, TurnEnd>;
   /** 工具调用的审批在什么时候有了结果：条目 ID → 时间。等待批准的时间不算进这一步的用时。 */
   decidedAt: Record<string, number>;
   /** 插件唤醒的轮次：turnId → 唤醒它的插件和本轮用量。 */
@@ -58,6 +59,8 @@ export interface SessionSlice {
   /** 换了运行机器的轮次：turnId → peerId，回到本机为 null。会话第一轮在本机时不记。 */
   placeChanges: Record<string, string | null>;
 }
+
+const endOf = ({ status, reason, error }: TurnEnd): TurnEnd => ({ status, ...(reason && { reason }), ...(error && { error }) });
 
 export interface Tokens {
   inputTokens: number;
@@ -84,6 +87,7 @@ export function emptySlice(id: string, hostId: string = LOCAL_HOST): SessionSlic
     pendingRequests: [],
     pluginTurns: {},
     turnTimes: {},
+    turnEnds: {},
     decidedAt: {},
     runPeers: {},
     placeChanges: {},
@@ -118,11 +122,11 @@ function put(slice: SessionSlice, item: SessionItem): SessionSlice {
   return { ...slice, items, index, pendingRequests, openBatch, decidedAt };
 }
 
-/** Run 失败时补一条错误。轮次内已写过同样的错误条目时不再重复显示。 */
+/** Run 失败时补一条错误。它的最后一轮已经写明失败时不再重复。 */
 function runFailed(slice: SessionSlice, runId: string, reason: string | undefined): SessionSlice {
+  const { latestTurn, turnEnds } = slice;
+  if (latestTurn?.runId === runId && turnEnds[latestTurn.id]?.status === "failed") return slice;
   const message = reason ?? t("error.runFailed");
-  const last = slice.items.at(-1);
-  if (last?.type === "error" && last.message === message) return slice;
   return put(slice, { type: "error", id: `local:run:${runId}`, status: "failed", message, retryable: false });
 }
 
@@ -160,12 +164,8 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
         ...slice,
         turnTimes: { ...slice.turnTimes, [event.turnId]: { ...slice.turnTimes[event.turnId], endedAt: event.endedAt } },
         activeTurnId: slice.activeTurnId === event.turnId ? undefined : slice.activeTurnId,
-        lastTurn: {
-          status: event.status,
-          seq: event.seq,
-          ...(event.reason ? { reason: event.reason } : {}),
-          ...(event.error ? { error: event.error } : {}),
-        },
+        turnEnds: { ...slice.turnEnds, [event.turnId]: endOf(event) },
+        lastTurn: { ...endOf(event), seq: event.seq },
       }, event.endedAt);
     case "ItemAdded":
     case "ItemUpdated":
@@ -226,6 +226,7 @@ function startTurn(slice: SessionSlice, turn: Turn, live: boolean): SessionSlice
   let next: SessionSlice = {
     ...slice, latestTurn: { id: turn.id, runId: turn.runId }, turnTimes: { ...slice.turnTimes, [turn.id]: { startedAt, endedAt } },
   };
+  if (turn.status !== "running") next = { ...next, turnEnds: { ...next.turnEnds, [turn.id]: endOf({ ...turn, status: turn.status }) } };
   if (peer !== previous) next = { ...next, placeChanges: { ...next.placeChanges, [turn.id]: peer } };
   if (turn.origin?.kind !== "plugin") return next;
   const usage = slice.usage?.runId === turn.runId ? slice.usage : undefined;
@@ -250,11 +251,11 @@ export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): 
       lastRun = entity;
     }
   }
-  // 更早失败的 Run 之后已有新内容，不在末尾再报一次。
-  if (lastRun?.status === "failed") slice = runFailed(slice, lastRun.id, lastRun.reason);
   const turns = snapshot.entities.filter((entity) => entity.type === "Turn" && natives.has(entity.runId)) as Turn[];
   slice.activeAt = previous?.activeAt;
   for (const turn of turns) slice = touch(startTurn(slice, turn, false), turn.endedAt ?? turn.startedAt);
+  // 更早失败的 Run 之后已有新内容，不在末尾再报一次。
+  if (lastRun?.status === "failed") slice = runFailed(slice, lastRun.id, lastRun.reason);
   const turn = turns.at(-1);
   if (turn?.status === "running") {
     slice.activeTurnId = turn.id;
@@ -263,12 +264,7 @@ export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): 
   // 与逐条折叠一致：新一轮进行中时仍保留上一轮的结束状态。
   const ended = turns.findLast((entity): entity is Turn & { status: EndStatus } => entity.status !== "running");
   if (ended) {
-    slice.lastTurn = {
-      status: ended.status,
-      seq: snapshot.lastTurnEndedSeq ?? snapshot.cursor,
-      ...(ended.reason ? { reason: ended.reason } : {}),
-      ...(ended.error ? { error: ended.error } : {}),
-    };
+    slice.lastTurn = { ...endOf(ended), seq: snapshot.lastTurnEndedSeq ?? snapshot.cursor };
   }
   if (snapshot.usage && natives.get(snapshot.usage.runId) === slice.nativeSessionId) slice = reduceSession(slice, snapshot.usage);
   return { ...slice, runStarted: natives.size > 0, cursor: snapshot.cursor };

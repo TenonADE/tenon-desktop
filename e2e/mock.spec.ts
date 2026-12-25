@@ -260,7 +260,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await nav.getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
     await nav.getByText("继续核对（额度用完）").click();
     await expect(page.getByText("原生端将在 2 秒后第 1 次重试。")).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText(/额度已用完，预计 .+ 恢复：Weekly limit reached/);
+    await expect(page.getByRole("alert")).toContainText(/额度已用完，预计 .+ 恢复\s*Weekly limit reached/);
     await shot(page, "v4-turn-error");
 
     // 第一次开启无人值守先看说明；开启后待处理的审批自动通过。

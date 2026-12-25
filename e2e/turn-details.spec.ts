@@ -37,7 +37,8 @@ test("模拟 daemon · 步骤和每轮用时：进行中每秒走，做完固定
     await expect(time(page)).toHaveCount(1);
     await page.waitForTimeout(1500);
     await page.getByRole("button", { name: "停止" }).click();
-    await expect(page.getByText(/已中断 · 用时 \d 秒/)).toBeVisible();
+    await expect(page.getByText("已中断", { exact: true })).toBeVisible();
+    await expect(page.locator("[data-turn-stats]").last()).toHaveText(/^\d 秒/);
     await shot(page, "turn-interrupted-light");
   });
 });

@@ -4,7 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { useApp } from "@/state/store";
+import { ThreadContext } from "./scope";
 import { StepTime } from "./steps";
+import type { TurnEndItem } from "@/lib/group-timeline";
+import { TurnEnd } from "./turn-end";
 import { TurnStats } from "./turn-stats";
 import { TurnStatus } from "./turn-status";
 
@@ -33,14 +36,14 @@ describe("每轮用时", () => {
     expect(renderToStaticMarkup(<TurnStatus sessionId="s" />)).not.toContain("秒");
   });
 
-  it("中断和失败的一轮没有回复时在状态里写用时，有回复时只写在回复末尾", () => {
-    const turnTimes = { t: { startedAt: NOW - 8_000, endedAt: NOW } };
-    show({ turnTimes, lastTurn: { status: "cancelled", seq: 1 } });
-    expect(renderToStaticMarkup(<TurnStatus sessionId="s" />)).toContain("已中断 · 用时 8 秒");
-    show({ turnTimes, lastTurn: { status: "failed", reason: "x", seq: 1 } });
-    expect(renderToStaticMarkup(<TurnStatus sessionId="s" />)).toContain("用时 8 秒");
-    show({ turnTimes, items: [reply], lastTurn: { status: "cancelled", seq: 1 } });
-    expect(renderToStaticMarkup(<TurnStatus sessionId="s" />)).not.toContain("用时");
+  it("中断和失败的一轮没有回复时也写结果和用时，只写在末行", () => {
+    show({ turnTimes: { t: { startedAt: NOW - 8_000, endedAt: NOW } }, lastTurn: { status: "cancelled", seq: 1 } });
+    const end = (value: TurnEndItem["end"]) => renderToStaticMarkup(<TurnEnd sessionId="s" item={{ type: "turnEnd", id: "end:t", turnId: "t", ...(value && { end: value }) }} />);
+    expect(end({ status: "cancelled" })).toMatch(/已中断.*8 秒/);
+    const failed = end({ status: "failed", reason: "Weekly limit reached", error: { kind: "quota_exhausted" } });
+    expect(failed).toMatch(/额度已用完.*Weekly limit reached.*8 秒/);
+    expect(failed).toContain('role="alert"');
+    expect(renderToStaticMarkup(<TurnStatus sessionId="s" />)).toBe("");
   });
 });
 
@@ -54,6 +57,14 @@ describe("步骤用时", () => {
     expect(time({ startedAt: NOW - 999, endedAt: NOW })).toBe("");
     expect(time({ startedAt: NOW - 5_000 }, "running")).toBe("5 秒");
     expect(time({ startedAt: NOW - 500 }, "running")).toBe("");
+  });
+  it("等过批准的从批准时算起", () => {
+    show({ decidedAt: { x: NOW - 3_000 } });
+    const step = { type: "tool", id: "x", turnId: "t", status: "running", kind: "execute", title: "跑", rawInput: null, locations: [], content: [], startedAt: NOW - 60_000 };
+    const text = (node: unknown) => renderToStaticMarkup(
+      <ThreadContext value={{ sessionId: "s", hold: () => {} }}><StepTime step={node as never} /></ThreadContext>).replace(/<[^>]*>/g, "");
+    expect(text(step)).toBe("3 秒");
+    expect(text({ ...step, status: "completed", endedAt: NOW })).toBe("3 秒");
   });
   it("已结束却没有结束时间，或没有开始时间时不写", () => {
     expect(time({ startedAt: NOW - 5_000 }, "cancelled")).toBe("");

@@ -89,7 +89,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     // 消息流是虚拟列表，等条目真正进入视口再截图。
     await expect(page.getByText("由插件 Domo 唤醒")).toBeInViewport();
     await expect(page.getByText("Check the task ledger for updates.")).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText("插件出错：插件已退出");
+    await expect(page.getByRole("alert")).toContainText(/插件出错\s*插件已退出/);
     await shot(page, "plugins-wake");
     const session = await agentSettings(page);
     // 总管只能新建，插件列表里没有它自己的开关。

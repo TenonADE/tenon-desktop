@@ -4,7 +4,7 @@ import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachmentLabel } from "@/components/attachment";
 import { cn } from "@/lib/cn";
-import { cardStarts, groupTimeline, spokenText, type ThreadItem } from "@/lib/group-timeline";
+import { cardStarts, groupTimeline, spokenText, wakeOf, type ThreadItem } from "@/lib/group-timeline";
 import { revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
 import { sessionOnline, useApp, useSlice } from "@/state/store";
@@ -59,15 +59,17 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const topic = useSlice(sessionId, (slice) => !!slice.session?.topicOf);
   const pluginTurns = useSlice(sessionId, (slice) => slice.pluginTurns);
   const online = useApp((state) => sessionOnline(state, sessionId));
-  const items = useMemo(() => groupTimeline(entries, activeTurnId), [entries, activeTurnId]);
+  const ends = useSlice(sessionId, (slice) => slice.turnEnds);
+  const items = useMemo(() => groupTimeline(entries, activeTurnId, ends), [entries, activeTurnId, ends]);
+  const isWake = useCallback((item: ThreadItem) => item.type === "userMessage" && !!pluginTurns && !!wakeOf(entries, pluginTurns, item), [entries, pluginTurns]);
   const turns = useMemo(() => items.flatMap((item): TurnMark[] =>
-    item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]) ? [{ id: item.id, text: spokenText(item) || attachmentLabel(item.attachments) }] : []), [items, pluginTurns]);
+    item.type === "userMessage" && !isWake(item) ? [{ id: item.id, text: spokenText(item) || attachmentLabel(item.attachments) }] : []), [items, isWake]);
 
   const times = useSlice(sessionId, (slice) => slice.turnTimes);
   const places = useMemo(() => {
     let day: number | undefined;
-    const bare = (item: ThreadItem | undefined) => !item || item.type === "handoff" || (item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]));
-    const starts = cardStarts(items, sessionId);
+    const bare = (item: ThreadItem | undefined) => !item || item.type === "handoff" || (item.type === "userMessage" && !isWake(item));
+    const starts = cardStarts(items, sessionId, isWake);
     const days = items.map((item) => {
       const started = item.type === "userMessage" && item.turnId ? times?.[item.turnId]?.startedAt : undefined;
       const now = started === undefined ? day : new Date(started).setHours(0, 0, 0, 0);
@@ -78,7 +80,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
     const first = items.map((item, at) => bare(item) || bare(items[at - 1]) || starts[at]! || days[at] !== undefined);
     return items.map((item, at): RowPlace =>
       ({ bare: bare(item), previous: first[at] ? undefined : items[at - 1]!.type, last: first[at + 1] ?? true, day: days[at] }));
-  }, [items, pluginTurns, sessionId, times]);
+  }, [items, isWake, sessionId, times]);
 
   const batchId = useApp((state) => askedBatch(state, sessionId));
   const batch = items.find((item) => item.id === batchId);
@@ -192,8 +194,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
             onScroll={measure}
             style={{ height: "100%" }}
             contentContainerStyle={{ paddingTop: 8, paddingBottom: 12 }}
-            ListHeaderComponent={topic ? <div className="tn-lane pt-2.5"><WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote></div> : undefined}
-            ListFooterComponent={<div className="tn-lane pt-2.5"><TurnStatus sessionId={sessionId} /></div>}
+            ListHeaderComponent={topic ? <div className="tn-lane pt-2"><WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote></div> : undefined}
+            ListFooterComponent={<div className="tn-lane"><TurnStatus sessionId={sessionId} /></div>}
           />
         </div>
         {turns.length > 1 && (

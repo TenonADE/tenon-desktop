@@ -9,12 +9,13 @@ import { ChangesRow } from "./changes-card";
 import { ContextRefreshRow } from "./context-refresh";
 import { DelegationCard, HandoffRow } from "./delegation-entries";
 import { MessageEntry, ReplyEntry } from "./message-entry";
-import { CompactionRow, ErrorCard, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
+import { CompactionRow, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
 import { QuestionBatchCard } from "./question-batch";
 import { QuestionCard } from "./question-card";
 import { WallNote } from "./row";
 import { StepsRow } from "./steps";
 import { TopicProposal, TopicResult } from "./topic-entries";
+import { ErrorCard, TurnEnd } from "./turn-end";
 
 type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string };
 
@@ -23,6 +24,7 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
   reply: ReplyEntry,
   steps: StepsRow,
   changes: ChangesRow,
+  turnEnd: TurnEnd,
   plan: PlanBlock,
   pluginActivity: PluginActivityRow,
   subagent: SubagentRow,
@@ -42,8 +44,8 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
 /** 与卡片里上一行的间距：紧挨着的次要条目靠近一些。 */
 const SMALL: ReadonlySet<ThreadItem["type"]> = new Set(["steps", "approval", "pluginActivity", "subagent", "compaction", "contextRefresh", "notice", "plan"]);
 function gapClass(type: ThreadItem["type"], previous: ThreadItem["type"]): string {
-  if (SMALL.has(type)) return SMALL.has(previous) ? "pt-0.5" : "pt-2";
-  return previous === "steps" ? "pt-2" : "pt-3.5";
+  if (SMALL.has(type)) return SMALL.has(previous) ? "pt-1" : "pt-2";
+  return previous === "steps" && type !== "turnEnd" ? "pt-2" : "pt-3";
 }
 
 /** 自带底色的块贴着卡片边缘时，与四边等距；文字行自带行高，少留一些。 */

@@ -30,6 +30,9 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
     const files = changes.getByRole("button", { name: /^src\// });
     await expect(files).toHaveText([/code-login\.ts\+72 −1/, /Login\.tsx\+3 −2/, /session\.ts\+1 −2/]);
     const before = await top(changes);
+    // 复制、分叉整轮只有一条，排在改动卡下面。
+    const copy = page.getByRole("button", { name: "复制回复" }).last();
+    expect(await top(copy)).toBeGreaterThan(await top(changes) + (await changes.boundingBox())!.height);
     await more.click();
     await expect(files).toHaveCount(5);
     await files.nth(2).click();
@@ -162,5 +165,24 @@ test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键�
     await page.waitForTimeout(400);
     await page.keyboard.press("2");
     await expect(page.getByText(/^已允许（本/)).toBeVisible();
+  });
+});
+
+test("任务过程 · 失败只说一次原因，中断过的一轮在历史里仍看得出", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await send(page, "模拟出错");
+    await expect(page.getByRole("alert")).toContainText("这一轮失败了");
+    await expect(page.getByRole("alert").getByText("模拟出错", { exact: true })).toHaveCount(1);
+    await expect(feed(page).getByText("模拟出错", { exact: true })).toHaveCount(2);
+    await send(page, "跑一次完整构建");
+    await expect(feed(page).getByText(/^正在运行 pnpm build/).first()).toBeVisible();
+    await page.getByRole("button", { name: "停止" }).click();
+    await expect(feed(page).getByText("已中断", { exact: true })).toBeVisible();
+    await send(page, "再看一眼");
+    await expect(feed(page).getByText("再看一眼", { exact: true })).toBeVisible();
+    await expect(feed(page).getByText("已中断", { exact: true })).toHaveCount(1);
+    await expect(feed(page).getByText("这一轮失败了")).toHaveCount(1);
   });
 });

@@ -13,6 +13,7 @@ import { Contributions } from "./plugins/contributions";
 import { PluginDetail } from "./plugins/detail";
 import { PluginsPage } from "./plugins/list";
 import { ApprovalRow } from "./thread/approval-card";
+import { TurnEnd } from "@/components/thread/turn-end";
 import { TurnStatus } from "./thread/turn-status";
 import { MessageEntry, ReplyEntry } from "./thread/message-entry";
 import { PluginActivityRow } from "./thread/misc-entries";
@@ -70,9 +71,10 @@ const approval: ApprovalItem = {
 it.each(["cancelled", "completed"] as const)("中断后末条回复为 %s，只显示一次用时", status => {
   const message = { type: "agentMessage", id: "m", turnId: "t", text: "部分回复", status } as const;
   seed({ ...online, sessions: { s: slice({ items: [message], latestTurn: { id: "t", runId: "r" },
-    lastTurn: { status: "cancelled", seq: 4 }, turnTimes: { t: { startedAt: 1000, endedAt: 4000 } } }) } });
+    turnEnds: { t: { status: "cancelled" } }, turnTimes: { t: { startedAt: 1000, endedAt: 4000 } } }) } });
   const html = renderToStaticMarkup(<>
-    <ReplyEntry sessionId="s" item={{ type: "reply", id: "m", message, edits: [], end: "latest" }} />
+    <ReplyEntry item={{ type: "reply", id: "m", message }} />
+    <TurnEnd sessionId="s" item={{ type: "turnEnd", id: "end:t", turnId: "t", reply: message, end: { status: "cancelled" } }} />
     <TurnStatus sessionId="s" />
   </>);
   expect(html).toContain("已中断");
@@ -377,7 +379,7 @@ describe("插件唤醒轮", () => {
   const message: UserMessageItem = { type: "userMessage", id: "u", turnId: "wake", status: "completed", text: "请判断审批 a1。" };
 
   it("显示为插件唤醒，不画成用户气泡", () => {
-    seed({ ...online, sessions: { s: slice({ pluginTurns: { wake: { pluginId: "super-agent", runId: "run" } } }) } });
+    seed({ ...online, sessions: { s: slice({ items: [message], pluginTurns: { wake: { pluginId: "super-agent", runId: "run" } } }) } });
     const html = renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />);
     expect(html).toContain("由插件 Domo 唤醒");
     expect(html).toContain("请判断审批 a1。");

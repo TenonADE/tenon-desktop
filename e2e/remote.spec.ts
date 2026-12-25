@@ -38,7 +38,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await nav.getByText("镜像：修复登录页暗色样式").click();
     await expect(header.getByText("在 MacBook 上运行 · 镜像")).toBeVisible();
     await expect(page.getByText("以下在 MacBook 上运行 · 镜像")).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText("插件出错：remote-hand · turn.ending: 写回冲突");
+    await expect(page.getByRole("alert")).toContainText(/插件出错\s*remote-hand · turn\.ending: 写回冲突/);
     await expect(page.getByText("Remote hand · 准备工作区 · 已完成 · 镜像就绪")).toBeVisible();
     await shot(page, "remote-mirror-title");
 

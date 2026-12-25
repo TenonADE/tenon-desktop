@@ -86,10 +86,10 @@ describe("唤醒轮", () => {
     const wake = { ...message, turnId: "w" };
     seed({
       ...online,
-      sessions: { s: slice({ pluginTurns: { w: { pluginId: "super-agent", runId: "run", base: { inputTokens: 12_000, outputTokens: 800 }, tokens: { inputTokens: 3400, outputTokens: 150 } } } }) },
+      sessions: { s: slice({ items: [wake], pluginTurns: { w: { pluginId: "super-agent", runId: "run", base: { inputTokens: 12_000, outputTokens: 800 }, tokens: { inputTokens: 3400, outputTokens: 150 } } } }) },
     });
     expect(renderToStaticMarkup(<MessageEntry item={wake} sessionId="s" />)).toContain("本轮输入 3.4k · 输出 150 tokens");
-    seed({ sessions: { s: slice({ pluginTurns: { w: { pluginId: "super-agent", runId: "run" } } }) } });
+    seed({ sessions: { s: slice({ items: [wake], pluginTurns: { w: { pluginId: "super-agent", runId: "run" } } }) } });
     expect(renderToStaticMarkup(<MessageEntry item={wake} sessionId="s" />)).not.toContain("本轮");
   });
 });

@@ -1,23 +1,23 @@
-// 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件。
+// 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件和末行。
 import type { AgentMessageItem, ReasoningItem, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
+import type { TurnEnd } from "./usage";
 
 export type StepItem = ToolItem | ReasoningItem;
 export type StepsItem = { type: "steps"; id: string; steps: StepItem[] };
-export type ReplyItem = {
-  type: "reply";
-  id: string;
-  message: AgentMessageItem;
-  /** 一轮结束后的最后一条回复，latest 表示它属于最后一轮。 */
-  end?: "turn" | "latest";
-  /** 接在回复后面的改动卡，内容是这一轮带改动的工具调用。 */
-  edits: ToolItem[];
-};
-/** 一轮的最后不是回复时，改动卡单独占一行。 */
+export type ReplyItem = { type: "reply"; id: string; message: AgentMessageItem };
+/** 一轮改动的文件。 */
 export type ChangesItem = { type: "changes"; id: string; edits: ToolItem[] };
-export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem;
-
-/** 已完成的回复显示操作栏和轮次统计。中断的一轮，用时先写在末尾那行，之后留在这条回复下面。 */
-export const replyShowsStats = (message: AgentMessageItem) => message.status === "completed" && !!message.text;
+/** 一轮的最后一行：失败原因或“已中断”、复制和分叉、用时。 */
+export type TurnEndItem = {
+  type: "turnEnd";
+  id: string;
+  turnId: string;
+  /** 这一轮的最后一条回复。 */
+  reply?: AgentMessageItem;
+  /** 没有正常结束时的结果。 */
+  end?: TurnEnd;
+};
+export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem | TurnEndItem;
 
 export const hasChanges = (item: SessionItem): item is ToolItem =>
   item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
@@ -25,31 +25,37 @@ export const hasChanges = (item: SessionItem): item is ToolItem =>
 /** 用户自己写的话。回答提问卡的内容显示在卡上，这里只取另写的。 */
 export const spokenText = ({ text, answersTo }: UserMessageItem) => (answersTo ? answersTo.text ?? "" : text);
 
-/** activeTurnId 是还在进行的一轮，它的改动卡和回复操作等结束后再出现。 */
-export function groupTimeline(items: readonly SessionItem[], activeTurnId?: string): ThreadItem[] {
-  const out: ThreadItem[] = [];
-  let turnId: string | undefined;
-  let edits: ToolItem[] = [];
-  let reply: ReplyItem | undefined;
+interface TurnRows {
+  /** 这一轮的行到 out 的第几行为止，不含。 */
+  until: number;
+  edits: ToolItem[];
+  reply?: AgentMessageItem;
+  end?: TurnEnd;
+}
 
-  const endTurn = (latest: boolean) => {
-    if (turnId !== undefined && turnId !== activeTurnId) {
-      if (reply) reply.end = latest ? "latest" : "turn";
-      if (edits.length > 0) {
-        if (reply && out.at(-1) === reply) reply.edits = edits;
-        else out.push({ type: "changes", id: `changes:${turnId}`, edits });
-      }
-    }
-    edits = [];
-    reply = undefined;
-  };
+/** 自成一张卡片或直接放在背景上的条目，不跟着上一轮。 */
+const APART: ReadonlySet<SessionItem["type"]> = new Set(["topicResult", "handoff"]);
+
+/** activeTurnId 是还在进行的一轮，它的改动卡和末行等结束后再出现。ends 是每一轮的结果。 */
+export function groupTimeline(items: readonly SessionItem[], activeTurnId?: string, ends: Readonly<Record<string, TurnEnd>> = {}): ThreadItem[] {
+  const out: ThreadItem[] = [];
+  const turns = new Map<string, TurnRows>();
+  let turn: TurnRows | undefined;
 
   for (const item of items) {
-    if (item.turnId !== undefined && item.turnId !== turnId) {
-      endTurn(false);
-      turnId = item.turnId;
+    if (item.turnId !== undefined) {
+      turn = turns.get(item.turnId);
+      if (!turn) {
+        const end = ends[item.turnId];
+        turns.set(item.turnId, turn = { until: out.length, edits: [], ...(end && end.status !== "completed" && { end }) });
+      }
     }
-    if (hasChanges(item)) edits.push(item);
+    if (hasChanges(item)) turn!.edits.push(item);
+    // 失败原因写在末行，和它相同的错误条目不再单独显示。
+    if (item.type === "error" && item.turnId !== undefined && turn!.end?.status === "failed" && (turn!.end.reason ?? item.message) === item.message) {
+      turn!.end = { ...turn!.end, reason: item.message };
+      continue;
+    }
     if (item.type === "tool" || item.type === "reasoning") {
       const last = out.at(-1);
       if (last?.type === "steps" && last.steps[0]!.turnId === item.turnId) last.steps.push(item);
@@ -57,20 +63,36 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
     } else if (item.type === "agentMessage") {
       // 刚开始、还没有文字的回复不占行，也不打断步骤。
       if (!item.text) continue;
-      reply = { type: "reply", id: item.id, message: item, edits: [] };
-      out.push(reply);
+      turn!.reply = item;
+      out.push({ type: "reply", id: item.id, message: item });
     } else if (item.type !== "userMessage" || spokenText(item) || item.attachments) out.push(item);
+    else continue;
+    // 不属于任何一轮的条目紧接在后面时，也算在这张卡里。
+    if (turn && (item.turnId !== undefined || (turn.until === out.length - 1 && !APART.has(item.type)))) turn.until = out.length;
   }
-  endTurn(true);
-  return out;
+
+  const tails: ThreadItem[][] = [];
+  for (const [turnId, { until, edits, reply, end }] of turns) {
+    if (turnId === activeTurnId) continue;
+    const tail = tails[until] ??= [];
+    if (edits.length > 0) tail.push({ type: "changes", id: `changes:${turnId}`, edits });
+    if (reply || end) tail.push({ type: "turnEnd", id: `end:${turnId}`, turnId, ...(reply && { reply }), ...(end && { end }) });
+  }
+  return [...(tails[0] ?? []), ...out.flatMap((row, at) => [row, ...(tails[at + 1] ?? [])])];
 }
 
 const turnOf = (item: ThreadItem) =>
   item.type === "steps" ? item.steps[0]!.turnId : item.type === "reply" ? item.message.turnId : item.type === "changes" ? item.edits[0]!.turnId : item.turnId;
 
-/** 每一行是否另起一张卡片。一轮一张，话题交回主对话的结论单独一张。不属于任何一轮的条目跟着上一行。 */
-export function cardStarts(items: readonly ThreadItem[], sessionId: string): boolean[] {
-  const alone = (item: ThreadItem | undefined) => item?.type === "topicResult" && item.topicSessionId !== sessionId;
+/** 唤醒这一轮的插件。只有这一轮的第一句是插件发的，之后插进来的话是用户说的。 */
+export const wakeOf = <T>(items: readonly SessionItem[], pluginTurns: Readonly<Record<string, T>>, { id, turnId }: { id: string; turnId?: string }): T | undefined => {
+  const wake = turnId === undefined ? undefined : pluginTurns[turnId];
+  return wake && items.find((item) => item.type === "userMessage" && item.turnId === turnId)?.id === id ? wake : undefined;
+};
+
+/** 每一行是否另起一张卡片。一轮一张，新来的消息（话题交回主对话的结论、插件的唤醒）单独一张。不属于任何一轮的条目跟着上一行。 */
+export function cardStarts(items: readonly ThreadItem[], sessionId: string, isWake: (item: ThreadItem) => boolean = () => false): boolean[] {
+  const alone = (item: ThreadItem | undefined) => !!item && ((item.type === "topicResult" && item.topicSessionId !== sessionId) || isWake(item));
   let turnId: string | undefined;
   return items.map((item, at) => {
     const next = turnOf(item) ?? turnId;
@@ -86,6 +108,6 @@ const same = (a: unknown, b: unknown) =>
 /** 每次整理都会产生新的行对象，用内容判断一行有没有变，没变的行不重新渲染。 */
 export function sameRow(a: ThreadItem, b: ThreadItem): boolean {
   if (a === b) return true;
-  if (a.type !== b.type || !["steps", "reply", "changes"].includes(a.type)) return false;
+  if (a.type !== b.type || !["steps", "reply", "changes", "turnEnd"].includes(a.type)) return false;
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => same(a[key as keyof ThreadItem], b[key as keyof ThreadItem]));
 }

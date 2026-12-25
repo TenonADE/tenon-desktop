@@ -1,5 +1,5 @@
 // 用量的合计、每轮的耗时和输出速度。纯函数，界面和测试共用。
-import type { SessionItem, UsageRecord, UsageRequest } from "@tenonade/protocol";
+import type { EndStatus, SessionItem, TurnError, UsageRecord, UsageRequest } from "@tenonade/protocol";
 import type { MessageKey } from "../../shared/i18n";
 
 /** daemon 每个会话最多保留这么多次请求。 */
@@ -49,6 +49,13 @@ export function costLabel(harness: string | undefined, items: readonly SessionIt
 export interface TurnTime {
   startedAt?: number;
   endedAt?: number;
+}
+
+/** 一轮怎么结束的。 */
+export interface TurnEnd {
+  status: EndStatus;
+  reason?: string;
+  error?: TurnError;
 }
 
 /** 这些时间里模型没有在输出。委派卡片的生命周期独立于发起它的一轮，不算在内。 */

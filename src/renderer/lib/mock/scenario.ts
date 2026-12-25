@@ -385,7 +385,7 @@ function liveReply(text: string): Step[] {
       { say: "都办好了。" },
     ];
   }
-  if (text.includes(FAIL)) return [{ tool: "execute", title: "等一会儿", command: "sleep 3", output: "", ms: 3000 }];
+  if (text.includes(FAIL)) return [{ say: "先等一会儿，再看结果。" }, { tool: "execute", title: "等一会儿", command: "sleep 3", output: "", ms: 3000 }];
   return [
     { say: `收到：「${text.slice(0, 40)}」。先看一下相关代码。\n\n` },
     { think: "先弄清楚额度在哪里补发，再看模拟 daemon 怎么配合。" },

@@ -42,7 +42,7 @@ function FileRow({ id, file, root }: { id: string; file: FileChange; root: strin
         <span className="font-mono text-code"><DiffCount additions={file.additions} deletions={file.deletions} /></span>
       </RowTrigger>
       <Fold>
-        <div className="space-y-1.5 px-2 pt-1 pb-2">
+        <div className="space-y-2 px-2 pt-1 pb-2">
           {file.diffs.map((diff, at) => <DiffView key={at} diff={diff} />)}
         </div>
       </Fold>
@@ -59,7 +59,7 @@ export function ChangesCard({ id, edits }: { id: string; edits: ToolItem[] }) {
   const [all, setAll] = useExpanded(`${id}/files`);
   const row = (file: FileChange) => <FileRow key={file.path} id={id} file={file} root={root} />;
   return (
-    <Collapsible.Root open={all} onOpenChange={setAll} render={<section aria-label={t("steps.filesChanged", { count: files.length })} />} className={cn(cardClass, "p-1.5")}>
+    <Collapsible.Root open={all} onOpenChange={setAll} render={<section aria-label={t("steps.filesChanged", { count: files.length })} />} className={cn(cardClass, "p-2")}>
       <div className="flex h-row items-center gap-2 px-2 font-semibold text-fg">
         {t("steps.filesChanged", { count: files.length })}
         <span className="font-normal">

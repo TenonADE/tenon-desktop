@@ -1,8 +1,8 @@
 import type {
-  CompactionItem, ErrorItem, ItemStatus, NoticeItem, PlanItem, PluginActivityItem, SubagentItem,
+  CompactionItem, ItemStatus, NoticeItem, PlanItem, PluginActivityItem, SubagentItem,
 } from "@tenonade/protocol";
 import {
-  ArrowsInSimpleIcon, CheckCircleIcon, CircleIcon, InfoIcon, ListChecksIcon, ProhibitIcon, PuzzlePieceIcon, RadioButtonIcon, RobotIcon, WarningIcon,
+  ArrowsInSimpleIcon, CheckCircleIcon, CircleIcon, InfoIcon, ListChecksIcon, ProhibitIcon, PuzzlePieceIcon, RadioButtonIcon, RobotIcon,
   XCircleIcon,
 } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
@@ -14,15 +14,6 @@ import { cardClass, InfoRow } from "./row";
 
 export function NoticeRow({ item }: { item: NoticeItem }) {
   return <InfoRow icon={<InfoIcon />} title={<span className="selectable min-w-0 py-1 whitespace-pre-wrap">{item.text}</span>} />;
-}
-
-export function ErrorCard({ item }: { item: ErrorItem }) {
-  return (
-    <div className={cn(cardClass, "flex gap-2.5 px-3.5 py-2.5")}>
-      <WarningIcon className="mt-0.5 size-icon-toolbar shrink-0 text-status-error" />
-      <span className="selectable min-w-0 break-words whitespace-pre-wrap text-fg">{item.message}</span>
-    </div>
-  );
 }
 
 /** 插件在准备工作区或轮次钩子里的活动：一行显示插件名、阶段、状态和最新进度。 */
