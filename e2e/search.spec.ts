@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { delayCommand, mockOnline, openAddComputer, peerDaemon, send, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { delayCommand, mockOnline, openAddComputer, peerDaemon, send, showActivity, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const palette = (page: Page) => page.getByRole("dialog", { name: "搜索对话、消息、项目和操作" });
@@ -20,6 +20,9 @@ test("模拟 daemon · 搜消息内容：只用键盘跳到很早的消息，折
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(box(page)).toBeFocused();
+    await showActivity(page);
+    const unread = page.getByRole("navigation").locator("[data-session-id]").filter({ hasText: "整理依赖版本（长任务）" }).getByRole("img", { name: "有未读回复" });
+    await expect(unread).toHaveCount(1);
     await search(page, "p2 有 3");
     await expect(hits(page)).toHaveCount(1);
     await expect(hits(page)).toContainText("整理依赖版本（长任务）");
@@ -33,6 +36,8 @@ test("模拟 daemon · 搜消息内容：只用键盘跳到很早的消息，折
     await expect(feed(page).getByText("p2 有 3 个依赖落后")).toBeInViewport();
     expect(await page.evaluate(() => [...CSS.highlights.get("found") ?? []].join())).toBe("p2 有 3");
     await expect.poll(() => page.evaluate(() => CSS.highlights.has("found"))).toBe(false);
+    // 没看到末尾，新回复仍是未读。
+    await expect(unread).toHaveCount(1);
 
     await search(page, "RETRY5");
     await expect(hits(page)).toHaveCount(1);
@@ -122,6 +127,19 @@ test("模拟 daemon · 搜消息内容：一台没连上时先列其他电脑的
     await expect.poll(() => hits(page).count()).toBeGreaterThan(before);
     await expect(hits(page).last()).toContainText("MacBook");
     expect(await active(page).innerText()).toBe(chosen);
+  });
+});
+
+test("模拟 daemon · 搜消息内容：搜索词太长时写明，不发请求，改短后照常搜", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(box(page)).toBeFocused();
+    await search(page, "");
+    await input(page).fill("长".repeat(257));
+    await expect(palette(page)).toContainText("搜索词最多 256 个字");
+    await input(page).fill("p2 有 3");
+    await expect(hits(page)).toHaveCount(1);
+    await expect(palette(page)).not.toContainText("搜索词最多");
   });
 });
 

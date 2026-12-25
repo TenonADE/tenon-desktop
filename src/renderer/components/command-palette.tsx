@@ -14,7 +14,7 @@ import { SearchDialog, SearchEmpty, SearchField, SearchHints, SearchMissing, Sea
 import { t, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import {
-  matches, MESSAGE_MAX, messageRows, pageGroups, searchProjects, searchTasks,
+  matches, MESSAGE_MAX, messageRows, QUERY_MAX, pageGroups, searchProjects, searchTasks,
   type InsideRow, type MessageRow, type MoreRow, type PaletteProject, type PaletteTask, type ResultGroup,
 } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
@@ -122,7 +122,8 @@ function Palette({ close }: { close(): void }) {
   const [within, setWithin] = useState<MessageRow>();
   const withinTitle = useApp((state) => within && messageTitle(state, within));
   const mine = (ids: string[]) => within ? ids.filter((id) => id === within.hostId) : ids;
-  const messages = useMessageSearch(mine(able), query.trim(), within?.sessionId);
+  const tooLong = [...query.trim()].length > QUERY_MAX;
+  const messages = useMessageSearch(mine(able), tooLong ? "" : query.trim(), within?.sessionId);
   const { search } = messages;
   const hits = useMemo(() => messageRows(search), [search]);
   const earlier = Object.values(search.hosts).some(({ more }) => more);
@@ -145,7 +146,7 @@ function Palette({ close }: { close(): void }) {
   }, [typed, online]);
   const actions = useActions().filter((action) => matches(query, action.title));
   const results: ResultGroup<Found>[] = [
-    { id: "tasks", label: t(typed ? "palette.tasks" : "palette.recent"), items: searchTasks(tasks, query), limit: 8 },
+    { id: "tasks", label: t(typed ? "palette.tasks" : "palette.recent"), items: searchTasks(tasks, query), limit: 6 },
     { id: "projects", label: t("palette.projects"), items: searchProjects(projects, query), limit: 6 },
     { id: "actions", label: t("palette.actions"), items: actions, limit: 20 },
     // 晚一步才读到，放在后面，不会把正选中的一项挤走。
@@ -238,6 +239,7 @@ function Palette({ close }: { close(): void }) {
       {typed && (
         <>
           {earlier && search.limit >= MESSAGE_MAX && !messages.busy && <SearchNote icon={InfoIcon}>{t(within ? "palette.fullInside" : "palette.full", { count: MESSAGE_MAX })}</SearchNote>}
+          {tooLong && <SearchNote icon={InfoIcon}>{t("palette.tooLong", { count: QUERY_MAX })}</SearchNote>}
           <SearchMissing hostIds={mine(shown.filter((id) => !online.includes(id)))} />
           <SearchMissing hostIds={mine(online.filter((id) => !able.includes(id)))} why="palette.outdated" />
           <SearchMissing hostIds={mine(able.filter((id) => search.failed.includes(id)))} why="palette.failed" />

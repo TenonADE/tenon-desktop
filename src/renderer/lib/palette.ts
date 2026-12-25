@@ -91,6 +91,8 @@ export interface MessageSearch {
 export const MESSAGE_STEP = 20;
 /** 协议允许的最多条数。 */
 export const MESSAGE_MAX = 100;
+/** 协议允许的搜索词长度，按码点算。更长的发出去会断开连接。 */
+export const QUERY_MAX = 256;
 
 export const newSearch: MessageSearch = { rows: [], inside: [], limit: MESSAGE_STEP, hosts: {}, failed: [] };
 
