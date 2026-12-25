@@ -102,14 +102,16 @@ for (const harness of ["claude", "codex"]) {
       // 中断一个已完成轮次的 Run。重启恢复时 daemon 会在断线窗口追加一个 RunEnded。
       process.kill(pid, "SIGKILL");
       await disconnected(page, harness);
-      await expect(page.getByText("Daemon interrupted", { exact: true })).toBeVisible();
+      await expect.poll(() => page.evaluate((from) => window.received.slice(from).some((e) => e.type === "RunEnded"), before.length)).toBe(true);
+      // 中断时没有进行中的轮次，不冒出错误卡。
+      await expect(page.getByText("Daemon interrupted", { exact: true })).toHaveCount(0);
       const after = await page.evaluate(() => window.received);
       const restarted = status();
       expect(restarted.running).toBe(true);
       expect(restarted.pid).not.toBe(pid);
       // 截图到断线之间可能还有独立命名的 SessionUpdated。
       const replayed = after.slice(before.length).filter(e => e.type !== "SessionUpdated" || e.session.titleSource !== "generated");
-      expect(replayed).toMatchObject([{ type: "RunEnded", runId: run.id, status: "failed" }]);
+      expect(replayed).toMatchObject([{ type: "RunEnded", runId: run.id, status: "completed" }]);
       expect(after.map((e) => e.seq)).toEqual(after.map((_, index) => index + 1));
       await expect(page.getByText("已允许（本次）")).toHaveCount(1);
       await shot(page, harness + "-reconnected");

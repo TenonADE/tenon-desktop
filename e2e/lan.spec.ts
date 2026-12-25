@@ -132,13 +132,14 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const restartPort = mdns ? await freePort() : port;
       daemon = await remoteDaemon(remote, restartPort);
       await expect(banner).toBeHidden();
-      await expect(page.getByText("Daemon interrupted", { exact: true })).toBeVisible();
       // 直连恢复后，本机 daemon 的出站登记也必须改到已验明身份的新端口。
       await registeredPort(restartPort);
       await online();
       const after = await page.evaluate(() => window.received);
       expect(after).toHaveLength(before.length + 1);
-      expect(after.at(-1)).toMatchObject({ type: "RunEnded", status: "failed" });
+      expect(after.at(-1)).toMatchObject({ type: "RunEnded", status: "completed" });
+      // 重启时对话空闲，不冒出错误卡。
+      await expect(page.getByText("Daemon interrupted", { exact: true })).toHaveCount(0);
       expect(after.map((event) => event.seq)).toEqual(after.map((_, index) => index + 1));
       await expect(page.getByText("已允许（本次）")).toHaveCount(1);
       await shot(page, "lan-reconnected");
