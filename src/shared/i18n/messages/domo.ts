@@ -1,0 +1,38 @@
+import { messages } from "../define";
+
+/** Domo 派出的任务：右侧边栏和主对话里的卡片。 */
+export const domo = messages({
+  "domo.needs": "等你决定",
+  "domo.tasks": "进行中",
+  "domo.finished": "已结束",
+  "domo.doing": "{count} 个在做",
+  "domo.failed": "{count} 个出错",
+  "domo.waiting": "{count} 个等你",
+  "domo.sep": "，",
+  "domo.quiet": "没有进行中的任务",
+  "domo.empty": "还没有派出任务",
+  "domo.emptyHint": "把一件事交给它，它会派给合适的助手。进展和结果都列在这里。",
+  "domo.asks": "派出的任务等你处理",
+  "domo.askApproval": "等你批准",
+  "domo.askAnswer": "等你回答",
+  "domo.askError": "任务出错了",
+  "domo.handle": "去处理",
+  "domo.openChat": "打开“{name}”",
+}, {
+  "domo.needs": "Needs your decision",
+  "domo.tasks": "In progress",
+  "domo.finished": "Finished",
+  "domo.doing": "{count} in progress",
+  "domo.failed": "{count} failed",
+  "domo.waiting": "{count} waiting for you",
+  "domo.sep": ", ",
+  "domo.quiet": "No tasks in progress",
+  "domo.empty": "No tasks yet",
+  "domo.emptyHint": "Hand it something to do and it will send the work to the right assistant. Progress and results show up here.",
+  "domo.asks": "Tasks waiting for you",
+  "domo.askApproval": "Needs your approval",
+  "domo.askAnswer": "Needs your answer",
+  "domo.askError": "The task failed",
+  "domo.handle": "Take a look",
+  "domo.openChat": "Open “{name}”",
+});

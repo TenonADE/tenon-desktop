@@ -1,5 +1,5 @@
 // 两行列表和任务页顶栏的圆形头像，规则见 ../design/SPEC.md 的“项目头像”。
-import type { DisplayIcon, ProjectAvatar } from "@tenonade/protocol";
+import type { DisplayIcon, Project, ProjectAvatar } from "@tenonade/protocol";
 import { ChatCircleIcon, FolderIcon } from "@phosphor-icons/react";
 import { createElement, type CSSProperties, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -40,7 +40,26 @@ export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
   );
 }
 
-/** 对话的头像：所在项目，右下角嵌助手图标，图标外面挖掉一圈露出底色。总管和它的话题用总管自己的头像。 */
+/** 项目的头像，右下角嵌助手图标，图标外面挖掉一圈露出底色。 */
+export function ProjectMark({ project, image, harness = "", size }: { project?: Project; image?: string; harness?: string; size: string }) {
+  const own = isScratch(project) ? undefined : project;
+  const center = `calc(${size} * 0.78 + 3px) calc(${size} * 0.78 + 2px)`;
+  return (
+    <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size }}>
+      <AvatarFace
+        name={own?.name} color={own ? avatarColor(own) : "slate"} icon={own?.icon} avatar={own?.avatar} image={image} size={size}
+        style={harness ? { maskImage: `radial-gradient(circle at ${center}, transparent calc(${size} * 0.22), black calc(${size} * 0.22 + 0.5px))` } : undefined}
+      />
+      {harness && (
+        <span className="absolute -right-[3px] -bottom-0.5 flex items-center justify-center" style={{ width: `calc(${size} * 0.44)`, height: `calc(${size} * 0.44)` }}>
+          <HarnessMark name={harness} className="size-3/4" />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** 对话的头像：所在项目和助手。总管和它的话题用总管自己的头像。 */
 export function TaskAvatar({ id, size = "var(--tn-size-avatar)" }: { id: string; size?: string }) {
   const agentId = useApp((state) => state.sessions[id]?.session?.topicOf ?? (isSuperAgent(state, id) ? id : undefined));
   const domo = useSessionAvatar(agentId ?? id);
@@ -53,16 +72,5 @@ export function TaskAvatar({ id, size = "var(--tn-size-avatar)" }: { id: string;
   }));
   const harness = useApp((state) => sessionRuntimeLabel(state, id));
   if (agentId) return <DomoAvatar {...domo} id={agentId} mood="idle" size={size} />;
-  const center = `calc(${size} * 0.78 + 3px) calc(${size} * 0.78 + 2px)`;
-  return (
-    <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size }}>
-      <AvatarFace
-        name={project?.name} color={project ? avatarColor(project) : "slate"} icon={project?.icon} avatar={project?.avatar} image={image} size={size}
-        style={{ maskImage: `radial-gradient(circle at ${center}, transparent calc(${size} * 0.22), black calc(${size} * 0.22 + 0.5px))` }}
-      />
-      <span className="absolute -right-[3px] -bottom-0.5 flex items-center justify-center" style={{ width: `calc(${size} * 0.44)`, height: `calc(${size} * 0.44)` }}>
-        <HarnessMark name={harness} className="size-3/4" />
-      </span>
-    </span>
-  );
+  return <ProjectMark project={project} image={image} harness={harness} size={size} />;
 }

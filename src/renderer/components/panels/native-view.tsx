@@ -10,10 +10,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { localized, useT } from "@/i18n";
 import { ago } from "@/lib/ago";
 import { cn } from "@/lib/cn";
+import { isCoordinator } from "@/lib/plugins";
 import { loadPluginView, watchPluginView } from "@/state/actions";
 import { viewKey, type ViewRef } from "@/state/connections";
 import { openerFor, openTarget } from "@/state/panels";
 import { placeOf, useApp } from "@/state/store";
+import { DomoTasks, isTaskBoard } from "./domo-tasks";
 import { PanelIcon } from "./panel-icon";
 import { PanelNote } from "./panel-note";
 
@@ -125,11 +127,13 @@ function Value({ text, link, hostId }: { text: string; link?: PluginLink; hostId
     : <span className="selectable wrap-break-word whitespace-pre-wrap">{text}</span>;
 }
 
-function Content({ content, title, scope }: { content: PluginViewContent; title: string; scope: Scope }) {
+function Content({ content, title, scope, board }: { content: PluginViewContent; title: string; scope: Scope; board: boolean }) {
   const t = useT();
   switch (content.type) {
     case "list": {
       const { items, groups = [] } = content;
+      const { hostId, view: { sessionId } } = scope;
+      if (board && sessionId && isTaskBoard(content)) return <DomoTasks content={content} hostId={hostId} sessionId={sessionId} />;
       const loose = items.filter((item) => !groups.some((group) => group.id === item.group));
       return (
         <>
@@ -168,7 +172,7 @@ function Content({ content, title, scope }: { content: PluginViewContent; title:
   }
 }
 
-/** compact 用在任务概览里：没读到内容时不占地方。 */
+/** 协调插件的第一个面板是 Domo 的任务面板，见 boardOf。compact 用在任务概览里：没读到内容时不占地方。 */
 export function NativeView({ hostId, plugin, view, title, compact }: {
   hostId: string; plugin: PluginInfo; view: ViewRef; title: string; compact?: boolean;
 }) {
@@ -177,6 +181,7 @@ export function NativeView({ hostId, plugin, view, title, compact }: {
   const key = viewKey(view);
   const state = useApp((app) => app.hosts[hostId]?.pluginViews[key]);
   useEffect(() => watchPluginView(hostId, { pluginId, viewId, sessionId, projectId }), [hostId, pluginId, viewId, sessionId, projectId]);
+  const board = !compact && isCoordinator(plugin) && plugin.manifest.contributes.panels?.[0]?.id === viewId;
   const error = state?.error ?? (plugin.status === "failed" ? plugin.error : undefined);
   if (error !== undefined) {
     return compact ? <p className="px-2 py-1 text-meta text-status-error">{error}</p> : (
@@ -188,7 +193,7 @@ export function NativeView({ hostId, plugin, view, title, compact }: {
   if (!state?.content) return compact ? null : <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
   return (
     <div className={compact ? "" : "quiet-scroll flex h-full flex-col gap-3 overflow-y-auto p-3"}>
-      <Content content={state.content} title={title} scope={{ hostId, view, actions: plugin.manifest.contributes.actions ?? [] }} />
+      <Content board={board} content={state.content} title={title} scope={{ hostId, view, actions: plugin.manifest.contributes.actions ?? [] }} />
     </div>
   );
 }

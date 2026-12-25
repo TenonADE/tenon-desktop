@@ -2,6 +2,7 @@ import { appearance } from "./messages/appearance";
 import { avatar } from "./messages/avatar";
 import { common } from "./messages/common";
 import { composer } from "./messages/composer";
+import { domo } from "./messages/domo";
 import { input } from "./messages/input";
 import { lib } from "./messages/lib";
 import { main } from "./messages/main";
@@ -17,4 +18,4 @@ import { topics } from "./messages/topics";
 import { updates } from "./messages/updates";
 import { thread } from "./messages/thread";
 
-export const zh = { ...common.zh, ...updates.zh, ...appearance.zh, ...avatar.zh, ...shell.zh, ...composer.zh, ...input.zh, ...thread.zh, ...steps.zh, ...settings.zh, ...lib.zh, ...main.zh, ...sidebar.zh, ...overview.zh, ...pages.zh, ...panels.zh, ...tools.zh, ...topics.zh };
+export const zh = { ...common.zh, ...updates.zh, ...appearance.zh, ...avatar.zh, ...shell.zh, ...composer.zh, ...domo.zh, ...input.zh, ...thread.zh, ...steps.zh, ...settings.zh, ...lib.zh, ...main.zh, ...sidebar.zh, ...overview.zh, ...pages.zh, ...panels.zh, ...tools.zh, ...topics.zh };

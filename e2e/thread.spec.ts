@@ -160,7 +160,9 @@ test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键�
     await expect(page.getByText("已拒绝")).toBeVisible();
     await expect(dock).toHaveCount(0);
 
-    await open(page, "受托：运行迁移（上级判断中）");
+    // Domo 派出的从它的右侧边栏打开。
+    await open(page, "Domo 协调（唤醒）");
+    await page.getByRole("complementary", { name: "右侧边栏" }).getByRole("button", { name: /^运行数据库迁移/ }).click();
     await expect(dock).toBeFocused();
     await page.waitForTimeout(400);
     await page.keyboard.press("2");

@@ -113,13 +113,12 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       const runtimeId = (tenon(homeB, "runtime", "list") as ListRuntimesResult).runtimes[0]!.id;
       tenon(homeB, "session", "create", "--runtime", runtimeId, "--title", "Domo", "--plugin", "super-agent", "--managed-project", projectId);
       await page.getByRole("navigation").getByRole("region", { name: "Domo", exact: true }).getByRole("listitem").getByRole("button", { name: /^Domo/ }).click();
-      await page.locator("header").getByRole("button", { name: "任务面板" }).click();
       const side = page.getByRole("complementary", { name: "右侧边栏" });
-      await expect(side.getByText("没有需要你决定的事")).toBeVisible();
+      await expect(side.getByText("还没有派出任务")).toBeVisible();
       tenon(homeB, "plugin", "disable", "super-agent");
       await expect(side.getByText("“Domo”已停用")).toBeVisible();
       tenon(homeB, "plugin", "enable", "super-agent");
-      await expect(side.getByText("没有需要你决定的事")).toBeVisible();
+      await expect(side.getByText("还没有派出任务")).toBeVisible();
       tenon(homeB, "plugin", "disable", "super-agent");
       await side.getByRole("button", { name: "去插件页" }).click();
       await page.getByRole("listitem", { name: /Domo/ }).getByRole("checkbox").click();

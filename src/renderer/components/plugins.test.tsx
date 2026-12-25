@@ -18,10 +18,13 @@ import { TurnStatus } from "./thread/turn-status";
 import { MessageEntry, ReplyEntry } from "./thread/message-entry";
 import { PluginActivityRow } from "./thread/misc-entries";
 import { QuestionCard } from "./thread/question-card";
+import { DispatchedDock } from "./thread/dispatched-dock";
 import { RequestDock } from "./thread/request-dock";
 
 // 主题模块加载时就要 document，这里的测试没有页面。
 vi.mock("@/theme", () => ({}));
+// 标题栏按窗口宽度决定侧栏放不放得下。
+vi.stubGlobal("window", { innerWidth: 1280 });
 
 const Bindings = () => <SessionPlugins sessionId="s" bindings={usePluginBindings("s", () => {})} />;
 
@@ -391,5 +394,40 @@ describe("插件唤醒轮", () => {
     const html = renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />);
     expect(html).not.toContain("唤醒");
     expect(html).toContain("bg-mine");
+  });
+});
+
+describe("Domo 派出的任务等你处理", () => {
+  const boss: Session = { ...session, id: "boss", title: "Domo", plugins: [{ pluginId: "super-agent" }] };
+  const from = (sessionId: string) => ({ delegatedFrom: { sessionId, delegationId: "d" } });
+  const question: QuestionItem = {
+    type: "question", id: "q", turnId: "t1", parentItemId: "tool1", status: "pending", prompt: "先发哪版？", options: [], multiSelect: false, allowFreeText: true, secret: false,
+  };
+  const ask = (item: ApprovalItem | QuestionItem) => ({ items: [item], index: { [item.id]: 0 }, pendingRequests: [item.id] });
+  const show = (tasks: Record<string, Partial<Session> & { slice?: Partial<SessionSlice> }>) => {
+    seed({ ...online, sessions: {
+      boss: { ...slice({ session: boss }), id: "boss" },
+      ...Object.fromEntries(Object.entries(tasks).map(([id, { slice: patch, ...extra }]) => [id, { ...slice({ session: { ...session, id, title: "任务 " + id, ...extra }, ...patch }), id }])),
+    } as AppState["sessions"] });
+    useApp.getInitialState().sessionOrder = ["boss", ...Object.keys(tasks)];
+    return renderToStaticMarkup(<DispatchedDock agentId="boss" />);
+  };
+
+  it("批准直接在卡片上处理，隔几层派出的也算，不写快捷键", () => {
+    const html = show({ a: from("boss"), b: { ...from("a"), slice: ask(approval) } });
+    expect(html).toContain("任务 b");
+    expect(html).toContain("本次允许");
+    expect(html).not.toContain("<kbd");
+    expect(html).not.toContain("去处理");
+  });
+
+  it("提问去那个任务里答，几件时写第几件", () => {
+    const html = show({ a: { ...from("boss"), slice: ask(question) }, b: { ...from("boss"), slice: ask(approval) } });
+    for (const text of ["等你回答", "先发哪版？", "去处理", "第 1 件，共 2 件"]) expect(html).toContain(text);
+  });
+
+  it("没有要处理的、不是它派出的和自己的审批都不显示", () => {
+    expect(show({ a: from("boss"), b: { slice: ask(approval) }, topic: { topicOf: "boss", slice: ask(approval) } })).toBe("");
+    expect(show({ a: { ...from("boss"), slice: ask({ ...approval, reviewingSession: "boss" }) } })).toBe("");
   });
 });

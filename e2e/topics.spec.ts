@@ -272,14 +272,15 @@ test("模拟 daemon · Domo 的面板：按项目工作的面板可以换负责�
     await page.getByRole("dialog", { name: "安装 Probe？" }).getByRole("button", { name: "安装" }).click();
     await page.getByRole("listitem", { name: "插件 Probe" }).getByRole("checkbox", { name: "启用" }).click();
     await page.keyboard.press("Escape");
-    await header(page).getByRole("button", { name: "右侧边栏" }).click();
     const side = page.getByRole("complementary", { name: "右侧边栏" });
-    await side.getByRole("button", { name: "项目文件夹" }).click();
+    // 任务面板默认打开，其他面板作为页签加进来。
+    await side.getByRole("button", { name: "打开面板" }).click();
+    await page.getByRole("menuitem", { name: "项目文件夹" }).click();
     const project = side.getByRole("button", { name: "项目：tenon" });
     await project.click();
     await page.getByRole("menuitemradio", { name: "website" }).click();
     await expect(side.getByRole("button", { name: "项目：website" })).toBeVisible();
-    await expect(side.getByRole("tab")).toHaveCount(1);
+    await expect(side.getByRole("tab")).toHaveCount(2);
     await side.getByRole("button", { name: "项目：website" }).click();
     await expect(page.getByRole("menuitemradio", { name: "Domo 的文件夹" })).toBeVisible();
     await shot(page, "topics-panel-project");

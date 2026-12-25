@@ -72,7 +72,7 @@ interface Decision {
 }
 
 /** 选项按钮和快捷键：回车是“允许一次”，Esc 是“拒绝”，数字是第几个选项。 */
-function Decisions({ options, active, keys, disabled }: { options: Decision[]; active: boolean; keys: KeyScope; disabled: boolean }) {
+function Decisions({ options, active, keys, disabled }: { options: Decision[]; active: boolean; keys?: KeyScope; disabled: boolean }) {
   const [busy, setBusy] = useState(false);
   const run = async (option: Decision) => {
     setBusy(true);
@@ -85,7 +85,7 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
   const latest = useRef<(event: KeyboardEvent) => void>(undefined);
   useEffect(() => {
     latest.current = (event) => {
-      if (disabled || busy || !acceptsKey(event, keys)) return;
+      if (disabled || busy || !keys || !acceptsKey(event, keys)) return;
       const option = event.key === "Enter" ? options.find(({ id }) => id === "allowOnce")
         : event.key === "Escape" ? options.find(({ id }) => id === "deny")
           : /^[1-9]$/.test(event.key) ? options[Number(event.key) - 1] : undefined;
@@ -114,7 +114,7 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
           variant={option.id === "allowOnce" ? "primary" : "secondary"}
         >
           {option.label}
-          <Kbd aria-hidden>{option.id === "allowOnce" ? "↵" : option.id === "deny" ? "Esc" : at + 1}</Kbd>
+          {keys && <Kbd aria-hidden>{option.id === "allowOnce" ? "↵" : option.id === "deny" ? "Esc" : at + 1}</Kbd>}
         </Button>
       ))}
     </div>
@@ -136,7 +136,7 @@ function ToolDetails({ tool }: { tool: ToolItem }) {
 }
 
 /** 在哪台电脑的哪个项目里执行。 */
-function Where({ sessionId }: { sessionId: string }) {
+export function Where({ sessionId }: { sessionId: string }) {
   const t = useT();
   const computer = useApp((state) => {
     const slice = state.sessions[sessionId];
@@ -185,11 +185,12 @@ const APPROVAL_ORDER = ["allowOnce", "allowSession", "allowAlways", "deny", "can
 interface RequestProps {
   sessionId: string;
   active: boolean;
-  keys: KeyScope;
+  /** 不给时没有快捷键，只能点按钮。 */
+  keys?: KeyScope;
   disabled: boolean;
 }
 
-function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem }) {
+export function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem }) {
   const t = useT();
   const tool = useParentTool(rest.sessionId, item.parentItemId);
   const root = useProjectRoot(rest.sessionId);
@@ -226,7 +227,7 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
   );
 }
 
-function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationItem }) {
+export function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationItem }) {
   const t = useT();
   const { delegation } = item;
   const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));

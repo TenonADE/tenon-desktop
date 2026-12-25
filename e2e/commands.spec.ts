@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { collaboration, send, shot, tenon, withDesktop } from "./desktop";
+import { openFromSearch, collaboration, send, shot, tenon, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const menu = (page: Page) => page.getByRole("listbox", { name: "命令" });
@@ -177,7 +177,7 @@ test("模拟 daemon · 移除项目：说明不删文件，进行中的拒绝，
     await busy.getByRole("button", { name: "取消" }).click();
 
     // 先处理完 MacBook 上等着的任务，再移除它的项目。
-    await nav(page).getByText("受托：真机安装测试", { exact: true }).click();
+    await openFromSearch(page, "受托：真机安装测试");
     await page.getByRole("button", { name: /^拒绝/ }).click();
     await expect(page.getByRole("button", { name: /^拒绝/ })).toBeHidden();
     await removeFrom(page, "MacBook", "mobile");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { shot, showAll, withDesktop } from "./desktop";
+import { openFromSearch, shot, showAll, withDesktop } from "./desktop";
 
 test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已批准（中英文）、插件活动行", async () => {
   await withDesktop("mock", async (start) => {
@@ -31,7 +31,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await page.keyboard.press("Escape");
 
     // 上级会话判断中：审批卡立即可操作，人仍可直接作答。
-    await nav.getByText("受托：运行迁移（上级判断中）").click();
+    await openFromSearch(page, "受托：运行迁移（上级判断中）");
     await expect(page.getByText("上级任务正在判断，你仍可直接作答")).toBeInViewport();
     await expect(page.getByRole("button", { name: /^本次允许/ })).toBeVisible();
     await shot(page, "agent-approval-reviewing-zh");
@@ -50,8 +50,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await expect(page.getByText("is reviewing")).toHaveCount(0);
 
     // 上级已批准：英文先看，再切回中文看；会话标题可点击跳到上级会话。
-    await showAll(page);
-    await nav.getByText("受托：读取配置（上级已批准）").click();
+    await openFromSearch(page, "受托：读取配置（上级已批准）");
     // 消息流是虚拟列表，等条目真正进入视口再截图。
     const byEn = page.getByRole("button", { name: "Approved by Domo 协调（唤醒）" });
     await expect(byEn).toBeInViewport();
@@ -68,6 +67,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await expect(page.getByText("由插件 Domo 唤醒")).toBeInViewport();
 
     // 插件活动：准备工作区、轮次钩子各占一行，写回失败用错误色，进度文字取最新一条。
+    await showAll(page);
     await nav.getByText("镜像：修复登录页暗色样式").click();
     await expect(page.getByText("Remote hand · 准备工作区 · 已完成 · 镜像就绪")).toBeVisible();
     await expect(page.getByText("Remote hand · 轮次开始前 · 已完成 · 同步镜像").first()).toBeVisible();

@@ -17,7 +17,7 @@ const list = (needs: PluginViewItem[], tasks: PluginViewItem[], finished: Plugin
   type: "list",
   groups: [
     { id: "needs", title: text("等你决定", "Needs your decision"), empty: text("没有需要你决定的事", "Nothing needs your decision") },
-    { id: "tasks", title: text("任务清单", "Tasks"), empty: text("没有正在进行的任务", "No tasks in progress") },
+    { id: "tasks", title: text("进行中", "In progress"), empty: text("没有正在进行的任务", "No tasks in progress") },
     { id: "finished", title: text("已结束", "Finished"), collapsed: true },
   ],
   items: [
