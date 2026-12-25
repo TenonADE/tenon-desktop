@@ -1,11 +1,12 @@
 // 外观：预览、深浅、字号、主题、强调色、背景、主题文件和活动视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
 import { PaletteIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { useRef, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import type { Appearance, Background, BuiltinTheme, TextSize, Tone } from "../../../shared/theme";
 import { themeSample } from "../../../shared/theme";
 import { builtinThemes } from "../../../shared/theme-tokens.gen";
 import { ToolIcon } from "@/components/thread/steps";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { DiffCount } from "@/components/thread/sections";
 import { Segmented } from "@/components/ui/segmented";
 import { toastError, toastManager } from "@/components/ui/toast";
@@ -56,6 +57,7 @@ function ThemeTile({ id, name, selected }: { id: string; name: string; selected:
   const t = useT();
   const theme = useTheme();
   const removable = !Object.hasOwn(builtinThemes, id);
+  const [confirming, setConfirming] = useState(false);
   return (
     <div className="group relative">
       <button
@@ -73,12 +75,23 @@ function ThemeTile({ id, name, selected }: { id: string; name: string; selected:
         <span className="max-w-full truncate">{name}</span>
       </button>
       {removable && (
-        <Button
-          size="icon-sm" aria-label={t("theme.removeOf", { name })} title={t("theme.remove")} onClick={() => run(removeTheme(id), t)}
-          className="absolute top-1 left-1 bg-raised opacity-0 shadow-1 group-focus-within:opacity-100 group-hover:opacity-100"
-        >
-          <TrashIcon />
-        </Button>
+        <>
+          <Button
+            size="icon-sm" aria-label={t("theme.removeOf", { name })} title={t("theme.remove")} onClick={() => setConfirming(true)}
+            className="absolute top-1 left-1 bg-raised opacity-0 shadow-1 group-focus-within:opacity-100 group-hover:opacity-100"
+          >
+            <TrashIcon />
+          </Button>
+          <Dialog open={confirming} onOpenChange={setConfirming}>
+            <DialogPopup title={t("theme.removeTitle", { name })} description={t("theme.removeDesc")}>
+              {selected && <p className="mb-3">{t("theme.removeSelected", { name: t("theme.sky") })}</p>}
+              <div className="flex justify-end gap-2">
+                <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+                <Button variant="danger" onClick={() => { setConfirming(false); run(removeTheme(id), t); }}>{t("common.remove")}</Button>
+              </div>
+            </DialogPopup>
+          </Dialog>
+        </>
       )}
     </div>
   );

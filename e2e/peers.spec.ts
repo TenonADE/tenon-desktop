@@ -218,6 +218,13 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         await expect(pageB.getByRole("navigation").getByText("work")).toBeVisible();
         await pageB.getByRole("button", { name: "设置" }).click();
         await pageB.getByRole("button", { name: "电脑与连接" }).click();
+        // 只登记过、桌面端没有连接的电脑，移除前也要确认。
+        await pageB.getByRole("region", { name: "已连接的电脑" }).getByRole("button", { name: "移除 a-host" }).click();
+        const forget = pageB.getByRole("dialog", { name: "移除 a-host" });
+        await expect(forget).toContainText("如果它也能向这台交办，权限会一起取消");
+        await shot(pageB, "peers-b-forget");
+        await forget.getByRole("button", { name: "取消" }).click();
+        await expect(forget).toBeHidden();
         const rowA = pageB.getByRole("region", { name: "交办权限" }).getByRole("listitem", { name: "a-host" });
         const allow = rowA.getByRole("checkbox", { name: "允许 a-host 向本机交办" });
         await expect(allow).toBeEnabled();

@@ -149,7 +149,7 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
           <DialogPopup title={t("plugin.removeTitle", { name })} description={t("plugin.removeDesc")}>
             <div className="flex justify-end gap-2">
               <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
-              <Button variant="primary" onClick={() => {
+              <Button variant="danger" onClick={() => {
                 setConfirm(undefined);
                 void run(t("plugin.removeFailed"), async () => { await removePlugin(manifest.id); onBack(); });
               }}>{t("common.remove")}</Button>

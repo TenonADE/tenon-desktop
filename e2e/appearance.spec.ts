@@ -62,6 +62,12 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await reopened.getByRole("radio", { name: "晴空" }).click();
     await expect(reopened.getByRole("radio", { name: "浅色" })).toBeChecked();
     await reopened.getByRole("button", { name: "移除主题“森林”" }).click();
+    const confirm = reopened.getByRole("dialog", { name: "移除主题“森林”？" });
+    await confirm.getByRole("button", { name: "取消" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(reopened.getByRole("radio", { name: "森林" })).toBeVisible();
+    await reopened.getByRole("button", { name: "移除主题“森林”" }).click();
+    await confirm.getByRole("button", { name: "移除" }).click();
     await expect(reopened.getByRole("radio", { name: "森林" })).toBeHidden();
   });
 });

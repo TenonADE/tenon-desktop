@@ -229,6 +229,7 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
   const t = useT();
   const host = useApp((state) => state.hosts[id]);
   const [outboundError, setOutboundError] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const name = host?.name ?? peer?.name ?? id;
   const online = host?.connection.status === "open";
   const outbound = async (enabled: boolean) => {
@@ -239,9 +240,9 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
       setOutboundError(errorCode(error) === "NotFound" ? t("peer.notPairedBack") : errorText(error));
     }
   };
-  const remove = () => {
-    if (host) useShell.setState({ removingHost: id });
-    else forgetPeer(id).catch((error) => toastError(t("host.removeFailed"), errorText(error)));
+  const forget = () => {
+    setConfirming(false);
+    forgetPeer(id).catch((error) => toastError(t("host.removeFailed"), errorText(error)));
   };
   const problem = outboundError || (peer?.outboundEnabled ? peerProblem(peer) : undefined);
   return (
@@ -253,7 +254,7 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
         {host?.route && <span className="shrink-0 text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
         <span className="ml-auto" />
         {host && <EditButton hostId={id} name={name} />}
-        <Button size="sm" aria-label={t("host.removeTitle", { name })} onClick={remove}>{t("network.remove")}</Button>
+        <Button size="sm" aria-label={t("host.removeTitle", { name })} onClick={() => host ? useShell.setState({ removingHost: id }) : setConfirming(true)}>{t("network.remove")}</Button>
       </div>
       {!online && host?.connection.detail && <p className="mt-1 text-meta text-fg-muted">{host.connection.detail}</p>}
       {host?.peerNeedsUpgrade && <p className="mt-1 text-meta text-fg-muted">{t("host.peerUpgradeDetail")}</p>}
@@ -263,6 +264,14 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
           {problem && <p role="alert" className="text-meta text-status-error">{problem}</p>}
         </div>
       )}
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogPopup title={t("host.removeTitle", { name })} description={t("network.forgetDesc")}>
+          <div className="flex justify-end gap-2">
+            <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+            <Button variant="danger" onClick={forget}>{t("host.remove")}</Button>
+          </div>
+        </DialogPopup>
+      </Dialog>
     </li>
   );
 }
