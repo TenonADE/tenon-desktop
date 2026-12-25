@@ -1,5 +1,5 @@
 import type { UserMessageItem } from "@tenonade/protocol";
-import { PuzzlePieceIcon } from "@phosphor-icons/react";
+import { GitBranchIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { useContext } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
@@ -25,14 +25,14 @@ export function ReplyEntry({ item: { message } }: { item: ReplyItem }) {
 }
 
 /** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */
-function PluginWake({ item, wake, sessionId }: { item: UserMessageItem; wake: PluginTurn; sessionId: string }) {
+function PluginWake({ item, wake, sessionId }: { item: UserMessageItem; wake: Pick<PluginTurn, "pluginId" | "tokens">; sessionId: string }) {
   const t = useT();
   const name = useApp((state) => pluginName(sessionHost(state, sessionId)?.plugins ?? [], wake.pluginId));
   const { tokens } = wake;
   return (
     <InfoRow icon={<PuzzlePieceIcon />} title={
       <>
-        <span className="min-w-0 truncate">{t("message.pluginWake", { name })}</span>
+        <span className="min-w-0 truncate">{t(item.origin ? "message.pluginInput" : "message.pluginWake", { name })}</span>
         {tokens && (
           <span className="shrink-0 text-meta tabular-nums text-fg-subtle">
             · {t("message.wakeTokens", { input: formatTokens(tokens.inputTokens), output: formatTokens(tokens.outputTokens) })}
@@ -85,6 +85,14 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const wake = useSlice(sessionId, (slice) => wakeOf(slice.items, slice.pluginTurns, item));
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
   const at = useSlice(sessionId, (slice) => (item.turnId ? slice.turnTimes[item.turnId]?.startedAt : undefined));
+  const t = useT();
+  const { origin } = item;
+  if (origin?.kind === "plugin") return <PluginWake item={item} wake={{ pluginId: origin.pluginId! }} sessionId={sessionId} />;
+  if (origin) {
+    const title = origin.kind === "delegation" ? t("message.approvalFrom", { id: origin.delegationId! })
+      : t(origin.remote ? "message.remoteInput" : "message.sessionInput", { id: origin.sessionId! });
+    return <InfoRow icon={<GitBranchIcon />} title={title}>{item.text}</InfoRow>;
+  }
   const text = spokenText(item);
   const entry = wake ? <PluginWake sessionId={sessionId} item={item} wake={wake} /> : (
     <div className="flex flex-col items-end gap-2">

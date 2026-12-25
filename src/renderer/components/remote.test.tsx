@@ -91,6 +91,25 @@ describe("唤醒轮", () => {
     expect(renderToStaticMarkup(<TopicResult sessionId="s" item={{ ...item, deliveredToTurnId: "t" }} />)).toContain("主对话已收到");
   });
 
+  it("同一轮里按消息来源显示插件、子任务审批和其他会话，用户仍有自己的气泡", () => {
+    const render = (origin?: UserMessageItem["origin"]) => {
+      const item = { ...message, id: "later", origin };
+      seed({ sessions: { s: slice({ items: [message, item] }) } });
+      return renderToStaticMarkup(<MessageEntry item={item} sessionId="s" />);
+    };
+    expect(render()).toContain("bg-mine");
+    for (const [origin, label] of [
+      [{ kind: "plugin", pluginId: "probe" }, "插件 probe"],
+      [{ kind: "delegation", delegationId: "d" }, "子任务 d 请求审批"],
+      [{ kind: "session", sessionId: "parent" }, "来自会话 parent"],
+    ] as const) {
+      const html = render(origin);
+      expect(html).toContain(label);
+      expect(html).toContain("补测试");
+      expect(html).not.toContain("bg-mine");
+    }
+  });
+
   it("显示本轮 token；从快照恢复、没有逐帧用量时不显示", () => {
     const wake = { ...message, turnId: "w" };
     seed({

@@ -84,7 +84,7 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
 const turnOf = (item: ThreadItem) =>
   item.type === "steps" ? item.steps[0]!.turnId : item.type === "reply" ? item.message.turnId : item.type === "changes" ? item.edits[0]!.turnId : item.turnId;
 
-/** 唤醒这一轮的插件。只有这一轮的第一句是插件发的，之后插进来的话是用户说的。 */
+/** 唤醒这一轮的插件。只看第一句，后续插话由消息自己的 origin 标明来源。 */
 export const wakeOf = <T>(items: readonly SessionItem[], pluginTurns: Readonly<Record<string, T>>, { id, turnId }: { id: string; turnId?: string }): T | undefined => {
   const wake = turnId === undefined ? undefined : pluginTurns[turnId];
   return wake && items.find((item) => item.type === "userMessage" && item.turnId === turnId)?.id === id ? wake : undefined;

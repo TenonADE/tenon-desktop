@@ -66,7 +66,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const online = useApp((state) => sessionOnline(state, sessionId));
   const ends = useSlice(sessionId, (slice) => slice.turnEnds);
   const items = useMemo(() => groupTimeline(entries, activeTurnId, ends), [entries, activeTurnId, ends]);
-  const isWake = useCallback((item: ThreadItem) => item.type === "userMessage" && !!pluginTurns && !!wakeOf(entries, pluginTurns, item), [entries, pluginTurns]);
+  const isWake = useCallback((item: ThreadItem) => item.type === "userMessage" && (!!item.origin || !!pluginTurns && !!wakeOf(entries, pluginTurns, item)), [entries, pluginTurns]);
   const turns = useMemo(() => items.flatMap((item): TurnMark[] =>
     item.type === "userMessage" && !isWake(item) ? [{ id: item.id, text: spokenText(item) || attachmentLabel(item.attachments) }] : []), [items, isWake]);
 
