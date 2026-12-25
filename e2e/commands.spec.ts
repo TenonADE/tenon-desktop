@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { send, shot, tenon, withDesktop } from "./desktop";
+import { collaboration, send, shot, tenon, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const menu = (page: Page) => page.getByRole("listbox", { name: "命令" });
@@ -193,15 +193,14 @@ test("模拟 daemon · 移除项目：说明不删文件，进行中的拒绝，
 });
 
 test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧栏立即更新，重新添加恢复任务", async () => {
-  await withDesktop("commands", async (start, home) => {
+  await collaboration(async (page, home) => {
     const root = join(home, "sample");
     mkdirSync(join(root, "src"), { recursive: true });
     mkdirSync(join(root, "build"));
     writeFileSync(join(root, ".gitignore"), "build/\n");
     writeFileSync(join(root, "src", "widget.ts"), "");
     writeFileSync(join(root, "build", "widget.js"), "");
-    const added = tenon(home, "project", "add", root);
-    const page = await start();
+    const added = tenon(home, "project", "list").projects.find((item: { path: string }) => item.path === root);
     await expect(project(page, "本机", "sample")).toBeVisible();
     await box(page).fill("@widget");
     await expect(lookup(page).getByRole("option")).toHaveText(["widget.tssrc/"]);
