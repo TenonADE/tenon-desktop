@@ -95,3 +95,24 @@ test("模拟 daemon · 切换对话后回到上次看到的地方，原来在末
     await expect(bottom).toBeHidden();
   });
 });
+
+test("模拟 daemon · 空对话、加载失败和加载中分别提示，重试后显示内容", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const box = page.getByRole("textbox", { name: "消息" });
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await send(page, "演示空白对话");
+    await open(page, "空对话");
+    await expect(page.getByText("还没有内容，在下面说说要做的事")).toBeVisible();
+    await expect(box).toHaveAttribute("placeholder", /^说说要做的事/);
+
+    await open(page, "加载失败的对话");
+    const failed = page.getByRole("alert").filter({ hasText: "没能加载这个对话" });
+    await expect(failed).toContainText("database is locked");
+    await failed.getByRole("button", { name: "重试" }).click();
+    await expect(page.getByText("正在加载对话…")).toBeVisible();
+    await expect(page.getByText("日志里没有报错。")).toBeVisible();
+    await expect(failed).toHaveCount(0);
+    await expect(box).toHaveAttribute("placeholder", "继续说…");
+  });
+});

@@ -10,6 +10,7 @@ import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, newDraft, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
 import { capitalize, composerHost, isSuperAgent, useApp } from "@/state/store";
+import { isBlank } from "@/state/session-reducer";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
 import { useShell } from "@/state/shell";
 import { useT } from "@/i18n";
@@ -59,6 +60,10 @@ export function Composer() {
   const topic = useApp((state) => !id && !!state.draft.topic);
   const asked = useApp((state) => !!id && !!askedBatch(state, id));
   const agent = useApp((state) => !!id && isSuperAgent(state, id));
+  const empty = useApp((state) => {
+    const slice = id ? state.sessions[id] : undefined;
+    return slice?.stream === "live" && isBlank(slice);
+  });
   const topicTitle = useApp((state) => {
     const session = id ? state.sessions[id]?.session : undefined;
     return session?.topicOf && session.title;
@@ -108,7 +113,8 @@ export function Composer() {
     if (mode === "steer") return t("input.placeholderSteer", { key: shortcut("↵") });
     if (mode === "queue") return t("input.placeholderQueue");
     if (agent) return t("topic.agentPlaceholder");
-    return topicTitle ? t("topic.placeholder", { title: topicTitle }) : t("input.placeholderContinue");
+    if (topicTitle) return t("topic.placeholder", { title: topicTitle });
+    return t(!empty ? "input.placeholderContinue" : lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
   };
   const action = t(stop ? "composer.stop" : mode === "steer" ? "input.steer" : mode === "queue" ? "input.enqueue" : "composer.send");
 

@@ -20,8 +20,9 @@ export interface SessionSlice {
   /** 持有会话日志的电脑。远端 Run 不改变会话归属。 */
   hostId: string;
   session?: Session;
-  /** 当前连接补推历史追平后，才允许自动发送队列或拉取建议。 */
-  stream?: "listed" | "live";
+  /** 当前连接补推历史追平后，才允许自动发送队列或拉取建议。failed 是历史没读到，原因在 loadError。 */
+  stream?: "listed" | "live" | "failed";
+  loadError?: string;
   cursor: number;
   /** 按条目首次出现的顺序排列，每个条目 ID 只占一个位置。 */
   items: SessionItem[];
@@ -275,6 +276,9 @@ export function contextOf({ usage, latestTurn }: SessionSlice): { used: number; 
   if (!usage?.contextLimitTokens || usage.contextUsedTokens === undefined || (latestTurn && latestTurn.runId !== usage.runId)) return;
   return { used: usage.contextUsedTokens, limit: usage.contextLimitTokens };
 }
+
+/** 消息流里没有内容，也没有正在开始的一轮。 */
+export const isBlank = ({ items, activeTurnId, sending }: SessionSlice) => !items.length && activeTurnId === undefined && !sending;
 
 const BUSY_DELEGATION: DelegationState[] = ["queued", "accepted", "running", "awaiting_input", "reported"];
 

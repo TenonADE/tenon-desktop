@@ -189,6 +189,24 @@ describe("ProtocolClient", () => {
     client.stop();
   });
 
+  it("订阅或快照被拒绝时通知订阅方，断线时不通知，重新订阅后正常", async () => {
+    const { client, daemon, session, handlers, events } = setup();
+    const errors: string[] = [];
+    const watch = { ...handlers, onError: (error: RequestError) => errors.push(error.message) };
+    daemon.loadFailures.set(session.id, "读不到");
+    client.subscribe(session.id, watch);
+    client.start();
+    await settle();
+    expect(errors).toEqual(["读不到"]);
+    daemon.loadFailures.clear();
+    client.subscribe(session.id, watch);
+    daemon.dropConnections();
+    await settle();
+    expect(errors).toHaveLength(1);
+    expect(events).not.toHaveLength(0);
+    client.stop();
+  });
+
   it("收到 SnapshotRequired 时拉快照，并从快照的 cursor 重新订阅", async () => {
     const { client, daemon, session, events, snapshots, handlers, say, commands } = setup();
     for (let i = 0; i < 5; i++) say(String(i));

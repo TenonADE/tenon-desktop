@@ -110,6 +110,8 @@ export interface StreamHandlers {
   onSnapshot(snapshot: Snapshot): void;
   /** 每次订阅或重连后，补推的事件都处理完了。在这之前看到的状态可能是旧的。 */
   onLive?(): void;
+  /** daemon 拒绝了订阅或快照。断线不算，重连后会自动再试。 */
+  onError?(error: RequestError): void;
 }
 
 export interface PanelHandlers {
@@ -437,7 +439,7 @@ export class ProtocolClient {
     try {
       subscribed = await this.requestOn(link, { type: "Subscribe", sessionId: sub.sessionId, cursor: sub.cursor });
     } catch (error) {
-      if (error instanceof RequestError) console.warn(`订阅 ${sub.sessionId} 失败`, error.error);
+      this.loadFailed(sub, error);
       return; // 断线时由重连重新订阅。
     }
     // 等待期间换了途径，已在新连接上重新订阅，旧连接随后关闭。
@@ -457,6 +459,12 @@ export class ProtocolClient {
     this.checkLive(sub);
   }
 
+  private loadFailed(sub: Subscription, error: unknown): void {
+    if (!(error instanceof RequestError)) return;
+    console.warn(`读取会话 ${sub.sessionId} 失败`, error.error);
+    if (sub.active) sub.handlers.onError?.(error);
+  }
+
   private checkLive(sub: Subscription): void {
     if (sub.caughtUp || sub.cursor < sub.highWater) return;
     sub.caughtUp = true;
@@ -473,7 +481,8 @@ export class ProtocolClient {
       if (!sub.active) return;
       sub.handlers.onSnapshot(snapshot);
       sub.cursor = snapshot.cursor;
-    } catch {
+    } catch (error) {
+      this.loadFailed(sub, error);
       return; // 断线后重连会再次触发 SnapshotRequired。
     } finally {
       sub.resyncing = false;

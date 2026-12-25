@@ -238,6 +238,8 @@ export class MockDaemon {
   readonly plugins = new Map<string, PluginInfo>();
   /** 开始这些标题的提议时先失败一次，值为原因。 */
   readonly topicFailures = new Map<string, string>();
+  /** 这些会话第一次订阅失败，值为原因；再订阅时慢一些，但能成功。 */
+  readonly loadFailures = new Map<string, string>();
   /** 键为“插件 ID/视图 ID”，只属于某个任务的再加“/任务 ID”。 */
   readonly pluginViews = new Map<string, PluginViewContent>();
   /** 订阅时多补推这么多条已处理过的事件，用来测试客户端去重。 */
@@ -1345,8 +1347,15 @@ export class MockDaemon {
         } else {
           stream.queue.push(...s.log.slice(Math.max(0, command.cursor - this.replayOverlap)));
         }
+        const subscribed: CommandResult = { type: "Subscribed", streamId: stream.id, highWater: s.log.length };
+        const failure = this.loadFailures.get(command.sessionId);
+        if (failure) {
+          this.loadFailures.set(command.sessionId, "");
+          throw commandError("Internal", failure);
+        }
         connection.streams.set(stream.id, stream);
-        return { type: "Subscribed", streamId: stream.id, highWater: s.log.length };
+        if (failure === "") return new Promise((resolve) => setTimeout(() => resolve(subscribed), 1500));
+        return subscribed;
       }
       case "Unsubscribe": {
         connection.streams.delete(command.streamId);

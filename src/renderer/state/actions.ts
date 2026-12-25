@@ -286,9 +286,9 @@ export function setMockOnline(hostId: string, online: boolean): void {
   connections.get(hostId)?.demo?.setOnline(online);
 }
 
-function follow(id: string): void {
+function follow(id: string, again = false): void {
   const c = sessionClient(id);
-  if (c.cursorOf(id) !== undefined) return;
+  if (!again && c.cursorOf(id) !== undefined) return;
   c.subscribe(
     id,
     {
@@ -320,9 +320,16 @@ function follow(id: string): void {
         settleAnswers(id);
         pump(id);
       },
+      onError: (error) => updateSlice(id, (slice) => ({ ...slice, stream: "failed", loadError: errorText(error) })),
     },
     useApp.getState().sessions[id]?.cursor ?? 0,
   );
+}
+
+/** 历史没读到时重新读取。 */
+export function retryLoad(id: string): void {
+  updateSlice(id, (slice) => ({ ...slice, stream: slice.session && "listed" }));
+  follow(id, true);
 }
 
 /** 用命令返回的 Session 更新本地记录，例如无人值守开关。 */

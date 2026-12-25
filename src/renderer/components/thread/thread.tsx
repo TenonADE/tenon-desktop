@@ -7,8 +7,10 @@ import { cn } from "@/lib/cn";
 import { cardStarts, groupTimeline, spokenText, wakeOf, type ThreadItem } from "@/lib/group-timeline";
 import { revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
+import { isBlank } from "@/state/session-reducer";
 import { sessionOnline, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
+import { Blank } from "./blank";
 import { ThreadRow, type RowPlace } from "./registry";
 import { WaitDot, WallNote } from "./row";
 import { feed, setExpanded, ThreadContext } from "./scope";
@@ -189,6 +191,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   if (activeTurnId !== undefined && !liveTurns.includes(activeTurnId)) setLiveTurns([...liveTurns, activeTurnId]);
   const scope = useMemo(() => ({ sessionId, hold, liveTurns }), [sessionId, hold, liveTurns]);
 
+  const blank = useSlice(sessionId, isBlank);
   const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
   return (
     <ThreadContext value={scope}>
@@ -210,9 +213,10 @@ export function Thread({ sessionId }: { sessionId: string }) {
             style={{ height: "100%" }}
             contentContainerStyle={{ paddingTop: 8, paddingBottom: 12 }}
             ListHeaderComponent={topic ? <div className="tn-lane pt-2"><WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote></div> : undefined}
-            ListFooterComponent={<div className="tn-lane"><TurnStatus sessionId={sessionId} /></div>}
+            ListFooterComponent={<div className="tn-lane">{!blank && <TurnStatus sessionId={sessionId} />}</div>}
           />
         </div>
+        {blank && <Blank sessionId={sessionId} />}
         {turns.length > 1 && (
           <TurnTicks turns={turns} current={edges.turn}
             onJump={(key) => void list.current?.scrollToKey({ key, viewOffset: JUMP_MARGIN, animated: true })} />

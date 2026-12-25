@@ -57,7 +57,21 @@ function backgroundDemo(d: MockDaemon, sessionId: string, turn: Turn): void {
   }, 5000);
 }
 
-const DEMOS = { 演示对话链接: linkDemo, 演示后台命令: backgroundDemo };
+/** 新建一个空对话，和一个第一次加载失败的对话。 */
+function blankDemo(d: MockDaemon, sessionId: string, turn: Turn): void {
+  const { projectId, runtimeId } = d.sessions.get(sessionId)!.session;
+  const empty = d.createSession(projectId, runtimeId, { title: "空对话", updatedAt: Date.now() }).id;
+  d.startRun(empty);
+  const broken = d.createSession(projectId, runtimeId, { title: "加载失败的对话", updatedAt: Date.now() }).id;
+  d.startRun(broken);
+  d.loadFailures.set(broken, "读取会话日志失败：database is locked");
+  const { id } = d.startTurn(broken, "看一下日志", undefined, false).turn;
+  d.append(broken, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId: id, status: "completed", text: "日志里没有报错。" } });
+  d.endTurn(broken, id, "completed");
+  d.endTurn(sessionId, turn.id, "completed");
+}
+
+const DEMOS = { 演示对话链接: linkDemo, 演示后台命令: backgroundDemo, 演示空白对话: blankDemo };
 
 /** 这句话对应一段演示时播放它，返回 true。新建的对话要先等助手启动。 */
 export function playChatDemo(d: MockDaemon, sessionId: string, turn: Turn, macbook: MockDaemon, peerId: string): boolean {
