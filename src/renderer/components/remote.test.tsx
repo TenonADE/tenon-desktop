@@ -59,6 +59,7 @@ describe("镜像会话", () => {
   it("换了机器的那一轮前标出这一段在哪跑", () => {
     seed({ ...online, sessions: { s: slice({ placeChanges: { t2: PEER, t3: null } }) } });
     expect(renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />)).toContain("以下在 MacBook 上运行 · 镜像");
+    expect(renderToStaticMarkup(<MessageEntry item={{ ...message, origin: { kind: "session", sessionId: "s" } }} sessionId="s" />)).toContain("以下在 MacBook 上运行 · 镜像");
     expect(renderToStaticMarkup(<MessageEntry item={{ ...message, turnId: "t3" }} sessionId="s" />)).toContain("以下回到本机运行");
     expect(renderToStaticMarkup(<MessageEntry item={{ ...message, turnId: "t4" }} sessionId="s" />)).not.toContain("以下");
   });

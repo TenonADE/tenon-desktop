@@ -101,10 +101,10 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
   const at = useSlice(sessionId, (slice) => (item.turnId ? slice.turnTimes[item.turnId]?.startedAt : undefined));
   const { origin } = item;
-  if (origin?.kind === "plugin") return <PluginWake item={item} wake={{ pluginId: origin.pluginId! }} sessionId={sessionId} />;
-  if (origin) return <ChatInput origin={origin} text={item.text} sessionId={sessionId} />;
+  const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
-  const entry = wake ? <PluginWake sessionId={sessionId} item={item} wake={wake} /> : (
+  const entry = pluginWake ? <PluginWake sessionId={sessionId} item={item} wake={pluginWake} />
+    : origin ? <ChatInput origin={origin} text={item.text} sessionId={sessionId} /> : (
     <div className="flex flex-col items-end gap-2">
       {item.attachments && hostId && <MessageAttachments hostId={hostId} attachments={item.attachments} />}
       {(text || item.references || item.remoteReferences || item.replyFrom) && (
