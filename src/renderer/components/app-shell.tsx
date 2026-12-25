@@ -2,6 +2,7 @@ import { CaretRightIcon, ChatsIcon, ShieldCheckIcon } from "@phosphor-icons/reac
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
+import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac } from "@/lib/shortcuts";
@@ -36,7 +37,7 @@ import { ResizeHandle } from "./sidebar/resize-handle";
 import { AgentMark } from "./sidebar/agents";
 import { SidebarDialogs } from "./sidebar/dialogs";
 import { Sidebar } from "./sidebar/sidebar";
-import { Place } from "./sidebar/tall-task";
+import { Dot, usePlaceOf } from "./sidebar/tall-task";
 import { WindowTools } from "./sidebar/toolbar";
 import { TaskView } from "./task-view";
 import { TopBar } from "./top-bar";
@@ -50,12 +51,30 @@ function MainLink({ id }: { id: string }) {
     <>
       <button
         type="button" title={name} onClick={() => openSession(id, hostId)}
-        className="no-drag max-w-2/5 min-w-0 shrink truncate rounded-sm text-ui text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+        className="no-drag max-w-2/5 min-w-12 shrink-[99] truncate @max-[420px]:hidden rounded-sm text-ui text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
       >
         {name}
       </button>
-      <CaretRightIcon aria-hidden className="-mx-1 size-icon shrink-0 text-fg-subtle" />
+      <CaretRightIcon aria-hidden className="-mx-1 size-icon shrink-0 text-fg-subtle @max-[420px]:hidden" />
     </>
+  );
+}
+
+/** 标题下面的项目、分支、电脑和助手。放不下的项折到看不见的下一行，从后往前整项隐藏，项目名留到最后。 */
+function Where({ id }: { id: string }) {
+  const [project, branch, host, hostId] = usePlaceOf(id);
+  const runtime = useApp((state) => sessionRuntimeLabel(state, id));
+  const item = "flex h-[1lh] max-w-full items-center";
+  return (
+    <div title={[project, branch, host, runtime].filter(Boolean).join(" · ")} className="flex h-[1lh] flex-wrap overflow-hidden text-meta leading-tight text-fg-muted">
+      <span className="max-w-full truncate">{project}</span>
+      {branch && <span className={item}><Dot /><span className="max-w-40 truncate">{branch}</span></span>}
+      <span className={item}>
+        <Dot /><HostIcon hostId={hostId} className="mr-1 size-icon-sm text-meta" /><span className="max-w-40 truncate">{host}</span>
+        <LocalMark hostId={hostId} className="ml-1" />
+      </span>
+      {runtime && <span className={item}><Dot />{runtime}</span>}
+    </div>
   );
 }
 
@@ -66,7 +85,6 @@ function Header() {
   const agent = useApp((state) => !!selectedId && isSuperAgent(state, selectedId));
   const topicOf = useApp((state) => selectedId ? state.sessions[selectedId]?.session?.topicOf : state.draft.topic?.mainId);
   const canOpen = useApp((state) => agent && composerHost(state).connection.status === "open" && composerHost(state).features.topics);
-  const runtime = useApp((state) => selectedId ? sessionRuntimeLabel(state, selectedId) : undefined);
   // Domo 的右侧边栏由任务面板的按钮开合。
   const panels = useApp((state) => composerHost(state).features.plugins && !(selectedId && boardOf(state, selectedId)));
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
@@ -74,16 +92,26 @@ function Header() {
   return (
     <TopBar>
       {!selectedId && !topicOf ? <><h1 className="sr-only">{heading}</h1><span className="flex-1" /></> : (
-        <div className="glass -ml-2 flex h-11.5 min-w-0 flex-1 items-center gap-2.5 rounded-full pr-4 pl-1.5">
-          {selectedId ? agent ? <AgentMark id={selectedId} size="34px" /> : <TaskAvatar id={selectedId} size="34px" /> : <TaskAvatar id={topicOf!} size="34px" />}
+        <div className="glass -ml-2 flex h-11.5 min-w-0 flex-1 items-center gap-2.5 rounded-full pr-4 pl-1.5 @max-[320px]:pl-4">
+          {/* 右侧边栏并排、侧栏收起时最窄，头像让位给标题。 */}
+          <span className="flex shrink-0 @max-[320px]:hidden">
+            {selectedId ? agent ? <AgentMark id={selectedId} size="34px" /> : <TaskAvatar id={selectedId} size="34px" /> : <TaskAvatar id={topicOf!} size="34px" />}
+          </span>
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-2">
               {topicOf && <MainLink id={topicOf} />}
-              <h1 title={title} className="min-w-0 truncate text-title leading-tight font-semibold">{heading}</h1>
-              {selectedId && <MirrorPill sessionId={selectedId} />}
-              {unattended && <Pill className="border-status-waiting text-status-waiting"><ShieldCheckIcon />{t("app.unattended")}</Pill>}
+              {/* 和标题放不下一行时，整个折到下一行藏起来。 */}
+              <div className="flex h-[1lh] min-w-0 flex-wrap items-center gap-x-2 overflow-hidden text-title leading-[max(1.25em,20px)]">
+                <h1 title={title} className="max-w-full truncate font-semibold">{heading}</h1>
+                {selectedId && <MirrorPill sessionId={selectedId} />}
+              </div>
+              {unattended && (
+                <Pill title={t("app.unattended")} className="shrink-0 border-status-waiting text-status-waiting">
+                  <ShieldCheckIcon /><span className="@max-[420px]:sr-only">{t("app.unattended")}</span>
+                </Pill>
+              )}
             </div>
-            {selectedId && <div className="flex min-w-0 items-center overflow-hidden text-meta leading-tight text-fg-muted"><Place id={selectedId} />{runtime && <span className="min-w-0 shrink-[99] truncate whitespace-pre"> · {runtime}</span>}</div>}
+            {selectedId && <Where id={selectedId} />}
           </div>
         </div>
       )}
@@ -95,8 +123,9 @@ function Header() {
         )}
         {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
         {selectedId && <OverviewButton sessionId={selectedId} />}
-        {selectedId && <BoardButton sessionId={selectedId} />}
-        {panels && <PanelButton />}
+        {/* 最窄时右侧边栏一定开着，它自己有收起按钮。 */}
+        {selectedId && <span className="contents @max-[320px]:hidden"><BoardButton sessionId={selectedId} /></span>}
+        {panels && <span className="contents @max-[320px]:hidden"><PanelButton /></span>}
       </div>
     </TopBar>
   );

@@ -35,7 +35,7 @@ export function Usage({ id }: { id: string }) {
       {!!windows?.length && button(quota, highest?.usedRatio, "@max-[560px]:hidden", highest
         ? <><Bar ratio={highest.usedRatio!} className="w-5" />{quota} {percent(highest.usedRatio!)}</> : quota)}
       {full !== undefined ? button(t("usage.context"), full, undefined,
-        <><Ring ratio={full} /><span className="@max-[560px]:hidden">{t("usage.context")}</span><span className="@max-[400px]:hidden">{percent(full)}</span></>)
+        <><Ring ratio={full} /><span className="@max-[560px]:hidden">{t("usage.context")}</span><span>{percent(full)}</span></>)
         : measured && button(t("usage.title"), undefined, undefined, <ChartBarIcon />)}
     </>
   );

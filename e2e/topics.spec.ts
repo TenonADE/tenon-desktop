@@ -73,7 +73,7 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的助手
     await expect(page.getByText("从主对话开出")).toBeVisible();
     await expect(page.getByText(/先对齐目标/)).toBeVisible();
     await expect(row(page, AGENT)).toContainText("6 个话题");
-    await expect(header(page).getByText("· Codex")).toBeVisible();
+    await expect(header(page).getByText("Codex")).toBeVisible();
     await expect(openTopicButton(page)).toHaveCount(0);
     // 话题里没有分出，也不能整理上下文。
     await expect(page.getByRole("button", { name: "复制回复" }).last()).toBeAttached();
@@ -180,7 +180,7 @@ test("模拟 daemon · Domo 提议：选助手，单项失败不影响其他项�
     await expect(row(page, AGENT)).toContainText("8 个话题");
     await first.getByRole("button").click();
     await expect(header(page).getByRole("heading", { name: "定价页怎么写" })).toBeVisible();
-    await expect(header(page).getByText("· Codex")).toBeVisible();
+    await expect(header(page).getByText("Codex")).toBeVisible();
     // 开始提议不算待处理的事。
     await expect(nav(page).getByText("定价页怎么写")).toHaveCount(1);
   });

@@ -18,12 +18,15 @@ import { TaskActions } from "./task-actions";
 import { folderName, FoldArrow, TaskItem, Time } from "./task-item";
 import { TaskTrigger } from "./task-trigger";
 
-const Dot = () => <span aria-hidden className="shrink-0 px-1">·</span>;
+export const Dot = () => <span aria-hidden className="shrink-0 px-1">·</span>;
 
-/** 项目、分支、电脑，任务页顶栏也用。放不下时先缩短分支，再截项目和电脑名。 */
-export function Place({ id, children }: { id: string; children?: ReactNode }) {
-  const [project, branch, host, hostId] = useApp(useShallow((state) =>
-    [folderName(state, id), sessionBranch(state, id), sessionHost(state, id)?.name, state.sessions[id]?.hostId] as const));
+/** 项目、分支、电脑名和电脑的 ID。 */
+export const usePlaceOf = (id: string) => useApp(useShallow((state) =>
+  [folderName(state, id), sessionBranch(state, id), sessionHost(state, id)?.name, state.sessions[id]?.hostId] as const));
+
+/** 项目、分支、电脑。放不下时先缩短分支，再截项目和电脑名。 */
+function Place({ id, children }: { id: string; children?: ReactNode }) {
+  const [project, branch, host, hostId] = usePlaceOf(id);
   return (
     <span title={[project, branch, host].filter(Boolean).join(" · ")} className="flex min-w-0 items-center">
       {children ?? (
