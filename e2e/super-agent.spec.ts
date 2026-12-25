@@ -233,13 +233,12 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
   });
 });
 
-test("模拟 daemon · 新建 Domo：只从项目的任务里新建时预选项目，取消不留下，旧版电脑置灰并提示更新", async () => {
+test("模拟 daemon · 新建 Domo：不预选项目，取消不留下，旧版电脑置灰并提示更新", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const agents = page.locator("nav").first().getByRole("region", { name: "Domo", exact: true }).getByRole("listitem");
     await expect(agents.filter({ hasText: "Domo：跟进导出功能" })).toBeVisible();
     const before = await agents.count();
-    // 首页和 Domo 的对话不属于某个项目。
     let dialog = await openNewAgent(page);
     const create = dialog.getByRole("button", { name: "创建", exact: true });
     await expect(dialog.getByRole("button", { name: "未选择" })).toBeVisible();
@@ -264,12 +263,12 @@ test("模拟 daemon · 新建 Domo：只从项目的任务里新建时预选项�
     dialog = await openNewAgent(page);
     // 上次填的不留。
     await expect(dialog.getByRole("textbox", { name: "名称" })).toHaveValue("");
-    await expect(dialog.getByRole("button", { name: "tenon", exact: true })).toBeVisible();
+    // 正看着 tenon 的任务，也不选中它。
+    await expect(dialog.getByRole("button", { name: "未选择" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
     // 命令面板打开同一个弹窗。一个项目都不选也能建，设置里不列出 Domo 自己的文件夹。
-    await page.getByRole("navigation").getByText("Domo：跟进导出功能").click();
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByRole("combobox").fill("新建 Domo");
     await page.keyboard.press("Enter");

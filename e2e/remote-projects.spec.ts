@@ -94,8 +94,8 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       // 总管在本机，另选 b-host 上的项目。
       await nav.getByRole("button", { name: /^看看/ }).first().click();
       let dialog = await openNewAgent(page, "启用 Domo");
-      // 正看着 sample 的任务，预选了它。
-      await dialog.getByRole("button", { name: "sample", exact: true }).click();
+      await dialog.getByRole("button", { name: "未选择" }).click();
+      await page.getByRole("menuitemcheckbox", { name: "sample", exact: true }).click();
       await page.getByRole("group", { name: "b-host" }).getByRole("menuitemcheckbox", { name: "mobile" }).click();
       await shot(page, "remote-projects-picker");
       await page.keyboard.press("Escape");

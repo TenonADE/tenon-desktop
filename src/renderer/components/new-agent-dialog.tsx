@@ -36,13 +36,13 @@ interface Choices extends Pick<Draft, "runtimeId" | "remote"> {
 }
 
 export function NewAgentDialog() {
-  const target = useShell((state) => state.newAgent);
-  const host = useApp((state) => state.hosts[target?.hostId ?? ""]);
+  const hostId = useShell((state) => state.newAgent);
+  const host = useApp((state) => state.hosts[hostId ?? ""]);
   const [busy, setBusy] = useState(false);
   const close = () => useShell.setState({ newAgent: undefined });
   return (
     <Dialog open={!!host} onOpenChange={(open) => { if (!open && !busy) close(); }}>
-      {host && <NewAgent host={host} projectId={target?.projectId} busy={busy} setBusy={setBusy} close={close} />}
+      {host && <NewAgent host={host} busy={busy} setBusy={setBusy} close={close} />}
     </Dialog>
   );
 }
@@ -97,8 +97,8 @@ function ComputerMenu({ host, onChange }: { host: HostState; onChange(hostId: st
   );
 }
 
-function NewAgent({ host, projectId, busy, setBusy, close }: {
-  host: HostState; projectId: string | undefined; busy: boolean; setBusy(busy: boolean): void; close(): void;
+function NewAgent({ host, busy, setBusy, close }: {
+  host: HostState; busy: boolean; setBusy(busy: boolean): void; close(): void;
 }) {
   const t = useT();
   const several = useShownHosts().length > 1;
@@ -107,7 +107,7 @@ function NewAgent({ host, projectId, busy, setBusy, close }: {
   const [role, setRole] = useState("");
   const [showRole, setShowRole] = useState(false);
   const [error, setError] = useState<string>();
-  const [choices, setChoices] = useState<Choices>({ config: {}, projectIds: projectId ? [projectId] : [], remoteProjects: [] });
+  const [choices, setChoices] = useState<Choices>({ config: {}, projectIds: [], remoteProjects: [] });
   const input = useRef<HTMLInputElement>(null);
   const created = useRef(false);
 
@@ -164,7 +164,7 @@ function NewAgent({ host, projectId, busy, setBusy, close }: {
             <SettingsRow label={t("agent.computer")}>
               <ComputerMenu host={host} onChange={(hostId) => {
                 setChoices({ config: {}, projectIds: [], remoteProjects: [] });
-                useShell.setState({ newAgent: { hostId } });
+                useShell.setState({ newAgent: hostId });
               }} />
             </SettingsRow>
           )}
