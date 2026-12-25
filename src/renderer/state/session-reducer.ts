@@ -260,7 +260,7 @@ export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): 
   if (ended) {
     slice.lastTurn = {
       status: ended.status,
-      seq: snapshot.cursor,
+      seq: snapshot.lastTurnEndedSeq ?? snapshot.cursor,
       ...(ended.reason ? { reason: ended.reason } : {}),
       ...(ended.error ? { error: ended.error } : {}),
     };
@@ -277,7 +277,7 @@ export function contextOf({ usage, latestTurn }: SessionSlice): { used: number; 
 
 const BUSY_DELEGATION: DelegationState[] = ["queued", "accepted", "running", "awaiting_input", "reported"];
 
-/** 本会话派出的委派里还有没结束的。 */
+/** 原生后台命令或本会话派出的委派仍在运行。 */
 export function hasBackgroundWork(slice: SessionSlice): boolean {
-  return slice.items.some((item) => item.type === "delegation" && BUSY_DELEGATION.includes(item.delegation.state));
+  return !!slice.session?.background || slice.items.some((item) => item.type === "delegation" && BUSY_DELEGATION.includes(item.delegation.state));
 }

@@ -531,14 +531,36 @@ export async function restoreSession(sessionId: string): Promise<boolean> {
   }
 }
 
-/** 归档。正打开着其中一个或它的下级时回首页，撤销时再打开。 */
+/** 归档可直接处理的会话，返回要确认停止后台命令的归档目标 ID（可能是命令所在会话的上级）。 */
+export function tryArchiveSessions(ids: string[]): Promise<string[]> {
+  return archive(ids, false);
+}
+
+/** 只传入用户已确认的归档目标。 */
+export async function confirmArchiveSessions(ids: string[]): Promise<void> {
+  await archive(ids, true);
+}
+
+/** 无确认弹窗的入口保留提示。 */
 export async function archiveSessions(ids: string[]): Promise<void> {
-  const results = await Promise.allSettled(ids.map((sessionId) => updateSession({ sessionId, archived: true })));
-  const failed = results.find((result) => result.status === "rejected")?.reason;
+  const pending = await tryArchiveSessions(ids);
+  if (pending.length) toastError(t("task.archiveFailed"), t("task.archiveBackground"));
+}
+
+async function archive(ids: string[], stopBackground: boolean): Promise<string[]> {
+  const results = await Promise.allSettled(ids.map((sessionId) =>
+    updateSession({ sessionId, archived: true, ...(stopBackground && { stopBackground }) })));
+  const pending: string[] = [];
+  let failed: unknown;
+  results.forEach((result, index) => {
+    if (result.status !== "rejected") return;
+    if (!stopBackground && errorCode(result.reason) === "BackgroundRunning") pending.push(ids[index]!);
+    else failed ??= result.reason;
+  });
   if (failed) toastError(t("task.archiveFailed"), errorCode(failed) === "SessionBusy" ? t("task.archiveBusy") : errorText(failed));
   const { selectedId, sessions, draft } = useApp.getState();
   const done = ids.filter((id, index) => results[index]!.status === "fulfilled" && sessions[id]);
-  if (!done.length) return;
+  if (!done.length) return pending;
   const opened = selectedId && done.some((id) => withinTask((item) => sessions[item]?.session, selectedId, id)) ? selectedId : undefined;
   if (opened || done.includes(draft.topic?.mainId ?? "")) newDraft();
   const toast = toastManager.add({
@@ -556,6 +578,7 @@ export async function archiveSessions(ids: string[]): Promise<void> {
       },
     },
   });
+  return pending;
 }
 
 /** 按需汇总已连接电脑的归档任务。 */

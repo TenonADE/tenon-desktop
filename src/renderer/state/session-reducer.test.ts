@@ -1,5 +1,6 @@
 import { decodeEvent, type SessionEvent } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
+import { deriveRowStatus, rowFacts } from "../lib/row-status";
 import { FIXTURE_NAMES, fixture } from "../lib/mock/fixtures";
 import { snapshotOf } from "../lib/mock/mock-daemon";
 import { activeAt, contextOf, currentPeer, emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
@@ -59,6 +60,27 @@ describe("reduceSession", () => {
     expect(done.activeTurnId).toBeUndefined();
     expect(done.lastTurn).toMatchObject({ status: "completed", seq: 13 });
     expect(done.usage).toMatchObject({ inputTokens: 120, outputTokens: 18 });
+  });
+
+  it("改名后的快照按最后一次 TurnEnded 判断已读，旧 daemon 沿用 cursor", () => {
+    const events = decoded("streaming").slice(0, 13);
+    const session = fold(events).session!;
+    const snapshot = snapshotOf(session.id, [...events, { type: "SessionUpdated", sessionId: session.id,
+      seq: 14, session: { ...session, title: "renamed" } }]);
+    expect(sliceFromSnapshot(snapshot).lastTurn?.seq).toBe(14);
+    const restored = sliceFromSnapshot({ ...snapshot, lastTurnEndedSeq: 13 });
+    expect(restored.cursor).toBe(14);
+    expect(rowFacts(restored, 13).unread).toBe(false);
+    expect(rowFacts(restored, 12).unread).toBe(true);
+  });
+
+  it("快照恢复原生后台工作，完整 SessionUpdated 清除", () => {
+    const events = decoded("streaming").slice(0, 13);
+    const session = fold(events).session!;
+    const update = { type: "SessionUpdated", sessionId: session.id, seq: 14, session: { ...session, background: true } } as const;
+    const restored = sliceFromSnapshot(snapshotOf(session.id, [...events, update]));
+    expect(deriveRowStatus(rowFacts(restored, 0))).toBe("background");
+    expect(hasBackgroundWork(reduceSession(restored, { ...update, seq: 15, session }))).toBe(false);
   });
 
   it("只记实时看到的轮次开始时间，从快照恢复时同一轮沿用", () => {

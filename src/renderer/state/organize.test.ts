@@ -2,9 +2,10 @@
 import type { Command, PeerFeatures, Session } from "@tenonade/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Route } from "../../shared/bridge";
-import { MockDaemon } from "../lib/mock/mock-daemon";
+import { toastManager } from "../components/ui/toast";
+import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
-import { archiveSessions, chatsLeaving, groupMembers, moveProjects, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, snooze, startClients, stopClients, updateGroup } from "./actions";
+import { archiveSessions, confirmArchiveSessions, tryArchiveSessions, chatsLeaving, groupMembers, moveProjects, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, snooze, startClients, stopClients, updateGroup } from "./actions";
 import { setInput } from "./outbox";
 import { startClock } from "./reminders";
 import { draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
@@ -21,8 +22,9 @@ vi.mock("../lib/port-transport", () => ({
   openPortTransport: async (hostId: string, handlers: TransportHandlers, route: Route) => (hostId === LOCAL_HOST ? local : remote).open(handlers, route),
 }));
 
-function machine(name: string, features: PeerFeatures) {
+function machine(name: string, features: PeerFeatures, commands?: CommandHandlers) {
   return new MockDaemon({
+    commands,
     projects: ["p", "q"].map((id) => ({ type: "Project", id, deviceId: name, name: id, path: `/${name}/${id}` })),
     runtimes: [{
       type: "Runtime", id: "r", deviceId: name, harness: "claude", accountId: "a", models: [],
@@ -42,10 +44,10 @@ const requests = (daemon: MockDaemon, type: Command["type"]) => daemon.received.
 const sessionOf = (id: string) => state().sessions[id]?.session;
 
 /** 两台电脑各有几个任务，返回它们的 ID，本机的在前。 */
-async function start(mine: Partial<Session>[], theirs: Partial<Session>[] = [], features: PeerFeatures = { sessionOrganization: true }) {
+async function start(mine: Partial<Session>[], theirs: Partial<Session>[] = [], features: PeerFeatures = { sessionOrganization: true }, commands?: CommandHandlers) {
   const saved = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
-  local = machine("A", { sessionOrganization: true });
+  local = machine("A", { sessionOrganization: true }, commands);
   remote = machine("B", features);
   const ids = [...mine.map((extra) => local.createSession("p", "r", extra).id), ...theirs.map((extra) => remote.createSession("p", "r", extra).id)];
   startClients(true);
@@ -242,6 +244,41 @@ it("Domo 派出的和其他电脑派来的可以进对话分组；Domo 和话题
   expect(groupMembers(state(), "g")).toEqual([sent]);
   expect(joinableGroups(state(), far)).toMatchObject([{ id: "g" }]);
   expect([boss!, topic, sent].map((id) => reminderOf(state(), id))).toEqual([undefined, undefined, "due"]);
+});
+
+it("列表和实时会话变化共用后台状态，进行中的轮次优先", async () => {
+  const [id] = await start([{ background: true }]);
+  expect(selectRowStatus(state(), id!)).toBe("background");
+  local.startRun(id!);
+  local.startTurn(id!, "继续", undefined, false);
+  await vi.waitFor(() => expect(selectRowStatus(state(), id!)).toBe("running"));
+  local.endTurn(id!, local.sessions.get(id!)!.activeTurn!.id, "completed");
+  await vi.waitFor(() => expect(selectRowStatus(state(), id!)).toBe("background"));
+  local.append(id!, { type: "SessionUpdated", session: { ...sessionOf(id!)!, background: undefined } });
+  await vi.waitFor(() => expect(selectRowStatus(state(), id!)).toBe("unread"));
+});
+
+it("批量归档只重试需确认的目标，原入口提示后台命令", async () => {
+  const toast = vi.spyOn(toastManager, "add");
+  const ids = await start([{ title: "busy" }, { title: "one" }, { title: "two" }], [{}], {}, {
+    UpdateSession: ({ sessionId, stopBackground }) => {
+      const session = sessionOf(sessionId)!;
+      if (session.title === "busy") throw commandError("SessionBusy", "busy");
+      if (!stopBackground) throw commandError("BackgroundRunning", "running", "child");
+      return { ...session, archived: true };
+    },
+  });
+  await archiveSessions(ids);
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining("后台命令") }));
+  const pending = await tryArchiveSessions(ids.slice(0, 3));
+  expect(pending).toEqual(ids.slice(1, 3));
+  expect(requests(local, "UpdateSession").every((command) => !("stopBackground" in command))).toBe(true);
+  await confirmArchiveSessions(pending);
+  expect(requests(local, "UpdateSession").slice(6)).toEqual(pending.map((sessionId) => ({
+    type: "UpdateSession", sessionId, archived: true, stopBackground: true,
+  })));
+  expect(requests(remote, "UpdateSession")).toEqual([{ type: "UpdateSession", sessionId: ids[3], archived: true }]);
+  toast.mockRestore();
 });
 
 it("整组归档：在运行的留下，其余从列表消失", async () => {
