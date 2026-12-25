@@ -5,6 +5,11 @@ const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const list = (page: Page) => page.getByRole("list", { name: "附件" });
 const sendButton = (page: Page) => page.getByRole("button", { name: "发送", exact: true });
 
+async function move(page: Page, from: string, to: string) {
+  await page.getByRole("main").getByRole("button", { name: `电脑：${from}` }).click();
+  await page.getByRole("menuitemradio", { name: to }).click();
+}
+
 type Source = { name: string; color?: string; text?: string };
 
 /** 在元素上触发一次粘贴或拖放。给 color 时现场画一张图片，否则是文本文件。 */
@@ -219,5 +224,37 @@ test("模拟 daemon · 附件：内容相同的只留一个并提示，同名但
     await shot(page, "attachments-repeated");
     await transfer(box(page), "paste", [{ name: "说明.txt", text: "第二版" }]);
     await expect(list(page).getByRole("listitem")).toHaveCount(3);
+  });
+});
+
+test("模拟 daemon · 附件：另一台电脑的草稿只放了附件时，换过去不混进这台写的话", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await move(page, "本机", "MacBook");
+    await transfer(box(page), "paste", [{ name: "合同.txt", text: "条款" }]);
+    await expect(list(page).getByText("合同.txt")).toBeVisible();
+    await move(page, "MacBook", "本机");
+    await expect(list(page)).toHaveCount(0);
+    await box(page).fill("本机要做的事");
+    await move(page, "本机", "MacBook");
+    await expect(list(page).getByText("合同.txt")).toBeVisible();
+    await expect(box(page)).toHaveText("");
+    await move(page, "MacBook", "本机");
+    await expect(box(page)).toHaveText("本机要做的事");
+  });
+});
+
+test("模拟 daemon · 附件：带附件的草稿换到另一台再换回来，话和附件还在一起", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await box(page).fill("看看合同");
+    await transfer(box(page), "paste", [{ name: "合同.txt", text: "条款" }]);
+    await expect(list(page).getByText("合同.txt")).toBeVisible();
+    await move(page, "本机", "MacBook");
+    await expect(box(page)).toHaveText("看看合同");
+    await expect(list(page)).toHaveCount(0);
+    await move(page, "MacBook", "本机");
+    await expect(box(page)).toHaveText("看看合同");
+    await expect(list(page).getByText("合同.txt")).toBeVisible();
   });
 });

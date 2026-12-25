@@ -22,8 +22,11 @@ import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
 import { stripClass, ToolButton } from "./tool-button";
 
+/** 上次换走时把话带走、只留下附件的电脑。换回去时话还和这些附件放在一起。 */
+let parted: string | undefined;
+
 /** 换一台电脑做新任务：项目和助手跟着换，已经写好的话和“无项目”带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。
- *  那台电脑上已经写着别的话时，用它自己的草稿。 */
+ *  那台电脑上已经写着别的话或放了附件时，用它自己的草稿。 */
 export function moveDraft(hostId: string) {
   const state = useApp.getState();
   const { draft, hosts } = state;
@@ -31,8 +34,9 @@ export function moveDraft(hostId: string) {
   const key = inputKey(state);
   const input = from.inputs[key];
   const next = hosts[hostId]!.inputs[DRAFT];
-  if (next?.text) return newDraft({ hostId });
+  if (next?.text || (next?.attachments?.length && parted !== hostId)) return newDraft({ hostId });
   const { text = "", attachments } = input ?? {};
+  if (text) parted = attachments?.length ? from.id : undefined;
   if (input) setInput(key, { text: "", mentions: [], ...(attachments && { attachments }) }, from.id);
   newDraft({ hostId, ...(draft.projectId === null && { projectId: null }) });
   if (text) setInput(DRAFT, { ...next, text, mentions: [] }, hostId);
