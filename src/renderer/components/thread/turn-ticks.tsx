@@ -59,12 +59,12 @@ export function TurnTicks({ turns, current, onJump }: { turns: TurnMark[]; curre
         ))}
       </div>
       {open && (
-        <ul className="tn-ticks-list rounded-xl bg-popover p-[5px] text-[13px] text-fg-body shadow-popover">
+        <ul className="tn-ticks-list rounded-xl bg-popover p-[5px] text-ui text-fg-body shadow-popover">
           {turns.map((turn, at) => (
             <li key={turn.id}>
               <button
                 type="button" tabIndex={-1} onMouseEnter={() => setNear(at)} onClick={() => onJump(turn.id)}
-                className={cn("flex h-8 w-full items-center rounded-md px-2.5 text-left", at === near && "bg-hover text-fg")}
+                className={cn("flex h-button w-full items-center rounded-md px-2.5 text-left", at === near && "bg-hover text-fg")}
               >
                 <span className="truncate">{turn.text}</span>
               </button>

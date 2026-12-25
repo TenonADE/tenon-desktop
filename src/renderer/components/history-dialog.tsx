@@ -45,9 +45,9 @@ function rowsOf(state: AppState): Row[] {
 }
 
 function Mark({ row }: { row: Row }) {
-  if (row.agent !== undefined) return <HarnessMark name={row.agent} className="size-4 shrink-0 text-fg-muted" />;
+  if (row.agent !== undefined) return <HarnessMark name={row.agent} className="size-icon-toolbar shrink-0 text-fg-muted" />;
   const Icon = row.page === "plugins" ? Blocks : row.page === "settings" ? Settings : SquarePen;
-  return <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />;
+  return <Icon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />;
 }
 
 function History({ close }: { close(): void }) {
@@ -63,7 +63,7 @@ function History({ close }: { close(): void }) {
       value={query}
       onValueChange={(value, details) => { if (details.reason !== "item-press") setQuery(value); }}
     >
-      <h2 className="px-4 pt-3.5 text-sm font-semibold">{t("history.title")}</h2>
+      <h2 className="px-4 pt-3.5 text-title font-semibold">{t("history.title")}</h2>
       <SearchField label={t("history.search")} placeholder={t("history.search")} />
       <SearchEmpty show={rows.length === 0} />
       <Autocomplete.List className={searchList}>
@@ -78,7 +78,7 @@ function History({ close }: { close(): void }) {
             <Mark row={row} />
             <span className="min-w-0 flex-1 truncate">{row.title}</span>
             {row.place && <Pill className="max-w-56 shrink-0"><HostPlace {...row.place} /></Pill>}
-            <span className={row.current ? "w-20 shrink-0 text-right text-xs text-link" : "w-20 shrink-0 text-right text-xs text-fg-subtle"}>
+            <span className={row.current ? "w-20 shrink-0 text-right text-meta text-link" : "w-20 shrink-0 text-right text-meta text-fg-subtle"}>
               {row.current ? t("history.current") : row.time}
             </span>
           </Autocomplete.Item>

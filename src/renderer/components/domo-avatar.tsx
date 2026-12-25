@@ -19,7 +19,7 @@ function watchReducedMotion(change: () => void) {
 }
 
 /** 内置形象。底色和圆角不动，身体带着眼睛动，眼睛再叠加自己的动作。 */
-function Figure({ figure, color, id, mood, size }: { figure: AvatarFigure; color?: string; id: string; mood: AvatarMood; size: number }) {
+function Figure({ figure, color, id, mood, size }: { figure: AvatarFigure; color?: string; id: string; mood: AvatarMood; size: string }) {
   const root = useRef<HTMLSpanElement>(null);
   const shown = useRef(mood);
   const still = useSyncExternalStore(watchReducedMotion, () => reducedMotion().matches, () => true);
@@ -74,17 +74,14 @@ function Figure({ figure, color, id, mood, size }: { figure: AvatarFigure; color
 const dots = { working: "bg-status-running", needs: "bg-status-waiting-dot", error: "bg-status-error" };
 
 /** 上传的图片。点压在右下角，图片在点的周围空出一圈。 */
-function Photo({ src, mood, size, onError }: { src: string; mood: AvatarMood; size: number; onError(): void }) {
-  const dot = size * 0.25;
-  const center = size - dot * 0.3;
-  const hole = dot / 2 + size * 0.055;
+function Photo({ src, mood, size, onError }: { src: string; mood: AvatarMood; size: string; onError(): void }) {
   return (
     <span aria-hidden data-avatar="image" data-mood={mood} className="relative block shrink-0" style={{ width: size, height: size }}>
       <img
         src={src} alt="" draggable={false} decoding="sync" onError={onError} className="size-full object-cover"
-        style={{ borderRadius: RADIUS, maskImage: mood === "idle" ? undefined : `radial-gradient(circle at ${center}px ${center}px, transparent ${hole}px, black ${hole + 0.5}px)` }}
+        style={{ borderRadius: RADIUS, maskImage: mood === "idle" ? undefined : `radial-gradient(circle at 92.5% 92.5%, transparent calc(${size} * 0.18), black calc(${size} * 0.18 + 0.5px))` }}
       />
-      {mood !== "idle" && <span className={cn("absolute rounded-full", dots[mood])} style={{ width: dot, height: dot, left: center - dot / 2, top: center - dot / 2 }} />}
+      {mood !== "idle" && <span className={cn("absolute rounded-full", dots[mood])} style={{ width: "25%", height: "25%", left: "80%", top: "80%" }} />}
     </span>
   );
 }
@@ -98,8 +95,8 @@ export function DomoAvatar({ avatar, image, id, mood, size }: {
   /** 会话 ID，用来错开几个头像的动作。 */
   id: string;
   mood: AvatarMood;
-  /** 边长，像素。 */
-  size: number;
+  /** 边长，CSS 长度。 */
+  size: string;
 }) {
   const [broken, setBroken] = useState<string>();
   if (image && image !== broken) return <Photo src={image} mood={mood} size={size} onError={() => setBroken(image)} />;

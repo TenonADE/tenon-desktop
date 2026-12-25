@@ -184,17 +184,17 @@ export function Thread({ sessionId }: { sessionId: string }) {
             edges.end && "invisible translate-y-1.5 opacity-0",
           )}
         >
-          <ChevronDown className="size-4" />
+          <ChevronDown className="size-icon-toolbar" />
           {hasNew && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-popover" />}
         </button>
         {batchId && questions > 0 && edges.asked && (
           <button
             type="button" onClick={() => void jumpToCard(batchId)}
-            className="absolute bottom-3 left-1/2 flex h-7.5 -translate-x-1/2 items-center gap-2 rounded-full bg-popover px-3 text-xs whitespace-nowrap text-status-waiting shadow-popover outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+            className="absolute bottom-3 left-1/2 flex h-row -translate-x-1/2 items-center gap-2 rounded-full bg-popover px-3 text-meta whitespace-nowrap text-status-waiting shadow-popover outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
           >
             <WaitDot />
             {t("batch.waiting", { count: questions })}
-            {edges.asked === "above" ? <ChevronUp aria-hidden className="size-3.5" /> : <ChevronDown aria-hidden className="size-3.5" />}
+            {edges.asked === "above" ? <ChevronUp aria-hidden className="size-icon" /> : <ChevronDown aria-hidden className="size-icon" />}
           </button>
         )}
       </div>

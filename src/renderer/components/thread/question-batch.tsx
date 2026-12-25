@@ -16,8 +16,8 @@ export function QuestionBatchCard(props: Props) {
   return <div data-reveal={props.item.id} className="@container">{props.item.status === "pending" ? <Waiting {...props} /> : <Settled {...props} />}</div>;
 }
 
-const optionClass = "grid grid-cols-[14px_fit-content(60%)_1fr] items-baseline gap-x-2.5 rounded-md px-2 py-1 @max-[560px]:grid-cols-[14px_1fr] group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
-const radioClass = "size-3.5 appearance-none self-center rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-raised";
+const optionClass = "grid grid-cols-[var(--tn-size-icon)_fit-content(60%)_1fr] items-baseline gap-x-2.5 rounded-md px-2 py-1 @max-[560px]:grid-cols-[var(--tn-size-icon)_1fr] group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
+const radioClass = "size-icon appearance-none self-center rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-raised";
 
 function Waiting({ item: { id, questions }, sessionId }: Props) {
   const t = useT();
@@ -53,20 +53,20 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
   };
 
   return (
-    <section aria-label={t("batch.waiting", { count: questions.length })} className="rounded-xl border border-line-strong bg-raised text-[13.5px] leading-normal text-fg-body">
-      <div className="flex items-center gap-2 px-4 pt-3 text-[12.5px] font-medium text-status-waiting">
+    <section aria-label={t("batch.waiting", { count: questions.length })} className="rounded-xl border border-line-strong bg-raised text-ui text-fg-body">
+      <div className="flex items-center gap-2 px-4 pt-3 text-ui font-medium text-status-waiting">
         <WaitDot />{t("batch.waiting", { count: questions.length })}
       </div>
       {questions.map(({ question, options }, at) => (
         <fieldset key={question} disabled={!!posted || !host?.features.questionBatches} className="group min-w-0 px-2 pt-3">
-          <legend className="selectable float-left w-full px-2 pb-1 text-sm font-medium break-words text-fg">{at + 1}. {question}</legend>
+          <legend className="selectable float-left w-full px-2 pb-1 text-title font-medium break-words text-fg">{at + 1}. {question}</legend>
           {options.map(({ label, description }, index) => (
             <label key={label} className={cn(optionClass, "clear-both")}>
               <input {...radio(at, index)} />
               <span className="min-w-0 break-words text-fg">
-                {label}{index === 0 && <span className="ml-2 text-xs whitespace-nowrap text-link">{t("batch.recommended")}</span>}
+                {label}{index === 0 && <span className="ml-2 text-meta whitespace-nowrap text-link">{t("batch.recommended")}</span>}
               </span>
-              <span className="min-w-0 text-[12.5px] break-words text-fg-muted @max-[560px]:col-start-2">{description}</span>
+              <span className="min-w-0 text-ui break-words text-fg-muted @max-[560px]:col-start-2">{description}</span>
             </label>
           ))}
           <div className={optionClass}>
@@ -81,7 +81,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
         </fieldset>
       ))}
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-        <span className="min-w-0 flex-1 text-[12.5px] text-fg-muted @max-[560px]:basis-full @max-[560px]:empty:hidden">
+        <span className="min-w-0 flex-1 text-ui text-fg-muted @max-[560px]:basis-full @max-[560px]:empty:hidden">
           {posted ? !posted.sent && t("batch.queued") : uploading ? t("attach.wait") : count > 0 && left > 0 && t("batch.left", { count: left })}
         </span>
         {!posted && (
@@ -109,9 +109,9 @@ function Settled({ item: { questions, results } }: Props) {
   const skipped = questions.length - (results?.filter(isAnswered).length ?? 0);
   const Icon = results ? Check : SkipForward;
   return (
-    <section className="selectable rounded-xl border border-line px-4 py-3 text-[13.5px] leading-normal">
+    <section className="selectable rounded-xl border border-line px-4 py-3 text-ui">
       <p className="flex items-center gap-2 font-medium text-fg">
-        <Icon aria-hidden className="size-3.5 shrink-0 text-fg-subtle" />
+        <Icon aria-hidden className="size-icon shrink-0 text-fg-subtle" />
         {!results ? t("batch.skipped", { count: skipped })
           : skipped ? t("batch.partial", { answered: questions.length - skipped, skipped }) : t("batch.answered")}
       </p>

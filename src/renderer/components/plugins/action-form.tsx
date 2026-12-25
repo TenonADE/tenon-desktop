@@ -12,7 +12,7 @@ import { fieldDefault } from "@/lib/plugins";
 import { errorText, invokePluginAction } from "@/state/actions";
 import { isScratch, useApp } from "@/state/store";
 
-const inputClass = "h-7 min-w-0 flex-1 rounded-md border border-line bg-sunken px-2 text-xs outline-none focus:border-line-strong";
+const inputClass = "h-row min-w-0 flex-1 rounded-md border border-line bg-sunken px-2 text-meta outline-none focus:border-line-strong";
 
 /** 宿主选择器的候选项来自桌面端已有的任务、项目和已配对电脑。 */
 function useSelectorOptions(hostId: string, source: PluginActionField["source"]): { id: string; name: string }[] {
@@ -36,7 +36,7 @@ function Field({ hostId, field, value, onChange }: {
     return <Toggle label={title} checked={value === true} onChange={onChange} />;
   }
   return (
-    <label className="flex items-center gap-2 text-xs">
+    <label className="flex items-center gap-2 text-meta">
       <span className="w-20 shrink-0 truncate text-fg-muted">{title}</span>
       {field.type === "text" ? (
         <input aria-label={title} className={cn(inputClass, "selectable")} value={value as string}
@@ -103,7 +103,7 @@ export function ActionButton(props: ActionProps) {
   return (
     <>
       <Button size="sm" disabled={busy} onClick={() => run({})}>{busy && <Spinner />}{title}</Button>
-      {result && <p role="status" className="selectable order-last basis-full text-xs whitespace-pre-wrap text-fg-muted">{result}</p>}
+      {result && <p role="status" className="selectable order-last basis-full text-meta whitespace-pre-wrap text-fg-muted">{result}</p>}
       {dialog}
     </>
   );
@@ -129,7 +129,7 @@ export function ActionForm({ initial, ...props }: ActionProps & { initial?: Plug
           onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />
       ))}
       <div className="flex items-center gap-2">
-        {result && <p role="status" className="selectable min-w-0 flex-1 text-xs whitespace-pre-wrap text-fg-muted">{result}</p>}
+        {result && <p role="status" className="selectable min-w-0 flex-1 text-meta whitespace-pre-wrap text-fg-muted">{result}</p>}
         <Button type="submit" size="sm" className="ml-auto" disabled={busy || !ready}>
           {busy && <Spinner />}{title}
         </Button>

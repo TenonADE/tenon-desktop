@@ -7,16 +7,16 @@ import { byActivity, foldTasks, recentSince, type SidebarTasks, type TaskNode } 
 import { activeAt } from "@/state/session-reducer";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { reminderOf, sessionOnline, useApp, useRowStatuses } from "@/state/store";
-import { HALF, STEP, X0 } from "./row";
+import { indent, X0 } from "./row";
 import { MoreRow, placeText, TaskItem, TaskNeed, TaskPlace } from "./task-item";
 import { useSessions, useShownOrder } from "./use-tasks";
 
-const X = X0 + HALF;
+const X = indent(X0, 0.5);
 
 function Section({ name, count, waiting = false, children }: { name: string; count?: number; waiting?: boolean; children: ReactNode }) {
   return (
     <section aria-label={name}>
-      <h3 className={cn("flex h-6.5 items-center gap-1 px-2 text-xs font-medium", waiting ? "text-status-waiting" : "text-fg-subtle")}>
+      <h3 className={cn("flex h-6.5 items-center gap-1 px-2 text-meta font-medium", waiting ? "text-status-waiting" : "text-fg-subtle")}>
         {name}{count !== undefined && <span className="tabular-nums">{count}</span>}
       </h3>
       {children}
@@ -53,7 +53,7 @@ function Running({ tasks }: { tasks: TaskNode[] }) {
   return (
     <>
       <ul>{(all ? tasks : visible).map((node) => <BriefTask key={node.id} node={node} busy />)}</ul>
-      {hidden > 0 && <MoreRow x={X + STEP} open={all} hidden={hidden} onToggle={() => toggleExpanded("running")} />}
+      {hidden > 0 && <MoreRow x={indent(X)} open={all} hidden={hidden} onToggle={() => toggleExpanded("running")} />}
     </>
   );
 }
@@ -95,7 +95,7 @@ export function Activity({ tasks, places }: { tasks: SidebarTasks; places: Retur
       {review.length > 0 && <Section name={t("activity.review")}><ul>{review.map((node) => <ReviewTask key={node.id} node={node} />)}</ul></Section>}
       {running.length > 0 && <Section name={t("activity.running")} count={running.length}><Running tasks={running} /></Section>}
       {recent.length > 0 && <Section name={t(`activity.range.${range}`)}><ul>{recent.map((node) => <BriefTask key={node.id} node={node} />)}</ul></Section>}
-      {empty && <p className="px-2 pt-1 text-[12.5px] text-fg-subtle">{t("sidebar.empty")}</p>}
+      {empty && <p className="px-2 pt-1 text-ui text-fg-subtle">{t("sidebar.empty")}</p>}
     </div>
   );
 }

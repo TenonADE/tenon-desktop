@@ -32,11 +32,11 @@ export function ContextRefreshRow({ item, sessionId }: { item: ContextRefreshIte
   }
   const sections = item.sections.filter(({ text, error }) => text || error);
   return (
-    <Collapsible.Root open={open} onOpenChange={setOpen} disabled={sections.length === 0} className="text-[13px] leading-[1.4] text-fg-muted">
-      <Collapsible.Trigger className="group flex h-7.5 max-w-full items-center gap-2 rounded-md pr-2 text-left outline-none transition-colors enabled:hover:bg-hover enabled:hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+    <Collapsible.Root open={open} onOpenChange={setOpen} disabled={sections.length === 0} className="text-ui text-fg-muted">
+      <Collapsible.Trigger className="group flex h-row max-w-full items-center gap-2 rounded-md pr-2 text-left outline-none transition-colors enabled:hover:bg-hover enabled:hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
         <IconChip><Layers /></IconChip>
         <span className="min-w-0 truncate">{t("contextRefresh.done")} · {t("contextRefresh.tokens", { tokens: compact(item.estimatedTokens) })}</span>
-        {sections.length > 0 && <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-90" />}
+        {sections.length > 0 && <ChevronRight className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />}
       </Collapsible.Trigger>
       <Fold>
         <div className={cn(cardClass, "mt-1 ml-7.5 space-y-2 px-3 py-2")}>

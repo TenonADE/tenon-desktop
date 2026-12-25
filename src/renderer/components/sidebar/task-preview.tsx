@@ -34,17 +34,17 @@ function Preview({ id }: { id: string }) {
   });
   return (
     <>
-      <div className="flex min-w-0 items-center gap-1.5 text-fg-subtle [&_svg]:size-3.5 [&_svg]:shrink-0">
+      <div className="flex min-w-0 items-center gap-1.5 text-fg-subtle [&_svg]:size-icon [&_svg]:shrink-0">
         <HostIcon hostId={hostId} />
         <HostPlace hostId={hostId} name={computer ?? ""} rest={` · ${place}`} />
       </div>
-      <div className="my-1 line-clamp-2 text-[13.5px] font-medium text-fg">{titleOf(session)}</div>
+      <div className="my-1 line-clamp-2 text-ui font-medium text-fg">{titleOf(session)}</div>
       <div className="flex min-w-0 items-center gap-1.5 text-fg-muted">
-        <HarnessMark name={agent} className="size-4 shrink-0" />
+        <HarnessMark name={agent} className="size-icon-toolbar shrink-0" />
         <span className="truncate">{agent}{model && ` · ${model}`}</span>
       </div>
       <div className="mt-2.5 border-t border-line pt-2">
-        <div className="flex items-center gap-1.5 text-fg-muted [&>svg]:size-3.5"><Status id={id} /></div>
+        <div className="flex items-center gap-1.5 text-fg-muted [&>svg]:size-icon"><Status id={id} /></div>
         {reply && <p className="mt-1 line-clamp-3 break-words text-fg-subtle">{reply}</p>}
       </div>
     </>
@@ -57,7 +57,7 @@ export function TaskPreview() {
       {({ payload }) => (
         <PreviewCard.Portal>
           <PreviewCard.Positioner side="right" align="start" sideOffset={10} alignOffset={-6} collisionPadding={10} className="z-30">
-            <PreviewCard.Popup className="w-[340px] origin-(--transform-origin) rounded-xl bg-popover px-3.5 py-3 text-[12.5px] shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+            <PreviewCard.Popup className="w-[340px] origin-(--transform-origin) rounded-xl bg-popover px-3.5 py-3 text-ui shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
               {payload && <Preview id={payload} />}
             </PreviewCard.Popup>
           </PreviewCard.Positioner>

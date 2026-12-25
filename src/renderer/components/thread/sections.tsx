@@ -24,7 +24,7 @@ export function CopyButton({ text, label, className }: { text: string; label?: s
         aria-label={name}
         onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => toastError(t("common.copyFailed")))}
         className={cn(
-          "grid size-6 shrink-0 place-items-center rounded-md text-fg-muted transition-colors hover:bg-hover hover:text-fg [&_svg]:size-[13px]",
+          "grid size-6 shrink-0 place-items-center rounded-md text-fg-muted transition-colors hover:bg-hover hover:text-fg [&_svg]:size-icon",
           className,
         )}
       >
@@ -37,7 +37,7 @@ export function CopyButton({ text, label, className }: { text: string; label?: s
 export function Section({ label, copy, children }: { label: ReactNode; copy?: string; children: ReactNode }) {
   return (
     <section>
-      <div className="flex h-6 items-center text-[11.5px] text-fg-subtle">
+      <div className="flex h-button-sm items-center text-meta text-fg-subtle">
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {copy && <CopyButton text={copy} />}
       </div>
@@ -47,7 +47,7 @@ export function Section({ label, copy, children }: { label: ReactNode; copy?: st
 }
 
 export const preClass =
-  "selectable max-h-[220px] overflow-auto font-mono text-xs leading-[1.65] break-words whitespace-pre-wrap text-fg-body";
+  "selectable max-h-[220px] overflow-auto font-mono text-code break-words whitespace-pre-wrap text-fg-body";
 
 const LINE_CLASS = {
   "+": "bg-status-success/14",
@@ -59,7 +59,7 @@ const LINE_CLASS = {
 export function DiffView({ diff }: { diff: DiffContent }) {
   const t = useT();
   return (
-    <div className="selectable max-h-[220px] overflow-auto rounded-md border border-line bg-code py-1.5 font-mono text-xs leading-[1.75] text-fg-body">
+    <div className="selectable max-h-[220px] overflow-auto rounded-md border border-line bg-code-surface py-1.5 font-mono text-code text-fg-body">
       <div className="w-max min-w-full">
         {diffLines(diff).map((line, at) => (
           <div key={at} className={cn("flex px-3 whitespace-pre", LINE_CLASS[line.mark])}>
@@ -112,7 +112,7 @@ export function ToolSections({ sections, path }: { sections: ToolSection[]; path
         );
       case "link":
         return (
-          <div key={at} className="selectable py-1 text-xs break-all">{t("tool.link", { title: section.link.title, uri: section.link.uri })}</div>
+          <div key={at} className="selectable py-1 text-meta break-all">{t("tool.link", { title: section.link.title, uri: section.link.uri })}</div>
         );
     }
   });

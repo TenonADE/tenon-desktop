@@ -10,7 +10,7 @@ import { archiveSessions, groupMembers, newDraft, setPin, updateGroup } from "@/
 import { toggleFolded, useShell } from "@/state/shell";
 import { groupedChats, isScratch, savedGroups, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
 import { Fold } from "./fold";
-import { HALF, HeadRow } from "./row";
+import { HeadRow, indent } from "./row";
 import { StatusSlot } from "./status-slot";
 import { SnoozeMenu } from "./task-actions";
 import { placeText } from "./task-item";
@@ -27,19 +27,19 @@ export function GroupItems({ list, group, onDissolve, children }: { list: "sessi
   const t = useT();
   return (
     <>
-      <MenuItem onClick={() => useShell.setState({ naming: { list, group } })}><Pencil className="size-3.5" />{t("task.rename")}</MenuItem>
+      <MenuItem onClick={() => useShell.setState({ naming: { list, group } })}><Pencil className="size-icon" />{t("task.rename")}</MenuItem>
       {children}
       <MenuSeparator />
-      <MenuItem onClick={onDissolve}><Ungroup className="size-3.5" />{t("group.dissolve")}</MenuItem>
+      <MenuItem onClick={onDissolve}><Ungroup className="size-icon" />{t("group.dissolve")}</MenuItem>
     </>
   );
 }
 
 /** 对话分组在这个位置的成员，container 是所在的项目或项目分组的折叠键。 */
 export function ChatGroup({ id, tasks, x, container, renderRow }: {
-  id: string; tasks: TaskNode[]; x: number; container: string;
+  id: string; tasks: TaskNode[]; x: string; container: string;
   /** organize 为 false 的是收起后留下的子对话。 */
-  renderRow(node: TaskNode, props: { x: number; organize?: boolean }): ReactNode;
+  renderRow(node: TaskNode, props: { x: string; organize?: boolean }): ReactNode;
 }) {
   const t = useT();
   const name = useApp((state) => savedGroups(state, "sessions").find((group) => group.id === id)?.name ?? "");
@@ -61,24 +61,24 @@ export function ChatGroup({ id, tasks, x, container, renderRow }: {
       <HeadRow
         level="group" heading="h4" x={x} open={open} onToggle={() => toggleFolded(foldKey)} name={name}
         title={away.length ? t("group.away", { count: away.length, places: joinList([...new Set(away)]) }) : undefined}
-        after={<span className="ml-1.5 text-xs font-normal text-fg-subtle">{tasks.length}</span>}
+        after={<span className="ml-1.5 text-meta font-normal text-fg-subtle">{tasks.length}</span>}
         end={<Urgent open={open} nodes={tasks} />}
         menu={members.length ? {
           label: t("group.menu", { name }),
           items: (
             <>
-              {draft && <MenuItem onClick={() => newDraft({ ...draft, group: { id, name } })}><Plus className="size-3.5" />{t("group.newTask")}</MenuItem>}
+              {draft && <MenuItem onClick={() => newDraft({ ...draft, group: { id, name } })}><Plus className="size-icon" />{t("group.newTask")}</MenuItem>}
               <GroupItems list="sessions" group={{ id, name }} onDissolve={() => void updateGroup("sessions", id, null)}>
-                <MenuItem onClick={() => void setPin(members, "global")}><Pin className="size-3.5" />{t("group.pin")}</MenuItem>
+                <MenuItem onClick={() => void setPin(members, "global")}><Pin className="size-icon" />{t("group.pin")}</MenuItem>
                 <SnoozeMenu ids={members} label={t("group.snooze")} />
-                <MenuItem onClick={() => void archiveSessions(members)}><Archive className="size-3.5" />{t("group.archive")}</MenuItem>
+                <MenuItem onClick={() => void archiveSessions(members)}><Archive className="size-icon" />{t("group.archive")}</MenuItem>
               </GroupItems>
             </>
           ),
         } : undefined}
       />
-      <Fold open={open} nodes={tasks} renderKept={(node, organize) => renderRow(node, { x: x + HALF, organize })}>
-        <ul>{tasks.map((task) => renderRow(task, { x: x + HALF }))}</ul>
+      <Fold open={open} nodes={tasks} renderKept={(node, organize) => renderRow(node, { x: indent(x, 0.5), organize })}>
+        <ul>{tasks.map((task) => renderRow(task, { x: indent(x, 0.5) }))}</ul>
       </Fold>
     </section>
   );

@@ -8,12 +8,12 @@ export function InfoRow({ icon, title, children, className }: {
   icon: ReactNode; title: ReactNode; children?: ReactNode; className?: string;
 }) {
   return (
-    <div className={cn("text-[13px] leading-[1.4] text-fg-muted", className)}>
-      <div className="flex min-h-7.5 min-w-0 items-center gap-2">
+    <div className={cn("text-ui text-fg-muted", className)}>
+      <div className="flex min-h-row min-w-0 items-center gap-2">
         <IconChip>{icon}</IconChip>
         {typeof title === "string" ? <span className="min-w-0 truncate" title={title}>{title}</span> : title}
       </div>
-      {children && <div className="selectable ml-7.5 pb-1 text-[12.5px] leading-[1.55] whitespace-pre-wrap text-fg-subtle">{children}</div>}
+      {children && <div className="selectable ml-7.5 pb-1 text-ui whitespace-pre-wrap text-fg-subtle">{children}</div>}
     </div>
   );
 }
@@ -39,7 +39,7 @@ export function IconChip({ children, className }: { children: ReactNode; classNa
     <span
       aria-hidden
       className={cn(
-        "grid size-5.5 shrink-0 place-items-center rounded-sm bg-raised shadow-[0_0_0_0.5px_var(--tn-border-strong)] [&_svg]:size-[13px]",
+        "grid size-5.5 shrink-0 place-items-center rounded-sm bg-raised shadow-[0_0_0_0.5px_var(--tn-border-strong)] [&_svg]:size-icon",
         className,
       )}
     >
@@ -56,7 +56,7 @@ export function WaitDot({ className }: { className?: string }) {
 /** 换助手、换电脑这类分界：一条细线，中间一句话。 */
 export function Divider({ icon, children }: { icon: ReactNode; children: string }) {
   return (
-    <div className="flex h-7.5 items-center gap-3 text-xs text-fg-subtle before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line [&_svg]:size-[13px] [&_svg]:shrink-0">
+    <div className="flex h-row items-center gap-3 text-meta text-fg-subtle before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line [&_svg]:size-icon [&_svg]:shrink-0">
       {icon}
       <span className="-ml-1.5 min-w-0 truncate" title={children}>{children}</span>
     </div>
@@ -67,11 +67,11 @@ export function Divider({ icon, children }: { icon: ReactNode; children: string 
 export function WaitingRow() {
   const t = useT();
   return (
-    <div className="flex h-7.5 items-center gap-2 text-[13px] text-status-waiting">
+    <div className="flex h-row items-center gap-2 text-ui text-status-waiting">
       <span className="grid size-5.5 shrink-0 place-items-center"><WaitDot /></span>
       {t("steps.waiting")}
     </div>
   );
 }
 
-export const cardClass = "rounded-lg border border-line bg-sunken text-[13px] leading-[1.45] text-fg-body";
+export const cardClass = "rounded-lg border border-line bg-sunken text-ui text-fg-body";

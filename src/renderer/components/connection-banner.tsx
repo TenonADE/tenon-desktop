@@ -36,7 +36,7 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
     <div
       role="status"
       className={cn(
-        "mx-3 mb-2 flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-xs",
+        "mx-3 mb-2 flex h-button shrink-0 items-center gap-2 rounded-md px-3 text-meta",
         failed ? "bg-status-error-surface text-status-error" : "bg-sunken text-fg-muted",
       )}
     >
@@ -46,7 +46,7 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
         <Dialog>
           <DialogTrigger render={<Button variant="ghost" size="sm" />}>{t("connection.details")}</DialogTrigger>
           <DialogPopup title={t("connection.detailsTitle")} description={title}>
-            <pre className="selectable max-h-72 overflow-auto rounded-md bg-code p-3 font-mono text-xs whitespace-pre-wrap">
+            <pre className="selectable max-h-72 overflow-auto rounded-md bg-code-surface p-3 font-mono text-code whitespace-pre-wrap">
               {detail}
             </pre>
           </DialogPopup>

@@ -6,6 +6,8 @@ export type Mode = "light" | "dark";
 export type Appearance = "system" | Mode;
 /** 深色底调。 */
 export type Tone = "graphite" | "navy";
+/** 字号，行高和图标一起换档。 */
+export type TextSize = "small" | "standard" | "large";
 export type BuiltinTheme = keyof typeof builtinThemes;
 export type TokenName = keyof typeof themeTokens;
 export type TokenValues = Partial<Record<TokenName, string>>;
@@ -23,6 +25,7 @@ export interface Theme {
 export interface ThemePreference {
   appearance: Appearance;
   tone: Tone;
+  size: TextSize;
   /** `#rrggbb`，null 表示用主题自己的强调色。 */
   accent: string | null;
   /** 内置主题的名字，或导入的主题的 ID。 */
@@ -38,11 +41,12 @@ export interface ThemeState extends ThemePreference {
 
 export type ImportThemeResult = { ok: true; state: ThemeState; ignored: string[] } | { ok: false; error: string };
 
-export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "graphite", accent: null, themeId: "sky" };
+export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "graphite", size: "standard", accent: null, themeId: "sky" };
 export const DEFAULT_THEME: ThemeState = { ...DEFAULT_PREFERENCE, themes: [], theme: null };
 
 export const isAppearance = (value: unknown): value is Appearance => value === "system" || value === "light" || value === "dark";
 export const isTone = (value: unknown): value is Tone => value === "graphite" || value === "navy";
+export const isTextSize = (value: unknown): value is TextSize => value === "small" || value === "standard" || value === "large";
 export const isBuiltin = (value: unknown): value is BuiltinTheme => typeof value === "string" && Object.hasOwn(builtinThemes, value);
 export const isAccent = (value: unknown): value is string => typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
 

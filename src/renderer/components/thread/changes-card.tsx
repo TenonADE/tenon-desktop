@@ -13,13 +13,13 @@ import { DiffCount, DiffView } from "./sections";
 
 const PREVIEW = 3;
 const rowClass =
-  "group/file flex h-7.5 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0";
+  "group/file flex h-row w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-icon [&_svg]:shrink-0";
 
 /** 太长时先截目录的开头，文件名始终完整。 */
 export function FilePath({ path }: { path: string }) {
   const slash = path.lastIndexOf("/") + 1;
   return (
-    <span className="flex min-w-0 flex-1 font-mono text-xs">
+    <span className="flex min-w-0 flex-1 font-mono text-code">
       <span dir="rtl" className="truncate text-fg-subtle"><bdi dir="ltr">{path.slice(0, slash)}</bdi></span>
       <span className="max-w-full shrink-0 truncate">{path.slice(slash)}</span>
     </span>
@@ -39,7 +39,7 @@ function FileRow({ id, file, root }: { id: string; file: FileChange; root: strin
             <FileLink target={{ type: "diff", path: file.path }} className={cn(rowLinkClass, "flex min-w-0")}><FilePath path={path} /></FileLink>
           </span>
         ) : <FilePath path={path} />}
-        <span className="font-mono text-xs"><DiffCount additions={file.additions} deletions={file.deletions} /></span>
+        <span className="font-mono text-code"><DiffCount additions={file.additions} deletions={file.deletions} /></span>
       </RowTrigger>
       <Fold>
         <div className="space-y-1.5 px-2 pt-1 pb-2">
@@ -60,7 +60,7 @@ export function ChangesCard({ id, edits }: { id: string; edits: ToolItem[] }) {
   const row = (file: FileChange) => <FileRow key={file.path} id={id} file={file} root={root} />;
   return (
     <Collapsible.Root open={all} onOpenChange={setAll} render={<section aria-label={t("steps.filesChanged", { count: files.length })} />} className={cn(cardClass, "p-2")}>
-      <div className="flex h-7.5 items-center gap-2 px-2 font-medium text-fg">
+      <div className="flex h-row items-center gap-2 px-2 font-medium text-fg">
         {t("steps.filesChanged", { count: files.length })}
         <span className="font-normal">
           <DiffCount additions={files.reduce((sum, file) => sum + file.additions, 0)} deletions={files.reduce((sum, file) => sum + file.deletions, 0)} />

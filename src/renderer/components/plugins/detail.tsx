@@ -51,9 +51,9 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
   return (
     <div className="mx-auto max-w-[760px] px-6 pt-1 pb-6 @max-[480px]:px-4">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <h2 className="min-w-0 truncate text-[20px] leading-7 font-medium tracking-[-0.01em] text-fg">{name}</h2>
+        <h2 className="min-w-0 truncate text-page font-medium tracking-[-0.01em] text-fg">{name}</h2>
         {plugin.builtin && <Pill>{t("plugin.builtin")}</Pill>}
-        <span className="shrink-0 text-xs text-fg-subtle">v{manifest.version}</span>
+        <span className="shrink-0 text-meta text-fg-subtle">v{manifest.version}</span>
         <PluginStatus status={plugin.status} />
         {canToggle && (
           <span className="ml-auto flex gap-1">
@@ -64,12 +64,12 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
           </span>
         )}
       </div>
-      {plugin.error && <p role="alert" className="mt-2 text-xs text-status-error">{plugin.error}</p>}
+      {plugin.error && <p role="alert" className="mt-2 text-meta text-status-error">{plugin.error}</p>}
 
       {purpose && (
         <section className="mt-4">
-          <h3 className="mb-1 text-xs text-fg-muted">{t("pages.purpose")}</h3>
-          <p className="text-[13px] text-fg-body">{purpose}</p>
+          <h3 className="mb-1 text-meta text-fg-muted">{t("pages.purpose")}</h3>
+          <p className="text-ui text-fg-body">{purpose}</p>
         </section>
       )}
 
@@ -104,17 +104,17 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
           )}
         </div>
       ) : (
-        manifest.contributes.peer && <p className="mt-3 text-xs text-fg-muted">{t(plugin.peer ? "plugin.peerIsOn" : "plugin.peerIsOff")}</p>
+        manifest.contributes.peer && <p className="mt-3 text-meta text-fg-muted">{t(plugin.peer ? "plugin.peerIsOn" : "plugin.peerIsOff")}</p>
       )}
 
       <section className="mt-4 border-t border-line-subtle pt-4">
         <Contributions manifest={manifest} />
         {!!plugin.estimatedTokens && (
-          <p className="mt-2 text-xs text-fg-muted">{t("plugin.estimateBefore")} {plugin.estimatedTokens} {t("plugin.estimateAfter")}</p>
+          <p className="mt-2 text-meta text-fg-muted">{t("plugin.estimateBefore")} {plugin.estimatedTokens} {t("plugin.estimateAfter")}</p>
         )}
       </section>
       {!!manifest.contributes.panels?.length && (
-        <section className="mt-4 border-t border-line-subtle pt-4 text-xs">
+        <section className="mt-4 border-t border-line-subtle pt-4 text-meta">
           <div className="mb-1.5 text-fg-muted">{t("panels.offered")}</div>
           {panels.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
@@ -130,7 +130,7 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
       )}
       {running && actions.length > 0 && (
         <section className="mt-4 border-t border-line-subtle pt-4">
-          <div className="mb-1.5 text-xs text-fg-muted">{t("plugin.actions")}</div>
+          <div className="mb-1.5 text-meta text-fg-muted">{t("plugin.actions")}</div>
           <div className="flex flex-col gap-2">
             {actions.map((action) => <ActionForm key={action.id} hostId={hostId} target={{ pluginId: manifest.id }} action={action} />)}
           </div>

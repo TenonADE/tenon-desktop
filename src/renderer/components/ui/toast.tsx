@@ -20,12 +20,12 @@ function ToastList() {
       className="flex w-80 items-start gap-2 rounded-xl border border-transparent bg-popover p-3 shadow-popover transition-[opacity,transform] data-[ending-style]:translate-y-2 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0 data-[type=error]:border-status-error"
     >
       <div className="min-w-0 flex-1">
-        <Toast.Title className="text-[13px] font-medium" />
-        <Toast.Description className="mt-0.5 text-xs break-words text-fg-muted" />
+        <Toast.Title className="text-ui font-medium" />
+        <Toast.Description className="mt-0.5 text-meta break-words text-fg-muted" />
       </div>
-      <Toast.Action className="shrink-0 self-center rounded-md px-2 py-1 text-xs font-medium text-link hover:bg-hover" />
+      <Toast.Action className="shrink-0 self-center rounded-md px-2 py-1 text-meta font-medium text-link hover:bg-hover" />
       <Toast.Close className="rounded p-0.5 text-fg-subtle hover:bg-hover" aria-label={t("common.close")}>
-        <X className="size-3.5" />
+        <X className="size-icon" />
       </Toast.Close>
     </Toast.Root>
   ));

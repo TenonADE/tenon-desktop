@@ -42,7 +42,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
 
   if (state.starting || state.turnId) {
     return (
-      <div className="flex h-5 min-w-0 items-center gap-2 text-[12.5px] leading-5 text-fg-subtle">
+      <div className="flex h-5 min-w-0 items-center gap-2 text-ui text-fg-subtle">
         <NineDots />
         {!state.starting && state.since !== undefined && <><Elapsed since={state.since} /><span aria-hidden>·</span></>}
         <span className="tn-shine min-w-0 truncate">{state.starting ? t("turn.starting") : activity}</span>
@@ -52,16 +52,16 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
   if (last?.status === "failed") {
     return (
       <div role="alert" className={cn(cardClass, "flex gap-2.5 px-3.5 py-2.5")}>
-        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-status-error" />
+        <TriangleAlert className="mt-0.5 size-icon-toolbar shrink-0 text-status-error" />
         <span className="selectable min-w-0 break-words text-fg">
           {failureText(last)}
-          {took && <span className="mt-0.5 block text-xs text-fg-subtle">{took}</span>}
+          {took && <span className="mt-0.5 block text-meta text-fg-subtle">{took}</span>}
         </span>
       </div>
     );
   }
   if (last?.status === "cancelled") {
-    return <div className="flex h-5 items-center gap-2 text-[12.5px] text-fg-subtle"><CircleSlash className="size-3.5" />{t("turn.interrupted")}{took && ` · ${took}`}</div>;
+    return <div className="flex h-5 items-center gap-2 text-ui text-fg-subtle"><CircleSlash className="size-icon" />{t("turn.interrupted")}{took && ` · ${took}`}</div>;
   }
   return null;
 }

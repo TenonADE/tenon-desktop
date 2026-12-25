@@ -11,16 +11,15 @@ import { openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { LOCAL_HOST, selectNeed, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useRowStatuses, useSessionAvatar } from "@/state/store";
 import { Fold } from "./fold";
-import { rowEnd, STEP, X0, yieldToActions } from "./row";
+import { indent, rowEnd, X0, yieldToActions } from "./row";
 import { statusLabels, StatusSlot } from "./status-slot";
 import { TaskActions } from "./task-actions";
 import { FoldArrow, MoreRow, TaskItem, Time } from "./task-item";
 import { TaskTrigger } from "./task-trigger";
 import { useUrgent } from "./use-tasks";
 
-const AVATAR = 30;
-/** 头像左缘到名字，也是话题的缩进：话题的图标对齐 Domo 的名字。 */
-const AGENT_STEP = AVATAR + 8;
+/** 名字左缘，话题的图标和它对齐。 */
+const X = `calc(${X0} + var(--tn-size-avatar) + 10px)`;
 
 /** 展开后先列这么多个话题。 */
 const TOPICS = 3;
@@ -35,8 +34,8 @@ function Topics({ id, topics }: { id: string; topics: TaskNode[] }) {
   const hidden = topics.length - visible.length;
   return (
     <>
-      {(all ? topics : visible).map((topic) => <TaskItem key={topic.id} node={topic} x={X0 + AGENT_STEP} organize={false} />)}
-      {hidden > 0 && <li><MoreRow x={X0 + AGENT_STEP + STEP} open={!!all} hidden={hidden} onToggle={() => toggleExpanded(key)} /></li>}
+      {(all ? topics : visible).map((topic) => <TaskItem key={topic.id} node={topic} x={X} organize={false} />)}
+      {hidden > 0 && <li><MoreRow x={indent(X)} open={!!all} hidden={hidden} onToggle={() => toggleExpanded(key)} /></li>}
     </>
   );
 }
@@ -82,19 +81,18 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
   const count = topics.length ? t("topic.count", { count: topics.length }) : dispatched ? t("sidebar.dispatched", { count: dispatched }) : undefined;
   const board = !topics.length && count;
   const unread = status === "unread" && !inside;
-  const x = X0 + AGENT_STEP;
   return (
     <li>
       <TaskActions
-        id={id} x={x - STEP} organize={false} top={text || count ? 14 : 23}
+        id={id} x={X} organize={false} top={text || count ? "30%" : undefined}
         className={cn(offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}
       >
-        <TaskTrigger id={id} selected={selected} className="h-11.5 w-full items-center gap-2 pr-2" style={{ paddingLeft: X0 }}>
-          <DomoAvatar {...avatar} id={id} mood={mood} size={AVATAR} />
+        <TaskTrigger id={id} selected={selected} className="h-row-tall w-full items-center gap-2.5 pr-2" style={{ paddingLeft: X0 }}>
+          <DomoAvatar {...avatar} id={id} mood={mood} size="var(--tn-size-avatar)" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span
               className={cn(
-                "flex h-4.5 items-center text-fg group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12",
+                "flex items-center text-fg group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12",
                 unread && !selected && "font-medium",
               )}
             >
@@ -108,7 +106,7 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
               {statusText && <span role="img" aria-label={inside && topics.length ? t("topic.status", { status: statusText }) : statusText} className="absolute size-px" />}
             </span>
             {(text || count) && (
-              <span className="flex h-4 items-center text-[11.5px] leading-4 text-fg-subtle">
+              <span className="flex items-center text-meta text-fg-subtle">
                 {text && <span title={text} className="min-w-0 flex-1 truncate">{text}</span>}
                 {/* 派出数能点，占住位置，按钮叠在上面。 */}
                 {count && <span className={cn("shrink-0 tabular-nums", text && "ml-2", board && "invisible")}>{count}</span>}
@@ -119,25 +117,25 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
         {board && (
           <button
             type="button" aria-label={t("sidebar.openBoard", { name: title, count: dispatched })} onClick={() => openAgent(id)}
-            className="absolute bottom-1.5 h-4 rounded-sm text-[11.5px] leading-4 text-fg-subtle tabular-nums outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
-            style={text ? { right: 8 } : { left: x }}
+            className="absolute top-1/2 rounded-sm text-meta text-fg-subtle tabular-nums outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+            style={text ? { right: 8 } : { left: X }}
           >
             {board}
           </button>
         )}
-        {nodes.length > 0 && <FoldArrow open={open} label={t(topics.length ? "topic.list" : "sidebar.subtasks", { name: title })} toggle={() => toggleExpanded(key)} top={15} left={-7} />}
+        {nodes.length > 0 && <FoldArrow open={open} label={t(topics.length ? "topic.list" : "sidebar.subtasks", { name: title })} toggle={() => toggleExpanded(key)} top="calc((var(--tn-size-row-tall) - 16px) / 2)" left="-7px" />}
       </TaskActions>
       {nodes.length > 0 && (
-        <Fold open={open} nodes={nodes} renderKept={(node) => <TaskItem node={node} x={x} organize={false} />}>
+        <Fold open={open} nodes={nodes} renderKept={(node) => <TaskItem node={node} x={X} organize={false} />}>
           <ul>
             {children.map((child, index) => (
-              <TaskItem key={child.id} node={child} x={x} organize={false} line={index < children.length - 1 ? "more" : "last"} lineX={X0 + AVATAR / 2} />
+              <TaskItem key={child.id} node={child} x={X} organize={false} line={index < children.length - 1 ? "more" : "last"} lineX={`calc(${X0} + var(--tn-size-avatar) / 2)`} />
             ))}
             <Topics id={id} topics={topics} />
           </ul>
         </Fold>
       )}
-      <Fold open={false} nodes={hidden} renderKept={(node) => <TaskItem node={node} x={x} />}>{null}</Fold>
+      <Fold open={false} nodes={hidden} renderKept={(node) => <TaskItem node={node} x={X} />}>{null}</Fold>
     </li>
   );
 }

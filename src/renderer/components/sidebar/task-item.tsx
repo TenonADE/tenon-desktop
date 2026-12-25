@@ -11,16 +11,16 @@ import {
   belongsTo, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, needText, selectNeed, sessionBranch, sessionHost, sessionProject, titleOf, useApp, useRowStatus, useSlice, type AppState,
 } from "@/state/store";
 import { Fold, Folded } from "./fold";
-import { Chevron, iconSlot, rowEnd, STEP, yieldToActions } from "./row";
+import { Chevron, iconSlot, indent, rowEnd, yieldToActions } from "./row";
 import { StatusSlot } from "./status-slot";
 import { TaskActions } from "./task-actions";
 import { TaskTrigger, useTaskAgent } from "./task-trigger";
 
 /** 子对话的连线，从父对话图标正下方拐到子对话图标前。 */
-function Branch({ x, left, last }: { x: number; left: number; last: boolean }) {
+function Branch({ x, left, last }: { x: string; left: string; last: boolean }) {
   return (
     <>
-      <span aria-hidden className="absolute top-0 h-[15px] rounded-bl-md border-b-[1.25px] border-l-[1.25px] border-line-strong" style={{ left, width: x - left - 4 }} />
+      <span aria-hidden className="absolute top-0 h-[calc(var(--tn-size-row)/2)] rounded-bl-md border-b-[1.25px] border-l-[1.25px] border-line-strong" style={{ left, width: `calc(${x} - ${left} - 4px)` }} />
       {!last && <span aria-hidden className="absolute inset-y-0 border-l-[1.25px] border-line-strong" style={{ left }} />}
     </>
   );
@@ -81,11 +81,11 @@ function Dispatcher({ id }: { id: string }) {
   if (name === undefined) return null;
   const label = t("sidebar.dispatchedBy", { name });
   const Icon = agent ? Waypoints : CornerDownRight;
-  return <span role="img" aria-label={label} title={label}><Icon aria-hidden className="mx-0.5 size-3" /></span>;
+  return <span role="img" aria-label={label} title={label}><Icon aria-hidden className="mx-0.5 size-icon-sm" /></span>;
 }
 
 /** 图标前面的箭头，展开或收起下级。 */
-export function FoldArrow({ open, label, toggle, top, left }: { open: boolean; label: string; toggle(): void; top: number; left: number }) {
+export function FoldArrow({ open, label, toggle, top, left }: { open: boolean; label: string; toggle(): void; top: string; left: string }) {
   return (
     <button
       type="button" aria-label={label} aria-expanded={open} onClick={toggle} style={{ top, left }}
@@ -100,7 +100,7 @@ export function FoldArrow({ open, label, toggle, top, left }: { open: boolean; l
 function TaskRow({ id, x, note, end, detail, time = true, busy = false, organize = false, dim = false, fold }: {
   id: string;
   /** 图标左缘。 */
-  x: number;
+  x: string;
   /** 行尾的一小段文字，放不下时先截它。 */
   note?: string;
   /** 状态前面的标记。 */
@@ -121,17 +121,17 @@ function TaskRow({ id, x, note, end, detail, time = true, busy = false, organize
   const own = useRowStatus(id);
   const status = busy && (own === "idle" || own === "unread") ? "background" : own;
   return (
-    <TaskActions id={id} x={x} organize={organize} className={cn(dim && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
+    <TaskActions id={id} x={indent(x)} organize={organize} className={cn(dim && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
       <TaskTrigger
         id={id} selected={selected} style={{ paddingLeft: x }}
         className={cn(
           "w-full flex-col pr-2 group-data-actions/row:group-hover/row:pr-14 group-data-actions/row:group-has-focus-visible/row:pr-14 group-data-open/row:pr-14",
-          detail ? "h-11.5" : "h-7.5", selected ? "text-fg" : "text-fg-body group-hover/row:text-fg",
+          detail ? "h-row-tall" : "h-row", selected ? "text-fg" : "text-fg-body group-hover/row:text-fg",
         )}
       >
-        <span className={cn("flex h-7.5 w-full shrink-0 items-center", status === "unread" && !selected && "font-medium text-fg")}>
+        <span className={cn("flex h-row w-full shrink-0 items-center", status === "unread" && !selected && "font-medium text-fg")}>
           <span className={cn(iconSlot, "text-fg-subtle")}>
-            <HarnessMark name={agent} className={cn("size-3.5", (status === "idle" || status === "interrupted") && "opacity-50 grayscale")} />
+            <HarnessMark name={agent} className={cn("size-icon", (status === "idle" || status === "interrupted") && "opacity-50 grayscale")} />
           </span>
           <span className="min-w-12 flex-1 truncate">{title}</span>
           {note && <span title={note} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{note}</span>}
@@ -140,23 +140,23 @@ function TaskRow({ id, x, note, end, detail, time = true, busy = false, organize
             {status !== "idle" ? <StatusSlot status={status} /> : time && <Time id={id} />}
           </span>
         </span>
-        {detail && <span className="-mt-1 flex h-4 w-full shrink-0 pl-5.5 text-[11.5px] leading-4 font-normal text-fg-subtle">{detail}</span>}
+        {detail && <span className="-mt-1 flex w-full shrink-0 pl-indent text-meta font-normal text-fg-subtle">{detail}</span>}
       </TaskTrigger>
-      {fold && <FoldArrow {...fold} top={7} left={Math.max(x - STEP - 1, -5)} />}
+      {fold && <FoldArrow {...fold} top="calc((var(--tn-size-row) - 16px) / 2)" left={`max(${indent(x, -1)} - 1px, -5px)`} />}
     </TaskActions>
   );
 }
 
 /** 对话和它的子对话。 */
-export function TaskItem({ node: { id, children }, x, note, pin = false, organize = true, line, lineX = x - STEP + 7, ...row }: {
-  node: TaskNode; x: number; note?: string;
+export function TaskItem({ node: { id, children }, x, note, pin = false, organize = true, line, lineX = `calc(${indent(x, -1)} + var(--tn-size-icon) / 2)`, ...row }: {
+  node: TaskNode; x: string; note?: string;
   /** 行尾带图钉，不再显示时间。 */
   pin?: boolean;
   organize?: boolean;
   /** 是子对话时画连线，last 表示后面没有了。 */
   line?: "more" | "last";
   /** 连线的位置，即父对话图标的中线。 */
-  lineX?: number;
+  lineX?: string;
   detail?: ReactNode; time?: boolean; busy?: boolean; dim?: boolean;
 }) {
   const t = useT();
@@ -176,13 +176,13 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
         end={<>
           {!open && children.length > 0 && <span title={t("sidebar.childCount", { count: children.length })}>+{children.length}</span>}
           {!line && !activity && <Dispatcher id={id} />}
-          {pin && <Pin aria-hidden className="mx-0.5 size-3" />}
+          {pin && <Pin aria-hidden className="mx-0.5 size-icon-sm" />}
         </>}
         fold={children.length ? { open, label: t("sidebar.subtasks", { name: title }), toggle: () => (activity ? toggleExpanded : toggleFolded)(id) } : undefined}
       />
       {children.length > 0 && (
-        <Fold open={open} nodes={children} renderKept={(node) => <TaskItem node={node} x={x + STEP} organize={false} line="last" />}>
-          <ul>{children.map((child, index) => <TaskItem key={child.id} node={child} x={x + STEP} organize={false} line={index < children.length - 1 ? "more" : "last"} />)}</ul>
+        <Fold open={open} nodes={children} renderKept={(node) => <TaskItem node={node} x={indent(x)} organize={false} line="last" />}>
+          <ul>{children.map((child, index) => <TaskItem key={child.id} node={child} x={indent(x)} organize={false} line={index < children.length - 1 ? "more" : "last"} />)}</ul>
         </Fold>
       )}
     </li>
@@ -190,12 +190,12 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
 }
 
 /** “再显示 N 个”和“收起”，x 是文字左缘。 */
-export function MoreRow({ x, open, hidden, onToggle }: { x: number; open: boolean; hidden: number; onToggle(): void }) {
+export function MoreRow({ x, open, hidden, onToggle }: { x: string; open: boolean; hidden: number; onToggle(): void }) {
   const t = useT();
   return (
     <button
       type="button" data-row onClick={onToggle} style={{ paddingLeft: x }}
-      className="mb-px flex h-7.5 w-full items-center rounded-md text-[12.5px] text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+      className="mb-px flex h-row w-full items-center rounded-md text-ui text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
     >
       {open ? t("sidebar.showLess") : t("sidebar.showMore", { count: hidden })}
     </button>

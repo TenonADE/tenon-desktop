@@ -15,7 +15,7 @@ export function MenuPopup({ children, align = "start", side, finalFocus }: {
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner align={align} side={side} sideOffset={4} className="z-50 outline-none">
-        <BaseMenu.Popup finalFocus={finalFocus} className="max-h-(--available-height) min-w-44 origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-[13px] shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+        <BaseMenu.Popup finalFocus={finalFocus} className="max-h-(--available-height) min-w-44 origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
           {children}
         </BaseMenu.Popup>
       </BaseMenu.Positioner>
@@ -24,7 +24,7 @@ export function MenuPopup({ children, align = "start", side, finalFocus }: {
 }
 
 const itemClass =
-  "flex h-8 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-[highlighted]:bg-hover";
+  "flex h-button cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-[highlighted]:bg-hover";
 
 export function MenuItem({ className, ...props }: ComponentProps<typeof BaseMenu.Item>) {
   return <BaseMenu.Item className={cn(itemClass, className as string)} {...props} />;
@@ -33,9 +33,9 @@ export function MenuItem({ className, ...props }: ComponentProps<typeof BaseMenu
 export function MenuRadioItem({ children, className, ...props }: ComponentProps<typeof BaseMenu.RadioItem>) {
   return (
     <BaseMenu.RadioItem className={cn(itemClass, "pr-7", className as string)} {...props}>
-      <span className="flex size-3.5 items-center justify-center">
+      <span className="flex size-icon items-center justify-center">
         <BaseMenu.RadioItemIndicator>
-          <Check className="size-3.5" />
+          <Check className="size-icon" />
         </BaseMenu.RadioItemIndicator>
       </span>
       {children}
@@ -46,9 +46,9 @@ export function MenuRadioItem({ children, className, ...props }: ComponentProps<
 export function MenuCheckboxItem({ children, className, ...props }: ComponentProps<typeof BaseMenu.CheckboxItem>) {
   return (
     <BaseMenu.CheckboxItem className={cn(itemClass, "pr-7", className as string)} {...props}>
-      <span className="flex size-3.5 items-center justify-center">
+      <span className="flex size-icon items-center justify-center">
         <BaseMenu.CheckboxItemIndicator>
-          <Check className="size-3.5" />
+          <Check className="size-icon" />
         </BaseMenu.CheckboxItemIndicator>
       </span>
       {children}
@@ -61,7 +61,7 @@ export function Submenu({ icon, label, children }: { icon: ReactNode; label: str
   return (
     <BaseMenu.SubmenuRoot>
       <BaseMenu.SubmenuTrigger className={cn(itemClass, "data-popup-open:bg-hover")}>
-        {icon}{label}<ChevronRight aria-hidden className="ml-auto size-3 text-fg-subtle" />
+        {icon}{label}<ChevronRight aria-hidden className="ml-auto size-icon-sm text-fg-subtle" />
       </BaseMenu.SubmenuTrigger>
       <MenuPopup>{children}</MenuPopup>
     </BaseMenu.SubmenuRoot>
@@ -71,5 +71,5 @@ export function Submenu({ icon, label, children }: { icon: ReactNode; label: str
 export const MenuSeparator = () => <BaseMenu.Separator className="mx-2 my-1 h-px bg-line" />;
 
 export function MenuLabel({ children }: { children: ReactNode }) {
-  return <div className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-fg-subtle">{children}</div>;
+  return <div className="px-2 pt-1.5 pb-1 text-meta font-medium text-fg-subtle">{children}</div>;
 }

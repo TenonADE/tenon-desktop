@@ -34,12 +34,12 @@ export function PermissionMenu() {
       key={value} value={value} closeOnClick
       className={cn("flex h-11 cursor-default items-center gap-2.5 rounded-md px-2 outline-none data-[highlighted]:bg-hover", value === "full-access" && "text-status-error")}
     >
-      <ItemIcon className="size-4 shrink-0" />
+      <ItemIcon className="size-icon-toolbar shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{name}</span>
-        <span className="block truncate text-xs text-fg-subtle">{hint}</span>
+        <span className="block truncate text-meta text-fg-subtle">{hint}</span>
       </span>
-      <BaseMenu.RadioItemIndicator><Check className="size-3.5 text-link" /></BaseMenu.RadioItemIndicator>
+      <BaseMenu.RadioItemIndicator><Check className="size-icon text-link" /></BaseMenu.RadioItemIndicator>
     </BaseMenu.RadioItem>
   );
 
@@ -52,7 +52,7 @@ export function PermissionMenu() {
         </MenuTrigger>
       </Tooltip>
       <MenuPopup>
-        <div className="flex min-w-68 justify-between px-2 pt-1.5 pb-1 text-[11px] text-fg-subtle">
+        <div className="flex min-w-68 justify-between px-2 pt-1.5 pb-1 text-meta text-fg-subtle">
           <span>{t("mode.title")}</span><span>{t("mode.shortcut")}</span>
         </div>
         <MenuRadioGroup value={chosen(config)} onValueChange={(value: Mode | "") => changeConfig(withMode(value || undefined))}>
@@ -60,7 +60,7 @@ export function PermissionMenu() {
             fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint"))}
           {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
         </MenuRadioGroup>
-        {inTask && <p className="border-t border-line px-2 pt-1.5 pb-1 text-[11px] text-fg-subtle">{t("mode.next")}</p>}
+        {inTask && <p className="border-t border-line px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{t("mode.next")}</p>}
       </MenuPopup>
     </Menu>
   );

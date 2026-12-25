@@ -91,22 +91,22 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
     return () => observer.disconnect();
   }, [active]);
   return (
-    <div ref={element} className={cn("no-drag group flex h-7 max-w-44 min-w-0 shrink-0 items-center rounded-md text-xs", active ? "bg-selected text-fg" : "text-fg-muted hover:bg-hover hover:text-fg")}>
+    <div ref={element} className={cn("no-drag group flex h-row max-w-44 min-w-0 shrink-0 items-center rounded-md text-meta", active ? "bg-selected text-fg" : "text-fg-muted hover:bg-hover hover:text-fg")}>
       <button
         type="button" role="tab" id={`tab-${tab.id}`} aria-selected={active} aria-controls={`panel-${tab.id}`} tabIndex={active ? 0 : -1} title={title}
         onClick={() => updatePlace(place.key, () => ({ active: tab.id }))}
         onAuxClick={(event) => { if (event.button === 1) onClose(title); }}
         className="flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {panel && <PanelIcon name={panel.icon} className="size-3.5 shrink-0" />}
+        {panel && <PanelIcon name={panel.icon} className="size-icon shrink-0" />}
         <span className="truncate">{title}</span>
-        {badge && <span className="shrink-0 rounded-full bg-hover px-1.5 text-[11px] text-fg-muted tabular-nums">{badge}</span>}
+        {badge && <span className="shrink-0 rounded-full bg-hover px-1.5 text-meta text-fg-muted tabular-nums">{badge}</span>}
       </button>
       <button
         type="button" aria-label={t("panels.close", { title })} onClick={() => onClose(title)}
-        className={cn("mx-1 grid size-4 shrink-0 place-items-center rounded-sm outline-none hover:bg-hover focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus", !active && "opacity-0 group-hover:opacity-100")}
+        className={cn("mx-1 grid size-icon-toolbar shrink-0 place-items-center rounded-sm outline-none hover:bg-hover focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus", !active && "opacity-0 group-hover:opacity-100")}
       >
-        <X className="size-3" />
+        <X className="size-icon-sm" />
       </button>
     </div>
   );
@@ -123,15 +123,15 @@ function Empty({ hostId, options, hidden }: { hostId: string; options: PanelOpti
   }
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 p-6">
-      <p className="text-xs text-fg-subtle">{t("panels.choose")}</p>
+      <p className="text-meta text-fg-subtle">{t("panels.choose")}</p>
       <ul className="flex w-full max-w-72 flex-col gap-1.5">
         {options.map((option) => (
           <li key={optionKey(option)}>
             <button
               type="button" onClick={() => openPanel(option.plugin.manifest.id, option.panel.id)}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg border border-line px-3 text-left text-[13px] text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+              className="flex h-9 w-full items-center gap-2.5 rounded-lg border border-line px-3 text-left text-ui text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
             >
-              <PanelIcon name={option.panel.icon} className="size-4 shrink-0 text-fg-muted" />
+              <PanelIcon name={option.panel.icon} className="size-icon-toolbar shrink-0 text-fg-muted" />
               <span className="min-w-0 flex-1 truncate">{localized(option.panel.title)}</span>
             </button>
           </li>
@@ -155,7 +155,7 @@ function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PanelTab; onS
     <div className="flex h-9 shrink-0 items-center border-b border-line-subtle px-2">
       <Menu>
         <MenuTrigger render={<Button size="sm" variant="ghost" className="min-w-0 shrink" title={name} aria-label={t("panels.project", { name })} />}>
-          <Folder /><span className="truncate">{name}</span><ChevronDown className="size-3!" />
+          <Folder /><span className="truncate">{name}</span><ChevronDown className="size-icon-sm!" />
         </MenuTrigger>
         <MenuPopup>
           <MenuRadioGroup value={tab.projectId ?? ""} onValueChange={(id: string) => onSwitch(id || undefined)}>
@@ -214,7 +214,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
             <MenuPopup>
               {options.map((option) => (
                 <MenuItem key={optionKey(option)} onClick={() => openPanel(option.plugin.manifest.id, option.panel.id)}>
-                  <PanelIcon name={option.panel.icon} className="size-3.5 text-fg-muted" />{localized(option.panel.title)}
+                  <PanelIcon name={option.panel.icon} className="size-icon text-fg-muted" />{localized(option.panel.title)}
                 </MenuItem>
               ))}
             </MenuPopup>

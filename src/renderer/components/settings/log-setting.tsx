@@ -41,7 +41,7 @@ export function TestLogging({ version = "", statuses, remaining, busy, onChange 
       <Toggle label={t("logs.test")} checked={enabled} disabled={busy}
         description={level === "beta" && remaining > 0 ? t("logs.remaining", { count: Math.ceil(remaining / 60_000) }) : undefined}
         onChange={onChange} />
-      {enabled && statuses.some(s => !s.testEnabled) && <p className="text-xs text-fg-muted">{t("logs.partial")}</p>}
+      {enabled && statuses.some(s => !s.testEnabled) && <p className="text-meta text-fg-muted">{t("logs.partial")}</p>}
     </div>
   );
 }
@@ -87,12 +87,12 @@ function LogRow({ host }: { host: HostState }) {
   return (
     <div role="group" aria-label={name} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line-subtle py-2 last:border-0">
       <div className="min-w-0 flex-1 basis-40">
-        <div className="flex min-w-0 items-center gap-2 text-[13px]">
+        <div className="flex min-w-0 items-center gap-2 text-ui">
           <HostIcon hostId={id} className="text-fg-muted" />
           <span title={name} className="min-w-0 truncate font-medium">{name}</span>
           <LocalMark hostId={id} />
         </div>
-        <div className="text-xs text-fg-muted">
+        <div className="text-meta text-fg-muted">
           {available && <span>{formatSize(statuses.reduce((total, s) => total + s.sizeBytes, 0))}{(!local || !connected) && ` · ${t(local ? "logs.desktop" : "logs.daemon")}`}</span>}
           {available && !stopped && <span> · {t("logs.writing")}</span>}
           {!connected && <p>{old ? t("client.upgrade") : t("peer.state.offline")}</p>}

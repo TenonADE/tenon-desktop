@@ -39,8 +39,8 @@ function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
 
   return (
     <fieldset disabled={saving || !current} className="flex flex-col gap-2">
-      <legend className="text-xs font-medium text-fg">{t(`${kind}.title`)}</legend>
-      <p className="text-xs text-fg-muted">{t(`${kind}.desc`)}</p>
+      <legend className="text-meta font-medium text-fg">{t(`${kind}.title`)}</legend>
+      <p className="text-meta text-fg-muted">{t(`${kind}.desc`)}</p>
       {(["auto", "model", "off"] as const).map((mode) => (
         <div key={mode}>
           <label className="flex items-start gap-2">
@@ -50,8 +50,8 @@ function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
               onChange={() => (mode === "model" ? choose(usable[0]!.id) : void save({ mode }))}
             />
             <span>
-              <span className="block text-[13px]">{t(`assist.${mode}`)}</span>
-              <span className="block text-xs text-fg-muted">{t(`${kind}.${mode}Desc`)}</span>
+              <span className="block text-ui">{t(`assist.${mode}`)}</span>
+              <span className="block text-meta text-fg-muted">{t(`${kind}.${mode}Desc`)}</span>
             </span>
           </label>
           {mode === "model" && current?.mode === mode && (
@@ -90,7 +90,7 @@ export function NamingSetting() {
       <fieldset disabled={!online} key={hostId} className="flex flex-col gap-5">
         <AssistChoice hostId={hostId} kind="naming" />
         {host.features.inputSuggestions ? <AssistChoice hostId={hostId} kind="suggestion" /> : (
-          <div className="flex flex-col gap-2 text-xs">
+          <div className="flex flex-col gap-2 text-meta">
             <h5 className="font-medium text-fg">{t("suggestion.title")}</h5>
             <p className="text-fg-muted">{t("suggestion.outdated")}</p>
           </div>

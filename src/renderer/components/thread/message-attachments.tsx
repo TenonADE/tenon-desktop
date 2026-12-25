@@ -32,7 +32,7 @@ function ImageTile({ hostId, image, single, onOpen }: { hostId: string; image: I
       )}
     >
       {error || broken ? (
-        <span className="flex flex-col items-center gap-1.5 px-2 text-xs"><ImageOff className="size-5" />{t("attach.readFailed")}</span>
+        <span className="flex flex-col items-center gap-1.5 px-2 text-meta"><ImageOff className="size-icon-nav" />{t("attach.readFailed")}</span>
       ) : url ? <img src={url} alt="" draggable={false} onError={() => setBroken(true)} className="size-full object-cover" /> : <Spinner />}
     </button>
   );
@@ -48,14 +48,14 @@ function FileTile({ hostId, file }: { hostId: string; file: InputAttachment }) {
         setSaving(true);
         void save(hostId, file).finally(() => setSaving(false));
       }}
-      className="flex h-13 w-60 max-w-full items-center gap-2.5 rounded-xl border border-line bg-raised px-3 text-left text-xs leading-[1.45] outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+      className="flex h-13 w-60 max-w-full items-center gap-2.5 rounded-xl border border-line bg-raised px-3 text-left text-meta outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <FileIcon file={file} className="size-5 shrink-0 text-fg-muted" />
+      <FileIcon file={file} className="size-icon-nav shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-fg">{file.name}</span>
         <span className="block text-fg-subtle">{formatSize(file.size)}</span>
       </span>
-      {saving ? <Spinner className="text-fg-subtle" /> : <Download aria-hidden className="size-3.5 shrink-0 text-fg-subtle" />}
+      {saving ? <Spinner className="text-fg-subtle" /> : <Download aria-hidden className="size-icon shrink-0 text-fg-subtle" />}
     </button>
   );
 }

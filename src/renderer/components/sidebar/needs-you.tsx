@@ -7,7 +7,7 @@ import { needsYou, type BoardItem } from "@/lib/sidebar-groups";
 import { boardOf, listContent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { selectNeed, useApp } from "@/state/store";
-import { HALF, HeadRow, X0 } from "./row";
+import { HeadRow, indent, X0 } from "./row";
 import { TaskItem, TaskNeed } from "./task-item";
 import { useShownOrder, useTree } from "./use-tasks";
 
@@ -69,9 +69,9 @@ export function NeedsYou({ ids }: { ids: string[] }) {
     <section aria-label={t("needs.title")}>
       <HeadRow
         level="needs" x={X0} open={open} onToggle={() => toggleExpanded("needs")}
-        icon={<CircleAlert aria-hidden className="size-3.5" />} name={t("needs.count", { count: ids.length })}
+        icon={<CircleAlert aria-hidden className="size-icon" />} name={t("needs.count", { count: ids.length })}
       />
-      {open && <ul>{ids.map((id) => <TaskItem key={id} node={{ id, children: [] }} x={X0 + HALF} organize={false} detail={<TaskNeed id={id} />} time={false} />)}</ul>}
+      {open && <ul>{ids.map((id) => <TaskItem key={id} node={{ id, children: [] }} x={indent(X0, 0.5)} organize={false} detail={<TaskNeed id={id} />} time={false} />)}</ul>}
     </section>
   );
 }

@@ -1,17 +1,16 @@
 /* 任务过程：正文栏、步骤竖线、轮次刻度和进行中的动画。 */
 
-/* 正文栏按字号定宽（每行约 48 个字），窄窗口收小左右留白。 */
+/* 正文栏按字号定宽（每行约 50 个字），窄窗口收小左右留白。 */
 .tn-col {
   container: tn-col / inline-size;
 }
 .tn-lane {
-  --tn-prose: 15px;
   width: 100%;
-  max-width: calc(48 * var(--tn-prose) + 72px);
+  max-width: calc(50 * var(--tn-type-body) + 56px);
   margin-inline: auto;
   padding-inline: 32px;
-  font-size: var(--tn-prose);
-  line-height: 1.65;
+  font-size: var(--tn-type-body);
+  line-height: var(--tn-type-body-line);
 }
 @container tn-col (max-width: 560px) {
   .tn-lane {

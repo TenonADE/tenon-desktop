@@ -43,15 +43,15 @@ function NewMenu() {
     <Menu>
       <Tooltip content={t("app.newMore")} side="right">
         <MenuTrigger aria-label={t("app.newMore")} className="no-drag -mt-1 flex h-4 w-9 shrink-0 items-center justify-center rounded-md text-fg-subtle outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover data-popup-open:text-fg">
-          <ChevronDown className="size-3.5" />
+          <ChevronDown className="size-icon" />
         </MenuTrigger>
       </Tooltip>
       <MenuPopup side="right">
         <MenuItem onClick={() => newDraft()}>
-          <SquarePen className="size-4 text-fg-muted" /><span className="flex-1 pr-4">{t("app.newSession")}</span><Kbd>{shortcut("N")}</Kbd>
+          <SquarePen className="size-icon-toolbar text-fg-muted" /><span className="flex-1 pr-4">{t("app.newSession")}</span><Kbd>{shortcut("N")}</Kbd>
         </MenuItem>
         <MenuItem disabled={agent.status === "starting"} onClick={() => void openSuperAgent(agent)}>
-          <Waypoints className="size-4 text-fg-muted" />{superAgentLabel(agent)}
+          <Waypoints className="size-icon-toolbar text-fg-muted" />{superAgentLabel(agent)}
         </MenuItem>
       </MenuPopup>
     </Menu>
@@ -89,7 +89,7 @@ function TasksButton() {
       active={!full && (!!selectedId || topic)} onClick={openTasks}
     >
       {badge > 0 && (
-        <span aria-hidden data-badge className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-[10px] leading-none font-semibold text-sidebar tabular-nums">
+        <span aria-hidden data-badge className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-micro leading-none font-semibold text-sidebar tabular-nums">
           {badge > 99 ? "99+" : badge}
         </span>
       )}

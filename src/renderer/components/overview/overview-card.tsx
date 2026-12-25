@@ -31,7 +31,7 @@ export function WithOverview({ sessionId, children }: { sessionId: string; child
     >
       {children}
       {shown && (
-        <aside aria-label={t("overview.title")} className="quiet-scroll absolute top-0 right-3 max-h-[calc(100%-12px)] w-66 rounded-xl bg-popover text-[13px] text-fg-body shadow-popover">
+        <aside aria-label={t("overview.title")} className="quiet-scroll absolute top-0 right-3 max-h-[calc(100%-12px)] w-66 rounded-xl bg-popover text-ui text-fg-body shadow-popover">
           <OverviewSections key={sessionId} sessionId={sessionId} />
         </aside>
       )}

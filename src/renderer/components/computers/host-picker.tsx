@@ -15,7 +15,7 @@ export function HostPicker({ ids, value, onChange }: { ids: string[]; value: str
   return (
     <Menu>
       <MenuTrigger render={<Button variant="ghost" size="sm" className="no-drag ml-auto shrink-0" />} aria-label={t("input.computer", { name })} aria-description={localNote(value)}>
-        <HostIcon hostId={value} /><span className="max-w-48 truncate">{name}</span><LocalMark hostId={value} /><ChevronDown className="size-3!" />
+        <HostIcon hostId={value} /><span className="max-w-48 truncate">{name}</span><LocalMark hostId={value} /><ChevronDown className="size-icon-sm!" />
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuRadioGroup value={value} onValueChange={onChange}>
@@ -26,7 +26,7 @@ export function HostPicker({ ids, value, onChange }: { ids: string[]; value: str
                 <HostIcon hostId={id} className="text-fg-muted" />
                 <span className="max-w-56 min-w-0 truncate">{host.name}</span>
                 <LocalMark hostId={id} />
-                {host.connection.status !== "open" && <span className="ml-auto text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
+                {host.connection.status !== "open" && <span className="ml-auto text-meta text-fg-subtle">{t("peer.state.offline")}</span>}
               </MenuRadioItem>
             );
           })}

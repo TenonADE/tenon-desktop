@@ -44,10 +44,10 @@ function PluginCard({ host, plugin, onOpen }: { host: HostState; plugin: PluginI
       >
         <span className="flex min-w-0 max-w-full items-center gap-2">
           <span className="min-w-0 truncate font-medium text-fg">{name}</span>
-          {plugin.builtin && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-fg-muted">{t("plugin.builtin")}</span>}
-          <span className="shrink-0 text-xs text-fg-subtle">v{manifest.version}</span>
+          {plugin.builtin && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-meta font-medium whitespace-nowrap text-fg-muted">{t("plugin.builtin")}</span>}
+          <span className="shrink-0 text-meta text-fg-subtle">v{manifest.version}</span>
         </span>
-        {purpose && <span className="text-xs text-fg-muted">{purpose}</span>}
+        {purpose && <span className="text-meta text-fg-muted">{purpose}</span>}
         <PluginStatus status={plugin.status} />
       </button>
       {canTogglePlugin(host, plugin) && (
@@ -96,14 +96,14 @@ export function PluginsPage() {
         ) : (
           <div className="mx-auto max-w-[860px] px-6 pt-1 pb-6 @max-[480px]:px-4">
             <div className="mb-4 flex min-w-0 items-center gap-3">
-              <h2 className="min-w-0 flex-1 text-[22px] leading-8 font-medium tracking-[-0.01em] text-fg">{t("pages.plugins")}</h2>
+              <h2 className="min-w-0 flex-1 text-page font-medium tracking-[-0.01em] text-fg">{t("pages.plugins")}</h2>
               {local && (
                 <Button size="sm" disabled={picking} onClick={() => void pick()}>
                   {picking ? <Spinner /> : <FolderOpen />}{t("plugin.installFromDir")}
                 </Button>
               )}
             </div>
-            {!local && <p role="note" className="mb-4 text-xs text-fg-muted">{host.features.builtinPlugins ? t("plugin.remoteNote", { name: host.name }) : t("plugin.readOnlyNote")}</p>}
+            {!local && <p role="note" className="mb-4 text-meta text-fg-muted">{host.features.builtinPlugins ? t("plugin.remoteNote", { name: host.name }) : t("plugin.readOnlyNote")}</p>}
             {plugins.length ? (
               <ul aria-label={t("plugin.installedList")} className="grid grid-cols-1 gap-2.5 @min-[640px]:grid-cols-2">
                 {plugins.map((plugin) => (
@@ -111,7 +111,7 @@ export function PluginsPage() {
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-fg-subtle">{t("plugin.none")}</p>
+              <p className="text-meta text-fg-subtle">{t("plugin.none")}</p>
             )}
           </div>
         )}

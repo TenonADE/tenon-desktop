@@ -12,7 +12,7 @@ import { cardClass } from "./group";
 
 type Save = (change: Omit<SetRelay, "type">) => Promise<unknown>;
 
-const inputClass = "selectable h-8 rounded-md border border-line bg-sunken px-2 text-[13px] text-fg outline-none placeholder:text-fg-subtle focus:border-line-strong";
+const inputClass = "selectable h-button rounded-md border border-line bg-sunken px-2 text-ui text-fg outline-none placeholder:text-fg-subtle focus:border-line-strong";
 const STATE_CLASS = { connecting: undefined, online: "text-status-success", stopped: "text-status-error" };
 
 function RelayForm({ savedUrl, busy, save, onClose }: { savedUrl?: string; busy: boolean; save: Save; onClose(): void }) {
@@ -37,16 +37,16 @@ function RelayForm({ savedUrl, busy, save, onClose }: { savedUrl?: string; busy:
 
   return (
     <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
-      <label className="flex flex-col gap-1 text-xs text-fg-muted">
+      <label className="flex flex-col gap-1 text-meta text-fg-muted">
         {t("relay.url")}
         <input className={inputClass} spellCheck={false} autoComplete="off" placeholder="wss://relay.example.com" value={url} onChange={(event) => setUrl(event.target.value)} />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-fg-muted">
+      <label className="flex flex-col gap-1 text-meta text-fg-muted">
         {t("relay.token")}
         <input ref={token} aria-label={t("relay.token")} className={inputClass} type="password" autoComplete="off" />
         <span>{t(!savedUrl ? "relay.tokenNew" : url.trim() === savedUrl ? "relay.tokenSaved" : "relay.tokenChanged")}</span>
       </label>
-      {error && <p role="alert" className="text-xs text-status-error">{error}</p>}
+      {error && <p role="alert" className="text-meta text-status-error">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button type="submit" variant="primary" disabled={busy || !url.trim()}>{t("relay.save")}</Button>
@@ -63,7 +63,7 @@ function Unreachable() {
     const timer = setTimeout(() => setSlow(true), 10_000);
     return () => clearTimeout(timer);
   }, []);
-  return slow && <p className="mt-2 text-xs text-status-error">{t("relay.unreachable")}</p>;
+  return slow && <p className="mt-2 text-meta text-status-error">{t("relay.unreachable")}</p>;
 }
 
 export function RelayState({ status: { url, state, reason } }: { status: RelayStatus }) {
@@ -71,11 +71,11 @@ export function RelayState({ status: { url, state, reason } }: { status: RelaySt
   return (
     <div role="status">
       <div className="flex min-w-0 items-center gap-2">
-        <span title={url} className="selectable min-w-0 truncate font-mono text-xs">{url}</span>
+        <span title={url} className="selectable min-w-0 truncate font-mono text-code">{url}</span>
         {state && <Pill className={STATE_CLASS[state]}>{t(`relay.state.${state}`)}</Pill>}
       </div>
       {state === "connecting" && <Unreachable key={url} />}
-      {reason && <p className="mt-2 text-xs text-status-error">{t(`relay.reason.${reason}`)}</p>}
+      {reason && <p className="mt-2 text-meta text-status-error">{t(`relay.reason.${reason}`)}</p>}
     </div>
   );
 }

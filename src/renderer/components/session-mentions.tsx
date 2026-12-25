@@ -133,8 +133,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         title: command.description,
         content: <>
           <span className="max-w-1/2 shrink-0 truncate font-medium text-fg">/{command.name}</span>
-          {command.argumentHint && <span className="max-w-1/4 shrink-0 truncate text-xs text-fg-subtle">{command.argumentHint}</span>}
-          <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{command.description}</span>
+          {command.argumentHint && <span className="max-w-1/4 shrink-0 truncate text-meta text-fg-subtle">{command.argumentHint}</span>}
+          <span className="min-w-0 flex-1 truncate text-meta text-fg-muted">{command.description}</span>
         </>,
         pick() {
           if (!command.run) return fill(command.text!);
@@ -156,8 +156,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       key: s.id, group, peerId, title: s.id,
       content: <>
         <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
-        <span className="max-w-36 truncate text-xs text-fg-muted">{places.find((p) => p.id === s.projectId)?.name}</span>
-        <span className="font-mono text-[11px] text-fg-subtle">{s.id.slice(0, 8)}</span>
+        <span className="max-w-36 truncate text-meta text-fg-muted">{places.find((p) => p.id === s.projectId)?.name}</span>
+        <span className="font-mono text-code text-fg-subtle">{s.id.slice(0, 8)}</span>
       </>,
       pick() {
         const title = s.title?.replace(/\s+/g, " ").trim() || s.id;
@@ -175,7 +175,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
           key: "file:" + path, group: t("composer.mentionFiles"), title: path,
           content: <>
             <span className="max-w-2/3 shrink-0 truncate">{path.slice(at)}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{path.slice(0, at)}</span>
+            <span className="min-w-0 flex-1 truncate text-meta text-fg-muted">{path.slice(0, at)}</span>
           </>,
           pick: () => fill(path),
         };
@@ -230,7 +230,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         <div role="listbox" id="lookup" aria-label={label} className="max-h-64 overflow-auto">
           {[...new Map(options.map((option) => [option.group, option.peerId]))].map(([group, peerId]) => (
             <div key={group} role="group" aria-label={group}>
-              <p className="flex items-center gap-1 px-2 pt-1.5 pb-1 text-xs text-fg-muted"><LocalMark peerId={peerId} /><span aria-hidden>{group}</span></p>
+              <p className="flex items-center gap-1 px-2 pt-1.5 pb-1 text-meta text-fg-muted"><LocalMark peerId={peerId} /><span aria-hidden>{group}</span></p>
               {options.map((option, at) => option.group === group && (
                 <button key={option.key} type="button" role="option" aria-selected={at === current} id={"lookup-" + at} title={option.title}
                   onMouseDown={(event) => event.preventDefault()} onClick={option.pick}
@@ -241,7 +241,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
             </div>
           ))}
         </div>
-        {note && <p role="status" className="p-2 text-xs text-fg-muted">{note}</p>}
+        {note && <p role="status" className="p-2 text-meta text-fg-muted">{note}</p>}
       </PopoverPopup>
     </Popover>
   );
@@ -249,7 +249,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     <div className="flex flex-wrap gap-1 px-1 pb-2">
       {mentions.map(({ id, title, peerId }) => {
         const computer = peerId && peerHostName(useApp.getState(), peerId);
-        return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-xs text-fg-muted">
+        return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
           <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : id} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
             aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>
           <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}

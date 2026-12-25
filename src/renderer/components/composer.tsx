@@ -34,7 +34,7 @@ function AssistantHint() {
   const hint = runtime && !remote && discoveryHint(runtime);
   if (!hint) return null;
   return (
-    <div role="note" className="mb-2 flex items-center gap-2 rounded-lg border border-line bg-sunken px-3 py-1.5 text-xs text-fg-muted">
+    <div role="note" className="mb-2 flex items-center gap-2 rounded-lg border border-line bg-sunken px-3 py-1.5 text-meta text-fg-muted">
       <span className="min-w-0 flex-1">{discoveryOf(runtime) === "failed" ? t("composer.probeFailed", { hint }) : hint}</span>
       <RefreshButton runtimeId={runtime.id} />
     </div>
@@ -142,21 +142,21 @@ export function Composer() {
                 disabled={opening || readOnly}
                 readOnly={creating}
                 placeholder={placeholder()}
-                className={cn("selectable block max-h-[min(240px,35vh)] min-h-11 w-full resize-none bg-transparent px-1.5 text-sm leading-[1.55] text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", suggestion && "placeholder:text-transparent")}
+                className={cn("selectable block max-h-[min(240px,35vh)] min-h-11 w-full resize-none bg-transparent px-1.5 text-body text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", suggestion && "placeholder:text-transparent")}
               />
               {suggestion && (
-                <div aria-hidden data-suggestion className="pointer-events-none absolute inset-x-1.5 top-0 flex items-start gap-2 text-sm leading-[1.55] text-fg-subtle">
+                <div aria-hidden data-suggestion className="pointer-events-none absolute inset-x-1.5 top-0 flex items-start gap-2 text-body text-fg-subtle">
                   <span className="line-clamp-2 min-w-0 break-words">{suggestion}</span>
-                  <span className="flex h-[1.55em] shrink-0 items-center gap-1 text-xs"><Kbd>Tab</Kbd>{t("suggest.accept")}</span>
+                  <span className="flex h-[1.55em] shrink-0 items-center gap-1 text-meta"><Kbd>Tab</Kbd>{t("suggest.accept")}</span>
                 </div>
               )}
             </div>
             {byPath && (
-              <p role="note" className="mt-2 flex items-start gap-1.5 px-1.5 text-xs text-fg-muted">
-                <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />{t("attach.noImages", { name: capitalize(runtime.harness) })}
+              <p role="note" className="mt-2 flex items-start gap-1.5 px-1.5 text-meta text-fg-muted">
+                <Info aria-hidden className="mt-0.5 size-icon shrink-0" />{t("attach.noImages", { name: capitalize(runtime.harness) })}
               </p>
             )}
-            {pending && <p id="input-pending" className="mt-2 px-1.5 text-xs text-fg-muted">{t(pending)}</p>}
+            {pending && <p id="input-pending" className="mt-2 px-1.5 text-meta text-fg-muted">{t(pending)}</p>}
             <div className="mt-3 flex items-center gap-0.5">
               {!readOnly && <AttachButton onAdded={input.focus} />}
               {writable && input.trigger}
@@ -173,11 +173,11 @@ export function Composer() {
                     : "bg-accent text-accent-fg hover:opacity-90 disabled:bg-field disabled:text-fg-subtle",
                 )}
               >
-                {creating ? <Spinner /> : stop ? <Square className="size-2.5 fill-current" /> : <ArrowUp className="size-4" />}
+                {creating ? <Spinner /> : stop ? <Square className="size-2.5 fill-current" /> : <ArrowUp className="size-icon-toolbar" />}
               </button>
             </div>
           </div>
-          <div className="flex h-9 items-center gap-0.5 px-2 text-xs">
+          <div className="flex h-9 items-center gap-0.5 px-2 text-meta">
             <Computer />
             {id || topic ? <TaskProject /> : <><ProjectPicker /><PluginPicker /></>}
             <span className="flex-1" />

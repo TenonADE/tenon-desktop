@@ -60,7 +60,7 @@ export function ReplyEntry({ item, sessionId }: { item: ReplyItem; sessionId: st
           className={cn(
             "flex items-center text-fg-subtle",
             // 一轮中间的回复不占高度，操作浮在右下角。
-            end ? "mt-1 -ml-1.5 h-7" : "absolute right-0 -bottom-1 rounded-md bg-app",
+            end ? "mt-1 -ml-1.5 h-row" : "absolute right-0 -bottom-1 rounded-md bg-app",
           )}
         >
           <div className={cn("flex items-center gap-0.5 transition-opacity", end !== "latest" && "opacity-0 group-hover:opacity-100 focus-within:opacity-100")}>
@@ -83,7 +83,7 @@ function PluginWake({ item, wake, sessionId }: { item: UserMessageItem; wake: Pl
       <>
         <span className="min-w-0 truncate">{t("message.pluginWake", { name })}</span>
         {tokens && (
-          <span className="shrink-0 text-xs tabular-nums text-fg-subtle">
+          <span className="shrink-0 text-meta tabular-nums text-fg-subtle">
             · {t("message.wakeTokens", { input: formatTokens(tokens.inputTokens), output: formatTokens(tokens.outputTokens) })}
           </span>
         )}
@@ -110,7 +110,7 @@ function SessionLink({ id, hostId, reply = false }: { id: string; hostId?: strin
   const title = useApp((state) => state.sessions[id]?.session?.title) || id;
   return (
     <button type="button" title={id} onClick={() => openSession(id, hostId)}
-      className="block max-w-full truncate text-left text-xs text-link hover:underline">
+      className="block max-w-full truncate text-left text-meta text-link hover:underline">
       {reply ? t("message.replyFrom", { title }) : "@" + title}
     </button>
   );
@@ -123,7 +123,7 @@ function RemoteLink({ peerId, id, title, hostId }: { peerId: string; id: string;
   const computer = useApp((state) => peerHostName(state, peerId));
   return (
     <button type="button" title={t("composer.remoteMention", { name: computer })} onClick={() => openPeerSession(id, hostId, peerId)}
-      className="block max-w-full truncate text-left text-xs text-link hover:underline">
+      className="block max-w-full truncate text-left text-meta text-link hover:underline">
       {`@${label} · ${computer}`}
     </button>
   );
@@ -138,7 +138,7 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
     <div className="flex flex-col items-end gap-2">
       {item.attachments && hostId && <MessageAttachments hostId={hostId} attachments={item.attachments} />}
       {(text || item.references || item.remoteReferences || item.replyFrom) && (
-        <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 leading-[1.55] break-words whitespace-pre-wrap text-fg">
+        <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 break-words whitespace-pre-wrap text-fg">
           {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
           {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
           {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}

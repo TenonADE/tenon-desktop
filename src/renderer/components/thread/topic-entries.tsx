@@ -34,7 +34,7 @@ function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: 
   return (
     <Popover>
       <PopoverTrigger render={<Button size="sm" variant="ghost" disabled={disabled} className="max-w-52 min-w-0 shrink text-fg-muted" title={name} aria-label={t("topic.assistantOf", { title, name })} />}>
-        <span className="truncate">{name}</span><ChevronDown className="size-3!" />
+        <span className="truncate">{name}</span><ChevronDown className="size-icon-sm!" />
       </PopoverTrigger>
       <PopoverPopup align="end" aria-label={t("assistant.title")} className="flex h-95 w-115 overflow-hidden">
         <Assistants
@@ -56,7 +56,7 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
   const online = useApp((state) => sessionOnline(state, sessionId));
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const { title, toDecide, topicSessionId } = topic;
-  const heading = <><MessageSquareText aria-hidden className="size-3.5 shrink-0 text-fg-muted" /><span className="min-w-0 flex-1 truncate font-medium text-fg" title={title}>{title}</span></>;
+  const heading = <><MessageSquareText aria-hidden className="size-icon shrink-0 text-fg-muted" /><span className="min-w-0 flex-1 truncate font-medium text-fg" title={title}>{title}</span></>;
   const decide = <p className="mt-1 wrap-break-word text-fg-muted">{t("topic.toDecide", { text: toDecide })}</p>;
   if (topicSessionId) {
     return (
@@ -65,10 +65,10 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
           type="button" onClick={() => openSession(topicSessionId, hostId)}
           className={cn(cardClass, "group w-full px-3 py-2.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus")}
         >
-          <span className="flex h-6 items-center gap-2">
+          <span className="flex h-button-sm items-center gap-2">
             {heading}
-            <span className="shrink-0 text-xs text-fg-subtle">{t("topic.started")}</span>
-            <ChevronRight aria-hidden className="size-3.5 shrink-0 text-fg-subtle group-hover:text-fg" />
+            <span className="shrink-0 text-meta text-fg-subtle">{t("topic.started")}</span>
+            <ChevronRight aria-hidden className="size-icon shrink-0 text-fg-subtle group-hover:text-fg" />
           </span>
           {decide}
         </button>
@@ -77,7 +77,7 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
   }
   return (
     <li className={cn(cardClass, "px-3 py-2.5")}>
-      <div className="flex h-6 items-center gap-2">
+      <div className="flex h-button-sm items-center gap-2">
         {heading}
         <TopicAssistant sessionId={sessionId} choiceKey={key} title={title} disabled={!online || !!choice?.starting} />
         <Button size="sm" disabled={!online || choice?.starting} aria-label={t("topic.startOf", { title })} onClick={() => void startProposal(sessionId, itemId, topic.id)}>
@@ -86,8 +86,8 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
       </div>
       {decide}
       {choice?.error && (
-        <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-status-error">
-          <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" /><span className="selectable min-w-0 wrap-break-word">{t("topic.startFailed", { reason: choice.error })}</span>
+        <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-meta text-status-error">
+          <CircleAlert aria-hidden className="mt-px size-icon shrink-0" /><span className="selectable min-w-0 wrap-break-word">{t("topic.startFailed", { reason: choice.error })}</span>
         </p>
       )}
     </li>
@@ -127,23 +127,23 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
         type="button" onClick={() => openTopicResult(sessionId, item)}
         className="group flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {inTopic && <Check aria-hidden className="size-3.5 shrink-0 text-fg-muted" />}
+        {inTopic && <Check aria-hidden className="size-icon shrink-0 text-fg-muted" />}
         <span className="font-medium text-fg">{t(inTopic ? "topic.handed" : "topic.conclusion")}</span>
         {latest > 1 && <Pill>{t("topic.times", { count: revision })}</Pill>}
         {outdated ? <Pill>{t("topic.outdated")}</Pill> : !inTopic && (
-          <span className={cn("flex items-center gap-1 text-xs", deliveredToTurnId ? "text-fg-subtle" : "text-status-waiting")}>
-            {deliveredToTurnId && <CircleCheck aria-hidden className="size-3.5" />}{t(deliveredToTurnId ? "topic.delivered" : "topic.undelivered")}
+          <span className={cn("flex items-center gap-1 text-meta", deliveredToTurnId ? "text-fg-subtle" : "text-status-waiting")}>
+            {deliveredToTurnId && <CircleCheck aria-hidden className="size-icon" />}{t(deliveredToTurnId ? "topic.delivered" : "topic.undelivered")}
           </span>
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-fg-subtle group-hover:text-fg">
-          {t(inTopic ? "topic.toMain" : "topic.toTopic")}<ChevronRight aria-hidden className="size-3.5" />
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-meta text-fg-subtle group-hover:text-fg">
+          {t(inTopic ? "topic.toMain" : "topic.toTopic")}<ChevronRight aria-hidden className="size-icon" />
         </span>
       </button>
       <div className="selectable space-y-1.5 px-3 pb-2.5">
         <p className="wrap-break-word whitespace-pre-wrap">{conclusion}</p>
         {!!openIssues?.length && (
           <div>
-            <p className="text-xs text-fg-subtle">{t("result.openIssues")}</p>
+            <p className="text-meta text-fg-subtle">{t("result.openIssues")}</p>
             <ul className="list-disc pl-4.5">{openIssues.map((issue, at) => <li key={at} className="wrap-break-word">{issue}</li>)}</ul>
           </div>
         )}

@@ -46,7 +46,7 @@ function Archived({ close }: { close(): void }) {
     <>
       <input
         aria-label={t("archived.search")} placeholder={t("archived.search")} value={query} onChange={(event) => setQuery(event.target.value)}
-        className="mb-2 h-8 w-full rounded-md bg-sunken px-2.5 outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus"
+        className="mb-2 h-button w-full rounded-md bg-sunken px-2.5 outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus"
       />
       <ul className="quiet-scroll h-[min(20rem,50vh)] overflow-y-auto">
         {shown.map((row) => (
@@ -55,10 +55,10 @@ function Archived({ close }: { close(): void }) {
               type="button" title={row.title} onClick={() => { close(); openSession(row.id); }}
               className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
             >
-              <HarnessMark name={row.agent} className="size-3.5 shrink-0 opacity-50 grayscale" />
+              <HarnessMark name={row.agent} className="size-icon shrink-0 opacity-50 grayscale" />
               <span className="min-w-0">
                 <span className="block truncate text-fg">{row.title}</span>
-                <span className="block truncate text-[11.5px] text-fg-subtle">{[row.place, row.time].filter(Boolean).join(" · ")}</span>
+                <span className="block truncate text-meta text-fg-subtle">{[row.place, row.time].filter(Boolean).join(" · ")}</span>
               </span>
             </button>
             <Button size="sm" aria-label={t("archived.restoreTask", { name: row.title })} onClick={() => void restoreSession(row.id)}>
@@ -85,9 +85,9 @@ export function ArchivedTasks() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={<button type="button" />}
-        className="flex h-7.5 w-full items-center rounded-md px-2 text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+        className="flex h-row w-full items-center rounded-md px-2 text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
       >
-        <span className={iconSlot}><Archive aria-hidden className="size-3.5" /></span>{t("archived.title")}
+        <span className={iconSlot}><Archive aria-hidden className="size-icon" /></span>{t("archived.title")}
       </DialogTrigger>
       <DialogPopup title={t("archived.title")} className="w-[440px]">
         <Archived close={() => setOpen(false)} />

@@ -29,11 +29,11 @@ function Picture({ hostId, image }: { hostId: string; image: InputAttachment }) 
       <div className="flex flex-col items-center gap-2 text-fg-muted">
         <ImageOff className="size-6" />
         <p>{t("attach.readFailed")}</p>
-        <p className="max-w-96 text-center text-xs text-fg-subtle">{error}</p>
+        <p className="max-w-96 text-center text-meta text-fg-subtle">{error}</p>
       </div>
     );
   }
-  return url ? <img src={url} alt={image.name} className="max-h-full max-w-full object-contain" /> : <Spinner className="size-5" />;
+  return url ? <img src={url} alt={image.name} className="max-h-full max-w-full object-contain" /> : <Spinner className="size-icon-nav" />;
 }
 
 function Viewer({ hostId, images, index }: Shown) {
@@ -51,8 +51,8 @@ function Viewer({ hostId, images, index }: Shown) {
       className="no-drag fixed inset-8 z-50 flex flex-col overflow-hidden rounded-2xl bg-raised shadow-popover outline-none transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
     >
       <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-line pr-2 pl-4">
-        <Dialog.Title className="min-w-0 flex-1 truncate text-[13px] font-medium" title={image.name}>{image.name}</Dialog.Title>
-        {many && <span className="px-2 text-xs text-fg-subtle tabular-nums">{index + 1} / {images.length}</span>}
+        <Dialog.Title className="min-w-0 flex-1 truncate text-ui font-medium" title={image.name}>{image.name}</Dialog.Title>
+        {many && <span className="px-2 text-meta text-fg-subtle tabular-nums">{index + 1} / {images.length}</span>}
         <Button variant="ghost" onClick={() => void save(hostId, image)}><Download />{t("attach.save")}</Button>
         <Dialog.Close render={<Button variant="ghost" size="icon" aria-label={t("common.close")} />}><X /></Dialog.Close>
       </div>
@@ -72,7 +72,7 @@ function Viewer({ hostId, images, index }: Shown) {
 }
 
 function Turn({ label, ...props }: { label: string; onClick(): void; children: React.ReactNode }) {
-  return <Button variant="ghost" size="icon" aria-label={label} title={label} className="mx-2 size-9 self-center rounded-full [&_svg]:size-5" {...props} />;
+  return <Button variant="ghost" size="icon" aria-label={label} title={label} className="mx-2 size-9 self-center rounded-full [&_svg]:size-icon-nav" {...props} />;
 }
 
 export function Lightbox() {

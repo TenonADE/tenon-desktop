@@ -59,7 +59,7 @@ function useActions(): Action[] {
 
 function TaskMark({ id }: { id: string }) {
   const agent = useApp((state) => sessionRuntimeLabel(state, id));
-  return <HarnessMark name={agent} className="size-4 shrink-0 text-fg-subtle" />;
+  return <HarnessMark name={agent} className="size-icon-toolbar shrink-0 text-fg-subtle" />;
 }
 
 function TaskStatus({ id }: { id: string }) {
@@ -93,17 +93,17 @@ function Palette({ close }: { close(): void }) {
       <Autocomplete.List className={searchList}>
         {(group: (typeof groups)[number]) => (
           <Autocomplete.Group key={group.label} items={group.items}>
-            <Autocomplete.GroupLabel className="px-2.5 pt-2 pb-1 text-[11.5px] text-fg-subtle">{group.label}</Autocomplete.GroupLabel>
+            <Autocomplete.GroupLabel className="px-2.5 pt-2 pb-1 text-meta text-fg-subtle">{group.label}</Autocomplete.GroupLabel>
             <Autocomplete.Collection>
               {(item: Item) => (
                 <Autocomplete.Item
                   key={item.id} value={item} onClick={() => choose(item)}
                   className={searchItem}
                 >
-                  {"run" in item ? <item.icon aria-hidden className="size-4 shrink-0 text-fg-muted" /> : <TaskMark id={item.id} />}
+                  {"run" in item ? <item.icon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" /> : <TaskMark id={item.id} />}
                   <span className="min-w-0 flex-1 truncate">{item.title}</span>
                   {"run" in item ? item.keys && <Kbd>{item.keys}</Kbd> : (
-                    <><span className="max-w-40 shrink-0 truncate text-xs text-fg-subtle">{item.project}</span><TaskStatus id={item.id} /></>
+                    <><span className="max-w-40 shrink-0 truncate text-meta text-fg-subtle">{item.project}</span><TaskStatus id={item.id} /></>
                   )}
                 </Autocomplete.Item>
               )}

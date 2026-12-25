@@ -26,7 +26,7 @@ function HostStatus({ hostId, needs }: { hostId: string; needs: number }) {
         : hostId === LOCAL_HOST ? []
           : [route && t(`host.via.${route}`), "bg-status-success"];
   return (
-    <span className={cn("ml-auto flex shrink-0 items-center gap-1.5 pl-3 text-xs", needs && connection === "open" ? "text-status-waiting" : "text-fg-subtle")}>
+    <span className={cn("ml-auto flex shrink-0 items-center gap-1.5 pl-3 text-meta", needs && connection === "open" ? "text-status-waiting" : "text-fg-subtle")}>
       {dot && <span aria-hidden className={cn("size-1.5 rounded-full", dot)} />}{text}
     </span>
   );
@@ -52,8 +52,8 @@ export function HostsMenu() {
       <MenuPopup side="right" align="end">
         <div className="w-72">
           <MenuCheckboxItem closeOnClick={false} checked={shown.length === all.length} className="pr-2" onCheckedChange={() => useShell.setState({ hiddenHosts: [] })}>
-            <Layers className="size-4 shrink-0 text-fg-muted" />{t("hosts.all")}
-            <span className="ml-auto text-xs text-fg-subtle">{t("hosts.count", { count: all.length })}</span>
+            <Layers className="size-icon-toolbar shrink-0 text-fg-muted" />{t("hosts.all")}
+            <span className="ml-auto text-meta text-fg-subtle">{t("hosts.count", { count: all.length })}</span>
           </MenuCheckboxItem>
           <div className="mx-2 my-1 h-px bg-line" />
           {all.map((host) => {
@@ -72,7 +72,7 @@ export function HostsMenu() {
           })}
           <div className="mx-2 my-1 h-px bg-line" />
           <MenuItem onClick={() => useShell.setState({ addingHost: true })}>
-            <span className="size-3.5" /><Plus className="size-4 text-fg-muted" />{t("host.add")}
+            <span className="size-icon" /><Plus className="size-icon-toolbar text-fg-muted" />{t("host.add")}
           </MenuItem>
         </div>
       </MenuPopup>

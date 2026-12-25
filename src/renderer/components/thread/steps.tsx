@@ -66,25 +66,25 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
       <RowTrigger
         label={linked ? stepText(step, root) : undefined} open={open && canOpen}
         title={step.type === "tool" ? step.title : undefined}
-        className="group flex h-7.5 w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-1 text-left outline-none enabled:hover:bg-hover has-[button:enabled]:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus data-[panel-open]:rounded-b-none data-[panel-open]:bg-raised data-[panel-open]:shadow-[0_0_0_0.5px_var(--tn-border-strong)]"
+        className="group flex h-row w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-1 text-left outline-none enabled:hover:bg-hover has-[button:enabled]:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus data-[panel-open]:rounded-b-none data-[panel-open]:bg-raised data-[panel-open]:shadow-[0_0_0_0.5px_var(--tn-border-strong)]"
       >
-        <IconChip className="size-4.5 [&_svg]:size-3"><Icon /></IconChip>
+        <IconChip className="size-icon-nav [&_svg]:size-icon-sm"><Icon /></IconChip>
         <span className="shrink-0 font-medium text-fg-body">{stepVerb(step)}</span>
-        <span className={cn("min-w-0 flex-1 truncate", MONO.has(kind) && "font-mono text-xs")}>
+        <span className={cn("min-w-0 flex-1 truncate", MONO.has(kind) && "font-mono text-code")}>
           {linked ? files.map((file, at) => <Fragment key={file.path}>{at > 0 && t("common.listSep")}{link(file)}</Fragment>) : stepDetail(step, root)}
         </span>
         {diffs.length > 0 && (
-          <span className="font-mono text-xs">
+          <span className="font-mono text-code">
             <DiffCount additions={diffs.reduce((sum, diff) => sum + diff.additions, 0)} deletions={diffs.reduce((sum, diff) => sum + diff.deletions, 0)} />
           </span>
         )}
         {step.status === "failed" && (
-          <span className="shrink-0 rounded-sm bg-status-error-surface px-1.5 text-[11.5px] text-status-error">{t("steps.failedTag")}</span>
+          <span className="shrink-0 rounded-sm bg-status-error-surface px-1.5 text-meta text-status-error">{t("steps.failedTag")}</span>
         )}
-        {step.status === "cancelled" && <span className="shrink-0 text-[11.5px] text-fg-subtle">{t("steps.cancelledTag")}</span>}
-        <span data-step-time className="shrink-0 text-[11.5px] tabular-nums text-fg-subtle empty:hidden"><StepTime step={step} /></span>
+        {step.status === "cancelled" && <span className="shrink-0 text-meta text-fg-subtle">{t("steps.cancelledTag")}</span>}
+        <span data-step-time className="shrink-0 text-meta tabular-nums text-fg-subtle empty:hidden"><StepTime step={step} /></span>
         {canOpen && (
-          <ChevronDown className="size-[13px] shrink-0 opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[panel-open]:rotate-180 group-data-[panel-open]:opacity-100" />
+          <ChevronDown className="size-icon shrink-0 opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[panel-open]:rotate-180 group-data-[panel-open]:opacity-100" />
         )}
       </RowTrigger>
       <Fold>
@@ -105,9 +105,9 @@ export function StepsRow({ item }: { item: StepsItem }) {
   const [open, setOpen] = useExpanded(item.id);
   const { parts, failed, icons, current } = summarizeSteps(item.steps);
   return (
-    <Collapsible.Root open={open} onOpenChange={setOpen} className="text-[13px] leading-[1.4] text-fg-muted">
-      <Collapsible.Trigger className="group -ml-[3px] flex h-7.5 max-w-full items-center gap-2 rounded-md pr-2 pl-[3px] text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
-        <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[panel-open]:rotate-90" />
+    <Collapsible.Root open={open} onOpenChange={setOpen} className="text-ui text-fg-muted">
+      <Collapsible.Trigger className="group -ml-[3px] flex h-row max-w-full items-center gap-2 rounded-md pr-2 pl-[3px] text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+        <ChevronRight className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />
         <span className="flex shrink-0">
           {icons.map((kind, at) => {
             const Icon = ICONS[kind];
@@ -140,8 +140,8 @@ export function StepsRow({ item }: { item: StepsItem }) {
       <Fold>
         <div>
           {item.steps.map((step) => <Step key={step.id} step={step} root={root} />)}
-          <Collapsible.Trigger className="mt-1 flex h-7 w-full items-center gap-2 border-t border-line pl-0.5 text-left text-xs text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
-            <ChevronUp className="size-3.5" />{t("steps.collapse")}
+          <Collapsible.Trigger className="mt-1 flex h-row w-full items-center gap-2 border-t border-line pl-0.5 text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+            <ChevronUp className="size-icon" />{t("steps.collapse")}
           </Collapsible.Trigger>
         </div>
       </Fold>

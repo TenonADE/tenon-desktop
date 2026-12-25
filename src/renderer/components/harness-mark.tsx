@@ -55,7 +55,7 @@ export function HarnessMark({ name, className }: { name: string; className?: str
   return (
     <svg
       aria-hidden data-mark={name.toLowerCase()} viewBox="0 0 24 24" fillRule="evenodd" clipRule="evenodd"
-      className={cn("size-4", className)}
+      className={cn("size-icon-toolbar", className)}
     >
       {mark(id)}
     </svg>

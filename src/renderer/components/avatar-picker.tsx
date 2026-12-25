@@ -29,7 +29,7 @@ interface Value {
 type OnPick = (avatar: AvatarUpdate | null) => void;
 
 /** 当前头像，点开选择。locked 是不能改的原因，打开期间断线时也显示。 */
-export function AvatarPicker({ size, disabled, locked, onPick, ...value }: Value & { size: number; disabled?: boolean; locked?: string; onPick: OnPick }) {
+export function AvatarPicker({ size, disabled, locked, onPick, ...value }: Value & { size: string; disabled?: boolean; locked?: string; onPick: OnPick }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
@@ -39,7 +39,7 @@ export function AvatarPicker({ size, disabled, locked, onPick, ...value }: Value
         className="group relative shrink-0 outline-offset-2 outline-focus focus-visible:outline-2 disabled:opacity-45" style={{ borderRadius: RADIUS }}
       >
         <DomoAvatar {...value} mood="idle" size={size} />
-        <span aria-hidden className="absolute -right-1 -bottom-1 grid size-4.5 place-items-center rounded-full border border-line-strong bg-raised text-fg-muted group-enabled:group-hover:text-fg">
+        <span aria-hidden className="absolute -right-1 -bottom-1 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted group-enabled:group-hover:text-fg">
           <Pencil className="size-2.5" />
         </span>
       </DialogTrigger>
@@ -77,8 +77,8 @@ function Popup({ locked, onPick, ...value }: Value & { locked?: string; onPick: 
   return (
     <div className="contents" onDragEnter={onDrag} onDragOver={onDrag} onDrop={onDrag}>
       <DialogPopup title={t("avatar.title")} className="w-[min(440px,calc(100vw-48px))]">
-        <fieldset disabled={!!locked} className="min-w-0 text-[13px]">
-          {locked && <p role="status" className="mb-3 rounded-md bg-status-waiting-surface p-2 text-xs text-status-waiting">{locked}</p>}
+        <fieldset disabled={!!locked} className="min-w-0 text-ui">
+          {locked && <p role="status" className="mb-3 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">{locked}</p>}
           {source ? <Crop image={source} onBack={() => setSource(undefined)} onDone={(data) => pick({ type: "image", data })} />
             : <Choices {...value} error={error && t(error)} onFile={(file) => void read(file)} onPick={pick} />}
         </fieldset>
@@ -98,14 +98,14 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
   return (
     <>
       <div className="flex items-center gap-4">
-        <DomoAvatar {...value} mood={uploaded ? "idle" : "working"} size={96} />
+        <DomoAvatar {...value} mood={uploaded ? "idle" : "working"} size="96px" />
         <div className="min-w-0 flex-1">
           <p aria-live="polite" className="font-medium text-fg">{uploaded ? t("avatar.image") : figureName(current)}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button autoFocus onClick={() => files.current!.click()}><ImageUp />{t("avatar.upload")}</Button>
             <Button variant="ghost" disabled={!avatar} onClick={() => onPick(null)}>{t("avatar.reset")}</Button>
           </div>
-          {error ? <p role="alert" className="mt-2 text-xs text-status-error">{error}</p> : <p className="mt-2 text-xs text-fg-subtle">{t("avatar.uploadHint")}</p>}
+          {error ? <p role="alert" className="mt-2 text-meta text-status-error">{error}</p> : <p className="mt-2 text-meta text-fg-subtle">{t("avatar.uploadHint")}</p>}
         </div>
         <input
           ref={files} type="file" accept="image/*" hidden
@@ -117,11 +117,11 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
         />
       </div>
       <Tabs.Root defaultValue={current.category} className="mt-4">
-        <Tabs.List aria-label={t("avatar.title")} className="flex w-fit rounded-md bg-sunken p-0.5 text-xs">
+        <Tabs.List aria-label={t("avatar.title")} className="flex w-fit rounded-md bg-sunken p-0.5 text-meta">
           {CATEGORIES.map((category) => (
             <Tabs.Tab
               key={category} value={category}
-              className="h-6 rounded-sm px-3 text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-focus aria-selected:bg-selected aria-selected:text-fg"
+              className="h-button-sm rounded-sm px-3 text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-focus aria-selected:bg-selected aria-selected:text-fg"
             >
               {t(`avatar.${category}`)}
             </Tabs.Tab>
@@ -135,7 +135,7 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
                 onClick={() => pick({ name: figure.name, color })}
                 className="rounded-2xl p-1.5 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:shadow-[inset_0_0_0_2px_var(--tn-accent-link)] disabled:opacity-45"
               >
-                <DomoAvatar id={figure.name} avatar={{ type: "builtin", name: figure.name, color }} mood="idle" size={48} />
+                <DomoAvatar id={figure.name} avatar={{ type: "builtin", name: figure.name, color }} mood="idle" size="48px" />
               </button>
             ))}
           </Tabs.Panel>
@@ -143,11 +143,11 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
       </Tabs.Root>
       {/* 图片没有底色可选。 */}
       <fieldset disabled={uploaded} aria-label={t("avatar.background")} className="mt-4 disabled:opacity-45">
-        <p aria-hidden className="mb-1.5 text-xs text-fg-muted">{t("avatar.background")}</p>
+        <p aria-hidden className="mb-1.5 text-meta text-fg-muted">{t("avatar.background")}</p>
         <div className="flex items-center gap-1.5">
           <button
             type="button" aria-pressed={!uploaded && !color} onClick={() => pick({ name: current.name })}
-            className="h-6 rounded-md px-2 text-xs text-fg-muted outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:text-fg"
+            className="h-button-sm rounded-md px-2 text-meta text-fg-muted outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:text-fg"
           >
             {t("avatar.backgroundDefault")}
           </button>
@@ -155,7 +155,7 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
             <button
               key={item} type="button" aria-label={t(`avatar.color.${item}`)} title={t(`avatar.color.${item}`)} aria-pressed={color === item}
               onClick={() => pick({ name: current.name, color: item })} style={{ background: backgroundOf(current, item) }}
-              className="size-5 rounded-full border border-line outline-offset-2 outline-focus focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-link aria-pressed:ring-offset-2 aria-pressed:ring-offset-raised"
+              className="size-icon-nav rounded-full border border-line outline-offset-2 outline-focus focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-link aria-pressed:ring-offset-2 aria-pressed:ring-offset-raised"
             />
           ))}
         </div>
@@ -214,7 +214,7 @@ function Crop({ image, onBack, onDone }: { image: ImageBitmap; onBack(): void; o
         type="range" aria-label={t("avatar.zoom")} min={1} max={MAX_ZOOM} step={0.01} value={view.zoom}
         onChange={(event) => change(() => ({ zoom: event.target.valueAsNumber }))} className="w-60 accent-link"
       />
-      <p className="text-xs text-fg-subtle">{t("avatar.cropHint")}</p>
+      <p className="text-meta text-fg-subtle">{t("avatar.cropHint")}</p>
       <div className="flex w-full justify-end gap-2">
         <Button onClick={onBack}>{t("avatar.back")}</Button>
         <Button variant="primary" disabled={busy} onClick={() => { setBusy(true); void encodeAvatar(image, view).then(onDone); }}>{t("avatar.use")}</Button>

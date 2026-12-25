@@ -80,7 +80,7 @@ function ComputerPicker() {
         <HostIcon hostId={current} />
         <span className="max-w-32 truncate @max-[480px]:hidden">{name}</span>
         <LocalMark hostId={current} />
-        <ChevronDown className="size-3!" />
+        <ChevronDown className="size-icon-sm!" />
       </MenuTrigger>
       <MenuPopup>
         <MenuRadioGroup value={current} onValueChange={(id: string) => { if (id !== current) void choose(id); }}>
@@ -93,9 +93,9 @@ function ComputerPicker() {
                 <HostIcon hostId={host.id} className="text-fg-muted" />
                 <span className="max-w-56 min-w-0 truncate">{host.name}</span>
                 <LocalMark hostId={host.id} />
-                {!online && <span className="ml-auto text-xs text-fg-subtle">{t("peer.state.offline")}</span>}
-                {online && enable && <span className="ml-auto text-xs text-fg-subtle">{t("app.enableAgent")}</span>}
-                {online && !usable && <span className="ml-auto text-xs text-fg-subtle">{t(host.features.topics ? "composer.noAgent" : "remoteProject.unsupported")}</span>}
+                {!online && <span className="ml-auto text-meta text-fg-subtle">{t("peer.state.offline")}</span>}
+                {online && enable && <span className="ml-auto text-meta text-fg-subtle">{t("app.enableAgent")}</span>}
+                {online && !usable && <span className="ml-auto text-meta text-fg-subtle">{t(host.features.topics ? "composer.noAgent" : "remoteProject.unsupported")}</span>}
               </MenuRadioItem>
             );
           })}
@@ -124,7 +124,7 @@ export function Computer() {
   return (
     <span className="flex items-center">
       <Tooltip content={t("input.computer", { name })}>
-        <span aria-label={t("input.computer", { name })} role="img" className="flex h-6 max-w-40 items-center gap-1.5 px-1.5 text-fg-muted">
+        <span aria-label={t("input.computer", { name })} role="img" className="flex h-button-sm max-w-40 items-center gap-1.5 px-1.5 text-fg-muted">
           <HostIcon hostId={hostId} />
           <span className="truncate @max-[480px]:hidden">{name}</span>
         </span>
@@ -145,7 +145,7 @@ export function TaskProject() {
   if (managed) {
     if (!managed.length) return null;
     return (
-      <span aria-label={t("composer.managed")} role="group" title={managed.join(t("common.listSep"))} className="flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
+      <span aria-label={t("composer.managed")} role="group" title={managed.join(t("common.listSep"))} className="flex h-button-sm min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
         <ProjectIcon />
         <span className="truncate">{managedLabel(managed)}</span>
       </span>
@@ -154,7 +154,7 @@ export function TaskProject() {
   if (!project) return null;
   const scratch = isScratch(project);
   return (
-    <span title={project.path} className="flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
+    <span title={project.path} className="flex h-button-sm min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
       <ProjectIcon icon={project.icon} />
       <span className="truncate">{scratch ? t("input.noProject") : project.name}</span>
     </span>
@@ -166,7 +166,7 @@ function ProjectButton({ label, icon }: { label: string; icon?: DisplayIcon }) {
     <>
       <ProjectIcon icon={icon} />
       <span className="max-w-48 truncate">{label}</span>
-      <ChevronDown className="size-3!" />
+      <ChevronDown className="size-icon-sm!" />
     </>
   );
 }
@@ -205,7 +205,7 @@ export function ProjectPicker() {
               startAddProject(draft.hostId);
             }}
           >
-            <FolderPlus className="size-3.5 text-fg-subtle" />{t("project.add")}
+            <FolderPlus className="size-icon text-fg-subtle" />{t("project.add")}
           </button>
         )}
       </PopoverPopup>
@@ -240,14 +240,14 @@ export function ProjectPicker() {
                   <MenuCheckboxItem key={project.id} title={project.id} checked={checked} closeOnClick={false} disabled={!checked && !!project.unavailable}
                     onCheckedChange={(on) => manage(ids, toggleRemote(remote, { peerId, projectId: project.id, name: project.name, computer: name }, on))}>
                     {project.name}
-                    {!note && project.unavailable && <span className="text-xs text-fg-subtle">{projectNote(project)}</span>}
+                    {!note && project.unavailable && <span className="text-meta text-fg-subtle">{projectNote(project)}</span>}
                   </MenuCheckboxItem>
                 );
               })}
             </div>
           );
         })}
-        {canAdd && <MenuItem onClick={() => startAddProject(draft.hostId)}><FolderPlus className="size-3.5 text-fg-subtle" />{t("project.add")}</MenuItem>}
+        {canAdd && <MenuItem onClick={() => startAddProject(draft.hostId)}><FolderPlus className="size-icon text-fg-subtle" />{t("project.add")}</MenuItem>}
       </MenuPopup>
     </Menu>
   );
@@ -269,7 +269,7 @@ export function PluginPicker() {
       <MenuTrigger render={<ToolButton strip />}>
         <Puzzle />
         <span>{on.size ? t("composer.pluginsBound", { count: on.size }) : t("composer.plugins")}</span>
-        <ChevronDown className="size-3!" />
+        <ChevronDown className="size-icon-sm!" />
       </MenuTrigger>
       <MenuPopup>
         <MenuLabel>{t("composer.bindPlugins")}</MenuLabel>
@@ -281,8 +281,8 @@ export function PluginPicker() {
             onCheckedChange={(checked) => setDraft({ plugins: toggleBinding(bound, manifest.id, checked) })}
           >
             {localized(manifest.name)}
-            {manifest.id === memory ? <span className="text-xs text-fg-subtle">{t("composer.agentMemory")}</span>
-              : !enabled && <span className="text-xs text-fg-subtle">{pluginStatusLabel("disabled")}</span>}
+            {manifest.id === memory ? <span className="text-meta text-fg-subtle">{t("composer.agentMemory")}</span>
+              : !enabled && <span className="text-meta text-fg-subtle">{pluginStatusLabel("disabled")}</span>}
           </MenuCheckboxItem>
         ))}
       </MenuPopup>

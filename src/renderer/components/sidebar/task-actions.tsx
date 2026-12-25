@@ -9,12 +9,12 @@ import { snoozeChoices, whenText } from "@/lib/snooze";
 import { archiveSessions, renameSession, setChatGroup, setPin, snooze } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { isScratch, isSuperAgent, joinableGroups, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
-import { rowAction, rowActions, STEP } from "./row";
+import { rowAction, rowActions } from "./row";
 import { previewHandle } from "./task-preview";
 
 /** 就地改名：回车或失焦保存，Esc 取消，空白或没改不保存。 */
 function RenameInput({ ref, title, x, onDone }: {
-  ref: Ref<HTMLInputElement>; title: string; x: number; onDone(name: string | undefined, byKey: boolean): void;
+  ref: Ref<HTMLInputElement>; title: string; x: string; onDone(name: string | undefined, byKey: boolean): void;
 }) {
   const t = useT();
   const done = useRef(false);
@@ -33,8 +33,8 @@ function RenameInput({ ref, title, x, onDone }: {
         event.preventDefault();
         finish(event.key === "Enter" ? event.currentTarget.value : undefined, true);
       }}
-      className="absolute top-0.5 right-1 z-10 h-6.5 min-w-0 rounded-sm bg-raised px-1.5 text-fg ring-2 ring-focus outline-none"
-      style={{ left: x + STEP - 6 }}
+      className="absolute top-0.5 right-1 z-10 h-[calc(var(--tn-size-row)-4px)] min-w-0 rounded-sm bg-raised px-1.5 text-fg ring-2 ring-focus outline-none"
+      style={{ left: `calc(${x} - 6px)` }}
     />
   );
 }
@@ -51,7 +51,7 @@ function PinMenu({ id }: { id: string }) {
     return own && !isScratch(own) ? folderOf(sessionHost(state, id)!.projects, own).name : undefined;
   });
   return (
-    <Submenu icon={<Pin className="size-3.5" />} label={t("task.pin")}>
+    <Submenu icon={<Pin className="size-icon" />} label={t("task.pin")}>
       {(["global", "device", "project"] as const).map((item) => (item !== "project" || project !== undefined) && (
         <MenuCheckboxItem key={item} checked={scope === item} closeOnClick onCheckedChange={(on) => void setPin([id], on ? item : null)}>
           <span className="max-w-56 truncate">{t(PIN_LABELS[item], { name: (item === "device" ? host : project) ?? "" })}</span>
@@ -65,10 +65,10 @@ export function SnoozeMenu({ ids, label }: { ids: string[]; label: string }) {
   const t = useT();
   const now = useApp((state) => state.now);
   return (
-    <Submenu icon={<AlarmClock className="size-3.5" />} label={label}>
+    <Submenu icon={<AlarmClock className="size-icon" />} label={label}>
       {snoozeChoices(now).map(({ label: name, at }) => (
         <MenuItem key={name} onClick={() => void snooze(ids, at)}>
-          {t(name)}<span className="ml-auto pl-4 text-[11.5px] text-fg-subtle tabular-nums">{whenText(at, now)}</span>
+          {t(name)}<span className="ml-auto pl-4 text-meta text-fg-subtle tabular-nums">{whenText(at, now)}</span>
         </MenuItem>
       ))}
       <MenuSeparator />
@@ -82,7 +82,7 @@ function ChatGroupMenu({ id }: { id: string }) {
   const state = useApp();
   return (
     <GroupMenu
-      icon={<MessagesSquare className="size-3.5" />} label={t("group.chats")} groups={joinableGroups(state, id)} current={state.sessions[id]?.session?.group}
+      icon={<MessagesSquare className="size-icon" />} label={t("group.chats")} groups={joinableGroups(state, id)} current={state.sessions[id]?.session?.group}
       none={t("group.none")} onPick={(group) => void setChatGroup(id, group)} onCreate={() => useShell.setState({ naming: { sessionId: id } })}
     />
   );
@@ -112,9 +112,9 @@ export function GroupMenu({ icon, label, groups, current, none, onPick, onCreate
           ))}
         </MenuRadioGroup>
       )}
-      {none && !groups.length && <p className="max-w-60 px-2 py-1.5 text-xs text-fg-subtle">{none}</p>}
+      {none && !groups.length && <p className="max-w-60 px-2 py-1.5 text-meta text-fg-subtle">{none}</p>}
       {(current || groups.length > 0 || none) && <MenuSeparator />}
-      <MenuItem onClick={onCreate}><Plus className="size-3.5" />{t("group.create")}</MenuItem>
+      <MenuItem onClick={onCreate}><Plus className="size-icon" />{t("group.create")}</MenuItem>
       {current && <MenuItem onClick={() => onPick(null)}>{t("group.leave")}</MenuItem>}
     </Submenu>
   );
@@ -129,7 +129,7 @@ function Organize({ id }: { id: string }) {
   if (!supported) {
     return (
       <MenuItem onClick={() => void setPin([id], pinned ? null : "global")}>
-        {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}{t(pinned ? "task.unpin" : "task.pin")}
+        {pinned ? <PinOff className="size-icon" /> : <Pin className="size-icon" />}{t(pinned ? "task.unpin" : "task.pin")}
       </MenuItem>
     );
   }
@@ -137,7 +137,7 @@ function Organize({ id }: { id: string }) {
     <>
       <PinMenu id={id} />
       {later
-        ? <MenuItem onClick={() => void snooze([id], null)}><AlarmClock className="size-3.5" />{t("snooze.cancel")}</MenuItem>
+        ? <MenuItem onClick={() => void snooze([id], null)}><AlarmClock className="size-icon" />{t("snooze.cancel")}</MenuItem>
         : <SnoozeMenu ids={[id]} label={t("snooze.title")} />}
       <ChatGroupMenu id={id} />
     </>
@@ -145,15 +145,15 @@ function Organize({ id }: { id: string }) {
 }
 
 /** 一行任务和它的按钮：悬停出现归档和“⋯”，右键打开同一个菜单。只读任务和旧版后台服务没有。 */
-export function TaskActions({ id, x, organize, className, top = 15, children }: {
+export function TaskActions({ id, x, organize, className, top, children }: {
   id: string;
-  /** 改名的输入框按它对齐，比标题左缘少一层缩进。 */
-  x: number;
+  /** 标题左缘，改名的输入框和它对齐。 */
+  x: string;
   /** 顶层任务才能置顶、稍后提醒和分组。 */
   organize: boolean;
   className?: string;
-  /** 按钮的中线。 */
-  top?: number;
+  /** 按钮的中线，默认居中。 */
+  top?: string;
   children: ReactNode;
 }) {
   const t = useT();
@@ -186,10 +186,10 @@ export function TaskActions({ id, x, organize, className, top = 15, children }: 
             <MenuTrigger ref={button} aria-label={t("task.menu", { name: title })} className={rowAction}><Ellipsis /></MenuTrigger>
             {/* 改名时焦点交给输入框，不回到按钮。 */}
             <MenuPopup finalFocus={() => input.current ?? true}>
-              <MenuItem onClick={() => setRenaming(true)}><Pencil className="size-3.5" />{t("task.rename")}</MenuItem>
+              <MenuItem onClick={() => setRenaming(true)}><Pencil className="size-icon" />{t("task.rename")}</MenuItem>
               {organize && !agent && !session.topicOf && <Organize id={id} />}
               <MenuSeparator />
-              <MenuItem onClick={() => void archiveSessions([id])}><Archive className="size-3.5" />{t("task.archive")}</MenuItem>
+              <MenuItem onClick={() => void archiveSessions([id])}><Archive className="size-icon" />{t("task.archive")}</MenuItem>
             </MenuPopup>
           </Menu>
         </div>

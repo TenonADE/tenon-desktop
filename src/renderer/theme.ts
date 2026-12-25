@@ -1,4 +1,4 @@
-// 渲染层的外观状态。深浅由主进程的 nativeTheme 控制，这里只把强调色和自定义主题写成 CSS 变量。
+// 渲染层的外观状态。深浅由主进程的 nativeTheme 控制，这里把主题写成 CSS 变量，把字号写在 <html data-size>。
 import { create } from "zustand";
 import { DEFAULT_THEME, themeCss, type ImportThemeResult, type ThemePreference, type ThemeState } from "../shared/theme";
 
@@ -10,6 +10,8 @@ function applyTheme(state: ThemeState): void {
   style.textContent = themeCss(state);
   // 放在 body 末尾，保证排在默认 token 的样式表之后。
   document.body.append(style);
+  if (state.size === "standard") delete document.documentElement.dataset.size;
+  else document.documentElement.dataset.size = state.size;
   useTheme.setState(state);
 }
 

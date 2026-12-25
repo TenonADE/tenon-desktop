@@ -27,7 +27,7 @@ function useVersionLabel() {
 function Computer({ host: { id, name }, children }: { host: HostState; children: ReactNode }) {
   return (
     <div role="group" aria-label={name} className="border-b border-line-subtle py-2 last:border-0">
-      <div className="flex min-w-0 items-center gap-2 text-[13px]">
+      <div className="flex min-w-0 items-center gap-2 text-ui">
         <HostIcon hostId={id} className="text-fg-muted" />
         <span title={name} className="min-w-0 truncate font-medium">{name}</span>
         <LocalMark hostId={id} />
@@ -43,12 +43,12 @@ function Row({ label, info, actions, status, failed, children }: {
 }) {
   return (
     <div role={label && "group"} aria-label={label} className="py-1">
-      <div className="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+      <div className="flex min-h-row flex-wrap items-center gap-x-4 gap-y-1 text-meta">
         <p className="min-w-0 flex-1 basis-40 text-fg-muted">{label && <span className="mr-2 text-fg-body">{label}</span>}{info}</p>
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
       {children}
-      <p role="status" className={`selectable text-xs wrap-anywhere ${failed ? "text-status-error" : "text-fg-muted"}`}>{status}</p>
+      <p role="status" className={`selectable text-meta wrap-anywhere ${failed ? "text-status-error" : "text-fg-muted"}`}>{status}</p>
     </div>
   );
 }
@@ -196,7 +196,7 @@ function SshRow({ host: { id, daemon, connection }, state: { latest, targets } }
       </>}
     >
       {open && (
-        <label className="my-2 block text-xs">
+        <label className="my-2 block text-meta">
           <span className="flex items-center gap-2">
             {t("update.address")}
             <input
@@ -271,7 +271,7 @@ export function UpdateSetting() {
       action={<Button disabled={!!busy} onClick={() => void runUpdate({ action: "check" })}>{t("update.check")}</Button>}
     >
       <div className="mb-3 flex items-start gap-4">
-        <div className="flex-1 text-xs">
+        <div className="flex-1 text-meta">
           <label htmlFor="update-channel">{t("update.channel")}</label>
           <p className="mt-1 text-fg-muted">{t("update.noDowngrade")}</p>
         </div>
@@ -282,12 +282,12 @@ export function UpdateSetting() {
           {channels.map((value) => <option key={value} value={value}>{t(`update.${value}`)}</option>)}
         </select>
       </div>
-      <h5 className="text-xs text-fg-muted">{t("update.local")}</h5>
+      <h5 className="text-meta text-fg-muted">{t("update.local")}</h5>
       <LocalRow host={hosts.local} state={state} />
       {others.length > 0 && (
         <>
-          <h5 className="mt-3 text-xs text-fg-muted">{t("update.others")}{!state.latest && " · " + t("update.othersHint")}</h5>
-          {others.some(({ features }) => features.remoteUpdate) && <p className="mt-1 text-xs text-fg-muted">{t("update.remoteHint")}</p>}
+          <h5 className="mt-3 text-meta text-fg-muted">{t("update.others")}{!state.latest && " · " + t("update.othersHint")}</h5>
+          {others.some(({ features }) => features.remoteUpdate) && <p className="mt-1 text-meta text-fg-muted">{t("update.remoteHint")}</p>}
           {others.map((host) => <PeerUpdate key={host.id} host={host} state={state} />)}
           <InterruptDialog hosts={others} />
         </>

@@ -6,6 +6,41 @@
 
 /* 设计 token（tokens.gen.css 中的 --tn-*）映射到 Tailwind 的主题变量。 */
 @theme inline {
+  /* 字号只有这 7 种，随 <html data-size> 换档，行高和字重跟着字号走。 */
+  --text-*: initial;
+  --text-page: var(--tn-type-page);
+  --text-page--line-height: var(--tn-type-page-line);
+  --text-page--font-weight: var(--tn-type-page-weight);
+  --text-title: var(--tn-type-title);
+  --text-title--line-height: var(--tn-type-title-line);
+  --text-title--font-weight: var(--tn-type-title-weight);
+  --text-body: var(--tn-type-body);
+  --text-body--line-height: var(--tn-type-body-line);
+  --text-body--font-weight: var(--tn-type-body-weight);
+  --text-ui: var(--tn-type-ui);
+  --text-ui--line-height: var(--tn-type-ui-line);
+  --text-ui--font-weight: var(--tn-type-ui-weight);
+  --text-meta: var(--tn-type-meta);
+  --text-meta--line-height: var(--tn-type-meta-line);
+  --text-meta--font-weight: var(--tn-type-meta-weight);
+  --text-code: var(--tn-type-code);
+  --text-code--line-height: var(--tn-type-code-line);
+  --text-code--font-weight: var(--tn-type-code-weight);
+  --text-micro: var(--tn-type-micro);
+  --text-micro--line-height: var(--tn-type-micro-line);
+  --text-micro--font-weight: var(--tn-type-micro-weight);
+
+  --spacing-row: var(--tn-size-row);
+  --spacing-row-tall: var(--tn-size-row-tall);
+  --spacing-avatar: var(--tn-size-avatar);
+  --spacing-icon: var(--tn-size-icon);
+  --spacing-icon-sm: calc(var(--tn-size-icon) - 2px);
+  --spacing-icon-toolbar: var(--tn-size-icon-toolbar);
+  --spacing-icon-nav: var(--tn-size-icon-nav);
+  --spacing-indent: var(--tn-size-indent);
+  --spacing-button: var(--tn-size-button);
+  --spacing-button-sm: calc(var(--tn-size-button) - 6px);
+
   --color-app: var(--tn-surface-app);
   --color-sidebar: var(--tn-surface-sidebar);
   --color-raised: var(--tn-surface-raised);
@@ -15,7 +50,7 @@
   --color-field: var(--tn-surface-field);
   --color-mine: var(--tn-surface-mine);
   --color-glass: var(--tn-surface-glass);
-  --color-code: var(--tn-surface-code);
+  --color-code-surface: var(--tn-surface-code);
   --color-overlay: var(--tn-surface-overlay);
   --color-popover: var(--tn-surface-popover);
   --color-tooltip: var(--tn-surface-tooltip);
@@ -87,8 +122,8 @@ body {
   background: var(--tn-surface-app);
   color: var(--tn-text-primary);
   font-family: var(--tn-font-sans);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--tn-type-ui);
+  line-height: var(--tn-type-ui-line);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
@@ -132,13 +167,13 @@ body {
   margin-top: 8px;
 }
 .prose-tn h1 {
-  font-size: 19px;
+  font-size: 1.3em;
 }
 .prose-tn h2 {
-  font-size: 17px;
+  font-size: 1.15em;
 }
 .prose-tn h3 {
-  font-size: 16px;
+  font-size: 1.05em;
 }
 .prose-tn :is(h4, h5, h6) {
   font-size: 1em;
@@ -214,7 +249,7 @@ body {
 .prose-tn table {
   min-width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: var(--tn-type-ui);
   line-height: 1.55;
 }
 .prose-tn :is(th, td) {
@@ -228,7 +263,7 @@ body {
 .prose-tn th {
   border-bottom-color: var(--tn-border-strong);
   color: var(--tn-text-tertiary);
-  font-size: 12.5px;
+  font-size: var(--tn-type-meta);
   font-weight: 500;
   white-space: nowrap;
 }

@@ -8,11 +8,11 @@ export function LanguageSetting() {
   const t = useT();
   const { preference } = useLanguage();
   return (
-    <label className="flex items-center gap-2 text-xs">
+    <label className="flex items-center gap-2 text-meta">
       <span className="min-w-0 flex-1 text-fg-muted">{t("language.description")}</span>
       <select
         aria-label={t("language.title")}
-        className="h-7 rounded-md border border-line bg-raised px-1.5 text-xs"
+        className="h-row rounded-md border border-line bg-raised px-1.5 text-meta"
         value={preference}
         onChange={(event) => {
           const next = event.target.value;

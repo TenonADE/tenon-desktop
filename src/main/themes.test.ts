@@ -36,13 +36,13 @@ describe("主题存储", () => {
     new ThemeStore(dir).set({ appearance: "dark", accent: "#7c66d9" });
     setLanguage("zh");
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      language: "zh", theme: { appearance: "dark", tone: "graphite", accent: "#7c66d9", themeId: "sky" },
+      language: "zh", theme: { appearance: "dark", tone: "graphite", size: "standard", accent: "#7c66d9", themeId: "sky" },
     });
   });
 
   it("无效的取值不生效，也不能用 id 指向目录外的文件", () => {
     const store = new ThemeStore(dir);
-    expect(store.set({ appearance: "neon", tone: "pink", accent: "red", themeId: "../settings" })).toEqual(DEFAULT_THEME);
+    expect(store.set({ appearance: "neon", tone: "pink", size: "huge", accent: "red", themeId: "../settings" })).toEqual(DEFAULT_THEME);
     // 旧版存的 null 是默认主题。
     expect(store.set({ themeId: null }).themeId).toBe("sky");
     expect(store.remove("../settings").themes).toEqual([]);

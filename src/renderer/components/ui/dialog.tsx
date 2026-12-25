@@ -19,7 +19,7 @@ export function DialogPopup({ title, description, children, className, initialFo
       <BaseDialog.Popup initialFocus={initialFocus} className={cn("fixed top-1/2 left-1/2 z-50 w-[min(520px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-raised p-4 shadow-popover outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className)}>
         <div className="mb-3 flex items-start justify-between gap-4">
           <div>
-            <BaseDialog.Title className="text-sm font-semibold">{title}</BaseDialog.Title>
+            <BaseDialog.Title className="text-title font-semibold">{title}</BaseDialog.Title>
             {description && <BaseDialog.Description className="mt-1 text-fg-muted">{description}</BaseDialog.Description>}
           </div>
           <BaseDialog.Close render={<Button variant="ghost" size="icon-sm" aria-label={t("common.close")} />}>

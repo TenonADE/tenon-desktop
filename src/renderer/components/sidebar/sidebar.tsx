@@ -22,7 +22,7 @@ import { useSidebarTasks } from "./use-tasks";
 function MockFooter() {
   const t = useT();
   return (
-    <div className="flex h-7.5 items-center justify-between pr-0.5 pl-1">
+    <div className="flex h-row items-center justify-between pr-0.5 pl-1">
       <Pill>{t("app.mock")}</Pill>
       <Tooltip content={t("app.simulateDisconnectTip")}>
         <Button variant="ghost" size="icon-sm" aria-label={t("app.simulateDisconnect")} onClick={() => simulateDisconnect()}><Unplug /></Button>
@@ -39,7 +39,7 @@ function FirstProject() {
   if (!show) return null;
   return (
     <div className="mb-3 flex flex-col gap-2 px-2">
-      <p className="text-[12.5px] text-fg-muted">{t("sidebar.noProjects")}</p>
+      <p className="text-ui text-fg-muted">{t("sidebar.noProjects")}</p>
       <Button variant="primary" onClick={() => void pickProject()}><FolderPlus />{t("project.add")}</Button>
     </div>
   );

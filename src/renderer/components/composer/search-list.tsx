@@ -43,7 +43,7 @@ export function SearchList({ items, value, label, placeholder, empty, onPick }: 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
-        <Search className="size-3.5 text-fg-subtle" />
+        <Search className="size-icon text-fg-subtle" />
         <input
           role="combobox" aria-label={placeholder} aria-expanded aria-controls={listId}
           aria-activedescendant={shown.length ? `${listId}-${current}` : undefined}
@@ -60,16 +60,16 @@ export function SearchList({ items, value, label, placeholder, empty, onPick }: 
           <button
             key={item.id} id={`${listId}-${at}`} type="button" role="option" tabIndex={-1} aria-selected={item.id === value}
             onMouseDown={(event) => event.preventDefault()} onMouseMove={() => setIndex(at)} onClick={() => onPick(item.id)}
-            className={cn("flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left", at === current && "bg-hover text-fg")}
+            className={cn("flex min-h-button w-full items-center gap-2 rounded-md px-2 py-1 text-left", at === current && "bg-hover text-fg")}
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate">{item.name}</span>
-              {item.detail && <span className="block truncate text-xs text-fg-subtle">{item.detail}</span>}
+              {item.detail && <span className="block truncate text-meta text-fg-subtle">{item.detail}</span>}
             </span>
-            {item.id === value && <Check className="size-3.5 shrink-0 text-link" />}
+            {item.id === value && <Check className="size-icon shrink-0 text-link" />}
           </button>
         ))}
-        {shown.length === 0 && <p className="p-2 text-xs text-fg-muted">{empty}</p>}
+        {shown.length === 0 && <p className="p-2 text-meta text-fg-muted">{empty}</p>}
       </div>
     </div>
   );

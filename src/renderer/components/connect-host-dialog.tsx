@@ -16,7 +16,7 @@ export function ConnectHostDialog() {
         title={t("connectHost.title", { name })}
         description={t(request?.role === "source" ? "connectHost.descSource" : "connectHost.descTarget", { name })}
       >
-        <ol className="mb-3 list-decimal space-y-1 pl-5 text-xs text-fg-muted">
+        <ol className="mb-3 list-decimal space-y-1 pl-5 text-meta text-fg-muted">
           <li>{t("connectHost.step1", { name })}</li>
           <li>{t("connectHost.step2", { name })}</li>
         </ol>

@@ -9,8 +9,8 @@ export function Toggle({ label, description, checked, disabled, onChange }: {
         disabled={disabled || checked === undefined} onChange={(event) => onChange(event.target.checked)}
       />
       <span className="min-w-0">
-        <span className="block text-[13px]">{label}</span>
-        {description && <span className="block text-xs text-fg-muted">{description}</span>}
+        <span className="block text-ui">{label}</span>
+        {description && <span className="block text-meta text-fg-muted">{description}</span>}
       </span>
     </label>
   );

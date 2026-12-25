@@ -45,9 +45,9 @@ function Section({ id, title, value, children }: { id: string; title: string; va
       open={open} onOpenChange={() => toggleFolded(key)} render={<section aria-label={title} />}
       className="border-line p-1.5 not-first:border-t"
     >
-      <Collapsible.Trigger className="group flex h-7 w-full items-center gap-1 rounded-md px-2 text-left text-xs text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+      <Collapsible.Trigger className="group flex h-row w-full items-center gap-1 rounded-md px-2 text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
         <span className="font-medium">{title}</span>
-        <ChevronDown className="size-3 -rotate-90 transition-[transform,opacity] group-data-[panel-open]:rotate-0 group-data-[panel-open]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+        <ChevronDown className="size-icon-sm -rotate-90 transition-[transform,opacity] group-data-[panel-open]:rotate-0 group-data-[panel-open]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
         <span className="ml-auto tabular-nums">{value}</span>
       </Collapsible.Trigger>
       <Fold>{children}</Fold>
@@ -59,13 +59,13 @@ function Section({ id, title, value, children }: { id: string; title: string; va
 function Row({ icon, label, title, value, onClick, children }: {
   icon: ReactNode; label?: string; title?: string; value?: ReactNode; onClick?: (() => void) | undefined; children: ReactNode;
 }) {
-  const className = "group flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[12.5px] [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-fg-subtle";
+  const className = "group flex h-row w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-ui [&>svg]:size-icon [&>svg]:shrink-0 [&>svg]:text-fg-subtle";
   const content = (
     <>
       {icon}
       {label && <span className="sr-only">{label}</span>}
       <span className="flex min-w-0 flex-1">{typeof children === "string" ? <span className="truncate">{children}</span> : children}</span>
-      {value && <span className="flex shrink-0 items-center gap-1.5 text-xs text-fg-subtle tabular-nums">{value}</span>}
+      {value && <span className="flex shrink-0 items-center gap-1.5 text-meta text-fg-subtle tabular-nums">{value}</span>}
     </>
   );
   return onClick
@@ -80,8 +80,8 @@ function More({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <Fold>{children}</Fold>
-      <Collapsible.Trigger className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-fg-subtle outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
-        <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+      <Collapsible.Trigger className="flex h-row w-full items-center gap-2 rounded-md px-2 text-left text-meta text-fg-subtle outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+        <ChevronDown className={cn("size-icon transition-transform", open && "rotate-180")} />
         {open ? t("steps.collapse") : label}
       </Collapsible.Trigger>
     </Collapsible.Root>
@@ -111,7 +111,7 @@ function Info({ sessionId }: { sessionId: string }) {
           <Row
             icon={<FolderIcon open />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
             onClick={local ? () => void openFolder(project.path) : undefined}
-            value={local && <ExternalLink aria-hidden className="size-3 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
+            value={local && <ExternalLink aria-hidden className="size-icon-sm opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
           >
             <FilePath path={project.path} />
           </Row>
@@ -149,7 +149,7 @@ function Plan({ sessionId }: { sessionId: string }) {
     <Section id="plan" title={t("plan.title")} value={`${done}/${plan.steps.length}`}>
       <ol>
         {plan.steps.map((step, at) => (
-          <li key={at} title={step.text} className="flex h-7 items-center gap-2 px-2 text-[12.5px] [&>svg]:size-3.5 [&>svg]:shrink-0">
+          <li key={at} title={step.text} className="flex h-row items-center gap-2 px-2 text-ui [&>svg]:size-icon [&>svg]:shrink-0">
             {STEP_ICON[step.status]}
             <span className="sr-only">{t(`item.${step.status}`)}</span>
             <span className={cn("truncate", step.status === "running" ? "text-fg" : step.status !== "pending" && "text-fg-muted")}>{step.text}</span>
@@ -247,7 +247,7 @@ function Commands({ sessionId }: { sessionId: string }) {
         feed.reveal?.(item.id);
       }}
     >
-      <span className="truncate font-mono text-xs">{stepDetail(item)}</span>
+      <span className="truncate font-mono text-code">{stepDetail(item)}</span>
     </Row>
   );
   return (

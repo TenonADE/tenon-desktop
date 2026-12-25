@@ -44,7 +44,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
         <DialogPopup title={t("session.title")} description={session.title || t("common.unnamedSession")}>
           <div className="flex flex-col gap-3">
             {unattended.toggle}
-            <div className="flex items-center gap-2 text-[13px]">
+            <div className="flex items-center gap-2 text-ui">
               <span>{t("session.canDelegate")}</span>
               <span className="text-fg-muted">{t(session.canDelegate ? "session.canDelegateYes" : "session.canDelegateNo")}</span>
             </div>
@@ -52,7 +52,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
             <SessionHandoff sessionId={sessionId} />
             {plugins && (
               <div>
-                <div className="text-[13px]">{t("session.plugins")}</div>
+                <div className="text-ui">{t("session.plugins")}</div>
                 <SessionPlugins sessionId={sessionId} bindings={bindings} />
               </div>
             )}

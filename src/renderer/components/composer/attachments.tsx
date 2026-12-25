@@ -87,7 +87,7 @@ export function DropArea({ children }: { children: ReactNode }) {
       {over && (
         <div className="pointer-events-none absolute inset-0 z-30 bg-app p-3">
           <div className={cn(
-            "flex h-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-8 text-center text-sm",
+            "flex h-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-8 text-center text-title",
             reason ? "border-line-strong text-fg-muted" : "border-link bg-selected text-fg",
           )}>
             <Paperclip aria-hidden className={cn("size-6", !reason && "text-link")} />
@@ -119,12 +119,12 @@ function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
   return (
     <li className={cn("relative flex h-13 items-center rounded-lg border bg-sunken", status === "failed" ? "border-status-error" : "border-line")} title={item.name}>
       <span className="grid size-12.5 shrink-0 place-items-center overflow-hidden rounded-[7px] text-fg-muted">
-        {!thumbnail ? <FileIcon file={item} className="size-5" />
+        {!thumbnail ? <FileIcon file={item} className="size-icon-nav" />
           : url ? <img src={url} alt={item.name} draggable={false} onError={() => setBroken(true)} className="size-full object-cover" />
-          : status === "failed" ? <FileIcon file={item} className="size-5" /> : <Spinner />}
+          : status === "failed" ? <FileIcon file={item} className="size-icon-nav" /> : <Spinner />}
       </span>
       {(!thumbnail || status === "failed") && (
-        <span className="w-36 min-w-0 pr-3 text-xs leading-[1.45]">
+        <span className="w-36 min-w-0 pr-3 text-meta">
           <span className="block truncate text-fg">{item.name}</span>
           <span className={cn("block truncate", status === "failed" ? "text-status-error" : "text-fg-subtle")} title={upload?.error}>
             {upload?.error ?? formatSize(item.size)}
@@ -134,9 +134,9 @@ function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
       {status === "failed" && (
         <button
           type="button" aria-label={t("attach.retryOf", { name: item.name })} onClick={onRetry}
-          className="mr-3 flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-fg-body outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+          className="mr-3 flex h-button-sm shrink-0 items-center gap-1 rounded-md px-1.5 text-meta text-fg-body outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
         >
-          <RotateCw className="size-3" />{t("attach.retry")}
+          <RotateCw className="size-icon-sm" />{t("attach.retry")}
         </button>
       )}
       {status === "uploading" && (
@@ -149,9 +149,9 @@ function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
       )}
       <button
         type="button" aria-label={t("attach.remove", { name: item.name })} onClick={onRemove}
-        className="absolute -top-1.5 -right-1.5 grid size-4.5 place-items-center rounded-full border border-line-strong bg-raised text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+        className="absolute -top-1.5 -right-1.5 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
       >
-        <X className="size-3" />
+        <X className="size-icon-sm" />
       </button>
     </li>
   );

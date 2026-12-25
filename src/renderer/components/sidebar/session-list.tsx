@@ -16,7 +16,7 @@ import { ChatGroup, GroupItems, Urgent } from "./chat-group";
 import { startMove } from "./dialogs";
 import { Fold } from "./fold";
 import { NeedsYou } from "./needs-you";
-import { HALF, HeadRow, rowAction, STEP, X0 } from "./row";
+import { HeadRow, indent, rowAction, X0 } from "./row";
 import { GroupMenu } from "./task-actions";
 import { folderName, MoreRow, placeText, TaskItem } from "./task-item";
 import { useFolderTasks } from "./use-tasks";
@@ -25,7 +25,7 @@ import { useFolderTasks } from "./use-tasks";
 const BUSY: RowStatus[] = ["waiting", "running", "background", "starting"];
 
 /** 不在自己项目里显示的对话，行尾写项目名。computer 为真时，不是本机的再写电脑名；outside 是不在自己的电脑下面，离线时置灰。 */
-function PlacedTask({ node, computer = false, outside = false, ...row }: { node: TaskNode; x: number; computer?: boolean; outside?: boolean; pin?: boolean; organize?: boolean }) {
+function PlacedTask({ node, computer = false, outside = false, ...row }: { node: TaskNode; x: string; computer?: boolean; outside?: boolean; pin?: boolean; organize?: boolean }) {
   const place = useApp((state) => (computer ? placeText : folderName)(state, node.id));
   const offline = useApp((state) => !sessionOnline(state, node.id));
   return <TaskItem node={node} note={place} dim={outside && offline} {...row} />;
@@ -44,12 +44,12 @@ function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder
     <>
       {members.map((project) => (
         <MenuItem key={project.id} onClick={() => useShell.setState({ editing: { hostId, projectId: project.id } })}>
-          <Pencil className="size-3.5" />{members.length > 1 ? t("display.editOne", { name: project.name }) : t("display.edit")}
+          <Pencil className="size-icon" />{members.length > 1 ? t("display.editOne", { name: project.name }) : t("display.edit")}
         </MenuItem>
       ))}
       {online && host.features.sessionOrganization && (
         <GroupMenu
-          icon={<Folders className="size-3.5" />} label={t("group.projects")} groups={savedGroups(state, "projects").filter(({ id }) => id !== current?.id)} current={current}
+          icon={<Folders className="size-icon" />} label={t("group.projects")} groups={savedGroups(state, "projects").filter(({ id }) => id !== current?.id)} current={current}
           onPick={(group) => startMove({ hostId, projectIds, group })} onCreate={() => useShell.setState({ naming: { hostId, projectIds } })}
         />
       )}
@@ -58,7 +58,7 @@ function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder
           <MenuSeparator />
           {members.map((project) => (
             <MenuItem key={project.id} onClick={() => useShell.setState({ removingProject: { hostId, projectId: project.id } })}>
-              <Trash2 className="size-3.5" />{members.length > 1 ? t("project.removeOne", { name: project.name }) : t("project.remove")}
+              <Trash2 className="size-icon" />{members.length > 1 ? t("project.removeOne", { name: project.name }) : t("project.remove")}
             </MenuItem>
           ))}
         </>
@@ -68,7 +68,7 @@ function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder
 }
 
 /** 一个项目：项目置顶、对话分组、其他对话。outside 是不在自己的电脑下面，行尾写电脑名，离线时置灰。 */
-function Folder({ folder, x, outside = false }: { folder: TaskFolder; x: number; outside?: boolean }) {
+function Folder({ folder, x, outside = false }: { folder: TaskFolder; x: string; outside?: boolean }) {
   const t = useT();
   const { hostId, key, project, pins, groups, tasks } = folder;
   const computer = useApp((state) => outside ? state.hosts[hostId]?.name : undefined);
@@ -81,12 +81,12 @@ function Folder({ folder, x, outside = false }: { folder: TaskFolder; x: number;
   const { visible, hidden } = foldTasks(tasks, new Set(ids.filter((id, index) => id === selectedId || BUSY.includes(statuses[index]!))));
   const name = project?.name ?? t(folder.id === SCRATCH ? "sessions.noProject" : "sessions.other");
   const nodes = inFolder(folder);
-  const inner = x + STEP;
+  const inner = indent(x);
   return (
     <section className={cn(open && "not-last:mb-2", outside && offline && "opacity-50")}>
       <HeadRow
         level="project" x={x} open={open} onToggle={() => toggleFolded(key)}
-        icon={project ? <ProjectIcon icon={project.icon} open={open} className="size-3.5! text-[13px]" /> : <FolderIcon open={open} className="size-3.5!" />}
+        icon={project ? <ProjectIcon icon={project.icon} open={open} className="size-icon! text-ui" /> : <FolderIcon open={open} className="size-icon!" />}
         name={name} label={project && t("sidebar.project", { name })} title={project?.path} note={computer}
         end={<>
           {computer && <span className="flex items-center gap-1"><span title={computer} className="max-w-24 truncate">{computer}</span><LocalMark hostId={hostId} /></span>}
@@ -103,8 +103,8 @@ function Folder({ folder, x, outside = false }: { folder: TaskFolder; x: number;
         <ul>{pins.map((task) => <TaskItem key={task.id} node={task} x={inner} pin />)}</ul>
         {groups.map((group) => <ChatGroup key={group.id} {...group} x={inner} container={key} renderRow={(node, props) => <TaskItem key={node.id} node={node} {...props} />} />)}
         <ul>{(all ? tasks : visible).map((task) => <TaskItem key={task.id} node={task} x={inner} />)}</ul>
-        {!nodes.length && !folder.moved && <p className="flex h-7.5 items-center text-[12.5px] text-fg-subtle" style={{ paddingLeft: inner + STEP }}>{t("sidebar.empty")}</p>}
-        {hidden > 0 && <MoreRow x={inner + STEP} open={!!all} hidden={hidden} onToggle={() => toggleExpanded(key)} />}
+        {!nodes.length && !folder.moved && <p className="flex h-row items-center text-ui text-fg-subtle" style={{ paddingLeft: indent(inner) }}>{t("sidebar.empty")}</p>}
+        {hidden > 0 && <MoreRow x={indent(inner)} open={!!all} hidden={hidden} onToggle={() => toggleExpanded(key)} />}
       </Fold>
     </section>
   );
@@ -118,12 +118,12 @@ function ProjectGroup({ group, outside = false }: { group: ProjectGroupTasks; ou
   const open = useShell((state) => !state.folded[key]);
   const online = useApp((state) => folders.some(({ hostId }) => state.hosts[hostId]?.connection.status === "open"));
   const nodes = inProjectGroup(group);
-  const x = X0 + HALF;
+  const x = indent(X0, 0.5);
   return (
     <section aria-label={name}>
       <HeadRow
         level="group" x={X0} open={open} onToggle={() => toggleFolded(key)} name={name}
-        after={<span className="ml-1.5 text-xs font-normal text-fg-subtle">{folders.length}</span>}
+        after={<span className="ml-1.5 text-meta font-normal text-fg-subtle">{folders.length}</span>}
         end={<Urgent open={open} nodes={nodes} />}
         menu={online ? { label: t("group.menu", { name }), items: <GroupItems list="projects" group={{ id, name }} onDissolve={() => startMove({ dissolve: id })} /> } : undefined}
       />
@@ -163,16 +163,16 @@ function HostRow({ hostId, name, open, online, nodes }: { hostId: string; name: 
           label: t("host.menu", { name }),
           items: (
             <>
-              <MenuItem onClick={() => useShell.setState({ editing: { hostId } })}><Pencil className="size-3.5" />{t("display.edit")}</MenuItem>
+              <MenuItem onClick={() => useShell.setState({ editing: { hostId } })}><Pencil className="size-icon" />{t("display.edit")}</MenuItem>
               {remote && (
                 <>
-                  <MenuItem disabled={!online} onClick={() => newDraft({ hostId })}><SquarePen className="size-3.5" />{t("host.newTask")}</MenuItem>
+                  <MenuItem disabled={!online} onClick={() => newDraft({ hostId })}><SquarePen className="size-icon" />{t("host.newTask")}</MenuItem>
                   {mock && (
                     <MenuItem onClick={() => setMockOnline(hostId, !online)}>
-                      <Unplug className="size-3.5" />{t(online ? "host.mockOffline" : "host.mockOnline")}
+                      <Unplug className="size-icon" />{t(online ? "host.mockOffline" : "host.mockOnline")}
                     </MenuItem>
                   )}
-                  <MenuItem onClick={() => useShell.setState({ removingHost: hostId })}><Trash2 className="size-3.5" />{t("host.remove")}</MenuItem>
+                  <MenuItem onClick={() => useShell.setState({ removingHost: hostId })}><Trash2 className="size-icon" />{t("host.remove")}</MenuItem>
                 </>
               )}
             </>

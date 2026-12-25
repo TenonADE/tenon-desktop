@@ -26,7 +26,7 @@ export function mountPanel(mount: Mount): { url: string; unmount(): void } {
   return { url: `${PANEL_SCHEME}://${id}/${mount.entry}`, unmount: () => mounts.delete(id) };
 }
 
-const names = Object.keys({ ...themeTokens, ...fixedTokens }).map((token) => "--tn-" + token.replaceAll(".", "-"));
+const names = [...Object.keys({ ...themeTokens, ...fixedTokens }).map((token) => "--tn-" + token.replaceAll(".", "-")), "--tn-type-ui"];
 
 export function panelEnvironment(locale: "zh" | "en"): PanelEnvironment {
   const style = getComputedStyle(document.documentElement);
@@ -61,7 +61,7 @@ export function injectBridge(html: string, { theme, appearance }: PanelEnvironme
   const at = head.index + head[0].length;
   const vars = Object.entries(theme).map(([name, value]) => `${name}:${value}`).join(";");
   return html.slice(0, at)
-    + `<style>:root{${vars};color-scheme:${appearance}}html{background:var(--tn-surface-app);color:var(--tn-text-primary);font:13px/1.5 var(--tn-font-sans)}</style>`
+    + `<style>:root{${vars};color-scheme:${appearance}}html{background:var(--tn-surface-app);color:var(--tn-text-primary);font:var(--tn-type-ui)/1.5 var(--tn-font-sans)}</style>`
     + `<script src="/${BRIDGE}"></script>` + html.slice(at);
 }
 

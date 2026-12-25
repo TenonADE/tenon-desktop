@@ -89,13 +89,13 @@ export function Assistants({ picked: { runtimeId, remote }, mirrors = false, ena
         choice.id === current && "bg-selected text-fg hover:bg-selected", choice.disabled && "opacity-50",
       )}
     >
-      <HarnessMark name={harness} className="size-4 shrink-0" />
+      <HarnessMark name={harness} className="size-icon-toolbar shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="flex gap-1.5">
           <span className="shrink-0">{capitalize(harness)}</span>
           <span className="truncate text-fg-subtle">{account}</span>
         </span>
-        <span className="flex items-center gap-1 text-[11px] text-fg-subtle">
+        <span className="flex items-center gap-1 text-meta text-fg-subtle">
           <LocalMark peerId={peerId} />
           <span className="truncate">{[where, choice.disabled ?? choice.detail].filter(Boolean).join(" · ")}</span>
         </span>
@@ -111,7 +111,7 @@ export function Assistants({ picked: { runtimeId, remote }, mirrors = false, ena
       })}
       {choices.remote.length > 0 && (
         <div role="group" aria-labelledby={groupId} className="space-y-0.5">
-          <div id={groupId} className="px-2 pt-2.5 pb-1 text-[11px] text-fg-subtle">{t("composer.remoteGroup")}</div>
+          <div id={groupId} className="px-2 pt-2.5 pb-1 text-meta text-fg-subtle">{t("composer.remoteGroup")}</div>
           {remotes.flatMap(({ peerId, runtime }) => choices.remote
             .filter((choice) => choice.runtimeId === runtime.id && choice.id.startsWith(["remote", peerId, ""].join("\n")))
             .map((choice) => row(choice, runtime.harness, runtime.accountId, peerName(peerId, peers, remotes), peerId)))}
@@ -130,7 +130,7 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
   const choice = (id: string | undefined, name: string) => (
     <button
       key={id ?? ""} type="button" role="radio" aria-checked={value === id} onClick={() => set(id)}
-      className={cn("h-6 flex-auto rounded-md px-1.5 text-center text-xs text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
+      className={cn("h-button-sm flex-auto rounded-md px-1.5 text-center text-meta text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
         value === id && "bg-raised font-medium text-fg shadow-sm")}
     >
       {name}
@@ -138,7 +138,7 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
   );
   return (
     <div>
-      <div className="mb-1 text-xs text-fg-muted">{label}</div>
+      <div className="mb-1 text-meta text-fg-muted">{label}</div>
       <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-0.5 rounded-lg bg-hover p-0.5">
         {/* 助手没说默认是哪一档时，才需要一个“默认”。 */}
         {option.defaultValue === undefined && choice(undefined, t("option.default"))}
@@ -159,13 +159,13 @@ export function Models({ runtime, config, inTask = false, onChange }: {
   let body: ReactNode;
   if (status !== "ready") {
     body = (
-      <div className="flex-1 space-y-2 border-t border-line p-3 text-xs text-fg-muted">
+      <div className="flex-1 space-y-2 border-t border-line p-3 text-meta text-fg-muted">
         <p className="selectable break-words">{discoveryHint(runtime) ?? discoveryLabel(status)}</p>
         {local && status !== "discovering" && <RefreshButton runtimeId={runtime.id} />}
       </div>
     );
   } else if (runtime.models.length === 0) {
-    body = <p className="flex-1 border-t border-line p-3 text-xs text-fg-muted">{t("assistant.noModels")}</p>;
+    body = <p className="flex-1 border-t border-line p-3 text-meta text-fg-muted">{t("assistant.noModels")}</p>;
   } else {
     body = (
       <SearchList
@@ -180,7 +180,7 @@ export function Models({ runtime, config, inTask = false, onChange }: {
   }
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 px-3 text-xs">
+      <div className="flex h-9 shrink-0 items-center gap-1.5 px-3 text-meta">
         <span className="font-medium text-fg">{capitalize(runtime.harness)}</span>
         <span className="truncate text-fg-subtle">{runtime.accountId}</span>
       </div>
@@ -191,7 +191,7 @@ export function Models({ runtime, config, inTask = false, onChange }: {
         </div>
       )}
       {inTask && (
-        <p className="shrink-0 border-t border-line px-3 py-2 text-[11px] text-fg-subtle">{t("mode.next")} · {t("assistant.switchHint")}</p>
+        <p className="shrink-0 border-t border-line px-3 py-2 text-meta text-fg-subtle">{t("mode.next")} · {t("assistant.switchHint")}</p>
       )}
     </div>
   );
@@ -262,8 +262,8 @@ export function AssistantPicker() {
           <HarnessMark name={runtime?.harness ?? ""} />
           <span className={cn("max-w-48 truncate", config.modelId && "font-medium text-link")}>{label}</span>
           {depth && <span className="@max-[560px]:hidden">{depth}</span>}
-          {fast && <Zap className="size-3! @max-[560px]:hidden" aria-label={t("option.fast")} />}
-          <ChevronDown className="size-3!" />
+          {fast && <Zap className="size-icon-sm! @max-[560px]:hidden" aria-label={t("option.fast")} />}
+          <ChevronDown className="size-icon-sm!" />
         </PopoverTrigger>
       </Tooltip>
       <PopoverPopup
@@ -275,7 +275,7 @@ export function AssistantPicker() {
         {!inTask && <Assistants picked={draft} mirrors={mirrors} enabling={enabling} onPick={pick} onEnabling={setEnabling} />}
         {enabling?.enablePeer ? <EnableMirror hostId={hostId} peerId={enabling.enablePeer} className="min-w-0 flex-1 p-3" onEnabled={selectEnabled} />
           : runtime ? <Models runtime={runtime} config={config} inTask={inTask} onChange={changeConfig} />
-          : <p className="p-3 text-xs text-fg-muted">{t("common.unselected")}</p>}
+          : <p className="p-3 text-meta text-fg-muted">{t("common.unselected")}</p>}
       </PopoverPopup>
     </Popover>
   );

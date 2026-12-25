@@ -41,13 +41,13 @@ function ContinueRow({ id }: { id: string }) {
       type="button" onClick={() => openSession(id)}
       className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <HarnessMark name={harness ?? ""} className="size-4 shrink-0 text-fg-muted" />
+      <HarnessMark name={harness ?? ""} className="size-icon-toolbar shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="flex shrink-0 items-center gap-2 text-xs text-fg-subtle">
+      <span className="flex shrink-0 items-center gap-2 text-meta text-fg-subtle">
         <StatusMark status={status} />
         {t(statusLabels[status])}
       </span>
-      <span className="w-24 shrink-0 truncate text-right text-xs text-fg-subtle @max-[560px]:hidden">{project}</span>
+      <span className="w-24 shrink-0 truncate text-right text-meta text-fg-subtle @max-[560px]:hidden">{project}</span>
     </button>
   );
 }
@@ -63,7 +63,7 @@ function Continue({ hidden }: { hidden: boolean }) {
       aria-label={t("home.continue")} inert={hidden}
       className={cn("mx-auto mt-7 w-[min(640px,calc(100%-4rem))] text-fg-body transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]", hidden && "-translate-y-1.5 opacity-0")}
     >
-      <h3 className="mb-1.5 px-2.5 text-xs text-fg-subtle">{t("home.continue")}</h3>
+      <h3 className="mb-1.5 px-2.5 text-meta text-fg-subtle">{t("home.continue")}</h3>
       {ids.map((id) => <ContinueRow key={id} id={id} />)}
     </section>
   );
@@ -94,12 +94,12 @@ export function Home() {
         {showAvatar && (
           <div className="mb-5 flex justify-center">
             <AvatarPicker
-              id="draft" avatar={avatar} image={avatar?.type === "image" ? imageUrl(avatar.data) : undefined} size={72} disabled={creating}
+              id="draft" avatar={avatar} image={avatar?.type === "image" ? imageUrl(avatar.data) : undefined} size="72px" disabled={creating}
               onPick={(next) => setDraft({ avatar: next })}
             />
           </div>
         )}
-        <h2 className="text-[28px] leading-[34px] font-medium tracking-[-0.02em] text-fg">
+        <h2 className="text-page font-medium tracking-[-0.02em] text-fg">
           {t(topic ? "topic.heading" : agent ? "greeting.superAgent" : hello)}
         </h2>
         {(agent || topic) && <p className="mx-auto mt-2 max-w-md text-fg-muted">{t(topic ? "topic.hint" : "greeting.superAgentHint")}</p>}

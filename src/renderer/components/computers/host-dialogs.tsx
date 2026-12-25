@@ -99,8 +99,8 @@ function RemoveProject({ hostId, projectId, onDone }: { hostId: string; projectI
   };
   return (
     <DialogPopup title={t("project.removeTitle", { name: project?.name ?? "" })} description={t("project.removeDesc")}>
-      <div className="flex flex-col gap-3 text-[13px]">
-        {project && <p className="truncate font-mono text-xs text-fg-muted" title={project.path}>{project.path}</p>}
+      <div className="flex flex-col gap-3 text-ui">
+        {project && <p className="truncate font-mono text-code text-fg-muted" title={project.path}>{project.path}</p>}
         {agents.length > 0 && <p>{t("project.removeManaged", { names: agents.join(t("common.listSep")) })}</p>}
         {error && <p role="alert" className="text-status-error">{error}</p>}
         <div className="flex justify-end gap-2">

@@ -18,7 +18,7 @@ export function startAddProject(hostId: string): void {
 }
 
 const rowClass =
-  "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0";
+  "flex h-button w-full items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&_svg]:size-icon-toolbar [&_svg]:shrink-0";
 
 function Browser({ hostId, close }: { hostId: string; close(): void }) {
   const t = useT();
@@ -58,14 +58,14 @@ function Browser({ hostId, close }: { hostId: string; close(): void }) {
   };
   return (
     <>
-      <div className="mb-2 flex h-7 items-center gap-2">
+      <div className="mb-2 flex h-row items-center gap-2">
         <Button
           variant="ghost" size="icon" aria-label={t("directory.up")} title={t("directory.up")}
           disabled={loading || !listing?.parent} onClick={() => go(listing!.parent!)}
         >
           <CornerLeftUp />
         </Button>
-        <code aria-label={t("directory.current")} title={listing?.path} className="selectable min-w-0 flex-1 truncate font-mono text-xs text-fg-muted">
+        <code aria-label={t("directory.current")} title={listing?.path} className="selectable min-w-0 flex-1 truncate font-mono text-code text-fg-muted">
           {listing?.path}
         </code>
         {loading && <span role="status" aria-label={t("directory.loading")}><Spinner /></span>}
@@ -83,8 +83,8 @@ function Browser({ hostId, close }: { hostId: string; close(): void }) {
                 <button type="button" disabled={loading} title={entry.name} onClick={() => go(entry.path)} className={rowClass}>
                   <FolderIcon className="text-fg-muted" />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                  {entry.isGitRepository && <span className="shrink-0 text-xs text-fg-subtle">{t("directory.git")}</span>}
-                  <ChevronRight aria-hidden className="size-3.5! text-fg-subtle" />
+                  {entry.isGitRepository && <span className="shrink-0 text-meta text-fg-subtle">{t("directory.git")}</span>}
+                  <ChevronRight aria-hidden className="size-icon! text-fg-subtle" />
                 </button>
               </li>
             ))}
@@ -92,7 +92,7 @@ function Browser({ hostId, close }: { hostId: string; close(): void }) {
           </ul>
         )}
       </div>
-      {addError && <p role="alert" className="mt-2 text-xs text-status-error">{addError}</p>}
+      {addError && <p role="alert" className="mt-2 text-meta text-status-error">{addError}</p>}
       <div className="mt-3 flex justify-end gap-2">
         <Button onClick={close}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={loading || error !== undefined || adding} onClick={() => void add()}>

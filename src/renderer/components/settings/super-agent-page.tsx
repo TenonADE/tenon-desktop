@@ -33,14 +33,14 @@ import {
 /** 角色说明最多这么多个 Unicode 码点。 */
 const ROLE_LIMIT = 4000;
 
-const fieldClass = "rounded-md border border-line bg-sunken px-2 text-[13px] outline-none placeholder:text-fg-subtle focus:border-focus disabled:opacity-45";
+const fieldClass = "rounded-md border border-line bg-sunken px-2 text-ui outline-none placeholder:text-fg-subtle focus:border-focus disabled:opacity-45";
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-9 items-center gap-3 py-1 text-[13px]">
+    <div className="flex min-h-9 items-center gap-3 py-1 text-ui">
       <div className="min-w-0 flex-1">
         {label}
-        {hint && <p className="text-xs text-fg-muted">{hint}</p>}
+        {hint && <p className="text-meta text-fg-muted">{hint}</p>}
       </div>
       {children}
     </div>
@@ -83,7 +83,7 @@ function Name({ id, disabled }: { id: string; disabled: boolean }) {
           change(undefined);
         }
       }}
-      className={cn(fieldClass, "h-7 w-72 min-w-0")}
+      className={cn(fieldClass, "h-row w-72 min-w-0")}
     />
   );
 }
@@ -104,7 +104,7 @@ function AvatarSetting({ id, locked }: { id: string; locked?: string }) {
     // 保存期间又选了别的，等那一次的结果。
     setPending((now) => now === next ? undefined : now);
   };
-  return <AvatarPicker id={id} {...pending ?? saved} size={36} locked={locked} onPick={(avatar) => void save(avatar)} />;
+  return <AvatarPicker id={id} {...pending ?? saved} size="36px" locked={locked} onPick={(avatar) => void save(avatar)} />;
 }
 
 /** 改过的内容先存在本机，点保存才发给后台服务。 */
@@ -141,8 +141,8 @@ function RoleInstructions({ id, supported, online }: { id: string; supported: bo
   };
   return (
     <section aria-label={t("agent.role")} className="mt-3">
-      <h5 className="text-[13px]">{t("agent.role")}</h5>
-      <p className="text-xs text-fg-muted">{t(supported ? "agent.roleDesc" : "agent.outdated")}</p>
+      <h5 className="text-ui">{t("agent.role")}</h5>
+      <p className="text-meta text-fg-muted">{t(supported ? "agent.roleDesc" : "agent.outdated")}</p>
       <textarea
         aria-label={t("agent.role")} aria-describedby="role-count" value={text} rows={6} disabled={!supported}
         placeholder={supported ? t("agent.rolePlaceholder") : undefined}
@@ -150,9 +150,9 @@ function RoleInstructions({ id, supported, online }: { id: string; supported: bo
           setRoleDraft(id, event.target.value);
           if (state.saved) setState({});
         }}
-        className={cn(fieldClass, "selectable quiet-scroll mt-2 block max-h-80 min-h-28 w-full resize-y py-1.5 leading-[1.55] [field-sizing:content]")}
+        className={cn(fieldClass, "selectable quiet-scroll mt-2 block max-h-80 min-h-28 w-full resize-y py-1.5 [field-sizing:content]")}
       />
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-meta">
         <span id="role-count" className={cn("tabular-nums text-fg-muted", over && "text-status-error")}>
           {count} / {ROLE_LIMIT}{over && ` · ${t("agent.roleOver", { count: count - ROLE_LIMIT })}`}
         </span>
@@ -163,14 +163,14 @@ function RoleInstructions({ id, supported, online }: { id: string; supported: bo
         <Button variant="primary" disabled={!supported || !online || !changed || over || state.busy} onClick={() => void save()}>{t("display.save")}</Button>
       </div>
       {state.error && (
-        <div role="alert" className="mt-2 text-xs">
+        <div role="alert" className="mt-2 text-meta">
           <p className="text-status-error">{t("agent.roleFailed", { reason: state.error })}</p>
           <p className="mt-1 text-fg-muted">{t(saved ? "agent.roleActual" : "agent.roleActualEmpty")}</p>
           {saved && <pre className="selectable quiet-scroll mt-1 max-h-32 overflow-y-auto rounded-md bg-sunken p-2 font-sans whitespace-pre-wrap">{saved}</pre>}
         </div>
       )}
       {supported && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-sunken p-2.5 text-xs">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-sunken p-2.5 text-meta">
           <p className="min-w-60 flex-1 text-fg-muted">{t("agent.roleTiming")}</p>
           {refreshable && allowed !== false && <RefreshAction id={id} label={t("agent.refreshNow")} />}
         </div>
@@ -187,12 +187,12 @@ function ManagedProjects({ id, host, bindings: { bound, blocked, disabled, chang
   const { pluginId, projectIds = [], remoteProjects: remote = [] } = superAgent(bound, host.plugins)!;
   const managed = projectIds.filter((item) => item !== own);
   const computers = useComputers(host.id, true, id);
-  if (!host.features.topics) return <p className="text-xs text-fg-muted">{t("agent.outdated")}</p>;
+  if (!host.features.topics) return <p className="text-meta text-fg-muted">{t("agent.outdated")}</p>;
   return (
     <>
-      {blocked && <p className="text-xs text-fg-muted">{blocked}</p>}
+      {blocked && <p className="text-meta text-fg-muted">{blocked}</p>}
       <div role="group" aria-label={host.name}>
-        <p className="text-xs text-fg-muted"><LocalMark hostId={host.id} className="mr-1 inline-block align-[-1px]" />{host.name}</p>
+        <p className="text-meta text-fg-muted"><LocalMark hostId={host.id} className="mr-1 inline-block align-[-1px]" />{host.name}</p>
         {host.projects.filter((project) => !isScratch(project)).map((project) => (
           <Toggle key={project.id} label={project.name} checked={managed.includes(project.id)}
             disabled={disabled}
@@ -205,7 +205,7 @@ function ManagedProjects({ id, host, bindings: { bound, blocked, disabled, chang
         const note = computerNote(computer);
         return (
           <div key={peerId} role="group" aria-label={name} className="mt-2">
-            <p className="text-xs text-fg-muted"><LocalMark peerId={peerId} className="mr-1 inline-block align-[-1px]" />{note ? `${name} · ${note}` : name}</p>
+            <p className="text-meta text-fg-muted"><LocalMark peerId={peerId} className="mr-1 inline-block align-[-1px]" />{note ? `${name} · ${note}` : name}</p>
             {computer.projects.map((project) => {
               const checked = managesRemote(remote, peerId, project.id);
               return (
@@ -250,9 +250,9 @@ function Approval({ id, host, supported }: { id: string; host: HostState; suppor
           <option value="off">{t("agent.off")}</option>
         </select>
       </Row>
-      {!supported && <p className="text-xs text-fg-muted">{t("agent.outdated")}</p>}
-      <p className="text-xs text-fg-muted">{t("agent.approvalDesc")}</p>
-      <p className="text-xs text-fg-muted">{t("agent.elevation")}</p>
+      {!supported && <p className="text-meta text-fg-muted">{t("agent.outdated")}</p>}
+      <p className="text-meta text-fg-muted">{t("agent.approvalDesc")}</p>
+      <p className="text-meta text-fg-muted">{t("agent.elevation")}</p>
     </div>
   );
 }
@@ -278,12 +278,12 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
     <section aria-label={t("agent.title")} className="absolute inset-0 flex flex-col">
       <TopBar hostId={host.id}>
         <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeft />{t("pages.back")}</Button>
-        <h2 className="shrink-0 text-sm font-semibold text-fg">{t("agent.title")}</h2>
-        <span className="min-w-0 truncate text-[13px] text-fg-muted">{title}</span>
+        <h2 className="shrink-0 text-title font-semibold text-fg">{t("agent.title")}</h2>
+        <span className="min-w-0 truncate text-ui text-fg-muted">{title}</span>
       </TopBar>
       <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[720px] px-6 pt-1 pb-6">
-          {inactive && <p role="note" className="mb-4 rounded-md bg-status-waiting-surface p-2 text-xs text-status-waiting">{t("agent.inactive")}</p>}
+          {inactive && <p role="note" className="mb-4 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">{t("agent.inactive")}</p>}
           <SettingsGroup title={t("agent.basics")}>
             <Row label={t("agent.name")} hint={avatarLocked}>
               <AvatarSetting id={id} locked={avatarLocked} />

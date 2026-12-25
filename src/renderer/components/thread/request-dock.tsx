@@ -131,7 +131,7 @@ function Where({ sessionId }: { sessionId: string }) {
   const hostId = useApp((state) => runHostId(state, sessionId));
   const project = useApp((state) => sessionProject(state, sessionId)?.name);
   return (
-    <p className="mb-2.5 text-[12.5px] text-fg-muted">
+    <p className="mb-2.5 text-ui text-fg-muted">
       <LocalMark hostId={hostId} className="mr-1 inline-block align-[-1px]" />
       {project ? t("steps.where", { computer, project }) : t("steps.whereComputer", { computer })}
     </p>
@@ -155,7 +155,7 @@ function GrantNote({ grant }: { grant: ApprovalGrant }) {
     ...(grant.directories ?? []).map((value) => t("approval.grantDirectory", { value })),
   ].join(t("common.listSep"));
   return (
-    <div className="selectable mb-2 shrink-0 text-xs break-words text-fg-muted">
+    <div className="selectable mb-2 shrink-0 text-meta break-words text-fg-muted">
       <p className="max-h-[12vh] overflow-y-auto">{t("approval.grant", { label: t(`approval.${grant.decision}`), what })}</p>
       {/* 规则再长，范围也一直看得到。 */}
       {grant.scope && <p>{t(SCOPE_LABEL[grant.scope])}</p>}
@@ -181,10 +181,10 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
     <>
       <div className="mt-1.5 mb-2.5 min-h-0 space-y-2 overflow-y-auto">
         <Markdown id={item.id} text={item.prompt} className="max-w-full break-words whitespace-pre-line text-fg" />
-        {tool?.command && <pre className={`${preClass} rounded-md border border-line bg-code px-3 py-2 text-fg`}>{tool.command}</pre>}
+        {tool?.command && <pre className={`${preClass} rounded-md border border-line bg-code-surface px-3 py-2 text-fg`}>{tool.command}</pre>}
         {diffs.map((diff, at) => (
           <div key={at} className="space-y-1">
-            <div className="font-mono text-xs">
+            <div className="font-mono text-code">
               {relativePath(diff.path, root)} <DiffCount additions={diff.additions} deletions={diff.deletions} />
               {diff.oldText === "" && <span className="ml-1.5 font-sans text-fg-muted">{t("approval.newFile")}</span>}
             </div>
@@ -213,7 +213,7 @@ function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationI
         <p className="text-fg">{t("delegation.morePermission", {
           from: t(`delegation.perm.${ask.parentMode}`), harness: runtime, to: t(`delegation.perm.${ask.requestedMode}`),
         })}</p>
-        <p className="selectable text-[12.5px] whitespace-pre-wrap text-fg-muted">{item.task}</p>
+        <p className="selectable text-ui whitespace-pre-wrap text-fg-muted">{item.task}</p>
       </div>
       <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).map((id) => ({
         id, label: t(`delegation.${id}`), run: () => decideDelegation(rest.sessionId, delegation.id, id),
@@ -235,7 +235,7 @@ function RequestTitle({ item }: { item: Request }) {
   const t = useT();
   const server = item.type === "approval" ? item.mcpServerName : item.type === "question" ? item.elicitation?.serverName : undefined;
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-xs font-medium text-status-waiting">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-meta font-medium text-status-waiting">
       {t(item.type === "approval" ? "approval.waiting" : item.type === "delegation" ? "delegation.authorize" : "steps.waitingAnswer")}
       {server && <span className="font-normal text-fg-muted">· {t("mcp.from", { name: server })}</span>}
       {item.type === "approval" && item.reviewingSession && (
@@ -292,13 +292,13 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
         <fieldset disabled={!online || !open} className="tn-lane pt-1 pb-2">
           <div
             ref={frame} role="group" aria-label={t("steps.waiting")} tabIndex={-1}
-            className="flex max-h-[56vh] flex-col overflow-hidden rounded-xl border border-status-waiting/45 bg-raised px-3.5 pt-3 pb-3 text-[13px] leading-normal text-fg-body shadow-md outline-none focus-visible:border-status-waiting"
+            className="flex max-h-[56vh] flex-col overflow-hidden rounded-xl border border-status-waiting/45 bg-raised px-3.5 pt-3 pb-3 text-ui text-fg-body shadow-md outline-none focus-visible:border-status-waiting"
           >
             <div className="flex shrink-0 items-start gap-2.5">
               <WaitDot className="mt-1.25 ml-0.5" />
               <RequestTitle item={current} />
               {shown.length > 1 && (
-                <div className="-my-1 flex shrink-0 items-center gap-0.5 text-xs text-fg-muted">
+                <div className="-my-1 flex shrink-0 items-center gap-0.5 text-meta text-fg-muted">
                   <span className="mr-1 tabular-nums">{t("steps.requestPosition", { index: at + 1, count: shown.length })}</span>
                   <Button size="icon-sm" variant="ghost" aria-label={t("steps.previousRequest")} onClick={() => step(-1)}><ChevronLeft /></Button>
                   <Button size="icon-sm" variant="ghost" aria-label={t("steps.nextRequest")} onClick={() => step(1)}><ChevronRight /></Button>

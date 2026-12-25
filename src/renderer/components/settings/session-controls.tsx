@@ -27,7 +27,7 @@ function UnattendedIntro({ open, onConfirm, onCancel }: { open: boolean; onConfi
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogPopup title={t("session.introTitle")}>
-        <ul className="list-disc space-y-1 pl-5 text-[13px]">
+        <ul className="list-disc space-y-1 pl-5 text-ui">
           <li>{t("session.introAll")}</li>
           <li>{t("session.introChildren")}</li>
           <li>{t("session.introAlways")}</li>
@@ -44,9 +44,9 @@ function UnattendedIntro({ open, onConfirm, onCancel }: { open: boolean; onConfi
 
 export function Injections({ value }: { value: SessionInjections | undefined }) {
   const t = useT();
-  if (!value) return <p className="text-xs text-fg-muted">{t("session.injectionsLoading")}</p>;
+  if (!value) return <p className="text-meta text-fg-muted">{t("session.injectionsLoading")}</p>;
   return (
-    <div className="text-xs text-fg-muted">
+    <div className="text-meta text-fg-muted">
       <p>{t("session.injectionsBefore")} <span className="text-fg tabular-nums">{value.totalEstimatedTokens}</span> {t("session.injectionsAfter")}</p>
       {value.items.length > 0 && (
         <ul className="mt-1 space-y-0.5">
@@ -183,10 +183,10 @@ export function SessionPlugins({ sessionId, bindings: { bound, blocked, disabled
 
   return (
     <div>
-      <p className="text-xs text-fg-muted">{blocked ?? t("session.pluginsHint")}</p>
-      {provider && <p className="text-xs text-fg-muted">{t("session.workspaceProvidedBy", { name: pluginName(plugins, provider) })}</p>}
-      {everywhere.length > 0 && <p className="text-xs text-fg-muted">{t("session.pluginsEverywhere", { names: joinList(everywhere) })}</p>}
-      {ids.length === 0 && everywhere.length === 0 && <p className="text-xs text-fg-subtle">{t("session.noPlugins")}</p>}
+      <p className="text-meta text-fg-muted">{blocked ?? t("session.pluginsHint")}</p>
+      {provider && <p className="text-meta text-fg-muted">{t("session.workspaceProvidedBy", { name: pluginName(plugins, provider) })}</p>}
+      {everywhere.length > 0 && <p className="text-meta text-fg-muted">{t("session.pluginsEverywhere", { names: joinList(everywhere) })}</p>}
+      {ids.length === 0 && everywhere.length === 0 && <p className="text-meta text-fg-subtle">{t("session.noPlugins")}</p>}
       {ids.map((id) => {
         const info = plugins.find((plugin) => plugin.manifest.id === id);
         return (
@@ -230,12 +230,12 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
   };
   return (
     <div>
-      <div className="flex items-center gap-2 text-[13px]">
+      <div className="flex items-center gap-2 text-ui">
         <span>{t("session.handoff")}</span>
         <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t("session.handoffRemote", { name: peerName(peer, peers, remotes) }) : host.name })}</span>
         <LocalMark {...(peer ? { peerId: peer } : { hostId: host.id })} />
       </div>
-      <p className="text-xs text-fg-muted">{blocked ?? t("session.handoffHint")}</p>
+      <p className="text-meta text-fg-muted">{blocked ?? t("session.handoffHint")}</p>
       {!blocked && (
         <Picker
           title={t("session.handoffTo")}

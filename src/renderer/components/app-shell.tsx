@@ -47,11 +47,11 @@ function MainLink({ id }: { id: string }) {
     <>
       <button
         type="button" title={name} onClick={() => openSession(id, hostId)}
-        className="no-drag max-w-2/5 min-w-0 shrink truncate rounded-sm text-[13px] text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+        className="no-drag max-w-2/5 min-w-0 shrink truncate rounded-sm text-ui text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
       >
         {name}
       </button>
-      <ChevronRight aria-hidden className="-mx-1 size-3.5 shrink-0 text-fg-subtle" />
+      <ChevronRight aria-hidden className="-mx-1 size-icon shrink-0 text-fg-subtle" />
     </>
   );
 }
@@ -62,7 +62,7 @@ function AgentMark({ id }: { id: string }) {
   const { rows } = useNeeds();
   const note = rows.find((row) => row.id === id)?.note;
   const { mood } = useAgentStatus(id, note);
-  return <DomoAvatar {...avatar} id={id} mood={mood} size={22} />;
+  return <DomoAvatar {...avatar} id={id} mood={mood} size="22px" />;
 }
 
 function Header() {
@@ -81,7 +81,7 @@ function Header() {
       {/* 首页自己有大标题，顶栏只留给读屏。 */}
       {topicOf && <MainLink id={topicOf} />}
       {selectedId && agent && <AgentMark id={selectedId} />}
-      <h1 title={title} className={selectedId || topicOf ? "min-w-0 truncate text-[13px] font-medium" : "sr-only"}>{heading}</h1>
+      <h1 title={title} className={selectedId || topicOf ? "min-w-0 truncate text-ui font-medium" : "sr-only"}>{heading}</h1>
       {topicOf && selectedId && <Pill><MessageSquareText />{t("topic.pill")}</Pill>}
       {selectedId && agent && <Pill>{t("app.superAgent")}</Pill>}
       {runtime && <Pill>{runtime}</Pill>}

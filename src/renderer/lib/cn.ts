@@ -1,6 +1,16 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+// index.css 里自定义的字号和尺寸，登记后才能和同类的类名互相覆盖。
+const merge = extendTailwindMerge({
+  extend: {
+    theme: {
+      text: ["page", "title", "body", "ui", "meta", "code", "micro"],
+      spacing: ["row", "row-tall", "avatar", "icon", "icon-sm", "icon-toolbar", "icon-nav", "indent", "button", "button-sm"],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
+  return merge(clsx(inputs));
 }

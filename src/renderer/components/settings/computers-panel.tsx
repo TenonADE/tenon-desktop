@@ -50,7 +50,7 @@ export function Offer({ offer }: { offer: PairingOfferResult }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  if (!seconds) return <p role="status" className="mt-3 text-xs text-status-error">{t("host.expired")}</p>;
+  if (!seconds) return <p role="status" className="mt-3 text-meta text-status-error">{t("host.expired")}</p>;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(offer.link);
@@ -64,15 +64,15 @@ export function Offer({ offer }: { offer: PairingOfferResult }) {
   const route = !relay ? "lan" : searchParams.has("addr") ? "both" : "relay";
   return (
     <div className="mt-3 flex flex-col gap-2">
-      <p className="text-xs text-fg-muted">{t(`host.route.${route}`)}</p>
-      {relay && <p className="text-xs text-fg-muted">{t("host.relayUpgrade")}</p>}
+      <p className="text-meta text-fg-muted">{t(`host.route.${route}`)}</p>
+      {relay && <p className="text-meta text-fg-muted">{t("host.relayUpgrade")}</p>}
       <QrCode text={offer.link} label={t("host.qrLabel")} />
       <textarea
         readOnly spellCheck={false} aria-label={t("host.offerLabel")} value={offer.link} rows={3}
-        className="selectable resize-none rounded-md border border-line bg-sunken p-2 font-mono text-xs break-all outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="selectable resize-none rounded-md border border-line bg-sunken p-2 font-mono text-code break-all outline-none focus-visible:ring-2 focus-visible:ring-focus"
       />
       <div className="flex items-center justify-between">
-        <span className="text-xs text-fg-muted tabular-nums">
+        <span className="text-meta text-fg-muted tabular-nums">
           {t("host.expiresIn", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` })}
         </span>
         <Button variant="primary" onClick={() => void copy()}>
@@ -128,7 +128,7 @@ function Lan() {
       {(enabled || relayEnabled) && <AutostartHint />}
       {(enabled || relayEnabled) && (
         <div className={`mt-2 ${cardClass}`}>
-          <p className="text-xs text-fg-muted">{t("network.offerDesc")}</p>
+          <p className="text-meta text-fg-muted">{t("network.offerDesc")}</p>
           <Button className="mt-3" disabled={busy} onClick={() => void generate()}><Link2 />{t(offer ? "network.regenerate" : "network.generate")}</Button>
           {offer && <Offer key={offer.link} offer={offer} />}
         </div>
@@ -152,7 +152,7 @@ function Client({ client }: { client: TrustedClient }) {
     <li aria-label={client.name} className={`flex items-center gap-2 ${cardClass}`}>
       <div className="min-w-0 flex-1">
         <div title={client.name} className="truncate font-medium">{client.name}</div>
-        <div className="text-xs text-fg-subtle">{t("network.pairedAt", { date: new Date(client.pairedAt).toLocaleDateString(intlLocale()) })}</div>
+        <div className="text-meta text-fg-subtle">{t("network.pairedAt", { date: new Date(client.pairedAt).toLocaleDateString(intlLocale()) })}</div>
       </div>
       <Button size="sm" aria-label={t("network.revokeOf", { name: client.name })} onClick={() => setConfirming(true)}>{t("network.revoke")}</Button>
       <Dialog open={confirming} onOpenChange={setConfirming}>
@@ -185,26 +185,26 @@ function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant;
         <div className="mt-1 ml-6">
           <div role="radiogroup" aria-label={t("peer.levelGroup")} className="flex flex-col gap-1">
             {(["full", "collaborate", "read-only"] as const).map((access) => (
-              <label key={access} className="flex items-start gap-2 text-xs">
+              <label key={access} className="flex items-start gap-2 text-meta">
                 <input
                   type="radio" name={`access-${peer.peerId}`} className="mt-0.5 accent-link"
                   aria-label={accessLabel(access)} checked={grant.access === access} onChange={() => change(() => ({ access }))}
                 />
                 <span>
-                  <span className="text-[13px]">{accessLabel(access)}</span>
+                  <span className="text-ui">{accessLabel(access)}</span>
                   <span className="block text-fg-muted">{t(ACCESS_DETAIL[access])}</span>
                 </span>
               </label>
             ))}
           </div>
           {grant.access === "full" && (
-            <p className="mt-2 flex items-start gap-1 rounded-md bg-status-waiting-surface p-2 text-xs text-status-waiting">
-              <ShieldAlert className="mt-px size-3.5 shrink-0" />{t("peer.risk")}
+            <p className="mt-2 flex items-start gap-1 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">
+              <ShieldAlert className="mt-px size-icon shrink-0" />{t("peer.risk")}
             </p>
           )}
-          {projects.length > 0 && <div className="mt-3 mb-1 text-xs text-fg-muted">{t("peer.byProject")}</div>}
+          {projects.length > 0 && <div className="mt-3 mb-1 text-meta text-fg-muted">{t("peer.byProject")}</div>}
           {projects.map((project) => (
-            <label key={project.id} className="flex items-center gap-2 py-0.5 text-xs">
+            <label key={project.id} className="flex items-center gap-2 py-0.5 text-meta">
               <span className="min-w-0 flex-1 truncate">{project.name}</span>
               <select
                 aria-label={t("peer.projectGrant", { name: project.name })} className={selectClass}
@@ -249,24 +249,24 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
         <HostIcon hostId={id} className="text-fg-muted" />
         <span title={name} className="min-w-0 truncate font-medium">{name}</span>
         <Pill className={online ? "text-status-success" : undefined}>{t(online ? "peer.state.online" : host ? "peer.state.offline" : "network.notConnected")}</Pill>
-        {host?.route && <span className="shrink-0 text-xs text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
+        {host?.route && <span className="shrink-0 text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
         <span className="ml-auto" />
         {host && <EditButton hostId={id} name={name} />}
         <Button size="sm" aria-label={t("host.removeTitle", { name })} onClick={remove}>{t("network.remove")}</Button>
       </div>
-      {!online && host?.connection.detail && <p className="mt-1 text-xs text-fg-muted">{host.connection.detail}</p>}
-      {host?.peerNeedsUpgrade && <p className="mt-1 text-xs text-fg-muted">{t("host.peerUpgradeDetail")}</p>}
+      {!online && host?.connection.detail && <p className="mt-1 text-meta text-fg-muted">{host.connection.detail}</p>}
+      {host?.peerNeedsUpgrade && <p className="mt-1 text-meta text-fg-muted">{t("host.peerUpgradeDetail")}</p>}
       {peer && (
         <div className="mt-1">
           <Toggle label={t("peer.outbound")} description={t("peer.outboundDesc")} checked={peer.outboundEnabled} onChange={(enabled) => void outbound(enabled)} />
-          {problem && <p role="alert" className="ml-6 text-xs text-status-error">{problem}</p>}
+          {problem && <p role="alert" className="ml-6 text-meta text-status-error">{problem}</p>}
         </div>
       )}
     </li>
   );
 }
 
-const Empty = ({ children }: { children: string }) => <p className="text-xs text-fg-subtle">{children}</p>;
+const Empty = ({ children }: { children: string }) => <p className="text-meta text-fg-subtle">{children}</p>;
 
 function Local() {
   const t = useT();
@@ -323,5 +323,5 @@ function Local() {
 export function ComputersPanel() {
   const t = useT();
   const open = useApp((state) => state.hosts.local.connection.status === "open");
-  return open ? <Local /> : <p className="text-xs text-fg-muted">{t("peer.needsConnection")}</p>;
+  return open ? <Local /> : <p className="text-meta text-fg-muted">{t("peer.needsConnection")}</p>;
 }

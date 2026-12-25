@@ -10,7 +10,7 @@ import { BriefTask } from "./activity";
 import { ArchivedTasks } from "./archived-tasks";
 import { Fold } from "./fold";
 import { Glide } from "./glide";
-import { HALF, HeadRow, X0 } from "./row";
+import { HeadRow, indent, X0 } from "./row";
 import { TaskItem } from "./task-item";
 
 /** 向上展开的一项：列表接在标题下面，最高占侧栏一半，在里面滚动。nodes 是里面的全部对话，没有时不显示。 */
@@ -33,7 +33,7 @@ function FootItem({ item, icon, name, nodes, renderKept, children }: {
 function LaterRow({ node, organize }: { node: TaskNode; organize?: boolean }) {
   useT();
   const note = useApp((state) => whenText(state.sessions[node.id]!.session!.snoozedUntil ?? 0, state.now));
-  return <TaskItem node={node} x={X0 + HALF} note={note} time={false} organize={organize} />;
+  return <TaskItem node={node} x={indent(X0, 0.5)} note={note} time={false} organize={organize} />;
 }
 
 /** earlier 只在活动视图里有。 */
@@ -42,14 +42,14 @@ export function Foot({ later, earlier }: { later: TaskNode[]; earlier?: TaskNode
   return (
     <div className="mx-2 shrink-0 border-t border-line pt-1.5 pb-2">
       <FootItem
-        item="later" icon={<AlarmClock aria-hidden className="size-3.5" />} name={t("snooze.title")} nodes={later}
+        item="later" icon={<AlarmClock aria-hidden className="size-icon" />} name={t("snooze.title")} nodes={later}
         renderKept={(node, top) => <LaterRow node={node} organize={top} />}
       >
         <ul>{later.map((node) => <LaterRow key={node.id} node={node} />)}</ul>
       </FootItem>
       {earlier && (
         <FootItem
-          item="earlier" icon={<Clock aria-hidden className="size-3.5" />} name={t("activity.earlier")} nodes={earlier}
+          item="earlier" icon={<Clock aria-hidden className="size-icon" />} name={t("activity.earlier")} nodes={earlier}
           renderKept={(node, top) => <BriefTask node={node} organize={top} time />}
         >
           <ul>{earlier.map((node) => <BriefTask key={node.id} node={node} time />)}</ul>

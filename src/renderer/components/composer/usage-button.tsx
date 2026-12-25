@@ -26,7 +26,7 @@ export function Usage({ id }: { id: string }) {
           {content}
         </PopoverTrigger>
       </Tooltip>
-      <PopoverPopup align="end" className="quiet-scroll w-80 overflow-y-auto p-3 text-xs"><UsageDetails id={id} /></PopoverPopup>
+      <PopoverPopup align="end" className="quiet-scroll w-80 overflow-y-auto p-3 text-meta"><UsageDetails id={id} /></PopoverPopup>
     </Popover>
   );
   return (

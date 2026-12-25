@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { DomoAvatar } from "./domo-avatar";
 
-const html = (props: Partial<Parameters<typeof DomoAvatar>[0]>) => renderToStaticMarkup(<DomoAvatar id="a" mood="idle" size={30} {...props} />);
+const html = (props: Partial<Parameters<typeof DomoAvatar>[0]>) => renderToStaticMarkup(<DomoAvatar id="a" mood="idle" size="30px" {...props} />);
 /** 显示出来的图层。 */
 const layers = (markup: string) => [...markup.matchAll(/<img [^>]*src="[^"]*\/([\w-]+)\.webp[^"]*"[^>]*class="([^"]*)"/g)]
   .flatMap(([, layer, classes]) => classes!.includes("invisible") ? [] : [layer]);
@@ -22,7 +22,7 @@ it("没设、不认识和图片没读到时显示默认形象", () => {
 });
 
 it("大小由参数决定", () => {
-  expect(html({ size: 72 })).toContain("width:72px;height:72px;border-radius:26%");
+  expect(html({ size: "72px" })).toContain("width:72px;height:72px;border-radius:26%");
 });
 
 it("上传的图片不叠图层，闲置时没有状态点", () => {

@@ -38,12 +38,12 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
   const row = (text: string, at: number) => <CodeLine key={at} number={at + 1} text={text} tokens={tokens[at]} />;
 
   return (
-    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code overflow-hidden rounded-lg border border-line bg-code">
-      <div className="flex h-8.5 items-center pr-2 pl-3.5 text-xs text-fg-subtle select-none">
+    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code overflow-hidden rounded-lg border border-line bg-code-surface">
+      <div className="flex h-8.5 items-center pr-2 pl-3.5 text-meta text-fg-subtle select-none">
         <span className="min-w-0 flex-1 truncate">{name}</span>
         <CopyButton text={code} className="opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
       </div>
-      <div className="overflow-x-auto pb-2.5 font-mono text-[12.5px] leading-[1.7] text-fg-body">
+      <div className="overflow-x-auto pb-2.5 font-mono text-code text-fg-body">
         <div className="w-max min-w-full">
           {lines.slice(0, PREVIEW).map(row)}
           <Fold>{lines.slice(PREVIEW).map((text, at) => row(text, at + PREVIEW))}</Fold>

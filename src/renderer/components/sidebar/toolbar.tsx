@@ -9,7 +9,7 @@ import { goBack, goForward, neighbor, useNavigation } from "@/state/navigation";
 import { toggleActivity, toggleSidebar, useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
 import { isFullPage, useApp } from "@/state/store";
 
-const iconButton = "no-drag [&_svg]:size-4";
+const iconButton = "no-drag [&_svg]:size-icon-toolbar";
 
 function Tool({ icon: Icon, label, keys, expanded, disabled, onClick }: {
   icon: LucideIcon; label: string; keys: string; expanded?: boolean; disabled?: boolean; onClick(): void;

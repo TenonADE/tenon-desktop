@@ -45,9 +45,9 @@ export function BackgroundSetting() {
         title={t("tool.title")} description={t("tool.desc")}
         action={!tool.installed && <Button disabled={saving} onClick={() => void update(window.tenon!.installTool(), "tool.failed")}>{t("tool.install")}</Button>}
       >
-        {tool.installed && <p className="selectable text-xs text-fg-muted">{t("tool.installed", { path: tool.path })}</p>}
+        {tool.installed && <p className="selectable text-meta text-fg-muted">{t("tool.installed", { path: tool.path })}</p>}
         {tool.installed && (
-          <div className="mt-2 text-xs text-fg-muted">
+          <div className="mt-2 text-meta text-fg-muted">
             <p>{t("tool.notOnPath")}</p>
             <code className="selectable mt-1 block rounded-md bg-sunken p-2 font-mono">{'export PATH="$HOME/.local/bin:$PATH"'}</code>
           </div>
@@ -65,7 +65,7 @@ export function AutostartHint() {
   if (!state || state.autostart) return null;
   return (
     <div role="status" className="mt-2 flex items-center gap-3 rounded-lg border border-line p-3">
-      <p className="min-w-0 flex-1 text-xs text-fg-muted">{t("background.lanHint")}</p>
+      <p className="min-w-0 flex-1 text-meta text-fg-muted">{t("background.lanHint")}</p>
       <Button disabled={saving} onClick={() => change({ autostart: true })}>{t("background.lanEnable")}</Button>
     </div>
   );

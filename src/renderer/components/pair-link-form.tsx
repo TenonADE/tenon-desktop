@@ -39,7 +39,7 @@ export function PairLinkForm({ label, placeholder, submitLabel, onSubmit }: {
         className="selectable h-9 rounded-md border border-line bg-sunken px-2.5 outline-none placeholder:text-fg-subtle focus:border-line-strong"
         value={link} disabled={busy} onChange={(event) => { setLink(event.target.value); setError(""); }}
       />
-      {error && <p role="alert" className="text-xs text-status-error">{error}</p>}
+      {error && <p role="alert" className="text-meta text-status-error">{error}</p>}
       <Button type="submit" variant="primary" className="self-end" disabled={busy || !link.trim()}>
         {busy && <Spinner />}{busy ? t("pair.busy") : submitLabel}
       </Button>

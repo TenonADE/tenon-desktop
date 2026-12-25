@@ -4,35 +4,34 @@ import { useState, type ReactNode } from "react";
 import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";
 
+// 位置都是 CSS 长度，随字号换档。
 /** 最外层的图标左缘。 */
-export const X0 = 8;
-/** 图标左缘到同行文字，也是下一层的缩进。 */
-export const STEP = 22;
-/** 没有图标的标题下面，内容缩进半层。 */
-export const HALF = STEP / 2;
+export const X0 = "8px";
+/** 往里缩进几层。一层是图标左缘到同行文字；没有图标的标题下面，内容缩进半层。 */
+export const indent = (x: string, levels = 1) => `calc(${x} + ${levels} * var(--tn-size-indent))`;
 
-/** 14 的图标加上到文字的间距，正好一层。 */
-export const iconSlot = "mr-2 flex w-3.5 shrink-0 items-center justify-center";
+/** 图标加上到文字的间距，正好一层。 */
+export const iconSlot = "mr-[calc(var(--tn-size-indent)-var(--tn-size-icon))] flex w-icon shrink-0 items-center justify-center";
 /** 行尾的说明和状态，出现按钮时让出位置。 */
-export const rowEnd = "ml-2 flex shrink-0 items-center gap-1.5 text-[11.5px] font-normal text-fg-subtle tabular-nums";
+export const rowEnd = "ml-2 flex shrink-0 items-center gap-1.5 text-meta font-normal text-fg-subtle tabular-nums";
 export const yieldToActions = "group-data-actions/row:group-hover/row:hidden group-data-actions/row:group-has-focus-visible/row:hidden group-data-open/row:hidden";
 export const rowActions = "absolute top-1/2 right-1.5 flex -translate-y-1/2 gap-0.5 opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 group-data-open/row:opacity-100";
-export const rowAction = "flex size-5 items-center justify-center rounded-sm text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover [&_svg]:size-3.5";
+export const rowAction = "flex size-5 items-center justify-center rounded-sm text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover [&_svg]:size-icon";
 
 export const Chevron = ({ open, className }: { open: boolean; className?: string }) =>
-  <ChevronRight aria-hidden className={cn("size-3 shrink-0 text-fg-subtle transition-[transform,opacity]", open && "rotate-90", className)} />;
+  <ChevronRight aria-hidden className={cn("size-icon-sm shrink-0 text-fg-subtle transition-[transform,opacity]", open && "rotate-90", className)} />;
 
 const levels = {
-  host: "h-8.5 text-[14.5px] font-semibold text-fg",
-  group: "h-7.5 text-[13.5px] font-medium text-fg-muted group-hover/row:text-fg",
-  project: "h-7.5 text-[13px] text-fg",
-  foot: "h-7.5 text-[13px] text-fg-muted group-hover/row:text-fg",
-  needs: "h-7.5 text-[13px] font-medium text-status-waiting",
+  host: "h-[calc(var(--tn-size-row)+4px)] text-title font-semibold text-fg",
+  group: "h-row text-ui font-medium text-fg-muted group-hover/row:text-fg",
+  project: "h-row text-ui text-fg",
+  foot: "h-row text-ui text-fg-muted group-hover/row:text-fg",
+  needs: "h-row text-ui font-medium text-status-waiting",
 };
 
 /** 可以折叠的标题行。没有图标时箭头占图标的位置，一直显示；有图标时箭头跟在名字后面，悬停才显示。 */
 export function HeadRow({ level, heading: Heading = "h3", x, open, onToggle, icon, name, label, note, title, after, end, actions, menu }: {
-  level: keyof typeof levels; heading?: "h2" | "h3" | "h4"; x: number; open: boolean; onToggle(): void;
+  level: keyof typeof levels; heading?: "h2" | "h3" | "h4"; x: string; open: boolean; onToggle(): void;
   icon?: ReactNode; name: string;
   /** 和名字不同的读屏名称和说明。 */
   label?: string; note?: string;

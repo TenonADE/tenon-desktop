@@ -46,7 +46,7 @@ export function ContextSetting() {
   return (
     <SettingsGroup ref={group} title={t("tidy.title")} description={t("tidy.desc")}>
       <ComputerSelect hosts={hosts} value={hostId} onChange={setPicked} />
-      <label className="flex items-center gap-2 text-xs">
+      <label className="flex items-center gap-2 text-meta">
         <span className="min-w-0 flex-1">{t("tidy.percent")}</span>
         <select aria-label={t("tidy.percent")} className={selectClass} disabled={!online || saving || percent === undefined} value={percent ?? ""}
           onChange={(event) => void save(Number(event.target.value))}>

@@ -57,7 +57,7 @@ function Meta({ item: { place, updatedAt }, hostId }: { item: PluginViewItem; ho
   const now = useApp((state) => state.now);
   const [where, name, rest] = useApp(useShallow((state) => place ? placeOf(state, hostId, place) : []));
   return (
-    <span className="mt-0.5 flex gap-2 text-[11.5px] text-fg-subtle">
+    <span className="mt-0.5 flex gap-2 text-meta text-fg-subtle">
       <HostPlace hostId={where} name={name ?? ""} rest={rest ?? ""} className="flex-1" />
       {updatedAt !== undefined && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0">{ago(updatedAt, now)}</time>}
     </span>
@@ -71,13 +71,13 @@ function Item({ item, scope }: { item: PluginViewItem; scope: Scope }) {
   const body = (
     <>
       {tone || status !== undefined ? <span className={cn("mx-1 mt-1.5 size-1.5 shrink-0 rounded-full", tone ? TONE[tone] : "bg-fg-subtle")} />
-        : item.icon && <PanelIcon name={item.icon} className="mt-[3px] size-3.5 shrink-0 text-fg-subtle" />}
+        : item.icon && <PanelIcon name={item.icon} className="mt-[3px] size-icon shrink-0 text-fg-subtle" />}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className="min-w-0 flex-1 text-[13px] wrap-break-word text-fg">{localized(item.title)}</span>
-          {status !== undefined && <span className={cn("shrink-0 text-xs", tone ? STATUS[tone] : "text-fg-muted")}>{localized(status)}</span>}
+          <span className="min-w-0 flex-1 text-ui wrap-break-word text-fg">{localized(item.title)}</span>
+          {status !== undefined && <span className={cn("shrink-0 text-meta", tone ? STATUS[tone] : "text-fg-muted")}>{localized(status)}</span>}
         </span>
-        {item.detail !== undefined && <span className="selectable block text-xs wrap-break-word whitespace-pre-wrap text-fg-muted">{localized(item.detail)}</span>}
+        {item.detail !== undefined && <span className="selectable block text-meta wrap-break-word whitespace-pre-wrap text-fg-muted">{localized(item.detail)}</span>}
         {(item.place || item.updatedAt !== undefined) && <Meta item={item} hostId={scope.hostId} />}
       </span>
     </>
@@ -102,18 +102,18 @@ function Group({ group, items, scope }: { group: PluginViewGroup; items: PluginV
   if (!items.length && group.empty === undefined) return null;
   const title = localized(group.title);
   const heading = <>{title}{items.length > 0 && <span className="font-normal text-fg-subtle tabular-nums">{items.length}</span>}</>;
-  const row = "flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fg-muted";
+  const row = "flex h-row w-full items-center gap-1.5 rounded-md px-2 text-meta font-medium text-fg-muted";
   return (
     <section aria-label={title}>
       <h3>
         {group.collapsed ? (
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(row, "outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus")}>
-            {heading}<ChevronRight aria-hidden className={cn("size-3.5 text-fg-subtle transition-transform", open && "rotate-90")} />
+            {heading}<ChevronRight aria-hidden className={cn("size-icon text-fg-subtle transition-transform", open && "rotate-90")} />
           </button>
         ) : <span className={row}>{heading}</span>}
       </h3>
       {open && (items.length ? <Items items={items} label={title} scope={scope} />
-        : <p className="px-2 py-1.5 text-xs text-fg-subtle">{localized(group.empty!)}</p>)}
+        : <p className="px-2 py-1.5 text-meta text-fg-subtle">{localized(group.empty!)}</p>)}
     </section>
   );
 }
@@ -136,15 +136,15 @@ function Content({ content, title, scope }: { content: PluginViewContent; title:
           <Actions ids={content.actions} scope={scope} />
           {loose.length > 0 && <Items items={loose} label={title} scope={scope} />}
           {groups.map((group) => <Group key={group.id} group={group} items={items.filter((item) => item.group === group.id)} scope={scope} />)}
-          {!items.length && !groups.length && <p className="px-2 py-1.5 text-xs text-fg-subtle">{content.empty === undefined ? t("panels.empty") : localized(content.empty)}</p>}
+          {!items.length && !groups.length && <p className="px-2 py-1.5 text-meta text-fg-subtle">{content.empty === undefined ? t("panels.empty") : localized(content.empty)}</p>}
         </>
       );
     }
     case "detail":
       return (
         <>
-          {content.text !== undefined && <p className="selectable text-[13px] whitespace-pre-wrap text-fg-body">{localized(content.text)}</p>}
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">
+          {content.text !== undefined && <p className="selectable text-ui whitespace-pre-wrap text-fg-body">{localized(content.text)}</p>}
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-ui">
             {content.fields.map((field, at) => (
               <div key={at} className="contents">
                 <dt className="text-fg-muted">{localized(field.label)}</dt>
@@ -160,7 +160,7 @@ function Content({ content, title, scope }: { content: PluginViewContent; title:
       const action = actions.find((item) => item.id === content.actionId);
       return (
         <>
-          {content.text !== undefined && <p className="selectable text-[13px] whitespace-pre-wrap text-fg-body">{localized(content.text)}</p>}
+          {content.text !== undefined && <p className="selectable text-ui whitespace-pre-wrap text-fg-body">{localized(content.text)}</p>}
           {action && <ActionForm key={JSON.stringify(content.values)} hostId={hostId} target={view} action={action} initial={content.values} />}
         </>
       );
@@ -179,7 +179,7 @@ export function NativeView({ hostId, plugin, view, title, compact }: {
   useEffect(() => watchPluginView(hostId, { pluginId, viewId, sessionId, projectId }), [hostId, pluginId, viewId, sessionId, projectId]);
   const error = state?.error ?? (plugin.status === "failed" ? plugin.error : undefined);
   if (error !== undefined) {
-    return compact ? <p className="px-2 py-1 text-xs text-status-error">{error}</p> : (
+    return compact ? <p className="px-2 py-1 text-meta text-status-error">{error}</p> : (
       <PanelNote title={t("panels.failed", { name: localized(plugin.manifest.name) })} detail={error}>
         <Button onClick={() => void loadPluginView(hostId, view, true)}>{t("common.retry")}</Button>
       </PanelNote>

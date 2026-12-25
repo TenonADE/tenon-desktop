@@ -11,7 +11,7 @@ function Icon({ className, children }: { className?: string; children: ReactNode
   return (
     <svg
       aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"
-      className={cn("size-4! shrink-0 stroke-1!", className)}
+      className={cn("size-icon-toolbar! shrink-0 stroke-1!", className)}
     >
       {children}
     </svg>
@@ -93,10 +93,10 @@ const own = <T extends object>(map: T, key = ""): T[keyof T] | undefined => Obje
 /** 不认识的内置图标显示 children，即默认图标。 */
 function PlaceIcon({ icon, className, children }: { icon?: DisplayIcon; className?: string; children: ReactNode }) {
   if (icon?.type === "emoji") {
-    return <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center text-sm leading-none", className)}>{icon.emoji}</span>;
+    return <span aria-hidden className={cn("flex size-icon-toolbar shrink-0 items-center justify-center text-ui leading-none", className)}>{icon.emoji}</span>;
   }
   const Builtin = own(BUILTIN_ICONS, icon?.name);
-  return Builtin ? createElement(Builtin, { className: cn("size-4 shrink-0", className, own(ICON_COLORS, icon?.color)) }) : children;
+  return Builtin ? createElement(Builtin, { className: cn("size-icon-toolbar shrink-0", className, own(ICON_COLORS, icon?.color)) }) : children;
 }
 
 export function HostIcon({ hostId, className }: { hostId: string | undefined; className?: string }) {
@@ -111,7 +111,7 @@ export const localNote = (hostId: string | undefined) => hostId === LOCAL_HOST ?
 export function LocalMark({ hostId, peerId, className }: { hostId?: string | undefined; peerId?: string | undefined; className?: string }) {
   useT();
   const note = localNote(useApp((state) => peerId ? peerHostId(state, peerId) : hostId));
-  return note && <span role="img" aria-label={note} title={note} className={cn("shrink-0 self-center text-link", className)}><MapPin className="size-3!" /></span>;
+  return note && <span role="img" aria-label={note} title={note} className={cn("shrink-0 self-center text-link", className)}><MapPin className="size-icon-sm!" /></span>;
 }
 
 /** 一行小字里的“电脑 · 项目”，rest 自带分隔符。放不下时先截项目，再截电脑名，标识不受影响。 */

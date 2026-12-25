@@ -36,17 +36,17 @@ export function ApprovalRow({ item, sessionId }: { item: ApprovalItem; sessionId
           <span className="shrink-0 text-fg-body">
             {!decision ? t("common.expired") : device ? t(`${DECIDED_LABEL[decision]}On`, { name: device }) : t(DECIDED_LABEL[decision])}
           </span>
-          {item.decidedBy === "unattended" && <span className="shrink-0 text-xs text-fg-subtle">{t("approval.byUnattended")}</span>}
+          {item.decidedBy === "unattended" && <span className="shrink-0 text-meta text-fg-subtle">{t("approval.byUnattended")}</span>}
           {byAgent && (
             <button
               type="button"
               onClick={() => openSession(byAgent.sessionId)}
-              className="max-w-[40%] shrink-0 truncate text-xs underline decoration-line-strong underline-offset-2 hover:text-fg"
+              className="max-w-[40%] shrink-0 truncate text-meta underline decoration-line-strong underline-offset-2 hover:text-fg"
             >
               {t("approval.byAgent", { name: agentTitle || t("approval.agentFallback") })}
             </button>
           )}
-          <span className="min-w-0 truncate text-xs text-fg-subtle" title={[byAgent?.reason, item.prompt].filter(Boolean).join("\n")}>
+          <span className="min-w-0 truncate text-meta text-fg-subtle" title={[byAgent?.reason, item.prompt].filter(Boolean).join("\n")}>
             {byAgent && `${byAgent.reason} · `}<span className={tool?.kind === "execute" ? "font-mono" : undefined}>{subject}</span>
           </span>
         </>

@@ -48,8 +48,8 @@ export function EnableMirror({ hostId, peerId, className, onEnabled }: {
   }
 
   return (
-    <div role="group" aria-label={t("mirror.title")} className={cn("space-y-2 text-xs text-fg-muted", className)}>
-      <p className="text-[13px] font-medium text-fg">{t("mirror.title")}</p>
+    <div role="group" aria-label={t("mirror.title")} className={cn("space-y-2 text-meta text-fg-muted", className)}>
+      <p className="text-ui font-medium text-fg">{t("mirror.title")}</p>
       <p>{t("mirror.why", { computer: sides[1]!.name })}</p>
       {off.length > 0 && <p>{t("mirror.off", { names: joinList(off) })}</p>}
       {elsewhere.length > 0

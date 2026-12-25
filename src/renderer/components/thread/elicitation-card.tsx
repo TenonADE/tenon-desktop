@@ -10,7 +10,7 @@ import { joinList, useT } from "@/i18n";
 import type { Translate } from "../../../shared/i18n";
 
 const inputClass =
-  "selectable h-7 min-w-0 flex-1 rounded-md border border-line bg-raised px-2.5 text-[13px] outline-none focus:border-line-strong placeholder:text-fg-subtle";
+  "selectable h-row min-w-0 flex-1 rounded-md border border-line bg-raised px-2.5 text-ui outline-none focus:border-line-strong placeholder:text-fg-subtle";
 
 function Field({ name, field, value, secret, onChange }: {
   name: string; field: McpFormField; value: Draft[string]; secret: boolean; onChange(value: Draft[string]): void;
@@ -131,7 +131,7 @@ function FormRequest({ item, form, sessionId }: { item: QuestionItem; form: McpF
       >
         {Object.entries(form.fields).map(([key, field]) => (
           <div key={key} className="flex flex-col gap-1">
-            <div className="flex items-start gap-2 text-xs">
+            <div className="flex items-start gap-2 text-meta">
               <span className="w-20 shrink-0 pt-1.5 text-fg-muted">
                 {field.label}{field.required && <span className="text-status-error"> *</span>}
               </span>
@@ -139,7 +139,7 @@ function FormRequest({ item, form, sessionId }: { item: QuestionItem; form: McpF
                 onChange={(value) => setDraft({ ...draft, [key]: value })} />
             </div>
             {(field.description || (touched && errors[key])) && (
-              <div className="ml-22 text-xs">
+              <div className="ml-22 text-meta">
                 {touched && errors[key] ? <span className="text-status-error">{errors[key]}</span>
                   : <span className="text-fg-subtle">{field.description}</span>}
               </div>
@@ -178,7 +178,7 @@ function UrlRequest({ item, link, sessionId }: { item: QuestionItem; link: McpUr
   return (
     <>
       <Prompt item={item} />
-      <div className="mt-2 text-xs">
+      <div className="mt-2 text-meta">
         {url ? (
           <>
             <div>{t("elicitation.willOpen")} <span className="font-medium">{url.host}</span></div>

@@ -8,7 +8,7 @@ import { chatsLeaving, moveProjects, setChatGroup, snooze, updateGroup } from "@
 import { useShell, type ProjectMove } from "@/state/shell";
 import { savedGroups, useApp } from "@/state/store";
 
-const inputClass = "h-8 w-full rounded-md border border-line bg-sunken px-2 outline-none focus:border-focus";
+const inputClass = "h-button w-full rounded-md border border-line bg-sunken px-2 outline-none focus:border-focus";
 
 /** 只有一个输入框的弹窗，回车或点“保存”提交。 */
 function Ask({ title, onClose, onSubmit, children }: { title: string; onClose(): void; onSubmit(value: string): void; children: ReactNode }) {

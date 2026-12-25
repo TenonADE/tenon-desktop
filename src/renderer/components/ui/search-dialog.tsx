@@ -13,10 +13,10 @@ export const searchItem =
 export function SearchField({ label, placeholder }: { label: string; placeholder: string }) {
   return (
     <div className="flex h-12 items-center gap-2.5 border-b border-line px-4">
-      <Search aria-hidden className="size-4 shrink-0 text-fg-muted" />
+      <Search aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />
       <Autocomplete.Input
         aria-label={label} placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-subtle"
+        className="min-w-0 flex-1 bg-transparent text-title text-fg outline-none placeholder:text-fg-subtle"
       />
     </div>
   );
@@ -34,7 +34,7 @@ function Hint({ keys, children }: { keys: string[]; children: ReactNode }) {
 export function SearchHints() {
   const t = useT();
   return (
-    <div className="flex h-9.5 items-center gap-3.5 border-t border-line px-3.5 text-xs text-fg-subtle">
+    <div className="flex h-9.5 items-center gap-3.5 border-t border-line px-3.5 text-meta text-fg-subtle">
       <Hint keys={["↑", "↓"]}>{t("palette.hintSelect")}</Hint>
       <Hint keys={["↵"]}>{t("palette.hintOpen")}</Hint>
       <Hint keys={["Esc"]}>{t("palette.hintClose")}</Hint>

@@ -187,7 +187,7 @@ function Window({ window }: { window: QuotaWindow }) {
     <div className="mt-2">
       <div className="flex justify-between gap-3 tabular-nums"><span>{window.label}</span><span className="text-fg-muted">{quotaText(window)}</span></div>
       {ratio !== undefined && <Bar ratio={ratio} className={cn("mt-1", ratio < 0.8 && "text-link")} />}
-      <div className="mt-0.5 text-[11px] text-fg-subtle">{t("usage.updatedAt", { time: formatTime(window.updatedAt) })}</div>
+      <div className="mt-0.5 text-meta text-fg-subtle">{t("usage.updatedAt", { time: formatTime(window.updatedAt) })}</div>
     </div>
   );
 }

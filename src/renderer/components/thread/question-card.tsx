@@ -26,7 +26,7 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
   const answer = expired ? "" : answerText(item, t);
   return (
     <div className={cn(cardClass, "selectable px-4 pt-3 pb-3.5")}>
-      <div className="flex items-center gap-2.5 font-medium text-fg [&_svg]:size-4 [&_svg]:shrink-0">
+      <div className="flex items-center gap-2.5 font-medium text-fg [&_svg]:size-icon-toolbar [&_svg]:shrink-0">
         {expired ? <CircleX className="text-fg-subtle" /> : <CircleCheck className="text-status-success" />}
         <span>{expired ? t("common.expired") : device ? t("question.answeredOn", { name: device }) : t("question.answered")}</span>
         {item.elicitation && (
@@ -34,7 +34,7 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
         )}
       </div>
       <div className="pt-1.5 pl-6.5">
-        <div className="text-[12.5px] whitespace-pre-wrap text-fg-subtle">{item.prompt}</div>
+        <div className="text-ui whitespace-pre-wrap text-fg-subtle">{item.prompt}</div>
         {answer && <div className="whitespace-pre-wrap text-fg">{answer}</div>}
       </div>
     </div>
@@ -95,7 +95,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
               aria-label={t("question.answerLabel")}
               autoComplete="off"
               placeholder={t(item.secret ? "question.secretPlaceholder" : "question.placeholder")}
-              className="selectable h-7 min-w-0 flex-1 rounded-md border border-line bg-raised px-2.5 text-[13px] outline-none focus:border-line-strong placeholder:text-fg-subtle"
+              className="selectable h-row min-w-0 flex-1 rounded-md border border-line bg-raised px-2.5 text-ui outline-none focus:border-line-strong placeholder:text-fg-subtle"
             />
           )}
           <Button variant="primary" className="ml-auto" disabled={!valid} onClick={() => submit()}>

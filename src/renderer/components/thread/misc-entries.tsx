@@ -18,7 +18,7 @@ export function NoticeRow({ item }: { item: NoticeItem }) {
 export function ErrorCard({ item }: { item: ErrorItem }) {
   return (
     <div className={cn(cardClass, "flex gap-2.5 px-3.5 py-2.5")}>
-      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-status-error" />
+      <TriangleAlert className="mt-0.5 size-icon-toolbar shrink-0 text-status-error" />
       <span className="selectable min-w-0 break-words whitespace-pre-wrap text-fg">{item.message}</span>
     </div>
   );
@@ -52,7 +52,7 @@ export function PlanBlock({ item }: { item: PlanItem }) {
         {item.steps.length > 0 && (
           <ol className="space-y-1">
             {item.steps.map((step, at) => (
-              <li key={at} className="flex gap-2 [&_svg]:mt-[3px] [&_svg]:size-[13px] [&_svg]:shrink-0">
+              <li key={at} className="flex gap-2 [&_svg]:mt-[3px] [&_svg]:size-icon [&_svg]:shrink-0">
                 {STEP_ICON[step.status]}
                 <span className="sr-only">{t(`item.${step.status}`)}</span>
                 <span className={step.status === "running" ? "text-fg" : undefined}>{step.text}</span>

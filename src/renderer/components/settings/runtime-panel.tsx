@@ -101,10 +101,10 @@ function HandToAgent({ hostId, runtime, message, onDone }: { hostId: string; run
         ) : (
           <div role="radiogroup" aria-label={t("runtime.handRuntime")} className="flex flex-col gap-1">
             {candidates.map((item) => (
-              <label key={item.id} className="flex h-7 items-center gap-2 rounded-md px-2 hover:bg-hover">
+              <label key={item.id} className="flex h-row items-center gap-2 rounded-md px-2 hover:bg-hover">
                 <input type="radio" name="agent-runtime" checked={chosen === item.id} onChange={() => setTarget(item.id)} />
                 {item.harness}/{item.accountId}
-                {item.cliVersion && <span className="text-xs text-fg-muted">v{item.cliVersion}</span>}
+                {item.cliVersion && <span className="text-meta text-fg-muted">v{item.cliVersion}</span>}
               </label>
             ))}
           </div>
@@ -165,19 +165,19 @@ function CliUpdate({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
         )}
       </Line>
       {failure !== undefined && (
-        <div className="mt-1 rounded-md border border-status-error/40 bg-status-error-surface p-2 text-xs">
+        <div className="mt-1 rounded-md border border-status-error/40 bg-status-error-surface p-2 text-meta">
           <div className="flex items-center gap-2">
             <button
               type="button" aria-expanded={showRaw} onClick={() => setShowRaw(!showRaw)}
               className="flex min-w-0 flex-1 items-center gap-1 text-left text-status-error"
             >
-              <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", showRaw && "rotate-90")} />
+              <ChevronRight className={cn("size-icon shrink-0 transition-transform", showRaw && "rotate-90")} />
               {t("runtime.updateFailed")}
             </button>
             <HandToAgent hostId={hostId} runtime={runtime} message={failure} onDone={() => setFailure(undefined)} />
           </div>
           {showRaw && (
-            <pre className="selectable mt-1.5 max-h-48 overflow-auto rounded bg-code p-2 font-mono whitespace-pre-wrap">
+            <pre className="selectable mt-1.5 max-h-48 overflow-auto rounded bg-code-surface p-2 font-mono whitespace-pre-wrap">
               {failure}
             </pre>
           )}
@@ -189,7 +189,7 @@ function CliUpdate({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-7 items-center gap-2 text-xs text-fg-muted">
+    <div className="flex min-h-row items-center gap-2 text-meta text-fg-muted">
       <span className="w-16 shrink-0 text-fg-subtle">{label}</span>
       {children}
     </div>
@@ -209,7 +209,7 @@ function RuntimeRow({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
           {status === "discovering" && <Spinner className="size-2.5" />}
           {discoveryLabel(status)}
         </Pill>
-        {runtime.cliVersion && <span className="text-xs text-fg-muted">v{runtime.cliVersion}</span>}
+        {runtime.cliVersion && <span className="text-meta text-fg-muted">v{runtime.cliVersion}</span>}
         <Button
           size="sm" variant="ghost" className="ml-auto" disabled={!!busy} aria-label={`${t("common.refresh")} ${runtime.harness}/${runtime.accountId}`}
           onClick={() => void run("refresh", () => refreshRuntime(hostId, runtime.id), (error) => toastError(t("common.refreshFailed"), errorText(error)))}
@@ -217,7 +217,7 @@ function RuntimeRow({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
           {busy ? <Spinner /> : <RefreshCw />}{t("common.refresh")}
         </Button>
       </div>
-      {hint && <p className={cn("mt-1 text-xs", status === "failed" ? "text-status-error" : "text-fg-muted")}>{hint}</p>}
+      {hint && <p className={cn("mt-1 text-meta", status === "failed" ? "text-status-error" : "text-fg-muted")}>{hint}</p>}
       {status !== "not-installed" && status !== "discovering" && (
         <div className="mt-2 flex flex-col gap-1">
           {status === "ready" && <Quota hostId={hostId} runtime={runtime} />}

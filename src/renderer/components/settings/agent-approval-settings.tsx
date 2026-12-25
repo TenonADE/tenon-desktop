@@ -24,7 +24,7 @@ export function AgentApprovalSettings({ host }: { host: HostState }) {
         disabled={approval?.readOnly}
         onChange={(superAgent) => void setAgentApproval(hostId, { superAgent })}
       />
-      {approval?.readOnly && <p role="note" className="text-xs text-fg-muted">{t("settings.agentApprovalDenied")}</p>}
+      {approval?.readOnly && <p role="note" className="text-meta text-fg-muted">{t("settings.agentApprovalDenied")}</p>}
     </>
   );
 }

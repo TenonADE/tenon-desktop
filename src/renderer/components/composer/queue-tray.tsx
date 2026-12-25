@@ -19,12 +19,12 @@ function Row({ id, item }: { id: string; item: Queued }) {
   const steering = item.sent?.type === "SteerTurn";
   return (
     <li className="flex h-8.5 items-center gap-2 border-line pr-2 pl-3 not-first:border-t">
-      {!item.sent ? <Clock className="size-3.5 shrink-0 text-fg-subtle" />
-        : online ? <Spinner className="text-fg-subtle" /> : <Zap className="size-3.5 shrink-0 text-fg-subtle" />}
+      {!item.sent ? <Clock className="size-icon shrink-0 text-fg-subtle" />
+        : online ? <Spinner className="text-fg-subtle" /> : <Zap className="size-icon shrink-0 text-fg-subtle" />}
       <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
       {item.text && count > 0 && (
         <span aria-label={t("attach.count", { count })} title={attachmentLabel(item.attachments)} role="img" className="flex shrink-0 items-center gap-1 text-fg-subtle">
-          <Paperclip className="size-3" />{count}
+          <Paperclip className="size-icon-sm" />{count}
         </span>
       )}
       {item.sent ? (
@@ -56,7 +56,7 @@ export function QueueTray({ id }: { id: string }) {
   const items = box?.items.filter((item) => !item.direct || !online) ?? [];
   if (items.length === 0) return null;
   return (
-    <div className="mx-3 animate-[composer-rise_var(--tn-duration-slow)_cubic-bezier(0.22,1,0.36,1)] rounded-t-xl border border-b-0 border-line bg-sunken text-xs">
+    <div className="mx-3 animate-[composer-rise_var(--tn-duration-slow)_cubic-bezier(0.22,1,0.36,1)] rounded-t-xl border border-b-0 border-line bg-sunken text-meta">
       {box?.paused && (
         <div className="flex h-8.5 items-center gap-2 border-b border-line pr-2 pl-3 text-status-waiting">
           <span className="min-w-0 flex-1 truncate">{t("queue.paused")}</span>
