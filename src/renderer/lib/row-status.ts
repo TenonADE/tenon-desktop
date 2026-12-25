@@ -1,7 +1,7 @@
 // 会话行尾 StatusSlot 的状态。一次只显示一种，按优先级取第一个成立的。
 import { hasBackgroundWork, type SessionSlice } from "../state/session-reducer";
 
-export type RowStatus = "waiting" | "error" | "running" | "interrupted" | "background" | "starting" | "unread" | "idle";
+export type RowStatus = "waiting" | "error" | "running" | "interrupted" | "background" | "starting" | "unread" | "stale" | "idle";
 
 export interface RowFacts {
   /** 有待处理的审批、提问或提问卡。 */

@@ -170,6 +170,7 @@ interface Subscription {
   caughtUp?: boolean;
   /** 自上次补发额度以来消费的条数。 */
   consumed: number;
+  retryTimer?: ReturnType<typeof setTimeout>;
   resyncing: boolean;
   active: boolean;
 }
@@ -423,6 +424,7 @@ export class ProtocolClient {
   private unsubscribe(sessionId: string): void {
     const sub = this.subscriptions.get(sessionId);
     if (!sub) return;
+    clearTimeout(sub.retryTimer);
     sub.active = false;
     this.subscriptions.delete(sessionId);
     this.closeStream(sub);
@@ -437,13 +439,18 @@ export class ProtocolClient {
     this.requestOn(link, { type: "Unsubscribe", streamId }).catch(() => {});
   }
 
-  private async openStream(link: Link, sub: Subscription): Promise<void> {
+  private async openStream(link: Link, sub: Subscription, attempt = 0): Promise<void> {
     let subscribed: Subscribed;
     try {
       subscribed = await this.requestOn(link, { type: "Subscribe", sessionId: sub.sessionId, cursor: sub.cursor });
     } catch (error) {
-      this.loadFailed(sub, error);
-      return; // 断线时由重连重新订阅。
+      // 换线和断线由新连接接管，单条订阅失败先告诉界面，再只重试这一条。
+      if (!sub.active || link !== this.link) return;
+      if (!attempt) this.loadFailed(sub, error);
+      const delays = this.reconnectDelays;
+      const delay = delays[Math.min(attempt, delays.length - 1)] ?? 1000;
+      sub.retryTimer = setTimeout(() => void this.openStream(link, sub, attempt + 1), delay);
+      return;
     }
     // 等待期间换了途径，已在新连接上重新订阅，旧连接随后关闭。
     if (link !== this.link) return;
@@ -590,6 +597,7 @@ export class ProtocolClient {
   private detach(): void {
     this.features = negotiatePeerFeatures();
     for (const sub of this.subscriptions.values()) {
+      clearTimeout(sub.retryTimer);
       sub.streamId = undefined;
       sub.consumed = 0;
     }

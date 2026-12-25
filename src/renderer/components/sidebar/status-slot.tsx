@@ -1,4 +1,4 @@
-import { HourglassMediumIcon, WarningIcon } from "@phosphor-icons/react";
+import { ClockCounterClockwiseIcon, HourglassMediumIcon, WarningIcon } from "@phosphor-icons/react";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/cn";
@@ -9,6 +9,7 @@ export const statusLabels = {
   waiting: "status.waiting",
   error: "status.error",
   running: "status.running",
+  stale: "status.stale",
   interrupted: "status.interrupted",
   background: "status.background",
   starting: "status.starting",
@@ -23,6 +24,7 @@ export function StatusMark({ status }: { status: Exclude<RowStatus, "idle"> }) {
   switch (status) {
     case "waiting": return <StatusDot tone="waiting" className="animate-none" />;
     case "error": return <WarningIcon aria-hidden className="size-icon text-status-error" />;
+    case "stale": return <ClockCounterClockwiseIcon aria-hidden className="size-icon text-fg-muted" />;
     case "running": return <Hop className="text-status-running" />;
     // 不动，和正在回复的跳动点区分开。
     case "background": return <HourglassMediumIcon aria-hidden className="size-icon text-status-background" />;

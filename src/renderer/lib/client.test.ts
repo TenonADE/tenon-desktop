@@ -2,7 +2,7 @@ import {
   PROTOCOL_VERSIONS, type Command, type Credit, type ListRuntimesResult, type Request, type Runtime, type RuntimeUpdated, type SessionEvent,
   type PeerTarget, type SetSuperAgentSettings, type Snapshot, type Subscribe,
 } from "@tenonade/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DESKTOP_FEATURES, ProtocolClient, type ConnectionStatus } from "./client";
 import { MockDaemon } from "./mock/mock-daemon";
 import { RequestError } from "./client";
@@ -718,4 +718,33 @@ it("旧 daemon 缺多机能力时不试发新命令，远端添加项目额外�
   const { client } = await connect(daemon);
   await expect(client.request({ type: "AddProject", path: "/app" })).resolves.toMatchObject({ type: "Project", path: "/app" });
   client.stop();
+});
+
+it("单条订阅失败按退避重试，沿用游标，退订和停止后不再尝试", async () => {
+  vi.useFakeTimers();
+  const subscribe = vi.fn<(command: Subscribe) => never>(() => { throw new Error("busy"); });
+  const daemon = new MockDaemon({ commands: { Subscribe: subscribe } });
+  const client = new ProtocolClient({ open: daemon.open, reconnectDelaysMs: [100, 200] });
+  const handlers = { onEvent: () => {}, onSnapshot: () => {} };
+  try {
+    client.start();
+    const cancel = client.subscribe("s", handlers, 7);
+    await vi.advanceTimersByTimeAsync(99);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(subscribe).toHaveBeenNthCalledWith(3, { type: "Subscribe", sessionId: "s", cursor: 7 });
+    cancel();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(subscribe).toHaveBeenCalledTimes(3);
+    client.subscribe("s", handlers);
+    await vi.advanceTimersByTimeAsync(0);
+    client.stop();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(subscribe).toHaveBeenCalledTimes(4);
+  } finally {
+    client.stop();
+    vi.useRealTimers();
+  }
 });

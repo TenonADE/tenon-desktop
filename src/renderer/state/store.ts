@@ -405,28 +405,34 @@ export const canTogglePlugin = (host: HostState, plugin: PluginInfo) =>
 
 export const isScratch = (project: Project | undefined) => project?.kind === "scratch";
 
-/** 不查后台工作的状态，不遍历历史条目。 */
+/** 断线和重连补推期间，轮次信息只是最后一次看到的状态。 */
+export const sessionLive = (state: AppState, id: string) => sessionOnline(state, id) && state.sessions[id]?.stream === "live";
+
 function selectForeground(state: AppState, id: string): RowStatus {
   const slice = state.sessions[id];
   if (!slice) return "starting";
-  return deriveRowStatus({ ...rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false), due: reminderOf(state, id) === "due" });
+  const status = deriveRowStatus({ ...rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false), due: reminderOf(state, id) === "due" });
+  if (!sessionLive(state, id) && (status === "running" || status === "starting")) return "stale";
+  return status;
 }
 
 /** 要靠后台工作决定状态的会话才返回，其余为 undefined。 */
 const selectQuiet = (state: AppState, id: string) =>
   belowBackground(selectForeground(state, id)) && reminderOf(state, id) !== "due" ? state.sessions[id] : undefined;
 
+const backgroundStatus = (slice: SessionSlice | undefined): RowStatus | undefined =>
+  slice && hasBackgroundWork(slice) ? slice.stream === "live" ? "background" : "stale" : undefined;
+
 export function selectRowStatus(state: AppState, id: string): RowStatus {
-  const quiet = selectQuiet(state, id);
-  return quiet && hasBackgroundWork(quiet) ? "background" : selectForeground(state, id);
+  return backgroundStatus(selectQuiet(state, id)) ?? selectForeground(state, id);
 }
 
 /** 几个会话的状态，和 ids 一一对应。其他会话流式输出时，不重新遍历这些会话的历史。 */
 export function useRowStatuses(ids: string[]): RowStatus[] {
   const statuses = useApp(useShallow((state) => ids.map((id) => selectForeground(state, id))));
   const quiet = useApp(useShallow((state) => ids.map((id) => selectQuiet(state, id))));
-  const background = useMemo(() => quiet.map((slice) => !!slice && hasBackgroundWork(slice)), [quiet]);
-  return statuses.map((status, index) => background[index] ? "background" : status);
+  const background = useMemo(() => quiet.map(backgroundStatus), [quiet]);
+  return statuses.map((status, index) => background[index] ?? status);
 }
 
 export const useRowStatus = (id: string) => useRowStatuses([id])[0]!;

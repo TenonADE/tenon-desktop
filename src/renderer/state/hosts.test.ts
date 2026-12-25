@@ -13,7 +13,7 @@ import {
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
 import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment } from "./attachments";
-import { canAddProject, displayLocked, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
+import { canAddProject, displayLocked, LOCAL_HOST, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -841,4 +841,16 @@ it("交办登记里的旧名称换成那台电脑现在的名称", async () => {
   await vi.waitFor(() => expect(state().hosts.local.peers[0]?.name).toBe("B"));
   await updateDisplay(B, undefined, { name: "书房" });
   expect(state().hosts.local.peers[0]?.name).toBe("书房");
+});
+
+it("断线保留最后一轮，重新追上事件流后才恢复运行标记", async () => {
+  remote.startTurn(second, "run", undefined, false);
+  await vi.waitFor(() => expect(selectRowStatus(state(), second)).toBe("running"));
+  const turn = state().sessions[second]!.activeTurnId;
+  setMockOnline(B, false);
+  await vi.waitFor(() => expect(state().hosts[B]!.connection.status).not.toBe("open"));
+  expect(state().sessions[second]!.activeTurnId).toBe(turn);
+  expect(selectRowStatus(state(), second)).toBe("stale");
+  setMockOnline(B, true);
+  await vi.waitFor(() => expect(selectRowStatus(state(), second)).toBe("running"));
 });
