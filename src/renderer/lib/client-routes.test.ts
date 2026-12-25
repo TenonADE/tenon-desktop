@@ -307,3 +307,16 @@ it("打开着的面板留在原来的连接上，那条断开时通知重新打�
   expect(client.route).toBe("direct");
   client.stop();
 });
+
+it("后台服务正在更新时没拨通，不算没能启动", async () => {
+  const client = new ProtocolClient({ open: async () => { throw new OpenError("正在更新", failure); } });
+  let failure: OpenError["failure"] = "updating";
+  client.start();
+  await settle();
+  expect(client.failed).toBe(false);
+  failure = undefined;
+  client.retry();
+  await settle();
+  expect(client.failed).toBe(true);
+  client.stop();
+});

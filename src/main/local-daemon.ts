@@ -4,7 +4,7 @@
 // TENON_HOME/runtime/<版本>，daemon、登录项和命令行工具都从那里运行，App 被移动、替换、
 // 推出安装盘或被系统放到随机路径时都不受影响。开发时直接用 desktop 仓库旁边的 daemon 构建产物。
 import { spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { app, BrowserWindow, dialog, type MessageBoxOptions } from "electron";
@@ -18,6 +18,12 @@ const COMMAND_TIMEOUT_MS = 20_000;
 
 export function tenonHome(): string {
   return process.env.TENON_HOME ?? join(homedir(), ".tenon");
+}
+
+/** 别的设备或 SSH 脚本正在更新本机的后台服务，两种都用这个目录互斥。更新任务中断后会留下目录，10 分钟没有变化就不算。 */
+export function daemonUpdating(): boolean {
+  const lock = statSync(join(tenonHome(), ".updating"), { throwIfNoEntry: false });
+  return !!lock && Date.now() - lock.mtimeMs < 10 * 60_000;
 }
 
 interface Cli { command: string; entry: string; env: NodeJS.ProcessEnv }

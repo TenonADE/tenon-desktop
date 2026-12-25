@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { collaboration, createAgent, entries, shot, withDesktop } from "./desktop";
@@ -89,6 +89,21 @@ test("真实 daemon · 后台服务没能启动时写明，能看原因，重试
     await retry.click();
     await expect(banner).toBeHidden();
     await expect(box(page)).toBeEditable();
+  });
+});
+
+test("真实 daemon · 后台服务正在更新时只写正在连接，更新中断后仍连不上才写没能启动", async () => {
+  await withDesktop("first-run-updating", async (start, home) => {
+    writeFileSync(join(home, "config.json"), "{");
+    mkdirSync(join(home, ".updating"));
+    const page = await start();
+    const banner = page.getByRole("status").filter({ hasText: "后台服务没能启动" });
+    await expect(page.getByText(/正在连接/)).toBeVisible();
+    // 留够几轮拨号的时间。
+    await page.waitForTimeout(4000);
+    await expect(banner).toHaveCount(0);
+    rmSync(join(home, ".updating"), { recursive: true });
+    await expect(banner).toBeVisible({ timeout: 40_000 });
   });
 });
 

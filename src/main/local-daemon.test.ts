@@ -1,5 +1,5 @@
 // 安装版的后台运行环境：按版本复制的运行时。
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 const showMessageBox = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<{ response: number }>>());
 const mainWindow = vi.hoisted(() => ({}));
 vi.mock("electron", () => ({ app: { isPackaged: true }, BrowserWindow: { getAllWindows: () => [mainWindow] }, dialog: { showMessageBox } }));
-const { installRuntime } = await import("./local-daemon");
+const { daemonUpdating, installRuntime } = await import("./local-daemon");
 
 const roots: string[] = [];
 const temporary = () => {
@@ -42,6 +42,18 @@ it("按版本复制运行时，App 移走后仍完整", async () => {
   expect(readFileSync(join(second, "MacOS/Tenon"), "utf8")).toBe("two");
   await expect(installRuntime(app, root, "1.0.0+c")).rejects.toThrow("No such file");
   expect(existsSync(join(root, "1.0.0+c"))).toBe(false);
+});
+
+it("更新任务的目录在、且最近有变化时算正在更新，中断后留下的不算", () => {
+  const home = temporary();
+  vi.stubEnv("TENON_HOME", home);
+  expect(daemonUpdating()).toBe(false);
+  const lock = join(home, ".updating");
+  mkdirSync(lock);
+  expect(daemonUpdating()).toBe(true);
+  const old = Date.now() / 1000 - 11 * 60;
+  utimesSync(lock, old, old);
+  expect(daemonUpdating()).toBe(false);
 });
 
 const V0 = "0.1.0+000000000000", V1 = "0.2.0-alpha.1+111111111111", V2 = "0.2.0-alpha.2+222222222222";

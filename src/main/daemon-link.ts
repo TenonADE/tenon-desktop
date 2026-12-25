@@ -10,7 +10,7 @@ import { failureOf, type HostDirectory } from "./hosts";
 import type { DaemonLink } from "./remote-link";
 import { Channels, LOCAL_HOST, MAX_LINE_BYTES, type LinkClosed, type Route, type TransportOpenResult } from "../shared/bridge";
 import { t } from "./language";
-import { prepareDaemon, startDaemon, tenonHome } from "./local-daemon";
+import { daemonUpdating, prepareDaemon, startDaemon, tenonHome } from "./local-daemon";
 
 const CONNECT_RETRIES = 10;
 const CONNECT_RETRY_DELAY_MS = 200;
@@ -139,6 +139,8 @@ export async function openTransport(
     }
   }
   links.set(close, hostId);
+  // 更新可能在拨号期间开始或刚好结束，前后各看一次。
+  const updating = hostId === LOCAL_HOST && daemonUpdating();
   try {
     link = hostId === LOCAL_HOST
       ? localLink(await connectDaemon())
@@ -171,6 +173,7 @@ export async function openTransport(
     return { ok: true };
   } catch (error) {
     close(t("main.connectFailed"));
+    if (updating || (hostId === LOCAL_HOST && daemonUpdating())) return { ok: false, error: t("main.daemonUpdating"), failure: "updating" };
     return {
       ok: false, error: error instanceof Error ? error.message : t("main.connectFailed"),
       failure: failureOf(error),

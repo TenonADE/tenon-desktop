@@ -76,9 +76,10 @@ export type DialFailure = "unreachable" | "relayUnreachable" | "relayLimited" | 
  * 另外几种不属于网络问题：
  * - unavailable：没有这条途径；
  * - rejected：对方不再信任本机，停止重连，等重新配对；
- * - incompatible：版本不兼容，隔较长时间再试，任一端更新后自动恢复。
+ * - incompatible：版本不兼容，隔较长时间再试，任一端更新后自动恢复；
+ * - updating：本机后台服务正在更新，换好后就能连上。
  */
-export type OpenFailure = DialFailure | "unavailable" | "rejected" | "incompatible";
+export type OpenFailure = DialFailure | "unavailable" | "rejected" | "incompatible" | "updating";
 
 export type TransportOpenResult = { ok: true } | { ok: false; error: string; failure?: OpenFailure };
 
