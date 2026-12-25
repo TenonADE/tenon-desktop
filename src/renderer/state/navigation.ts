@@ -35,6 +35,9 @@ function locate({ page, selectedId, draft }: AppState): Visit {
   const { topic, autoRuntime, runtimeId, remote, config, hostId, projectId } = draft;
   return topic ? { at, topic: topic.mainId, ...(!autoRuntime && { picked: { runtimeId, remote, config } }) } : { at, hostId, projectId };
 }
+/** 每台电脑只有一份新对话草稿，以前去过的那几条也换成它现在的项目，免得点回去把写好的话配上旧项目。 */
+const sync = (visits: Visit[], { hostId, projectId }: Visit) =>
+  hostId ? visits.map((visit) => visit.hostId === hostId ? { ...visit, projectId } : visit) : visits;
 const same = (a: Visit, b: Visit) => a.page === b.page && a.sessionId === b.sessionId && a.topic === b.topic && a.hostId === b.hostId;
 
 export const useNavigation = create<Navigation>(() => ({ visits: [locate(useApp.getState())], index: 0 }));
@@ -54,11 +57,11 @@ useApp.subscribe((state, before) => {
   const last = locate(before);
   // 后退、前进时先移动 index 再打开，走到这里位置已经一致。在草稿里换了项目或助手也是原地更新。
   if (same(visit, here) || (same(last, here) && moved(state, last, visit))) {
-    useNavigation.setState({ visits: visits.with(index, { ...visit, at: here.at }) });
+    useNavigation.setState({ visits: sync(visits.with(index, { ...visit, at: here.at }), visit) });
     return;
   }
   if (same(visit, last)) return;
-  const next = [...visits.slice(0, index + 1), visit].slice(-LIMIT);
+  const next = sync([...visits.slice(0, index + 1), visit].slice(-LIMIT), visit);
   useNavigation.setState({ visits: next, index: next.length - 1 });
 });
 

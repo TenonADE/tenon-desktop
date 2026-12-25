@@ -110,6 +110,17 @@ describe("后退、前进和浏览记录", () => {
     flushInputs();
   });
 
+  it("同一台电脑换项目写了新对话后，回到以前那条仍是现在的项目，不配上旧项目", () => {
+    const [first, second] = useApp.getState().hosts.local.projects.filter(({ kind }) => kind !== "scratch");
+    newDraft({ projectId: first!.id });
+    selectSession(a);
+    newDraft({ projectId: second!.id });
+    goBack();
+    goBack();
+    expect(useApp.getState()).toMatchObject({ selectedId: null, draft: { projectId: second!.id } });
+    expect(useNavigation.getState().visits.map(({ projectId }) => projectId)).toEqual([second!.id, undefined, second!.id]);
+  });
+
   it("空的新对话换了电脑还是同一条，记录里换成新的电脑", () => {
     const there = Object.keys(useApp.getState().hosts).find((id) => id !== LOCAL_HOST)!;
     newDraft({ hostId: there });
