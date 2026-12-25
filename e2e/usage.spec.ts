@@ -31,7 +31,7 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
     await expect(stats(page)).toHaveText("48 秒 · 输出 3.5K token · 98 token/秒");
     await shot(page, "turn-end");
     let popup = await details(page, /^上下文 37%/);
-    for (const text of ["Messages", "后过期", "本轮", "整个任务", "缓存命中率", "$1.28", "有些请求没有报告输出"]) await expect(popup).toContainText(text);
+    for (const text of ["Messages", "后过期", "本轮", "整个对话", "缓存命中率", "$1.28", "有些请求没有报告输出"]) await expect(popup).toContainText(text);
     await expect(popup).toContainText("Claude 额度");
     await expect(popup.locator("[data-request]")).toHaveCount(11);
     await shot(page, "details-light");

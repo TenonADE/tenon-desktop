@@ -28,7 +28,7 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
     await page.getByRole("button", { name: "@登录重构", exact: true }).click();
     await expect(page.getByText("按第二个方案继续", { exact: true })).toBeVisible();
     await expect(page.getByRole("main").getByText("完成：已按回复继续", { exact: true })).toBeVisible();
-    const from = page.getByRole("button", { name: "来自任务 帮我回复 @登录重构 的回复" });
+    const from = page.getByRole("button", { name: "来自“帮我回复 @登录重构”" });
     await expect(from).toBeInViewport();
     await shot(page, "collaboration-reply");
     await from.click();
@@ -41,7 +41,7 @@ async function openMemory(page: Page) {
   await entries(page).getByRole("button", { name: "插件", exact: true }).click();
   await page.getByRole("button", { name: "查看 Memory 的详情" }).click();
   const plugins = page.getByRole("region", { name: "插件" });
-  return { plugins, enabled: plugins.getByRole("checkbox", { name: "启用" }), everywhere: plugins.getByRole("checkbox", { name: "对所有任务生效" }) };
+  return { plugins, enabled: plugins.getByRole("checkbox", { name: "启用" }), everywhere: plugins.getByRole("checkbox", { name: "对所有对话生效" }) };
 }
 
 test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo 用自己的私有记忆", async () => {
@@ -65,9 +65,9 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
     await expect(page.getByRole("main").getByText("完成：pnpm build")).toBeVisible();
     expect(sessions(home).every((s) => !s.plugins?.length)).toBe(true);
     expect(readdirSync(join(home, "sample"))).toEqual([]);
-    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
-    const settings = page.getByRole("dialog", { name: "任务设置" });
-    await expect(settings).toContainText("Memory 已对所有任务生效");
+    await page.locator("header").getByRole("button", { name: "对话设置" }).click();
+    const settings = page.getByRole("dialog", { name: "对话设置" });
+    await expect(settings).toContainText("Memory 已对所有对话生效");
     await expect(settings.getByRole("checkbox", { name: "使用 Memory" })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
@@ -128,8 +128,8 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     await page.getByRole("button", { name: "新对话", exact: true }).click();
     await send(page, "先看看项目");
     await expect(page.getByRole("main").getByText("完成：先看看项目")).toBeVisible();
-    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
-    const dialog = page.getByRole("dialog", { name: "任务设置" });
+    await page.locator("header").getByRole("button", { name: "对话设置" }).click();
+    const dialog = page.getByRole("dialog", { name: "对话设置" });
     const memory = dialog.getByRole("checkbox", { name: "使用 Memory" });
     await expect(memory).not.toBeChecked();
     await expect(dialog).not.toContainText("plugin:memory");
@@ -154,8 +154,8 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     const delegate = (task: string) => tenon(home, "delegate", "--from", parent.id, "--task", task, "--runtime", runtime.id, "--notify", "none");
     const action = (name: string) => page.getByRole("button", { name, exact: true });
     expect(delegate("拒绝任务").state).toBe("queued");
-    await expect(action("允许本任务")).toBeInViewport();
-    await expect(page.getByText("当前任务为「让助手自己判断」。创建 Pi 任务需要「完全放手」。")).toBeVisible();
+    await expect(action("允许本对话")).toBeInViewport();
+    await expect(page.getByText("当前对话为「让助手自己判断」。创建 Pi 任务需要「完全放手」。")).toBeVisible();
     await shot(page, "collaboration-permission");
     await action("拒绝").click();
     await expect(action("拒绝")).toHaveCount(0);
@@ -164,17 +164,17 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     await action("授权一次").click();
     await expect(action("交给 Pi").filter({ hasText: "首次委派" })).toContainText("已完成");
     expect(delegate("本会话许可").state).toBe("queued");
-    await action("允许本任务").click();
+    await action("允许本对话").click();
     await expect(action("交给 Pi").filter({ hasText: "本会话许可" })).toContainText("已完成");
     expect(delegate("不再询问").childSessionId).toBeTruthy();
-    await expect(action("允许本任务")).toHaveCount(0);
+    await expect(action("允许本对话")).toHaveCount(0);
     expect(sessions(home).find((s) => s.id === parent.id)?.config.permissionMode).toBe("auto");
   });
 });
 
 test("真实 daemon · 图标栏的“任务”：回到上次的位置，包括 Domo 和草稿，没有任务时也有反应", async () => {
   await collaboration(async (page) => {
-    const tasks = entries(page).getByRole("button", { name: "任务", exact: true });
+    const tasks = entries(page).getByRole("button", { name: "对话", exact: true });
     const fresh = entries(page).getByRole("button", { name: "新对话", exact: true });
     const plugins = entries(page).getByRole("button", { name: "插件", exact: true });
     const nav = page.getByRole("navigation");

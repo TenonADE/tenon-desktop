@@ -185,7 +185,7 @@ test("模拟 daemon · ⌘K 命令面板与快捷键", async () => {
     // 命令面板的「设置」打开设置页；「任务概览」只在打开任务时出现。
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
-    await search("任务概览");
+    await search("对话概览");
     await expect(options).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);

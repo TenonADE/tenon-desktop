@@ -11,7 +11,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByRole("button", { name: "Domo 与交办" }).click();
     const settings = page.getByRole("region", { name: "设置" });
-    const sessions = settings.getByRole("checkbox", { name: "普通任务的助手审批" });
+    const sessions = settings.getByRole("checkbox", { name: "普通对话的助手审批" });
     const superAgent = settings.getByRole("checkbox", { name: "Domo 审批" });
     await expect(sessions).not.toBeChecked();
     await expect(superAgent).toBeChecked();
@@ -32,7 +32,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
 
     // 上级会话判断中：审批卡立即可操作，人仍可直接作答。
     await openFromSearch(page, "受托：运行迁移（上级判断中）");
-    await expect(page.getByText("上级任务正在判断，你仍可直接作答")).toBeInViewport();
+    await expect(page.getByText("上级对话正在判断，你仍可直接作答")).toBeInViewport();
     await expect(page.getByRole("button", { name: /^本次允许/ })).toBeVisible();
     await shot(page, "agent-approval-reviewing-zh");
 
@@ -41,10 +41,10 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await page.getByRole("button", { name: "通用", exact: true }).click();
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
     await page.getByRole("button", { name: "Domo & delegation" }).click();
-    await expect(page.getByRole("checkbox", { name: "Assistant approval for regular tasks" })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Assistant approval for regular chats" })).toBeChecked();
     await shot(page, "agent-approval-settings-en");
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(page.getByText("The parent task is reviewing — you can still answer yourself")).toBeInViewport();
+    await expect(page.getByText("The parent chat is reviewing — you can still answer yourself")).toBeInViewport();
     await shot(page, "agent-approval-reviewing-en");
     await page.getByRole("button", { name: /^Allow once/ }).click();
     await expect(page.getByText("Allowed (once)")).toBeVisible();

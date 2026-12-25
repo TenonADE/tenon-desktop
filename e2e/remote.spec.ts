@@ -44,7 +44,12 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await nav.getByText("镜像：修复登录页暗色样式").click();
     await expect(header.getByText("在 MacBook 上运行 · 镜像")).toBeVisible();
     await expect(page.getByText("以下在 MacBook 上运行 · 镜像")).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText(/插件出错\s*remote-hand · turn\.ending: 写回冲突/);
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("插件出错");
+    await expect(alert).toContainText("这一轮因插件异常中止");
+    await expect(alert).not.toContainText("remote-hand · turn.ending");
+    await alert.getByRole("button", { name: "详情" }).click();
+    await expect(alert).toContainText("remote-hand · turn.ending: 写回冲突");
     await expect(page.getByText("Remote hand · 准备工作文件夹 · 已完成 · 镜像就绪")).toBeVisible();
     await shot(page, "remote-mirror-title");
 
@@ -59,8 +64,8 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
 
     // 交接：从会话设置交到其他电脑，再交回本机。
     await nav.getByText("镜像：修复登录页暗色样式").click();
-    await header.getByRole("button", { name: "任务设置" }).click();
-    const settings = page.getByRole("dialog", { name: "任务设置" });
+    await header.getByRole("button", { name: "对话设置" }).click();
+    const settings = page.getByRole("dialog", { name: "对话设置" });
     await expect(settings).toContainText("当前 Claude · 在 MacBook 上运行（镜像）");
     await settings.getByRole("button", { name: "选择目标" }).click();
     await page.getByRole("menuitemradio", { name: /^codex\/personal/ }).click();
@@ -88,8 +93,8 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await showAll(page);
     await nav.getByText("交接：本机 → MacBook → 本机").click();
-    await page.locator("header").getByRole("button", { name: "Task settings" }).click();
-    const settings = page.getByRole("dialog", { name: "Task settings" });
+    await page.locator("header").getByRole("button", { name: "Chat settings" }).click();
+    const settings = page.getByRole("dialog", { name: "Chat settings" });
     const pick = async () => {
       await settings.getByRole("button", { name: "Choose target" }).click();
       await page.getByRole("menuitemradio", { name: /^MacBook · codex\/personal/ }).click();
@@ -103,7 +108,7 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
 
     await page.getByRole("button", { name: "More actions for MacBook" }).click();
     await page.getByRole("menuitem", { name: "Go online" }).click();
-    await page.locator("header").getByRole("button", { name: "Task settings" }).click();
+    await page.locator("header").getByRole("button", { name: "Chat settings" }).click();
     await pick();
     await expect(enable).toContainText("Not enabled yet: 本机, MacBook");
     await shot(page, "remote-handoff-enable-en-dark");
@@ -119,7 +124,7 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
     const plugins = page.getByRole("region", { name: "Plugins" });
     await plugins.getByRole("button", { name: "View details for Memory" }).click();
     await plugins.getByRole("checkbox", { name: "Enable" }).click();
-    await expect(plugins.getByRole("checkbox", { name: "Use in all tasks" })).toBeEnabled();
+    await expect(plugins.getByRole("checkbox", { name: "Use in all chats" })).toBeEnabled();
     await shot(page, "plugins-memory-en-dark");
   });
 });

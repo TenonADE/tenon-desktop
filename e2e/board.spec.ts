@@ -236,7 +236,7 @@ test("真实 daemon · Domo 派出的任务结束后，卡片和任务面板自�
       await header(page).getByRole("button", { name: /^任务面板/ }).click();
       await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1060, 550));
       const allow = dock.getByRole("button", { name: /^本次允许/ });
-      const scope = dock.getByText(/只在这个任务里有效/).filter({ visible: true });
+      const scope = dock.getByText(/只在这个对话里有效/).filter({ visible: true });
       await expect(allow).toBeInViewport({ ratio: 1 });
       await expect(scope).toBeInViewport({ ratio: 1 });
       expect(await scope.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);

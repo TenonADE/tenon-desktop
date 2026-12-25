@@ -50,7 +50,7 @@ test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、
     await expect(selected).toHaveText("跟随全局（现在关闭）");
     await expect(tool).toHaveCount(0);
     expect(own()).toBeUndefined();
-    await expect(page.getByRole("region", { name: "权限" })).toContainText("由你选择授权一次或允许本会话");
+    await expect(page.getByRole("region", { name: "权限" })).toContainText("由你选择授权一次或允许本对话");
 
     // 命令行改了，页面跟着变。
     tenon(home, "session", "super-agent", sessions(home)[0]!.id, "--agent-approval", "on");
@@ -226,8 +226,8 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     // 普通任务仍是弹窗。
     await nav.getByText("查看测试配置").click();
     await expect(header.getByRole("button", { name: "Domo 设置" })).toHaveCount(0);
-    await header.getByRole("button", { name: "任务设置" }).click();
-    const dialog = page.getByRole("dialog", { name: "任务设置" });
+    await header.getByRole("button", { name: "对话设置" }).click();
+    const dialog = page.getByRole("dialog", { name: "对话设置" });
     await expect(dialog).toContainText("能否继续交办可以");
     await expect(dialog.getByRole("checkbox", { name: "使用 Memory" })).toBeVisible();
     await expect(dialog).not.toContainText("角色说明");

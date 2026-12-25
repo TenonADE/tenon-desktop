@@ -31,7 +31,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(page.getByText("等待你审批")).toBeVisible();
     await expect(page.getByRole("button", { name: "读取了 2 个文件 搜索了 1 次" })).toHaveCount(1);
     await expect(page.getByRole("button", { name: "编辑了 client.ts +1 −1 等待批准 pnpm test" })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /^(本次允许|本任务允许|拒绝)/ })).toHaveCount(3);
+    await expect(page.getByRole("button", { name: /^(本次允许|本对话允许|拒绝)/ })).toHaveCount(3);
     await expect(page.getByRole("button", { name: /^总是允许/ })).toHaveCount(0);
     await shot(page, "mock-approval");
     await page.getByRole("button", { name: /^本次允许/ }).click();
@@ -203,7 +203,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(picker).not.toContainText("pi/personal");
     await picker.getByText("codex/personal").click();
     await shot(page, "v4-hand-to-agent");
-    await page.getByRole("button", { name: "新建任务并发送" }).click();
+    await page.getByRole("button", { name: "新建对话并发送" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("header").getByText("处理 claude CLI 更新失败")).toBeVisible();
     await expect(page.locator("header").getByText("Codex")).toBeVisible();
@@ -266,15 +266,15 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     // 第一次开启无人值守先看说明；开启后待处理的审批自动通过。
     await nav.getByText("查看测试配置").click();
     await expect(page.getByText("等待你审批")).toBeVisible();
-    await header.getByRole("button", { name: "任务设置" }).click();
-    const settings = page.getByRole("dialog", { name: "任务设置" });
+    await header.getByRole("button", { name: "对话设置" }).click();
+    const settings = page.getByRole("dialog", { name: "对话设置" });
     await expect(settings).toContainText("能否继续交办可以");
     await expect(settings).toContainText("当前附加内容约 520 tokens（估算）");
     const unattended = settings.getByRole("checkbox", { name: "自动放行" });
     await unattended.click();
     const intro = page.getByRole("dialog", { name: "开启自动放行？" });
     await expect(intro).toContainText("助手照常请求批准，由 Tenon 自动同意，不分轻重");
-    await expect(intro).toContainText("从本任务派出的子任务也会自动放行");
+    await expect(intro).toContainText("从本对话派出的子任务也会自动放行");
     await expect(intro).toContainText("只能选“总是允许”的请求");
     await shot(page, "v4-unattended-intro");
     await intro.getByRole("button", { name: "开启" }).click();
@@ -299,13 +299,13 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
 
     // 分叉点，点标题回到原会话；从回复处再分叉一次，打开新会话。
     await nav.getByText("总结这个项目（分叉）").click();
-    const source = page.getByRole("button", { name: /^从「总结这个项目」分出/ });
+    const source = page.getByRole("button", { name: /^来自「总结这个项目」$/ });
     await expect(source).toBeVisible();
     await shot(page, "v4-forked");
     await source.click();
     await expect(header.getByText("总结这个项目", { exact: true })).toBeVisible();
     await page.getByText("Tenon 管理跨设备会话。").hover();
-    await page.getByRole("button", { name: "从这里分出新任务" }).click();
+    await page.getByRole("button", { name: "从这里分出新对话" }).click();
     await expect(header.getByText("总结这个项目（分叉）")).toBeVisible();
     await expect(source).toBeVisible();
     await expect(nav.getByText("总结这个项目（分叉）")).toHaveCount(2);

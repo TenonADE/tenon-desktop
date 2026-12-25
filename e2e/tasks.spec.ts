@@ -36,7 +36,7 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
     await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
     await shot(page, "tasks-menu");
     await page.getByRole("menuitem", { name: "改名" }).click();
-    const input = nav(page).getByRole("textbox", { name: "任务名称" });
+    const input = nav(page).getByRole("textbox", { name: "对话名称" });
     await expect(input).toBeFocused();
     await expect(input).toHaveValue(TASK);
     await input.fill("不保存");
@@ -114,7 +114,7 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
     await showActivity(page);
     await expect(group(page, "置顶").getByRole("button", { name: /^登录页改版/ })).toBeVisible();
     await choose(page, "登录页改版", "改名");
-    await nav(page).getByRole("textbox", { name: "任务名称" }).press("Escape");
+    await nav(page).getByRole("textbox", { name: "对话名称" }).press("Escape");
   });
 });
 
@@ -193,7 +193,7 @@ test("真实 daemon · 本机派出的子任务直接出现在侧栏，添加项
       await expect(group(page, "项目 extra")).toBeVisible();
 
       await choose(page, "请同事核对测试命令", "改名");
-      await nav(page).getByRole("textbox", { name: "任务名称" }).fill("核对命令");
+      await nav(page).getByRole("textbox", { name: "对话名称" }).fill("核对命令");
       await page.keyboard.press("Enter");
       await expect(row(page, "核对命令")).toBeVisible();
       const reopened = await start();

@@ -4,9 +4,9 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { send, shot, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation");
-const card = (page: Page) => page.getByRole("complementary", { name: "任务概览" });
-const popup = (page: Page) => page.getByRole("dialog", { name: "任务概览" });
-const button = (page: Page) => page.locator("header").getByRole("button", { name: "任务概览" });
+const card = (page: Page) => page.getByRole("complementary", { name: "对话概览" });
+const popup = (page: Page) => page.getByRole("dialog", { name: "对话概览" });
+const button = (page: Page) => page.locator("header").getByRole("button", { name: "对话概览" });
 const section = (root: Locator, name: string | RegExp) => root.getByRole("region", { name });
 const feed = (page: Page) => page.locator(".tn-feed > *");
 const scrollTop = (page: Page) => feed(page).evaluate((el) => el.scrollTop);
@@ -67,7 +67,7 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
     expect(await scrollTop(page)).toBe(from);
 
     // 折叠一段、隐藏卡片，重启后都保留。
-    await section(card(page), "任务信息").getByRole("button", { name: "任务信息" }).click();
+    await section(card(page), "对话信息").getByRole("button", { name: "对话信息" }).click();
     await expect(card(page).getByText("默认（Opus 5.6）")).toHaveCount(0);
     await button(page).click();
     await expect(button(page)).toHaveAttribute("aria-expanded", "false");
@@ -140,7 +140,7 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     await resize(electron(), page, 1500, 800);
     await showOlder(page);
     await open(page, "登录改成验证码方式");
-    const info = section(card(page), "任务信息");
+    const info = section(card(page), "对话信息");
     await expect(info).toContainText("tenon");
     await expect(info).toContainText("~/Developer/tenon");
     await expect(info).toContainText("本机");
@@ -234,7 +234,7 @@ test("任务概览 · 进行中内容跟着更新，滚动位置不动", async (
     await expect.poll(() => scrollTop(page)).toBeLessThan(end);
     const from = await scrollTop(page);
 
-    await expect(section(card(page), "任务信息")).toContainText("上下文92%");
+    await expect(section(card(page), "对话信息")).toContainText("上下文92%");
     await expect(section(card(page), "改动的文件 6")).toBeVisible();
     const commands = section(card(page), "命令").getByRole("button");
     await expect(commands).toHaveText(["命令5", "pnpm test等待批准", "pnpm vitest run code-login失败", "另外 3 条"]);

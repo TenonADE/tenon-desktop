@@ -89,7 +89,12 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     // 消息流是虚拟列表，等条目真正进入视口再截图。
     await expect(page.getByText("由插件 Domo 唤醒")).toBeInViewport();
     await expect(page.getByText("Check the task ledger for updates.")).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText(/插件出错\s*插件已退出/);
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("插件出错");
+    await expect(alert).toContainText("这一轮因插件异常中止");
+    await expect(alert).not.toContainText("插件已退出");
+    await alert.getByRole("button", { name: "详情" }).click();
+    await expect(alert).toContainText("插件已退出");
     await shot(page, "plugins-wake");
     const session = await agentSettings(page);
     // 总管只能新建，插件列表里没有它自己的开关。
@@ -123,7 +128,7 @@ test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台
     const plugins = page.getByRole("region", { name: "插件" });
     await entries(page).getByRole("button", { name: "插件", exact: true }).click();
     await plugins.getByRole("button", { name: "查看 Memory 的详情" }).click();
-    const everywhere = plugins.getByRole("checkbox", { name: "对所有任务生效" });
+    const everywhere = plugins.getByRole("checkbox", { name: "对所有对话生效" });
     await expect(everywhere).toBeDisabled();
     await plugins.getByRole("checkbox", { name: "启用" }).click();
     await expect(everywhere).toBeEnabled();

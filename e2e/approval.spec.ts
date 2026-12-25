@@ -24,10 +24,10 @@ test("模拟 daemon · 审批前看到改动和授权范围，显示在哪台电
     await expect(dock).toContainText("config.json +1 −1");
     await expect(dock).toContainText('"timeout": 30,');
     await expect(dock).toContainText("docs/timeout.md +2新文件");
-    await expect(dock).toContainText("选“本任务允许”后不再询问：修改文件。只在这个任务里有效。");
+    await expect(dock).toContainText("选“本对话允许”后不再询问：修改文件。只在这个对话里有效。");
     await keep(page, "approval-edit-light-zh");
     await dock.getByRole("button", { name: /^本次允许/ }).click();
-    await expect(dock).toContainText("选“总是允许”后不再询问：以「pnpm test」开头的命令。对这个项目的所有任务有效。");
+    await expect(dock).toContainText("选“总是允许”后不再询问：以「pnpm test」开头的命令。对这个项目的所有对话有效。");
     // 在这台电脑上作答，不写设备。
     await expect(page.getByText("已允许（本次）")).toBeVisible();
     await keep(page, "approval-always-light-zh");
@@ -50,7 +50,7 @@ test("模拟 daemon · 英文深色下的改动和授权范围", async () => {
     await page.keyboard.press("Enter");
     const dock = page.getByRole("group", { name: "Waiting for you" });
     await expect(dock).toContainText("docs/timeout.md +2New file");
-    await expect(dock).toContainText("“Allow for task” stops asking about: file edits.Only for this task.");
+    await expect(dock).toContainText("“Allow for chat” stops asking about: file edits.Only for this chat.");
     await keep(page, "approval-edit-dark-en");
   });
 });

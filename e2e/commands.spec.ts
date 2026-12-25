@@ -67,7 +67,7 @@ test("模拟 daemon · / 命令：新任务和任务里都能列出，过滤、�
     await shot(page, "commands-task");
     await box(page).fill("/handoff");
     await box(page).press("Enter");
-    const settings = page.getByRole("dialog", { name: "任务设置" });
+    const settings = page.getByRole("dialog", { name: "对话设置" });
     await expect(settings).toContainText("换助手继续");
     await page.keyboard.press("Escape");
     await expect(settings).toBeHidden();

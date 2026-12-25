@@ -221,7 +221,7 @@ test("真实 daemon · 开启后普通对话和 Domo 主对话用同一种提问
   await collaboration(async (page, home) => {
     const toggle = async (enabled: boolean) => {
       await page.getByRole("button", { name: "设置", exact: true }).click();
-      if (!enabled) await expect(page.getByRole("button", { name: "任务", exact: true })).toHaveAccessibleDescription("1 件需要你");
+      if (!enabled) await expect(page.getByRole("button", { name: "对话", exact: true })).toHaveAccessibleDescription("1 件需要你");
       await page.getByRole("button", { name: "助手", exact: true }).click();
       const cards = page.getByRole("checkbox", { name: "使用统一提问卡" });
       await expect(cards).toBeEnabled();
@@ -242,8 +242,8 @@ test("真实 daemon · 开启后普通对话和 Domo 主对话用同一种提问
     await expect(card(page)).toBeVisible();
     await expect(needs).toHaveText("1 件需要你");
     expect(total()).toBe(before + 260);
-    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
-    const dialog = page.getByRole("dialog", { name: "任务设置" });
+    await page.locator("header").getByRole("button", { name: "对话设置" }).click();
+    const dialog = page.getByRole("dialog", { name: "对话设置" });
     await expect(dialog.getByRole("listitem").filter({ hasText: "· ask_questions" })).toContainText("220");
     await expect(dialog.getByRole("listitem").filter({ hasText: "· questionCards" })).toContainText("40");
     await page.keyboard.press("Escape");

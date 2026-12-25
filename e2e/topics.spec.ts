@@ -58,7 +58,7 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的助手
     const main = page.getByRole("main");
     await expect(main.getByRole("button", { name: /^Opus/ })).toBeVisible();
     await expect(openTopicButton(page)).toHaveCount(0);
-    await expect(entries(page).getByRole("button", { name: "任务", exact: true })).toHaveAttribute("aria-current", /.+/);
+    await expect(entries(page).getByRole("button", { name: "对话", exact: true })).toHaveAttribute("aria-current", /.+/);
     await expect(entries(page).getByRole("button", { name: "新对话", exact: true })).not.toHaveAttribute("aria-current");
     await shots(page, "new");
     // 没发就离开，不会留下空话题。
@@ -89,7 +89,7 @@ test("模拟 daemon · 从消息开话题：主对话忙时也可以，普通任
     await send(page, "再看一眼");
     await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
     const from = page.getByRole("button", { name: "从这里开话题" });
-    await expect(page.getByRole("button", { name: "从这里分出新任务" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "从这里分出新对话" })).toHaveCount(0);
     await from.last().focus();
     await page.keyboard.press("Enter");
     await expect(page.getByText("从主对话开出")).toBeInViewport();
@@ -103,7 +103,7 @@ test("模拟 daemon · 从消息开话题：主对话忙时也可以，普通任
     await showAll(page);
     await nav(page).getByText("总结这个项目", { exact: true }).click();
     await page.getByText("Tenon 管理跨设备会话。").hover();
-    await expect(page.getByRole("button", { name: "从这里分出新任务" }).first()).toBeAttached();
+    await expect(page.getByRole("button", { name: "从这里分出新对话" }).first()).toBeAttached();
     await expect(page.getByRole("button", { name: "从这里开话题" })).toHaveCount(0);
   });
 });

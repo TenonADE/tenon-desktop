@@ -86,19 +86,19 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     const nav = page.getByRole("navigation");
     const header = page.locator("header");
     await nav.getByText("查看测试配置").click();
-    await expect(header.getByRole("button", { name: "任务设置" })).toBeVisible();
-    await expect(header.getByRole("button", { name: "任务概览" })).toBeVisible();
+    await expect(header.getByRole("button", { name: "对话设置" })).toBeVisible();
+    await expect(header.getByRole("button", { name: "对话概览" })).toBeVisible();
 
     // ⌘, 打开设置，⌘⇧O 随任务视图卸载失效，标题栏不再有任务按钮。
     await page.keyboard.press("ControlOrMeta+,");
     const view = settings(page);
     await expect(view).toBeVisible();
     await expect(page.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
-    await expect(page.getByRole("button", { name: "任务设置" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "任务概览" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "对话设置" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "对话概览" })).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Shift+o");
-    await expect(page.getByRole("complementary", { name: "任务概览" })).toHaveCount(0);
-    await expect(page.getByRole("dialog", { name: "任务概览" })).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: "对话概览" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "对话概览" })).toHaveCount(0);
 
     // 各分类可切换。
     await expect(sections(page)).toHaveText(["通用", "外观", "助手", "电脑与连接", "Domo 与交办", "更新与日志", "快捷键"]);
@@ -127,24 +127,24 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await shot(page, "pages-settings-shortcuts-zh");
     const shortcuts = view.getByRole("list", { name: "快捷键" });
     await expect(shortcuts.getByRole("listitem")).toHaveText([
-      "新对话⌘N", "搜索对话、消息、项目和操作⌘K", "显示或隐藏侧栏⌘B", "后退⌘[", "前进⌘]", "浏览记录⌘⇧H", "任务概览⌘⇧O", "右侧边栏⌘\\", "设置⌘,", "切换放行方式⇧Tab",
+      "新对话⌘N", "搜索对话、消息、项目和操作⌘K", "显示或隐藏侧栏⌘B", "后退⌘[", "前进⌘]", "浏览记录⌘⇧H", "对话概览⌘⇧O", "右侧边栏⌘\\", "设置⌘,", "切换放行方式⇧Tab",
     ]);
 
     // Esc 回到刚才的任务。
     await page.keyboard.press("Escape");
     await expect(view).toHaveCount(0);
     await expect(header.getByText("查看测试配置", { exact: true })).toBeVisible();
-    await expect(page.locator("header").getByRole("button", { name: "任务设置" })).toBeVisible();
+    await expect(page.locator("header").getByRole("button", { name: "对话设置" })).toBeVisible();
 
-    // 命令面板：「插件」和「设置」；打开任务时有「任务概览」，首页没有。
+    // 命令面板：「插件」和「设置」；打开对话时有「对话概览」，首页没有。
     const palette = page.getByRole("dialog", { name: "搜索对话、消息、项目和操作" });
     const search = async (text: string) => {
       await page.keyboard.press("ControlOrMeta+k");
       await expect(palette.getByRole("combobox")).toBeFocused();
       await page.keyboard.type(text);
     };
-    await search("任务概览");
-    await expect(palette.getByRole("option")).toHaveText([/^任务概览/]);
+    await search("对话概览");
+    await expect(palette.getByRole("option")).toHaveText([/^对话概览/]);
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
     await search("插件");
@@ -154,7 +154,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(palette).toHaveCount(0);
     await expect(plugins(page)).toBeVisible();
     // 停在独立页面时没有概览可开。
-    await search("任务概览");
+    await search("对话概览");
     await expect(palette.getByRole("option")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
@@ -162,7 +162,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(plugins(page)).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+n");
     await expect(page.getByRole("heading", { name: /^(早上好|下午好|晚上好|夜深了)/ })).toBeVisible();
-    await search("任务概览");
+    await search("对话概览");
     await expect(palette.getByText("没有找到。这里搜对话标题、项目名称，以及你和助手说过的话，不搜命令输出、代码改动和思考过程")).toBeVisible();
     await expect(palette.getByRole("option")).toHaveCount(0);
     await page.keyboard.press("Escape");

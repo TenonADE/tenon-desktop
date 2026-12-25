@@ -31,7 +31,7 @@ test("模拟 daemon · 图标栏：每个图标的首次点击和再次点击，
       await expect(box(page)).toHaveText("还没写完的话");
       // “任务”也能回来。
       await entry(page, name).click();
-      await entry(page, "任务").click();
+      await entry(page, "对话").click();
       await expect(box(page)).toHaveText("还没写完的话");
     }
 
@@ -46,9 +46,9 @@ test("模拟 daemon · 图标栏：每个图标的首次点击和再次点击，
     await nav(page).getByText("准备报告").click();
     await entry(page, "新对话").click();
     await expect(box(page)).toHaveText("还没写完的话");
-    await entry(page, "任务").click();
+    await entry(page, "对话").click();
     await expect(page.locator("header")).toContainText("准备报告");
-    await entry(page, "任务").click();
+    await entry(page, "对话").click();
     await expect(nav(page)).toBeHidden();
     await expect(page.locator("header")).toContainText("准备报告");
 
@@ -57,7 +57,7 @@ test("模拟 daemon · 图标栏：每个图标的首次点击和再次点击，
     await entry(page, "用量").click();
     await expect(page.locator("header")).toContainText("准备报告");
     await expect(nav(page)).toBeHidden();
-    await entry(page, "任务").click();
+    await entry(page, "对话").click();
     await expect(nav(page)).toBeVisible();
   });
 });
@@ -65,13 +65,13 @@ test("模拟 daemon · 图标栏：每个图标的首次点击和再次点击，
 test("模拟 daemon · 收起侧栏或在整页时，“任务”显示需要你的数量", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    const badge = entry(page, "任务").locator("[data-badge]");
+    const badge = entry(page, "对话").locator("[data-badge]");
     await expect(nav(page).getByRole("button", { name: "9 件需要你" })).toBeVisible();
     await expect(badge).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+b");
     // 加上三个 Domo 自己的。
     await expect(badge).toHaveText("12");
-    await expect(entry(page, "任务")).toHaveAccessibleDescription("12 件需要你");
+    await expect(entry(page, "对话")).toHaveAccessibleDescription("12 件需要你");
     await page.mouse.move(700, 700);
     await shot(page, "rail-collapsed");
     await page.keyboard.press("ControlOrMeta+b");
@@ -113,7 +113,7 @@ test("模拟 daemon · Domo 单独成组：多个 Domo 跨电脑，两种视图�
 
     // 从别的页面回来，仍是这个总管。
     await entry(page, "用量").click();
-    await entry(page, "任务").click();
+    await entry(page, "对话").click();
     await expect(page.locator("header")).toContainText("Domo：移动端");
   });
 });

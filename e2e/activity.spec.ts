@@ -115,9 +115,9 @@ test("模拟 daemon · 待查看：看过的切走后才离开，看着时跑完
     // 自己有新回复、子任务还在跑的，先算待查看。
         await expect(task(review, "并行跑基准")).toContainText("+1");
     await expect(task(review, "受托：跑基准")).toBeHidden();
-    await review.getByRole("button", { name: "“并行跑基准”的子任务" }).click();
+    await review.getByRole("button", { name: "“并行跑基准”的子对话" }).click();
     await task(review, "受托：跑基准").click();
-    await review.getByRole("button", { name: "“并行跑基准”的子任务" }).click();
+    await review.getByRole("button", { name: "“并行跑基准”的子对话" }).click();
     await expect(task(review, "受托：跑基准")).toBeVisible();
     await expect(task(review, "受托：跑基准")).toHaveCount(1);
   });

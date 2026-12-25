@@ -72,7 +72,7 @@ test("模拟 daemon · 切换对话后回到上次看到的地方，原来在末
     const before = await height();
     const rail = (name: string) => page.getByRole("group", { name: "主要入口" }).getByRole("button", { name, exact: true }).click();
     for (const [leave, back] of [
-      [() => open(page, "登录改成验证码方式"), () => open(page, long)], [() => rail("插件"), () => rail("任务")],
+      [() => open(page, "登录改成验证码方式"), () => open(page, long)], [() => rail("插件"), () => rail("对话")],
     ] as const) {
       await leave();
       await expect(heading(page, long)).toHaveCount(0);
