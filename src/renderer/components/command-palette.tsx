@@ -132,7 +132,7 @@ function Palette({ close }: { close(): void }) {
     { id: "projects", label: t("palette.projects"), items: searchProjects(projects, query), limit: 6 },
     { id: "actions", label: t("palette.actions"), items: actions, limit: 20 },
     // 晚一步才读到，放在最后，不会把正选中的一项挤走。
-    { id: "archived", label: t("archived.title"), items: typed ? searchTasks(archived ?? [], query) : [], limit: 6 },
+    { id: "archived", label: t("archived.title"), items: typed ? searchTasks((archived ?? []).filter(({ id }) => !tasks.some((task) => task.id === id)), query) : [], limit: 6 },
   ];
   const groups = pageGroups(results, pages);
   const choose = (item: Item) => {
