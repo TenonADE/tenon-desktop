@@ -1,10 +1,25 @@
 // 任务概览的汇总：从全部条目里取出计划、改动、一起做的任务和命令。纯函数，不依赖 React。
-import type { DelegationItem, PlanItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
+import type { DelegationItem, EndStatus, PlanItem, PlanStep, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
+import type { SessionSlice } from "../state/session-reducer";
 import { stepRunning } from "./steps";
 
 /** 最近一次列了步骤的计划。 */
 export const latestPlan = (items: readonly SessionItem[]) =>
   items.findLast((item): item is PlanItem => item.type === "plan" && item.steps.length > 0);
+
+/** 标题栏显示的计划：只看最近一轮，进行中一直显示。正常结束就收起，出错或中断时没做完的留到下一轮开始。 */
+export function headerPlan({ items, latestTurn, turnEnds }: Pick<SessionSlice, "items" | "latestTurn" | "turnEnds">): PlanItem | undefined {
+  const plan = latestPlan(items);
+  if (!plan || plan.turnId !== latestTurn?.id) return;
+  const end = turnEnds[plan.turnId]?.status;
+  // 进行中就取消的，是助手自己撤掉的计划。
+  const shown = end ? end !== "completed" && plan.steps.some((step) => step.status !== "completed") : plan.status !== "cancelled";
+  return shown ? plan : undefined;
+}
+
+/** 这一轮出错或中断后，助手不会再改步骤的状态，正在做的那一步改成这一轮的结果。 */
+export const settleSteps = (steps: readonly PlanStep[], end: EndStatus | undefined) =>
+  steps.map((step) => (step.status === "running" && end && end !== "completed" ? { ...step, status: end } : step));
 
 /** 最近一次改这个文件的步骤。 */
 export const lastEdit = (edits: readonly ToolItem[], path: string) =>

@@ -23,6 +23,7 @@ import { Lightbox } from "./lightbox";
 import { MirrorPill } from "./mirror-pill";
 import { NewAgentDialog } from "./new-agent-dialog";
 import { OverviewButton } from "./overview/overview-button";
+import { PlanButton } from "./overview/plan-button";
 import { BoardButton } from "./panels/board-button";
 import { PanelButton } from "./panels/panel-button";
 import { PluginPageView } from "./panels/plugin-page";
@@ -100,15 +101,18 @@ function Header() {
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-2">
               {topicOf && <MainLink id={topicOf} />}
-              {/* 和标题放不下一行时，整个折到下一行藏起来。 */}
-              <div className="flex h-[1lh] min-w-0 flex-wrap items-center gap-x-2 overflow-hidden text-title leading-[max(1.25em,20px)]">
-                <h1 title={title} className="max-w-full truncate font-semibold">{heading}</h1>
-                {selectedId && <MirrorPill sessionId={selectedId} />}
-              </div>
+              <h1 title={title} className="min-w-0 truncate text-title leading-[max(1.25em,20px)] font-semibold">{heading}</h1>
               {unattended && (
                 <Pill title={t("app.unattended")} className="shrink-0 border-status-waiting text-status-waiting">
                   <ShieldCheckIcon /><span className="@max-[420px]:sr-only">{t("app.unattended")}</span>
                 </Pill>
+              )}
+              {/* 名字占完后剩下的宽度，先给计划。放不下的整个折到下一行藏起来，before 占住第一行。 */}
+              {selectedId && (
+                <div className="@container -ml-2 flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden text-meta before:h-5 before:content-['']">
+                  <PlanButton key={selectedId} sessionId={selectedId} />
+                  <MirrorPill sessionId={selectedId} />
+                </div>
               )}
             </div>
             {selectedId && <Where id={selectedId} />}

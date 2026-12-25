@@ -150,8 +150,8 @@ type Step =
     diffs?: DiffContent[]; grant?: ApprovalGrant }
   /** 编辑一个文件，before 和 after 是改动前后的几行。 */
   | { edit: string; before: string; after: string }
-  /** 一份计划，全部做完。 */
-  | { plan: string[] }
+  /** 一份计划，做完 done 步，下一步正在做。不写 done 是全部做完。 */
+  | { plan: string[]; done?: number }
   | { ask: string; options?: QuestionOption[] }
   /** 一张提问卡，提完就结束，不等回答。 */
   | { batch: QuestionBatchItem["questions"] };
@@ -214,8 +214,10 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
       continue;
     }
     if ("plan" in step) {
-      d.append(sessionId, { type: "ItemAdded", item: {
-        type: "plan", id: d.id("plan"), turnId, status: "completed", steps: step.plan.map((text) => ({ text, status: "completed" })),
+      const { plan, done = plan.length } = step;
+      d.append(sessionId, { type: step.done ? "ItemUpdated" : "ItemAdded", item: {
+        type: "plan", id: `plan-${turnId}`, turnId, status: done < plan.length ? "running" : "completed",
+        steps: plan.map((text, at) => ({ text, status: at < done ? "completed" : at === done ? "running" : "pending" })),
       } });
       continue;
     }
@@ -352,7 +354,19 @@ const FAIL = "模拟出错";
 const BACKGROUND = "后台构建";
 const endOf = (text: string): PlayOptions => text.includes(FAIL) ? { end: { status: "failed", reason: FAIL } } : {};
 
+const PLAN = ["核对现有用例", "补上断线重连的用例", "正在跑测试", "更新说明文档", "整理提交"];
+/** 发带“按计划”的话，逐步做完一份计划，跑测试前等批准。再带“模拟出错”，批准后停在这一步。 */
+function planReply(text: string): Step[] {
+  const tests: Step = { tool: "execute", title: "运行测试", command: "pnpm test", output: "Tests  12 passed\n", approval: "确认断线重连没有问题" };
+  const start: Step[] = [
+    { plan: PLAN, done: 0 }, { say: "先核对现有用例。", ms: 300 }, { plan: PLAN, done: 1 }, { say: "缺一条断线重连的，补上。", ms: 300 }, { plan: PLAN, done: 2 }, tests,
+  ];
+  if (text.includes(FAIL)) return start;
+  return [...start, { plan: PLAN, done: 3 }, { say: "测试通过，更新说明。", ms: 1500 }, { plan: PLAN, done: 5 }, { say: "都做完了，最后核对一遍。", ms: 3000 }];
+}
+
 function liveReply(text: string): Step[] {
+  if (text.includes("按计划")) return planReply(text);
   if (text.startsWith("改配置")) return EDIT_REPLY;
   // 用来看步骤进行中的用时。
   if (text.includes("完整构建")) {
@@ -692,7 +706,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       const { session } = d.sessions.get(sessionId)!;
       const { topicOf } = session;
       if (turn.text.includes(BACKGROUND)) d.update(sessionId, { ...session, background: true });
-      void play(d, sessionId, turn.id, topicOf ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
+      void play(d, sessionId, turn.id, topicOf && !turn.text.includes("按计划") ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
         .then(() => {
           const { runtimeId, remote } = d.sessions.get(sessionId)!.session;
           // 镜像任务用的是另一台电脑的额度，本机列表里没有。
