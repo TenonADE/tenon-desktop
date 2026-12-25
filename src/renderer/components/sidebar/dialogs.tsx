@@ -6,7 +6,7 @@ import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { joinList, useT } from "@/i18n";
 import { withinTask } from "@/lib/sidebar-groups";
 import { inputTime } from "@/lib/snooze";
-import { chatsLeaving, confirmArchiveSessions, moveProjects, setChatGroup, snooze, updateGroup } from "@/state/actions";
+import { chatsLeaving, confirmArchiveSessions, moveProjects, setChatGroup, snoozeWithUndo, updateGroup } from "@/state/actions";
 import { useShell, type ProjectMove } from "@/state/shell";
 import { savedGroups, titleOf, useApp } from "@/state/store";
 
@@ -133,7 +133,7 @@ export function SidebarDialogs() {
     return (
       <Ask
         title={t("snooze.customTitle")} onClose={() => useShell.setState({ snoozing: undefined })}
-        onSubmit={(value) => void snooze(snoozing, new Date(value).getTime())}
+        onSubmit={(value) => void snoozeWithUndo(snoozing, new Date(value).getTime())}
       >
         <input
           name="value" type="datetime-local" required autoFocus aria-label={t("snooze.customTitle")}

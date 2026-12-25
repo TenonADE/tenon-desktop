@@ -6,7 +6,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { folderOf, pinOf } from "@/lib/sidebar-groups";
 import { snoozeChoices, whenText } from "@/lib/snooze";
-import { archiveSessions, renameSession, setChatGroup, setPin, snooze } from "@/state/actions";
+import { archiveSessions, renameSession, setChatGroup, setPin, snooze, snoozeWithUndo } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { agentBehind, isScratch, isSuperAgent, joinableGroups, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { rowAction, rowActions } from "./row";
@@ -67,7 +67,7 @@ export function SnoozeMenu({ ids, label }: { ids: string[]; label: string }) {
   return (
     <Submenu icon={<AlarmIcon className="size-icon" />} label={label}>
       {snoozeChoices(now).map(({ label: name, at }) => (
-        <MenuItem key={name} onClick={() => void snooze(ids, at)}>
+        <MenuItem key={name} onClick={() => void snoozeWithUndo(ids, at)}>
           {t(name)}<span className="ml-auto pl-4 text-meta text-fg-subtle tabular-nums">{whenText(at, now)}</span>
         </MenuItem>
       ))}

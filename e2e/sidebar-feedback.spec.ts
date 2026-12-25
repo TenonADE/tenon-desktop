@@ -78,6 +78,34 @@ test("模拟 daemon · 整组归档：没有后台命令的直接归档，其余
   });
 });
 
+test("模拟 daemon · 活动视图里置顶和分组有提示，稍后提醒可以撤销", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await ready(page);
+    await showActivity(page);
+    const review = section(page, "待查看");
+    await choose(page, TITLE, "在 tenon", "置顶");
+    await expect(toast(page, "已在 tenon 置顶")).toContainText("切到“按文件夹”可以看到");
+    await choose(page, TITLE, "在 tenon", "置顶");
+    await expect(toast(page, "已取消置顶")).toBeVisible();
+
+    await choose(page, TITLE, "新建分组…", "对话分组");
+    await page.getByRole("dialog", { name: "新建分组" }).getByRole("textbox").fill("界面");
+    await page.keyboard.press("Enter");
+    await expect(toast(page, "已加入“界面”分组")).toBeVisible();
+    await shot(page, "feedback-toast");
+
+    await choose(page, TITLE, /^明天早上/, "稍后提醒");
+    await expect(task(review, TITLE)).toHaveCount(0);
+    const done = toast(page, "稍后提醒：明天 09:00");
+    await expect(done).toContainText(TITLE);
+    await shot(page, "feedback-snooze");
+    await done.getByRole("button", { name: "撤销" }).click();
+    await expect(task(review, TITLE)).toBeVisible();
+    await expect(section(page, "稍后提醒")).toHaveCount(0);
+  });
+});
+
 test("模拟 daemon · 右键菜单在点击的位置弹出，按钮和键盘打开的仍在行上", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();

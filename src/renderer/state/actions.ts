@@ -15,7 +15,8 @@ import { peerErrorHint } from "../lib/peers";
 import { applyPlugins } from "../lib/plugins";
 import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
 import { mergeConfig, sameConfig } from "../lib/session-config";
-import { chatPlace, leavingChats, withinTask } from "../lib/sidebar-groups";
+import { chatPlace, folderOf, leavingChats, withinTask } from "../lib/sidebar-groups";
+import { whenText } from "../lib/snooze";
 import { isResult } from "../lib/topics";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
@@ -31,7 +32,7 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionRuntime,
+  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionProject, sessionRuntime, titleOf,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat,
 } from "./store";
@@ -465,24 +466,58 @@ async function updateSession(change: Omit<UpdateSession, "type">): Promise<void>
   }
 }
 
-async function changeSessions(ids: string[], change: Omit<UpdateSession, "type" | "sessionId">): Promise<void> {
+/** 改成了返回 true，失败时已经提示。 */
+async function changeSessions(ids: string[], change: Omit<UpdateSession, "type" | "sessionId">): Promise<boolean> {
   try {
     await Promise.all(ids.map((sessionId) => updateSession({ sessionId, ...change })));
+    return true;
   } catch (error) {
     toastError(t("task.updateFailed"), errorText(error));
+    return false;
   }
+}
+
+const titlesOf = (ids: string[]) => joinList(ids.map((id) => titleOf(useApp.getState().sessions[id]?.session)));
+
+/** 带撤销的提示。 */
+function toastUndo(title: string, ids: string[], undo: () => void): void {
+  const toast = toastManager.add({
+    title, description: titlesOf(ids),
+    actionProps: { children: t("task.undo"), onClick: () => { toastManager.close(toast); undo(); } },
+  });
 }
 
 export const renameSession = (id: string, title: string) => changeSessions([id], { title });
 
 /** 三种置顶同一时间只有一种，null 取消。旧 daemon 只有全局置顶，用 pinned 读写。 */
-export const setPin = (ids: string[], scope: PinScope | null) =>
-  Promise.all(ids.map((id) => changeSessions([id], sessionHost(useApp.getState(), id)?.features.sessionOrganization ? { pin: scope } : { pinned: scope === "global" })));
+export async function setPin(ids: string[], scope: PinScope | null): Promise<void> {
+  const done = await Promise.all(ids.map((id) => changeSessions([id], sessionHost(useApp.getState(), id)?.features.sessionOrganization ? { pin: scope } : { pinned: scope === "global" })));
+  if (done.includes(false)) return;
+  if (scope === null) return noteInActivity(t("pin.removed"));
+  if (scope === "global") return noteInActivity(t("pin.doneGlobal"));
+  const state = useApp.getState();
+  const host = sessionHost(state, ids[0]!)!;
+  noteInActivity(t("pin.done", { name: scope === "device" ? host.name : folderOf(host.projects, sessionProject(state, ids[0]!)!).name }), true);
+}
+
+/** 活动视图里不显示分组、机器置顶和项目置顶，改完用提示说明结果，elsewhere 时补一句去哪里看。 */
+function noteInActivity(title: string, elsewhere = false): void {
+  if (useShell.getState().activity) toastManager.add({ title, ...(elsewhere && { description: t("activity.seeFolders") }) });
+}
 
 /** 设置稍后提醒，null 取消。 */
 export const snooze = (ids: string[], until: number | null) => changeSessions(ids, { snoozedUntil: until });
 
-export const setChatGroup = (id: string, group: Group | null) => changeSessions([id], { group });
+/** 用户设置稍后提醒：对话会从原位置移走，提示里可以撤销，恢复成原来的提醒时间。 */
+export async function snoozeWithUndo(ids: string[], until: number): Promise<void> {
+  const { sessions, now } = useApp.getState();
+  const before = ids.map((id) => sessions[id]?.session?.snoozedUntil ?? null);
+  if (await snooze(ids, until)) toastUndo(t("snooze.done", { when: whenText(until, now) }), ids, () => ids.forEach((id, index) => void snooze([id], before[index]!)));
+}
+
+export async function setChatGroup(id: string, group: Group | null): Promise<void> {
+  if (await changeSessions([id], { group })) noteInActivity(group ? t("group.joined", { name: group.name }) : t("group.left"), !!group);
+}
 
 /** 对话分组里能修改的成员，可能在几台电脑上。 */
 export const groupMembers = (state: AppState, groupId: string) =>
@@ -574,20 +609,12 @@ async function archive(ids: string[], stopBackground: boolean): Promise<string[]
   if (!done.length) return pending;
   const opened = selectedId && done.some((id) => withinTask((item) => sessions[item]?.session, selectedId, id)) ? selectedId : undefined;
   if (opened || done.includes(draft.topic?.mainId ?? "")) newDraft();
-  const toast = toastManager.add({
-    title: t("task.archived"),
-    description: joinList(done.map((id) => sessions[id]!.session?.title || t("common.unnamedSession"))),
-    actionProps: {
-      children: t("task.undo"),
-      onClick: async () => {
-        toastManager.close(toast);
-        const restored = await Promise.all(done.map(restoreSession));
-        if (restored.includes(false)) return;
-        // 撤销期间没有去别处时，回到原来打开的任务。
-        const { selectedId: now, page } = useApp.getState();
-        if (opened && now === null && !page) openSession(opened);
-      },
-    },
+  toastUndo(t("task.archived"), done, async () => {
+    const restored = await Promise.all(done.map(restoreSession));
+    if (restored.includes(false)) return;
+    // 撤销期间没有去别处时，回到原来打开的任务。
+    const { selectedId: now, page } = useApp.getState();
+    if (opened && now === null && !page) openSession(opened);
   });
   return pending;
 }
