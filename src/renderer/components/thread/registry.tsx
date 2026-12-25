@@ -57,7 +57,7 @@ export interface RowPlace {
   day?: number;
 }
 
-/** 消息流的一行。连续几行助手的内容拼成一张卡片。 */
+/** 消息流的一行。一轮里助手的内容拼成一张卡片。 */
 export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, last, bare, day }: RowPlace & { item: ThreadItem; sessionId: string }) {
   useT();
   const Entry = entryRegistry[item.type] as ComponentType<{ item: ThreadItem; sessionId: string }>;

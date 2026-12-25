@@ -4,7 +4,7 @@ import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachmentLabel } from "@/components/attachment";
 import { cn } from "@/lib/cn";
-import { groupTimeline, spokenText, type ThreadItem } from "@/lib/group-timeline";
+import { cardStarts, groupTimeline, spokenText, type ThreadItem } from "@/lib/group-timeline";
 import { revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
 import { sessionOnline, useApp, useSlice } from "@/state/store";
@@ -67,15 +67,18 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const places = useMemo(() => {
     let day: number | undefined;
     const bare = (item: ThreadItem | undefined) => !item || item.type === "handoff" || (item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]));
-    return items.map((item, at): RowPlace => {
-      const before = items[at - 1];
+    const starts = cardStarts(items, sessionId);
+    const days = items.map((item) => {
       const started = item.type === "userMessage" && item.turnId ? times?.[item.turnId]?.startedAt : undefined;
       const now = started === undefined ? day : new Date(started).setHours(0, 0, 0, 0);
       const changed = now !== day;
       day = now;
-      return { bare: bare(item), previous: bare(item) || bare(before) || changed ? undefined : before!.type, last: bare(items[at + 1]), day: changed ? now : undefined };
+      return changed ? now : undefined;
     });
-  }, [items, pluginTurns, times]);
+    const first = items.map((item, at) => bare(item) || bare(items[at - 1]) || starts[at]! || days[at] !== undefined);
+    return items.map((item, at): RowPlace =>
+      ({ bare: bare(item), previous: first[at] ? undefined : items[at - 1]!.type, last: first[at + 1] ?? true, day: days[at] }));
+  }, [items, pluginTurns, sessionId, times]);
 
   const batchId = useApp((state) => askedBatch(state, sessionId));
   const batch = items.find((item) => item.id === batchId);

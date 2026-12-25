@@ -202,7 +202,7 @@ test("模拟 daemon · 交回：两边互相跳到对应的一次，旧的标为
     await page.setViewportSize({ width: 1280, height: 520 });
     await handed.first().click();
     await expect(header(page).getByRole("heading", { name: AGENT })).toBeVisible();
-    const results = page.getByRole("button", { name: /^结论/ });
+    const results = page.getByRole("button", { name: /^来自话题/ });
     await expect(results.filter({ hasText: "第 1 次" })).toBeInViewport();
     await expect(results.filter({ hasText: "第 1 次" })).toContainText("已有更新");
     const latest = results.filter({ hasText: "第 2 次" });
@@ -311,7 +311,7 @@ test("真实 daemon · 话题：建好后发出第一句，归档并重启后仍
       const reopened = await start();
       await reopened.setViewportSize({ width: 1280, height: 520 });
       await row(reopened, "Domo 甲").click();
-      await reopened.getByRole("button", { name: /^结论/ }).click();
+      await reopened.getByRole("button", { name: /^来自话题/ }).click();
       await expect(header(reopened).getByRole("heading", { name: "先聊聊域名" })).toBeVisible();
       await expect(reopened.getByRole("button", { name: /^已交给主对话/ })).toBeInViewport();
       await expect(reopened.getByText("完成：第四句", { exact: true })).not.toBeInViewport();

@@ -65,6 +65,21 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
   return out;
 }
 
+const turnOf = (item: ThreadItem) =>
+  item.type === "steps" ? item.steps[0]!.turnId : item.type === "reply" ? item.message.turnId : item.type === "changes" ? item.edits[0]!.turnId : item.turnId;
+
+/** 每一行是否另起一张卡片。一轮一张，话题交回主对话的结论单独一张。不属于任何一轮的条目跟着上一行。 */
+export function cardStarts(items: readonly ThreadItem[], sessionId: string): boolean[] {
+  const alone = (item: ThreadItem | undefined) => item?.type === "topicResult" && item.topicSessionId !== sessionId;
+  let turnId: string | undefined;
+  return items.map((item, at) => {
+    const next = turnOf(item) ?? turnId;
+    const changed = next !== turnId;
+    turnId = next;
+    return changed || alone(item) || alone(items[at - 1]);
+  });
+}
+
 const same = (a: unknown, b: unknown) =>
   a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, at) => value === b[at]));
 

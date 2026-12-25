@@ -62,16 +62,6 @@ export function WallNote({ icon, children }: { icon?: ReactNode; children: strin
   );
 }
 
-/** 卡片里的分界：一条细线，中间一句话。 */
-export function Divider({ icon, children }: { icon: ReactNode; children: string }) {
-  return (
-    <div className="flex h-row items-center gap-3 text-meta text-fg-subtle before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line [&_svg]:size-icon [&_svg]:shrink-0">
-      {icon}
-      <span className="-ml-1.5 min-w-0 truncate" title={children}>{children}</span>
-    </div>
-  );
-}
-
 /** 待处理的内容固定在输入框上方，消息流里对应的位置只留一行。 */
 export function WaitingRow() {
   const t = useT();

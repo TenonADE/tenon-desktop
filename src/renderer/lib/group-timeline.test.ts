@@ -1,6 +1,6 @@
 import type { SessionItem, ToolItem } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { groupTimeline, sameRow } from "./group-timeline";
+import { cardStarts, groupTimeline, sameRow } from "./group-timeline";
 
 const tool = (id: string, extra: Partial<ToolItem> = {}): ToolItem => ({
   type: "tool", id, turnId: "t1", status: "completed", kind: "read", title: id, rawInput: null, locations: [], content: [], ...extra,
@@ -63,6 +63,21 @@ describe("一轮结束", () => {
     const rows = groupTimeline([user("u1", "t1"), say("m1"), tool("a"), say("m2"), user("u2", "t2"), say("m3", "t2")]);
     expect(rows.flatMap((row) => (row.type === "reply" ? [[row.id, row.end]] : [])))
       .toEqual([["m1", undefined], ["m2", "turn"], ["m3", "latest"]]);
+  });
+});
+
+describe("分卡", () => {
+  const starts = (items: SessionItem[]) => cardStarts(groupTimeline(items), "main");
+  const topic: SessionItem = { type: "topicResult", id: "r", status: "completed", mainSessionId: "main", topicSessionId: "topic", revision: 1, conclusion: "定了", recordPath: "topics/a" };
+
+  it("一轮里的内容在一张卡，没有用户消息的新一轮另起一张", () => {
+    expect(starts([say("m1"), tool("a"), say("m2"), say("m3", "t2"), tool("b", { turnId: "t2" })])).toEqual([true, false, false, true, false]);
+  });
+
+  it("话题交回主对话单独一张，在话题里跟着那一轮", () => {
+    expect(starts([say("m1"), topic, say("m2", "t2")])).toEqual([true, true, true]);
+    expect(starts([say("m1"), { ...topic, turnId: "t1" }, say("m2")])).toEqual([true, true, true]);
+    expect(starts([say("m1"), { ...topic, topicSessionId: "main" }])).toEqual([true, false]);
   });
 });
 

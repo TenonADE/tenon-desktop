@@ -12,7 +12,7 @@ import { findModel } from "@/lib/session-config";
 import { latestRevision, proposalConfig } from "@/lib/topics";
 import { openSession, openTopicResult, proposalKey, setProposal, startProposal, useProposals } from "@/state/actions";
 import { capitalize, runtimeLabel, sessionHost, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
-import { cardClass, Divider } from "./row";
+import { cardClass } from "./row";
 
 const NONE: SessionConfig = {};
 
@@ -121,14 +121,14 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
   const title = useApp((state) => titleOf(state.sessions[topicSessionId]?.session));
   const latest = useSlice(sessionId, (slice) => latestRevision(slice.items, topicSessionId)) ?? revision;
   const outdated = revision < latest;
-  const card = (
-    <div data-reveal={item.id} className={cn(cardClass, outdated && "text-fg-muted")}>
+  return (
+    <div data-reveal={item.id} className={cn(inTopic ? cardClass : "-mx-3 -my-1", outdated && "text-fg-muted")}>
       <button
         type="button" onClick={() => openTopicResult(sessionId, item)}
         className="group flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-t-md px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {inTopic && <CheckIcon aria-hidden className="size-icon shrink-0 text-fg-muted" />}
-        <span className="font-medium text-fg">{t(inTopic ? "topic.handed" : "topic.conclusion")}</span>
+        {inTopic ? <CheckIcon aria-hidden className="size-icon shrink-0 text-fg-muted" /> : <ChatTextIcon aria-hidden className="size-icon shrink-0 text-fg-muted" />}
+        <span className="min-w-0 truncate font-medium text-fg">{inTopic ? t("topic.handed") : t("topic.from", { title })}</span>
         {latest > 1 && <Pill>{t("topic.times", { count: revision })}</Pill>}
         {outdated ? <Pill>{t("topic.outdated")}</Pill> : !inTopic && (
           <span className={cn("flex items-center gap-1 text-meta", deliveredToTurnId ? "text-fg-subtle" : "text-status-waiting")}>
@@ -150,6 +150,4 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
       </div>
     </div>
   );
-  if (inTopic) return card;
-  return <div className="space-y-3"><Divider icon={<ChatTextIcon />}>{t("topic.from", { title })}</Divider>{card}</div>;
 }
