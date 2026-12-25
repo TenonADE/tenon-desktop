@@ -227,8 +227,8 @@ export const fixedTokens = {
   },
   "avatar.blue.from": {
     "type": "color",
-    "light": "#5caeed",
-    "dark": "#5caeed"
+    "light": "#52a4e3",
+    "dark": "#52a4e3"
   },
   "avatar.blue.to": {
     "type": "color",
@@ -257,8 +257,8 @@ export const fixedTokens = {
   },
   "avatar.pink.from": {
     "type": "color",
-    "light": "#ee86ab",
-    "dark": "#ee86ab"
+    "light": "#e57ea3",
+    "dark": "#e57ea3"
   },
   "avatar.pink.to": {
     "type": "color",
@@ -272,8 +272,8 @@ export const fixedTokens = {
   },
   "avatar.violet.from": {
     "type": "color",
-    "light": "#ad97ee",
-    "dark": "#ad97ee"
+    "light": "#aa94eb",
+    "dark": "#aa94eb"
   },
   "avatar.violet.to": {
     "type": "color",
@@ -287,8 +287,8 @@ export const fixedTokens = {
   },
   "avatar.teal.from": {
     "type": "color",
-    "light": "#5ab9c8",
-    "dark": "#5ab9c8"
+    "light": "#4aaab9",
+    "dark": "#4aaab9"
   },
   "avatar.teal.to": {
     "type": "color",
@@ -302,8 +302,8 @@ export const fixedTokens = {
   },
   "avatar.green.from": {
     "type": "color",
-    "light": "#66bf85",
-    "dark": "#66bf85"
+    "light": "#55ae75",
+    "dark": "#55ae75"
   },
   "avatar.green.to": {
     "type": "color",
@@ -317,8 +317,8 @@ export const fixedTokens = {
   },
   "avatar.olive.from": {
     "type": "color",
-    "light": "#adad54",
-    "dark": "#adad54"
+    "light": "#a3a34a",
+    "dark": "#a3a34a"
   },
   "avatar.olive.to": {
     "type": "color",
