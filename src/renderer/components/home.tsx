@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { inputKey, openSession } from "@/state/actions";
 import { chooseHost, useShownHosts } from "@/state/shell";
-import { draftGroup, draftHost, selectRowStatus, useApp, type AppState } from "@/state/store";
+import { agentBehind, draftGroup, draftHost, selectNeed, selectRowStatus, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { ConnectionBanner } from "./connection-banner";
@@ -19,11 +19,12 @@ function greeting(hour: number): MessageKey {
   return hour < 18 ? "greeting.afternoon" : "greeting.evening";
 }
 
-/** 最值得接着做的几个任务：先等你处理的，再进行中的，最后有新回复的。 */
-function continueIds(state: AppState, shown: string[]): string[] {
-  const ids = state.sessionOrder.filter((id) => state.sessions[id]?.session?.readOnly === false && shown.includes(state.sessions[id].hostId));
+/** 最值得接着做的几个对话：先等你处理的，再进行中的，最后有新回复的。Domo 派出的和左侧栏一样，要你处理时才列。 */
+export function continueIds(state: AppState, shown: string[]): string[] {
+  const ids = state.sessionOrder.filter((id) => state.sessions[id]?.session?.readOnly === false && shown.includes(state.sessions[id].hostId)
+    && (!agentBehind(state, id) || selectNeed(state, id)));
   const status = new Map(ids.map((id) => [id, selectRowStatus(state, id)]));
-  return (["waiting", "running", "unread"] as const).flatMap((wanted) => ids.filter((id) => status.get(id) === wanted)).slice(0, 3);
+  return (["waiting", "running", "background", "unread"] as const).flatMap((wanted) => ids.filter((id) => status.get(id) === wanted)).slice(0, 3);
 }
 
 function ContinueRow({ id }: { id: string }) {

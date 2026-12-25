@@ -2,6 +2,7 @@
 import type { Command, PeerFeatures, Session } from "@tenonade/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Route } from "../../shared/bridge";
+import { continueIds } from "../components/home";
 import { toastManager } from "../components/ui/toast";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
@@ -244,6 +245,22 @@ it("Domo 派出的和其他电脑派来的可以进对话分组；Domo 和话题
   expect(groupMembers(state(), "g")).toEqual([sent]);
   expect(joinableGroups(state(), far)).toMatchObject([{ id: "g" }]);
   expect([boss!, topic, sent].map((id) => reminderOf(state(), id))).toEqual([undefined, undefined, "due"]);
+});
+
+it("首页的接着做不列 Domo 派出的，等用户处理时才列", async () => {
+  const [boss, own] = await start([{ plugins: [{ pluginId: "super-agent" }] }, { background: true }]);
+  const sent = local.createSession("p", "r", { delegatedFrom: { sessionId: boss!, delegationId: "d1" } }).id;
+  await vi.waitFor(() => expect(sessionOf(sent)).toBeDefined());
+  updateHost(LOCAL_HOST, { plugins: [{
+    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    manifest: { id: "super-agent", name: "Domo", version: "1.0.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
+  }] });
+  local.startRun(sent);
+  const { turn } = local.startTurn(sent, "跑测试", undefined, false);
+  await vi.waitFor(() => expect(selectRowStatus(state(), sent)).toBe("running"));
+  expect(continueIds(state(), [LOCAL_HOST])).toEqual([own]);
+  void local.request(sent, { type: "question", id: "q", turnId: turn.id, parentItemId: "none", status: "pending", prompt: "用哪个环境？", options: [], multiSelect: false, allowFreeText: true, secret: false });
+  await vi.waitFor(() => expect(continueIds(state(), [LOCAL_HOST])).toEqual([sent, own]));
 });
 
 it("列表和实时会话变化共用后台状态，进行中的轮次优先", async () => {
