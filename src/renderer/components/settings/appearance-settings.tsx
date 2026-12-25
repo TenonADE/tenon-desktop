@@ -1,7 +1,8 @@
 // 外观：深浅、强调色、主题文件和活动视图的最近范围。偏好和导入的主题保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
 import { Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { type Appearance } from "../../../shared/theme";
+import type { Appearance, BuiltinTheme } from "../../../shared/theme";
+import { builtinThemes } from "../../../shared/theme-tokens.gen";
 import { Button } from "@/components/ui/button";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n";
@@ -14,11 +15,11 @@ import { changeTheme, importTheme, removeTheme, useTheme } from "@/theme";
 const MODES = ["system", "light", "dark"] as const satisfies readonly Appearance[];
 
 const ACCENTS = [
-  ["#2c63c9", "theme.accentBlue"],
+  ["#116ab6", "theme.accentBlue"],
   ["#6a55c4", "theme.accentPurple"],
-  ["#1f7a58", "theme.accentGreen"],
-  ["#9a6209", "theme.accentAmber"],
-  ["#b83a6c", "theme.accentRose"],
+  ["#137a56", "theme.accentGreen"],
+  ["#8d5c0c", "theme.accentAmber"],
+  ["#b23767", "theme.accentRose"],
 ] as const;
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -97,14 +98,14 @@ export function AppearanceSettings() {
       </Row>
       <Row label={t("theme.theme")}>
         <select
-          aria-label={t("theme.theme")} value={themeId ?? ""}
-          onChange={(event) => run(changeTheme({ themeId: event.target.value || null }))}
+          aria-label={t("theme.theme")} value={themeId}
+          onChange={(event) => run(changeTheme({ themeId: event.target.value }))}
           className="h-7 max-w-52 rounded-md border border-line bg-raised px-1.5"
         >
-          <option value="">{t("theme.builtin")}</option>
+          {(Object.keys(builtinThemes) as BuiltinTheme[]).map((id) => <option key={id} value={id}>{t(`theme.${id}`)}</option>)}
           {themes.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
-        {themeId && (
+        {theme && (
           <Button variant="ghost" size="icon-sm" aria-label={t("theme.remove")} title={t("theme.remove")} onClick={() => run(removeTheme(themeId))}>
             <Trash2 />
           </Button>

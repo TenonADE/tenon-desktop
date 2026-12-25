@@ -39,7 +39,7 @@ export function PermissionMenu() {
         <span className="block truncate">{name}</span>
         <span className="block truncate text-xs text-fg-subtle">{hint}</span>
       </span>
-      <BaseMenu.RadioItemIndicator><Check className="size-3.5 text-accent" /></BaseMenu.RadioItemIndicator>
+      <BaseMenu.RadioItemIndicator><Check className="size-3.5 text-link" /></BaseMenu.RadioItemIndicator>
     </BaseMenu.RadioItem>
   );
 

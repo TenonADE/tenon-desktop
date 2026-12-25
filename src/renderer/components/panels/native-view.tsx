@@ -121,7 +121,7 @@ function Group({ group, items, scope }: { group: PluginViewGroup; items: PluginV
 function Value({ text, link, hostId }: { text: string; link?: PluginLink; hostId: string }) {
   const openable = useApp(canOpen(link));
   return openable
-    ? <button type="button" className="text-left wrap-break-word text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus" onClick={() => openTarget(link!, hostId)}>{text}</button>
+    ? <button type="button" className="text-left wrap-break-word text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus" onClick={() => openTarget(link!, hostId)}>{text}</button>
     : <span className="selectable wrap-break-word whitespace-pre-wrap">{text}</span>;
 }
 

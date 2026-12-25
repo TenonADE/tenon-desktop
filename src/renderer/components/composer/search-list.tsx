@@ -66,7 +66,7 @@ export function SearchList({ items, value, label, placeholder, empty, onPick }: 
               <span className="block truncate">{item.name}</span>
               {item.detail && <span className="block truncate text-xs text-fg-subtle">{item.detail}</span>}
             </span>
-            {item.id === value && <Check className="size-3.5 shrink-0 text-accent" />}
+            {item.id === value && <Check className="size-3.5 shrink-0 text-link" />}
           </button>
         ))}
         {shown.length === 0 && <p className="p-2 text-xs text-fg-muted">{empty}</p>}

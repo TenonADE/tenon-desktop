@@ -5,7 +5,7 @@ export function Toggle({ label, description, checked, disabled, onChange }: {
   return (
     <label className="flex items-start gap-2 py-1">
       <input
-        type="checkbox" aria-label={label} className="mt-0.5 accent-accent" checked={checked ?? false}
+        type="checkbox" aria-label={label} className="mt-0.5 accent-link" checked={checked ?? false}
         disabled={disabled || checked === undefined} onChange={(event) => onChange(event.target.checked)}
       />
       <span className="min-w-0">

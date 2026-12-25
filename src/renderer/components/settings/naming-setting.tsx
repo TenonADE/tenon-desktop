@@ -45,7 +45,7 @@ function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
         <div key={mode}>
           <label className="flex items-start gap-2">
             <input
-              type="radio" name={kind} className="mt-0.5 accent-accent" aria-label={t(`assist.${mode}`)}
+              type="radio" name={kind} className="mt-0.5 accent-link" aria-label={t(`assist.${mode}`)}
               checked={current?.mode === mode} disabled={mode === "model" && usable.length === 0}
               onChange={() => (mode === "model" ? choose(usable[0]!.id) : void save({ mode }))}
             />

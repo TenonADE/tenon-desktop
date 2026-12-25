@@ -36,7 +36,7 @@ export function PluginActivityRow({ item, sessionId }: { item: PluginActivityIte
 
 export const STEP_ICON: Record<ItemStatus, ReactNode> = {
   pending: <Circle className="text-fg-disabled" />,
-  running: <CircleDot className="text-accent" />,
+  running: <CircleDot className="text-link" />,
   completed: <CircleCheck className="text-status-success" />,
   failed: <CircleX className="text-status-error" />,
   cancelled: <CircleSlash className="text-fg-subtle" />,

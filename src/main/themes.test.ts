@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initLanguage, setLanguage } from "./language";
+import { DEFAULT_THEME } from "../shared/theme";
 import { ThemeStore } from "./themes";
 
 let dir: string;
@@ -24,7 +25,7 @@ describe("主题存储", () => {
     const reopened = new ThemeStore(dir);
     const { themeId, theme } = reopened.state();
     expect(theme).toEqual({ name: "森林", dark: { "accent.default": "#66bb99" } });
-    expect(reopened.remove(themeId)).toEqual({ appearance: "system", accent: null, themeId: null, themes: [], theme: null });
+    expect(reopened.remove(themeId)).toEqual(DEFAULT_THEME);
     expect(readdirSync(join(dir, "themes"))).toEqual([]);
   });
 
@@ -35,15 +36,15 @@ describe("主题存储", () => {
     new ThemeStore(dir).set({ appearance: "dark", accent: "#7c66d9" });
     setLanguage("zh");
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      language: "zh", theme: { appearance: "dark", accent: "#7c66d9", themeId: null },
+      language: "zh", theme: { appearance: "dark", tone: "graphite", accent: "#7c66d9", themeId: "sky" },
     });
   });
 
   it("无效的取值不生效，也不能用 id 指向目录外的文件", () => {
     const store = new ThemeStore(dir);
-    expect(store.set({ appearance: "neon", accent: "red", themeId: "../settings" })).toMatchObject({
-      appearance: "system", accent: null, themeId: null,
-    });
+    expect(store.set({ appearance: "neon", tone: "pink", accent: "red", themeId: "../settings" })).toEqual(DEFAULT_THEME);
+    // 旧版存的 null 是默认主题。
+    expect(store.set({ themeId: null }).themeId).toBe("sky");
     expect(store.remove("../settings").themes).toEqual([]);
   });
 });

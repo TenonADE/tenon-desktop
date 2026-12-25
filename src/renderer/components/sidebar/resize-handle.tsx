@@ -48,7 +48,7 @@ export function ResizeHandle() {
       className="no-drag group absolute inset-y-0 z-20 w-3 -translate-x-1/2 cursor-col-resize touch-none outline-none"
       style={{ left: open ? "var(--side)" : 56 }}
     >
-      <span className="absolute inset-y-0 left-1/2 w-px bg-linear-to-b from-transparent via-accent via-50% to-transparent opacity-0 transition-opacity group-hover:opacity-80 group-focus-visible:opacity-100 group-active:opacity-100" />
+      <span className="absolute inset-y-0 left-1/2 w-px bg-linear-to-b from-transparent via-link via-50% to-transparent opacity-0 transition-opacity group-hover:opacity-80 group-focus-visible:opacity-100 group-active:opacity-100" />
     </div>
   );
 }

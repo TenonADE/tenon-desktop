@@ -78,7 +78,7 @@ function History({ close }: { close(): void }) {
             <Mark row={row} />
             <span className="min-w-0 flex-1 truncate">{row.title}</span>
             {row.place && <Pill className="max-w-56 shrink-0"><HostPlace {...row.place} /></Pill>}
-            <span className={row.current ? "w-20 shrink-0 text-right text-xs text-accent" : "w-20 shrink-0 text-right text-xs text-fg-subtle"}>
+            <span className={row.current ? "w-20 shrink-0 text-right text-xs text-link" : "w-20 shrink-0 text-right text-xs text-fg-subtle"}>
               {row.current ? t("history.current") : row.time}
             </span>
           </Autocomplete.Item>

@@ -187,7 +187,7 @@ function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant;
             {(["full", "collaborate", "read-only"] as const).map((access) => (
               <label key={access} className="flex items-start gap-2 text-xs">
                 <input
-                  type="radio" name={`access-${peer.peerId}`} className="mt-0.5 accent-accent"
+                  type="radio" name={`access-${peer.peerId}`} className="mt-0.5 accent-link"
                   aria-label={accessLabel(access)} checked={grant.access === access} onChange={() => change(() => ({ access }))}
                 />
                 <span>

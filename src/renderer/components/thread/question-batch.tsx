@@ -17,7 +17,7 @@ export function QuestionBatchCard(props: Props) {
 }
 
 const optionClass = "grid grid-cols-[14px_fit-content(60%)_1fr] items-baseline gap-x-2.5 rounded-md px-2 py-1 @max-[560px]:grid-cols-[14px_1fr] group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
-const radioClass = "size-3.5 appearance-none self-center rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-accent focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-raised";
+const radioClass = "size-3.5 appearance-none self-center rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-raised";
 
 function Waiting({ item: { id, questions }, sessionId }: Props) {
   const t = useT();
@@ -64,7 +64,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
             <label key={label} className={cn(optionClass, "clear-both")}>
               <input {...radio(at, index)} />
               <span className="min-w-0 break-words text-fg">
-                {label}{index === 0 && <span className="ml-2 text-xs whitespace-nowrap text-accent">{t("batch.recommended")}</span>}
+                {label}{index === 0 && <span className="ml-2 text-xs whitespace-nowrap text-link">{t("batch.recommended")}</span>}
               </span>
               <span className="min-w-0 text-[12.5px] break-words text-fg-muted @max-[560px]:col-start-2">{description}</span>
             </label>

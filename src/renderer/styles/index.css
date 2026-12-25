@@ -12,6 +12,9 @@
   --color-sunken: var(--tn-surface-sunken);
   --color-hover: var(--tn-surface-hover);
   --color-selected: var(--tn-surface-selected);
+  --color-field: var(--tn-surface-field);
+  --color-mine: var(--tn-surface-mine);
+  --color-glass: var(--tn-surface-glass);
   --color-code: var(--tn-surface-code);
   --color-overlay: var(--tn-surface-overlay);
   --color-popover: var(--tn-surface-popover);
@@ -30,10 +33,10 @@
 
   --color-accent: var(--tn-accent-default);
   --color-accent-fg: var(--tn-accent-text);
+  /* 强调色的文字和图标。 */
+  --color-link: var(--tn-accent-link);
+  --color-vivid: var(--tn-accent-vivid);
   --color-focus: var(--tn-accent-focus);
-  /* 强调色的淡底和步骤竖线由强调色推出，换强调色或主题时自动跟着变。 */
-  --color-accent-surface: color-mix(in srgb, var(--tn-accent-default) 14%, transparent);
-  --color-accent-rail: color-mix(in srgb, var(--tn-accent-default) 62%, var(--tn-surface-app));
 
   --color-status-waiting: var(--tn-status-waiting);
   /* 圆点只是图形，比文字用的橙色更亮。 */
@@ -43,6 +46,7 @@
   --color-status-error-surface: var(--tn-status-error-surface);
   --color-status-running: var(--tn-status-running);
   --color-status-success: var(--tn-status-success);
+  --color-status-success-surface: var(--tn-status-success-surface);
   --color-status-interrupted: var(--tn-status-interrupted);
   --color-status-background: var(--tn-status-background);
   --color-status-starting: var(--tn-status-starting);
@@ -170,10 +174,10 @@ body {
 .prose-tn .task-list-item > input {
   margin-right: 8px;
   vertical-align: -1px;
-  accent-color: var(--tn-accent-default);
+  accent-color: var(--tn-accent-link);
 }
 .prose-tn a {
-  color: var(--tn-accent-default);
+  color: var(--tn-accent-link);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 3px;
@@ -188,7 +192,7 @@ body {
   padding: 1.5px 5px;
   border-radius: var(--tn-radius-sm);
   color: var(--tn-text-primary);
-  background: var(--tn-surface-selected);
+  background: var(--tn-surface-code);
   word-break: break-word;
 }
 .prose-tn a code {

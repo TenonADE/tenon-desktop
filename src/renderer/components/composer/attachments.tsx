@@ -88,9 +88,9 @@ export function DropArea({ children }: { children: ReactNode }) {
         <div className="pointer-events-none absolute inset-0 z-30 bg-app p-3">
           <div className={cn(
             "flex h-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-8 text-center text-sm",
-            reason ? "border-line-strong text-fg-muted" : "border-accent bg-accent-surface text-fg",
+            reason ? "border-line-strong text-fg-muted" : "border-link bg-selected text-fg",
           )}>
-            <Paperclip aria-hidden className={cn("size-6", !reason && "text-accent")} />
+            <Paperclip aria-hidden className={cn("size-6", !reason && "text-link")} />
             {reason ?? t("attach.drop")}
           </div>
         </div>
@@ -142,7 +142,7 @@ function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
       {status === "uploading" && (
         <span
           role="progressbar" aria-label={t("attach.uploading", { name: item.name })} aria-valuenow={Math.round(upload!.progress * 100)}
-          className="absolute inset-x-1.5 bottom-1 h-1 overflow-hidden rounded-full bg-selected"
+          className="absolute inset-x-1.5 bottom-1 h-1 overflow-hidden rounded-full bg-field"
         >
           <span className="block h-full rounded-full bg-accent transition-[width]" style={{ width: `${upload!.progress * 100}%` }} />
         </span>

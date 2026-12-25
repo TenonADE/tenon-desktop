@@ -133,7 +133,7 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
               <button
                 key={figure.name} type="button" aria-label={figureName(figure)} title={figureName(figure)} aria-pressed={!uploaded && figure === current}
                 onClick={() => pick({ name: figure.name, color })}
-                className="rounded-2xl p-1.5 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:shadow-[inset_0_0_0_2px_var(--tn-accent-default)] disabled:opacity-45"
+                className="rounded-2xl p-1.5 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:shadow-[inset_0_0_0_2px_var(--tn-accent-link)] disabled:opacity-45"
               >
                 <DomoAvatar id={figure.name} avatar={{ type: "builtin", name: figure.name, color }} mood="idle" size={48} />
               </button>
@@ -155,7 +155,7 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
             <button
               key={item} type="button" aria-label={t(`avatar.color.${item}`)} title={t(`avatar.color.${item}`)} aria-pressed={color === item}
               onClick={() => pick({ name: current.name, color: item })} style={{ background: backgroundOf(current, item) }}
-              className="size-5 rounded-full border border-line outline-offset-2 outline-focus focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-accent aria-pressed:ring-offset-2 aria-pressed:ring-offset-raised"
+              className="size-5 rounded-full border border-line outline-offset-2 outline-focus focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-link aria-pressed:ring-offset-2 aria-pressed:ring-offset-raised"
             />
           ))}
         </div>
@@ -212,7 +212,7 @@ function Crop({ image, onBack, onDone }: { image: ImageBitmap; onBack(): void; o
       />
       <input
         type="range" aria-label={t("avatar.zoom")} min={1} max={MAX_ZOOM} step={0.01} value={view.zoom}
-        onChange={(event) => change(() => ({ zoom: event.target.valueAsNumber }))} className="w-60 accent-accent"
+        onChange={(event) => change(() => ({ zoom: event.target.valueAsNumber }))} className="w-60 accent-link"
       />
       <p className="text-xs text-fg-subtle">{t("avatar.cropHint")}</p>
       <div className="flex w-full justify-end gap-2">

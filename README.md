@@ -259,7 +259,7 @@ A 上的跨电脑交办卡片显示目标电脑、助手、实际权限、授权
 
 ## 外观和主题文件
 
-设置 → 外观可以选深浅（跟随系统、浅色、深色）、强调色和主题。偏好存在 userData 的 `settings.json`，导入的主题各存一个文件，放在 userData 的 `themes/`。
+设置 → 外观可以选深浅（跟随系统、浅色、深色）、6 套内置主题和强调色。样式按顺序叠加，后面的盖住前面的：深蓝底调、内置主题、导入的主题文件、自选强调色。偏好存在 userData 的 `settings.json`，导入的主题各存一个文件，放在 userData 的 `themes/`。
 
 主题文件是一份 JSON，只含 token 取值，不能写 CSS 或链接：
 
@@ -267,15 +267,15 @@ A 上的跨电脑交办卡片显示目标电脑、助手、实际权限、授权
 {
   "tenonTheme": 1,
   "name": "森林",
-  "light": { "accent.default": "#1f6b52", "accent.text": "#ffffff" },
+  "light": { "accent.default": "#1f6b52", "wall.base": "#e8f1ec" },
   "dark": { "surface.app": "#101a14", "surface.sidebar": "#0a120d", "radius.xl": "14px" }
 }
 ```
 
 - `light` 和 `dark` 至少写一套。只写一套时，启用后固定成那一种深浅。
-- 没写的 token 用默认值。可用的名字见 `src/shared/theme-tokens.gen.ts`，或在设置里点“导出模板…”得到完整的一份。
+- 没写的 token 用默认值。写了 `accent.default` 而没写其他强调色时，文字、选中底等由它算出。可用的名字见 `src/shared/theme-tokens.gen.ts`，或在设置里导出当前的外观得到完整的一份。
 - 颜色写 `#rrggbb` 或 `#rrggbbaa`，圆角写 `8px`，字体写字体名列表。取值不合规时拒绝导入并指出是哪一项，不认识的名字跳过并提示。
-- 名字相同的主题会被替换。用户自选的强调色优先于主题里的。
+- 名字相同的主题会被替换。用户自选的强调色优先于主题里的，会先调到看得清为止：按钮上的白字和强调色文字不低于 4.5:1，悬浮按钮上的白色图标不低于 3:1，算法在 `src/shared/theme.ts` 的 `accentTokens`。
 
 新增语义 token 时改同级 `design/`（`tenon-design` 仓库）的 `tokens/*.json`，再在本仓库运行 `pnpm gen`，主题文件会自动支持它。组件只用语义 token，不写死颜色，否则主题改不到。
 

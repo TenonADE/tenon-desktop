@@ -51,7 +51,7 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
       </div>
       {long && (
         <div className="flex justify-center pb-2.5">
-          <Collapsible.Trigger className={buttonVariants({ size: "sm", className: "border-0 bg-selected" })}>
+          <Collapsible.Trigger className={buttonVariants({ size: "sm", className: "border-0 bg-field" })}>
             {expanded ? t("steps.collapse") : t("steps.showMoreLines", { count: lines.length - PREVIEW })}
           </Collapsible.Trigger>
         </div>

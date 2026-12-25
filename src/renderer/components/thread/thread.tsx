@@ -117,7 +117,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
     const node = list.current?.getScrollableNode();
     const step = node?.querySelector(selector);
     if (!node || !step) return;
-    step.firstElementChild!.animate([{ backgroundColor: "var(--color-accent-surface)" }, {}], 1600);
+    step.firstElementChild!.animate([{ backgroundColor: "var(--tn-surface-selected)" }, {}], 1600);
     // 上方的行量出真实高度后位置还会变，稳定之前逐帧对准。
     for (const end = performance.now() + SETTLE_MS; performance.now() < end; await nextFrame()) {
       const off = step.getBoundingClientRect().top - node.getBoundingClientRect().top - JUMP_MARGIN;

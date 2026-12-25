@@ -6,7 +6,7 @@ import type { HostRoutes } from "@tenonade/protocol";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainInvokeEvent } from "electron";
 import { Channels, type BackgroundChange, type HostResult, type Route, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
-import { effectiveAppearance, themeTemplate, type ImportThemeResult, type ThemeState } from "../shared/theme";
+import { effectiveAppearance, exportTheme, type ImportThemeResult, type ThemeState } from "../shared/theme";
 import { parseVersion } from "../shared/version";
 import { closeLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
@@ -308,7 +308,8 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle(Channels.themeExport, async (event) => {
       const { filePath } = await dialog.showSaveDialog(checkSender(event), { defaultPath: "tenon-theme.json" });
-      if (filePath) writeFileSync(filePath, themeTemplate(t("theme.templateName")));
+      const state = themes.state();
+      if (filePath) writeFileSync(filePath, exportTheme(state, state.theme?.name ?? t("theme.exportName")));
     });
     ipcMain.handle(Channels.themeRemove, (event, id: unknown) => {
       checkSender(event);

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  isAccent, isAppearance, parseTheme, THEME_VERSION, type Theme, type ThemePreference, type ThemeState,
+  DEFAULT_PREFERENCE, isAccent, isAppearance, isBuiltin, isTone, parseTheme, THEME_VERSION, type Theme, type ThemePreference, type ThemeState,
 } from "../shared/theme";
 import { t } from "./language";
 import { readSettings, saveSettings } from "./settings";
@@ -14,7 +14,7 @@ export class ThemeStore {
   private readonly settingsFile: string;
   private readonly directory: string;
   private readonly themes = new Map<string, Theme>();
-  private preference: ThemePreference = { appearance: "system", accent: null, themeId: null };
+  private preference = DEFAULT_PREFERENCE;
 
   constructor(userData: string) {
     this.settingsFile = join(userData, "settings.json");
@@ -32,11 +32,12 @@ export class ThemeStore {
 
   /** 只取有效的字段，其余保持原值。 */
   private merge(change: unknown): ThemePreference {
-    const { appearance, accent, themeId } = (change ?? {}) as Partial<Record<keyof ThemePreference, unknown>>;
+    const { appearance, tone, accent, themeId } = (change ?? {}) as Partial<Record<keyof ThemePreference, unknown>>;
     return {
       appearance: isAppearance(appearance) ? appearance : this.preference.appearance,
+      tone: isTone(tone) ? tone : this.preference.tone,
       accent: accent === null || isAccent(accent) ? accent : this.preference.accent,
-      themeId: themeId === null || (typeof themeId === "string" && this.themes.has(themeId)) ? themeId : this.preference.themeId,
+      themeId: isBuiltin(themeId) || (typeof themeId === "string" && this.themes.has(themeId)) ? themeId : this.preference.themeId,
     };
   }
 
@@ -44,7 +45,7 @@ export class ThemeStore {
     return {
       ...this.preference,
       themes: [...this.themes].map(([id, { name }]) => ({ id, name })),
-      theme: this.preference.themeId === null ? null : this.themes.get(this.preference.themeId)!,
+      theme: this.themes.get(this.preference.themeId) ?? null,
     };
   }
 
@@ -69,6 +70,6 @@ export class ThemeStore {
     if (typeof id !== "string" || !this.themes.has(id)) return this.state();
     rmSync(join(this.directory, id + ".json"));
     this.themes.delete(id);
-    return this.preference.themeId === id ? this.set({ themeId: null }) : this.state();
+    return this.preference.themeId === id ? this.set({ themeId: DEFAULT_PREFERENCE.themeId }) : this.state();
   }
 }

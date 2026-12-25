@@ -260,7 +260,7 @@ export function AssistantPicker() {
       <Tooltip content={name}>
         <PopoverTrigger render={<ToolButton aria-label={name} />}>
           <HarnessMark name={runtime?.harness ?? ""} />
-          <span className={cn("max-w-48 truncate", config.modelId && "font-medium text-accent")}>{label}</span>
+          <span className={cn("max-w-48 truncate", config.modelId && "font-medium text-link")}>{label}</span>
           {depth && <span className="@max-[560px]:hidden">{depth}</span>}
           {fast && <Zap className="size-3! @max-[560px]:hidden" aria-label={t("option.fast")} />}
           <ChevronDown className="size-3!" />

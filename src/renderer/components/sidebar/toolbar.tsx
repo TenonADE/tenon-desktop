@@ -49,7 +49,7 @@ function ActivityToggle() {
     <Tooltip content={t("activity.view")} side="bottom">
       <Button
         variant="ghost" size="icon-sm" aria-label={t("activity.view")} aria-pressed={activity} onClick={toggleActivity}
-        className={cn(iconButton, activity && "bg-accent-surface text-accent hover:bg-accent-surface hover:text-accent")}
+        className={cn(iconButton, activity && "bg-selected text-link hover:bg-selected hover:text-link")}
       >
         <ListFilter />
       </Button>

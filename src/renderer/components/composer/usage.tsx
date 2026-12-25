@@ -8,7 +8,7 @@ export const tone = (ratio: number) => ratio >= 0.8 && "text-status-waiting";
 
 export function Bar({ ratio, className }: { ratio: number; className?: string }) {
   return (
-    <span className={cn("block h-1 overflow-hidden rounded-full bg-selected", className, tone(ratio))}>
+    <span className={cn("block h-1 overflow-hidden rounded-full bg-field", className, tone(ratio))}>
       <span className="block h-full rounded-full bg-current" style={{ width: `${Math.min(1, ratio) * 100}%` }} />
     </span>
   );

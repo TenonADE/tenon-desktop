@@ -170,7 +170,7 @@ export function Composer() {
                 className={cn(
                   "ml-1.5 flex size-7 shrink-0 items-center justify-center rounded-full outline-none transition-[background-color,transform,opacity] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-raised active:scale-94",
                   stop ? "bg-fg text-app hover:opacity-90 disabled:opacity-45"
-                    : "bg-accent text-accent-fg hover:opacity-90 disabled:bg-selected disabled:text-fg-subtle",
+                    : "bg-accent text-accent-fg hover:opacity-90 disabled:bg-field disabled:text-fg-subtle",
                 )}
               >
                 {creating ? <Spinner /> : stop ? <Square className="size-2.5 fill-current" /> : <ArrowUp className="size-4" />}

@@ -1,17 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { translate, type Translate } from "./i18n";
-import { accentTokens, contrast, effectiveAppearance, DEFAULT_THEME, parseTheme, themeCss, themeTemplate } from "./theme";
-import { themeTokens } from "./theme-tokens.gen";
+import { accentTokens, contrast, effectiveAppearance, DEFAULT_THEME, exportTheme, parseTheme, themeCss, type BuiltinTheme } from "./theme";
+import { builtinThemes, navyTokens, themeTokens } from "./theme-tokens.gen";
 
 const t: Translate = (key, params) => translate("zh", key, params);
 const file = (content: object) => JSON.stringify({ tenonTheme: 1, name: "森林", ...content });
 
 describe("主题文件", () => {
-  it("导出的模板能原样导入", () => {
-    const { theme, ignored } = parseTheme(themeTemplate("模板"), t);
+  it("导出的是当前外观，能原样导入", () => {
+    const state = { ...DEFAULT_THEME, themeId: "mint", tone: "navy", accent: "#b23767" } as const;
+    const { theme, ignored } = parseTheme(exportTheme(state, "我的"), t);
     expect(ignored).toEqual([]);
-    expect(theme.name).toBe("模板");
-    expect(Object.keys(theme.dark!)).toEqual(Object.keys(themeTokens));
+    expect(theme.name).toBe("我的");
+    expect(theme.dark).toMatchObject({
+      "surface.app": navyTokens["surface.app"], "wall.base": builtinThemes.mint.navy["wall.base"], "text.disabled": navyTokens["text.disabled"],
+    });
+    expect(theme.light!["surface.app"]).toBe(themeTokens["surface.app"].light);
+    expect(themeCss({ ...DEFAULT_THEME, theme })).toContain(`--tn-accent-link:${theme.light!["accent.link"]};`);
+    expect(theme.light!["accent.link"]).not.toBe(builtinThemes.mint.light["accent.link"]);
+    // 跟着别的 token 走的，没改过就不写死。
+    expect(theme.dark).not.toHaveProperty(["surface.popover"]);
   });
 
   it("不认识的 token 跳过并列出，认识的照常生效", () => {
@@ -45,21 +53,56 @@ describe("主题文件", () => {
   });
 });
 
+describe("叠加顺序", () => {
+  const css = (state: object) => themeCss({ ...DEFAULT_THEME, ...state });
+  const dark = (state: object) => css(state).split("prefers-color-scheme: dark")[1]!;
+
+  it("深蓝底调只改深色，内置主题在深蓝下用自己的背景", () => {
+    const [light, navy] = css({ tone: "navy", themeId: "rose" }).split("prefers-color-scheme: dark") as [string, string];
+    expect(light).toContain(`--tn-wall-base:${builtinThemes.rose.light["wall.base"]};`);
+    expect(light).not.toContain(navyTokens["surface.app"]);
+    expect(navy).toContain(`--tn-surface-app:${navyTokens["surface.app"]};`);
+    expect(navy).toContain(`--tn-status-waiting:${navyTokens["status.waiting"]};`);
+    expect(navy).toContain(`--tn-wall-base:${builtinThemes.rose.navy["wall.base"]};`);
+    expect(navy).toContain(`--tn-accent-default:${builtinThemes.rose.dark["accent.default"]};`);
+  });
+
+  it("导入的主题盖过底调，自选强调色盖过主题", () => {
+    const theme = { name: "森林", dark: { "accent.default": "#74c7a4", "accent.link": "#99ddbb", "surface.app": "#101410" } };
+    expect(dark({ tone: "navy", theme })).toContain("--tn-surface-app:#101410;");
+    expect(dark({ theme })).toContain("--tn-accent-default:#74c7a4;--tn-accent-link:#99ddbb;");
+    expect(dark({ theme, accent: "#b23767" })).toContain("--tn-accent-default:#b23767;");
+    expect(dark({ theme, accent: "#b23767" })).not.toContain("#99ddbb");
+  });
+
+  it("主题文件只写了按钮底时，文字和选中底跟着它算", () => {
+    const only = (accent: string) => dark({ theme: { name: "森林", dark: { "accent.default": accent } } });
+    expect(only("#137a56")).not.toContain(builtinThemes.sky.dark["accent.link"]);
+    expect(only("#137a56")).toContain("--tn-accent-default:#137a56;");
+  });
+});
+
 describe("强调色", () => {
-  it.each(["#2c63c9", "#ffff00", "#000000", "#ffffff", "#c8447a"])("%s 在深浅底色上都看得清", (accent) => {
-    for (const surface of ["#ffffff", "#151517"]) {
-      const tokens = accentTokens(accent, surface);
-      expect(contrast(tokens["accent.default"]!, surface)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(tokens["accent.default"]!, tokens["accent.text"]!)).toBeGreaterThanOrEqual(4.5);
+  const surfaces = (mode: "light" | "dark", navy = false) =>
+    ({ ...Object.fromEntries(Object.entries(themeTokens).map(([token, entry]) => [token, entry[mode]])), ...(navy && navyTokens) }) as Parameters<typeof accentTokens>[1];
+
+  it.each(["#2c63c9", "#ffff00", "#000000", "#ffffff", "#c8447a", "#229aef"])("%s 在浅色、石墨和深蓝上都看得清", (accent) => {
+    for (const own of [surfaces("light"), surfaces("dark"), surfaces("dark", true)]) {
+      const tokens = accentTokens(accent, own);
+      expect(contrast(tokens["accent.default"]!, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(tokens["accent.vivid"]!, "#ffffff")).toBeGreaterThanOrEqual(3);
+      for (const surface of [tokens["surface.selected"]!, own["surface.raised"], own["surface.sidebar"], own["surface.app"]]) {
+        expect(contrast(tokens["accent.link"]!, surface)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(tokens["surface.mine"]!, own["text.primary"])).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it("用户选的强调色盖过主题自己的；都没有时不输出样式", () => {
-    const theme = { name: "森林", dark: { "accent.default": "#74c7a4", "surface.app": "#101410" } } as const;
-    expect(themeCss({ theme, accent: null })).toBe(
-      "@media (prefers-color-scheme: dark){:root{--tn-accent-default:#74c7a4;--tn-surface-app:#101410;}}",
-    );
-    expect(themeCss({ theme, accent: "#ff8800" })).toContain("--tn-accent-default:#ff8800;--tn-surface-app:#101410;");
-    expect(themeCss({ theme: null, accent: null })).toBe("");
+  it.each(Object.keys(builtinThemes) as BuiltinTheme[])("内置主题 %s 的强调色文字看得清", (id) => {
+    for (const mode of ["light", "dark"] as const) {
+      const theme = builtinThemes[id][mode];
+      expect(contrast(theme["accent.default"], "#ffffff")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme["accent.link"], theme["surface.selected"])).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

@@ -89,7 +89,7 @@ export function FoldArrow({ open, label, toggle, top, left }: { open: boolean; l
   return (
     <button
       type="button" aria-label={label} aria-expanded={open} onClick={toggle} style={{ top, left }}
-      className="absolute flex size-4 items-center justify-center rounded-sm outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-focus"
+      className="absolute flex size-4 items-center justify-center rounded-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
     >
       <Chevron open={open} />
     </button>

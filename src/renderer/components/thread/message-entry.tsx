@@ -110,7 +110,7 @@ function SessionLink({ id, hostId, reply = false }: { id: string; hostId?: strin
   const title = useApp((state) => state.sessions[id]?.session?.title) || id;
   return (
     <button type="button" title={id} onClick={() => openSession(id, hostId)}
-      className="block max-w-full truncate text-left text-xs text-accent hover:underline">
+      className="block max-w-full truncate text-left text-xs text-link hover:underline">
       {reply ? t("message.replyFrom", { title }) : "@" + title}
     </button>
   );
@@ -123,7 +123,7 @@ function RemoteLink({ peerId, id, title, hostId }: { peerId: string; id: string;
   const computer = useApp((state) => peerHostName(state, peerId));
   return (
     <button type="button" title={t("composer.remoteMention", { name: computer })} onClick={() => openPeerSession(id, hostId, peerId)}
-      className="block max-w-full truncate text-left text-xs text-accent hover:underline">
+      className="block max-w-full truncate text-left text-xs text-link hover:underline">
       {`@${label} · ${computer}`}
     </button>
   );
