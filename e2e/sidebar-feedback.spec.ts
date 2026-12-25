@@ -28,6 +28,56 @@ async function leaveRunning(page: Page, title: string) {
   await expect(page.getByRole("main")).toContainText("跑完我再说结果");
 }
 
+test("模拟 daemon · 后台还在跑：行上有单独的标记，活动视图归在运行中；归档先确认，可以取消，停止后归档仍能撤销", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await ready(page);
+    await leaveRunning(page, TITLE);
+    const mark = task(nav(page), TITLE).getByRole("img", { name: "后台运行中" });
+    await expect(mark).toBeVisible();
+    await page.mouse.move(800, 600);
+    await shot(page, "feedback-background");
+    await showActivity(page);
+    // 看过并切走后，从“待查看”移到“运行中”。
+    await openFromSearch(page, "总结这个项目");
+    await expect(task(section(page, "运行中"), TITLE)).toBeVisible();
+    await page.mouse.move(800, 600);
+    await shot(page, "feedback-background-activity");
+
+    const dialog = page.getByRole("dialog", { name: "停止后台命令并归档？" });
+    await task(nav(page), TITLE).hover();
+    await page.getByRole("button", { name: `归档“${TITLE}”` }).click();
+    await expect(dialog).toContainText(TITLE);
+    await shot(page, "feedback-archive");
+    await dialog.getByRole("button", { name: "取消" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(mark).toBeVisible();
+
+    await choose(page, TITLE, "归档");
+    await dialog.getByRole("button", { name: "停止并归档" }).click();
+    await expect(task(nav(page), TITLE)).toHaveCount(0);
+    await toast(page, "对话已归档").getByRole("button", { name: "撤销" }).click();
+    await expect(task(nav(page), TITLE)).toBeVisible();
+    await expect(mark).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · 整组归档：没有后台命令的直接归档，其余的先确认", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await ready(page);
+    await leaveRunning(page, "写新版安装说明");
+    const head = section(page, "1.0 发布说明").getByRole("button", { name: "1.0 发布说明", exact: true });
+    await head.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "全部归档" }).click();
+    const dialog = page.getByRole("dialog", { name: "停止后台命令并归档？" });
+    await expect(dialog.getByRole("listitem")).toHaveText([/写新版安装说明/]);
+    await shot(page, "feedback-archive-group");
+    await dialog.getByRole("button", { name: "停止并归档" }).click();
+    for (const title of ["改发布页首屏文案", "写新版安装说明"]) await expect(task(nav(page), title)).toHaveCount(0);
+  });
+});
+
 test("模拟 daemon · 右键菜单在点击的位置弹出，按钮和键盘打开的仍在行上", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();

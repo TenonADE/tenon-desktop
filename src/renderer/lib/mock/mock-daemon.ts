@@ -404,7 +404,16 @@ export class MockDaemon {
     const { session } = this.must(command.sessionId);
     if (session.readOnly) throw commandError("ReadOnlySession", "只读会话不能修改");
     const { title, pinned, pin, snoozedUntil, group, archived } = command;
-    if (archived && this.family(session.id).some((id) => this.busy(id))) throw commandError("SessionBusy", "会话还在进行中");
+    if (archived) {
+      const family = this.family(session.id);
+      if (family.some((id) => this.busy(id))) throw commandError("SessionBusy", "会话还在进行中");
+      for (const id of family) {
+        const { background, ...rest } = this.must(id).session;
+        if (!background) continue;
+        if (!command.stopBackground) throw commandError("BackgroundRunning", "后台命令还在运行", id);
+        this.update(id, rest);
+      }
+    }
     if (archived === false) this.unarchive(session.id);
     const current = this.must(command.sessionId).session;
     const scope = pinned === undefined ? pin : pinned ? "global" as const : null;

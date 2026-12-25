@@ -55,6 +55,8 @@ interface ShellState {
   naming?: { list: UpdateGroup["list"]; group: Group } | { sessionId: string } | { hostId: string; projectIds: string[] };
   /** 会让对话退出对话分组，等用户确认的项目调整。 */
   moving?: ProjectMove;
+  /** 还有后台命令在跑，等用户确认停止并归档的对话。 */
+  archiving?: string[];
   /** 正在给哪些对话自选提醒时间。 */
   snoozing?: string[];
   /** 打开当前任务的设置：普通任务是弹窗，总管转到它的设置页。 */

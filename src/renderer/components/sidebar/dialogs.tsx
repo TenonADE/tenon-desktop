@@ -1,12 +1,14 @@
-// 分组起名、调整项目分组前的确认和自选提醒时间的弹窗。
+// 分组起名、调整项目分组前和归档前的确认，以及自选提醒时间的弹窗。
 import type { ReactNode } from "react";
+import { TaskAvatar } from "@/components/project-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { joinList, useT } from "@/i18n";
+import { withinTask } from "@/lib/sidebar-groups";
 import { inputTime } from "@/lib/snooze";
-import { chatsLeaving, moveProjects, setChatGroup, snooze, updateGroup } from "@/state/actions";
+import { chatsLeaving, confirmArchiveSessions, moveProjects, setChatGroup, snooze, updateGroup } from "@/state/actions";
 import { useShell, type ProjectMove } from "@/state/shell";
-import { savedGroups, useApp } from "@/state/store";
+import { savedGroups, titleOf, useApp } from "@/state/store";
 
 const inputClass = "h-button w-full rounded-md border border-line bg-sunken px-2 outline-none focus:border-focus";
 
@@ -67,11 +69,47 @@ function ConfirmMove({ move }: { move: ProjectMove }) {
   );
 }
 
+/** 要归档的一个对话，写明后台命令是它自己的，还是哪个子对话的。 */
+function RunningChat({ id }: { id: string }) {
+  const t = useT();
+  const title = useApp((state) => titleOf(state.sessions[id]?.session));
+  const children = useApp((state) => joinList(Object.values(state.sessions).flatMap(({ session }) =>
+    session?.background && session.id !== id && withinTask((item) => state.sessions[item]?.session, session.id, id) ? [t("group.quoted", { name: titleOf(session) })] : [])));
+  const own = useApp((state) => !!state.sessions[id]?.session?.background);
+  return (
+    <li className="flex items-center gap-2.5 px-3 py-2">
+      <TaskAvatar id={id} size="var(--tn-size-avatar-medium)" />
+      <span className="min-w-0">
+        <span title={title} className="block truncate text-fg">{title}</span>
+        <span className="block text-meta break-words text-fg-subtle">{children && !own ? t("task.childBackground", { names: children }) : t("task.ownBackground")}</span>
+      </span>
+    </li>
+  );
+}
+
+/** 归档前确认停掉还在跑的后台命令。 */
+function ConfirmArchive({ ids }: { ids: string[] }) {
+  const t = useT();
+  const close = () => useShell.setState({ archiving: undefined });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+      <DialogPopup title={t("task.stopTitle")} description={t("task.stopDesc")} className="w-[400px]">
+        <ul className="quiet-scroll max-h-[40vh] rounded-lg bg-sunken py-1">{ids.map((id) => <RunningChat key={id} id={id} />)}</ul>
+        <div className="mt-4 flex justify-end gap-2">
+          <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+          <Button variant="danger" onClick={() => { close(); void confirmArchiveSessions(ids); }}>{t("task.stopArchive")}</Button>
+        </div>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
 export function SidebarDialogs() {
   const t = useT();
   const naming = useShell((state) => state.naming);
   const moving = useShell((state) => state.moving);
   const snoozing = useShell((state) => state.snoozing);
+  const archiving = useShell((state) => state.archiving);
   const now = useApp((state) => state.now);
   if (naming) {
     const known = "group" in naming ? naming.group : undefined;
@@ -89,6 +127,7 @@ export function SidebarDialogs() {
       </Ask>
     );
   }
+  if (archiving) return <ConfirmArchive ids={archiving} />;
   if (moving) return <ConfirmMove move={moving} />;
   if (snoozing) {
     return (

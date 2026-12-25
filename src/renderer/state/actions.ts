@@ -28,7 +28,7 @@ import { setRoleDraft } from "./role-drafts";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
 import { syncUpdates } from "./peer-updates";
-import { forgetHost, pickPageHost, startHostId, type ProjectMove } from "./shell";
+import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
   LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionRuntime,
@@ -552,10 +552,10 @@ export async function confirmArchiveSessions(ids: string[]): Promise<void> {
   await archive(ids, true);
 }
 
-/** 无确认弹窗的入口保留提示。 */
+/** 归档的各个入口都走这里。还有后台命令在跑的先问用户，见 ConfirmArchive。 */
 export async function archiveSessions(ids: string[]): Promise<void> {
-  const pending = await tryArchiveSessions(ids);
-  if (pending.length) toastError(t("task.archiveFailed"), t("task.archiveBackground"));
+  const archiving = await tryArchiveSessions(ids);
+  if (archiving.length) useShell.setState({ archiving });
 }
 
 async function archive(ids: string[], stopBackground: boolean): Promise<string[]> {

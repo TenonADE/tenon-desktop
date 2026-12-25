@@ -9,6 +9,7 @@ import type { TransportHandlers } from "../lib/transport";
 import { archiveSessions, restoreSession, confirmArchiveSessions, tryArchiveSessions, chatsLeaving, groupMembers, moveProjects, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, snooze, startClients, stopClients, updateGroup } from "./actions";
 import { setInput } from "./outbox";
 import { startClock } from "./reminders";
+import { useShell } from "./shell";
 import { draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
 
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -275,8 +276,7 @@ it("列表和实时会话变化共用后台状态，进行中的轮次优先", a
   await vi.waitFor(() => expect(selectRowStatus(state(), id!)).toBe("unread"));
 });
 
-it("批量归档只重试需确认的目标，原入口提示后台命令", async () => {
-  const toast = vi.spyOn(toastManager, "add");
+it("批量归档只重试需确认的目标，原入口打开确认弹窗", async () => {
   const ids = await start([{ title: "busy" }, { title: "one" }, { title: "two" }], [{}], {}, {
     UpdateSession: ({ sessionId, stopBackground }) => {
       const session = sessionOf(sessionId)!;
@@ -286,7 +286,7 @@ it("批量归档只重试需确认的目标，原入口提示后台命令", asyn
     },
   });
   await archiveSessions(ids);
-  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining("后台命令") }));
+  expect(useShell.getState().archiving).toEqual(ids.slice(1, 3));
   const pending = await tryArchiveSessions(ids.slice(0, 3));
   expect(pending).toEqual(ids.slice(1, 3));
   expect(requests(local, "UpdateSession").every((command) => !("stopBackground" in command))).toBe(true);
@@ -295,7 +295,7 @@ it("批量归档只重试需确认的目标，原入口提示后台命令", asyn
     type: "UpdateSession", sessionId, archived: true, stopBackground: true,
   })));
   expect(requests(remote, "UpdateSession")).toEqual([{ type: "UpdateSession", sessionId: ids[3], archived: true }]);
-  toast.mockRestore();
+  useShell.setState({ archiving: undefined });
 });
 
 it("归档提示工作区保留原因，撤销时提示目录已不存在", async () => {
