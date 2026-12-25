@@ -364,7 +364,7 @@ describe("跨机能力协商", () => {
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
       attachments: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
-      inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
+      inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
       topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false,
     });
@@ -390,7 +390,7 @@ describe("跨机能力协商", () => {
       remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
       attachments: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
-      inputCommands: false, fileSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
+      inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
       topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false,
     });
