@@ -18,6 +18,41 @@
   }
 }
 
+/* 一轮的卡片由几行拼成。每行只画自己这一段阴影：相接的一边先把阴影往外延长，再沿行的边缘裁掉，接缝处才不会变淡或重叠。 */
+.tn-card {
+  position: relative;
+  isolation: isolate;
+  background: var(--tn-surface-raised);
+}
+.tn-card::before {
+  --top: var(--tn-space-8);
+  --bottom: var(--tn-space-8);
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--top)) 0 calc(-1 * var(--bottom));
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: var(--tn-shadow-1);
+  clip-path: inset(var(--top) calc(-1 * var(--tn-space-8)) var(--bottom));
+  pointer-events: none;
+}
+.tn-card[data-first] {
+  border-top-left-radius: var(--tn-radius-lg);
+  border-top-right-radius: var(--tn-radius-lg);
+}
+.tn-card[data-last] {
+  border-bottom-left-radius: var(--tn-radius-lg);
+  border-bottom-right-radius: var(--tn-radius-lg);
+}
+.tn-card[data-first]::before {
+  top: 0;
+  --top: calc(-1 * var(--tn-space-8));
+}
+.tn-card[data-last]::before {
+  bottom: 0;
+  --bottom: calc(-1 * var(--tn-space-8));
+}
+
 /* 上下边缘渐隐，滚到头的那一边不渐隐。 */
 @property --tn-fade-start {
   syntax: "<length>";

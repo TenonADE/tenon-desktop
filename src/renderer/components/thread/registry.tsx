@@ -46,6 +46,9 @@ function gapClass(type: ThreadItem["type"], previous: ThreadItem["type"]): strin
   return previous === "steps" ? "pt-2" : "pt-3.5";
 }
 
+/** 自带底色的块贴着卡片边缘时，与四边等距；文字行自带行高，少留一些。 */
+const BLOCK: ReadonlySet<ThreadItem["type"]> = new Set(["changes", "delegation", "error", "topicProposal", "topicResult"]);
+
 export interface RowPlace {
   /** 卡片里的上一行，undefined 表示它是卡片的第一行。 */
   previous?: ThreadItem["type"];
@@ -57,16 +60,16 @@ export interface RowPlace {
   day?: number;
 }
 
-/** 消息流的一行。一轮里助手的内容拼成一张卡片。 */
+/** 消息流的一行。一轮的内容各占一行，长对话才能只渲染看得见的部分；底、圆角和阴影由 .tn-card 拼成完整的一张卡。 */
 export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, last, bare, day }: RowPlace & { item: ThreadItem; sessionId: string }) {
   useT();
   const Entry = entryRegistry[item.type] as ComponentType<{ item: ThreadItem; sessionId: string }>;
   const entry = <Entry item={item} sessionId={sessionId} />;
   return (
-    <div className={cn("tn-lane", !previous && "pt-2.5")}>
-      {day !== undefined && <div className="pb-2.5"><WallNote>{dayText(day)}</WallNote></div>}
+    <div className={cn("tn-lane", !previous && "pt-2")}>
+      {day !== undefined && <div className="pb-2"><WallNote>{dayText(day)}</WallNote></div>}
       {bare ? entry : (
-        <div className={cn("bg-raised px-4.5", previous ? gapClass(item.type, previous) : "rounded-t-lg pt-2.5", last && "rounded-b-lg pb-2.5 shadow-1")}>{entry}</div>
+        <div data-first={!previous || undefined} data-last={last || undefined} className={cn("tn-card px-4", previous ? gapClass(item.type, previous) : BLOCK.has(item.type) ? "pt-4" : "pt-3", last && (BLOCK.has(item.type) ? "pb-4" : "pb-3"))}>{entry}</div>
       )}
     </div>
   );
