@@ -134,14 +134,15 @@ function Accents() {
 function Wall() {
   const t = useT();
   const files = useRef<HTMLInputElement>(null);
-  const { background, veil } = useTheme();
-  const label = (value: Background) => t(value === "image" && background === "image" ? "theme.wall.change" : `theme.wall.${value}`);
+  const { background, veil, hasImage } = useTheme();
+  // 存着图片时，第一次点切回那张，已经在用时再点才是换图。
+  const label = (value: Background) => t(value !== "image" || !hasImage ? `theme.wall.${value}` : background === "image" ? "theme.wall.change" : "theme.wall.saved");
   return (
     <>
       <SettingsRow label={t("theme.wall")}>
         <Segmented
           label={t("theme.wall")} options={BACKGROUNDS.map((value) => ({ value, label: label(value) }))} value={background}
-          onChange={(value) => value === "image" ? files.current!.click() : run(changeTheme({ background: value }), t)}
+          onChange={(value) => value === "image" && (!hasImage || background === "image") ? files.current!.click() : run(changeTheme({ background: value }), t)}
         />
         <input
           ref={files} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label={t("theme.wall.file")}

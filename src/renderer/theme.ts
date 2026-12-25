@@ -29,15 +29,19 @@ function applyTheme(state: ThemeState): void {
   useTheme.setState(state);
 }
 
-export async function loadTheme(): Promise<void> {
-  const state = (await window.tenon?.getTheme().catch(() => undefined)) ?? DEFAULT_THEME;
-  const saved = state.background === "image" && (await window.tenon!.getThemeImage());
+/** 用图片作背景而还没读取时，先读回存着的那张。 */
+async function applySaved(state: ThemeState): Promise<void> {
+  const saved = state.background === "image" && !image && (await window.tenon!.getThemeImage());
   if (saved) showImage(new Blob([saved as BlobPart]));
   applyTheme(state);
 }
 
+export async function loadTheme(): Promise<void> {
+  await applySaved((await window.tenon?.getTheme().catch(() => undefined)) ?? DEFAULT_THEME);
+}
+
 export async function changeTheme(change: Partial<ThemePreference>): Promise<void> {
-  applyTheme(await window.tenon!.setTheme(change));
+  await applySaved(await window.tenon!.setTheme(change));
 }
 
 /** 缩小并压成 WebP，保存后用作背景。 */

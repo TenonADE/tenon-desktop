@@ -1,4 +1,4 @@
-// 外观偏好存在 settings.json 的 theme 字段；导入的主题各存一个文件，放在 userData 的 themes 目录；背景图片只存一张，是 userData 的 background.webp。
+// 外观偏好存在 settings.json 的 theme 字段；导入的主题各存一个文件，放在 userData 的 themes 目录；背景图片只存一张，是 userData 的 background.webp，换图时才替换。
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -52,14 +52,13 @@ export class ThemeStore {
       ...this.preference,
       themes: [...this.themes].map(([id, theme]) => ({ id, ...theme })),
       theme: this.themes.get(this.preference.themeId) ?? null,
+      hasImage: existsSync(this.imageFile),
     };
   }
 
   set(change: unknown): ThemeState {
     this.preference = this.merge(change);
     saveSettings(this.settingsFile, { theme: this.preference });
-    // 不再用的图片不留着。
-    if (this.preference.background !== "image") rmSync(this.imageFile, { force: true });
     return this.state();
   }
 

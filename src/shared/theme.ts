@@ -42,12 +42,14 @@ export interface ThemeState extends ThemePreference {
   themes: (Theme & { id: string })[];
   /** 选中的是导入的主题时，它的内容。 */
   theme: Theme | null;
+  /** 存有上传过的背景图片，不论现在是否在用。 */
+  hasImage: boolean;
 }
 
 export type ImportThemeResult = { ok: true; state: ThemeState; ignored: string[] } | { ok: false; error: string };
 
 export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "graphite", size: "standard", accent: null, themeId: "sky", background: "theme", veil: 25 };
-export const DEFAULT_THEME: ThemeState = { ...DEFAULT_PREFERENCE, themes: [], theme: null };
+export const DEFAULT_THEME: ThemeState = { ...DEFAULT_PREFERENCE, themes: [], theme: null, hasImage: false };
 
 export const isAppearance = (value: unknown): value is Appearance => value === "system" || value === "light" || value === "dark";
 export const isTone = (value: unknown): value is Tone => value === "graphite" || value === "navy";

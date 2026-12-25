@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shot, withDesktop } from "./desktop";
 
@@ -35,7 +35,12 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await choose("纯色");
     await expect(page.getByRole("slider", { name: "图片淡化" })).toBeHidden();
     await expect.poll(() => color("--tn-wall-base")).toBe("#f1f1f3");
-    expect(existsSync(join(home, "profile", "background.webp"))).toBe(false);
+    // 图片留着，切回来直接恢复，不用再选文件。
+    await choose("我的图片");
+    await expect(page.getByRole("radio", { name: "换一张图…" })).toBeChecked();
+    await expect.poll(() => color("--wall-image")).toContain("blob:");
+    await choose("纯色");
+    await expect(page.getByRole("radio", { name: "我的图片" })).not.toBeChecked();
 
     const file = join(home, "forest.json");
     const pick = () => electron().evaluate(({ dialog }, path) => {

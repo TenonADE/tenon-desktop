@@ -40,7 +40,7 @@ describe("主题存储", () => {
     });
   });
 
-  it("背景图片只收 WebP，换成别的背景时删掉", () => {
+  it("背景图片只收 WebP，换成别的背景时留着，切回来还是那张", () => {
     const store = new ThemeStore(dir);
     const image = Buffer.from("RIFF\0\0\0\0WEBPVP8 ");
     expect(() => store.setImage(Buffer.from("<svg/>"))).toThrow("Invalid background image");
@@ -48,7 +48,9 @@ describe("主题存储", () => {
     expect(store.setImage(image).background).toBe("image");
     expect(new ThemeStore(dir).image()).toEqual(image);
     expect(store.set({ background: "plain", veil: 90 })).toMatchObject({ background: "plain", veil: 25 });
-    expect(readdirSync(dir)).not.toContain("background.webp");
+    expect(new ThemeStore(dir).state().hasImage).toBe(true);
+    expect(store.set({ background: "image" }).background).toBe("image");
+    expect(store.image()).toEqual(image);
   });
 
   it("无效的取值不生效，也不能用 id 指向目录外的文件", () => {
