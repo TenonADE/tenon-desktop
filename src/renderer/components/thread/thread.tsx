@@ -123,6 +123,13 @@ export function Thread({ sessionId }: { sessionId: string }) {
       measure();
     }, HOLD_MS);
   }, [measure]);
+  const [returning, setReturning] = useState(false);
+  /** 平滑滚回底部。途中贴底也用平滑方式，否则末尾的行量出更矮的高度时，列表会反复滚向错误的位置，到不了底。 */
+  const toBottom = async () => {
+    setReturning(true);
+    await list.current?.scrollToEnd({ animated: true });
+    setReturning(false);
+  };
   /** 把一行里的某个元素放到顶边附近，再闪一下。 */
   const jump = useCallback(async (rowId: string, selector: string) => {
     hold("jump");
@@ -176,7 +183,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             extraData={places}
             estimatedItemSize={72}
             initialScrollAtEnd
-            maintainScrollAtEnd={!holding}
+            maintainScrollAtEnd={returning ? { animated: true } : !holding}
             maintainScrollAtEndThreshold={0.02}
             maintainVisibleContentPosition={{ data: true, size: true, anchor: "start" }}
             onScroll={measure}
@@ -192,7 +199,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
         )}
         <button
           type="button" aria-label={t(hasNew ? "steps.toBottomNew" : "steps.toBottom")}
-          disabled={edges.end} onClick={() => void list.current?.scrollToEnd({ animated: true })}
+          disabled={edges.end || returning} onClick={() => void toBottom()}
           className={cn(
             "absolute left-1/2 -ml-[17px] grid size-8.5 place-items-center rounded-full bg-popover text-fg-body shadow-2 transition-[opacity,transform] outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
             questions && edges.asked ? "bottom-13" : "bottom-3",
