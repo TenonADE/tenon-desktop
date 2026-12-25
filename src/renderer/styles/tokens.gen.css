@@ -80,6 +80,7 @@
   --tn-status-running: #2a8df0; /** 正在跑、未读 */
   --tn-status-background: #8069dc; /** 后台工作 */
   --tn-status-error: #bd2f28; /** 失败、删除 */
+  --tn-status-error-solid: #bd2f28; /** 危险按钮的底，上面放白字 */
   --tn-status-error-surface: #fce1df; /** 失败行、删除行的底 */
   --tn-status-success: #1b7a36; /** 通过、新增 */
   --tn-status-success-surface: #dcf3e1; /** 新增行的底 */
@@ -171,7 +172,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --tn-accent-default: #1f75d0;
-    --tn-accent-link: #6ab6ff;
+    --tn-accent-link: #8ec8ff;
     --tn-accent-vivid: #229aef;
     --tn-accent-text: #ffffff;
     --tn-surface-selected: #213c57;
@@ -211,6 +212,7 @@
     --tn-status-running: #4ba3fb;
     --tn-status-background: #a897f5;
     --tn-status-error: #ff7b72;
+    --tn-status-error-solid: #cf3f38;
     --tn-status-error-surface: #43211f;
     --tn-status-success: #5fcb7d;
     --tn-status-success-surface: #183524;

@@ -9,7 +9,7 @@ export const themeTokens = {
   "accent.link": {
     "type": "color",
     "light": "#116ab6",
-    "dark": "#6ab6ff"
+    "dark": "#8ec8ff"
   },
   "accent.vivid": {
     "type": "color",
@@ -24,7 +24,7 @@ export const themeTokens = {
   "accent.focus": {
     "type": "color",
     "light": "#116ab6",
-    "dark": "#6ab6ff"
+    "dark": "#8ec8ff"
   },
   "surface.selected": {
     "type": "color",
@@ -370,6 +370,11 @@ export const fixedTokens = {
     "light": "#bd2f28",
     "dark": "#ff7b72"
   },
+  "status.error-solid": {
+    "type": "color",
+    "light": "#bd2f28",
+    "dark": "#cf3f38"
+  },
   "status.error-surface": {
     "type": "color",
     "light": "#fce1df",
@@ -459,7 +464,7 @@ export const builtinThemes = {
     },
     "dark": {
       "accent.default": "#1f75d0",
-      "accent.link": "#6ab6ff",
+      "accent.link": "#8ec8ff",
       "accent.vivid": "#229aef",
       "surface.selected": "#213c57",
       "surface.mine": "#214f78",
@@ -538,7 +543,7 @@ export const builtinThemes = {
   "lilac": {
     "light": {
       "accent.default": "#6a55c4",
-      "accent.link": "#6a55c4",
+      "accent.link": "#6652bc",
       "accent.vivid": "#8a73e4",
       "surface.selected": "#ebe7fb",
       "surface.mine": "#e6e0fd",

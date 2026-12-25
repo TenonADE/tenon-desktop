@@ -12,7 +12,7 @@ export const buttonVariants = cva(
         // 灰底卡片里的次要按钮。
         raised: "bg-raised text-fg shadow-1 hover:bg-[color-mix(in_srgb,var(--tn-surface-raised),var(--tn-text-primary)_7%)]",
         ghost: "text-fg-muted hover:bg-hover hover:text-fg",
-        danger: "bg-status-error text-white hover:opacity-90",
+        danger: "bg-status-error-solid text-white hover:opacity-90",
       },
       size: {
         sm: "h-button-sm px-3 text-meta",

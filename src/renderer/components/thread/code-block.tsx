@@ -18,7 +18,7 @@ const PREVIEW = 7;
 const CodeLine = memo(function CodeLine({ number, text, tokens }: { number: number; text: string; tokens?: ThemedToken[] }) {
   return (
     <div className="flex px-3">
-      <span aria-hidden className="mr-4 min-w-4 shrink-0 text-right text-fg-disabled select-none">{number}</span>
+      <span aria-hidden className="mr-4 min-w-4 shrink-0 text-right text-fg-subtle select-none">{number}</span>
       <span className="shiki whitespace-pre">
         {tokens?.length ? tokens.map((token) => <span key={token.offset} style={token.htmlStyle}>{token.content}</span>) : text || " "}
       </span>

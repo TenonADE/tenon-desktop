@@ -74,4 +74,4 @@ export function WaitingRow() {
 }
 
 /** 回复卡片里再套的一块。 */
-export const cardClass = "rounded-md bg-code-surface text-ui text-fg-body";
+export const cardClass = "tn-sub rounded-md bg-code-surface text-ui text-fg-body";

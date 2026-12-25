@@ -88,6 +88,8 @@
   --color-status-waiting-dot: var(--tn-status-waiting-dot);
   --color-status-waiting-surface: var(--tn-status-waiting-surface);
   --color-status-error: var(--tn-status-error);
+  /* 危险按钮的底，上面放白字。 */
+  --color-status-error-solid: var(--tn-status-error-solid);
   --color-status-error-surface: var(--tn-status-error-surface);
   --color-status-running: var(--tn-status-running);
   --color-status-success: var(--tn-status-success);

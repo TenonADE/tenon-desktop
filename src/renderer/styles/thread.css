@@ -53,6 +53,12 @@
   --bottom: calc(-1 * var(--tn-space-8));
 }
 
+/* 子卡和代码同底色，里面的代码和标签换成浮起的底才看得出来。 */
+.tn-sub .prose-tn {
+  --tn-surface-code: var(--tn-surface-raised);
+  --tn-surface-field: var(--tn-surface-raised);
+}
+
 /* 收起的长文：露出 6 行，末尾渐隐。 */
 .tn-clamp {
   max-height: 6lh;
