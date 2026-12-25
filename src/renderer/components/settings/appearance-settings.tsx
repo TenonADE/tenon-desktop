@@ -33,23 +33,23 @@ const ACCENTS = [
 
 const swatchClass = "grid size-6.5 shrink-0 place-items-center rounded-full text-white outline-offset-2 outline-focus focus-within:outline-2 focus-visible:outline-2";
 
-/** 一问一答的小样，随下面的选择变化。 */
+/** 一问一答的示例，随下面的选择变化。 */
 function Preview() {
   const t = useT();
   return (
-    <section aria-label={t("theme.preview")} className="wall mb-3.5 flex flex-col gap-2 rounded-lg px-4 py-3.5 text-body">
-      <div className="max-w-[76%] self-end rounded-lg bg-mine px-3 py-1.75 text-fg shadow-1">
-        {t("theme.previewAsk")}<time className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-body">14:21</time>
+    <SettingsGroup title={t("theme.preview")}>
+      <div className="wall flex flex-col gap-2 rounded-md px-4 py-3.5 text-body">
+        <div className="max-w-[76%] self-end rounded-lg bg-mine px-3 py-1.75 text-fg shadow-1">{t("theme.previewAsk")}</div>
+        <div className="max-w-[88%] self-start rounded-lg bg-raised px-3.5 py-2 text-fg-body shadow-1">
+          <p className="flex h-row min-w-0 items-center gap-2 text-ui">
+            <ToolIcon kind="edit" /><span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
+            <span className="truncate text-fg-muted">{t("theme.previewFile")}</span>
+            <span className="font-mono text-code"><DiffCount additions={2} deletions={1} /></span>
+          </p>
+          <p className="mt-1">{t("theme.previewReply")}</p>
+        </div>
       </div>
-      <div className="max-w-[88%] self-start rounded-lg bg-raised px-3.5 py-2 text-fg-body shadow-1">
-        <p className="flex h-row min-w-0 items-center gap-2 text-ui">
-          <ToolIcon kind="edit" /><span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
-          <span className="truncate font-mono text-code text-fg-muted">src/settings/appearance.tsx</span>
-          <span className="font-mono text-code"><DiffCount additions={42} deletions={6} /></span>
-        </p>
-        <p className="mt-1">{t("theme.previewReply")}</p>
-      </div>
-    </section>
+    </SettingsGroup>
   );
 }
 

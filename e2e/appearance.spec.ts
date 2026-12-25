@@ -10,6 +10,7 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     const choose = (name: string) => page.getByRole("radio", { name, exact: true }).click();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByRole("button", { name: "外观" }).click();
+    await expect(page.getByRole("region", { name: "效果预览" })).toContainText("这里是助手的回复");
     await choose("深色");
     await expect.poll(() => color("--tn-surface-app")).toBe("#131517");
     await choose("深蓝");

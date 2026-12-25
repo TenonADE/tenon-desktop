@@ -2,9 +2,10 @@ import { messages } from "../define";
 
 export const appearance = messages({
   "theme.title": "外观",
-  "theme.preview": "预览",
-  "theme.previewAsk": "把设置页的字号做成三档",
-  "theme.previewReply": "已经加好了，小、标准、大，选了立即生效。",
+  "theme.preview": "效果预览",
+  "theme.previewAsk": "这里是你发的消息",
+  "theme.previewFile": "示例文件",
+  "theme.previewReply": "这里是助手的回复。改动下面的选项，马上能看到效果。",
   "theme.display": "显示",
   "theme.mode": "外观模式",
   "theme.system": "跟随系统",
@@ -68,9 +69,10 @@ export const appearance = messages({
   "theme.empty": "主题里至少要有 light 或 dark 一套。",
 }, {
   "theme.title": "Appearance",
-  "theme.preview": "Preview",
-  "theme.previewAsk": "Add three text sizes to settings",
-  "theme.previewReply": "Done. Small, standard, and large take effect right away.",
+  "theme.preview": "Appearance preview",
+  "theme.previewAsk": "This is a message from you",
+  "theme.previewFile": "Sample file",
+  "theme.previewReply": "This is a reply from the assistant. Change the options below to see how it looks.",
   "theme.display": "Display",
   "theme.mode": "Mode",
   "theme.system": "System",
