@@ -151,7 +151,9 @@ function LeftPanel() {
       )}
     >
       <Rail />
-      {settings ? <SettingsNav /> : <Sidebar />}
+      {/* 侧栏一直挂着，从设置返回时滚动位置不变。 */}
+      <div className={settings ? "hidden" : "contents"}><Sidebar /></div>
+      {settings && <SettingsNav />}
     </div>
   );
 }

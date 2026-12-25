@@ -173,7 +173,7 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
               </div>
             </div>
             <Segmented
-              wide label={t("project.avatarKind")} value={rich || look.kind !== "text" ? look.kind : undefined} disabled={disabled}
+              wide label={t("project.avatarKind")} value={panel} disabled={disabled}
               options={KINDS.filter((kind) => rich || kind === "icon" || kind === "emoji").map((kind) => ({ value: kind, label: t(`project.kind.${kind}`) }))}
               onChange={(kind) => change({ kind })}
             />

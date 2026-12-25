@@ -1,6 +1,6 @@
 // 两行的对话：活动视图、“需要你”、稍后提醒和更早用，首页的“接着做”用它的文字部分。
 import { PushPinIcon } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { TaskAvatar } from "@/components/project-avatar";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
@@ -10,7 +10,7 @@ import type { RowStatus } from "@/lib/row-status";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { needText, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus } from "@/state/store";
-import { Fold } from "./fold";
+import { Fold, Folded } from "./fold";
 import { rowEnd, TALL_X, X0, yieldToActions } from "./row";
 import { StatusSlot } from "./status-slot";
 import { TaskActions } from "./task-actions";
@@ -81,7 +81,9 @@ export function TallTask({ node: { id, children }, when, busy = false, organize 
   const offline = useApp((state) => !sessionOnline(state, id));
   const open = useShell((state) => !!state.expanded[id]);
   const own = useRowStatus(id);
+  const folded = useContext(Folded);
   const status = busy && (own === "idle" || own === "unread") ? "background" : own;
+  if (folded && selected) return null;
   return (
     <li>
       <TaskActions id={id} x={TALL_X} organize={organize} top="30%" className={cn(offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}>

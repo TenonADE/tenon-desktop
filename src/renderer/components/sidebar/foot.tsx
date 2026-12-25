@@ -1,5 +1,6 @@
 // 侧栏底部固定的几项，不随列表滚动。
 import { AlarmIcon, ClockIcon, type Icon as IconType } from "@phosphor-icons/react";
+import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { whenText } from "@/lib/snooze";
@@ -32,7 +33,7 @@ function LaterTask({ node, organize }: { node: TaskNode; organize?: boolean }) {
 }
 
 /** 点击后标题行上移，列表接在下面，最高占侧栏一半，在里面滚动。 */
-function FootList({ item, name, nodes, row: Row }: { item: Item; name: string; nodes: TaskNode[]; row: typeof LaterTask }) {
+function FootList({ item, name, nodes, row: Row }: { item: Item; name: string; nodes: TaskNode[]; row(props: { node: TaskNode; organize?: boolean }): ReactNode }) {
   const open = useShell((state) => state.foot === item);
   return (
     <section aria-label={name} className="quiet-scroll max-h-[calc(50vh-60px)] px-1">

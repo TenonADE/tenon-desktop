@@ -138,7 +138,7 @@ export function accentTokens(accent: string, own: Record<TokenName, string>): To
   const dark = contrast(raised, "#ffffff") > contrast(raised, "#000000");
   const base = shift(accent, "#000000", (color) => contrast(color, "#ffffff") >= 4.6);
   const selected = mix(base, sidebar, dark ? 0.62 : 0.87);
-  const surfaces = [selected, raised, sidebar, own["surface.app"]];
+  const surfaces = [selected, raised, sidebar, own["surface.app"], own["surface.field"]];
   const link = shift(base, dark ? "#ffffff" : "#000000", (color) => surfaces.every((surface) => contrast(color, surface) >= 4.6));
   return {
     "accent.default": base,

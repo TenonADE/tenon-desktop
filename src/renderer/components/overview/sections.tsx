@@ -210,7 +210,7 @@ function DelegationRow({ item }: { item: DelegationItem }) {
 }
 
 const SUBAGENT_TONE: Partial<Record<SubagentItem["status"], string>> = {
-  running: "text-status-running", completed: "text-status-success", failed: "text-status-error",
+  running: "text-link", completed: "text-status-success", failed: "text-status-error",
 };
 
 function Tasks({ sessionId }: { sessionId: string }) {
@@ -231,7 +231,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
   );
 }
 
-const COMMAND_TONE: Partial<Record<ToolItem["status"], string>> = { running: "text-status-running", failed: "text-status-error" };
+const COMMAND_TONE: Partial<Record<ToolItem["status"], string>> = { running: "text-link", failed: "text-status-error" };
 
 function Commands({ sessionId }: { sessionId: string }) {
   const t = useT();

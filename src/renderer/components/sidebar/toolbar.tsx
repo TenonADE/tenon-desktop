@@ -51,12 +51,12 @@ export function SidebarTools() {
       <div className="drag flex h-12 shrink-0 items-center justify-end pr-2.5">
         <Tool icon={ClockCounterClockwiseIcon} label={t("history.title")} keys="⇧H" onClick={() => useShell.setState({ history: true })} />
       </div>
-      <div className="flex shrink-0 items-center gap-1.5 px-3 pb-2">
+      <div className="@container flex shrink-0 items-center gap-1.5 px-3 pb-2">
         <h2 className="mr-auto min-w-0 truncate text-page">{t("sidebar.tasks")}</h2>
         {views.map(([on, label]) => (
           <button
             key={label} type="button" aria-pressed={activity === on} onClick={() => showActivity(on)}
-            className="h-7 shrink-0 rounded-full bg-field px-3 text-ui font-medium text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-link"
+            className="h-7 shrink-0 rounded-full bg-field px-2 text-ui @min-[240px]:px-3 font-medium text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-link"
           >
             {t(label)}
           </button>

@@ -5,7 +5,7 @@ export function Pill({ className, ...props }: ComponentProps<"span">) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center gap-1 rounded-full bg-field px-2 text-meta font-medium whitespace-nowrap text-fg-muted [&_svg]:size-icon-sm",
+        "inline-flex h-5 items-center gap-1 rounded-full bg-code-surface px-2 text-meta font-medium whitespace-nowrap text-fg-muted [&_svg]:size-icon-sm",
         className,
       )}
       {...props}

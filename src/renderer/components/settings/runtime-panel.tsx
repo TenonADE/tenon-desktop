@@ -19,7 +19,7 @@ import { useApp, type HostState } from "@/state/store";
 import { useT } from "@/i18n";
 
 const TONE: Record<DiscoveryStatus, string> = {
-  discovering: "text-status-running",
+  discovering: "text-link",
   ready: "text-status-success",
   "not-installed": "text-fg-subtle",
   "not-logged-in": "text-status-waiting",

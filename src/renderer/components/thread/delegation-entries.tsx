@@ -16,8 +16,8 @@ import { cardClass, WallNote } from "./row";
 import { useExpanded } from "./scope";
 
 const STATE_TONE: Partial<Record<DelegationState, string>> = {
-  running: "text-status-running",
-  reported: "text-status-running",
+  running: "text-link",
+  reported: "text-link",
   awaiting_input: "text-status-waiting",
   completed: "text-status-success",
   failed: "text-status-error",
