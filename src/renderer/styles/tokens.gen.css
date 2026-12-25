@@ -1,132 +1,221 @@
 /* 由 tenon-design 的 tokens/*.json 生成，请勿手改。 */
 :root {
-  --tn-palette-gray-0: #ffffff;
-  --tn-palette-gray-25: #f6f6f5;
-  --tn-palette-gray-50: #f5f5f4;
-  --tn-palette-gray-300: #b4b4b9;
-  --tn-palette-gray-450: #85858d;
-  --tn-palette-gray-500: #69696f;
-  --tn-palette-gray-550: #66666b;
-  --tn-palette-gray-600: #5a5a61;
-  --tn-palette-gray-700: #3a3a3d;
-  --tn-palette-gray-750: #2c2c30;
-  --tn-palette-gray-800: #26262a;
-  --tn-palette-gray-850: #1f1f22;
-  --tn-palette-gray-875: #1c1c1f;
-  --tn-palette-gray-900: #1b1b1e;
-  --tn-palette-gray-910: #19191b;
-  --tn-palette-gray-925: #151517;
-  --tn-palette-gray-950: #0f0f11;
-  --tn-palette-ink-100: #ececee;
-  --tn-palette-ink-200: #cfcfd3;
-  --tn-palette-ink-400: #9b9ba2;
-  --tn-palette-ink-900: #1b1b1d;
-  --tn-palette-white-5: #ffffff0d;
-  --tn-palette-white-6: #ffffff0f;
-  --tn-palette-white-8: #ffffff14;
-  --tn-palette-white-9: #ffffff16;
-  --tn-palette-white-13: #ffffff21;
-  --tn-palette-black-4: #00000009;
-  --tn-palette-black-5: #0000000d;
-  --tn-palette-black-7: #00000011;
-  --tn-palette-black-8: #00000013;
-  --tn-palette-black-13: #00000021;
-  --tn-palette-blue-300: #6ba1ff;
-  --tn-palette-blue-700: #2c63c9;
-  --tn-palette-blue-950: #0b1424;
-  --tn-palette-green-400: #55b97f;
-  --tn-palette-green-700: #237a4a;
-  --tn-palette-red-50: #fbeeec;
-  --tn-palette-red-400: #ee7a6f;
-  --tn-palette-red-600: #c23b2f;
-  --tn-palette-red-950: #332120;
-  --tn-palette-orange-50: #fdf0e4;
-  --tn-palette-orange-400: #ff9433;
-  --tn-palette-orange-500: #f07a12;
-  --tn-palette-orange-700: #ab4f02;
-  --tn-palette-orange-950: #33261a;
-  --tn-palette-violet-400: #a493ef;
-  --tn-palette-violet-600: #6a55c4;
-  --tn-radius-sm: 5px;
-  --tn-radius-md: 8px;
-  --tn-radius-lg: 10px;
-  --tn-radius-xl: 12px;
-  --tn-radius-2xl: 16px;
+  --tn-accent-default: #116ab6;
+  --tn-accent-link: #116ab6;
+  --tn-accent-vivid: #229aef;
+  --tn-accent-text: #ffffff;
+  --tn-surface-selected: #e2f0fc;
+  --tn-surface-mine: #d9edff;
+  --tn-surface-app: #f1f1f3; /** 页面底色，卡片之间露出的部分 */
+  --tn-surface-sidebar: #ffffff; /** 侧栏面板、手机整片列表 */
+  --tn-surface-sunken: #f6f6f8; /** 图标栏 */
+  --tn-surface-raised: #ffffff; /** 卡片、助手回复、输入区 */
+  --tn-surface-field: #f0f1f3; /** 搜索框、胶囊、次要按钮 */
+  --tn-surface-code: #f4f5f7; /** 代码块、改动列表 */
+  --tn-surface-glass: #ffffffd9; /** 悬浮在背景上的顶栏、底栏，带模糊 */
+  --tn-surface-hover: #0000000a; /** 悬停 */
+  --tn-surface-tooltip: #26292e;
+  --tn-surface-overlay: #00000066;
+  --tn-wall-base: #e7eef5;
+  --tn-wall-top-left: #f5f7fa;
+  --tn-wall-top-right: #d2e4f3;
+  --tn-wall-bottom-right: #e8e4f3;
+  --tn-space-4: 4px;
+  --tn-space-8: 8px;
+  --tn-space-12: 12px;
+  --tn-space-16: 16px;
+  --tn-space-24: 24px;
+  --tn-space-32: 32px;
+  --tn-radius-sm: 6px; /** 行内代码、标签、色块 */
+  --tn-radius-md: 10px; /** 列表行选中底、代码块、输入框 */
+  --tn-radius-lg: 16px; /** 卡片、消息、弹出菜单 */
+  --tn-radius-xl: 22px; /** 侧栏面板、底部弹层、输入区 */
+  --tn-radius-full: 999px; /** 按钮、胶囊、头像、角标 */
+  --tn-tool-read: #3c9ce8; /** 读取 */
+  --tn-tool-search: #8774e1; /** 搜索 */
+  --tn-tool-edit: #f0922b; /** 编辑 */
+  --tn-tool-exec: #5f6b7a; /** 运行 */
+  --tn-tool-think: #9a9fa7; /** 思考 */
+  --tn-tool-fail: #e5534b; /** 失败 */
+  --tn-avatar-blue-from: #5caeed;
+  --tn-avatar-blue-to: #2c7cc8;
+  --tn-avatar-blue-tint: #e1effb;
+  --tn-avatar-indigo-from: #8d98ee;
+  --tn-avatar-indigo-to: #5865ce;
+  --tn-avatar-indigo-tint: #e6e8fb;
+  --tn-avatar-pink-from: #ee86ab;
+  --tn-avatar-pink-to: #c94b7d;
+  --tn-avatar-pink-tint: #fbe6ef;
+  --tn-avatar-violet-from: #ad97ee;
+  --tn-avatar-violet-to: #7c5ccd;
+  --tn-avatar-violet-tint: #eee7fb;
+  --tn-avatar-teal-from: #5ab9c8;
+  --tn-avatar-teal-to: #28869a;
+  --tn-avatar-teal-tint: #daf1f2;
+  --tn-avatar-green-from: #66bf85;
+  --tn-avatar-green-to: #318b54;
+  --tn-avatar-green-tint: #e0f2e4;
+  --tn-avatar-olive-from: #adad54;
+  --tn-avatar-olive-to: #7a7a27;
+  --tn-avatar-olive-tint: #eff0d8;
+  --tn-avatar-slate-from: #94a1ae;
+  --tn-avatar-slate-to: #616e7c;
+  --tn-avatar-slate-tint: #e8ebef;
   --tn-duration-fast: 120ms;
   --tn-duration-base: 180ms;
   --tn-duration-slow: 260ms;
   --tn-duration-expand: 340ms;
-  --tn-font-sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --tn-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --tn-font-mono: 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'PingFang SC', monospace;
-  --tn-surface-overlay: #14161c4d;
-  --tn-surface-app: var(--tn-palette-gray-0);
-  --tn-surface-sidebar: var(--tn-palette-gray-50);
-  --tn-surface-raised: var(--tn-palette-gray-0);
-  --tn-surface-sunken: var(--tn-palette-gray-25);
-  --tn-surface-popover: var(--tn-palette-gray-0);
-  --tn-surface-hover: var(--tn-palette-black-4);
-  --tn-surface-selected: var(--tn-palette-black-7);
-  --tn-surface-code: var(--tn-palette-gray-25);
-  --tn-surface-tooltip: var(--tn-palette-gray-800);
-  --tn-text-primary: var(--tn-palette-ink-900);
-  --tn-text-body: var(--tn-palette-gray-700);
-  --tn-text-secondary: var(--tn-palette-gray-550);
-  --tn-text-tertiary: var(--tn-palette-gray-500);
-  --tn-text-disabled: var(--tn-palette-gray-300);
-  --tn-text-tooltip: var(--tn-palette-ink-100);
-  --tn-border-subtle: var(--tn-palette-black-5);
-  --tn-border-default: var(--tn-palette-black-8);
-  --tn-border-strong: var(--tn-palette-black-13);
-  --tn-accent-default: var(--tn-palette-blue-700);
-  --tn-accent-text: var(--tn-palette-gray-0);
-  --tn-accent-focus: var(--tn-palette-blue-700);
-  --tn-status-waiting: var(--tn-palette-orange-700);
-  --tn-status-waiting-dot: var(--tn-palette-orange-500);
-  --tn-status-waiting-surface: var(--tn-palette-orange-50);
-  --tn-status-error: var(--tn-palette-red-600);
-  --tn-status-error-surface: var(--tn-palette-red-50);
-  --tn-status-running: var(--tn-palette-blue-700);
-  --tn-status-success: var(--tn-palette-green-700);
-  --tn-status-interrupted: var(--tn-palette-gray-500);
-  --tn-status-background: var(--tn-palette-violet-600);
-  --tn-status-starting: var(--tn-palette-gray-300);
-  --tn-status-unread: var(--tn-palette-blue-700);
+  --tn-text-primary: #111214; /** 标题、名称 */
+  --tn-text-body: #1f2124; /** 正文、列表名 */
+  --tn-text-secondary: #565c63; /** 次要按钮、步骤摘要 */
+  --tn-text-tertiary: #666b72; /** 时间、第二行、占位文字 */
+  --tn-text-disabled: #b3b7bd;
+  --tn-text-tooltip: #f1f2f3;
+  --tn-border-subtle: #00000012; /** 仅有的分隔线；卡片不描边 */
+  --tn-border-strong: #00000026;
+  --tn-status-waiting: #ad4b00; /** 需要你处理：文字 */
+  --tn-status-waiting-dot: #f0862a; /** 需要你处理：圆点 */
+  --tn-status-running: #2a8df0; /** 正在跑、未读 */
+  --tn-status-background: #8069dc; /** 后台工作 */
+  --tn-status-error: #bd2f28; /** 失败、删除 */
+  --tn-status-error-surface: #fce1df; /** 失败行、删除行的底 */
+  --tn-status-success: #1d7f39; /** 通过、新增 */
+  --tn-status-success-surface: #dcf3e1; /** 新增行的底 */
+  --tn-status-waiting-surface: #fdeedd;
+  --tn-shadow-1: 0px 1px 2px 0px #1020301a;
+  --tn-shadow-2: 0px 2px 14px 0px #1020301f;
+  --tn-accent-focus: var(--tn-accent-link);
+  --tn-surface-popover: var(--tn-surface-raised);
+  --tn-border-default: var(--tn-border-subtle);
+  --tn-status-interrupted: var(--tn-text-tertiary);
+  --tn-status-starting: var(--tn-text-disabled);
+  --tn-status-unread: var(--tn-status-running);
+}
+
+:root {
+  --tn-type-page: 24px;
+  --tn-type-page-weight: 700;
+  --tn-type-page-line: 1.25;
+  --tn-type-title: 15px;
+  --tn-type-title-weight: 600;
+  --tn-type-title-line: 1.35;
+  --tn-type-body: 14px;
+  --tn-type-body-weight: 400;
+  --tn-type-body-line: 1.65;
+  --tn-type-ui: 13px;
+  --tn-type-ui-weight: 400;
+  --tn-type-ui-line: 1.4;
+  --tn-type-meta: 12px;
+  --tn-type-meta-weight: 400;
+  --tn-type-meta-line: 1.4;
+  --tn-type-code: 12px;
+  --tn-type-code-weight: 400;
+  --tn-type-code-line: 1.65;
+  --tn-type-micro: 11px;
+  --tn-type-micro-weight: 600;
+  --tn-type-micro-line: 1.3;
+  --tn-size-row: 30px;
+  --tn-size-row-tall: 52px;
+  --tn-size-avatar: 36px;
+  --tn-size-icon: 14px;
+  --tn-size-icon-toolbar: 16px;
+  --tn-size-icon-nav: 18px;
+  --tn-size-indent: 22px;
+  --tn-size-button: 32px;
+}
+
+:root[data-size="small"] {
+  --tn-type-page: 22px;
+  --tn-type-title: 14px;
+  --tn-type-body: 13px;
+  --tn-type-ui: 12px;
+  --tn-type-meta: 11px;
+  --tn-type-code: 11px;
+  --tn-type-micro: 10px;
+  --tn-size-row: 28px;
+  --tn-size-row-tall: 48px;
+  --tn-size-avatar: 34px;
+  --tn-size-icon: 14px;
+  --tn-size-icon-toolbar: 16px;
+  --tn-size-icon-nav: 18px;
+  --tn-size-indent: 22px;
+  --tn-size-button: 30px;
+}
+
+:root[data-size="large"] {
+  --tn-type-page: 27px;
+  --tn-type-title: 17px;
+  --tn-type-body: 16px;
+  --tn-type-ui: 15px;
+  --tn-type-meta: 13px;
+  --tn-type-code: 13px;
+  --tn-type-micro: 12px;
+  --tn-size-row: 34px;
+  --tn-size-row-tall: 58px;
+  --tn-size-avatar: 40px;
+  --tn-size-icon: 16px;
+  --tn-size-icon-toolbar: 18px;
+  --tn-size-icon-nav: 20px;
+  --tn-size-indent: 25px;
+  --tn-size-button: 36px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --tn-accent-default: #1f75d0;
+    --tn-accent-link: #6ab6ff;
+    --tn-accent-vivid: #229aef;
+    --tn-accent-text: #ffffff;
+    --tn-surface-selected: #213c57;
+    --tn-surface-mine: #214f78;
+    --tn-surface-app: #131517;
+    --tn-surface-sidebar: #1a1c1e;
+    --tn-surface-sunken: #16181b;
+    --tn-surface-raised: #202326;
+    --tn-surface-field: #2a2d31;
+    --tn-surface-code: #15171a;
+    --tn-surface-glass: #24272ad9;
+    --tn-surface-hover: #ffffff0d;
+    --tn-surface-tooltip: #363a3f;
     --tn-surface-overlay: #00000080;
-    --tn-surface-app: var(--tn-palette-gray-925);
-    --tn-surface-sidebar: var(--tn-palette-gray-950);
-    --tn-surface-raised: var(--tn-palette-gray-875);
-    --tn-surface-sunken: var(--tn-palette-gray-910);
-    --tn-surface-popover: var(--tn-palette-gray-850);
-    --tn-surface-hover: var(--tn-palette-white-5);
-    --tn-surface-selected: var(--tn-palette-white-9);
-    --tn-surface-code: var(--tn-palette-gray-900);
-    --tn-surface-tooltip: var(--tn-palette-gray-750);
-    --tn-text-primary: var(--tn-palette-ink-100);
-    --tn-text-body: var(--tn-palette-ink-200);
-    --tn-text-secondary: var(--tn-palette-ink-400);
-    --tn-text-tertiary: var(--tn-palette-gray-450);
-    --tn-text-disabled: var(--tn-palette-gray-600);
-    --tn-text-tooltip: var(--tn-palette-ink-100);
-    --tn-border-subtle: var(--tn-palette-white-6);
-    --tn-border-default: var(--tn-palette-white-8);
-    --tn-border-strong: var(--tn-palette-white-13);
-    --tn-accent-default: var(--tn-palette-blue-300);
-    --tn-accent-text: var(--tn-palette-blue-950);
-    --tn-accent-focus: var(--tn-palette-blue-300);
-    --tn-status-waiting: var(--tn-palette-orange-400);
-    --tn-status-waiting-dot: var(--tn-palette-orange-400);
-    --tn-status-waiting-surface: var(--tn-palette-orange-950);
-    --tn-status-error: var(--tn-palette-red-400);
-    --tn-status-error-surface: var(--tn-palette-red-950);
-    --tn-status-running: var(--tn-palette-blue-300);
-    --tn-status-success: var(--tn-palette-green-400);
-    --tn-status-interrupted: var(--tn-palette-gray-450);
-    --tn-status-background: var(--tn-palette-violet-400);
-    --tn-status-starting: var(--tn-palette-gray-600);
-    --tn-status-unread: var(--tn-palette-blue-300);
+    --tn-wall-base: #111417;
+    --tn-wall-top-left: #15191d;
+    --tn-wall-top-right: #15242f;
+    --tn-wall-bottom-right: #1a1824;
+    --tn-avatar-blue-tint: #1d3a55;
+    --tn-avatar-indigo-tint: #2b2f5c;
+    --tn-avatar-pink-tint: #4c2436;
+    --tn-avatar-violet-tint: #3a2a59;
+    --tn-avatar-teal-tint: #173f45;
+    --tn-avatar-green-tint: #1e3f29;
+    --tn-avatar-olive-tint: #3b3c19;
+    --tn-avatar-slate-tint: #333b44;
+    --tn-text-primary: #f1f2f3;
+    --tn-text-body: #e3e5e7;
+    --tn-text-secondary: #a7adb3;
+    --tn-text-tertiary: #92999f;
+    --tn-text-disabled: #5d636a;
+    --tn-text-tooltip: #f1f2f3;
+    --tn-border-subtle: #ffffff14;
+    --tn-border-strong: #ffffff26;
+    --tn-status-waiting: #ffa04d;
+    --tn-status-waiting-dot: #ff9438;
+    --tn-status-running: #4ba3fb;
+    --tn-status-background: #a897f5;
+    --tn-status-error: #ff7b72;
+    --tn-status-error-surface: #43211f;
+    --tn-status-success: #5fcb7d;
+    --tn-status-success-surface: #183524;
+    --tn-status-waiting-surface: #3b2a18;
+    --tn-shadow-1: 0px 1px 2px 0px #00000055;
+    --tn-shadow-2: 0px 2px 14px 0px #00000077;
+    --tn-accent-focus: var(--tn-accent-link);
+    --tn-surface-popover: var(--tn-surface-raised);
+    --tn-border-default: var(--tn-border-subtle);
+    --tn-status-interrupted: var(--tn-text-tertiary);
+    --tn-status-starting: var(--tn-text-disabled);
+    --tn-status-unread: var(--tn-status-running);
   }
 }

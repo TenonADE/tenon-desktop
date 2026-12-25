@@ -1,7 +1,7 @@
 // 面板网页的文件：经协议从插件所在的电脑读取，入口网页里加上接口脚本和当前主题。
 import { PANEL_PORT_MESSAGE, PANEL_STATE_BYTES, type PanelEnvironment } from "@tenonade/protocol/panel";
 import { PANEL_SCHEME } from "../../shared/bridge";
-import { themeTokens } from "../../shared/theme-tokens.gen";
+import { fixedTokens, themeTokens } from "../../shared/theme-tokens.gen";
 import { clientFor } from "../state/connections";
 import { installBridge, type BridgeOptions } from "./panel-bridge";
 import { isMac } from "./shortcuts";
@@ -26,7 +26,7 @@ export function mountPanel(mount: Mount): { url: string; unmount(): void } {
   return { url: `${PANEL_SCHEME}://${id}/${mount.entry}`, unmount: () => mounts.delete(id) };
 }
 
-const names = Object.keys(themeTokens).map((token) => "--tn-" + token.replaceAll(".", "-"));
+const names = Object.keys({ ...themeTokens, ...fixedTokens }).map((token) => "--tn-" + token.replaceAll(".", "-"));
 
 export function panelEnvironment(locale: "zh" | "en"): PanelEnvironment {
   const style = getComputedStyle(document.documentElement);

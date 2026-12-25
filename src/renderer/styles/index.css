@@ -52,7 +52,7 @@
   --radius-md: var(--tn-radius-md);
   --radius-lg: var(--tn-radius-lg);
   --radius-xl: var(--tn-radius-xl);
-  --radius-2xl: var(--tn-radius-2xl);
+  --radius-2xl: var(--tn-radius-xl);
 
   --font-sans: var(--tn-font-sans);
   --font-mono: var(--tn-font-mono);
