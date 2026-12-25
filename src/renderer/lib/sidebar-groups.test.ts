@@ -15,12 +15,13 @@ const boss = (id: string, projectId: string, extra: Partial<Session> = {}) => se
 const from = (sessionId: string): Partial<Session> => ({ delegatedFrom: { sessionId, delegationId: "d-" + sessionId } });
 const pin = (scope: SessionPin["scope"], at = 1): Partial<Session> => ({ pin: { scope, at }, pinned: scope === "global" });
 
-/** 归类。带 super-agent 的是总管，项目 ID 相同算同一个文件夹，times 是最近活动时间。 */
+/** 归类。带 super-agent 的是总管，由它直接派出的是 dispatched，项目 ID 相同算同一个文件夹，times 是最近活动时间。 */
 function sort(list: Session[], { snoozed = [], needs = [], times = {} }: { snoozed?: string[]; needs?: string[]; times?: Record<string, number> } = {}) {
   const sessions = recordOf(list);
   const order = list.map(({ id }) => id);
+  const agents = agentsIn(order, sessions, (id) => !!sessions[id]?.plugins?.length);
   return sortTasks(order, sessions, {
-    agents: agentsIn(order, sessions, (id) => !!sessions[id]?.plugins?.length),
+    agents, dispatched: new Set(order.filter((id) => agents.has(sessions[id]?.delegatedFrom?.sessionId ?? ""))),
     folders: Object.fromEntries(list.map(({ id, projectId }) => [id, projectId])),
     snoozed: new Set(snoozed), needs: new Set(needs), activeAt: (id) => times[id] ?? 0,
   });
@@ -49,13 +50,14 @@ const hostLines = ({ hosts }: FolderTasks, hostId = "A") => {
 const outline = (projects: Project[], list: Session[], options?: Parameters<typeof sort>[1]) => hostLines(arrange({ A: projects }, list, options));
 
 describe("sortTasks", () => {
-  it("总管、话题、稍后提醒、全局置顶和其余各归一处，不重复", () => {
+  it("总管、话题、稍后提醒、全局置顶、总管派出的和其余各归一处，不重复", () => {
     const result = sort([
       boss("boss", "a", pin("global")), session("topic", "a", { topicOf: "boss", ...pin("global") }),
       session("later", "a", { snoozedUntil: 9, ...pin("global") }), session("top", "a", pin("global")), session("dev", "a", pin("device")), session("rest", "a"),
+      session("sent", "a", from("boss")), session("kept", "a", { ...from("boss"), ...pin("project") }),
     ], { snoozed: ["later"] });
-    expect({ ...result, agents: text(result.agents), topics: text(result.topics.boss!), later: text(result.later), pinned: text(result.pinned), tasks: text(result.tasks) })
-      .toEqual({ agents: "boss", topics: "topic", later: "later", pinned: "top", tasks: "dev rest" });
+    expect({ ...result, agents: text(result.agents), topics: text(result.topics.boss!), later: text(result.later), pinned: text(result.pinned), tasks: text(result.tasks), dispatched: text(result.dispatched) })
+      .toEqual({ agents: "boss", topics: "topic", later: "later", pinned: "top", tasks: "dev rest kept", dispatched: "sent" });
   });
 
   it("需要用户处理的不进稍后提醒，子任务需要处理时也不进；子任务自己的提醒不影响位置", () => {
@@ -78,10 +80,10 @@ describe("sortTasks", () => {
     expect([result.later, result.pinned, result.tasks].map(text)).toEqual(["l2 l1", "p2 p1 old", "t2 t1"]);
   });
 
-  it("同一项目里派出的留在父任务下；总管派出的和派到其他项目的单独列出，原生子助手始终跟着父任务", () => {
+  it("同一项目里派出的留在父任务下，派到其他项目的单独列出，原生子助手始终跟着父任务", () => {
     expect(outline([project("a"), project("b")], [
       boss("boss", "a"), session("helper", "a", { kind: "subagent", parentSessionId: "boss" }),
-      session("worker", "a", from("boss")), session("deep", "a", from("worker")), session("away", "b", from("worker")),
+      session("worker", "a"), session("deep", "a", from("worker")), session("away", "b", from("worker")),
       session("sub", "b", { kind: "subagent", parentSessionId: "away" }),
     ])).toEqual(["a: worker(deep)", "b: away(sub)"]);
   });
@@ -186,9 +188,10 @@ describe("跨电脑和跨项目的分组", () => {
     expect([hostLines(twin, "A"), hostLines(twin, "B")]).toEqual([["a: 发布[a1]"], ["a: 发布[b2]"]]);
   });
 
-  it("Domo 派出的可以进对话分组，Domo 和话题留下的归属忽略", () => {
-    const result = arrange({ A: [project("a")] }, [boss("boss", "a", chat), session("topic", "a", { topicOf: "boss", ...chat }), session("sent", "a", { ...from("boss"), ...chat })]);
-    expect(hostLines(result)).toEqual(["a: 发布[sent]"]);
+  it("Domo 和话题留下的分组归属忽略，Domo 派出的置顶后才列出", () => {
+    const sent = (id: string, extra?: Partial<Session>) => session(id, "a", { ...from("boss"), ...chat, ...extra });
+    const result = arrange({ A: [project("a")] }, [boss("boss", "a", chat), session("topic", "a", { topicOf: "boss", ...chat }), sent("sent"), sent("top", pin("project"))]);
+    expect(hostLines(result)).toEqual(["a: 置顶[top]"]);
   });
 
   it("canJoin：全部成员在同一个项目，或都在同一个项目分组里", () => {
@@ -273,12 +276,12 @@ describe("byActivity", () => {
   } = {}) {
     const at = Object.fromEntries(list.map(({ id }) => [id, times[id] ?? SINCE]));
     const sorted = sort(list, { needs, snoozed, times: at });
-    const result = byActivity(sorted, recordOf(list), {
+    const result = byActivity(sorted, {
       needs, due: new Set(due), unread: new Set(unread), busy: new Set(busy), since: SINCE, activeAt: (id) => at[id]!,
     });
     return Object.fromEntries(Object.entries({
       later: text(sorted.later), needs: text(result.needs), pinned: text(result.pinned), review: text(result.review), running: text(result.running),
-      recent: text(result.recent), earlier: text(result.earlier), dispatched: Object.entries(result.dispatched).map(([id, tasks]) => `${id}:${text(tasks)}`).join(" "),
+      recent: text(result.recent), earlier: text(result.earlier), dispatched: text(sorted.dispatched),
     }).filter(([, value]) => value));
   }
 
@@ -288,15 +291,15 @@ describe("byActivity", () => {
     })).toEqual({ needs: "ask", review: "done due", running: "run", recent: "new", earlier: "old older" });
   });
 
-  it("符合几个分区时，依次是需要你、稍后提醒、置顶、提醒到期、运行中、未读", () => {
+  it("符合几个分区时，依次是需要你、稍后提醒、置顶、提醒到期、未读、运行中", () => {
     const all = { due: ["x"], unread: ["x"], busy: ["x"], times: { x: 1 } };
     const place = (extra: Partial<Session>, state: Parameters<typeof places>[1]) => Object.keys(places([session("x", "a", extra)], state));
     expect(place({ snoozedUntil: 9, ...pin("global") }, { ...all, needs: ["x"], snoozed: ["x"] })).toEqual(["needs"]);
     expect(place({ snoozedUntil: 9, ...pin("global") }, { ...all, snoozed: ["x"] })).toEqual(["later"]);
     expect(place(pin("global"), all)).toEqual(["pinned"]);
     expect(place({}, all)).toEqual(["review"]);
-    expect(place({}, { ...all, due: [] })).toEqual(["running"]);
-    expect(place({}, { ...all, due: [], busy: [] })).toEqual(["review"]);
+    expect(place({}, { ...all, due: [] })).toEqual(["review"]);
+    expect(place({}, { ...all, due: [], unread: [] })).toEqual(["running"]);
     expect(place({}, { times: all.times })).toEqual(["earlier"]);
   });
 
@@ -316,13 +319,13 @@ describe("byActivity", () => {
     expect(places(list, { needs: ["root", "kid"], times })).toMatchObject({ needs: "root(other) kid(sub)" });
   });
 
-  it("总管派出的收在总管下，需要处理、已置顶或提醒到期时才列出；总管和话题要处理时也进需要你", () => {
+  it("总管派出的不列出，全局置顶的例外；需要处理时和总管、话题一样进需要你", () => {
     const list = [
       boss("boss", "z"), session("topic", "z", { topicOf: "boss" }), session("run", "a", from("boss")), session("done", "a", from("boss")),
-      session("ask", "a", from("boss")), session("top", "a", { ...from("boss"), ...pin("global") }), session("back", "a", from("boss")), session("next", "b", from("run")),
+      session("ask", "a", from("boss")), session("top", "a", { ...from("boss"), ...pin("global") }), session("back", "a", from("boss")), session("next", "a", from("run")),
     ];
     expect(places(list, { needs: ["ask", "boss", "topic"], due: ["back"], unread: ["done"], busy: ["run"] }))
-      .toEqual({ needs: "ask boss topic", pinned: "top", review: "back", recent: "next", dispatched: "boss:run done" });
+      .toEqual({ needs: "ask boss topic", pinned: "top", dispatched: "run(next) done ask back" });
   });
 
   it("同一个对话分组的成员各归各的分区", () => {
@@ -347,7 +350,7 @@ describe("recentSince", () => {
     const since = recentSince(range, at(5, 15));
     const list = [session("in", "a"), session("out", "a")];
     const activeAt = (id: string) => id === "in" ? since : since - 1;
-    const result = byActivity(sort(list), recordOf(list), { needs: [], due: new Set(), unread: new Set(), busy: new Set(), since, activeAt });
+    const result = byActivity(sort(list), { needs: [], due: new Set(), unread: new Set(), busy: new Set(), since, activeAt });
     expect([text(result.recent), text(result.earlier)]).toEqual(["in", "out"]);
   });
 });
@@ -385,9 +388,9 @@ describe("needsYou", () => {
     expect(rows(list, { boss: [...own, { text: "先发哪版", sessionId: "boss" }] })).toEqual(["boss[3]：先发哪版"]);
   });
 
-  it("总管自己出错要列出，派出的出错由总管处理", () => {
-    const list: [Session, Need][] = [[session("boss", "a"), "error"], [session("w1", "a", { parentSessionId: "boss" }), "error"]];
-    expect(rows(list, { boss: [] })).toEqual(["boss"]);
-    expect(rows(list, { boss: [{ text: "先发哪版", sessionId: "boss" }] })).toEqual(["boss[2]：先发哪版"]);
+  it("总管自己出错和派出的出错都列出", () => {
+    const list: [Session, Need][] = [[session("boss", "a"), "error"], [session("w1", "a", from("boss")), "error"]];
+    expect(rows(list, { boss: [] })).toEqual(["boss", "w1"]);
+    expect(rows(list, { boss: [{ text: "先发哪版", sessionId: "boss" }] })).toEqual(["boss[2]：先发哪版", "w1"]);
   });
 });

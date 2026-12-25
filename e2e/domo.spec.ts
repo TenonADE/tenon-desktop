@@ -43,7 +43,7 @@ const motions = (page: Page, title: string) => avatar(page, title).evaluate((ele
   properties: [...new Set((animation.effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame)))].filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key)),
 })));
 
-test("模拟 daemon · Domo 两行：状态和头像一致，第二行写要决定的事、出错原因或最近在做什么，行尾写话题数或派出数", async () => {
+test("模拟 daemon · Domo 两行：状态和头像一致，第二行写要决定的事、出错原因或最近在做什么，行尾写话题数", async () => {
   await withDesktop("mock", async (start) => {
     const page = await ready(start);
     for (const [title, mood, figure, label, text, count] of [
@@ -52,7 +52,7 @@ test("模拟 daemon · Domo 两行：状态和头像一致，第二行写要决�
       [WORKING, "working", "bolt", "运行中", "我先核对安装包签名，再检查自动更新能不能装上。", ""],
       [PHOTO, "idle", "image", "", "测试补完了，等你确认后合并。周五前不发布。", ""],
       [WOOD, "idle", "mushroom", "", "", "5 个话题"],
-      ["Domo 协调（唤醒）", "error", "kite", "出错", "插件已退出", "派出 3"],
+      ["Domo 协调（唤醒）", "error", "kite", "出错", "插件已退出", ""],
     ] as const) {
       await expect(avatar(page, title)).toHaveAttribute("data-mood", mood);
       await expect(avatar(page, title)).toHaveAttribute("data-avatar", figure);
@@ -64,6 +64,9 @@ test("模拟 daemon · Domo 两行：状态和头像一致，第二行写要决�
     await expect(row(page, "Domo：移动端")).toContainText("MacBook");
     await expect(avatar(page, "Domo：移动端")).toHaveAttribute("data-avatar", "peak");
     await expect(row(page, NEEDS)).not.toContainText("本机");
+
+    // 派出的任务见右侧边栏，这里不写数量。
+    await expect(agents(page)).not.toContainText("派出");
 
     // 看过出错的就不再提醒。
     await row(page, ERROR).click();
@@ -99,6 +102,37 @@ test("模拟 daemon · Domo 在两种视图里的位置和缩进相同，话题�
       expect((await row(page, title).getByText(title).boundingBox())!.width).toBeGreaterThanOrEqual(48);
     }
     expect(await nav(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+});
+
+test("模拟 daemon · 折叠箭头：在名字右边，只有话题的才有，点它只折叠；最窄和悬停时都不和名字、按钮重叠", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await ready(start);
+    const arrow = agents(page).getByRole("button", { name: `“${WOOD}”的话题` });
+    const group = agents(page).getByRole("listitem").filter({ has: page.getByRole("button", { name: `“${WOOD}”的话题` }) }).getByRole("listitem");
+    const title = row(page, WOOD).getByText(WOOD);
+    const archive = agents(page).getByRole("button", { name: `归档“${WOOD}”` });
+    await expect(agents(page).getByRole("button", { name: /的话题$/ })).toHaveCount(1);
+    const apart = async () => {
+      const [name, fold] = [(await title.boundingBox())!, (await arrow.boundingBox())!];
+      expect(fold.x).toBeGreaterThanOrEqual(name.x + name.width);
+      await row(page, WOOD).hover();
+      await expect(archive).toBeVisible();
+      const [moved, button] = [(await arrow.boundingBox())!, (await archive.boundingBox())!];
+      expect(moved.x + moved.width).toBeLessThanOrEqual(button.x);
+      await page.mouse.move(800, 600);
+    };
+    await apart();
+    const heading = page.locator("header");
+    await arrow.click();
+    await expect(group.first()).toBeVisible();
+    await expect(heading).not.toContainText(WOOD);
+    await arrow.click();
+    await expect(group.first()).toBeHidden();
+    await row(page, WOOD).click();
+    await expect(heading).toContainText(WOOD);
+    await narrow(page);
+    await apart();
   });
 });
 

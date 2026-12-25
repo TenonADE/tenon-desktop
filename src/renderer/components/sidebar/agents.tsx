@@ -7,10 +7,10 @@ import { moodOf } from "@/lib/avatar";
 import { cn } from "@/lib/cn";
 import { mostUrgent } from "@/lib/row-status";
 import { idsOf, type TaskNode } from "@/lib/sidebar-groups";
-import { openAgent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { LOCAL_HOST, selectNeed, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useRowStatuses, useSessionAvatar } from "@/state/store";
 import { Fold } from "./fold";
+import { useNeeds } from "./needs-you";
 import { indent, rowEnd, TALL_X, X0, yieldToActions } from "./row";
 import { statusLabels, StatusSlot } from "./status-slot";
 import { TaskActions } from "./task-actions";
@@ -53,8 +53,16 @@ export function useAgentStatus(id: string, note: string | undefined, below = NON
   return { status, inside: status !== own, mood: moodOf(status === own || asked ? status : own, failed || urgent === "error") };
 }
 
-/** 一个 Domo 占两行，下面是它的话题和原生子助手，默认收起。hidden 是它派出的、没有在别处列出的任务，只有正打开的留一行。 */
-function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note }: { node: TaskNode; topics?: TaskNode[]; hidden?: TaskNode[]; note?: string }) {
+/** 单独显示的 Domo 头像，状态和侧栏里那一行相同，下级任务的状态不算。 */
+export function AgentMark({ id, size }: { id: string; size: string }) {
+  const avatar = useSessionAvatar(id);
+  const { rows } = useNeeds();
+  const { mood } = useAgentStatus(id, rows.find((row) => row.id === id)?.note);
+  return <DomoAvatar {...avatar} id={id} mood={mood} size={size} />;
+}
+
+/** 一个 Domo 占两行，下面是它的话题和原生子助手，默认收起。它派出的任务在它的右侧边栏里。 */
+function AgentItem({ node: { id, children }, topics = NONE, note }: { node: TaskNode; topics?: TaskNode[]; note?: string }) {
   const t = useT();
   const session = useApp((state) => state.sessions[id]?.session);
   const title = titleOf(session);
@@ -64,7 +72,6 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
   const selected = useApp((state) => state.selectedId === id);
   const summary = useApp((state) => sessionHost(state, id)?.agentTexts[id]);
   const avatar = useSessionAvatar(id);
-  const dispatched = useApp((state) => state.sessionOrder.filter((item) => state.sessions[item]?.session?.delegatedFrom?.sessionId === id).length);
   const key = `topics:${id}`;
   const open = useShell((state) => !!state.expanded[key]);
   const nodes = [...children, ...topics];
@@ -77,8 +84,7 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
   }, [selectedTopic, key]);
 
   const text = note ?? summary;
-  const count = topics.length ? t("topic.count", { count: topics.length }) : dispatched ? t("sidebar.dispatched", { count: dispatched }) : undefined;
-  const board = !topics.length && count;
+  const count = topics.length ? t("topic.count", { count: topics.length }) : undefined;
   return (
     <li>
       <TaskActions
@@ -91,7 +97,10 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
             <span
               className="flex items-center text-fg group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12"
             >
-              <span className="min-w-12 flex-1 truncate font-semibold">{title}</span>
+              <span className="min-w-12 truncate font-semibold">{title}</span>
+              {/* 折叠箭头不能放在这个按钮里面，这里给它留位置，箭头跟着它走。 */}
+              {nodes.length > 0 && <span aria-hidden className="fold-slot ml-0.5 size-4 shrink-0" />}
+              <span className="flex-1" />
               {hostId !== LOCAL_HOST && <span title={host} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{host}</span>}
               <span className={cn(rowEnd, yieldToActions, hostId !== LOCAL_HOST && "ml-1.5")}>
                 <LocalMark hostId={hostId} />
@@ -103,22 +112,12 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
             {(text || count) && (
               <span className="flex items-center text-meta text-fg-subtle">
                 {text && <span title={text} className="min-w-0 flex-1 truncate">{text}</span>}
-                {/* 派出数能点，占住位置，按钮叠在上面。 */}
-                {count && <span className={cn("shrink-0 tabular-nums", text && "ml-2", board && "invisible")}>{count}</span>}
+                {count && <span className={cn("shrink-0 tabular-nums", text && "ml-2")}>{count}</span>}
               </span>
             )}
           </span>
         </TaskTrigger>
-        {board && (
-          <button
-            type="button" aria-label={t("sidebar.openBoard", { name: title, count: dispatched })} onClick={() => openAgent(id)}
-            className="absolute top-1/2 rounded-sm text-meta text-fg-subtle tabular-nums outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
-            style={text ? { right: 8 } : { left: X }}
-          >
-            {board}
-          </button>
-        )}
-        {nodes.length > 0 && <FoldArrow open={open} label={t(topics.length ? "topic.list" : "sidebar.subtasks", { name: title })} toggle={() => toggleExpanded(key)} top="calc((var(--tn-size-row-tall) - 16px) / 2)" left="-4px" />}
+        {nodes.length > 0 && <FoldArrow open={open} label={t(topics.length ? "topic.list" : "sidebar.subtasks", { name: title })} toggle={() => toggleExpanded(key)} className="at-fold-slot size-4" />}
       </TaskActions>
       {nodes.length > 0 && (
         <Fold open={open} nodes={nodes} renderKept={(node) => <TaskItem node={node} x={X} organize={false} />}>
@@ -130,20 +129,17 @@ function AgentItem({ node: { id, children }, topics = NONE, hidden = NONE, note 
           </ul>
         </Fold>
       )}
-      <Fold open={false} nodes={hidden} renderKept={(node) => <TaskItem node={node} x={X} />}>{null}</Fold>
     </li>
   );
 }
 
-/** 显示的电脑上的 Domo。notes 是各任务面板里要用户决定的事，dispatched 是各自派出的、没有在别处列出的任务。没有 Domo 时不显示。 */
-export function Agents({ agents, topics, dispatched, notes }: {
-  agents: TaskNode[]; topics: Record<string, TaskNode[]>; dispatched?: Record<string, TaskNode[]>; notes: Map<string, string | undefined>;
-}) {
+/** 显示的电脑上的 Domo。notes 是各任务面板里要用户决定的事。没有 Domo 时不显示。 */
+export function Agents({ agents, topics, notes }: { agents: TaskNode[]; topics: Record<string, TaskNode[]>; notes: Map<string, string | undefined> }) {
   const t = useT();
   if (!agents.length) return null;
   return (
     <section aria-label={t("app.superAgent")} className="-mx-1 mb-1.5 border-b border-line-subtle px-1 pb-1.5">
-      <ul>{agents.map((node) => <AgentItem key={node.id} node={node} topics={topics[node.id]} hidden={dispatched?.[node.id]} note={notes.get(node.id)} />)}</ul>
+      <ul>{agents.map((node) => <AgentItem key={node.id} node={node} topics={topics[node.id]} note={notes.get(node.id)} />)}</ul>
     </section>
   );
 }

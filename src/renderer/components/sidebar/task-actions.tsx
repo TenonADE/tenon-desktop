@@ -8,7 +8,7 @@ import { folderOf, pinOf } from "@/lib/sidebar-groups";
 import { snoozeChoices, whenText } from "@/lib/snooze";
 import { archiveSessions, renameSession, setChatGroup, setPin, snooze } from "@/state/actions";
 import { useShell } from "@/state/shell";
-import { isScratch, isSuperAgent, joinableGroups, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
+import { agentBehind, isScratch, isSuperAgent, joinableGroups, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { rowAction, rowActions } from "./row";
 import { previewHandle } from "./task-preview";
 
@@ -126,6 +126,7 @@ function Organize({ id }: { id: string }) {
   const supported = useApp((state) => sessionHost(state, id)?.features.sessionOrganization);
   const pinned = useSlice(id, ({ session }) => !!pinOf(session));
   const later = useApp((state) => reminderOf(state, id) === "later");
+  const sent = useApp((state) => !!agentBehind(state, id));
   if (!supported) {
     return (
       <MenuItem onClick={() => void setPin([id], pinned ? null : "global")}>
@@ -136,10 +137,15 @@ function Organize({ id }: { id: string }) {
   return (
     <>
       <PinMenu id={id} />
-      {later
-        ? <MenuItem onClick={() => void snooze([id], null)}><AlarmIcon className="size-icon" />{t("snooze.cancel")}</MenuItem>
-        : <SnoozeMenu ids={[id]} label={t("snooze.title")} />}
-      <ChatGroupMenu id={id} />
+      {/* Domo 派出的置顶后才在侧栏里，提醒和分组没有地方显示。 */}
+      {(!sent || pinned) && (
+        <>
+          {later
+            ? <MenuItem onClick={() => void snooze([id], null)}><AlarmIcon className="size-icon" />{t("snooze.cancel")}</MenuItem>
+            : <SnoozeMenu ids={[id]} label={t("snooze.title")} />}
+          <ChatGroupMenu id={id} />
+        </>
+      )}
     </>
   );
 }

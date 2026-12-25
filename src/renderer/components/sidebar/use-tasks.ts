@@ -4,7 +4,7 @@ import { mostUrgent } from "@/lib/row-status";
 import { agentsIn, chatPlace, groupTasks, idsOf, sortTasks, taskTree, type SidebarTasks, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { useShownHosts } from "@/state/shell";
-import { isSuperAgent, reminderOf, selectNeed, useApp, useRowStatuses } from "@/state/store";
+import { agentBehind, isSuperAgent, reminderOf, selectNeed, useApp, useRowStatuses } from "@/state/store";
 
 /** 勾选显示的电脑上的任务。 */
 export function useShownOrder(): string[] {
@@ -46,12 +46,13 @@ export function useFolderTasks({ pinned, later, tasks }: SidebarTasks) {
   return useMemo(() => groupTasks(hosts, { pinned, later, tasks }, sessions, folders), [hosts, pinned, later, tasks, sessions, folders]);
 }
 
-/** 显示的电脑上的任务，归到总管、话题、稍后提醒、全局置顶和其余，见 sortTasks。 */
+/** 显示的电脑上的任务，归到总管、话题、稍后提醒、全局置顶、总管派出的和其余，见 sortTasks。 */
 export function useSidebarTasks() {
   const order = useShownOrder();
   const sessions = useSessions(order);
   const { folders } = useFolders(order, sessions);
   const agents = useApp(useShallow((state) => order.filter((id) => isSuperAgent(state, id))));
+  const dispatched = useApp(useShallow((state) => order.filter((id) => agentBehind(state, id))));
   const snoozed = useApp(useShallow((state) => order.filter((id) => reminderOf(state, id) === "later")));
   const needs = useApp(useShallow((state) => order.filter((id) => selectNeed(state, id))));
   const times = useApp(useShallow((state) => order.map((id) => activeAt(state.sessions[id]!))));
@@ -59,9 +60,9 @@ export function useSidebarTasks() {
     const at = new Map(order.map((id, index) => [id, times[index]!]));
     return sortTasks(order, sessions, {
       agents: agentsIn(order, sessions, (id) => agents.includes(id)),
-      folders, snoozed: new Set(snoozed), needs: new Set(needs), activeAt: (id) => at.get(id)!,
+      dispatched: new Set(dispatched), folders, snoozed: new Set(snoozed), needs: new Set(needs), activeAt: (id) => at.get(id)!,
     });
-  }, [order, sessions, folders, agents, snoozed, needs, times]);
+  }, [order, sessions, folders, agents, dispatched, snoozed, needs, times]);
 }
 
 /** 收起时行尾显示的状态：里面最要紧的。看过的出错不算。 */

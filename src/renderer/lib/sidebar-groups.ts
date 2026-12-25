@@ -19,6 +19,8 @@ export interface SidebarTasks {
   pinned: TaskNode[];
   /** 其余的，最近活动的在前。 */
   tasks: TaskNode[];
+  /** Domo 派出的，不在侧栏里列出，见它的右侧边栏。 */
+  dispatched: TaskNode[];
 }
 
 export interface ChatGroup {
@@ -168,10 +170,12 @@ export const inHost = ({ pins, groups, folders }: HostTasks): TaskNode[] => [...
 
 /**
  * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子助手，以及同一个文件夹里派出的子任务归到父任务下；
- * 总管或其他项目派出的在自己的项目里单独列出。需要用户处理的不进稍后提醒。
+ * 其他项目派出的在自己的项目里单独列出，总管派出的只列用户置顶的。需要用户处理的不进稍后提醒。
  */
-export function sortTasks(order: string[], sessions: Sessions, { agents, folders, snoozed, needs, activeAt }: {
+export function sortTasks(order: string[], sessions: Sessions, { agents, dispatched, folders, snoozed, needs, activeAt }: {
   agents: ReadonlySet<string>;
+  /** 总管派出的，隔着几层也算。 */
+  dispatched: ReadonlySet<string>;
   /** 任务 ID → 所在的文件夹，见 ChatPlace。 */
   folders: Record<string, string>;
   snoozed: ReadonlySet<string>;
@@ -180,7 +184,7 @@ export function sortTasks(order: string[], sessions: Sessions, { agents, folders
 }): SidebarTasks {
   const top = taskTree(order, sessions, (session, parentId) =>
     agents.has(session.id) || (!session.parentSessionId && (agents.has(parentId) || folders[session.id] !== folders[parentId])));
-  const result: SidebarTasks = { agents: [], topics: {}, later: [], pinned: [], tasks: [] };
+  const result: SidebarTasks = { agents: [], topics: {}, later: [], pinned: [], tasks: [], dispatched: [] };
   // 总管和话题保持原顺序。
   const others = top.filter((node) => {
     const topicOf = sessions[node.id]?.topicOf;
@@ -190,7 +194,8 @@ export function sortTasks(order: string[], sessions: Sessions, { agents, folders
     return false;
   });
   for (const node of byRecent(others, activeAt)) {
-    if (snoozed.has(node.id) && !includesTask(node, needs)) result.later.push(node);
+    if (dispatched.has(node.id) && !pinOf(sessions[node.id])) result.dispatched.push(node);
+    else if (snoozed.has(node.id) && !includesTask(node, needs)) result.later.push(node);
     else if (pinOf(sessions[node.id])?.scope === "global") result.pinned.push(node);
     else result.tasks.push(node);
   }
@@ -303,12 +308,10 @@ export interface Activity extends Record<Place, TaskNode[]> {
   /** 需要用户处理的子任务也单独列出，不再留在父任务下。 */
   needs: TaskNode[];
   pinned: TaskNode[];
-  /** 总管 ID → 它派出的、没有单独列出的任务。 */
-  dispatched: Record<string, TaskNode[]>;
 }
 
-/** 每个顶层对话归入第一个符合的分区。总管派出的只在需要处理、已置顶或提醒到期时列出。 */
-export function byActivity({ agents, pinned, tasks }: Pick<SidebarTasks, "agents" | "pinned" | "tasks">, sessions: Sessions, { needs, due, unread, busy, since, activeAt }: {
+/** 每个顶层对话归入第一个符合的分区。 */
+export function byActivity({ pinned, tasks }: Pick<SidebarTasks, "pinned" | "tasks">, { needs, due, unread, busy, since, activeAt }: {
   /** 需要用户处理的，话题也算，总管自己的不算。 */
   needs: string[];
   /** 提醒时间到了的。 */
@@ -329,27 +332,21 @@ export function byActivity({ agents, pinned, tasks }: Pick<SidebarTasks, "agents
     return [];
   });
   const placeOf = (task: TaskNode): Place => {
-    if (due.has(task.id)) return "review";
+    if (due.has(task.id) || unread.has(task.id)) return "review";
     if (includesTask(task, busy)) return "running";
-    if (unread.has(task.id)) return "review";
     return latest(task, activeAt) >= since ? "recent" : "earlier";
   };
 
-  const bosses = new Set(agents.map(({ id }) => id));
   const places: Record<Place, TaskNode[]> = { review: [], running: [], recent: [], earlier: [] };
-  const dispatched: Activity["dispatched"] = {};
   for (const task of tasks) {
     const [node] = take([task]);
-    if (!node) continue;
-    const { delegatedFrom } = sessions[task.id] ?? {};
-    if (delegatedFrom && bosses.has(delegatedFrom.sessionId) && !due.has(task.id)) (dispatched[delegatedFrom.sessionId] ??= []).push(node);
-    else places[placeOf(task)].push(node);
+    if (node) places[placeOf(task)].push(node);
   }
   return {
     pinned: take(pinned),
     // 到这里子任务也取完了。
     needs: [...asked.values()].sort((a, b) => latest(b, activeAt) - latest(a, activeAt)),
-    ...places, dispatched,
+    ...places,
   };
 }
 
@@ -371,17 +368,16 @@ export interface BoardItem {
 export function needsYou(tasks: TaskNode[], needOf: (id: string) => "waiting" | "error" | undefined, boardOf: (id: string) => BoardItem[] | undefined): Need[] {
   const waiting = new Set(idsOf(tasks).filter((id) => needOf(id) === "waiting"));
   const rows: Record<"waiting" | "error", Need[]> = { waiting: [], error: [] };
-  const visit = ({ id, children }: TaskNode, managed: boolean) => {
+  const visit = ({ id, children }: TaskNode) => {
     const board = boardOf(id);
     const need = needOf(id);
     const own = board?.filter(({ sessionId }) => sessionId === undefined || sessionId === id || !waiting.has(sessionId)) ?? [];
     const note = own.find(({ sessionId, itemId }) => !(sessionId === id && itemId && need === "waiting"))?.text;
-    // 派出的任务出错由总管处理，总管自己出错要用户处理。
-    const extra = need === "error" ? !managed : need && !own.length;
+    const extra = need === "error" || (need && !own.length);
     const count = own.length + (extra ? 1 : 0);
     if (count) rows[own.length || need === "waiting" ? "waiting" : "error"].push({ id, count, ...(note !== undefined && { note }) });
-    for (const child of children) visit(child, managed || !!board);
+    for (const child of children) visit(child);
   };
-  for (const task of tasks) visit(task, false);
+  for (const task of tasks) visit(task);
   return [...rows.waiting, ...rows.error];
 }

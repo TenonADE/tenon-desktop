@@ -75,6 +75,19 @@
     height var(--tn-duration-base) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* 名字后面的位置，和跟着它走的按钮。按钮里不能套按钮，用锚点对齐。 */
+[data-row] {
+  anchor-scope: --fold;
+}
+.fold-slot {
+  anchor-name: --fold;
+}
+.at-fold-slot {
+  position-anchor: --fold;
+  top: anchor(top);
+  left: anchor(left);
+}
+
 .hop i {
   width: 4px;
   height: 4px;

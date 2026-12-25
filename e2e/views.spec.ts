@@ -57,7 +57,7 @@ test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标
   });
 });
 
-test("模拟 daemon · 需要你：按文件夹时是一行，不列 Domo，它派出的照常列，出错的看过、等你的处理完就少一件", async () => {
+test("模拟 daemon · 需要你：按文件夹时是一行，不列 Domo，它派出的标明由谁派出，出错的看过、等你的处理完就少一件", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const needs = section(page, "需要你");
@@ -70,8 +70,9 @@ test("模拟 daemon · 需要你：按文件夹时是一行，不列 Domo，它�
     await expect(row(needs, "检查 codex CLI 更新")).toHaveCount(0);
     await expect(row(needs, "继续核对（额度用完）")).toContainText(/额度已用完.*Weekly limit reached/);
 
-    // Domo 要你决定的事只写在它自己那行，它派出的由那个任务单独列。
-    await expect(needs).not.toContainText("Domo");
+    // Domo 要你决定的事只写在它自己那行，它派出的由那个任务单独列，标明由谁派出。
+    await expect(row(needs, "Domo：准备 1.0 发布")).toHaveCount(0);
+    await expect(row(needs, "受托：真机安装测试").getByRole("img", { name: "由 Domo 协调（唤醒） 派出" })).toBeVisible();
     const agent = row(section(page, "Domo"), "Domo：准备 1.0 发布");
     await expect(agent).toContainText("先发内测版，还是直接发正式版？");
     await expect(agent.getByRole("img", { name: t("status.waiting") })).toBeVisible();
@@ -115,7 +116,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     await page.mouse.move(200, 400, { steps: 5 });
     await page.mouse.up();
     const fits = async () => {
-      await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(332);
+      await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(308);
       for (const label of await nav(page).getByRole("heading").all()) {
         const [width, height] = await label.evaluate((element) => [element.scrollWidth - element.clientWidth, element.scrollHeight - element.clientHeight]);
         expect([width, height]).toEqual([0, 0]);
@@ -131,7 +132,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     // 四个按钮从左到右依次排开，都在侧栏里。
     const boxes = await Promise.all((["sidebar.collapse", "history.back", "history.forward", "history.title"] as const)
       .map(async (key) => (await page.getByRole("button", { name: t(key), exact: true }).boundingBox())!));
-    boxes.forEach((box, i) => expect(box.x + box.width).toBeLessThanOrEqual(boxes[i + 1]?.x ?? 332));
+    boxes.forEach((box, i) => expect(box.x + box.width).toBeLessThanOrEqual(boxes[i + 1]?.x ?? 308));
     await page.getByRole("button", { name: t("app.settings"), exact: true }).click();
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
     await page.getByRole("button", { name: "Back", exact: true }).click();

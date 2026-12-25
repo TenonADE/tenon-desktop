@@ -219,6 +219,16 @@ export async function pickSub(page: Page, item: Locator) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
+/** 从 ⌘K 打开一个对话。Domo 派出的平时不在侧栏里。 */
+export async function openFromSearch(page: Page, title: string) {
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog");
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await page.keyboard.type(title);
+  await palette.getByRole("option").filter({ hasText: title }).first().click();
+  await expect(palette).toHaveCount(0);
+}
+
 /** 换到活动视图，或换回按文件夹。 */
 export async function showActivity(page: Page, on = true) {
   const button = page.getByRole("button", { name: on ? "活动" : "按文件夹", exact: true });

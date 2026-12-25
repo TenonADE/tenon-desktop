@@ -60,7 +60,7 @@ function Layout({ tasks, notes, places, children }: Omit<ViewProps, "needs"> & {
       <div className="quiet-scroll min-h-0 flex-1 px-1 pb-2">
         <Glide>
           <FirstProject />
-          <Agents agents={tasks.agents} topics={tasks.topics} dispatched={places?.dispatched} notes={notes} />
+          <Agents agents={tasks.agents} topics={tasks.topics} notes={notes} />
           {children}
         </Glide>
       </div>

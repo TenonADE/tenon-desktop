@@ -12,7 +12,7 @@ const task = (scope: ReturnType<typeof nav>, title: string) => scope.locator("[d
 const top = async (page: Page, title: string) => (await task(nav(page), title).boundingBox())!.y;
 
 /** 等各个会话的内容都到齐，行不再上下移动。 */
-const ready = (page: Page) => expect(nav(page).getByRole("button", { name: "再显示 18 个" })).toBeVisible();
+const ready = (page: Page) => expect(nav(page).getByRole("button", { name: "再显示 15 个" })).toBeVisible();
 
 async function open(start: () => Promise<Page>) {
   const page = await start();
@@ -168,7 +168,7 @@ test("模拟 daemon · 等你处理的对话设了提醒也留在原位置", asy
   });
 });
 
-test("模拟 daemon · 对话分组：新建、加入、改名、整组操作、从标题新建对话和解散；Domo 派出的也能进，Domo 自己不能", async () => {
+test("模拟 daemon · 对话分组：新建、加入、改名、整组操作、从标题新建对话和解散；Domo 不能进", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const website = folder(page, "website");
@@ -216,12 +216,6 @@ test("模拟 daemon · 对话分组：新建、加入、改名、整组操作、
     await choose(page, section(page, "资料").getByRole("button", { name: "资料", exact: true }), "解散分组");
     await expect(section(page, "资料")).toHaveCount(0);
 
-    // Domo 派出的归在实际项目里，标出由谁派出，可以进分组。
-    const sent = task(folder(page, "tenon"), "受托：运行迁移（上级判断中）");
-    await expect(sent.getByRole("img", { name: "由 Domo 协调（唤醒） 派出" })).toBeVisible();
-    await choose(page, sent, "新建分组…", "对话分组");
-    await fillName(page, "新建分组", "数据库");
-    await expect(section(page, "数据库").locator("[data-session-id]")).toHaveText([/^受托：运行迁移/]);
     // Domo 只能改名和归档。
     await task(section(page, "Domo"), "Domo：跟进导出功能").click({ button: "right" });
     await expect(page.getByRole("menuitem")).toHaveText(["改名", "归档"]);
@@ -449,7 +443,7 @@ test("模拟 daemon · 各种置顶、分组和子对话放在一起：深色、
     await page.mouse.move(200, 400, { steps: 5 });
     await page.mouse.up();
     await page.mouse.move(800, 600);
-    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(332);
+    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(308);
     expect(await nav(page).evaluate((element) => [...element.querySelectorAll("*")].filter((item) => item.scrollWidth > item.clientWidth && getComputedStyle(item).overflowX === "auto").length)).toBe(0);
     const right = (await nav(page).boundingBox())!.x + (await nav(page).boundingBox())!.width;
     for (const item of await nav(page).locator("[data-session-id]:visible").all()) {

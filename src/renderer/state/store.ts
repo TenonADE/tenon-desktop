@@ -301,6 +301,18 @@ export function dispatcherOf(state: AppState, id: string): Session | undefined {
   return session?.parentSessionId ? undefined : state.sessions[session?.delegatedFrom?.sessionId ?? ""]?.session;
 }
 
+/** 任务是哪个 Domo 派出的，隔着几层、从话题里派出的也算。Domo 自己的话题和子助手不算派出。 */
+export function agentBehind(state: AppState, id: string): string | undefined {
+  let sent = false;
+  for (let session = state.sessions[id]?.session; session;) {
+    const from: string | undefined = session.parentSessionId ?? session.delegatedFrom?.sessionId ?? session.topicOf;
+    if (from === undefined) return;
+    sent ||= !session.parentSessionId && !!session.delegatedFrom;
+    if (isSuperAgent(state, from)) return sent ? from : undefined;
+    session = state.sessions[from]?.session;
+  }
+}
+
 /** 稍后提醒还没到时间（later），或到了时间、用户还没看过（due）。总管和话题没有提醒。 */
 export function reminderOf(state: AppState, id: string): "later" | "due" | undefined {
   const session = state.sessions[id]?.session;
@@ -362,16 +374,22 @@ export function delegationRuntimeLabel(state: AppState, delegation: Delegation) 
   return runtimeLabel(host?.runtimes ?? [], delegation.runtimeId);
 }
 
-/** 插件列出的一项工作在哪里进行：电脑的 ID、名称，以及后面的“ · 项目 · 助手”，查不到的部分省略。 */
-export function placeOf(state: AppState, hostId: string, { peerId, sessionId, projectId, runtimeId }: PluginItemPlace): [string | undefined, string | undefined, string] {
+/** 插件列出的一项工作在哪台电脑、哪个项目，由哪个助手做，查不到的部分省略。 */
+export function workPlace(state: AppState, hostId: string, { peerId, sessionId, projectId, runtimeId }: PluginItemPlace) {
   const placeId = peerId ? peerHostId(state, peerId) : hostId;
   const host = state.hosts[placeId];
   const mirror = sessionId !== undefined && !!state.sessions[sessionId]?.session?.remote;
   const computer = mirror ? runHostName(state, sessionId) : host ? host.name
     : state.hosts[hostId]?.peers.find((peer) => peer.peerId === peerId)?.name ?? t("panels.otherComputer");
   const project = host?.projects.find((item) => item.id === projectId);
-  const rest = [project && (isScratch(project) ? t("sessions.noProject") : project.name), runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId)];
-  return [mirror ? runHostId(state, sessionId) : placeId, computer, rest.filter(Boolean).map((part) => ` · ${part}`).join("")];
+  return { hostId: mirror ? runHostId(state, sessionId) : placeId, computer, project, harness: runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId) };
+}
+
+/** 同上，写成电脑的 ID、名称，以及后面的“ · 项目 · 助手”。 */
+export function placeOf(state: AppState, hostId: string, place: PluginItemPlace): [string | undefined, string | undefined, string] {
+  const { hostId: where, computer, project, harness } = workPlace(state, hostId, place);
+  const rest = [project && (isScratch(project) ? t("sessions.noProject") : project.name), harness];
+  return [where, computer, rest.filter(Boolean).map((part) => ` · ${part}`).join("")];
 }
 
 export function canAddProject(state: AppState, hostId: string = LOCAL_HOST): boolean {
@@ -412,11 +430,18 @@ export function useRowStatuses(ids: string[]): RowStatus[] {
 
 export const useRowStatus = (id: string) => useRowStatuses([id])[0]!;
 
-/** 任务为什么需要用户。子助手和总管派出的出错由上级处理。 */
+/** 任务为什么需要用户。子助手出错由上级处理。 */
 export function selectNeed(state: AppState, id: string) {
   const slice = state.sessions[id];
   const need = slice && needOf(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0);
-  return need === "error" && (slice?.session?.parentSessionId || isSuperAgent(state, dispatcherOf(state, id)?.id ?? "")) ? undefined : need;
+  return need === "error" && slice?.session?.parentSessionId ? undefined : need;
+}
+
+/** 等用户处理的一件：审批、委派授权、提问或提问卡。上级助手正在判断的审批不算。 */
+export function pendingItem(slice: SessionSlice): SessionItem | undefined {
+  const itemOf = (itemId: string) => slice.items[slice.index[itemId]!];
+  return slice.pendingRequests.map(itemOf).find((request) => request?.type !== "approval" || !request.reviewingSession)
+    ?? (slice.openBatch === undefined ? undefined : itemOf(slice.openBatch));
 }
 
 /** 要用户决定什么：要批准的操作、提问内容，或出错原因。 */
@@ -424,10 +449,9 @@ export function needText(state: AppState, id: string): string {
   const slice = state.sessions[id];
   if (!slice) return "";
   const line = (text: string) => text.replace(/[`\s]+/g, " ").trim();
-  const itemOf = (itemId: string | undefined) => itemId === undefined ? undefined : slice.items[slice.index[itemId]!];
-  const item = slice.pendingRequests.map(itemOf).find((request) => request?.type !== "approval" || !request.reviewingSession) ?? itemOf(slice.openBatch);
+  const item = pendingItem(slice);
   if (item?.type === "approval") {
-    const tool = itemOf(item.parentItemId);
+    const tool = slice.items[slice.index[item.parentItemId]!];
     return t("needs.approve", { what: line(tool?.type === "tool" && tool.command ? tool.command : item.prompt) });
   }
   if (item?.type === "question") return line(item.prompt);

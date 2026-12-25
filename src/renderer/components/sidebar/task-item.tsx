@@ -1,5 +1,5 @@
 import { ArrowBendDownRightIcon, PushPinIcon, TreeStructureIcon } from "@phosphor-icons/react";
-import { useContext, type ReactNode } from "react";
+import { useContext, type CSSProperties, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { useT } from "@/i18n";
 import { clock, shortAgo } from "@/lib/ago";
@@ -63,12 +63,12 @@ function Dispatcher({ id }: { id: string }) {
   return <span role="img" aria-label={label} title={label}><Icon aria-hidden className="mx-0.5 size-icon-sm" /></span>;
 }
 
-/** 图标前面的箭头，展开或收起下级。 */
-export function FoldArrow({ open, label, toggle, top, left }: { open: boolean; label: string; toggle(): void; top: string; left: string }) {
+/** 展开或收起下级的箭头。普通对话的在图标前面，由 style 定位；Domo 的在名字后面。 */
+export function FoldArrow({ open, label, toggle, className, style }: { open: boolean; label: string; toggle(): void; className?: string; style?: CSSProperties }) {
   return (
     <button
-      type="button" aria-label={label} aria-expanded={open} onClick={toggle} style={{ top, left }}
-      className="absolute flex h-4 w-3 items-center justify-center rounded-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+      type="button" aria-label={label} aria-expanded={open} onClick={toggle} style={style}
+      className={cn("absolute flex h-4 w-3 items-center justify-center rounded-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus", className)}
     >
       <Chevron open={open} className="size-2.5" />
     </button>
@@ -113,7 +113,7 @@ function TaskRow({ id, x, note, end, time = true, organize = false, dim = false,
           {status !== "idle" ? <StatusSlot status={status} /> : time && <Time id={id} />}
         </span>
       </TaskTrigger>
-      {fold && <FoldArrow {...fold} top="calc((var(--tn-size-row) - 16px) / 2)" left={`max(${indent(x, -1)} + 1px, -4px)`} />}
+      {fold && <FoldArrow {...fold} style={{ top: "calc((var(--tn-size-row) - 16px) / 2)", left: `max(${indent(x, -1)} + 1px, -4px)` }} />}
     </TaskActions>
   );
 }

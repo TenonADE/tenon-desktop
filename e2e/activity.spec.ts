@@ -52,7 +52,7 @@ test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const toggle = page.getByRole("button", { name: "活动", exact: true });
-    await expect(headings(page)).toHaveText(["需要你9", "待查看", "运行中2", "今天"]);
+    await expect(headings(page)).toHaveText(["需要你9", "待查看", "今天"]);
     await expect(foot(page, "更早")).toHaveText("更早1");
     // 没有重复的行，Domo 也只在自己那行。
     const ids = await nav(page).locator("[data-session-id]:visible").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
@@ -73,7 +73,7 @@ test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分
   });
 });
 
-test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独列出，处理完离开；Domo 派出的平时不列", async () => {
+test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独列出，处理完离开；Domo 派出的标明由谁派出，处理完就不列", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const needs = section(page, "需要你");
@@ -82,31 +82,15 @@ test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独
       ["读取测试配置（进程退出）", "原生进程已退出"],
     ] as const) await expect(task(needs, title)).toContainText(text);
     // Domo 要你决定的事只写在它自己那行。
-    await expect(needs).not.toContainText("Domo");
+    await expect(task(needs, "Domo：")).toHaveCount(0);
+    await expect(task(needs, "受托：真机安装测试").getByRole("img", { name: "由 Domo 协调（唤醒） 派出" })).toBeVisible();
     await expect(task(section(page, "Domo"), "Domo：准备 1.0 发布")).toContainText("先发内测版，还是直接发正式版？");
-    // 上级在判断的不用你处理，和其他派出的一样收在 Domo 下。
+    // 上级在判断的不用你处理，和其他派出的一样不列。
     await expect(task(nav(page), "受托：运行迁移（上级判断中）")).toHaveCount(0);
 
     await task(needs, "受托：真机安装测试").click();
     await page.getByRole("button", { name: /^本次允许/ }).click();
-    await expect(task(needs, "受托：真机安装测试")).toHaveCount(0);
-    // 正打开的留一行，在派出它的总管下面，切走后收起。
-    await expect(task(section(page, "Domo"), "受托：真机安装测试")).toBeVisible();
-    await task(needs, "准备报告").click();
     await expect(task(nav(page), "受托：真机安装测试")).toHaveCount(0);
-  });
-});
-
-test("模拟 daemon · Domo 行的“派出 n”打开任务面板，悬停时仍能点", async () => {
-  await withDesktop("mock", async (start) => {
-    const page = await open(start);
-    const board = section(page, "Domo").getByRole("button", { name: "“Domo 协调（唤醒）”派出 3，打开任务面板" });
-    const before = await board.boundingBox();
-    await board.hover();
-    expect(await board.boundingBox()).toEqual(before);
-    await board.click();
-    await expect(page.locator("header")).toContainText("Domo 协调（唤醒）");
-    await expect(page.getByRole("complementary", { name: "右侧边栏" }).getByRole("region", { name: "任务清单" })).toBeVisible();
   });
 });
 
@@ -128,14 +112,14 @@ test("模拟 daemon · 待查看：看过的切走后才离开，看着时跑完
     await read(page, "整理依赖版本（长任务）");
     await expect(task(section(page, "今天"), "调整侧栏间距")).toBeVisible();
 
-    const running = section(page, "运行中");
-    await expect(task(running, "并行跑基准")).toContainText("+1");
-    await expect(task(running, "受托：跑基准")).toBeHidden();
-    await running.getByRole("button", { name: "“并行跑基准”的子任务" }).click();
-    await task(running, "受托：跑基准").click();
-    await running.getByRole("button", { name: "“并行跑基准”的子任务" }).click();
-    await expect(task(running, "受托：跑基准")).toBeVisible();
-    await expect(task(running, "受托：跑基准")).toHaveCount(1);
+    // 自己有新回复、子任务还在跑的，先算待查看。
+        await expect(task(review, "并行跑基准")).toContainText("+1");
+    await expect(task(review, "受托：跑基准")).toBeHidden();
+    await review.getByRole("button", { name: "“并行跑基准”的子任务" }).click();
+    await task(review, "受托：跑基准").click();
+    await review.getByRole("button", { name: "“并行跑基准”的子任务" }).click();
+    await expect(task(review, "受托：跑基准")).toBeVisible();
+    await expect(task(review, "受托：跑基准")).toHaveCount(1);
   });
 });
 
@@ -169,7 +153,7 @@ test("模拟 daemon · 置顶、提醒和分组：提醒到期写明，对话分
 test("模拟 daemon · 运行中：超过 5 条时收起其余，正打开的始终可见", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
-    const titles = ["调整侧栏间距", "登录改成验证码方式", "总结这个项目", "运行测试", "核对开发流程", "整理现有上下文"];
+    const titles = ["调整侧栏间距", "登录改成验证码方式", "总结这个项目", "运行测试", "核对开发流程", "整理现有上下文", "更新 README 标题和测试命令", "请同事核对测试和构建命令"];
     // 时间停住，回复就一直在跑。
     await page.clock.pauseAt(new Date(2026, 7, 5, 16, 0));
     for (const title of titles) {
@@ -179,13 +163,15 @@ test("模拟 daemon · 运行中：超过 5 条时收起其余，正打开的始
     const running = section(page, "运行中");
     await expect(running.getByRole("heading")).toHaveText("运行中8");
     await expect(running.locator("[data-session-id]:visible")).toHaveCount(5);
-    await expect(task(running, "并行跑基准")).toHaveCount(0);
     await running.getByRole("button", { name: "再显示 3 个" }).click();
     await expect(running.locator("[data-session-id]:visible")).toHaveCount(8);
-    await task(running, "并行跑基准").click();
+    // 最后一行收起时本来会藏起来。
+    const last = (await running.locator("[data-session-id]").last().getAttribute("data-session-id"))!;
+    const opened = running.locator(`[data-session-id="${last}"]`);
+    await opened.click();
     await running.getByRole("button", { name: "收起", exact: true }).click();
     await expect(running.locator("[data-session-id]:visible")).toHaveCount(6);
-    await expect(task(running, "并行跑基准")).toBeVisible();
+    await expect(opened).toBeVisible();
   });
 });
 
@@ -279,7 +265,7 @@ test("模拟 daemon · 活动视图的深色、浅色和最窄宽度都不溢出
     await page.mouse.move(200, 400, { steps: 5 });
     await page.mouse.up();
     await page.mouse.move(800, 600);
-    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(332);
+    await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(308);
     expect(await nav(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
     const titles = await nav(page).locator("[data-session-id] .min-w-12:visible").evaluateAll((items) => items.map((item) => item.clientWidth));
     expect(Math.min(...titles)).toBeGreaterThanOrEqual(48);
