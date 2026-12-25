@@ -117,7 +117,7 @@ test("relay · 只经 relay 配对、打开会话和续聊，能直连时切过�
 
       tenon(remote, "lan", "disable");
       await via("经 relay");
-      expect(saved()).toMatchObject({ addresses: [] });
+      await expect.poll(saved).toMatchObject({ addresses: [] });
       await send(page, "回到 relay 后继续");
       await expect(page.getByText("等待你审批")).toBeVisible();
       await approve(page);
