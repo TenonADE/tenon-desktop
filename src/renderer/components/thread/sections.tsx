@@ -74,10 +74,13 @@ export function DiffView({ diff }: { diff: DiffContent }) {
   );
 }
 
+/** 增删行数，为零的不显示。 */
 export function DiffCount({ additions, deletions }: { additions: number; deletions: number }) {
   return (
-    <span className="shrink-0 tabular-nums">
-      <span className="text-status-success">+{additions}</span> <span className="text-status-error">−{deletions}</span>
+    <span className="shrink-0 tabular-nums empty:hidden">
+      {additions > 0 && <span className="text-status-success">+{additions}</span>}
+      {additions > 0 && deletions > 0 && " "}
+      {deletions > 0 && <span className="text-status-error">−{deletions}</span>}
     </span>
   );
 }
