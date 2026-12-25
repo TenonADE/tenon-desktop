@@ -51,7 +51,7 @@ export const localNote = (hostId: string | undefined) => hostId === LOCAL_HOST ?
 export function LocalMark({ hostId, peerId, className }: { hostId?: string | undefined; peerId?: string | undefined; className?: string }) {
   useT();
   const note = localNote(useApp((state) => peerId ? peerHostId(state, peerId) : hostId));
-  return note && <span role="img" aria-label={note} title={note} className={cn("shrink-0 self-center text-link", className)}><MapPinIcon className="size-icon-sm!" /></span>;
+  return note && <span role="img" aria-label={note} title={note} className={cn("shrink-0 self-center text-fg-muted", className)}><MapPinIcon className="size-icon-sm!" /></span>;
 }
 
 /** 一行小字里的“电脑 · 项目”，rest 自带分隔符。放不下时先截项目，再截电脑名，标识不受影响。 */
