@@ -51,7 +51,7 @@ export function CompactionRow({ item }: { item: CompactionItem }) {
       ? ` · ${item.beforeTokens} → ${item.afterTokens} tokens`
       : "";
   return (
-    <InfoRow icon={<ArrowsInSimpleIcon />} title={`${t(item.status === "running" ? "compaction.running" : "compaction.done")}${tokens}`}>
+    <InfoRow icon={<ArrowsInSimpleIcon />} title={`${t(`compaction.${item.status}`)}${tokens}`}>
       {item.summary}
     </InfoRow>
   );
