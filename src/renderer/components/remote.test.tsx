@@ -7,6 +7,7 @@ import { useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
 import { MirrorPill } from "./mirror-pill";
 import { SessionHandoff } from "./settings/session-controls";
+import { TopicResult } from "./thread/topic-entries";
 import { MessageEntry } from "./thread/message-entry";
 
 const initial = { ...useApp.getInitialState() };
@@ -82,6 +83,14 @@ describe("新会话", () => {
 });
 
 describe("唤醒轮", () => {
+  it("主对话没有交回回执时不承诺继续投递", () => {
+    const item = { type: "topicResult", id: "r", status: "completed", topicSessionId: "topic", mainSessionId: "s",
+      revision: 1, conclusion: "采用甲", recordPath: "/record", noEvidenceReason: "无" } as const;
+    seed({ sessions: { s: slice({ items: [item] }) } });
+    expect(renderToStaticMarkup(<TopicResult sessionId="s" item={item} />)).toContain("主对话尚未确认收到");
+    expect(renderToStaticMarkup(<TopicResult sessionId="s" item={{ ...item, deliveredToTurnId: "t" }} />)).toContain("主对话已收到");
+  });
+
   it("显示本轮 token；从快照恢复、没有逐帧用量时不显示", () => {
     const wake = { ...message, turnId: "w" };
     seed({
