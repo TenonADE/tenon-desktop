@@ -353,6 +353,14 @@ function liveReply(text: string): Step[] {
       { say: "构建通过。" },
     ];
   }
+  // 用来看一行放不下的命令。
+  if (text.includes("长命令")) {
+    return [
+      { tool: "execute", title: "查看状态", command: "git status", output: "clean\n", ms: 100 },
+      { tool: "execute", title: "列出目录", command: `ls ${"desktop daemon protocol docs ".repeat(12)}`, output: "", ms: 6000 },
+      { say: "都看过了。" },
+    ];
+  }
   if (text.includes(FAIL)) return [{ tool: "execute", title: "等一会儿", command: "sleep 3", output: "", ms: 3000 }];
   return [
     { say: `收到：「${text.slice(0, 40)}」。先看一下相关代码。\n\n` },

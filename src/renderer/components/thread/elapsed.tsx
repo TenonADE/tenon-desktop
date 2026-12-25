@@ -13,5 +13,5 @@ export function Elapsed({ since, from = 0 }: { since: number; from?: number }) {
     next();
     return () => clearTimeout(timer);
   }, [since]);
-  return now - since < from ? null : <span className="tabular-nums">{elapsedText(now - since)}</span>;
+  return now - since < from ? null : <span className="shrink-0 tabular-nums">{elapsedText(now - since)}</span>;
 }

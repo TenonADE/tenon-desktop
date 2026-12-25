@@ -42,6 +42,26 @@ test("模拟 daemon · 步骤和每轮用时：进行中每秒走，做完固定
   });
 });
 
+test("模拟 daemon · 命令太长时只截命令，用时和前面的摘要保持完整", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await send(page, "跑一条长命令");
+    const row = page.getByRole("button", { name: /运行了 1 条命令.*正在运行 ls/ });
+    await expect(row).toBeVisible();
+    const done = row.getByText("运行了 1 条命令", { exact: true });
+    expect(await done.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    const command = row.getByText(/^正在运行 ls/);
+    expect(await command.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+    const elapsed = page.locator(".tn-feed").getByText(/^\d+ 秒$/).last();
+    expect(await elapsed.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    })).toBe(1);
+    await shot(page, "long-command-light");
+  });
+});
+
 test("模拟 daemon · 默认项写出实际模型；助手运行中 @ 任务直接插话", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();

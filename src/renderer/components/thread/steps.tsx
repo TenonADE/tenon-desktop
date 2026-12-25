@@ -139,8 +139,9 @@ export function StepsRow({ item }: { item: StepsItem }) {
               {parts.length > 0 && <span aria-hidden className="mr-1.5 text-fg-muted">·</span>}{t("steps.failed", { count: failed })}
             </span>
           )}
+          {/* 放不下时先截当前这一步，前面的摘要保持完整。 */}
           {current && (
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-24 shrink-[9999] items-center gap-1.5">
               {(parts.length > 0 || failed > 0) && <span aria-hidden>·</span>}
               <span className={cn("truncate", current.status === "running" && "tn-shine")}>
                 {current.type === "tool" ? stepText(current, root) : stepVerb(current)}
