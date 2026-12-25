@@ -1,5 +1,6 @@
 // 输入框草稿和待发队列：放在 store 里，按电脑分开存进 localStorage，重启后恢复。
 import type { SendTurn, SteerTurn } from "@tenonade/protocol";
+import { pendingBatch } from "../lib/row-status";
 import type { BatchDraft } from "../lib/question-batch";
 import type { InputAttachment } from "./attachments";
 import { draftHost, sessionHost, updateHost, uploads, useApp, writeStored, type AppState } from "./store";
@@ -104,8 +105,8 @@ export const removeQueued = (id: string, itemId: string) =>
 
 /** 还等着用户处理的提问卡。这张卡的回答已经交出去、在排队或等确认时不算。 */
 export function askedBatch(state: AppState, id: string): string | undefined {
-  const openBatch = state.sessions[id]?.openBatch;
-  return sessionHost(state, id)?.outbox[id]?.items.some((item) => item.answers?.itemId === openBatch) ? undefined : openBatch;
+  const slice = state.sessions[id];
+  return slice && pendingBatch(slice, sessionHost(state, id)?.outbox[id]);
 }
 
 /** 发出的一条排到其他已发出的后面、还在等的前面。插话没成转为排队时，它仍是下一条。 */

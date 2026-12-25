@@ -23,7 +23,7 @@ import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import {
-  flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, updateOutbox, type Input, type Outbox, type Queued,
+  askedBatch, flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, updateOutbox, type Input, type Outbox, type Queued,
 } from "./outbox";
 import { setRoleDraft } from "./role-drafts";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
@@ -436,7 +436,8 @@ export function selectSession(id: string | null, requestId?: string): void {
   const slice = id ? useApp.getState().sessions[id] : undefined;
   if (id && !slice) return toastError(t("error.noClient"));
   // 有提问卡在等时，打开就定位到它。
-  const reveal = id && slice?.openBatch ? { sessionId: id, find: (item: SessionItem) => item.id === slice.openBatch } : undefined;
+  const batch = id && askedBatch(useApp.getState(), id);
+  const reveal = id && batch ? { sessionId: id, find: (item: SessionItem) => item.id === batch } : undefined;
   useApp.setState({ selectedId: id, requestId, page: undefined, reveal });
   if (id) markRead(id);
 }
@@ -1207,9 +1208,11 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
   const unanswered = !!item.answers && ["NotPending", "NotFound", "InvalidArguments"].includes(code ?? "");
   if ((item.direct && !busy) || code === "AttachmentNotFound" || uncertain || unanswered) {
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
-    restoreInput(id, item);
+    // 拒绝可能早于卡片更新，也可能晚于下一张卡。旧卡的文字直接退回正文。
+    const written = code === "NotPending" && batchText(item.answers);
+    restoreInput(id, written ? { ...item, answers: undefined, text: [written, item.text].filter(Boolean).join("\n") } : item);
     settleAnswers(id);
-    if (code === "NotPending") toastError(t("batch.taken"), item.text || item.attachments ? t("batch.takenKept") : undefined);
+    if (code === "NotPending") toastError(t("batch.taken"), written || item.text || item.attachments ? t("batch.takenKept") : undefined);
     else toastError(t(uncertain ? "error.steerUnconfirmed" : "error.send"), errorText(error));
     return;
   }
@@ -1226,12 +1229,23 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
   if (busy) setTimeout(() => pump(id), 1000);
 }
 
-/** 提问卡处理完后清掉填到一半的回答。daemon 没能送达而恢复等待时，把交上去的回答填回来。 */
+const batchText = (answers: Input["answers"]) => answers?.picks.map((pick) => pick.text).filter(Boolean).join("\n");
+
+/** 别处先答完时保留自己写的字。daemon 没能送达而恢复等待时，把交上去的回答填回来。 */
 function settleAnswers(id: string, before?: SessionItem): void {
   const state = useApp.getState();
   const draft = sessionHost(state, id)?.inputs[id]?.answers;
   const openBatch = state.sessions[id]?.openBatch;
-  if (draft && draft.itemId !== openBatch) setAnswers(id, undefined);
+  if (draft && draft.itemId !== openBatch) {
+    setAnswers(id, undefined);
+    const text = batchText(draft);
+    if (text) {
+      restoreInput(id, { text, mentions: [] });
+      const slice = state.sessions[id]!;
+      const card = slice.items[slice.index[draft.itemId]!];
+      toastError(t(card?.status === "answered" ? "batch.answeredElsewhere" : "batch.taken"), t("batch.draftKept"));
+    }
+  }
   if (before?.type === "questionBatch" && before.results && before.id === openBatch) setAnswers(id, { itemId: before.id, picks: picksOf(before.results) });
 }
 

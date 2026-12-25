@@ -10,7 +10,7 @@ import { commandError, itemsOf, MockDaemon, type CommandHandlers } from "../lib/
 import { changeConfig, decideDelegation, editQueued, resumeQueue, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
 import { acceptSuggestion, watchSuggestion } from "./suggestions";
 import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
-import { updateHost, updateSlice, uploads, useApp } from "./store";
+import { selectNeed, selectRowStatus, updateHost, updateSlice, uploads, useApp } from "./store";
 
 vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<typeof toastError>() }));
 
@@ -337,6 +337,42 @@ describe("提问卡", () => {
   const batchOf = (itemId: string) => card(itemId) as Extract<ReturnType<typeof card>, { type: "questionBatch" }>;
   const last = () => itemsOf(daemon.sessions.get(id)!.log).at(-1);
 
+  it("发卡轮未结束时请求挂起，不再需要回答，抢答拒绝后保留卡内文字", async () => {
+    const reply = Promise.withResolvers<never>();
+    const steer = vi.fn<() => Promise<never>>(() => reply.promise);
+    await setup(true, { SteerTurn: steer });
+    const itemId = await ask();
+    expect(selectNeed(state(), id)).toBe("waiting");
+    pick(itemId, { choice: "own", text: "表格" }, {});
+    await say("补充");
+    await until(() => steer.mock.calls.length === 1);
+    expect(slice().openBatch).toBe(itemId);
+    expect(selectNeed(state(), id)).toBeUndefined();
+    expect(selectRowStatus(state(), id)).toBe("running");
+    setInput(id, { text: "正在写", mentions: [] });
+    reply.reject(commandError("NotPending", "Taken"));
+    await until(() => queue().length === 0);
+    expect(input()?.text).toBe("表格\n补充\n正在写");
+    daemon.append(id, { type: "ItemUpdated", item: { ...batchOf(itemId), status: "answered", results: [{ option: 1 }, {}] } });
+    await until(() => !slice().openBatch);
+    expect(input()?.text).toBe("表格\n补充\n正在写");
+  });
+
+  it("其他设备先答完，卡内写过的字和正文都留在输入框，重启不重复", async () => {
+    await setup();
+    const itemId = await ask();
+    pick(itemId, { choice: 1, text: "表格" }, { choice: "own", text: "财务" });
+    setInput(id, { text: "补充", mentions: [] });
+    daemon.append(id, { type: "ItemUpdated", item: { ...batchOf(itemId), status: "answered", results: [{ option: 0 }, {}] } });
+    await until(() => !slice().openBatch);
+    expect(input()).toEqual({ text: "表格\n财务\n补充", mentions: [] });
+    expect(vi.mocked(toastError)).toHaveBeenLastCalledWith("这些问题已在别处回答", "你写的内容已保留在输入框里。");
+    await connect();
+    await until(() => slice().stream === "live");
+    expect(input()?.text).toBe("表格\n财务\n补充");
+    expect(said()).toEqual(["第一句"]);
+  });
+
   it("选了几题又写了话，附件、引用和回答一起发出，发完清空", async () => {
     await setup();
     const itemId = await ask();
@@ -389,6 +425,8 @@ describe("提问卡", () => {
     void sendInput(id);
     expect(queue()).toEqual(["", "之前排的"]);
     expect(askedBatch(state(), id)).toBeUndefined();
+    expect(selectNeed(state(), id)).toBeUndefined();
+    expect(selectRowStatus(state(), id)).toBe("running");
     finish();
     await until(() => said().length === 2 && slice().activeTurnId !== undefined);
     expect(said()[1]).toMatch(/^Q: 哪种格式/);
@@ -444,7 +482,7 @@ describe("提问卡", () => {
     await setup(false);
     const first = await ask();
     const attachment = await attach("one.txt");
-    pick(first, { choice: 0 }, {});
+    pick(first, { choice: "own", text: "原答案" }, {});
     setInput(id, { text: "旧话 @旧任务", mentions: [{ id: "old", title: "旧任务" }] });
     void sendInput(id);
     expect(queue()).toEqual(["旧话 @旧任务"]);
@@ -464,7 +502,7 @@ describe("提问卡", () => {
     finish();
     await until(() => queue().length === 0);
     expect(input()).toEqual({
-      text: "旧话 @旧任务\n新写的", mentions: [{ id: "old", title: "旧任务" }], attachments: [attachment], answers: { itemId: second, picks },
+      text: "原答案\n旧话 @旧任务\n新写的", mentions: [{ id: "old", title: "旧任务" }], attachments: [attachment], answers: { itemId: second, picks },
     });
     expect(said()).toEqual(["第一句"]);
   });

@@ -53,6 +53,8 @@ export const topics = messages({
   "batch.skipped": "跳过了 {count} 个问题",
   "batch.skip": "跳过",
   "batch.placeholder": "不想逐题回答，可以直接在这里说",
+  "batch.answeredElsewhere": "这些问题已在别处回答",
+  "batch.draftKept": "你写的内容已保留在输入框里。",
   "batch.taken": "没有发出，这些问题已在别处处理",
   "batch.takenKept": "你另写的话已放回输入框。",
 }, {
@@ -107,6 +109,8 @@ export const topics = messages({
   "batch.skipped": { one: "Skipped {count} question", other: "Skipped {count} questions" },
   "batch.skip": "Skipped",
   "batch.placeholder": "Rather not go one by one? Just say it here",
+  "batch.answeredElsewhere": "These questions were answered elsewhere",
+  "batch.draftKept": "Your text is still in the message box.",
   "batch.taken": "Not sent. These questions were already handled elsewhere",
   "batch.takenKept": "What you wrote is back in the message box.",
 });

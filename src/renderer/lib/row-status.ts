@@ -1,4 +1,5 @@
 // 会话行尾 StatusSlot 的状态。一次只显示一种，按优先级取第一个成立的。
+import type { Outbox } from "../state/outbox";
 import { hasBackgroundWork, type SessionSlice } from "../state/session-reducer";
 
 export type RowStatus = "waiting" | "error" | "running" | "interrupted" | "background" | "starting" | "unread" | "stale" | "idle";
@@ -39,12 +40,18 @@ const URGENT = ["waiting", "error", "running", "background", "starting", "unread
 
 export const mostUrgent = (statuses: (RowStatus | undefined)[]) => URGENT.find((status) => statuses.includes(status));
 
+/** daemon 在发卡轮结束前会挂起请求，已排队和等回执的回答都不再待答。 */
+export function pendingBatch(slice: SessionSlice, box?: Outbox) {
+  const { openBatch } = slice;
+  return openBatch && !box?.items.some((item) => item.answers?.itemId === openBatch) ? openBatch : undefined;
+}
+
 /** 从会话状态取出 deriveRowStatus 需要的事实。readSeq 是用户上次看过这个会话时的 cursor。后台工作要遍历历史条目，可以先不查。 */
-export function rowFacts(slice: SessionSlice, readSeq: number, background = hasBackgroundWork(slice)): RowFacts {
+export function rowFacts(slice: SessionSlice, readSeq: number, background = hasBackgroundWork(slice), box?: Outbox): RowFacts {
   const running = slice.activeTurnId !== undefined;
   const ended = !running ? slice.lastTurn : undefined;
   return {
-    waiting: slice.pendingRequests.length > 0 || !!slice.openBatch,
+    waiting: slice.pendingRequests.length > 0 || !!pendingBatch(slice, box),
     failed: ended?.status === "failed",
     running,
     interrupted: ended?.status === "cancelled",
@@ -58,8 +65,8 @@ export function rowFacts(slice: SessionSlice, readSeq: number, background = hasB
 export const belowBackground = (status: RowStatus) => status === "interrupted" || status === "starting" || status === "unread" || status === "idle";
 
 /** 任务为什么需要用户：有待答的请求（上级助手正在判断的审批不算）或提问卡，或最近一轮失败而用户还没看过。看过的失败只在行上保留出错标记。 */
-export function needOf(slice: SessionSlice, readSeq: number): "waiting" | "error" | undefined {
-  if (slice.openBatch || slice.pendingRequests.some((id) => {
+export function needOf(slice: SessionSlice, readSeq: number, box?: Outbox): "waiting" | "error" | undefined {
+  if (pendingBatch(slice, box) || slice.pendingRequests.some((id) => {
     const item = slice.items[slice.index[id]!];
     return item?.type !== "approval" || !item.reviewingSession;
   })) return "waiting";

@@ -411,7 +411,8 @@ export const sessionLive = (state: AppState, id: string) => sessionOnline(state,
 function selectForeground(state: AppState, id: string): RowStatus {
   const slice = state.sessions[id];
   if (!slice) return "starting";
-  const status = deriveRowStatus({ ...rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false), due: reminderOf(state, id) === "due" });
+  const host = state.hosts[slice.hostId];
+  const status = deriveRowStatus({ ...rowFacts(slice, host?.readSeq[id] ?? 0, false, host?.outbox[id]), due: reminderOf(state, id) === "due" });
   if (!sessionLive(state, id) && (status === "running" || status === "starting")) return "stale";
   return status;
 }
@@ -440,7 +441,8 @@ export const useRowStatus = (id: string) => useRowStatuses([id])[0]!;
 /** 任务为什么需要用户。子助手出错由上级处理。 */
 export function selectNeed(state: AppState, id: string) {
   const slice = state.sessions[id];
-  const need = slice && needOf(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0);
+  const host = sessionHost(state, id);
+  const need = slice && needOf(slice, host?.readSeq[id] ?? 0, host?.outbox[id]);
   return need === "error" && slice?.session?.parentSessionId ? undefined : need;
 }
 
