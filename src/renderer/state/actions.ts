@@ -451,7 +451,11 @@ export function openSession(id: string, hostId?: string, itemId?: string): void 
 async function updateSession(change: Omit<UpdateSession, "type">): Promise<void> {
   const c = sessionClient(change.sessionId);
   const session = await c.request({ type: "UpdateSession", ...change });
-  if (active(c)) putSession(change.sessionId, session);
+  if (!active(c)) return;
+  putSession(change.sessionId, session);
+  for (const { path, reason } of session.workspaceNotices ?? []) {
+    toastManager.add({ title: t(`task.workspace.${reason}`), description: path });
+  }
 }
 
 async function changeSessions(ids: string[], change: Omit<UpdateSession, "type" | "sessionId">): Promise<void> {

@@ -93,6 +93,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
             ask?.decision && t("delegation.decision", { decision: t(`delegation.${ask.decision}`) }),
             permission && t("delegation.permission", { mode: modeLabel(permission) }),
             view.access && t("delegation.access", { access: view.access }),
+            delegation.workspace && <span key="workspace" title={delegation.workspace.path}>{t("delegation.workspace")}</span>,
             view.base && <span key="base" title={t("delegation.base")} className="flex items-center gap-1"><GitCommitIcon aria-hidden className="size-icon-sm" />{view.base}</span>,
           ]} />}
         >

@@ -5,7 +5,7 @@ import type { Route } from "../../shared/bridge";
 import { toastManager } from "../components/ui/toast";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
-import { archiveSessions, confirmArchiveSessions, tryArchiveSessions, chatsLeaving, groupMembers, moveProjects, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, snooze, startClients, stopClients, updateGroup } from "./actions";
+import { archiveSessions, restoreSession, confirmArchiveSessions, tryArchiveSessions, chatsLeaving, groupMembers, moveProjects, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, snooze, startClients, stopClients, updateGroup } from "./actions";
 import { setInput } from "./outbox";
 import { startClock } from "./reminders";
 import { draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
@@ -278,6 +278,20 @@ it("批量归档只重试需确认的目标，原入口提示后台命令", asyn
     type: "UpdateSession", sessionId, archived: true, stopBackground: true,
   })));
   expect(requests(remote, "UpdateSession")).toEqual([{ type: "UpdateSession", sessionId: ids[3], archived: true }]);
+  toast.mockRestore();
+});
+
+it("归档提示工作区保留原因，撤销时提示目录已不存在", async () => {
+  const toast = vi.spyOn(toastManager, "add");
+  const [id] = await start([{}], [], {}, {
+    UpdateSession: ({ sessionId, archived }) => ({
+      ...sessionOf(sessionId)!, archived, workspaceNotices: [{ path: "/work", reason: archived ? "changes" : "missing" }],
+    }),
+  });
+  await archiveSessions([id!]);
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("已保留"), description: "/work" }));
+  await restoreSession(id!);
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("已不存在") }));
   toast.mockRestore();
 });
 
