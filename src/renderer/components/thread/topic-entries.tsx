@@ -59,19 +59,28 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
   const choice = useProposals((state) => state[key]);
   const online = useApp((state) => sessionOnline(state, sessionId));
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
-  const { title, toDecide, topicSessionId } = topic;
+  const { title, toDecide, topicSessionId, firstMessageStatus } = topic;
   const head = (children: ReactNode) => (
     <BriefHead icon={<ChatTextIcon />} title={title} note={<span className="block wrap-break-word text-meta text-fg-muted">{t("topic.toDecide", { text: toDecide })}</span>}>{children}</BriefHead>
   );
   if (topicSessionId) {
     return (
-      <li>
+      <li className={cardClass}>
         <button
           type="button" onClick={() => openSession(topicSessionId, hostId)}
-          className={cn(cardClass, "group block w-full p-3 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus")}
+          className="group block w-full rounded-md p-3 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
         >
-          {head(<span className="flex shrink-0 items-center gap-1 text-meta text-fg-subtle group-hover:text-fg">{t("topic.started")}<CaretRightIcon aria-hidden className="size-icon" /></span>)}
+          {head(<span className="flex shrink-0 items-center gap-1 text-meta text-fg-subtle group-hover:text-fg">{t(firstMessageStatus ? "topic.toTopic" : "topic.started")}<CaretRightIcon aria-hidden className="size-icon" /></span>)}
         </button>
+        {firstMessageStatus === "failed" && (
+          <div role="alert" className="flex items-center justify-between gap-2 px-3 pb-3 text-meta text-status-error">
+            <span>{t("topic.firstFailed")}{choice?.error && <span className="block wrap-break-word">{choice.error}</span>}</span>
+            <Button size="sm" variant="raised" disabled={!online || choice?.starting} onClick={() => void startProposal(sessionId, itemId, topic.id, true)}>
+              {choice?.starting && <Spinner />}{t("topic.resend")}
+            </Button>
+          </div>
+        )}
+        {firstMessageStatus === "unconfirmed" && <p className="px-3 pb-3 text-meta text-fg-muted">{t("topic.firstUnconfirmed")}</p>}
       </li>
     );
   }

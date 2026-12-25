@@ -1556,13 +1556,14 @@ export const setProposal = (key: string, change: ProposalChoice) =>
   useProposals.setState((state) => ({ [key]: { ...state[key], ...change } }));
 
 /** 开始总管提议的一项。留在主对话里，失败时原因写在这一项上。 */
-export async function startProposal(sessionId: string, itemId: string, topicId: string): Promise<void> {
+export async function startProposal(sessionId: string, itemId: string, topicId: string, retryFirstMessage = false): Promise<void> {
   const key = proposalKey(itemId, topicId);
   const { runtimeId, config, starting } = useProposals.getState()[key] ?? {};
   if (starting) return;
   setProposal(key, { starting: true, error: undefined });
   try {
-    await openTopic({ sessionId, proposal: { itemId, topicId }, ...(runtimeId && { runtimeId }), ...(config && { config }) });
+    if (retryFirstMessage) await openTopic({ sessionId, proposal: { itemId, topicId, retryFirstMessage } });
+    else await openTopic({ sessionId, proposal: { itemId, topicId }, ...(runtimeId && { runtimeId }), ...(config && { config }) });
   } catch (error) {
     setProposal(key, { error: errorText(error) });
   } finally {

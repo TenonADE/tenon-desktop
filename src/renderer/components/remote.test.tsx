@@ -7,7 +7,7 @@ import { useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
 import { MirrorPill } from "./mirror-pill";
 import { SessionHandoff } from "./settings/session-controls";
-import { TopicResult } from "./thread/topic-entries";
+import { TopicProposal, TopicResult } from "./thread/topic-entries";
 import { MessageEntry } from "./thread/message-entry";
 
 const initial = { ...useApp.getInitialState() };
@@ -83,6 +83,20 @@ describe("新会话", () => {
 });
 
 describe("唤醒轮", () => {
+  it("已建话题保留打开入口，仅首句明确未发出时可重发", () => {
+    seed({ ...online, sessions: { s: slice({}) } });
+    const render = (firstMessageStatus?: "failed" | "unconfirmed") => renderToStaticMarkup(
+      <TopicProposal sessionId="s" item={{ type: "topicProposal", id: "p", turnId: "t", status: "completed",
+        topics: [{ id: "a", title: "发布", message: "确认时间", toDecide: "何时发布", topicSessionId: "child", firstMessageStatus }] }} />,
+    );
+    expect(render("failed")).toContain("话题已建好，第一句没发出去");
+    expect(render("failed")).toContain("重发");
+    expect(render("unconfirmed")).toContain("未确认");
+    expect(render("unconfirmed")).not.toContain("重发");
+    expect(render()).toContain("已开始");
+    expect(render()).not.toContain("重发");
+  });
+
   it("主对话没有交回回执时不承诺继续投递", () => {
     const item = { type: "topicResult", id: "r", status: "completed", topicSessionId: "topic", mainSessionId: "s",
       revision: 1, conclusion: "采用甲", recordPath: "/record", noEvidenceReason: "无" } as const;

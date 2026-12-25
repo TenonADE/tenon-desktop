@@ -269,6 +269,13 @@ describe("新话题", () => {
     await start("legacy");
     await until(() => started().every(Boolean));
     expect(at("legacy")!.error).toBeUndefined();
+    const open = vi.spyOn(connections.get("local")!.demo!, "openTopic");
+    const retry = () => startProposal(main(), "proposal-site", "legacy", true);
+    await Promise.all([retry(), retry()]);
+    expect(open).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({
+      proposal: { itemId: "proposal-site", topicId: "legacy", retryFirstMessage: true },
+    }));
     expect(useApp.getState().selectedId).toBe(main());
   });
 });
