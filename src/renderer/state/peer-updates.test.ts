@@ -270,7 +270,7 @@ it("更新后协议不兼容，提示更新这台的 App，恢复后接着查到
   await vi.waitFor(() => expect(updates().daemon?.record?.phase).toBe("downloading"));
   reject.on = true;
   a.daemon.dropConnections();
-  await vi.waitFor(() => expect(host()?.connection).toEqual({ status: "rejected", detail: "后台服务的版本较新，请更新这台电脑上的 Tenon App" }), { timeout: 3000 });
+  await vi.waitFor(() => expect(host()?.connection).toMatchObject({ status: "rejected", detail: "后台服务的版本较新，请更新这台电脑上的 Tenon App" }), { timeout: 3000 });
   a.step({ result: "succeeded" });
   reject.on = false;
   // 用户回到窗口时立即重试。

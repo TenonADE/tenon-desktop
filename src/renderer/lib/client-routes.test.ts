@@ -210,10 +210,12 @@ it("对方明确拒绝时全部停下，重新配对后再连；已有连接在�
   last("relay").fail(new OpenError("不再信任", "rejected"));
   await vi.advanceTimersByTimeAsync(600_000);
   expect(statuses.at(-1)).toEqual(["rejected", "不再信任"]);
+  expect(client.revoked).toBe(true);
   expect(attempts).toHaveLength(2);
   client.retry();
   expect(attempts).toHaveLength(2);
   client.retry(true);
+  expect(client.revoked).toBe(false);
   expect(attempts).toHaveLength(4);
   await last("relay").open();
   last("direct").fail(new OpenError("不再信任", "rejected"));
@@ -229,6 +231,7 @@ it("版本不兼容时隔较长时间再试，窗口获得焦点时立即试，�
   await settle();
   // 直连已经问到了原因，不被 relay 的盖掉。
   expect(statuses.at(-1)).toEqual(["rejected", "版本不兼容"]);
+  expect(client.revoked).toBe(false);
   await vi.advanceTimersByTimeAsync(29_000);
   expect(count("direct")).toBe(1);
   await vi.advanceTimersByTimeAsync(1000);

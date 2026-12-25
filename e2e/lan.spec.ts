@@ -170,6 +170,25 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       // 撤销后重试也不会成功，停止重连并说明原因。
       await expect(reopened.getByText(/拒绝了连接.*请重新配对/)).toBeVisible();
       await expect(reopened.getByRole("navigation").getByText(title)).toBeVisible();
+      // 在那台电脑的卡片上用新的邀请重新配对。
+      await reopened.getByRole("button", { name: "设置", exact: true }).click();
+      await reopened.getByRole("button", { name: "电脑与连接" }).click();
+      const again = reopened.getByRole("button", { name: "重新配对" });
+      await again.scrollIntoViewIfNeeded();
+      await shot(reopened, "lan-revoked");
+      await again.click();
+      const repair = reopened.getByRole("dialog", { name: /^重新配对/ });
+      const field = repair.getByLabel("配对链接");
+      await field.fill(tenon(remote, "pair").link);
+      await expect(field).toHaveAttribute("type", "password");
+      await repair.getByRole("button", { name: "显示内容" }).click();
+      await expect(field).toHaveAttribute("type", "text");
+      await shot(reopened, "lan-pair-again");
+      await repair.getByRole("button", { name: "配对并连接" }).click();
+      await expect(repair).toBeHidden();
+      await expect(again).toHaveCount(0);
+      await expect(reopened.getByRole("region", { name: "已连接的电脑" }).getByText("在线", { exact: true })).toBeVisible();
+      await reopened.keyboard.press("Escape");
       await reopened.evaluate(async () => {
         const [host] = await window.tenon!.listHosts();
         await window.tenon!.removeHost(host!.id);

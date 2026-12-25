@@ -14,11 +14,12 @@ import { Toggle } from "@/components/ui/toggle";
 import { intlLocale, useT } from "@/i18n";
 import { accessLabel, peerProblem } from "@/lib/peers";
 import {
-  createPairingOffer, errorCode, errorText, forgetPeer, getPeerGrant, listTrustedClients, revokeTrustedClient, setLanEnabled, setPeerEnabled, setPeerGrant, setRelay,
+  createPairingOffer, errorCode, errorText, forgetPeer, getPeerGrant, listTrustedClients, pairHost, revokeTrustedClient, setLanEnabled, setPeerEnabled, setPeerGrant, setRelay,
 } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
+import { PairLinkForm } from "../pair-link-form";
 import { AutostartHint } from "./background-setting";
 import { cardClass, SettingsGroup } from "./group";
 import { RelaySetting } from "./relay-setting";
@@ -224,6 +225,26 @@ function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant;
   );
 }
 
+/** 对方不再信任这台后，用新的邀请重新连上。 */
+function PairAgain({ id, name }: { id: string; name: string }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="primary" onClick={() => setOpen(true)}>{t("network.pairAgain")}</Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup title={t("network.pairAgainTitle", { name })} description={t("network.pairAgainDesc", { name })}>
+          <PairLinkForm submitLabel={t("host.pairSubmit")} onSubmit={async (link) => {
+            const host = await pairHost(link);
+            if (host.id !== id) return t("error.wrongHostDetail", { connected: host.name, expected: name });
+            setOpen(false);
+          }} />
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
+
 /** 本机能连接或能交办的一台电脑。只在后台服务里登记过、桌面端没有连接的也列出来，才能关掉。 */
 function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
   const t = useT();
@@ -253,6 +274,7 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
         <Pill className={online ? "text-status-success" : undefined}>{t(online ? "peer.state.online" : host ? "peer.state.offline" : "network.notConnected")}</Pill>
         {host?.route && <span className="shrink-0 text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
         <span className="ml-auto" />
+        {host?.connection.revoked && <PairAgain id={id} name={name} />}
         {host && <EditButton hostId={id} name={name} />}
         <Button size="sm" aria-label={t("host.removeTitle", { name })} onClick={() => host ? useShell.setState({ removingHost: id }) : setConfirming(true)}>{t("network.remove")}</Button>
       </div>

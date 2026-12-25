@@ -178,7 +178,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onStatus: (status, detail) => {
       // 只是换了途径时没有断线，请求和关联照常进行，只有按连接订阅的列表要重新读取。
       const switched = status === "open" && useApp.getState().hosts[hostId]?.connection.status === "open";
-      updateHost(hostId, { ...(!switched && { connection: { status, detail } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
+      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
       if (status !== "open") {
         const sessions = { ...useApp.getState().sessions };
         for (const slice of Object.values(sessions)) {

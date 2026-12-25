@@ -1,4 +1,5 @@
 // 粘贴一次性邀请的表单。邀请只留在组件状态里，提交后清空，不写日志。
+import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
@@ -14,6 +15,7 @@ export function PairLinkForm({ label, placeholder, submitLabel, onSubmit }: {
 }) {
   const t = useT();
   const [link, setLink] = useState("");
+  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -35,11 +37,19 @@ export function PairLinkForm({ label, placeholder, submitLabel, onSubmit }: {
       event.preventDefault();
       if (link.trim() && !busy) void submit();
     }}>
-      <input
-        aria-label={label ?? t("pair.label")} type="password" autoComplete="off" placeholder={placeholder ?? t("pair.placeholder")}
-        className={inputClass}
-        value={link} disabled={busy} onChange={(event) => { setLink(event.target.value); setError(""); }}
-      />
+      <div className="relative">
+        <input
+          aria-label={label ?? t("pair.label")} type={shown ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder={placeholder ?? t("pair.placeholder")}
+          className={`${inputClass} w-full pr-9`}
+          value={link} disabled={busy} onChange={(event) => { setLink(event.target.value); setError(""); }}
+        />
+        <Button
+          variant="ghost" size="icon-sm" aria-label={t(shown ? "pair.hide" : "pair.show")} title={t(shown ? "pair.hide" : "pair.show")}
+          onClick={() => setShown(!shown)} className="absolute inset-y-0 right-1 my-auto"
+        >
+          {shown ? <EyeSlashIcon /> : <EyeIcon />}
+        </Button>
+      </div>
       {error && <p role="alert" className="text-meta text-status-error">{error}</p>}
       <Button type="submit" variant="primary" className="self-end" disabled={busy || !link.trim()}>
         {busy && <Spinner />}{busy ? t("pair.busy") : submitLabel}

@@ -224,6 +224,8 @@ export class ProtocolClient {
   private readonly links = new Set<Link>();
   private everOpened = false;
   private stopped = false;
+  /** 对方不再信任这台电脑，重新配对前不会再连。 */
+  revoked = false;
   private readonly subscriptions = new Map<string, Subscription>();
 
   constructor(private readonly options: ClientOptions) {
@@ -243,6 +245,7 @@ export class ProtocolClient {
   /** 所有途径同时开始拨号。 */
   start(): void {
     this.stopped = false;
+    this.revoked = false;
     this.setStatus(this.everOpened ? "reconnecting" : "connecting");
     for (const route of this.routes) void this.dial(route);
   }
@@ -544,6 +547,7 @@ export class ProtocolClient {
     if (!dialer.available) return;
     if (error.failure === "rejected" && !this.link) {
       this.halt(error.message);
+      this.revoked = true;
       return this.setStatus("rejected", error.message);
     }
     dialer.failure = error;
