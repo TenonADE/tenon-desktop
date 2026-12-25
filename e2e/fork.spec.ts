@@ -21,8 +21,9 @@ test("模拟 daemon · 分叉点写明出处，能展开前文，发消息后留
     await mark.getByRole("button", { name: "查看之前的对话" }).click();
     await expect(reply).toBeInViewport();
     await expect(mark).toBeInViewport();
-    expect((await reply.boundingBox())!.y).toBeLessThan((await mark.boundingBox())!.y);
-    expect(await order()).toBe(true);
+    // 前文插进来后要重新量高度，等位置稳定。
+    await expect.poll(async () => (await reply.boundingBox())!.y < (await mark.boundingBox())!.y).toBe(true);
+    await expect.poll(order).toBe(true);
     await mark.getByRole("button", { name: "收起之前的对话" }).click();
     await expect(reply).toHaveCount(0);
     await expect(mark).toBeInViewport();
