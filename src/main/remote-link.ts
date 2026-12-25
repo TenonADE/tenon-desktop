@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { hostname } from "node:os";
 import {
   ConnectionRejected, MAX_FRAME_BYTES, protectedRecordByteLength, publicKeyOf, SecureChannel,
@@ -30,6 +31,12 @@ export class DialError extends Error {
 const CLOSE_CODES: Record<number, DialFailure> = {
   4404: "offline", 4408: "offline", 4406: "relayUnsupported", 4430: "relayLimited",
 };
+
+/** 系统设置里的电脑名称。没设主机名的 Mac，hostname 会是 IP。 */
+function computerName() {
+  const { stdout } = spawnSync("/usr/sbin/scutil", ["--get", "ComputerName"], { encoding: "utf8", timeout: 1000 });
+  return stdout?.trim() || hostname();
+}
 
 export const clientIdOf = (secretKey: Uint8Array) => "desktop-" + Buffer.from(publicKeyOf(secretKey)).toString("hex", 0, 12);
 
@@ -68,7 +75,7 @@ async function handshake(ws: WebSocket, closed: Promise<number>, secretKey: Uint
       return () => ws.off("message", message);
     },
   }, {
-    role: "client", staticSecretKey: secretKey, name: hostname(), clientId: clientIdOf(secretKey),
+    role: "client", staticSecretKey: secretKey, name: computerName(), clientId: clientIdOf(secretKey),
     ...target,
     onReady: ready.resolve,
     onFrame: (bytes) => onFrame?.(utf8.decode(bytes)),
