@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandAt, rankCommand } from "./lookup";
+import { commandAt, describeCommand, rankCommand } from "./lookup";
 
 describe("输入框的 / 命令", () => {
   it.each([
@@ -21,5 +21,12 @@ describe("输入框的 / 命令", () => {
     expect(rank("pre-release", "rel")).toBe(1);
     expect(rank("release", "notes")).toBe(2);
     expect(rank("release", "deploy")).toBeUndefined();
+  });
+
+  it("只换助手自带的常用命令的说明，不认得的和同名技能保留原文", () => {
+    const text = (source: "runtime" | "skill", name: string) => describeCommand({ source, name, description: "Original" }).description;
+    expect(text("runtime", "compact")).toBe("压缩前面的对话，腾出上下文");
+    expect(text("runtime", "review")).toBe("Original");
+    expect(text("skill", "compact")).toBe("Original");
   });
 });

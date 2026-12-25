@@ -35,7 +35,8 @@ interface Option {
   /** 这一组任务所在的其他电脑。 */
   peerId?: string | undefined;
   title?: string;
-  content: ReactNode;
+  /** current 是正选中的一项，放不下的文字在这时展开。 */
+  content(current: boolean): ReactNode;
   pick(): void;
 }
 
@@ -131,10 +132,13 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         key: command.source + "/" + (command.text ?? command.name),
         group: t(`command.${command.source}`, { name: harness ? capitalize(harness) : t("command.assistant") }),
         title: command.description,
-        content: <>
+        content: (current) => <>
           <span className="max-w-1/2 shrink-0 truncate font-medium text-fg">/{command.name}</span>
-          {command.argumentHint && <span className="max-w-1/4 shrink-0 truncate text-meta text-fg-subtle">{command.argumentHint}</span>}
-          <span className="min-w-0 flex-1 truncate text-meta text-fg-muted">{command.description}</span>
+          {!current && command.argumentHint && <span className="max-w-1/4 shrink-0 truncate text-meta text-fg-subtle">{command.argumentHint}</span>}
+          <span className={cn("min-w-0 flex-1 text-meta text-fg-muted", current ? "break-words" : "truncate")}>
+            {command.description}
+            {current && command.argumentHint && <span className="block text-fg-subtle">{command.argumentHint}</span>}
+          </span>
         </>,
         pick() {
           if (!command.run) return fill(command.text!);
@@ -154,7 +158,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     };
     const task = (s: Session, group: string, places: Project[], peerId?: string): Option => ({
       key: s.id, group, peerId, title: s.id,
-      content: <>
+      content: () => <>
         <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
         <span className="max-w-36 truncate text-meta text-fg-muted">{places.find((p) => p.id === s.projectId)?.name}</span>
         <span className="font-mono text-code text-fg-subtle">{s.id.slice(0, 8)}</span>
@@ -173,7 +177,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         const at = path.lastIndexOf("/") + 1;
         return {
           key: "file:" + path, group: t("composer.mentionFiles"), title: path,
-          content: <>
+          content: () => <>
             <span className="max-w-2/3 shrink-0 truncate">{path.slice(at)}</span>
             <span className="min-w-0 flex-1 truncate text-meta text-fg-muted">{path.slice(0, at)}</span>
           </>,
@@ -235,8 +239,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
               {options.map((option, at) => option.group === group && (
                 <button key={option.key} type="button" role="option" aria-selected={at === current} id={"lookup-" + at} title={option.title}
                   onMouseDown={(event) => event.preventDefault()} onClick={option.pick}
-                  className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover", at === current && "bg-selected")}>
-                  {option.content}
+                  className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover", kind === "command" && "items-baseline", at === current && "bg-selected")}>
+                  {option.content(at === current)}
                 </button>
               ))}
             </div>

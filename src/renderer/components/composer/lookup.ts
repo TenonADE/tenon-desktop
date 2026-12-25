@@ -1,7 +1,7 @@
 // 输入框里 / 命令和 @ 文件的查找，都由任务或草稿所在的电脑提供。
 import { tenonCommands, type InputCommand } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
-import { useT } from "@/i18n";
+import { hasMessage, t as translate, useT } from "@/i18n";
 import { clientFor } from "@/state/connections";
 import { composerHost, useApp } from "@/state/store";
 
@@ -22,6 +22,12 @@ export function rankCommand({ name, description }: InputCommand, query: string):
   if (text.startsWith(needle) || text.includes(":" + needle)) return 0;
   if (text.includes(needle)) return 1;
   return description?.toLowerCase().includes(needle) ? 2 : undefined;
+}
+
+/** 助手自带的常用命令换成界面语言的说明。用户自己装的技能可能重名，和不认得的一样保留原文。 */
+export function describeCommand(command: InputCommand): InputCommand {
+  const key = `command.builtin.${command.name}`;
+  return command.source === "runtime" && hasMessage(key) ? { ...command, description: translate(key) } : command;
 }
 
 const useTargetIds = () => {
@@ -62,7 +68,7 @@ export function useCommands(open: boolean) {
   const available = { new: !!sessionId, handoff: writable, stop: running };
   const own = tenonCommands.filter((name) => available[name])
     .map((name): CommandOption => ({ source: "tenon", name, run: name, description: t(`command.${name}`) }));
-  const others: CommandOption[] = ready?.commands.filter((command) => command.source !== "tenon" && command.text) ?? [];
+  const others: CommandOption[] = ready?.commands.filter((command) => command.source !== "tenon" && command.text).map(describeCommand) ?? [];
   return { commands: [...own, ...others], loading: !ready, incomplete: ready?.incomplete };
 }
 
