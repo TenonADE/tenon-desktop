@@ -1,7 +1,7 @@
 import type { Attachment } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
-import { toastError } from "../components/ui/toast";
-import { t } from "../i18n";
+import { toastError, toastManager } from "../components/ui/toast";
+import { joinList, t } from "../i18n";
 import { CHUNK, MAX_ATTACHMENTS, MAX_FILE, decodeBytes, encodeBytes, prepareImage } from "../lib/attachments";
 import { RequestError } from "../lib/client";
 import { clientFor } from "./connections";
@@ -83,7 +83,20 @@ function meta(id: string, file: File): Attachment {
   return { id, name: file.name, mimeType: file.type || "application/octet-stream", size: file.size };
 }
 
-async function prepare(id: string, job: Upload): Promise<void> {
+/** 同一个输入框里排在前面、要发送的内容逐字节相同的附件。名字不同也算，读不到的当作不同。 */
+async function findTwin(id: string, { hostId, key, file }: Upload): Promise<Attachment | undefined> {
+  const list = useApp.getState().hosts[hostId]?.inputs[key]?.attachments ?? [];
+  const before = list.slice(0, list.findIndex((a) => a.id === id)).filter((a) => a.size === file.size);
+  if (!before.length) return;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  for (const other of before) {
+    const blob = await attachmentBlob(hostId, other).catch(() => undefined);
+    if (blob && new Uint8Array(await blob.arrayBuffer()).every((byte, at) => byte === bytes[at])) return other;
+  }
+}
+
+/** 内容和前面的附件重复时不再添加，返回那个附件。 */
+async function prepare(id: string, job: Upload): Promise<Attachment | undefined> {
   const { file, key, hostId } = job;
   let head: ArrayBuffer;
   try {
@@ -99,8 +112,17 @@ async function prepare(id: string, job: Upload): Promise<void> {
   try {
     const prepared = await prepareImage(file, new Uint8Array(head));
     if (!uploads.getState()[id]) return;
+    const next = { ...job, file: prepared };
+    const twin = await findTwin(id, next);
+    if (!uploads.getState()[id]) return;
+    if (twin) {
+      forgetUpload(id);
+      updateFile(hostId, key, id);
+      retryAttachment(key, twin.id);
+      return twin;
+    }
     if (prepared !== file) updateFile(hostId, key, id, meta(id, prepared));
-    void upload(id, { ...job, file: prepared });
+    void upload(id, next);
   } catch {
     if (uploads.getState()[id]) uploads.setState({ [id]: { ...job, status: { progress: 0, error: t("file.convert") } } });
   }
@@ -130,14 +152,21 @@ export function attachFiles(key: string, files: File[]): void {
   if (attachments.length === (input.attachments?.length ?? 0)) return;
   uploads.setState(jobs);
   setInput(key, { ...input, attachments }, host.id);
-  void prepareBatch(jobs);
+  prepareAll(jobs);
 }
 
-/** 同批逐个解码，避免同时持有多张大图的位图。处理好的文件直接开始上传。 */
-async function prepareBatch(jobs: Record<string, Upload>) {
-  for (const [id, job] of Object.entries(jobs)) {
-    if (uploads.getState()[id]) await prepare(id, job);
-  }
+let preparing = Promise.resolve();
+
+/** 逐个处理，避免同时持有多张大图的位图，连着粘贴两次也能认出重复。处理好的文件直接开始上传。 */
+function prepareAll(jobs: Record<string, Upload>): void {
+  preparing = preparing.then(async () => {
+    const repeated: string[] = [];
+    for (const [id, job] of Object.entries(jobs)) {
+      const twin = uploads.getState()[id] && await prepare(id, job);
+      if (twin) repeated.push(twin.name === job.file.name ? twin.name : t("file.sameAs", { name: job.file.name, other: twin.name }));
+    }
+    if (repeated.length) toastManager.add({ title: t("file.repeated"), description: joinList(repeated) });
+  });
 }
 
 export function removeAttachment(key: string, id: string): void {
@@ -154,7 +183,7 @@ export function retryAttachment(key: string, id: string): void {
   if (!job?.status.error || job.key !== key || job.hostId !== inputHost(state, key)?.id || attachmentBlock(state, key)) return;
   const next = { ...job, status: { progress: 0 } };
   uploads.setState({ [id]: next });
-  void prepare(id, next);
+  prepareAll({ [id]: next });
 }
 
 export function resumeUploads(hostId: string): void {

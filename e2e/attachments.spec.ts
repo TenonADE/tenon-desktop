@@ -196,10 +196,25 @@ test("模拟 daemon · 附件：助手工作时，附件没传完或失败仍能
     await expect(stop).toHaveCount(0);
 
     await reading("slow");
-    await transfer(box(page), "paste", [{ name: "补充.txt", text }]);
+    await transfer(box(page), "paste", [{ name: "补充.txt", text: text + "补" }]);
     await stop.click();
     await expect(page.getByRole("button", { name: /^拒绝/ })).toHaveCount(0);
     await expect(sendButton(page)).toBeEnabled();
     await expect(list(page).getByRole("listitem")).toHaveCount(2);
+  });
+});
+
+test("模拟 daemon · 附件：内容相同的只留一个并提示，同名但内容不同的都留", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(box(page)).toBeFocused();
+    await transfer(box(page), "paste", [{ name: "首页.png", color: "steelblue" }, { name: "说明.txt", text: "第一版" }]);
+    await transfer(box(page), "paste", [{ name: "首页 副本.png", color: "steelblue" }]);
+    await expect(page.getByText("已经添加过，没有重复添加")).toBeVisible();
+    await expect(page.getByText("首页 副本.png（和 首页.png 内容相同）")).toBeVisible();
+    await expect(list(page).getByRole("listitem")).toHaveCount(2);
+    await shot(page, "attachments-repeated");
+    await transfer(box(page), "paste", [{ name: "说明.txt", text: "第二版" }]);
+    await expect(list(page).getByRole("listitem")).toHaveCount(3);
   });
 });

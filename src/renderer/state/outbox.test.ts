@@ -1,7 +1,7 @@
 // 发送、插话和排队：连一个可控的模拟 daemon，重点是断线、抢跑和重启时不丢字、不重发。
 import type { Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toastError } from "../components/ui/toast";
+import { toastError, toastManager } from "../components/ui/toast";
 import { CHUNK } from "../lib/attachments";
 import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment, retryAttachment, saveAttachment } from "./attachments";
 import { clientFor } from "./connections";
@@ -12,7 +12,7 @@ import { acceptSuggestion, watchSuggestion } from "./suggestions";
 import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
 import { selectNeed, selectRowStatus, updateHost, updateSlice, uploads, useApp } from "./store";
 
-vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<typeof toastError>() }));
+vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<typeof toastError>(), toastManager: { add: vi.fn<typeof toastManager.add>() } }));
 
 let daemon: MockDaemon;
 vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: "local", name: "Local", daemon }] }));
@@ -619,6 +619,24 @@ describe("附件", () => {
     expect(Object.keys(uploads.getState())).toEqual([]);
     expect(vi.mocked(toastError).mock.calls.map(([name]) => name).sort()).toEqual(["20.txt", "empty", "folder", "large"]);
     expect(daemon.received.some((m) => m.type === "Request" && m.command.type === "UploadAttachment")).toBe(false);
+  });
+
+  it("内容相同的附件只留先加的一个，同名但内容不同的都留；先加的传失败了就顺便重传", async () => {
+    const commands: CommandHandlers = { UploadAttachment: () => { throw commandError("DiskFull", "disk full"); } };
+    await setup(true, commands);
+    const text = (name: string, content: string) => new File([content], name, { type: "text/plain" });
+    vi.mocked(toastManager.add).mockClear();
+    attachFiles(id, [text("a.txt", "same"), text("a.txt", "diff")]);
+    const kept = files();
+    await until(() => kept.every((file) => uploads.getState()[file.id]?.status.error));
+    delete commands.UploadAttachment;
+    // 连着添加两次，第二次要等前一次处理完再比较。
+    attachFiles(id, [text("a.txt", "same")]);
+    attachFiles(id, [text("b.txt", "same")]);
+    await until(() => vi.mocked(toastManager.add).mock.calls.length === 2);
+    await until(() => !uploads.getState()[kept[0]!.id]);
+    expect(files().map((file) => file.id)).toEqual(kept.map((file) => file.id));
+    expect(vi.mocked(toastManager.add).mock.calls.map(([toast]) => toast.description)).toEqual(["a.txt", "b.txt（和 a.txt 内容相同）"]);
   });
 
   it("文字和引用变化时保留附件，纯附件可以插话，队列和撤回编辑保留两边的附件", async () => {
