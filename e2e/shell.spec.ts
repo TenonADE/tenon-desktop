@@ -181,7 +181,7 @@ test("模拟 daemon · ⌘K 命令面板与快捷键", async () => {
     await expect(settings).toHaveCount(0);
     await expect(nav(page)).toBeVisible();
     await search("没有这个词");
-    await expect(palette.getByText(t("palette.empty"))).toBeVisible();
+    await expect(palette.getByText(t("palette.nothing"))).toBeVisible();
     // 命令面板的「设置」打开设置页；「任务概览」只在打开任务时出现。
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
@@ -197,5 +197,43 @@ test("模拟 daemon · ⌘K 命令面板与快捷键", async () => {
     await expect(settings).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(settings).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · ⌘K 能找项目和已归档的对话，找不到时说明搜的是什么", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const palette = page.getByRole("dialog", { name: t("palette.title") });
+    const group = (name: string) => palette.getByRole("group", { name });
+    const search = async (text: string) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await expect(palette.getByRole("combobox")).toBeFocused();
+      await page.keyboard.type(text);
+    };
+    await expect(nav(page).getByText("查看测试配置")).toBeVisible();
+
+    // 项目按名称和路径找，选中后在里面新建对话。
+    await search("website");
+    await expect(group(t("palette.projects")).getByRole("option").first()).toContainText("~/Developer/website");
+    await page.waitForTimeout(300);
+    await shot(page, "palette-projects");
+    await group(t("palette.projects")).getByRole("option").first().click();
+    await expect(page.getByRole("main").getByRole("button", { name: "website", exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "消息" })).toBeFocused();
+
+    // 归档后只在“已归档”里出现，打开还能看。
+    await nav(page).getByText("运行测试", { exact: true }).hover();
+    await nav(page).getByRole("button", { name: "归档“运行测试”" }).click();
+    await expect(nav(page).getByText("运行测试", { exact: true })).toHaveCount(0);
+    await search("运行测试");
+    await expect(palette.getByRole("option")).toHaveCount(1);
+    await expect(group(t("archived.title")).getByRole("option")).toContainText("website");
+    await shot(page, "palette-archived");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("header")).toContainText("运行测试");
+
+    await search("不存在的词");
+    await expect(palette.getByText(t("palette.nothing"))).toBeVisible();
+    await shot(page, "palette-nothing");
   });
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { searchTasks, type PaletteTask } from "./palette";
+import { searchProjects, searchTasks, type PaletteTask } from "./palette";
 
 const task = (id: string, title: string, project: string, status: PaletteTask["status"] = "idle"): PaletteTask => ({ id, title, project, status });
 const tasks = [
@@ -16,4 +16,11 @@ it("按标题和项目名匹配，不分大小写，多个词都要出现", () =
   expect(ids("TENON")).toEqual(["c", "a"]);
   expect(ids("readme tenon")).toEqual(["a"]);
   expect(ids("readme website")).toEqual([]);
+});
+
+it("项目按名称和路径找，名称相符的在前，没有输入时不列", () => {
+  const project = (title: string, path: string) => ({ id: title, title, path, projectId: title, hostId: "local" });
+  const projects = [project("docs", "~/website/docs"), project("website", "~/website"), project("tenon", "~/tenon")];
+  expect(searchProjects(projects, "WEB").map(({ id }) => id)).toEqual(["website", "docs"]);
+  expect(searchProjects(projects, " ")).toEqual([]);
 });

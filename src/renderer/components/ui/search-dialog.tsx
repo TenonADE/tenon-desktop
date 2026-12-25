@@ -22,9 +22,10 @@ export function SearchField({ label, placeholder }: { label: string; placeholder
   );
 }
 
-export function SearchEmpty({ show }: { show: boolean }) {
+/** hint 说明能搜什么，省略时只提示换个词。 */
+export function SearchEmpty({ show, hint }: { show: boolean; hint?: string }) {
   const t = useT();
-  return <Autocomplete.Empty className="py-7 text-center text-fg-subtle empty:hidden">{show && t("palette.empty")}</Autocomplete.Empty>;
+  return <Autocomplete.Empty className="px-4.5 py-7 text-center text-fg-subtle empty:hidden">{show && (hint ?? t("palette.empty"))}</Autocomplete.Empty>;
 }
 
 function Hint({ keys, children }: { keys: string[]; children: ReactNode }) {
