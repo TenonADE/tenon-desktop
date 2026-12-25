@@ -1,9 +1,10 @@
 // 位置记录跟着 useApp 走，任务来自模拟 daemon。
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { newDraft, newTopic, openSuperAgentSettings, selectSession, setPage, startClients } from "./actions";
+import { newDraft, newTopic, openSuperAgentSettings, selectSession, setDraft, setPage, startClients } from "./actions";
 import { goBack, goForward, neighbor, reachable, useNavigation, visitAt } from "./navigation";
 import { shownHostIds, useShell } from "./shell";
-import { isSuperAgent, pageId, useApp } from "./store";
+import { flushInputs, setInput } from "./outbox";
+import { isSuperAgent, LOCAL_HOST, pageId, useApp } from "./store";
 
 let a: string, b: string, c: string;
 
@@ -20,8 +21,8 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
-  selectSession(null);
-  useNavigation.setState({ visits: [{ at: 0 }], index: 0 });
+  newDraft({ hostId: LOCAL_HOST });
+  useNavigation.setState({ visits: [{ at: 0, hostId: LOCAL_HOST }], index: 0 });
 });
 
 const here = () => useApp.getState().page ?? useApp.getState().selectedId ?? "home";
@@ -79,6 +80,63 @@ describe("后退、前进和浏览记录", () => {
     expect(topics()).toHaveLength(5);
     newDraft();
     expect(topics()).toEqual(["home", one, "topic:" + one, "home"]);
+  });
+
+  it("新对话记下电脑和项目：回到另一台电脑的那条，打开的是那台的草稿和项目；在原处换项目不多记", () => {
+    const { hosts } = useApp.getState();
+    const there = Object.keys(hosts).find((id) => id !== LOCAL_HOST)!;
+    const [first, second] = hosts.local.projects.filter(({ kind }) => kind !== "scratch");
+    const drafts = () => useNavigation.getState().visits.map(({ sessionId, hostId, projectId }) => sessionId ?? [hostId, projectId]);
+    setDraft({ projectId: first!.id });
+    setInput("$draft", { text: "本机写的", mentions: [] });
+    setDraft({ projectId: second!.id });
+    newDraft({ hostId: there, projectId: null });
+    expect(drafts()).toEqual([[LOCAL_HOST, second!.id], [there, null]]);
+    goBack();
+    expect(useApp.getState()).toMatchObject({ selectedId: null, draft: { hostId: LOCAL_HOST, projectId: second!.id } });
+    goForward();
+    expect(useApp.getState().draft).toMatchObject({ hostId: there, projectId: null });
+    // 从对话和新话题回去也一样，路上不多记。
+    const topicOf = useApp.getState().sessionOrder.find((id) => isSuperAgent(useApp.getState(), id))!;
+    newTopic(topicOf);
+    visitAt(0);
+    expect(useApp.getState().draft).toMatchObject({ hostId: LOCAL_HOST, projectId: second!.id });
+    expect(useNavigation.getState()).toMatchObject({ index: 0, visits: { length: 3 } });
+    // 没勾选显示的电脑上的新对话跳过。
+    useShell.setState({ hiddenHosts: [there] });
+    expect(reachable(useNavigation.getState(), useApp.getState(), shownHostIds(useApp.getState().hosts))).toEqual([0, 2]);
+    useShell.setState({ hiddenHosts: [] });
+    setInput("$draft", { text: "", mentions: [] });
+    flushInputs();
+  });
+
+  it("空的新对话换了电脑还是同一条，记录里换成新的电脑", () => {
+    const there = Object.keys(useApp.getState().hosts).find((id) => id !== LOCAL_HOST)!;
+    newDraft({ hostId: there });
+    expect(useNavigation.getState().visits).toMatchObject([{ hostId: there }]);
+    expect(can(-1)).toBe(false);
+  });
+
+  it("新话题换过助手和放行方式后，从记录重开仍是选过的；没动过的跟随主对话", () => {
+    const main = useApp.getState().sessionOrder.find((id) => isSuperAgent(useApp.getState(), id))!;
+    const { runtimeId } = useApp.getState().sessions[main]!.session!;
+    const other = useApp.getState().hosts.local.runtimes.find(({ id }) => id !== runtimeId)!.id;
+    newTopic(main);
+    expect(useApp.getState().draft.runtimeId).toBe(runtimeId);
+    selectSession(a);
+    goBack();
+    expect(useApp.getState().draft.runtimeId).toBe(runtimeId);
+    setDraft({ runtimeId: other, config: { permissionMode: "full-access" } });
+    newDraft();
+    goBack();
+    expect(useApp.getState().draft).toMatchObject({ runtimeId: other, config: { permissionMode: "full-access" }, topic: { mainId: main } });
+    // 选过的助手已经没有了，就回到主对话用的。
+    newDraft();
+    const { hosts } = useApp.getState();
+    useApp.setState({ hosts: { ...hosts, local: { ...hosts.local, runtimes: hosts.local.runtimes.filter(({ id }) => id !== other) } } });
+    goBack();
+    expect(useApp.getState().draft.runtimeId).toBe(runtimeId);
+    useApp.setState({ hosts });
   });
 
   it("总管的设置页记下是哪个总管，后退前进回到它；不再是总管时跳过", () => {

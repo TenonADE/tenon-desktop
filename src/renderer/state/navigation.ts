@@ -1,17 +1,23 @@
 // 后退、前进和浏览记录共用的一份位置记录，像浏览器一样，只在本次运行有效。
 import { create } from "zustand";
-import { leaveTopic, newTopic, openSession, openSuperAgentSettings, selectSession, setPage } from "./actions";
+import { leaveTopic, newDraft, newTopic, openSession, openSuperAgentSettings, selectSession, setPage, type TopicChoice } from "./actions";
+import { DRAFT } from "./outbox";
 import { shownHostIds } from "./shell";
 import { isSuperAgent, parsePage, useApp, type AppState } from "./store";
 
 const LIMIT = 50;
 
-/** 去过的一个位置。page、sessionId 和 topic 都没有时是首页，总管的设置页有 page 和 sessionId。 */
+/** 去过的一个位置：整页、对话、新话题或新对话，总管的设置页有 page 和 sessionId。 */
 export interface Visit {
   page?: AppState["page"];
   sessionId?: string;
   /** 还没建的新话题，值是它所属的总管。 */
   topic?: string;
+  /** 在新话题页选过的，没动过时没有。 */
+  picked?: TopicChoice;
+  /** 新对话在哪台电脑。每台电脑只有一份草稿，换项目仍是同一个位置。 */
+  hostId?: string;
+  projectId?: string | null;
   /** 到达的时间。 */
   at: number;
 }
@@ -22,20 +28,36 @@ interface Navigation {
   index: number;
 }
 
-const locate = ({ page, selectedId, draft: { topic } }: AppState): Visit => ({
-  at: Date.now(), ...(page && { page }), ...(selectedId && (!page || page === "superAgent") && { sessionId: selectedId }),
-  ...(!page && !selectedId && topic && { topic: topic.mainId }),
-});
-const same = (a: Visit, b: Visit) => a.page === b.page && a.sessionId === b.sessionId && a.topic === b.topic;
+function locate({ page, selectedId, draft }: AppState): Visit {
+  const at = Date.now();
+  if (page) return { at, page, ...(selectedId && page === "superAgent" && { sessionId: selectedId }) };
+  if (selectedId) return { at, sessionId: selectedId };
+  const { topic, autoRuntime, runtimeId, remote, config, hostId, projectId } = draft;
+  return topic ? { at, topic: topic.mainId, ...(!autoRuntime && { picked: { runtimeId, remote, config } }) } : { at, hostId, projectId };
+}
+const same = (a: Visit, b: Visit) => a.page === b.page && a.sessionId === b.sessionId && a.topic === b.topic && a.hostId === b.hostId;
 
 export const useNavigation = create<Navigation>(() => ({ visits: [locate(useApp.getState())], index: 0 }));
 
+/** 正在回到记录里的草稿，中间经过的状态不记。 */
+let reopening = false;
+
+/** 新对话换了电脑，但原来那台没留下内容，或者是启动时恢复上次的电脑：还是同一个新对话。 */
+const moved = (state: AppState, from: Visit, to: Visit) =>
+  !!from.hostId && !!to.hostId && (!state.hosts[from.hostId]?.inputs[DRAFT] || !state.hosts[to.hostId]!.projectsLoaded);
+
 useApp.subscribe((state, before) => {
-  const visit = locate(state);
-  if (same(visit, locate(before))) return;
+  if (reopening || (state.page === before.page && state.selectedId === before.selectedId && state.draft === before.draft)) return;
   const { visits, index } = useNavigation.getState();
-  // 后退、前进时先移动 index 再打开，走到这里位置已经一致。
-  if (same(visit, visits[index]!)) return;
+  const here = visits[index]!;
+  const visit = locate(state);
+  const last = locate(before);
+  // 后退、前进时先移动 index 再打开，走到这里位置已经一致。在草稿里换了项目或助手也是原地更新。
+  if (same(visit, here) || (same(last, here) && moved(state, last, visit))) {
+    useNavigation.setState({ visits: visits.with(index, { ...visit, at: here.at }) });
+    return;
+  }
+  if (same(visit, last)) return;
   const next = [...visits.slice(0, index + 1), visit].slice(-LIMIT);
   useNavigation.setState({ visits: next, index: next.length - 1 });
 });
@@ -46,7 +68,7 @@ export function reachable({ visits, index }: Navigation, state: AppState, shown:
   visits.forEach((visit, i) => {
     const id = visit.sessionId ?? visit.topic;
     const slice = id ? state.sessions[id] : undefined;
-    const hostId = slice?.hostId ?? parsePage(visit.page)?.hostId;
+    const hostId = slice?.hostId ?? parsePage(visit.page)?.hostId ?? visit.hostId;
     if (i !== index && ((id && !slice?.session) || (visit.page === "superAgent" && !isSuperAgent(state, visit.sessionId!)) || (hostId && !shown.includes(hostId)))) return;
     const last = kept.at(-1);
     if (last === undefined || !same(visits[last]!, visit)) kept.push(i);
@@ -61,17 +83,32 @@ export function neighbor(navigation: Navigation, state: AppState, shown: string[
   return kept[kept.indexOf(navigation.index) + step];
 }
 
+/** 回到某台电脑的新对话，项目已经不在时用它现在的。 */
+function reopenDraft({ hostId, projectId }: Visit): void {
+  leaveTopic();
+  const { draft, hosts } = useApp.getState();
+  const host = hosts[hostId!];
+  const known = projectId === null || !!host?.projects.some(({ id }) => id === projectId);
+  if (host && (draft.hostId !== hostId || (known && draft.projectId !== projectId))) newDraft({ hostId, ...(known && { projectId }) });
+  else selectSession(null);
+}
+
 /** 去记录里的某一条，前后的记录不变。 */
 export function visitAt(index: number): void {
-  const { page, sessionId, topic } = useNavigation.getState().visits[index]!;
+  const visit = useNavigation.getState().visits[index]!;
+  const { page, sessionId, topic, picked } = visit;
   useNavigation.setState({ index });
   if (page === "superAgent") openSuperAgentSettings(sessionId!);
   else if (page) setPage(page);
   else if (sessionId) openSession(sessionId);
-  else if (topic && useApp.getState().draft.topic?.mainId !== topic) newTopic(topic);
   else {
-    if (!topic) leaveTopic();
-    selectSession(null);
+    reopening = true;
+    try {
+      if (topic) newTopic(topic, picked);
+      else reopenDraft(visit);
+    } finally {
+      reopening = false;
+    }
   }
 }
 

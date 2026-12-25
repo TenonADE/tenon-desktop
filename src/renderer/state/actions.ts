@@ -1067,16 +1067,24 @@ export function setDraft(change: Partial<Draft>): void {
   if (switched) checkDraft(host.id);
 }
 
+/** 用户在新话题页选过的助手、模型和放行方式。 */
+export type TopicChoice = Pick<Draft, "runtimeId" | "remote" | "config">;
+
 /** 离开新话题页时，换回原来的新任务草稿。 */
 export const leaveTopic = () => useApp.setState(({ draft }) => draft.topic ? { draft: draft.topic.before } : {});
 
-/** 打开新话题页，助手、模型和放行方式先沿用主对话。 */
-export function newTopic(mainId: string): void {
+/** 打开新话题页，助手、模型和放行方式先沿用主对话。picked 是之前在这一页选过的，还能用就保留。 */
+export function newTopic(mainId: string, picked?: TopicChoice): void {
   const state = useApp.getState();
   const { hostId, session } = state.sessions[mainId]!;
   const { runtimeId, remote } = session!;
+  // 话题只能沿用主对话所在的那台电脑，主对话换了电脑或助手没了，选过的就不再适用。
+  const kept = picked?.runtimeId && picked.remote?.peerId === remote?.peerId && hostRuntime(state.hosts[hostId]!, picked.runtimeId, remote?.peerId) ? picked : undefined;
   useApp.setState({
-    draft: { hostId, runtimeId, ...(remote && { remote }), config: sessionConfig(state, mainId), topic: { mainId, before: state.draft.topic?.before ?? state.draft } },
+    draft: {
+      hostId, runtimeId, ...(remote && { remote }), config: sessionConfig(state, mainId), ...kept, autoRuntime: !kept,
+      topic: { mainId, before: state.draft.topic?.before ?? state.draft },
+    },
     focusInput: state.focusInput + 1,
   });
   selectSession(null);

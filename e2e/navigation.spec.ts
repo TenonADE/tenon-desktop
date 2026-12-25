@@ -67,13 +67,13 @@ test("模拟 daemon · 浏览记录：排列、搜索、键盘选择和点击跳
     await expect(dialog.getByRole("heading", { name: t("history.title") })).toBeVisible();
     await expect(dialog.getByRole("combobox")).toBeFocused();
     await expect(rows).toHaveText([
-      "设置刚刚", "检查 codex CLI 更新本机 / 无项目当前", "查看测试配置本机 / tenon刚刚", "新对话刚刚",
+      "设置刚刚", "检查 codex CLI 更新本机 / 无项目当前", "查看测试配置本机 / tenon刚刚", "新对话本机 / tenon刚刚",
     ]);
     await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
 
     // 只搜标题、电脑和项目名，不搜助手和时间。
     await page.keyboard.type("本机 tenon");
-    await expect(rows).toHaveText([/^查看测试配置/]);
+    await expect(rows).toHaveText([/^查看测试配置/, /^新对话/]);
     await dialog.getByRole("combobox").fill("claude");
     await expect(dialog.getByText(t("palette.empty"))).toBeVisible();
     await dialog.getByRole("combobox").fill("");
@@ -101,13 +101,53 @@ test("模拟 daemon · 浏览记录：排列、搜索、键盘选择和点击跳
     await expect(page.getByRole("heading", { name: t("topic.heading") })).toBeVisible();
     await button(page, "app.newSession").click();
     await page.keyboard.press("ControlOrMeta+Shift+h");
-    await expect(rows.nth(0)).toHaveText("新对话当前");
+    await expect(rows.nth(0)).toHaveText("新对话本机 / tenon当前");
     await expect(rows.nth(1)).toHaveText("新话题本机 / Domo：官网改版 · 话题刚刚");
     await page.waitForTimeout(300);
     await shot(page, "history-topic");
     await rows.nth(1).click();
     await expect(page.getByRole("heading", { name: t("topic.heading") })).toBeVisible();
     await expect(header).toContainText("Domo：官网改版");
+  });
+});
+
+test("模拟 daemon · 浏览记录：新对话回到原来那台电脑和项目，还没发的话题保留选过的助手", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const main = page.getByRole("main");
+    const box = page.getByRole("textbox", { name: "消息" });
+    const dialog = page.getByRole("dialog", { name: t("history.title") });
+    const rows = dialog.getByRole("option");
+    await expect(box).toBeFocused();
+    await main.getByRole("button", { name: "tenon", exact: true }).click();
+    await page.getByRole("dialog", { name: "项目" }).getByRole("option", { name: /^无项目/ }).click();
+    await box.fill("帮我想三个周末去处");
+    await open(page, "准备报告");
+
+    const mac = nav(page).getByRole("button", { name: "MacBook", exact: true }).first();
+    await mac.scrollIntoViewIfNeeded();
+    await mac.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "新建对话" }).click();
+    await expect(box).toHaveValue("");
+    await page.keyboard.press("ControlOrMeta+Shift+h");
+    await expect(rows).toHaveText(["新对话MacBook / mobile当前", /^准备报告/, "新对话本机 / 无项目刚刚"]);
+    await shot(page, "history-drafts");
+    await rows.nth(2).click();
+    await expect(box).toHaveValue("帮我想三个周末去处");
+    await expect(main.getByRole("button", { name: "无项目", exact: true })).toBeVisible();
+
+    await open(page, "Domo：官网改版");
+    await page.locator("header").getByRole("button", { name: t("topic.open") }).click();
+    const runtime = main.locator("button[data-harness]");
+    await runtime.click();
+    await page.getByRole("menuitemradio", { name: /^codex/ }).first().click();
+    await page.keyboard.press("Escape");
+    await expect(runtime).toHaveAttribute("data-harness", "codex");
+    await button(page, "app.newSession").click();
+    await page.keyboard.press("ControlOrMeta+Shift+h");
+    await rows.filter({ hasText: /^新话题/ }).click();
+    await expect(page.getByRole("heading", { name: t("topic.heading") })).toBeVisible();
+    await expect(runtime).toHaveAttribute("data-harness", "codex");
   });
 });
 

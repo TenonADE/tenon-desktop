@@ -19,7 +19,7 @@ interface Row {
   title: string;
   /** 任务才有。 */
   agent?: string;
-  /** 任务或页面所在的电脑，任务后面还有“ / 项目”。 */
+  /** 所在的电脑，对话和新对话后面还有“ / 项目”。 */
   place?: { hostId: string; name: string; rest: string };
   page?: Visit["page"];
   topic?: boolean;
@@ -30,9 +30,14 @@ interface Row {
 function rowsOf(state: AppState): Row[] {
   const navigation = useNavigation.getState();
   return reachable(navigation, state, shownHostIds(state.hosts)).toReversed().map((index) => {
-    const { page, sessionId, topic, at } = navigation.visits[index]!;
+    const { page, sessionId, topic, hostId, projectId, at } = navigation.visits[index]!;
     const row = { index, page, current: index === navigation.index, time: ago(at) };
     const pageHost = state.hosts[parsePage(page)?.hostId ?? ""];
+    const draftHost = state.hosts[hostId ?? ""];
+    if (draftHost) {
+      const project = projectId === null ? t("sessions.noProject") : draftHost.projects.find(({ id }) => id === projectId)?.name;
+      return { ...row, title: t("app.newSession"), place: { hostId: draftHost.id, name: draftHost.name, rest: project ? ` / ${project}` : "" } };
+    }
     const topicHost = topic && sessionHost(state, topic);
     if (topicHost) {
       const rest = ` / ${t("topic.of", { name: titleOf(state.sessions[topic]?.session) })}`;
