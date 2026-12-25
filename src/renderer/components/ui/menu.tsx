@@ -1,20 +1,45 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react";
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+
+type Anchor = { getBoundingClientRect(): DOMRect };
 
 export const Menu = BaseMenu.Root;
 export const MenuTrigger = BaseMenu.Trigger;
 export const MenuRadioGroup = BaseMenu.RadioGroup;
 
-export function MenuPopup({ children, align = "start", side, finalFocus }: {
-  children: ReactNode; align?: "start" | "center" | "end"; side?: "top" | "bottom" | "left" | "right";
+/** 右键在点击的位置弹出，键盘和按钮打开的仍挨着按钮。 */
+export function useContextMenu() {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<Anchor>();
+  return {
+    open, anchor,
+    onOpenChange: (next: boolean) => {
+      // 关上时位置不变，免得消失的动画跳到别处。
+      if (next) setAnchor(undefined);
+      setOpen(next);
+    },
+    onContextMenu: (event: MouseEvent) => {
+      event.preventDefault();
+      // 键盘触发的右键菜单事件不带右键，也没按着 Control。
+      const { clientX: x, clientY: y } = event;
+      setAnchor(event.button === 2 || event.ctrlKey ? { getBoundingClientRect: () => new DOMRect(x, y) } : undefined);
+      setOpen(true);
+    },
+  };
+}
+
+export function MenuPopup({ children, align = "start", side, anchor, finalFocus }: {
+  children: ReactNode;
+  /** 不挨着触发按钮时的位置，见 useContextMenu。 */
+  anchor?: Anchor | undefined; align?: "start" | "center" | "end"; side?: "top" | "bottom" | "left" | "right";
   /** 菜单关上后焦点去哪，省略时回到触发按钮。 */
   finalFocus?: ComponentProps<typeof BaseMenu.Popup>["finalFocus"];
 }) {
   return (
     <BaseMenu.Portal>
-      <BaseMenu.Positioner align={align} side={side} sideOffset={4} className="z-50 outline-none">
+      <BaseMenu.Positioner anchor={anchor} align={anchor ? "start" : align} side={side} sideOffset={4} className="z-50 outline-none">
         <BaseMenu.Popup finalFocus={finalFocus} className="max-h-(--available-height) min-w-44 origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
           {children}
         </BaseMenu.Popup>

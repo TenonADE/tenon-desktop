@@ -1,7 +1,7 @@
 // 侧栏的行：层级的缩进、标题行，以及悬停时换成按钮的行尾。
 import { CaretRightIcon, DotsThreeIcon } from "@phosphor-icons/react";
-import { useState, type ReactNode } from "react";
-import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import type { ReactNode } from "react";
+import { Menu, MenuPopup, MenuTrigger, useContextMenu } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";
 
 // 位置都是 CSS 长度，随字号换档。
@@ -44,15 +44,11 @@ export function HeadRow({ level, heading: Heading = "h3", x, open, onToggle, ico
   actions?: ReactNode;
   menu?: { label: string; items: ReactNode };
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { open: menuOpen, anchor, onOpenChange, onContextMenu } = useContextMenu();
   return (
     <div
       data-row data-actions={!!(actions || menu) || undefined} data-open={menuOpen || undefined} className="group/row relative mb-px rounded-md data-open:bg-hover"
-      onContextMenu={(event) => {
-        if (!menu) return;
-        event.preventDefault();
-        setMenuOpen(true);
-      }}
+      onContextMenu={menu && onContextMenu}
     >
       <Heading className="font-normal">
         <button
@@ -74,9 +70,9 @@ export function HeadRow({ level, heading: Heading = "h3", x, open, onToggle, ico
       <div className={rowActions}>
         {actions}
         {menu && (
-          <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+          <Menu open={menuOpen} onOpenChange={onOpenChange}>
             <MenuTrigger aria-label={menu.label} className={rowAction}><DotsThreeIcon /></MenuTrigger>
-            <MenuPopup align="end">{menu.items}</MenuPopup>
+            <MenuPopup anchor={anchor} align="end">{menu.items}</MenuPopup>
           </Menu>
         )}
       </div>

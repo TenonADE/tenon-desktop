@@ -1,7 +1,7 @@
 import type { Group } from "@tenonade/protocol";
 import { AlarmIcon, ArchiveIcon, DotsThreeIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
 import { useRef, useState, type ReactNode, type Ref } from "react";
-import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, Submenu } from "@/components/ui/menu";
+import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, Submenu, useContextMenu } from "@/components/ui/menu";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { folderOf, pinOf } from "@/lib/sidebar-groups";
@@ -166,22 +166,23 @@ export function TaskActions({ id, x, organize, className, top, children }: {
   const session = useSlice(id, (slice) => slice.session);
   const agent = useApp((state) => isSuperAgent(state, id));
   const available = useApp((state) => sessionOnline(state, id) && sessionHost(state, id)?.features.sessionManagement) && session !== undefined && !session.readOnly;
-  const [open, setOpen] = useState(false);
+  const menu = useContextMenu();
+  const { open } = menu;
   const [renaming, setRenaming] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const title = session?.title || t("common.unnamedSession");
   const show = (next: boolean) => {
     if (next) previewHandle.close();
-    setOpen(next);
+    menu.onOpenChange(next);
   };
   return (
     <div
       data-row data-actions={available || undefined} data-open={open || undefined} className={cn("group/row relative mb-px rounded-md data-open:bg-hover", className)}
       onContextMenu={(event) => {
         if (!available || renaming) return;
-        event.preventDefault();
-        show(true);
+        previewHandle.close();
+        menu.onContextMenu(event);
       }}
     >
       {children}
@@ -191,7 +192,7 @@ export function TaskActions({ id, x, organize, className, top, children }: {
           <Menu open={open} onOpenChange={show}>
             <MenuTrigger ref={button} aria-label={t("task.menu", { name: title })} className={rowAction}><DotsThreeIcon /></MenuTrigger>
             {/* 改名时焦点交给输入框，不回到按钮。 */}
-            <MenuPopup finalFocus={() => input.current ?? true}>
+            <MenuPopup anchor={menu.anchor} finalFocus={() => input.current ?? true}>
               <MenuItem onClick={() => setRenaming(true)}><PencilSimpleIcon className="size-icon" />{t("task.rename")}</MenuItem>
               {organize && !agent && !session.topicOf && <Organize id={id} />}
               <MenuSeparator />
