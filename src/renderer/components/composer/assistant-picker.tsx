@@ -12,7 +12,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/remote";
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
-import { activeModel, choiceLabel, defaultModelName, findModel, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
+import { activeModel, choiceLabel, findModel, fixedModels, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { carryMode } from "@/lib/topics";
 import { changeConfig, errorText, loadRemoteRuntimes, refreshRuntime, setDraft } from "@/state/actions";
 import { composerHost, capitalize, peerHostId, runtimeLabel, sessionRuntimeLabel, useApp, type Draft } from "@/state/store";
@@ -155,6 +155,7 @@ export function Models({ hostId, runtime, config, inTask = false, onChange }: {
   const t = useT();
   const status = discoveryOf(runtime);
   const model = findModel(runtime, config);
+  const fallback = activeModel(runtime, {});
   const local = useApp((state) => state.hosts[hostId]!.runtimes.includes(runtime));
   let body: ReactNode;
   if (status !== "ready") {
@@ -172,8 +173,8 @@ export function Models({ hostId, runtime, config, inTask = false, onChange }: {
         key={runtime.id} label={t("assistant.models")} placeholder={t("assistant.searchModel")} empty={t("assistant.noModelMatches")}
         value={config.modelId ?? ""} onPick={(id) => onChange(withModel(runtime, config, id || undefined))}
         items={[
-          { id: "", name: defaultModelName(runtime), detail: t("assistant.defaultModelHint") },
-          ...runtime.models.map(({ id, label }) => ({ id, name: label, ...(id === label ? {} : { detail: id }) })),
+          { id: "", name: t("mode.default"), detail: fallback ? t("assistant.defaultModelNow", { model: fallback.label }) : t("assistant.defaultModelHint") },
+          ...fixedModels(runtime, config).map(({ id, label }) => ({ id, name: label, detail: id === label ? undefined : id, group: t("assistant.fixedModels") })),
         ]}
       />
     );

@@ -41,6 +41,13 @@ export const findModel = (runtime: Runtime | undefined, config: SessionConfig): 
 export const activeModel = (runtime: Runtime | undefined, config: SessionConfig): RuntimeModel | undefined =>
   findModel(runtime, { modelId: config.modelId ?? runtime?.defaultModelId });
 
+/**
+ * 可以固定选用的模型。Claude 的清单里另有一条叫 default 的别名，指向的模型本来就在清单里；
+ * 知道默认是哪个模型时，“跟随默认”已经写明，不再列它。已经选了它的任务仍列出。
+ */
+export const fixedModels = ({ models, defaultModelId }: Runtime, { modelId }: SessionConfig): RuntimeModel[] =>
+  models.filter(({ id }) => id !== "default" || !defaultModelId || modelId === id);
+
 /** 不选模型时的名称。助手说明了实际会用哪个模型时一并写出。 */
 export function defaultModelName(runtime: Runtime | undefined): string {
   const model = activeModel(runtime, {})?.label;

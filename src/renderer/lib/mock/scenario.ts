@@ -91,6 +91,7 @@ const effort = (...levels: [string, ...string[]]): SelectOptionDescriptor => {
   return { type: "select", id: "effort", label: "Reasoning effort", options: [first!, ...rest] };
 };
 const claudeModels: RuntimeModel[] = [
+  { id: "default", label: "Default (recommended)", optionDescriptors: [] },
   { id: "opus", label: "Opus 5.6", optionDescriptors: [{ ...effort("low", "medium", "high", "xhigh", "max"), defaultValue: "medium" }, { type: "boolean", id: "fast", label: "Fast mode" }] },
   { id: "sonnet", label: "Sonnet 5.6", optionDescriptors: [effort("low", "medium", "high")] },
   { id: "haiku", label: "Haiku 5.5", optionDescriptors: [] },

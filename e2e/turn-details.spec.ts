@@ -82,11 +82,11 @@ test("模拟 daemon · 默认项写出实际模型；助手运行中 @ 任务直
     const page = await start();
     const box = page.getByRole("textbox", { name: "消息" });
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
-    await expect(page.getByRole("option", { name: /^默认（Opus 5.6）/ })).toBeVisible();
+    await expect(page.getByRole("option")).toHaveText([/^跟随默认现在用 Opus 5.6/, /^Opus 5.6/, /^Sonnet 5.6/, /^Haiku 5.5/]);
     await shot(page, "default-model-light");
     // 没有说明默认模型的助手保持原样。
     await page.getByRole("menuitemradio", { name: /codex/i }).first().click();
-    await expect(page.getByRole("option", { name: /^默认模型/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /^跟随默认 由助手自己决定/ })).toBeVisible();
     await page.getByRole("menuitemradio", { name: /claude/i }).first().click();
     await page.keyboard.press("Escape");
 
@@ -141,7 +141,7 @@ test("模拟 daemon · 英文深色和窄窗口", async () => {
     await shot(page, "instructions-en-dark");
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
-    await expect(page.getByRole("option", { name: /^Default \(Opus 5.6\)/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /^Use the default Currently Opus 5.6/ })).toBeVisible();
     await shot(page, "default-model-en-dark");
     await page.keyboard.press("Escape");
     await open(page, "Claude 用量");
