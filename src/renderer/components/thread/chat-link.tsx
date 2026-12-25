@@ -23,6 +23,7 @@ const LABELS = {
   waiting: "chatLink.waiting",
   error: "chatLink.error",
   running: "chatLink.running",
+  stale: "chatLink.stale",
   background: "chatLink.background",
   starting: "status.starting",
   interrupted: "status.interrupted",

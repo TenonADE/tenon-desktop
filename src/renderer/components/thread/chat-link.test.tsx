@@ -3,7 +3,7 @@ import type { DelegationItem, DelegationState, Session } from "@tenonade/protoco
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
-import { useApp } from "@/state/store";
+import { createHost, LOCAL_HOST, useApp } from "@/state/store";
 import { Markdown } from "./markdown";
 import { ThreadContext } from "./scope";
 
@@ -21,9 +21,10 @@ const card = (state: DelegationState, extra: object = {}, item: object = {}) => 
 }) as unknown as DelegationItem;
 
 function show(text: string, items: DelegationItem[] = [], other?: Partial<SessionSlice>) {
+  useApp.getInitialState().hosts = { local: { ...createHost({ id: LOCAL_HOST, name: "本机" }), connection: { status: "open" } } };
   useApp.getInitialState().sessions = {
     s: { ...emptySlice("s"), session: session("s"), items },
-    ...(other && { other: { ...emptySlice("other"), session: session("other"), runStarted: true, ...other } }),
+    ...(other && { other: { ...emptySlice("other"), session: session("other"), runStarted: true, stream: "live", ...other } }),
   };
   return renderToStaticMarkup(<ThreadContext value={{ sessionId: "s", liveTurns: [], hold() {} }}><Markdown id="m" text={text} /></ThreadContext>);
 }
@@ -51,6 +52,7 @@ it("还没建好对话的不能点", () => {
 
 it("其他对话按它自己的状态显示", () => {
   expect(words(show("[日志](tenon://session/other)", [], { activeTurnId: "t" }))).toBe("日志在跑");
+  expect(words(show("[日志](tenon://session/other)", [], { activeTurnId: "t", stream: undefined }))).toBe("日志未同步");
   expect(words(show("[日志](tenon://session/other)", [], { lastTurn: { status: "completed", seq: 1 } }))).toBe("日志完成");
 });
 
