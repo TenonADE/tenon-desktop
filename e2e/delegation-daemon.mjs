@@ -1,15 +1,13 @@
 // 独立测试进程。仅模拟模型，委派、回执、交接和插件都走真实 daemon。
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { syncBuiltinESMExports } from "node:module";
-import os from "node:os";
 import { resolve } from "node:path";
+import { setComputerName } from "./computer-name.mjs";
 import { taskText } from "./task-text.mjs";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
 // 同一台机器上起两个 daemon 时，用不同的电脑名区分。
-os.hostname = () => process.env.E2E_DEVICE ?? "本机";
-syncBuiltinESMExports();
+setComputerName(process.env.E2E_DEVICE ?? "本机");
 const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
 const { Items, tool: runtimeTool } = await import(resolve("../daemon/dist/runtime/items.js"));
 

@@ -2,11 +2,11 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
-import { hostname, networkInterfaces } from "node:os";
+import { networkInterfaces } from "node:os";
 import Bonjour from "bonjour-service";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { delayCommand, freePort, launchDesktop, observe, openAddComputer, send, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { computerName, delayCommand, freePort, launchDesktop, observe, openAddComputer, send, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
@@ -78,8 +78,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(nav.getByText("tenon-remote")).toBeVisible();
       await expect(nav.getByText("tenon-local")).toBeVisible();
-      await expect(nav.getByRole("group", { name: hostname() })).toContainText("tenon-remote");
-      await page.getByRole("button", { name: `${hostname()} 的更多操作` }).click();
+      await expect(nav.getByRole("group", { name: computerName })).toContainText("tenon-remote");
+      await page.getByRole("button", { name: `${computerName} 的更多操作` }).click();
       await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
       await shot(page, "lan-hosts");
       await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
@@ -95,7 +95,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       expect(JSON.parse(saved)).not.toHaveProperty("selected");
       const { peerId, deviceId } = tenon(remote, "peer", "identity");
       expect(JSON.parse(saved).hosts[0].deviceId).toBe(deviceId);
-      expect(deviceId).not.toBe(hostname());
+      expect(deviceId).not.toBe(computerName);
       const online = () => expect.poll(() => tenon(home, "peer", "list").peers)
         .toMatchObject([{ peerId, state: "online", outboundEnabled: true }]);
       const registeredPort = (expected: number) =>
@@ -123,7 +123,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
 
       await stop(daemon, "SIGKILL");
       const banner = page.getByRole("status").filter({ hasText: "正在重连" });
-      await expect(banner).toContainText(hostname());
+      await expect(banner).toContainText(computerName);
       await expect(nav.getByText("tenon-local")).toBeVisible();
       await expect(nav.getByText(title)).toBeVisible();
       expect(tenon(home, "session", "list").sessions).toHaveLength(0);
@@ -249,15 +249,15 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         await pairing.getByLabel("配对链接").fill(invite.toString());
         await pairing.getByRole("button", { name: "配对并连接" }).click();
         await expect(pairing).toBeHidden();
-        const remote = nav.getByRole("group", { name: hostname(), exact: true });
+        const remote = nav.getByRole("group", { name: computerName, exact: true });
         await expect(remote.getByText("直连", { exact: true })).toBeVisible();
 
         // 从那台电脑的主目录开始，逐级找到主工作树和附加工作树，分别添加。
-        const browse = page.getByRole("dialog", { name: `在 ${hostname()} 上添加项目` });
+        const browse = page.getByRole("dialog", { name: `在 ${computerName} 上添加项目` });
         const path = browse.getByLabel("当前文件夹");
         const add = async (name: string) => {
-          await remote.getByRole("button", { name: hostname(), exact: true }).hover();
-          await page.getByRole("button", { name: `在 ${hostname()} 上添加项目` }).click();
+          await remote.getByRole("button", { name: computerName, exact: true }).hover();
+          await page.getByRole("button", { name: `在 ${computerName} 上添加项目` }).click();
           await expect(path).toHaveText(user);
           await browse.getByRole("button", { name: "code" }).click();
           await expect(browse.getByRole("listitem").filter({ hasText: "Git 仓库" })).toHaveCount(2);
@@ -281,7 +281,7 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         await send(page, line + "\n第二行不进标题");
         // 还在创建时不能换电脑和项目，离开再回来也一样，免得把正在发送的话搬走再发一次。
         const main = page.getByRole("main");
-        const pickers = [main.getByRole("button", { name: `电脑：${hostname()}`, exact: true }), main.getByRole("button", { name: "site-ui", exact: true })];
+        const pickers = [main.getByRole("button", { name: `电脑：${computerName}`, exact: true }), main.getByRole("button", { name: "site-ui", exact: true })];
         for (const picker of pickers) await expect(picker).toBeDisabled({ timeout: 500 });
         await page.getByRole("button", { name: "设置", exact: true }).click();
         await expect(page.getByRole("region", { name: "设置", exact: true })).toBeVisible();

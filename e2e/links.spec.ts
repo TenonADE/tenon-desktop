@@ -2,10 +2,9 @@
 import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { freePort, openAddComputer, send, stop, tenon, withDesktop } from "./desktop";
+import { computerName, freePort, openAddComputer, send, stop, tenon, withDesktop } from "./desktop";
 
 const shots = "/tmp/tn-w2-links";
 const shot = (page: Page, name: string) => page.screenshot({ path: join(shots, name + ".png"), animations: "disabled" });
@@ -121,7 +120,7 @@ test("任务在另一台电脑上时，在那台电脑上打开文件和终端",
       await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(url.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
-      const group = page.getByRole("navigation").getByRole("group", { name: hostname() });
+      const group = page.getByRole("navigation").getByRole("group", { name: computerName });
       await expect(group).toContainText("remote");
       await group.getByText("remote", { exact: true }).hover();
       await group.getByRole("button", { name: "在这个项目里新建对话" }).click();
@@ -133,7 +132,7 @@ test("任务在另一台电脑上时，在那台电脑上打开文件和终端",
       await expect(web(page).locator('[data-path="src/main.ts"]')).toBeVisible();
       await sidebar(page).getByRole("button", { name: "打开面板" }).click();
       await page.getByRole("menuitem", { name: "终端" }).click();
-      await expect(selected(page)).toHaveText(new RegExp(`^${hostname()} · .`));
+      await expect(selected(page)).toHaveText(new RegExp(`^${computerName} · .`));
       await shot(page, "remote");
     } finally {
       await stop(daemon, "SIGTERM");

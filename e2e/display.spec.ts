@@ -1,8 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { hostname } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { entries, freePort, launchDesktop, mockOnline, openAddComputer, remotes, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { computerName, entries, freePort, launchDesktop, mockOnline, openAddComputer, remotes, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const computer = (page: Page, name: string) => nav(page).getByRole("group", { name, exact: true });
@@ -216,7 +215,7 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
     let app: Awaited<ReturnType<typeof open>> | undefined;
     try {
       const host = await start();
-      await expect(project(host, hostname(), "site")).toBeVisible();
+      await expect(project(host, computerName, "site")).toBeVisible();
       app = await open();
       let page = await app.firstWindow();
       const invite = new URL(tenon(home, "pair").link);
@@ -228,7 +227,7 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
       await expect(pairing).toBeHidden();
 
       // 远端改，被连接的那台更新。
-      await edit(page, hostname(), "computer");
+      await edit(page, computerName, "computer");
       await save(page, "工作站", "服务器");
       await edit(page, "site", "project");
       await expect(dialog(page).getByText(site)).toBeVisible();
@@ -287,8 +286,8 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
         await save(page, kind === "project" ? "" : undefined);
       }
       for (const at of [page, host]) {
-        await expect(project(at, hostname(), "site")).toBeVisible();
-        await expect(project(at, hostname(), "site")).toHaveText("site");
+        await expect(project(at, computerName, "site")).toBeVisible();
+        await expect(project(at, computerName, "site")).toHaveText("site");
       }
       expect(tenon(home, "project", "list").projects[0]).not.toHaveProperty("icon");
     } finally {

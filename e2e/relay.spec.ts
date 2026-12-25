@@ -1,12 +1,12 @@
 // 用真实的 relay 进程和两个隔离的 daemon，检查只经 relay 配对、切到直连和回到 relay。
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { hostname, networkInterfaces } from "node:os";
+import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerIdentity, Project } from "@tenonade/protocol";
 import {
-  entry, freePort, git, observe, openAddComputer, peerDaemon, send, shot, startDaemon, stop, tenon, withDesktop,
+  computerName, entry, freePort, git, observe, openAddComputer, peerDaemon, send, shot, startDaemon, stop, tenon, withDesktop,
 } from "./desktop";
 
 const relayMain = resolve("../relay/dist/main.js");
@@ -77,7 +77,7 @@ test("relay · 只经 relay 配对、打开会话和续聊，能直连时切过�
       await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(link);
       await page.getByRole("button", { name: "配对并连接" }).click();
-      const computer = page.getByRole("navigation").getByRole("group", { name: hostname(), exact: true }).last();
+      const computer = page.getByRole("navigation").getByRole("group", { name: computerName, exact: true }).last();
       const via = (text: string) => expect(computer.getByText(text, { exact: true })).toBeVisible({ timeout: 40_000 });
       await expect(computer).toContainText("tenon-remote");
       await via("经 relay");
@@ -85,7 +85,7 @@ test("relay · 只经 relay 配对、打开会话和续聊，能直连时切过�
       expect(saved()).toMatchObject({ addresses: [], relay: { url: `ws://127.0.0.1:${relayPort}` } });
       await expect.poll(() => tenon(home, "peer", "list").peers).toMatchObject([{ state: "online", outboundEnabled: true }]);
 
-      await page.getByRole("button", { name: `${hostname()} 的更多操作` }).last().click();
+      await page.getByRole("button", { name: `${computerName} 的更多操作` }).last().click();
       await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
       await send(page, "读一下项目说明");
       await expect(page.getByText("等待你审批")).toBeVisible();

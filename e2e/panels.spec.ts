@@ -3,11 +3,10 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
-import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import type {} from "@tenonade/protocol/panel";
 import { expect, test, type Frame, type Page } from "@playwright/test";
-import { freePort, openAddComputer, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { computerName, freePort, openAddComputer, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 const fixture = resolve("../daemon/test/fixtures/plugins/panels");
 const key = process.platform === "darwin" ? "Meta" : "Control";
@@ -380,13 +379,13 @@ test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复�
       await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(url.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
-      await expect(nav.getByRole("group", { name: hostname() })).toContainText("remote");
-      await page.getByRole("button", { name: `${hostname()} 的更多操作` }).click();
+      await expect(nav.getByRole("group", { name: computerName })).toContainText("remote");
+      await page.getByRole("button", { name: `${computerName} 的更多操作` }).click();
       await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
       await page.keyboard.press(`${key}+Backslash`);
       const side = sidebar(page);
       if (!await side.getByRole("button", { name: "网页" }).isVisible()) {
-        await nav.getByRole("group", { name: hostname() }).getByRole("button", { name: /remote.*新/ }).click();
+        await nav.getByRole("group", { name: computerName }).getByRole("button", { name: /remote.*新/ }).click();
       }
       await side.getByRole("button", { name: "网页" }).click();
       await expect(web(page).locator("#cwd")).toHaveText(project);

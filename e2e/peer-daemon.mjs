@@ -1,9 +1,8 @@
 // 独立的测试进程，模拟跨机委派的一端（参数 lead 为发起机，worker 为目标机）。只有 Runtime 是模拟的，
-// 配对、授权、委派、回执和审批都经实际 daemon。只模拟主机名，两端的设备 ID 由各自的数据目录生成。
+// 配对、授权、委派、回执和审批都经实际 daemon。只模拟电脑名，两端的设备 ID 由各自的数据目录生成。
 import { randomUUID } from "node:crypto";
-import { syncBuiltinESMExports } from "node:module";
-import os from "node:os";
 import { resolve } from "node:path";
+import { setComputerName } from "./computer-name.mjs";
 import { taskText } from "./task-text.mjs";
 
 const role = process.argv[2];
@@ -12,8 +11,7 @@ const builtins = process.argv.includes("--builtins") ? resolve("../daemon/dist/b
 if (!process.send || !process.env.TENON_HOME || !process.env.E2E_DEVICE || !["lead", "worker"].includes(role)) {
   throw new Error("Expected an isolated test daemon");
 }
-os.hostname = () => process.env.E2E_DEVICE;
-syncBuiltinESMExports();
+setComputerName(process.env.E2E_DEVICE);
 const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
 const { Items, tool } = await import(resolve("../daemon/dist/runtime/items.js"));
 

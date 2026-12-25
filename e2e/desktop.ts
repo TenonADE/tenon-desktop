@@ -10,6 +10,8 @@ import { TRANSPORT_PORT_MESSAGE } from "../src/shared/bridge";
 
 const artifacts = resolve("e2e/artifacts");
 export const entry = resolve("../daemon/dist/cli.js");
+/** 用真实名称启动的 daemon 显示的电脑名。 */
+export const computerName = execFileSync("/usr/sbin/scutil", ["--get", "ComputerName"], { encoding: "utf8" }).trim();
 
 export function tenon(home: string, ...args: string[]) {
   const stdout = execFileSync(process.execPath, [entry, ...args], {
