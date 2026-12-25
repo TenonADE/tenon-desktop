@@ -8,7 +8,8 @@ import { desktopLogs, logException } from "./lib/logging";
 import { useApp, type AppState } from "./state/store";
 import { useShell } from "./state/shell";
 import { loadPanelFile } from "./lib/panel-host";
-import { retryClients, startClients } from "./state/actions";
+import { openSession, retryClients, startClients } from "./state/actions";
+import { connections } from "./state/connections";
 import { flushInputs } from "./state/outbox";
 import { startClock } from "./state/reminders";
 import { loadTheme } from "./theme";
@@ -22,6 +23,15 @@ window.addEventListener("unhandledrejection", event => logException(event.reason
 window.addEventListener("pagehide", flushInputs);
 window.addEventListener("focus", retryClients);
 window.tenon?.servePanels(loadPanelFile);
+window.tenon?.onNotificationClick((id, hostId) => {
+  if (connections.has(hostId)) return openSession(id, hostId);
+  // 关闭窗口后点旧通知，等新窗口载入对应电脑的对话。
+  const stop = useApp.subscribe(({ sessions }) => {
+    if (!sessions[id]) return;
+    stop();
+    openSession(id, hostId);
+  });
+});
 
 // 插件页面的路由含电脑公钥，页面名称只取类别。
 const view = ({ page, selectedId }: AppState) => page?.startsWith("plugin:") ? "plugin" : page ?? (selectedId ? "session" : "draft");

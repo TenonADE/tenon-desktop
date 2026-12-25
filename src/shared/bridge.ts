@@ -8,6 +8,9 @@ import type { ImportThemeResult, ThemePreference, ThemeState } from "./theme";
 // 系统能力的通道一律按 `desktop:<域>:<动作>` 命名；业务消息不走这里，走 MessagePort。
 
 export const Channels = {
+  notify: "desktop:notifications:show",
+  notificationClick: "desktop:notifications:open",
+  badge: "desktop:notifications:badge",
   log: "desktop:logs:record",
   logStatus: "desktop:logs:status",
   logStopped: "desktop:logs:stopped",
@@ -149,7 +152,18 @@ export interface UpdateState {
   outcome?: UpdateOutcome;
 }
 
+export interface SessionNotification {
+  hostId: string;
+  sessionId: string;
+  title: string;
+  body: string;
+}
+
 export interface DesktopBridge {
+  notify(notice: SessionNotification): void;
+  onNotificationClick(listener: (sessionId: string, hostId: string) => void): void;
+  /** null 关闭通知，0 只清空角标，仍然接收通知。 */
+  setBadge(count: number | null): void;
   log(event: RendererLog): void;
   logStatus(action?: boolean | "clear"): Promise<LogStatus>;
   onLogStopped(listener: () => void): void;

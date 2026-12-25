@@ -21,6 +21,11 @@ ipcRenderer.on(Channels.transportPort, (event, requestId: string) => {
 
 const bridge: DesktopBridge = {
   platform: process.platform,
+  notify: notice => ipcRenderer.send(Channels.notify, notice),
+  onNotificationClick: listener => {
+    ipcRenderer.on(Channels.notificationClick, (_event, sessionId: string, hostId: string) => listener(sessionId, hostId));
+  },
+  setBadge: count => ipcRenderer.send(Channels.badge, count),
   log: event => ipcRenderer.send(Channels.log, event),
   logStatus: action => ipcRenderer.invoke(Channels.logStatus, action),
   onLogStopped: listener => { ipcRenderer.on(Channels.logStopped, () => listener()); },

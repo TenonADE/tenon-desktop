@@ -29,6 +29,7 @@ import {
 import { setRoleDraft } from "./role-drafts";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
+import { notifyLive } from "./notifications";
 import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
@@ -315,6 +316,7 @@ function follow(id: string, again = false): void {
           event = { ...event, session: { ...event.session, workspace, updatedAt } };
         }
         updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
+        if (isLive && before) notifyLive(before, event);
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
         const batch = isLive && event.type === "ItemUpdated" && event.item.type === "questionBatch" ? event.item : undefined;
         if (batch) settleAnswers(id, before?.items[before.index[batch.id]!]);

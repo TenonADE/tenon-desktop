@@ -23,6 +23,7 @@ interface ShellState {
   open: boolean;
   /** 侧栏显示活动视图，否则按文件夹。 */
   activity: boolean;
+  notifications: boolean;
   /** 活动视图的“最近”从什么时候算起。 */
   recentRange: RecentRange;
   /** 折叠的电脑、项目、分组和父任务，键见 groupKey，电脑的 id 部分为空，项目分组用 group:分组 ID，对话分组再接在所在的项目或项目分组后面，父任务用任务 ID，概览的段用 overview:段名。 */
@@ -78,7 +79,7 @@ interface ShellState {
 }
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
-  width: SIDEBAR.initial, open: true, activity: false, recentRange: "today", folded: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
+  width: SIDEBAR.initial, open: true, activity: false, notifications: false, recentRange: "today", folded: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
   palette: false, history: false, addingHost: false, taskSettings: false, settings: "general", quietTopics: {},
   overview: true, overviewPopup: false,
 }), {
@@ -89,7 +90,7 @@ export const useShell = create<ShellState>()(persist((): ShellState => ({
     const state = saved as ShellState;
     return { ...state, width: state.width + SIDEBAR.initial - 324 };
   },
-  partialize: ({ width, open, activity, recentRange, folded, hiddenHosts, quietTopics, overview }) => ({ width, open, activity, recentRange, folded, hiddenHosts, quietTopics, overview }),
+  partialize: ({ width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview }) => ({ width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview }),
 }));
 
 /** 项目 ID 只在一台电脑内唯一，加上电脑 ID。 */

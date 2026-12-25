@@ -112,13 +112,18 @@ export function SettingsNav() {
 
 export function SettingsPage() {
   const t = useT();
+  const notifications = useShell((state) => state.notifications);
   const { hosts, host, setPicked } = useSettingComputer();
   const { instructionSettings, contextRefresh } = host.features;
   const section = useShell((state) => state.settings);
   useEscape(() => setPage(undefined));
   const current = SECTIONS.find((item) => item.id === section)!;
 
-  const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /></>
+  const body = section === "general" ? <><LanguageSetting />
+    <SettingsGroup title={t("notifications.title")}>
+      <Toggle label={t("notifications.enable")} description={t("notifications.desc")} checked={notifications} onChange={(enabled) => useShell.setState({ notifications: enabled })} />
+    </SettingsGroup>
+    <BackgroundSetting /></>
     : section === "appearance" ? <AppearanceSettings />
       : section === "computers" ? <ComputersPanel />
         : section === "updates" ? <><UpdateSetting /><LogSetting /></>

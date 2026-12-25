@@ -1,4 +1,4 @@
-import type { Command, DelegationItem, PeerFeatures, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
+import type { ApprovalItem, QuestionBatchItem, Command, DelegationItem, PeerFeatures, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { DesktopBridge, PendingPeer, Route } from "../../shared/bridge";
 import { toastManager } from "../components/ui/toast";
@@ -10,6 +10,7 @@ import {
   openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
   setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
+import { useShell } from "./shell";
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
 import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment } from "./attachments";
@@ -96,6 +97,62 @@ beforeEach(async () => {
 afterEach(() => {
   stopClients();
   vi.unstubAllGlobals();
+});
+
+it("通知只发实时结果，重连补齐的历史、前台对话和子任务完成都不发", async () => {
+  const notify = vi.fn<DesktopBridge["notify"]>();
+  vi.stubGlobal("window", { tenon: { notify } });
+  vi.stubGlobal("document", { hasFocus: () => true });
+  useShell.setState({ notifications: true });
+  onTestFinished(() => { useShell.setState({ notifications: false }); });
+  const finish = (daemon: MockDaemon, id: string) => daemon.endTurn(id, daemon.startTurn(id, "测试").turn.id, "completed");
+  openSession(first);
+  finish(local, first);
+  setMockOnline(B, false);
+  await vi.waitFor(() => expect(state().hosts[B]?.connection.status).toBe("reconnecting"));
+  finish(remote, second);
+  setMockOnline(B, true);
+  await vi.waitFor(() => expect(state().sessions[second]).toMatchObject({ stream: "live", lastTurn: { status: "completed" } }));
+  local.update(first, { ...local.sessions.get(first)!.session, kind: "subagent", readOnly: true, canDelegate: false, parentSessionId: second, parentItemId: "tool" });
+  openSession(second);
+  finish(local, first);
+  await vi.waitFor(() => expect(state().sessions[first]!.cursor).toBe(local.sessions.get(first)!.log.length));
+  expect(state().sessions[first]!.session?.parentSessionId).toBe(second);
+  expect(notify).not.toHaveBeenCalled();
+  openSession(first);
+  finish(remote, second);
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ sessionId: second, hostId: B, title: "B", body: "这一轮已完成。" }));
+  expect(notify).toHaveBeenCalledTimes(1);
+  const { turn } = remote.startTurn(second, "结果");
+  remote.append(second, { type: "ItemAdded", item: {
+    type: "agentMessage", id: "reply", turnId: turn.id, status: "completed", text: "## 已完成\n**12 项**测试通过",
+  } });
+  remote.endTurn(second, turn.id, "completed");
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith({ sessionId: second, hostId: B, title: "B", body: "已完成 12 项测试通过" }));
+});
+
+it("上级审核转给人只弹一次，提问卡更新和轮次结束不重复弹", async () => {
+  const notify = vi.fn<DesktopBridge["notify"]>();
+  vi.stubGlobal("window", { tenon: { notify } });
+  useShell.setState({ notifications: true });
+  onTestFinished(() => { useShell.setState({ notifications: false }); });
+  const turnId = local.startTurn(first, "测试").turn.id;
+  const approval: ApprovalItem = { type: "approval", id: "a", turnId, parentItemId: "tool", prompt: "审批", status: "pending", options: ["allowOnce"] };
+  local.append(first, { type: "ItemAdded", item: approval });
+  local.append(first, { type: "ItemUpdated", item: { ...approval, reviewingSession: second } });
+  local.append(first, { type: "ItemUpdated", item: approval });
+  local.append(first, { type: "ItemUpdated", item: approval });
+  await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+  local.append(first, { type: "ItemUpdated", item: { ...approval, status: "expired" } });
+  const item: QuestionBatchItem = {
+    type: "questionBatch", id: "b", turnId, status: "pending",
+    questions: [{ title: "环境", question: "在哪运行？", options: [{ label: "A", description: "本机" }, { label: "B", description: "远端" }] }],
+  };
+  local.append(first, { type: "ItemAdded", item });
+  local.append(first, { type: "ItemUpdated", item });
+  local.endTurn(first, turnId, "completed");
+  await vi.waitFor(() => expect(state().sessions[first]!.lastTurn?.status).toBe("completed"));
+  expect(notify.mock.calls.map(([notice]) => notice.body)).toEqual(["是否批准：审批", "在哪运行？"]);
 });
 
 it("两台同时在线，相同项目、仓库和 Runtime ID 按归属读取，会话工作区优先", async () => {

@@ -2,6 +2,10 @@ import { messages } from "../define";
 
 /** 插件页、设置页和内置插件用途。 */
 export const pages = messages({
+  "notifications.title": "通知",
+  "notifications.enable": "系统通知",
+  "notifications.desc": "等你审批或回答、出错、完成时通知你。Dock 角标显示侧栏里需要你处理的数量。",
+  "notifications.done": "这一轮已完成。",
   "pages.plugins": "插件",
   "pages.back": "返回",
   "pages.detailOf": "查看 {name} 的详情",
@@ -18,6 +22,10 @@ export const pages = messages({
   "pluginPurpose.memory": "让助手记住你的偏好和项目约定",
   "pluginPurpose.remoteHand": "让另一台电脑上的助手处理本机的项目，命令仍在本机执行",
 }, {
+  "notifications.title": "Notifications",
+  "notifications.enable": "System notifications",
+  "notifications.desc": "Get notified when you need to approve or answer something, or when a turn fails or finishes. The Dock badge matches the “Needs you” count in the sidebar.",
+  "notifications.done": "This turn is complete.",
   "pages.plugins": "Plugins",
   "pages.back": "Back",
   "pages.detailOf": "View details for {name}",

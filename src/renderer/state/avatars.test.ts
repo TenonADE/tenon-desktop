@@ -1,11 +1,12 @@
 // Domo 的头像和侧栏的短文字，连一台模拟 daemon。
 import type { Command, PeerFeatures } from "@tenonade/protocol";
-import { afterEach, expect, it, vi } from "vitest";
-import type { Route } from "../../shared/bridge";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import type { DesktopBridge, Route } from "../../shared/bridge";
 import { MockDaemon } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import { toastError } from "../components/ui/toast";
 import { createSuperAgent, setAvatar, startClients, stopClients, updateDisplay } from "./actions";
+import { useShell } from "./shell";
 import { useRoleDrafts } from "./role-drafts";
 import { LOCAL_HOST, useApp } from "./store";
 
@@ -193,6 +194,29 @@ it("第二行的文字随活动更新，普通任务没有", async () => {
   say(task, "普通任务的回复");
   say(boss, "清单已核对");
   await vi.waitFor(() => expect(host().agentTexts).toEqual({ [boss]: "清单已核对" }));
+});
+
+it("Domo 的完成通知用侧栏摘要，派出的任务只报失败不报完成", async () => {
+  let child = "";
+  const { boss } = await start((sessionId) => {
+    child = daemon.createSession("p", "r", {
+      title: "核对发布", delegatedFrom: { sessionId, delegationId: "release" },
+    }).id;
+  });
+  await vi.waitFor(() => expect(useApp.getState().sessions[child]?.stream).toBe("live"));
+  const notify = vi.fn<DesktopBridge["notify"]>();
+  vi.stubGlobal("window", { tenon: { notify } });
+  useShell.setState({ notifications: true });
+  onTestFinished(() => { useShell.setState({ notifications: false }); });
+  say(boss, "已核对 **发布** 清单".repeat(24));
+  daemon.endTurn(boss, daemon.sessions.get(boss)!.activeTurn!.id, "completed");
+  daemon.endTurn(child, daemon.startTurn(child, "检查").turn.id, "completed");
+  daemon.endTurn(child, daemon.startTurn(child, "再检查").turn.id, "failed", "找不到清单");
+  await vi.waitFor(() => expect(useApp.getState().sessions[child]?.lastTurn?.status).toBe("failed"));
+  expect(notify.mock.calls.map(([{ sessionId, body }]) => [sessionId, body])).toEqual([
+    [boss, host().agentTexts[boss]],
+    [child, "这一轮失败了：找不到清单"],
+  ]);
 });
 
 it("旧 daemon 没有短文字，也不报错", async () => {

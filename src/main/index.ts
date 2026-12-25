@@ -3,8 +3,8 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { HostRoutes } from "@tenonade/protocol";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, type BackgroundChange, type HostResult, type Route, type UpdateRequest } from "../shared/bridge";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session, shell, type IpcMainInvokeEvent } from "electron";
+import { Channels, type BackgroundChange, type HostResult, type Route, type SessionNotification, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { effectiveAppearance, exportTheme, type ImportThemeResult, type ThemeState } from "../shared/theme";
 import { parseVersion } from "../shared/version";
@@ -40,6 +40,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   registerPanelScheme();
   let mainWindow: BrowserWindow | null = null;
+  let notifications = false;
+  const notices = new Set<Notification>();
   let directory: HostDirectory | undefined;
   // 未打包时同测试版。
   const level = app.isPackaged && parseVersion(app.getVersion())?.channel || "beta";
@@ -107,11 +109,18 @@ if (!app.requestSingleInstanceLock()) {
     window.webContents.on("will-navigate", (event, url) => {
       if (url !== window.webContents.getURL()) event.preventDefault();
     });
+    window.on("close", (event) => {
+      // 保留渲染进程里的对话订阅。退出清理完成后，第二次 app.quit() 要能关掉窗口。
+      if (process.platform !== "darwin" || !notifications || stopped) return;
+      event.preventDefault();
+      window.hide();
+    });
     window.on("closed", () => {
       if (mainWindow === window) mainWindow = null;
     });
     loadRenderer(window);
     mainWindow = window;
+    return window;
   };
 
   const buildMenu = () => {
@@ -177,20 +186,22 @@ if (!app.requestSingleInstanceLock()) {
         submenu: [
           { role: "minimize", label: t("menu.minimize") },
           { role: "zoom", label: t("menu.zoom") },
-          ...(mac
-            ? [{ type: "separator" as const }, { role: "front" as const, label: t("menu.front") }]
-            : [{ role: "close" as const, label: t("menu.closeWindow") }]),
+          { role: "close", label: t("menu.closeWindow") },
+          ...(mac ? [{ type: "separator" as const }, { role: "front" as const, label: t("menu.front") }] : []),
         ],
       },
     ];
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   };
 
-  app.on("second-instance", () => {
+  const showWindow = () => {
     if (!mainWindow) return createWindow();
     if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
     mainWindow.focus();
-  });
+    return mainWindow;
+  };
+  app.on("second-instance", showWindow);
 
   void app.whenReady().then(async () => {
     initLanguage(join(app.getPath("userData"), "settings.json"), app.getPreferredSystemLanguages());
@@ -214,8 +225,10 @@ if (!app.requestSingleInstanceLock()) {
     });
     await blockPanelNetwork(dev);
     servePanels(() => mainWindow?.webContents);
+    const fromWindow = (event: Electron.IpcMainEvent | IpcMainInvokeEvent) =>
+      event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame;
     function checkSender(event: IpcMainInvokeEvent): BrowserWindow {
-      if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
+      if (!mainWindow || !fromWindow(event)) {
         throw new Error(t("main.invalidPage"));
       }
       return mainWindow;
@@ -223,8 +236,30 @@ if (!app.requestSingleInstanceLock()) {
     function hosts() {
       return directory ??= new HostDirectory(app.getPath("userData"));
     }
+    ipcMain.on(Channels.badge, (event, count: number | null) => {
+      if (!fromWindow(event)) return;
+      notifications = count !== null;
+      app.dock?.setBadge(count ? String(count) : "");
+    });
+    ipcMain.on(Channels.notify, (event, { title, body, sessionId, hostId }: SessionNotification) => {
+      if (!fromWindow(event) || !Notification.isSupported()) return;
+      const notice = new Notification({ title, body });
+      notices.add(notice);
+      const release = () => notices.delete(notice);
+      notice.once("close", release);
+      notice.once("failed", release);
+      notice.once("click", () => {
+        release();
+        const loading = !mainWindow || mainWindow.webContents.isLoadingMainFrame();
+        const window = showWindow();
+        const open = () => window.webContents.send(Channels.notificationClick, sessionId, hostId);
+        if (loading) window.webContents.once("did-finish-load", open);
+        else open();
+      });
+      notice.show();
+    });
     ipcMain.on(Channels.log, (event, record) => {
-      if (event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame) logs.renderer(record);
+      if (fromWindow(event)) logs.renderer(record);
     });
     ipcMain.handle(Channels.logStatus, (event, action: unknown) => {
       checkSender(event);
@@ -354,9 +389,7 @@ if (!app.requestSingleInstanceLock()) {
       const window = mainWindow!;
       window.once("ready-to-show", () => void dialog.showMessageBox(window, { type: "error", message: t("update.restored") }));
     }
-    app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
+    app.on("activate", showWindow);
   });
 
   // daemon 是独立进程，默认窗口关闭和应用退出都不停止它，只断开本端连接。

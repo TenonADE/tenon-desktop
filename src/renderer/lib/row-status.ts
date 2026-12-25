@@ -64,12 +64,19 @@ export function rowFacts(slice: SessionSlice, readSeq: number, background = hasB
 /** 有后台工作时改为显示 background 的状态，其余状态不用查后台工作。 */
 export const belowBackground = (status: RowStatus) => status === "interrupted" || status === "starting" || status === "unread" || status === "idle";
 
+function reviewing(slice: SessionSlice, id: string) {
+  const item = slice.items[slice.index[id]!];
+  return item?.type === "approval" && item.reviewingSession;
+}
+
+/** 单个条目现在是否轮到用户处理。 */
+export function waitsForUser(slice: SessionSlice, id: string): boolean {
+  return slice.openBatch === id || (slice.pendingRequests.includes(id) && !reviewing(slice, id));
+}
+
 /** 任务为什么需要用户：有待答的请求（上级助手正在判断的审批不算）或提问卡，或最近一轮失败而用户还没看过。看过的失败只在行上保留出错标记。 */
 export function needOf(slice: SessionSlice, readSeq: number, box?: Outbox): "waiting" | "error" | undefined {
-  if (pendingBatch(slice, box) || slice.pendingRequests.some((id) => {
-    const item = slice.items[slice.index[id]!];
-    return item?.type !== "approval" || !item.reviewingSession;
-  })) return "waiting";
+  if (pendingBatch(slice, box) || slice.pendingRequests.some((id) => !reviewing(slice, id))) return "waiting";
   const { activeTurnId, lastTurn } = slice;
   return activeTurnId === undefined && lastTurn?.status === "failed" && lastTurn.seq > readSeq ? "error" : undefined;
 }
