@@ -92,14 +92,14 @@ function EditComputer({ host, onDone }: { host: HostState; onDone(): void }) {
             <span className="text-meta text-fg-muted">{t("display.icon")}</span>
             <div className="grid grid-cols-10 gap-0.5">
               <Choice label={t("display.iconDefault")} on={!icon} onPick={() => pick(null)}>
-                {createElement(defaultComputer(host.id), { className: "size-icon-toolbar" })}
+                {createElement(defaultComputer(host.id), { weight: icon ? "regular" : "fill", className: "size-icon-toolbar" })}
               </Choice>
               {BUILTIN.map((name) => {
                 const Icon = BUILTIN_ICONS[name];
                 const on = builtin?.name === name;
                 return (
                   <Choice key={name} label={t(`display.icon.${name}`)} on={on} onPick={() => pick({ ...builtin, type: "builtin", name })}>
-                    <Icon className="size-icon-toolbar" />
+                    <Icon weight={on ? "fill" : "regular"} className="size-icon-toolbar" />
                   </Choice>
                 );
               })}

@@ -195,9 +195,10 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
                 <div role="group" aria-label={t("project.kind.icon")} className="grid grid-cols-12 gap-0.5">
                   {ICONS.map((icon) => {
                     const Icon = BUILTIN_ICONS[icon];
+                    const on = look.kind === "icon" && look.icon === icon;
                     return (
-                      <Choice key={icon} label={t(`display.icon.${icon}`)} on={look.kind === "icon" && look.icon === icon} onPick={() => change({ kind: "icon", icon })}>
-                        <Icon aria-hidden className="size-5" />
+                      <Choice key={icon} label={t(`display.icon.${icon}`)} on={on} onPick={() => change({ kind: "icon", icon })}>
+                        <Icon aria-hidden weight={on ? "fill" : "regular"} className="size-5" />
                       </Choice>
                     );
                   })}
