@@ -2,7 +2,6 @@ import { useRef } from "react";
 import { Composer } from "./composer";
 import { ConnectionBanner } from "./connection-banner";
 import { WithOverview } from "./overview/overview-card";
-import { DelegatedFrom } from "./thread/delegation-entries";
 import { DispatchedDock } from "./thread/dispatched-dock";
 import { RequestDock } from "./thread/request-dock";
 import { Thread } from "./thread/thread";
@@ -13,8 +12,6 @@ export function TaskView({ sessionId }: { sessionId: string }) {
   const composer = useRef<HTMLDivElement>(null);
   const agent = useApp((state) => isSuperAgent(state, sessionId));
   return (
-    <>
-      <DelegatedFrom sessionId={sessionId} />
     <WithOverview sessionId={sessionId}>
       <ConnectionBanner />
       <Thread key={`thread:${sessionId}`} sessionId={sessionId} />
@@ -24,6 +21,5 @@ export function TaskView({ sessionId }: { sessionId: string }) {
         <Composer />
       </div>
     </WithOverview>
-    </>
   );
 }

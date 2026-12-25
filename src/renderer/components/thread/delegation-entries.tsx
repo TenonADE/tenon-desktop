@@ -1,4 +1,4 @@
-// 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话；
+// 委派卡片、交接条目和受托会话的来源。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
 import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
 import { ArrowBendUpLeftIcon, ArrowsLeftRightIcon, CaretRightIcon, GitCommitIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
@@ -150,7 +150,7 @@ export function HandoffRow({ item, sessionId }: { item: HandoffItem; sessionId: 
   );
 }
 
-/** 受托会话顶部：来自哪个会话的委派，点击回到发起会话。跨机委派按对方公钥定位。 */
+/** 受托会话的消息流开头：来自哪个会话的委派，点击回到发起会话。跨机委派按对方公钥定位。 */
 export function DelegatedFrom({ sessionId }: { sessionId: string }) {
   const t = useT();
   const from = useApp((state) => state.sessions[sessionId]?.session?.delegatedFrom);
@@ -163,7 +163,7 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
     <button
       type="button"
       onClick={() => openDelegatedFrom(from, hostId)}
-      className="glass mx-auto mb-1 flex h-button-sm max-w-[calc(100%-56px)] shrink-0 items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+      className="glass mx-auto flex h-button-sm max-w-full items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
     >
       <ArrowBendUpLeftIcon className="size-icon shrink-0" />
       <LocalMark peerId={from.peerId} />

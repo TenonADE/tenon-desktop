@@ -10,6 +10,7 @@ import { isBlank } from "@/state/session-reducer";
 import { sessionOnline, useApp, useReadAtEnd, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Blank } from "./blank";
+import { DelegatedFrom } from "./delegation-entries";
 import { ThreadRow } from "./registry";
 import { WaitDot, WallNote } from "./row";
 import { useForkedFrom, useRows } from "./rows";
@@ -211,6 +212,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             ListHeaderComponent={
               <div className="tn-lane space-y-2 not-empty:pt-2">
                 {topic && <WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote>}
+                <DelegatedFrom sessionId={sessionId} />
               </div>
             }
             ListFooterComponent={<div className="tn-lane">{!blank && <TurnStatus sessionId={sessionId} />}</div>}
