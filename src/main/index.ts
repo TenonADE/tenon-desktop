@@ -166,7 +166,7 @@ if (!app.requestSingleInstanceLock()) {
           { role: "togglefullscreen", label: t("menu.fullscreen") },
         ],
       },
-      {
+      ...(!app.isPackaged ? [{
         label: "Developer",
         submenu: [
           {
@@ -180,7 +180,7 @@ if (!app.requestSingleInstanceLock()) {
           },
           { role: "toggleDevTools", label: t("menu.toggleDevTools") },
         ],
-      },
+      } satisfies Electron.MenuItemConstructorOptions] : []),
       {
         label: t("menu.window"),
         submenu: [
