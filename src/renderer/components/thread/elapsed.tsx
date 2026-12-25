@@ -1,10 +1,15 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { elapsedText } from "@/lib/steps";
+import { sessionOnline, useApp } from "@/state/store";
+import { ThreadContext } from "./scope";
 
-/** 从 since 起每秒更新的用时，不到 from 毫秒时不显示。 */
+/** 从 since 起每秒更新的用时，不到 from 毫秒时不显示。电脑断开后停住。 */
 export function Elapsed({ since, from = 0 }: { since: number; from?: number }) {
   const [now, setNow] = useState(() => Date.now());
+  const { sessionId } = useContext(ThreadContext);
+  const online = useApp((state) => sessionOnline(state, sessionId));
   useEffect(() => {
+    if (!online) return;
     // 对准满秒的时刻，同时走的几个用时不会互相矛盾。
     let timer: ReturnType<typeof setTimeout>;
     const next = () => {
@@ -12,6 +17,6 @@ export function Elapsed({ since, from = 0 }: { since: number; from?: number }) {
     };
     next();
     return () => clearTimeout(timer);
-  }, [since]);
+  }, [since, online]);
   return now - since < from ? null : <span className="shrink-0 tabular-nums">{elapsedText(now - since)}</span>;
 }

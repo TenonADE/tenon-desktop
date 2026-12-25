@@ -6,6 +6,7 @@ import { chooseHost, useShownHosts } from "@/state/shell";
 import { draftGroup, draftHost, selectRowStatus, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
+import { ConnectionBanner } from "./connection-banner";
 import { Composer } from "./composer";
 import { useDraftCreating } from "./composer/creating";
 import { moveDraft } from "./composer/place";
@@ -71,14 +72,17 @@ export function Home() {
   useEffect(() => { if (target) moveDraft(target); }, [target]);
   const [hello] = useState(() => greeting(new Date().getHours()));
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">
-      <div className="mb-5 px-8 text-center">
-        <h2 className="on-wall text-page">{t(topic ? "topic.heading" : hello)}</h2>
-        {topic && <p className="on-wall mx-auto mt-2 max-w-md text-fg-muted">{t("topic.hint")}</p>}
-        {group && <p className="on-wall mx-auto mt-2 max-w-md truncate text-fg-muted">{t("group.draft", { name: group })}</p>}
+    <>
+      <ConnectionBanner />
+      <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">
+        <div className="mb-5 px-8 text-center">
+          <h2 className="on-wall text-page">{t(topic ? "topic.heading" : hello)}</h2>
+          {topic && <p className="on-wall mx-auto mt-2 max-w-md text-fg-muted">{t("topic.hint")}</p>}
+          {group && <p className="on-wall mx-auto mt-2 max-w-md truncate text-fg-muted">{t("group.draft", { name: group })}</p>}
+        </div>
+        <Composer key={key} />
+        {!topic && <Continue hidden={typing} />}
       </div>
-      <Composer key={key} />
-      {!topic && <Continue hidden={typing} />}
-    </div>
+    </>
   );
 }

@@ -6,11 +6,12 @@ import { cn } from "@/lib/cn";
 import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
-/** hostId 省略时看当前任务或草稿的电脑。daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
+/** hostId 省略时看当前任务或草稿的电脑，和正文栏对齐。daemon 断开、重连或被拒绝时显示在主区顶部。首次连接很快时不闪现。 */
 export function ConnectionBanner({ hostId }: { hostId?: string }) {
   const t = useT();
   // 整页选的电脑可能刚被移除，由页面自己说明。
   const host = useApp((state) => hostId ? state.hosts[hostId] : composerHost(state));
+  const home = useApp((state) => !state.selectedId);
   // 启动后的首次连接给 600ms，连得上就不显示。
   const [patient, setPatient] = useState(true);
   useEffect(() => {
@@ -32,11 +33,11 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
   // 其他电脑连不上的原因都写成了给用户看的说明，直接显示。本机被拒绝时要说明更新哪一边。
   const text = !detail ? title : status === "rejected" ? `${title} · ${detail}` : host.id !== LOCAL_HOST ? `${title} ${detail}` : title;
 
-  return (
+  const banner = (
     <div
       role="status"
       className={cn(
-        "mx-3 mb-2 flex h-button shrink-0 items-center gap-2 rounded-full px-4 text-meta shadow-1",
+        "flex h-button shrink-0 items-center gap-2 rounded-full px-4 text-meta shadow-1",
         failed ? "bg-status-error-surface text-status-error" : "bg-raised text-fg-muted",
       )}
     >
@@ -54,4 +55,6 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
       )}
     </div>
   );
+  if (hostId) return <div className="mx-3 mb-2">{banner}</div>;
+  return <div className="tn-col shrink-0"><div className={cn("tn-lane pb-2", home && "max-w-179!")}>{banner}</div></div>;
 }

@@ -153,6 +153,12 @@
   }
 }
 
+/* 电脑断开后看不到进展，动画停在原处，不像还在跑。 */
+[data-offline],
+[data-offline] * {
+  animation: none !important;
+}
+
 /* 轮次刻度：放在正文左侧的留白里，留白不够时收窄，再窄就不显示。 */
 .tn-ticks {
   position: absolute;

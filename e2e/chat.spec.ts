@@ -1,6 +1,6 @@
 // 对话页：回复里的对话链接、后台提示、阅读位置、空白状态和断线。
 import { expect, test, type Page } from "@playwright/test";
-import { send, withDesktop } from "./desktop";
+import { mockOnline, send, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const feed = (page: Page) => page.locator(".tn-feed > *");
@@ -114,5 +114,31 @@ test("模拟 daemon · 空对话、加载失败和加载中分别提示，重试
     await expect(page.getByText("日志里没有报错。")).toBeVisible();
     await expect(failed).toHaveCount(0);
     await expect(box).toHaveAttribute("placeholder", "继续说…");
+  });
+});
+
+test("模拟 daemon · 断线时动画和计时停住，横幅和正文对齐，连上后恢复", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await nav(page).getByRole("group", { name: "MacBook", exact: true }).getByRole("button", { name: "在这个项目里新建任务" }).click();
+    await send(page, "长命令");
+    const clock = page.locator(".tn-feed").getByText(/^\d+ 秒$/).first();
+    await expect(clock).toBeVisible();
+    const running = () => page.locator(".tn-feed").evaluate((el) => el.getAnimations({ subtree: true }).filter((one) => one instanceof CSSAnimation).length);
+    expect(await running()).toBeGreaterThan(0);
+
+    await mockOnline(page, "MacBook", false);
+    const banner = page.locator("main").getByRole("status").filter({ hasText: "MacBook" });
+    await expect(banner).toBeVisible();
+    await expect.poll(running).toBe(0);
+    const stopped = await clock.textContent();
+    await page.waitForTimeout(1500);
+    await expect(clock).toHaveText(stopped!);
+    const [line, card] = await Promise.all([banner.boundingBox(), page.locator(".tn-feed .tn-card").first().boundingBox()]);
+    expect([line!.x, line!.width]).toEqual([card!.x, card!.width]);
+
+    await mockOnline(page, "MacBook", true);
+    await expect(banner).toBeHidden();
+    await expect(page.getByText("都看过了。")).toBeVisible({ timeout: 15_000 });
   });
 });

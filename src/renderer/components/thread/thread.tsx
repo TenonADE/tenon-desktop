@@ -195,7 +195,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
   return (
     <ThreadContext value={scope}>
-      <div className={cn("tn-col relative min-h-0 flex-1 transition-opacity", !online && "opacity-60")}>
+      <div data-offline={!online || undefined} className={cn("tn-col relative min-h-0 flex-1 transition-opacity", !online && "opacity-60")}>
         <div className="tn-feed h-full" data-start={edges.start || undefined} data-end={edges.end || undefined} data-jump={holding === "jump" || undefined}>
           <LegendList<ThreadItem>
             ref={list}

@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Composer } from "./composer";
+import { ConnectionBanner } from "./connection-banner";
 import { WithOverview } from "./overview/overview-card";
 import { DelegatedFrom, ForkedFrom } from "./thread/delegation-entries";
 import { DispatchedDock } from "./thread/dispatched-dock";
@@ -16,6 +17,7 @@ export function TaskView({ sessionId }: { sessionId: string }) {
       <DelegatedFrom sessionId={sessionId} />
       <ForkedFrom sessionId={sessionId} />
       <WithOverview sessionId={sessionId}>
+        <ConnectionBanner />
         <Thread key={`thread:${sessionId}`} sessionId={sessionId} />
         {agent && <DispatchedDock key={`dispatched:${sessionId}`} agentId={sessionId} />}
         <RequestDock key={`dock:${sessionId}`} sessionId={sessionId} composer={composer} />
