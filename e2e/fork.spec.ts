@@ -9,6 +9,7 @@ test("模拟 daemon · 分叉点写明出处，能展开前文，发消息后留
     const mark = page.getByRole("region", { name: "分叉点" });
     await expect(mark.getByRole("button", { name: "从「总结这个项目」分出" })).toBeVisible();
     await expect(mark).toContainText("接在这条回复之后：Tenon 管理跨设备会话");
+    await expect(mark.getByTitle(/^接在这条回复之后：Tenon 管理跨设备会话/)).toBeVisible();
     const reply = page.locator(".tn-feed .tn-card").getByText("Tenon 管理跨设备会话。");
     await expect(reply).toHaveCount(0);
 

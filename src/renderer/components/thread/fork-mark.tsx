@@ -22,6 +22,7 @@ export function ForkMark({ item, sessionId }: { item: ForkItem; sessionId: strin
   useEffect(() => void loadSession(from.sessionId, hostId), [from.sessionId, hostId]);
   const history = throughPoint(source?.items ?? [], from.at);
   const reply = history.findLast((entry) => entry.type === "agentMessage" && !!entry.text);
+  const after = reply?.type === "agentMessage" && t("fork.after", { text: firstLine(excerpt(reply.text)) });
   const failed = source?.stream === "failed";
   const loading = !failed && source?.stream !== "live";
   const method = from.method === "native" ? t("fork.native") : t("handoff.replay", { replayed: from.replayedTokens });
@@ -35,7 +36,7 @@ export function ForkMark({ item, sessionId }: { item: ForkItem; sessionId: strin
         >
           {t("fork.from", { title: source?.session?.title || t("fork.unnamed") })}
         </button>
-        {reply?.type === "agentMessage" && <p className="truncate">{t("fork.after", { text: firstLine(excerpt(reply.text)) })}</p>}
+        {after && <p className="truncate" title={after}>{after}</p>}
         {failed && <p className="wrap-break-word text-status-error">{t("fork.failed", { reason: source.loadError ?? "" })}</p>}
       </div>
       {failed && <Button size="sm" variant="raised" onClick={() => retryLoad(from.sessionId)}>{t("blank.retry")}</Button>}
