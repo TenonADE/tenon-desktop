@@ -115,7 +115,7 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       // 焦点在网页里时，全局快捷键仍可用。
       await web(page).locator("#text").focus();
       await page.keyboard.press(`${key}+k`);
-      const palette = page.getByRole("dialog", { name: "搜索对话、项目和操作" });
+      const palette = page.getByRole("dialog", { name: "搜索对话、消息、项目和操作" });
       await expect(palette).toBeVisible();
       await page.keyboard.press(`${key}+k`);
       await expect(palette).toBeHidden();

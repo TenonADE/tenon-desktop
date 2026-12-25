@@ -175,7 +175,7 @@ test("模拟 daemon · 远程连接：勾选决定显示哪些电脑，至少一
 
     // 新任务不能选它，搜索、活动视图和浏览记录里也没有。
     await expect(page.getByRole("main").getByRole("button", { name: "电脑：本机" })).toHaveCount(0);
-    const palette = page.getByRole("dialog", { name: "搜索对话、项目和操作" });
+    const palette = page.getByRole("dialog", { name: "搜索对话、消息、项目和操作" });
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette.getByRole("combobox")).toBeFocused();
     await page.keyboard.type("检查移动端构建");
