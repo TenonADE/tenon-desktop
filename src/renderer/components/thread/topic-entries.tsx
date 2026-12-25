@@ -1,10 +1,10 @@
 // 总管提议的话题，以及话题交回主对话的结论。
 import type { ProposedTopic, SessionConfig, TopicProposalItem, TopicResultItem } from "@tenonade/protocol";
-import { CaretDownIcon, CaretRightIcon, ChatTextIcon, CheckCircleIcon, CheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, ChatTextIcon, CheckIcon, ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import type { ReactNode } from "react";
 import { Assistants, Models } from "@/components/composer/assistant-picker";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/composer/popover";
 import { Button } from "@/components/ui/button";
-import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -12,7 +12,9 @@ import { findModel } from "@/lib/session-config";
 import { latestRevision, proposalConfig } from "@/lib/topics";
 import { openSession, openTopicResult, proposalKey, setProposal, startProposal, useProposals } from "@/state/actions";
 import { capitalize, runtimeLabel, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
+import { BriefHead, LongText, Note, OpenIssues } from "./brief";
 import { cardClass } from "./row";
+import { useExpanded } from "./scope";
 
 const NONE: SessionConfig = {};
 
@@ -58,37 +60,33 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
   const online = useApp((state) => sessionOnline(state, sessionId));
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const { title, toDecide, topicSessionId } = topic;
-  const heading = <><ChatTextIcon aria-hidden className="size-icon shrink-0 text-fg-muted" /><span className="min-w-0 flex-1 truncate font-medium text-fg" title={title}>{title}</span></>;
-  const decide = <p className="mt-1 wrap-break-word text-fg-muted">{t("topic.toDecide", { text: toDecide })}</p>;
+  const head = (children: ReactNode) => (
+    <BriefHead icon={<ChatTextIcon />} title={title} note={<span className="block wrap-break-word text-meta text-fg-muted">{t("topic.toDecide", { text: toDecide })}</span>}>{children}</BriefHead>
+  );
   if (topicSessionId) {
     return (
       <li>
         <button
           type="button" onClick={() => openSession(topicSessionId, hostId)}
-          className={cn(cardClass, "group w-full px-3 py-2.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus")}
+          className={cn(cardClass, "group block w-full p-3 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus")}
         >
-          <span className="flex h-button-sm items-center gap-2">
-            {heading}
-            <span className="shrink-0 text-meta text-fg-subtle">{t("topic.started")}</span>
-            <CaretRightIcon aria-hidden className="size-icon shrink-0 text-fg-subtle group-hover:text-fg" />
-          </span>
-          {decide}
+          {head(<span className="flex shrink-0 items-center gap-1 text-meta text-fg-subtle group-hover:text-fg">{t("topic.started")}<CaretRightIcon aria-hidden className="size-icon" /></span>)}
         </button>
       </li>
     );
   }
   return (
-    <li className={cn(cardClass, "px-3 py-2.5")}>
-      <div className="flex h-button-sm items-center gap-2">
-        {heading}
-        <TopicAssistant sessionId={sessionId} choiceKey={key} title={title} disabled={!online || !!choice?.starting} />
-        <Button size="sm" disabled={!online || choice?.starting} aria-label={t("topic.startOf", { title })} onClick={() => void startProposal(sessionId, itemId, topic.id)}>
-          {choice?.starting && <Spinner />}{t("topic.start")}
-        </Button>
-      </div>
-      {decide}
+    <li className={cn(cardClass, "p-3")}>
+      {head(
+        <>
+          <TopicAssistant sessionId={sessionId} choiceKey={key} title={title} disabled={!online || !!choice?.starting} />
+          <Button size="sm" variant="raised" disabled={!online || choice?.starting} aria-label={t("topic.startOf", { title })} onClick={() => void startProposal(sessionId, itemId, topic.id)}>
+            {choice?.starting && <Spinner />}{t("topic.start")}
+          </Button>
+        </>,
+      )}
       {choice?.error && (
-        <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-meta text-status-error">
+        <p role="alert" className="mt-2 flex items-start gap-1 text-meta text-status-error">
           <WarningCircleIcon aria-hidden className="mt-px size-icon shrink-0" /><span className="selectable min-w-0 wrap-break-word">{t("topic.startFailed", { reason: choice.error })}</span>
         </p>
       )}
@@ -115,7 +113,7 @@ export function TopicProposal({ item, sessionId }: { item: TopicProposalItem; se
   );
 }
 
-/** 一次交回。话题和主对话里各有一条，点标题到另一边的那条。 */
+/** 一次交回：主对话里是一张独立的卡片，话题里嵌在那一轮中。被新的一次取代后只留开头，点开再看内容。 */
 export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessionId: string }) {
   const t = useT();
   const { topicSessionId, revision, conclusion, openIssues, deliveredToTurnId } = item;
@@ -123,33 +121,31 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
   const title = useApp((state) => titleOf(state.sessions[topicSessionId]?.session));
   const latest = useSlice(sessionId, (slice) => latestRevision(slice.items, topicSessionId)) ?? revision;
   const outdated = revision < latest;
+  const [expanded, setExpanded] = useExpanded(item.id);
   return (
-    <div data-reveal={item.id} className={cn(inTopic ? cardClass : "-mx-3 -my-1", outdated && "text-fg-muted")}>
-      <button
-        type="button" onClick={() => openTopicResult(sessionId, item)}
-        className="group flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-t-md px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+    <section data-reveal={item.id} aria-label={inTopic ? t("topic.handed") : t("topic.from", { title })} className={cn(inTopic && cardClass, inTopic && "p-3")}>
+      <BriefHead
+        muted={outdated} icon={inTopic ? <CheckIcon /> : <ChatTextIcon />} title={inTopic ? t("topic.handed") : title}
+        note={<Note parts={[
+          !inTopic && t("topic.conclusion"),
+          latest > 1 && t("topic.times", { count: revision }),
+          outdated ? t("topic.outdated") : !inTopic && (deliveredToTurnId ? t("topic.delivered")
+            : <span className="flex items-center gap-1 rounded-full bg-selected px-2 font-medium text-link"><ClockIcon aria-hidden className="size-icon-sm" />{t("topic.undelivered")}</span>),
+        ]} />}
       >
-        {inTopic ? <CheckIcon aria-hidden className="size-icon shrink-0 text-fg-muted" /> : <ChatTextIcon aria-hidden className="size-icon shrink-0 text-fg-muted" />}
-        <span className="min-w-0 truncate font-medium text-fg">{inTopic ? t("topic.handed") : t("topic.from", { title })}</span>
-        {latest > 1 && <Pill>{t("topic.times", { count: revision })}</Pill>}
-        {outdated ? <Pill>{t("topic.outdated")}</Pill> : !inTopic && (
-          <span className={cn("flex items-center gap-1 text-meta", deliveredToTurnId ? "text-fg-subtle" : "text-status-waiting")}>
-            {deliveredToTurnId && <CheckCircleIcon aria-hidden className="size-icon" />}{t(deliveredToTurnId ? "topic.delivered" : "topic.undelivered")}
-          </span>
+        <Button size="sm" variant={outdated ? "ghost" : inTopic ? "raised" : "secondary"} onClick={() => openTopicResult(sessionId, item)}>{t(inTopic ? "topic.toMain" : "topic.toTopic")}</Button>
+        {outdated && (
+          <Button size="icon" variant="ghost" aria-expanded={expanded} aria-label={t(expanded ? "steps.collapse" : "topic.showOld")} onClick={() => setExpanded(!expanded)}>
+            <CaretDownIcon className={cn("transition-transform", expanded && "rotate-180")} />
+          </Button>
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-meta text-fg-subtle group-hover:text-fg">
-          {t(inTopic ? "topic.toMain" : "topic.toTopic")}<CaretRightIcon aria-hidden className="size-icon" />
-        </span>
-      </button>
-      <div className="selectable space-y-1.5 px-3 pb-2.5">
-        <p className="wrap-break-word whitespace-pre-wrap">{conclusion}</p>
-        {!!openIssues?.length && (
-          <div>
-            <p className="text-meta text-fg-subtle">{t("result.openIssues")}</p>
-            <ul className="list-disc pl-4.5">{openIssues.map((issue, at) => <li key={at} className="wrap-break-word">{issue}</li>)}</ul>
-          </div>
-        )}
-      </div>
-    </div>
+      </BriefHead>
+      {(!outdated || expanded) && (
+        <div className="mt-3 space-y-3">
+          <LongText id={item.id} text={conclusion} />
+          <OpenIssues issues={openIssues} />
+        </div>
+      )}
+    </section>
   );
 }

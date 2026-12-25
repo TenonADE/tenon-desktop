@@ -190,28 +190,33 @@ test("模拟 daemon · 交回：两边互相跳到对应的一次，旧的标为
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     await openTopic(page, "发版流程");
-    const handed = page.getByRole("button", { name: /^已交给主对话/ });
+    const handed = page.getByRole("region", { name: "已交给主对话" });
+    const toMain = page.getByRole("button", { name: "去主对话" });
     await expect(handed).toHaveCount(2);
-    await expect(handed.first()).toContainText("第 1 次");
+    await expect(handed.first()).toContainText("第 1 次交回");
     await expect(handed.first()).toContainText("已有更新");
-    await expect(handed.last()).toContainText("第 2 次");
+    await expect(handed.last()).toContainText("第 2 次交回");
     await expect(handed.last()).not.toContainText("已有更新");
     await expect(page.getByText("回滚由谁拍板")).toBeInViewport();
     await shots(page, "handed");
 
     await page.setViewportSize({ width: 1280, height: 520 });
-    await handed.first().click();
+    await toMain.first().click();
     await expect(header(page).getByRole("heading", { name: AGENT })).toBeVisible();
-    const results = page.getByRole("button", { name: /^来自话题/ });
+    const results = page.getByRole("region", { name: "来自话题“发版流程”" });
     await expect(results.filter({ hasText: "第 1 次" })).toBeInViewport();
-    await expect(results.filter({ hasText: "第 1 次" })).toContainText("已有更新");
+    // 旧的一次只留开头，要看再展开。
+    const old = results.filter({ hasText: "第 1 次" });
+    await expect(old).toContainText("已有更新");
+    await expect(old).not.toContainText("官网先上线");
+    await old.getByRole("button", { name: "展开这次的结论" }).click();
+    await expect(old).toContainText("官网先上线");
     const latest = results.filter({ hasText: "第 2 次" });
     await latest.scrollIntoViewIfNeeded();
     await expect(latest).toContainText("主对话已收到");
     await page.setViewportSize({ width: 1280, height: 1100 });
-    await expect(page.getByText("来自话题“发版流程”").last()).toBeVisible();
     await shots(page, "back");
-    await latest.click();
+    await latest.getByRole("button", { name: "打开话题" }).click();
     await expect(header(page).getByRole("heading", { name: "发版流程" })).toBeVisible();
     await expect(handed.last()).toBeInViewport();
 
@@ -219,7 +224,7 @@ test("模拟 daemon · 交回：两边互相跳到对应的一次，旧的标为
     await send(page, "再交回一次");
     await expect(handed).toHaveCount(3);
     await expect(handed.nth(1)).toContainText("已有更新");
-    await handed.nth(2).click();
+    await toMain.nth(2).click();
     await expect(results.filter({ hasText: "第 3 次" })).toBeInViewport();
   });
 });
@@ -311,9 +316,9 @@ test("真实 daemon · 话题：建好后发出第一句，归档并重启后仍
       const reopened = await start();
       await reopened.setViewportSize({ width: 1280, height: 520 });
       await row(reopened, "Domo 甲").click();
-      await reopened.getByRole("button", { name: /^来自话题/ }).click();
+      await reopened.getByRole("region", { name: /^来自话题/ }).getByRole("button", { name: "打开话题" }).click();
       await expect(header(reopened).getByRole("heading", { name: "先聊聊域名" })).toBeVisible();
-      await expect(reopened.getByRole("button", { name: /^已交给主对话/ })).toBeInViewport();
+      await expect(reopened.getByRole("region", { name: "已交给主对话" })).toBeInViewport();
       await expect(reopened.getByText("完成：第四句", { exact: true })).not.toBeInViewport();
     } finally {
       await stop(daemon, "SIGTERM");

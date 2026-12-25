@@ -53,6 +53,13 @@
   --bottom: calc(-1 * var(--tn-space-8));
 }
 
+/* 收起的长文：露出 6 行，末尾渐隐。 */
+.tn-clamp {
+  max-height: 6lh;
+  overflow: hidden;
+  mask: linear-gradient(#000 60%, transparent);
+}
+
 /* 上下边缘渐隐，滚到头的那一边不渐隐。 */
 @property --tn-fade-start {
   syntax: "<length>";

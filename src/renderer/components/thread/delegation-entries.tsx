@@ -3,7 +3,6 @@
 import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
 import { ArrowBendUpLeftIcon, ArrowsLeftRightIcon, CaretRightIcon, GitBranchIcon, GitCommitIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { Pill } from "@/components/ui/pill";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
@@ -12,6 +11,7 @@ import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
 import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
+import { BriefHead, LongText, Note, OpenIssues } from "./brief";
 import { Markdown } from "./markdown";
 import { cardClass, WallNote } from "./row";
 import { useExpanded } from "./scope";
@@ -32,32 +32,26 @@ export function delegationStatus({ delegation }: DelegationItem, t: ReturnType<t
   return { text: t(delegation.cancelPending ? "delegation.cancelPending" : `delegation.${state}`), tone: STATE_TONE[state] };
 }
 
-/** 总管派出的任务交回的摘要。没有提交时是截取的，全文展开再看。 */
+/** 派出的任务交回的结论。没有提交时是从最后的回复截取的，全文展开再看。 */
 function Result({ id, receipt, summary }: { id: string; receipt: DelegationReceipt; summary: ResultSummary }) {
   const t = useT();
   const [open, setOpen] = useExpanded(id);
+  const { outcome, submitted, text, openIssues, decision } = summary;
   return (
-    <div className="selectable space-y-1.5 border-t border-line-subtle px-3 py-2.5 text-ui text-fg-body">
-      <p className="text-meta text-fg-subtle">{summary.outcome ? t(`result.${summary.outcome}`) : t("result.notSubmitted")}</p>
-      <p className={cn("wrap-break-word whitespace-pre-wrap", !summary.submitted && "line-clamp-4")}>{summary.text || receipt.reason || t("delegation.noReply")}</p>
-      {!!summary.openIssues?.length && (
-        <div>
-          <p className="text-meta text-fg-subtle">{t("result.openIssues")}</p>
-          <ul className="list-disc pl-4.5">{summary.openIssues.map((issue, at) => <li key={at} className="wrap-break-word">{issue}</li>)}</ul>
-        </div>
-      )}
-      {summary.decision && (
-        <div>
-          <p className="text-meta text-status-waiting">{t("result.decision")}</p>
-          <p className="wrap-break-word text-fg">{summary.decision}</p>
-        </div>
+    <div className="selectable space-y-3 px-3 pb-3">
+      {/* 正常做完的不用再说一遍，状态已经写在开头。 */}
+      {outcome !== "done" && <p className="text-meta text-fg-muted">{t(submitted && outcome ? `result.${outcome}` : "result.notSubmitted")}</p>}
+      {open ? <Markdown id={id} text={receipt.text} /> : <LongText id={`${id}/summary`} text={text || receipt.reason || t("delegation.noReply")} />}
+      <OpenIssues issues={openIssues} />
+      {decision && (
+        <section className="rounded-md bg-status-waiting-surface px-3 py-2 text-ui">
+          <p className="font-medium text-status-waiting">{t("result.decision")}</p>
+          <p className="mt-1 wrap-break-word text-fg">{decision}</p>
+        </section>
       )}
       {receipt.text && (
-        <Button size="sm" variant="ghost" className="-ml-2" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {t(open ? "steps.collapse" : "result.full")}
-        </Button>
+        <Button size="sm" variant="raised" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? "result.brief" : "result.full")}</Button>
       )}
-      {open && <Markdown id={id} text={receipt.text} className="max-h-96 overflow-y-auto border-t border-line-subtle pt-2" />}
     </div>
   );
 }
@@ -89,47 +83,43 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         aria-label={name}
         aria-description={localNote(targetHost)}
         title={view.remote && child ? t("delegation.openTitle", { target: String(view.target) }) : undefined}
-        className="w-full rounded-md px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+        className="block w-full rounded-md p-3 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
-        <div className={cn("relative flex min-w-0 flex-wrap items-center gap-1.5", child && "pr-6")}>
-          {view.remote ? <HostIcon hostId={targetHost} className="text-fg-muted" /> : <PaperPlaneTiltIcon className="size-icon shrink-0 text-fg-muted" />}
-          <span className="shrink-0 font-medium text-fg">{name}</span>
-          <LocalMark hostId={targetHost} />
-          <Pill className={status.tone}>{status.text}</Pill>
-          {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
-          {permission && <Pill>{t("delegation.permission", { mode: modeLabel(permission) })}</Pill>}
-          {view.access && <Pill>{t("delegation.access", { access: view.access })}</Pill>}
-          {view.base && <Pill title={t("delegation.base")}><GitCommitIcon />{view.base}</Pill>}
-          {child && <CaretRightIcon className="absolute top-1 right-0 size-icon text-fg-subtle group-hover:text-fg" />}
-        </div>
-        <div className="mt-1.5 truncate text-meta text-fg-muted">{firstLine(item.task)}</div>
+        <BriefHead
+          icon={view.remote ? <HostIcon hostId={targetHost} /> : <PaperPlaneTiltIcon />} title={firstLine(item.task)}
+          note={<Note parts={[
+            <span key="name" className="flex items-center gap-1">{name}<LocalMark hostId={targetHost} /></span>,
+            <span key="status" className={cn("font-medium", status.tone)}>{status.text}</span>,
+            ask?.decision && t("delegation.decision", { decision: t(`delegation.${ask.decision}`) }),
+            permission && t("delegation.permission", { mode: modeLabel(permission) }),
+            view.access && t("delegation.access", { access: view.access }),
+            view.base && <span key="base" title={t("delegation.base")} className="flex items-center gap-1"><GitCommitIcon aria-hidden className="size-icon-sm" />{view.base}</span>,
+          ]} />}
+        >
+          {child && <CaretRightIcon aria-hidden className="size-icon shrink-0 text-fg-subtle group-hover:text-fg" />}
+        </BriefHead>
         {!result && summary && (
-          <div className="mt-1 truncate text-meta text-fg-subtle">
-            {receipt ? t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt", { revision: receipt.revision }) : ""}
+          <p className="mt-2 line-clamp-2 wrap-break-word text-ui text-fg-body">
+            {receipt && <span className="text-fg-subtle">{t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt", { revision: receipt.revision })}</span>}
             {summary}
-          </div>
+          </p>
         )}
         {view.pending.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-meta text-status-waiting">
-            {view.pending.map(({ label, count }) => (
-              <Pill key={label} className="border-status-waiting text-status-waiting">{label} {count}</Pill>
-            ))}
-            <span>{view.remote ? t("delegation.handleRemote", { target: String(view.target) }) : t("delegation.handleChild")}</span>
-          </div>
+          <Note className="mt-2 text-status-waiting" parts={[
+            ...view.pending.map(({ label, count }) => <span key={label} className="font-medium">{label} {count}</span>),
+            view.remote ? t("delegation.handleRemote", { target: String(view.target) }) : t("delegation.handleChild"),
+          ]} />
         )}
         {view.notes.map((note) => (
-          <div key={note} className="mt-1 flex items-start gap-1 text-meta text-fg-muted">
-            <WarningCircleIcon className="mt-px size-icon shrink-0" />
-            <span>{note}</span>
-          </div>
+          <p key={note} className="mt-2 flex items-start gap-1 text-meta text-fg-muted">
+            <WarningCircleIcon aria-hidden className="mt-px size-icon shrink-0" /><span>{note}</span>
+          </p>
         ))}
       </button>
       {result && <Result id={item.id} receipt={receipt!} summary={result} />}
       {!waiting && view.cancellable && (
-        <div className="flex justify-end border-t border-line-subtle px-2 py-1">
-          <Button size="sm" variant="ghost" disabled={!online} onClick={() => void cancelDelegation(sessionId, delegation.id)}>
-            {t("delegation.cancel")}
-          </Button>
+        <div className="px-3 pb-3">
+          <Button size="sm" variant="raised" disabled={!online} onClick={() => void cancelDelegation(sessionId, delegation.id)}>{t("delegation.cancel")}</Button>
         </div>
       )}
     </div>

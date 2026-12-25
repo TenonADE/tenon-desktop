@@ -9,6 +9,8 @@ export const buttonVariants = cva(
       variant: {
         primary: "bg-accent text-accent-fg hover:opacity-90",
         secondary: "bg-field text-fg hover:bg-[color-mix(in_srgb,var(--tn-surface-field),var(--tn-text-primary)_7%)]",
+        // 灰底卡片里的次要按钮。
+        raised: "bg-raised text-fg shadow-1 hover:bg-[color-mix(in_srgb,var(--tn-surface-raised),var(--tn-text-primary)_7%)]",
         ghost: "text-fg-muted hover:bg-hover hover:text-fg",
         danger: "bg-status-error text-white hover:opacity-90",
       },

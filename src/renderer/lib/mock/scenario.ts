@@ -425,6 +425,23 @@ function liveReply(text: string): Step[] {
   ];
 }
 
+const LONG_CONCLUSION = `**官网和安装包分开发**，官网先上线，观察一天再发安装包。
+
+### 顺序
+
+1. 官网周二上午发，出问题可以一键撤回。
+2. 安装包周三先放给 **5%** 的用户，运行 \`pnpm release --rollout 5\`。
+3. 24 小时没有新增崩溃，再放到 50%，周五全量。
+
+### 为什么不一起发
+
+安装包发出去以后撤不回来，只能再发一个版本；官网可以随时退回上一版。过去三次发布的崩溃都在第一天出现，所以留一天观察就够了，不需要等一周。
+
+### 要先做的事
+
+- 下载页写明新版本分批推送，暂时没收到的用户不用着急。
+- 崩溃率超过 0.5% 时自动停止推送，并通知值班的人。`;
+
 /** 话题里说“交回”就把结论交给主对话，说“先聊聊”就分两批提问，其余只聊。 */
 function topicReply(d: MockDaemon, sessionId: string, { id, text }: Turn): Step[] {
   if (text.includes("先聊聊")) return [{ say: "我看了代码：客户列表最多的一家有 8 万行，字段里有手机号。现在没有后台任务，也没有导出权限。\n\n先定下面几件事。" }, { batch: exportQuestions }];
@@ -433,6 +450,10 @@ function topicReply(d: MockDaemon, sessionId: string, { id, text }: Turn): Step[
   }
   if (text.startsWith("Q: ")) return [{ say: "都定了，我整理一下就交给主对话。" }];
   if (!text.includes("交回")) return [{ say: "先对齐目标，再列几种做法比较。你更看重省事，还是更看重能随时撤回？" }];
+  if (text.includes("长结论")) {
+    d.submitTopic(sessionId, id, { conclusion: LONG_CONCLUSION, noEvidenceReason: "演示", openIssues: ["灰度期间由谁盯崩溃率", "旧版本保留多久，用户能不能自己退回去"] }, !text.includes("先不送达"));
+    return [{ say: "已经交给主对话。" }];
+  }
   d.submitTopic(sessionId, id, { conclusion: "先放一小部分用户试，没问题再全量。", noEvidenceReason: "演示", openIssues: ["试用名单还没定"] });
   return [{ say: "已经交给主对话。" }];
 }
