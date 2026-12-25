@@ -20,11 +20,23 @@ const mockRelease = (electron: ElectronApplication) => electron.evaluate(() => {
   };
 });
 
+async function openUpdates(page: Page) {
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "更新与日志" }).click();
+}
+
+/** 语言在“通用”，切换后回到更新页。 */
+async function useEnglish(page: Page) {
+  await page.getByRole("button", { name: "通用", exact: true }).click();
+  await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+  await page.getByRole("button", { name: "Updates & logs" }).click();
+}
+
 test("Tenon 更新 · 通道只存本机，手动检查，切换时清除旧结果", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
     await mockRelease(electron());
-    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await openUpdates(page);
     const group = page.getByRole("region", { name: "Tenon 更新" });
     const channel = group.getByRole("combobox", { name: "更新通道" });
     await expect(channel).toHaveValue("stable");
@@ -35,7 +47,7 @@ test("Tenon 更新 · 通道只存本机，手动检查，切换时清除旧结�
     await expect(group.getByText("最新版本 0.2.0 内测版 10").first()).toHaveAttribute("title", "0.2.0-alpha.10");
     await group.scrollIntoViewIfNeeded();
     await shot(page, "updates-alpha-zh");
-    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await useEnglish(page);
     const english = page.getByRole("region", { name: "Tenon updates" });
     await expect(english).toContainText("Latest version 0.2.0 Alpha 10");
     await english.scrollIntoViewIfNeeded();
@@ -46,6 +58,7 @@ test("Tenon 更新 · 通道只存本机，手动检查，切换时清除旧结�
     await expect(english).toContainText("keeps your current version");
     const reopened = await start();
     await reopened.getByRole("button", { name: "Settings", exact: true }).click();
+    await reopened.getByRole("button", { name: "Updates & logs" }).click();
     await expect(reopened.getByRole("combobox", { name: "Update channel" })).toHaveValue("beta");
   });
 });
@@ -61,7 +74,7 @@ const useSsh = (electron: ElectronApplication, fake: string) => electron.evaluat
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const demoInvite = (name: string, key = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y") => `tenon://pair?v=1&id=${name}&pk=${key}&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127`;
 
-/** 演示模式下在设置里添加几台模拟电脑，再回到“通用”。 */
+/** 演示模式下在设置里添加几台模拟电脑，再到“更新与日志”。 */
 async function pairDemo(page: Page, ...links: string[]) {
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByRole("button", { name: "电脑与连接" }).click();
@@ -72,7 +85,7 @@ async function pairDemo(page: Page, ...links: string[]) {
     await dialog.getByRole("button", { name: "配对并连接" }).click();
     await expect(dialog).toBeHidden();
   }
-  await page.getByRole("button", { name: "通用", exact: true }).click();
+  await page.getByRole("button", { name: "更新与日志" }).click();
 }
 
 test("Tenon 更新 · 经连接分别更新其他电脑的后台服务和 App，断线重连后显示结果", async () => {
@@ -113,7 +126,7 @@ test("Tenon 更新 · 经连接分别更新其他电脑的后台服务和 App，
     await expect(group.getByRole("group", { name: "mini", exact: true })).not.toContainText(/没有连上|连接设置/);
     await shot(page, "remote-updates-restarting");
     await page.getByRole("button", { name: "外观", exact: true }).click();
-    await page.getByRole("button", { name: "通用", exact: true }).click();
+    await page.getByRole("button", { name: "更新与日志" }).click();
     await expect(status("mini", "后台服务")).toHaveText("更新成功");
     await expect(row("mini", "后台服务")).toContainText("当前版本 0.2.0 内测版 10");
     await expect(update("mini", "后台服务")).toHaveCount(0);
@@ -145,18 +158,18 @@ test("Tenon 更新 · 经连接分别更新其他电脑的后台服务和 App，
     await expect(status("server", "后台服务")).toHaveText(/正在下载/);
     await page.getByRole("button", { name: "外观", exact: true }).click();
     await page.getByRole("radio", { name: "深色" }).click();
-    await page.getByRole("button", { name: "通用", exact: true }).click();
+    await page.getByRole("button", { name: "更新与日志" }).click();
     await expect(status("server", "后台服务")).toHaveText("正在安装…");
     await group.scrollIntoViewIfNeeded();
     await shot(page, "remote-updates-dark");
     await expect(status("server", "后台服务")).toHaveText("更新成功");
 
-    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await useEnglish(page);
     const english = page.getByRole("region", { name: "Tenon updates" });
     await expect(english.getByRole("group", { name: "broken-mac", exact: true })).toContainText("The new version couldn't start");
     await page.getByRole("button", { name: "Appearance", exact: true }).click();
     await page.getByRole("radio", { name: "Light" }).click();
-    await page.getByRole("button", { name: "General", exact: true }).click();
+    await page.getByRole("button", { name: "Updates & logs" }).click();
     await english.scrollIntoViewIfNeeded();
     await shot(page, "remote-updates-en");
     await page.setViewportSize({ width: 760, height: 1000 });
@@ -225,7 +238,7 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
     await expect(macbook.getByRole("status")).toHaveText("正在更新…");
     await page.getByRole("button", { name: "外观", exact: true }).click();
     await page.getByRole("radio", { name: "深色" }).click();
-    await page.getByRole("button", { name: "通用", exact: true }).click();
+    await page.getByRole("button", { name: "更新与日志" }).click();
     await expect(macbook.getByRole("status")).toHaveText("正在更新…");
     await group.scrollIntoViewIfNeeded();
     await shot(page, "updates-running-zh-dark");
@@ -241,7 +254,7 @@ test("Tenon 更新 · 其他电脑按安装方式显示，SSH 结果和报错留
     await expect(macbook).toContainText("请先在那台电脑上更新一次");
     await expect(macbook.getByRole("button")).toHaveCount(0);
 
-    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await useEnglish(page);
     const english = page.getByRole("region", { name: "Tenon updates" });
     await english.getByRole("button", { name: "Check for updates" }).click();
     const mac = english.getByRole("group", { name: "MacBook", exact: true });
@@ -302,7 +315,7 @@ test("真实 daemon · 版本和安装方式来自握手，断开后不再显示
       writeFileSync(fake, `#!/bin/bash\nTENON_HOME="${home}/\${@: -2:1}" exec /bin/bash -s\n`, { mode: 0o755 });
       await useSsh(electron(), fake);
 
-      await page.getByRole("button", { name: "设置", exact: true }).click();
+      await openUpdates(page);
       const group = page.getByRole("region", { name: "Tenon 更新" });
       const row = (name: string) => group.getByRole("group", { name, exact: true });
       const button = (name: string, label: string) => row(name).getByRole("button", { name: label, exact: true });
@@ -348,7 +361,7 @@ test("更新失败后重开 · 提示没关时主窗口可见可用，也能退�
     const page = await start();
     await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
     expect(await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true);
-    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await openUpdates(page);
     await expect(page.getByRole("region", { name: "Tenon 更新" })).toBeVisible();
     await shot(page, "update-rollback");
     const exited = once(electron().process(), "exit");

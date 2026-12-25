@@ -168,8 +168,9 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       }
 
       await page.getByRole("button", { name: "设置", exact: true }).click();
+      await page.getByRole("button", { name: "助手", exact: true }).click();
       const instructions = page.getByRole("region", { name: "给助手的基础说明" });
-      const computer = instructions.getByRole("combobox");
+      const computer = page.getByRole("combobox", { name: "设置哪台电脑" });
       await computer.selectOption({ label: "b-host" });
       await expect(instructions.getByRole("checkbox")).toBeEnabled();
       // 离线后已选项目留着并说明原因，@ 菜单不再列出那台电脑。

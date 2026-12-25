@@ -32,7 +32,7 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       await dialog.getByRole("button", { name: "🏠" }).click();
       await dialog.getByRole("button", { name: "保存" }).click();
       await expect(dialog).toBeHidden();
-      await page.getByRole("button", { name: "通用", exact: true }).click();
+      await page.getByRole("button", { name: "更新与日志" }).click();
       const logs = page.getByRole("region", { name: "日志", exact: true });
       const local = logs.getByRole("group").filter({ has: page.getByRole("img", { name: "本机", exact: true }) });
       const peer = logs.getByRole("group", { name: "书房电脑", exact: true });
@@ -47,7 +47,7 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       await shot(page, "logs-light");
       await page.getByRole("button", { name: "外观", exact: true }).click();
       await page.getByRole("radio", { name: "深色" }).click();
-      await page.getByRole("button", { name: "通用", exact: true }).click();
+      await page.getByRole("button", { name: "更新与日志" }).click();
       await expect(local).toContainText("剩余 120 分钟");
       await expect(peer.getByRole("checkbox")).toBeEnabled();
       await logs.scrollIntoViewIfNeeded();

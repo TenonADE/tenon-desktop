@@ -230,7 +230,7 @@ function RuntimeRow({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
 
 export function RuntimePanel({ host }: { host: HostState }) {
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="mb-3.5 flex flex-col gap-3.5">
       {host.runtimes.map((runtime) => <RuntimeRow key={`${host.id}/${runtime.id}`} hostId={host.id} runtime={runtime} />)}
     </div>
   );

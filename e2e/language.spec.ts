@@ -25,10 +25,10 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await expect(language.locator("option")).toHaveText(["跟随系统", "中文", "English"]);
     await shot(page, "i18n-settings-zh");
 
-    // 切到 English：设置页不关闭，文案立即变化。交办与审批分类里有全局开关。
+    // 切到 English：设置页不关闭，文案立即变化。Domo 与交办分类里有全局开关。
     await language.selectOption("en");
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
-    await page.getByRole("button", { name: "Delegation & approval" }).click();
+    await page.getByRole("button", { name: "Domo & delegation" }).click();
     await expect(page.getByText("Let assistants delegate tasks")).toBeVisible();
     await page.getByRole("button", { name: "General" }).click();
     await expect(page.getByRole("heading", { name: "General", level: 3 })).toBeVisible();

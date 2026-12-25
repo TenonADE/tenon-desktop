@@ -172,7 +172,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await claude.getByRole("button", { name: "刷新额度" }).click();
     await expect(claude).toContainText("每周 · 剩余 27 requests");
     await shot(page, "v4-runtimes");
-    await page.getByRole("button", { name: "交办与审批" }).click();
+    await page.getByRole("button", { name: "Domo 与交办" }).click();
     const global = page.getByRole("checkbox", { name: "允许助手交办任务" });
     await expect(global).toBeChecked();
     await global.click();

@@ -9,7 +9,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
 
     // 设置：委派区的两个开关，普通会话默认关、super agent 默认开，改完重新打开仍保留。
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "交办与审批" }).click();
+    await page.getByRole("button", { name: "Domo 与交办" }).click();
     const settings = page.getByRole("region", { name: "设置" });
     const sessions = settings.getByRole("checkbox", { name: "普通任务的助手审批" });
     const superAgent = settings.getByRole("checkbox", { name: "Domo 审批" });
@@ -22,8 +22,8 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await expect(sessions).toBeChecked();
     await expect(superAgent).not.toBeChecked();
     await page.keyboard.press("Escape");
+    // 停在上次的分类。
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "交办与审批" }).click();
     await expect(sessions).toBeChecked();
     await expect(superAgent).not.toBeChecked();
     await superAgent.click();
@@ -38,8 +38,9 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
 
     // 同一张卡切到英文再看一次，然后人先作答，判断中标记消失。
     await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "通用", exact: true }).click();
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
-    await page.getByRole("button", { name: "Delegation & approval" }).click();
+    await page.getByRole("button", { name: "Domo & delegation" }).click();
     await expect(page.getByRole("checkbox", { name: "Assistant approval for regular tasks" })).toBeChecked();
     await shot(page, "agent-approval-settings-en");
     await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -57,6 +58,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await expect(page.getByText(/Reading the test configuration is in scope\./)).toBeVisible();
     await shot(page, "agent-approval-approved-en");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "General", exact: true }).click();
     await page.getByRole("combobox", { name: "Language" }).selectOption("zh");
     await page.getByRole("button", { name: "返回", exact: true }).click();
     const byZh = page.getByRole("button", { name: "由 Domo 协调（唤醒） 批准" });

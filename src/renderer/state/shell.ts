@@ -13,7 +13,7 @@ export const RAIL = 60;
 /** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
 export const MAIN_SPACE = 428;
 
-export type SettingsSection = "general" | "appearance" | "assistant" | "computers" | "delegation" | "shortcuts";
+export type SettingsSection = "general" | "appearance" | "assistant" | "computers" | "delegation" | "updates" | "shortcuts";
 
 /** 把 hostId 上的几个项目移到 group，null 是移出；或者解散一个项目分组。 */
 export type ProjectMove = { hostId: string; projectIds: string[]; group: Group | null } | { dissolve: string };
@@ -61,7 +61,7 @@ interface ShellState {
   snoozing?: string[];
   /** 打开当前任务的设置：普通任务是弹窗，总管转到它的设置页。 */
   taskSettings: boolean;
-  /** 设置页选中的分类，离开后回到第一个。 */
+  /** 设置页选中的分类，离开后再打开仍是它，只在本次运行里有效。 */
   settings: SettingsSection;
   /** 打开设置页时直接定位到这台电脑的“总管自动整理对话”。 */
   tidyHost?: string;

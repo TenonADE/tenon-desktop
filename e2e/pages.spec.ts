@@ -101,7 +101,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(page.getByRole("dialog", { name: "任务概览" })).toHaveCount(0);
 
     // 各分类可切换。
-    await expect(sections(page)).toHaveText(["通用", "外观", "助手", "电脑与连接", "交办与审批", "快捷键"]);
+    await expect(sections(page)).toHaveText(["通用", "外观", "助手", "电脑与连接", "Domo 与交办", "更新与日志", "快捷键"]);
     await expect(view.getByRole("heading", { name: "通用", level: 3 })).toBeVisible();
     await expect(view.getByRole("combobox", { name: "语言" })).toBeVisible();
     await shot(page, "pages-settings-general-zh");
@@ -113,11 +113,15 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(view.getByRole("heading", { name: "助手", level: 3 })).toBeVisible();
     await expect(view.getByRole("region", { name: "claude/personal" })).toBeVisible();
     await shot(page, "pages-settings-assistant-zh");
-    await section(page, "交办与审批").click();
-    await expect(view.getByRole("heading", { name: "交办与审批", level: 3 })).toBeVisible();
+    await section(page, "Domo 与交办").click();
+    await expect(view.getByRole("heading", { name: "Domo 与交办", level: 3 })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "允许助手交办任务" })).toBeChecked();
     await expect(view.getByRole("checkbox", { name: "Domo 审批" })).toBeChecked();
     await shot(page, "pages-settings-delegation-zh");
+    await section(page, "更新与日志").click();
+    await expect(view.getByRole("region", { name: "Tenon 更新" })).toBeVisible();
+    await expect(view.getByRole("region", { name: "日志", exact: true })).toBeVisible();
+    await shot(page, "pages-settings-updates-zh");
     await section(page, "快捷键").click();
     await expect(view.getByRole("heading", { name: "快捷键", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-shortcuts-zh");
@@ -211,8 +215,8 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
     await section(page, "Assistants").click();
     await expect(view.getByRole("heading", { name: "Assistants", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-assistant-en-dark");
-    await section(page, "Delegation & approval").click();
-    await expect(view.getByRole("heading", { name: "Delegation & approval", level: 3 })).toBeVisible();
+    await section(page, "Domo & delegation").click();
+    await expect(view.getByRole("heading", { name: "Domo & delegation", level: 3 })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "Let assistants delegate tasks" })).toBeChecked();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await noOverflow(page);

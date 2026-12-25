@@ -5,8 +5,8 @@ import { selectClass } from "@/components/ui/field";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { errorText, getAssistSettings, setAssistSettings } from "@/state/actions";
-import { capitalize, useApp } from "@/state/store";
-import { ComputerSelect, useSettingComputer, SettingsGroup } from "./group";
+import { capitalize, useApp, type HostState } from "@/state/store";
+import { SettingsGroup } from "./group";
 
 type Kind = "naming" | "suggestion";
 
@@ -77,17 +77,15 @@ function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
   );
 }
 
-export function NamingSetting() {
+export function NamingSetting({ host }: { host: HostState }) {
   const t = useT();
-  const { hosts, host, online, setPicked } = useSettingComputer();
-  const hostId = host?.id;
+  const { id: hostId } = host;
+  const online = host.connection.status === "open";
   useEffect(() => {
-    if (online && hostId) getAssistSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
+    if (online) getAssistSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
   }, [hostId, online, t]);
-  if (!host || !hostId) return null;
   return (
     <SettingsGroup title={t("assist.title")} description={t("assist.desc")}>
-      <ComputerSelect hosts={hosts} value={hostId} onChange={setPicked} />
       <fieldset disabled={!online} key={hostId} className="flex flex-col gap-5">
         <AssistChoice hostId={hostId} kind="naming" />
         {host.features.inputSuggestions ? <AssistChoice hostId={hostId} kind="suggestion" /> : (

@@ -12,8 +12,10 @@ const localMark = (at: Locator) => at.getByRole("img", { name: "本机", exact: 
 async function setGlobal(page: Page, on: boolean) {
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const settings = page.getByRole("region", { name: "设置", exact: true });
-  await page.getByRole("button", { name: "交办与审批" }).click();
+  await page.getByRole("button", { name: "Domo 与交办" }).click();
   const toggle = settings.getByRole("checkbox", { name: "Domo 审批" });
+  // 只有本机一台电脑，不用选。
+  await expect(settings.getByRole("combobox", { name: "设置哪台电脑" })).toHaveCount(0);
   await expect(toggle).toBeChecked({ checked: !on });
   await toggle.click();
   await expect(toggle).toBeChecked({ checked: on });
@@ -385,6 +387,7 @@ test("模拟 daemon · Domo 设置页截图：中英文、深浅色、窄窗口"
     await page.setViewportSize({ width: 1280, height: 1500 });
     const open = async (language: "zh" | "en", dark: boolean) => {
       await page.getByRole("button", { name: /^(设置|Settings)$/ }).click();
+      await page.getByRole("button", { name: /^(通用|General)$/ }).click();
       await page.getByRole("combobox", { name: /^(语言|Language)$/ }).selectOption(language);
       await page.getByRole("button", { name: /^(外观|Appearance)$/ }).click();
       await page.getByRole("radio", { name: dark ? /^(深色|Dark)$/ : /^(浅色|Light)$/ }).click();

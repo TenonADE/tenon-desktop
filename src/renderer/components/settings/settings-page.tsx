@@ -1,5 +1,5 @@
 // 设置页：左侧分类，右侧内容。⌘, 打开，Esc 或返回回到刚才的任务或首页。
-import { ArrowLeftIcon, DevicesIcon, SlidersHorizontalIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, type Icon as IconType } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, SlidersHorizontalIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, type Icon as IconType } from "@phosphor-icons/react";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -32,6 +32,7 @@ const SECTIONS: { id: SettingsSection; icon: IconType; label: MessageKey }[] = [
   { id: "assistant", icon: RobotIcon, label: "settings.runtime" },
   { id: "computers", icon: DevicesIcon, label: "pages.settings.computers" },
   { id: "delegation", icon: ShieldCheckIcon, label: "pages.settings.delegation" },
+  { id: "updates", icon: ArrowsClockwiseIcon, label: "pages.settings.updates" },
   { id: "shortcuts", icon: KeyboardIcon, label: "pages.settings.shortcuts" },
 ];
 
@@ -73,7 +74,7 @@ function Delegation({ host }: { host: HostState }) {
     if (agentApproval) void loadAgentApproval(id);
   }, [id, online, agentApproval]);
   return (
-    <SettingsGroup title={t("pages.settings.delegation")}>
+    <SettingsGroup title={t("settings.delegationGroup")}>
       <Toggle
         label={t("settings.delegationTools")}
         description={t("settings.delegationToolsDesc")}
@@ -112,25 +113,27 @@ export function SettingsNav() {
 export function SettingsPage() {
   const t = useT();
   const { hosts, host, setPicked } = useSettingComputer();
+  const { instructionSettings, contextRefresh } = host.features;
   const section = useShell((state) => state.settings);
   useEscape(() => setPage(undefined));
-  useEffect(() => () => { useShell.setState({ settings: "general" }); }, []);
   const current = SECTIONS.find((item) => item.id === section)!;
 
-  const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /><NamingSetting /><ContextSetting /><InstructionSetting /><UpdateSetting /><LogSetting /></>
+  const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /></>
     : section === "appearance" ? <AppearanceSettings />
       : section === "computers" ? <ComputersPanel />
-        : section === "shortcuts" ? <Shortcuts />
-        : host && (
-          <>
-            {hosts.length > 1 && <div className="mb-3.5 rounded-lg bg-raised px-4 pt-3.5 pb-px"><ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} /></div>}
-            {section === "assistant" ? <RuntimePanel host={host} /> : <Delegation host={host} />}
-          </>
-        );
+        : section === "updates" ? <><UpdateSetting /><LogSetting /></>
+          : section === "shortcuts" ? <Shortcuts />
+            : (
+              <>
+                <ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} />
+                {section === "assistant" ? <><RuntimePanel host={host} /><NamingSetting host={host} />{instructionSettings && <InstructionSetting host={host} />}</>
+                  : <><Delegation host={host} />{contextRefresh && <ContextSetting host={host} />}</>}
+              </>
+            );
 
   return (
     <section aria-label={t("settings.title")} className="@container flex min-h-0 flex-1 flex-col">
-      <TopBar hostId={section === "assistant" || section === "delegation" ? host?.id : LOCAL_HOST}>
+      <TopBar hostId={section === "assistant" || section === "delegation" ? host.id : LOCAL_HOST}>
         <div className="mr-1.5 min-w-0 flex-1"><h3 className="mx-auto max-w-[720px] truncate text-page">{t(current.label)}</h3></div>
       </TopBar>
       <div key={section} className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">

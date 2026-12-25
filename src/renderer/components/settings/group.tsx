@@ -2,7 +2,8 @@ import { useState, type ReactNode, type Ref } from "react";
 import { selectClass } from "@/components/ui/field";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { useApp, type HostState } from "@/state/store";
+import { useShell } from "@/state/shell";
+import { LOCAL_HOST, useApp, type HostState } from "@/state/store";
 
 /** 白卡片里再分的一块。 */
 export const cardClass = "rounded-md bg-sunken p-3";
@@ -36,21 +37,20 @@ export function SettingsRow({ label, hint, className, children }: { label: strin
   );
 }
 
-/** 初次选第一台可用的电脑，不随当前任务变化。用户选定后即使断线，也不能把操作转给另一台。 */
-export function useSettingComputer(feature?: "instructionSettings" | "contextRefresh") {
+/** 初次选本机，从 Domo 设置过来时选它所在的那台。用户选定后即使断线，也不能把操作转给另一台。 */
+export function useSettingComputer() {
   const all = useApp((state) => state.hosts);
-  const hosts = Object.values(all).filter((host) => !feature || host.features[feature]);
-  const [picked, setPicked] = useState(hosts[0]?.id);
-  // 选定的电脑已被移除时，回到还在的第一台。
-  const host = picked === undefined || !all[picked] ? hosts[0] : hosts.find(({ id }) => id === picked);
-  return { hosts, host, setPicked, online: host?.connection.status === "open" };
+  const [picked, setPicked] = useState(() => useShell.getState().tidyHost ?? LOCAL_HOST);
+  // 选定的电脑已被移除时，回到本机。
+  return { hosts: Object.values(all), host: all[picked] ?? all.local, setPicked };
 }
 
-/** 每台电脑各存一份的设置，先选是哪一台。 */
+/** 每台电脑各存一份的设置，先选是哪一台。整页共用一个，只有一台时不显示。 */
 export function ComputerSelect({ hosts, value, onChange }: { hosts: HostState[]; value: string; onChange(id: string): void }) {
   const t = useT();
+  if (hosts.length < 2) return null;
   return (
-    <label className="mb-3.5 flex items-center gap-3 text-ui">
+    <label className="mb-3.5 flex items-center gap-3 rounded-lg bg-raised px-4 py-3 text-ui">
       <span className="min-w-0 flex-1">{t("assist.computer")}</span>
       <select aria-label={t("assist.computer")} className={`${selectClass} max-w-56`} value={value} onChange={(event) => onChange(event.target.value)}>
         {hosts.map((item) => <option key={item.id} value={item.id}>{item.name}{item.connection.status !== "open" && ` · ${t("peer.state.offline")}`}</option>)}

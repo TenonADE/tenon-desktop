@@ -107,9 +107,10 @@ test("模拟 daemon · 基础说明按电脑分别开关", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "助手", exact: true }).click();
     const group = page.getByRole("region", { name: "给助手的基础说明" });
     const base = group.getByRole("checkbox", { name: "附上基础说明" });
-    const computer = group.getByRole("combobox", { name: "设置哪台电脑" });
+    const computer = page.getByRole("combobox", { name: "设置哪台电脑" });
     await expect(base).toBeChecked();
     // 等 daemon 回了结果才改变勾选。
     await base.click();
@@ -133,6 +134,7 @@ test("模拟 daemon · 英文深色和窄窗口", async () => {
     });
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(760);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Assistants", exact: true }).click();
     const group = page.getByRole("region", { name: "Basic instructions for assistants" });
     await expect(group.getByRole("checkbox")).toBeChecked();
     await group.scrollIntoViewIfNeeded();

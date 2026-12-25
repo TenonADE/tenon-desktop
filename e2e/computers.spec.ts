@@ -187,10 +187,10 @@ test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async 
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(computer(page, "MacBook")).toBeVisible();
-    const settings = await openSettings(page, "通用");
+    const settings = await openSettings(page, "助手");
     const naming = settings.getByRole("group", { name: "自动命名" });
     const suggestion = settings.getByRole("group", { name: "输入建议" });
-    const which = settings.getByRole("region", { name: "自动命名和输入建议" }).getByRole("combobox", { name: "设置哪台电脑" });
+    const which = settings.getByRole("combobox", { name: "设置哪台电脑" });
     const mode = (name: string) => naming.getByRole("radio", { name, exact: true });
     await expect(mode("自动")).toBeChecked();
     await expect(settings.getByText("选了其他助手时，首条消息的一段会发给它。")).toBeVisible();

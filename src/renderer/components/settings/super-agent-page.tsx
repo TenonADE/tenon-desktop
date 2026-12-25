@@ -302,7 +302,7 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
           {contextRefresh && (
             <SettingsGroup
               title={t("tidy.title")} description={t("agent.tidyDesc", { name: host.name })}
-              action={<Button size="sm" onClick={() => { useShell.setState({ tidyHost: host.id }); setPage("settings"); }}>{t("agent.tidyOpen")}<CaretRightIcon /></Button>}
+              action={<Button size="sm" onClick={() => { useShell.setState({ settings: "delegation", tidyHost: host.id }); setPage("settings"); }}>{t("agent.tidyOpen")}<CaretRightIcon /></Button>}
             >{null}</SettingsGroup>
           )}
         </div>

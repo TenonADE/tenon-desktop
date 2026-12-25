@@ -1,7 +1,7 @@
 // 输入建议要对方支持才能改，自动命名不受影响。
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { useApp } from "@/state/store";
+import { useApp, type HostState } from "@/state/store";
 import { NamingSetting } from "./naming-setting";
 
 const initial = { ...useApp.getInitialState() };
@@ -11,11 +11,12 @@ afterEach(() => {
 
 function render(inputSuggestions: boolean) {
   const { local } = initial.hosts;
-  useApp.getInitialState().hosts = { local: {
+  const host: HostState = {
     ...local, connection: { status: "open" }, features: { ...local.features, assistSettings: true, inputSuggestions },
     assistSettings: { type: "AssistSettings", title: { mode: "auto" } },
-  } };
-  return renderToStaticMarkup(<NamingSetting />);
+  };
+  useApp.getInitialState().hosts = { local: host };
+  return renderToStaticMarkup(<NamingSetting host={host} />);
 }
 const radios = (html: string, name: string) => html.match(new RegExp(`<input[^>]*name="${name}"`, "g"))?.length ?? 0;
 
