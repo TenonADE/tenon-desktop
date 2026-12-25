@@ -1,10 +1,9 @@
 // 在其他电脑上逐级选一个文件夹，添加为项目。
 import type { ListDirectoryResult } from "@tenonade/protocol";
-import { ChevronRight, CornerLeftUp } from "lucide-react";
+import { ArrowBendLeftUpIcon, CaretRightIcon, FolderIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
-import { FolderIcon } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
 import { addProject, errorText, listDirectory, pickProject } from "@/state/actions";
@@ -63,7 +62,7 @@ function Browser({ hostId, close }: { hostId: string; close(): void }) {
           variant="ghost" size="icon" aria-label={t("directory.up")} title={t("directory.up")}
           disabled={loading || !listing?.parent} onClick={() => go(listing!.parent!)}
         >
-          <CornerLeftUp />
+          <ArrowBendLeftUpIcon />
         </Button>
         <code aria-label={t("directory.current")} title={listing?.path} className="selectable min-w-0 flex-1 truncate font-mono text-code text-fg-muted">
           {listing?.path}
@@ -84,7 +83,7 @@ function Browser({ hostId, close }: { hostId: string; close(): void }) {
                   <FolderIcon className="text-fg-muted" />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                   {entry.isGitRepository && <span className="shrink-0 text-meta text-fg-subtle">{t("directory.git")}</span>}
-                  <ChevronRight aria-hidden className="size-icon! text-fg-subtle" />
+                  <CaretRightIcon aria-hidden className="size-icon! text-fg-subtle" />
                 </button>
               </li>
             ))}

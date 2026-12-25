@@ -1,5 +1,5 @@
 // 设置页：左侧分类，右侧内容。⌘, 打开，Esc 或返回回到刚才的任务或首页。
-import { ArrowLeft, Bot, Keyboard, MonitorSmartphone, Palette, Settings, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowLeftIcon, DevicesIcon, SlidersHorizontalIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, type Icon as IconType } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -27,13 +27,13 @@ import { RuntimePanel } from "./runtime-panel";
 
 type Section = "general" | "appearance" | "assistant" | "computers" | "delegation" | "shortcuts";
 
-const SECTIONS: { id: Section; icon: LucideIcon; label: MessageKey }[] = [
-  { id: "general", icon: Settings, label: "pages.settings.general" },
-  { id: "appearance", icon: Palette, label: "theme.title" },
-  { id: "assistant", icon: Bot, label: "settings.runtime" },
-  { id: "computers", icon: MonitorSmartphone, label: "pages.settings.computers" },
-  { id: "delegation", icon: ShieldCheck, label: "pages.settings.delegation" },
-  { id: "shortcuts", icon: Keyboard, label: "pages.settings.shortcuts" },
+const SECTIONS: { id: Section; icon: IconType; label: MessageKey }[] = [
+  { id: "general", icon: SlidersHorizontalIcon, label: "pages.settings.general" },
+  { id: "appearance", icon: PaletteIcon, label: "theme.title" },
+  { id: "assistant", icon: RobotIcon, label: "settings.runtime" },
+  { id: "computers", icon: DevicesIcon, label: "pages.settings.computers" },
+  { id: "delegation", icon: ShieldCheckIcon, label: "pages.settings.delegation" },
+  { id: "shortcuts", icon: KeyboardIcon, label: "pages.settings.shortcuts" },
 ];
 
 function Shortcuts() {
@@ -108,7 +108,7 @@ export function SettingsPage() {
   return (
     <section aria-label={t("settings.title")} className="@container flex min-h-0 flex-1 flex-col">
       <TopBar hostId={section === "assistant" || section === "delegation" ? host?.id : LOCAL_HOST}>
-        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeft />{t("pages.back")}</Button>
+        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
         <h2 className="text-title font-semibold text-fg">{t("settings.title")}</h2>
       </TopBar>
       <div className="flex min-h-0 flex-1 flex-col @min-[560px]:flex-row">

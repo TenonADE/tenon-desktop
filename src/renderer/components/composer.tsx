@@ -1,4 +1,4 @@
-import { ArrowUp, Info, Square } from "lucide-react";
+import { ArrowUpIcon, InfoIcon, StopIcon } from "@phosphor-icons/react";
 import { useCallback, useState } from "react";
 import { isImage } from "@/components/attachment";
 import { Kbd } from "@/components/ui/kbd";
@@ -153,7 +153,7 @@ export function Composer() {
             </div>
             {byPath && (
               <p role="note" className="mt-2 flex items-start gap-1.5 px-1.5 text-meta text-fg-muted">
-                <Info aria-hidden className="mt-0.5 size-icon shrink-0" />{t("attach.noImages", { name: capitalize(runtime.harness) })}
+                <InfoIcon aria-hidden className="mt-0.5 size-icon shrink-0" />{t("attach.noImages", { name: capitalize(runtime.harness) })}
               </p>
             )}
             {pending && <p id="input-pending" className="mt-2 px-1.5 text-meta text-fg-muted">{t(pending)}</p>}
@@ -173,7 +173,7 @@ export function Composer() {
                     : "bg-accent text-accent-fg hover:opacity-90 disabled:bg-field disabled:text-fg-subtle",
                 )}
               >
-                {creating ? <Spinner /> : stop ? <Square className="size-2.5 fill-current" /> : <ArrowUp className="size-icon-toolbar" />}
+                {creating ? <Spinner /> : stop ? <StopIcon weight="fill" className="size-icon-sm" /> : <ArrowUpIcon weight="fill" className="size-icon-toolbar" />}
               </button>
             </div>
           </div>

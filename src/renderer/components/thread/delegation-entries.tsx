@@ -1,7 +1,7 @@
 // 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
 import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
-import { ArrowRightLeft, ChevronRight, CircleAlert, CornerUpLeft, GitBranch, GitCommitHorizontal, Send } from "lucide-react";
+import { ArrowBendUpLeftIcon, ArrowsLeftRightIcon, CaretRightIcon, GitBranchIcon, GitCommitIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
@@ -91,15 +91,15 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         className="w-full rounded-lg px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         <div className={cn("relative flex min-w-0 flex-wrap items-center gap-1.5", child && "pr-6")}>
-          {view.remote ? <HostIcon hostId={targetHost} className="text-fg-muted" /> : <Send className="size-icon shrink-0 text-fg-muted" />}
+          {view.remote ? <HostIcon hostId={targetHost} className="text-fg-muted" /> : <PaperPlaneTiltIcon className="size-icon shrink-0 text-fg-muted" />}
           <span className="shrink-0 font-medium text-fg">{name}</span>
           <LocalMark hostId={targetHost} />
           <Pill className={status.tone}>{status.text}</Pill>
           {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
           {permission && <Pill>{t("delegation.permission", { mode: t(`delegation.perm.${permission}`) })}</Pill>}
           {view.access && <Pill>{t("delegation.access", { access: view.access })}</Pill>}
-          {view.base && <Pill title={t("delegation.base")}><GitCommitHorizontal />{view.base}</Pill>}
-          {child && <ChevronRight className="absolute top-1 right-0 size-icon text-fg-subtle group-hover:text-fg" />}
+          {view.base && <Pill title={t("delegation.base")}><GitCommitIcon />{view.base}</Pill>}
+          {child && <CaretRightIcon className="absolute top-1 right-0 size-icon text-fg-subtle group-hover:text-fg" />}
         </div>
         <div className="mt-1.5 truncate text-meta text-fg-muted">{firstLine(item.task)}</div>
         {!result && summary && (
@@ -118,7 +118,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         )}
         {view.notes.map((note) => (
           <div key={note} className="mt-1 flex items-start gap-1 text-meta text-fg-muted">
-            <CircleAlert className="mt-px size-icon shrink-0" />
+            <WarningCircleIcon className="mt-px size-icon shrink-0" />
             <span>{note}</span>
           </div>
         ))}
@@ -143,7 +143,7 @@ export function HandoffRow({ item, sessionId }: { item: HandoffItem; sessionId: 
   const method =
     item.method === "native" ? t("handoff.native") : t("handoff.replay", { replayed: item.replayedTokens, budget: item.replayBudgetTokens ?? "?" });
   return (
-    <Divider icon={<ArrowRightLeft />}>{t("handoff.row", { from, to, method })}</Divider>
+    <Divider icon={<ArrowsLeftRightIcon />}>{t("handoff.row", { from, to, method })}</Divider>
   );
 }
 
@@ -162,7 +162,7 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
       onClick={() => openDelegatedFrom(from, hostId)}
       className="flex h-button shrink-0 items-center gap-1.5 border-b border-line-subtle px-4 text-left text-meta text-fg-muted hover:bg-hover hover:text-fg"
     >
-      <CornerUpLeft className="size-icon shrink-0" />
+      <ArrowBendUpLeftIcon className="size-icon shrink-0" />
       <LocalMark peerId={from.peerId} />
       <span className="min-w-0 truncate">
         {origin ? t("delegatedFrom.origin", { origin }) : t("delegatedFrom.session", { title: title || from.sessionId })}
@@ -185,7 +185,7 @@ export function ForkedFrom({ sessionId }: { sessionId: string }) {
       onClick={() => openSession(from.sessionId, hostId)}
       className="flex h-button shrink-0 items-center gap-1.5 border-b border-line-subtle px-4 text-left text-meta text-fg-muted hover:bg-hover hover:text-fg"
     >
-      <GitBranch className="size-icon shrink-0" />
+      <GitBranchIcon className="size-icon shrink-0" />
       <span className="min-w-0 truncate">{t("fork.from", { title: title || from.sessionId })}</span>
       <span className="shrink-0 text-fg-subtle">· {method}</span>
     </button>

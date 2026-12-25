@@ -1,6 +1,6 @@
 // 总管提议的话题，以及话题交回主对话的结论。
 import type { ProposedTopic, SessionConfig, TopicProposalItem, TopicResultItem } from "@tenonade/protocol";
-import { Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, MessageSquareText } from "lucide-react";
+import { CaretDownIcon, CaretRightIcon, ChatTextIcon, CheckCircleIcon, CheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Assistants, Models } from "@/components/composer/assistant-picker";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/composer/popover";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: 
   return (
     <Popover>
       <PopoverTrigger render={<Button size="sm" variant="ghost" disabled={disabled} className="max-w-52 min-w-0 shrink text-fg-muted" title={name} aria-label={t("topic.assistantOf", { title, name })} />}>
-        <span className="truncate">{name}</span><ChevronDown className="size-icon-sm!" />
+        <span className="truncate">{name}</span><CaretDownIcon className="size-icon-sm!" />
       </PopoverTrigger>
       <PopoverPopup align="end" aria-label={t("assistant.title")} className="flex h-95 w-115 overflow-hidden">
         <Assistants
@@ -56,7 +56,7 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
   const online = useApp((state) => sessionOnline(state, sessionId));
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const { title, toDecide, topicSessionId } = topic;
-  const heading = <><MessageSquareText aria-hidden className="size-icon shrink-0 text-fg-muted" /><span className="min-w-0 flex-1 truncate font-medium text-fg" title={title}>{title}</span></>;
+  const heading = <><ChatTextIcon aria-hidden className="size-icon shrink-0 text-fg-muted" /><span className="min-w-0 flex-1 truncate font-medium text-fg" title={title}>{title}</span></>;
   const decide = <p className="mt-1 wrap-break-word text-fg-muted">{t("topic.toDecide", { text: toDecide })}</p>;
   if (topicSessionId) {
     return (
@@ -68,7 +68,7 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
           <span className="flex h-button-sm items-center gap-2">
             {heading}
             <span className="shrink-0 text-meta text-fg-subtle">{t("topic.started")}</span>
-            <ChevronRight aria-hidden className="size-icon shrink-0 text-fg-subtle group-hover:text-fg" />
+            <CaretRightIcon aria-hidden className="size-icon shrink-0 text-fg-subtle group-hover:text-fg" />
           </span>
           {decide}
         </button>
@@ -87,7 +87,7 @@ function Proposal({ topic, itemId, sessionId }: { topic: ProposedTopic; itemId: 
       {decide}
       {choice?.error && (
         <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-meta text-status-error">
-          <CircleAlert aria-hidden className="mt-px size-icon shrink-0" /><span className="selectable min-w-0 wrap-break-word">{t("topic.startFailed", { reason: choice.error })}</span>
+          <WarningCircleIcon aria-hidden className="mt-px size-icon shrink-0" /><span className="selectable min-w-0 wrap-break-word">{t("topic.startFailed", { reason: choice.error })}</span>
         </p>
       )}
     </li>
@@ -127,16 +127,16 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
         type="button" onClick={() => openTopicResult(sessionId, item)}
         className="group flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {inTopic && <Check aria-hidden className="size-icon shrink-0 text-fg-muted" />}
+        {inTopic && <CheckIcon aria-hidden className="size-icon shrink-0 text-fg-muted" />}
         <span className="font-medium text-fg">{t(inTopic ? "topic.handed" : "topic.conclusion")}</span>
         {latest > 1 && <Pill>{t("topic.times", { count: revision })}</Pill>}
         {outdated ? <Pill>{t("topic.outdated")}</Pill> : !inTopic && (
           <span className={cn("flex items-center gap-1 text-meta", deliveredToTurnId ? "text-fg-subtle" : "text-status-waiting")}>
-            {deliveredToTurnId && <CircleCheck aria-hidden className="size-icon" />}{t(deliveredToTurnId ? "topic.delivered" : "topic.undelivered")}
+            {deliveredToTurnId && <CheckCircleIcon aria-hidden className="size-icon" />}{t(deliveredToTurnId ? "topic.delivered" : "topic.undelivered")}
           </span>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1 text-meta text-fg-subtle group-hover:text-fg">
-          {t(inTopic ? "topic.toMain" : "topic.toTopic")}<ChevronRight aria-hidden className="size-icon" />
+          {t(inTopic ? "topic.toMain" : "topic.toTopic")}<CaretRightIcon aria-hidden className="size-icon" />
         </span>
       </button>
       <div className="selectable space-y-1.5 px-3 pb-2.5">
@@ -151,5 +151,5 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
     </div>
   );
   if (inTopic) return card;
-  return <div className="space-y-3"><Divider icon={<MessageSquareText />}>{t("topic.from", { title })}</Divider>{card}</div>;
+  return <div className="space-y-3"><Divider icon={<ChatTextIcon />}>{t("topic.from", { title })}</Divider>{card}</div>;
 }

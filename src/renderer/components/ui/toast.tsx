@@ -1,5 +1,5 @@
 import { Toast } from "@base-ui/react/toast";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 
@@ -25,7 +25,7 @@ function ToastList() {
       </div>
       <Toast.Action className="shrink-0 self-center rounded-md px-2 py-1 text-meta font-medium text-link hover:bg-hover" />
       <Toast.Close className="rounded p-0.5 text-fg-subtle hover:bg-hover" aria-label={t("common.close")}>
-        <X className="size-icon" />
+        <XIcon className="size-icon" />
       </Toast.Close>
     </Toast.Root>
   ));

@@ -1,7 +1,7 @@
 // 任务概览的内容，由几段组成，没有内容的段不显示。卡片和弹层共用。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { DelegationItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
-import { Bot, ChevronDown, ExternalLink, FileText, Gauge, Send, SquareTerminal } from "lucide-react";
+import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@phosphor-icons/react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { Bar, percent, Ring, tone, useUsage } from "@/components/composer/usage";
@@ -11,7 +11,7 @@ import { delegationStatus } from "@/components/thread/delegation-entries";
 import { STEP_ICON } from "@/components/thread/misc-entries";
 import { feed, Fold, useProjectRoot } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
-import { FolderIcon, HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -47,7 +47,7 @@ function Section({ id, title, value, children }: { id: string; title: string; va
     >
       <Collapsible.Trigger className="group flex h-row w-full items-center gap-1 rounded-md px-2 text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
         <span className="font-medium">{title}</span>
-        <ChevronDown className="size-icon-sm -rotate-90 transition-[transform,opacity] group-data-[panel-open]:rotate-0 group-data-[panel-open]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+        <CaretDownIcon className="size-icon-sm -rotate-90 transition-[transform,opacity] group-data-[panel-open]:rotate-0 group-data-[panel-open]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
         <span className="ml-auto tabular-nums">{value}</span>
       </Collapsible.Trigger>
       <Fold>{children}</Fold>
@@ -81,7 +81,7 @@ function More({ label, children }: { label: string; children: ReactNode }) {
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <Fold>{children}</Fold>
       <Collapsible.Trigger className="flex h-row w-full items-center gap-2 rounded-md px-2 text-left text-meta text-fg-subtle outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
-        <ChevronDown className={cn("size-icon transition-transform", open && "rotate-180")} />
+        <CaretDownIcon className={cn("size-icon transition-transform", open && "rotate-180")} />
         {open ? t("steps.collapse") : label}
       </Collapsible.Trigger>
     </Collapsible.Root>
@@ -109,9 +109,9 @@ function Info({ sessionId }: { sessionId: string }) {
         <>
           <Row icon={<ProjectIcon icon={project.icon} />} label={t(managed ? "composer.managed" : "overview.project")}>{managed ?? (scratch ? t("input.noProject") : project.name)}</Row>
           <Row
-            icon={<FolderIcon open />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
+            icon={<ProjectIcon open />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
             onClick={local ? () => void openFolder(project.path) : undefined}
-            value={local && <ExternalLink aria-hidden className="size-icon-sm opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
+            value={local && <ArrowSquareOutIcon aria-hidden className="size-icon-sm opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
           >
             <FilePath path={project.path} />
           </Row>
@@ -129,7 +129,7 @@ function Info({ sessionId }: { sessionId: string }) {
       )}
       {windows?.map((window) => (
         <Row
-          key={window.id} icon={<Gauge />} title={quotaText(window)}
+          key={window.id} icon={<GaugeIcon />} title={quotaText(window)}
           value={window.usedRatio === undefined ? window.remaining !== undefined && t("quota.remaining", { amount: `${window.remaining} ${window.unit ?? ""}`.trim() })
             : <><Bar ratio={window.usedRatio} className="w-10" /><span className={cn(tone(window.usedRatio))}>{percent(window.usedRatio)}</span></>}
         >
@@ -172,7 +172,7 @@ function Files({ sessionId }: { sessionId: string }) {
     </span>
   );
   const row = (file: FileChange) => (
-    <Row key={file.path} icon={<FileText />} title={file.path} value={count([file])} onClick={() => {
+    <Row key={file.path} icon={<FileTextIcon />} title={file.path} value={count([file])} onClick={() => {
       leave();
       if (!openTarget({ type: "diff", path: file.path })) feed.reveal?.(lastEdit(edits, file.path)!.id);
     }}>
@@ -197,7 +197,7 @@ function DelegationRow({ item }: { item: DelegationItem }) {
   const { text, tone: color } = delegationStatus(item, t);
   return (
     <Row
-      icon={target ? <HostIcon hostId={targetHost} /> : <Send />} value={<span className={color}>{text}</span>}
+      icon={target ? <HostIcon hostId={targetHost} /> : <PaperPlaneTiltIcon />} value={<span className={color}>{text}</span>}
       title={target ? t("delegation.nameTarget", { runtime, target }) : t("delegation.name", { runtime })}
       onClick={delegation.childSessionId ? () => {
         leave();
@@ -220,7 +220,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
   return (
     <Section id="tasks" title={t("overview.tasks")} value={tasks.length}>
       {tasks.map((item) => item.type === "delegation" ? <DelegationRow key={item.id} item={item} /> : (
-        <Row key={item.id} icon={<Bot />} value={<span className={SUBAGENT_TONE[item.status]}>{t(`item.${item.status}`)}</span>} onClick={() => {
+        <Row key={item.id} icon={<RobotIcon />} value={<span className={SUBAGENT_TONE[item.status]}>{t(`item.${item.status}`)}</span>} onClick={() => {
           leave();
           openSession(item.childSessionId);
         }}>
@@ -240,7 +240,7 @@ function Commands({ sessionId }: { sessionId: string }) {
   if (commands.length === 0) return null;
   const row = (item: ToolItem) => (
     <Row
-      key={item.id} icon={<SquareTerminal />} title={item.command ?? item.title}
+      key={item.id} icon={<TerminalWindowIcon />} title={item.command ?? item.title}
       value={item.status !== "completed" && <span className={COMMAND_TONE[item.status]}>{t(`item.${item.status}`)}</span>}
       onClick={() => {
         leave();

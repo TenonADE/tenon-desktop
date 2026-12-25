@@ -1,4 +1,4 @@
-import { FolderPlus, Unplug } from "lucide-react";
+import { FolderPlusIcon, PlugsIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
@@ -25,7 +25,7 @@ function MockFooter() {
     <div className="flex h-row items-center justify-between pr-0.5 pl-1">
       <Pill>{t("app.mock")}</Pill>
       <Tooltip content={t("app.simulateDisconnectTip")}>
-        <Button variant="ghost" size="icon-sm" aria-label={t("app.simulateDisconnect")} onClick={() => simulateDisconnect()}><Unplug /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t("app.simulateDisconnect")} onClick={() => simulateDisconnect()}><PlugsIcon /></Button>
       </Tooltip>
     </div>
   );
@@ -40,7 +40,7 @@ function FirstProject() {
   return (
     <div className="mb-3 flex flex-col gap-2 px-2">
       <p className="text-ui text-fg-muted">{t("sidebar.noProjects")}</p>
-      <Button variant="primary" onClick={() => void pickProject()}><FolderPlus />{t("project.add")}</Button>
+      <Button variant="primary" onClick={() => void pickProject()}><FolderPlusIcon />{t("project.add")}</Button>
     </div>
   );
 }

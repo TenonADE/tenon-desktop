@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { ReactNode, RefObject } from "react";
 import { cn } from "@/lib/cn";
 import { Button } from "./button";
@@ -23,7 +23,7 @@ export function DialogPopup({ title, description, children, className, initialFo
             {description && <BaseDialog.Description className="mt-1 text-fg-muted">{description}</BaseDialog.Description>}
           </div>
           <BaseDialog.Close render={<Button variant="ghost" size="icon-sm" aria-label={t("common.close")} />}>
-            <X />
+            <XIcon />
           </BaseDialog.Close>
         </div>
         {children}

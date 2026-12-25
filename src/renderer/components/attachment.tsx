@@ -1,5 +1,5 @@
 // 输入框、待发队列和历史消息共用的附件显示。
-import { File, FileArchive, FileCode, FileImage, FileSpreadsheet, FileText } from "lucide-react";
+import { FileCodeIcon, FileIcon as GenericFileIcon, FileImageIcon, FileTextIcon, FileXlsIcon, FileZipIcon } from "@phosphor-icons/react";
 import { t } from "@/i18n";
 import type { InputAttachment } from "@/state/attachments";
 
@@ -21,10 +21,10 @@ export function attachmentLabel(attachments: readonly InputAttachment[] = []): s
 
 export function FileIcon({ file, className }: { file: InputAttachment; className?: string }) {
   const extension = file.name.split(".").at(-1)!.toLowerCase();
-  const Icon = file.mimeType.startsWith("image/") ? FileImage
-    : /^(zip|gz|tgz|tar|7z|rar)$/.test(extension) ? FileArchive
-    : /^(csv|tsv|xlsx?|numbers)$/.test(extension) ? FileSpreadsheet
-    : /^(jsx?|tsx?|json|py|go|rs|java|c|h|cpp|swift|kt|rb|sh|css|html|xml|ya?ml|toml|sql)$/.test(extension) ? FileCode
-    : /^(txt|md|pdf|docx?|pages|rtf|log)$/.test(extension) ? FileText : File;
+  const Icon = file.mimeType.startsWith("image/") ? FileImageIcon
+    : /^(zip|gz|tgz|tar|7z|rar)$/.test(extension) ? FileZipIcon
+    : /^(csv|tsv|xlsx?|numbers)$/.test(extension) ? FileXlsIcon
+    : /^(jsx?|tsx?|json|py|go|rs|java|c|h|cpp|swift|kt|rb|sh|css|html|xml|ya?ml|toml|sql)$/.test(extension) ? FileCodeIcon
+    : /^(txt|md|pdf|docx?|pages|rtf|log)$/.test(extension) ? FileTextIcon : GenericFileIcon;
   return <Icon aria-hidden className={className} />;
 }

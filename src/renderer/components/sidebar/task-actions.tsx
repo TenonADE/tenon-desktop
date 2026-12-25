@@ -1,5 +1,5 @@
 import type { Group } from "@tenonade/protocol";
-import { AlarmClock, Archive, Ellipsis, MessagesSquare, Pencil, Pin, PinOff, Plus } from "lucide-react";
+import { AlarmIcon, ArchiveIcon, DotsThreeIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, Submenu } from "@/components/ui/menu";
 import { useT } from "@/i18n";
@@ -51,7 +51,7 @@ function PinMenu({ id }: { id: string }) {
     return own && !isScratch(own) ? folderOf(sessionHost(state, id)!.projects, own).name : undefined;
   });
   return (
-    <Submenu icon={<Pin className="size-icon" />} label={t("task.pin")}>
+    <Submenu icon={<PushPinIcon className="size-icon" />} label={t("task.pin")}>
       {(["global", "device", "project"] as const).map((item) => (item !== "project" || project !== undefined) && (
         <MenuCheckboxItem key={item} checked={scope === item} closeOnClick onCheckedChange={(on) => void setPin([id], on ? item : null)}>
           <span className="max-w-56 truncate">{t(PIN_LABELS[item], { name: (item === "device" ? host : project) ?? "" })}</span>
@@ -65,7 +65,7 @@ export function SnoozeMenu({ ids, label }: { ids: string[]; label: string }) {
   const t = useT();
   const now = useApp((state) => state.now);
   return (
-    <Submenu icon={<AlarmClock className="size-icon" />} label={label}>
+    <Submenu icon={<AlarmIcon className="size-icon" />} label={label}>
       {snoozeChoices(now).map(({ label: name, at }) => (
         <MenuItem key={name} onClick={() => void snooze(ids, at)}>
           {t(name)}<span className="ml-auto pl-4 text-meta text-fg-subtle tabular-nums">{whenText(at, now)}</span>
@@ -82,7 +82,7 @@ function ChatGroupMenu({ id }: { id: string }) {
   const state = useApp();
   return (
     <GroupMenu
-      icon={<MessagesSquare className="size-icon" />} label={t("group.chats")} groups={joinableGroups(state, id)} current={state.sessions[id]?.session?.group}
+      icon={<ListChecksIcon className="size-icon" />} label={t("group.chats")} groups={joinableGroups(state, id)} current={state.sessions[id]?.session?.group}
       none={t("group.none")} onPick={(group) => void setChatGroup(id, group)} onCreate={() => useShell.setState({ naming: { sessionId: id } })}
     />
   );
@@ -114,7 +114,7 @@ export function GroupMenu({ icon, label, groups, current, none, onPick, onCreate
       )}
       {none && !groups.length && <p className="max-w-60 px-2 py-1.5 text-meta text-fg-subtle">{none}</p>}
       {(current || groups.length > 0 || none) && <MenuSeparator />}
-      <MenuItem onClick={onCreate}><Plus className="size-icon" />{t("group.create")}</MenuItem>
+      <MenuItem onClick={onCreate}><PlusIcon className="size-icon" />{t("group.create")}</MenuItem>
       {current && <MenuItem onClick={() => onPick(null)}>{t("group.leave")}</MenuItem>}
     </Submenu>
   );
@@ -129,7 +129,7 @@ function Organize({ id }: { id: string }) {
   if (!supported) {
     return (
       <MenuItem onClick={() => void setPin([id], pinned ? null : "global")}>
-        {pinned ? <PinOff className="size-icon" /> : <Pin className="size-icon" />}{t(pinned ? "task.unpin" : "task.pin")}
+        {pinned ? <PushPinSlashIcon className="size-icon" /> : <PushPinIcon className="size-icon" />}{t(pinned ? "task.unpin" : "task.pin")}
       </MenuItem>
     );
   }
@@ -137,7 +137,7 @@ function Organize({ id }: { id: string }) {
     <>
       <PinMenu id={id} />
       {later
-        ? <MenuItem onClick={() => void snooze([id], null)}><AlarmClock className="size-icon" />{t("snooze.cancel")}</MenuItem>
+        ? <MenuItem onClick={() => void snooze([id], null)}><AlarmIcon className="size-icon" />{t("snooze.cancel")}</MenuItem>
         : <SnoozeMenu ids={[id]} label={t("snooze.title")} />}
       <ChatGroupMenu id={id} />
     </>
@@ -181,15 +181,15 @@ export function TaskActions({ id, x, organize, className, top, children }: {
       {children}
       {available && (
         <div className={rowActions} style={{ top }}>
-          <button type="button" aria-label={t("task.archiveOne", { name: title })} title={t("task.archive")} onClick={() => void archiveSessions([id])} className={rowAction}><Archive /></button>
+          <button type="button" aria-label={t("task.archiveOne", { name: title })} title={t("task.archive")} onClick={() => void archiveSessions([id])} className={rowAction}><ArchiveIcon /></button>
           <Menu open={open} onOpenChange={show}>
-            <MenuTrigger ref={button} aria-label={t("task.menu", { name: title })} className={rowAction}><Ellipsis /></MenuTrigger>
+            <MenuTrigger ref={button} aria-label={t("task.menu", { name: title })} className={rowAction}><DotsThreeIcon /></MenuTrigger>
             {/* 改名时焦点交给输入框，不回到按钮。 */}
             <MenuPopup finalFocus={() => input.current ?? true}>
-              <MenuItem onClick={() => setRenaming(true)}><Pencil className="size-icon" />{t("task.rename")}</MenuItem>
+              <MenuItem onClick={() => setRenaming(true)}><PencilSimpleIcon className="size-icon" />{t("task.rename")}</MenuItem>
               {organize && !agent && !session.topicOf && <Organize id={id} />}
               <MenuSeparator />
-              <MenuItem onClick={() => void archiveSessions([id])}><Archive className="size-icon" />{t("task.archive")}</MenuItem>
+              <MenuItem onClick={() => void archiveSessions([id])}><ArchiveIcon className="size-icon" />{t("task.archive")}</MenuItem>
             </MenuPopup>
           </Menu>
         </div>

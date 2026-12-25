@@ -1,5 +1,5 @@
 // 输入框的附件：添加按钮、拖放落点和文字上方的列表。
-import { Paperclip, RotateCw, X } from "lucide-react";
+import { ArrowClockwiseIcon, PaperclipIcon, XIcon } from "@phosphor-icons/react";
 import { useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { FileIcon, formatSize, isImage } from "@/components/attachment";
 import { Spinner } from "@/components/ui/spinner";
@@ -51,7 +51,7 @@ export function AttachButton({ onAdded }: { onAdded(): void }) {
           aria-label={t("attach.add")} aria-disabled={!!reason} aria-description={reason}
           className="px-1.5 aria-disabled:opacity-45" onClick={() => reason ? add([]) : picker.current!.click()}
         >
-          <Paperclip />
+          <PaperclipIcon />
         </ToolButton>
       </Tooltip>
       <input
@@ -90,7 +90,7 @@ export function DropArea({ children }: { children: ReactNode }) {
             "flex h-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-8 text-center text-title",
             reason ? "border-line-strong text-fg-muted" : "border-link bg-selected text-fg",
           )}>
-            <Paperclip aria-hidden className={cn("size-6", !reason && "text-link")} />
+            <PaperclipIcon aria-hidden className={cn("size-6", !reason && "text-link")} />
             {reason ?? t("attach.drop")}
           </div>
         </div>
@@ -136,7 +136,7 @@ function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
           type="button" aria-label={t("attach.retryOf", { name: item.name })} onClick={onRetry}
           className="mr-3 flex h-button-sm shrink-0 items-center gap-1 rounded-md px-1.5 text-meta text-fg-body outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
         >
-          <RotateCw className="size-icon-sm" />{t("attach.retry")}
+          <ArrowClockwiseIcon className="size-icon-sm" />{t("attach.retry")}
         </button>
       )}
       {status === "uploading" && (
@@ -151,7 +151,7 @@ function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
         type="button" aria-label={t("attach.remove", { name: item.name })} onClick={onRemove}
         className="absolute -top-1.5 -right-1.5 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
       >
-        <X className="size-icon-sm" />
+        <XIcon className="size-icon-sm" />
       </button>
     </li>
   );

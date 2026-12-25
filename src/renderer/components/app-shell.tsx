@@ -1,4 +1,4 @@
-import { ChevronRight, MessageSquarePlus, MessageSquareText, ShieldCheck } from "lucide-react";
+import { CaretRightIcon, ChatTextIcon, ChatsIcon, ShieldCheckIcon } from "@phosphor-icons/react";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
@@ -51,7 +51,7 @@ function MainLink({ id }: { id: string }) {
       >
         {name}
       </button>
-      <ChevronRight aria-hidden className="-mx-1 size-icon shrink-0 text-fg-subtle" />
+      <CaretRightIcon aria-hidden className="-mx-1 size-icon shrink-0 text-fg-subtle" />
     </>
   );
 }
@@ -82,15 +82,15 @@ function Header() {
       {topicOf && <MainLink id={topicOf} />}
       {selectedId && agent && <AgentMark id={selectedId} />}
       <h1 title={title} className={selectedId || topicOf ? "min-w-0 truncate text-ui font-medium" : "sr-only"}>{heading}</h1>
-      {topicOf && selectedId && <Pill><MessageSquareText />{t("topic.pill")}</Pill>}
+      {topicOf && selectedId && <Pill><ChatTextIcon />{t("topic.pill")}</Pill>}
       {selectedId && agent && <Pill>{t("app.superAgent")}</Pill>}
       {runtime && <Pill>{runtime}</Pill>}
       {selectedId && <MirrorPill sessionId={selectedId} />}
       {unattended && (
-        <Pill className="border-status-waiting text-status-waiting"><ShieldCheck />{t("app.unattended")}</Pill>
+        <Pill className="border-status-waiting text-status-waiting"><ShieldCheckIcon />{t("app.unattended")}</Pill>
       )}
       <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
-        {selectedId && canOpen && <Button size="sm" onClick={() => newTopic(selectedId)}><MessageSquarePlus />{t("topic.open")}</Button>}
+        {selectedId && canOpen && <Button size="sm" onClick={() => newTopic(selectedId)}><ChatsIcon />{t("topic.open")}</Button>}
         {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
         {selectedId && <OverviewButton sessionId={selectedId} />}
         {selectedId && <BoardButton sessionId={selectedId} />}

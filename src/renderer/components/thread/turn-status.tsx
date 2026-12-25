@@ -7,7 +7,7 @@ import { useT } from "@/i18n";
 import { cardClass } from "./row";
 import { Elapsed } from "./elapsed";
 import { useProjectRoot } from "./scope";
-import { CircleSlash, TriangleAlert } from "lucide-react";
+import { ProhibitIcon, WarningIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
 
 const NineDots = () => (
@@ -52,7 +52,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
   if (last?.status === "failed") {
     return (
       <div role="alert" className={cn(cardClass, "flex gap-2.5 px-3.5 py-2.5")}>
-        <TriangleAlert className="mt-0.5 size-icon-toolbar shrink-0 text-status-error" />
+        <WarningIcon className="mt-0.5 size-icon-toolbar shrink-0 text-status-error" />
         <span className="selectable min-w-0 break-words text-fg">
           {failureText(last)}
           {took && <span className="mt-0.5 block text-meta text-fg-subtle">{took}</span>}
@@ -61,7 +61,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
     );
   }
   if (last?.status === "cancelled") {
-    return <div className="flex h-5 items-center gap-2 text-ui text-fg-subtle"><CircleSlash className="size-icon" />{t("turn.interrupted")}{took && ` · ${took}`}</div>;
+    return <div className="flex h-5 items-center gap-2 text-ui text-fg-subtle"><ProhibitIcon className="size-icon" />{t("turn.interrupted")}{took && ` · ${took}`}</div>;
   }
   return null;
 }

@@ -1,6 +1,6 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ContextRefreshItem, ContextSection } from "@tenonade/protocol";
-import { ChevronRight, Layers } from "lucide-react";
+import { CaretRightIcon, StackIcon } from "@phosphor-icons/react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { compact } from "@/lib/usage";
@@ -28,15 +28,15 @@ export function ContextRefreshRow({ item, sessionId }: { item: ContextRefreshIte
   const t = useT();
   const [open, setOpen] = useExpanded(item.id);
   if (item.status === "failed") {
-    return <InfoRow icon={<Layers className="text-status-error" />} title={t("contextRefresh.failed")}>{item.reason}</InfoRow>;
+    return <InfoRow icon={<StackIcon className="text-status-error" />} title={t("contextRefresh.failed")}>{item.reason}</InfoRow>;
   }
   const sections = item.sections.filter(({ text, error }) => text || error);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} disabled={sections.length === 0} className="text-ui text-fg-muted">
       <Collapsible.Trigger className="group flex h-row max-w-full items-center gap-2 rounded-md pr-2 text-left outline-none transition-colors enabled:hover:bg-hover enabled:hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
-        <IconChip><Layers /></IconChip>
+        <IconChip><StackIcon /></IconChip>
         <span className="min-w-0 truncate">{t("contextRefresh.done")} · {t("contextRefresh.tokens", { tokens: compact(item.estimatedTokens) })}</span>
-        {sections.length > 0 && <ChevronRight className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />}
+        {sections.length > 0 && <CaretRightIcon className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />}
       </Collapsible.Trigger>
       <Fold>
         <div className={cn(cardClass, "mt-1 ml-7.5 space-y-2 px-3 py-2")}>

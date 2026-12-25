@@ -1,5 +1,5 @@
 import type { PluginIcon } from "@tenonade/protocol";
-import { Blocks, ChevronDown, MessagesSquare, Settings, SquarePen, Waypoints, type LucideIcon } from "lucide-react";
+import { CaretDownIcon, GearSixIcon, ListChecksIcon, NotePencilIcon, PuzzlePieceIcon, TreeStructureIcon, type Icon as IconType } from "@phosphor-icons/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Kbd } from "@/components/ui/kbd";
@@ -19,12 +19,12 @@ import { useNeeds } from "./sidebar/needs-you";
 import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
 function RailButton({ icon: Icon, label, description, keys, active, onClick, children }: {
-  icon: LucideIcon | PluginIcon; label: string; description?: string; keys?: string; active?: boolean; onClick(): void; children?: ReactNode;
+  icon: IconType | PluginIcon; label: string; description?: string; keys?: string; active?: boolean; onClick(): void; children?: ReactNode;
 }) {
   return (
     <Tooltip content={label} shortcut={keys} side="right">
       <button type="button" aria-label={label} aria-description={description} aria-current={active || undefined} onClick={onClick} className={cn(railButton, "relative")}>
-        {typeof Icon === "string" ? <PanelIcon name={Icon} /> : <Icon />}
+        {typeof Icon === "string" ? <PanelIcon name={Icon} weight={active ? "fill" : "regular"} /> : <Icon weight={active ? "fill" : "regular"} />}
         {children}
       </button>
     </Tooltip>
@@ -43,15 +43,15 @@ function NewMenu() {
     <Menu>
       <Tooltip content={t("app.newMore")} side="right">
         <MenuTrigger aria-label={t("app.newMore")} className="no-drag -mt-1 flex h-4 w-9 shrink-0 items-center justify-center rounded-md text-fg-subtle outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover data-popup-open:text-fg">
-          <ChevronDown className="size-icon" />
+          <CaretDownIcon className="size-icon" />
         </MenuTrigger>
       </Tooltip>
       <MenuPopup side="right">
         <MenuItem onClick={() => newDraft()}>
-          <SquarePen className="size-icon-toolbar text-fg-muted" /><span className="flex-1 pr-4">{t("app.newSession")}</span><Kbd>{shortcut("N")}</Kbd>
+          <NotePencilIcon className="size-icon-toolbar text-fg-muted" /><span className="flex-1 pr-4">{t("app.newSession")}</span><Kbd>{shortcut("N")}</Kbd>
         </MenuItem>
         <MenuItem disabled={agent.status === "starting"} onClick={() => void openSuperAgent(agent)}>
-          <Waypoints className="size-icon-toolbar text-fg-muted" />{superAgentLabel(agent)}
+          <TreeStructureIcon className="size-icon-toolbar text-fg-muted" />{superAgentLabel(agent)}
         </MenuItem>
       </MenuPopup>
     </Menu>
@@ -85,7 +85,7 @@ function TasksButton() {
   }
   return (
     <RailButton
-      icon={MessagesSquare} label={t("sidebar.tasks")} description={badge ? t("needs.count", { count: badge }) : undefined}
+      icon={ListChecksIcon} label={t("sidebar.tasks")} description={badge ? t("needs.count", { count: badge }) : undefined}
       active={!full && (!!selectedId || topic)} onClick={openTasks}
     >
       {badge > 0 && (
@@ -120,15 +120,15 @@ export function Rail() {
   const plugins = useApp((state) => shown.some((id) => state.hosts[id]?.features.plugins));
   return (
     <div role="group" aria-label={t("sidebar.entries")} className="drag relative z-10 flex w-13 shrink-0 flex-col items-center gap-1 border-r border-line bg-sidebar pt-[17px] pb-3">
-      <RailButton icon={SquarePen} label={t("app.newSession")} keys={shortcut("N")} active={!page && !selectedId && !topic} onClick={() => newDraft()} />
+      <RailButton icon={NotePencilIcon} label={t("app.newSession")} keys={shortcut("N")} active={!page && !selectedId && !topic} onClick={() => newDraft()} />
       <NewMenu />
       <span className="my-1 h-px w-4.5 bg-line-strong" />
       <TasksButton />
       {pages.map((id) => <PageButton key={id.slice(id.indexOf("/"))} id={id} />)}
-      {plugins && <RailButton icon={Blocks} label={t("pages.plugins")} active={page === "plugins"} onClick={() => togglePage("plugins", page === "plugins")} />}
+      {plugins && <RailButton icon={PuzzlePieceIcon} label={t("pages.plugins")} active={page === "plugins"} onClick={() => togglePage("plugins", page === "plugins")} />}
       <span className="flex-1" />
       <HostsMenu />
-      <RailButton icon={Settings} label={t("app.settings")} keys={shortcut(",")} active={page === "settings"} onClick={() => togglePage("settings", page === "settings")} />
+      <RailButton icon={GearSixIcon} label={t("app.settings")} keys={shortcut(",")} active={page === "settings"} onClick={() => togglePage("settings", page === "settings")} />
     </div>
   );
 }

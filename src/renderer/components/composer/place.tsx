@@ -1,5 +1,5 @@
 import type { DisplayIcon, ManagedRemoteProject } from "@tenonade/protocol";
-import { ChevronDown, FolderPlus, Puzzle } from "lucide-react";
+import { CaretDownIcon, FolderPlusIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
@@ -80,7 +80,7 @@ function ComputerPicker() {
         <HostIcon hostId={current} />
         <span className="max-w-32 truncate @max-[480px]:hidden">{name}</span>
         <LocalMark hostId={current} />
-        <ChevronDown className="size-icon-sm!" />
+        <CaretDownIcon className="size-icon-sm!" />
       </MenuTrigger>
       <MenuPopup>
         <MenuRadioGroup value={current} onValueChange={(id: string) => { if (id !== current) void choose(id); }}>
@@ -166,7 +166,7 @@ function ProjectButton({ label, icon }: { label: string; icon?: DisplayIcon }) {
     <>
       <ProjectIcon icon={icon} />
       <span className="max-w-48 truncate">{label}</span>
-      <ChevronDown className="size-icon-sm!" />
+      <CaretDownIcon className="size-icon-sm!" />
     </>
   );
 }
@@ -205,7 +205,7 @@ export function ProjectPicker() {
               startAddProject(draft.hostId);
             }}
           >
-            <FolderPlus className="size-icon text-fg-subtle" />{t("project.add")}
+            <FolderPlusIcon className="size-icon text-fg-subtle" />{t("project.add")}
           </button>
         )}
       </PopoverPopup>
@@ -247,7 +247,7 @@ export function ProjectPicker() {
             </div>
           );
         })}
-        {canAdd && <MenuItem onClick={() => startAddProject(draft.hostId)}><FolderPlus className="size-icon text-fg-subtle" />{t("project.add")}</MenuItem>}
+        {canAdd && <MenuItem onClick={() => startAddProject(draft.hostId)}><FolderPlusIcon className="size-icon text-fg-subtle" />{t("project.add")}</MenuItem>}
       </MenuPopup>
     </Menu>
   );
@@ -267,9 +267,9 @@ export function PluginPicker() {
   return (
     <Menu>
       <MenuTrigger render={<ToolButton strip />}>
-        <Puzzle />
+        <PuzzlePieceIcon />
         <span>{on.size ? t("composer.pluginsBound", { count: on.size }) : t("composer.plugins")}</span>
-        <ChevronDown className="size-icon-sm!" />
+        <CaretDownIcon className="size-icon-sm!" />
       </MenuTrigger>
       <MenuPopup>
         <MenuLabel>{t("composer.bindPlugins")}</MenuLabel>

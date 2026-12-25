@@ -1,5 +1,5 @@
 import type { Project, Session } from "@tenonade/protocol";
-import { AtSign, X } from "lucide-react";
+import { AtIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Popover, PopoverPopup } from "@/components/composer/popover";
@@ -253,7 +253,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
           <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : id} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
             aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>
           <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
-            onClick={() => change(text.replace("@" + title, ""), mentions.filter((m) => m.id !== id))}><X /></Button>
+            onClick={() => change(text.replace("@" + title, ""), mentions.filter((m) => m.id !== id))}><XIcon /></Button>
         </span>;
       })}
     </div>
@@ -267,7 +267,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         change(value);
         search(value, start.length);
         focus(start.length);
-      }}><AtSign /></ToolButton>
+      }}><AtIcon /></ToolButton>
     </Tooltip>
   );
   return { text, mentions, attachments, focus, box, popup, links, trigger, field: {

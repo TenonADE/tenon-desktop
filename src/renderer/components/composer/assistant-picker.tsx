@@ -1,5 +1,5 @@
 import type { ModelOptionDescriptor, Runtime, SessionConfig } from "@tenonade/protocol";
-import { ChevronDown, RefreshCw, Zap } from "lucide-react";
+import { ArrowsClockwiseIcon, CaretDownIcon, LightningIcon } from "@phosphor-icons/react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,7 @@ export function RefreshButton({ runtimeId }: { runtimeId: string }) {
   };
   return (
     <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void refresh()}>
-      {refreshing ? <Spinner /> : <RefreshCw />}{t("common.refresh")}
+      {refreshing ? <Spinner /> : <ArrowsClockwiseIcon />}{t("common.refresh")}
     </Button>
   );
 }
@@ -262,8 +262,8 @@ export function AssistantPicker() {
           <HarnessMark name={runtime?.harness ?? ""} />
           <span className={cn("max-w-48 truncate", config.modelId && "font-medium text-link")}>{label}</span>
           {depth && <span className="@max-[560px]:hidden">{depth}</span>}
-          {fast && <Zap className="size-icon-sm! @max-[560px]:hidden" aria-label={t("option.fast")} />}
-          <ChevronDown className="size-icon-sm!" />
+          {fast && <LightningIcon className="size-icon-sm! @max-[560px]:hidden" aria-label={t("option.fast")} />}
+          <CaretDownIcon className="size-icon-sm!" />
         </PopoverTrigger>
       </Tooltip>
       <PopoverPopup

@@ -1,4 +1,4 @@
-import { ChartColumn } from "lucide-react";
+import { ChartBarIcon } from "@phosphor-icons/react";
 import { useEffect, type ReactNode } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
@@ -35,7 +35,7 @@ export function Usage({ id }: { id: string }) {
         : <><Bar ratio={highest} className="w-5" />{percent(highest)}</>)}
       {full !== undefined ? button(t("usage.context"), full, undefined,
         <><Ring ratio={full} /><span className="@max-[400px]:hidden">{percent(full)}</span></>)
-        : measured && button(t("usage.title"), undefined, undefined, <ChartColumn />)}
+        : measured && button(t("usage.title"), undefined, undefined, <ChartBarIcon />)}
     </>
   );
 }

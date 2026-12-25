@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { WarningIcon } from "@phosphor-icons/react";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/cn";
@@ -22,7 +22,7 @@ function Hop({ className }: { className: string }) {
 export function StatusMark({ status }: { status: Exclude<RowStatus, "idle"> }) {
   switch (status) {
     case "waiting": return <StatusDot tone="waiting" className="animate-none ring-3 ring-status-waiting-surface" />;
-    case "error": return <TriangleAlert aria-hidden className="size-icon text-status-error" />;
+    case "error": return <WarningIcon aria-hidden className="size-icon text-status-error" />;
     case "running": return <Hop className="text-status-running" />;
     case "background": return <Hop className="text-status-background" />;
     case "starting": return <Spinner className="text-status-starting" />;

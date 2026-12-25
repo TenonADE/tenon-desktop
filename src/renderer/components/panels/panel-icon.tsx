@@ -1,20 +1,23 @@
 import type { PluginIcon } from "@tenonade/protocol";
 import {
-  Activity, Book, Bot, Box, Bug, Calendar, ChartColumn, Clock, CircleCheck, Cloud, Code, Database, Diff, Download, Eye, File, Folder,
-  Gauge, GitBranch, GitCommitHorizontal, Globe, History, Image, Inbox, Key, Layers, Link, List, MessageSquare, Monitor, Network, Package, Play,
-  Search, Server, Settings, Shield, Sparkles, SquareTerminal, Table, Tag, Trash, TriangleAlert, User, Waypoints, Wrench, type LucideIcon,
-} from "lucide-react";
+  BookOpenIcon, BugIcon, CalendarIcon, ChartBarIcon, ChatTextIcon, CheckCircleIcon, ClockCounterClockwiseIcon, ClockIcon, CloudIcon, CodeIcon,
+  CubeIcon, DatabaseIcon, DownloadSimpleIcon, EyeIcon, FileIcon, FolderIcon, GaugeIcon, GearSixIcon, GitBranchIcon, GitCommitIcon, GlobeIcon,
+  HardDrivesIcon, ImageIcon, KeyIcon, LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, MonitorIcon, NetworkIcon, PackageIcon, PlayIcon,
+  PlusMinusIcon, PulseIcon, RobotIcon, ShieldIcon, SparkleIcon, StackIcon, TableIcon, TagIcon, TerminalWindowIcon, TrashIcon, TrayIcon,
+  TreeStructureIcon, UserIcon, WarningIcon, WrenchIcon, type Icon as IconType, type IconWeight,
+} from "@phosphor-icons/react";
 
-const ICONS: Record<PluginIcon, LucideIcon> = {
-  activity: Activity, alert: TriangleAlert, book: Book, bot: Bot, box: Box, bug: Bug, calendar: Calendar, chart: ChartColumn,
-  chat: MessageSquare, check: CircleCheck, clock: Clock, cloud: Cloud, code: Code, database: Database, diff: Diff, download: Download, eye: Eye,
-  file: File, folder: Folder, gauge: Gauge, "git-branch": GitBranch, "git-commit": GitCommitHorizontal, globe: Globe, history: History,
-  image: Image, inbox: Inbox, key: Key, layers: Layers, link: Link, list: List, monitor: Monitor, network: Network, package: Package, play: Play,
-  search: Search, server: Server, settings: Settings, shield: Shield, sparkles: Sparkles, table: Table, tag: Tag, terminal: SquareTerminal,
-  tool: Wrench, trash: Trash, user: User, waypoints: Waypoints,
+const ICONS: Record<PluginIcon, IconType> = {
+  activity: PulseIcon, alert: WarningIcon, book: BookOpenIcon, bot: RobotIcon, box: CubeIcon, bug: BugIcon, calendar: CalendarIcon,
+  chart: ChartBarIcon, chat: ChatTextIcon, check: CheckCircleIcon, clock: ClockIcon, cloud: CloudIcon, code: CodeIcon, database: DatabaseIcon,
+  diff: PlusMinusIcon, download: DownloadSimpleIcon, eye: EyeIcon, file: FileIcon, folder: FolderIcon, gauge: GaugeIcon, "git-branch": GitBranchIcon,
+  "git-commit": GitCommitIcon, globe: GlobeIcon, history: ClockCounterClockwiseIcon, image: ImageIcon, inbox: TrayIcon, key: KeyIcon,
+  layers: StackIcon, link: LinkSimpleIcon, list: ListBulletsIcon, monitor: MonitorIcon, network: NetworkIcon, package: PackageIcon, play: PlayIcon,
+  search: MagnifyingGlassIcon, server: HardDrivesIcon, settings: GearSixIcon, shield: ShieldIcon, sparkles: SparkleIcon, table: TableIcon,
+  tag: TagIcon, terminal: TerminalWindowIcon, tool: WrenchIcon, trash: TrashIcon, user: UserIcon, waypoints: TreeStructureIcon,
 };
 
-export function PanelIcon({ name, className }: { name: PluginIcon; className?: string }) {
+export function PanelIcon({ name, weight, className }: { name: PluginIcon; weight?: IconWeight; className?: string }) {
   const Icon = ICONS[name];
-  return <Icon aria-hidden className={className} />;
+  return <Icon aria-hidden weight={weight} className={className} />;
 }

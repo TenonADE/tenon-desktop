@@ -1,6 +1,9 @@
 // ⌘K 命令面板：找任务、项目，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Blocks, FolderPlus, LayoutList, PanelLeft, PanelRight, Settings, SquarePen, SunMoon, Waypoints, type LucideIcon } from "lucide-react";
+import {
+  CircleHalfIcon, FolderPlusIcon, GearSixIcon, ListDashesIcon, NotePencilIcon, PuzzlePieceIcon, SidebarSimpleIcon, TreeStructureIcon,
+  type Icon as IconType,
+} from "@phosphor-icons/react";
 import { useState } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
@@ -19,7 +22,7 @@ import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agen
 interface Action {
   id: string;
   title: string;
-  icon: LucideIcon;
+  icon: IconType;
   keys?: string;
   run(): void;
 }
@@ -41,19 +44,19 @@ function useActions(): Action[] {
   const canAdd = useApp(canAddProject) && shown.includes(LOCAL_HOST);
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return [
-    { id: "new", title: t("app.newSession"), icon: SquarePen, keys: shortcut("N"), run: () => newDraft() },
-    ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlus, run: () => void pickProject() }] : []),
-    ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: Waypoints, run: () => void openSuperAgent(agent) }] : []),
-    ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: LayoutList, keys: shortcut("⇧O"), run: toggleOverview }] : []),
-    ...(full ? [] : [{ id: "sidebar", title: t("palette.toggleSidebar"), icon: PanelLeft, keys: shortcut("B"), run: toggleSidebar }]),
-    ...(panels && !onPage ? [{ id: "panels", title: t("panels.title"), icon: PanelRight, keys: shortcut("\\"), run: togglePanels }] : []),
+    { id: "new", title: t("app.newSession"), icon: NotePencilIcon, keys: shortcut("N"), run: () => newDraft() },
+    ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlusIcon, run: () => void pickProject() }] : []),
+    ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: TreeStructureIcon, run: () => void openSuperAgent(agent) }] : []),
+    ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: ListDashesIcon, keys: shortcut("⇧O"), run: toggleOverview }] : []),
+    ...(full ? [] : [{ id: "sidebar", title: t("palette.toggleSidebar"), icon: SidebarSimpleIcon, keys: shortcut("B"), run: toggleSidebar }]),
+    ...(panels && !onPage ? [{ id: "panels", title: t("panels.title"), icon: SidebarSimpleIcon, keys: shortcut("\\"), run: togglePanels }] : []),
     // 只有一套深浅的主题不能切换。
     ...(!theme || (theme.light && theme.dark) ? [{
-      id: "theme", title: t(dark ? "palette.toLight" : "palette.toDark"), icon: SunMoon,
+      id: "theme", title: t(dark ? "palette.toLight" : "palette.toDark"), icon: CircleHalfIcon,
       run: () => void changeTheme({ appearance: dark ? "light" : "dark" }),
     }] : []),
-    ...(plugins ? [{ id: "plugins", title: t("pages.plugins"), icon: Blocks, run: () => setPage("plugins") }] : []),
-    { id: "settings", title: t("app.settings"), icon: Settings, keys: shortcut(","), run: () => setPage("settings") },
+    ...(plugins ? [{ id: "plugins", title: t("pages.plugins"), icon: PuzzlePieceIcon, run: () => setPage("plugins") }] : []),
+    { id: "settings", title: t("app.settings"), icon: GearSixIcon, keys: shortcut(","), run: () => setPage("settings") },
   ];
 }
 

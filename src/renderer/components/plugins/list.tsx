@@ -1,6 +1,6 @@
 // 插件页：两列卡片列出已安装的插件，点卡片进入详情；本机可从目录安装。
 import type { PluginInfo, PluginPreview } from "@tenonade/protocol";
-import { ArrowLeft, FolderOpen } from "lucide-react";
+import { ArrowLeftIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { HostPicker } from "@/components/computers/host-picker";
 import { Button } from "@/components/ui/button";
@@ -87,7 +87,7 @@ export function PluginsPage() {
   return (
     <section aria-label={t("pages.plugins")} className="@container flex min-h-0 flex-1 flex-col">
       <TopBar hostId={host.id}>
-        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={back}><ArrowLeft />{t("pages.back")}</Button>
+        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={back}><ArrowLeftIcon />{t("pages.back")}</Button>
         <HostPicker ids={ids} value={host.id} onChange={(id) => { setSelected(undefined); pickPageHost("plugins", id); }} />
       </TopBar>
       <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
@@ -99,7 +99,7 @@ export function PluginsPage() {
               <h2 className="min-w-0 flex-1 text-page font-medium tracking-[-0.01em] text-fg">{t("pages.plugins")}</h2>
               {local && (
                 <Button size="sm" disabled={picking} onClick={() => void pick()}>
-                  {picking ? <Spinner /> : <FolderOpen />}{t("plugin.installFromDir")}
+                  {picking ? <Spinner /> : <FolderOpenIcon />}{t("plugin.installFromDir")}
                 </Button>
               )}
             </div>

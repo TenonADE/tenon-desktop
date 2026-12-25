@@ -1,5 +1,5 @@
 // 任务设置弹窗：自动放行、委派授权（只读）、交办工具、换助手、插件绑定和附加内容明细。总管改用它自己的设置页。
-import { Settings2 } from "lucide-react";
+import { SlidersIcon } from "@phosphor-icons/react";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
@@ -37,7 +37,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
     <>
       <Tooltip content={label} side="bottom">
         <Button variant="ghost" size="icon-sm" aria-label={label} onClick={() => setOpen(true)}>
-          <Settings2 />
+          <SlidersIcon />
         </Button>
       </Tooltip>
       <Dialog open={open} onOpenChange={setOpen}>

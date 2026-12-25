@@ -1,6 +1,6 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolItem } from "@tenonade/protocol";
-import { ChevronDown, FileText } from "lucide-react";
+import { CaretDownIcon, FileTextIcon } from "@phosphor-icons/react";
 import { useContext, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { projectPath } from "@/lib/file-refs";
@@ -33,7 +33,7 @@ function FileRow({ id, file, root }: { id: string; file: FileChange; root: strin
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <RowTrigger label={linked ? path : undefined} open={open} className={rowClass} title={file.path}>
-        <FileText className="text-fg-subtle" />
+        <FileTextIcon className="text-fg-subtle" />
         {linked ? (
           <span className="flex min-w-0 flex-1">
             <FileLink target={{ type: "diff", path: file.path }} className={cn(rowLinkClass, "flex min-w-0")}><FilePath path={path} /></FileLink>
@@ -71,7 +71,7 @@ export function ChangesCard({ id, edits }: { id: string; edits: ToolItem[] }) {
         <>
           <Fold>{files.slice(PREVIEW).map(row)}</Fold>
           <Collapsible.Trigger className={cn(rowClass, "text-fg-subtle")}>
-            <ChevronDown className={cn("transition-transform", all && "rotate-180")} />
+            <CaretDownIcon className={cn("transition-transform", all && "rotate-180")} />
             {all ? t("steps.collapse") : t("steps.showMoreFiles", { count: files.length - PREVIEW })}
           </Collapsible.Trigger>
         </>

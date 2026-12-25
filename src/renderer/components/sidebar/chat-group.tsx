@@ -1,6 +1,6 @@
 // 分组的标题行、菜单和收起时的状态。
 import type { Group } from "@tenonade/protocol";
-import { Archive, Pencil, Pin, Plus, Ungroup } from "lucide-react";
+import { ArchiveIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, SelectionSlashIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
@@ -27,10 +27,10 @@ export function GroupItems({ list, group, onDissolve, children }: { list: "sessi
   const t = useT();
   return (
     <>
-      <MenuItem onClick={() => useShell.setState({ naming: { list, group } })}><Pencil className="size-icon" />{t("task.rename")}</MenuItem>
+      <MenuItem onClick={() => useShell.setState({ naming: { list, group } })}><PencilSimpleIcon className="size-icon" />{t("task.rename")}</MenuItem>
       {children}
       <MenuSeparator />
-      <MenuItem onClick={onDissolve}><Ungroup className="size-icon" />{t("group.dissolve")}</MenuItem>
+      <MenuItem onClick={onDissolve}><SelectionSlashIcon className="size-icon" />{t("group.dissolve")}</MenuItem>
     </>
   );
 }
@@ -67,11 +67,11 @@ export function ChatGroup({ id, tasks, x, container, renderRow }: {
           label: t("group.menu", { name }),
           items: (
             <>
-              {draft && <MenuItem onClick={() => newDraft({ ...draft, group: { id, name } })}><Plus className="size-icon" />{t("group.newTask")}</MenuItem>}
+              {draft && <MenuItem onClick={() => newDraft({ ...draft, group: { id, name } })}><PlusIcon className="size-icon" />{t("group.newTask")}</MenuItem>}
               <GroupItems list="sessions" group={{ id, name }} onDissolve={() => void updateGroup("sessions", id, null)}>
-                <MenuItem onClick={() => void setPin(members, "global")}><Pin className="size-icon" />{t("group.pin")}</MenuItem>
+                <MenuItem onClick={() => void setPin(members, "global")}><PushPinIcon className="size-icon" />{t("group.pin")}</MenuItem>
                 <SnoozeMenu ids={members} label={t("group.snooze")} />
-                <MenuItem onClick={() => void archiveSessions(members)}><Archive className="size-icon" />{t("group.archive")}</MenuItem>
+                <MenuItem onClick={() => void archiveSessions(members)}><ArchiveIcon className="size-icon" />{t("group.archive")}</MenuItem>
               </GroupItems>
             </>
           ),

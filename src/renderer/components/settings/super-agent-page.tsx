@@ -1,6 +1,6 @@
 // 总管设置页：盖在它的对话上面，侧栏照常显示。Esc 或返回回到对话。
 import type { AvatarUpdate, SetSuperAgentSettings } from "@tenonade/protocol";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { AssistantPicker } from "@/components/composer/assistant-picker";
@@ -277,7 +277,7 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
   return (
     <section aria-label={t("agent.title")} className="absolute inset-0 flex flex-col">
       <TopBar hostId={host.id}>
-        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeft />{t("pages.back")}</Button>
+        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
         <h2 className="shrink-0 text-title font-semibold text-fg">{t("agent.title")}</h2>
         <span className="min-w-0 truncate text-ui text-fg-muted">{title}</span>
       </TopBar>
@@ -318,7 +318,7 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
           {contextRefresh && (
             <SettingsGroup
               title={t("tidy.title")} description={t("agent.tidyDesc", { name: host.name })}
-              action={<Button size="sm" onClick={() => { useShell.setState({ tidyHost: host.id }); setPage("settings"); }}>{t("agent.tidyOpen")}<ChevronRight /></Button>}
+              action={<Button size="sm" onClick={() => { useShell.setState({ tidyHost: host.id }); setPage("settings"); }}>{t("agent.tidyOpen")}<CaretRightIcon /></Button>}
             >{null}</SettingsGroup>
           )}
         </div>

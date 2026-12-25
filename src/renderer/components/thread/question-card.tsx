@@ -1,6 +1,6 @@
 // 提问：待回答时是输入框上方的表单，回答后在消息流里留一张卡，保留问题和答案。
 import { canRespondToItem, type QuestionItem } from "@tenonade/protocol";
-import { Check, CircleCheck, CircleX } from "lucide-react";
+import { CheckCircleIcon, CheckIcon, XCircleIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -27,7 +27,7 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
   return (
     <div className={cn(cardClass, "selectable px-4 pt-3 pb-3.5")}>
       <div className="flex items-center gap-2.5 font-medium text-fg [&_svg]:size-icon-toolbar [&_svg]:shrink-0">
-        {expired ? <CircleX className="text-fg-subtle" /> : <CircleCheck className="text-status-success" />}
+        {expired ? <XCircleIcon className="text-fg-subtle" /> : <CheckCircleIcon className="text-status-success" />}
         <span>{expired ? t("common.expired") : device ? t("question.answeredOn", { name: device }) : t("question.answered")}</span>
         {item.elicitation && (
           <span className="min-w-0 truncate font-normal text-fg-subtle">{t("mcp.from", { name: item.elicitation.serverName })}</span>
@@ -76,7 +76,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
               title={option.description}
               onClick={() => toggle(option.id)}
             >
-              {selected.includes(option.id) && <Check />}
+              {selected.includes(option.id) && <CheckIcon />}
               {option.label}
             </Button>
           ))}

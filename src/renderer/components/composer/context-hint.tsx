@@ -1,4 +1,4 @@
-import { TriangleAlert, X } from "lucide-react";
+import { WarningIcon, XIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -12,7 +12,7 @@ import { RefreshAction } from "./usage-details";
 function Hint({ text, children }: { text: string; children: ReactNode }) {
   return (
     <div role="note" className="mx-3 flex min-h-8.5 flex-wrap items-center gap-x-2 gap-y-1 rounded-t-xl border border-b-0 border-line bg-sunken py-1 pr-2 pl-3 text-meta">
-      <TriangleAlert aria-hidden className="size-icon shrink-0 text-status-waiting" />
+      <WarningIcon aria-hidden className="size-icon shrink-0 text-status-waiting" />
       <span className="min-w-0 flex-1 text-status-waiting">{text}</span>
       {children}
     </div>
@@ -52,7 +52,7 @@ export function TopicHint({ id }: { id: string }) {
         variant="ghost" size="icon-sm" aria-label={t("common.close")}
         onClick={() => useShell.setState(({ quietTopics }) => ({ quietTopics: { ...quietTopics, [id]: true } }))}
       >
-        <X />
+        <XIcon />
       </Button>
     </Hint>
   );

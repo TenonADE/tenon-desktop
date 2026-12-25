@@ -1,5 +1,5 @@
 // 侧栏的行：层级的缩进、标题行，以及悬停时换成按钮的行尾。
-import { ChevronRight, Ellipsis } from "lucide-react";
+import { CaretRightIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
 import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";
@@ -19,7 +19,7 @@ export const rowActions = "absolute top-1/2 right-1.5 flex -translate-y-1/2 gap-
 export const rowAction = "flex size-5 items-center justify-center rounded-sm text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover [&_svg]:size-icon";
 
 export const Chevron = ({ open, className }: { open: boolean; className?: string }) =>
-  <ChevronRight aria-hidden className={cn("size-icon-sm shrink-0 text-fg-subtle transition-[transform,opacity]", open && "rotate-90", className)} />;
+  <CaretRightIcon aria-hidden className={cn("size-icon-sm shrink-0 text-fg-subtle transition-[transform,opacity]", open && "rotate-90", className)} />;
 
 const levels = {
   host: "h-[calc(var(--tn-size-row)+4px)] text-title font-semibold text-fg",
@@ -73,7 +73,7 @@ export function HeadRow({ level, heading: Heading = "h3", x, open, onToggle, ico
         {actions}
         {menu && (
           <Menu open={menuOpen} onOpenChange={setMenuOpen}>
-            <MenuTrigger aria-label={menu.label} className={rowAction}><Ellipsis /></MenuTrigger>
+            <MenuTrigger aria-label={menu.label} className={rowAction}><DotsThreeIcon /></MenuTrigger>
             <MenuPopup align="end">{menu.items}</MenuPopup>
           </Menu>
         )}

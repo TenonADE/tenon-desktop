@@ -1,7 +1,7 @@
 // 带搜索框的列表弹窗，命令面板和浏览记录共用。内容放在 Autocomplete.Root 里。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
-import { Search } from "lucide-react";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import { Kbd } from "./kbd";
@@ -13,7 +13,7 @@ export const searchItem =
 export function SearchField({ label, placeholder }: { label: string; placeholder: string }) {
   return (
     <div className="flex h-12 items-center gap-2.5 border-b border-line px-4">
-      <Search aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />
+      <MagnifyingGlassIcon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />
       <Autocomplete.Input
         aria-label={label} placeholder={placeholder}
         className="min-w-0 flex-1 bg-transparent text-title text-fg outline-none placeholder:text-fg-subtle"

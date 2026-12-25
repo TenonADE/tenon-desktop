@@ -1,5 +1,5 @@
 import type { QuestionBatchItem } from "@tenonade/protocol";
-import { Check, SkipForward } from "lucide-react";
+import { CheckIcon, SkipForwardIcon } from "@phosphor-icons/react";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -107,7 +107,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
 function Settled({ item: { questions, results } }: Props) {
   const t = useT();
   const skipped = questions.length - (results?.filter(isAnswered).length ?? 0);
-  const Icon = results ? Check : SkipForward;
+  const Icon = results ? CheckIcon : SkipForwardIcon;
   return (
     <section className="selectable rounded-xl border border-line px-4 py-3 text-ui">
       <p className="flex items-center gap-2 font-medium text-fg">

@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { Check, Eye, Pencil, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { CheckIcon, EyeIcon, PencilSimpleIcon, ShieldCheckIcon, ShieldIcon, ShieldWarningIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 import type { SessionConfig } from "@tenonade/protocol";
 import { Menu, MenuPopup, MenuRadioGroup, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -12,7 +12,7 @@ import { useTarget } from "./target";
 import { ToolButton } from "./tool-button";
 
 const icons = {
-  "approval-required": Shield, "auto-accept-edits": Pencil, auto: ShieldCheck, "full-access": ShieldAlert, plan: Eye,
+  "approval-required": ShieldIcon, "auto-accept-edits": PencilSimpleIcon, auto: ShieldCheckIcon, "full-access": ShieldWarningIcon, plan: EyeIcon,
 } satisfies Record<Mode, unknown>;
 
 const chosen = (config: SessionConfig): Mode | "" => config.planMode ? "plan" : config.permissionMode ?? "";
@@ -26,10 +26,10 @@ export function PermissionMenu() {
   const modes = modesOf(runtime);
   if (modes.length === 0) return null;
   const mode = modeOf(config, runtime);
-  const Icon = mode ? icons[mode] : SlidersHorizontal;
+  const Icon = mode ? icons[mode] : SlidersHorizontalIcon;
   const fallback = runtime.capabilities.defaultPermissionMode;
 
-  const item = (value: Mode | "", ItemIcon: typeof Shield, name: string, hint: string) => (
+  const item = (value: Mode | "", ItemIcon: typeof ShieldIcon, name: string, hint: string) => (
     <BaseMenu.RadioItem
       key={value} value={value} closeOnClick
       className={cn("flex h-11 cursor-default items-center gap-2.5 rounded-md px-2 outline-none data-[highlighted]:bg-hover", value === "full-access" && "text-status-error")}
@@ -39,7 +39,7 @@ export function PermissionMenu() {
         <span className="block truncate">{name}</span>
         <span className="block truncate text-meta text-fg-subtle">{hint}</span>
       </span>
-      <BaseMenu.RadioItemIndicator><Check className="size-icon text-link" /></BaseMenu.RadioItemIndicator>
+      <BaseMenu.RadioItemIndicator><CheckIcon className="size-icon text-link" /></BaseMenu.RadioItemIndicator>
     </BaseMenu.RadioItem>
   );
 
@@ -56,7 +56,7 @@ export function PermissionMenu() {
           <span>{t("mode.title")}</span><span>{t("mode.shortcut")}</span>
         </div>
         <MenuRadioGroup value={chosen(config)} onValueChange={(value: Mode | "") => changeConfig(withMode(value || undefined))}>
-          {item("", SlidersHorizontal, t(fallback ? "mode.default" : "mode.native"),
+          {item("", SlidersHorizontalIcon, t(fallback ? "mode.default" : "mode.native"),
             fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint"))}
           {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
         </MenuRadioGroup>

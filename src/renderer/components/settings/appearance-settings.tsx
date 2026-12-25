@@ -1,5 +1,5 @@
 // 外观：深浅、强调色、主题文件和活动视图的最近范围。偏好和导入的主题保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
-import { Trash2 } from "lucide-react";
+import { TrashIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import type { Appearance, BuiltinTheme, TextSize } from "../../../shared/theme";
 import { builtinThemes } from "../../../shared/theme-tokens.gen";
@@ -115,7 +115,7 @@ export function AppearanceSettings() {
         </select>
         {theme && (
           <Button variant="ghost" size="icon-sm" aria-label={t("theme.remove")} title={t("theme.remove")} onClick={() => run(removeTheme(themeId))}>
-            <Trash2 />
+            <TrashIcon />
           </Button>
         )}
         <Button size="sm" onClick={() => run(window.tenon!.exportTheme())}>{t("theme.export")}</Button>

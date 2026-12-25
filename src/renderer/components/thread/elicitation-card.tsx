@@ -1,7 +1,7 @@
 // MCP 服务发起的表单和网址确认。表单按字段渲染并在本地先校验，网址只在用户点确认后打开，
 // 推送、回放、重连都不会自动打开。密文表单的输入只留在组件状态里，提交后清空。
 import { canRespondToItem, type McpForm, type McpFormField, type McpUrl, type QuestionAnswer, type QuestionItem } from "@tenonade/protocol";
-import { Check } from "lucide-react";
+import { CheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldError, formContent, type Draft } from "@/lib/mcp-form";
@@ -57,7 +57,7 @@ function Field({ name, field, value, secret, onChange }: {
           {options.map((option) => (
             <Button key={option.id} size="sm" variant={selected.includes(option.id) ? "primary" : "secondary"}
               aria-pressed={selected.includes(option.id)} title={option.description} onClick={() => toggle(option.id)}>
-              {selected.includes(option.id) && <Check />}
+              {selected.includes(option.id) && <CheckIcon />}
               {option.label}
             </Button>
           ))}

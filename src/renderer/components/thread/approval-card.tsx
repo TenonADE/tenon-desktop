@@ -1,5 +1,5 @@
 import type { ApprovalDecision, ApprovalItem } from "@tenonade/protocol";
-import { Check, X } from "lucide-react";
+import { CheckIcon, XIcon } from "@phosphor-icons/react";
 import type { MessageKey } from "../../../shared/i18n";
 import { stepDetail } from "@/lib/steps";
 import { openSession } from "@/state/actions";
@@ -30,7 +30,7 @@ export function ApprovalRow({ item, sessionId }: { item: ApprovalItem; sessionId
   const subject = tool ? stepDetail(tool, root) : item.prompt;
   return (
     <InfoRow
-      icon={decision?.startsWith("allow") ? <Check className="text-status-success" /> : <X className="text-status-error" />}
+      icon={decision?.startsWith("allow") ? <CheckIcon className="text-status-success" /> : <XIcon className="text-status-error" />}
       title={
         <>
           <span className="shrink-0 text-fg-body">

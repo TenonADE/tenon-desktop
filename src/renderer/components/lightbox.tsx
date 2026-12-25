@@ -1,6 +1,6 @@
 // 看大图。放在消息流之外：列表滚动或更新时，打开的大图不会跟着消失。
 import { Dialog } from "@base-ui/react/dialog";
-import { ChevronLeft, ChevronRight, Download, ImageOff, X } from "lucide-react";
+import { CaretLeftIcon, CaretRightIcon, DownloadSimpleIcon, ImageBrokenIcon, XIcon } from "@phosphor-icons/react";
 import type { KeyboardEvent } from "react";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ function Picture({ hostId, image }: { hostId: string; image: InputAttachment }) 
   if (error) {
     return (
       <div className="flex flex-col items-center gap-2 text-fg-muted">
-        <ImageOff className="size-6" />
+        <ImageBrokenIcon className="size-6" />
         <p>{t("attach.readFailed")}</p>
         <p className="max-w-96 text-center text-meta text-fg-subtle">{error}</p>
       </div>
@@ -53,11 +53,11 @@ function Viewer({ hostId, images, index }: Shown) {
       <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-line pr-2 pl-4">
         <Dialog.Title className="min-w-0 flex-1 truncate text-ui font-medium" title={image.name}>{image.name}</Dialog.Title>
         {many && <span className="px-2 text-meta text-fg-subtle tabular-nums">{index + 1} / {images.length}</span>}
-        <Button variant="ghost" onClick={() => void save(hostId, image)}><Download />{t("attach.save")}</Button>
-        <Dialog.Close render={<Button variant="ghost" size="icon" aria-label={t("common.close")} />}><X /></Dialog.Close>
+        <Button variant="ghost" onClick={() => void save(hostId, image)}><DownloadSimpleIcon />{t("attach.save")}</Button>
+        <Dialog.Close render={<Button variant="ghost" size="icon" aria-label={t("common.close")} />}><XIcon /></Dialog.Close>
       </div>
       <div className="flex min-h-0 flex-1 items-stretch bg-sunken">
-        {many && <Turn label={t("attach.previous")} onClick={() => move(-1)}><ChevronLeft /></Turn>}
+        {many && <Turn label={t("attach.previous")} onClick={() => move(-1)}><CaretLeftIcon /></Turn>}
         {/* 点图片以外的空白关闭。 */}
         <div
           className="flex min-w-0 flex-1 items-center justify-center p-4"
@@ -65,7 +65,7 @@ function Viewer({ hostId, images, index }: Shown) {
         >
           <Picture key={image.id} hostId={hostId} image={image} />
         </div>
-        {many && <Turn label={t("attach.next")} onClick={() => move(1)}><ChevronRight /></Turn>}
+        {many && <Turn label={t("attach.next")} onClick={() => move(1)}><CaretRightIcon /></Turn>}
       </div>
     </Dialog.Popup>
   );

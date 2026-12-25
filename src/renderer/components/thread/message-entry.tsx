@@ -1,5 +1,5 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
-import { MessageSquarePlus, Puzzle, Split } from "lucide-react";
+import { ArrowsSplitIcon, ChatsIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -39,7 +39,7 @@ function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessi
             size="icon" variant="ghost" aria-label={label}
             onClick={() => void (agent ? openTopicFrom({ sessionId, at }) : forkSession(sessionId, at))}
           >
-            {agent ? <MessageSquarePlus /> : <Split />}
+            {agent ? <ChatsIcon /> : <ArrowsSplitIcon />}
           </Button>
         </Tooltip>
       )}
@@ -79,7 +79,7 @@ function PluginWake({ item, wake, sessionId }: { item: UserMessageItem; wake: Pl
   const name = useApp((state) => pluginName(sessionHost(state, sessionId)?.plugins ?? [], wake.pluginId));
   const { tokens } = wake;
   return (
-    <InfoRow icon={<Puzzle />} title={
+    <InfoRow icon={<PuzzlePieceIcon />} title={
       <>
         <span className="min-w-0 truncate">{t("message.pluginWake", { name })}</span>
         {tokens && (

@@ -1,4 +1,4 @@
-import { Download, ImageOff } from "lucide-react";
+import { DownloadSimpleIcon, ImageBrokenIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { FileIcon, formatSize, isImage } from "@/components/attachment";
 import { openImage, save } from "@/components/lightbox";
@@ -32,7 +32,7 @@ function ImageTile({ hostId, image, single, onOpen }: { hostId: string; image: I
       )}
     >
       {error || broken ? (
-        <span className="flex flex-col items-center gap-1.5 px-2 text-meta"><ImageOff className="size-icon-nav" />{t("attach.readFailed")}</span>
+        <span className="flex flex-col items-center gap-1.5 px-2 text-meta"><ImageBrokenIcon className="size-icon-nav" />{t("attach.readFailed")}</span>
       ) : url ? <img src={url} alt="" draggable={false} onError={() => setBroken(true)} className="size-full object-cover" /> : <Spinner />}
     </button>
   );
@@ -55,7 +55,7 @@ function FileTile({ hostId, file }: { hostId: string; file: InputAttachment }) {
         <span className="block truncate text-fg">{file.name}</span>
         <span className="block text-fg-subtle">{formatSize(file.size)}</span>
       </span>
-      {saving ? <Spinner className="text-fg-subtle" /> : <Download aria-hidden className="size-icon shrink-0 text-fg-subtle" />}
+      {saving ? <Spinner className="text-fg-subtle" /> : <DownloadSimpleIcon aria-hidden className="size-icon shrink-0 text-fg-subtle" />}
     </button>
   );
 }

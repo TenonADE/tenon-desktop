@@ -1,7 +1,7 @@
 // 选 Domo 的头像：内置形象、底色，或上传图片。Domo 设置和新建页共用，每次选择都立即交给 onPick。
 import { Tabs } from "@base-ui/react/tabs";
 import type { Avatar, AvatarUpdate, BuiltinIcon } from "@tenonade/protocol";
-import { ImageUp, Pencil } from "lucide-react";
+import { PencilSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import manifest from "@/assets/domo/manifest.json";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,7 @@ export function AvatarPicker({ size, disabled, locked, onPick, ...value }: Value
       >
         <DomoAvatar {...value} mood="idle" size={size} />
         <span aria-hidden className="absolute -right-1 -bottom-1 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted group-enabled:group-hover:text-fg">
-          <Pencil className="size-2.5" />
+          <PencilSimpleIcon className="size-2.5" />
         </span>
       </DialogTrigger>
       {/* 关上后不留裁到一半的图片和报错。 */}
@@ -102,7 +102,7 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
         <div className="min-w-0 flex-1">
           <p aria-live="polite" className="font-medium text-fg">{uploaded ? t("avatar.image") : figureName(current)}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button autoFocus onClick={() => files.current!.click()}><ImageUp />{t("avatar.upload")}</Button>
+            <Button autoFocus onClick={() => files.current!.click()}><UploadSimpleIcon />{t("avatar.upload")}</Button>
             <Button variant="ghost" disabled={!avatar} onClick={() => onPick(null)}>{t("avatar.reset")}</Button>
           </div>
           {error ? <p role="alert" className="mt-2 text-meta text-status-error">{error}</p> : <p className="mt-2 text-meta text-fg-subtle">{t("avatar.uploadHint")}</p>}

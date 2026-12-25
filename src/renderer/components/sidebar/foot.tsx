@@ -1,5 +1,5 @@
 // 侧栏底部固定的几项，不随列表滚动。
-import { AlarmClock, Clock } from "lucide-react";
+import { AlarmIcon, ClockIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import type { TaskNode } from "@/lib/sidebar-groups";
@@ -42,14 +42,14 @@ export function Foot({ later, earlier }: { later: TaskNode[]; earlier?: TaskNode
   return (
     <div className="mx-2 shrink-0 border-t border-line pt-1.5 pb-2">
       <FootItem
-        item="later" icon={<AlarmClock aria-hidden className="size-icon" />} name={t("snooze.title")} nodes={later}
+        item="later" icon={<AlarmIcon aria-hidden className="size-icon" />} name={t("snooze.title")} nodes={later}
         renderKept={(node, top) => <LaterRow node={node} organize={top} />}
       >
         <ul>{later.map((node) => <LaterRow key={node.id} node={node} />)}</ul>
       </FootItem>
       {earlier && (
         <FootItem
-          item="earlier" icon={<Clock aria-hidden className="size-icon" />} name={t("activity.earlier")} nodes={earlier}
+          item="earlier" icon={<ClockIcon aria-hidden className="size-icon" />} name={t("activity.earlier")} nodes={earlier}
           renderKept={(node, top) => <BriefTask node={node} organize={top} time />}
         >
           <ul>{earlier.map((node) => <BriefTask key={node.id} node={node} time />)}</ul>

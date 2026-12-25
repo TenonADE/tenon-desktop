@@ -1,7 +1,7 @@
-import { FolderPlus, Folders, Pencil, Plus, SquarePen, Trash2, Unplug } from "lucide-react";
+import { FolderPlusIcon, FoldersIcon, NotePencilIcon, PencilSimpleIcon, PlugsIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
-import { FolderIcon, HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -44,12 +44,12 @@ function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder
     <>
       {members.map((project) => (
         <MenuItem key={project.id} onClick={() => useShell.setState({ editing: { hostId, projectId: project.id } })}>
-          <Pencil className="size-icon" />{members.length > 1 ? t("display.editOne", { name: project.name }) : t("display.edit")}
+          <PencilSimpleIcon className="size-icon" />{members.length > 1 ? t("display.editOne", { name: project.name }) : t("display.edit")}
         </MenuItem>
       ))}
       {online && host.features.sessionOrganization && (
         <GroupMenu
-          icon={<Folders className="size-icon" />} label={t("group.projects")} groups={savedGroups(state, "projects").filter(({ id }) => id !== current?.id)} current={current}
+          icon={<FoldersIcon className="size-icon" />} label={t("group.projects")} groups={savedGroups(state, "projects").filter(({ id }) => id !== current?.id)} current={current}
           onPick={(group) => startMove({ hostId, projectIds, group })} onCreate={() => useShell.setState({ naming: { hostId, projectIds } })}
         />
       )}
@@ -58,7 +58,7 @@ function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder
           <MenuSeparator />
           {members.map((project) => (
             <MenuItem key={project.id} onClick={() => useShell.setState({ removingProject: { hostId, projectId: project.id } })}>
-              <Trash2 className="size-icon" />{members.length > 1 ? t("project.removeOne", { name: project.name }) : t("project.remove")}
+              <TrashIcon className="size-icon" />{members.length > 1 ? t("project.removeOne", { name: project.name }) : t("project.remove")}
             </MenuItem>
           ))}
         </>
@@ -86,7 +86,7 @@ function Folder({ folder, x, outside = false }: { folder: TaskFolder; x: string;
     <section className={cn(open && "not-last:mb-2", outside && offline && "opacity-50")}>
       <HeadRow
         level="project" x={x} open={open} onToggle={() => toggleFolded(key)}
-        icon={project ? <ProjectIcon icon={project.icon} open={open} className="size-icon! text-ui" /> : <FolderIcon open={open} className="size-icon!" />}
+        icon={<ProjectIcon icon={project?.icon} open={open} className="size-icon text-ui" />}
         name={name} label={project && t("sidebar.project", { name })} title={project?.path} note={computer}
         end={<>
           {computer && <span className="flex items-center gap-1"><span title={computer} className="max-w-24 truncate">{computer}</span><LocalMark hostId={hostId} /></span>}
@@ -95,7 +95,7 @@ function Folder({ folder, x, outside = false }: { folder: TaskFolder; x: string;
         menu={project && { label: t("project.menu", { name }), items: <ProjectItems folder={folder} /> }}
         actions={project && (
           <Tooltip content={t("sidebar.newTaskIn")} side="right">
-            <button type="button" aria-label={t("sidebar.newTaskIn")} onClick={() => newDraft({ hostId, projectId: project.id })} className={rowAction}><Plus /></button>
+            <button type="button" aria-label={t("sidebar.newTaskIn")} onClick={() => newDraft({ hostId, projectId: project.id })} className={rowAction}><PlusIcon /></button>
           </Tooltip>
         )}
       />
@@ -156,23 +156,23 @@ function HostRow({ hostId, name, open, online, nodes }: { hostId: string; name: 
         </>}
         actions={canAdd && (
           <Tooltip content={t("project.add")} side="bottom">
-            <button type="button" aria-label={t("project.addOn", { name })} onClick={() => startAddProject(hostId)} className={rowAction}><FolderPlus /></button>
+            <button type="button" aria-label={t("project.addOn", { name })} onClick={() => startAddProject(hostId)} className={rowAction}><FolderPlusIcon /></button>
           </Tooltip>
         )}
         menu={{
           label: t("host.menu", { name }),
           items: (
             <>
-              <MenuItem onClick={() => useShell.setState({ editing: { hostId } })}><Pencil className="size-icon" />{t("display.edit")}</MenuItem>
+              <MenuItem onClick={() => useShell.setState({ editing: { hostId } })}><PencilSimpleIcon className="size-icon" />{t("display.edit")}</MenuItem>
               {remote && (
                 <>
-                  <MenuItem disabled={!online} onClick={() => newDraft({ hostId })}><SquarePen className="size-icon" />{t("host.newTask")}</MenuItem>
+                  <MenuItem disabled={!online} onClick={() => newDraft({ hostId })}><NotePencilIcon className="size-icon" />{t("host.newTask")}</MenuItem>
                   {mock && (
                     <MenuItem onClick={() => setMockOnline(hostId, !online)}>
-                      <Unplug className="size-icon" />{t(online ? "host.mockOffline" : "host.mockOnline")}
+                      <PlugsIcon className="size-icon" />{t(online ? "host.mockOffline" : "host.mockOnline")}
                     </MenuItem>
                   )}
-                  <MenuItem onClick={() => useShell.setState({ removingHost: hostId })}><Trash2 className="size-icon" />{t("host.remove")}</MenuItem>
+                  <MenuItem onClick={() => useShell.setState({ removingHost: hostId })}><TrashIcon className="size-icon" />{t("host.remove")}</MenuItem>
                 </>
               )}
             </>

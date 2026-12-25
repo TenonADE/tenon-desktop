@@ -2,9 +2,10 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolKind, ToolLocation } from "@tenonade/protocol";
 import {
-  ArrowRightLeft, Brain, ChevronDown, ChevronRight, ChevronUp, FilePen, FileText, FileX, FolderInput, Globe, SquareTerminal,
-  TextSearch, Wrench, type LucideIcon,
-} from "lucide-react";
+  ArrowsLeftRightIcon, BrainIcon, CaretDownIcon, CaretRightIcon, CaretUpIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
+  PencilSimpleIcon, TerminalWindowIcon, WrenchIcon,
+  type Icon as IconType,
+} from "@phosphor-icons/react";
 import { Fragment, useContext } from "react";
 import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
@@ -18,17 +19,17 @@ import { IconChip, RowTrigger } from "./row";
 import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
 import { DiffCount, preClass, Section, ToolSections } from "./sections";
 
-const ICONS: Record<ToolKind, LucideIcon> = {
-  read: FileText,
-  edit: FilePen,
-  delete: FileX,
-  move: FolderInput,
-  search: TextSearch,
-  execute: SquareTerminal,
-  think: Brain,
-  fetch: Globe,
-  switch_mode: ArrowRightLeft,
-  other: Wrench,
+const ICONS: Record<ToolKind, IconType> = {
+  read: FileTextIcon,
+  edit: PencilSimpleIcon,
+  delete: FileXIcon,
+  move: FolderOpenIcon,
+  search: MagnifyingGlassIcon,
+  execute: TerminalWindowIcon,
+  think: BrainIcon,
+  fetch: GlobeIcon,
+  switch_mode: ArrowsLeftRightIcon,
+  other: WrenchIcon,
 };
 const MONO: ReadonlySet<ToolKind> = new Set(["read", "edit", "delete", "move", "search", "execute"]);
 const CHANGES: ReadonlySet<ToolKind> = new Set(["edit", "delete", "move"]);
@@ -84,7 +85,7 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
         {step.status === "cancelled" && <span className="shrink-0 text-meta text-fg-subtle">{t("steps.cancelledTag")}</span>}
         <span data-step-time className="shrink-0 text-meta tabular-nums text-fg-subtle empty:hidden"><StepTime step={step} /></span>
         {canOpen && (
-          <ChevronDown className="size-icon shrink-0 opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[panel-open]:rotate-180 group-data-[panel-open]:opacity-100" />
+          <CaretDownIcon className="size-icon shrink-0 opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[panel-open]:rotate-180 group-data-[panel-open]:opacity-100" />
         )}
       </RowTrigger>
       <Fold>
@@ -107,7 +108,7 @@ export function StepsRow({ item }: { item: StepsItem }) {
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="text-ui text-fg-muted">
       <Collapsible.Trigger className="group -ml-[3px] flex h-row max-w-full items-center gap-2 rounded-md pr-2 pl-[3px] text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
-        <ChevronRight className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />
+        <CaretRightIcon className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />
         <span className="flex shrink-0">
           {icons.map((kind, at) => {
             const Icon = ICONS[kind];
@@ -141,7 +142,7 @@ export function StepsRow({ item }: { item: StepsItem }) {
         <div>
           {item.steps.map((step) => <Step key={step.id} step={step} root={root} />)}
           <Collapsible.Trigger className="mt-1 flex h-row w-full items-center gap-2 border-t border-line pl-0.5 text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
-            <ChevronUp className="size-icon" />{t("steps.collapse")}
+            <CaretUpIcon className="size-icon" />{t("steps.collapse")}
           </Collapsible.Trigger>
         </div>
       </Fold>

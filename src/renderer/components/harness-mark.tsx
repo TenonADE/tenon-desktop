@@ -1,5 +1,5 @@
 // 助手的品牌图标。路径和配色的来源与许可证见仓库根目录的 NOTICE，商标归各自所有者。
-import { Bot } from "lucide-react";
+import { RobotIcon } from "@phosphor-icons/react";
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
@@ -51,7 +51,7 @@ const marks: Record<string, (id: string) => ReactNode> = {
 export function HarnessMark({ name, className }: { name: string; className?: string }) {
   const id = useId();
   const mark = marks[name.toLowerCase()];
-  if (!mark) return <Bot aria-hidden strokeWidth={2.25} className={className} />;
+  if (!mark) return <RobotIcon aria-hidden className={className} />;
   return (
     <svg
       aria-hidden data-mark={name.toLowerCase()} viewBox="0 0 24 24" fillRule="evenodd" clipRule="evenodd"

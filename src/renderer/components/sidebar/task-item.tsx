@@ -1,4 +1,4 @@
-import { CornerDownRight, Pin, Waypoints } from "lucide-react";
+import { ArrowBendDownRightIcon, PushPinIcon, TreeStructureIcon } from "@phosphor-icons/react";
 import { useContext, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { useT } from "@/i18n";
@@ -80,7 +80,7 @@ function Dispatcher({ id }: { id: string }) {
   const agent = useApp((state) => isSuperAgent(state, dispatcherOf(state, id)?.id ?? ""));
   if (name === undefined) return null;
   const label = t("sidebar.dispatchedBy", { name });
-  const Icon = agent ? Waypoints : CornerDownRight;
+  const Icon = agent ? TreeStructureIcon : ArrowBendDownRightIcon;
   return <span role="img" aria-label={label} title={label}><Icon aria-hidden className="mx-0.5 size-icon-sm" /></span>;
 }
 
@@ -176,7 +176,7 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
         end={<>
           {!open && children.length > 0 && <span title={t("sidebar.childCount", { count: children.length })}>+{children.length}</span>}
           {!line && !activity && <Dispatcher id={id} />}
-          {pin && <Pin aria-hidden className="mx-0.5 size-icon-sm" />}
+          {pin && <PushPinIcon aria-hidden className="mx-0.5 size-icon-sm" />}
         </>}
         fold={children.length ? { open, label: t("sidebar.subtasks", { name: title }), toggle: () => (activity ? toggleExpanded : toggleFolded)(id) } : undefined}
       />

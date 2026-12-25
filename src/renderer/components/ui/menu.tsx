@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { Check, ChevronRight } from "lucide-react";
+import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
@@ -35,7 +35,7 @@ export function MenuRadioItem({ children, className, ...props }: ComponentProps<
     <BaseMenu.RadioItem className={cn(itemClass, "pr-7", className as string)} {...props}>
       <span className="flex size-icon items-center justify-center">
         <BaseMenu.RadioItemIndicator>
-          <Check className="size-icon" />
+          <CheckIcon className="size-icon" />
         </BaseMenu.RadioItemIndicator>
       </span>
       {children}
@@ -48,7 +48,7 @@ export function MenuCheckboxItem({ children, className, ...props }: ComponentPro
     <BaseMenu.CheckboxItem className={cn(itemClass, "pr-7", className as string)} {...props}>
       <span className="flex size-icon items-center justify-center">
         <BaseMenu.CheckboxItemIndicator>
-          <Check className="size-icon" />
+          <CheckIcon className="size-icon" />
         </BaseMenu.CheckboxItemIndicator>
       </span>
       {children}
@@ -61,7 +61,7 @@ export function Submenu({ icon, label, children }: { icon: ReactNode; label: str
   return (
     <BaseMenu.SubmenuRoot>
       <BaseMenu.SubmenuTrigger className={cn(itemClass, "data-popup-open:bg-hover")}>
-        {icon}{label}<ChevronRight aria-hidden className="ml-auto size-icon-sm text-fg-subtle" />
+        {icon}{label}<CaretRightIcon aria-hidden className="ml-auto size-icon-sm text-fg-subtle" />
       </BaseMenu.SubmenuTrigger>
       <MenuPopup>{children}</MenuPopup>
     </BaseMenu.SubmenuRoot>

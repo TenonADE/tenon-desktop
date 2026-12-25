@@ -1,4 +1,4 @@
-import { Clock, Paperclip, Pencil, X, Zap } from "lucide-react";
+import { ClockIcon, LightningIcon, PaperclipIcon, PencilSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { attachmentLabel } from "@/components/attachment";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -19,12 +19,12 @@ function Row({ id, item }: { id: string; item: Queued }) {
   const steering = item.sent?.type === "SteerTurn";
   return (
     <li className="flex h-8.5 items-center gap-2 border-line pr-2 pl-3 not-first:border-t">
-      {!item.sent ? <Clock className="size-icon shrink-0 text-fg-subtle" />
-        : online ? <Spinner className="text-fg-subtle" /> : <Zap className="size-icon shrink-0 text-fg-subtle" />}
+      {!item.sent ? <ClockIcon className="size-icon shrink-0 text-fg-subtle" />
+        : online ? <Spinner className="text-fg-subtle" /> : <LightningIcon className="size-icon shrink-0 text-fg-subtle" />}
       <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
       {item.text && count > 0 && (
         <span aria-label={t("attach.count", { count })} title={attachmentLabel(item.attachments)} role="img" className="flex shrink-0 items-center gap-1 text-fg-subtle">
-          <Paperclip className="size-icon-sm" />{count}
+          <PaperclipIcon className="size-icon-sm" />{count}
         </span>
       )}
       {item.sent ? (
@@ -37,10 +37,10 @@ function Row({ id, item }: { id: string; item: Queued }) {
             </Button>
           )}
           <Tooltip content={t("queue.edit")}>
-            <Button size="icon-sm" variant="ghost" aria-label={t("queue.edit")} onClick={() => editQueued(id, item)}><Pencil /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label={t("queue.edit")} onClick={() => editQueued(id, item)}><PencilSimpleIcon /></Button>
           </Tooltip>
           <Tooltip content={t("queue.remove")}>
-            <Button size="icon-sm" variant="ghost" aria-label={t("queue.remove")} onClick={() => removeQueued(id, item.id)}><X /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label={t("queue.remove")} onClick={() => removeQueued(id, item.id)}><XIcon /></Button>
           </Tooltip>
         </>
       )}

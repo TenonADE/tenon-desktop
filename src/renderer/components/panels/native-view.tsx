@@ -1,6 +1,6 @@
 // 原生视图：列表、详情和表单。内容由插件给出，桌面端用自己的组件显示，不执行插件代码。
 import type { PluginAction, PluginInfo, PluginLink, PluginViewContent, PluginViewGroup, PluginViewItem } from "@tenonade/protocol";
-import { ChevronRight } from "lucide-react";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ActionButton, ActionForm } from "@/components/plugins/action-form";
@@ -108,7 +108,7 @@ function Group({ group, items, scope }: { group: PluginViewGroup; items: PluginV
       <h3>
         {group.collapsed ? (
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(row, "outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus")}>
-            {heading}<ChevronRight aria-hidden className={cn("size-icon text-fg-subtle transition-transform", open && "rotate-90")} />
+            {heading}<CaretRightIcon aria-hidden className={cn("size-icon text-fg-subtle transition-transform", open && "rotate-90")} />
           </button>
         ) : <span className={row}>{heading}</span>}
       </h3>

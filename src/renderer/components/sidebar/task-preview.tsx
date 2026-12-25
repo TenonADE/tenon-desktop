@@ -1,6 +1,6 @@
 // 指针在任务行上停留后出现的预览卡。整个列表共用一张，换行时只换内容。
 import { PreviewCard } from "@base-ui/react/preview-card";
-import { CircleCheck, CircleDashed } from "lucide-react";
+import { CheckCircleIcon, CircleDashedIcon } from "@phosphor-icons/react";
 import { HarnessMark } from "@/components/harness-mark";
 import { HostIcon, HostPlace } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
@@ -17,7 +17,7 @@ function Status({ id }: { id: string }) {
   if (status !== "idle") {
     return <><span className="flex w-4 justify-center"><StatusMark status={status} /></span>{t(statusLabels[status])}</>;
   }
-  return done ? <><CircleCheck />{t("sidebar.done")}</> : <><CircleDashed />{t("sidebar.notStarted")}</>;
+  return done ? <><CheckCircleIcon />{t("sidebar.done")}</> : <><CircleDashedIcon />{t("sidebar.notStarted")}</>;
 }
 
 function Preview({ id }: { id: string }) {

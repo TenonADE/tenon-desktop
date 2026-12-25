@@ -1,6 +1,6 @@
 // 设置里的 Runtime 列表：探测状态与刷新、额度、CLI 检查更新和更新。所有操作都由用户点击触发。
 import type { Runtime, RuntimeUpdateInfo } from "@tenonade/protocol";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ArrowsClockwiseIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
@@ -62,7 +62,7 @@ function Quota({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
       {canRefresh ? (
         <Button size="sm" disabled={!!busy} onClick={() => void run("quota", () => refreshQuota(hostId, runtime.id),
           (error) => toastError(t("runtime.refreshQuotaFailed"), errorText(error)))}>
-          {busy ? <Spinner /> : <RefreshCw />}{t("runtime.refreshQuota")}
+          {busy ? <Spinner /> : <ArrowsClockwiseIcon />}{t("runtime.refreshQuota")}
         </Button>
       ) : (
         <span className="shrink-0 text-fg-subtle">{t("runtime.refreshQuotaUnsupported")}</span>
@@ -171,7 +171,7 @@ function CliUpdate({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
               type="button" aria-expanded={showRaw} onClick={() => setShowRaw(!showRaw)}
               className="flex min-w-0 flex-1 items-center gap-1 text-left text-status-error"
             >
-              <ChevronRight className={cn("size-icon shrink-0 transition-transform", showRaw && "rotate-90")} />
+              <CaretRightIcon className={cn("size-icon shrink-0 transition-transform", showRaw && "rotate-90")} />
               {t("runtime.updateFailed")}
             </button>
             <HandToAgent hostId={hostId} runtime={runtime} message={failure} onDone={() => setFailure(undefined)} />
@@ -214,7 +214,7 @@ function RuntimeRow({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
           size="sm" variant="ghost" className="ml-auto" disabled={!!busy} aria-label={`${t("common.refresh")} ${runtime.harness}/${runtime.accountId}`}
           onClick={() => void run("refresh", () => refreshRuntime(hostId, runtime.id), (error) => toastError(t("common.refreshFailed"), errorText(error)))}
         >
-          {busy ? <Spinner /> : <RefreshCw />}{t("common.refresh")}
+          {busy ? <Spinner /> : <ArrowsClockwiseIcon />}{t("common.refresh")}
         </Button>
       </div>
       {hint && <p className={cn("mt-1 text-meta", status === "failed" ? "text-status-error" : "text-fg-muted")}>{hint}</p>}

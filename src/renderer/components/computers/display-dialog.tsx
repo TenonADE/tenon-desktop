@@ -1,9 +1,9 @@
 // 改电脑或项目的名称和图标，侧栏和设置里的入口都打开这一个弹窗。
 import type { DisplayIcon } from "@tenonade/protocol";
-import { useState, type ReactNode } from "react";
+import { createElement, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
-import { BUILTIN_ICONS, ComputerIcon, computerKind, FolderIcon, ICON_COLORS } from "@/components/ui/place-icons";
+import { BUILTIN_ICONS, defaultComputer, ICON_COLORS, ProjectIcon } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { firstEmoji } from "@/lib/text";
@@ -12,7 +12,7 @@ import { useShell } from "@/state/shell";
 import { displayLocked, useApp, type HostState } from "@/state/store";
 
 const EMOJI = ["📊", "📝", "📚", "💰", "🛒", "📷", "🎨", "🎮", "🎵", "🌐", "📱", "🤖", "🧪", "🔧", "🚀", "🏠", "🔒", "🌱", "💡", "⭐"];
-const BUILTIN = Object.keys(BUILTIN_ICONS) as (keyof typeof BUILTIN_ICONS)[];
+const BUILTIN = ["laptop", "desktop", "mini-pc", "server", "code", "terminal", "globe", "book", "phone"] as const satisfies readonly (keyof typeof BUILTIN_ICONS)[];
 const COLORS = Object.keys(ICON_COLORS) as (keyof typeof ICON_COLORS)[];
 
 const inputClass = "h-button w-full min-w-0 rounded-md border border-line bg-sunken px-2 outline-none placeholder:text-fg-subtle focus:border-focus disabled:opacity-45";
@@ -99,7 +99,7 @@ function Edit({ host, projectId, onDone }: { host: HostState; projectId?: string
             <span className="text-meta text-fg-muted">{t("display.icon")}</span>
             <div className="grid grid-cols-10 gap-0.5">
               <Choice label={t("display.iconDefault")} on={!icon} onPick={() => pick(null)}>
-                {project ? <FolderIcon /> : <ComputerIcon kind={computerKind(host.id)} />}
+                {project ? <ProjectIcon /> : createElement(defaultComputer(host.id), { className: "size-icon-toolbar" })}
               </Choice>
               {BUILTIN.map((name) => {
                 const Icon = BUILTIN_ICONS[name];

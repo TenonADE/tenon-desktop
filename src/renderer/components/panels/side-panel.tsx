@@ -1,5 +1,5 @@
 // 右侧边栏：标签、开合、宽度和最大化。内容全部来自插件。
-import { ChevronDown, Folder, Maximize2, Minimize2, PanelRightClose, Plus, X } from "lucide-react";
+import { ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, FolderIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
@@ -106,7 +106,7 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
         type="button" aria-label={t("panels.close", { title })} onClick={() => onClose(title)}
         className={cn("mx-1 grid size-icon-toolbar shrink-0 place-items-center rounded-sm outline-none hover:bg-hover focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus", !active && "opacity-0 group-hover:opacity-100")}
       >
-        <X className="size-icon-sm" />
+        <XIcon className="size-icon-sm" />
       </button>
     </div>
   );
@@ -155,7 +155,7 @@ function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PanelTab; onS
     <div className="flex h-9 shrink-0 items-center border-b border-line-subtle px-2">
       <Menu>
         <MenuTrigger render={<Button size="sm" variant="ghost" className="min-w-0 shrink" title={name} aria-label={t("panels.project", { name })} />}>
-          <Folder /><span className="truncate">{name}</span><ChevronDown className="size-icon-sm!" />
+          <FolderIcon /><span className="truncate">{name}</span><CaretDownIcon className="size-icon-sm!" />
         </MenuTrigger>
         <MenuPopup>
           <MenuRadioGroup value={tab.projectId ?? ""} onValueChange={(id: string) => onSwitch(id || undefined)}>
@@ -210,7 +210,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
         </div>
         {tabs.length > 0 && options.length > 0 && (
           <Menu>
-            <MenuTrigger render={<Button variant="ghost" size="icon-sm" className="no-drag" aria-label={t("panels.add")} />}><Plus /></MenuTrigger>
+            <MenuTrigger render={<Button variant="ghost" size="icon-sm" className="no-drag" aria-label={t("panels.add")} />}><PlusIcon /></MenuTrigger>
             <MenuPopup>
               {options.map((option) => (
                 <MenuItem key={optionKey(option)} onClick={() => openPanel(option.plugin.manifest.id, option.panel.id)}>
@@ -224,11 +224,11 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
           <Tooltip content={t(maximized ? "panels.restore" : "panels.maximize")} side="bottom">
             <Button variant="ghost" size="icon-sm" aria-label={t(maximized ? "panels.restore" : "panels.maximize")} aria-pressed={maximized}
               onClick={() => usePanels.setState({ maximized: !maximized })}>
-              {maximized ? <Minimize2 /> : <Maximize2 />}
+              {maximized ? <ArrowsInSimpleIcon /> : <ArrowsOutSimpleIcon />}
             </Button>
           </Tooltip>
           <Tooltip content={t("panels.collapse")} shortcut={shortcut("\\")} side="bottom">
-            <Button variant="ghost" size="icon-sm" aria-label={t("panels.collapse")} onClick={togglePanels}><PanelRightClose /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={t("panels.collapse")} onClick={togglePanels}><SidebarSimpleIcon /></Button>
           </Tooltip>
         </div>
       </div>

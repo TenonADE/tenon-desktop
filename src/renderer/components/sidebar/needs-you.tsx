@@ -1,4 +1,4 @@
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { localized, useT } from "@/i18n";
@@ -69,7 +69,7 @@ export function NeedsYou({ ids }: { ids: string[] }) {
     <section aria-label={t("needs.title")}>
       <HeadRow
         level="needs" x={X0} open={open} onToggle={() => toggleExpanded("needs")}
-        icon={<CircleAlert aria-hidden className="size-icon" />} name={t("needs.count", { count: ids.length })}
+        icon={<WarningCircleIcon aria-hidden className="size-icon" />} name={t("needs.count", { count: ids.length })}
       />
       {open && <ul>{ids.map((id) => <TaskItem key={id} node={{ id, children: [] }} x={indent(X0, 0.5)} organize={false} detail={<TaskNeed id={id} />} time={false} />)}</ul>}
     </section>

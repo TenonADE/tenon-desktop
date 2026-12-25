@@ -1,7 +1,7 @@
 // 固定在输入框上方的确认区：审批、委派授权、提问、MCP 表单和网址。多件待处理时一次显示一件，可以前后切换。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ApprovalGrant, ApprovalItem, DelegationItem, QuestionItem } from "@tenonade/protocol";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
@@ -300,8 +300,8 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
               {shown.length > 1 && (
                 <div className="-my-1 flex shrink-0 items-center gap-0.5 text-meta text-fg-muted">
                   <span className="mr-1 tabular-nums">{t("steps.requestPosition", { index: at + 1, count: shown.length })}</span>
-                  <Button size="icon-sm" variant="ghost" aria-label={t("steps.previousRequest")} onClick={() => step(-1)}><ChevronLeft /></Button>
-                  <Button size="icon-sm" variant="ghost" aria-label={t("steps.nextRequest")} onClick={() => step(1)}><ChevronRight /></Button>
+                  <Button size="icon-sm" variant="ghost" aria-label={t("steps.previousRequest")} onClick={() => step(-1)}><CaretLeftIcon /></Button>
+                  <Button size="icon-sm" variant="ghost" aria-label={t("steps.nextRequest")} onClick={() => step(1)}><CaretRightIcon /></Button>
                 </div>
               )}
             </div>

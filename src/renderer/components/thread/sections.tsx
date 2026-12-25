@@ -1,6 +1,6 @@
 // 步骤展开后的内容：命令、输出和改动分段显示，各自可以复制。
 import type { DiffContent } from "@tenonade/protocol";
-import { Check, Copy } from "lucide-react";
+import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastError } from "@/components/ui/toast";
@@ -28,7 +28,7 @@ export function CopyButton({ text, label, className }: { text: string; label?: s
           className,
         )}
       >
-        {copied ? <Check className="text-status-success" /> : <Copy />}
+        {copied ? <CheckIcon className="text-status-success" /> : <CopyIcon />}
       </button>
     </Tooltip>
   );

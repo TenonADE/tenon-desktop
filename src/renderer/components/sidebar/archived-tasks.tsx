@@ -1,5 +1,5 @@
 import { useShallow } from "zustand/react/shallow";
-import { Archive } from "lucide-react";
+import { ArchiveIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import type { Session } from "@tenonade/protocol";
 import { Button } from "@/components/ui/button";
@@ -87,7 +87,7 @@ export function ArchivedTasks() {
         render={<button type="button" />}
         className="flex h-row w-full items-center rounded-md px-2 text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
       >
-        <span className={iconSlot}><Archive aria-hidden className="size-icon" /></span>{t("archived.title")}
+        <span className={iconSlot}><ArchiveIcon aria-hidden className="size-icon" /></span>{t("archived.title")}
       </DialogTrigger>
       <DialogPopup title={t("archived.title")} className="w-[440px]">
         <Archived close={() => setOpen(false)} />

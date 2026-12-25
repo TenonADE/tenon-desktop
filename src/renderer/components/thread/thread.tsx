@@ -1,6 +1,6 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import type { SessionItem } from "@tenonade/protocol";
-import { ChevronDown, ChevronUp, MessageSquareText } from "lucide-react";
+import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachmentLabel } from "@/components/attachment";
 import { cn } from "@/lib/cn";
@@ -167,7 +167,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             onScroll={measure}
             style={{ height: "100%" }}
             contentContainerStyle={{ paddingTop: 30, paddingBottom: 40 }}
-            ListHeaderComponent={topic ? <div className="tn-lane pb-3.5"><Divider icon={<MessageSquareText />}>{t("topic.opened")}</Divider></div> : undefined}
+            ListHeaderComponent={topic ? <div className="tn-lane pb-3.5"><Divider icon={<ChatTextIcon />}>{t("topic.opened")}</Divider></div> : undefined}
             ListFooterComponent={<div className="tn-lane pt-4"><TurnStatus sessionId={sessionId} /></div>}
           />
         </div>
@@ -184,7 +184,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             edges.end && "invisible translate-y-1.5 opacity-0",
           )}
         >
-          <ChevronDown className="size-icon-toolbar" />
+          <CaretDownIcon className="size-icon-toolbar" />
           {hasNew && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-popover" />}
         </button>
         {batchId && questions > 0 && edges.asked && (
@@ -194,7 +194,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
           >
             <WaitDot />
             {t("batch.waiting", { count: questions })}
-            {edges.asked === "above" ? <ChevronUp aria-hidden className="size-icon" /> : <ChevronDown aria-hidden className="size-icon" />}
+            {edges.asked === "above" ? <CaretUpIcon aria-hidden className="size-icon" /> : <CaretDownIcon aria-hidden className="size-icon" />}
           </button>
         )}
       </div>

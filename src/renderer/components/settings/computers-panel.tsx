@@ -1,6 +1,6 @@
 // 电脑与连接：谁能连接这台电脑，这台又连接了哪些电脑。监听、邀请和授权只管理本机。
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
-import { Check, Copy, Link2, Plus, ShieldAlert } from "lucide-react";
+import { CheckIcon, CopyIcon, LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useState } from "react";
 import { encode } from "uqr";
 import { useShallow } from "zustand/react/shallow";
@@ -76,7 +76,7 @@ export function Offer({ offer }: { offer: PairingOfferResult }) {
           {t("host.expiresIn", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` })}
         </span>
         <Button variant="primary" onClick={() => void copy()}>
-          {copied ? <Check /> : <Copy />}{copied ? t("host.copied") : t("host.copyLink")}
+          {copied ? <CheckIcon /> : <CopyIcon />}{copied ? t("host.copied") : t("host.copyLink")}
         </Button>
       </div>
     </div>
@@ -129,7 +129,7 @@ function Lan() {
       {(enabled || relayEnabled) && (
         <div className={`mt-2 ${cardClass}`}>
           <p className="text-meta text-fg-muted">{t("network.offerDesc")}</p>
-          <Button className="mt-3" disabled={busy} onClick={() => void generate()}><Link2 />{t(offer ? "network.regenerate" : "network.generate")}</Button>
+          <Button className="mt-3" disabled={busy} onClick={() => void generate()}><LinkSimpleIcon />{t(offer ? "network.regenerate" : "network.generate")}</Button>
           {offer && <Offer key={offer.link} offer={offer} />}
         </div>
       )}
@@ -199,7 +199,7 @@ function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant;
           </div>
           {grant.access === "full" && (
             <p className="mt-2 flex items-start gap-1 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">
-              <ShieldAlert className="mt-px size-icon shrink-0" />{t("peer.risk")}
+              <ShieldWarningIcon className="mt-px size-icon shrink-0" />{t("peer.risk")}
             </p>
           )}
           {projects.length > 0 && <div className="mt-3 mb-1 text-meta text-fg-muted">{t("peer.byProject")}</div>}
@@ -311,7 +311,7 @@ function Local() {
       )}
       <SettingsGroup
         title={t("network.connected")}
-        action={<Button onClick={() => useShell.setState({ addingHost: true })}><Plus />{t("host.add")}</Button>}
+        action={<Button onClick={() => useShell.setState({ addingHost: true })}><PlusIcon />{t("host.add")}</Button>}
       >
         {targets.length ? <ul className={listClass}>{targets.map((id) => <Target key={id} id={id} peer={peers.find((peer) => peer.peerId === id)} />)}</ul>
           : <Empty>{t("network.noConnected")}</Empty>}

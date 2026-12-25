@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
@@ -15,7 +15,7 @@ export function HostPicker({ ids, value, onChange }: { ids: string[]; value: str
   return (
     <Menu>
       <MenuTrigger render={<Button variant="ghost" size="sm" className="no-drag ml-auto shrink-0" />} aria-label={t("input.computer", { name })} aria-description={localNote(value)}>
-        <HostIcon hostId={value} /><span className="max-w-48 truncate">{name}</span><LocalMark hostId={value} /><ChevronDown className="size-icon-sm!" />
+        <HostIcon hostId={value} /><span className="max-w-48 truncate">{name}</span><LocalMark hostId={value} /><CaretDownIcon className="size-icon-sm!" />
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuRadioGroup value={value} onValueChange={onChange}>

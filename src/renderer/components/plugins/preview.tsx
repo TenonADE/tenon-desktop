@@ -1,6 +1,6 @@
 // 从本地目录安装前的预览：先看清单、全部贡献和估算附加内容，确认后才安装。
 import type { PluginPreview } from "@tenonade/protocol";
-import { ShieldAlert } from "lucide-react";
+import { ShieldWarningIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
@@ -38,7 +38,7 @@ export function PreviewDialog({ path, preview, onClose }: { path: string; previe
           </div>
           <Contributions manifest={manifest} />
           <p className="flex items-start gap-1 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">
-            <ShieldAlert className="mt-px size-icon shrink-0" />
+            <ShieldWarningIcon className="mt-px size-icon shrink-0" />
             {t("plugin.trust")}
           </p>
         </div>

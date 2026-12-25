@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { LocalMark } from "@/components/ui/place-icons";
@@ -47,7 +47,7 @@ export function Picker({
     <Menu onOpenChange={(open) => open && onOpen?.()}>
       <MenuTrigger render={<Button variant="ghost" size="sm" />}>
         <span className="max-w-44 truncate">{label}</span>
-        <ChevronDown />
+        <CaretDownIcon />
       </MenuTrigger>
       <MenuPopup>
         <MenuLabel>{title}</MenuLabel>
