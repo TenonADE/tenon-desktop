@@ -111,7 +111,7 @@ function put(slice: SessionSlice, item: SessionItem): SessionSlice {
     pendingRequests = pendingRequests.filter((id) => id !== item.id);
     const waiting = item.type === "delegation" ? item.delegation.state === "queued" &&
       item.delegation.permissionRequest && !item.delegation.permissionRequest.decision : item.status === "pending";
-    if (waiting) pendingRequests = [...pendingRequests, item.id];
+    if (waiting && !(item.type === "question" && item.submission)) pendingRequests = [...pendingRequests, item.id];
   }
   let { openBatch } = slice;
   if (item.type === "questionBatch") {

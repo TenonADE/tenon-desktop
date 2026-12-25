@@ -1,6 +1,6 @@
 // 提问：待回答时是输入框上方的表单，回答后在消息流里留一张卡，保留问题和答案。
 import { canRespondToItem, type QuestionItem } from "@tenonade/protocol";
-import { CheckCircleIcon, CheckIcon, XCircleIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, CheckIcon, ClockIcon, XCircleIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -13,22 +13,23 @@ import type { Translate } from "../../../shared/i18n";
 
 function answerText(item: QuestionItem, t: Translate): string {
   if (item.elicitation) return elicitationAnswer(item, t);
-  if (item.secret || !item.answer) return "";
-  const labels = item.answer.selected.map((id) => item.options.find((option) => option.id === id)?.label ?? id);
-  return [...labels, item.answer.text].filter(Boolean).join(t("common.sep"));
+  const answer = item.answer ?? item.submission?.answer;
+  if (item.secret || !answer) return "";
+  const labels = answer.selected.map((id) => item.options.find((option) => option.id === id)?.label ?? id);
+  return [...labels, answer.text].filter(Boolean).join(t("common.sep"));
 }
 
 export function QuestionCard({ item }: { item: QuestionItem }) {
   const t = useT();
   const device = useApp((state) => answeredElsewhere(state, item.answeredOn));
-  if (item.status === "pending") return <WaitingRow />;
+  if (item.status === "pending" && !item.submission) return <WaitingRow />;
   const expired = item.status === "expired";
-  const answer = expired ? "" : answerText(item, t);
+  const answer = answerText(item, t);
   return (
     <div className={cn(cardClass, "selectable px-4 pt-3 pb-3.5")}>
       <div className="flex items-center gap-2.5 font-medium text-fg [&_svg]:size-icon-toolbar [&_svg]:shrink-0">
-        {expired ? <XCircleIcon className="text-fg-subtle" /> : <CheckCircleIcon className="text-status-success" />}
-        <span>{expired ? t("common.expired") : device ? t("question.answeredOn", { name: device }) : t("question.answered")}</span>
+        {item.submission ? <ClockIcon className="text-fg-subtle" /> : expired ? <XCircleIcon className="text-fg-subtle" /> : <CheckCircleIcon className="text-status-success" />}
+        <span>{item.submission ? t(expired ? "question.unconfirmed" : "question.sending") : expired ? t("common.expired") : device ? t("question.answeredOn", { name: device }) : t("question.answered")}</span>
         {item.elicitation && (
           <span className="min-w-0 truncate font-normal text-fg-subtle">{t("mcp.from", { name: item.elicitation.serverName })}</span>
         )}

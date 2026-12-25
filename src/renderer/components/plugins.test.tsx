@@ -304,6 +304,16 @@ describe("审批", () => {
     expect(dock({ ...approval, options })).not.toContain("不再询问");
   });
 
+  it("异步回答未获确认时显示答案和送达状态", () => {
+    const item: QuestionItem = { type: "question", id: "q", turnId: "t", parentItemId: "tool", prompt: "?", options: [],
+      multiSelect: false, allowFreeText: true, secret: false, status: "expired", submission: { answer: { selected: [], text: "蓝色" } } };
+    const html = renderToStaticMarkup(<QuestionCard item={item} />);
+    expect(html).toContain("答案送达未确认");
+    expect(html).toContain("蓝色");
+    expect(html).not.toContain("已回答");
+    expect(renderToStaticMarkup(<QuestionCard item={{ ...item, status: "pending" }} />)).toContain("等待助手确认");
+  });
+
   it("只在别的设备上作答时写明设备", () => {
     const peerIdentity = { type: "PeerIdentity" as const, peerId: "A", deviceId: "here", name: "Mac" };
     const answered = { ...approval, status: "answered" as const, decision: "allowOnce" as const, decidedBy: "user" as const };
