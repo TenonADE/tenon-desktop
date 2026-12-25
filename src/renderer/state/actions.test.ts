@@ -2,13 +2,13 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSessions, createPairingOffer, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPin, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
+  archiveSessions, createPairingOffer, createSuperAgent, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPin, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { isResult } from "../lib/topics";
 import { connections } from "./connections";
 import { setInput } from "./outbox";
 import { currentPeer } from "./session-reducer";
-import { isSuperAgent, updateHost, useApp } from "./store";
+import { isSuperAgent, useApp } from "./store";
 
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const onMacbook = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
@@ -94,29 +94,14 @@ describe("插件页和设置页", () => {
   });
 });
 
-describe("新任务的插件绑定", () => {
-  it("清掉所有协调插件的绑定，保留其他插件", () => {
-    const { plugins } = useApp.getState().hosts.local;
-    const agent = plugins.find((plugin) => plugin.manifest.id === "super-agent")!;
-    updateHost("local", { plugins: [...plugins, { ...agent, manifest: { ...agent.manifest, id: "other-agent" } }] });
-    useApp.setState((state) => ({ draft: { ...state.draft, plugins: [{ pluginId: "other-agent" }, { pluginId: "probe" }] } }));
-    newDraft();
-    expect(useApp.getState().draft.plugins).toEqual([{ pluginId: "probe" }]);
-    newDraft({ coordinator: true });
-    expect(useApp.getState().draft.plugins).toMatchObject([{ pluginId: "super-agent" }]);
-    updateHost("local", { plugins });
-  });
-});
-
 describe("总管的记忆", () => {
   it("新建时自动打开，不影响其他任务；之后可以单独关掉", async () => {
     const memory = () => useApp.getState().hosts.local.plugins.find((plugin) => plugin.manifest.id === "memory");
     expect(memory()).toMatchObject({ enabled: false, autoBind: false });
-    newDraft({ coordinator: true });
-    setDraft({ projectId: "p-tenon", runtimeId: "rt-codex" });
-    setInput("$agent", { text: "盯着发布", mentions: [] });
-    await sendInput("$agent");
+    await createSuperAgent("local", { runtimeId: "rt-codex", title: "发布", plugins: [{ pluginId: "super-agent" }] }, {});
     const id = useApp.getState().selectedId!;
+    setInput(id, { text: "盯着发布", mentions: [] });
+    await sendInput(id);
     const plugins = () => useApp.getState().sessions[id]?.session?.plugins?.map((plugin) => plugin.pluginId);
     expect(plugins()).toEqual(["super-agent", "memory"]);
     await until(() => memory()?.enabled === true);
@@ -156,7 +141,7 @@ describe("任务整理", () => {
 describe("移除项目", () => {
   it("任务从列表消失，打开着的回首页，草稿改选别的项目；重新添加同一目录后任务回来", async () => {
     const { id } = await addProject("local", "/Users/demo/temp");
-    setDraft({ projectId: id, runtimeId: "rt-claude", plugins: [{ pluginId: "super-agent", projectIds: ["p-site", id] }] });
+    setDraft({ projectId: id, runtimeId: "rt-claude" });
     const daemon = connections.get("local")!.demo!;
     const session = daemon.createSession(id, "rt-claude", { title: "临时任务" });
     await until(() => useApp.getState().sessionOrder.includes(session.id));
@@ -165,7 +150,6 @@ describe("移除项目", () => {
     expect(useApp.getState().selectedId).toBeNull();
     await until(() => !useApp.getState().sessionOrder.includes(session.id));
     await until(() => useApp.getState().draft.projectId !== id);
-    expect(useApp.getState().draft.plugins?.flatMap(({ projectIds }) => projectIds ?? [])).not.toContain(id);
 
     expect((await addProject("local", "/Users/demo/temp")).id).toBe(id);
     await until(() => useApp.getState().sessionOrder.includes(session.id));

@@ -106,15 +106,8 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(page.getByRole("menuitemcheckbox", { name: "Probe" })).toBeVisible();
     await expect(page.getByRole("menuitemcheckbox", { name: "Domo" })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    // 新建总管时自动打开记忆，不能在这里取消。
-    await newAgent(page);
-    await expect(page.getByRole("menu")).toHaveCount(0);
-    await page.getByRole("main").getByRole("button", { name: "插件 · 1" }).click();
-    await expect(page.getByRole("menuitemcheckbox", { name: "Memory" })).toBeChecked();
-    await expect(page.getByRole("menuitemcheckbox", { name: "Memory" })).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
-    await shot(page, "plugins-agent-memory");
-    await page.keyboard.press("Escape");
+    // 新建总管时自动打开记忆。
+    await newAgent(page, "发布检查");
     await send(page, "协调发布前检查");
     await expect(page.getByRole("main").getByText(/收到：「协调发布前检查」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();

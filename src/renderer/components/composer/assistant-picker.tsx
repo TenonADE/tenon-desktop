@@ -23,9 +23,8 @@ import { useTarget } from "./target";
 import { ToolButton } from "./tool-button";
 
 /** 重新探测一个助手。 */
-export function RefreshButton({ runtimeId }: { runtimeId: string }) {
+export function RefreshButton({ hostId, runtimeId }: { hostId: string; runtimeId: string }) {
   const t = useT();
-  const hostId = useApp((state) => composerHost(state).id);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
@@ -53,7 +52,8 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 /** 左列：这台电脑上的助手，以及其他电脑上能用镜像运行的助手。只在新任务和还没开始的话题里选。 */
-export function Assistants({ picked: { runtimeId, remote }, mirrors = false, enabling, blocked, onPick, onEnabling }: {
+export function Assistants({ hostId, picked: { runtimeId, remote }, mirrors = false, enabling, blocked, onPick, onEnabling }: {
+  hostId: string;
   picked: Pick<Draft, "runtimeId" | "remote">;
   /** 列出其他电脑上的助手。 */
   mirrors?: boolean;
@@ -65,9 +65,9 @@ export function Assistants({ picked: { runtimeId, remote }, mirrors = false, ena
 }) {
   const t = useT();
   const groupId = useId();
-  const runtimes = useApp((state) => composerHost(state).runtimes);
-  const remotes = useApp((state) => composerHost(state).remoteRuntimes);
-  const peers = useApp((state) => composerHost(state).peers);
+  const runtimes = useApp((state) => state.hosts[hostId]!.runtimes);
+  const remotes = useApp((state) => state.hosts[hostId]!.remoteRuntimes);
+  const peers = useApp((state) => state.hosts[hostId]!.peers);
   const listed = runtimeChoices(runtimes, remotes, peers, mirrors);
   const choices = { ...listed, local: listed.local.map((choice) => ({ ...choice, disabled: blocked?.(runtimes.find(({ id }) => id === choice.runtimeId)!) })) };
   const current = enabling?.id ?? (runtimeId && choiceKey(runtimeId, remote));
@@ -149,19 +149,19 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
 }
 
 /** 右列：选中助手的模型清单和模型选项。 */
-export function Models({ runtime, config, inTask = false, onChange }: {
-  runtime: Runtime; config: SessionConfig; inTask?: boolean; onChange(change: SessionConfig): void;
+export function Models({ hostId, runtime, config, inTask = false, onChange }: {
+  hostId: string; runtime: Runtime; config: SessionConfig; inTask?: boolean; onChange(change: SessionConfig): void;
 }) {
   const t = useT();
   const status = discoveryOf(runtime);
   const model = findModel(runtime, config);
-  const local = useApp((state) => composerHost(state).runtimes.includes(runtime));
+  const local = useApp((state) => state.hosts[hostId]!.runtimes.includes(runtime));
   let body: ReactNode;
   if (status !== "ready") {
     body = (
       <div className="flex-1 space-y-2 border-t border-line-subtle p-3 text-meta text-fg-muted">
         <p className="selectable break-words">{discoveryHint(runtime) ?? discoveryLabel(status)}</p>
-        {local && status !== "discovering" && <RefreshButton runtimeId={runtime.id} />}
+        {local && status !== "discovering" && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
       </div>
     );
   } else if (runtime.models.length === 0) {
@@ -197,29 +197,37 @@ export function Models({ runtime, config, inTask = false, onChange }: {
   );
 }
 
+interface Choice {
+  hostId: string;
+  /** 已有任务的 ID，只能换模型和选项。 */
+  taskId?: string | null;
+  picked: Pick<Draft, "runtimeId" | "remote">;
+  runtime: Runtime | undefined;
+  config: SessionConfig;
+}
+
 /** 按钮上的名字：显示实际会用的模型，助手没说明默认模型时显示助手。新任务选了其他电脑时带上电脑名。 */
-function useLabel(runtime: Runtime | undefined, config: SessionConfig): string {
+function useLabel({ hostId, taskId, picked: { runtimeId, remote }, runtime, config }: Choice): string {
   const t = useT();
   const model = activeModel(runtime, config)?.label;
   return useApp((state) => {
-    if (state.selectedId) return model ?? sessionRuntimeLabel(state, state.selectedId);
-    const { runtimeId, remote } = state.draft;
+    if (taskId) return model ?? sessionRuntimeLabel(state, taskId);
+    const host = state.hosts[hostId]!;
     if (remote) {
       return t("composer.remoteLabel", {
-        runtime: model ?? (runtime ? capitalize(runtime.harness) : runtimeLabel([], runtimeId)), computer: peerName(remote.peerId, composerHost(state).peers, composerHost(state).remoteRuntimes),
+        runtime: model ?? (runtime ? capitalize(runtime.harness) : runtimeLabel([], runtimeId)), computer: peerName(remote.peerId, host.peers, host.remoteRuntimes),
       });
     }
     const status = runtime && discoveryOf(runtime);
-    return (model ?? runtimeLabel(composerHost(state).runtimes, runtimeId)) + (status && status !== "ready" ? ` · ${discoveryLabel(status)}` : "");
+    return (model ?? runtimeLabel(host.runtimes, runtimeId)) + (status && status !== "ready" ? ` · ${discoveryLabel(status)}` : "");
   });
 }
 
-/** 选助手、模型和深度。已有任务只能换模型和选项，随下一轮生效。 */
+/** 输入框里选助手、模型和深度。已有任务只能换模型和选项，随下一轮生效。 */
 export function AssistantPicker() {
-  const t = useT();
   const { runtime, config } = useTarget();
   const hostId = useApp((state) => composerHost(state).id);
-  const inTask = useApp((state) => state.selectedId !== null);
+  const taskId = useApp((state) => state.selectedId);
   const draft = useApp((state) => state.draft);
   // 话题只能用这台电脑上的助手。
   const mirrors = useApp((state) => composerHost(state).features.remoteRun) && !draft.topic;
@@ -230,12 +238,25 @@ export function AssistantPicker() {
     const carried = draft.topic && next && carryMode(next, sessions[draft.topic.mainId]?.session?.config.permissionMode);
     setDraft({ runtimeId, remote, config: carried });
   };
-  const label = useLabel(runtime, config);
+  return <AssistantField hostId={hostId} taskId={taskId} picked={draft} runtime={runtime} config={config} mirrors={mirrors} onPick={pick} onChange={changeConfig} />;
+}
+
+/** 选助手、模型和深度，选中的由调用方保存。 */
+export function AssistantField({ mirrors, onPick, onChange, ...current }: Choice & {
+  /** 列出其他电脑上的助手。 */
+  mirrors: boolean;
+  onPick(choice: RuntimeChoice): void;
+  onChange(change: SessionConfig): void;
+}) {
+  const t = useT();
+  const { hostId, picked, runtime, config } = current;
+  const inTask = !!current.taskId;
+  const label = useLabel(current);
   const options = activeModel(runtime, config)?.optionDescriptors ?? [];
   const [depth] = options.flatMap((option) => {
     if (option.type !== "select") return [];
-    const picked = option.options.find((item) => item.id === optionValue(config, option));
-    return picked ? [choiceLabel(option, picked)] : [];
+    const chosen = option.options.find((item) => item.id === optionValue(config, option));
+    return chosen ? [choiceLabel(option, chosen)] : [];
   });
   // 窗口窄时深度会收起，提示里仍写全。
   const name = depth ? `${label} · ${depth}` : label;
@@ -243,11 +264,11 @@ export function AssistantPicker() {
   // 选中但还要先启用镜像插件的助手，启用后才写进草稿。
   const [enabling, setEnabling] = useState<RuntimeChoice>();
   const selectEnabled = () => {
-    const { runtimes, remoteRuntimes, peers } = composerHost(useApp.getState());
+    const { runtimes, remoteRuntimes, peers } = useApp.getState().hosts[hostId]!;
     const ready = runtimeChoices(runtimes, remoteRuntimes, peers, true).remote
       .find((choice) => choice.runtimeId === enabling?.runtimeId && choice.remote?.peerId === enabling.enablePeer);
     if (!ready) return;
-    pick(ready);
+    onPick(ready);
     setEnabling(undefined);
   };
   const fast = options.some((option) => option.id === "fast" && optionValue(config, option) === true);
@@ -272,9 +293,9 @@ export function AssistantPicker() {
         initialFocus={() => popup.current?.querySelector("input") ?? true}
         className={cn("flex h-95 overflow-hidden", inTask ? "w-72" : "w-115")}
       >
-        {!inTask && <Assistants picked={draft} mirrors={mirrors} enabling={enabling} onPick={pick} onEnabling={setEnabling} />}
+        {!inTask && <Assistants hostId={hostId} picked={picked} mirrors={mirrors} enabling={enabling} onPick={onPick} onEnabling={setEnabling} />}
         {enabling?.enablePeer ? <EnableMirror hostId={hostId} peerId={enabling.enablePeer} className="min-w-0 flex-1 p-3" onEnabled={selectEnabled} />
-          : runtime ? <Models runtime={runtime} config={config} inTask={inTask} onChange={changeConfig} />
+          : runtime ? <Models hostId={hostId} runtime={runtime} config={config} inTask={inTask} onChange={onChange} />
           : <p className="p-3 text-meta text-fg-muted">{t("common.unselected")}</p>}
       </PopoverPopup>
     </Popover>

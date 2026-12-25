@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
-import { imageUrl } from "@/lib/avatar-image";
-import { inputKey, openSession, setDraft } from "@/state/actions";
+import { inputKey, openSession } from "@/state/actions";
 import { chooseHost, useShownHosts } from "@/state/shell";
-import { draftGroup, draftHost, selectRowStatus, supportsAvatar, useApp, type AppState } from "@/state/store";
+import { draftGroup, draftHost, selectRowStatus, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
-import { AvatarPicker } from "./avatar-picker";
 import { Composer } from "./composer";
 import { useDraftCreating } from "./composer/creating";
 import { moveDraft } from "./composer/place";
@@ -64,10 +62,7 @@ export function Home() {
     const input = draftHost(state).inputs[key];
     return !!(input?.text.trim() || input?.attachments?.length);
   });
-  const agent = key === "$agent";
   const topic = useApp((state) => !!state.draft.topic);
-  const showAvatar = useApp((state) => agent && supportsAvatar(draftHost(state)));
-  const avatar = useApp((state) => state.draft.avatar);
   const group = useApp((state) => draftGroup(state)?.name);
   // 草稿所在的电脑没勾选显示时，搬到勾选了的电脑上。正在创建的不搬。
   const shown = useShownHosts();
@@ -78,22 +73,12 @@ export function Home() {
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">
       <div className="mb-5 px-8 text-center">
-        {showAvatar && (
-          <div className="mb-5 flex justify-center">
-            <AvatarPicker
-              id="draft" avatar={avatar} image={avatar?.type === "image" ? imageUrl(avatar.data) : undefined} size="72px" disabled={creating}
-              onPick={(next) => setDraft({ avatar: next })}
-            />
-          </div>
-        )}
-        <h2 className="on-wall text-page">
-          {t(topic ? "topic.heading" : agent ? "greeting.superAgent" : hello)}
-        </h2>
-        {(agent || topic) && <p className="on-wall mx-auto mt-2 max-w-md text-fg-muted">{t(topic ? "topic.hint" : "greeting.superAgentHint")}</p>}
+        <h2 className="on-wall text-page">{t(topic ? "topic.heading" : hello)}</h2>
+        {topic && <p className="on-wall mx-auto mt-2 max-w-md text-fg-muted">{t("topic.hint")}</p>}
         {group && <p className="on-wall mx-auto mt-2 max-w-md truncate text-fg-muted">{t("group.draft", { name: group })}</p>}
       </div>
       <Composer key={key} />
-      {!agent && !topic && <Continue hidden={typing} />}
+      {!topic && <Continue hidden={typing} />}
     </div>
   );
 }

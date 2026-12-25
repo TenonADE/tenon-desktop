@@ -1,4 +1,4 @@
-// 选 Domo 的头像：内置形象、底色，或上传图片。Domo 设置和新建页共用，每次选择都立即交给 onPick。
+// 选 Domo 的头像：内置形象、底色，或上传图片。Domo 设置和新建弹窗共用，每次选择都立即交给 onPick。
 import { Tabs } from "@base-ui/react/tabs";
 import type { Avatar, AvatarUpdate, BuiltinIcon } from "@tenonade/protocol";
 import { PencilSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";

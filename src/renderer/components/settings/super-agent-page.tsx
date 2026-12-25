@@ -22,7 +22,7 @@ import { manageProjects, superAgent } from "@/lib/plugins";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { modesOf } from "@/lib/session-config";
 import { errorText, loadAgentApproval, openSuperAgentSettings, renameSession, setAvatar, setPage, setSuperAgentSettings } from "@/state/actions";
-import { leaveRoleDraft, roleChanged, roleValue, setRoleDraft, useRoleDrafts } from "@/state/role-drafts";
+import { leaveRoleDraft, ROLE_LIMIT, roleChanged, roleValue, setRoleDraft, useRoleDrafts } from "@/state/role-drafts";
 import { useShell } from "@/state/shell";
 import { isScratch, supportsAvatar, useApp, useSessionAvatar, useSlice, type HostState } from "@/state/store";
 import { canRefreshContext, useUsageState } from "@/state/usage";
@@ -30,9 +30,6 @@ import { SettingsGroup, SettingsRow } from "./group";
 import {
   DelegationTools, Injections, SessionHandoff, SessionPlugins, useInjections, usePluginBindings, useUnattended, type PluginBindings,
 } from "./session-controls";
-
-/** 角色说明最多这么多个 Unicode 码点。 */
-const ROLE_LIMIT = 4000;
 
 /** 回车或失焦保存，Esc 还原。空白不保存。 */
 function Name({ id, disabled }: { id: string; disabled: boolean }) {

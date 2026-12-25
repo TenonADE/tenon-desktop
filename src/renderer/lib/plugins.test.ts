@@ -1,7 +1,7 @@
 import type { PluginInfo, PluginManifest } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { emptySlice } from "../state/session-reducer";
-import { applyPlugins, bindableIds, bindingBlocked, contributionRows, coordinatorPlugin, fieldDefault, manageProjects, superAgent, superAgentMemory, toggleBinding } from "./plugins";
+import { applyPlugins, bindableIds, bindingBlocked, contributionRows, coordinatorPlugin, fieldDefault, manageProjects, superAgent, toggleBinding } from "./plugins";
 
 /** 声明了全部贡献种类的清单。 */
 const FULL: PluginManifest = {
@@ -120,8 +120,6 @@ describe("bindableIds", () => {
     const memory: PluginInfo = { ...plugin("memory"), builtin: true };
     expect(bindableIds([{ ...memory, autoBind: true }], [])).toEqual([]);
     expect(bindableIds([{ ...memory, autoBind: false }], [])).toEqual(["memory"]);
-    expect(superAgentMemory([{ ...memory, autoBind: true }])).toBeUndefined();
-    expect(superAgentMemory([{ ...memory, autoBind: false }])?.manifest.id).toBe("memory");
   });
 });
 

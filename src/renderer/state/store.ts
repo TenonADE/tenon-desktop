@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AnswerDevice, AssistSettings, AvatarUpdate, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
+  AnswerDevice, AssistSettings, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useMemo } from "react";
@@ -65,8 +65,6 @@ export interface Draft {
   config?: SessionConfig;
   /** 建好后加入的对话分组。 */
   group?: Group;
-  /** 新 Domo 的头像，建好后设置。null 表示用默认形象。 */
-  avatar?: AvatarUpdate | null;
   /** 正在给哪个总管开新话题。before 是在这之前的新任务草稿，离开时恢复。 */
   topic?: { mainId: string; before: Draft };
 }
@@ -108,7 +106,7 @@ export interface HostState extends HostInfo {
   /** 上传的头像，图片 ID → data URL。 */
   avatars: Record<string, string>;
   readSeq: Record<string, number>;
-  /** 会话键为 UUID，普通草稿和总管草稿分别用 $draft 和 $agent。 */
+  /** 会话键为 UUID，新任务草稿用 $draft，新话题用 $topic:总管 ID。 */
   inputs: Record<string, Input>;
   outbox: Record<string, Outbox>;
 }

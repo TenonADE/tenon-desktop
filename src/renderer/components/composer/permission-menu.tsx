@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { CheckIcon, EyeIcon, PencilSimpleIcon, ShieldCheckIcon, ShieldIcon, ShieldWarningIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
-import type { SessionConfig } from "@tenonade/protocol";
+import type { Runtime, SessionConfig } from "@tenonade/protocol";
 import { Menu, MenuPopup, MenuRadioGroup, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
@@ -17,12 +17,22 @@ const icons = {
 
 const chosen = (config: SessionConfig): Mode | "" => config.planMode ? "plan" : config.permissionMode ?? "";
 
-/** 放行方式。常驻显示当前这一档，完全放手标红。 */
+/** 输入框当前对着的任务的放行方式。 */
 export function PermissionMenu() {
   const t = useT();
   const { runtime, config } = useTarget();
   const inTask = useApp((state) => state.selectedId !== null);
-  if (!runtime) return null;
+  return runtime && <PermissionField runtime={runtime} config={config} cycle note={inTask ? t("mode.next") : undefined} onChange={changeConfig} />;
+}
+
+/** 选放行方式。常驻显示当前这一档，完全放手标红。 */
+export function PermissionField({ runtime, config, cycle, note, onChange }: {
+  runtime: Runtime; config: SessionConfig;
+  /** 能用 ⇧Tab 切换。 */
+  cycle?: boolean;
+  note?: string; onChange(change: SessionConfig): void;
+}) {
+  const t = useT();
   const modes = modesOf(runtime);
   if (modes.length === 0) return null;
   const mode = modeOf(config, runtime);
@@ -45,7 +55,7 @@ export function PermissionMenu() {
 
   return (
     <Menu>
-      <Tooltip content={`${t("mode.title")} · ${modeLabel(mode)}`} shortcut="⇧Tab">
+      <Tooltip content={`${t("mode.title")} · ${modeLabel(mode)}`} shortcut={cycle ? "⇧Tab" : undefined}>
         <MenuTrigger render={<ToolButton aria-label={modeLabel(mode)} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
           <Icon />
           <span className="truncate @max-[480px]:hidden">{modeLabel(mode)}</span>
@@ -53,14 +63,14 @@ export function PermissionMenu() {
       </Tooltip>
       <MenuPopup>
         <div className="flex min-w-68 justify-between px-2 pt-1.5 pb-1 text-meta text-fg-subtle">
-          <span>{t("mode.title")}</span><span>{t("mode.shortcut")}</span>
+          <span>{t("mode.title")}</span>{cycle && <span>{t("mode.shortcut")}</span>}
         </div>
-        <MenuRadioGroup value={chosen(config)} onValueChange={(value: Mode | "") => changeConfig(withMode(value || undefined))}>
+        <MenuRadioGroup value={chosen(config)} onValueChange={(value: Mode | "") => onChange(withMode(value || undefined))}>
           {item("", SlidersHorizontalIcon, t(fallback ? "mode.default" : "mode.native"),
             fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint"))}
           {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
         </MenuRadioGroup>
-        {inTask && <p className="border-t border-line-subtle px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{t("mode.next")}</p>}
+        {note && <p className="border-t border-line-subtle px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{note}</p>}
       </MenuPopup>
     </Menu>
   );

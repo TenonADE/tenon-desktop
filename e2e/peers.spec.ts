@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, PluginList, Project } from "@tenonade/protocol";
-import { delayCommand, entry, freePort, git, launchDesktop, newAgent, openAddComputer, peerDaemon, send, shot, stop, tenon, withDesktop } from "./desktop";
+import { delayCommand, entry, freePort, git, launchDesktop, openAddComputer, openNewAgent, peerDaemon, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
 
@@ -102,8 +102,9 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       await page.getByRole("button", { name: "新任务", exact: true }).click();
       await page.getByRole("button", { name: "电脑：a-host" }).click();
       await page.getByRole("menuitemradio", { name: "b-host" }).click();
-      await newAgent(page, "启用 Domo");
-      await expect(page.getByRole("heading", { name: "想让 Domo 盯哪件事？" })).toBeVisible();
+      const dialog = await openNewAgent(page, "启用 Domo");
+      await expect(dialog.getByRole("button", { name: "电脑：b-host" })).toBeVisible();
+      await dialog.getByRole("button", { name: "取消" }).click();
       expect(plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });
       expect(plugin(home, "super-agent")).toMatchObject({ enabled: false });
 

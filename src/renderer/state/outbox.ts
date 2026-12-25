@@ -29,7 +29,7 @@ export interface Outbox {
   paused?: boolean;
 }
 
-/** 还没建成的任务、总管和话题的输入框，键以 $ 开头。 */
+/** 还没建成的任务和话题的输入框，键以 $ 开头。 */
 export const isDraftKey = (key: string) => key.startsWith("$");
 
 export const inputHost = (state: AppState, key: string) =>

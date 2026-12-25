@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { superAgent } from "@/lib/plugins";
 import { newTopic, openSession, setPage } from "@/state/actions";
 import { SIDEBAR, useLeftOpen, useShell } from "@/state/shell";
 import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp, useSessionAvatar } from "@/state/store";
@@ -19,6 +18,7 @@ import { HistoryDialog } from "./history-dialog";
 import { Home } from "./home";
 import { Lightbox } from "./lightbox";
 import { MirrorPill } from "./mirror-pill";
+import { NewAgentDialog } from "./new-agent-dialog";
 import { OverviewButton } from "./overview/overview-button";
 import { BoardButton } from "./panels/board-button";
 import { PanelButton } from "./panels/panel-button";
@@ -71,13 +71,13 @@ function Header() {
   const t = useT();
   const selectedId = useApp((state) => state.selectedId);
   const title = useApp((state) => (selectedId ? titleOf(state.sessions[selectedId]?.session) : undefined));
-  const agent = useApp((state) => selectedId ? isSuperAgent(state, selectedId) : !!superAgent(state.draft.plugins, composerHost(state).plugins));
+  const agent = useApp((state) => !!selectedId && isSuperAgent(state, selectedId));
   const topicOf = useApp((state) => selectedId ? state.sessions[selectedId]?.session?.topicOf : state.draft.topic?.mainId);
   const canOpen = useApp((state) => agent && composerHost(state).connection.status === "open" && composerHost(state).features.topics);
   const runtime = useApp((state) => selectedId ? sessionRuntimeLabel(state, selectedId) : undefined);
   const panels = useApp((state) => composerHost(state).features.plugins);
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
-  const heading = title ?? t(topicOf ? "topic.new" : agent ? "app.newSuperAgent" : "app.newSession");
+  const heading = title ?? t(topicOf ? "topic.new" : "app.newSession");
   return (
     <TopBar>
       {!selectedId && !topicOf ? <><h1 className="sr-only">{heading}</h1><span className="flex-1" /></> : (
@@ -190,6 +190,7 @@ export function AppShell() {
       <RemoveHostDialog />
       <RemoveProjectDialog />
       <DirectoryDialog />
+      <NewAgentDialog />
       <CommandPalette />
       <HistoryDialog />
       <Lightbox />

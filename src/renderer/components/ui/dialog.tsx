@@ -1,6 +1,6 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { XIcon } from "@phosphor-icons/react";
-import type { ReactNode, RefObject } from "react";
+import type { ComponentProps, ReactNode, RefObject } from "react";
 import { cn } from "@/lib/cn";
 import { Button } from "./button";
 import { useT } from "@/i18n";
@@ -9,14 +9,17 @@ export const Dialog = BaseDialog.Root;
 export const DialogTrigger = BaseDialog.Trigger;
 export const DialogClose = BaseDialog.Close;
 
-export function DialogPopup({ title, description, children, className, initialFocus }: {
-  initialFocus?: RefObject<HTMLElement | null>; title: ReactNode; description?: ReactNode; children?: ReactNode; className?: string;
+export function DialogPopup({ title, description, children, className, initialFocus, finalFocus }: {
+  initialFocus?: RefObject<HTMLElement | null>;
+  /** 关上后焦点去哪，省略时回到打开前的位置。 */
+  finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
+  title: ReactNode; description?: ReactNode; children?: ReactNode; className?: string;
 }) {
   const t = useT();
   return (
     <BaseDialog.Portal>
       <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-overlay transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-      <BaseDialog.Popup initialFocus={initialFocus} className={cn("fixed top-1/2 left-1/2 z-50 w-[min(480px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-raised px-5 pt-4.5 pb-4 shadow-2 outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className)}>
+      <BaseDialog.Popup initialFocus={initialFocus} finalFocus={finalFocus} className={cn("fixed top-1/2 left-1/2 z-50 w-[min(480px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-raised px-5 pt-4.5 pb-4 shadow-2 outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className)}>
         <div className="mb-3 flex items-start justify-between gap-4">
           <div>
             <BaseDialog.Title className="text-title font-semibold">{title}</BaseDialog.Title>

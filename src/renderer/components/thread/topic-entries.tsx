@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { findModel } from "@/lib/session-config";
 import { latestRevision, proposalConfig } from "@/lib/topics";
 import { openSession, openTopicResult, proposalKey, setProposal, startProposal, useProposals } from "@/state/actions";
-import { capitalize, runtimeLabel, sessionHost, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
+import { capitalize, runtimeLabel, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
 import { cardClass } from "./row";
 
 const NONE: SessionConfig = {};
@@ -21,7 +21,8 @@ function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: 
   const t = useT();
   const main = useSlice(sessionId, (slice) => slice.session)!;
   const mainRuntime = useApp((state) => sessionRuntime(state, main));
-  const runtimes = useApp((state) => sessionHost(state, sessionId)!.runtimes);
+  const hostId = useSlice(sessionId, (slice) => slice.hostId)!;
+  const runtimes = useApp((state) => state.hosts[hostId]!.runtimes);
   const choice = useProposals((state) => state[choiceKey]);
   const runtimeId = choice?.runtimeId ?? main.runtimeId;
   const runtime = choice?.runtimeId ? runtimes.find(({ id }) => id === choice.runtimeId) : mainRuntime;
@@ -38,12 +39,13 @@ function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: 
       </PopoverTrigger>
       <PopoverPopup align="end" aria-label={t("assistant.title")} className="flex h-95 w-115 overflow-hidden">
         <Assistants
+          hostId={hostId}
           picked={{ runtimeId, ...(!choice?.runtimeId && main.remote && { remote: main.remote }) }}
           blocked={(item) => (item.id !== main.runtimeId || main.remote) && !proposalConfig(item, limit) ? t("topic.permission") : undefined}
           onPick={({ runtimeId: next }) => setProposal(choiceKey, next === main.runtimeId && !main.remote ? { runtimeId: undefined, config: undefined }
             : { runtimeId: next, config: proposalConfig(runtimes.find(({ id }) => id === next)!, limit) })}
         />
-        {runtime && <Models runtime={runtime} config={config} onChange={(next) => setProposal(choiceKey, { config: next })} />}
+        {runtime && <Models hostId={hostId} runtime={runtime} config={config} onChange={(next) => setProposal(choiceKey, { config: next })} />}
       </PopoverPopup>
     </Popover>
   );

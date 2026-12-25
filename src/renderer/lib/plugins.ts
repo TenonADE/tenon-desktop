@@ -117,10 +117,6 @@ export function superAgent(bindings: SessionPlugin[] | undefined, plugins: Plugi
 export const mirrorPlugin = (plugins: PluginInfo[]) =>
   plugins.find((plugin) => plugin.builtin && plugin.manifest.contributes.workspaceProvider);
 
-/** 新建总管时 daemon 会自动为它打开的记忆。记忆已对所有任务生效时返回 undefined。 */
-export const superAgentMemory = (plugins: PluginInfo[]) =>
-  plugins.find((plugin) => plugin.builtin && plugin.manifest.id === "memory" && plugin.autoBind === false);
-
 const PURPOSES: Record<string, MessageKey> = {
   "super-agent": "pluginPurpose.superAgent",
   memory: "pluginPurpose.memory",

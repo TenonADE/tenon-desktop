@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerIdentity, Project, Session } from "@tenonade/protocol";
-import { agentSettings, entry, freePort, newAgent, openAddComputer, send, shot, stop, tenon, withDesktop } from "./desktop";
+import { agentSettings, createAgent, entry, freePort, openAddComputer, openNewAgent, pickManaged, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 /** 暂缓一条真实请求，等用户做完下一步再放行。 */
 async function hold(page: Page, command: string) {
@@ -93,13 +93,14 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
 
       // 总管在本机，另选 b-host 上的项目。
       await nav.getByRole("button", { name: /^看看/ }).first().click();
-      await newAgent(page, "启用 Domo");
-      await expect(page.getByRole("heading", { name: "想让 Domo 盯哪件事？" })).toBeVisible();
-      await main.getByRole("button", { name: "sample", exact: true }).click();
+      let dialog = await openNewAgent(page, "启用 Domo");
+      // 正看着 sample 的任务，预选了它。
+      await dialog.getByRole("button", { name: "sample", exact: true }).click();
       await page.getByRole("group", { name: "b-host" }).getByRole("menuitemcheckbox", { name: "mobile" }).click();
       await shot(page, "remote-projects-picker");
       await page.keyboard.press("Escape");
-      await expect(main.getByRole("button", { name: "sample 等 2 个项目" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "sample 等 2 个项目" })).toBeVisible();
+      await createAgent(page, dialog, "两边的发布");
       await send(page, "交给另一台电脑");
       await expect(page.getByRole("main").getByText("完成：已交给另一台电脑", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "交给 Lead · b-host" })).toBeVisible();
@@ -110,22 +111,28 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       expect(boss.plugins!.find((p) => p.remoteProjects)!.remoteProjects).toEqual([{ peerId, projectId: project.id, name: "mobile", computer: "b-host" }]);
 
       // 总管也可以放在 b-host 上，没启用时在选项上标明，选中即启用。
-      await newAgent(page);
-      await main.getByRole("button", { name: "电脑：a-host" }).click();
+      dialog = await openNewAgent(page);
+      const choose = () => dialog.getByRole("button", { name: "电脑：a-host" }).click();
+      await choose();
       const there = page.getByRole("menuitemradio", { name: /b-host/ });
       await expect(there).toContainText("启用 Domo");
       const releaseEnable = await hold(page, "SetPluginEnabled");
       await there.click();
-      await page.getByRole("button", { name: "新任务", exact: true }).click();
+      // 等待期间关掉弹窗，不会再打开。
+      await dialog.getByRole("button", { name: "取消" }).click();
       await releaseEnable();
       await expect.poll(() => tenon(homeB, "plugin", "list").plugins.find((p: { manifest: { id: string } }) =>
         p.manifest.id === "super-agent")?.enabled).toBe(true);
-      await expect(main.getByRole("button", { name: "电脑：a-host" })).toBeVisible();
-      await newAgent(page);
-      await main.getByRole("button", { name: "电脑：a-host" }).click();
+      await expect(dialog).toHaveCount(0);
+      dialog = await openNewAgent(page);
+      await dialog.getByRole("textbox", { name: "名称" }).fill("b 上的发布");
+      await choose();
       await expect(there).not.toContainText("启用 Domo");
       await there.click();
-      await expect(main.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
+      // 换电脑后重选项目，名字留着。
+      await expect(dialog.getByRole("textbox", { name: "名称" })).toHaveValue("b 上的发布");
+      await pickManaged(page, dialog, "mobile");
+      await createAgent(page, dialog, "b 上的发布");
       await send(page, "列出负责项目");
       await expect(page.getByRole("main").getByText("完成：mobile", { exact: true })).toBeVisible();
       expect(sessions(homeB).some((s) => s.plugins?.some((p) => p.pluginId === "super-agent"))).toBe(true);
@@ -144,8 +151,8 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
         execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
           env: { ...process.env, TENON_HOME: homeB }, input: link.toString(), timeout: 20_000,
         });
-        await newAgent(page);
-        await main.getByRole("button", { name: "mobile", exact: true }).click();
+        dialog = await openNewAgent(page);
+        await dialog.getByRole("button", { name: "未选择" }).click();
         const third = page.getByRole("group", { name: "c-host" });
         const selected = third.getByRole("menuitemcheckbox", { name: "service" });
         await selected.click();
@@ -155,6 +162,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
         await selected.click();
         await expect(selected).toHaveCount(0);
         await page.keyboard.press("Escape");
+        await dialog.getByRole("button", { name: "取消" }).click();
       } finally {
         await stop(c, "SIGTERM");
       }
@@ -170,7 +178,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await expect(computer).toHaveValue(peerId);
       await expect(instructions.getByRole("checkbox")).toBeDisabled();
       await page.getByRole("button", { name: "后退", exact: true }).first().click();
-      await nav.getByRole("button", { name: /^交给另一台电脑/ }).first().click();
+      await nav.getByRole("button", { name: /^两边的发布/ }).first().click();
       const far = (await agentSettings(page)).getByRole("group", { name: "b-host" });
       await expect(far).toContainText("离线");
       await expect(far.getByRole("checkbox", { name: "mobile" })).toBeChecked();

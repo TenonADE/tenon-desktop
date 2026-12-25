@@ -1,13 +1,13 @@
 // Domo 的头像和侧栏的短文字，连一台模拟 daemon。
-import type { AvatarUpdate, PeerFeatures } from "@tenonade/protocol";
+import type { Command, PeerFeatures } from "@tenonade/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Route } from "../../shared/bridge";
 import { MockDaemon } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import { toastError } from "../components/ui/toast";
-import { newDraft, sendInput, setAvatar, setDraft, startClients, stopClients, updateDisplay } from "./actions";
-import { setInput } from "./outbox";
-import { LOCAL_HOST, supportsAvatar, useApp } from "./store";
+import { createSuperAgent, setAvatar, startClients, stopClients, updateDisplay } from "./actions";
+import { useRoleDrafts } from "./role-drafts";
+import { LOCAL_HOST, useApp } from "./store";
 
 let daemon: MockDaemon;
 vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: LOCAL_HOST, name: "本机", daemon }] }));
@@ -103,7 +103,8 @@ it("没读到时不提示，下次读列表再试", async () => {
 
 const OLD: PeerFeatures = { superAgentSettings: true, sessionCollaboration: true, topics: true };
 const ORGANIZED: PeerFeatures = { ...OLD, sessionOrganization: true };
-const sets = () => daemon.received.flatMap((message) => message.type === "Request" && message.command.type === "SetSuperAgentSettings" ? [message.command.avatar] : []);
+const sent = (type: Command["type"]) => daemon.received.filter((message) => message.type === "Request" && message.command.type === type);
+const sets = () => sent("SetSuperAgentSettings");
 
 it("设置后立即显示，上传的图片不用再读", async () => {
   const { boss } = await start(undefined, ORGANIZED);
@@ -124,54 +125,42 @@ it("不合格的图片存不进去，原来的不变", async () => {
   expect(useApp.getState().sessions[boss]!.session!.superAgentSettings).toEqual({ avatar: { type: "builtin", name: "kite" } });
 });
 
-/** 新建一个 Domo，返回会话。 */
-async function create(avatar?: AvatarUpdate | null) {
-  setDraft({ avatar: undefined });
-  newDraft({ coordinator: true });
-  if (avatar !== undefined) setDraft({ avatar });
-  setInput("$agent", { text: "盯着发布", mentions: [] });
-  await sendInput("$agent");
-  const id = useApp.getState().selectedId!;
-  await vi.waitFor(() => expect(daemon.received).toContainEqual(expect.objectContaining({ command: expect.objectContaining({ type: "SendTurn", sessionId: id, text: "盯着发布" }) })));
-  return () => useApp.getState().sessions[id]!.session!;
+/** 新建一个 Domo，返回它的 ID。 */
+async function create(settings: Parameters<typeof createSuperAgent>[2]) {
+  await createSuperAgent(LOCAL_HOST, { runtimeId: "r", title: "发布", plugins: [{ pluginId: "super-agent" }] }, settings);
+  return useApp.getState().selectedId!;
 }
+const session = (id: string) => useApp.getState().sessions[id]!.session!;
 
-it("新建 Domo 随机给一个内置形象，草稿期间不变，建好后设置", async () => {
-  await start(undefined, ORGANIZED);
-  setDraft({ avatar: undefined });
-  newDraft({ coordinator: true });
-  const { avatar } = useApp.getState().draft;
-  expect(avatar).toMatchObject({ type: "builtin" });
-  newDraft();
-  newDraft({ coordinator: true });
-  expect(useApp.getState().draft.avatar).toEqual(avatar);
-  const session = await create(avatar);
-  await vi.waitFor(() => expect(session().superAgentSettings).toEqual({ avatar }));
-  expect(useApp.getState().draft.avatar).toBeUndefined();
-});
-
-it("新建时上传的图片也会设置，恢复默认的不设置", async () => {
-  await start(undefined, ORGANIZED);
-  const photo = await create({ type: "image", data: PNG });
-  await vi.waitFor(() => expect(photo().superAgentSettings?.avatar?.type).toBe("image"));
-  await create(null);
+it("新建 Domo：名字随创建带上，头像和角色说明一次存好再进入对话，不发消息", async () => {
+  const { boss } = await start(undefined, ORGANIZED);
+  const id = await create({ avatar: { type: "image", data: PNG }, roleInstructions: "你负责发布" });
+  expect(id).not.toBe(boss);
+  expect(session(id)).toMatchObject({ title: "发布", titleSource: "user", superAgentSettings: { avatar: { type: "image" }, roleInstructions: "你负责发布" } });
+  expect(host().avatars[avatarOf(id)!]).toBe(`data:image/png;base64,${PNG}`);
+  expect(sets()).toHaveLength(1);
+  expect(sent("SendTurn")).toEqual([]);
+  // 没有要存的就不发。
+  await create({});
   expect(sets()).toHaveLength(1);
 });
 
-it("头像没设置上时提示一次，会话和第一条消息不受影响", async () => {
+it("Domo 已建好但设置没存上：照常进入对话并提示一次，角色说明留作没保存的草稿", async () => {
   await start(undefined, ORGANIZED);
-  const session = await create({ type: "image", data: btoa("text") });
-  await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
-  expect(vi.mocked(toastError).mock.calls[0]![0]).toContain("头像没设置上");
-  expect(session().superAgentSettings).toBeUndefined();
+  const id = await create({ avatar: { type: "image", data: btoa("text") }, roleInstructions: "你负责发布" });
+  expect(session(id).superAgentSettings).toBeUndefined();
+  expect(useRoleDrafts.getState()[id]).toBe("你负责发布");
+  expect(vi.mocked(toastError).mock.calls.map(([title]) => title)).toEqual([expect.stringContaining("角色说明留在 Domo 设置里")]);
+  await create({ avatar: { type: "image", data: btoa("text") } });
+  expect(vi.mocked(toastError).mock.calls[1]![0]).toContain("头像没设置上");
 });
 
-it("旧 daemon 不能保存头像，新建时不发", async () => {
-  await start(undefined, OLD);
-  expect(supportsAvatar(host())).toBe(false);
-  await create({ type: "builtin", name: "kite" });
+it("没建成时抛出，留在原处，也不存设置", async () => {
+  await start(undefined, ORGANIZED);
+  const before = useApp.getState().sessionOrder;
+  await expect(createSuperAgent(LOCAL_HOST, { runtimeId: "r", projectId: "p", title: "发布", plugins: [{ pluginId: "super-agent" }] }, { roleInstructions: "你负责发布" })).rejects.toThrow("不能指定项目");
+  expect(useApp.getState()).toMatchObject({ selectedId: null, sessionOrder: before });
   expect(sets()).toEqual([]);
-  expect(toastError).not.toHaveBeenCalled();
 });
 
 const project = () => host().projects.find(({ id }) => id === "p")!;

@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult } from "@tenonade/protocol";
-import { agentSettings, collaboration, entries, newAgent, send, sessions, shot, tenon } from "./desktop";
+import { agentSettings, collaboration, createAgent, entries, newAgent, openNewAgent, pickManaged, send, sessions, shot, tenon } from "./desktop";
 
 test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话、回复并跳回来源", async () => {
   await collaboration(async (page, home) => {
@@ -71,7 +71,7 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
     await expect(settings.getByRole("checkbox", { name: "绑定 Memory" })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    await newAgent(page, "启用 Domo");
+    await newAgent(page, "发布", [], "启用 Domo");
     await send(page, "读取构建命令");
     await expect(page.getByRole("main").getByText("完成：没有记忆")).toBeVisible();
     await openMemory(page);
@@ -83,12 +83,11 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
 
 test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增减负责项目时保留", async () => {
   await collaboration(async (page, home) => {
-    await newAgent(page, "启用 Domo");
-    await page.getByRole("button", { name: "sample", exact: true }).click();
-    await page.getByRole("menuitemcheckbox", { name: "website" }).click();
+    const form = await openNewAgent(page, "启用 Domo");
+    await pickManaged(page, form, "sample", "website");
+    await expect(form.getByRole("button", { name: "sample 等 2 个项目" })).toBeVisible();
     await shot(page, "collaboration-managed");
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "插件 · 1" })).toBeVisible();
+    await createAgent(page, form, "发布");
     await send(page, "列出负责项目");
     await expect(page.getByRole("main").getByText("完成：sample、website")).toBeVisible();
     const settings = await agentSettings(page);
@@ -106,7 +105,7 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     expect(agent!.plugins![0]!.projectIds).toHaveLength(1);
 
     // 第二个总管有自己的记忆。
-    await newAgent(page);
+    await newAgent(page, "反馈", ["sample"]);
     await send(page, "读取构建命令");
     await expect(page.getByRole("main").getByText("完成：没有记忆")).toBeVisible();
 
@@ -179,7 +178,6 @@ test("真实 daemon · 图标栏的“任务”：回到上次的位置，包括
     const fresh = entries(page).getByRole("button", { name: "新任务", exact: true });
     const plugins = entries(page).getByRole("button", { name: "插件", exact: true });
     const nav = page.getByRole("navigation");
-    const agent = page.getByRole("heading", { name: "想让 Domo 盯哪件事？" });
     const box = page.getByRole("textbox", { name: "消息" });
 
     // 一个任务都没有：从整页回到新任务，已经在新任务时收起或展开侧栏。
@@ -192,12 +190,12 @@ test("真实 daemon · 图标栏的“任务”：回到上次的位置，包括
     await tasks.click();
     await expect(nav).toBeVisible();
 
-    // 没发出的总管草稿也是上次的位置。
-    await newAgent(page, "启用 Domo");
+    // 刚建好、还没说话的 Domo 也是上次的位置，没发出的话还在。
+    await newAgent(page, "发布", ["sample"], "启用 Domo");
     await box.fill("列出负责项目");
     await plugins.click();
     await tasks.click();
-    await expect(agent).toBeVisible();
+    await expect(page.locator("header")).toContainText("发布");
     await expect(box).toHaveText("列出负责项目");
 
     // 只有总管时，“任务”回到这个总管。
@@ -207,16 +205,16 @@ test("真实 daemon · 图标栏的“任务”：回到上次的位置，包括
     await expect(group.getByRole("listitem")).toHaveCount(1);
     await fresh.click();
     await tasks.click();
-    await expect(page.locator("header")).toContainText("列出负责项目");
+    await expect(page.locator("header")).toContainText("发布");
 
     await fresh.click();
     await send(page, "先看看项目");
     await expect(page.getByRole("main").getByText("完成：先看看项目")).toBeVisible();
     await expect(group.getByRole("button", { name: "先看看项目" })).toHaveCount(0);
-    await group.getByRole("button", { name: "列出负责项目" }).first().click();
+    await group.getByRole("button", { name: "发布" }).first().click();
     await plugins.click();
     await plugins.click();
-    await expect(page.locator("header")).toContainText("列出负责项目");
+    await expect(page.locator("header")).toContainText("发布");
     await expect(tasks).toHaveAttribute("aria-current", "true");
   });
 });

@@ -31,12 +31,13 @@ function AssistantHint() {
   const t = useT();
   const { runtime } = useTarget();
   const remote = useApp((state) => !!state.draft.remote);
+  const hostId = useApp((state) => state.draft.hostId);
   const hint = runtime && !remote && discoveryHint(runtime);
   if (!hint) return null;
   return (
     <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-raised px-4 py-2 shadow-1 text-meta text-fg-muted">
       <span className="min-w-0 flex-1">{discoveryOf(runtime) === "failed" ? t("composer.probeFailed", { hint }) : hint}</span>
-      <RefreshButton runtimeId={runtime.id} />
+      <RefreshButton hostId={hostId} runtimeId={runtime.id} />
     </div>
   );
 }
@@ -101,7 +102,6 @@ export function Composer() {
   const placeholder = () => {
     if (readOnly) return t("composer.placeholderReadOnly");
     if (!connected) return t("composer.placeholderOffline");
-    if (key === "$agent") return t("composer.superAgentPrompt");
     if (topic) return t("topic.placeholderNew");
     if (!id) return t(lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
     if (asked) return t("batch.placeholder");

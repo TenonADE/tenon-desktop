@@ -192,14 +192,6 @@ describe("内置插件开关", () => {
     expect(detail(installed, "b-host")).not.toContain('aria-label="启用"');
   });
 
-  it("新建总管时，记忆算作已打开；对所有任务生效时不重复计数", () => {
-    const draft = { hostId: "local", plugins: [{ pluginId: "super-agent" }] };
-    seed({ ...online, draft, plugins: [installed, memory], features: builtinPlugins });
-    expect(renderToStaticMarkup(<Composer />)).toContain("插件 · 1");
-    seed({ plugins: [installed, { ...memory, autoBind: true }] });
-    expect(renderToStaticMarkup(<Composer />)).not.toMatch(/>插件( · \d+)?</);
-  });
-
   it("任务设置里，记忆可以单独打开；对所有任务生效时只说明", () => {
     const plugins = [{ pluginId: "super-agent" }, { pluginId: "memory" }];
     seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins } }) } });

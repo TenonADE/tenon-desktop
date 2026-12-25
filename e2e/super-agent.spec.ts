@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { agentSettings, collaboration, newAgent, send, sessions, shot, tenon, withDesktop } from "./desktop";
+import { agentSettings, collaboration, createAgent, newAgent, observe, openNewAgent, send, sessions, shot, tenon, withDesktop } from "./desktop";
 
 const approval = (page: Page) => page.getByRole("combobox", { name: "子任务审批" });
 const role = (page: Page) => page.getByRole("textbox", { name: "角色说明" });
@@ -22,7 +22,7 @@ async function setGlobal(page: Page, on: boolean) {
 
 test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、全局关时单独开、恢复跟随", async () => {
   await collaboration(async (page, home) => {
-    await newAgent(page, "启用 Domo");
+    await newAgent(page, "发布", ["sample"], "启用 Domo");
     await send(page, "列出负责项目");
     await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
     const own = () => sessions(home)[0]!.superAgentSettings?.agentApproval;
@@ -60,7 +60,7 @@ test("真实 daemon · 角色说明：未保存离开不丢，原文保存，重
   test.setTimeout(120_000);
   await collaboration(async (first, home, start) => {
     let page = first;
-    await newAgent(page, "启用 Domo");
+    await newAgent(page, "发布", ["sample"], "启用 Domo");
     await send(page, "列出负责项目");
     await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
     const saved = () => sessions(home)[0]!.superAgentSettings?.roleInstructions;
@@ -83,7 +83,7 @@ test("真实 daemon · 角色说明：未保存离开不丢，原文保存，重
 
     // 没点保存就重启，写的内容也还在。
     page = await start();
-    await page.getByRole("navigation").getByRole("button", { name: /^列出负责项目/ }).first().click();
+    await page.getByRole("navigation").getByRole("button", { name: /^发布/ }).first().click();
     await agentSettings(page);
     await expect(role(page)).toHaveValue(text);
     expect(saved()).toBeUndefined();
@@ -112,7 +112,7 @@ test("真实 daemon · 角色说明：未保存离开不丢，原文保存，重
     await expect(page.getByText("角色说明还没保存")).toHaveCount(0);
 
     page = await start();
-    await page.getByRole("navigation").getByRole("button", { name: /^列出负责项目/ }).first().click();
+    await page.getByRole("navigation").getByRole("button", { name: /^发布/ }).first().click();
     await agentSettings(page);
     await expect(role(page)).toHaveValue(text);
     await expect(page.getByText("有修改还没保存")).toHaveCount(0);
@@ -233,25 +233,130 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
   });
 });
 
-test("模拟 daemon · 新建 Domo：可以不选项目，旧版电脑置灰并提示更新", async () => {
+test("模拟 daemon · 新建 Domo：只从项目的任务里新建时预选项目，取消不留下，旧版电脑置灰并提示更新", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    const main = page.getByRole("main");
-    await newAgent(page);
-    await main.getByRole("button", { name: "电脑：本机" }).click();
+    const agents = page.locator("nav").first().getByRole("region", { name: "Domo", exact: true }).getByRole("listitem");
+    await expect(agents.filter({ hasText: "Domo：跟进导出功能" })).toBeVisible();
+    const before = await agents.count();
+    // 首页和 Domo 的对话不属于某个项目。
+    let dialog = await openNewAgent(page);
+    const create = dialog.getByRole("button", { name: "创建", exact: true });
+    await expect(dialog.getByRole("button", { name: "未选择" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "名称" })).toBeFocused();
+    await expect(create).toBeDisabled();
+    await dialog.getByRole("button", { name: "电脑：本机" }).click();
     const old = page.getByRole("menuitemradio", { name: /MacBook/ });
     await expect(old).toHaveAttribute("aria-disabled", "true");
     await expect(old).toContainText("需要更新");
     await shot(page, "super-agent-new-outdated");
     await page.keyboard.press("Escape");
-    // 默认负责一个项目，取消后仍能新建，设置里也不会列出总管自己的文件夹。
-    await main.getByRole("button", { name: "tenon", exact: true }).click();
-    await page.getByRole("menuitemcheckbox", { name: "tenon", exact: true }).click();
-    await shot(page, "super-agent-new-projects");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await dialog.getByRole("textbox", { name: "名称" }).fill("   ");
+    await expect(create).toBeDisabled();
+    await dialog.getByRole("textbox", { name: "名称" }).fill("不要了");
+    await dialog.getByRole("button", { name: "取消" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(agents).toHaveCount(before);
+    await expect(page.getByRole("navigation").getByText("不要了")).toHaveCount(0);
+
+    await page.getByRole("navigation").getByText("查看测试配置").click();
+    dialog = await openNewAgent(page);
+    // 上次填的不留。
+    await expect(dialog.getByRole("textbox", { name: "名称" })).toHaveValue("");
+    await expect(dialog.getByRole("button", { name: "tenon", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-    await send(page, "盯着用户反馈");
+    await expect(dialog).toHaveCount(0);
+
+    // 命令面板打开同一个弹窗。一个项目都不选也能建，设置里不列出 Domo 自己的文件夹。
+    await page.getByRole("navigation").getByText("Domo：跟进导出功能").click();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox").fill("新建 Domo");
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("button", { name: "未选择" })).toBeVisible();
+    await createAgent(page, dialog, "用户反馈");
+    await expect(agents).toHaveCount(before + 1);
     const view = await agentSettings(page);
     for (const box of await view.getByRole("region", { name: "负责项目" }).getByRole("checkbox").all()) await expect(box).not.toBeChecked();
+  });
+});
+
+test("模拟 daemon · 新建 Domo 的弹窗截图：中英文、深浅色", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("navigation").getByText("查看测试配置").click();
+    const dialog = await openNewAgent(page);
+    await dialog.getByRole("textbox", { name: "名称" }).fill("发布");
+    const theme = async (appearance: "light" | "dark") => {
+      await page.evaluate((value) => window.tenon!.setTheme({ appearance: value }), appearance);
+      await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(appearance === "dark");
+      await page.waitForTimeout(250);
+    };
+    for (const appearance of ["light", "dark"] as const) {
+      await theme(appearance);
+      await shot(page, `new-agent-${appearance}`);
+    }
+    await dialog.getByRole("button", { name: /^角色说明/ }).click();
+    await dialog.getByRole("textbox", { name: "角色说明" }).fill("你负责发布。\n合并前先跑完整测试，周五不发版。");
+    for (const appearance of ["dark", "light"] as const) {
+      await theme(appearance);
+      await shot(page, `new-agent-role-${appearance}`);
+    }
+  });
+});
+
+test("真实 daemon · 新建 Domo：建好不发消息，名字不变，角色说明从第一句话起生效；没建成时内容保留，没存上时留作草稿", async () => {
+  await collaboration(async (page, home) => {
+    await observe(page);
+    const fail = (type: string, from: RegExp, to: string) => page.evaluate(([marker, source, value]) => {
+      const post = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (this: MessagePort, line: string) {
+        if (typeof line === "string" && line.includes(marker!)) {
+          MessagePort.prototype.postMessage = post;
+          line = line.replace(new RegExp(source!), value!);
+        }
+        post.call(this, line, {});
+      };
+    }, [`"type":"${type}"`, from.source, to]);
+    let dialog = await openNewAgent(page, "启用 Domo");
+    const fill = async (name: string, text: string) => {
+      await dialog.getByRole("textbox", { name: "名称" }).fill(name);
+      await dialog.getByRole("button", { name: /^角色说明/ }).click();
+      await dialog.getByRole("textbox", { name: "角色说明" }).fill(text);
+    };
+    await fill("发布", "你负责发布");
+    await fail("CreateSession", /"runtimeId":"[^"]+"/, '"runtimeId":"missing"');
+    await dialog.getByRole("button", { name: "创建", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toContainText("没能创建");
+    await expect(dialog.getByRole("textbox", { name: "名称" })).toHaveValue("发布");
+    await expect(dialog.getByRole("textbox", { name: "角色说明" })).toHaveValue("你负责发布");
+    expect(sessions(home)).toHaveLength(0);
+    await shot(page, "new-agent-failed");
+
+    await createAgent(page, dialog, "发布");
+    const [agent] = sessions(home);
+    expect(agent).toMatchObject({ title: "发布", titleSource: "user", superAgentSettings: { roleInstructions: "你负责发布", avatar: { type: "builtin" } } });
+    const turns = () => page.evaluate(() => window.received.flatMap((event) => event.type === "TurnStarted" ? [event.turn.text] : []));
+    expect(await turns()).toEqual([]);
+    const row = page.getByRole("navigation").getByRole("region", { name: "Domo", exact: true }).getByRole("listitem");
+    await expect(row).toContainText("发布");
+    await shot(page, "new-agent-empty");
+    await send(page, "列出负责项目");
+    await expect(page.getByRole("main").getByText(/^完成：/)).toBeVisible();
+    expect(await turns()).toEqual(["列出负责项目"]);
+    await expect(row).toContainText("发布");
+    expect(sessions(home)[0]).toMatchObject({ title: "发布", titleSource: "user" });
+
+    dialog = await openNewAgent(page);
+    await fill("反馈", "你负责反馈");
+    await fail("SetSuperAgentSettings", /"sessionId":"[^"]+"/, '"sessionId":"missing"');
+    await createAgent(page, dialog, "反馈");
+    await expect(page.getByText("角色说明留在 Domo 设置里")).toHaveCount(1);
+    await agentSettings(page);
+    await expect(role(page)).toHaveValue("你负责反馈");
+    await expect(page.getByText("有修改还没保存")).toBeVisible();
+    await save(page).click();
+    await expect.poll(() => sessions(home).find((item) => item.title === "反馈")!.superAgentSettings?.roleInstructions).toBe("你负责反馈");
   });
 });
 

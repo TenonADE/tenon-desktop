@@ -245,11 +245,37 @@ export async function toggleComputers(page: Page, ...names: string[]) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
-/** 从“新建”的菜单新建总管，插件没启用时那一项是“启用总管”。 */
-export async function newAgent(page: Page, item: "新建 Domo" | "启用 Domo" = "新建 Domo") {
+/** 从“新建”的菜单打开新建 Domo 的弹窗，插件没启用时那一项是“启用 Domo”。 */
+export async function openNewAgent(page: Page, item: "新建 Domo" | "启用 Domo" = "新建 Domo") {
   await entries(page).getByRole("button", { name: "更多新建方式" }).click();
   await page.getByRole("menuitem", { name: item, exact: true }).click();
-  await expect(page.getByRole("heading", { name: "想让 Domo 盯哪件事？" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "新建 Domo" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** 在弹窗里填好名字并创建，进入它的空对话。 */
+export async function createAgent(page: Page, dialog: Locator, name: string) {
+  await dialog.getByRole("textbox", { name: "名称" }).fill(name);
+  await dialog.getByRole("button", { name: "创建", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("header")).toContainText(name);
+  await expect(page.getByRole("textbox", { name: "消息" })).toBeFocused();
+}
+
+/** 在弹窗里勾选或取消负责的项目。 */
+export async function pickManaged(page: Page, dialog: Locator, ...projects: string[]) {
+  await dialog.getByRole("button", { name: "未选择" }).click();
+  for (const name of projects) await page.getByRole("menuitemcheckbox", { name, exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+/** 新建一个负责这些项目的 Domo。 */
+export async function newAgent(page: Page, name: string, projects: string[] = [], item?: "启用 Domo") {
+  const dialog = await openNewAgent(page, item);
+  if (projects.length) await pickManaged(page, dialog, ...projects);
+  await createAgent(page, dialog, name);
 }
 
 /** 展开第一个项目里收起的任务。 */

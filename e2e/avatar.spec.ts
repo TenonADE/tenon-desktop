@@ -1,6 +1,6 @@
-// Domo 头像的选择和上传：设置页、新建页和标题栏。
+// Domo 头像的选择和上传：设置页、新建弹窗和标题栏。
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { agentSettings, collaboration, mockOnline, newAgent, send, sessions, shot, withDesktop } from "./desktop";
+import { agentSettings, collaboration, createAgent, mockOnline, openNewAgent, pickManaged, send, sessions, shot, withDesktop } from "./desktop";
 
 const WOOD = "Domo：官网改版";
 const WORKING = "Domo：核对安装包";
@@ -220,28 +220,25 @@ test("模拟 daemon · 上传头像：裁成正方形，不超过 64 KB，保留
   });
 });
 
-test("模拟 daemon · 新建 Domo：随机一个头像，离开再回来不变，能换能拖图片，建好后已设置", async () => {
+test("模拟 daemon · 新建 Domo：随机一个头像，能换能拖图片，建好后已设置", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    const main = page.getByRole("main");
-    await newAgent(page);
-    const drawn = (await avatarIn(change(main)).getAttribute("data-avatar"))!;
-    await shots(page, "new");
-    await row(page, WOOD).click();
-    await newAgent(page);
-    await expect(avatarIn(change(main))).toHaveAttribute("data-avatar", drawn);
-    await change(main).click();
+    const form = await openNewAgent(page);
+    await expect(avatarIn(change(form))).toHaveAttribute("data-avatar", /./);
+    await change(form).click();
     await dialog(page).getByRole("tab", { name: "木头" }).click();
     await dialog(page).getByRole("button", { name: "城堡", exact: true }).click();
+    await shots(page, "new");
+    // 只关上选头像的这一层。
     await page.keyboard.press("Escape");
-    await expect(avatarIn(change(main))).toHaveAttribute("data-avatar", "castle");
-    await send(page, "盯着发布");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(avatarIn(change(form))).toHaveAttribute("data-avatar", "castle");
+    await createAgent(page, form, "盯着发布");
     await expect(avatarIn(page.locator("header"))).toHaveAttribute("data-avatar", "castle");
     await expect(avatarIn(row(page, "盯着发布"))).toHaveAttribute("data-avatar", "castle");
 
-    // 拖进来的图片当头像，不会变成消息的附件。
-    await newAgent(page);
-    await change(main).click();
+    await openNewAgent(page);
+    await change(form).click();
     const file = await picture(page, 600, 400);
     const data = await page.evaluateHandle((base64) => {
       const transfer = new DataTransfer();
@@ -252,10 +249,10 @@ test("模拟 daemon · 新建 Domo：随机一个头像，离开再回来不变�
     await dialog(page).dispatchEvent("drop", { dataTransfer: data });
     await dialog(page).getByRole("button", { name: "使用" }).click();
     await page.keyboard.press("Escape");
-    await expect(main.getByRole("list", { name: "附件" })).toHaveCount(0);
-    await expect(photo(change(main))).toBeVisible();
+    await expect(photo(change(form))).toBeVisible();
     await shot(page, "avatar-new-uploaded");
-    await send(page, "盯着反馈");
+    await createAgent(page, form, "盯着反馈");
+    await expect(page.getByRole("main").getByRole("list", { name: "附件" })).toHaveCount(0);
     await expect(photo(row(page, "盯着反馈"))).toBeVisible();
     expect(await inspect(photo(row(page, "盯着反馈")))).toMatchObject({ width: 256, height: 256 });
   });
@@ -292,12 +289,14 @@ test("真实 daemon · 内置形象和上传的图片，重启 App 后仍在；�
     let page = first;
     const saved = () => sessions(home)[0]!.superAgentSettings?.avatar;
     const title = "列出负责项目";
-    await newAgent(page, "启用 Domo");
-    await change(page.getByRole("main")).click();
+    const form = await openNewAgent(page, "启用 Domo");
+    await pickManaged(page, form, "sample");
+    await change(form).click();
     await dialog(page).getByRole("tab", { name: "木头" }).click();
     await dialog(page).getByRole("button", { name: "木兔", exact: true }).click();
     await dialog(page).getByRole("button", { name: "珊瑚色", exact: true }).click();
     await page.keyboard.press("Escape");
+    await createAgent(page, form, title);
     await send(page, title);
     await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
     await expect.poll(saved).toEqual({ type: "builtin", name: "bunny", color: "coral" });
@@ -329,11 +328,10 @@ test("真实 daemon · 内置形象和上传的图片，重启 App 后仍在；�
     await expect.poll(saved).toBeUndefined();
     await page.keyboard.press("Escape");
 
-    await newAgent(page);
+    const next = await openNewAgent(page);
     await failAvatar(page);
-    await send(page, "盯着测试");
+    await createAgent(page, next, "盯着测试");
     await expect(page.getByText("头像没设置上")).toHaveCount(1);
-    await expect(page.getByRole("main").getByText("盯着测试", { exact: true }).last()).toBeVisible();
     await expect(avatarIn(row(page, "盯着测试"))).toHaveAttribute("data-avatar", "peak");
     expect(sessions(home)).toHaveLength(2);
   });

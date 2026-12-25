@@ -3,6 +3,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useApp } from "./store";
 
+/** 角色说明最多这么多个 Unicode 码点。 */
+export const ROLE_LIMIT = 4000;
+
 /** 键为总管的任务 ID，没有修改时不留。 */
 export const useRoleDrafts = create<Record<string, string>>()(persist(() => ({}), { name: "tenon:role-drafts" }));
 
