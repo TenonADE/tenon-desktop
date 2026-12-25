@@ -321,7 +321,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
             className="flex max-h-[56vh] flex-col overflow-hidden rounded-lg bg-raised p-4 pt-3 text-ui text-fg-body shadow-1 outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <div className="flex shrink-0 items-start gap-2">
-              <WaitDot className="mt-1" />
+              <WaitDot className="mt-[calc((1lh-8px)/2)]" />
               <RequestTitle item={current} />
               {shown.length > 1 && (
                 <div className="-my-1 flex shrink-0 items-center gap-0.5 text-meta text-fg-muted">

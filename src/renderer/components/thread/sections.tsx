@@ -63,8 +63,8 @@ export function DiffView({ diff }: { diff: DiffContent }) {
       <div className="w-max min-w-full">
         {diffLines(diff).map((line, at) => (
           <div key={at} className={cn("flex px-3 whitespace-pre", LINE_CLASS[line.mark])}>
-            <span aria-hidden className="w-9 shrink-0 text-fg-subtle select-none">{line.number}</span>
-            {line.mark !== "@" && <span className="w-4 shrink-0 text-fg-subtle">{line.mark}</span>}
+            <span aria-hidden className="w-[5ch] shrink-0 text-fg-subtle select-none">{line.number}</span>
+            {line.mark !== "@" && <span className="w-[2ch] shrink-0 text-fg-subtle">{line.mark}</span>}
             <span>{line.text}</span>
           </div>
         ))}

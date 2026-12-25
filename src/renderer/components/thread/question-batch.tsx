@@ -116,7 +116,7 @@ function Settled({ item: { questions, results } }: Props) {
           : skipped ? t("batch.partial", { answered: questions.length - skipped, skipped }) : t("batch.answered")}
       </p>
       {results ? (
-        <dl className="mt-2 ml-5.5 grid grid-cols-[fit-content(40%)_1fr] gap-x-4 gap-y-1 @max-[560px]:grid-cols-1 @max-[560px]:gap-y-0">
+        <dl className="mt-2 ml-after-icon grid grid-cols-[fit-content(40%)_1fr] gap-x-4 gap-y-1 @max-[560px]:grid-cols-1 @max-[560px]:gap-y-0">
           {questions.map(({ question, title, options }, index) => {
             const { option, text } = results[index]!;
             const answer = option === undefined ? text : options[option]!.label;
@@ -129,7 +129,7 @@ function Settled({ item: { questions, results } }: Props) {
           })}
         </dl>
       ) : (
-        <ul className="mt-2 ml-5.5 space-y-1 text-fg-muted">{questions.map(({ question }) => <li key={question} className="break-words">{question}</li>)}</ul>
+        <ul className="mt-2 ml-after-icon space-y-1 text-fg-muted">{questions.map(({ question }) => <li key={question} className="break-words">{question}</li>)}</ul>
       )}
     </section>
   );

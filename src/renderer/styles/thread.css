@@ -2,11 +2,12 @@
 
 /* 正文栏按字号定宽（标准档的卡片宽 744），窄窗口收小左右留白。 */
 .tn-col {
+  --tn-card-width: calc(53.15 * var(--tn-type-body));
   container: tn-col / inline-size;
 }
 .tn-lane {
   width: 100%;
-  max-width: calc(53.15 * var(--tn-type-body) + 56px);
+  max-width: calc(var(--tn-card-width) + 56px);
   margin-inline: auto;
   padding-inline: 28px;
   font-size: var(--tn-type-body);
@@ -111,9 +112,10 @@
 .tn-step:not(:last-of-type)::before {
   content: "";
   position: absolute;
-  left: 9.25px;
-  top: calc(var(--tn-size-row) / 2 + 10px);
-  bottom: calc(10px - var(--tn-size-row) / 2);
+  --chip: calc(var(--tn-size-icon) + 6px);
+  left: calc(var(--chip) / 2 - 0.75px);
+  top: calc((var(--tn-size-row) + var(--chip)) / 2);
+  bottom: calc((var(--chip) - var(--tn-size-row)) / 2);
   border-left: 1.5px solid var(--tn-border-subtle);
 }
 .tn-step-live [data-tool] {
@@ -165,7 +167,7 @@
   animation: none !important;
 }
 
-/* 轮次刻度：放在正文左侧的留白里，留白不够时收窄，再窄就不显示。 */
+/* 轮次刻度：放在正文左侧的留白里，点击区不超出留白。窄窗口的留白放不下，不显示。 */
 .tn-ticks {
   position: absolute;
   left: 0;
@@ -173,7 +175,8 @@
   z-index: 10;
   display: none;
   max-height: 80%;
-  padding: 8px 0 8px 6px;
+  /* 留白宽至少 28，减去刻度的 24 就是能让出的左边距。 */
+  padding: 8px 0 8px clamp(4px, (100cqw - var(--tn-card-width)) / 2 - 24px, 14px);
   transform: translateY(-50%);
 }
 .tn-ticks > div > button {
@@ -234,16 +237,8 @@
     opacity: 0;
   }
 }
-@container tn-col (min-width: 600px) {
+@container tn-col (width > 560px) {
   .tn-ticks {
     display: flex;
-  }
-}
-@container tn-col (min-width: 840px) {
-  .tn-ticks {
-    left: 8px;
-  }
-  .tn-ticks > div > button {
-    width: 30px;
   }
 }

@@ -34,7 +34,7 @@ export function QuestionCard({ item }: { item: QuestionItem }) {
           <span className="min-w-0 truncate font-normal text-fg-subtle">{t("mcp.from", { name: item.elicitation.serverName })}</span>
         )}
       </div>
-      <div className="pt-1 pl-5.5">
+      <div className="pt-1 pl-after-icon">
         <div className="text-ui whitespace-pre-wrap text-fg-subtle">{item.prompt}</div>
         {answer && <div className="whitespace-pre-wrap text-fg">{answer}</div>}
       </div>

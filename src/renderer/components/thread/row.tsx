@@ -13,7 +13,7 @@ export function InfoRow({ icon, title, children, className }: {
         <IconChip>{icon}</IconChip>
         {typeof title === "string" ? <span className="min-w-0 truncate" title={title}>{title}</span> : title}
       </div>
-      {children && <div className="selectable ml-7 pb-1 text-ui whitespace-pre-wrap text-fg-subtle">{children}</div>}
+      {children && <div className="selectable ml-after-chip pb-1 text-ui whitespace-pre-wrap text-fg-subtle">{children}</div>}
     </div>
   );
 }
@@ -39,7 +39,7 @@ export function IconChip({ children, className }: { children: ReactNode; classNa
     <span
       aria-hidden
       className={cn(
-        "grid size-5 shrink-0 place-items-center [&_svg]:size-icon",
+        "grid size-chip shrink-0 place-items-center [&_svg]:size-icon",
         className,
       )}
     >
@@ -67,7 +67,7 @@ export function WaitingRow() {
   const t = useT();
   return (
     <div className="flex h-row items-center gap-2 text-ui font-semibold text-status-waiting">
-      <span className="grid size-5 shrink-0 place-items-center"><WaitDot /></span>
+      <span className="grid size-chip shrink-0 place-items-center"><WaitDot /></span>
       {t("steps.waiting")}
     </div>
   );

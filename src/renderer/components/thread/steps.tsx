@@ -42,8 +42,8 @@ const TONES: Record<ToolKind, string> = {
 export function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; failed?: boolean; className?: string }) {
   const Icon = ICONS[kind];
   return (
-    <span aria-hidden data-tool className={cn("grid size-5 shrink-0 place-items-center rounded-full text-white", failed ? "bg-tool-fail" : TONES[kind], className)}>
-      <Icon weight="fill" className="size-3" />
+    <span aria-hidden data-tool className={cn("grid size-chip shrink-0 place-items-center rounded-full text-white", failed ? "bg-tool-fail" : TONES[kind], className)}>
+      <Icon weight="fill" className="size-icon-sm" />
     </span>
   );
 }
@@ -109,7 +109,7 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
         )}
       </RowTrigger>
       <Fold>
-        <div className="mt-0.5 mb-2 ml-7 space-y-1 rounded-md bg-code-surface px-3 py-2">
+        <div className="mt-0.5 mb-2 ml-after-chip space-y-1 rounded-md bg-code-surface px-3 py-2">
           {step.type === "tool"
             ? <ToolSections sections={sections} path={(path) => link({ path })} />
             : <Section label={t("steps.content")} copy={step.text}><pre className={cn(preClass, "font-sans")}>{step.text}</pre></Section>}

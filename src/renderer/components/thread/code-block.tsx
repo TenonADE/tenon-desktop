@@ -15,10 +15,10 @@ import { CopyButton } from "./sections";
 const LONG = 20;
 const PREVIEW = 7;
 
-const CodeLine = memo(function CodeLine({ number, text, tokens }: { number: number; text: string; tokens?: ThemedToken[] }) {
+const CodeLine = memo(function CodeLine({ number, digits, text, tokens }: { number: number; digits: number; text: string; tokens?: ThemedToken[] }) {
   return (
     <div className="flex px-3">
-      <span aria-hidden className="mr-4 min-w-4 shrink-0 text-right text-fg-subtle select-none">{number}</span>
+      <span aria-hidden style={{ width: `${digits}ch` }} className="mr-4 shrink-0 text-right text-fg-subtle select-none">{number}</span>
       <span className="shiki whitespace-pre">
         {tokens?.length ? tokens.map((token) => <span key={token.offset} style={token.htmlStyle}>{token.content}</span>) : text || " "}
       </span>
@@ -42,7 +42,9 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
   const open = !long || expanded;
   // 折叠时只算看得见的几行。
   const tokens = highlighter?.highlight(open ? lines : lines.slice(0, PREVIEW)) ?? [];
-  const row = (text: string, at: number) => <CodeLine key={at} number={at + 1} text={text} tokens={tokens[at]} />;
+  // 行号按最大的那个留宽，至少两位。
+  const digits = Math.max(2, String(lines.length).length);
+  const row = (text: string, at: number) => <CodeLine key={at} number={at + 1} digits={digits} text={text} tokens={tokens[at]} />;
   const actions = (
     <>
       <CopyButton text={code} className="opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
