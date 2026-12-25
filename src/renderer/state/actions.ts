@@ -34,7 +34,7 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, markRead, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionProject, sessionRuntime, titleOf,
+  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionProject, sessionRuntime, titleOf,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat,
 } from "./store";
@@ -320,9 +320,6 @@ function follow(id: string, again = false): void {
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
         const batch = isLive && event.type === "ItemUpdated" && event.item.type === "questionBatch" ? event.item : undefined;
         if (batch) settleAnswers(id, before?.items[before.index[batch.id]!]);
-        // 正在看的会话，新完成的回复和失败直接算已读。进程退出时 RunEnded 紧跟在 TurnEnded 后面。
-        const { selectedId, page } = useApp.getState();
-        if ((event.type === "TurnEnded" || event.type === "RunEnded") && selectedId === id && !page) markRead(id);
         const confirmed = !!before?.pendingRequests.length && !useApp.getState().sessions[id]!.pendingRequests.length;
         if (event.type === "TurnEnded" || confirmed || batch) pump(id);
       },
@@ -486,7 +483,6 @@ export function selectSession(id: string | null, requestId?: string): void {
   const batch = id && askedBatch(useApp.getState(), id);
   const reveal = id && batch ? { sessionId: id, find: (item: SessionItem) => item.id === batch } : undefined;
   useApp.setState({ selectedId: id, requestId, page: undefined, reveal });
-  if (id) markRead(id);
 }
 
 /** 跳到指定会话。不在列表里的（例如已归档的）只订阅并打开。 */
@@ -1502,8 +1498,6 @@ export const setAgentApproval = (hostId: string, change: Partial<{ sessions: boo
 /** 打开主区的整页；传 undefined 回到刚才的任务或没发出的草稿。 */
 export function setPage(page: AppState["page"]): void {
   useApp.setState({ page });
-  const { selectedId } = useApp.getState();
-  if (!page && selectedId) markRead(selectedId);
   if (page === "settings" && useApp.getState().hosts.local.features.peerBinding) void loadPeers();
 }
 

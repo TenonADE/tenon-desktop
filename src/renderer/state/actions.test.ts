@@ -76,7 +76,7 @@ describe("agent 审批开关", () => {
 });
 
 describe("插件页和设置页", () => {
-  it("停在独立页面时任务结束不算已读，回到任务才算", async () => {
+  it("从设置返回对话，消息流还没显示就不算已读", async () => {
     newDraft();
     setDraft({ projectId: "p-tenon", runtimeId: "rt-codex", remote: undefined });
     setInput("$draft", { text: "跑一遍测试", mentions: [] });
@@ -90,7 +90,7 @@ describe("插件页和设置页", () => {
     expect(read()).toBe(false);
     setPage(undefined);
     expect(useApp.getState().selectedId).toBe(id);
-    expect(read()).toBe(true);
+    expect(read()).toBe(false);
   });
 });
 

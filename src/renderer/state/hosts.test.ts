@@ -204,7 +204,7 @@ it("改名、无人值守和发消息按会话路由，不依赖正在看的任�
   expect(requests(remote, "SendTurn")).toMatchObject([{ sessionId: second, text: "发给 B" }]);
   for (const command of ["UpdateSession", "SetUnattended", "SendTurn"] as const) expect(requests(local, command)).toHaveLength(0);
   expect(state().selectedId).toBe(first);
-  expect(state().hosts.local.readSeq[first]).toBeGreaterThan(0);
+  expect(state().hosts.local.readSeq[first]).toBeUndefined();
   expect(state().hosts[B]?.readSeq[first]).toBeUndefined();
 });
 

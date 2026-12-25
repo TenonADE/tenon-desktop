@@ -8,7 +8,7 @@ import { cardStarts, groupTimeline, spokenText, wakeOf, type ThreadItem } from "
 import { revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
 import { isBlank } from "@/state/session-reducer";
-import { sessionOnline, useApp, useSlice } from "@/state/store";
+import { sessionOnline, useApp, useReadAtEnd, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Blank } from "./blank";
 import { ThreadRow, type RowPlace } from "./registry";
@@ -176,6 +176,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const jumpToCard = useCallback((id: string) => jump(id, revealSelector(id)), [jump]);
   const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
   const targetId = target && entries.find(target.find)?.id;
+  useReadAtEnd(sessionId, edges.end && !targetId && holding !== "jump");
   useEffect(() => {
     if (!targetId) return;
     revealed();

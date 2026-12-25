@@ -4,7 +4,7 @@ import type {
   AnswerDevice, AssistSettings, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { LOCAL_HOST, type HostInfo, type Route } from "../../shared/bridge";
@@ -197,7 +197,22 @@ export function updateSlice(id: string, change: (slice: SessionSlice) => Session
   });
 }
 
-export function markRead(id: string): void {
+/** 只在可见的消息流末尾记已读。总管设置页会盖住消息流，但不会卸载它。 */
+export function useReadAtEnd(id: string, atEnd: boolean) {
+  const seq = useApp(({ sessions, selectedId, page }) =>
+    selectedId === id && !page ? sessions[id]?.lastTurn?.seq : undefined);
+  useEffect(() => {
+    if (!atEnd || seq === undefined) return;
+    const read = () => {
+      if (document.hasFocus()) markRead(id);
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, [id, atEnd, seq]);
+}
+
+function markRead(id: string): void {
   const state = useApp.getState();
   const host = sessionHost(state, id);
   const cursor = state.sessions[id]?.cursor ?? 0;
