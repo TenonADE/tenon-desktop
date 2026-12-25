@@ -190,7 +190,7 @@ function DelegationRow({ item }: { item: DelegationItem }) {
   return (
     <Row
       icon={target ? <HostIcon hostId={targetHost} /> : <PaperPlaneTiltIcon />} value={<span className={color}>{text}</span>}
-      title={target ? t("delegation.nameTarget", { runtime, target }) : t("delegation.name", { runtime })}
+      title={[target ? t("delegation.nameTarget", { runtime, target }) : t("delegation.name", { runtime }), item.reason].filter(Boolean).join("\n")}
       onClick={delegation.childSessionId ? () => {
         leave();
         openDelegation(item);

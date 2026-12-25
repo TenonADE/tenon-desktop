@@ -84,9 +84,9 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const permission = delegation.permissionMode ?? receipt?.permissionMode;
   const child = delegation.childSessionId;
   const result = receipt?.summary;
-  // 状态未知时的原因是 daemon 的英文原文，下面的说明已经讲清楚。
-  const reason = delegation.state === "unknown" ? undefined : item.reason;
-  const summary = receipt ? firstLine(receipt.text) || receipt.reason || t("delegation.noReply") : reason;
+  // 状态未知时的原因是 daemon 的英文原文，正文用下面的说明，原文放在悬停里。
+  const unknown = delegation.state === "unknown";
+  const summary = receipt ? firstLine(receipt.text) || receipt.reason || t("delegation.noReply") : unknown ? undefined : item.reason;
   const name = view.target ? t("delegation.nameTarget", { runtime, target: view.target }) : t("delegation.name", { runtime });
 
   return (
@@ -128,7 +128,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           ]} />
         )}
         {view.notes.map((note) => (
-          <p key={note} className="mt-2 flex items-start gap-1 text-meta text-fg-muted">
+          <p key={note} title={unknown ? item.reason : undefined} className="mt-2 flex items-start gap-1 text-meta text-fg-muted">
             <WarningCircleIcon aria-hidden className="mt-px size-icon shrink-0" /><span>{note}</span>
           </p>
         ))}

@@ -19,11 +19,20 @@ it("还没有完整的结果时不提送达", () => {
   for (const html of [card({ partial: true }), card()]) expect(html).not.toMatch(/结果已交给|尚未确认|自动交回/);
 });
 
-it("状态未知时只显示说明，不显示 daemon 的原文", () => {
+it("状态未知时正文只显示说明，daemon 的原文放在悬停里", () => {
   const delegation: DelegationItem["delegation"] = {
     type: "Delegation", id: "d", rootSessionId: "s", parentSessionId: "s", childSessionId: "c", depth: 1, deviceId: "dev", runtimeId: "r", projectId: "p", state: "unknown", revision: 0,
   };
   const html = card(undefined, { reason: "Remote connection lost", delegation });
-  expect(html).toContain("还不知道结果");
-  expect(html).not.toContain("Remote connection lost");
+  expect(html).toContain("核对不上最新进度");
+  expect(html).toContain('title="Remote connection lost"');
+  expect(html.replace(/<[^>]*>/g, "")).not.toContain("Remote connection lost");
+});
+
+it("没有提交结论时，有回复、只有原因、什么都没有用同一句说明", () => {
+  for (const [receipt, below] of [[{ text: "全文" }, "全文"], [{ text: "", reason: "Runtime exited" }, "Runtime exited"], [{ text: "" }, "（无回复）"]] as const) {
+    const html = card({ ...receipt, summary: { submitted: false, text: receipt.text } });
+    expect(html).toContain(">助手没有提交结论</p>");
+    expect(html).toContain(below);
+  }
 });

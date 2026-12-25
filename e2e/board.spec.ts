@@ -149,7 +149,7 @@ test("模拟 daemon · 委派卡片显示交回的摘要，截取的标明，能
     await expect(feed.getByText("只做完一部分")).toBeVisible();
     await expect(feed.getByText("0.8 升级没有验证")).toBeVisible();
     await expect(feed.getByText("先发内测版，还是直接发正式版？")).toBeVisible();
-    await expect(feed.getByText("助手没有写结论，下面是它最后一条回复的开头")).toBeVisible();
+    await expect(feed.getByText("助手没有提交结论")).toBeVisible();
     await expect(feed.getByText("检查过程")).toHaveCount(0);
     await feed.getByRole("button", { name: "查看完整回复" }).first().click();
     await expect(feed.getByRole("heading", { name: "检查过程" })).toBeVisible();
@@ -204,7 +204,7 @@ test("真实 daemon · Domo 派出的任务结束后，卡片和任务面板自�
       // 没有记账的委派，做完就归到已结束。
       const finished = group(page, "已结束");
       await expect(finished.getByRole("listitem")).toHaveText([/核对 README 中的测试命令。.*完成.*sample·本机/]);
-      await expect(page.getByRole("main").getByText("助手没有写结论，下面是它最后一条回复的开头")).toBeVisible();
+      await expect(page.getByRole("main").getByText("助手没有提交结论")).toBeVisible();
       await openTask(page, "Domo 乙");
       await expect(side(page)).toContainText("还没有派出任务");
       await expect(side(page)).not.toContainText("核对 README");

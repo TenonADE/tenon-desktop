@@ -103,8 +103,8 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     }
     await expect(remote.nth(1)).toContainText("状态未知");
     await expect(remote.nth(1)).toContainText("还不知道结果");
-    await expect(remote.nth(2)).toContainText("正在取消");
-    await expect(remote.nth(2)).toContainText("等那台电脑确认");
+    await expect(remote.nth(2)).toContainText("已请求取消");
+    await expect(remote.nth(2)).toContainText("那台电脑还没确认取消");
     await expect(remote.nth(3)).toContainText("结果：README 的安装步骤与 package.json 一致。");
     await expect(page.getByRole("button", { name: "取消交办" })).toHaveCount(2);
     await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);

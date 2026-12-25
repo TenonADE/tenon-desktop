@@ -344,13 +344,13 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(card).toContainText("那台电脑离线");
       await shot(page, "peers-card-unknown");
       await page.getByRole("button", { name: "取消交办" }).click();
-      await expect(card).toContainText("正在取消");
+      await expect(card).toContainText("已请求取消");
       await shot(page, "peers-card-cancel-pending");
 
       // B 重启后 A 自动重连并到 B 核对，卡片离开 unknown。
       b = await peerDaemon(homeB, "b-host", "worker");
       await expect(card).not.toContainText("状态未知", { timeout: 60_000 });
-      await expect(card).not.toContainText("正在取消");
+      await expect(card).not.toContainText("已请求取消");
       await shot(page, "peers-card-reconciled");
 
       // 桌面端重启后卡片从 daemon 恢复。

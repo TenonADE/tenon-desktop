@@ -39,13 +39,14 @@ describe("委派卡片", () => {
     expect(view).toMatchObject({ remote: false, target: undefined, access: undefined, base: undefined, unreachable: false });
   });
 
-  it("unknown 说明结果不明且不会自动重跑，离线时置灰并说明", () => {
+  it("unknown 只说核对不上，离线时才说明断线并置灰", () => {
     const view = describeDelegation(card({ state: "unknown" }), peer("offline"));
     expect(view.notes).toEqual([
-      "和那台电脑的连接断了，还不知道结果。连上后会自动核对，不会重做一遍",
+      "核对不上最新进度，还不知道结果",
       "那台电脑离线。它开机、联网并运行 Tenon 后会自动连上",
     ]);
     expect(view).toMatchObject({ unreachable: true, cancellable: true });
+    expect(describeDelegation(card({ state: "unknown" }), peer("online")).notes).toEqual(["核对不上最新进度，还不知道结果"]);
     // 没有对端目录（例如刚启动）时，unknown 也按不可达置灰。
     expect(describeDelegation(card({ state: "unknown" })).unreachable).toBe(true);
   });
@@ -53,7 +54,7 @@ describe("委派卡片", () => {
   it("取消待确认时不再提供取消，已结束的委派不受对端离线影响", () => {
     const pending = describeDelegation(card({ state: "unknown", cancelPending: true }), peer("online"));
     expect(pending.cancellable).toBe(false);
-    expect(pending.notes).toContain("已经请求取消，等那台电脑确认");
+    expect(pending.notes).toContain("那台电脑还没确认取消");
     const done = describeDelegation(card({ state: "completed" }), peer("offline"));
     expect(done).toMatchObject({ notes: [], cancellable: false, unreachable: false });
   });

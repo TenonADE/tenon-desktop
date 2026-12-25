@@ -185,7 +185,7 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     await tasks.getByRole("button", { name: /进行中$/ }).click();
     await expect(page.locator("header").getByText("受托：跑基准")).toBeVisible();
     await open(page, "跨机委派（卡片状态）");
-    await expect(tasks.getByRole("button")).toHaveText([/4$/, /等待输入$/, /状态未知$/, /正在取消$/, /已完成$/]);
+    await expect(tasks.getByRole("button")).toHaveText([/4$/, /等待输入$/, /状态未知$/, /已请求取消$/, /已完成$/]);
     await tasks.getByRole("button", { name: /已完成$/ }).click();
     await expect(page.getByRole("dialog").filter({ hasText: "b-host" })).toBeVisible();
     await page.keyboard.press("Escape");
