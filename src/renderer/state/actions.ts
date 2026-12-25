@@ -14,6 +14,7 @@ import { coalesce } from "../lib/coalesce";
 import { peerErrorHint } from "../lib/peers";
 import { applyPlugins } from "../lib/plugins";
 import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
+import { isUsable } from "../lib/runtime-status";
 import { mergeConfig, sameConfig } from "../lib/session-config";
 import { chatPlace, folderOf, leavingChats, withinTask } from "../lib/sidebar-groups";
 import { whenText } from "../lib/snooze";
@@ -159,13 +160,16 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       writeStored("device", hostId, { name, icon });
       updateHost(hostId, { name, icon });
     },
-    onRuntimes: (update) => updateHost(hostId, (host) => ({
-      runtimesLoaded: update.type === "ListRuntimesResult" || host.runtimesLoaded,
-      runtimes: update.type === "ListRuntimesResult" ? update.runtimes
-        : host.runtimes.some((runtime) => runtime.id === update.runtime.id)
-          ? host.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime)
-          : [...host.runtimes, update.runtime],
-    })),
+    onRuntimes: (update) => {
+      updateHost(hostId, (host) => ({
+        runtimesLoaded: update.type === "ListRuntimesResult" || host.runtimesLoaded,
+        runtimes: update.type === "ListRuntimesResult" ? update.runtimes
+          : host.runtimes.some((runtime) => runtime.id === update.runtime.id)
+            ? host.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime)
+            : [...host.runtimes, update.runtime],
+      }));
+      checkDraft(hostId);
+    },
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
     onPlugins: (update) => updateHost(hostId, (host) => ({ plugins: applyPlugins(host.plugins, update) })),
     onPluginView: (change) => void loadPluginView(hostId, change),
@@ -373,11 +377,20 @@ function saveSessions(hostId: string, list: Session[], mode: "list" | "add" | "a
   if (mode !== "archived") for (const session of list) follow(session.id);
 }
 
+const lastRuntimeKey = (hostId: string) => "tenon:last-runtime:" + hostId;
+
+function defaultRuntime(host: HostState) {
+  const last = localStorage.getItem(lastRuntimeKey(host.id));
+  return (host.runtimes.find((runtime) => runtime.id === last && isUsable(runtime))
+    ?? host.runtimes.find(isUsable) ?? host.runtimes[0])?.id;
+}
+
 function defaultDraft(host: HostState): Draft {
   return {
     hostId: host.id,
     projectId: host.projects.find((project) => !isScratch(project))?.id,
-    runtimeId: host.runtimes[0]?.id,
+    runtimeId: defaultRuntime(host),
+    autoRuntime: !host.inputs[DRAFT]?.target?.runtimeId,
     ...host.inputs[DRAFT]?.target,
   };
 }
@@ -394,9 +407,16 @@ function checkDraft(hostId: string): void {
     change.projectId = host.projects.find((project) => !isScratch(project))?.id;
   }
   const ready = host.runtimesLoaded && (!draft.remote || !host.features.remoteRun || host.remoteRuntimesLoaded);
-  if (ready && (!draft.runtimeId || !hostRuntime(host, draft.runtimeId, draft.remote?.peerId))) {
+  if (ready && draft.autoRuntime) {
+    const runtimeId = defaultRuntime(host);
+    if (runtimeId !== draft.runtimeId) {
+      change.runtimeId = runtimeId;
+      change.autoRuntime = true;
+    }
+  } else if (ready && (!draft.runtimeId || !hostRuntime(host, draft.runtimeId, draft.remote?.peerId))) {
     if (draft.runtimeId && host.inputs[DRAFT]) toastError(t("composer.draftAssistantGone"));
-    change.runtimeId = host.runtimes[0]?.id;
+    change.runtimeId = defaultRuntime(host);
+    change.autoRuntime = true;
     change.remote = undefined;
     change.config = undefined;
   }
@@ -452,8 +472,6 @@ async function loadAvatars(c: ProtocolClient): Promise<void> {
 async function refresh({ client: c, projects, sessions }: Connection): Promise<void> {
   try {
     await Promise.all([projects(), sessions(), c.request({ type: "ListRuntimes", subscribe: true })]);
-    if (!active(c)) return;
-    checkDraft(c.hostId);
   } catch (error) {
     if (active(c)) toastError(t("error.listSessions"), errorText(error));
   }
@@ -1023,7 +1041,8 @@ export function setDraft(change: Partial<Draft>): void {
   // 换电脑时恢复它自己的草稿，不把同名 ID 带过去。只有对话分组可以跨电脑。
   const switched = host.id !== draft.hostId;
   const base = switched ? { ...defaultDraft(host), group: draft.group } : draft;
-  const next = { ...base, ...change, hostId: host.id };
+  const autoRuntime = change.autoRuntime ?? (base.autoRuntime && !("runtimeId" in change || "remote" in change || change.config));
+  const next = { ...base, ...change, hostId: host.id, autoRuntime };
   useApp.setState({ draft: next });
   const input = host.inputs[DRAFT];
   if (input && !next.topic) setInput(DRAFT, input);
@@ -1159,6 +1178,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
       ...(Object.keys(config).length ? { config } : {}),
     });
     if (!active(c)) return;
+    if (!topic && !remote) localStorage.setItem(lastRuntimeKey(c.hostId), runtimeId);
     saveSessions(c.hostId, [session], "add");
     post(session.id, { ...item, direct: true }, "send");
     if (group) void setChatGroup(session.id, group);

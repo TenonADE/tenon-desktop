@@ -909,3 +909,49 @@ it("镜像草稿等远端目录返回再核对助手，不会误用本机同名�
   await vi.waitFor(() => expect(state().hosts.local.remoteRuntimes).toHaveLength(1));
   expect(state().draft.remote).toEqual(target);
 });
+
+it("默认助手跳过未安装和未登录，切换电脑时同样选择可用助手", async () => {
+  for (const host of [local, remote]) {
+    const base = host.runtimes[0]!;
+    host.runtimes.unshift({ ...base, id: "missing", discoveryStatus: "not-installed" }, { ...base, id: "login", discoveryStatus: "not-logged-in" });
+  }
+  startClients(true);
+  await ready();
+  expect(state().draft.runtimeId).toBe("r");
+  newDraft({ hostId: B });
+  expect(state().draft.runtimeId).toBe("r");
+});
+
+it("没有可用助手时保留首项，探测完成后更新默认值，手选的助手保持不变", async () => {
+  const base = local.runtimes[0]!;
+  local.runtimes[0] = { ...base, discoveryStatus: "not-installed" };
+  local.runtimes.push({ ...base, id: "next", discoveryStatus: "discovering" });
+  startClients(true);
+  await ready();
+  expect(state().draft.runtimeId).toBe("r");
+  local.setRuntime({ ...base, id: "next", discoveryStatus: "ready" });
+  await vi.waitFor(() => expect(state().draft.runtimeId).toBe("next"));
+  setDraft({ runtimeId: "r" });
+  local.setRuntime({ ...base, id: "third", discoveryStatus: "ready" });
+  await vi.waitFor(() => expect(state().hosts.local.runtimes).toHaveLength(3));
+  expect(state().draft.runtimeId).toBe("r");
+});
+
+it("按电脑记住上次成功创建任务的助手，失去登录后用第一个可用助手", async () => {
+  const preferred = { ...local.runtimes[0]!, id: "other" };
+  local.setRuntime(preferred);
+  remote.setRuntime(preferred);
+  await vi.waitFor(() => expect(state().hosts.local.runtimes).toHaveLength(2));
+  setDraft({ runtimeId: preferred.id });
+  setInput("$draft", { text: "用另一个", mentions: [] });
+  await sendInput("$draft");
+  startClients(true);
+  await ready();
+  expect(state().draft.runtimeId).toBe("other");
+  newDraft({ hostId: B });
+  expect(state().draft.runtimeId).toBe("r");
+  local.setRuntime({ ...preferred, discoveryStatus: "not-logged-in" });
+  await vi.waitFor(() => expect(state().hosts.local.runtimes[1]?.discoveryStatus).toBe("not-logged-in"));
+  newDraft({ hostId: LOCAL_HOST });
+  expect(state().draft.runtimeId).toBe("r");
+});

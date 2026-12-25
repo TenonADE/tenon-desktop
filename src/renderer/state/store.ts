@@ -59,6 +59,8 @@ export interface Draft {
   hostId: string;
   projectId?: string;
   runtimeId?: string;
+  /** 仍用默认助手时才跟随探测结果，不覆盖手选或恢复的助手。 */
+  autoRuntime?: boolean;
   /** 镜像任务的 Run 在 remote.peerId，项目和会话仍归 hostId。 */
   remote?: RemoteTarget;
   plugins?: SessionPlugin[];
