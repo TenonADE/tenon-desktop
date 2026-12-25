@@ -126,6 +126,53 @@ describe("唤醒轮", () => {
     }
   });
 
+  it("派出的任务首句、带 replyFrom 的消息和子助手任务显示为来源卡，用户后续消息仍是自己的气泡", () => {
+    const parent = { ...mirror, id: "p", title: "并行跑基准" };
+    const first: UserMessageItem = { ...message, id: "u1", text: "跑一遍基准" };
+    const second: UserMessageItem = { ...message, id: "u2", text: "顺便看下内存" };
+
+    // delegatedFrom：第一句画成来源卡，用户自己说的第二句仍是气泡。
+    seed({
+      sessions: {
+        p: slice({ session: parent }),
+        s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "p", delegationId: "d1" } }, items: [first, second] }),
+      },
+    });
+    const delegatedFirst = renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />);
+    expect(delegatedFirst).toContain("来自“并行跑基准”");
+    expect(delegatedFirst).toContain("跑一遍基准");
+    expect(delegatedFirst).not.toContain("bg-mine");
+    const userFollowUp = renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />);
+    expect(userFollowUp).toContain("bg-mine");
+    expect(userFollowUp).toContain("顺便看下内存");
+
+    // 跨电脑 delegatedFrom 找不到原对话时写明来自其他电脑上的对话。
+    seed({
+      sessions: {
+        s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "remote-parent", delegationId: "d2", peerId: PEER } }, items: [first] }),
+      },
+    });
+    expect(renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />)).toContain("来自其他电脑上的对话");
+
+    // replyFrom（如话题首句或代回复）画成来源卡。
+    const replied: UserMessageItem = { ...first, replyFrom: "p" };
+    seed({ sessions: { p: slice({ session: parent }), s: slice({ items: [replied, second] }) } });
+    const replyHtml = renderToStaticMarkup(<MessageEntry item={replied} sessionId="s" />);
+    expect(replyHtml).toContain("来自“并行跑基准”");
+    expect(replyHtml).not.toContain("bg-mine");
+    expect(renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />)).toContain("bg-mine");
+
+    // 只读子助手对话里全部由上级写出，不画成用户气泡。
+    seed({
+      sessions: {
+        p: slice({ session: parent }),
+        s: slice({ session: { ...mirror, readOnly: true, parentSessionId: "p" }, items: [first, second] }),
+      },
+    });
+    expect(renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />)).toContain("来自“并行跑基准”");
+    expect(renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />)).not.toContain("bg-mine");
+  });
+
   it("显示本轮 token；从快照恢复、没有逐帧用量时不显示", () => {
     const wake = { ...message, turnId: "w" };
     seed({

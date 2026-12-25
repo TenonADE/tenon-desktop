@@ -1,5 +1,5 @@
 // 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件和末行。
-import type { AgentMessageItem, ForkPoint, ReasoningItem, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, DelegatedFrom, ForkPoint, ReasoningItem, Session, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
 import type { TurnEnd } from "./usage";
 
 export type StepItem = ToolItem | ReasoningItem;
@@ -90,11 +90,36 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
 const turnOf = (item: ThreadItem) =>
   item.type === "steps" ? item.steps[0]!.turnId : item.type === "reply" ? item.message.turnId : item.type === "changes" ? item.edits[0]!.turnId : item.turnId;
 
+export interface MessageSource {
+  sessionId: string;
+  remote: boolean;
+  delegatedFrom?: DelegatedFrom;
+}
+
+/** 这条消息由派出这个对话的助手写，返回来源对话。派出的任务里只有第一句是；子助手对话里都是。 */
+export function assignerOf(session: Session | undefined, isFirstUserMessage: boolean): MessageSource | undefined {
+  if (!session) return undefined;
+  if (session.parentSessionId) return { sessionId: session.parentSessionId, remote: false };
+  if (session.delegatedFrom && isFirstUserMessage) {
+    return { sessionId: session.delegatedFrom.sessionId, remote: !!session.delegatedFrom.peerId, delegatedFrom: session.delegatedFrom };
+  }
+  return undefined;
+}
+
 /** 唤醒这一轮的插件。只看第一句，后续插话由消息自己的 origin 标明来源。 */
 export const wakeOf = <T>(items: readonly SessionItem[], pluginTurns: Readonly<Record<string, T>>, { id, turnId }: { id: string; turnId?: string }): T | undefined => {
   const wake = turnId === undefined ? undefined : pluginTurns[turnId];
   return wake && items.find((item) => item.type === "userMessage" && item.turnId === turnId)?.id === id ? wake : undefined;
 };
+
+/** 不是用户在这个对话里说的话：插件唤醒、其他对话发来或回复，以及助手代写的第一句。 */
+export const isIncoming = <T>(
+  session: Session | undefined,
+  items: readonly SessionItem[],
+  pluginTurns: Readonly<Record<string, T>>,
+  item: UserMessageItem,
+): boolean => !!item.origin || !!item.replyFrom || !!wakeOf(items, pluginTurns, item)
+  || !!assignerOf(session, items.find((entry) => entry.type === "userMessage")?.id === item.id);
 
 /** 每一行是否另起一张卡片。一轮一张，新来的消息（话题交回主对话的结论、插件的唤醒）单独一张。不属于任何一轮的条目跟着上一行。 */
 export function cardStarts(items: readonly ThreadItem[], sessionId: string, isWake: (item: ThreadItem) => boolean = () => false): boolean[] {
