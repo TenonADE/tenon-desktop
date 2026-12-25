@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { shot, stop, tenon, withDesktop } from "./desktop";
+import { collaboration, newAgent, sessions, shot, stop, tenon, withDesktop } from "./desktop";
 
 const AGENT = "Domo：官网改版";
 const nav = (page: Page) => page.getByRole("navigation").first();
@@ -214,6 +214,53 @@ test("提问卡 · 英文", async () => {
     await expect(region.getByRole("button", { name: "Send 1 answer" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
     await shot(page, "question-batch-en");
+  });
+});
+
+test("真实 daemon · 开启后普通对话和 Domo 主对话用同一种提问卡，关闭保留已发卡", async () => {
+  await collaboration(async (page, home) => {
+    const toggle = async (enabled: boolean) => {
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      if (!enabled) await expect(page.getByRole("button", { name: "任务", exact: true })).toHaveAccessibleDescription("1 件需要你");
+      await page.getByRole("button", { name: "助手", exact: true }).click();
+      const cards = page.getByRole("checkbox", { name: "使用统一提问卡" });
+      await expect(cards).toBeEnabled();
+      await expect(cards).toBeChecked({ checked: !enabled });
+      await cards.click();
+      await expect(cards).toBeChecked({ checked: enabled });
+      await page.keyboard.press("Escape");
+    };
+    const needs = nav(page).getByRole("button", { name: /件需要你$/ });
+    await say(page, "先打个招呼");
+    await expect(main(page).getByText("完成：先打个招呼")).toBeVisible();
+    const id = sessions(home)[0]!.id;
+    const total = () => tenon(home, "injections", id).totalEstimatedTokens;
+    const before = total();
+    await toggle(true);
+    await say(page, "先问我几件事");
+    await expect(card(page)).toBeVisible();
+    await expect(needs).toHaveText("1 件需要你");
+    expect(total()).toBe(before + 260);
+    await page.locator("header").getByRole("button", { name: "任务设置" }).click();
+    const dialog = page.getByRole("dialog", { name: "任务设置" });
+    await expect(dialog.getByRole("listitem").filter({ hasText: "· ask_questions" })).toContainText("220");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "· questionCards" })).toContainText("40");
+    await page.keyboard.press("Escape");
+    await button(page, "全部按推荐").click();
+    await expect(main(page).getByText(/^完成：收到 .*沿用现在的.*周末/)).toBeVisible();
+    await expect(needs).toHaveCount(0);
+
+    await newAgent(page, "发布", ["sample"], "启用 Domo");
+    await say(page, "发布前问我几件事");
+    await expect(card(page)).toBeVisible();
+    // Domo 自己的待答项标在它那一行，图标栏计数，侧栏不重复列出。
+    const waiting = nav(page).getByRole("region", { name: "Domo" }).getByRole("img", { name: "等待你" });
+    await expect(waiting).toBeVisible();
+    await expect(needs).toHaveCount(0);
+    await toggle(false);
+    await say(page, "稍后再说");
+    await expect(main(page).getByText("跳过了 2 个问题", { exact: true })).toBeVisible();
+    await expect(waiting).toHaveCount(0);
   });
 });
 
