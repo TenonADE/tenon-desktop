@@ -8,6 +8,7 @@ import { ApprovalRow } from "./approval-card";
 import { ChangesRow } from "./changes-card";
 import { ContextRefreshRow } from "./context-refresh";
 import { DelegationCard, HandoffRow } from "./delegation-entries";
+import { ForkMark } from "./fork-mark";
 import { MessageEntry, ReplyEntry } from "./message-entry";
 import { CompactionRow, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
 import { QuestionBatchCard } from "./question-batch";
@@ -39,6 +40,7 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
   questionBatch: QuestionBatchCard,
   topicProposal: TopicProposal,
   topicResult: TopicResult,
+  fork: ForkMark,
 };
 
 /** 与卡片里上一行的间距：紧挨着的次要条目靠近一些。 */
@@ -56,7 +58,7 @@ export interface RowPlace {
   previous?: ThreadItem["type"];
   /** 是卡片的最后一行。 */
   last?: boolean;
-  /** 直接放在背景上，不在卡片里：用户说的话和换助手的分界。 */
+  /** 直接放在背景上，不在卡片里：用户说的话、换助手的分界和分叉点。 */
   bare?: boolean;
   /** 这一行前面写日期，值是当天零点。 */
   day?: number;

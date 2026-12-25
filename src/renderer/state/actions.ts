@@ -485,17 +485,28 @@ export function selectSession(id: string | null, requestId?: string): void {
   useApp.setState({ selectedId: id, requestId, page: undefined, reveal });
 }
 
-/** 跳到指定会话。不在列表里的（例如已归档的）只订阅并打开。 */
+/** 跳到指定会话。 */
 export function openSession(id: string, hostId?: string, itemId?: string): void {
+  if (loadSession(id, hostId)) selectSession(id, itemId);
+}
+
+/** 订阅一个对话，不打开它。不在列表里的（例如已归档的）先建一份空的。读不了时提示并返回 false。 */
+export function loadSession(id: string, hostId?: string): boolean {
   const state = useApp.getState();
   const slice = state.sessions[id];
-  if (slice && hostId && slice.hostId !== hostId) return toastError(t("host.duplicateSession"));
+  if (slice && hostId && slice.hostId !== hostId) {
+    toastError(t("host.duplicateSession"));
+    return false;
+  }
   if (!slice) {
-    if (!hostId || !state.hosts[hostId]) return toastError(t("error.noClient"));
+    if (!hostId || !state.hosts[hostId]) {
+      toastError(t("error.noClient"));
+      return false;
+    }
     useApp.setState({ sessions: { ...state.sessions, [id]: emptySlice(id, hostId) } });
   }
   follow(id);
-  selectSession(id, itemId);
+  return true;
 }
 
 // —— 任务整理和项目 ——
@@ -877,6 +888,12 @@ export function openDelegation({ delegation }: DelegationItem): void {
 export function openDelegatedFrom(from: DelegatedFrom, hostId?: string): void {
   if (!from.peerId) return openSession(from.sessionId, hostId);
   openAcross({ hostId: from.peerId, name: from.deviceId ?? t("error.originComputer"), sessionId: from.sessionId, role: "source" });
+}
+
+/** 打开原对话，定位到分叉处的回复。 */
+export function openForkedFrom({ sessionId }: { sessionId: string }, hostId: string, replyId?: string): void {
+  openSession(sessionId, hostId);
+  if (replyId) useApp.setState({ reveal: { sessionId, find: ({ id }) => id === replyId } });
 }
 
 export function closeConnectHost(): void {

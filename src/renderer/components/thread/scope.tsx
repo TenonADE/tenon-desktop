@@ -22,9 +22,11 @@ const useOpened = create<Record<string, boolean>>(() => ({}));
 
 export const setExpanded = (sessionId: string, id: string, open: boolean) => useOpened.setState({ [`${sessionId}/${id}`]: open });
 
+export const useOpenedRow = (sessionId: string, id: string, initial = false) => useOpened((state) => state[`${sessionId}/${id}`] ?? initial);
+
 export function useExpanded(id: string, initial = false) {
   const { sessionId, hold } = useContext(ThreadContext);
-  const open = useOpened((state) => state[`${sessionId}/${id}`] ?? initial);
+  const open = useOpenedRow(sessionId, id, initial);
   const change = (next: boolean) => {
     if (next) hold();
     setExpanded(sessionId, id, next);

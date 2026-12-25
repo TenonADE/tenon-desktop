@@ -1,15 +1,15 @@
 // 委派卡片、交接条目和受托会话的来源条。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
 import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
-import { ArrowBendUpLeftIcon, ArrowsLeftRightIcon, CaretRightIcon, GitBranchIcon, GitCommitIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { ArrowBendUpLeftIcon, ArrowsLeftRightIcon, CaretRightIcon, GitCommitIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { describeDelegation, needsGrant } from "@/lib/peers";
 import { modeLabel } from "@/lib/session-config";
 import { firstLine } from "@/lib/steps";
-import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
-import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
+import { cancelDelegation, openDelegatedFrom, openDelegation } from "@/state/actions";
+import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
 import { Markdown } from "./markdown";
@@ -170,27 +170,6 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
       <span className="min-w-0 truncate">
         {origin ? t("delegatedFrom.origin", { origin }) : t("delegatedFrom.session", { title: title || from.sessionId })}
       </span>
-    </button>
-  );
-}
-
-/** 分叉出的会话顶部：来自哪个会话，点击回到原会话。话题在消息流开头另有说明。 */
-export function ForkedFrom({ sessionId }: { sessionId: string }) {
-  const t = useT();
-  const from = useSlice(sessionId, ({ session }) => session?.topicOf ? undefined : session?.forkedFrom);
-  const hostId = useApp((state) => state.sessions[sessionId]?.hostId);
-  const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
-  if (!from) return null;
-  const method = from.method === "native" ? t("fork.native") : t("handoff.replay", { replayed: from.replayedTokens, budget: from.replayBudgetTokens ?? "?" });
-  return (
-    <button
-      type="button"
-      onClick={() => openSession(from.sessionId, hostId)}
-      className="glass mx-auto mb-1 flex h-button-sm max-w-[calc(100%-56px)] shrink-0 items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
-    >
-      <GitBranchIcon className="size-icon shrink-0" />
-      <span className="min-w-0 truncate">{t("fork.from", { title: title || from.sessionId })}</span>
-      <span className="shrink-0 text-fg-subtle">· {method}</span>
     </button>
   );
 }

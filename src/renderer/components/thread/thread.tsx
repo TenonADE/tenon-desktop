@@ -2,22 +2,21 @@ import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import type { SessionItem } from "@tenonade/protocol";
 import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { attachmentLabel } from "@/components/attachment";
 import { cn } from "@/lib/cn";
-import { cardStarts, groupTimeline, spokenText, wakeOf, type ThreadItem } from "@/lib/group-timeline";
+import type { ThreadItem } from "@/lib/group-timeline";
 import { revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
 import { isBlank } from "@/state/session-reducer";
 import { sessionOnline, useApp, useReadAtEnd, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Blank } from "./blank";
-import { ThreadRow, type RowPlace } from "./registry";
+import { ThreadRow } from "./registry";
 import { WaitDot, WallNote } from "./row";
-import { feed, setExpanded, ThreadContext } from "./scope";
+import { useForkedFrom, useRows } from "./rows";
+import { feed, setExpanded, ThreadContext, useOpenedRow } from "./scope";
 import { TurnStatus } from "./turn-status";
-import { TurnTicks, type TurnMark } from "./turn-ticks";
+import { TurnTicks } from "./turn-ticks";
 
-const NO_ITEMS: SessionItem[] = [];
 /** 离底部超过这么多才算离开底部。 */
 const AWAY = 40;
 /** 展开动画（340ms）结束后再恢复贴底。 */
@@ -41,7 +40,7 @@ function cardSide(feedNode: HTMLElement, id: string, offset: number): Edges["ask
 }
 
 /** 每个对话上次看到哪里：视口里第一行，和它已经滚出顶边多少。停在末尾的不记。只在本次运行有效。 */
-const positions = new Map<string, { key: string; offset: number; leftAt: SessionItem[] }>();
+const positions = new Map<string, { key: string; offset: number; leftAt: readonly SessionItem[] }>();
 
 const nextFrame = () => new Promise(requestAnimationFrame);
 
@@ -49,7 +48,7 @@ interface Edges {
   start: boolean;
   end: boolean;
   /** 离开底部时消息流的内容，之后有变化就提示有新内容。 */
-  leftAt?: SessionItem[];
+  leftAt?: readonly SessionItem[];
   /** 视口里正在看的是第几轮。 */
   turn: number;
   /** 等待回答的提问卡不在视口里时，它在哪一边。 */
@@ -59,33 +58,18 @@ interface Edges {
 /** 消息流：虚拟列表，默认贴底，再打开时回到上次看到的地方；往上翻后不再跟随，出现“回到底部”。断线时内容置灰，仍可翻看和复制。 */
 export function Thread({ sessionId }: { sessionId: string }) {
   const t = useT();
-  const entries = useSlice(sessionId, (slice) => slice.items) ?? NO_ITEMS;
+  const { entries, items, turns, places } = useRows(sessionId);
   const activeTurnId = useSlice(sessionId, (slice) => slice.activeTurnId);
   const topic = useSlice(sessionId, (slice) => !!slice.session?.topicOf);
-  const pluginTurns = useSlice(sessionId, (slice) => slice.pluginTurns);
   const online = useApp((state) => sessionOnline(state, sessionId));
-  const ends = useSlice(sessionId, (slice) => slice.turnEnds);
-  const items = useMemo(() => groupTimeline(entries, activeTurnId, ends), [entries, activeTurnId, ends]);
-  const isWake = useCallback((item: ThreadItem) => item.type === "userMessage" && (!!item.origin || !!pluginTurns && !!wakeOf(entries, pluginTurns, item)), [entries, pluginTurns]);
-  const turns = useMemo(() => items.flatMap((item): TurnMark[] =>
-    item.type === "userMessage" && !isWake(item) ? [{ id: item.id, text: spokenText(item) || attachmentLabel(item.attachments) }] : []), [items, isWake]);
-
-  const times = useSlice(sessionId, (slice) => slice.turnTimes);
-  const places = useMemo(() => {
-    let day: number | undefined;
-    const bare = (item: ThreadItem | undefined) => !item || item.type === "handoff" || (item.type === "userMessage" && !isWake(item));
-    const starts = cardStarts(items, sessionId, isWake);
-    const days = items.map((item) => {
-      const started = item.type === "userMessage" && item.turnId ? times?.[item.turnId]?.startedAt : undefined;
-      const now = started === undefined ? day : new Date(started).setHours(0, 0, 0, 0);
-      const changed = now !== day;
-      day = now;
-      return changed ? now : undefined;
-    });
-    const first = items.map((item, at) => bare(item) || bare(items[at - 1]) || starts[at]! || days[at] !== undefined);
-    return items.map((item, at): RowPlace =>
-      ({ bare: bare(item), previous: first[at] ? undefined : items[at - 1]!.type, last: first[at + 1] ?? true, day: days[at] }));
-  }, [items, isWake, sessionId, times]);
+  // 从别的对话分出时，展开的前文接在自己的内容上面。
+  const from = useForkedFrom(sessionId);
+  const forkKey = `fork:${sessionId}`;
+  const showHistory = useOpenedRow(sessionId, forkKey) && !!from;
+  const history = useRows(showHistory ? from.sessionId : "", from?.at);
+  const before = history.items.length;
+  const rows = useMemo(() => before > 0 ? [...history.items, ...items] : items, [before, history.items, items]);
+  const rowPlaces = useMemo(() => [...history.places, ...places], [history.places, places]);
 
   const batchId = useApp((state) => askedBatch(state, sessionId));
   const batch = items.find((item) => item.id === batchId);
@@ -94,7 +78,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const list = useRef<LegendListRef>(null);
   const [saved] = useState(() => {
     const position = positions.get(sessionId);
-    const index = items.findIndex(({ id }) => id === position?.key);
+    const index = rows.findIndex(({ id }) => id === position?.key);
     return position && index >= 0 ? { index, ...position } : undefined;
   });
   const [edges, setEdges] = useState<Edges>({ start: !saved, end: !saved, turn: 0, ...(saved && { leftAt: saved.leftAt }) });
@@ -120,8 +104,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
     const turn = Math.max(0, at);
     const node = list.current!.getScrollableNode();
     const asked = waiting && node ? cardSide(node, waiting, (state.positionByKey(waiting) ?? 0) - state.scroll) : undefined;
-    setEdges((before) => before.start === start && before.end === end && before.turn === turn && before.asked === asked ? before
-      : { start, end, turn, asked, ...(end ? {} : { leftAt: before.leftAt ?? now }) });
+    setEdges((last) => last.start === start && last.end === end && last.turn === turn && last.asked === asked ? last
+      : { start, end, turn, asked, ...(end ? {} : { leftAt: last.leftAt ?? now }) });
   }, [sessionId]);
   useEffect(() => list.current?.getState().listen("totalSize", () => requestAnimationFrame(measure)), [measure]);
   useEffect(measure, [measure, turns.length, batchId]);
@@ -143,6 +127,13 @@ export function Thread({ sessionId }: { sessionId: string }) {
       measure();
     }, HOLD_MS);
   }, [measure]);
+  // 展开后停在前文的末尾，分叉点留在画面下方；收起后分叉点回到顶边附近。
+  const shownBefore = useRef(before);
+  useEffect(() => {
+    if ((before > 0) === (shownBefore.current > 0)) return;
+    shownBefore.current = before;
+    void nextFrame().then(() => list.current?.scrollToKey({ key: forkKey, viewPosition: before > 0 ? 0.7 : 0, viewOffset: before > 0 ? 0 : JUMP_MARGIN, animated: false }));
+  }, [before, forkKey]);
   const [returning, setReturning] = useState(false);
   /** 平滑滚回底部。途中贴底也用平滑方式，否则末尾的行量出更矮的高度时，列表会反复滚向错误的位置，到不了底。 */
   const toBottom = async () => {
@@ -191,8 +182,10 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const [liveTurns, setLiveTurns] = useState<string[]>([]);
   if (activeTurnId !== undefined && !liveTurns.includes(activeTurnId)) setLiveTurns([...liveTurns, activeTurnId]);
   const scope = useMemo(() => ({ sessionId, hold, liveTurns }), [sessionId, hold, liveTurns]);
+  const historyScope = useMemo(() => ({ sessionId: from?.sessionId ?? "", hold, liveTurns: [] }), [from?.sessionId, hold]);
 
   const blank = useSlice(sessionId, isBlank);
+  const live = useSlice(sessionId, (slice) => slice.stream === "live");
   const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
   return (
     <ThreadContext value={scope}>
@@ -200,11 +193,13 @@ export function Thread({ sessionId }: { sessionId: string }) {
         <div className="tn-feed h-full" data-start={edges.start || undefined} data-end={edges.end || undefined} data-jump={holding === "jump" || undefined}>
           <LegendList<ThreadItem>
             ref={list}
-            data={items}
+            data={rows}
             keyExtractor={(item) => item.id}
             getItemType={(item) => item.type}
-            renderItem={({ item, index }) => <ThreadRow item={item} sessionId={sessionId} {...places[index]} />}
-            extraData={places}
+            renderItem={({ item, index }) => index < before
+              ? <ThreadContext value={historyScope}><ThreadRow item={item} sessionId={historyScope.sessionId} {...rowPlaces[index]} /></ThreadContext>
+              : <ThreadRow item={item} sessionId={sessionId} {...rowPlaces[index]} />}
+            extraData={rowPlaces}
             estimatedItemSize={72}
             {...(saved ? { initialScrollIndex: { index: saved.index, viewOffset: -saved.offset } } : { initialScrollAtEnd: true })}
             maintainScrollAtEnd={returning ? { animated: true } : !holding}
@@ -213,11 +208,15 @@ export function Thread({ sessionId }: { sessionId: string }) {
             onScroll={measure}
             style={{ height: "100%" }}
             contentContainerStyle={{ paddingTop: 8, paddingBottom: 12 }}
-            ListHeaderComponent={topic ? <div className="tn-lane pt-2"><WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote></div> : undefined}
+            ListHeaderComponent={
+              <div className="tn-lane space-y-2 not-empty:pt-2">
+                {topic && <WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote>}
+              </div>
+            }
             ListFooterComponent={<div className="tn-lane">{!blank && <TurnStatus sessionId={sessionId} />}</div>}
           />
         </div>
-        {blank && <Blank sessionId={sessionId} />}
+        {blank && !(from && live) && <Blank sessionId={sessionId} />}
         {turns.length > 1 && (
           <TurnTicks turns={turns} current={edges.turn}
             onJump={(key) => void list.current?.scrollToKey({ key, viewOffset: JUMP_MARGIN, animated: true })} />

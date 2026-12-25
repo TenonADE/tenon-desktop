@@ -1,6 +1,6 @@
 import type { SessionItem, ToolItem } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { cardStarts, groupTimeline, sameRow, wakeOf } from "./group-timeline";
+import { cardStarts, groupTimeline, sameRow, throughPoint, wakeOf } from "./group-timeline";
 
 const tool = (id: string, extra: Partial<ToolItem> = {}): ToolItem => ({
   type: "tool", id, turnId: "t1", status: "completed", kind: "read", title: id, rawInput: null, locations: [], content: [], ...extra,
@@ -129,4 +129,14 @@ describe("判断一行有没有变", () => {
     const ended = (status: "completed" | "cancelled") => groupTimeline([say("m")], undefined, { t1: { status } }).at(-1)!;
     expect(sameRow(ended("completed"), ended("cancelled"))).toBe(false);
   });
+});
+
+describe("分叉处之前的内容", () => {
+  const items = [user("u1", "t1"), say("m1"), user("u2", "t2"), say("m2", "t2"), say("m3", "t2")];
+  const ids = (at: Parameters<typeof throughPoint>[1]) => throughPoint(items, at).map(({ id }) => id);
+  it("按条目取到那一条，按轮次取到那一轮的最后一条", () => {
+    expect(ids({ kind: "item", id: "m2" })).toEqual(["u1", "m1", "u2", "m2"]);
+    expect(ids({ kind: "turn", id: "t1" })).toEqual(["u1", "m1"]);
+  });
+  it("找不到分叉处时为空", () => expect(ids({ kind: "item", id: "gone" })).toEqual([]));
 });

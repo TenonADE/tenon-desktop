@@ -1,5 +1,5 @@
 // 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件和末行。
-import type { AgentMessageItem, ReasoningItem, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, ForkPoint, ReasoningItem, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
 import type { TurnEnd } from "./usage";
 
 export type StepItem = ToolItem | ReasoningItem;
@@ -17,13 +17,19 @@ export type TurnEndItem = {
   /** 没有正常结束时的结果。 */
   end?: TurnEnd;
 };
-export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem | TurnEndItem;
+/** 这个对话从别的对话分出的地方。inHistory 表示它在展开的前文里，不再往上展开。 */
+export type ForkItem = { type: "fork"; id: string; inHistory: boolean; turnId?: undefined };
+export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem | TurnEndItem | ForkItem;
 
 export const hasChanges = (item: SessionItem): item is ToolItem =>
   item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
 
 /** 用户自己写的话。回答提问卡的内容显示在卡上，这里只取另写的。 */
 export const spokenText = ({ text, answersTo }: UserMessageItem) => (answersTo ? answersTo.text ?? "" : text);
+
+/** 到分叉处为止的条目，找不到分叉处时为空。 */
+export const throughPoint = (items: readonly SessionItem[], at: ForkPoint): readonly SessionItem[] =>
+  items.slice(0, items.findLastIndex((item) => (at.kind === "item" ? item.id : item.turnId) === at.id) + 1);
 
 interface TurnRows {
   /** 这一轮的行到 out 的第几行为止，不含。 */

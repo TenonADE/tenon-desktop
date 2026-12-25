@@ -297,7 +297,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await expect(header.getByText("自动放行")).toBeVisible();
     await shot(page, "v4-unattended");
 
-    // 分叉来源条，点击回到原会话；从回复处再分叉一次，打开新会话。
+    // 分叉点，点标题回到原会话；从回复处再分叉一次，打开新会话。
     await nav.getByText("总结这个项目（分叉）").click();
     const source = page.getByRole("button", { name: /^从「总结这个项目」分出/ });
     await expect(source).toBeVisible();

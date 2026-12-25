@@ -1,0 +1,51 @@
+import { CaretDownIcon, CaretUpIcon, GitBranchIcon } from "@phosphor-icons/react";
+import { useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { useT } from "@/i18n";
+import { throughPoint, type ForkItem } from "@/lib/group-timeline";
+import { firstLine } from "@/lib/steps";
+import { excerpt } from "@/lib/text";
+import { loadSession, openForkedFrom, retryLoad } from "@/state/actions";
+import { useApp } from "@/state/store";
+import { useForkedFrom } from "./rows";
+import { useExpanded } from "./scope";
+
+/** 分叉点：从哪个对话的哪条回复之后分出，点标题回到那里。继承的历史展开后显示在它上面。 */
+export function ForkMark({ item, sessionId }: { item: ForkItem; sessionId: string }) {
+  const t = useT();
+  const from = useForkedFrom(sessionId)!;
+  const hostId = useApp((state) => state.sessions[sessionId]!.hostId);
+  const source = useApp((state) => state.sessions[from.sessionId]);
+  const [open, setOpen] = useExpanded(item.id);
+  // 原对话归档后不在列表里，要单独读取。
+  useEffect(() => void loadSession(from.sessionId, hostId), [from.sessionId, hostId]);
+  const history = throughPoint(source?.items ?? [], from.at);
+  const reply = history.findLast((entry) => entry.type === "agentMessage" && !!entry.text);
+  const failed = source?.stream === "failed";
+  const loading = !failed && source?.stream !== "live";
+  const method = from.method === "native" ? t("fork.native") : t("handoff.replay", { replayed: from.replayedTokens, budget: from.replayBudgetTokens ?? "?" });
+  return (
+    <section aria-label={t("fork.label")} className="glass mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg px-3 py-2 text-meta text-fg-muted">
+      <GitBranchIcon aria-hidden className="size-icon shrink-0" />
+      <div className="min-w-0">
+        <button
+          type="button" title={method} onClick={() => openForkedFrom(from, hostId, reply?.id)}
+          className="block max-w-full truncate rounded-sm text-left font-medium outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          {t("fork.from", { title: source?.session?.title || t("fork.unnamed") })}
+        </button>
+        {reply?.type === "agentMessage" && <p className="truncate">{t("fork.after", { text: firstLine(excerpt(reply.text)) })}</p>}
+        {failed && <p className="wrap-break-word text-status-error">{t("fork.failed", { reason: source.loadError ?? "" })}</p>}
+      </div>
+      {failed && <Button size="sm" variant="raised" onClick={() => retryLoad(from.sessionId)}>{t("blank.retry")}</Button>}
+      {loading && <Spinner />}
+      {!item.inHistory && history.length > 0 && (
+        <Button size="sm" variant="raised" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t(open ? "fork.hide" : "fork.show")}
+          {open ? <CaretUpIcon aria-hidden className="size-icon-sm" /> : <CaretDownIcon aria-hidden className="size-icon-sm" />}
+        </Button>
+      )}
+    </section>
+  );
+}
