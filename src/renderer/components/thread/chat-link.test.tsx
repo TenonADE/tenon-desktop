@@ -38,6 +38,11 @@ it("派出的任务显示标题和状态", () => {
   expect(words(show(link, [card("failed")]))).toBe("跑测试出错");
 });
 
+it("ID 里的中文和空格按编码后的写法也能找到", () => {
+  const link = `[核对](tenon://delegation/${encodeURIComponent("核对 1")})`;
+  expect(words(show(link, [card("completed", { id: "核对 1" })]))).toBe("核对完成");
+});
+
 it("还没建好对话的不能点", () => {
   const html = show("[跑测试](tenon://delegation/d1)", [card("queued", { childSessionId: undefined, permissionRequest: {} })]);
   expect(words(html)).toBe("跑测试等你");

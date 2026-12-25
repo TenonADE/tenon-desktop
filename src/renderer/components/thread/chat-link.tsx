@@ -10,7 +10,7 @@ import { openDelegation, openSession } from "@/state/actions";
 import { sessionOnline, useApp, useRowStatus, useSlice } from "@/state/store";
 import { ThreadContext } from "./scope";
 
-const LINK = /^tenon:\/\/(delegation|session)\/([\w:.-]+)$/;
+const LINK = /^tenon:\/\/(delegation|session)\/([\w:.~!'()*%-]+)$/;
 
 export function parseChatLink(href: string) {
   const [, kind, id] = LINK.exec(href) ?? [];
@@ -56,7 +56,7 @@ function Tag({ status, offline, title, onOpen, children }: {
 
 function DelegationLink({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   const item = useSlice(useContext(ThreadContext).sessionId, ({ items }) =>
-    items.find((entry) => entry.type === "delegation" && entry.delegation.id === id));
+    items.find((entry) => entry.type === "delegation" && (entry.delegation.id === id || encodeURIComponent(entry.delegation.id) === id)));
   if (item?.type !== "delegation") return children;
   const { state, childSessionId } = item.delegation;
   const status = item.pending?.length || state === "awaiting_input" || needsGrant(item) ? "waiting"
