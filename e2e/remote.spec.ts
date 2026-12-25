@@ -46,7 +46,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await expect(page.getByText("以下在 MacBook 上运行 · 镜像")).toBeVisible();
     const alert = page.getByRole("alert");
     await expect(alert).toContainText("插件出错");
-    await expect(alert).toContainText("这一轮因插件异常中止");
+    await expect(alert).toContainText("这一轮因插件出错中止了");
     await expect(alert).not.toContainText("remote-hand · turn.ending");
     await alert.getByRole("button", { name: "详情" }).click();
     await expect(alert).toContainText("remote-hand · turn.ending: 写回冲突");

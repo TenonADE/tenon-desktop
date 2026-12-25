@@ -61,7 +61,7 @@ describe("Tenon 自己的工具", () => {
     for (const title of ["mcp__tenon__delegate", "tenon__delegate", "tenon / delegate"]) expect(stepText(tool("other", { title }))).toBe("派出任务");
     expect(stepText(tenon("task", { rawInput: { op: "list" } }))).toBe("查看任务");
     expect(stepText(tenon("task", { rawInput: { op: "close" } }))).toBe("结束任务");
-    expect(stepText(tenon("send_message", { status: "running" }))).toBe("发消息给任务");
+    expect(stepText(tenon("send_message", { status: "running" }))).toBe("给对话发消息");
     expect(stepText(tool("other", { title: "mcp__github__create_issue" }))).toBe("调用了 mcp__github__create_issue");
     expect(stepText(tenon("no_such_tool"))).toBe("调用了 mcp__tenon__no_such_tool");
   });

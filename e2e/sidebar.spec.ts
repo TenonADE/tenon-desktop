@@ -328,7 +328,7 @@ test("模拟 daemon · 把项目加入其他电脑上的分组，再让不同项
     const dialog = (title: string) => page.getByRole("dialog", { name: title, exact: true });
     await choose(page, project("website"), "移出分组", "项目分组");
     const leave = dialog("把 website 移出项目分组“发布材料”？");
-    await expect(leave).toContainText("1 个对话会退出跨项目的对话分组“1.0 发布说明”。");
+    await expect(leave).toContainText("以下跨项目分组将移出 1 个对话：“1.0 发布说明”。");
     await shot(page, "sidebar-leave-confirm");
     await leave.getByRole("button", { name: "取消" }).click();
     await expect(notes.locator("[data-session-id]")).toHaveCount(3);
@@ -346,7 +346,7 @@ test("模拟 daemon · 把项目加入其他电脑上的分组，再让不同项
     await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
     await choose(page, group.getByRole("button", { name: "发布材料", exact: true }), "解散分组");
     const dissolve = dialog("解散项目分组“发布材料”？");
-    await expect(dissolve).toContainText("2 个对话会退出跨项目的对话分组“1.0 发布说明”。");
+    await expect(dissolve).toContainText("以下跨项目分组将移出 2 个对话：“1.0 发布说明”。");
     await shot(page, "sidebar-dissolve-confirm");
     await dissolve.getByRole("button", { name: "解散分组" }).click();
     await expect(group).toHaveCount(0);
@@ -551,7 +551,7 @@ test("真实 daemon · 两台电脑：项目和对话跨电脑分组，离线时
 
       await choose(page, section(page, "主线").getByRole("button", { name: "主线", exact: true }), "解散分组");
       const dialog = page.getByRole("dialog", { name: "解散项目分组“主线”？", exact: true });
-      await expect(dialog).toContainText("2 个对话会退出跨项目的对话分组“1.1”。");
+      await expect(dialog).toContainText("以下跨项目分组将移出 2 个对话：“1.1”。");
       await dialog.getByRole("button", { name: "解散分组" }).click();
       await expect(task(computer(page, "b-host"), "真机验收")).toBeVisible();
       for (const at of [home, homeB]) expect(stored(at)).toEqual({ project: undefined, chat: undefined });

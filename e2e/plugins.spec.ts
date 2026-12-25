@@ -91,7 +91,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(page.getByText("Check the task ledger for updates.")).toBeVisible();
     const alert = page.getByRole("alert");
     await expect(alert).toContainText("插件出错");
-    await expect(alert).toContainText("这一轮因插件异常中止");
+    await expect(alert).toContainText("这一轮因插件出错中止了");
     await expect(alert).not.toContainText("插件已退出");
     await alert.getByRole("button", { name: "详情" }).click();
     await expect(alert).toContainText("插件已退出");

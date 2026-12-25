@@ -147,13 +147,13 @@ test("Tenon 更新 · 经连接分别更新其他电脑的后台服务和 App，
 
     // 有任务在跑先问，默认稍后。
     await update("busy-mac", "后台服务").click();
-    const dialog = page.getByRole("dialog", { name: "busy-mac 有对话在运行" });
+    const dialog = page.getByRole("dialog", { name: "busy-mac 仍有对话或后台命令在运行" });
     await expect(dialog.getByRole("button", { name: "稍后" })).toBeFocused();
     await expect(dialog).toHaveCSS("opacity", "1");
     await shot(page, "remote-updates-busy");
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(status("busy-mac", "后台服务")).toHaveText("那台电脑有对话在运行，这次没有更新。");
+    await expect(status("busy-mac", "后台服务")).toHaveText("那台电脑仍有对话或后台命令在运行，这次没有更新。");
     await update("busy-mac", "后台服务").click();
     await dialog.getByRole("button", { name: "现在更新" }).click();
     await expect(dialog).toBeHidden();

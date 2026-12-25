@@ -18,7 +18,7 @@ it("插件出错红卡先展示人话说明，内部报错原文默认折叠在�
     <TurnEnd sessionId="s" item={{ type: "turnEnd", id: "e", turnId: "t", end: { status: "failed", error: { kind: "plugin" }, reason: "remote-hand · turn.ending: boom" } }} />,
   );
   expect(html).toContain("插件出错");
-  expect(html).toContain("这一轮因插件异常中止");
+  expect(html).toContain("这一轮因插件出错中止了");
   expect(html).toContain("详情");
   expect(html).not.toContain("remote-hand · turn.ending: boom");
 });

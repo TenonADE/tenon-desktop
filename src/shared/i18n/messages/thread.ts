@@ -184,7 +184,7 @@ export const thread = messages({
   "blank.empty": "Nothing here yet. Describe what you want to do below",
   "blank.emptyReadOnly": "Nothing here yet",
   "approval.allowOnce": "Allow once",
-  "approval.allowSession": "Allow for chat",
+  "approval.allowSession": "Allow for this chat",
   "approval.allowAlways": "Always allow",
   "approval.deny": "Deny",
   "approval.cancel": "Cancel",
