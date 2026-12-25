@@ -1,5 +1,8 @@
 // 条目注册表：消息流的行类型 → 渲染组件。新增行类型时在这里登记。
 import { memo, type ComponentType } from "react";
+import { useT } from "@/i18n";
+import { dayText } from "@/lib/ago";
+import { cn } from "@/lib/cn";
 import { sameRow, type ThreadItem } from "@/lib/group-timeline";
 import { ApprovalRow } from "./approval-card";
 import { ChangesRow } from "./changes-card";
@@ -9,6 +12,7 @@ import { MessageEntry, ReplyEntry } from "./message-entry";
 import { CompactionRow, ErrorCard, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
 import { QuestionBatchCard } from "./question-batch";
 import { QuestionCard } from "./question-card";
+import { WallNote } from "./row";
 import { StepsRow } from "./steps";
 import { TopicProposal, TopicResult } from "./topic-entries";
 
@@ -35,22 +39,35 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
   topicResult: TopicResult,
 };
 
-/** 与上一行的间距：用户说的话前面空得多一些，紧挨着的次要条目靠近一些。 */
+/** 与卡片里上一行的间距：紧挨着的次要条目靠近一些。 */
 const SMALL: ReadonlySet<ThreadItem["type"]> = new Set(["steps", "approval", "pluginActivity", "subagent", "compaction", "contextRefresh", "notice", "plan"]);
-function gapClass(type: ThreadItem["type"], previous: ThreadItem["type"] | undefined): string {
-  if (!previous) return "";
-  if (type === "userMessage") return "pt-5.5";
+function gapClass(type: ThreadItem["type"], previous: ThreadItem["type"]): string {
   if (SMALL.has(type)) return SMALL.has(previous) ? "pt-0.5" : "pt-2";
   return previous === "steps" ? "pt-2" : "pt-3.5";
 }
 
-export const ThreadRow = memo(function ThreadRow({ item, previous, sessionId }: {
-  item: ThreadItem; previous: ThreadItem["type"] | undefined; sessionId: string;
-}) {
+export interface RowPlace {
+  /** 卡片里的上一行，undefined 表示它是卡片的第一行。 */
+  previous?: ThreadItem["type"];
+  /** 是卡片的最后一行。 */
+  last?: boolean;
+  /** 直接放在背景上，不在卡片里：用户说的话和换助手的分界。 */
+  bare?: boolean;
+  /** 这一行前面写日期，值是当天零点。 */
+  day?: number;
+}
+
+/** 消息流的一行。连续几行助手的内容拼成一张卡片。 */
+export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, last, bare, day }: RowPlace & { item: ThreadItem; sessionId: string }) {
+  useT();
   const Entry = entryRegistry[item.type] as ComponentType<{ item: ThreadItem; sessionId: string }>;
+  const entry = <Entry item={item} sessionId={sessionId} />;
   return (
-    <div className={`tn-lane ${gapClass(item.type, previous)}`}>
-      <Entry item={item} sessionId={sessionId} />
+    <div className={cn("tn-lane", !previous && "pt-2.5")}>
+      {day !== undefined && <div className="pb-2.5"><WallNote>{dayText(day)}</WallNote></div>}
+      {bare ? entry : (
+        <div className={cn("bg-raised px-4.5", previous ? gapClass(item.type, previous) : "rounded-t-lg pt-2.5", last && "rounded-b-lg pb-2.5 shadow-1")}>{entry}</div>
+      )}
     </div>
   );
-}, (a, b) => a.sessionId === b.sessionId && a.previous === b.previous && sameRow(a.item, b.item));
+}, (a, b) => a.sessionId === b.sessionId && a.previous === b.previous && a.last === b.last && a.bare === b.bare && a.day === b.day && sameRow(a.item, b.item));

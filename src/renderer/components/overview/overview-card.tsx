@@ -4,7 +4,7 @@ import { setOverviewSpace, useShell } from "@/state/shell";
 import { OverviewSections } from "./sections";
 
 /** 正文栏的完整宽度，与 .tn-lane 一致。 */
-const LANE = 792;
+const LANE = 800;
 /** 卡片宽 264，加右边距 12。 */
 const ASIDE = 276;
 

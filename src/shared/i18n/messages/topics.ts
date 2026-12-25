@@ -4,7 +4,6 @@ import { messages } from "../define";
 export const topics = messages({
   "topic.open": "开话题",
   "topic.new": "新话题",
-  "topic.pill": "话题",
   "topic.count": "{count} 个话题",
   "topic.list": "“{name}”的话题",
   "topic.status": "话题：{status}",
@@ -58,7 +57,6 @@ export const topics = messages({
 }, {
   "topic.open": "New topic",
   "topic.new": "New topic",
-  "topic.pill": "Topic",
   "topic.count": { one: "{count} topic", other: "{count} topics" },
   "topic.list": "Topics of “{name}”",
   "topic.status": "Topics: {status}",

@@ -73,6 +73,14 @@
   --color-vivid: var(--tn-accent-vivid);
   --color-focus: var(--tn-accent-focus);
 
+  /* 工具图标的圆底，上面放白色图标。 */
+  --color-tool-read: var(--tn-tool-read);
+  --color-tool-search: var(--tn-tool-search);
+  --color-tool-edit: var(--tn-tool-edit);
+  --color-tool-exec: var(--tn-tool-exec);
+  --color-tool-think: var(--tn-tool-think);
+  --color-tool-fail: var(--tn-tool-fail);
+
   --color-status-waiting: var(--tn-status-waiting);
   /* 圆点只是图形，比文字用的橙色更亮。 */
   --color-status-waiting-dot: var(--tn-status-waiting-dot);

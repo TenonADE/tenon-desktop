@@ -4,15 +4,15 @@ import { cn } from "@/lib/cn";
 import { imageUrl } from "@/lib/avatar-image";
 import { inputKey, openSession, setDraft } from "@/state/actions";
 import { chooseHost, useShownHosts } from "@/state/shell";
-import { belongsTo, draftGroup, draftHost, sessionProject, isScratch, selectRowStatus, sessionRuntime, supportsAvatar, titleOf, useApp, type AppState } from "@/state/store";
+import { draftGroup, draftHost, selectRowStatus, supportsAvatar, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { AvatarPicker } from "./avatar-picker";
 import { Composer } from "./composer";
 import { useDraftCreating } from "./composer/creating";
 import { moveDraft } from "./composer/place";
-import { HarnessMark } from "./harness-mark";
-import { StatusMark, statusLabels } from "./sidebar/status-slot";
+import { TaskAvatar } from "./project-avatar";
+import { TaskLines } from "./sidebar/tall-task";
 
 function greeting(hour: number): MessageKey {
   if (hour < 5) return "greeting.night";
@@ -28,26 +28,13 @@ function continueIds(state: AppState, shown: string[]): string[] {
 }
 
 function ContinueRow({ id }: { id: string }) {
-  const t = useT();
   const status = useApp((state) => selectRowStatus(state, id));
-  const [title, harness, project] = useApp(useShallow((state) => {
-    const session = state.sessions[id]?.session;
-    const place = sessionProject(state, id);
-    return [titleOf(session), session && sessionRuntime(state, session)?.harness, isScratch(place) && !session?.topicOf ? undefined : belongsTo(state, id)];
-  }));
-  if (status !== "waiting" && status !== "running" && status !== "unread") return null;
   return (
     <button
       type="button" onClick={() => openSession(id)}
-      className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+      className="flex h-row-tall w-full items-center gap-2.5 rounded-md px-3 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
     >
-      <HarnessMark name={harness ?? ""} className="size-icon-toolbar shrink-0 text-fg-muted" />
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="flex shrink-0 items-center gap-2 text-meta text-fg-subtle">
-        <StatusMark status={status} />
-        {t(statusLabels[status])}
-      </span>
-      <span className="w-24 shrink-0 truncate text-right text-meta text-fg-subtle @max-[560px]:hidden">{project}</span>
+      <TaskAvatar id={id} /><TaskLines id={id} status={status} />
     </button>
   );
 }
@@ -61,9 +48,9 @@ function Continue({ hidden }: { hidden: boolean }) {
   return (
     <section
       aria-label={t("home.continue")} inert={hidden}
-      className={cn("mx-auto mt-7 w-[min(640px,calc(100%-4rem))] text-fg-body transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]", hidden && "-translate-y-1.5 opacity-0")}
+      className={cn("mx-auto mt-5 w-[min(660px,calc(100%-56px))] rounded-lg bg-raised p-1 pb-1.5 shadow-1 transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]", hidden && "-translate-y-1.5 opacity-0")}
     >
-      <h3 className="mb-1.5 px-2.5 text-meta text-fg-subtle">{t("home.continue")}</h3>
+      <h3 className="flex h-7 items-center px-3 text-meta font-semibold text-link">{t("home.continue")}</h3>
       {ids.map((id) => <ContinueRow key={id} id={id} />)}
     </section>
   );
@@ -90,7 +77,7 @@ export function Home() {
   const [hello] = useState(() => greeting(new Date().getHours()));
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">
-      <div className="mb-7.5 px-8 text-center">
+      <div className="mb-5 px-8 text-center">
         {showAvatar && (
           <div className="mb-5 flex justify-center">
             <AvatarPicker
@@ -99,7 +86,7 @@ export function Home() {
             />
           </div>
         )}
-        <h2 className="text-page font-medium tracking-[-0.02em] text-fg">
+        <h2 className="text-page">
           {t(topic ? "topic.heading" : agent ? "greeting.superAgent" : hello)}
         </h2>
         {(agent || topic) && <p className="mx-auto mt-2 max-w-md text-fg-muted">{t(topic ? "topic.hint" : "greeting.superAgentHint")}</p>}

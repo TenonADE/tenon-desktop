@@ -11,7 +11,7 @@ import { RefreshAction } from "./usage-details";
 
 function Hint({ text, children }: { text: string; children: ReactNode }) {
   return (
-    <div role="note" className="mx-3 flex min-h-8.5 flex-wrap items-center gap-x-2 gap-y-1 rounded-t-xl border border-b-0 border-line bg-sunken py-1 pr-2 pl-3 text-meta">
+    <div role="note" className="mb-2 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-raised py-1 pr-2 pl-4 shadow-1 text-meta">
       <WarningIcon aria-hidden className="size-icon shrink-0 text-status-waiting" />
       <span className="min-w-0 flex-1 text-status-waiting">{text}</span>
       {children}

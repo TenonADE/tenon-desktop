@@ -34,7 +34,7 @@ function AssistantHint() {
   const hint = runtime && !remote && discoveryHint(runtime);
   if (!hint) return null;
   return (
-    <div role="note" className="mb-2 flex items-center gap-2 rounded-lg border border-line bg-sunken px-3 py-1.5 text-meta text-fg-muted">
+    <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-raised px-4 py-2 shadow-1 text-meta text-fg-muted">
       <span className="min-w-0 flex-1">{discoveryOf(runtime) === "failed" ? t("composer.probeFailed", { hint }) : hint}</span>
       <RefreshButton runtimeId={runtime.id} />
     </div>
@@ -113,16 +113,16 @@ export function Composer() {
   const action = t(stop ? "composer.stop" : mode === "steer" ? "input.steer" : mode === "queue" ? "input.enqueue" : "composer.send");
 
   return (
-    <div className="@container w-full shrink-0">
-      {/* 任务里和正文栏 .tn-lane 同宽，左右对齐。 */}
-      <div className={cn("mx-auto w-full px-8 @max-[560px]:px-4", id ? "max-w-198 pb-3.5" : "max-w-184")}>
+    <div className="tn-col @container w-full shrink-0">
+      {/* 任务里和正文栏同宽，左右对齐。 */}
+      <div className={cn("tn-lane", id ? "pb-3" : "max-w-179!")}>
         {!id && <AssistantHint />}
         {id && <ContextHint id={id} />}
         {id && <TopicHint key={`topic:${id}`} id={id} />}
         {id && <QueueTray id={id} />}
-        <div ref={input.box} className="rounded-2xl bg-sunken shadow-[0_0_0_0.5px_var(--tn-border-default)]">
+        <div ref={input.box}>
           {input.popup}
-          <div className="rounded-2xl bg-raised px-2.5 pt-3.5 pb-2.5 shadow-[0_0_0_0.5px_var(--tn-border-strong),0_2px_8px_-4px_rgb(0_0_0/0.25)] transition-shadow focus-within:shadow-[0_0_0_1px_var(--tn-border-strong),0_2px_8px_-4px_rgb(0_0_0/0.25)]">
+          <div className="rounded-xl bg-raised px-2.5 pt-3.5 pb-2.5 shadow-1">
             {input.links}
             {attachments.length > 0 && <AttachmentList inputKey={key} attachments={attachments} onStatus={onStatus} onRemoved={input.focus} />}
             {/* 一直留着这个节点，建议出现时读屏才会念出来。 */}
@@ -130,7 +130,7 @@ export function Composer() {
             <div className="relative">
               <textarea
                 {...input.field}
-                rows={2}
+                rows={id ? 1 : 2}
                 aria-label={t("composer.messageLabel")}
                 aria-describedby={suggestion ? "input-suggestion" : undefined}
                 onPaste={(event) => {
@@ -142,7 +142,7 @@ export function Composer() {
                 disabled={opening || readOnly}
                 readOnly={creating}
                 placeholder={placeholder()}
-                className={cn("selectable block max-h-[min(240px,35vh)] min-h-11 w-full resize-none bg-transparent px-1.5 text-body text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", suggestion && "placeholder:text-transparent")}
+                className={cn("selectable block max-h-[min(240px,35vh)] w-full resize-none bg-transparent px-1.5 text-body text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", !id && "min-h-11", suggestion && "placeholder:text-transparent")}
               />
               {suggestion && (
                 <div aria-hidden data-suggestion className="pointer-events-none absolute inset-x-1.5 top-0 flex items-start gap-2 text-body text-fg-subtle">
@@ -168,8 +168,8 @@ export function Composer() {
                 disabled={!connected || (!stop && (!canSend || !hasContent))}
                 onClick={() => stop ? void stopTurn(id!) : submit()}
                 className={cn(
-                  "ml-1.5 flex size-7 shrink-0 items-center justify-center rounded-full outline-none transition-[background-color,transform,opacity] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-raised active:scale-94",
-                  stop ? "bg-fg text-app hover:opacity-90 disabled:opacity-45"
+                  "ml-1.5 flex size-8 shrink-0 items-center justify-center rounded-full outline-none transition-[background-color,transform,opacity] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-raised active:scale-94",
+                  stop ? "bg-fg text-raised hover:opacity-90 disabled:opacity-45"
                     : "bg-accent text-accent-fg hover:opacity-90 disabled:bg-field disabled:text-fg-subtle",
                 )}
               >
@@ -177,7 +177,7 @@ export function Composer() {
               </button>
             </div>
           </div>
-          <div className="flex h-9 items-center gap-0.5 px-2 text-meta">
+          <div className="mt-2.5 flex items-center gap-2 text-meta">
             <Computer />
             {id || topic ? <TaskProject /> : <><ProjectPicker /><PluginPicker /></>}
             <span className="flex-1" />

@@ -104,11 +104,11 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
   }, [active]);
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
       {options.map((option, at) => (
         <Button
           key={option.id} title={option.title} disabled={disabled || busy} onClick={() => void run(option)}
-          variant={option.id === "allowOnce" ? "primary" : option.id.startsWith("allow") ? "secondary" : "ghost"}
+          variant={option.id === "allowOnce" ? "primary" : "secondary"}
         >
           {option.label}
           <Kbd aria-hidden>{option.id === "allowOnce" ? "↵" : option.id === "deny" ? "Esc" : at + 1}</Kbd>
@@ -131,7 +131,7 @@ function Where({ sessionId }: { sessionId: string }) {
   const hostId = useApp((state) => runHostId(state, sessionId));
   const project = useApp((state) => sessionProject(state, sessionId)?.name);
   return (
-    <p className="mb-2.5 text-ui text-fg-muted">
+    <p className="mb-2.5 text-meta text-fg-subtle">
       <LocalMark hostId={hostId} className="mr-1 inline-block align-[-1px]" />
       {project ? t("steps.where", { computer, project }) : t("steps.whereComputer", { computer })}
     </p>
@@ -181,7 +181,7 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
     <>
       <div className="mt-1.5 mb-2.5 min-h-0 space-y-2 overflow-y-auto">
         <Markdown id={item.id} text={item.prompt} className="max-w-full break-words whitespace-pre-line text-fg" />
-        {tool?.command && <pre className={`${preClass} rounded-md border border-line bg-code-surface px-3 py-2 text-fg`}>{tool.command}</pre>}
+        {tool?.command && <pre className={`${preClass} rounded-md bg-code-surface px-3 py-2 text-fg`}>{tool.command}</pre>}
         {diffs.map((diff, at) => (
           <div key={at} className="space-y-1">
             <div className="font-mono text-code">
@@ -235,7 +235,7 @@ function RequestTitle({ item }: { item: Request }) {
   const t = useT();
   const server = item.type === "approval" ? item.mcpServerName : item.type === "question" ? item.elicitation?.serverName : undefined;
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-meta font-medium text-status-waiting">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-ui font-semibold text-status-waiting">
       {t(item.type === "approval" ? "approval.waiting" : item.type === "delegation" ? "delegation.authorize" : "steps.waitingAnswer")}
       {server && <span className="font-normal text-fg-muted">· {t("mcp.from", { name: server })}</span>}
       {item.type === "approval" && item.reviewingSession && (
@@ -292,7 +292,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
         <fieldset disabled={!online || !open} className="tn-lane pt-1 pb-2">
           <div
             ref={frame} role="group" aria-label={t("steps.waiting")} tabIndex={-1}
-            className="flex max-h-[56vh] flex-col overflow-hidden rounded-xl border border-status-waiting/45 bg-raised px-3.5 pt-3 pb-3 text-ui text-fg-body shadow-md outline-none focus-visible:border-status-waiting"
+            className="flex max-h-[56vh] flex-col overflow-hidden rounded-lg bg-raised px-4 pt-3 pb-3.5 text-ui text-fg-body shadow-1 outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <div className="flex shrink-0 items-start gap-2.5">
               <WaitDot className="mt-1.25 ml-0.5" />

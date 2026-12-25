@@ -3,6 +3,7 @@ import { ArrowsSplitIcon, ChatsIcon, PuzzlePieceIcon } from "@phosphor-icons/rea
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
+import { hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { replyShowsStats, spokenText, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
@@ -15,7 +16,7 @@ import { useT } from "@/i18n";
 import { ChangesCard } from "./changes-card";
 import { Markdown } from "./markdown";
 import { MessageAttachments } from "./message-attachments";
-import { Divider, InfoRow } from "./row";
+import { InfoRow, WallNote } from "./row";
 import { CopyButton } from "./sections";
 import { TurnStats } from "./turn-stats";
 
@@ -60,7 +61,7 @@ export function ReplyEntry({ item, sessionId }: { item: ReplyItem; sessionId: st
           className={cn(
             "flex items-center text-fg-subtle",
             // 一轮中间的回复不占高度，操作浮在右下角。
-            end ? "mt-1 -ml-1.5 h-row" : "absolute right-0 -bottom-1 rounded-md bg-app",
+            end ? "mt-1 -ml-1.5 h-row" : "absolute right-0 -bottom-1 rounded-full bg-raised",
           )}
         >
           <div className={cn("flex items-center gap-0.5 transition-opacity", end !== "latest" && "opacity-0 group-hover:opacity-100 focus-within:opacity-100")}>
@@ -102,7 +103,7 @@ function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: 
     return peerId && host ? peerName(peerId, host.peers, host.remoteRuntimes) : undefined;
   });
   const hostId = useApp((state) => peerId ? peerHostId(state, peerId) : state.sessions[sessionId]?.hostId);
-  return <Divider icon={<><HostIcon hostId={hostId} />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</Divider>;
+  return <WallNote icon={<><HostIcon hostId={hostId} />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</WallNote>;
 }
 
 function SessionLink({ id, hostId, reply = false }: { id: string; hostId?: string; reply?: boolean }) {
@@ -133,23 +134,26 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const wake = useSlice(sessionId, (slice) => (item.turnId ? slice.pluginTurns[item.turnId] : undefined));
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
+  const at = useSlice(sessionId, (slice) => (item.turnId ? slice.turnTimes[item.turnId]?.startedAt : undefined));
   const text = spokenText(item);
   const entry = wake ? <PluginWake sessionId={sessionId} item={item} wake={wake} /> : (
     <div className="flex flex-col items-end gap-2">
       {item.attachments && hostId && <MessageAttachments hostId={hostId} attachments={item.attachments} />}
       {(text || item.references || item.remoteReferences || item.replyFrom) && (
-        <div className="selectable max-w-[80%] rounded-xl bg-hover px-3.5 py-2 break-words whitespace-pre-wrap text-fg">
+        <div className="selectable max-w-[76%] rounded-lg bg-mine px-3 py-1.75 break-words whitespace-pre-wrap text-fg shadow-1">
           {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
           {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
           {item.replyFrom && <SessionLink hostId={hostId} id={item.replyFrom} reply />}
           <span>{text}</span>
+          {/* 靠右下，最后一行放得下就接在后面。 */}
+          {at !== undefined && <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-body tabular-nums select-none">{hourMinute(at)}</time>}
         </div>
       )}
     </div>
   );
   if (place === undefined) return entry;
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-2.5">
       <PlaceChange sessionId={sessionId} peerId={place} />
       {entry}
     </div>

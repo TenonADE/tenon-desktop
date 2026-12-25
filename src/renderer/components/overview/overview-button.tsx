@@ -1,4 +1,4 @@
-import { ListDashesIcon } from "@phosphor-icons/react";
+import { ArticleIcon } from "@phosphor-icons/react";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/composer/popover";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -18,14 +18,14 @@ export function OverviewButton({ sessionId }: { sessionId: string }) {
   if (wide) {
     return (
       <Tooltip {...tooltip}>
-        <Button variant="ghost" size="icon-sm" aria-label={label} aria-expanded={shown} onClick={toggleOverview}><ListDashesIcon /></Button>
+        <Button variant="ghost" size="icon" aria-label={label} aria-expanded={shown} onClick={toggleOverview}><ArticleIcon /></Button>
       </Tooltip>
     );
   }
   return (
     <Popover open={popup} onOpenChange={(overviewPopup) => useShell.setState({ overviewPopup })}>
       <Tooltip {...tooltip}>
-        <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label={label} />}><ListDashesIcon /></PopoverTrigger>
+        <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={label} />}><ArticleIcon /></PopoverTrigger>
       </Tooltip>
       {/* 始终在标题栏下面，内容再长也不翻到别处。 */}
       <PopoverPopup side="bottom" align="end" aria-label={label} className="max-h-[calc(100vh-64px)] w-66 overflow-y-auto">

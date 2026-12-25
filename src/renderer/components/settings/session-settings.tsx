@@ -36,7 +36,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
   return (
     <>
       <Tooltip content={label} side="bottom">
-        <Button variant="ghost" size="icon-sm" aria-label={label} onClick={() => setOpen(true)}>
+        <Button variant="ghost" size="icon" aria-label={label} onClick={() => setOpen(true)}>
           <SlidersIcon />
         </Button>
       </Tooltip>

@@ -13,7 +13,7 @@ export function InfoRow({ icon, title, children, className }: {
         <IconChip>{icon}</IconChip>
         {typeof title === "string" ? <span className="min-w-0 truncate" title={title}>{title}</span> : title}
       </div>
-      {children && <div className="selectable ml-7.5 pb-1 text-ui whitespace-pre-wrap text-fg-subtle">{children}</div>}
+      {children && <div className="selectable ml-7 pb-1 text-ui whitespace-pre-wrap text-fg-subtle">{children}</div>}
     </div>
   );
 }
@@ -39,7 +39,7 @@ export function IconChip({ children, className }: { children: ReactNode; classNa
     <span
       aria-hidden
       className={cn(
-        "grid size-5.5 shrink-0 place-items-center rounded-sm bg-raised shadow-[0_0_0_0.5px_var(--tn-border-strong)] [&_svg]:size-icon",
+        "grid size-5 shrink-0 place-items-center [&_svg]:size-icon",
         className,
       )}
     >
@@ -50,10 +50,19 @@ export function IconChip({ children, className }: { children: ReactNode; classNa
 
 /** 等你处理的提醒点。 */
 export function WaitDot({ className }: { className?: string }) {
-  return <span aria-hidden className={cn("size-2 shrink-0 rounded-full bg-status-waiting-dot ring-3 ring-status-waiting-surface", className)} />;
+  return <span aria-hidden className={cn("size-2 shrink-0 rounded-full bg-status-waiting-dot", className)} />;
 }
 
-/** 换助手、换电脑这类分界：一条细线，中间一句话。 */
+/** 直接放在背景上的一句话：日期、换助手和换电脑，居中的玻璃胶囊。 */
+export function WallNote({ icon, children }: { icon?: ReactNode; children: string }) {
+  return (
+    <div className="glass mx-auto flex h-button-sm w-fit max-w-full items-center gap-1.5 rounded-full px-3 text-meta font-medium text-fg-muted [&_svg]:size-icon [&_svg]:shrink-0">
+      {icon}<span className="min-w-0 truncate" title={children}>{children}</span>
+    </div>
+  );
+}
+
+/** 卡片里的分界：一条细线，中间一句话。 */
 export function Divider({ icon, children }: { icon: ReactNode; children: string }) {
   return (
     <div className="flex h-row items-center gap-3 text-meta text-fg-subtle before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line [&_svg]:size-icon [&_svg]:shrink-0">
@@ -67,11 +76,12 @@ export function Divider({ icon, children }: { icon: ReactNode; children: string 
 export function WaitingRow() {
   const t = useT();
   return (
-    <div className="flex h-row items-center gap-2 text-ui text-status-waiting">
-      <span className="grid size-5.5 shrink-0 place-items-center"><WaitDot /></span>
+    <div className="flex h-row items-center gap-2 text-ui font-semibold text-status-waiting">
+      <span className="grid size-5 shrink-0 place-items-center"><WaitDot /></span>
       {t("steps.waiting")}
     </div>
   );
 }
 
-export const cardClass = "rounded-lg border border-line bg-sunken text-ui text-fg-body";
+/** 回复卡片里再套的一块。 */
+export const cardClass = "rounded-md bg-code-surface text-ui text-fg-body";

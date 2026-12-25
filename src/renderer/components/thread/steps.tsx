@@ -15,7 +15,7 @@ import { toolSections } from "@/lib/tool-output";
 import { useT } from "@/i18n";
 import { Elapsed } from "./elapsed";
 import { FileLink, rowLinkClass, useCanOpen } from "./file-link";
-import { IconChip, RowTrigger } from "./row";
+import { RowTrigger } from "./row";
 import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
 import { DiffCount, preClass, Section, ToolSections } from "./sections";
 
@@ -31,6 +31,21 @@ const ICONS: Record<ToolKind, IconType> = {
   switch_mode: ArrowsLeftRightIcon,
   other: WrenchIcon,
 };
+/** 图标圆底的颜色。 */
+const TONES: Record<ToolKind, string> = {
+  read: "bg-tool-read", fetch: "bg-tool-read", search: "bg-tool-search", edit: "bg-tool-edit", delete: "bg-tool-edit", move: "bg-tool-edit",
+  execute: "bg-tool-exec", think: "bg-tool-think", switch_mode: "bg-tool-think", other: "bg-tool-think",
+};
+
+function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; failed?: boolean; className?: string }) {
+  const Icon = ICONS[kind];
+  return (
+    <span aria-hidden data-tool className={cn("grid size-5 shrink-0 place-items-center rounded-full text-white", failed ? "bg-tool-fail" : TONES[kind], className)}>
+      <Icon weight="fill" className="size-3" />
+    </span>
+  );
+}
+
 const MONO: ReadonlySet<ToolKind> = new Set(["read", "edit", "delete", "move", "search", "execute"]);
 const CHANGES: ReadonlySet<ToolKind> = new Set(["edit", "delete", "move"]);
 
@@ -47,7 +62,6 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
   const t = useT();
   const [open, setOpen] = useExpanded(step.id);
   const kind = kindOf(step);
-  const Icon = ICONS[kind];
   const sections = step.type === "tool" ? toolSections(step) : [];
   const canOpen = step.type === "tool" ? sections.length > 0 : step.text !== "";
   const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
@@ -63,14 +77,14 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
   };
   return (
     <Collapsible.Root data-step={step.id} open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen}
-      className={cn("tn-step", stepRunning(step) && "tn-step-live", step.status === "failed" && "tn-step-failed")}>
+      className={cn("tn-step", stepRunning(step) && "tn-step-live")}>
       <RowTrigger
         label={linked ? stepText(step, root) : undefined} open={open && canOpen}
         title={step.type === "tool" ? step.title : undefined}
-        className="group flex h-row w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-1 text-left outline-none enabled:hover:bg-hover has-[button:enabled]:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus data-[panel-open]:rounded-b-none data-[panel-open]:bg-raised data-[panel-open]:shadow-[0_0_0_0.5px_var(--tn-border-strong)]"
+        className="group flex h-row w-full min-w-0 items-center gap-2 rounded-md pr-1.5 text-left outline-none enabled:hover:bg-hover has-[button:enabled]:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
-        <IconChip className="size-icon-nav [&_svg]:size-icon-sm"><Icon /></IconChip>
-        <span className="shrink-0 font-medium text-fg-body">{stepVerb(step)}</span>
+        <ToolIcon kind={kind} failed={step.status === "failed"} />
+        <span className="shrink-0 font-semibold text-fg">{stepVerb(step)}</span>
         <span className={cn("min-w-0 flex-1 truncate", MONO.has(kind) && "font-mono text-code")}>
           {linked ? files.map((file, at) => <Fragment key={file.path}>{at > 0 && t("common.listSep")}{link(file)}</Fragment>) : stepDetail(step, root)}
         </span>
@@ -80,7 +94,7 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
           </span>
         )}
         {step.status === "failed" && (
-          <span className="shrink-0 rounded-sm bg-status-error-surface px-1.5 text-meta text-status-error">{t("steps.failedTag")}</span>
+          <span className="shrink-0 rounded-full bg-status-error-surface px-2 text-meta text-status-error">{t("steps.failedTag")}</span>
         )}
         {step.status === "cancelled" && <span className="shrink-0 text-meta text-fg-subtle">{t("steps.cancelledTag")}</span>}
         <span data-step-time className="shrink-0 text-meta tabular-nums text-fg-subtle empty:hidden"><StepTime step={step} /></span>
@@ -89,7 +103,7 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
         )}
       </RowTrigger>
       <Fold>
-        <div className="mx-px mb-2 space-y-1 rounded-b-md bg-raised px-3 py-2 shadow-[0_0_0_0.5px_var(--tn-border-strong)]">
+        <div className="mt-0.5 mb-2 ml-7 space-y-1 rounded-md bg-code-surface px-3 py-1.5">
           {step.type === "tool"
             ? <ToolSections sections={sections} path={(path) => link({ path })} />
             : <Section label={t("steps.content")} copy={step.text}><pre className={cn(preClass, "font-sans")}>{step.text}</pre></Section>}
@@ -107,13 +121,10 @@ export function StepsRow({ item }: { item: StepsItem }) {
   const { parts, failed, icons, current } = summarizeSteps(item.steps);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="text-ui text-fg-muted">
-      <Collapsible.Trigger className="group -ml-[3px] flex h-row max-w-full items-center gap-2 rounded-md pr-2 pl-[3px] text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+      <Collapsible.Trigger className="group -ml-1.5 flex h-row max-w-full items-center gap-2 rounded-md px-1.5 text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
         <CaretRightIcon className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />
         <span className="flex shrink-0">
-          {icons.map((kind, at) => {
-            const Icon = ICONS[kind];
-            return <IconChip key={kind} className={at > 0 ? "-ml-1" : undefined}><Icon /></IconChip>;
-          })}
+          {icons.map((kind, at) => <ToolIcon key={kind} kind={kind} className={cn("ring-[1.5px] ring-raised", at > 0 && "-ml-1.25")} />)}
         </span>
         <span className="flex min-w-0 items-center gap-1.5">
           {parts.map((part, at) => (
@@ -141,7 +152,7 @@ export function StepsRow({ item }: { item: StepsItem }) {
       <Fold>
         <div>
           {item.steps.map((step) => <Step key={step.id} step={step} root={root} />)}
-          <Collapsible.Trigger className="mt-1 flex h-row w-full items-center gap-2 border-t border-line pl-0.5 text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+          <Collapsible.Trigger className="mt-1 flex h-row w-full items-center gap-2 border-t border-line-subtle text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
             <CaretUpIcon className="size-icon" />{t("steps.collapse")}
           </Collapsible.Trigger>
         </div>

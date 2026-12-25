@@ -20,7 +20,7 @@ function Board({ hostId, sessionId, board: { plugin, panel } }: { hostId: string
   return (
     <Tooltip content={title} side="bottom">
       <Button
-        variant="ghost" size="sm" className="px-1.5" aria-expanded={shown} aria-label={count ? t("panels.waiting", { title, count }) : title}
+        variant="ghost" size="sm" className="px-2" aria-expanded={shown} aria-label={count ? t("panels.waiting", { title, count }) : title}
         onClick={() => shown ? togglePanels() : openPanel(pluginId, viewId)}
       >
         <PanelIcon name={panel.icon} />

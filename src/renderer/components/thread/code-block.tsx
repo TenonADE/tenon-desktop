@@ -38,7 +38,7 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
   const row = (text: string, at: number) => <CodeLine key={at} number={at + 1} text={text} tokens={tokens[at]} />;
 
   return (
-    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code overflow-hidden rounded-lg border border-line bg-code-surface">
+    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code overflow-hidden rounded-md bg-code-surface">
       <div className="flex h-8.5 items-center pr-2 pl-3.5 text-meta text-fg-subtle select-none">
         <span className="min-w-0 flex-1 truncate">{name}</span>
         <CopyButton text={code} className="opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
@@ -51,7 +51,7 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
       </div>
       {long && (
         <div className="flex justify-center pb-2.5">
-          <Collapsible.Trigger className={buttonVariants({ size: "sm", className: "border-0 bg-field" })}>
+          <Collapsible.Trigger className={buttonVariants({ size: "sm" })}>
             {expanded ? t("steps.collapse") : t("steps.showMoreLines", { count: lines.length - PREVIEW })}
           </Collapsible.Trigger>
         </div>

@@ -20,7 +20,7 @@ import { composerHost, peerHostId, managedNames, sessionProject, canAddProject, 
 import { useDraftCreating } from "./creating";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
-import { ToolButton } from "./tool-button";
+import { stripClass, ToolButton } from "./tool-button";
 
 /** 换一台电脑做新任务：项目和助手跟着换，已经写好的话带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。 */
 export function moveDraft(hostId: string) {
@@ -122,14 +122,14 @@ export function Computer() {
   });
   if (pickable) return <ComputerPicker />;
   return (
-    <span className="flex items-center">
+    <span className={stripClass}>
       <Tooltip content={t("input.computer", { name })}>
-        <span aria-label={t("input.computer", { name })} role="img" className="flex h-button-sm max-w-40 items-center gap-1.5 px-1.5 text-fg-muted">
+        <span aria-label={t("input.computer", { name })} role="img" className="flex max-w-40 items-center gap-1.5">
           <HostIcon hostId={hostId} />
           <span className="truncate @max-[480px]:hidden">{name}</span>
         </span>
       </Tooltip>
-      <LocalMark hostId={hostId} className="mr-1.5" />
+      <LocalMark hostId={hostId} />
     </span>
   );
 }
@@ -145,7 +145,7 @@ export function TaskProject() {
   if (managed) {
     if (!managed.length) return null;
     return (
-      <span aria-label={t("composer.managed")} role="group" title={managed.join(t("common.listSep"))} className="flex h-button-sm min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
+      <span aria-label={t("composer.managed")} role="group" title={managed.join(t("common.listSep"))} className={stripClass}>
         <ProjectIcon />
         <span className="truncate">{managedLabel(managed)}</span>
       </span>
@@ -154,7 +154,7 @@ export function TaskProject() {
   if (!project) return null;
   const scratch = isScratch(project);
   return (
-    <span title={project.path} className="flex h-button-sm min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
+    <span title={project.path} className={stripClass}>
       <ProjectIcon icon={project.icon} />
       <span className="truncate">{scratch ? t("input.noProject") : project.name}</span>
     </span>

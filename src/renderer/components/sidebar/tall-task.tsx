@@ -19,8 +19,8 @@ import { TaskTrigger } from "./task-trigger";
 
 const Dot = () => <span aria-hidden className="shrink-0 px-1">·</span>;
 
-/** 项目、分支、电脑。放不下时先缩短分支，再截项目和电脑名。 */
-function Place({ id }: { id: string }) {
+/** 项目、分支、电脑，任务页顶栏也用。放不下时先缩短分支，再截项目和电脑名。 */
+export function Place({ id }: { id: string }) {
   const [project, branch, host, hostId] = useApp(useShallow((state) =>
     [folderName(state, id), sessionBranch(state, id), sessionHost(state, id)?.name, state.sessions[id]?.hostId] as const));
   return (

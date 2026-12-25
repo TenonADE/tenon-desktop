@@ -125,7 +125,7 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
     <div data-reveal={item.id} className={cn(cardClass, outdated && "text-fg-muted")}>
       <button
         type="button" onClick={() => openTopicResult(sessionId, item)}
-        className="group flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+        className="group flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-t-md px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         {inTopic && <CheckIcon aria-hidden className="size-icon shrink-0 text-fg-muted" />}
         <span className="font-medium text-fg">{t(inTopic ? "topic.handed" : "topic.conclusion")}</span>

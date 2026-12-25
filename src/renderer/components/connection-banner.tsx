@@ -36,8 +36,8 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
     <div
       role="status"
       className={cn(
-        "mx-3 mb-2 flex h-button shrink-0 items-center gap-2 rounded-md px-3 text-meta",
-        failed ? "bg-status-error-surface text-status-error" : "bg-sunken text-fg-muted",
+        "mx-3 mb-2 flex h-button shrink-0 items-center gap-2 rounded-full px-4 text-meta shadow-1",
+        failed ? "bg-status-error-surface text-status-error" : "bg-raised text-fg-muted",
       )}
     >
       {!failed && <Spinner />}

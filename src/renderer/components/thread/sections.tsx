@@ -50,7 +50,7 @@ export const preClass =
   "selectable max-h-[220px] overflow-auto font-mono text-code break-words whitespace-pre-wrap text-fg-body";
 
 const LINE_CLASS = {
-  "+": "bg-status-success/14",
+  "+": "bg-status-success-surface",
   "-": "bg-status-error-surface",
   "@": "text-fg-subtle",
 };
@@ -59,7 +59,7 @@ const LINE_CLASS = {
 export function DiffView({ diff }: { diff: DiffContent }) {
   const t = useT();
   return (
-    <div className="selectable max-h-[220px] overflow-auto rounded-md border border-line bg-code-surface py-1.5 font-mono text-code text-fg-body">
+    <div className="selectable max-h-[220px] overflow-auto rounded-md bg-code-surface py-1.5 font-mono text-code text-fg-body">
       <div className="w-max min-w-full">
         {diffLines(diff).map((line, at) => (
           <div key={at} className={cn("flex px-3 whitespace-pre", LINE_CLASS[line.mark])}>
@@ -107,7 +107,7 @@ export function ToolSections({ sections, path }: { sections: ToolSection[]; path
             key={at} copy={diffText(section.diff)}
             label={<>{path(section.diff.path)} <DiffCount additions={section.diff.additions} deletions={section.diff.deletions} /></>}
           >
-            <DiffView diff={section.diff} />
+            <div className="-mx-3"><DiffView diff={section.diff} /></div>
           </Section>
         );
       case "link":

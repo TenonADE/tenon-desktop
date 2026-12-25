@@ -9,8 +9,8 @@ import { revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
 import { sessionOnline, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
-import { ThreadRow } from "./registry";
-import { Divider, WaitDot } from "./row";
+import { ThreadRow, type RowPlace } from "./registry";
+import { WaitDot, WallNote } from "./row";
 import { feed, setExpanded, ThreadContext } from "./scope";
 import { TurnStatus } from "./turn-status";
 import { TurnTicks, type TurnMark } from "./turn-ticks";
@@ -62,6 +62,20 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const items = useMemo(() => groupTimeline(entries, activeTurnId), [entries, activeTurnId]);
   const turns = useMemo(() => items.flatMap((item): TurnMark[] =>
     item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]) ? [{ id: item.id, text: spokenText(item) || attachmentLabel(item.attachments) }] : []), [items, pluginTurns]);
+
+  const times = useSlice(sessionId, (slice) => slice.turnTimes);
+  const places = useMemo(() => {
+    let day: number | undefined;
+    const bare = (item: ThreadItem | undefined) => !item || item.type === "handoff" || (item.type === "userMessage" && !(item.turnId && pluginTurns?.[item.turnId]));
+    return items.map((item, at): RowPlace => {
+      const before = items[at - 1];
+      const started = item.type === "userMessage" && item.turnId ? times?.[item.turnId]?.startedAt : undefined;
+      const now = started === undefined ? day : new Date(started).setHours(0, 0, 0, 0);
+      const changed = now !== day;
+      day = now;
+      return { bare: bare(item), previous: bare(item) || bare(before) || changed ? undefined : before!.type, last: bare(items[at + 1]), day: changed ? now : undefined };
+    });
+  }, [items, pluginTurns, times]);
 
   const batchId = useApp((state) => askedBatch(state, sessionId));
   const batch = items.find((item) => item.id === batchId);
@@ -158,7 +172,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
             data={items}
             keyExtractor={(item) => item.id}
             getItemType={(item) => item.type}
-            renderItem={({ item, index, data }) => <ThreadRow item={item} previous={data[index - 1]?.type} sessionId={sessionId} />}
+            renderItem={({ item, index }) => <ThreadRow item={item} sessionId={sessionId} {...places[index]} />}
+            extraData={places}
             estimatedItemSize={72}
             initialScrollAtEnd
             maintainScrollAtEnd={!holding}
@@ -166,9 +181,9 @@ export function Thread({ sessionId }: { sessionId: string }) {
             maintainVisibleContentPosition={{ data: true, size: true, anchor: "start" }}
             onScroll={measure}
             style={{ height: "100%" }}
-            contentContainerStyle={{ paddingTop: 30, paddingBottom: 40 }}
-            ListHeaderComponent={topic ? <div className="tn-lane pb-3.5"><Divider icon={<ChatTextIcon />}>{t("topic.opened")}</Divider></div> : undefined}
-            ListFooterComponent={<div className="tn-lane pt-4"><TurnStatus sessionId={sessionId} /></div>}
+            contentContainerStyle={{ paddingTop: 8, paddingBottom: 12 }}
+            ListHeaderComponent={topic ? <div className="tn-lane pt-2.5"><WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote></div> : undefined}
+            ListFooterComponent={<div className="tn-lane pt-2.5"><TurnStatus sessionId={sessionId} /></div>}
           />
         </div>
         {turns.length > 1 && (

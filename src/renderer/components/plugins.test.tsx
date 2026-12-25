@@ -389,13 +389,13 @@ describe("插件唤醒轮", () => {
     const html = renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />);
     expect(html).toContain("由插件 Domo 唤醒");
     expect(html).toContain("请判断审批 a1。");
-    expect(html).not.toContain("rounded-xl bg-hover");
+    expect(html).not.toContain("bg-mine");
   });
 
   it("用户输入照常是气泡", () => {
     seed({ ...online, sessions: { s: slice({}) } });
     const html = renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />);
     expect(html).not.toContain("唤醒");
-    expect(html).toContain("rounded-xl bg-hover");
+    expect(html).toContain("bg-mine");
   });
 });

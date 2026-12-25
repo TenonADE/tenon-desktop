@@ -1,4 +1,4 @@
-import { CaretRightIcon, ChatTextIcon, ChatsIcon, ShieldCheckIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, ChatsIcon, ShieldCheckIcon } from "@phosphor-icons/react";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
 import { newTopic, openSession, setPage } from "@/state/actions";
 import { SIDEBAR, useLeftOpen, useShell } from "@/state/shell";
-import { composerHost, isFullPage, isSuperAgent, sessionRuntimeLabel, titleOf, useApp, useSessionAvatar } from "@/state/store";
+import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp, useSessionAvatar } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
 import { DisplayDialog } from "./computers/display-dialog";
@@ -25,6 +25,7 @@ import { PanelButton } from "./panels/panel-button";
 import { PluginPageView } from "./panels/plugin-page";
 import { SidePanel } from "./panels/side-panel";
 import { PluginsPage } from "./plugins/list";
+import { TaskAvatar } from "./project-avatar";
 import { Rail } from "./rail";
 import { SessionSettings } from "./settings/session-settings";
 import { SettingsNav, SettingsPage } from "./settings/settings-page";
@@ -34,6 +35,7 @@ import { useAgentStatus } from "./sidebar/agents";
 import { SidebarDialogs } from "./sidebar/dialogs";
 import { useNeeds } from "./sidebar/needs-you";
 import { Sidebar } from "./sidebar/sidebar";
+import { Place } from "./sidebar/tall-task";
 import { WindowTools } from "./sidebar/toolbar";
 import { TaskView } from "./task-view";
 import { TopBar } from "./top-bar";
@@ -56,13 +58,13 @@ function MainLink({ id }: { id: string }) {
   );
 }
 
-/** 标题前的头像，状态和侧栏里那一行相同，下级任务的状态不算。 */
+/** Domo 标题前的头像，状态和侧栏里那一行相同，下级任务的状态不算。 */
 function AgentMark({ id }: { id: string }) {
   const avatar = useSessionAvatar(id);
   const { rows } = useNeeds();
   const note = rows.find((row) => row.id === id)?.note;
   const { mood } = useAgentStatus(id, note);
-  return <DomoAvatar {...avatar} id={id} mood={mood} size="22px" />;
+  return <DomoAvatar {...avatar} id={id} mood={mood} size="34px" />;
 }
 
 function Header() {
@@ -78,19 +80,22 @@ function Header() {
   const heading = title ?? t(topicOf ? "topic.new" : agent ? "app.newSuperAgent" : "app.newSession");
   return (
     <TopBar>
-      {/* 首页自己有大标题，顶栏只留给读屏。 */}
-      {topicOf && <MainLink id={topicOf} />}
-      {selectedId && agent && <AgentMark id={selectedId} />}
-      <h1 title={title} className={selectedId || topicOf ? "min-w-0 truncate text-ui font-medium" : "sr-only"}>{heading}</h1>
-      {topicOf && selectedId && <Pill><ChatTextIcon />{t("topic.pill")}</Pill>}
-      {selectedId && agent && <Pill>{t("app.superAgent")}</Pill>}
-      {runtime && <Pill>{runtime}</Pill>}
-      {selectedId && <MirrorPill sessionId={selectedId} />}
-      {unattended && (
-        <Pill className="border-status-waiting text-status-waiting"><ShieldCheckIcon />{t("app.unattended")}</Pill>
+      {!selectedId && !topicOf ? <><h1 className="sr-only">{heading}</h1><span className="flex-1" /></> : (
+        <div className="glass -ml-2 flex h-11.5 min-w-0 flex-1 items-center gap-2.5 rounded-full pr-4 pl-1.5">
+          {selectedId ? agent ? <AgentMark id={selectedId} /> : <TaskAvatar id={selectedId} size="34px" /> : <TaskAvatar id={topicOf!} size="34px" />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 items-center gap-2">
+              {topicOf && <MainLink id={topicOf} />}
+              <h1 title={title} className="min-w-0 truncate text-title leading-tight font-semibold">{heading}</h1>
+              {selectedId && <MirrorPill sessionId={selectedId} />}
+              {unattended && <Pill className="border-status-waiting text-status-waiting"><ShieldCheckIcon />{t("app.unattended")}</Pill>}
+            </div>
+            {selectedId && <div className="flex min-w-0 items-center text-meta leading-tight text-fg-muted"><Place id={selectedId} />{runtime && <span className="shrink-0 whitespace-pre"> · {runtime}</span>}</div>}
+          </div>
+        </div>
       )}
-      <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
-        {selectedId && canOpen && <Button size="sm" onClick={() => newTopic(selectedId)}><ChatsIcon />{t("topic.open")}</Button>}
+      <div className={cn("glass no-drag flex shrink-0 items-center gap-0.5 rounded-full empty:hidden [&_button]:h-8 [&_button]:min-w-8", selectedId && "h-11.5 px-1.75")}>
+        {selectedId && canOpen && <Button variant="ghost" size="sm" onClick={() => newTopic(selectedId)}><ChatsIcon />{t("topic.open")}</Button>}
         {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
         {selectedId && <OverviewButton sessionId={selectedId} />}
         {selectedId && <BoardButton sessionId={selectedId} />}
@@ -151,10 +156,10 @@ function LeftPanel() {
   );
 }
 
-/** 只有它订阅侧栏宽度，拖动时里面的组件不重渲染。首页和任务页露出背景，整页是纯色底。 */
+/** 只有它订阅侧栏宽度，拖动时里面的组件不重渲染。首页和任务页露出背景，其他页是纯色底。 */
 function Frame({ children }: { children: ReactNode }) {
   const width = useShell((state) => state.width);
-  const full = useApp(isFullPage);
+  const full = useApp((state) => !!state.page);
   return (
     <div
       className={cn("relative flex h-full overflow-hidden", full ? "bg-app" : "wall")}

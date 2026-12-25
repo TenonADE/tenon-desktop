@@ -12,7 +12,7 @@ import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from
 import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Markdown } from "./markdown";
-import { cardClass, Divider } from "./row";
+import { cardClass, WallNote } from "./row";
 import { useExpanded } from "./scope";
 
 const STATE_TONE: Partial<Record<DelegationState, string>> = {
@@ -88,7 +88,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         aria-label={name}
         aria-description={localNote(targetHost)}
         title={view.remote && child ? t("delegation.openTitle", { target: String(view.target) }) : undefined}
-        className="w-full rounded-lg px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+        className="w-full rounded-md px-3 py-2.5 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         <div className={cn("relative flex min-w-0 flex-wrap items-center gap-1.5", child && "pr-6")}>
           {view.remote ? <HostIcon hostId={targetHost} className="text-fg-muted" /> : <PaperPlaneTiltIcon className="size-icon shrink-0 text-fg-muted" />}
@@ -143,7 +143,7 @@ export function HandoffRow({ item, sessionId }: { item: HandoffItem; sessionId: 
   const method =
     item.method === "native" ? t("handoff.native") : t("handoff.replay", { replayed: item.replayedTokens, budget: item.replayBudgetTokens ?? "?" });
   return (
-    <Divider icon={<ArrowsLeftRightIcon />}>{t("handoff.row", { from, to, method })}</Divider>
+    <WallNote icon={<ArrowsLeftRightIcon />}>{t("handoff.row", { from, to, method })}</WallNote>
   );
 }
 
@@ -160,7 +160,7 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
     <button
       type="button"
       onClick={() => openDelegatedFrom(from, hostId)}
-      className="flex h-button shrink-0 items-center gap-1.5 border-b border-line-subtle px-4 text-left text-meta text-fg-muted hover:bg-hover hover:text-fg"
+      className="glass mx-auto mb-1 flex h-button-sm max-w-[calc(100%-56px)] shrink-0 items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
     >
       <ArrowBendUpLeftIcon className="size-icon shrink-0" />
       <LocalMark peerId={from.peerId} />
@@ -183,7 +183,7 @@ export function ForkedFrom({ sessionId }: { sessionId: string }) {
     <button
       type="button"
       onClick={() => openSession(from.sessionId, hostId)}
-      className="flex h-button shrink-0 items-center gap-1.5 border-b border-line-subtle px-4 text-left text-meta text-fg-muted hover:bg-hover hover:text-fg"
+      className="glass mx-auto mb-1 flex h-button-sm max-w-[calc(100%-56px)] shrink-0 items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
     >
       <GitBranchIcon className="size-icon shrink-0" />
       <span className="min-w-0 truncate">{t("fork.from", { title: title || from.sessionId })}</span>

@@ -39,7 +39,7 @@ export function ContextRefreshRow({ item, sessionId }: { item: ContextRefreshIte
         {sections.length > 0 && <CaretRightIcon className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />}
       </Collapsible.Trigger>
       <Fold>
-        <div className={cn(cardClass, "mt-1 ml-7.5 space-y-2 px-3 py-2")}>
+        <div className={cn(cardClass, "mt-1 ml-7 space-y-2 px-3 py-2")}>
           {sections.map((section, at) => <Carried key={at} section={section} sessionId={sessionId} />)}
         </div>
       </Fold>

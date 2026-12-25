@@ -1,14 +1,14 @@
 /* 任务过程：正文栏、步骤竖线、轮次刻度和进行中的动画。 */
 
-/* 正文栏按字号定宽（每行约 50 个字），窄窗口收小左右留白。 */
+/* 正文栏按字号定宽（标准档的卡片宽 744），窄窗口收小左右留白。 */
 .tn-col {
   container: tn-col / inline-size;
 }
 .tn-lane {
   width: 100%;
-  max-width: calc(50 * var(--tn-type-body) + 56px);
+  max-width: calc(53.15 * var(--tn-type-body) + 56px);
   margin-inline: auto;
-  padding-inline: 32px;
+  padding-inline: 28px;
   font-size: var(--tn-type-body);
   line-height: var(--tn-type-body-line);
 }
@@ -56,47 +56,20 @@
   transition: none !important;
 }
 
-/* 展开的步骤：一条竖线串起圆点。 */
+/* 展开的步骤：一条竖线串起圆图标。 */
 .tn-step {
   position: relative;
-  padding-left: 26px;
 }
-.tn-step::before {
+.tn-step:not(:last-of-type)::before {
   content: "";
   position: absolute;
-  left: 7.25px;
-  top: 15px;
-  bottom: -15px;
-  width: 1.5px;
-  background: var(--tn-accent-link);
+  left: 9.25px;
+  top: calc(var(--tn-size-row) / 2 + 10px);
+  bottom: calc(10px - var(--tn-size-row) / 2);
+  border-left: 1.5px solid var(--tn-border-subtle);
 }
-.tn-step:last-of-type::before {
-  display: none;
-}
-.tn-step::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 11px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--tn-accent-link);
-  box-shadow: 0 0 0 2px var(--tn-surface-app);
-}
-.tn-step-live::after {
-  background: var(--tn-accent-link);
-  animation: tn-breathe 1.6s infinite;
-}
-.tn-step-failed::after {
-  background: var(--tn-status-error);
-}
-@keyframes tn-breathe {
-  50% {
-    box-shadow:
-      0 0 0 2px var(--tn-surface-app),
-      0 0 0 6px var(--tn-surface-selected);
-  }
+.tn-step-live [data-tool] {
+  animation: tn-pulse 1.6s ease-in-out infinite;
 }
 
 /* 进行中：九点和扫光。 */

@@ -4,11 +4,9 @@ import { currentActivity, elapsedText } from "@/lib/steps";
 import { failureText } from "@/lib/runtime-status";
 import { useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
-import { cardClass } from "./row";
 import { Elapsed } from "./elapsed";
 import { useProjectRoot } from "./scope";
 import { ProhibitIcon, WarningIcon } from "@phosphor-icons/react";
-import { cn } from "@/lib/cn";
 
 const NineDots = () => (
   <span aria-hidden className="tn-nine">{Array.from({ length: 9 }, (_, at) => <i key={at} style={{ animationDelay: `${((at % 3) + Math.floor(at / 3)) * 120}ms` }} />)}</span>
@@ -42,7 +40,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
 
   if (state.starting || state.turnId) {
     return (
-      <div className="flex h-5 min-w-0 items-center gap-2 text-ui text-fg-subtle">
+      <div className="glass flex h-button w-fit max-w-full min-w-0 items-center gap-2 rounded-full px-3.5 text-ui text-fg-subtle">
         <NineDots />
         {!state.starting && state.since !== undefined && <><Elapsed since={state.since} /><span aria-hidden>·</span></>}
         <span className="tn-shine min-w-0 truncate">{state.starting ? t("turn.starting") : activity}</span>
@@ -51,7 +49,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
   }
   if (last?.status === "failed") {
     return (
-      <div role="alert" className={cn(cardClass, "flex gap-2.5 px-3.5 py-2.5")}>
+      <div role="alert" className={"flex gap-2.5 rounded-lg bg-raised px-4.5 py-2.5 text-ui shadow-1"}>
         <WarningIcon className="mt-0.5 size-icon-toolbar shrink-0 text-status-error" />
         <span className="selectable min-w-0 break-words text-fg">
           {failureText(last)}
@@ -61,7 +59,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
     );
   }
   if (last?.status === "cancelled") {
-    return <div className="flex h-5 items-center gap-2 text-ui text-fg-subtle"><ProhibitIcon className="size-icon" />{t("turn.interrupted")}{took && ` · ${took}`}</div>;
+    return <div className="glass flex h-button w-fit items-center gap-2 rounded-full px-3.5 text-ui text-fg-subtle"><ProhibitIcon className="size-icon" />{t("turn.interrupted")}{took && ` · ${took}`}</div>;
   }
   return null;
 }
