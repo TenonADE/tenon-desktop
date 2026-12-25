@@ -9,7 +9,7 @@ import { NativeView } from "@/components/panels/native-view";
 import { FilePath } from "@/components/thread/changes-card";
 import { delegationStatus } from "@/components/thread/delegation-entries";
 import { STEP_ICON } from "@/components/thread/misc-entries";
-import { feed, Fold, useProjectRoot } from "@/components/thread/scope";
+import { feed, Fold, useAwaiting, useProjectRoot } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
 import { HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
@@ -237,11 +237,13 @@ function Commands({ sessionId }: { sessionId: string }) {
   const t = useT();
   const commands = useItems(sessionId, isCommand, sameCommand);
   const { shown, rest } = useMemo(() => splitCommands(commands), [commands]);
+  const awaiting = useAwaiting(sessionId);
   if (commands.length === 0) return null;
   const row = (item: ToolItem) => (
     <Row
       key={item.id} icon={<TerminalWindowIcon />} title={item.command ?? item.title}
-      value={item.status !== "completed" && <span className={COMMAND_TONE[item.status]}>{t(`item.${item.status}`)}</span>}
+      value={awaiting.includes(item.id) ? <span className="text-status-waiting">{t("item.awaiting")}</span>
+        : item.status !== "completed" && <span className={COMMAND_TONE[item.status]}>{t(`item.${item.status}`)}</span>}
       onClick={() => {
         leave();
         feed.reveal?.(item.id);

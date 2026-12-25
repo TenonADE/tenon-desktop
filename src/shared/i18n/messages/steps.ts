@@ -2,6 +2,7 @@ import { messages } from "../define";
 
 /** 任务过程和等你确认的文案。 */
 export const steps = messages({
+  "steps.awaiting": "等待批准",
   "steps.pending.read": "等待读取",
   "steps.pending.edit": "等待编辑",
   "steps.pending.delete": "等待删除",
@@ -43,6 +44,7 @@ export const steps = messages({
   "steps.someFiles": "{count} 个文件",
   "steps.otherOne": "调用了 {title}",
   "steps.others": "调用了 {count} 次其他工具",
+  "steps.times": "{name} {count} 次",
   "steps.thought": "思考了一下",
   "steps.failed": "{count} 项失败",
   "steps.failedTag": "失败",
@@ -75,6 +77,7 @@ export const steps = messages({
   "steps.where": "在 {computer} 上的 {project} 里执行",
   "steps.whereComputer": "在 {computer} 上执行",
 }, {
+  "steps.awaiting": "Waiting for approval:",
   "steps.pending.read": "Waiting to read",
   "steps.pending.edit": "Waiting to edit",
   "steps.pending.delete": "Waiting to delete",
@@ -115,6 +118,7 @@ export const steps = messages({
   "steps.moreFiles": { one: "{files} and {count} more file", other: "{files} and {count} more files" },
   "steps.someFiles": { one: "{count} file", other: "{count} files" },
   "steps.otherOne": "Used {title}",
+  "steps.times": "{name} ×{count}",
   "steps.others": { one: "Used {count} other tool", other: "Used other tools {count} times" },
   "steps.thought": "Thought it over",
   "steps.failed": "{count} failed",

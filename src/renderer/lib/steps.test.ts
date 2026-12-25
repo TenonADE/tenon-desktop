@@ -54,6 +54,29 @@ describe("步骤摘要", () => {
   });
 });
 
+describe("Tenon 自己的工具", () => {
+  const tenon = (name: string, extra: Partial<ToolItem> = {}) => tool("other", { title: `mcp__tenon__${name}`, ...extra });
+
+  it("各助手的写法都认得，按 op 区分；用户装的 MCP 工具照原名", () => {
+    for (const title of ["mcp__tenon__delegate", "tenon__delegate", "tenon / delegate"]) expect(stepText(tool("other", { title }))).toBe("派出任务");
+    expect(stepText(tenon("task", { rawInput: { op: "list" } }))).toBe("查看任务");
+    expect(stepText(tenon("task", { rawInput: { op: "close" } }))).toBe("结束任务");
+    expect(stepText(tenon("send_message", { status: "running" }))).toBe("发消息给任务");
+    expect(stepText(tool("other", { title: "mcp__github__create_issue" }))).toBe("调用了 mcp__github__create_issue");
+    expect(stepText(tenon("no_such_tool"))).toBe("调用了 mcp__tenon__no_such_tool");
+  });
+
+  it("摘要写出前两种，其余只计数", () => {
+    expect(texts([tenon("delegate"), tenon("delegate"), tenon("task"), tenon("cancel"), tool("other", { title: "TodoWrite" })]))
+      .toEqual(["派出任务 2 次", "查看任务", "调用了 2 次其他工具"]);
+  });
+
+  it("等待批准时不说成正在做", () => {
+    expect(stepText(run("pnpm test", { status: "running" }), undefined, true)).toBe("等待批准 pnpm test");
+    expect(stepText(tenon("delegate", { status: "running" }), undefined, true)).toBe("等待批准 派出任务");
+  });
+});
+
 describe("单个步骤的说法", () => {
   it("命令、文件、查询词各取对应内容，项目内用相对路径", () => {
     expect(stepText(run("pnpm test\nsecond", { status: "running" }))).toBe("正在运行 pnpm test");

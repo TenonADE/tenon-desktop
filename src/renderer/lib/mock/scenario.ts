@@ -8,6 +8,7 @@ import type {
   Device,
   DiffContent,
   InputCommand,
+  JsonValue,
   ListCommands,
   PluginActivityItem,
   PluginInfo,
@@ -142,7 +143,7 @@ Installed via Homebrew. Run \`brew upgrade --cask claude-code\` instead.
 type Step =
   | { say: string }
   | { think: string }
-  | { tool: ToolKind; title: string; path?: string; command?: string; output: string; ms?: number; fail?: boolean; approval?: string;
+  | { tool: ToolKind; title: string; path?: string; command?: string; input?: JsonValue; output: string; ms?: number; fail?: boolean; approval?: string;
     diffs?: DiffContent[]; grant?: ApprovalGrant }
   /** 编辑一个文件，before 和 after 是改动前后的几行。 */
   | { edit: string; before: string; after: string }
@@ -270,13 +271,13 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
       turnId,
       kind: step.tool,
       title: step.title,
-      rawInput: execute ? { command: step.command ?? "" } : step.path ? { path: step.path } : null,
+      rawInput: step.input ?? (execute ? { command: step.command ?? "" } : step.path ? { path: step.path } : null),
       locations: step.path ? [{ path: step.path }] : [],
       content: [],
       startedAt: now(),
       ...(execute ? { command: step.command ?? "", output: "" } : {}),
     };
-    d.append(sessionId, { type: "ItemAdded", item: { ...base, status: step.approval ? "pending" : "running" } });
+    d.append(sessionId, { type: "ItemAdded", item: { ...base, status: "running" } });
     if (step.approval) {
       const reply = await d.request(sessionId, {
         type: "approval",
@@ -369,6 +370,19 @@ function liveReply(text: string): Step[] {
       { tool: "execute", title: "查看状态", command: "git status", output: "clean\n", ms: 100 },
       { tool: "execute", title: "列出目录", command: `ls ${"desktop daemon protocol docs ".repeat(12)}`, output: "", ms: 6000 },
       { say: "都看过了。" },
+    ];
+  }
+  // 用来看 Tenon 自己的工具和用户装的 MCP 工具怎么显示。
+  if (text.includes("内部工具")) {
+    return [
+      { tool: "other", title: "mcp__tenon__delegate", input: { task: "核对测试" }, output: "{}", ms: 100 },
+      { tool: "other", title: "mcp__tenon__task", input: { op: "list" }, output: "{}", ms: 100 },
+      { say: "任务派出去了，再补一句说明。" },
+      { tool: "other", title: "mcp__tenon__send_message", input: { text: "先跑单测" }, output: "{}", ms: 100 },
+      { tool: "other", title: "mcp__github__create_issue", input: { title: "补用例" }, output: "#12", ms: 100 },
+      { tool: "other", title: "mcp__github__create_issue", input: { repo: "tenon/desktop", title: "补一条断线重连的用例", labels: ["test"] }, output: "#13", ms: 100,
+        approval: "在 GitHub 上新建一条 issue" },
+      { say: "都办好了。" },
     ];
   }
   if (text.includes(FAIL)) return [{ tool: "execute", title: "等一会儿", command: "sleep 3", output: "", ms: 3000 }];

@@ -10,13 +10,15 @@ import { Fragment, useContext } from "react";
 import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
 import { projectPath } from "@/lib/file-refs";
-import { elapsedText, kindOf, relativePath, stepDetail, stepFiles, stepRunning, stepText, stepVerb, summarizeSteps } from "@/lib/steps";
+import { elapsedText, kindOf, relativePath, stepFiles, stepParts, stepRunning, stepText, summarizeSteps } from "@/lib/steps";
 import { toolSections } from "@/lib/tool-output";
+import { tenonTool } from "@/lib/tenon-tools";
+import { useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Elapsed } from "./elapsed";
 import { FileLink, rowLinkClass, useCanOpen } from "./file-link";
 import { RowTrigger } from "./row";
-import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
+import { Fold, ThreadContext, useAwaiting, useExpanded, useProjectRoot } from "./scope";
 import { DiffCount, preClass, Section, ToolSections } from "./sections";
 
 const ICONS: Record<ToolKind, IconType> = {
@@ -52,18 +54,22 @@ const CHANGES: ReadonlySet<ToolKind> = new Set(["edit", "delete", "move"]);
 /** 不到这么久的步骤不写用时。 */
 const LONG_STEP = 1000;
 
-export function StepTime({ step: { status, startedAt, endedAt } }: { step: StepItem }) {
+/** 等过批准的步骤从批准时算起。 */
+export function StepTime({ step: { id, status, startedAt, endedAt } }: { step: StepItem }) {
+  const decidedAt = useSlice(useContext(ThreadContext).sessionId, (slice) => slice.decidedAt[id]);
   if (startedAt === undefined) return null;
-  if (status === "running") return <Elapsed since={startedAt} from={LONG_STEP} />;
-  return endedAt !== undefined && endedAt - startedAt >= LONG_STEP ? elapsedText(endedAt - startedAt) : null;
+  const since = Math.max(startedAt, decidedAt ?? 0);
+  if (status === "running") return <Elapsed since={since} from={LONG_STEP} />;
+  return endedAt !== undefined && endedAt - since >= LONG_STEP ? elapsedText(endedAt - since) : null;
 }
 
-function Step({ step, root }: { step: StepItem; root: string | undefined }) {
+function Step({ step, root, waiting }: { step: StepItem; root: string | undefined; waiting: boolean }) {
   const t = useT();
   const [open, setOpen] = useExpanded(step.id);
   const kind = kindOf(step);
   const sections = step.type === "tool" ? toolSections(step) : [];
   const canOpen = step.type === "tool" ? sections.length > 0 : step.text !== "";
+  const [verb, detail] = stepParts(step, root, waiting);
   const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
   // 改动过的文件看 diff，其余看文件本身。
   const type = diffs.length > 0 || CHANGES.has(kind) ? "diff" : "file";
@@ -77,16 +83,16 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
   };
   return (
     <Collapsible.Root data-step={step.id} open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen}
-      className={cn("tn-step", stepRunning(step) && "tn-step-live")}>
+      className={cn("tn-step", stepRunning(step) && !waiting && "tn-step-live")}>
       <RowTrigger
-        label={linked ? stepText(step, root) : undefined} open={open && canOpen}
-        title={step.type === "tool" ? step.title : undefined}
+        label={linked ? stepText(step, root, waiting) : undefined} open={open && canOpen}
+        title={step.type === "tool" ? tenonTool(step) ?? step.title : undefined}
         className="group flex h-row w-full min-w-0 items-center gap-2 rounded-md pr-1.5 text-left outline-none enabled:hover:bg-hover has-[button:enabled]:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         <ToolIcon kind={kind} failed={step.status === "failed"} />
-        <span className="shrink-0 font-semibold text-fg">{stepVerb(step)}</span>
+        <span className="shrink-0 font-semibold text-fg">{verb}</span>
         <span className={cn("min-w-0 flex-1 truncate", MONO.has(kind) && "font-mono text-code")}>
-          {linked ? files.map((file, at) => <Fragment key={file.path}>{at > 0 && t("common.listSep")}{link(file)}</Fragment>) : stepDetail(step, root)}
+          {linked ? files.map((file, at) => <Fragment key={file.path}>{at > 0 && t("common.listSep")}{link(file)}</Fragment>) : detail}
         </span>
         {diffs.length > 0 && (
           <span className="font-mono text-code">
@@ -97,7 +103,7 @@ function Step({ step, root }: { step: StepItem; root: string | undefined }) {
           <span className="shrink-0 rounded-full bg-status-error-surface px-2 text-meta text-status-error">{t("steps.failedTag")}</span>
         )}
         {step.status === "cancelled" && <span className="shrink-0 text-meta text-fg-subtle">{t("steps.cancelledTag")}</span>}
-        <span data-step-time className="shrink-0 text-meta tabular-nums text-fg-subtle empty:hidden"><StepTime step={step} /></span>
+        <span data-step-time className="shrink-0 text-meta tabular-nums text-fg-subtle empty:hidden">{!waiting && <StepTime step={step} />}</span>
         {canOpen && (
           <CaretDownIcon className="size-icon shrink-0 opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[panel-open]:rotate-180 group-data-[panel-open]:opacity-100" />
         )}
@@ -118,7 +124,9 @@ export function StepsRow({ item }: { item: StepsItem }) {
   const { sessionId } = useContext(ThreadContext);
   const root = useProjectRoot(sessionId);
   const [open, setOpen] = useExpanded(item.id);
+  const awaiting = useAwaiting(sessionId);
   const { parts, failed, icons, current } = summarizeSteps(item.steps);
+  const waiting = !!current && awaiting.includes(current.id);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="text-ui text-fg-muted">
       <Collapsible.Trigger className="group -ml-1.5 flex h-row max-w-full items-center gap-2 rounded-md px-1.5 text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
@@ -143,8 +151,8 @@ export function StepsRow({ item }: { item: StepsItem }) {
           {current && (
             <span className="flex min-w-24 shrink-[9999] items-center gap-1.5">
               {(parts.length > 0 || failed > 0) && <span aria-hidden>·</span>}
-              <span className={cn("truncate", current.status === "running" && "tn-shine")}>
-                {current.type === "tool" ? stepText(current, root) : stepVerb(current)}
+              <span className={cn("truncate", current.status === "running" && !waiting && "tn-shine")}>
+                {current.type === "tool" ? stepText(current, root, waiting) : stepParts(current)[0]}
               </span>
             </span>
           )}
@@ -152,7 +160,7 @@ export function StepsRow({ item }: { item: StepsItem }) {
       </Collapsible.Trigger>
       <Fold>
         <div>
-          {item.steps.map((step) => <Step key={step.id} step={step} root={root} />)}
+          {item.steps.map((step) => <Step key={step.id} step={step} root={root} waiting={awaiting.includes(step.id)} />)}
           <Collapsible.Trigger className="mt-1 flex h-row w-full items-center gap-2 border-t border-line-subtle text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
             <CaretUpIcon className="size-icon" />{t("steps.collapse")}
           </Collapsible.Trigger>

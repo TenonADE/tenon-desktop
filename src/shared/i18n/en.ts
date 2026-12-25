@@ -13,10 +13,11 @@ import { settings } from "./messages/settings";
 import { shell } from "./messages/shell";
 import { sidebar } from "./messages/sidebar";
 import { steps } from "./messages/steps";
+import { tools } from "./messages/tools";
 import { topics } from "./messages/topics";
 import { updates } from "./messages/updates";
 import { thread } from "./messages/thread";
 
 export const en: Record<MessageKey, Message> = {
-  ...common.en, ...updates.en, ...appearance.en, ...avatar.en, ...shell.en, ...composer.en, ...input.en, ...thread.en, ...steps.en, ...settings.en, ...lib.en, ...main.en, ...sidebar.en, ...overview.en, ...pages.en, ...panels.en, ...topics.en,
+  ...common.en, ...updates.en, ...appearance.en, ...avatar.en, ...shell.en, ...composer.en, ...input.en, ...thread.en, ...steps.en, ...settings.en, ...lib.en, ...main.en, ...sidebar.en, ...overview.en, ...pages.en, ...panels.en, ...tools.en, ...topics.en,
 };

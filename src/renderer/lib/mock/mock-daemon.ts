@@ -564,7 +564,7 @@ export class MockDaemon {
     }
     return new Promise((resolve) => {
       s.waiters.set(item.id, resolve);
-      this.append(sessionId, { type: "ItemAdded", item });
+      this.append(sessionId, { type: "ItemAdded", item: { ...item, startedAt: Date.now() } });
     });
   }
 
@@ -1017,7 +1017,7 @@ export class MockDaemon {
       // 人先作答时上级会话的判断作废，判断中标记随之清除。
       const { reviewingSession: _, ...rest } = item;
       this.append(command.sessionId, {
-        type: "ItemUpdated", item: { ...rest, status: "answered", decision: command.decision, decidedBy: "user" },
+        type: "ItemUpdated", item: { ...rest, status: "answered", decision: command.decision, decidedBy: "user", endedAt: Date.now() },
       });
     }
     if (item.type === "question" && command.type === "AnswerQuestion") {

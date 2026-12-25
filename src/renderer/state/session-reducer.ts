@@ -47,6 +47,8 @@ export interface SessionSlice {
   nativeSessionId?: string;
   /** 每一轮的开始和结束时间，旧数据没有。 */
   turnTimes: Record<string, TurnTime>;
+  /** 工具调用的审批在什么时候有了结果：条目 ID → 时间。等待批准的时间不算进这一步的用时。 */
+  decidedAt: Record<string, number>;
   /** 插件唤醒的轮次：turnId → 唤醒它的插件和本轮用量。 */
   pluginTurns: Record<string, PluginTurn>;
   /** 最近开始的一轮，它之后的 UsageUpdated 计入这一轮。 */
@@ -82,6 +84,7 @@ export function emptySlice(id: string, hostId: string = LOCAL_HOST): SessionSlic
     pendingRequests: [],
     pluginTurns: {},
     turnTimes: {},
+    decidedAt: {},
     runPeers: {},
     placeChanges: {},
   };
@@ -110,7 +113,9 @@ function put(slice: SessionSlice, item: SessionItem): SessionSlice {
     if (item.status === "pending") openBatch = item.id;
     else if (openBatch === item.id) openBatch = undefined;
   }
-  return { ...slice, items, index, pendingRequests, openBatch };
+  const decidedAt = item.type === "approval" && item.endedAt !== undefined
+    ? { ...slice.decidedAt, [item.parentItemId]: item.endedAt } : slice.decidedAt;
+  return { ...slice, items, index, pendingRequests, openBatch, decidedAt };
 }
 
 /** Run 失败时补一条错误。轮次内已写过同样的错误条目时不再重复显示。 */

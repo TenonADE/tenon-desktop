@@ -3,6 +3,7 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolItem } from "@tenonade/protocol";
 import { createContext, useContext, type ReactNode } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { sessionProject, useApp, useSlice } from "@/state/store";
 
@@ -42,6 +43,15 @@ export const useParentTool = (sessionId: string, itemId: string): ToolItem | und
   const parent = at === undefined ? undefined : slice.items[at];
   return parent?.type === "tool" ? parent : undefined;
 });
+
+/** 正在等用户批准的工具调用。 */
+export const useAwaiting = (sessionId: string): string[] => useApp(useShallow((state) => {
+  const slice = state.sessions[sessionId];
+  return slice?.pendingRequests.flatMap((id) => {
+    const item = slice.items[slice.index[id]!]!;
+    return item.type === "approval" ? [item.parentItemId] : [];
+  }) ?? [];
+}));
 
 /** 带高度动画的折叠内容，收起后不挂载。放在 Collapsible.Root 里。 */
 export function Fold({ children, className }: { children: ReactNode; className?: string }) {

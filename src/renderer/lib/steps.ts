@@ -2,8 +2,11 @@
 import type { DiffContent, SessionItem, ToolItem, ToolKind, ToolLocation } from "@tenonade/protocol";
 import { joinList, t } from "../i18n";
 import type { StepItem } from "./group-timeline";
+import { tenonTool } from "./tenon-tools";
 
-export const kindOf = (step: StepItem): ToolKind => (step.type === "reasoning" ? "think" : step.kind);
+const labelOf = (step: StepItem) => (step.type === "tool" ? tenonTool(step) : undefined);
+
+export const kindOf = (step: StepItem): ToolKind => (step.type === "reasoning" ? "think" : labelOf(step) ? "other" : step.kind);
 
 /** 项目内的文件只显示相对路径。 */
 export const relativePath = (path: string, root: string | undefined) =>
@@ -22,18 +25,20 @@ function pathsOf(tool: ToolItem): string[] {
 function inputText(tool: ToolItem): string | undefined {
   const input = tool.rawInput;
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
-  return [input.pattern, input.query, input.url].find((value): value is string => typeof value === "string" && value !== "");
+  return [input.pattern, input.query, input.url, input.keyword, input.command].find((value): value is string => typeof value === "string" && value !== "");
 }
 
 /** 标题里列出的文件，带上工具给的行号。命令、搜索和网页的标题不是文件。 */
 export function stepFiles(step: StepItem): ToolLocation[] {
-  if (step.type === "reasoning" || ["execute", "search", "fetch"].includes(step.kind)) return [];
+  if (step.type === "reasoning" || labelOf(step) || ["execute", "search", "fetch"].includes(step.kind)) return [];
   return pathsOf(step).map((path) => step.locations.find((location) => location.path === path) ?? { path });
 }
 
-/** 这一步的对象：命令、文件、查询词或标题。 */
+/** 这一步的对象：命令、文件、查询词、Tenon 工具的说法或标题。 */
 export function stepDetail(step: StepItem, root?: string): string {
   if (step.type === "reasoning") return firstLine(step.text).replace(/^[#*\s]+|\*+$/g, "");
+  const label = labelOf(step);
+  if (label) return label;
   if (step.kind === "execute") return firstLine(step.command ?? step.title);
   if (step.kind === "search" || step.kind === "fetch") return inputText(step) ?? step.title;
   return joinList(stepFiles(step).map(({ path }) => relativePath(path, root))) || step.title;
@@ -41,14 +46,22 @@ export function stepDetail(step: StepItem, root?: string): string {
 
 export const stepRunning = (step: StepItem) => step.status === "running" || step.status === "pending";
 
-/** 步骤前面的动词。还没开始的（多半在等确认）不说成正在做。 */
-export function stepVerb(step: StepItem): string {
+/** 步骤前面的动词。waiting 表示在等用户批准，这时和还没开始的都不说成正在做。 */
+export function stepVerb(step: StepItem, waiting = false): string {
+  if (waiting) return t("steps.awaiting");
   const tense = step.status === "pending" ? "steps.pending" : step.status === "running" ? "steps.doing" : "steps.did";
   return t(`${tense}.${kindOf(step)}`);
 }
 
+/** 一步分成两段：做什么，对什么做。Tenon 工具的说法已经是完整的动作，不再加动词。 */
+export function stepParts(step: StepItem, root?: string, waiting = false): [verb: string, detail: string] {
+  const label = labelOf(step);
+  if (label && step.type === "tool" && !waiting && step.status !== "pending") return [label, firstLine(inputText(step) ?? "")];
+  return [stepVerb(step, waiting), stepDetail(step, root)];
+}
+
 /** 一步的完整说法，例如“正在运行 pnpm test”。 */
-export const stepText = (step: StepItem, root?: string) => [stepVerb(step), stepDetail(step, root)].filter(Boolean).join(" ");
+export const stepText = (step: StepItem, root?: string, waiting = false) => stepParts(step, root, waiting).filter(Boolean).join(" ");
 
 /** 摘要里的一段，改动的增减数单独给出以便着色。 */
 export interface SummaryPart {
@@ -72,7 +85,7 @@ const ICON_ORDER: ToolKind[] = ["edit", "execute", "delete", "move", "read", "se
 
 export function summarizeSteps(steps: readonly StepItem[]): StepsSummary {
   const tools = steps.filter((step): step is ToolItem => step.type === "tool" && !stepRunning(step));
-  const of = (kind: ToolKind) => tools.filter((tool) => tool.kind === kind);
+  const of = (kind: ToolKind) => tools.filter((tool) => kindOf(tool) === kind);
   const parts: SummaryPart[] = [];
   const add = (key: "steps.commands" | "steps.searches" | "steps.reads" | "steps.fetches", count: number) => {
     if (count > 0) parts.push({ text: t(key, { count }) });
@@ -100,8 +113,12 @@ export function summarizeSteps(steps: readonly StepItem[]): StepsSummary {
   add("steps.reads", new Set(reads.flatMap(pathsOf)).size + reads.filter((tool) => pathsOf(tool).length === 0).length);
   add("steps.searches", of("search").length);
   add("steps.fetches", of("fetch").length);
-  const others = [...of("other"), ...of("switch_mode")];
-  if (others.length === 1) parts.push({ text: t("steps.otherOne", { title: others[0]!.title }) });
+  // Tenon 的工具写出前两种，其余和别的工具一起计数。
+  const named = Map.groupBy(of("other"), labelOf);
+  const shown = [...named].filter(([label]) => label).slice(0, 2);
+  for (const [label, { length: count }] of shown) parts.push({ text: count > 1 ? t("steps.times", { name: label!, count }) : label! });
+  const others = [...of("other").filter((tool) => !shown.some(([label]) => label === labelOf(tool))), ...of("switch_mode")];
+  if (others.length === 1) parts.push({ text: t("steps.otherOne", { title: stepDetail(others[0]!) }) });
   if (others.length > 1) parts.push({ text: t("steps.others", { count: others.length }) });
 
   const current = steps.findLast(stepRunning);

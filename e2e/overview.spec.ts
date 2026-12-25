@@ -213,7 +213,7 @@ test("任务概览 · 进行中内容跟着更新，滚动位置不动", async (
     await expect(section(card(page), "任务信息")).toContainText("上下文92%");
     await expect(section(card(page), "改动的文件 6")).toBeVisible();
     const commands = section(card(page), "命令").getByRole("button");
-    await expect(commands).toHaveText(["命令5", "pnpm test等待中", "pnpm vitest run code-login失败", "另外 3 条"]);
+    await expect(commands).toHaveText(["命令5", "pnpm test等待批准", "pnpm vitest run code-login失败", "另外 3 条"]);
     expect(await scrollTop(page)).toBe(from);
 
     // 确认区和卡片并排，互不遮挡。
