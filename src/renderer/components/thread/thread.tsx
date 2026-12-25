@@ -221,18 +221,20 @@ export function Thread({ sessionId }: { sessionId: string }) {
           <TurnTicks turns={turns} current={edges.turn}
             onJump={(key) => void list.current?.scrollToKey({ key, viewOffset: JUMP_MARGIN, animated: true })} />
         )}
-        <button
-          type="button" aria-label={t(hasNew ? "steps.toBottomNew" : "steps.toBottom")}
-          disabled={edges.end || returning} onClick={() => void toBottom()}
-          className={cn(
-            "absolute left-1/2 -ml-[17px] grid size-8.5 place-items-center rounded-full bg-popover text-fg-body shadow-2 transition-[opacity,transform] outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
-            questions && edges.asked ? "bottom-13" : "bottom-3",
-            edges.end && "invisible translate-y-1.5 opacity-0",
-          )}
-        >
-          <CaretDownIcon className="size-icon-toolbar" />
-          {hasNew && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-popover" />}
-        </button>
+        {/* 贴着正文栏的右边缘，只压在留白和卡片的内边距上，不挡文字。窄窗口留白少，按钮也小一号。 */}
+        <div className="tn-lane pointer-events-none absolute inset-x-0 bottom-3">
+          <button
+            type="button" aria-label={t(hasNew ? "steps.toBottomNew" : "steps.toBottom")}
+            disabled={edges.end || returning} onClick={() => void toBottom()}
+            className={cn(
+              "pointer-events-auto absolute right-1 bottom-0 grid size-8.5 @max-[560px]/tn-col:right-0.5 @max-[560px]/tn-col:size-7 place-items-center rounded-full bg-field text-fg shadow-2 transition-[opacity,transform] outline-none hover:bg-[color-mix(in_srgb,var(--tn-surface-field),var(--tn-text-primary)_7%)] focus-visible:ring-2 focus-visible:ring-focus",
+              edges.end && "invisible translate-y-1.5 opacity-0",
+            )}
+          >
+            <CaretDownIcon className="size-icon-toolbar" />
+            {hasNew && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-field" />}
+          </button>
+        </div>
         {batchId && questions > 0 && edges.asked && (
           <button
             type="button" onClick={() => void jumpToCard(batchId)}
