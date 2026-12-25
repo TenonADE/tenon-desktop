@@ -10,7 +10,7 @@ import { archiveSessions, restoreSession, confirmArchiveSessions, tryArchiveSess
 import { setInput } from "./outbox";
 import { startClock } from "./reminders";
 import { useShell } from "./shell";
-import { draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
+import { agentBehind, draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
 
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 let local: MockDaemon;
@@ -262,6 +262,11 @@ it("首页的接着做不列 Domo 派出的，等用户处理时才列", async (
   expect(continueIds(state(), [LOCAL_HOST])).toEqual([own]);
   void local.request(sent, { type: "question", id: "q", turnId: turn.id, parentItemId: "none", status: "pending", prompt: "用哪个环境？", options: [], multiSelect: false, allowFreeText: true, secret: false });
   await vi.waitFor(() => expect(continueIds(state(), [LOCAL_HOST])).toEqual([sent, own]));
+
+  // 派出方归档后没有别的入口，任务回到普通列表。
+  expect(agentBehind(state(), sent)).toBe(boss);
+  local.append(boss!, { type: "SessionUpdated", session: { ...sessionOf(boss!)!, archived: true } });
+  await vi.waitFor(() => expect(agentBehind(state(), sent)).toBeUndefined());
 });
 
 it("列表和实时会话变化共用后台状态，进行中的轮次优先", async () => {

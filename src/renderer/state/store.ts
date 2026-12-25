@@ -322,14 +322,14 @@ export function dispatcherOf(state: AppState, id: string): Session | undefined {
   return session?.parentSessionId ? undefined : state.sessions[session?.delegatedFrom?.sessionId ?? ""]?.session;
 }
 
-/** 任务是哪个 Domo 派出的，隔着几层、从话题里派出的也算。Domo 自己的话题和子助手不算派出。 */
+/** 任务是哪个 Domo 派出的，隔着几层、从话题里派出的也算。Domo 自己的话题和子助手不算派出。Domo 归档后任务回到普通列表。 */
 export function agentBehind(state: AppState, id: string): string | undefined {
   let sent = false;
   for (let session = state.sessions[id]?.session; session;) {
     const from: string | undefined = session.parentSessionId ?? session.delegatedFrom?.sessionId ?? session.topicOf;
     if (from === undefined) return;
     sent ||= !session.parentSessionId && !!session.delegatedFrom;
-    if (isSuperAgent(state, from)) return sent ? from : undefined;
+    if (isSuperAgent(state, from)) return sent && !state.sessions[from]?.session?.archived ? from : undefined;
     session = state.sessions[from]?.session;
   }
 }
