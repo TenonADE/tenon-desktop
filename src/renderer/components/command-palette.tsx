@@ -1,23 +1,29 @@
-// ⌘K 命令面板：找对话、项目和已归档的对话，或者执行一个操作。
+// ⌘K 命令面板：找对话、项目、已归档的对话和说过的话，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import {
-  CaretDownIcon, CircleHalfIcon, FolderPlusIcon, GearSixIcon, ListDashesIcon, NotePencilIcon, PuzzlePieceIcon, SidebarSimpleIcon, TreeStructureIcon,
+  ArrowLeftIcon, CaretDownIcon, CircleHalfIcon, FolderPlusIcon, GearSixIcon, InfoIcon, ListDashesIcon, NotePencilIcon, PuzzlePieceIcon, SidebarSimpleIcon, TreeStructureIcon,
   type Icon as IconType,
 } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Pill } from "@/components/ui/pill";
 import { HostPlace, ProjectIcon } from "@/components/ui/place-icons";
-import { SearchDialog, SearchEmpty, SearchField, SearchHints, SearchMissing, searchItem, searchList } from "@/components/ui/search-dialog";
+import { SearchDialog, SearchEmpty, SearchField, SearchHints, SearchMissing, SearchNote, searchItem, searchList } from "@/components/ui/search-dialog";
 import { t, useT } from "@/i18n";
-import { matches, pageGroups, searchProjects, searchTasks, type MoreRow, type PaletteProject, type PaletteTask, type ResultGroup } from "@/lib/palette";
+import { cn } from "@/lib/cn";
+import {
+  matches, MESSAGE_MAX, messageRows, pageGroups, searchProjects, searchTasks,
+  type InsideRow, type MessageRow, type MoreRow, type PaletteProject, type PaletteTask, type ResultGroup,
+} from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
-import { listArchived, pickProject, newDraft, openSession, selectSession, setPage } from "@/state/actions";
+import { listArchived, pickProject, newDraft, openMessage, openSession, selectSession, setPage } from "@/state/actions";
 import { togglePanels, toggleSidebar } from "@/state/layout";
 import { shownHostIds, toggleOverview, useShell, useShownHosts } from "@/state/shell";
 import { belongsTo, composerHost, canAddProject, isFullPage, isScratch, LOCAL_HOST, selectRowStatus, titleOf, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
+import { MessageResult, messageTitle, SearchInside, useMessageSearch } from "./message-search";
 import { TaskMark } from "./project-avatar";
 import { StatusSlot } from "./sidebar/status-slot";
 import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
@@ -35,7 +41,9 @@ interface ArchivedTask extends PaletteTask {
   updatedAt: number;
 }
 type Found = PaletteTask | ArchivedTask | PaletteProject | Action;
-type Item = Found | MoreRow;
+/** 消息内容末尾的“加载更早的”。 */
+type EarlierRow = { id: string; title: string; earlier: true };
+type Item = Found | MoreRow | MessageRow | InsideRow | EarlierRow;
 
 const tasksOf = (state: AppState, shown: string[]): PaletteTask[] => state.sessionOrder.filter((id) => shown.includes(state.sessions[id]?.hostId ?? "")).map((id) => {
   return { id, title: titleOf(state.sessions[id]?.session), status: selectRowStatus(state, id), project: belongsTo(state, id) };
@@ -109,6 +117,15 @@ function Palette({ close }: { close(): void }) {
   const [tasks, setTasks] = useState(() => tasksOf(useApp.getState(), shown));
   const [projects, setProjects] = useState(() => projectsOf(useApp.getState(), shown));
   const online = useApp(useShallow((state) => shown.filter((id) => state.hosts[id]?.connection.status === "open")));
+  const able = useApp(useShallow((state) => online.filter((id) => state.hosts[id]!.features.messageSearch)));
+  /** 只看这条消息所在的对话。 */
+  const [within, setWithin] = useState<MessageRow>();
+  const withinTitle = useApp((state) => within && messageTitle(state, within));
+  const mine = (ids: string[]) => within ? ids.filter((id) => id === within.hostId) : ids;
+  const messages = useMessageSearch(mine(able), query.trim(), within?.sessionId);
+  const { search } = messages;
+  const hits = useMemo(() => messageRows(search), [search]);
+  const earlier = Object.values(search.hosts).some(({ more }) => more);
   useEffect(() => useApp.subscribe((state, before) => {
     if (state.sessionOrder !== before.sessionOrder) setTasks((old) => merge(old, tasksOf(state, shownHostIds(state.hosts))));
     if (state.hosts !== before.hosts) setProjects((old) => merge(old, projectsOf(state, shownHostIds(state.hosts))));
@@ -128,25 +145,48 @@ function Palette({ close }: { close(): void }) {
   }, [typed, online]);
   const actions = useActions().filter((action) => matches(query, action.title));
   const results: ResultGroup<Found>[] = [
-    { id: "tasks", label: t(typed ? "palette.tasks" : "palette.recent"), items: searchTasks(tasks, query), limit: 20 },
+    { id: "tasks", label: t(typed ? "palette.tasks" : "palette.recent"), items: searchTasks(tasks, query), limit: 8 },
     { id: "projects", label: t("palette.projects"), items: searchProjects(projects, query), limit: 6 },
     { id: "actions", label: t("palette.actions"), items: actions, limit: 20 },
-    // 晚一步才读到，放在最后，不会把正选中的一项挤走。
+    // 晚一步才读到，放在后面，不会把正选中的一项挤走。
     { id: "archived", label: t("archived.title"), items: typed ? searchTasks((archived ?? []).filter(({ id }) => !tasks.some((task) => task.id === id)), query) : [], limit: 6 },
   ];
-  const groups = pageGroups(results, pages);
+  const groups: { id: string; label: string; items: Item[] }[] = within ? [] : pageGroups(results, pages);
+  // 最晚搜到，放在最后，前面的不会移动。
+  if (hits.length) {
+    const more: EarlierRow[] = earlier && search.limit < MESSAGE_MAX ? [{ id: "earlier", title: "", earlier: true }] : [];
+    groups.push({ id: "messages", label: t("palette.messages"), items: [...hits, ...more] });
+  }
+  const searched = Object.keys(search.hosts).length > 0;
+  const nothing = messages.busy ? t("palette.searching") : t(within ? "palette.nothingInside" : searched ? "palette.nothing" : "palette.nothingInTitles");
+  // 单个对话里按 Esc 先回到全部结果，不关面板。
+  useEffect(() => {
+    if (!within) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.stopPropagation();
+      setWithin(undefined);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [within]);
   const choose = (item: Item) => {
     if ("more" in item) return setPages((old) => ({ ...old, [item.more]: (old[item.more] ?? 0) + 1 }));
+    if ("earlier" in item) return messages.loadEarlier();
+    if ("inside" in item) return setWithin(item.inside);
     close();
     if ("run" in item) item.run();
+    else if ("itemId" in item) openMessage(item.hostId, item, item.snippet.slice(item.matchStart, item.matchEnd));
     else if ("projectId" in item) newDraft({ hostId: item.hostId, projectId: item.projectId });
     else if ("archived" in item) openSession(item.id);
     else selectSession(item.id);
   };
   return (
     <Autocomplete.Root
+      // 进出单个对话时重建，从第一条重新选起。
+      key={within?.sessionId}
       open inline items={groups} filter={null} autoHighlight="always" keepHighlight
-      itemToStringValue={(item: Item) => item.title}
+      itemToStringValue={(item: Item) => item.title ?? ""}
       value={query}
       onValueChange={(value, details) => {
         if (details.reason === "item-press") return;
@@ -154,8 +194,15 @@ function Palette({ close }: { close(): void }) {
         setPages({});
       }}
     >
-      <SearchField label={t("palette.title")} placeholder={t("palette.placeholder")} />
-      <SearchEmpty show={groups.length === 0 && archived !== undefined} hint={t("palette.nothing")} />
+      {messages.searchers}
+      <SearchField label={t("palette.title")} placeholder={t(within ? "palette.placeholderInside" : "palette.placeholder")} busy={messages.busy} />
+      {within && (
+        <div className="flex h-row items-center gap-2 border-b border-line-subtle px-3 text-meta text-fg-muted">
+          <Button size="sm" variant="ghost" onClick={() => setWithin(undefined)}><ArrowLeftIcon aria-hidden />{t("palette.back")}</Button>
+          <span className="min-w-0 truncate">{t("palette.within", { title: withinTitle! })}</span>
+        </div>
+      )}
+      <SearchEmpty show={typed && groups.length === 0 && (messages.busy || (within ? searched : archived !== undefined))} hint={nothing} />
       <Autocomplete.List className={searchList}>
         {(group: (typeof groups)[number]) => (
           <Autocomplete.Group key={group.id} items={group.items}>
@@ -164,9 +211,11 @@ function Palette({ close }: { close(): void }) {
               {(item: Item) => (
                 <Autocomplete.Item
                   key={item.id} value={item} onClick={() => choose(item)}
-                  className={searchItem}
+                  className={cn(searchItem, "itemId" in item && "h-auto py-2")}
                 >
-                  {"more" in item ? (
+                  {"itemId" in item ? <MessageResult item={item} /> : "inside" in item ? <SearchInside row={item.inside} /> : "earlier" in item ? (
+                    <><CaretDownIcon aria-hidden className="size-icon-toolbar shrink-0 p-0.5 text-fg-subtle" /><span className="text-fg-muted">{t("palette.earlier")}</span></>
+                  ) : "more" in item ? (
                     <><CaretDownIcon aria-hidden className="size-icon-toolbar shrink-0 p-0.5 text-fg-subtle" /><span className="text-fg-muted">{t("sidebar.showMore", { count: item.count })}</span></>
                   ) : "projectId" in item ? <ProjectRow item={item} /> : (
                     <>
@@ -186,8 +235,15 @@ function Palette({ close }: { close(): void }) {
           </Autocomplete.Group>
         )}
       </Autocomplete.List>
-      {typed && <SearchMissing hostIds={shown.filter((id) => !online.includes(id))} />}
-      <SearchHints />
+      {typed && (
+        <>
+          {earlier && search.limit >= MESSAGE_MAX && !messages.busy && <SearchNote icon={InfoIcon}>{t(within ? "palette.fullInside" : "palette.full", { count: MESSAGE_MAX })}</SearchNote>}
+          <SearchMissing hostIds={mine(shown.filter((id) => !online.includes(id)))} />
+          <SearchMissing hostIds={mine(online.filter((id) => !able.includes(id)))} why="palette.outdated" />
+          <SearchMissing hostIds={mine(able.filter((id) => search.failed.includes(id)))} why="palette.failed" />
+        </>
+      )}
+      <SearchHints esc={within && t("palette.back")} />
     </Autocomplete.Root>
   );
 }

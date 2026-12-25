@@ -3,7 +3,7 @@ import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -694,6 +694,10 @@ export async function listArchived(): Promise<Session[]> {
   }));
   return lists.flat();
 }
+
+/** 在一台电脑上搜用户和助手说过的话，signal 中止时让它停下。 */
+export const searchMessages = async (hostId: string, search: Omit<SearchMessages, "type">, signal: AbortSignal) =>
+  clientFor(hostId).request({ type: "SearchMessages", ...search }, undefined, signal);
 
 export const listDirectory = (hostId: string, path?: string) =>
   clientFor(hostId).request({ type: "ListDirectory", path });

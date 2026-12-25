@@ -1,22 +1,27 @@
 // 带搜索框的列表弹窗，命令面板和浏览记录共用。内容放在 Autocomplete.Root 里。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
-import { MagnifyingGlassIcon, PlugsIcon } from "@phosphor-icons/react";
+import { MagnifyingGlassIcon, PlugsIcon, type Icon as IconType } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { joinList, useT } from "@/i18n";
 import { useApp } from "@/state/store";
 import { Kbd } from "./kbd";
+import { Spinner } from "./spinner";
 
 export const searchList = "max-h-[min(420px,50vh)] scroll-py-1.5 overflow-y-auto p-1.5 empty:hidden";
 export const searchItem =
   "flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-fg-body outline-none data-highlighted:bg-hover data-highlighted:text-fg";
 
-export function SearchField({ label, placeholder }: { label: string; placeholder: string }) {
+/** busy 时放大镜换成转圈，不占地方。 */
+export function SearchField({ label, placeholder, busy }: { label: string; placeholder: string; busy?: boolean }) {
   return (
     <div className="flex h-12 items-center gap-2.5 border-b border-line-subtle px-4.5">
-      <MagnifyingGlassIcon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />
+      <span className="grid size-icon-toolbar shrink-0 place-items-center text-fg-muted">
+        {busy ? <Spinner /> : <MagnifyingGlassIcon aria-hidden className="size-icon-toolbar" />}
+      </span>
       <Autocomplete.Input
+        autoFocus
         aria-label={label} placeholder={placeholder}
         className="min-w-0 flex-1 bg-transparent text-title font-normal text-fg outline-none placeholder:text-fg-subtle"
       />
@@ -27,31 +32,37 @@ export function SearchField({ label, placeholder }: { label: string; placeholder
 /** hint 说明能搜什么，省略时只提示换个词。 */
 export function SearchEmpty({ show, hint }: { show: boolean; hint?: string }) {
   const t = useT();
-  return <Autocomplete.Empty className="px-4.5 py-7 text-center text-fg-subtle empty:hidden">{show && (hint ?? t("palette.empty"))}</Autocomplete.Empty>;
+  return <Autocomplete.Empty className="px-4.5 py-7 text-center text-balance text-fg-subtle empty:hidden">{show && (hint ?? t("palette.empty"))}</Autocomplete.Empty>;
 }
 
-/** 列表下面写明哪些电脑没搜全，hostIds 为空时不显示。连上后由调用方补搜。 */
-export function SearchMissing({ hostIds }: { hostIds: string[] }) {
-  const t = useT();
-  const names = useApp(useShallow((state) => hostIds.map((id) => state.hosts[id]?.name ?? "")));
+/** 列表下面的一行说明，没有内容时不显示。 */
+export function SearchNote({ icon: Icon, children }: { icon: IconType; children: ReactNode }) {
   return (
     <p role="status" className="flex items-start gap-2 border-t border-line-subtle px-4.5 py-2 text-meta text-fg-muted empty:hidden">
-      {names.length > 0 && <><PlugsIcon aria-hidden className="mt-0.5 size-icon shrink-0" />{t("palette.missing", { names: joinList(names) })}</>}
+      {children && <><Icon aria-hidden className="mt-0.5 size-icon shrink-0" />{children}</>}
     </p>
   );
+}
+
+/** 列表下面写明哪些电脑没搜全，hostIds 为空时不显示。连上后由调用方补搜。why 是没搜到的原因。 */
+export function SearchMissing({ hostIds, why = "palette.missing" }: { hostIds: string[]; why?: "palette.missing" | "palette.outdated" | "palette.failed" }) {
+  const t = useT();
+  const names = useApp(useShallow((state) => hostIds.map((id) => state.hosts[id]?.name ?? "")));
+  return <SearchNote icon={PlugsIcon}>{names.length > 0 && t(why, { names: joinList(names) })}</SearchNote>;
 }
 
 function Hint({ keys, children }: { keys: string[]; children: ReactNode }) {
   return <span className="flex items-center gap-1">{keys.map((key) => <Kbd key={key}>{key}</Kbd>)}<span className="ml-0.5">{children}</span></span>;
 }
 
-export function SearchHints() {
+/** esc 是按 Esc 的效果，省略时是关闭。 */
+export function SearchHints({ esc }: { esc?: string }) {
   const t = useT();
   return (
     <div className="flex h-9.5 items-center gap-3.5 border-t border-line-subtle px-4.5 text-meta text-fg-subtle">
       <Hint keys={["↑", "↓"]}>{t("palette.hintSelect")}</Hint>
       <Hint keys={["↵"]}>{t("palette.hintOpen")}</Hint>
-      <Hint keys={["Esc"]}>{t("palette.hintClose")}</Hint>
+      <Hint keys={["Esc"]}>{esc ?? t("palette.hintClose")}</Hint>
     </div>
   );
 }
