@@ -226,8 +226,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   // 焦点一直留在输入框里，弹层只负责定位：上方放不下时翻到下面。
   const popup = (
     <Popover open={open} onOpenChange={(next) => !next && setLookup(undefined)}>
-      <PopoverPopup anchor={box} initialFocus={false} finalFocus={false} aria-label={label} className="w-(--anchor-width) p-1.5">
-        <div role="listbox" id="lookup" aria-label={label} className="max-h-64 overflow-auto">
+      <PopoverPopup anchor={box} initialFocus={false} finalFocus={false} aria-label={label} className="flex w-(--anchor-width) flex-col p-1.5">
+        {/* 弹层已经按剩余高度封顶，列表跟着收，提示一直看得见。 */}
+        <div role="listbox" id="lookup" aria-label={label} className="max-h-64 min-h-0 overflow-auto">
           {[...new Map(options.map((option) => [option.group, option.peerId]))].map(([group, peerId]) => (
             <div key={group} role="group" aria-label={group}>
               <p className="flex items-center gap-1 px-2 pt-1.5 pb-1 text-meta text-fg-muted"><LocalMark peerId={peerId} /><span aria-hidden>{group}</span></p>
@@ -241,7 +242,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
             </div>
           ))}
         </div>
-        {note && <p role="status" className="p-2 text-meta text-fg-muted">{note}</p>}
+        {note && <p role="status" className="shrink-0 p-2 text-meta text-fg-muted">{note}</p>}
       </PopoverPopup>
     </Popover>
   );
