@@ -3,7 +3,7 @@ import { canRespondToItem, type QuestionItem } from "@tenonade/protocol";
 import { CheckCircleIcon, CheckIcon, ClockIcon, XCircleIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { inputClass } from "@/components/ui/field";
+import { cardFieldClass, inputClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { answerQuestion } from "@/state/actions";
 import { answeredElsewhere, useApp } from "@/state/store";
@@ -112,7 +112,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
               aria-label={t("question.answerLabel")}
               autoComplete="off"
               placeholder={t(item.secret ? "question.secretPlaceholder" : "question.placeholder")}
-              className={cn(inputClass, "flex-1")}
+              className={cn(inputClass, cardFieldClass, "flex-1")}
             />
           )}
           <Button variant="primary" className="ml-auto" disabled={!valid} onClick={() => submit()}>
