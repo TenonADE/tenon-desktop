@@ -90,7 +90,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await nav.getByText("并行跑基准").click();
     const running = page.getByRole("button", { name: "交给 Codex" });
     await expect(running).toContainText("进行中");
-    await expect(running).toContainText("权限：完全访问");
+    await expect(running).toContainText("权限：完全放手");
     await running.click();
     await expect(page.getByRole("button", { name: "来自「并行跑基准」的交办" })).toBeVisible();
 
@@ -98,7 +98,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await nav.getByText("跨机委派（卡片状态）").click();
     const remote = page.getByRole("button", { name: "交给 Codex · b-host" });
     await expect(remote).toHaveCount(4);
-    for (const text of ["等待输入", "权限：自动", "授权：协作", "main@4f2a9c1", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
+    for (const text of ["等待输入", "权限：让助手自己判断", "授权：协作", "main@4f2a9c1", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
       await expect(remote.nth(0)).toContainText(text);
     }
     await expect(remote.nth(1)).toContainText("状态未知");

@@ -156,7 +156,7 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     const action = (name: string) => page.getByRole("button", { name, exact: true });
     expect(delegate("拒绝任务").state).toBe("queued");
     await expect(action("允许本任务")).toBeInViewport();
-    await expect(page.getByText("当前任务为「自动」。创建 Pi 任务需要「完全访问」。")).toBeVisible();
+    await expect(page.getByText("当前任务为「让助手自己判断」。创建 Pi 任务需要「完全放手」。")).toBeVisible();
     await shot(page, "collaboration-permission");
     await action("拒绝").click();
     await expect(action("拒绝")).toHaveCount(0);

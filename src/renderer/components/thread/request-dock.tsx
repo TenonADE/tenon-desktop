@@ -9,6 +9,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { LocalMark } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { peerName } from "@/lib/remote";
+import { modeLabel } from "@/lib/session-config";
 import { relativePath } from "@/lib/steps";
 import { currentPeer, type SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
@@ -211,7 +212,7 @@ function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationI
     <>
       <div className="mt-1.5 mb-2.5 min-h-0 space-y-1 overflow-y-auto">
         <p className="text-fg">{t("delegation.morePermission", {
-          from: t(`delegation.perm.${ask.parentMode}`), harness: runtime, to: t(`delegation.perm.${ask.requestedMode}`),
+          from: modeLabel(ask.parentMode), harness: runtime, to: modeLabel(ask.requestedMode),
         })}</p>
         <p className="selectable text-ui whitespace-pre-wrap text-fg-muted">{item.task}</p>
       </div>

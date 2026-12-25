@@ -13,7 +13,7 @@ import { peerName } from "../lib/remote";
 import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } from "../lib/row-status";
 import { superAgent } from "../lib/plugins";
 import { failureText } from "../lib/runtime-status";
-import { mergeConfig } from "../lib/session-config";
+import { mergeConfig, modeLabel } from "../lib/session-config";
 import { canJoin, chatPlace, groupNames, type ChatPlace, type GroupName } from "../lib/sidebar-groups";
 import type { Input, Outbox } from "./outbox";
 import type { PeerUpdates } from "./peer-updates";
@@ -437,7 +437,7 @@ export function needText(state: AppState, id: string): string {
   if (item?.type === "delegation") {
     const { parentMode, requestedMode } = item.delegation.permissionRequest!;
     return t("delegation.morePermission", {
-      from: t(`delegation.perm.${parentMode}`), harness: delegationRuntimeLabel(state, item.delegation), to: t(`delegation.perm.${requestedMode}`),
+      from: modeLabel(parentMode), harness: delegationRuntimeLabel(state, item.delegation), to: modeLabel(requestedMode),
     });
   }
   return slice.lastTurn ? line(failureText(slice.lastTurn)) : "";

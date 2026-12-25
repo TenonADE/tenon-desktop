@@ -274,7 +274,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
 
       // 父卡片显示目标机、实际权限、授权档、基线短号和待办数量，不显示审批原文。
       const card = page.getByRole("button", { name: "交给 Worker · b-host" });
-      for (const text of ["等待输入", "权限：自动", "授权：协作", head.slice(0, 7), "待审批 1", "到 b-host 上处理"]) {
+      for (const text of ["等待输入", "权限：让助手自己判断", "授权：协作", head.slice(0, 7), "待审批 1", "到 b-host 上处理"]) {
         await expect(card).toContainText(text);
       }
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toHaveCount(0);

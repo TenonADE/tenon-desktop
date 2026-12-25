@@ -1,5 +1,5 @@
 // 任务配置的纯函数：放行方式、模型和模型选项。界面和发送动作共用。
-import type { ModelOptionDescriptor, PermissionMode, Runtime, RuntimeModel, SessionConfig } from "@tenonade/protocol";
+import type { DelegationPermissionMode, ModelOptionDescriptor, PermissionMode, Runtime, RuntimeModel, SessionConfig } from "@tenonade/protocol";
 import { hasMessage, t } from "../i18n";
 
 /** 放行方式：协议的四档权限，加上计划模式。 */
@@ -22,7 +22,8 @@ export function nextMode(modes: Mode[], current: Mode | undefined): Mode | undef
   return safe[(safe.findIndex((mode) => mode === current) + 1) % safe.length];
 }
 
-export const modeLabel = (mode: Mode | undefined) => t(mode ? `mode.${mode}` : "mode.native");
+export const modeLabel = (mode: Mode | DelegationPermissionMode | undefined) =>
+  t(mode && mode !== "runtime-default" ? `mode.${mode}` : "mode.native");
 
 /** 合并改动。值为 undefined 的项表示清除。 */
 export const mergeConfig = (config: SessionConfig, change: SessionConfig): SessionConfig =>

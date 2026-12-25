@@ -7,6 +7,7 @@ import { Pill } from "@/components/ui/pill";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { describeDelegation } from "@/lib/peers";
+import { modeLabel } from "@/lib/session-config";
 import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation, openSession } from "@/state/actions";
 import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
@@ -96,7 +97,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           <LocalMark hostId={targetHost} />
           <Pill className={status.tone}>{status.text}</Pill>
           {ask?.decision && <Pill>{t("delegation.decision", { decision: t(`delegation.${ask.decision}`) })}</Pill>}
-          {permission && <Pill>{t("delegation.permission", { mode: t(`delegation.perm.${permission}`) })}</Pill>}
+          {permission && <Pill>{t("delegation.permission", { mode: modeLabel(permission) })}</Pill>}
           {view.access && <Pill>{t("delegation.access", { access: view.access })}</Pill>}
           {view.base && <Pill title={t("delegation.base")}><GitCommitIcon />{view.base}</Pill>}
           {child && <CaretRightIcon className="absolute top-1 right-0 size-icon text-fg-subtle group-hover:text-fg" />}
