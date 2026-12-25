@@ -81,7 +81,7 @@
   --tn-status-background: #8069dc; /** 后台工作 */
   --tn-status-error: #bd2f28; /** 失败、删除 */
   --tn-status-error-surface: #fce1df; /** 失败行、删除行的底 */
-  --tn-status-success: #1d7f39; /** 通过、新增 */
+  --tn-status-success: #1b7a36; /** 通过、新增 */
   --tn-status-success-surface: #dcf3e1; /** 新增行的底 */
   --tn-status-waiting-surface: #fdeedd;
   --tn-shadow-1: 0px 1px 2px 0px #1020301a;

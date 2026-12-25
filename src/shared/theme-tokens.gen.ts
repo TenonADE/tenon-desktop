@@ -377,7 +377,7 @@ export const fixedTokens = {
   },
   "status.success": {
     "type": "color",
-    "light": "#1d7f39",
+    "light": "#1b7a36",
     "dark": "#5fcb7d"
   },
   "status.success-surface": {
