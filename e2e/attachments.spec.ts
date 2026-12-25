@@ -213,6 +213,9 @@ test("模拟 daemon · 附件：内容相同的只留一个并提示，同名但
     await expect(page.getByText("已经添加过，没有重复添加")).toBeVisible();
     await expect(page.getByText("首页 副本.png（和 首页.png 内容相同）")).toBeVisible();
     await expect(list(page).getByRole("listitem")).toHaveCount(2);
+    // 窄窗口里提示也不挡输入区。
+    const toast = (await page.getByRole("dialog").filter({ hasText: "已经添加过" }).boundingBox())!;
+    expect(toast.y + toast.height).toBeLessThan((await list(page).boundingBox())!.y);
     await shot(page, "attachments-repeated");
     await transfer(box(page), "paste", [{ name: "说明.txt", text: "第二版" }]);
     await expect(list(page).getByRole("listitem")).toHaveCount(3);
