@@ -6,11 +6,12 @@ import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import { RequestError, type PanelStream } from "../lib/client";
 import { isCoordinator, superAgent } from "../lib/plugins";
-import { openPeerSession, selectSession } from "./actions";
+import { openPeerSession } from "./actions";
 import { clientFor, viewKey, type ViewRef } from "./connections";
 import { composerHost, managedProjects, sessionHost, useApp, type AppState, type HostState } from "./store";
 
-export const PANEL_WIDTH = { min: 320, initial: 460 };
+/** board 是 Domo 默认打开时的宽度。 */
+export const PANEL_WIDTH = { min: 320, initial: 460, board: 360 };
 /** 保留最近用过的这么多个任务或项目。 */
 const LIMIT = 50;
 
@@ -55,13 +56,15 @@ interface PanelsState {
   /** 整页存下的内容，键为页面 ID。离开再回来时交还给它。 */
   pages: Record<string, JsonValue>;
   maximized: boolean;
+  /** 刚打开过右侧边栏，窗口放不下时先收起左侧栏，见 layout.ts。 */
+  panelFirst: boolean;
   dragging: boolean;
 }
 
 const EMPTY: PlaceState = { open: false, width: PANEL_WIDTH.initial, tabs: [] };
 
 export const usePanels = create<PanelsState>()(persist((): PanelsState => ({
-  places: {}, badges: {}, targets: {}, pages: {}, maximized: false, dragging: false,
+  places: {}, badges: {}, targets: {}, pages: {}, maximized: false, panelFirst: false, dragging: false,
 }), {
   name: "tenon:panels",
   partialize: ({ places }) => ({ places }),
@@ -85,12 +88,33 @@ function placeOf(state: AppState): Place {
 }
 
 export const usePlace = () => useApp(useShallow(placeOf));
-export const usePlaceState = (key: string) => usePanels((state) => state.places[key] ?? EMPTY);
-const currentPlace = () => placeOf(useApp.getState());
+export const currentPlace = () => placeOf(useApp.getState());
+
+/** 没动过右侧边栏的 Domo 默认打开它的任务面板，key 就是会话 ID。 */
+function initialState(board: { pluginId?: string; viewId?: string }): PlaceState {
+  const { pluginId, viewId } = board;
+  return pluginId && viewId ? { open: true, width: PANEL_WIDTH.board, tabs: [{ id: "board", pluginId, viewId }], active: "board" } : EMPTY;
+}
+
+function boardIds(state: AppState, key: string) {
+  // 插件停用后页签还在，可以从里面重新启用。
+  const host = sessionHost(state, key);
+  const pluginId = host?.features.pluginPanels ? superAgent(state.sessions[key]?.session?.plugins, host.plugins)?.pluginId : undefined;
+  return { pluginId, viewId: host?.plugins.find(({ manifest }) => manifest.id === pluginId)?.manifest.contributes.panels?.[0]?.id };
+}
+
+export const placeStateOf = (state: AppState, places: PanelsState["places"], key: string) => places[key] ?? initialState(boardIds(state, key));
+
+export function usePlaceState(key: string): PlaceState {
+  const saved = usePanels((state) => state.places[key]);
+  const { pluginId, viewId } = useApp(useShallow((state) => boardIds(state, key)));
+  return useMemo(() => saved ?? initialState({ pluginId, viewId }), [saved, pluginId, viewId]);
+}
 
 export function updatePlace(key: string, change: (place: PlaceState) => Partial<PlaceState>): void {
   usePanels.setState(({ places }) => {
-    const { [key]: place = EMPTY, ...others } = places;
+    const { [key]: _, ...others } = places;
+    const place = placeStateOf(useApp.getState(), places, key);
     // 最近改过的排在最后，超出时去掉最早的。
     return { places: Object.fromEntries([...Object.entries(others), [key, { ...place, ...change(place) }] as const].slice(-LIMIT)) };
   });
@@ -145,24 +169,20 @@ export function usePanelOptions(place: Place): { options: PanelOption[]; hidden:
   }, [host, place, session]);
 }
 
-export const togglePanels = (): void => {
-  if (useApp.getState().page) return;
-  updatePlace(currentPlace().key, ({ open }) => ({ open: !open }));
-};
-
 /** 在右侧边栏打开一个面板。已经打开的切过去，允许多个的面板另开一个。target 交给已打开的面板。 */
 export function openPanel(pluginId: string, viewId: string, { target }: { target?: PluginLink } = {}): void {
   const place = currentPlace();
   const { key, hostId } = place;
   const panel = panelOf(useApp.getState().hosts[hostId]?.plugins.find((plugin) => plugin.manifest.id === pluginId), viewId);
   if (!panel) return;
-  const { tabs, active } = usePanels.getState().places[key] ?? EMPTY;
+  const { tabs, active } = placeStateOf(useApp.getState(), usePanels.getState().places, key);
   const projectId = projectFor(place, panel, target);
   const same = tabs.filter((tab) => tab.pluginId === pluginId && tab.viewId === viewId && (!target || tab.projectId === projectId));
   const existing = panel.multiple && !target ? undefined : same.find((tab) => tab.id === active) ?? same.at(-1);
   const tab = existing ?? { id: crypto.randomUUID(), pluginId, viewId, projectId };
   if (target) usePanels.setState(({ targets }) => ({ targets: { ...targets, [tab.id]: [...targets[tab.id] ?? [], target] } }));
   updatePlace(key, () => ({ open: true, active: tab.id, tabs: existing ? tabs : [...tabs, tab] }));
+  usePanels.setState({ panelFirst: true });
 }
 
 /** 这个任务是总管时，它的任务面板。插件停用或没有面板时返回 undefined。 */
@@ -182,13 +202,6 @@ export function listContent(state: AppState, hostId: string, view: ViewRef) {
 
 /** 原生视图给自己标的角标。 */
 export const useViewBadge = (hostId: string, view: ViewRef) => useApp((state) => listContent(state, hostId, view)?.badge);
-
-/** 打开一个总管，并展开它的任务面板。 */
-export function openAgent(sessionId: string): void {
-  selectSession(sessionId);
-  const board = boardOf(useApp.getState(), sessionId);
-  if (board) openPanel(board.plugin.manifest.id, board.panel.id);
-}
 
 /** 能打开这类内容的面板，没有时返回 undefined。 */
 export function openerFor(state: AppState, type: PluginLink["type"]): PanelOption | undefined {

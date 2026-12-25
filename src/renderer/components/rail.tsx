@@ -9,7 +9,8 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
 import { newDraft, selectSession, setPage } from "@/state/actions";
-import { shownHostIds, toggleSidebar, useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
+import { toggleSidebar, useLeftOpen, useSidebarOpen } from "@/state/layout";
+import { shownHostIds, useShell, useShownHosts } from "@/state/shell";
 import { isFullPage, parsePage, useApp, type AppState } from "@/state/store";
 import { HostsMenu } from "./computers/hosts-menu";
 import { PanelIcon } from "./panels/panel-icon";
@@ -18,15 +19,14 @@ import { railButton } from "./rail-button";
 import { useNeeds } from "./sidebar/needs-you";
 import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
-/** 图标下面写名称，带快捷键的悬停显示。 */
+/** 只有图标，名称和快捷键悬停显示。 */
 function RailButton({ icon: Icon, label, description, keys, active, onClick, children }: {
   icon: IconType | PluginIcon; label: string; description?: string; keys?: string; active?: boolean; onClick(): void; children?: ReactNode;
 }) {
   return (
     <Tooltip content={label} shortcut={keys} side="right">
-      <button type="button" aria-description={description} aria-current={active || undefined} onClick={onClick} className={railButton}>
+      <button type="button" aria-label={label} aria-description={description} aria-current={active || undefined} onClick={onClick} className={railButton}>
         {typeof Icon === "string" ? <PanelIcon name={Icon} weight={active ? "fill" : "regular"} /> : <Icon weight={active ? "fill" : "regular"} />}
-        <span className="max-w-full truncate">{label}</span>
         {children}
       </button>
     </Tooltip>
@@ -40,7 +40,7 @@ function NewButton() {
     <Tooltip content={t("app.newSession")} shortcut={shortcut("N")} side="right">
       <button
         type="button" aria-label={t("app.newSession")} aria-current={active || undefined} onClick={() => newDraft()}
-        className="no-drag flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sunken"
+        className="no-drag flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sunken"
       >
         <NotePencilIcon className="size-icon-nav" />
       </button>
@@ -106,7 +106,7 @@ function TasksButton() {
       active={!full && (!!selectedId || topic)} onClick={openTasks}
     >
       {badge > 0 && (
-        <span aria-hidden data-badge className="absolute top-1 left-[calc(50%+4px)] flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-micro leading-none font-semibold text-sidebar tabular-nums">
+        <span aria-hidden data-badge className="absolute -top-0.5 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-micro leading-none font-semibold text-sidebar tabular-nums ring-2 ring-sunken">
           {badge > 99 ? "99+" : badge}
         </span>
       )}
@@ -125,9 +125,11 @@ function PageButton({ id }: { id: NonNullable<AppState["page"]> }) {
   return icon && title ? <RailButton icon={icon} label={title} active={active} onClick={() => togglePage(id, active)} /> : null;
 }
 
-/** 左侧面板里最左一条图标栏，收起侧栏后仍保留。macOS 的窗口按钮在它顶上。 */
+/** 左侧面板里最左一条图标栏，收起侧栏后仍保留。它比 macOS 的窗口按钮窄，所以从窗口按钮下面开始，上面那条归侧栏。 */
 export function Rail() {
   const t = useT();
+  const open = useLeftOpen();
+  const sliding = useShell((state) => state.sliding && !state.dragging);
   const page = useApp((state) => state.page);
   const shown = useShownHosts();
   const picked = useShell((state) => state.pageHosts);
@@ -136,7 +138,10 @@ export function Rail() {
   return (
     <div
       role="group" aria-label={t("sidebar.entries")}
-      className={cn("drag quiet-scroll flex w-19 shrink-0 flex-col items-center gap-0.5 bg-sunken pb-2.5", isMac ? "pt-[54px]" : "pt-3")}
+      className={cn(
+        "drag quiet-scroll flex w-13 shrink-0 flex-col items-center gap-1 bg-sunken pt-2 pb-2",
+        isMac && open && "mt-11.5 rounded-tr-lg", sliding && "transition-[margin,border-radius] duration-slow",
+      )}
     >
       <NewButton />
       <NewMenu />

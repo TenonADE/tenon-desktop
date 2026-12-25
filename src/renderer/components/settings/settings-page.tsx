@@ -90,7 +90,7 @@ export function SettingsNav() {
   const t = useT();
   const section = useShell((state) => state.settings);
   return (
-    <div className="flex w-[calc(var(--side)-84px)] shrink-0 flex-col">
+    <div className="flex w-[calc(var(--side)-60px)] shrink-0 flex-col">
       <div className="drag flex h-12 shrink-0 items-center justify-end pr-2.5">
         <Button variant="ghost" className="no-drag h-8 rounded-full" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
       </div>

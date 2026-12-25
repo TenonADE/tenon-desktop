@@ -81,14 +81,13 @@ test("模拟 daemon · 收起侧栏或在整页时，“任务”显示需要你
   });
 });
 
-test("模拟 daemon · Domo 单独成组：多个 Domo 跨电脑，两种视图共用，离线置灰仍能打开，派出的任务归到项目", async () => {
+test("模拟 daemon · Domo 单独成组：多个 Domo 跨电脑，两种视图共用，离线置灰仍能打开，派出的任务不列出", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
     await expect(agents(page).getByRole("listitem")).toHaveCount(8);
-    // 派出的任务在自己的项目下，标明由谁派出，不在总管组里再列。
-    const worker = computer(page, "MacBook").getByRole("button", { name: /^受托：真机安装测试/ });
-    await expect(worker.getByRole("img", { name: "由 Domo 协调（唤醒） 派出" })).toBeVisible();
-    await expect(agents(page)).not.toContainText("受托：真机安装测试");
+    // 派出的任务不在项目下，也不在 Domo 下。
+    await expect(computer(page, "MacBook").getByText("检查移动端构建")).toBeVisible();
+    await expect(nav(page).getByText(/^受托：真机安装测试/)).toHaveCount(0);
 
     // MacBook 上的一个。
     const remote = agents(page).getByRole("button", { name: /^Domo：移动端/ }).first();
@@ -234,6 +233,7 @@ test("模拟 daemon · 英文界面：图标栏、Domo 组和远程连接的文�
     seedLanguage(join(home, "profile"), "en");
     const page = await start();
     await expect(nav(page).getByRole("region", { name: "Domo", exact: true })).toBeVisible();
+    await nav(page).getByRole("button", { name: /^Needs you: \d+$/ }).click();
     await expect(nav(page).getByRole("img", { name: /^Dispatched by / }).first()).toBeVisible();
     await page.getByRole("button", { name: "More ways to start" }).click();
     await expect(page.getByRole("menuitem", { name: "New Domo" })).toBeVisible();

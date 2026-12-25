@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { isMac } from "@/lib/shortcuts";
 import { newDraft, setPage } from "@/state/actions";
 import { goBack, goForward } from "@/state/navigation";
-import { togglePanels } from "@/state/panels";
-import { toggleOverview, toggleSidebar, useShell } from "@/state/shell";
+import { togglePanels, toggleSidebar } from "@/state/layout";
+import { toggleOverview, useShell } from "@/state/shell";
 
 const actions: Record<string, () => void> = {
   n: () => newDraft(),

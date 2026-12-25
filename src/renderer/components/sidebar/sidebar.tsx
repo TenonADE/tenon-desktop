@@ -7,7 +7,8 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { SidebarTasks } from "@/lib/sidebar-groups";
 import { pickProject, simulateDisconnect } from "@/state/actions";
-import { useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
+import { useSidebarOpen } from "@/state/layout";
+import { useShell, useShownHosts } from "@/state/shell";
 import { canAddProject, isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import { Activity, useActivity } from "./activity";
 import { Agents } from "./agents";
@@ -97,7 +98,7 @@ export function Sidebar() {
   const open = useSidebarOpen();
   const sliding = useShell((state) => state.sliding && !state.dragging);
   return (
-    <aside className={cn("flex w-[calc(var(--side)-84px)] shrink-0 flex-col", sliding && "transition-[visibility] duration-slow", !open && "invisible")}>
+    <aside className={cn("flex w-[calc(var(--side)-60px)] shrink-0 flex-col", sliding && "transition-[visibility] duration-slow", !open && "invisible")}>
       <SidebarTools />
       <Tasks />
       {mock && <div className="shrink-0 border-t border-line-subtle px-2 py-1"><MockFooter /></div>}

@@ -4,7 +4,7 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { commandError } from "../lib/mock/mock-daemon";
 import { RequestError, type PanelStream, type ProtocolClient } from "../lib/client";
 import { connections, type Connection } from "./connections";
-import { closeTab, livePanels, missing, openTarget, panelContext, switchProject, updateTab, usePanels, type PanelTab, type Place } from "./panels";
+import { closeTab, livePanels, missing, openTarget, panelContext, placeStateOf, switchProject, updatePlace, updateTab, usePanels, type PanelTab, type Place } from "./panels";
 import { emptySlice } from "./session-reducer";
 import { updateHost, useApp } from "./store";
 
@@ -114,5 +114,29 @@ it("总管里按项目工作的面板打开负责的项目：文件在哪个项�
   expect(missing(option, at, remote)).toBeUndefined();
   expect(missing(option, { ...at, projectId: undefined }, session)).toBeUndefined();
   expect(missing(option, { ...at, projectId: undefined }, remote)).toBe("project");
+  useApp.setState(before, true);
+});
+
+it("Domo 默认打开它的任务面板，停用插件也留着，关掉后记住；普通对话默认关着", () => {
+  const before = useApp.getState();
+  const boss: PluginInfo = {
+    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    manifest: { id: "boss", name: "Domo", version: "1.0.0", api: 1, entry: "main.mjs", contributes: {
+      coordinator: true, panels: [{ id: "board", title: "任务面板", icon: "list", kind: "native", requires: "session" }],
+    } },
+  };
+  const session = (id: string, extra: Partial<Session> = {}): Session =>
+    ({ type: "Session", id, projectId: "p", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {}, ...extra });
+  updateHost("local", { plugins: [boss], features: { ...before.hosts.local!.features, pluginPanels: true } });
+  useApp.setState({ sessions: {
+    domo: { ...emptySlice("domo"), session: session("domo", { plugins: [{ pluginId: "boss" }] }) }, plain: { ...emptySlice("plain"), session: session("plain") },
+  } });
+  const state = (key: string) => placeStateOf(useApp.getState(), usePanels.getState().places, key);
+  expect(state("domo")).toMatchObject({ open: true, tabs: [{ pluginId: "boss", viewId: "board" }] });
+  expect(state("plain").open).toBe(false);
+  updateHost("local", { plugins: [{ ...boss, enabled: false }] });
+  expect(state("domo").open).toBe(true);
+  updatePlace("domo", () => ({ open: false }));
+  expect(state("domo")).toMatchObject({ open: false, tabs: [{ viewId: "board" }] });
   useApp.setState(before, true);
 });

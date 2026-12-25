@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { localized, useT } from "@/i18n";
 import { watchPluginView } from "@/state/actions";
-import { boardOf, openPanel, togglePanels, usePlace, usePlaceState, useViewBadge, type PanelOption } from "@/state/panels";
+import { togglePanels, useLayout } from "@/state/layout";
+import { boardOf, openPanel, usePlace, usePlaceState, useViewBadge, type PanelOption } from "@/state/panels";
 import { useApp } from "@/state/store";
 import { PanelIcon } from "./panel-icon";
 
@@ -14,7 +15,8 @@ function Board({ hostId, sessionId, board: { plugin, panel } }: { hostId: string
   // 面板没打开时也要知道有几件在等。
   useEffect(() => watchPluginView(hostId, { pluginId, viewId, sessionId }), [hostId, pluginId, viewId, sessionId]);
   const count = useViewBadge(hostId, { pluginId, viewId, sessionId });
-  const { open, tabs, active } = usePlaceState(usePlace().key);
+  const { tabs, active } = usePlaceState(usePlace().key);
+  const open = useLayout((layout) => layout.panel !== "hidden");
   const shown = open && tabs.some((tab) => tab.id === active && tab.pluginId === pluginId && tab.viewId === viewId);
   const title = localized(panel.title);
   return (

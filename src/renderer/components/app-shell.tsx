@@ -4,16 +4,18 @@ import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { isMac } from "@/lib/shortcuts";
 import { newTopic, openSession, setPage } from "@/state/actions";
-import { SIDEBAR, useLeftOpen, useShell } from "@/state/shell";
-import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp, useSessionAvatar } from "@/state/store";
+import { useLayout, useLeftOpen } from "@/state/layout";
+import { boardOf } from "@/state/panels";
+import { MAIN_SPACE, SIDEBAR, useShell } from "@/state/shell";
+import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
 import { DisplayDialog } from "./computers/display-dialog";
 import { AddHostDialog, RemoveHostDialog, RemoveProjectDialog } from "./computers/host-dialogs";
 import { DirectoryDialog } from "./computers/directory-dialog";
 import { ConnectHostDialog } from "./connect-host-dialog";
-import { DomoAvatar } from "./domo-avatar";
 import { HistoryDialog } from "./history-dialog";
 import { Home } from "./home";
 import { Lightbox } from "./lightbox";
@@ -30,10 +32,9 @@ import { Rail } from "./rail";
 import { SessionSettings } from "./settings/session-settings";
 import { SettingsNav, SettingsPage } from "./settings/settings-page";
 import { SuperAgentPage } from "./settings/super-agent-page";
-import { MAIN_SPACE, ResizeHandle } from "./sidebar/resize-handle";
-import { useAgentStatus } from "./sidebar/agents";
+import { ResizeHandle } from "./sidebar/resize-handle";
+import { AgentMark } from "./sidebar/agents";
 import { SidebarDialogs } from "./sidebar/dialogs";
-import { useNeeds } from "./sidebar/needs-you";
 import { Sidebar } from "./sidebar/sidebar";
 import { Place } from "./sidebar/tall-task";
 import { WindowTools } from "./sidebar/toolbar";
@@ -58,15 +59,6 @@ function MainLink({ id }: { id: string }) {
   );
 }
 
-/** Domo 标题前的头像，状态和侧栏里那一行相同，下级任务的状态不算。 */
-function AgentMark({ id }: { id: string }) {
-  const avatar = useSessionAvatar(id);
-  const { rows } = useNeeds();
-  const note = rows.find((row) => row.id === id)?.note;
-  const { mood } = useAgentStatus(id, note);
-  return <DomoAvatar {...avatar} id={id} mood={mood} size="34px" />;
-}
-
 function Header() {
   const t = useT();
   const selectedId = useApp((state) => state.selectedId);
@@ -75,14 +67,15 @@ function Header() {
   const topicOf = useApp((state) => selectedId ? state.sessions[selectedId]?.session?.topicOf : state.draft.topic?.mainId);
   const canOpen = useApp((state) => agent && composerHost(state).connection.status === "open" && composerHost(state).features.topics);
   const runtime = useApp((state) => selectedId ? sessionRuntimeLabel(state, selectedId) : undefined);
-  const panels = useApp((state) => composerHost(state).features.plugins);
+  // Domo 的右侧边栏由任务面板的按钮开合。
+  const panels = useApp((state) => composerHost(state).features.plugins && !(selectedId && boardOf(state, selectedId)));
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
   const heading = title ?? t(topicOf ? "topic.new" : "app.newSession");
   return (
     <TopBar>
       {!selectedId && !topicOf ? <><h1 className="sr-only">{heading}</h1><span className="flex-1" /></> : (
         <div className="glass -ml-2 flex h-11.5 min-w-0 flex-1 items-center gap-2.5 rounded-full pr-4 pl-1.5">
-          {selectedId ? agent ? <AgentMark id={selectedId} /> : <TaskAvatar id={selectedId} size="34px" /> : <TaskAvatar id={topicOf!} size="34px" />}
+          {selectedId ? agent ? <AgentMark id={selectedId} size="34px" /> : <TaskAvatar id={selectedId} size="34px" /> : <TaskAvatar id={topicOf!} size="34px" />}
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-2">
               {topicOf && <MainLink id={topicOf} />}
@@ -90,12 +83,16 @@ function Header() {
               {selectedId && <MirrorPill sessionId={selectedId} />}
               {unattended && <Pill className="border-status-waiting text-status-waiting"><ShieldCheckIcon />{t("app.unattended")}</Pill>}
             </div>
-            {selectedId && <div className="flex min-w-0 items-center text-meta leading-tight text-fg-muted"><Place id={selectedId} />{runtime && <span className="shrink-0 whitespace-pre"> · {runtime}</span>}</div>}
+            {selectedId && <div className="flex min-w-0 items-center overflow-hidden text-meta leading-tight text-fg-muted"><Place id={selectedId} />{runtime && <span className="min-w-0 shrink-[99] truncate whitespace-pre"> · {runtime}</span>}</div>}
           </div>
         </div>
       )}
       <div className={cn("glass no-drag flex shrink-0 items-center gap-0.5 rounded-full empty:hidden [&_button]:h-8 [&_button]:min-w-8", selectedId && "h-11.5 px-1.75")}>
-        {selectedId && canOpen && <Button variant="ghost" size="sm" onClick={() => newTopic(selectedId)}><ChatsIcon />{t("topic.open")}</Button>}
+        {selectedId && canOpen && (
+          <Button variant="ghost" size="sm" aria-label={t("topic.open")} title={t("topic.open")} onClick={() => newTopic(selectedId)}>
+            <ChatsIcon /><span className="hidden @min-[680px]:inline">{t("topic.open")}</span>
+          </Button>
+        )}
         {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
         {selectedId && <OverviewButton sessionId={selectedId} />}
         {selectedId && <BoardButton sessionId={selectedId} />}
@@ -116,12 +113,16 @@ function Task() {
     if (settings && !agent) setPage(undefined);
   }, [settings, agent]);
   const covered = settings && agent;
+  const behind = useLayout(({ panel }) => panel === "full");
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div inert={covered} className={cn("flex min-h-0 flex-1 flex-col", covered && "invisible")}>
         <DropArea>
           <Header />
-          {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
+          {/* 右侧边栏占满时盖住对话，看不见的内容不接按键和焦点。 */}
+          <div inert={behind} className="flex min-h-0 flex-1 flex-col">
+            {selectedId ? <TaskView sessionId={selectedId} /> : <Home />}
+          </div>
         </DropArea>
       </div>
       {covered && <SuperAgentPage key={selectedId} id={selectedId!} host={host} />}
@@ -146,8 +147,9 @@ function LeftPanel() {
   return (
     <div
       className={cn(
-        "relative my-2 ml-2 flex shrink-0 overflow-hidden rounded-xl bg-sidebar shadow-2", open ? "w-[calc(var(--side)-8px)]" : "w-19",
-        sliding && "transition-[width] duration-slow",
+        "relative my-2 ml-2 flex shrink-0 overflow-hidden rounded-xl bg-sidebar shadow-2", open ? "w-[calc(var(--side)-8px)]" : "w-13",
+        // 只剩图标栏时从 macOS 的窗口按钮下面开始，图标的位置不变。
+        !open && isMac && "mt-13.5", sliding && "transition-[width,margin] duration-slow",
       )}
     >
       <Rail />

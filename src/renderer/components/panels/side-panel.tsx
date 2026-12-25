@@ -1,6 +1,6 @@
 // 右侧边栏：标签、开合、宽度和最大化。内容全部来自插件。
-import { ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, FolderIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, FolderIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
@@ -10,38 +10,18 @@ import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { openPlugins } from "@/state/actions";
+import { backToChat, MARGIN, togglePanels, useLayout } from "@/state/layout";
 import {
-  closeTab, openPanel, PANEL_WIDTH, panelContext, panelOf, placeSession, switchProject, togglePanels, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
+  closeTab, openPanel, PANEL_WIDTH, panelContext, panelOf, placeSession, switchProject, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
   type PanelOption, type PanelTab, type Place,
 } from "@/state/panels";
-import { RAIL, SIDEBAR, useShell } from "@/state/shell";
+import { RAIL } from "@/state/shell";
 import { managedProjects, useApp } from "@/state/store";
-import { MAIN_SPACE } from "../sidebar/resize-handle";
 import { PanelBody } from "./panel-body";
 import { PanelIcon } from "./panel-icon";
 import { PanelNote } from "./panel-note";
 
-/** 图标栏 52，加左边距 8。 */
-const MARGIN = 8;
-
 const optionKey = ({ plugin, panel }: PanelOption) => `${plugin.manifest.id}/${panel.id}`;
-
-/** 主区让出 420 后还放得下最小宽度就并排，否则盖在主区上面。 */
-function useLayout(wanted: number): { docked: boolean; width: number; max: number } {
-  const [window_, setWindow] = useState(window.innerWidth);
-  useEffect(() => {
-    const measure = () => setWindow(window.innerWidth);
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
-  const open = useShell((state) => state.open);
-  const side = useShell((state) => state.width);
-  const left = open ? Math.max(SIDEBAR.min, Math.min(side, window_ - MAIN_SPACE)) : RAIL;
-  const beside = window_ - left - MAIN_SPACE - MARGIN;
-  const docked = beside >= PANEL_WIDTH.min;
-  const max = docked ? beside : window_ - RAIL - MARGIN;
-  return { docked, max, width: Math.max(PANEL_WIDTH.min, Math.min(wanted, max)) };
-}
 
 function Handle({ place, width, max }: { place: Place; width: number; max: number }) {
   const t = useT();
@@ -169,11 +149,13 @@ function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PanelTab; onS
 
 function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
   const t = useT();
-  const { tabs, active, width: wanted } = usePlaceState(place.key);
+  const { tabs, active } = usePlaceState(place.key);
   const { options, hidden: more } = usePanelOptions(place);
-  const maximized = usePanels((state) => state.maximized);
-  const sidebar = useShell((state) => state.open);
-  const { docked, width, max } = useLayout(wanted);
+  const full = useLayout(({ panel }) => panel === "full");
+  const narrow = useLayout((layout) => layout.narrow);
+  const sidebar = useLayout((layout) => layout.sidebar);
+  const width = useLayout((layout) => layout.width);
+  const max = useLayout((layout) => layout.max);
   const [closing, setClosing] = useState<{ tab: PanelTab; title: string; then(): void }>();
   // 点开过的才加载，之后切走也留着。
   const [seen, setSeen] = useState<string[]>([]);
@@ -191,19 +173,23 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
     document.getElementById(`tab-${next.id}`)?.focus();
   };
 
-  const style: CSSProperties = maximized ? { left: `calc(${sidebar ? "var(--side)" : `${RAIL}px`} + ${MARGIN}px)` } : { width };
   return (
     <aside
-      aria-label={t("panels.title")} hidden={hidden} style={style}
+      aria-label={t("panels.title")} hidden={hidden} style={full ? { left: `calc(${sidebar ? "var(--side)" : `${RAIL}px`} + ${MARGIN}px)` } : { width }}
       className={cn(
         "flex flex-col overflow-hidden rounded-xl bg-app shadow-2",
-        maximized ? "absolute inset-y-2 right-2 z-30" : docked ? "relative my-2 mr-2 shrink-0" : "absolute inset-y-2 right-2 z-30",
+        // 占满时盖住对话，标题栏还在上面。
+        full ? "absolute top-16 right-2 bottom-2 z-10" : "relative my-2 mr-2 shrink-0",
         hidden && "hidden",
       )}
     >
-      {!maximized && <Handle place={place} width={width} max={max} />}
-      {/* 最大化且侧栏收起时，给左上角的窗口按钮让位。 */}
-      <div className={cn("drag flex h-12 shrink-0 items-center gap-1 pr-3 pl-3", maximized && !sidebar && "pl-28")}>
+      {!full && <Handle place={place} width={width} max={max} />}
+      <div className="drag flex h-12 shrink-0 items-center gap-1 px-3">
+        {full && (
+          <Button variant="ghost" size="sm" className="no-drag mr-1 shrink-0 bg-selected font-semibold text-link hover:bg-selected hover:text-link" onClick={backToChat}>
+            <ArrowLeftIcon />{t("panels.back")}
+          </Button>
+        )}
         <div role="tablist" aria-label={t("panels.tabs")} onKeyDown={move} className="quiet-scroll flex min-w-0 items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => <Tab key={tab.id} place={place} tab={tab} active={tab.id === active} onClose={(title) => close(tab, title)} />)}
         </div>
@@ -220,12 +206,14 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
           </Menu>
         )}
         <div className="no-drag ml-auto flex shrink-0 items-center gap-1">
-          <Tooltip content={t(maximized ? "panels.restore" : "panels.maximize")} side="bottom">
-            <Button variant="ghost" size="icon-sm" aria-label={t(maximized ? "panels.restore" : "panels.maximize")} aria-pressed={maximized}
-              onClick={() => usePanels.setState({ maximized: !maximized })}>
-              {maximized ? <ArrowsInSimpleIcon /> : <ArrowsOutSimpleIcon />}
-            </Button>
-          </Tooltip>
+          {!narrow && (
+            <Tooltip content={t(full ? "panels.restore" : "panels.maximize")} side="bottom">
+              <Button variant="ghost" size="icon-sm" aria-label={t(full ? "panels.restore" : "panels.maximize")} aria-pressed={full}
+                onClick={() => usePanels.setState({ maximized: !full })}>
+                {full ? <ArrowsInSimpleIcon /> : <ArrowsOutSimpleIcon />}
+              </Button>
+            </Tooltip>
+          )}
           <Tooltip content={t("panels.collapse")} shortcut={shortcut("\\")} side="bottom">
             <Button variant="ghost" size="icon-sm" aria-label={t("panels.collapse")} onClick={togglePanels}><SidebarSimpleIcon /></Button>
           </Tooltip>
@@ -264,7 +252,6 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
 /** 切换任务时换一组标签，收起时只是隐藏。插件页和设置页不显示。 */
 export function SidePanel() {
   const place = usePlace();
-  const { open } = usePlaceState(place.key);
-  const page = useApp((state) => state.page);
-  return <Panels key={place.key} place={place} hidden={!open || !!page} />;
+  const hidden = useLayout(({ panel }) => panel === "hidden");
+  return <Panels key={place.key} place={place} hidden={hidden} />;
 }

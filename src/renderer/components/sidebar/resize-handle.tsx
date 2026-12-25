@@ -1,10 +1,9 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { useT } from "@/i18n";
-import { RAIL, SIDEBAR, useShell } from "@/state/shell";
+import { useSidebarOpen } from "@/state/layout";
+import { usePanels } from "@/state/panels";
+import { MAIN_SPACE, RAIL, SIDEBAR, useShell } from "@/state/shell";
 import { isFullPage, useApp } from "@/state/store";
-
-/** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
-export const MAIN_SPACE = 428;
 
 const clamp = (width: number) => Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, window.innerWidth - MAIN_SPACE, width));
 
@@ -12,20 +11,25 @@ const clamp = (width: number) => Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, win
 export function ResizeHandle() {
   const t = useT();
   const width = useShell((state) => state.width);
-  const open = useShell((state) => state.open);
+  const open = useSidebarOpen();
   const full = useApp(isFullPage);
   const before = useRef(width);
+  // 右侧边栏占着侧栏的地方时，拉出侧栏就让它让开。
+  const show = (next: number, dragging = false) => {
+    useShell.setState({ open: true, dragging, width: next });
+    usePanels.setState({ panelFirst: false });
+  };
   const drag = (event: PointerEvent<HTMLElement>) => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     // 拖到收起时会先经过最小宽度，展开后应回到拖动前的宽度。
     if (event.clientX < SIDEBAR.min / 2) useShell.setState({ open: false, dragging: true, width: before.current });
-    else useShell.setState({ open: true, dragging: true, width: clamp(event.clientX) });
+    else show(clamp(event.clientX), true);
   };
   const nudge = (event: KeyboardEvent) => {
     const step = { ArrowLeft: -10, ArrowRight: 10 }[event.key];
     if (!step) return;
     event.preventDefault();
-    useShell.setState({ open: true, width: clamp(width + step) });
+    show(clamp(width + step));
   };
   if (full) return null;
   return (
@@ -43,7 +47,7 @@ export function ResizeHandle() {
       }}
       onPointerMove={drag}
       onLostPointerCapture={() => useShell.setState({ dragging: false })}
-      onDoubleClick={() => useShell.setState({ open: true, width: SIDEBAR.initial })}
+      onDoubleClick={() => show(SIDEBAR.initial)}
       onKeyDown={nudge}
       className="no-drag group absolute inset-y-0 z-20 w-3 -translate-x-1/2 cursor-col-resize touch-none outline-none"
       style={{ left: open ? "var(--side)" : RAIL }}

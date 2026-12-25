@@ -4,12 +4,14 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import type { RecentRange } from "../lib/sidebar-groups";
-import { composerHost, isFullPage, LOCAL_HOST, useApp, type AppState } from "./store";
+import { composerHost, LOCAL_HOST, useApp, type AppState } from "./store";
 
-/** 左侧面板的右边缘，含窗口边距 8 和 76 的图标栏。 */
-export const SIDEBAR = { min: 332, max: 568, initial: 412 };
+/** 左侧面板的右边缘，含窗口边距 8 和 52 的图标栏。 */
+export const SIDEBAR = { min: 308, max: 544, initial: 388 };
 /** 收起侧栏后只剩图标栏时的右边缘。 */
-export const RAIL = 84;
+export const RAIL = 60;
+/** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
+export const MAIN_SPACE = 428;
 
 export type SettingsSection = "general" | "appearance" | "assistant" | "computers" | "delegation" | "shortcuts";
 
@@ -90,24 +92,6 @@ export const useShell = create<ShellState>()(persist((): ShellState => ({
 
 /** 项目 ID 只在一台电脑内唯一，加上电脑 ID。 */
 export const groupKey = (hostId: string | undefined, id: string) => `${hostId ?? "local"}/${id}`;
-
-/** 侧栏是否显示。插件页、插件整页和设置不带侧栏，离开后恢复原来的状态。 */
-export function useSidebarOpen(): boolean {
-  const open = useShell((state) => state.open);
-  const full = useApp(isFullPage);
-  return open && !full;
-}
-
-/** 左侧面板除了图标栏还显示内容：侧栏，或者设置的分类。 */
-export function useLeftOpen(): boolean {
-  const open = useSidebarOpen();
-  const settings = useApp(({ page }) => page === "settings");
-  return open || settings;
-}
-
-export function toggleSidebar(): void {
-  if (!isFullPage(useApp.getState())) useShell.setState(({ open }) => ({ open: !open, sliding: true }));
-}
 
 useApp.subscribe(({ page }, before) => {
   if (page !== before.page) useShell.setState({ sliding: false });
