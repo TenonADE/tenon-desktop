@@ -3,6 +3,7 @@ import type { InvokePluginAction, PluginAction, PluginActionField, PluginActionV
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
+import { inputClass, selectClass } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -12,7 +13,6 @@ import { fieldDefault } from "@/lib/plugins";
 import { errorText, invokePluginAction } from "@/state/actions";
 import { isScratch, useApp } from "@/state/store";
 
-const inputClass = "h-row min-w-0 flex-1 rounded-md border border-line bg-sunken px-2 text-meta outline-none focus:border-line-strong";
 
 /** 宿主选择器的候选项来自桌面端已有的任务、项目和已配对电脑。 */
 function useSelectorOptions(hostId: string, source: PluginActionField["source"]): { id: string; name: string }[] {
@@ -39,10 +39,10 @@ function Field({ hostId, field, value, onChange }: {
     <label className="flex items-center gap-2 text-meta">
       <span className="w-20 shrink-0 truncate text-fg-muted">{title}</span>
       {field.type === "text" ? (
-        <input aria-label={title} className={cn(inputClass, "selectable")} value={value as string}
+        <input aria-label={title} className={cn(inputClass, "flex-1")} value={value as string}
           onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <select aria-label={title} className={inputClass} value={value as string}
+        <select aria-label={title} className={cn(selectClass, "flex-1")} value={value as string}
           onChange={(event) => onChange(event.target.value)}>
           {field.type === "selector" && <option value="">{t("plugin.choose")}</option>}
           {field.type === "enum"
@@ -123,7 +123,7 @@ export function ActionForm({ initial, ...props }: ActionProps & { initial?: Plug
   }
 
   return (
-    <form aria-label={t("plugin.actionLabel", { title })} onSubmit={submit} className="flex flex-col gap-1.5 rounded-md border border-line-subtle p-2">
+    <form aria-label={t("plugin.actionLabel", { title })} onSubmit={submit} className="flex flex-col gap-1.5 rounded-md bg-sunken p-2.5">
       {action.fields.map((field) => (
         <Field key={field.id} hostId={props.hostId} field={field} value={values[field.id] ?? fieldDefault(field)}
           onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />

@@ -8,7 +8,7 @@ export function Contributions({ manifest }: { manifest: PluginManifest }) {
   const rows = contributionRows(manifest);
   return (
     <div className="text-meta">
-      <div className="mb-1 text-fg-muted">{t("plugin.permissions", { restart: restartText(manifest) })}</div>
+      <div className="mb-1 font-semibold text-link">{t("plugin.permissions", { restart: restartText(manifest) })}</div>
       {rows.length ? (
         <ul aria-label={t("plugin.contributionsOf", { name: localized(manifest.name) })} className="flex flex-col gap-1">
           {rows.map((row) => (

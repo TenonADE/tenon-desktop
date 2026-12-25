@@ -1,20 +1,26 @@
-// 外观：深浅、强调色、主题文件和活动视图的最近范围。偏好和导入的主题保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
-import { TrashIcon } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
-import type { Appearance, BuiltinTheme, TextSize } from "../../../shared/theme";
+// 外观：预览、深浅、字号、主题、强调色、背景、主题文件和活动视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
+import { PaletteIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { useRef, type CSSProperties } from "react";
+import type { Appearance, Background, BuiltinTheme, TextSize, Tone } from "../../../shared/theme";
+import { themeSample } from "../../../shared/theme";
 import { builtinThemes } from "../../../shared/theme-tokens.gen";
+import { ToolIcon } from "@/components/thread/steps";
 import { Button } from "@/components/ui/button";
+import { DiffCount } from "@/components/thread/sections";
+import { Segmented } from "@/components/ui/segmented";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { RECENT_RANGES } from "@/lib/sidebar-groups";
 import { errorText } from "@/state/actions";
 import { useShell } from "@/state/shell";
-import { changeTheme, importTheme, removeTheme, useTheme } from "@/theme";
+import { changeTheme, importTheme, removeTheme, setWallImage, useTheme } from "@/theme";
+import { SettingsGroup, SettingsRow } from "./group";
 
 const MODES = ["system", "light", "dark"] as const satisfies readonly Appearance[];
-
+const TONES = ["graphite", "navy"] as const satisfies readonly Tone[];
 const SIZES = ["small", "standard", "large"] as const satisfies readonly TextSize[];
+const BACKGROUNDS = ["theme", "plain", "image"] as const satisfies readonly Background[];
 
 const ACCENTS = [
   ["#116ab6", "theme.accentBlue"],
@@ -24,48 +30,134 @@ const ACCENTS = [
   ["#b23767", "theme.accentRose"],
 ] as const;
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+const swatchClass = "grid size-6.5 shrink-0 place-items-center rounded-full text-white outline-offset-2 outline-focus focus-within:outline-2 focus-visible:outline-2";
+
+/** 一问一答的小样，随下面的选择变化。 */
+function Preview() {
+  const t = useT();
   return (
-    <div className="flex min-h-9 items-center gap-3 text-meta">
-      <span className="min-w-0 flex-1 text-fg-muted">{label}</span>
-      {children}
-    </div>
+    <section aria-label={t("theme.preview")} className="wall mb-3.5 flex flex-col gap-2 rounded-lg px-4 py-3.5 text-body">
+      <div className="max-w-[76%] self-end rounded-lg bg-mine px-3 py-1.75 text-fg shadow-1">
+        {t("theme.previewAsk")}<time className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-body">14:21</time>
+      </div>
+      <div className="max-w-[88%] self-start rounded-lg bg-raised px-3.5 py-2 text-fg-body shadow-1">
+        <p className="flex h-row min-w-0 items-center gap-2 text-ui">
+          <ToolIcon kind="edit" /><span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
+          <span className="truncate font-mono text-code text-fg-muted">src/settings/appearance.tsx</span>
+          <span className="font-mono text-code"><DiffCount additions={42} deletions={6} /></span>
+        </p>
+        <p className="mt-1">{t("theme.previewReply")}</p>
+      </div>
+    </section>
   );
 }
 
-function Swatch({ label, checked, color, onSelect }: { label: string; checked: boolean; color?: string; onSelect: () => void }) {
+function ThemeTile({ id, name, selected }: { id: string; name: string; selected: boolean }) {
+  const t = useT();
+  const theme = useTheme();
+  const removable = !Object.hasOwn(builtinThemes, id);
   return (
-    <button
-      type="button" role="radio" aria-checked={checked} aria-label={label} title={label} onClick={onSelect}
-      className={cn("size-icon-nav rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-focus", checked && "ring-2 ring-fg-muted ring-offset-2 ring-offset-raised")}
-      style={{ background: color ?? "linear-gradient(135deg, var(--tn-text-tertiary) 50%, var(--tn-surface-selected) 50%)" }}
-    />
-  );
-}
-
-function Choice<T extends string>({ label, options, value, disabled, onChange }: {
-  label: string; options: { value: T; label: string }[]; value: T; disabled?: boolean; onChange(value: T): void;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-md bg-sunken p-0.5">
-      {options.map((option) => (
-        <button
-          key={option.value} type="button" role="radio" aria-checked={value === option.value} disabled={disabled} onClick={() => onChange(option.value)}
-          className={cn("h-button-sm rounded-sm px-2.5 text-fg-muted disabled:opacity-60", value === option.value && "bg-selected text-fg")}
+    <div className="group relative">
+      <button
+        type="button" role="radio" aria-checked={selected} aria-label={name} onClick={() => run(changeTheme({ themeId: id }), t)}
+        className={cn("grid w-full justify-items-center gap-1.5 text-meta outline-none", selected ? "font-semibold text-link" : "text-fg-muted hover:text-fg")}
+      >
+        <span
+          style={{ ...themeSample(theme, id), "--wall-image": "initial" } as CSSProperties}
+          className={cn("wall relative h-23 w-full rounded-md inset-ring inset-ring-line-subtle outline-offset-2 outline-focus group-has-focus-visible:outline-2", selected && "outline-2")}
         >
-          {option.label}
-        </button>
-      ))}
+          <i className="absolute top-3 right-2 h-3.75 w-[54%] rounded-full bg-mine" />
+          <i className="absolute top-8.5 left-2 h-3.75 w-[62%] rounded-full bg-raised" />
+          <i className="absolute right-2 bottom-2.25 size-4.5 rounded-full bg-vivid" />
+        </span>
+        <span className="max-w-full truncate">{name}</span>
+      </button>
+      {removable && (
+        <Button
+          size="icon-sm" aria-label={t("theme.removeOf", { name })} title={t("theme.remove")} onClick={() => run(removeTheme(id), t)}
+          className="absolute top-1 left-1 bg-raised opacity-0 shadow-1 group-focus-within:opacity-100 group-hover:opacity-100"
+        >
+          <TrashIcon />
+        </Button>
+      )}
     </div>
   );
 }
+
+function Accents() {
+  const t = useT();
+  const theme = useTheme();
+  const { accent } = theme;
+  const custom = accent !== null && !ACCENTS.some(([color]) => color === accent);
+  return (
+    <div role="radiogroup" aria-label={t("theme.accent")} className="flex shrink-0 items-center gap-2.5">
+      <button
+        type="button" role="radio" aria-checked={!accent} aria-label={t("theme.accentDefault")} title={t("theme.accentDefault")}
+        onClick={() => run(changeTheme({ accent: null }), t)} style={themeSample(theme, theme.themeId) as CSSProperties}
+        className={cn(swatchClass, "bg-accent", !accent && "outline-2")}
+      >
+        <PaletteIcon aria-hidden className="size-3.5" />
+      </button>
+      {ACCENTS.map(([color, label]) => (
+        <button
+          key={color} type="button" role="radio" aria-checked={accent === color} aria-label={t(label)} title={t(label)}
+          onClick={() => run(changeTheme({ accent: color }), t)} style={{ background: color }} className={cn(swatchClass, accent === color && "outline-2")}
+        />
+      ))}
+      <label
+        title={t("theme.accentCustom")} className={cn(swatchClass, "relative overflow-hidden", custom && "outline-2")}
+        style={{ background: custom ? accent : "conic-gradient(#e5534b, #f0a02b, #4bb36b, #2a8df0, #8774e1, #e5534b)" }}
+      >
+        <PlusIcon aria-hidden weight="bold" className="size-3.5" />
+        <input
+          type="color" aria-label={t("theme.accentCustom")} value={accent ?? ACCENTS[0][0]} className="absolute inset-0 size-full opacity-0"
+          onChange={(event) => run(changeTheme({ accent: event.target.value }), t)}
+        />
+      </label>
+    </div>
+  );
+}
+
+function Wall() {
+  const t = useT();
+  const files = useRef<HTMLInputElement>(null);
+  const { background, veil } = useTheme();
+  const label = (value: Background) => t(value === "image" && background === "image" ? "theme.wall.change" : `theme.wall.${value}`);
+  return (
+    <>
+      <SettingsRow label={t("theme.wall")}>
+        <Segmented
+          label={t("theme.wall")} options={BACKGROUNDS.map((value) => ({ value, label: label(value) }))} value={background}
+          onChange={(value) => value === "image" ? files.current!.click() : run(changeTheme({ background: value }), t)}
+        />
+        <input
+          ref={files} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label={t("theme.wall.file")}
+          onChange={({ target }) => {
+            const file = target.files?.[0];
+            target.value = "";
+            if (file) setWallImage(file).catch(() => toastError(t("theme.failed"), t("theme.wall.unreadable")));
+          }}
+        />
+      </SettingsRow>
+      {background === "image" && (
+        <SettingsRow label={t("theme.veil")} hint={t("theme.veilHint")}>
+          <input
+            type="range" min={0} max={80} defaultValue={veil} aria-label={t("theme.veil")} className="w-45 accent-link"
+            onChange={(event) => run(changeTheme({ veil: Number(event.target.value) }), t)}
+          />
+        </SettingsRow>
+      )}
+    </>
+  );
+}
+
+const run = (action: Promise<unknown>, t: ReturnType<typeof useT>) => void action.catch((error) => toastError(t("theme.failed"), errorText(error)));
 
 export function AppearanceSettings() {
   const t = useT();
-  const { appearance, size, accent, themeId, themes, theme } = useTheme();
+  const { appearance, tone, size, themeId, themes, theme } = useTheme();
   const range = useShell((state) => state.recentRange);
   const fixed = theme && !(theme.light && theme.dark) ? (theme.light ? "light" : "dark") : undefined;
-  const run = (action: Promise<unknown>) => void action.catch((error) => toastError(t("theme.failed"), errorText(error)));
 
   async function pickFile() {
     const result = await importTheme();
@@ -79,58 +171,51 @@ export function AppearanceSettings() {
 
   return (
     <div>
-      <Row label={fixed ? t("theme.modeFixed") : t("theme.mode")}>
-        <Choice
-          label={t("theme.mode")} options={MODES.map((mode) => ({ value: mode, label: t(`theme.${mode}`) }))} value={fixed ?? appearance} disabled={!!fixed}
-          onChange={(mode) => run(changeTheme({ appearance: mode }))}
-        />
-      </Row>
-      <Row label={t("theme.size")}>
-        <Choice
-          label={t("theme.size")} options={SIZES.map((value) => ({ value, label: t(`theme.size.${value}`) }))} value={size}
-          onChange={(value) => run(changeTheme({ size: value }))}
-        />
-      </Row>
-      <Row label={t("theme.accent")}>
-        <div role="radiogroup" aria-label={t("theme.accent")} className="flex items-center gap-2">
-          <Swatch label={t("theme.accentDefault")} checked={!accent} onSelect={() => run(changeTheme({ accent: null }))} />
-          {ACCENTS.map(([color, label]) => (
-            <Swatch key={color} label={t(label)} color={color} checked={accent === color} onSelect={() => run(changeTheme({ accent: color }))} />
-          ))}
+      <Preview />
+      <SettingsGroup title={t("theme.display")}>
+        <SettingsRow label={t("theme.mode")} hint={fixed && t("theme.modeFixed")}>
+          <Segmented
+            label={t("theme.mode")} options={MODES.map((mode) => ({ value: mode, label: t(`theme.${mode}`) }))} value={fixed ?? appearance} disabled={!!fixed}
+            onChange={(mode) => run(changeTheme({ appearance: mode }), t)}
+          />
+        </SettingsRow>
+        <SettingsRow label={t("theme.tone")} className="hidden dark:flex">
+          <Segmented
+            label={t("theme.tone")} options={TONES.map((value) => ({ value, label: t(`theme.${value}`) }))} value={tone}
+            onChange={(value) => run(changeTheme({ tone: value }), t)}
+          />
+        </SettingsRow>
+        <SettingsRow label={t("theme.size")}>
+          <Segmented
+            label={t("theme.size")} options={SIZES.map((value) => ({ value, label: t(`theme.size.${value}`) }))} value={size}
+            onChange={(value) => run(changeTheme({ size: value }), t)}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup title={t("theme.theme")}>
+        <div role="radiogroup" aria-label={t("theme.theme")} className="grid grid-cols-3 gap-2.5 pt-1 pb-1.5 @min-[640px]:grid-cols-6">
+          {(Object.keys(builtinThemes) as BuiltinTheme[]).map((id) => <ThemeTile key={id} id={id} name={t(`theme.${id}`)} selected={themeId === id} />)}
+          {themes.map(({ id, name }) => <ThemeTile key={id} id={id} name={name} selected={themeId === id} />)}
         </div>
-        <input
-          type="color" aria-label={t("theme.accentCustom")} title={t("theme.accentCustom")} value={accent ?? ACCENTS[0][0]}
-          onChange={(event) => run(changeTheme({ accent: event.target.value }))}
-          className="h-button-sm w-8 rounded-sm border border-line bg-transparent"
-        />
-      </Row>
-      <Row label={t("theme.theme")}>
-        <select
-          aria-label={t("theme.theme")} value={themeId}
-          onChange={(event) => run(changeTheme({ themeId: event.target.value }))}
-          className="h-row max-w-52 rounded-md border border-line bg-raised px-1.5"
-        >
-          {(Object.keys(builtinThemes) as BuiltinTheme[]).map((id) => <option key={id} value={id}>{t(`theme.${id}`)}</option>)}
-          {themes.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
-        {theme && (
-          <Button variant="ghost" size="icon-sm" aria-label={t("theme.remove")} title={t("theme.remove")} onClick={() => run(removeTheme(themeId))}>
-            <TrashIcon />
-          </Button>
-        )}
-        <Button size="sm" onClick={() => run(window.tenon!.exportTheme())}>{t("theme.export")}</Button>
-        <Button size="sm" onClick={() => run(pickFile())}>{t("theme.import")}</Button>
-      </Row>
-      <p className="text-meta text-fg-subtle">{t("theme.hint")}</p>
-      <div className="mt-4 border-t border-line pt-3">
-        <Row label={t("activity.range")}>
-          <Choice
+      </SettingsGroup>
+      <SettingsGroup title={t("theme.custom")}>
+        <SettingsRow label={t("theme.accent")}><Accents /></SettingsRow>
+        <Wall />
+      </SettingsGroup>
+      <SettingsGroup title={t("theme.file")}>
+        <SettingsRow label={t("theme.share")} hint={t("theme.hint")}>
+          <Button onClick={() => run(pickFile(), t)}>{t("theme.import")}</Button>
+          <Button onClick={() => run(window.tenon!.exportTheme(), t)}>{t("theme.export")}</Button>
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup title={t("activity.short")}>
+        <SettingsRow label={t("activity.range")} hint={t("activity.rangeHint")}>
+          <Segmented
             label={t("activity.range")} options={RECENT_RANGES.map((value) => ({ value, label: t(`activity.range.${value}`) }))} value={range}
             onChange={(recentRange) => useShell.setState({ recentRange })}
           />
-        </Row>
-        <p className="text-meta text-fg-subtle">{t("activity.rangeHint")}</p>
-      </div>
+        </SettingsRow>
+      </SettingsGroup>
     </div>
   );
 }

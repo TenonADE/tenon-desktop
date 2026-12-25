@@ -3,6 +3,7 @@ import type { UpdateComponent } from "@tenonade/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
+import { inputClass, selectClass } from "@/components/ui/field";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { activeComponent, startUpdate, stopAsking, syncUpdates, type Attempt } from "@/state/peer-updates";
@@ -11,7 +12,7 @@ import { loadUpdates, runSshUpdate, runUpdate, setTarget, useUpdates } from "@/s
 import type { UpdateState } from "../../../shared/bridge";
 import type { MessageKey } from "../../../shared/i18n";
 import { channels, newerThan, parseVersion, type UpdateChannel } from "../../../shared/version";
-import { SettingsGroup, selectClass } from "./group";
+import { SettingsGroup } from "./group";
 
 function useVersionLabel() {
   const t = useT();
@@ -200,7 +201,7 @@ function SshRow({ host: { id, daemon, connection }, state: { latest, targets } }
           <span className="flex items-center gap-2">
             {t("update.address")}
             <input
-              autoFocus className={selectClass + " max-w-72 flex-1"} placeholder="user@host" value={targets[id] ?? ""} disabled={running}
+              autoFocus className={inputClass + " max-w-72 flex-1"} placeholder="user@host" value={targets[id] ?? ""} disabled={running}
               onChange={(event) => setTarget(id, event.target.value)}
               onBlur={() => void window.tenon!.updates({ action: "save", id, target })}
             />
@@ -271,9 +272,9 @@ export function UpdateSetting() {
       action={<Button disabled={!!busy} onClick={() => void runUpdate({ action: "check" })}>{t("update.check")}</Button>}
     >
       <div className="mb-3 flex items-start gap-4">
-        <div className="flex-1 text-meta">
+        <div className="flex-1 text-ui">
           <label htmlFor="update-channel">{t("update.channel")}</label>
-          <p className="mt-1 text-fg-muted">{t("update.noDowngrade")}</p>
+          <p className="text-meta text-fg-muted">{t("update.noDowngrade")}</p>
         </div>
         <select
           id="update-channel" className={selectClass} value={state.channel} disabled={!!busy}

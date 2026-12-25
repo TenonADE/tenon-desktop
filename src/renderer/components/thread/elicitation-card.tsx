@@ -4,13 +4,11 @@ import { canRespondToItem, type McpForm, type McpFormField, type McpUrl, type Qu
 import { CheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { inputClass } from "@/components/ui/field";
 import { fieldError, formContent, type Draft } from "@/lib/mcp-form";
 import { answerQuestion } from "@/state/actions";
 import { joinList, useT } from "@/i18n";
 import type { Translate } from "../../../shared/i18n";
-
-const inputClass =
-  "selectable h-row min-w-0 flex-1 rounded-md border border-line bg-raised px-2.5 text-ui outline-none focus:border-line-strong placeholder:text-fg-subtle";
 
 function Field({ name, field, value, secret, onChange }: {
   name: string; field: McpFormField; value: Draft[string]; secret: boolean; onChange(value: Draft[string]): void;
@@ -24,7 +22,7 @@ function Field({ name, field, value, secret, onChange }: {
     case "integer":
       control = (
         <input
-          aria-label={field.label} name={name} autoComplete="off" className={inputClass}
+          aria-label={field.label} name={name} autoComplete="off" className={`${inputClass} flex-1`}
           type={field.kind === "string" ? (secret ? "password" : "text") : "number"}
           step={field.kind === "integer" ? 1 : "any"}
           value={(value as string | undefined) ?? ""}

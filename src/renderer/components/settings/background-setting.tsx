@@ -64,7 +64,7 @@ export function AutostartHint() {
   const { saving, change } = useUpdate();
   if (!state || state.autostart) return null;
   return (
-    <div role="status" className="mt-2 flex items-center gap-3 rounded-lg border border-line p-3">
+    <div role="status" className="mt-2 flex items-center gap-3 rounded-md bg-sunken p-3">
       <p className="min-w-0 flex-1 text-meta text-fg-muted">{t("background.lanHint")}</p>
       <Button disabled={saving} onClick={() => change({ autostart: true })}>{t("background.lanEnable")}</Button>
     </div>

@@ -69,7 +69,7 @@ function Browser({ hostId, close }: { hostId: string; close(): void }) {
         </code>
         {loading && <span role="status" aria-label={t("directory.loading")}><Spinner /></span>}
       </div>
-      <div aria-busy={loading} className="quiet-scroll h-[min(20rem,50vh)] overflow-y-auto rounded-md border border-line p-1">
+      <div aria-busy={loading} className="quiet-scroll h-[min(20rem,50vh)] overflow-y-auto rounded-md bg-sunken p-1">
         {error !== undefined ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
             <p role="alert" className="text-status-error">{error}</p>

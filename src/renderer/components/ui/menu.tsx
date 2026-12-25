@@ -68,7 +68,7 @@ export function Submenu({ icon, label, children }: { icon: ReactNode; label: str
   );
 }
 
-export const MenuSeparator = () => <BaseMenu.Separator className="mx-2 my-1 h-px bg-line" />;
+export const MenuSeparator = () => <BaseMenu.Separator className="mx-2 my-1 h-px bg-line-subtle" />;
 
 export function MenuLabel({ children }: { children: ReactNode }) {
   return <div className="px-2 pt-1.5 pb-1 text-meta font-medium text-fg-subtle">{children}</div>;

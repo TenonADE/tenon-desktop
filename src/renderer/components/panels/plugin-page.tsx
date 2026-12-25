@@ -68,13 +68,13 @@ export function PluginPageView({ page }: { page: NonNullable<AppState["page"]> }
   return (
     <section aria-label={title} className="flex min-h-0 flex-1 flex-col">
       <TopBar hostId={hostId}>
-        <h1 className="min-w-0 truncate text-ui font-medium">{title}</h1>
+        <h1 className="min-w-0 truncate text-title font-semibold">{title}</h1>
         {!multi && <HostPicker ids={ids} value={hostId} onChange={(id) => {
           pickPageHost(`${pluginId}/${viewId}`, id);
           setPage(pageId(id, pluginId, viewId));
         }} />}
       </TopBar>
-      <div className="min-h-0 flex-1 border-t border-line">
+      <div className="min-h-0 flex-1">
         <PanelBody multiHost={multi && hostId === LOCAL_HOST} tab={tab} place={{ key: page, hostId }} find="pages" onUpdate={({ state: next }) => {
           if (next !== undefined) usePanels.setState(({ pages }) => ({ pages: { ...pages, [page]: next } }));
         }} />

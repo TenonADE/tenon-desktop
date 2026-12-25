@@ -27,7 +27,7 @@ function ImageTile({ hostId, image, single, onOpen }: { hostId: string; image: I
     <button
       ref={ref} type="button" aria-label={t("attach.view", { name: image.name })} title={error ?? image.name} onClick={onOpen}
       className={cn(
-        "grid shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-sunken text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus",
+        "grid shrink-0 place-items-center overflow-hidden rounded-lg bg-sunken shadow-1 text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus",
         single ? "h-40 w-56" : "size-28",
       )}
     >

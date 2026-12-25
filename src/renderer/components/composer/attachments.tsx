@@ -117,7 +117,7 @@ function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
   const [broken, setBroken] = useState(false);
   const thumbnail = image && !broken;
   return (
-    <li className={cn("relative flex h-13 items-center rounded-lg border bg-sunken", status === "failed" ? "border-status-error" : "border-line")} title={item.name}>
+    <li className={cn("relative flex h-13 items-center rounded-md bg-field", status === "failed" && "inset-ring inset-ring-status-error")} title={item.name}>
       <span className="grid size-12.5 shrink-0 place-items-center overflow-hidden rounded-[7px] text-fg-muted">
         {!thumbnail ? <FileIcon file={item} className="size-icon-nav" />
           : url ? <img src={url} alt={item.name} draggable={false} onError={() => setBroken(true)} className="size-full object-cover" />

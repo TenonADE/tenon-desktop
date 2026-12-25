@@ -51,14 +51,14 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
   return (
     <div className="mx-auto max-w-[760px] px-6 pt-1 pb-6 @max-[480px]:px-4">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <h2 className="min-w-0 truncate text-page font-medium tracking-[-0.01em] text-fg">{name}</h2>
-        {plugin.builtin && <Pill>{t("plugin.builtin")}</Pill>}
+        <h2 className="min-w-0 truncate text-page text-fg">{name}</h2>
+        {plugin.builtin && <Pill className="bg-raised">{t("plugin.builtin")}</Pill>}
         <span className="shrink-0 text-meta text-fg-subtle">v{manifest.version}</span>
-        <PluginStatus status={plugin.status} />
+        <PluginStatus status={plugin.status} className="bg-raised" />
         {canToggle && (
           <span className="ml-auto flex gap-1">
             {plugin.status === "failed" && (
-              <Button size="sm" disabled={busy} onClick={() => void enable(true)}>{t("common.retry")}</Button>
+              <Button size="sm" className="bg-raised" disabled={busy} onClick={() => void enable(true)}>{t("common.retry")}</Button>
             )}
             {local && !plugin.builtin && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm("remove")}>{t("common.remove")}</Button>}
           </span>
@@ -67,14 +67,14 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
       {plugin.error && <p role="alert" className="mt-2 text-meta text-status-error">{plugin.error}</p>}
 
       {purpose && (
-        <section className="mt-4">
-          <h3 className="mb-1 text-meta text-fg-muted">{t("pages.purpose")}</h3>
+        <section className="mt-3.5 rounded-lg bg-raised px-4 py-3">
+          <h3 className="mb-1 text-meta font-semibold text-link">{t("pages.purpose")}</h3>
           <p className="text-ui text-fg-body">{purpose}</p>
         </section>
       )}
 
       {canToggle ? (
-        <div className="mt-3">
+        <div className="mt-3.5 rounded-lg bg-raised px-4 py-1.5">
           <Toggle
             label={t("plugin.enable")}
             description={t(plugin.autoBind !== undefined ? "plugin.memoryDesc"
@@ -107,15 +107,15 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
         manifest.contributes.peer && <p className="mt-3 text-meta text-fg-muted">{t(plugin.peer ? "plugin.peerIsOn" : "plugin.peerIsOff")}</p>
       )}
 
-      <section className="mt-4 border-t border-line-subtle pt-4">
+      <section className="mt-3.5 rounded-lg bg-raised px-4 py-3">
         <Contributions manifest={manifest} />
         {!!plugin.estimatedTokens && (
           <p className="mt-2 text-meta text-fg-muted">{t("plugin.estimateBefore")} {plugin.estimatedTokens} {t("plugin.estimateAfter")}</p>
         )}
       </section>
       {!!manifest.contributes.panels?.length && (
-        <section className="mt-4 border-t border-line-subtle pt-4 text-meta">
-          <div className="mb-1.5 text-fg-muted">{t("panels.offered")}</div>
+        <section className="mt-3.5 rounded-lg bg-raised px-4 py-3 text-meta">
+          <div className="mb-1.5 font-semibold text-link">{t("panels.offered")}</div>
           {panels.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
               {panels.map(({ panel }) => (
@@ -129,8 +129,8 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
         </section>
       )}
       {running && actions.length > 0 && (
-        <section className="mt-4 border-t border-line-subtle pt-4">
-          <div className="mb-1.5 text-meta text-fg-muted">{t("plugin.actions")}</div>
+        <section className="mt-3.5 rounded-lg bg-raised px-4 py-3">
+          <div className="mb-1.5 text-meta font-semibold text-link">{t("plugin.actions")}</div>
           <div className="flex flex-col gap-2">
             {actions.map((action) => <ActionForm key={action.id} hostId={hostId} target={{ pluginId: manifest.id }} action={action} />)}
           </div>

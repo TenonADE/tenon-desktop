@@ -1,11 +1,12 @@
 // 自动命名和输入建议：每台电脑各存一份。
 import type { AssistModel } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
+import { selectClass } from "@/components/ui/field";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { errorText, getAssistSettings, setAssistSettings } from "@/state/actions";
 import { capitalize, useApp } from "@/state/store";
-import { ComputerSelect, useSettingComputer, selectClass, SettingsGroup } from "./group";
+import { ComputerSelect, useSettingComputer, SettingsGroup } from "./group";
 
 type Kind = "naming" | "suggestion";
 
@@ -39,7 +40,7 @@ function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
 
   return (
     <fieldset disabled={saving || !current} className="flex flex-col gap-2">
-      <legend className="text-meta font-medium text-fg">{t(`${kind}.title`)}</legend>
+      <legend className="text-ui font-semibold text-fg">{t(`${kind}.title`)}</legend>
       <p className="text-meta text-fg-muted">{t(`${kind}.desc`)}</p>
       {(["auto", "model", "off"] as const).map((mode) => (
         <div key={mode}>
@@ -91,7 +92,7 @@ export function NamingSetting() {
         <AssistChoice hostId={hostId} kind="naming" />
         {host.features.inputSuggestions ? <AssistChoice hostId={hostId} kind="suggestion" /> : (
           <div className="flex flex-col gap-2 text-meta">
-            <h5 className="font-medium text-fg">{t("suggestion.title")}</h5>
+            <h5 className="text-ui font-semibold text-fg">{t("suggestion.title")}</h5>
             <p className="text-fg-muted">{t("suggestion.outdated")}</p>
           </div>
         )}

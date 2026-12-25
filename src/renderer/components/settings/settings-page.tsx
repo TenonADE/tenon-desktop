@@ -18,7 +18,7 @@ import { AppearanceSettings } from "./appearance-settings";
 import { BackgroundSetting } from "./background-setting";
 import { ContextSetting } from "./context-setting";
 import { ComputersPanel } from "./computers-panel";
-import { ComputerSelect, useSettingComputer } from "./group";
+import { ComputerSelect, SettingsGroup, useSettingComputer } from "./group";
 import { InstructionSetting } from "./instruction-setting";
 import { LanguageSetting } from "./language-setting";
 import { LogSetting } from "./log-setting";
@@ -50,17 +50,16 @@ function Shortcuts() {
     ["pages.shortcut.mode", "⇧Tab"],
   ];
   return (
-    <div>
+    <SettingsGroup title={t("pages.settings.shortcuts")} description={t("pages.shortcutsNote")}>
       <ul aria-label={t("pages.settings.shortcuts")} className="flex flex-col">
         {rows.map(([label, keys]) => (
-          <li key={label} className="flex min-h-10 items-center gap-3 border-b border-line-subtle py-2 text-ui last:border-b-0">
+          <li key={label} className="flex min-h-[calc(var(--tn-size-row)+12px)] items-center gap-3 border-line-subtle text-ui not-first:border-t">
             <span className="min-w-0 flex-1">{t(label)}</span>
             <Kbd className="shrink-0 text-meta">{keys}</Kbd>
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-meta text-fg-subtle">{t("pages.shortcutsNote")}</p>
-    </div>
+    </SettingsGroup>
   );
 }
 
@@ -74,7 +73,7 @@ function Delegation({ host }: { host: HostState }) {
     if (agentApproval) void loadAgentApproval(id);
   }, [id, online, agentApproval]);
   return (
-    <>
+    <SettingsGroup title={t("pages.settings.delegation")}>
       <Toggle
         label={t("settings.delegationTools")}
         description={t("settings.delegationToolsDesc")}
@@ -82,7 +81,7 @@ function Delegation({ host }: { host: HostState }) {
         onChange={(enabled) => void setGlobalDelegationTools(id, enabled)}
       />
       <AgentApprovalSettings host={host} />
-    </>
+    </SettingsGroup>
   );
 }
 
@@ -124,7 +123,7 @@ export function SettingsPage() {
         : section === "shortcuts" ? <Shortcuts />
         : host && (
           <>
-            {hosts.length > 1 && <ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} />}
+            {hosts.length > 1 && <div className="mb-3.5 rounded-lg bg-raised px-4 pt-3.5 pb-px"><ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} /></div>}
             {section === "assistant" ? <RuntimePanel host={host} /> : <Delegation host={host} />}
           </>
         );
@@ -134,7 +133,7 @@ export function SettingsPage() {
       <TopBar hostId={section === "assistant" || section === "delegation" ? host?.id : LOCAL_HOST}>
         <div className="mr-1.5 min-w-0 flex-1"><h3 className="mx-auto max-w-[720px] truncate text-page">{t(current.label)}</h3></div>
       </TopBar>
-      <div className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <div key={section} className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[768px] px-6 pt-1 pb-6">{body}</div>
       </div>
     </section>

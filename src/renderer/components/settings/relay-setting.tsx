@@ -2,6 +2,7 @@
 import type { RelayStatus, SetRelay } from "@tenonade/protocol";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { inputClass } from "@/components/ui/field";
 import { Pill } from "@/components/ui/pill";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -12,7 +13,6 @@ import { cardClass } from "./group";
 
 type Save = (change: Omit<SetRelay, "type">) => Promise<unknown>;
 
-const inputClass = "selectable h-button rounded-md border border-line bg-sunken px-2 text-ui text-fg outline-none placeholder:text-fg-subtle focus:border-line-strong";
 const STATE_CLASS = { connecting: undefined, online: "text-status-success", stopped: "text-status-error" };
 
 function RelayForm({ savedUrl, busy, save, onClose }: { savedUrl?: string; busy: boolean; save: Save; onClose(): void }) {

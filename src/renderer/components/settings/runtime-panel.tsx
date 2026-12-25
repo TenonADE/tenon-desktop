@@ -165,7 +165,7 @@ function CliUpdate({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
         )}
       </Line>
       {failure !== undefined && (
-        <div className="mt-1 rounded-md border border-status-error/40 bg-status-error-surface p-2 text-meta">
+        <div className="mt-1 rounded-md bg-status-error-surface p-2 text-meta">
           <div className="flex items-center gap-2">
             <button
               type="button" aria-expanded={showRaw} onClick={() => setShowRaw(!showRaw)}
@@ -202,9 +202,9 @@ function RuntimeRow({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
   const status = discoveryOf(runtime);
   const hint = discoveryHint(runtime);
   return (
-    <section aria-label={`${runtime.harness}/${runtime.accountId}`} className="rounded-lg border border-line p-3">
+    <section aria-label={`${runtime.harness}/${runtime.accountId}`} className="rounded-lg bg-raised px-4 py-3">
       <div className="flex items-center gap-2">
-        <span className="font-medium">{runtime.harness}/{runtime.accountId}</span>
+        <span className="font-semibold">{runtime.harness}/{runtime.accountId}</span>
         <Pill className={TONE[status]}>
           {status === "discovering" && <Spinner className="size-2.5" />}
           {discoveryLabel(status)}
@@ -230,7 +230,7 @@ function RuntimeRow({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
 
 export function RuntimePanel({ host }: { host: HostState }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3.5">
       {host.runtimes.map((runtime) => <RuntimeRow key={`${host.id}/${runtime.id}`} hostId={host.id} runtime={runtime} />)}
     </div>
   );

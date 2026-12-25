@@ -128,7 +128,7 @@ function Empty({ hostId, options, hidden }: { hostId: string; options: PanelOpti
           <li key={optionKey(option)}>
             <button
               type="button" onClick={() => openPanel(option.plugin.manifest.id, option.panel.id)}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg border border-line px-3 text-left text-ui text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+              className="flex h-9 w-full items-center gap-2.5 rounded-md bg-field px-3 text-left text-ui text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
             >
               <PanelIcon name={option.panel.icon} className="size-icon-toolbar shrink-0 text-fg-muted" />
               <span className="min-w-0 flex-1 truncate">{localized(option.panel.title)}</span>
@@ -231,7 +231,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
           </Tooltip>
         </div>
       </div>
-      <div className="relative min-h-0 flex-1 border-t border-line">
+      <div className="relative min-h-0 flex-1 border-t border-line-subtle">
         {tabs.length === 0 && <Empty hostId={place.hostId} options={options} hidden={more} />}
         {tabs.filter((tab) => seen.includes(tab.id)).map((tab) => (
           <div

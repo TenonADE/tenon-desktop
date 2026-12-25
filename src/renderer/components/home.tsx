@@ -86,11 +86,11 @@ export function Home() {
             />
           </div>
         )}
-        <h2 className="text-page">
+        <h2 className="on-wall text-page">
           {t(topic ? "topic.heading" : agent ? "greeting.superAgent" : hello)}
         </h2>
-        {(agent || topic) && <p className="mx-auto mt-2 max-w-md text-fg-muted">{t(topic ? "topic.hint" : "greeting.superAgentHint")}</p>}
-        {group && <p className="mx-auto mt-2 max-w-md truncate text-fg-muted">{t("group.draft", { name: group })}</p>}
+        {(agent || topic) && <p className="on-wall mx-auto mt-2 max-w-md text-fg-muted">{t(topic ? "topic.hint" : "greeting.superAgentHint")}</p>}
+        {group && <p className="on-wall mx-auto mt-2 max-w-md truncate text-fg-muted">{t("group.draft", { name: group })}</p>}
       </div>
       <Composer key={key} />
       {!agent && !topic && <Continue hidden={typing} />}

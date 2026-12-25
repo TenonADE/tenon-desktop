@@ -43,7 +43,7 @@ function Section({ id, title, value, children }: { id: string; title: string; va
   return (
     <Collapsible.Root
       open={open} onOpenChange={() => toggleFolded(key)} render={<section aria-label={title} />}
-      className="border-line p-1.5 not-first:border-t"
+      className="border-line-subtle p-1.5 not-first:border-t"
     >
       <Collapsible.Trigger className="group flex h-row w-full items-center gap-1 rounded-md px-2 text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
         <span className="font-medium">{title}</span>

@@ -48,9 +48,9 @@ function Viewer({ hostId, images, index }: Shown) {
   return (
     <Dialog.Popup
       onKeyDown={onKeyDown}
-      className="no-drag fixed inset-8 z-50 flex flex-col overflow-hidden rounded-2xl bg-raised shadow-2 outline-none transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
+      className="no-drag fixed inset-8 z-50 flex flex-col overflow-hidden rounded-xl bg-raised shadow-2 outline-none transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
     >
-      <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-line pr-2 pl-4">
+      <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-line-subtle pr-2 pl-4">
         <Dialog.Title className="min-w-0 flex-1 truncate text-ui font-medium" title={image.name}>{image.name}</Dialog.Title>
         {many && <span className="px-2 text-meta text-fg-subtle tabular-nums">{index + 1} / {images.length}</span>}
         <Button variant="ghost" onClick={() => void save(hostId, image)}><DownloadSimpleIcon />{t("attach.save")}</Button>

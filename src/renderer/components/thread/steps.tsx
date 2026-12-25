@@ -37,7 +37,7 @@ const TONES: Record<ToolKind, string> = {
   execute: "bg-tool-exec", think: "bg-tool-think", switch_mode: "bg-tool-think", other: "bg-tool-think",
 };
 
-function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; failed?: boolean; className?: string }) {
+export function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; failed?: boolean; className?: string }) {
   const Icon = ICONS[kind];
   return (
     <span aria-hidden data-tool className={cn("grid size-5 shrink-0 place-items-center rounded-full text-white", failed ? "bg-tool-fail" : TONES[kind], className)}>

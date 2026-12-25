@@ -1,7 +1,7 @@
 // 总管设置页：盖在它的对话上面，侧栏照常显示。Esc 或返回回到对话。
 import type { AvatarUpdate, SetSuperAgentSettings } from "@tenonade/protocol";
 import { ArrowLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { AssistantPicker } from "@/components/composer/assistant-picker";
 import { PermissionMenu } from "@/components/composer/permission-menu";
@@ -10,6 +10,7 @@ import { RefreshAction } from "@/components/composer/usage-details";
 import { useComputers } from "@/components/computers/use-computers";
 import { TopBar } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
+import { fieldClass, inputClass, selectClass } from "@/components/ui/field";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -25,27 +26,13 @@ import { leaveRoleDraft, roleChanged, roleValue, setRoleDraft, useRoleDrafts } f
 import { useShell } from "@/state/shell";
 import { isScratch, supportsAvatar, useApp, useSessionAvatar, useSlice, type HostState } from "@/state/store";
 import { canRefreshContext, useUsageState } from "@/state/usage";
-import { selectClass, SettingsGroup } from "./group";
+import { SettingsGroup, SettingsRow } from "./group";
 import {
   DelegationTools, Injections, SessionHandoff, SessionPlugins, useInjections, usePluginBindings, useUnattended, type PluginBindings,
 } from "./session-controls";
 
 /** 角色说明最多这么多个 Unicode 码点。 */
 const ROLE_LIMIT = 4000;
-
-const fieldClass = "rounded-md border border-line bg-sunken px-2 text-ui outline-none placeholder:text-fg-subtle focus:border-focus disabled:opacity-45";
-
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-9 items-center gap-3 py-1 text-ui">
-      <div className="min-w-0 flex-1">
-        {label}
-        {hint && <p className="text-meta text-fg-muted">{hint}</p>}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 /** 回车或失焦保存，Esc 还原。空白不保存。 */
 function Name({ id, disabled }: { id: string; disabled: boolean }) {
@@ -83,7 +70,7 @@ function Name({ id, disabled }: { id: string; disabled: boolean }) {
           change(undefined);
         }
       }}
-      className={cn(fieldClass, "h-row w-72 min-w-0")}
+      className={cn(inputClass, "w-72")}
     />
   );
 }
@@ -240,16 +227,16 @@ function Approval({ id, host, supported }: { id: string; host: HostState; suppor
   };
   return (
     <div>
-      <Row label={t("agent.approval")}>
+      <SettingsRow label={t("agent.approval")}>
         <select
-          aria-label={t("agent.approval")} className={cn(selectClass, "disabled:opacity-45")} disabled={!supported || busy} value={own === undefined ? "follow" : own ? "on" : "off"}
+          aria-label={t("agent.approval")} className={selectClass} disabled={!supported || busy} value={own === undefined ? "follow" : own ? "on" : "off"}
           onChange={({ target: { value } }) => void save(value === "follow" ? null : value === "on")}
         >
           <option value="follow">{global && !global.readOnly ? t(global.superAgent ? "agent.followOn" : "agent.followOff") : t("agent.follow")}</option>
           <option value="on">{t("agent.on")}</option>
           <option value="off">{t("agent.off")}</option>
         </select>
-      </Row>
+      </SettingsRow>
       {!supported && <p className="text-meta text-fg-muted">{t("agent.outdated")}</p>}
       <p className="text-meta text-fg-muted">{t("agent.approvalDesc")}</p>
       <p className="text-meta text-fg-muted">{t("agent.elevation")}</p>
@@ -285,15 +272,15 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
         <div className="mx-auto w-full max-w-[720px] px-6 pt-1 pb-6">
           {inactive && <p role="note" className="mb-4 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">{t("agent.inactive")}</p>}
           <SettingsGroup title={t("agent.basics")}>
-            <Row label={t("agent.name")} hint={avatarLocked}>
+            <SettingsRow label={t("agent.name")} hint={avatarLocked}>
               <AvatarSetting id={id} locked={avatarLocked} />
               <Name id={id} disabled={!online || !sessionManagement} />
-            </Row>
-            <Row label={t("agent.computer")}>
+            </SettingsRow>
+            <SettingsRow label={t("agent.computer")}>
               <span className="flex min-w-0 items-center gap-1.5 text-fg-muted"><HostIcon hostId={host.id} /><span className="truncate">{host.name}</span><LocalMark hostId={host.id} /></span>
-            </Row>
+            </SettingsRow>
             <fieldset disabled={!online}>
-              <Row label={t("agent.model")} hint={t("mode.next")}><AssistantPicker /></Row>
+              <SettingsRow label={t("agent.model")} hint={t("mode.next")}><AssistantPicker /></SettingsRow>
               <div className="mt-2"><SessionHandoff sessionId={id} /></div>
             </fieldset>
             <RoleInstructions id={id} supported={supported} online={online} />
@@ -303,9 +290,9 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
           </SettingsGroup>
           <SettingsGroup title={t("agent.permissions")}>
             <fieldset disabled={!online} className="flex flex-col gap-2">
-              <Row label={t("mode.title")} hint={t("mode.next")}>
+              <SettingsRow label={t("mode.title")} hint={t("mode.next")}>
                 {runtime && modesOf(runtime).length ? <PermissionMenu /> : <span className="text-fg-muted">{t("mode.native")}</span>}
-              </Row>
+              </SettingsRow>
               <Approval id={id} host={host} supported={supported} />
               {unattended.toggle}
               <DelegationTools sessionId={id} injections={injections} blocked={bindings.blocked} onChanged={setInjections} />

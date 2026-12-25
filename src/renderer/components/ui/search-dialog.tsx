@@ -12,11 +12,11 @@ export const searchItem =
 
 export function SearchField({ label, placeholder }: { label: string; placeholder: string }) {
   return (
-    <div className="flex h-12 items-center gap-2.5 border-b border-line px-4">
+    <div className="flex h-12 items-center gap-2.5 border-b border-line-subtle px-4.5">
       <MagnifyingGlassIcon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />
       <Autocomplete.Input
         aria-label={label} placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-title text-fg outline-none placeholder:text-fg-subtle"
+        className="min-w-0 flex-1 bg-transparent text-title font-normal text-fg outline-none placeholder:text-fg-subtle"
       />
     </div>
   );
@@ -34,7 +34,7 @@ function Hint({ keys, children }: { keys: string[]; children: ReactNode }) {
 export function SearchHints() {
   const t = useT();
   return (
-    <div className="flex h-9.5 items-center gap-3.5 border-t border-line px-3.5 text-meta text-fg-subtle">
+    <div className="flex h-9.5 items-center gap-3.5 border-t border-line-subtle px-4.5 text-meta text-fg-subtle">
       <Hint keys={["↑", "↓"]}>{t("palette.hintSelect")}</Hint>
       <Hint keys={["↵"]}>{t("palette.hintOpen")}</Hint>
       <Hint keys={["Esc"]}>{t("palette.hintClose")}</Hint>
@@ -51,7 +51,7 @@ export function SearchDialog({ label, open, onOpenChange, children }: {
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-overlay transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <Dialog.Popup
           aria-label={label}
-          className="no-drag fixed top-[min(12vh,96px)] left-1/2 z-50 w-[min(600px,calc(100vw-40px))] -translate-x-1/2 overflow-hidden rounded-2xl bg-raised shadow-2 outline-none transition-[opacity,transform] data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-98 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-98 data-[starting-style]:opacity-0"
+          className="no-drag fixed top-[min(12vh,96px)] left-1/2 z-50 w-[min(600px,calc(100vw-40px))] -translate-x-1/2 overflow-hidden rounded-xl bg-raised shadow-2 outline-none transition-[opacity,transform] data-[ending-style]:-translate-y-1.5 data-[ending-style]:scale-98 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1.5 data-[starting-style]:scale-98 data-[starting-style]:opacity-0"
         >
           {children}
         </Dialog.Popup>

@@ -4,6 +4,7 @@ import { ArrowLeftIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { HostPicker } from "@/components/computers/host-picker";
 import { Button } from "@/components/ui/button";
+import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -37,14 +38,14 @@ function PluginCard({ host, plugin, onOpen }: { host: HostState; plugin: PluginI
   }
 
   return (
-    <li aria-label={t("plugin.itemLabel", { name })} className="flex min-w-0 items-start gap-3 rounded-lg border border-line p-3.5">
+    <li aria-label={t("plugin.itemLabel", { name })} className="flex min-w-0 items-start gap-3 rounded-lg bg-raised p-3.5">
       <button
         type="button" onClick={onOpen} aria-label={t("pages.detailOf", { name })}
         className="flex min-w-0 flex-1 flex-col items-start gap-1.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span className="flex min-w-0 max-w-full items-center gap-2">
-          <span className="min-w-0 truncate font-medium text-fg">{name}</span>
-          {plugin.builtin && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-meta font-medium whitespace-nowrap text-fg-muted">{t("plugin.builtin")}</span>}
+          <span className="min-w-0 truncate font-semibold text-fg">{name}</span>
+          {plugin.builtin && <Pill className="shrink-0">{t("plugin.builtin")}</Pill>}
           <span className="shrink-0 text-meta text-fg-subtle">v{manifest.version}</span>
         </span>
         {purpose && <span className="text-meta text-fg-muted">{purpose}</span>}
@@ -96,9 +97,9 @@ export function PluginsPage() {
         ) : (
           <div className="mx-auto max-w-[860px] px-6 pt-1 pb-6 @max-[480px]:px-4">
             <div className="mb-4 flex min-w-0 items-center gap-3">
-              <h2 className="min-w-0 flex-1 text-page font-medium tracking-[-0.01em] text-fg">{t("pages.plugins")}</h2>
+              <h2 className="min-w-0 flex-1 text-page text-fg">{t("pages.plugins")}</h2>
               {local && (
-                <Button size="sm" disabled={picking} onClick={() => void pick()}>
+                <Button className="bg-raised" disabled={picking} onClick={() => void pick()}>
                   {picking ? <Spinner /> : <FolderOpenIcon />}{t("plugin.installFromDir")}
                 </Button>
               )}

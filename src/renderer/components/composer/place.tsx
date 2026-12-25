@@ -199,7 +199,7 @@ export function ProjectPicker() {
         />
         {canAdd && (
           <button
-            type="button" className="flex h-9 shrink-0 items-center gap-2 border-t border-line px-3 text-left outline-none hover:bg-hover focus-visible:bg-hover"
+            type="button" className="flex h-9 shrink-0 items-center gap-2 border-t border-line-subtle px-3 text-left outline-none hover:bg-hover focus-visible:bg-hover"
             onClick={() => {
               setOpen(false);
               startAddProject(draft.hostId);

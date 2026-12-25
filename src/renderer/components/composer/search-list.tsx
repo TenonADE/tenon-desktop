@@ -42,7 +42,7 @@ export function SearchList({ items, value, label, placeholder, empty, onPick }: 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-subtle px-3">
         <MagnifyingGlassIcon className="size-icon text-fg-subtle" />
         <input
           role="combobox" aria-label={placeholder} aria-expanded aria-controls={listId}

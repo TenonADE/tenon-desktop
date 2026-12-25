@@ -30,6 +30,8 @@ export const Channels = {
   languageSet: "desktop:language:set",
   themeGet: "desktop:theme:get",
   themeSet: "desktop:theme:set",
+  themeImageGet: "desktop:theme:image:get",
+  themeImageSet: "desktop:theme:image:set",
   /** 选一个主题文件，校验后存进 userData 并启用。取消时返回 null。 */
   themeImport: "desktop:theme:import",
   themeExport: "desktop:theme:export",
@@ -171,6 +173,10 @@ export interface DesktopBridge {
   setLanguage(preference: LanguagePreference): Promise<LanguageState>;
   getTheme(): Promise<ThemeState>;
   setTheme(change: Partial<ThemePreference>): Promise<ThemeState>;
+  /** 背景图片，没有时是 null。只存在本机。 */
+  getThemeImage(): Promise<Uint8Array | null>;
+  /** 保存并启用背景图片，要先压成 WebP。 */
+  setThemeImage(image: Uint8Array): Promise<ThemeState>;
   importTheme(): Promise<ImportThemeResult | null>;
   /** 把默认主题存成可修改的模板文件。 */
   exportTheme(): Promise<void>;

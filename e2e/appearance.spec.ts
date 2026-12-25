@@ -1,22 +1,41 @@
 import { expect, test } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shot, withDesktop } from "./desktop";
 
-test("模拟 daemon · 外观：深浅、强调色和主题文件立即生效，重启后保留", async () => {
+test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文件立即生效，重启后保留", async () => {
   await withDesktop("mock", async (start, home, electron) => {
     const page = await start();
     const color = (token: string) => page.evaluate((name) => getComputedStyle(document.documentElement).getPropertyValue(name), token);
+    const choose = (name: string) => page.getByRole("radio", { name, exact: true }).click();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByRole("button", { name: "外观" }).click();
-    await page.getByRole("radio", { name: "深色" }).click();
-    await expect.poll(() => color("--tn-surface-app")).toBe("#151517");
+    await choose("深色");
+    await expect.poll(() => color("--tn-surface-app")).toBe("#131517");
+    await choose("深蓝");
+    await expect.poll(() => color("--tn-surface-app")).not.toBe("#131517");
     await shot(page, "appearance-dark");
-    await page.getByRole("radio", { name: "浅色" }).click();
-    await expect.poll(() => color("--tn-surface-app")).toBe("#fff");
-    await page.getByRole("radio", { name: "紫", exact: true }).click();
+    await choose("浅色");
+    await expect(page.getByRole("radio", { name: "深蓝" })).toBeHidden();
+    await expect.poll(() => color("--tn-surface-app")).toBe("#f1f1f3");
+    await choose("薄荷");
+    await expect.poll(() => color("--tn-accent-default")).not.toBe("#116ab6");
+    await choose("紫");
     await expect.poll(() => color("--tn-accent-default")).toBe("#6a55c4");
+    await choose("大");
+    await expect(page.locator("html")).toHaveAttribute("data-size", "large");
     await shot(page, "appearance-light-purple");
+
+    const picture = join(home, "wall.png");
+    writeFileSync(picture, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    await page.getByLabel("背景图片", { exact: true }).setInputFiles(picture);
+    await expect(page.getByRole("radio", { name: "换一张图…" })).toBeChecked();
+    await expect(page.getByRole("slider", { name: "图片淡化" })).toBeVisible();
+    await expect.poll(() => color("--wall-image")).toContain("blob:");
+    await choose("纯色");
+    await expect(page.getByRole("slider", { name: "图片淡化" })).toBeHidden();
+    await expect.poll(() => color("--tn-wall-base")).toBe("#f1f1f3");
+    expect(existsSync(join(home, "profile", "background.webp"))).toBe(false);
 
     const file = join(home, "forest.json");
     const pick = () => electron().evaluate(({ dialog }, path) => {
@@ -24,12 +43,12 @@ test("模拟 daemon · 外观：深浅、强调色和主题文件立即生效，
     }, file);
     writeFileSync(file, JSON.stringify({ tenonTheme: 1, name: "森林", dark: { "surface.app": "red" } }));
     await pick();
-    await page.getByRole("button", { name: "导入主题文件…" }).click();
+    await page.getByRole("button", { name: "导入…" }).click();
     await expect(page.getByText("没能导入主题")).toBeVisible();
 
     // 只有深色的主题会固定成深色。
     writeFileSync(file, JSON.stringify({ tenonTheme: 1, name: "森林", dark: { "surface.app": "#101a14", "surface.sidebar": "#0a120d" } }));
-    await page.getByRole("button", { name: "导入主题文件…" }).click();
+    await page.getByRole("button", { name: "导入…" }).click();
     await expect(page.getByText("已启用主题“森林”")).toBeVisible();
     await expect.poll(() => color("--tn-surface-app")).toBe("#101a14");
     await expect(page.getByRole("radio", { name: "浅色" })).toBeDisabled();
@@ -39,7 +58,10 @@ test("模拟 daemon · 外观：深浅、强调色和主题文件立即生效，
     await expect.poll(() => reopened.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tn-surface-app"))).toBe("#101a14");
     await reopened.getByRole("button", { name: "设置", exact: true }).click();
     await reopened.getByRole("button", { name: "外观" }).click();
-    await reopened.getByRole("combobox", { name: "主题" }).selectOption({ label: "默认" });
+    await expect(reopened.getByRole("radio", { name: "森林" })).toBeChecked();
+    await reopened.getByRole("radio", { name: "晴空" }).click();
     await expect(reopened.getByRole("radio", { name: "浅色" })).toBeChecked();
+    await reopened.getByRole("button", { name: "移除主题“森林”" }).click();
+    await expect(reopened.getByRole("radio", { name: "森林" })).toBeHidden();
   });
 });

@@ -295,6 +295,14 @@ if (!app.requestSingleInstanceLock()) {
       logs.dailyEvent("Action", { action: "setTheme" });
       return applyTheme(themes.set(change));
     });
+    ipcMain.handle(Channels.themeImageGet, (event) => {
+      checkSender(event);
+      return themes.image();
+    });
+    ipcMain.handle(Channels.themeImageSet, (event, image: unknown) => {
+      checkSender(event);
+      return applyTheme(themes.setImage(image));
+    });
     ipcMain.handle(Channels.themeImport, async (event): Promise<ImportThemeResult | null> => {
       const filters = [{ name: t("theme.fileType"), extensions: ["json"] }];
       const { filePaths: [path] } = await dialog.showOpenDialog(checkSender(event), { filters, properties: ["openFile"] });

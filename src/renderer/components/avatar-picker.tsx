@@ -117,11 +117,11 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
         />
       </div>
       <Tabs.Root defaultValue={current.category} className="mt-4">
-        <Tabs.List aria-label={t("avatar.title")} className="flex w-fit rounded-md bg-sunken p-0.5 text-meta">
+        <Tabs.List aria-label={t("avatar.title")} className="flex w-fit rounded-full bg-field p-0.75 text-ui">
           {CATEGORIES.map((category) => (
             <Tabs.Tab
               key={category} value={category}
-              className="h-button-sm rounded-sm px-3 text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-focus aria-selected:bg-selected aria-selected:text-fg"
+              className="h-6.5 rounded-full px-3.5 font-medium text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-focus aria-selected:bg-raised aria-selected:font-semibold aria-selected:text-fg aria-selected:shadow-1 dark:aria-selected:bg-selected"
             >
               {t(`avatar.${category}`)}
             </Tabs.Tab>
@@ -133,7 +133,7 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
               <button
                 key={figure.name} type="button" aria-label={figureName(figure)} title={figureName(figure)} aria-pressed={!uploaded && figure === current}
                 onClick={() => pick({ name: figure.name, color })}
-                className="rounded-2xl p-1.5 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:shadow-[inset_0_0_0_2px_var(--tn-accent-link)] disabled:opacity-45"
+                className="rounded-md p-1.5 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:shadow-[inset_0_0_0_2px_var(--tn-accent-link)] disabled:opacity-45"
               >
                 <DomoAvatar id={figure.name} avatar={{ type: "builtin", name: figure.name, color }} mood="idle" size="48px" />
               </button>
@@ -147,7 +147,7 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
         <div className="flex items-center gap-1.5">
           <button
             type="button" aria-pressed={!uploaded && !color} onClick={() => pick({ name: current.name })}
-            className="h-button-sm rounded-md px-2 text-meta text-fg-muted outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:text-fg"
+            className="h-button-sm rounded-full bg-field px-3 text-meta font-medium text-fg-muted outline-none enabled:hover:text-fg focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:text-link"
           >
             {t("avatar.backgroundDefault")}
           </button>
@@ -155,7 +155,7 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
             <button
               key={item} type="button" aria-label={t(`avatar.color.${item}`)} title={t(`avatar.color.${item}`)} aria-pressed={color === item}
               onClick={() => pick({ name: current.name, color: item })} style={{ background: backgroundOf(current, item) }}
-              className="size-icon-nav rounded-full border border-line outline-offset-2 outline-focus focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-link aria-pressed:ring-offset-2 aria-pressed:ring-offset-raised"
+              className="size-icon-nav rounded-full outline-offset-2 outline-focus focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-link aria-pressed:ring-offset-2 aria-pressed:ring-offset-raised"
             />
           ))}
         </div>

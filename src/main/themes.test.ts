@@ -36,8 +36,19 @@ describe("主题存储", () => {
     new ThemeStore(dir).set({ appearance: "dark", accent: "#7c66d9" });
     setLanguage("zh");
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      language: "zh", theme: { appearance: "dark", tone: "graphite", size: "standard", accent: "#7c66d9", themeId: "sky" },
+      language: "zh", theme: { appearance: "dark", tone: "graphite", size: "standard", accent: "#7c66d9", themeId: "sky", background: "theme", veil: 25 },
     });
+  });
+
+  it("背景图片只收 WebP，换成别的背景时删掉", () => {
+    const store = new ThemeStore(dir);
+    const image = Buffer.from("RIFF\0\0\0\0WEBPVP8 ");
+    expect(() => store.setImage(Buffer.from("<svg/>"))).toThrow("Invalid background image");
+    expect(store.set({ background: "image" }).background).toBe("theme");
+    expect(store.setImage(image).background).toBe("image");
+    expect(new ThemeStore(dir).image()).toEqual(image);
+    expect(store.set({ background: "plain", veil: 90 })).toMatchObject({ background: "plain", veil: 25 });
+    expect(readdirSync(dir)).not.toContain("background.webp");
   });
 
   it("无效的取值不生效，也不能用 id 指向目录外的文件", () => {

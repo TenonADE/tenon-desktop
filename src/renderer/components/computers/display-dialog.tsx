@@ -3,6 +3,7 @@ import type { DisplayIcon } from "@tenonade/protocol";
 import { createElement, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
+import { inputClass } from "@/components/ui/field";
 import { BUILTIN_ICONS, defaultComputer, ICON_COLORS, ProjectIcon } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -15,7 +16,6 @@ const EMOJI = ["📊", "📝", "📚", "💰", "🛒", "📷", "🎨", "🎮", "
 const BUILTIN = ["laptop", "desktop", "mini-pc", "server", "code", "terminal", "globe", "book", "phone"] as const satisfies readonly (keyof typeof BUILTIN_ICONS)[];
 const COLORS = Object.keys(ICON_COLORS) as (keyof typeof ICON_COLORS)[];
 
-const inputClass = "h-button w-full min-w-0 rounded-md border border-line bg-sunken px-2 outline-none placeholder:text-fg-subtle focus:border-focus disabled:opacity-45";
 
 function Choice({ label, on, onPick, children }: { label: string; on: boolean; onPick(): void; children: ReactNode }) {
   return (
@@ -86,7 +86,7 @@ function Edit({ host, projectId, onDone }: { host: HostState; projectId?: string
             <span className="text-meta text-fg-muted">{t("display.name")}</span>
             <input
               value={edits.name ?? item.name} maxLength={200} placeholder={t(project ? "display.nameHintProject" : "display.nameHintComputer")}
-              onChange={(event) => setEdits({ ...edits, name: event.target.value })} className={inputClass}
+              onChange={(event) => setEdits({ ...edits, name: event.target.value })} className={cn(inputClass, "w-full")}
             />
           </label>
           {project && (
@@ -127,7 +127,7 @@ function Edit({ host, projectId, onDone }: { host: HostState; projectId?: string
               </div>
             )}
             <input
-              value={typed} aria-label={t("display.emoji")} placeholder={t("display.emoji")} className={inputClass}
+              value={typed} aria-label={t("display.emoji")} placeholder={t("display.emoji")} className={cn(inputClass, "w-full")}
               onChange={(event) => {
                 const emoji = firstEmoji(event.target.value);
                 if (emoji) pick({ type: "emoji", emoji }, event.target.value);

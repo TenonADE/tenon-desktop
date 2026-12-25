@@ -95,7 +95,7 @@ export function PlainQuestion({ item, sessionId }: { item: QuestionItem; session
               aria-label={t("question.answerLabel")}
               autoComplete="off"
               placeholder={t(item.secret ? "question.secretPlaceholder" : "question.placeholder")}
-              className="selectable h-row min-w-0 flex-1 rounded-md border border-line bg-raised px-2.5 text-ui outline-none focus:border-line-strong placeholder:text-fg-subtle"
+              className="selectable h-button min-w-0 flex-1 rounded-md bg-raised px-2.5 text-ui outline-none placeholder:text-fg-subtle focus:inset-ring-2 focus:inset-ring-focus"
             />
           )}
           <Button variant="primary" className="ml-auto" disabled={!valid} onClick={() => submit()}>

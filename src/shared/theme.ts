@@ -1,4 +1,4 @@
-// 外观：深浅、强调色和自定义主题文件。主题文件只是一份 token 取值，不含 CSS。主进程校验，渲染层套用。
+// 外观：深浅、强调色、背景和自定义主题文件。主题文件只是一份 token 取值，不含 CSS。主进程校验，渲染层套用。
 import type { Translate } from "./i18n";
 import { builtinThemes, navyTokens, themeTokens } from "./theme-tokens.gen";
 
@@ -8,6 +8,8 @@ export type Appearance = "system" | Mode;
 export type Tone = "graphite" | "navy";
 /** 字号，行高和图标一起换档。 */
 export type TextSize = "small" | "standard" | "large";
+/** 首页和任务页的背景。 */
+export type Background = "theme" | "plain" | "image";
 export type BuiltinTheme = keyof typeof builtinThemes;
 export type TokenName = keyof typeof themeTokens;
 export type TokenValues = Partial<Record<TokenName, string>>;
@@ -30,23 +32,28 @@ export interface ThemePreference {
   accent: string | null;
   /** 内置主题的名字，或导入的主题的 ID。 */
   themeId: string;
+  background: Background;
+  /** 背景图片淡化多少，0–80。 */
+  veil: number;
 }
 
 export interface ThemeState extends ThemePreference {
   /** 导入的主题。 */
-  themes: { id: string; name: string }[];
+  themes: (Theme & { id: string })[];
   /** 选中的是导入的主题时，它的内容。 */
   theme: Theme | null;
 }
 
 export type ImportThemeResult = { ok: true; state: ThemeState; ignored: string[] } | { ok: false; error: string };
 
-export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "graphite", size: "standard", accent: null, themeId: "sky" };
+export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "graphite", size: "standard", accent: null, themeId: "sky", background: "theme", veil: 25 };
 export const DEFAULT_THEME: ThemeState = { ...DEFAULT_PREFERENCE, themes: [], theme: null };
 
 export const isAppearance = (value: unknown): value is Appearance => value === "system" || value === "light" || value === "dark";
 export const isTone = (value: unknown): value is Tone => value === "graphite" || value === "navy";
 export const isTextSize = (value: unknown): value is TextSize => value === "small" || value === "standard" || value === "large";
+export const isBackground = (value: unknown): value is Background => value === "theme" || value === "plain" || value === "image";
+export const isVeil = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 80;
 export const isBuiltin = (value: unknown): value is BuiltinTheme => typeof value === "string" && Object.hasOwn(builtinThemes, value);
 export const isAccent = (value: unknown): value is string => typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
 
@@ -144,13 +151,16 @@ export function accentTokens(accent: string, own: Record<TokenName, string>): To
   };
 }
 
-type ThemeLayers = Pick<ThemeState, "tone" | "themeId" | "theme" | "accent">;
+type ThemeLayers = Pick<ThemeState, "tone" | "themeId" | "theme" | "accent" | "background">;
 
-/** 盖在默认 token 上的取值，后面的盖住前面的：深蓝底调、内置主题、导入的主题、自选强调色。 */
-function overlay({ tone, themeId, theme, accent }: ThemeLayers, mode: Mode): Record<string, string> {
+const WALL = ["wall.base", "wall.top-left", "wall.top-right", "wall.bottom-right"] as const satisfies readonly TokenName[];
+
+/** 盖在默认 token 上的取值，后面的盖住前面的：深蓝底调、内置主题、导入的主题、纯色背景、自选强调色。 */
+function overlay({ tone, themeId, theme, accent, background }: ThemeLayers, mode: Mode): Record<string, string> {
   const navy = mode === "dark" && tone === "navy";
   const builtin = builtinThemes[isBuiltin(themeId) ? themeId : "sky"];
   const values = { ...(navy && navyTokens), ...builtin[mode], ...(navy && builtin.navy), ...theme?.[mode] };
+  if (background === "plain") for (const token of WALL) values[token] = values["surface.app"] ?? themeTokens["surface.app"][mode];
   // 主题文件只写了按钮底时，其余几种照自选强调色的办法算。
   const own = theme?.[mode]?.["accent.default"];
   const derive = (color: string) => accentTokens(color, { ...defaults(mode), ...values });
@@ -181,4 +191,15 @@ export function themeCss(state: ThemeLayers): string {
     return `@media (prefers-color-scheme: ${mode}){:root{${lines}}}`;
   };
   return block("light") + block("dark");
+}
+
+/** 选主题的小样要用的取值，写成 CSS 变量盖在小样上，不带自选的强调色和背景。 */
+export function themeSample({ tone, themes }: ThemeState, themeId: string): Record<string, string> {
+  const theme = themes.find(({ id }) => id === themeId) ?? null;
+  const values = (mode: Mode) => ({ ...defaults(mode), ...overlay({ tone, themeId, theme, accent: null, background: "theme" }, mode) });
+  // 只写了一套的主题，深浅都显示那一套。
+  const light = values(theme && !theme.light ? "dark" : "light");
+  const dark = values(theme && !theme.dark ? "light" : "dark");
+  const tokens = [...WALL, "surface.mine", "surface.raised", "accent.default", "accent.vivid"] as const;
+  return Object.fromEntries(tokens.map((token) => [`--tn-${token.replaceAll(".", "-")}`, `light-dark(${light[token]}, ${dark[token]})`]));
 }

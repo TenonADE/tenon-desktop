@@ -6,6 +6,7 @@ import { encode } from "uqr";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
+import { selectClass } from "@/components/ui/field";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Pill } from "@/components/ui/pill";
 import { toastError } from "@/components/ui/toast";
@@ -19,7 +20,7 @@ import { useShell } from "@/state/shell";
 import { isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { AutostartHint } from "./background-setting";
-import { cardClass, selectClass, SettingsGroup } from "./group";
+import { cardClass, SettingsGroup } from "./group";
 import { RelaySetting } from "./relay-setting";
 
 const ACCESS_DETAIL = {
@@ -69,7 +70,7 @@ export function Offer({ offer }: { offer: PairingOfferResult }) {
       <QrCode text={offer.link} label={t("host.qrLabel")} />
       <textarea
         readOnly spellCheck={false} aria-label={t("host.offerLabel")} value={offer.link} rows={3}
-        className="selectable resize-none rounded-md border border-line bg-sunken p-2 font-mono text-code break-all outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="selectable resize-none rounded-md bg-field p-2 font-mono text-code break-all outline-none focus:inset-ring-2 focus:inset-ring-focus"
       />
       <div className="flex items-center justify-between">
         <span className="text-meta text-fg-muted tabular-nums">
@@ -182,7 +183,7 @@ function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant;
     <li aria-label={peer.name} className={cardClass}>
       <Toggle label={t("peer.inbound", { name: peer.name })} checked={grant.enabled} onChange={(enabled) => change(() => ({ enabled }))} />
       {grant.enabled && (
-        <div className="mt-1 ml-6">
+        <div className="mt-1">
           <div role="radiogroup" aria-label={t("peer.levelGroup")} className="flex flex-col gap-1">
             {(["full", "collaborate", "read-only"] as const).map((access) => (
               <label key={access} className="flex items-start gap-2 text-meta">
@@ -259,7 +260,7 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
       {peer && (
         <div className="mt-1">
           <Toggle label={t("peer.outbound")} description={t("peer.outboundDesc")} checked={peer.outboundEnabled} onChange={(enabled) => void outbound(enabled)} />
-          {problem && <p role="alert" className="ml-6 text-meta text-status-error">{problem}</p>}
+          {problem && <p role="alert" className="text-meta text-status-error">{problem}</p>}
         </div>
       )}
     </li>
@@ -311,7 +312,7 @@ function Local() {
       )}
       <SettingsGroup
         title={t("network.connected")}
-        action={<Button onClick={() => useShell.setState({ addingHost: true })}><PlusIcon />{t("host.add")}</Button>}
+        action={<Button size="sm" onClick={() => useShell.setState({ addingHost: true })}><PlusIcon />{t("host.add")}</Button>}
       >
         {targets.length ? <ul className={listClass}>{targets.map((id) => <Target key={id} id={id} peer={peers.find((peer) => peer.peerId === id)} />)}</ul>
           : <Empty>{t("network.noConnected")}</Empty>}

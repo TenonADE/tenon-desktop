@@ -104,7 +104,7 @@ export function Assistants({ picked: { runtimeId, remote }, mirrors = false, ena
   );
 
   return (
-    <div role="menu" aria-label={t("assistant.list")} onKeyDown={moveFocus} className="w-46 shrink-0 space-y-0.5 overflow-y-auto border-r border-line p-1.5">
+    <div role="menu" aria-label={t("assistant.list")} onKeyDown={moveFocus} className="w-46 shrink-0 space-y-0.5 overflow-y-auto border-r border-line-subtle p-1.5">
       {choices.local.map((choice) => {
         const runtime = runtimes.find((item) => item.id === choice.runtimeId)!;
         return row(choice, runtime.harness, runtime.accountId);
@@ -130,8 +130,8 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
   const choice = (id: string | undefined, name: string) => (
     <button
       key={id ?? ""} type="button" role="radio" aria-checked={value === id} onClick={() => set(id)}
-      className={cn("h-button-sm flex-auto rounded-md px-1.5 text-center text-meta text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
-        value === id && "bg-raised font-medium text-fg shadow-sm")}
+      className={cn("h-button-sm flex-auto rounded-full px-1.5 text-center text-meta text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
+        value === id && "bg-raised font-semibold text-fg shadow-1 dark:bg-selected")}
     >
       {name}
     </button>
@@ -139,7 +139,7 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
   return (
     <div>
       <div className="mb-1 text-meta text-fg-muted">{label}</div>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-0.5 rounded-lg bg-hover p-0.5">
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-0.5 rounded-full bg-field p-0.75">
         {/* 助手没说默认是哪一档时，才需要一个“默认”。 */}
         {option.defaultValue === undefined && choice(undefined, t("option.default"))}
         {option.options.map((item) => choice(item.id, choiceLabel(option, item)))}
@@ -159,13 +159,13 @@ export function Models({ runtime, config, inTask = false, onChange }: {
   let body: ReactNode;
   if (status !== "ready") {
     body = (
-      <div className="flex-1 space-y-2 border-t border-line p-3 text-meta text-fg-muted">
+      <div className="flex-1 space-y-2 border-t border-line-subtle p-3 text-meta text-fg-muted">
         <p className="selectable break-words">{discoveryHint(runtime) ?? discoveryLabel(status)}</p>
         {local && status !== "discovering" && <RefreshButton runtimeId={runtime.id} />}
       </div>
     );
   } else if (runtime.models.length === 0) {
-    body = <p className="flex-1 border-t border-line p-3 text-meta text-fg-muted">{t("assistant.noModels")}</p>;
+    body = <p className="flex-1 border-t border-line-subtle p-3 text-meta text-fg-muted">{t("assistant.noModels")}</p>;
   } else {
     body = (
       <SearchList
@@ -186,12 +186,12 @@ export function Models({ runtime, config, inTask = false, onChange }: {
       </div>
       {body}
       {!!model?.optionDescriptors.length && (
-        <div className="max-h-1/2 shrink-0 space-y-2.5 overflow-y-auto border-t border-line px-3 py-2.5">
+        <div className="max-h-1/2 shrink-0 space-y-2.5 overflow-y-auto border-t border-line-subtle px-3 py-2.5">
           {model.optionDescriptors.map((option) => <Option key={option.id} option={option} config={config} onChange={onChange} />)}
         </div>
       )}
       {inTask && (
-        <p className="shrink-0 border-t border-line px-3 py-2 text-meta text-fg-subtle">{t("mode.next")} · {t("assistant.switchHint")}</p>
+        <p className="shrink-0 border-t border-line-subtle px-3 py-2 text-meta text-fg-subtle">{t("mode.next")} · {t("assistant.switchHint")}</p>
       )}
     </div>
   );

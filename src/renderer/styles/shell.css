@@ -1,11 +1,13 @@
 /* 外壳：背景、玻璃底、侧栏的滑动高亮、进行中的小点和滚动条。 */
 
-/* 首页和任务页露出的背景。 */
+/* 首页和任务页露出的背景。用自己的图片时 theme.ts 写入 --wall-image。 */
 .wall {
-  background:
+  background: var(
+    --wall-image,
     radial-gradient(85% 90% at 0 0, var(--tn-wall-top-left), transparent 72%),
     radial-gradient(80% 85% at 100% 0, var(--tn-wall-top-right), transparent 74%),
-    radial-gradient(85% 85% at 100% 100%, var(--tn-wall-bottom-right), transparent 72%), var(--tn-wall-base);
+    radial-gradient(85% 85% at 100% 100%, var(--tn-wall-bottom-right), transparent 72%), var(--tn-wall-base)
+  );
 }
 
 /* 浮在背景上的胶囊和圆按钮。 */
@@ -13,6 +15,51 @@
   background: var(--tn-surface-glass);
   backdrop-filter: blur(22px) saturate(1.5);
   box-shadow: var(--tn-shadow-1);
+}
+
+/* 直接写在背景上的字，换成自己的图片时垫一块玻璃底。 */
+[data-wall="image"] .on-wall {
+  @apply glass;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 6px 20px;
+  border-radius: 999px;
+}
+
+/* 开关，套在复选框上。 */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 34px;
+  height: 20px;
+  appearance: none;
+  border-radius: 999px;
+  background: var(--tn-border-strong);
+  outline: 0 solid var(--tn-accent-focus);
+  outline-offset: 2px;
+  transition: background var(--tn-duration-base);
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--tn-shadow-1);
+  transition: translate var(--tn-duration-base);
+}
+.switch:checked {
+  background: var(--tn-accent-default);
+}
+.switch:checked::before {
+  translate: 14px;
+}
+.switch:focus-visible {
+  outline-width: 2px;
+}
+.switch:disabled {
+  opacity: 0.45;
 }
 
 /* 高亮的位置和高度由 glide.tsx 直接写在元素上。没显示时不带位移过渡，首次进入才不会从别处飞来。 */

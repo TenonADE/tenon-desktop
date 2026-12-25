@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { translate, type Translate } from "./i18n";
-import { accentTokens, contrast, effectiveAppearance, DEFAULT_THEME, exportTheme, parseTheme, themeCss, type BuiltinTheme } from "./theme";
+import { accentTokens, contrast, effectiveAppearance, DEFAULT_THEME, exportTheme, parseTheme, themeCss, themeSample, type BuiltinTheme } from "./theme";
 import { builtinThemes, navyTokens, themeTokens } from "./theme-tokens.gen";
 
 const t: Translate = (key, params) => translate("zh", key, params);
@@ -73,6 +73,12 @@ describe("叠加顺序", () => {
     expect(dark({ theme })).toContain("--tn-accent-default:#74c7a4;--tn-accent-link:#99ddbb;");
     expect(dark({ theme, accent: "#b23767" })).toContain("--tn-accent-default:#b23767;");
     expect(dark({ theme, accent: "#b23767" })).not.toContain("#99ddbb");
+  });
+
+  it("纯色背景盖过主题的渐变，小样仍显示主题自己的", () => {
+    const state = { ...DEFAULT_THEME, themeId: "rose", background: "plain" as const };
+    expect(JSON.parse(exportTheme(state, "纯色")).light["wall.top-left"]).toBe(themeTokens["surface.app"].light);
+    expect(themeSample(state, "rose")["--tn-wall-base"]).toBe(`light-dark(${builtinThemes.rose.light["wall.base"]}, ${builtinThemes.rose.dark["wall.base"]})`);
   });
 
   it("主题文件只写了按钮底时，文字和选中底跟着它算", () => {

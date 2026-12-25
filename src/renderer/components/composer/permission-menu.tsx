@@ -60,7 +60,7 @@ export function PermissionMenu() {
             fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint"))}
           {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
         </MenuRadioGroup>
-        {inTask && <p className="border-t border-line px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{t("mode.next")}</p>}
+        {inTask && <p className="border-t border-line-subtle px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{t("mode.next")}</p>}
       </MenuPopup>
     </Menu>
   );
