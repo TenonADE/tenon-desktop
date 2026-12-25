@@ -1,6 +1,9 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { CheckIcon, EyeIcon, PencilSimpleIcon, ShieldCheckIcon, ShieldIcon, ShieldWarningIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 import type { Runtime, SessionConfig } from "@tenonade/protocol";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { Menu, MenuPopup, MenuRadioGroup, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
@@ -16,6 +19,9 @@ const icons = {
 } satisfies Record<Mode, unknown>;
 
 const chosen = (config: SessionConfig): Mode | "" => config.planMode ? "plan" : config.permissionMode ?? "";
+
+/** “完全放手”确认过一次就不再问，记在客户端本地。 */
+const CONFIRMED_KEY = "tenon:full-access-confirmed";
 
 /** 输入框当前对着的任务的放行方式。 */
 export function PermissionMenu() {
@@ -33,11 +39,22 @@ export function PermissionField({ runtime, config, cycle, note, onChange }: {
   note?: string; onChange(change: SessionConfig): void;
 }) {
   const t = useT();
+  const [confirming, setConfirming] = useState(false);
   const modes = modesOf(runtime);
   if (modes.length === 0) return null;
   const mode = modeOf(config, runtime);
   const Icon = mode ? icons[mode] : SlidersHorizontalIcon;
   const fallback = runtime.capabilities.defaultPermissionMode;
+
+  const pick = (value: Mode | "") => {
+    if (value === "full-access" && mode !== value && !localStorage.getItem(CONFIRMED_KEY)) setConfirming(true);
+    else onChange(withMode(value || undefined));
+  };
+  const confirm = () => {
+    localStorage.setItem(CONFIRMED_KEY, "1");
+    setConfirming(false);
+    onChange(withMode("full-access"));
+  };
 
   const item = (value: Mode | "", ItemIcon: typeof ShieldIcon, name: string, hint: string) => (
     <BaseMenu.RadioItem
@@ -54,24 +71,40 @@ export function PermissionField({ runtime, config, cycle, note, onChange }: {
   );
 
   return (
-    <Menu>
-      <Tooltip content={`${t("mode.title")} · ${modeLabel(mode)}`} shortcut={cycle ? "⇧Tab" : undefined}>
-        <MenuTrigger render={<ToolButton aria-label={modeLabel(mode)} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
-          <Icon />
-          <span className="truncate @max-[480px]:hidden">{modeLabel(mode)}</span>
-        </MenuTrigger>
-      </Tooltip>
-      <MenuPopup>
-        <div className="flex min-w-68 justify-between px-2 pt-1.5 pb-1 text-meta text-fg-subtle">
-          <span>{t("mode.title")}</span>{cycle && <span>{t("mode.shortcut")}</span>}
-        </div>
-        <MenuRadioGroup value={chosen(config)} onValueChange={(value: Mode | "") => onChange(withMode(value || undefined))}>
-          {item("", SlidersHorizontalIcon, t(fallback ? "mode.default" : "mode.native"),
-            fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint"))}
-          {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
-        </MenuRadioGroup>
-        {note && <p className="border-t border-line-subtle px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{note}</p>}
-      </MenuPopup>
-    </Menu>
+    <>
+      <Menu>
+        <Tooltip content={`${t("mode.title")} · ${modeLabel(mode)}`} shortcut={cycle ? "⇧Tab" : undefined}>
+          <MenuTrigger render={<ToolButton aria-label={modeLabel(mode)} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
+            <Icon />
+            <span className="truncate @max-[480px]:hidden">{modeLabel(mode)}</span>
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopup>
+          <div className="flex min-w-68 justify-between px-2 pt-1.5 pb-1 text-meta text-fg-subtle">
+            <span>{t("mode.title")}</span>{cycle && <span>{t("mode.shortcut")}</span>}
+          </div>
+          <MenuRadioGroup value={chosen(config)} onValueChange={pick}>
+            {item("", SlidersHorizontalIcon, t(fallback ? "mode.default" : "mode.native"),
+              fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint"))}
+            {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
+          </MenuRadioGroup>
+          {note && <p className="border-t border-line-subtle px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{note}</p>}
+        </MenuPopup>
+      </Menu>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogPopup title={t("mode.confirmTitle")}>
+          <ul className="list-disc space-y-1 pl-5 text-ui">
+            <li>{t("mode.confirmRuns")}</li>
+            <li>{t("mode.confirmRisk")}</li>
+            <li>{t("mode.confirmUnattended")}</li>
+          </ul>
+          <p className="mt-3 text-meta text-fg-muted">{t("mode.confirmOnce")}</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+            <Button variant="danger" onClick={confirm}>{t("mode.confirm")}</Button>
+          </div>
+        </DialogPopup>
+      </Dialog>
+    </>
   );
 }

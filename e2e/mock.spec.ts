@@ -273,9 +273,9 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     const unattended = settings.getByRole("checkbox", { name: "自动放行" });
     await unattended.click();
     const intro = page.getByRole("dialog", { name: "开启自动放行？" });
-    await expect(intro).toContainText("本任务的所有审批都会自动通过，不分轻重");
+    await expect(intro).toContainText("助手照常请求批准，由 Tenon 自动同意，不分轻重");
     await expect(intro).toContainText("从本任务派出的子任务也会自动放行");
-    await expect(intro).toContainText("“总是允许”类审批和提问");
+    await expect(intro).toContainText("只能选“总是允许”的请求");
     await shot(page, "v4-unattended-intro");
     await intro.getByRole("button", { name: "开启" }).click();
     await expect(unattended).toBeChecked();

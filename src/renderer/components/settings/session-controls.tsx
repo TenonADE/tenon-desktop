@@ -29,6 +29,7 @@ function UnattendedIntro({ open, onConfirm, onCancel }: { open: boolean; onConfi
       <DialogPopup title={t("session.introTitle")}>
         <ul className="list-disc space-y-1 pl-5 text-ui">
           <li>{t("session.introAll")}</li>
+          <li>{t("session.introMode")}</li>
           <li>{t("session.introChildren")}</li>
           <li>{t("session.introAlways")}</li>
           <li>{t("session.elevation")}</li>

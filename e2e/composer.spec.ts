@@ -72,9 +72,24 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
     await expect(box(page)).toBeFocused();
     // 完全放手只能点选。
     await mode("每一步都问我").click();
-    await page.getByRole("menuitemradio", { name: /^完全放手/ }).click();
+    const full = page.getByRole("menuitemradio", { name: /^完全放手/ });
+    const confirm = page.getByRole("dialog", { name: "改成“完全放手”？" });
+    await full.click();
+    await expect(confirm).toContainText("自动放行时助手照常请求批准，由 Tenon 自动同意");
+    await confirm.getByRole("button", { name: "取消" }).click();
+    await expect(confirm).toBeHidden();
+    await mode("每一步都问我").click();
+    await full.click();
+    await confirm.getByRole("button", { name: "完全放手" }).click();
+    await expect(confirm).toBeHidden();
     await expect(mode("完全放手")).toBeVisible();
     await shot(page, "composer-full-access");
+    // 确认过一次就不再问。
+    await mode("完全放手").click();
+    await page.getByRole("menuitemradio", { name: /^改文件不用问/ }).click();
+    await mode("改文件不用问").click();
+    await full.click();
+    await expect(mode("完全放手")).toBeVisible();
     await box(page).press("Shift+Tab");
     await expect(mode("每一步都问我")).toBeVisible();
 
