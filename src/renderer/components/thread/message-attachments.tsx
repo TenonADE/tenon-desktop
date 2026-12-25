@@ -60,21 +60,24 @@ function FileTile({ hostId, file }: { hostId: string; file: InputAttachment }) {
   );
 }
 
-export function MessageAttachments({ hostId, attachments }: { hostId: string; attachments: InputAttachment[] }) {
+export function MessageAttachments({ hostId, attachments, align = "end" }: {
+  hostId: string; attachments: InputAttachment[]; align?: "start" | "end";
+}) {
   const t = useT();
   const images = attachments.filter(isImage);
   const files = attachments.filter((item) => !isImage(item));
+  const end = align === "end";
   return (
-    <div role="group" aria-label={t("attach.list")} className="flex max-w-[80%] flex-col items-end gap-2">
+    <div role="group" aria-label={t("attach.list")} className={cn("flex flex-col gap-2", end ? "max-w-[80%] items-end" : "max-w-full items-start")}>
       {images.length > 0 && (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className={cn("flex flex-wrap gap-2", end && "justify-end")}>
           {images.map((image, index) => (
             <ImageTile key={image.id} hostId={hostId} image={image} single={images.length === 1} onOpen={() => openImage(hostId, images, index)} />
           ))}
         </div>
       )}
       {files.length > 0 && (
-        <div className="flex max-w-full flex-wrap justify-end gap-2">
+        <div className={cn("flex max-w-full flex-wrap gap-2", end && "justify-end")}>
           {files.map((file) => <FileTile key={file.id} hostId={hostId} file={file} />)}
         </div>
       )}

@@ -79,6 +79,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await shot(page, "mock-delegation");
     await card.click();
     const source = page.getByRole("button", { name: "来自「请同事核对测试和构建命令」的交办" });
+    await expect(source).toHaveCount(1);
     await expect(source).toBeVisible();
     await expect(page.getByText("构建命令是 pnpm build。")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
@@ -92,7 +93,9 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(running).toContainText("进行中");
     await expect(running).toContainText("权限：完全放手");
     await running.click();
-    await expect(page.getByRole("button", { name: "来自「并行跑基准」的交办" })).toBeVisible();
+    const runningSource = page.getByRole("button", { name: "来自「并行跑基准」的交办" });
+    await expect(runningSource).toHaveCount(1);
+    await expect(runningSource).toBeVisible();
 
     // 跨机委派卡片：目标机、授权、基线短号和待办数量；结果不明、取消待确认都有说明，A 上不提供代答入口。
     await nav.getByText("跨机委派（卡片状态）").click();

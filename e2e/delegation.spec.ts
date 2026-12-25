@@ -47,6 +47,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       // 受托会话是连上之后才建的，点卡片后补进侧栏并显示来源。
       await card.click();
       const source = page.locator(".tn-feed").getByRole("button", { name: "来自「请同事核对测试命令」的交办" });
+      await expect(source).toHaveCount(1);
       await expect(source).toBeVisible();
       await expect(page.getByText("完成：核对 README 中的测试命令。", { exact: true })).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();

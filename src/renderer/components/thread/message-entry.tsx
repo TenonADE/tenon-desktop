@@ -1,8 +1,9 @@
 import type { UserMessageItem } from "@tenonade/protocol";
-import { GitBranchIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
-import { useContext } from "react";
+import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
+import { useContext, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
+import { cn } from "@/lib/cn";
 import { assignerOf, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { firstLine } from "@/lib/steps";
@@ -13,6 +14,7 @@ import type { PluginTurn } from "@/state/session-reducer";
 import { peerHostId, peerHostName, sessionHost, pluginName, titleOf, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { LiveContext } from "./code-block";
+import { useDelegatedTitle } from "./delegation-entries";
 import { Markdown } from "./markdown";
 import { MessageAttachments } from "./message-attachments";
 import { InfoRow, WallNote } from "./row";
@@ -26,7 +28,9 @@ export function ReplyEntry({ item: { message } }: { item: ReplyItem }) {
 }
 
 /** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */
-function PluginWake({ item, wake, sessionId }: { item: UserMessageItem; wake: Pick<PluginTurn, "pluginId" | "tokens">; sessionId: string }) {
+function PluginWake({ item, wake, sessionId, children }: {
+  item: UserMessageItem; wake: Pick<PluginTurn, "pluginId" | "tokens">; sessionId: string; children: ReactNode;
+}) {
   const t = useT();
   const name = useApp((state) => pluginName(sessionHost(state, sessionId)?.plugins ?? [], wake.pluginId));
   const { tokens } = wake;
@@ -41,7 +45,7 @@ function PluginWake({ item, wake, sessionId }: { item: UserMessageItem; wake: Pi
         )}
       </>
     }>
-      {item.text}
+      {children}
     </InfoRow>
   );
 }
@@ -81,26 +85,31 @@ function RemoteLink({ peerId, id, title, hostId }: { peerId: string; id: string;
 }
 
 /** 来自其他对话的消息（话题首句、代回复、派出的任务首句、子助手任务）。写明来源对话，可点击跳回。 */
-function FromChat({ source, text, hostId }: { source: MessageSource; text: string; hostId?: string }) {
+function FromChat({ source, hostId, children }: { source: MessageSource; hostId?: string; children: ReactNode }) {
   const t = useT();
+  const from = source.delegatedFrom;
   const sender = useApp((state) => state.sessions[source.sessionId]?.session);
-  const label = sender ? t("message.chatInput", { name: titleOf(sender) })
-    : t(source.remote ? "message.remoteInput" : "message.otherInput");
-  const open = source.delegatedFrom ? () => openDelegatedFrom(source.delegatedFrom!, hostId)
+  const delegated = useDelegatedTitle(from);
+  const label = delegated ?? (sender ? t("message.chatInput", { name: titleOf(sender) })
+    : t(source.remote ? "message.remoteInput" : "message.otherInput"));
+  const open = from ? () => openDelegatedFrom(from, hostId)
     : !source.remote ? () => openSession(source.sessionId, hostId) : undefined;
   const title = open ? (
     <button
       type="button" onClick={open}
-      className="min-w-0 truncate rounded-sm text-left outline-none hover:text-fg hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+      className="flex min-w-0 items-center gap-1.5 rounded-sm text-left outline-none hover:text-fg hover:underline focus-visible:ring-2 focus-visible:ring-focus"
     >
-      {label}
+      {from && <LocalMark peerId={from.peerId} />}
+      <span className="min-w-0 truncate" title={label}>{label}</span>
     </button>
   ) : label;
-  return <InfoRow icon={<GitBranchIcon />} title={title}>{text}</InfoRow>;
+  return <InfoRow icon={from ? <ArrowBendUpLeftIcon /> : <GitBranchIcon />} title={title}>{children}</InfoRow>;
 }
 
 /** 其他对话插进来的话，和派出的任务请求批准。查不到对方的名字时只写类别。 */
-function ChatInput({ origin, text, sessionId, hostId }: { origin: NonNullable<UserMessageItem["origin"]>; text: string; sessionId: string; hostId?: string }) {
+function ChatInput({ origin, sessionId, hostId, children }: {
+  origin: NonNullable<UserMessageItem["origin"]>; sessionId: string; hostId?: string; children: ReactNode;
+}) {
   const t = useT();
   const task = useSlice(sessionId, ({ items }) => {
     const item = items.find((entry) => entry.type === "delegation" && entry.delegation.id === origin.delegationId);
@@ -118,7 +127,43 @@ function ChatInput({ origin, text, sessionId, hostId }: { origin: NonNullable<Us
       {label}
     </button>
   ) : label;
-  return <InfoRow icon={<GitBranchIcon />} title={title}>{text}</InfoRow>;
+  return <InfoRow icon={<GitBranchIcon />} title={title}>{children}</InfoRow>;
+}
+
+/** 消息内容：气泡和来源卡共用，保留附件、本机和远端引用、发送时间与定位标记。 */
+function MessageBody({ item, text, hostId, at, variant }: {
+  item: UserMessageItem; text: string; hostId?: string; at?: number; variant: "bubble" | "card";
+}) {
+  const card = variant === "card";
+  const hasBody = !!(text || item.references?.length || item.remoteReferences?.length);
+  return (
+    <div className={cn("flex flex-col gap-2 whitespace-normal", card ? "items-start" : "items-end")}>
+      {!!item.attachments?.length && hostId && (
+        <MessageAttachments hostId={hostId} attachments={item.attachments} align={card ? "start" : "end"} />
+      )}
+      {(hasBody || (card && at !== undefined)) && (
+        <div data-reveal={item.id} className={card ? "w-full" : "max-w-[76%]"}>
+          <div className={cn(
+            "selectable flow-root break-words whitespace-pre-wrap",
+            card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg bg-mine px-3 py-2 text-fg shadow-1",
+          )}>
+            {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
+            {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
+            {text && <span>{text}</span>}
+            {/* 靠右下，最后一行放得下就接在后面。 */}
+            {at !== undefined && (
+              <time
+                dateTime={new Date(at).toISOString()}
+                className={cn("float-right mt-1.5 -mb-0.5 ml-3 text-micro tabular-nums select-none", card ? "text-fg-subtle" : "text-fg-body")}
+              >
+                {hourMinute(at)}
+              </time>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessionId: string }) {
@@ -132,25 +177,12 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const { origin } = item;
   const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
-  const entry = pluginWake ? <PluginWake sessionId={sessionId} item={item} wake={pluginWake} />
-    : origin ? <ChatInput origin={origin} text={item.text} sessionId={sessionId} hostId={hostId} />
-    : item.replyFrom ? <FromChat source={{ sessionId: item.replyFrom, remote: false }} text={text} hostId={hostId} />
-    : assigner ? <FromChat source={assigner} text={text} hostId={hostId} /> : (
-    <div className="flex flex-col items-end gap-2">
-      {item.attachments && hostId && <MessageAttachments hostId={hostId} attachments={item.attachments} />}
-      {(text || item.references || item.remoteReferences) && (
-        <div data-reveal={item.id} className="max-w-[76%]">
-          <div className="selectable rounded-lg bg-mine px-3 py-2 break-words whitespace-pre-wrap text-fg shadow-1">
-            {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
-            {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
-            <span>{text}</span>
-            {/* 靠右下，最后一行放得下就接在后面。 */}
-            {at !== undefined && <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-body tabular-nums select-none">{hourMinute(at)}</time>}
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  const body = (variant: "bubble" | "card") => <MessageBody item={item} text={text} hostId={hostId} at={at} variant={variant} />;
+  const entry = pluginWake ? <PluginWake sessionId={sessionId} item={item} wake={pluginWake}>{body("card")}</PluginWake>
+    : origin ? <ChatInput origin={origin} sessionId={sessionId} hostId={hostId}>{body("card")}</ChatInput>
+    : item.replyFrom ? <FromChat source={{ sessionId: item.replyFrom, remote: false }} hostId={hostId}>{body("card")}</FromChat>
+    : assigner ? <FromChat source={assigner} hostId={hostId}>{body("card")}</FromChat>
+    : body("bubble");
   if (place === undefined) return entry;
   return (
     <div className="space-y-2">

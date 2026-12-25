@@ -1,15 +1,16 @@
 // 委派卡片、交接条目和受托会话的来源。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
-import type { DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
+import type { DelegatedFrom as DelegationOrigin, DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
 import { ArrowBendUpLeftIcon, ArrowsLeftRightIcon, CaretRightIcon, GitCommitIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
+import { hasDelegationCard } from "@/lib/group-timeline";
 import { describeDelegation, needsGrant } from "@/lib/peers";
 import { modeLabel } from "@/lib/session-config";
 import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp } from "@/state/store";
+import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
 import { Quoted } from "./chat-link";
@@ -155,15 +156,23 @@ export function HandoffRow({ item, sessionId }: { item: HandoffItem; sessionId: 
   );
 }
 
-/** 受托会话的消息流开头：来自哪个会话的委派，点击回到发起会话。跨机委派按对方公钥定位。 */
-export function DelegatedFrom({ sessionId }: { sessionId: string }) {
+/** 受托会话的来源文案：跨电脑交办写发起电脑，本机写发起对话标题。 */
+export function useDelegatedTitle(from: DelegationOrigin | undefined): string | undefined {
   const t = useT();
-  const from = useApp((state) => state.sessions[sessionId]?.session?.delegatedFrom);
-  const hostId = useApp((state) => state.sessions[sessionId]?.hostId);
   const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
   const host = useApp((state) => (from?.peerId ? state.hosts[peerHostId(state, from.peerId)]?.name : undefined));
-  if (!from) return null;
+  if (!from) return undefined;
   const origin = from.peerId && (host ?? from.deviceId ?? t("delegatedFrom.originFallback"));
+  return origin ? t("delegatedFrom.origin", { origin }) : t("delegatedFrom.session", { title: title || from.sessionId });
+}
+
+/** 受托会话的消息流开头：首句来源卡还没出现时显示来源，点击回到发起对话。跨机委派按对方公钥定位。 */
+export function DelegatedFrom({ sessionId }: { sessionId: string }) {
+  const from = useApp((state) => state.sessions[sessionId]?.session?.delegatedFrom);
+  const hostId = useApp((state) => state.sessions[sessionId]?.hostId);
+  const hasCard = useSlice(sessionId, ({ session, items, pluginTurns }) => hasDelegationCard(session, items, pluginTurns));
+  const label = useDelegatedTitle(from);
+  if (!from || !label || hasCard) return null;
   return (
     <button
       type="button"
@@ -172,9 +181,7 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
     >
       <ArrowBendUpLeftIcon className="size-icon shrink-0" />
       <LocalMark peerId={from.peerId} />
-      <span className="min-w-0 truncate">
-        {origin ? t("delegatedFrom.origin", { origin }) : t("delegatedFrom.session", { title: title || from.sessionId })}
-      </span>
+      <span className="min-w-0 truncate">{label}</span>
     </button>
   );
 }

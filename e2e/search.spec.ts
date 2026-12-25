@@ -46,6 +46,16 @@ test("模拟 daemon · 搜消息内容：只用键盘跳到很早的消息，折
     // 展开后留在原位，不回到末尾。
     await page.waitForTimeout(600);
     await expect(feed(page).getByText("retry5")).toBeInViewport();
+
+    // 搜到受托任务首句（来源卡）也能定位并高亮，且来源只出现一次。
+    await search(page, "pnpm bench");
+    const sourceHit = hits(page).filter({ hasText: "受托：跑基准" }).first();
+    await expect(sourceHit).toBeVisible();
+    await sourceHit.click();
+    await expect(palette(page)).toHaveCount(0);
+    await expect(feed(page).getByText("跑一遍 pnpm bench，汇总各用例的耗时。")).toBeInViewport();
+    await expect(feed(page).getByRole("button", { name: "来自「并行跑基准」的交办" })).toHaveCount(1);
+    expect(await page.evaluate(() => [...CSS.highlights.get("found") ?? []].join())).toBe("pnpm bench");
   });
 });
 

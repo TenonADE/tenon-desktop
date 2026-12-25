@@ -112,6 +112,17 @@ export const wakeOf = <T>(items: readonly SessionItem[], pluginTurns: Readonly<R
   return wake && items.find((item) => item.type === "userMessage" && item.turnId === turnId)?.id === id ? wake : undefined;
 };
 
+/** 派出的任务里，首句已经画成带交办来源的卡片，顶部不必再重复显示胶囊。 */
+export function hasDelegationCard<T>(
+  session: Session | undefined,
+  items: readonly SessionItem[],
+  pluginTurns: Readonly<Record<string, T>>,
+): boolean {
+  if (!session?.delegatedFrom || session.parentSessionId) return false;
+  const first = items.find((item): item is UserMessageItem => item.type === "userMessage");
+  return !!first && !!(spokenText(first) || first.attachments?.length) && !first.origin && !first.replyFrom && !wakeOf(items, pluginTurns, first);
+}
+
 /** 不是用户在这个对话里说的话：插件唤醒、其他对话发来或回复，以及助手代写的第一句。 */
 export const isIncoming = <T>(
   session: Session | undefined,

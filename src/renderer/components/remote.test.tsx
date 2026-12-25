@@ -3,10 +3,11 @@ import type { RemoteRuntime, Runtime, Session, UserMessageItem } from "@tenonade
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
-import { useApp, type AppState, type HostState } from "@/state/store";
+import { createHost, useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
 import { MirrorPill } from "./mirror-pill";
 import { SessionHandoff } from "./settings/session-controls";
+import { DelegatedFrom } from "./thread/delegation-entries";
 import { TopicProposal, TopicResult } from "./thread/topic-entries";
 import { MessageEntry } from "./thread/message-entry";
 
@@ -131,28 +132,38 @@ describe("唤醒轮", () => {
     const first: UserMessageItem = { ...message, id: "u1", text: "跑一遍基准" };
     const second: UserMessageItem = { ...message, id: "u2", text: "顺便看下内存" };
 
-    // delegatedFrom：第一句画成来源卡，用户自己说的第二句仍是气泡。
+    // delegatedFrom：第一句画成来源卡（保留交办标题和跳转），顶部胶囊不重复显示；用户自己说的第二句仍是气泡。
     seed({
       sessions: {
         p: slice({ session: parent }),
         s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "p", delegationId: "d1" } }, items: [first, second] }),
       },
     });
+    expect(renderToStaticMarkup(<DelegatedFrom sessionId="s" />)).toBe("");
     const delegatedFirst = renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />);
-    expect(delegatedFirst).toContain("来自“并行跑基准”");
+    expect(delegatedFirst).toContain("来自「并行跑基准」的交办");
     expect(delegatedFirst).toContain("跑一遍基准");
     expect(delegatedFirst).not.toContain("bg-mine");
     const userFollowUp = renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />);
     expect(userFollowUp).toContain("bg-mine");
     expect(userFollowUp).toContain("顺便看下内存");
 
-    // 跨电脑 delegatedFrom 找不到原对话时写明来自其他电脑上的对话。
+    // 还没收到首句时，顶部交办胶囊仍兜底显示。
     seed({
       sessions: {
-        s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "remote-parent", delegationId: "d2", peerId: PEER } }, items: [first] }),
+        p: slice({ session: parent }),
+        s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "p", delegationId: "d1" } }, items: [] }),
       },
     });
-    expect(renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />)).toContain("来自其他电脑上的对话");
+    expect(renderToStaticMarkup(<DelegatedFrom sessionId="s" />)).toContain("来自「并行跑基准」的交办");
+
+    // 跨电脑 delegatedFrom 写明发起电脑并保留点击回到发起对话的提示。
+    seed({
+      sessions: {
+        s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "remote-parent", delegationId: "d2", peerId: PEER, deviceId: "a-host" } }, items: [first] }),
+      },
+    });
+    expect(renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />)).toContain("来自 a-host 的交办，点击回到发起的对话");
 
     // replyFrom（如话题首句或代回复）画成来源卡。
     const replied: UserMessageItem = { ...first, replyFrom: "p" };
@@ -171,6 +182,61 @@ describe("唤醒轮", () => {
     });
     expect(renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />)).toContain("来自“并行跑基准”");
     expect(renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />)).not.toContain("bg-mine");
+  });
+
+  it("来源卡（交办首句与带 origin 的输入）都显示时间、附件、本机引用、远端引用和 data-reveal", () => {
+    const parent = { ...mirror, id: "p", title: "并行跑基准" };
+    const refSession = { ...mirror, id: "r1", title: "性能基线" };
+    const startedAt = new Date(2026, 0, 1, 9, 5).getTime();
+    const rich: UserMessageItem = {
+      type: "userMessage", id: "u-rich", turnId: "t2", status: "completed", text: "对照附件检查回归",
+      attachments: [{ id: "att-1", name: "report.txt", mimeType: "text/plain", size: 2048 }],
+      references: ["r1"],
+      remoteReferences: [{ peerId: PEER, sessionId: "remote-1", title: "远端基准" }],
+    };
+
+    const assertRich = (html: string) => {
+      expect(html).toContain('data-reveal="u-rich"');
+      expect(html).toContain("<time");
+      expect(html).toContain("09:05");
+      expect(html).toContain('aria-label="附件"');
+      expect(html).toContain("report.txt");
+      expect(html).toContain("@性能基线");
+      expect(html).toContain("@远端基准 · MacBook");
+      expect(html).toContain("对照附件检查回归");
+      expect(html).not.toContain("bg-mine");
+    };
+
+    seed({
+      ...online,
+      sessions: {
+        p: slice({ session: parent }),
+        r1: slice({ session: refSession }),
+        s: slice({
+          session: { ...mirror, delegatedFrom: { sessionId: "p", delegationId: "d1" } },
+          items: [rich],
+          turnTimes: { t2: { startedAt } },
+        }),
+      },
+    });
+    useApp.getInitialState().hosts[PEER] = createHost({ id: PEER, name: "MacBook" });
+    const delegatedHtml = renderToStaticMarkup(<MessageEntry item={rich} sessionId="s" />);
+    expect(delegatedHtml).toContain("来自「并行跑基准」的交办");
+    assertRich(delegatedHtml);
+
+    const injected: UserMessageItem = { ...rich, origin: { kind: "session", sessionId: "p" } };
+    seed({
+      ...online,
+      sessions: {
+        p: slice({ session: parent }),
+        r1: slice({ session: refSession }),
+        s: slice({ items: [injected], turnTimes: { t2: { startedAt } } }),
+      },
+    });
+    useApp.getInitialState().hosts[PEER] = createHost({ id: PEER, name: "MacBook" });
+    const chatInputHtml = renderToStaticMarkup(<MessageEntry item={injected} sessionId="s" />);
+    expect(chatInputHtml).toContain("来自“并行跑基准”");
+    assertRich(chatInputHtml);
   });
 
   it("显示本轮 token；从快照恢复、没有逐帧用量时不显示", () => {
