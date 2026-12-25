@@ -172,7 +172,9 @@ export function Thread({ sessionId }: { sessionId: string }) {
       delete feed.reveal;
     };
   }, [reveal]);
-  const scope = useMemo(() => ({ sessionId, hold }), [sessionId, hold]);
+  const [liveTurns, setLiveTurns] = useState<string[]>([]);
+  if (activeTurnId !== undefined && !liveTurns.includes(activeTurnId)) setLiveTurns([...liveTurns, activeTurnId]);
+  const scope = useMemo(() => ({ sessionId, hold, liveTurns }), [sessionId, hold, liveTurns]);
 
   const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
   return (

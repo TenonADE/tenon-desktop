@@ -141,7 +141,8 @@ Installed via Homebrew. Run \`brew upgrade --cask claude-code\` instead.
 `;
 
 type Step =
-  | { say: string }
+  /** ms 是说完后再等多久。 */
+  | { say: string; ms?: number }
   | { think: string }
   | { tool: ToolKind; title: string; path?: string; command?: string; input?: JsonValue; output: string; ms?: number; fail?: boolean; approval?: string;
     diffs?: DiffContent[]; grant?: ApprovalGrant }
@@ -192,6 +193,8 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
     if (aborted()) return;
     if ("say" in step) {
       await say(step.say);
+      if (step.ms && !instant) await sleep(step.ms);
+      if (aborted()) return;
       continue;
     }
     if ("think" in step) {
@@ -370,6 +373,13 @@ function liveReply(text: string): Step[] {
       { tool: "execute", title: "查看状态", command: "git status", output: "clean\n", ms: 100 },
       { tool: "execute", title: "列出目录", command: `ls ${"desktop daemon protocol docs ".repeat(12)}`, output: "", ms: 6000 },
       { say: "都看过了。" },
+    ];
+  }
+  // 用来看长代码一边输出一边显示。
+  if (text.includes("长代码")) {
+    return [
+      { say: "下面是完整的重试模块。\n\n```ts src/lib/retry.ts\n" + Array.from({ length: 9 }, (_, i) =>
+        `/** 第 ${i + 1} 档的等待时间。 */\nexport function wait${i + 1}(count: number) {\n  return Math.min(60, count * ${i + 1});\n}\n`).join("\n") + "```\n\n每一档都有上限，不会越等越久。", ms: 300 },
     ];
   }
   // 用来看 Tenon 自己的工具和用户装的 MCP 工具怎么显示。

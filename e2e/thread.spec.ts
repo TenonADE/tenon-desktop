@@ -168,6 +168,44 @@ test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键�
   });
 });
 
+test("任务过程 · 长代码输出时不折叠，一轮结束时底部不跳，再打开才折叠", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    // 最后一段写完后逐帧记下它的位置，直到这一轮结束后又过了一会儿。
+    await page.evaluate(() => {
+      const seen: { top: number; running: boolean }[] = [];
+      Object.assign(window, { seen });
+      const step = () => {
+        const last = [...document.querySelectorAll(".tn-feed p")].find((el) => el.textContent === "每一档都有上限，不会越等越久。");
+        const list = document.querySelector(".tn-feed > *");
+        // 刚多出一行、还没滚到底的那一帧不算。
+        const settled = list && list.scrollHeight - list.scrollTop - list.clientHeight < 1;
+        if (last && (settled || document.querySelector("[data-turn-stats]"))) seen.push({ top: last.getBoundingClientRect().top, running: !document.querySelector("[data-turn-stats]") });
+        requestAnimationFrame(step);
+      };
+      step();
+    });
+    await send(page, "长代码");
+    await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
+    await expect(page.locator("[data-turn-stats]")).toBeVisible();
+    await page.waitForTimeout(600);
+    const seen = await page.evaluate(() => (window as unknown as { seen: { top: number; running: boolean }[] }).seen);
+    const running = seen.filter((frame) => frame.running);
+    expect(running.length).toBeGreaterThan(0);
+    const tops = [running.at(-1)!, ...seen.filter((frame) => !frame.running)].map((frame) => frame.top);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+    expect(await fromEnd(page)).toBe(0);
+    const lines = page.locator(".group\\/code .shiki");
+    await expect(lines).toHaveCount(44);
+
+    await showOlder(page);
+    await open(page, "登录改成验证码方式");
+    await open(page, "长代码");
+    await expect(lines).toHaveCount(7);
+  });
+});
+
 test("任务过程 · 失败只说一次原因，中断过的一轮在历史里仍看得出", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();

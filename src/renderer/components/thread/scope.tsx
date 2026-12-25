@@ -11,18 +11,20 @@ interface ThreadScope {
   sessionId: string;
   /** 行内展开之前调用：停止贴底，展开的内容往下长，点的那一行不动。 */
   hold(): void;
+  /** 打开对话后进行过的轮次，它们的长代码不折叠。 */
+  liveTurns: readonly string[];
 }
 
-export const ThreadContext = createContext<ThreadScope>({ sessionId: "", hold: () => {} });
+export const ThreadContext = createContext<ThreadScope>({ sessionId: "", hold: () => {}, liveTurns: [] });
 
 /** 展开过的内容，键见 setExpanded。虚拟列表会卸载滚出去的行，切换任务也会重建消息流，所以不放在组件里。 */
 const useOpened = create<Record<string, boolean>>(() => ({}));
 
 export const setExpanded = (sessionId: string, id: string, open: boolean) => useOpened.setState({ [`${sessionId}/${id}`]: open });
 
-export function useExpanded(id: string) {
+export function useExpanded(id: string, initial = false) {
   const { sessionId, hold } = useContext(ThreadContext);
-  const open = useOpened((state) => state[`${sessionId}/${id}`] ?? false);
+  const open = useOpened((state) => state[`${sessionId}/${id}`] ?? initial);
   const change = (next: boolean) => {
     if (next) hold();
     setExpanded(sessionId, id, next);

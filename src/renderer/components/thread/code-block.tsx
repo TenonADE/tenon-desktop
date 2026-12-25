@@ -1,7 +1,10 @@
 import { Collapsible } from "@base-ui/react/collapsible";
-import { memo, useMemo, useSyncExternalStore } from "react";
+import { CaretUpIcon } from "@phosphor-icons/react";
+import { createContext, memo, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ThemedToken } from "shiki/core";
 import { buttonVariants } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/cn";
 import { currentHighlighter, LineHighlighter, subscribeHighlighter } from "@/lib/highlight";
 import { codeInfo } from "@/lib/markdown-blocks";
 import { useT } from "@/i18n";
@@ -14,7 +17,7 @@ const PREVIEW = 7;
 
 const CodeLine = memo(function CodeLine({ number, text, tokens }: { number: number; text: string; tokens?: ThemedToken[] }) {
   return (
-    <div className="flex px-3.5">
+    <div className="flex px-3">
       <span aria-hidden className="mr-4 min-w-4 shrink-0 text-right text-fg-disabled select-none">{number}</span>
       <span className="shiki whitespace-pre">
         {tokens?.length ? tokens.map((token) => <span key={token.offset} style={token.htmlStyle}>{token.content}</span>) : text || " "}
@@ -23,9 +26,13 @@ const CodeLine = memo(function CodeLine({ number, text, tokens }: { number: numb
   );
 });
 
+/** 刚看着输出的回复为 true。 */
+export const LiveContext = createContext(false);
+
+/** 历史里的长代码先折叠；看着它输出的不折叠，这一轮结束后也不变，只能由用户收起。 */
 export function CodeBlock({ id, code, info, meta }: { id: string; code: string; info: string; meta?: string }) {
   const t = useT();
-  const [expanded, setExpanded] = useExpanded(id);
+  const [expanded, setExpanded] = useExpanded(id, useContext(LiveContext));
   const { lang, name } = codeInfo(info, meta);
   const core = useSyncExternalStore(subscribeHighlighter, currentHighlighter, currentHighlighter);
   const highlighter = useMemo(() => core && lang ? new LineHighlighter(core, lang) : undefined, [core, lang]);
@@ -36,24 +43,34 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
   // 折叠时只算看得见的几行。
   const tokens = highlighter?.highlight(open ? lines : lines.slice(0, PREVIEW)) ?? [];
   const row = (text: string, at: number) => <CodeLine key={at} number={at + 1} text={text} tokens={tokens[at]} />;
+  const actions = (
+    <>
+      <CopyButton text={code} className="opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
+      {long && open && (
+        <Tooltip content={t("steps.collapseCode")}>
+          <Collapsible.Trigger aria-label={t("steps.collapseCode")} className={buttonVariants({ size: "icon-sm", variant: "ghost" })}><CaretUpIcon /></Collapsible.Trigger>
+        </Tooltip>
+      )}
+    </>
+  );
 
   return (
-    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code overflow-hidden rounded-md bg-code-surface">
-      <div className="flex h-8.5 items-center pr-2 pl-3.5 text-meta text-fg-subtle select-none">
-        <span className="min-w-0 flex-1 truncate">{name}</span>
-        <CopyButton text={code} className="opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
-      </div>
-      <div className="overflow-x-auto pb-2.5 font-mono text-code text-fg-body">
+    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code relative overflow-hidden rounded-md bg-code-surface">
+      {/* 没有写语言时不留标题行，按钮浮在右上角。 */}
+      {name ? (
+        <div className="flex h-button items-center gap-1 pr-2 pl-3 text-meta text-fg-subtle select-none">
+          <span className="min-w-0 flex-1 truncate">{name}</span>{actions}
+        </div>
+      ) : <div className="absolute top-1 right-2 z-10 flex rounded-full bg-code-surface text-fg-subtle">{actions}</div>}
+      <div className={cn("overflow-x-auto pb-3 font-mono text-code text-fg-body", !name && "pt-3")}>
         <div className="w-max min-w-full">
           {lines.slice(0, PREVIEW).map(row)}
           <Fold>{lines.slice(PREVIEW).map((text, at) => row(text, at + PREVIEW))}</Fold>
         </div>
       </div>
-      {long && (
-        <div className="flex justify-center pb-2.5">
-          <Collapsible.Trigger className={buttonVariants({ size: "sm" })}>
-            {expanded ? t("steps.collapse") : t("steps.showMoreLines", { count: lines.length - PREVIEW })}
-          </Collapsible.Trigger>
+      {long && !open && (
+        <div className="flex justify-center pb-3">
+          <Collapsible.Trigger className={buttonVariants({ size: "sm" })}>{t("steps.showMoreLines", { count: lines.length - PREVIEW })}</Collapsible.Trigger>
         </div>
       )}
     </Collapsible.Root>

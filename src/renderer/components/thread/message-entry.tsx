@@ -1,5 +1,6 @@
 import type { UserMessageItem } from "@tenonade/protocol";
 import { PuzzlePieceIcon } from "@phosphor-icons/react";
+import { useContext } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
 import { spokenText, wakeOf, type ReplyItem } from "@/lib/group-timeline";
@@ -10,14 +11,17 @@ import { openPeerSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
 import { peerHostId, peerHostName, sessionHost, pluginName, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
+import { LiveContext } from "./code-block";
 import { Markdown } from "./markdown";
 import { MessageAttachments } from "./message-attachments";
 import { InfoRow, WallNote } from "./row";
+import { ThreadContext } from "./scope";
 
 /** 助手的一条回复。复制、分叉和用时整轮只有一条，见 TurnEnd。 */
 export function ReplyEntry({ item: { message } }: { item: ReplyItem }) {
   const text = useSmoothText(message.text, message.status === "running");
-  return <Markdown id={message.id} text={text} />;
+  const live = useContext(ThreadContext).liveTurns.includes(message.turnId);
+  return <LiveContext value={live}><Markdown id={message.id} text={text} /></LiveContext>;
 }
 
 /** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */

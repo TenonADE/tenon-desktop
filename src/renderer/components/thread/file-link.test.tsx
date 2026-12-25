@@ -38,7 +38,7 @@ function links(plugins: PluginInfo[], remote?: Session["remote"]) {
   state.sessions = { s: { ...emptySlice("s"), hostId: "local", session, items: [edit] } };
   state.selectedId = "s";
   const html = renderToStaticMarkup(
-    <ThreadContext value={{ sessionId: "s", hold() {} }}>
+    <ThreadContext value={{ sessionId: "s", liveTurns: [], hold() {} }}>
       <Markdown id="m" text={"[文档](docs/a.md) [`src/a.ts`](src/a.ts) `a.ts:3` `pnpm test` [网址](https://example.com)"} />
       <ChangesCard id="c" edits={[edit]} />
     </ThreadContext>,

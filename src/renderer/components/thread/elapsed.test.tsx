@@ -62,7 +62,7 @@ describe("步骤用时", () => {
     show({ decidedAt: { x: NOW - 3_000 } });
     const step = { type: "tool", id: "x", turnId: "t", status: "running", kind: "execute", title: "跑", rawInput: null, locations: [], content: [], startedAt: NOW - 60_000 };
     const text = (node: unknown) => renderToStaticMarkup(
-      <ThreadContext value={{ sessionId: "s", hold: () => {} }}><StepTime step={node as never} /></ThreadContext>).replace(/<[^>]*>/g, "");
+      <ThreadContext value={{ sessionId: "s", hold: () => {}, liveTurns: [] }}><StepTime step={node as never} /></ThreadContext>).replace(/<[^>]*>/g, "");
     expect(text(step)).toBe("3 秒");
     expect(text({ ...step, status: "completed", endedAt: NOW })).toBe("3 秒");
   });
