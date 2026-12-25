@@ -47,7 +47,7 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
   const row = (text: string, at: number) => <CodeLine key={at} number={at + 1} digits={digits} text={text} tokens={tokens[at]} />;
   const actions = (
     <>
-      <CopyButton text={code} className="opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
+      <CopyButton text={code} className="text-fg-subtle" />
       {long && open && (
         <Tooltip content={t("steps.collapseCode")}>
           <Collapsible.Trigger aria-label={t("steps.collapseCode")} className={buttonVariants({ size: "icon-sm", variant: "ghost" })}><CaretUpIcon /></Collapsible.Trigger>
@@ -57,22 +57,25 @@ export function CodeBlock({ id, code, info, meta }: { id: string; code: string; 
   );
 
   return (
-    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code relative overflow-hidden rounded-md bg-code-surface">
-      {/* 没有写语言时不留标题行，按钮浮在右上角。 */}
-      {name ? (
+    <Collapsible.Root open={open} onOpenChange={setExpanded} className="group/code overflow-hidden rounded-md bg-code-surface">
+      {name && (
         <div className="flex h-button items-center gap-1 pr-2 pl-3 text-meta text-fg-subtle select-none">
           <span className="min-w-0 flex-1 truncate">{name}</span>{actions}
         </div>
-      ) : <div className="absolute top-1 right-2 z-10 flex rounded-full bg-code-surface text-fg-subtle">{actions}</div>}
-      <div className={cn("overflow-x-auto pb-3 font-mono text-code text-fg-body", !name && "pt-3")}>
-        <div className="w-max min-w-full">
-          {lines.slice(0, PREVIEW).map(row)}
-          <Fold>{lines.slice(PREVIEW).map((text, at) => row(text, at + PREVIEW))}</Fold>
+      )}
+      {/* 没有写语言时不留标题行，按钮在右边单独占一列，对齐第一行，不盖住代码。 */}
+      <div className="flex text-code">
+        <div className={cn("min-w-0 flex-1 overflow-x-auto pb-3 font-mono text-fg-body", !name && "pt-3")}>
+          <div className="w-max min-w-full">
+            {lines.slice(0, PREVIEW).map(row)}
+            <Fold>{lines.slice(PREVIEW).map((text, at) => row(text, at + PREVIEW))}</Fold>
+          </div>
         </div>
+        {!name && <div className="mt-[calc(12px+(1lh-24px)/2)] flex shrink-0 self-start px-2">{actions}</div>}
       </div>
       {long && !open && (
         <div className="flex justify-center pb-3">
-          <Collapsible.Trigger className={buttonVariants({ size: "sm" })}>{t("steps.showMoreLines", { count: lines.length - PREVIEW })}</Collapsible.Trigger>
+          <Collapsible.Trigger className={buttonVariants({ size: "sm", variant: "raised" })}>{t("steps.showMoreLines", { count: lines.length - PREVIEW })}</Collapsible.Trigger>
         </div>
       )}
     </Collapsible.Root>
