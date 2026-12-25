@@ -95,14 +95,15 @@ export function TallTask({ node: { id, children }, when, busy = false, organize 
   return (
     <li>
       <TaskActions id={id} x={TALL_X} organize={organize} top="30%" className={cn(offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
-        <TaskTrigger id={id} selected={selected} className="h-row-tall w-full items-center gap-2.5 pr-2" style={{ paddingLeft: X0 }}>
-          <TaskAvatar id={id} />
+        <TaskTrigger id={id} selected={selected} className="h-row-medium w-full items-center gap-2.5 pr-2" style={{ paddingLeft: X0 }}>
+          {/* 比 Domo 的头像小，在同样宽的一列里居中，名字左缘和 Domo 对齐。 */}
+          <span className="flex w-avatar shrink-0 justify-center"><TaskAvatar id={id} size="var(--tn-size-avatar-medium)" /></span>
           <TaskLines
             id={id} status={status} when={when} pin={pin}
             end={!open && children.length > 0 && <span title={t("sidebar.childCount", { count: children.length })}>+{children.length}</span>}
           />
         </TaskTrigger>
-        {children.length > 0 && <FoldArrow open={open} label={t("sidebar.subtasks", { name: title })} toggle={() => toggleExpanded(id)} top="calc((var(--tn-size-row-tall) - 16px) / 2)" left="-4px" />}
+        {children.length > 0 && <FoldArrow open={open} label={t("sidebar.subtasks", { name: title })} toggle={() => toggleExpanded(id)} top="calc((var(--tn-size-row-medium) - 16px) / 2)" left="-4px" />}
       </TaskActions>
       {children.length > 0 && (
         <Fold open={open} nodes={children} renderKept={(node) => <TaskItem node={node} x={TALL_X} organize={false} />}>

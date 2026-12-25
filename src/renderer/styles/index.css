@@ -33,6 +33,8 @@
   --spacing-row: var(--tn-size-row);
   --spacing-row-tall: var(--tn-size-row-tall);
   --spacing-avatar: var(--tn-size-avatar);
+  --spacing-row-medium: var(--tn-size-row-medium);
+  --spacing-avatar-medium: var(--tn-size-avatar-medium);
   --spacing-icon: var(--tn-size-icon);
   --spacing-icon-sm: calc(var(--tn-size-icon) - 2px);
   --spacing-icon-toolbar: var(--tn-size-icon-toolbar);
