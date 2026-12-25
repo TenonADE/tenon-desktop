@@ -1,5 +1,5 @@
 import type { PluginInfo } from "@tenonade/protocol";
-import { toastError } from "@/components/ui/toast";
+import { toastError, toastManager } from "@/components/ui/toast";
 import { t } from "@/i18n";
 import { coordinatorPlugin } from "@/lib/plugins";
 import { errorText, startPlugin } from "@/state/actions";
@@ -25,7 +25,10 @@ export const superAgentLabel = (agent: PluginInfo) => t(agent.enabled ? "app.new
 export async function openSuperAgent(agent: PluginInfo): Promise<void> {
   const hostId = startHostId(useApp.getState());
   try {
-    if (!agent.enabled) await startPlugin(hostId, agent.manifest.id);
+    if (!agent.enabled) {
+      await startPlugin(hostId, agent.manifest.id);
+      toastManager.add({ title: t("app.agentEnabled"), description: t("app.agentEnabledHint") });
+    }
     useShell.setState({ newAgent: hostId });
   } catch (error) {
     toastError(t("plugin.enableFailed"), errorText(error));

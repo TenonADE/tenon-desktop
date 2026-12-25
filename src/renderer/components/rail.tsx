@@ -58,7 +58,7 @@ function NewMenu() {
   if (!agent) return null;
   return (
     <Menu>
-      <Tooltip content={t("app.newMore")} side="right">
+      <Tooltip content={t("app.newMoreHint")} side="right">
         <MenuTrigger aria-label={t("app.newMore")} className="no-drag flex h-4 w-9 shrink-0 items-center justify-center rounded-md text-fg-subtle outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover data-popup-open:text-fg">
           <CaretDownIcon className="size-icon" />
         </MenuTrigger>
@@ -67,8 +67,12 @@ function NewMenu() {
         <MenuItem onClick={() => newDraft()}>
           <NotePencilIcon className="size-icon-toolbar text-fg-muted" /><span className="flex-1 pr-4">{t("app.newSession")}</span><Kbd>{shortcut("N")}</Kbd>
         </MenuItem>
-        <MenuItem disabled={agent.status === "starting"} onClick={() => void openSuperAgent(agent)}>
-          <TreeStructureIcon className="size-icon-toolbar text-fg-muted" />{superAgentLabel(agent)}
+        <MenuItem
+          disabled={agent.status === "starting"} aria-label={superAgentLabel(agent)} aria-description={t("app.agentHint")} onClick={() => void openSuperAgent(agent)}
+          className="h-auto items-start py-1.5"
+        >
+          <TreeStructureIcon className="mt-0.5 size-icon-toolbar shrink-0 text-fg-muted" />
+          <span>{superAgentLabel(agent)}<span className="block max-w-56 text-meta text-fg-muted">{t("app.agentHint")}</span></span>
         </MenuItem>
       </MenuPopup>
     </Menu>

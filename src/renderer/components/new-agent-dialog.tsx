@@ -142,7 +142,7 @@ function NewAgent({ host, busy, setBusy, close }: {
 
   return (
     <DialogPopup
-      title={t("app.newSuperAgent")} initialFocus={input}
+      title={t("app.newSuperAgent")} description={t("app.agentHint")} initialFocus={input}
       // 建好后直接能写第一句话。
       finalFocus={() => created.current ? document.querySelector<HTMLElement>("main textarea") : true}
     >

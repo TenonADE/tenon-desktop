@@ -1,7 +1,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { shot, withDesktop } from "./desktop";
+import { collaboration, createAgent, entries, shot, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const sendButton = (page: Page) => page.getByRole("button", { name: "发送", exact: true });
@@ -89,5 +89,30 @@ test("真实 daemon · 后台服务没能启动时写明，能看原因，重试
     await retry.click();
     await expect(banner).toBeHidden();
     await expect(box(page)).toBeEditable();
+  });
+});
+
+test("真实 daemon · 还没有 Domo 时首页说明它做什么，从这里启用并建好，之后不再出现", async () => {
+  await collaboration(async (page) => {
+    const card = page.getByRole("region", { name: "Domo", exact: true }).filter({ hasText: "交给 Domo" });
+    await expect(card).toContainText("拆任务、派给助手、验收结果");
+    await shot(page, "first-run-domo");
+    await box(page).fill("写到一半");
+    await expect(card).toHaveCSS("opacity", "0");
+    await box(page).fill("");
+    await entries(page).getByRole("button", { name: "更多新建方式" }).click();
+    await expect(page.getByRole("menuitem", { name: "启用 Domo", exact: true })).toContainText("拿不准时问你");
+    await shot(page, "first-run-domo-menu");
+    await page.keyboard.press("Escape");
+    await card.getByRole("button", { name: "启用 Domo" }).click();
+    const dialog = page.getByRole("dialog", { name: "新建 Domo" });
+    await expect(page.getByText("Domo 已启用", { exact: true })).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await page.waitForTimeout(400);
+    await shot(page, "first-run-domo-enabled");
+    await createAgent(page, dialog, "发布");
+    await entries(page).getByRole("button", { name: "新任务", exact: true }).click();
+    await expect(box(page)).toBeFocused();
+    await expect(card).toHaveCount(0);
   });
 });

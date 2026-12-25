@@ -3,15 +3,20 @@ import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { inputKey, openSession } from "@/state/actions";
 import { chooseHost, useShownHosts } from "@/state/shell";
-import { agentBehind, draftGroup, draftHost, selectNeed, selectRowStatus, useApp, type AppState } from "@/state/store";
+import { agentBehind, draftGroup, draftHost, isSuperAgent, selectNeed, selectRowStatus, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { ConnectionBanner } from "./connection-banner";
 import { Composer } from "./composer";
 import { useDraftCreating } from "./composer/creating";
+import { useNoAssistant } from "./composer/no-assistant";
 import { moveDraft } from "./composer/place";
+import { DomoAvatar } from "./domo-avatar";
 import { TaskAvatar } from "./project-avatar";
 import { TaskLines } from "./sidebar/tall-task";
+import { Button } from "./ui/button";
+import { Spinner } from "./ui/spinner";
+import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
 function greeting(hour: number): MessageKey {
   if (hour < 5) return "greeting.night";
@@ -39,6 +44,9 @@ function ContinueRow({ id }: { id: string }) {
   );
 }
 
+const cardClass = "mx-auto mt-5 w-[min(660px,calc(100%-56px))] rounded-lg bg-raised p-1 shadow-1 transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]";
+const fadedClass = "-translate-y-1.5 opacity-0";
+
 /** 接着做。开始打字就淡出，位置留着，免得页面跳动。 */
 function Continue({ hidden }: { hidden: boolean }) {
   const t = useT();
@@ -48,10 +56,35 @@ function Continue({ hidden }: { hidden: boolean }) {
   return (
     <section
       aria-label={t("home.continue")} inert={hidden}
-      className={cn("mx-auto mt-5 w-[min(660px,calc(100%-56px))] rounded-lg bg-raised p-1 pb-1.5 shadow-1 transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]", hidden && "-translate-y-1.5 opacity-0")}
+      className={cn(cardClass, "pb-1.5", hidden && fadedClass)}
     >
       <h3 className="flex h-7 items-center px-3 text-meta font-semibold text-link">{t("home.continue")}</h3>
       {ids.map((id) => <ContinueRow key={id} id={id} />)}
+    </section>
+  );
+}
+
+/** 显示的电脑上还没有 Domo 时，说明它做什么，可以直接启用或新建。有了就不再出现。 */
+function MeetDomo({ hidden }: { hidden: boolean }) {
+  const t = useT();
+  const shown = useShownHosts();
+  const agent = useSuperAgent();
+  const has = useApp((state) => state.sessionOrder.some((id) => shown.includes(state.sessions[id]!.hostId) && isSuperAgent(state, id)));
+  const [busy, setBusy] = useState(false);
+  if (!agent || has) return null;
+  const open = async () => {
+    setBusy(true);
+    await openSuperAgent(agent);
+    setBusy(false);
+  };
+  return (
+    <section aria-label={t("app.superAgent")} inert={hidden} className={cn(cardClass, "flex items-center gap-3 px-3 py-2.5", hidden && fadedClass)}>
+      <DomoAvatar id="meet" mood="idle" size="var(--tn-size-avatar)" />
+      <div className="min-w-0 flex-1">
+        <h3 className="font-semibold">{t("app.meetAgent")}</h3>
+        <p className="text-meta text-fg-muted">{t("app.agentHint")}</p>
+      </div>
+      <Button size="sm" disabled={busy || agent.status === "starting"} onClick={() => void open()}>{busy && <Spinner />}{superAgentLabel(agent)}</Button>
     </section>
   );
 }
@@ -71,6 +104,7 @@ export function Home() {
   const [creating] = useDraftCreating();
   const target = useApp((state) => creating || shown.includes(state.draft.hostId) ? undefined : chooseHost(state.hosts, shown, undefined));
   useEffect(() => { if (target) moveDraft(target); }, [target]);
+  const missing = useNoAssistant();
   const [hello] = useState(() => greeting(new Date().getHours()));
   return (
     <>
@@ -83,6 +117,7 @@ export function Home() {
         </div>
         <Composer key={key} />
         {!topic && <Continue hidden={typing} />}
+        {!topic && !missing && <MeetDomo hidden={typing} />}
       </div>
     </>
   );
