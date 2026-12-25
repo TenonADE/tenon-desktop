@@ -78,7 +78,7 @@ test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独
     const page = await open(start);
     const needs = section(page, "需要你");
     for (const [title, text] of [
-      ["设计 token 明暗主题", "是否批准：pnpm test"], ["受托：真机安装测试", "是否批准：pnpm device:install"], ["准备报告", "需要哪些内容？"],
+      ["设计 token 明暗主题", "是否批准：pnpm test"], ["受托：真机安装测试", "是否批准：pnpm device:install"], ["准备报告", "需要哪些内容？·本机"],
       ["读取测试配置（进程退出）", "原生进程已退出"],
     ] as const) await expect(task(needs, title)).toContainText(text);
     // Domo 要你决定的事只写在它自己那行。

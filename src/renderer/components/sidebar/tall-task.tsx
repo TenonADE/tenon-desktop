@@ -20,13 +20,17 @@ import { TaskTrigger } from "./task-trigger";
 const Dot = () => <span aria-hidden className="shrink-0 px-1">·</span>;
 
 /** 项目、分支、电脑，任务页顶栏也用。放不下时先缩短分支，再截项目和电脑名。 */
-export function Place({ id }: { id: string }) {
+export function Place({ id, children }: { id: string; children?: ReactNode }) {
   const [project, branch, host, hostId] = useApp(useShallow((state) =>
     [folderName(state, id), sessionBranch(state, id), sessionHost(state, id)?.name, state.sessions[id]?.hostId] as const));
   return (
     <span title={[project, branch, host].filter(Boolean).join(" · ")} className="flex min-w-0 items-center">
-      <span className="truncate">{project}</span>
-      {branch && <><Dot /><span className="min-w-6 shrink-[9999] truncate">{branch}</span></>}
+      {children ?? (
+        <>
+          <span className="truncate">{project}</span>
+          {branch && <><Dot /><span className="min-w-6 shrink-[9999] truncate">{branch}</span></>}
+        </>
+      )}
       <Dot /><HostIcon hostId={hostId} className="mr-1 size-icon-sm text-meta" /><span className="min-w-8 truncate">{host}</span>
       <LocalMark hostId={hostId} className="ml-0.5" />
     </span>
@@ -55,7 +59,11 @@ export function TaskLines({ id, status, when, end, pin = false }: {
         <span className={cn(rowEnd, yieldToActions, "ml-auto pl-2")}>{end}{when ?? <Time id={id} clock />}</span>
       </span>
       <span className="flex h-(--tn-type-meta-line) items-center text-meta text-fg-subtle">
-        {need ? <span title={text} className={cn("min-w-0 flex-1 truncate", need === "error" ? "text-status-error" : "text-status-waiting")}>{text}</span> : (
+        {need ? (
+          <Place id={id}>
+            <span title={text} className={cn("min-w-12 truncate", need === "error" ? "text-status-error" : "text-status-waiting")}>{text}</span>
+          </Place>
+        ) : (
           <>
             {due && <><span className="shrink-0 text-link">{t("activity.due")}</span><Dot /></>}
             <Place id={id} />

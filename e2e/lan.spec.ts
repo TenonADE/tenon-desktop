@@ -261,7 +261,7 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         await send(page, line + "\n第二行不进标题");
         // 还在创建时不能换电脑和项目，离开再回来也一样，免得把正在发送的话搬走再发一次。
         const main = page.getByRole("main");
-        const pickers = [main.getByRole("button", { name: hostname() }), main.getByRole("button", { name: "site-ui", exact: true })];
+        const pickers = [main.getByRole("button", { name: `电脑：${hostname()}`, exact: true }), main.getByRole("button", { name: "site-ui", exact: true })];
         for (const picker of pickers) await expect(picker).toBeDisabled({ timeout: 500 });
         await page.getByRole("button", { name: "设置", exact: true }).click();
         await expect(page.getByRole("region", { name: "设置", exact: true })).toBeVisible();
