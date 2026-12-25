@@ -2,8 +2,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { send, withDesktop } from "./desktop";
 
+const nav = (page: Page) => page.getByRole("navigation").first();
 const feed = (page: Page) => page.locator(".tn-feed > *");
 const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+const open = (page: Page, title: string) => nav(page).getByText(title, { exact: true }).first().click();
+const showOlder = (page: Page) => nav(page).getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
 const heading = (page: Page, title: string) => page.getByRole("heading", { level: 1, name: title });
 
 test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开，其他电脑上的也能打开，找不到的只显示标题", async () => {
@@ -42,5 +45,53 @@ test("模拟 daemon · 回复结束后后台还在跑，末尾写明，跑完后
     await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
     await expect(note).toHaveCount(0, { timeout: 10_000 });
     await expect.poll(() => fromEnd(page)).toBe(0);
+  });
+});
+
+test("模拟 daemon · 切换对话后回到上次看到的地方，原来在末尾的仍在末尾", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await showOlder(page);
+    const long = "整理依赖版本（长任务）";
+    const bottom = page.getByRole("button", { name: /^回到底部/ });
+    await open(page, long);
+    await expect.poll(() => fromEnd(page)).toBe(0);
+    await feed(page).hover();
+    for (const by of [-2600, -1900]) {
+      await page.mouse.wheel(0, by);
+      await page.waitForTimeout(300);
+    }
+    // 正在看的那一段，回来后还在原来的高度。
+    const text = await feed(page).evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      return [...el.querySelectorAll("p")].map((node) => ({ text: node.textContent, at: node.getBoundingClientRect().top - top }))
+        .find(({ text: line, at }) => /^p\d+ 有/.test(line) && at > 0 && at < height)!.text;
+    });
+    const row = feed(page).getByText(text, { exact: true });
+    const height = async () => (await row.boundingBox())!.y;
+    const before = await height();
+    const rail = (name: string) => page.getByRole("group", { name: "主要入口" }).getByRole("button", { name, exact: true }).click();
+    for (const [leave, back] of [
+      [() => open(page, "登录改成验证码方式"), () => open(page, long)], [() => rail("插件"), () => rail("任务")],
+    ] as const) {
+      await leave();
+      await expect(heading(page, long)).toHaveCount(0);
+      await page.waitForTimeout(300);
+      await back();
+      await expect(bottom).toBeVisible();
+      await expect(row).toBeInViewport();
+      await page.waitForTimeout(500);
+      expect(Math.abs(await height() - before)).toBeLessThanOrEqual(2);
+    }
+
+    await bottom.click();
+    await expect.poll(() => fromEnd(page)).toBe(0);
+    await expect(bottom).toBeHidden();
+    await open(page, "登录改成验证码方式");
+    await open(page, long);
+    await expect(heading(page, long)).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await fromEnd(page)).toBe(0);
+    await expect(bottom).toBeHidden();
   });
 });

@@ -62,7 +62,7 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
     await page.locator(".tn-step", { hasText: "code-login失败" }).getByRole("button", { name: "复制" }).first().click();
     await expect.poll(clipboard).toBe("pnpm vitest run code-login");
 
-    // 轮次刻度：悬停列出每次说的话，点一下跳过去；切走再回来展开状态还在。
+    // 轮次刻度：悬停列出每次说的话，点一下跳过去；切走再回来位置和展开状态都还在。
     const ticks = page.getByRole("navigation", { name: "跳到某次说的话" });
     const marks = ticks.locator("> div").first().getByRole("button");
     await expect(marks).toHaveCount(3);
@@ -78,7 +78,7 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
     await expect(steps).toHaveCount(0);
     await expect(ticks).toHaveCount(0);
     await open(page, "登录改成验证码方式");
-    await expect(page.getByText('write("remember_plain", "1");')).toBeVisible();
+    await expect(feed(page).getByText("看一下登录这块现在是怎么做的，有没有历史包袱")).toBeInViewport();
     await marks.nth(2).click();
     await expect(failed).toHaveAttribute("aria-expanded", "true");
     await page.locator(".tn-feed").getByRole("button", { name: "收起", exact: true }).first().click();
@@ -88,6 +88,7 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
     await bottom.click();
     await expect.poll(() => fromEnd(page)).toBe(0);
     await expect(bottom).toBeHidden();
+    await expect(page.getByText('write("remember_plain", "1");')).toBeVisible();
   });
 });
 

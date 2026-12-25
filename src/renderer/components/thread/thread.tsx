@@ -38,6 +38,9 @@ function cardSide(feedNode: HTMLElement, id: string, offset: number): Edges["ask
   return card.bottom < view.top + CARD_PEEK ? "above" : undefined;
 }
 
+/** 每个对话上次看到哪里：视口里第一行，和它已经滚出顶边多少。停在末尾的不记。只在本次运行有效。 */
+const positions = new Map<string, { key: string; offset: number; leftAt: SessionItem[] }>();
+
 const nextFrame = () => new Promise(requestAnimationFrame);
 
 interface Edges {
@@ -51,7 +54,7 @@ interface Edges {
   asked?: "above" | "below" | undefined;
 }
 
-/** 消息流：虚拟列表，默认贴底；往上翻后不再跟随，出现“回到底部”。断线时内容置灰，仍可翻看和复制。 */
+/** 消息流：虚拟列表，默认贴底，再打开时回到上次看到的地方；往上翻后不再跟随，出现“回到底部”。断线时内容置灰，仍可翻看和复制。 */
 export function Thread({ sessionId }: { sessionId: string }) {
   const t = useT();
   const entries = useSlice(sessionId, (slice) => slice.items) ?? NO_ITEMS;
@@ -87,7 +90,12 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const questions = batch?.type === "questionBatch" ? batch.questions.length : 0;
 
   const list = useRef<LegendListRef>(null);
-  const [edges, setEdges] = useState<Edges>({ start: true, end: true, turn: 0 });
+  const [saved] = useState(() => {
+    const position = positions.get(sessionId);
+    const index = items.findIndex(({ id }) => id === position?.key);
+    return position && index >= 0 ? { index, ...position } : undefined;
+  });
+  const [edges, setEdges] = useState<Edges>({ start: !saved, end: !saved, turn: 0, ...(saved && { leftAt: saved.leftAt }) });
   const latest = useRef({ entries, items, turns, batchId });
   useEffect(() => {
     latest.current = { entries, items, turns, batchId };
@@ -96,9 +104,14 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const measure = useCallback(() => {
     const state = list.current?.getState();
     if (!state) return;
+    // 还没滚到初始位置时没有返回值，这时的滚动位置不算数。
+    const anchor = list.current!.anchorVisibleContent({ hold: false });
+    if (!anchor) return;
     const { entries: now, turns: marks, batchId: waiting } = latest.current;
     const start = state.scroll <= 1;
     const end = state.distanceFromEnd <= AWAY;
+    if (end) positions.delete(sessionId);
+    else positions.set(sessionId, { ...anchor, leftAt: positions.get(sessionId)?.leftAt ?? now });
     // 贴着底部时当前轮就是最后一轮，否则取顶边附近往上最近的一句。
     const at = state.distanceFromEnd <= 4 ? marks.length - 1
       : marks.findLastIndex(({ id }) => (state.positionByKey(id) ?? Infinity) <= state.scroll + 90);
@@ -107,7 +120,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
     const asked = waiting && node ? cardSide(node, waiting, (state.positionByKey(waiting) ?? 0) - state.scroll) : undefined;
     setEdges((before) => before.start === start && before.end === end && before.turn === turn && before.asked === asked ? before
       : { start, end, turn, asked, ...(end ? {} : { leftAt: before.leftAt ?? now }) });
-  }, []);
+  }, [sessionId]);
   useEffect(() => list.current?.getState().listen("totalSize", () => requestAnimationFrame(measure)), [measure]);
   useEffect(measure, [measure, turns.length, batchId]);
 
@@ -189,7 +202,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             renderItem={({ item, index }) => <ThreadRow item={item} sessionId={sessionId} {...places[index]} />}
             extraData={places}
             estimatedItemSize={72}
-            initialScrollAtEnd
+            {...(saved ? { initialScrollIndex: { index: saved.index, viewOffset: -saved.offset } } : { initialScrollAtEnd: true })}
             maintainScrollAtEnd={returning ? { animated: true } : !holding}
             maintainScrollAtEndThreshold={0.02}
             maintainVisibleContentPosition={{ data: true, size: true, anchor: "start" }}
