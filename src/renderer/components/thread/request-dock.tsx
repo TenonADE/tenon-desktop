@@ -1,16 +1,18 @@
 // 固定在输入框上方的确认区：审批、委派授权、提问、MCP 表单和网址。多件待处理时一次显示一件，可以前后切换。
 import { Collapsible } from "@base-ui/react/collapsible";
-import type { ApprovalGrant, ApprovalItem, DelegationItem, QuestionItem } from "@tenonade/protocol";
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import type { ApprovalGrant, ApprovalItem, DelegationItem, QuestionItem, ToolItem } from "@tenonade/protocol";
+import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { LocalMark } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/cn";
 import { peerName } from "@/lib/remote";
 import { modeLabel } from "@/lib/session-config";
 import { relativePath } from "@/lib/steps";
+import { tenonTool } from "@/lib/tenon-tools";
 import { currentPeer, type SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
 import { delegationRuntimeLabel, runHostId, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
@@ -20,7 +22,7 @@ import { Markdown } from "./markdown";
 import { PlainQuestion } from "./question-card";
 import { WaitDot } from "./row";
 import { Fold, useParentTool, useProjectRoot } from "./scope";
-import { DiffCount, DiffView, preClass } from "./sections";
+import { DiffCount, DiffView, preClass, Section } from "./sections";
 
 type Request = ApprovalItem | DelegationItem | QuestionItem;
 
@@ -119,6 +121,20 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
   );
 }
 
+/** 工具的原始名称和参数，首屏不显示。 */
+function ToolDetails({ tool }: { tool: ToolItem }) {
+  const t = useT();
+  return (
+    <Fold className="shrink-0">
+      <div className="mb-3 rounded-md bg-code-surface px-3 py-2">
+        <Section label={[t("approval.tool"), tool.title, tool.cwd].filter(Boolean).join(" · ")} copy={JSON.stringify(tool.rawInput, null, 2)}>
+          <pre className={cn(preClass, "max-h-[18vh]")}>{JSON.stringify(tool.rawInput, null, 2)}</pre>
+        </Section>
+      </div>
+    </Fold>
+  );
+}
+
 /** 在哪台电脑的哪个项目里执行。 */
 function Where({ sessionId }: { sessionId: string }) {
   const t = useT();
@@ -132,9 +148,9 @@ function Where({ sessionId }: { sessionId: string }) {
   const hostId = useApp((state) => runHostId(state, sessionId));
   const project = useApp((state) => sessionProject(state, sessionId)?.name);
   return (
-    <p className="mb-2.5 text-meta text-fg-subtle">
-      <LocalMark hostId={hostId} className="mr-1 inline-block align-[-1px]" />
-      {project ? t("steps.where", { computer, project }) : t("steps.whereComputer", { computer })}
+    <p className="flex min-w-0 items-center gap-1 text-meta text-fg-subtle">
+      <HostIcon hostId={hostId} className="shrink-0" /><LocalMark hostId={hostId} />
+      <span className="min-w-0 wrap-break-word">{project ? t("steps.where", { computer, project }) : t("steps.whereComputer", { computer })}</span>
     </p>
   );
 }
@@ -151,12 +167,12 @@ const SCOPE_LABEL = { session: "approval.scopeSession", project: "approval.scope
 function GrantNote({ grant }: { grant: ApprovalGrant }) {
   const t = useT();
   const what = [
-    ...grant.rules.map(({ type, value }) => t(RULE_LABEL[type], { value })),
+    ...grant.rules.map(({ type, value }) => t(RULE_LABEL[type], { value: (type === "tool" && tenonTool({ title: value, rawInput: null })) || value })),
     ...(grant.acceptEdits ? [t("approval.grantEdits")] : []),
     ...(grant.directories ?? []).map((value) => t("approval.grantDirectory", { value })),
   ].join(t("common.listSep"));
   return (
-    <div className="selectable mb-2 shrink-0 text-meta break-words text-fg-muted">
+    <div className="selectable mb-3 shrink-0 text-meta break-words text-fg-muted">
       <p className="max-h-[12vh] overflow-y-auto">{t("approval.grant", { label: t(`approval.${grant.decision}`), what })}</p>
       {/* 规则再长，范围也一直看得到。 */}
       {grant.scope && <p>{t(SCOPE_LABEL[grant.scope])}</p>}
@@ -179,26 +195,34 @@ function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem 
   const root = useProjectRoot(rest.sessionId);
   const diffs = item.diffs ?? tool?.content.filter((content) => content.type === "diff") ?? [];
   return (
-    <>
-      <div className="mt-1.5 mb-2.5 min-h-0 space-y-2 overflow-y-auto">
-        <Markdown id={item.id} text={item.prompt} className="max-w-full break-words whitespace-pre-line text-fg" />
-        {tool?.command && <pre className={`${preClass} rounded-md bg-code-surface px-3 py-2 text-fg`}>{tool.command}</pre>}
+    <Collapsible.Root className="flex min-h-0 flex-col">
+      <div className="mt-2 mb-2 min-h-0 space-y-2 overflow-y-auto">
+        <Markdown id={item.id} text={item.prompt} className="max-w-full text-body whitespace-pre-line" />
+        {tool?.command && <pre className={cn(preClass, "rounded-md bg-code-surface px-3 py-2 text-fg")}>{tool.command}</pre>}
         {diffs.map((diff, at) => (
           <div key={at} className="space-y-1">
             <div className="font-mono text-code">
               {relativePath(diff.path, root)} <DiffCount additions={diff.additions} deletions={diff.deletions} />
-              {diff.oldText === "" && <span className="ml-1.5 font-sans text-fg-muted">{t("approval.newFile")}</span>}
+              {diff.oldText === "" && <span className="ml-2 font-sans text-fg-muted">{t("approval.newFile")}</span>}
             </div>
             <DiffView diff={diff} />
           </div>
         ))}
       </div>
-      <Where sessionId={rest.sessionId} />
+      <div className="mb-2 flex shrink-0 items-center gap-2">
+        <Where sessionId={rest.sessionId} />
+        {tool && (
+          <Collapsible.Trigger className={cn(buttonVariants({ size: "sm", variant: "ghost" }), "group ml-auto -mr-1 px-2")}>
+            {t("approval.details")}<CaretDownIcon className="transition-transform group-data-[panel-open]:rotate-180" />
+          </Collapsible.Trigger>
+        )}
+      </div>
+      {tool && <ToolDetails tool={tool} />}
       {item.grant && <GrantNote grant={item.grant} />}
       <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id)).map((id) => ({
         id, label: t(`approval.${id}`), run: () => decideApproval(rest.sessionId, item.id, id),
       }))} />
-    </>
+    </Collapsible.Root>
   );
 }
 
@@ -210,7 +234,7 @@ function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationI
   const ask = delegation.permissionRequest!;
   return (
     <>
-      <div className="mt-1.5 mb-2.5 min-h-0 space-y-1 overflow-y-auto">
+      <div className="mt-2 mb-3 min-h-0 space-y-1 overflow-y-auto">
         <p className="text-fg">{t("delegation.morePermission", {
           from: modeLabel(ask.parentMode), harness: runtime, to: modeLabel(ask.requestedMode),
         })}</p>
@@ -236,9 +260,9 @@ function RequestTitle({ item }: { item: Request }) {
   const t = useT();
   const server = item.type === "approval" ? item.mcpServerName : item.type === "question" ? item.elicitation?.serverName : undefined;
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-ui font-semibold text-status-waiting">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 text-ui font-semibold text-status-waiting">
       {t(item.type === "approval" ? "approval.waiting" : item.type === "delegation" ? "delegation.authorize" : "steps.waitingAnswer")}
-      {server && <span className="font-normal text-fg-muted">· {t("mcp.from", { name: server })}</span>}
+      {server && server !== "tenon" && <span className="font-normal text-fg-muted">· {t("mcp.from", { name: server })}</span>}
       {item.type === "approval" && item.reviewingSession && (
         <span className="flex items-center gap-1 font-normal text-fg-muted">
           · <Spinner className="size-2.5" />{t("approval.reviewing")}
@@ -293,10 +317,10 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
         <fieldset disabled={!online || !open} className="tn-lane pt-1 pb-2">
           <div
             ref={frame} role="group" aria-label={t("steps.waiting")} tabIndex={-1}
-            className="flex max-h-[56vh] flex-col overflow-hidden rounded-lg bg-raised px-4 pt-3 pb-3.5 text-ui text-fg-body shadow-1 outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="flex max-h-[56vh] flex-col overflow-hidden rounded-lg bg-raised p-4 pt-3 text-ui text-fg-body shadow-1 outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
-            <div className="flex shrink-0 items-start gap-2.5">
-              <WaitDot className="mt-1.25 ml-0.5" />
+            <div className="flex shrink-0 items-start gap-2">
+              <WaitDot className="mt-1" />
               <RequestTitle item={current} />
               {shown.length > 1 && (
                 <div className="-my-1 flex shrink-0 items-center gap-0.5 text-meta text-fg-muted">

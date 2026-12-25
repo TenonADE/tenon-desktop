@@ -335,7 +335,7 @@ const EDIT_REPLY: Step[] = [
     grant: { decision: "allowSession", scope: "session", rules: [], acceptEdits: true },
   },
   {
-    tool: "execute", title: "运行测试", command: "pnpm test config", output: "Tests  4 passed\n", approval: "运行 `pnpm test config`",
+    tool: "execute", title: "运行测试", command: "pnpm test config", output: "Tests  4 passed\n", approval: "确认新的超时没有影响现有用例",
     grant: { decision: "allowAlways", scope: "project", rules: [{ type: "commandPrefix", value: "pnpm test" }] },
   },
   { say: "超时已改成 30 秒，测试通过。" },
@@ -408,7 +408,7 @@ function liveReply(text: string): Step[] {
       command: "pnpm test",
       output: "Test Files  6 passed\nTests  31 passed\n",
       ms: 1400,
-      approval: "运行 `pnpm test`",
+      approval: "跑一遍测试，确认改动没有影响其他用例",
     },
     { say: "测试全部通过。需要的话我可以再补一个断线重连的用例。" },
     { ask: "还需要我补充什么？直接写下来就行。" },
