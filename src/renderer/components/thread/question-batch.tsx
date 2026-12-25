@@ -2,6 +2,7 @@ import type { QuestionBatchItem } from "@tenonade/protocol";
 import { CheckIcon, SkipForwardIcon } from "@phosphor-icons/react";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { isAnswered, resultOf, type Pick } from "@/lib/question-batch";
 import { sendInput } from "@/state/actions";
@@ -69,13 +70,13 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
               </span>
             </label>
           ))}
-          <div className={optionClass}>
+          <div className={cn(optionClass, "items-center")}>
             <input {...radio(at, "own")} aria-label={t("batch.own")} />
             <input
               type="text" aria-label={t("batch.ownOf", { question })} placeholder={t("batch.own")} maxLength={2000} value={picks[at]!.text ?? ""}
               onClick={() => set(at, { choice: "own" })}
               onChange={(event) => set(at, { choice: "own", text: event.target.value })}
-              className="selectable w-full min-w-0 bg-transparent text-fg outline-none placeholder:text-fg-subtle"
+              className={cn(fieldClass, "selectable h-button-sm w-full bg-raised")}
             />
           </div>
         </fieldset>
