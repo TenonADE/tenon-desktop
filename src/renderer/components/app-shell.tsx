@@ -6,8 +6,8 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { superAgent } from "@/lib/plugins";
 import { newTopic, openSession, setPage } from "@/state/actions";
-import { SIDEBAR, useShell, useSidebarOpen } from "@/state/shell";
-import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp, useSessionAvatar } from "@/state/store";
+import { SIDEBAR, useLeftOpen, useShell } from "@/state/shell";
+import { composerHost, isFullPage, isSuperAgent, sessionRuntimeLabel, titleOf, useApp, useSessionAvatar } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
 import { DisplayDialog } from "./computers/display-dialog";
@@ -27,7 +27,7 @@ import { SidePanel } from "./panels/side-panel";
 import { PluginsPage } from "./plugins/list";
 import { Rail } from "./rail";
 import { SessionSettings } from "./settings/session-settings";
-import { SettingsPage } from "./settings/settings-page";
+import { SettingsNav, SettingsPage } from "./settings/settings-page";
 import { SuperAgentPage } from "./settings/super-agent-page";
 import { MAIN_SPACE, ResizeHandle } from "./sidebar/resize-handle";
 import { useAgentStatus } from "./sidebar/agents";
@@ -126,26 +126,38 @@ function Task() {
 
 function Main() {
   const page = useApp((state) => state.page);
-  const open = useSidebarOpen();
-  const sliding = useShell((state) => state.sliding && !state.dragging);
   return (
-    <main
-      className={cn(
-        "my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-app",
-        sliding && "transition-[margin-left] duration-slow", !open && "ml-2",
-      )}
-    >
+    <main className="flex min-w-0 flex-1 flex-col">
       {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page && page !== "superAgent" ? <PluginPageView key={page} page={page} /> : <Task />}
     </main>
   );
 }
 
-/** 只有它订阅侧栏宽度，拖动时里面的组件不重渲染。 */
-function Frame({ children }: { children: ReactNode }) {
-  const width = useShell((state) => state.width);
+/** 悬浮在左侧的面板：图标栏，加上侧栏或设置的分类。 */
+function LeftPanel() {
+  const open = useLeftOpen();
+  const settings = useApp((state) => state.page === "settings");
+  const sliding = useShell((state) => state.sliding && !state.dragging);
   return (
     <div
-      className="relative flex h-full overflow-hidden bg-sidebar"
+      className={cn(
+        "relative my-2 ml-2 flex shrink-0 overflow-hidden rounded-xl bg-sidebar shadow-2", open ? "w-[calc(var(--side)-8px)]" : "w-19",
+        sliding && "transition-[width] duration-slow",
+      )}
+    >
+      <Rail />
+      {settings ? <SettingsNav /> : <Sidebar />}
+    </div>
+  );
+}
+
+/** 只有它订阅侧栏宽度，拖动时里面的组件不重渲染。首页和任务页露出背景，整页是纯色底。 */
+function Frame({ children }: { children: ReactNode }) {
+  const width = useShell((state) => state.width);
+  const full = useApp(isFullPage);
+  return (
+    <div
+      className={cn("relative flex h-full overflow-hidden", full ? "bg-app" : "wall")}
       style={{ "--side": `clamp(${SIDEBAR.min}px, ${width}px, calc(100vw - ${MAIN_SPACE}px))` } as CSSProperties}
     >
       {children}
@@ -158,8 +170,7 @@ export function AppShell() {
   return (
     <Frame>
       <div className="drag absolute inset-x-0 top-0 h-2" />
-      <Rail />
-      <Sidebar />
+      <LeftPanel />
       <Main />
       <SidePanel />
       {/* 可点的区域要排在拖动窗口的区域之后，否则点击会被当成拖窗口。 */}

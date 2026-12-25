@@ -22,7 +22,7 @@ it("没设、不认识和图片没读到时显示默认形象", () => {
 });
 
 it("大小由参数决定", () => {
-  expect(html({ size: "72px" })).toContain("width:72px;height:72px;border-radius:26%");
+  expect(html({ size: "72px" })).toContain("width:72px;height:72px");
 });
 
 it("上传的图片不叠图层，闲置时没有状态点", () => {
@@ -30,8 +30,8 @@ it("上传的图片不叠图层，闲置时没有状态点", () => {
   const avatar = { type: "image", id: "x" } as const;
   const idle = html({ avatar, image });
   expect(idle).toContain(`src="${image}"`);
-  expect(idle).toContain("border-radius:26%");
-  expect(idle).not.toContain("rounded-full");
+  expect(idle).toContain("rounded-full");
+  expect(idle).not.toContain("bg-status");
   for (const [mood, dot] of [["working", "bg-status-running"], ["needs", "bg-status-waiting-dot"], ["error", "bg-status-error"]] as const) {
     expect(html({ avatar, image, mood })).toContain(dot);
   }

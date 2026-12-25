@@ -21,12 +21,12 @@ function Hop({ className }: { className: string }) {
 
 export function StatusMark({ status }: { status: Exclude<RowStatus, "idle"> }) {
   switch (status) {
-    case "waiting": return <StatusDot tone="waiting" className="animate-none ring-3 ring-status-waiting-surface" />;
+    case "waiting": return <StatusDot tone="waiting" className="animate-none" />;
     case "error": return <WarningIcon aria-hidden className="size-icon text-status-error" />;
     case "running": return <Hop className="text-status-running" />;
     case "background": return <Hop className="text-status-background" />;
     case "starting": return <Spinner className="text-status-starting" />;
-    case "unread": return <StatusDot tone="unread" className="size-1.5" />;
+    case "unread": return <StatusDot tone="unread" />;
     case "interrupted": return <StatusDot tone="interrupted" />;
   }
 }

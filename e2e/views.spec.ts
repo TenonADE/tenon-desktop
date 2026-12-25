@@ -115,7 +115,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     await page.mouse.move(200, 400, { steps: 5 });
     await page.mouse.up();
     const fits = async () => {
-      await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(289);
+      await expect.poll(async () => Math.round((await page.getByRole("main").boundingBox())!.x)).toBe(332);
       for (const label of await nav(page).getByRole("heading").all()) {
         const [width, height] = await label.evaluate((element) => [element.scrollWidth - element.clientWidth, element.scrollHeight - element.clientHeight]);
         expect([width, height]).toEqual([0, 0]);
@@ -128,10 +128,10 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     await showActivity(page);
     await expect(nav(page).getByRole("heading").first()).toHaveText(/^需要你\d+$/);
     await fits();
-    // 六个按钮从左到右依次排开，都在侧栏里。
-    const boxes = await Promise.all((["sidebar.collapse", "history.back", "history.forward", "sidebar.search", "activity.view", "history.title"] as const)
+    // 四个按钮从左到右依次排开，都在侧栏里。
+    const boxes = await Promise.all((["sidebar.collapse", "history.back", "history.forward", "history.title"] as const)
       .map(async (key) => (await page.getByRole("button", { name: t(key), exact: true }).boundingBox())!));
-    boxes.forEach((box, i) => expect(box.x + box.width).toBeLessThanOrEqual(boxes[i + 1]?.x ?? 289));
+    boxes.forEach((box, i) => expect(box.x + box.width).toBeLessThanOrEqual(boxes[i + 1]?.x ?? 332));
     await page.getByRole("button", { name: t("app.settings"), exact: true }).click();
     await page.getByRole("combobox", { name: "语言" }).selectOption("en");
     await page.getByRole("button", { name: "Back", exact: true }).click();

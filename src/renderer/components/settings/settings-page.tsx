@@ -1,6 +1,6 @@
 // 设置页：左侧分类，右侧内容。⌘, 打开，Esc 或返回回到刚才的任务或首页。
 import { ArrowLeftIcon, DevicesIcon, SlidersHorizontalIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, type Icon as IconType } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Toggle } from "@/components/ui/toggle";
@@ -10,6 +10,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { loadAgentApproval, loadGlobalDelegationTools, setGlobalDelegationTools, setPage } from "@/state/actions";
+import { useShell, type SettingsSection } from "@/state/shell";
 import { LOCAL_HOST, type HostState } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { AgentApprovalSettings } from "./agent-approval-settings";
@@ -25,9 +26,7 @@ import { NamingSetting } from "./naming-setting";
 import { UpdateSetting } from "./update-setting";
 import { RuntimePanel } from "./runtime-panel";
 
-type Section = "general" | "appearance" | "assistant" | "computers" | "delegation" | "shortcuts";
-
-const SECTIONS: { id: Section; icon: IconType; label: MessageKey }[] = [
+const SECTIONS: { id: SettingsSection; icon: IconType; label: MessageKey }[] = [
   { id: "general", icon: SlidersHorizontalIcon, label: "pages.settings.general" },
   { id: "appearance", icon: PaletteIcon, label: "theme.title" },
   { id: "assistant", icon: RobotIcon, label: "settings.runtime" },
@@ -87,11 +86,36 @@ function Delegation({ host }: { host: HostState }) {
   );
 }
 
+/** 设置的分类，占左侧面板里侧栏的位置。 */
+export function SettingsNav() {
+  const t = useT();
+  const section = useShell((state) => state.settings);
+  return (
+    <div className="flex w-[calc(var(--side)-84px)] shrink-0 flex-col">
+      <div className="drag flex h-12 shrink-0 items-center justify-end pr-2.5">
+        <Button variant="ghost" className="no-drag h-8 rounded-full" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
+      </div>
+      <h2 className="shrink-0 truncate px-3 pb-2 text-page">{t("settings.title")}</h2>
+      <div role="group" aria-label={t("pages.settings.nav")} className="quiet-scroll flex min-h-0 flex-1 flex-col gap-px px-1">
+        {SECTIONS.map(({ id, icon: Icon, label }) => (
+          <button
+            key={id} type="button" aria-current={id === section ? "page" : undefined} onClick={() => useShell.setState({ settings: id })}
+            className="flex h-row shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui text-fg-body outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-[current]:bg-selected aria-[current]:text-fg"
+          >
+            <Icon aria-hidden weight={id === section ? "fill" : "regular"} className={cn("size-icon shrink-0", id === section ? "text-link" : "text-fg-muted")} /><span className="truncate">{t(label)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SettingsPage() {
   const t = useT();
   const { hosts, host, setPicked } = useSettingComputer();
-  const [section, setSection] = useState<Section>("general");
+  const section = useShell((state) => state.settings);
   useEscape(() => setPage(undefined));
+  useEffect(() => () => { useShell.setState({ settings: "general" }); }, []);
   const current = SECTIONS.find((item) => item.id === section)!;
 
   const body = section === "general" ? <><LanguageSetting /><BackgroundSetting /><NamingSetting /><ContextSetting /><InstructionSetting /><UpdateSetting /><LogSetting /></>
@@ -108,32 +132,10 @@ export function SettingsPage() {
   return (
     <section aria-label={t("settings.title")} className="@container flex min-h-0 flex-1 flex-col">
       <TopBar hostId={section === "assistant" || section === "delegation" ? host?.id : LOCAL_HOST}>
-        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
-        <h2 className="text-title font-semibold text-fg">{t("settings.title")}</h2>
+        <div className="mr-1.5 min-w-0 flex-1"><h3 className="mx-auto max-w-[720px] truncate text-page">{t(current.label)}</h3></div>
       </TopBar>
-      <div className="flex min-h-0 flex-1 flex-col @min-[560px]:flex-row">
-        <div
-          role="group" aria-label={t("pages.settings.nav")}
-          className="flex shrink-0 flex-wrap gap-0.5 px-3 py-2 @min-[560px]:w-[200px] @min-[560px]:flex-col @min-[560px]:flex-nowrap @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:border-line @min-[560px]:px-2 @min-[560px]:pt-1"
-        >
-          {SECTIONS.map(({ id, icon: Icon, label }) => (
-            <button
-              key={id} type="button" aria-current={id === section ? "page" : undefined} onClick={() => setSection(id)}
-              className={cn(
-                "flex h-button items-center gap-2 rounded-md px-2 text-left text-ui whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus",
-                id === section ? "bg-selected text-fg" : "text-fg-body hover:bg-hover hover:text-fg",
-              )}
-            >
-              <Icon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />{t(label)}
-            </button>
-          ))}
-        </div>
-        <div className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[720px] px-6 pt-1 pb-6 @max-[480px]:px-4">
-            <h3 className="mb-4 text-page font-medium tracking-[-0.01em] text-fg">{t(current.label)}</h3>
-            {body}
-          </div>
-        </div>
+      <div className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[768px] px-6 pt-1 pb-6">{body}</div>
       </div>
     </section>
   );

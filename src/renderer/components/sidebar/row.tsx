@@ -5,8 +5,10 @@ import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";
 
 // 位置都是 CSS 长度，随字号换档。
-/** 最外层的图标左缘。 */
+/** 最外层的图标左缘，外面另有 4 的边距。 */
 export const X0 = "8px";
+/** 两行的行里名字的左缘，下级的图标和它对齐。 */
+export const TALL_X = `calc(${X0} + var(--tn-size-avatar) + 10px)`;
 /** 往里缩进几层。一层是图标左缘到同行文字；没有图标的标题下面，内容缩进半层。 */
 export const indent = (x: string, levels = 1) => `calc(${x} + ${levels} * var(--tn-size-indent))`;
 

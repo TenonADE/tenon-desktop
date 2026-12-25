@@ -12,7 +12,7 @@ import { matches } from "@/lib/palette";
 import { errorText, listArchived, openSession, restoreSession } from "@/state/actions";
 import { useShownHosts } from "@/state/shell";
 import { belongsTo, sessionRuntimeLabel, titleOf, useApp } from "@/state/store";
-import { iconSlot } from "./row";
+import { footButton } from "./foot";
 
 function Archived({ close }: { close(): void }) {
   const t = useT();
@@ -85,9 +85,9 @@ export function ArchivedTasks() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={<button type="button" />}
-        className="flex h-row w-full items-center rounded-md px-2 text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+        className={footButton}
       >
-        <span className={iconSlot}><ArchiveIcon aria-hidden className="size-icon" /></span>{t("archived.title")}
+        <ArchiveIcon aria-hidden /><span className="truncate">{t("archived.title")}</span>
       </DialogTrigger>
       <DialogPopup title={t("archived.title")} className="w-[440px]">
         <Archived close={() => setOpen(false)} />

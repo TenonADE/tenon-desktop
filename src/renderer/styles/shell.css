@@ -1,4 +1,19 @@
-/* 外壳：侧栏的滑动高亮、进行中的小点和滚动条。 */
+/* 外壳：背景、玻璃底、侧栏的滑动高亮、进行中的小点和滚动条。 */
+
+/* 首页和任务页露出的背景。 */
+.wall {
+  background:
+    radial-gradient(85% 90% at 0 0, var(--tn-wall-top-left), transparent 72%),
+    radial-gradient(80% 85% at 100% 0, var(--tn-wall-top-right), transparent 74%),
+    radial-gradient(85% 85% at 100% 100%, var(--tn-wall-bottom-right), transparent 72%), var(--tn-wall-base);
+}
+
+/* 浮在背景上的胶囊和圆按钮。 */
+@utility glass {
+  background: var(--tn-surface-glass);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow: var(--tn-shadow-1);
+}
 
 /* 高亮的位置和高度由 glide.tsx 直接写在元素上。没显示时不带位移过渡，首次进入才不会从别处飞来。 */
 .glide {
@@ -14,8 +29,8 @@
 }
 
 .hop i {
-  width: 3.5px;
-  height: 3.5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: currentColor;
   animation: hop 1.1s infinite ease-in-out;

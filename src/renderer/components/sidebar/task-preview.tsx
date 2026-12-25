@@ -57,7 +57,7 @@ export function TaskPreview() {
       {({ payload }) => (
         <PreviewCard.Portal>
           <PreviewCard.Positioner side="right" align="start" sideOffset={10} alignOffset={-6} collisionPadding={10} className="z-30">
-            <PreviewCard.Popup className="w-[340px] origin-(--transform-origin) rounded-xl bg-popover px-3.5 py-3 text-ui shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+            <PreviewCard.Popup className="w-[340px] origin-(--transform-origin) rounded-xl bg-popover px-3.5 py-3 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
               {payload && <Preview id={payload} />}
             </PreviewCard.Popup>
           </PreviewCard.Positioner>

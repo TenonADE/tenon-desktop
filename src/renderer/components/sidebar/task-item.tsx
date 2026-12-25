@@ -2,13 +2,13 @@ import { ArrowBendDownRightIcon, PushPinIcon, TreeStructureIcon } from "@phospho
 import { useContext, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { useT } from "@/i18n";
-import { ago, shortAgo } from "@/lib/ago";
+import { clock, shortAgo } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { toggleExpanded, toggleFolded, useShell } from "@/state/shell";
 import {
-  belongsTo, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, needText, selectNeed, sessionBranch, sessionHost, sessionProject, titleOf, useApp, useRowStatus, useSlice, type AppState,
+  belongsTo, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, titleOf, useApp, useRowStatus, useSlice, type AppState,
 } from "@/state/store";
 import { Fold, Folded } from "./fold";
 import { Chevron, iconSlot, indent, rowEnd, yieldToActions } from "./row";
@@ -42,32 +42,11 @@ export function folderName(state: AppState, id: string): string {
 export const placeText = (state: AppState, id: string, branch?: string): string =>
   [folderName(state, id), branch, state.sessions[id]?.hostId !== LOCAL_HOST && sessionHost(state, id)?.name].filter(Boolean).join(" · ");
 
-/** “待查看”的第二行：在哪里和多久前。 */
-export function TaskPlace({ id }: { id: string }) {
-  useT();
-  const place = useApp((state) => placeText(state, id, sessionBranch(state, id)));
+/** 最近活动时间，clock 是写时刻，否则写多久前。 */
+export function Time({ id, clock: exact = false }: { id: string; clock?: boolean }) {
   const at = useSlice(id, activeAt);
   const now = useApp((state) => state.now);
-  return (
-    <>
-      <span title={place} className="truncate">{place}</span>
-      {!!at && <time dateTime={new Date(at).toISOString()} className="shrink-0 whitespace-pre">{` · ${ago(at, now)}`}</time>}
-    </>
-  );
-}
-
-/** “需要你”的第二行：要决定什么。 */
-export function TaskNeed({ id }: { id: string }) {
-  useT();
-  const text = useApp((state) => needText(state, id));
-  const failed = useApp((state) => selectNeed(state, id) === "error");
-  return <span title={text} className={cn("truncate", failed ? "text-status-error" : "text-status-waiting")}>{text}</span>;
-}
-
-export function Time({ id }: { id: string }) {
-  const at = useSlice(id, activeAt);
-  const now = useApp((state) => state.now);
-  return at ? <time dateTime={new Date(at).toISOString()}>{shortAgo(at, now)}</time> : null;
+  return at ? <time dateTime={new Date(at).toISOString()}>{(exact ? clock : shortAgo)(at, now)}</time> : null;
 }
 
 /** 由谁派出。总管派出的和其他项目的对话派出的图标不同。 */
@@ -89,15 +68,15 @@ export function FoldArrow({ open, label, toggle, top, left }: { open: boolean; l
   return (
     <button
       type="button" aria-label={label} aria-expanded={open} onClick={toggle} style={{ top, left }}
-      className="absolute flex size-4 items-center justify-center rounded-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+      className="absolute flex h-4 w-3 items-center justify-center rounded-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <Chevron open={open} />
+      <Chevron open={open} className="size-2.5" />
     </button>
   );
 }
 
 /** 一行对话。行尾有状态就显示状态，没有才显示时间。 */
-function TaskRow({ id, x, note, end, detail, time = true, busy = false, organize = false, dim = false, fold }: {
+function TaskRow({ id, x, note, end, time = true, organize = false, dim = false, fold }: {
   id: string;
   /** 图标左缘。 */
   x: string;
@@ -105,11 +84,7 @@ function TaskRow({ id, x, note, end, detail, time = true, busy = false, organize
   note?: string;
   /** 状态前面的标记。 */
   end?: ReactNode;
-  /** 第二行。 */
-  detail?: ReactNode;
   time?: boolean;
-  /** 有子任务在忙，自己空闲时也标出来。 */
-  busy?: boolean;
   organize?: boolean;
   dim?: boolean;
   /** 有下级时，图标前面的箭头。 */
@@ -118,31 +93,27 @@ function TaskRow({ id, x, note, end, detail, time = true, busy = false, organize
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
   const agent = useTaskAgent(id);
   const selected = useApp((state) => state.selectedId === id);
-  const own = useRowStatus(id);
-  const status = busy && (own === "idle" || own === "unread") ? "background" : own;
+  const status = useRowStatus(id);
   return (
     <TaskActions id={id} x={indent(x)} organize={organize} className={cn(dim && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
       <TaskTrigger
         id={id} selected={selected} style={{ paddingLeft: x }}
         className={cn(
-          "w-full flex-col pr-2 group-data-actions/row:group-hover/row:pr-14 group-data-actions/row:group-has-focus-visible/row:pr-14 group-data-open/row:pr-14",
-          detail ? "h-row-tall" : "h-row", selected ? "text-fg" : "text-fg-body group-hover/row:text-fg",
+          "h-row w-full items-center pr-2 group-data-actions/row:group-hover/row:pr-14 group-data-actions/row:group-has-focus-visible/row:pr-14 group-data-open/row:pr-14",
+          status === "unread" && "font-semibold", selected || status === "unread" ? "text-fg" : "text-fg-body group-hover/row:text-fg",
         )}
       >
-        <span className={cn("flex h-row w-full shrink-0 items-center", status === "unread" && !selected && "font-medium text-fg")}>
-          <span className={cn(iconSlot, "text-fg-subtle")}>
-            <HarnessMark name={agent} className={cn("size-icon", (status === "idle" || status === "interrupted") && "opacity-50 grayscale")} />
-          </span>
-          <span className="min-w-12 flex-1 truncate">{title}</span>
-          {note && <span title={note} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{note}</span>}
-          <span className={cn(rowEnd, yieldToActions, "empty:hidden", note && "ml-1.5")}>
-            {end}
-            {status !== "idle" ? <StatusSlot status={status} /> : time && <Time id={id} />}
-          </span>
+        <span className={cn(iconSlot, "text-fg-subtle")}>
+          <HarnessMark name={agent} className={cn("size-icon", (status === "idle" || status === "interrupted") && "opacity-50 grayscale")} />
         </span>
-        {detail && <span className="-mt-1 flex w-full shrink-0 pl-indent text-meta font-normal text-fg-subtle">{detail}</span>}
+        <span className="min-w-12 flex-1 truncate">{title}</span>
+        {note && <span title={note} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{note}</span>}
+        <span className={cn(rowEnd, yieldToActions, "empty:hidden", note && "ml-1.5")}>
+          {end}
+          {status !== "idle" ? <StatusSlot status={status} /> : time && <Time id={id} />}
+        </span>
       </TaskTrigger>
-      {fold && <FoldArrow {...fold} top="calc((var(--tn-size-row) - 16px) / 2)" left={`max(${indent(x, -1)} - 1px, -5px)`} />}
+      {fold && <FoldArrow {...fold} top="calc((var(--tn-size-row) - 16px) / 2)" left={`max(${indent(x, -1)} + 1px, -4px)`} />}
     </TaskActions>
   );
 }
@@ -157,7 +128,7 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
   line?: "more" | "last";
   /** 连线的位置，即父对话图标的中线。 */
   lineX?: string;
-  detail?: ReactNode; time?: boolean; busy?: boolean; dim?: boolean;
+  dim?: boolean;
 }) {
   const t = useT();
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
@@ -172,11 +143,11 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
     <li className="relative">
       {line && <Branch x={x} left={lineX} last={line === "last"} />}
       <TaskRow
-        id={id} x={x} note={note ?? (row.detail ? undefined : branch)} organize={organize} {...row} time={!pin && row.time}
+        id={id} x={x} note={note ?? branch} organize={organize} {...row} time={!pin}
         end={<>
           {!open && children.length > 0 && <span title={t("sidebar.childCount", { count: children.length })}>+{children.length}</span>}
           {!line && !activity && <Dispatcher id={id} />}
-          {pin && <PushPinIcon aria-hidden className="mx-0.5 size-icon-sm" />}
+          {pin && <PushPinIcon aria-hidden weight="fill" className="mx-0.5 size-icon-sm" />}
         </>}
         fold={children.length ? { open, label: t("sidebar.subtasks", { name: title }), toggle: () => (activity ? toggleExpanded : toggleFolded)(id) } : undefined}
       />

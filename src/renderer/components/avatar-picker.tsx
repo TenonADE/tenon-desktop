@@ -10,7 +10,7 @@ import { localized, useT } from "@/i18n";
 import { backgroundOf, figureOf, type AvatarFigure } from "@/lib/avatar";
 import { centerOf, drawCrop, encodeAvatar, fitView, MAX_ZOOM, sideOf, type CropView } from "@/lib/avatar-image";
 import { capitalize } from "@/state/store";
-import { DomoAvatar, RADIUS } from "./domo-avatar";
+import { DomoAvatar } from "./domo-avatar";
 
 const CATEGORIES = ["geo", "wood"] as const;
 const COLORS = Object.keys(manifest.backgrounds) as (keyof typeof manifest.backgrounds)[];
@@ -36,7 +36,7 @@ export function AvatarPicker({ size, disabled, locked, onPick, ...value }: Value
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         disabled={disabled || !!locked} aria-label={t("avatar.change")} title={locked ?? t("avatar.change")}
-        className="group relative shrink-0 outline-offset-2 outline-focus focus-visible:outline-2 disabled:opacity-45" style={{ borderRadius: RADIUS }}
+        className="group relative shrink-0 rounded-full outline-offset-2 outline-focus focus-visible:outline-2 disabled:opacity-45"
       >
         <DomoAvatar {...value} mood="idle" size={size} />
         <span aria-hidden className="absolute -right-1 -bottom-1 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted group-enabled:group-hover:text-fg">
@@ -201,7 +201,7 @@ function Crop({ image, onBack, onDone }: { image: ImageBitmap; onBack(): void; o
     <div className="flex flex-col items-center gap-3">
       <canvas
         ref={canvas} role="img" aria-label={t("avatar.crop")} tabIndex={0} width={pixels} height={pixels}
-        style={{ width: FRAME, height: FRAME, borderRadius: RADIUS }}
+        style={{ width: FRAME, height: FRAME, borderRadius: "50%" }}
         className="cursor-grab touch-none bg-sunken shadow-[0_0_0_1px_var(--tn-border-strong)] outline-offset-3 outline-focus focus-visible:outline-2 active:cursor-grabbing"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);

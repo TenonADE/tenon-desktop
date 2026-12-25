@@ -8,13 +8,13 @@ import { Menu, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger }
 import { Tooltip } from "@/components/ui/tooltip";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { isMac, shortcut } from "@/lib/shortcuts";
+import { shortcut } from "@/lib/shortcuts";
 import { openPlugins } from "@/state/actions";
 import {
   closeTab, openPanel, PANEL_WIDTH, panelContext, panelOf, placeSession, switchProject, togglePanels, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
   type PanelOption, type PanelTab, type Place,
 } from "@/state/panels";
-import { SIDEBAR, useShell } from "@/state/shell";
+import { RAIL, SIDEBAR, useShell } from "@/state/shell";
 import { managedProjects, useApp } from "@/state/store";
 import { MAIN_SPACE } from "../sidebar/resize-handle";
 import { PanelBody } from "./panel-body";
@@ -22,7 +22,6 @@ import { PanelIcon } from "./panel-icon";
 import { PanelNote } from "./panel-note";
 
 /** 图标栏 52，加左边距 8。 */
-const RAIL = 60;
 const MARGIN = 8;
 
 const optionKey = ({ plugin, panel }: PanelOption) => `${plugin.manifest.id}/${panel.id}`;
@@ -192,19 +191,19 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
     document.getElementById(`tab-${next.id}`)?.focus();
   };
 
-  const style: CSSProperties = maximized ? { left: sidebar ? "var(--side)" : RAIL } : { width };
+  const style: CSSProperties = maximized ? { left: `calc(${sidebar ? "var(--side)" : `${RAIL}px`} + ${MARGIN}px)` } : { width };
   return (
     <aside
       aria-label={t("panels.title")} hidden={hidden} style={style}
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl border border-line bg-app",
-        maximized ? "absolute inset-y-2 right-2 z-30" : docked ? "relative my-2 mr-2 shrink-0" : "absolute inset-y-2 right-2 z-30 shadow-popover",
+        "flex flex-col overflow-hidden rounded-xl bg-app shadow-2",
+        maximized ? "absolute inset-y-2 right-2 z-30" : docked ? "relative my-2 mr-2 shrink-0" : "absolute inset-y-2 right-2 z-30",
         hidden && "hidden",
       )}
     >
       {!maximized && <Handle place={place} width={width} max={max} />}
       {/* 最大化且侧栏收起时，给左上角的窗口按钮让位。 */}
-      <div className={cn("drag flex h-13 shrink-0 items-center gap-1 pr-3 pl-3", maximized && !sidebar && (isMac ? "pl-41" : "pl-23"))}>
+      <div className={cn("drag flex h-12 shrink-0 items-center gap-1 pr-3 pl-3", maximized && !sidebar && "pl-28")}>
         <div role="tablist" aria-label={t("panels.tabs")} onKeyDown={move} className="quiet-scroll flex min-w-0 items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => <Tab key={tab.id} place={place} tab={tab} active={tab.id === active} onClose={(title) => close(tab, title)} />)}
         </div>

@@ -49,7 +49,7 @@ async function setRange(page: Page, name: string) {
 test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分区按顺序排，每个对话只出现一次", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
-    const toggle = page.getByRole("button", { name: "活动视图", exact: true });
+    const toggle = page.getByRole("button", { name: "活动", exact: true });
     await expect(headings(page)).toHaveText(["需要你9", "待查看", "运行中2", "今天", "更早1"]);
     // 没有重复的行，Domo 也只在自己那行。
     const ids = await nav(page).locator("[data-session-id]:visible").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
@@ -65,7 +65,7 @@ test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分
     await expect(nav(page).getByRole("button", { name: "项目 tenon", exact: true })).toBeVisible();
     await toggle.click();
     const reopened = await start();
-    await expect(reopened.getByRole("button", { name: "活动视图", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(reopened.getByRole("button", { name: "活动", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(section(reopened, "待查看")).toBeVisible();
   });
 });

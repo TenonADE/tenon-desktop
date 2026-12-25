@@ -7,7 +7,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { shortcut } from "@/lib/shortcuts";
+import { isMac, shortcut } from "@/lib/shortcuts";
 import { newDraft, selectSession, setPage } from "@/state/actions";
 import { shownHostIds, toggleSidebar, useShell, useShownHosts, useSidebarOpen } from "@/state/shell";
 import { isFullPage, parsePage, useApp, type AppState } from "@/state/store";
@@ -18,14 +18,31 @@ import { railButton } from "./rail-button";
 import { useNeeds } from "./sidebar/needs-you";
 import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
+/** 图标下面写名称，带快捷键的悬停显示。 */
 function RailButton({ icon: Icon, label, description, keys, active, onClick, children }: {
   icon: IconType | PluginIcon; label: string; description?: string; keys?: string; active?: boolean; onClick(): void; children?: ReactNode;
 }) {
   return (
     <Tooltip content={label} shortcut={keys} side="right">
-      <button type="button" aria-label={label} aria-description={description} aria-current={active || undefined} onClick={onClick} className={cn(railButton, "relative")}>
+      <button type="button" aria-description={description} aria-current={active || undefined} onClick={onClick} className={railButton}>
         {typeof Icon === "string" ? <PanelIcon name={Icon} weight={active ? "fill" : "regular"} /> : <Icon weight={active ? "fill" : "regular"} />}
+        <span className="max-w-full truncate">{label}</span>
         {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+function NewButton() {
+  const t = useT();
+  const active = useApp(({ page, selectedId, draft }) => !page && !selectedId && !draft.topic);
+  return (
+    <Tooltip content={t("app.newSession")} shortcut={shortcut("N")} side="right">
+      <button
+        type="button" aria-label={t("app.newSession")} aria-current={active || undefined} onClick={() => newDraft()}
+        className="no-drag flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sunken"
+      >
+        <NotePencilIcon className="size-icon-nav" />
       </button>
     </Tooltip>
   );
@@ -42,7 +59,7 @@ function NewMenu() {
   return (
     <Menu>
       <Tooltip content={t("app.newMore")} side="right">
-        <MenuTrigger aria-label={t("app.newMore")} className="no-drag -mt-1 flex h-4 w-9 shrink-0 items-center justify-center rounded-md text-fg-subtle outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover data-popup-open:text-fg">
+        <MenuTrigger aria-label={t("app.newMore")} className="no-drag flex h-4 w-9 shrink-0 items-center justify-center rounded-md text-fg-subtle outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover data-popup-open:text-fg">
           <CaretDownIcon className="size-icon" />
         </MenuTrigger>
       </Tooltip>
@@ -89,7 +106,7 @@ function TasksButton() {
       active={!full && (!!selectedId || topic)} onClick={openTasks}
     >
       {badge > 0 && (
-        <span aria-hidden data-badge className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-micro leading-none font-semibold text-sidebar tabular-nums">
+        <span aria-hidden data-badge className="absolute top-1 left-[calc(50%+4px)] flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-micro leading-none font-semibold text-sidebar tabular-nums">
           {badge > 99 ? "99+" : badge}
         </span>
       )}
@@ -108,21 +125,22 @@ function PageButton({ id }: { id: NonNullable<AppState["page"]> }) {
   return icon && title ? <RailButton icon={icon} label={title} active={active} onClick={() => togglePage(id, active)} /> : null;
 }
 
-/** 最左一条图标栏，收起侧栏后仍保留。 */
+/** 左侧面板里最左一条图标栏，收起侧栏后仍保留。macOS 的窗口按钮在它顶上。 */
 export function Rail() {
   const t = useT();
-  const topic = useApp((state) => !!state.draft.topic);
-  const selectedId = useApp((state) => state.selectedId);
   const page = useApp((state) => state.page);
   const shown = useShownHosts();
   const picked = useShell((state) => state.pageHosts);
   const pages = useApp(useShallow((state) => pluginPages(state, shown, picked)));
   const plugins = useApp((state) => shown.some((id) => state.hosts[id]?.features.plugins));
   return (
-    <div role="group" aria-label={t("sidebar.entries")} className="drag relative z-10 flex w-13 shrink-0 flex-col items-center gap-1 border-r border-line bg-sidebar pt-[17px] pb-3">
-      <RailButton icon={NotePencilIcon} label={t("app.newSession")} keys={shortcut("N")} active={!page && !selectedId && !topic} onClick={() => newDraft()} />
+    <div
+      role="group" aria-label={t("sidebar.entries")}
+      className={cn("drag quiet-scroll flex w-19 shrink-0 flex-col items-center gap-0.5 bg-sunken pb-2.5", isMac ? "pt-[54px]" : "pt-3")}
+    >
+      <NewButton />
       <NewMenu />
-      <span className="my-1 h-px w-4.5 bg-line-strong" />
+      <span className="h-1.5 shrink-0" />
       <TasksButton />
       {pages.map((id) => <PageButton key={id.slice(id.indexOf("/"))} id={id} />)}
       {plugins && <RailButton icon={PuzzlePieceIcon} label={t("pages.plugins")} active={page === "plugins"} onClick={() => togglePage("plugins", page === "plugins")} />}

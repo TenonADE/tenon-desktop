@@ -59,7 +59,7 @@ export function TurnTicks({ turns, current, onJump }: { turns: TurnMark[]; curre
         ))}
       </div>
       {open && (
-        <ul className="tn-ticks-list rounded-xl bg-popover p-[5px] text-ui text-fg-body shadow-popover">
+        <ul className="tn-ticks-list rounded-xl bg-popover p-[5px] text-ui text-fg-body shadow-2">
           {turns.map((turn, at) => (
             <li key={turn.id}>
               <button

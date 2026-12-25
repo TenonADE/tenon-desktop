@@ -1,61 +1,62 @@
 // 侧栏底部固定的几项，不随列表滚动。
-import { AlarmIcon, ClockIcon } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { AlarmIcon, ClockIcon, type Icon as IconType } from "@phosphor-icons/react";
 import { useT } from "@/i18n";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { whenText } from "@/lib/snooze";
 import { toggleFoot, useShell } from "@/state/shell";
 import { useApp } from "@/state/store";
-import { BriefTask } from "./activity";
 import { ArchivedTasks } from "./archived-tasks";
 import { Fold } from "./fold";
 import { Glide } from "./glide";
-import { HeadRow, indent, X0 } from "./row";
-import { TaskItem } from "./task-item";
+import { TallTask } from "./tall-task";
 
-/** 向上展开的一项：列表接在标题下面，最高占侧栏一半，在里面滚动。nodes 是里面的全部对话，没有时不显示。 */
-function FootItem({ item, icon, name, nodes, renderKept, children }: {
-  item: Parameters<typeof toggleFoot>[0]; icon: ReactNode; name: string; nodes: TaskNode[]; renderKept(node: TaskNode, top: boolean): ReactNode; children: ReactNode;
-}) {
+type Item = Parameters<typeof toggleFoot>[0];
+
+export const footButton =
+  "flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 whitespace-nowrap outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-expanded:text-link [&_svg]:size-icon [&_svg]:shrink-0";
+
+function FootButton({ item, icon: Icon, name, count }: { item: Item; icon: IconType; name: string; count: number }) {
   const open = useShell((state) => state.foot === item);
-  if (!nodes.length) return null;
   return (
-    <section aria-label={name}>
-      <Glide><HeadRow level="foot" x={X0} open={open} onToggle={() => toggleFoot(item)} icon={icon} name={name} end={nodes.length} /></Glide>
-      <div className="quiet-scroll max-h-[calc(50vh-60px)]">
-        <Glide><Fold open={open} nodes={nodes} renderKept={renderKept}><div className="pb-1">{children}</div></Fold></Glide>
-      </div>
+    <button type="button" aria-label={name} aria-expanded={open} onClick={() => toggleFoot(item)} className={footButton}>
+      <Icon aria-hidden /><span className="truncate">{name}</span><span className="tabular-nums">{count}</span>
+    </button>
+  );
+}
+
+/** 时间写什么时候提醒。 */
+function LaterTask({ node, organize }: { node: TaskNode; organize?: boolean }) {
+  useT();
+  const when = useApp((state) => whenText(state.sessions[node.id]!.session!.snoozedUntil ?? 0, state.now));
+  return <TallTask node={node} when={when} organize={organize} />;
+}
+
+/** 点击后标题行上移，列表接在下面，最高占侧栏一半，在里面滚动。 */
+function FootList({ item, name, nodes, row: Row }: { item: Item; name: string; nodes: TaskNode[]; row: typeof LaterTask }) {
+  const open = useShell((state) => state.foot === item);
+  return (
+    <section aria-label={name} className="quiet-scroll max-h-[calc(50vh-60px)] px-1">
+      <Glide>
+        <Fold open={open} nodes={nodes} renderKept={(node, top) => <Row node={node} organize={top} />}>
+          <ul className="pb-1">{nodes.map((node) => <Row key={node.id} node={node} />)}</ul>
+        </Fold>
+      </Glide>
     </section>
   );
 }
 
-/** 行尾写提醒时间。 */
-function LaterRow({ node, organize }: { node: TaskNode; organize?: boolean }) {
-  useT();
-  const note = useApp((state) => whenText(state.sessions[node.id]!.session!.snoozedUntil ?? 0, state.now));
-  return <TaskItem node={node} x={indent(X0, 0.5)} note={note} time={false} organize={organize} />;
-}
-
-/** earlier 只在活动视图里有。 */
-export function Foot({ later, earlier }: { later: TaskNode[]; earlier?: TaskNode[] }) {
+/** earlier 只在活动视图里有。没有内容的不显示。 */
+export function Foot({ later, earlier = [] }: { later: TaskNode[]; earlier?: TaskNode[] }) {
   const t = useT();
   return (
-    <div className="mx-2 shrink-0 border-t border-line pt-1.5 pb-2">
-      <FootItem
-        item="later" icon={<AlarmIcon aria-hidden className="size-icon" />} name={t("snooze.title")} nodes={later}
-        renderKept={(node, top) => <LaterRow node={node} organize={top} />}
-      >
-        <ul>{later.map((node) => <LaterRow key={node.id} node={node} />)}</ul>
-      </FootItem>
-      {earlier && (
-        <FootItem
-          item="earlier" icon={<ClockIcon aria-hidden className="size-icon" />} name={t("activity.earlier")} nodes={earlier}
-          renderKept={(node, top) => <BriefTask node={node} organize={top} time />}
-        >
-          <ul>{earlier.map((node) => <BriefTask key={node.id} node={node} time />)}</ul>
-        </FootItem>
-      )}
-      <ArchivedTasks />
+    <div className="shrink-0 border-t border-line-subtle">
+      <div className="flex text-meta text-fg-subtle">
+        {later.length > 0 && <FootButton item="later" icon={AlarmIcon} name={t("snooze.title")} count={later.length} />}
+        {earlier.length > 0 && <FootButton item="earlier" icon={ClockIcon} name={t("activity.earlier")} count={earlier.length} />}
+        <ArchivedTasks />
+      </div>
+      {later.length > 0 && <FootList item="later" name={t("snooze.title")} nodes={later} row={LaterTask} />}
+      {earlier.length > 0 && <FootList item="earlier" name={t("activity.earlier")} nodes={earlier} row={TallTask} />}
     </div>
   );
 }

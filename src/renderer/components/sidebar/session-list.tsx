@@ -210,7 +210,7 @@ export function SessionList({ tasks, needs }: { tasks: SidebarTasks; needs: stri
   const { agents, pinned } = tasks;
   const { shared, hosts } = useFolderTasks(tasks);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3.5">
       {/* 上面有 Domo 时，空着也留出和下面的间距。 */}
       <div className={cn(!agents.length && "empty:hidden")}>
         <NeedsYou ids={needs} />

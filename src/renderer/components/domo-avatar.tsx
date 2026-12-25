@@ -8,9 +8,6 @@ import { cn } from "@/lib/cn";
 const files = import.meta.glob<string>("../assets/domo/*/*/*.webp", { query: "?no-inline", import: "default", eager: true });
 const layerUrl = ({ category, name }: AvatarFigure, layer: string) => files[`../assets/domo/${category}/${name}/${layer}.webp`];
 
-/** 圆角是边长的比例。 */
-export const RADIUS = "26%";
-
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)");
 function watchReducedMotion(change: () => void) {
   const query = reducedMotion();
@@ -18,7 +15,7 @@ function watchReducedMotion(change: () => void) {
   return () => query.removeEventListener("change", change);
 }
 
-/** 内置形象。底色和圆角不动，身体带着眼睛动，眼睛再叠加自己的动作。 */
+/** 内置形象。底色不动，身体带着眼睛动，眼睛再叠加自己的动作。 */
 function Figure({ figure, color, id, mood, size }: { figure: AvatarFigure; color?: string; id: string; mood: AvatarMood; size: string }) {
   const root = useRef<HTMLSpanElement>(null);
   const shown = useRef(mood);
@@ -54,8 +51,8 @@ function Figure({ figure, color, id, mood, size }: { figure: AvatarFigure; color
   }, [figure, id, mood, still]);
   return (
     <span
-      ref={root} aria-hidden data-avatar={figure.name} data-mood={mood} className="relative block shrink-0 overflow-hidden"
-      style={{ width: size, height: size, borderRadius: RADIUS, background: backgroundOf(figure, color) }}
+      ref={root} aria-hidden data-avatar={figure.name} data-mood={mood} className="relative block shrink-0 overflow-hidden rounded-full"
+      style={{ width: size, height: size, background: backgroundOf(figure, color) }}
     >
       <span className="absolute inset-0" style={{ transformOrigin: originOf(figure.pivot) }}>
         {/* 各状态的图层都先备好，换状态时不会闪一下。 */}
@@ -78,8 +75,8 @@ function Photo({ src, mood, size, onError }: { src: string; mood: AvatarMood; si
   return (
     <span aria-hidden data-avatar="image" data-mood={mood} className="relative block shrink-0" style={{ width: size, height: size }}>
       <img
-        src={src} alt="" draggable={false} decoding="sync" onError={onError} className="size-full object-cover"
-        style={{ borderRadius: RADIUS, maskImage: mood === "idle" ? undefined : `radial-gradient(circle at 92.5% 92.5%, transparent calc(${size} * 0.18), black calc(${size} * 0.18 + 0.5px))` }}
+        src={src} alt="" draggable={false} decoding="sync" onError={onError} className="size-full rounded-full object-cover"
+        style={{ maskImage: mood === "idle" ? undefined : `radial-gradient(circle at 92.5% 92.5%, transparent calc(${size} * 0.18), black calc(${size} * 0.18 + 0.5px))` }}
       />
       {mood !== "idle" && <span className={cn("absolute rounded-full", dots[mood])} style={{ width: "25%", height: "25%", left: "80%", top: "80%" }} />}
     </span>

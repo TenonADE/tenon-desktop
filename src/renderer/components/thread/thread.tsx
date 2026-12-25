@@ -179,7 +179,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
           type="button" aria-label={t(hasNew ? "steps.toBottomNew" : "steps.toBottom")}
           disabled={edges.end} onClick={() => void list.current?.scrollToEnd({ animated: true })}
           className={cn(
-            "absolute left-1/2 -ml-[17px] grid size-8.5 place-items-center rounded-full bg-popover text-fg-body shadow-popover transition-[opacity,transform] outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
+            "absolute left-1/2 -ml-[17px] grid size-8.5 place-items-center rounded-full bg-popover text-fg-body shadow-2 transition-[opacity,transform] outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
             questions && edges.asked ? "bottom-13" : "bottom-3",
             edges.end && "invisible translate-y-1.5 opacity-0",
           )}
@@ -190,7 +190,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
         {batchId && questions > 0 && edges.asked && (
           <button
             type="button" onClick={() => void jumpToCard(batchId)}
-            className="absolute bottom-3 left-1/2 flex h-row -translate-x-1/2 items-center gap-2 rounded-full bg-popover px-3 text-meta whitespace-nowrap text-status-waiting shadow-popover outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+            className="absolute bottom-3 left-1/2 flex h-row -translate-x-1/2 items-center gap-2 rounded-full bg-popover px-3 text-meta whitespace-nowrap text-status-waiting shadow-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
           >
             <WaitDot />
             {t("batch.waiting", { count: questions })}

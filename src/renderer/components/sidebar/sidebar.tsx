@@ -38,7 +38,7 @@ function FirstProject() {
   const show = useApp((state) => shown.includes(LOCAL_HOST) && canAddProject(state) && !shown.some((id) => state.hosts[id]?.projects.some((project) => !isScratch(project))));
   if (!show) return null;
   return (
-    <div className="mb-3 flex flex-col gap-2 px-2">
+    <div className="mb-3 flex flex-col gap-2 px-2 pt-1">
       <p className="text-ui text-fg-muted">{t("sidebar.noProjects")}</p>
       <Button variant="primary" onClick={() => void pickProject()}><FolderPlusIcon />{t("project.add")}</Button>
     </div>
@@ -57,7 +57,7 @@ interface ViewProps {
 function Layout({ tasks, notes, places, children }: Omit<ViewProps, "needs"> & { places?: ReturnType<typeof useActivity>; children: ReactNode }) {
   return (
     <nav className="flex min-h-0 flex-1 flex-col">
-      <div className="quiet-scroll min-h-0 flex-1 px-2 pb-2">
+      <div className="quiet-scroll min-h-0 flex-1 px-1 pb-2">
         <Glide>
           <FirstProject />
           <Agents agents={tasks.agents} topics={tasks.topics} dispatched={places?.dispatched} notes={notes} />
@@ -91,22 +91,16 @@ function Tasks() {
   );
 }
 
-/** 任务列表。收起时向左滑到图标栏下面，宽度不变，内容不会重新折行。 */
+/** 任务列表。收起时由外面的面板变窄盖住，宽度不变，内容不会重新折行。 */
 export function Sidebar() {
   const mock = useApp((state) => state.mock);
   const open = useSidebarOpen();
   const sliding = useShell((state) => state.sliding && !state.dragging);
   return (
-    <aside
-      className={cn(
-        "flex w-[calc(var(--side)-52px)] shrink-0 flex-col",
-        sliding && "transition-[margin-left,visibility] duration-slow",
-        !open && "invisible -ml-[calc(var(--side)-52px)]",
-      )}
-    >
+    <aside className={cn("flex w-[calc(var(--side)-84px)] shrink-0 flex-col", sliding && "transition-[visibility] duration-slow", !open && "invisible")}>
       <SidebarTools />
       <Tasks />
-      {mock && <div className="mx-2 shrink-0 border-t border-line py-2"><MockFooter /></div>}
+      {mock && <div className="shrink-0 border-t border-line-subtle px-2 py-1"><MockFooter /></div>}
     </aside>
   );
 }

@@ -14,7 +14,7 @@ export function PopoverPopup({ side = "top", align = "start", anchor, className,
         <BasePopover.Popup
           // 不挡住全局快捷键。
           aria-modal={false}
-          className={cn("max-h-(--available-height) max-w-(--available-width) origin-(--transform-origin) rounded-xl bg-popover text-ui text-fg-body shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className as string)}
+          className={cn("max-h-(--available-height) max-w-(--available-width) origin-(--transform-origin) rounded-xl bg-popover text-ui text-fg-body shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className as string)}
           {...props}
         />
       </BasePopover.Positioner>

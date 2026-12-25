@@ -6,8 +6,12 @@ import { useShallow } from "zustand/react/shallow";
 import type { RecentRange } from "../lib/sidebar-groups";
 import { composerHost, isFullPage, LOCAL_HOST, useApp, type AppState } from "./store";
 
-/** 侧栏宽度，含左侧 52 的图标栏。 */
-export const SIDEBAR = { min: 289, max: 480, initial: 324 };
+/** 左侧面板的右边缘，含窗口边距 8 和 76 的图标栏。 */
+export const SIDEBAR = { min: 332, max: 568, initial: 412 };
+/** 收起侧栏后只剩图标栏时的右边缘。 */
+export const RAIL = 84;
+
+export type SettingsSection = "general" | "appearance" | "assistant" | "computers" | "delegation" | "shortcuts";
 
 /** 把 hostId 上的几个项目移到 group，null 是移出；或者解散一个项目分组。 */
 export type ProjectMove = { hostId: string; projectIds: string[]; group: Group | null } | { dissolve: string };
@@ -51,6 +55,8 @@ interface ShellState {
   snoozing?: string[];
   /** 打开当前任务的设置：普通任务是弹窗，总管转到它的设置页。 */
   taskSettings: boolean;
+  /** 设置页选中的分类，离开后回到第一个。 */
+  settings: SettingsSection;
   /** 打开设置页时直接定位到这台电脑的“总管自动整理对话”。 */
   tidyHost?: string;
   /** 正在哪台电脑上选目录，用来添加项目。 */
@@ -67,10 +73,16 @@ interface ShellState {
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
   width: SIDEBAR.initial, open: true, activity: false, recentRange: "today", folded: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
-  palette: false, history: false, addingHost: false, taskSettings: false, quietTopics: {},
+  palette: false, history: false, addingHost: false, taskSettings: false, settings: "general", quietTopics: {},
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",
+  // 旧版的宽度只含 52 的图标栏，也没有窗口边距。
+  version: 1,
+  migrate: (saved) => {
+    const state = saved as ShellState;
+    return { ...state, width: state.width + SIDEBAR.initial - 324 };
+  },
   partialize: ({ width, open, activity, recentRange, folded, hiddenHosts, quietTopics, overview }) => ({ width, open, activity, recentRange, folded, hiddenHosts, quietTopics, overview }),
 }));
 
@@ -82,6 +94,13 @@ export function useSidebarOpen(): boolean {
   const open = useShell((state) => state.open);
   const full = useApp(isFullPage);
   return open && !full;
+}
+
+/** 左侧面板除了图标栏还显示内容：侧栏，或者设置的分类。 */
+export function useLeftOpen(): boolean {
+  const open = useSidebarOpen();
+  const settings = useApp(({ page }) => page === "settings");
+  return open || settings;
 }
 
 export function toggleSidebar(): void {
@@ -133,7 +152,7 @@ export const pickPageHost = (key: string, hostId: string) => useShell.setState((
 export const toggleFolded = (key: string) => useShell.setState(({ folded }) => ({ folded: { ...folded, [key]: !folded[key] } }));
 export const toggleFoot = (item: NonNullable<ShellState["foot"]>) => useShell.setState(({ foot }) => ({ foot: foot === item ? undefined : item }));
 /** “更早”只在活动视图里有，切回按文件夹时收起。 */
-export const toggleActivity = () => useShell.setState(({ activity, foot }) => ({ activity: !activity, foot: foot === "earlier" ? undefined : foot }));
+export const showActivity = (activity: boolean) => useShell.setState(({ foot }) => ({ activity, foot: activity || foot !== "earlier" ? foot : undefined }));
 export const toggleExpanded = (key: string) => useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [key]: !expanded[key] } }));
 
 export function setOverviewSpace(overviewSpace: ShellState["overviewSpace"]): void {

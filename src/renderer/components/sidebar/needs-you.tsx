@@ -7,8 +7,8 @@ import { needsYou, type BoardItem } from "@/lib/sidebar-groups";
 import { boardOf, listContent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { selectNeed, useApp } from "@/state/store";
-import { HeadRow, indent, X0 } from "./row";
-import { TaskItem, TaskNeed } from "./task-item";
+import { HeadRow, X0 } from "./row";
+import { TallTask } from "./tall-task";
 import { useShownOrder, useTree } from "./use-tasks";
 
 /** 面板未展开时也订阅，和标题栏共用连接。 */
@@ -71,7 +71,7 @@ export function NeedsYou({ ids }: { ids: string[] }) {
         level="needs" x={X0} open={open} onToggle={() => toggleExpanded("needs")}
         icon={<WarningCircleIcon aria-hidden className="size-icon" />} name={t("needs.count", { count: ids.length })}
       />
-      {open && <ul>{ids.map((id) => <TaskItem key={id} node={{ id, children: [] }} x={indent(X0, 0.5)} organize={false} detail={<TaskNeed id={id} />} time={false} />)}</ul>}
+      {open && <ul>{ids.map((id) => <TallTask key={id} node={{ id, children: [] }} organize={false} />)}</ul>}
     </section>
   );
 }

@@ -219,11 +219,11 @@ export async function pickSub(page: Page, item: Locator) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
-/** 用侧栏工具栏的开关换到活动视图，或换回按文件夹。 */
+/** 换到活动视图，或换回按文件夹。 */
 export async function showActivity(page: Page, on = true) {
-  const toggle = page.getByRole("button", { name: "活动视图", exact: true });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", String(on));
+  const button = page.getByRole("button", { name: on ? "活动" : "按文件夹", exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
 export const entries = (page: Page) => page.getByRole("group", { name: "主要入口" });

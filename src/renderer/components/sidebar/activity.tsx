@@ -6,42 +6,20 @@ import { rowFacts } from "@/lib/row-status";
 import { byActivity, foldTasks, recentSince, type SidebarTasks, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { reminderOf, sessionOnline, useApp, useRowStatuses } from "@/state/store";
-import { indent, X0 } from "./row";
-import { MoreRow, placeText, TaskItem, TaskNeed, TaskPlace } from "./task-item";
+import { reminderOf, useApp, useRowStatuses } from "@/state/store";
+import { TALL_X } from "./row";
+import { TallTask } from "./tall-task";
+import { MoreRow } from "./task-item";
 import { useSessions, useShownOrder } from "./use-tasks";
-
-const X = indent(X0, 0.5);
 
 function Section({ name, count, waiting = false, children }: { name: string; count?: number; waiting?: boolean; children: ReactNode }) {
   return (
     <section aria-label={name}>
-      <h3 className={cn("flex h-6.5 items-center gap-1 px-2 text-meta font-medium", waiting ? "text-status-waiting" : "text-fg-subtle")}>
+      <h3 className={cn("flex h-7 items-center gap-1 px-2 text-meta font-semibold", waiting ? "text-status-waiting" : "text-link")}>
         {name}{count !== undefined && <span className="tabular-nums">{count}</span>}
       </h3>
       {children}
     </section>
-  );
-}
-
-/** 单行，行尾写在哪里，电脑离线时置灰。 */
-export function BriefTask({ node, time = false, ...rest }: { node: TaskNode; time?: boolean; busy?: boolean; organize?: boolean }) {
-  const place = useApp((state) => placeText(state, node.id));
-  const offline = useApp((state) => !sessionOnline(state, node.id));
-  return <TaskItem node={node} x={X} note={place} time={time} dim={offline} {...rest} />;
-}
-
-/** 有新结果或提醒到期的写两行。 */
-function ReviewTask({ node }: { node: TaskNode }) {
-  const t = useT();
-  const due = useApp((state) => reminderOf(state, node.id) === "due");
-  const place = useApp((state) => placeText(state, node.id));
-  const offline = useApp((state) => !sessionOnline(state, node.id));
-  return (
-    <TaskItem
-      node={node} x={X} time={false} dim={offline}
-      detail={due ? <span className="truncate">{t("activity.due")} · {place}</span> : <TaskPlace id={node.id} />}
-    />
   );
 }
 
@@ -52,8 +30,8 @@ function Running({ tasks }: { tasks: TaskNode[] }) {
   const { visible, hidden } = foldTasks(tasks, new Set(selectedId ? [selectedId] : []));
   return (
     <>
-      <ul>{(all ? tasks : visible).map((node) => <BriefTask key={node.id} node={node} busy />)}</ul>
-      {hidden > 0 && <MoreRow x={indent(X)} open={all} hidden={hidden} onToggle={() => toggleExpanded("running")} />}
+      <ul>{(all ? tasks : visible).map((node) => <TallTask key={node.id} node={node} busy />)}</ul>
+      {hidden > 0 && <MoreRow x={TALL_X} open={all} hidden={hidden} onToggle={() => toggleExpanded("running")} />}
     </>
   );
 }
@@ -85,16 +63,16 @@ export function Activity({ tasks, places }: { tasks: SidebarTasks; places: Retur
   const top = new Set([...tasks.pinned, ...tasks.tasks].map(({ id }) => id));
   const empty = ![tasks.agents, tasks.later, needs, pinned, review, running, recent, earlier].some((list) => list.length);
   return (
-    <div className={cn("flex flex-col gap-3.5", tasks.agents.length > 0 && "mt-3.5")}>
+    <div className="flex flex-col gap-2">
       {needs.length > 0 && (
         <Section name={t("needs.title")} count={needs.length} waiting>
-          <ul>{needs.map((node) => <TaskItem key={node.id} node={node} x={X} organize={top.has(node.id)} time={false} detail={<TaskNeed id={node.id} />} />)}</ul>
+          <ul>{needs.map((node) => <TallTask key={node.id} node={node} organize={top.has(node.id)} />)}</ul>
         </Section>
       )}
-      {pinned.length > 0 && <Section name={t("sidebar.pinned")}><ul>{pinned.map((node) => <BriefTask key={node.id} node={node} time />)}</ul></Section>}
-      {review.length > 0 && <Section name={t("activity.review")}><ul>{review.map((node) => <ReviewTask key={node.id} node={node} />)}</ul></Section>}
+      {pinned.length > 0 && <Section name={t("sidebar.pinned")}><ul>{pinned.map((node) => <TallTask key={node.id} node={node} pin />)}</ul></Section>}
+      {review.length > 0 && <Section name={t("activity.review")}><ul>{review.map((node) => <TallTask key={node.id} node={node} />)}</ul></Section>}
       {running.length > 0 && <Section name={t("activity.running")} count={running.length}><Running tasks={running} /></Section>}
-      {recent.length > 0 && <Section name={t(`activity.range.${range}`)}><ul>{recent.map((node) => <BriefTask key={node.id} node={node} />)}</ul></Section>}
+      {recent.length > 0 && <Section name={t(`activity.range.${range}`)}><ul>{recent.map((node) => <TallTask key={node.id} node={node} />)}</ul></Section>}
       {empty && <p className="px-2 pt-1 text-ui text-fg-subtle">{t("sidebar.empty")}</p>}
     </div>
   );

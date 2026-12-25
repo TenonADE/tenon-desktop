@@ -1,0 +1,68 @@
+// 两行列表和任务页顶栏的圆形头像，规则见 ../design/SPEC.md 的“项目头像”。
+import type { DisplayIcon, ProjectAvatar } from "@tenonade/protocol";
+import { ChatCircleIcon, FolderIcon } from "@phosphor-icons/react";
+import { createElement, type CSSProperties, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { builtinIcon } from "@/components/ui/place-icons";
+import { folderOf } from "@/lib/sidebar-groups";
+import { avatarColor, initials, type AvatarColor } from "@/lib/project-avatar";
+import { isScratch, isSuperAgent, sessionHost, sessionProject, sessionRuntimeLabel, useApp, useSessionAvatar } from "@/state/store";
+import { DomoAvatar } from "./domo-avatar";
+import { HarnessMark } from "./harness-mark";
+
+/** 头像本身。图片没读到时显示字母。 */
+export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
+  /** 项目名，省略时是没有项目的对话。 */
+  name?: string;
+  color: AvatarColor; icon?: DisplayIcon; avatar?: ProjectAvatar;
+  /** 图片头像的 data URL。 */
+  image?: string;
+  /** 边长，CSS 长度。 */
+  size: string; style?: CSSProperties;
+}) {
+  // 两个都有时用 avatar。
+  const shown = avatar ? undefined : icon;
+  const emoji = shown?.type === "emoji" ? shown.emoji : undefined;
+  const content: ReactNode = avatar?.type === "image" && image ? <img src={image} alt="" draggable={false} className="size-full object-cover" />
+    : name === undefined ? <ChatCircleIcon weight="fill" className="size-1/2" />
+      : emoji ?? (shown?.type === "builtin" ? createElement(builtinIcon(shown.name) ?? FolderIcon, { weight: "fill", className: "size-1/2" })
+        : avatar?.type === "text" ? avatar.text : initials(name));
+  return (
+    <span
+      aria-hidden data-color={color} className="flex shrink-0 items-center justify-center overflow-hidden rounded-full leading-none font-semibold whitespace-nowrap text-white"
+      style={{
+        width: size, height: size, fontSize: `calc(${size} * ${emoji ? 0.55 : 0.38})`,
+        background: emoji ? `var(--tn-avatar-${color}-tint)` : `linear-gradient(var(--tn-avatar-${color}-from), var(--tn-avatar-${color}-to))`, ...style,
+      }}
+    >
+      {content}
+    </span>
+  );
+}
+
+/** 对话的头像：所在项目，右下角嵌助手图标，图标外面挖掉一圈露出底色。总管和它的话题用总管自己的头像。 */
+export function TaskAvatar({ id, size = "var(--tn-size-avatar)" }: { id: string; size?: string }) {
+  const agentId = useApp((state) => state.sessions[id]?.session?.topicOf ?? (isSuperAgent(state, id) ? id : undefined));
+  const domo = useSessionAvatar(agentId ?? id);
+  const [project, image] = useApp(useShallow((state) => {
+    const own = sessionProject(state, id);
+    if (!own || isScratch(own)) return [];
+    const host = sessionHost(state, id)!;
+    const folder = folderOf(host.projects, own);
+    return [folder, folder.avatar?.type === "image" ? host.avatars[folder.avatar.id] : undefined] as const;
+  }));
+  const harness = useApp((state) => sessionRuntimeLabel(state, id));
+  if (agentId) return <DomoAvatar {...domo} id={agentId} mood="idle" size={size} />;
+  const center = `calc(${size} * 0.78 + 3px) calc(${size} * 0.78 + 2px)`;
+  return (
+    <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size }}>
+      <AvatarFace
+        name={project?.name} color={project ? avatarColor(project) : "slate"} icon={project?.icon} avatar={project?.avatar} image={image} size={size}
+        style={{ maskImage: `radial-gradient(circle at ${center}, transparent calc(${size} * 0.22), black calc(${size} * 0.22 + 0.5px))` }}
+      />
+      <span className="absolute -right-[3px] -bottom-0.5 flex items-center justify-center" style={{ width: `calc(${size} * 0.44)`, height: `calc(${size} * 0.44)` }}>
+        <HarnessMark name={harness} className="size-3/4" />
+      </span>
+    </span>
+  );
+}

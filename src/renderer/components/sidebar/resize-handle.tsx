@@ -1,9 +1,9 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { useT } from "@/i18n";
-import { SIDEBAR, useShell } from "@/state/shell";
+import { RAIL, SIDEBAR, useShell } from "@/state/shell";
 import { isFullPage, useApp } from "@/state/store";
 
-/** 主区至少留 420，加上右边距 8。与 app-shell 里 --side 的上限一致。 */
+/** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
 export const MAIN_SPACE = 428;
 
 const clamp = (width: number) => Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, window.innerWidth - MAIN_SPACE, width));
@@ -46,7 +46,7 @@ export function ResizeHandle() {
       onDoubleClick={() => useShell.setState({ open: true, width: SIDEBAR.initial })}
       onKeyDown={nudge}
       className="no-drag group absolute inset-y-0 z-20 w-3 -translate-x-1/2 cursor-col-resize touch-none outline-none"
-      style={{ left: open ? "var(--side)" : 56 }}
+      style={{ left: open ? "var(--side)" : RAIL }}
     >
       <span className="absolute inset-y-0 left-1/2 w-px bg-linear-to-b from-transparent via-link via-50% to-transparent opacity-0 transition-opacity group-hover:opacity-80 group-focus-visible:opacity-100 group-active:opacity-100" />
     </div>

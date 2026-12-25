@@ -29,12 +29,14 @@ export const ICON_COLORS = {
 
 const own = <T extends object>(map: T, key = ""): T[keyof T] | undefined => Object.hasOwn(map, key) ? map[key as keyof T] : undefined;
 
+export const builtinIcon = (name: string | undefined): IconType | undefined => own(BUILTIN_ICONS, name);
+
 /** 不认识的内置图标显示 fallback。 */
 function PlaceIcon({ icon, fallback, className }: { icon?: DisplayIcon; fallback: IconType; className?: string }) {
   if (icon?.type === "emoji") {
     return <span aria-hidden className={cn("flex size-icon-toolbar shrink-0 items-center justify-center text-ui leading-none", className)}>{icon.emoji}</span>;
   }
-  return createElement(own(BUILTIN_ICONS, icon?.name) ?? fallback, { "aria-hidden": true, className: cn("size-icon-toolbar shrink-0", className, own(ICON_COLORS, icon?.color)) });
+  return createElement(builtinIcon(icon?.name) ?? fallback, { "aria-hidden": true, className: cn("size-icon-toolbar shrink-0", className, own(ICON_COLORS, icon?.color)) });
 }
 
 export function HostIcon({ hostId, className }: { hostId: string | undefined; className?: string }) {
