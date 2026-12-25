@@ -1,14 +1,14 @@
-// 选 Domo 的头像：内置形象、底色，或上传图片。Domo 设置和新建弹窗共用，每次选择都立即交给 onPick。
+// 选 Domo 的头像：内置形象、底色，或上传图片。Domo 设置和新建弹窗共用，先在弹窗里预览，点“保存”才交给 onPick。
 import { Tabs } from "@base-ui/react/tabs";
 import type { Avatar, AvatarUpdate, BuiltinIcon } from "@tenonade/protocol";
 import { PencilSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import manifest from "@/assets/domo/manifest.json";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { localized, useT } from "@/i18n";
 import { backgroundOf, figureOf, type AvatarFigure } from "@/lib/avatar";
-import { centerOf, encodeAvatar } from "@/lib/avatar-image";
+import { centerOf, encodeAvatar, imageUrl } from "@/lib/avatar-image";
 import { capitalize } from "@/state/store";
 import { CropArea, useImagePicker, ZoomSlider } from "./crop";
 import { DomoAvatar } from "./domo-avatar";
@@ -44,20 +44,23 @@ export function AvatarPicker({ size, disabled, locked, onPick, ...value }: Value
           <PencilSimpleIcon className="size-2.5" />
         </span>
       </DialogTrigger>
-      {/* 关上后不留裁到一半的图片和报错。 */}
-      {open && <Popup {...value} locked={locked} onPick={onPick} />}
+      {/* 关上后不留没保存的选择、裁到一半的图片和报错。 */}
+      {open && <Popup {...value} locked={locked} onSave={(avatar) => { setOpen(false); onPick(avatar); }} />}
     </Dialog>
   );
 }
 
-function Popup({ locked, onPick, ...value }: Value & { locked?: string; onPick: OnPick }) {
+function Popup({ locked, onSave, ...value }: Value & { locked?: string; onSave: OnPick }) {
   const t = useT();
+  /** 选了还没保存的，null 表示恢复默认。 */
+  const [draft, setDraft] = useState<AvatarUpdate | null>();
+  const shown = draft === undefined ? value : { id: value.id, avatar: draft, image: draft?.type === "image" ? imageUrl(draft.data) : undefined };
   const [source, setSource] = useState<ImageBitmap>();
   const picker = useImagePicker({ disabled: !!locked, onImage: setSource });
   const pick: OnPick = (avatar) => {
     setSource(undefined);
     picker.clearError();
-    onPick(avatar);
+    setDraft(avatar);
   };
   return (
     <div className="contents" {...picker.drop}>
@@ -65,9 +68,17 @@ function Popup({ locked, onPick, ...value }: Value & { locked?: string; onPick: 
         <fieldset disabled={!!locked} className="min-w-0 text-ui">
           {locked && <p role="status" className="mb-3 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">{locked}</p>}
           {source ? <Crop image={source} onBack={() => setSource(undefined)} onDone={(data) => pick({ type: "image", data })} />
-            : <Choices {...value} error={picker.error} onUpload={picker.open} onPick={pick} />}
+            : <Choices {...shown} error={picker.error} onUpload={picker.open} onPick={pick} />}
           {picker.input}
         </fieldset>
+        {!source && (
+          <div className="mt-5 flex items-center gap-2">
+            <Button variant="ghost" className="-ml-3" disabled={!!locked || !shown.avatar} onClick={() => pick(null)}>{t("avatar.reset")}</Button>
+            <span className="flex-1" />
+            <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+            <Button variant="primary" disabled={!!locked || draft === undefined} onClick={() => onSave(draft!)}>{t("display.save")}</Button>
+          </div>
+        )}
       </DialogPopup>
     </div>
   );
@@ -86,10 +97,7 @@ function Choices({ error, onUpload, onPick, ...value }: Value & { error?: string
         <DomoAvatar {...value} mood={uploaded ? "idle" : "working"} size="96px" />
         <div className="min-w-0 flex-1">
           <p aria-live="polite" className="font-medium text-fg">{uploaded ? t("avatar.image") : figureName(current)}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button autoFocus onClick={onUpload}><UploadSimpleIcon />{t("avatar.upload")}</Button>
-            <Button variant="ghost" disabled={!avatar} onClick={() => onPick(null)}>{t("avatar.reset")}</Button>
-          </div>
+          <Button autoFocus className="mt-2" onClick={onUpload}><UploadSimpleIcon />{t("avatar.upload")}</Button>
           {error ? <p role="alert" className="mt-2 text-meta text-status-error">{error}</p> : <p className="mt-2 text-meta text-fg-subtle">{t("avatar.uploadHint")}</p>}
         </div>
       </div>

@@ -12,6 +12,7 @@ const change = (at: Page | Locator) => at.getByRole("button", { name: "换头像
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Domo 头像" });
 /** 选择界面里的大预览。 */
 const preview = (page: Page) => avatarIn(dialog(page)).first();
+const save = (page: Page) => dialog(page).getByRole("button", { name: "保存" }).click();
 const files = (page: Page) => dialog(page).locator("input[type=file]");
 const photo = (at: Locator) => at.locator('[data-avatar="image"] img');
 
@@ -79,7 +80,7 @@ const failAvatar = (page: Page) => page.evaluate(() => {
   };
 });
 
-test("模拟 daemon · 设置页换头像：形象、底色和恢复默认，选了就保存，Esc 只关选择界面", async () => {
+test("模拟 daemon · 设置页换头像：形象、底色和恢复默认，先预览，点保存才生效，取消和 Esc 不改", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const view = await open(page, WOOD);
@@ -114,29 +115,41 @@ test("模拟 daemon · 设置页换头像：形象、底色和恢复默认，选
     await expect(dialog(page).getByRole("tab", { name: "几何" })).toHaveAttribute("aria-selected", "true");
     await item("云朵").click();
     await expect(preview(page)).toHaveAttribute("data-avatar", "cloud");
-    await expect(saved).toHaveAttribute("data-avatar", "cloud");
+    await expect(saved).toHaveAttribute("data-avatar", "mushroom");
     const violet = await background(preview(page));
-    expect(await background(saved)).toBe(violet);
 
     // 底色改了，列表跟着变；“默认”各用各的。
     await item("薄荷色").click();
     const mint = await background(preview(page));
     expect(mint).not.toBe(violet);
     for (const figure of await avatarIn(dialog(page).getByRole("tabpanel")).all()) expect(await background(figure)).toBe(mint);
-    await expect.poll(() => background(saved)).toBe(mint);
+    expect(await background(saved)).toBe(violet);
     await shots(page, "background");
+    // 保存后才换上。
+    await save(page);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(saved).toHaveAttribute("data-avatar", "cloud");
+    await expect.poll(() => background(saved)).toBe(mint);
+    await change(view).click();
+    await expect(dialog(page).getByRole("button", { name: "保存" })).toBeDisabled();
     await item("默认").click();
     expect(await background(preview(page))).not.toBe(mint);
     expect(new Set(await Promise.all((await avatarIn(dialog(page).getByRole("tabpanel")).all()).map(background))).size).toBe(12);
     await shots(page, "geo");
 
+    // 取消就不改。
+    await dialog(page).getByRole("button", { name: "取消" }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(await background(saved)).toBe(mint);
+    await change(view).click();
     await item("恢复默认").click();
-    await expect(saved).toHaveAttribute("data-avatar", "peak");
+    await expect(preview(page)).toHaveAttribute("data-avatar", "peak");
     await expect(item("恢复默认")).toBeDisabled();
     await expect(item("小峰")).toHaveAttribute("aria-pressed", "true");
 
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
+    await expect(saved).toHaveAttribute("data-avatar", "cloud");
     await expect(view).toBeVisible();
     await expect(change(view)).toBeFocused();
     await page.keyboard.press("Escape");
@@ -179,8 +192,9 @@ test("模拟 daemon · 上传头像：裁成正方形，不超过 64 KB，保留
     await expect(crop).toBeFocused();
     await dialog(page).getByRole("button", { name: "使用" }).click();
     await expect(dialog(page).getByRole("button", { name: "上传图片…" })).toBeFocused();
-    await expect(photo(row(page, WOOD))).toBeVisible();
-    const centered = await inspect(photo(row(page, WOOD)));
+    await expect(photo(dialog(page))).toBeVisible();
+    await expect(photo(row(page, WOOD))).toHaveCount(0);
+    const centered = await inspect(photo(dialog(page)));
     expect(centered).toMatchObject({ width: 256, height: 256 });
     expect(centered.bytes).toBeLessThanOrEqual(64 * 1024);
     expect(centered.corner[3]).toBe(0);
@@ -200,15 +214,16 @@ test("模拟 daemon · 上传头像：裁成正方形，不超过 64 KB，保留
     await page.mouse.move(box.x + 235, box.y + 120, { steps: 5 });
     await page.mouse.up();
     for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
-    const before = await photo(row(page, WOOD)).getAttribute("src");
     await dialog(page).getByRole("button", { name: "使用" }).click();
-    await expect(photo(row(page, WOOD))).not.toHaveAttribute("src", before!);
+    await save(page);
+    await expect(photo(row(page, WOOD))).toBeVisible();
     const moved = await inspect(photo(row(page, WOOD)));
     expect(moved.bytes).toBeLessThanOrEqual(64 * 1024);
     expect(moved.right[0]).toBeGreaterThan(200);
     expect(moved.right[2]).toBeLessThan(200);
 
     // 裁到一半按 Esc 就不要了，设置页还在。
+    await change(view).click();
     await files(page).setInputFiles(file);
     await expect(crop).toBeVisible();
     await page.keyboard.press("Escape");
@@ -230,7 +245,7 @@ test("模拟 daemon · 新建 Domo：随机一个头像，能换能拖图片，�
     await dialog(page).getByRole("button", { name: "城堡", exact: true }).click();
     await shots(page, "new");
     // 只关上选头像的这一层。
-    await page.keyboard.press("Escape");
+    await save(page);
     await expect(dialog(page)).toHaveCount(0);
     await expect(avatarIn(change(form))).toHaveAttribute("data-avatar", "castle");
     await createAgent(page, form, "盯着发布");
@@ -248,7 +263,7 @@ test("模拟 daemon · 新建 Domo：随机一个头像，能换能拖图片，�
     await dialog(page).dispatchEvent("dragover", { dataTransfer: data });
     await dialog(page).dispatchEvent("drop", { dataTransfer: data });
     await dialog(page).getByRole("button", { name: "使用" }).click();
-    await page.keyboard.press("Escape");
+    await save(page);
     await expect(photo(change(form))).toBeVisible();
     await shot(page, "avatar-new-uploaded");
     await createAgent(page, form, "盯着反馈");
@@ -295,7 +310,7 @@ test("真实 daemon · 内置形象和上传的图片，重启 App 后仍在；�
     await dialog(page).getByRole("tab", { name: "木头" }).click();
     await dialog(page).getByRole("button", { name: "木兔", exact: true }).click();
     await dialog(page).getByRole("button", { name: "珊瑚色", exact: true }).click();
-    await page.keyboard.press("Escape");
+    await save(page);
     await createAgent(page, form, title);
     await send(page, title);
     await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
@@ -307,6 +322,7 @@ test("真实 daemon · 内置形象和上传的图片，重启 App 后仍在；�
     await change(view).click();
     await files(page).setInputFiles(await picture(page, 1500, 1000));
     await dialog(page).getByRole("button", { name: "使用" }).click();
+    await save(page);
     await expect.poll(() => saved()?.type).toBe("image");
     const image = await inspect(photo(row(page, title)));
     expect(image.bytes).toBeLessThanOrEqual(64 * 1024);
@@ -319,14 +335,16 @@ test("真实 daemon · 内置形象和上传的图片，重启 App 后仍在；�
     await change(page).click();
     await failAvatar(page);
     await dialog(page).getByRole("button", { name: "太阳", exact: true }).click();
+    await save(page);
     await expect(page.getByText("没能换头像，已恢复原来的")).toBeVisible();
-    await expect(photo(dialog(page))).toBeVisible();
+    await expect(photo(change(page))).toBeVisible();
     await shot(page, "avatar-failed");
     expect(saved()?.type).toBe("image");
+    await change(page).click();
     await dialog(page).getByRole("button", { name: "恢复默认" }).click();
+    await save(page);
     await expect(avatarIn(row(page, title))).toHaveAttribute("data-avatar", "peak");
     await expect.poll(saved).toBeUndefined();
-    await page.keyboard.press("Escape");
 
     const next = await openNewAgent(page);
     await failAvatar(page);

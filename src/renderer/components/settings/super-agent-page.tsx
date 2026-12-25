@@ -72,7 +72,7 @@ function Name({ id, disabled }: { id: string; disabled: boolean }) {
   );
 }
 
-/** 选了就保存。先显示新选的，没存成时回到已保存的。 */
+/** 保存时先显示新选的，没存成时回到原来的。 */
 function AvatarSetting({ id, locked }: { id: string; locked?: string }) {
   const t = useT();
   const saved = useSessionAvatar(id);
