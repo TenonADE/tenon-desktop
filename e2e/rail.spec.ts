@@ -26,7 +26,7 @@ test("模拟 daemon · 图标栏：每个图标的首次点击和再次点击，
       await page.keyboard.press("ControlOrMeta+b");
       await expect(nav(page)).toBeHidden();
       await entry(page, name).click();
-      await expect(entry(page, "新任务")).toHaveAttribute("aria-current", "true");
+      await expect(entry(page, "新对话")).toHaveAttribute("aria-current", "true");
       await expect(nav(page)).toBeVisible();
       await expect(box(page)).toHaveText("还没写完的话");
       // “任务”也能回来。
@@ -44,7 +44,7 @@ test("模拟 daemon · 图标栏：每个图标的首次点击和再次点击，
 
     // 任务：从草稿打开，再点收起，再点展开。
     await nav(page).getByText("准备报告").click();
-    await entry(page, "新任务").click();
+    await entry(page, "新对话").click();
     await expect(box(page)).toHaveText("还没写完的话");
     await entry(page, "任务").click();
     await expect(page.locator("header")).toContainText("准备报告");
@@ -103,7 +103,7 @@ test("模拟 daemon · Domo 单独成组：多个 Domo 跨电脑，两种视图�
     // 离线置灰，点击回到原对话。
     await mockOnline(page, "MacBook", false);
     await expect(remote.locator("xpath=ancestor::*[@data-row]")).toHaveCSS("opacity", "0.5");
-    await entry(page, "新任务").click();
+    await entry(page, "新对话").click();
     await remote.click();
     await expect(page.locator("header")).toContainText("Domo：移动端");
     await expect(agents(page).getByRole("listitem")).toHaveCount(8);
@@ -213,12 +213,12 @@ test("模拟 daemon · 取消勾选时，打开的对话留着，草稿搬到还
     // 离开后，后退跳过它。
     await nav(page).getByText("查看测试配置").click();
     await page.getByRole("button", { name: "浏览记录", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "浏览记录" }).getByRole("option")).toHaveText([/^查看测试配置/, /^新任务/]);
+    await expect(page.getByRole("dialog", { name: "浏览记录" }).getByRole("option")).toHaveText([/^查看测试配置/, /^新对话/]);
     await page.keyboard.press("Escape");
 
     // 本机的草稿搬到 MacBook，写好的话带过去。
     await toggleComputers(page, "MacBook");
-    await entry(page, "新任务").click();
+    await entry(page, "新对话").click();
     await box(page).fill("换台电脑做");
     await toggleComputers(page, "本机");
     await expect(page.getByRole("main").getByRole("img", { name: "电脑：MacBook" })).toBeVisible();

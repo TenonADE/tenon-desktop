@@ -59,7 +59,7 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的助手
     await expect(main.getByRole("button", { name: /^Opus/ })).toBeVisible();
     await expect(openTopicButton(page)).toHaveCount(0);
     await expect(entries(page).getByRole("button", { name: "任务", exact: true })).toHaveAttribute("aria-current", /.+/);
-    await expect(entries(page).getByRole("button", { name: "新任务", exact: true })).not.toHaveAttribute("aria-current");
+    await expect(entries(page).getByRole("button", { name: "新对话", exact: true })).not.toHaveAttribute("aria-current");
     await shots(page, "new");
     // 没发就离开，不会留下空话题。
     await header(page).getByRole("button", { name: AGENT }).click();

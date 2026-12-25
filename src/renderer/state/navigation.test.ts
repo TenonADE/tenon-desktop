@@ -1,6 +1,6 @@
 // 位置记录跟着 useApp 走，任务来自模拟 daemon。
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { newDraft, openSuperAgentSettings, selectSession, setPage, startClients } from "./actions";
+import { newDraft, newTopic, openSuperAgentSettings, selectSession, setPage, startClients } from "./actions";
 import { goBack, goForward, neighbor, reachable, useNavigation, visitAt } from "./navigation";
 import { shownHostIds, useShell } from "./shell";
 import { isSuperAgent, pageId, useApp } from "./store";
@@ -56,6 +56,29 @@ describe("后退、前进和浏览记录", () => {
     goForward();
     expect(here()).toBe("plugins");
     expect(trail()).toHaveLength(5);
+  });
+
+  it("还没建的新话题和首页分开记，后退前进各自恢复；从话题直接去别处不多记首页", () => {
+    const [one, two] = useApp.getState().sessionOrder.filter((id) => isSuperAgent(useApp.getState(), id)) as [string, string];
+    const topics = () => useNavigation.getState().visits.map(({ sessionId, topic }) => topic ? "topic:" + topic : sessionId ?? "home");
+    selectSession(one);
+    newTopic(one);
+    newTopic(two);
+    selectSession(a);
+    expect(topics()).toEqual(["home", one, "topic:" + one, "topic:" + two, a]);
+    goBack();
+    goBack();
+    expect(useApp.getState()).toMatchObject({ selectedId: null, draft: { topic: { mainId: one } } });
+    goBack();
+    goBack();
+    expect(useApp.getState().selectedId).toBeNull();
+    expect(useApp.getState().draft.topic).toBeUndefined();
+    goForward();
+    goForward();
+    expect(useApp.getState().draft.topic?.mainId).toBe(one);
+    expect(topics()).toHaveLength(5);
+    newDraft();
+    expect(topics()).toEqual(["home", one, "topic:" + one, "home"]);
   });
 
   it("总管的设置页记下是哪个总管，后退前进回到它；不再是总管时跳过", () => {

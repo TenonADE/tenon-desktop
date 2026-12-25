@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { translate, type MessageKey } from "../src/shared/i18n";
-import { seedLanguage, withDesktop } from "./desktop";
+import { seedLanguage, shot, withDesktop } from "./desktop";
 
 const t = (key: MessageKey) => translate("zh", key);
 const nav = (page: Page) => page.getByRole("navigation").first();
@@ -67,7 +67,7 @@ test("模拟 daemon · 浏览记录：排列、搜索、键盘选择和点击跳
     await expect(dialog.getByRole("heading", { name: t("history.title") })).toBeVisible();
     await expect(dialog.getByRole("combobox")).toBeFocused();
     await expect(rows).toHaveText([
-      "设置刚刚", "检查 codex CLI 更新本机 / 无项目当前", "查看测试配置本机 / tenon刚刚", "新任务刚刚",
+      "设置刚刚", "检查 codex CLI 更新本机 / 无项目当前", "查看测试配置本机 / tenon刚刚", "新对话刚刚",
     ]);
     await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
 
@@ -93,6 +93,21 @@ test("模拟 daemon · 浏览记录：排列、搜索、键盘选择和点击跳
     await rows.filter({ hasText: "设置" }).first().click();
     await expect(page.getByRole("region", { name: t("settings.title") })).toBeVisible();
     await expect(button(page, "history.forward")).toBeDisabled();
+
+    // 还没建的话题按类型写，点它回到那个话题的新建页。
+    await page.keyboard.press("ControlOrMeta+[");
+    await open(page, "Domo：官网改版");
+    await header.getByRole("button", { name: t("topic.open") }).click();
+    await expect(page.getByRole("heading", { name: t("topic.heading") })).toBeVisible();
+    await button(page, "app.newSession").click();
+    await page.keyboard.press("ControlOrMeta+Shift+h");
+    await expect(rows.nth(0)).toHaveText("新对话当前");
+    await expect(rows.nth(1)).toHaveText("新话题本机 / Domo：官网改版 · 话题刚刚");
+    await page.waitForTimeout(300);
+    await shot(page, "history-topic");
+    await rows.nth(1).click();
+    await expect(page.getByRole("heading", { name: t("topic.heading") })).toBeVisible();
+    await expect(header).toContainText("Domo：官网改版");
   });
 });
 

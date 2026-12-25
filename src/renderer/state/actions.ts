@@ -1068,16 +1068,15 @@ export function setDraft(change: Partial<Draft>): void {
 }
 
 /** 离开新话题页时，换回原来的新任务草稿。 */
-const leaveTopic = () => useApp.setState(({ draft }) => draft.topic ? { draft: draft.topic.before } : {});
+export const leaveTopic = () => useApp.setState(({ draft }) => draft.topic ? { draft: draft.topic.before } : {});
 
 /** 打开新话题页，助手、模型和放行方式先沿用主对话。 */
 export function newTopic(mainId: string): void {
-  leaveTopic();
   const state = useApp.getState();
   const { hostId, session } = state.sessions[mainId]!;
   const { runtimeId, remote } = session!;
   useApp.setState({
-    draft: { hostId, runtimeId, ...(remote && { remote }), config: sessionConfig(state, mainId), topic: { mainId, before: state.draft } },
+    draft: { hostId, runtimeId, ...(remote && { remote }), config: sessionConfig(state, mainId), topic: { mainId, before: state.draft.topic?.before ?? state.draft } },
     focusInput: state.focusInput + 1,
   });
   selectSession(null);
@@ -1211,9 +1210,10 @@ async function createTask(key: string, item: Queued): Promise<void> {
       setInput(key, { ...(unchanged ? { text: "", mentions: [] } : current), attachments }, draft.hostId);
       flushInputs();
     }
+    // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
+    if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
     if (now.draft === draft && topic) leaveTopic();
     else if (now.draft === draft) setDraft({ plugins: [], config: undefined, group: undefined });
-    if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
   } catch (error) {
     if (active(c)) toastError(t("error.send"), errorText(error));
   }

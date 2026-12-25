@@ -131,7 +131,7 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       await page.keyboard.press(`${key}+Backslash`);
 
       // 其他组合键归网页。
-      for (const [text, combo] of [["设置", `${key}+Comma`], ["后退", `${key}+BracketLeft`], ["新任务", `${key}+n`]] as const) {
+      for (const [text, combo] of [["设置", `${key}+Comma`], ["后退", `${key}+BracketLeft`], ["新对话", `${key}+n`]] as const) {
         await web(page).locator("#text").focus();
         await page.keyboard.press(combo);
         await page.waitForTimeout(150);
@@ -382,7 +382,7 @@ test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复�
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(nav.getByRole("group", { name: hostname() })).toContainText("remote");
       await page.getByRole("button", { name: `${hostname()} 的更多操作` }).click();
-      await page.getByRole("menuitem", { name: "在这台电脑上新建任务" }).click();
+      await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
       await page.keyboard.press(`${key}+Backslash`);
       const side = sidebar(page);
       if (!await side.getByRole("button", { name: "网页" }).isVisible()) {

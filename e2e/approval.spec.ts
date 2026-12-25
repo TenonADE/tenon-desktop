@@ -18,7 +18,7 @@ test("模拟 daemon · 审批前看到改动和授权范围，显示在哪台电
     const nav = page.getByRole("navigation");
     const dock = page.getByRole("group", { name: "等你确认" });
 
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await chooseRuntime(page, "claude", "personal");
     await send(page, "改配置里的超时");
     await expect(dock).toContainText("config.json +1 −1");
@@ -45,7 +45,7 @@ test("模拟 daemon · 英文深色下的改动和授权范围", async () => {
     mkdirSync(join(home, "profile"), { recursive: true });
     writeFileSync(join(home, "profile", "settings.json"), JSON.stringify({ language: "en", theme: { appearance: "dark" } }));
     const page = await start();
-    await page.getByRole("button", { name: "New task", exact: true }).click();
+    await page.getByRole("button", { name: "New chat", exact: true }).click();
     await page.getByRole("textbox", { name: "Message" }).fill("改配置里的超时");
     await page.keyboard.press("Enter");
     const dock = page.getByRole("group", { name: "Waiting for you" });

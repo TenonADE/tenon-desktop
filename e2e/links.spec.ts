@@ -124,7 +124,7 @@ test("任务在另一台电脑上时，在那台电脑上打开文件和终端",
       const group = page.getByRole("navigation").getByRole("group", { name: hostname() });
       await expect(group).toContainText("remote");
       await group.getByText("remote", { exact: true }).hover();
-      await group.getByRole("button", { name: "在这个项目里新建任务" }).click();
+      await group.getByRole("button", { name: "在这个项目里新建对话" }).click();
       await send(page, "改一下入口");
       await feed(page).locator(".prose-tn").getByRole("link", { name: "src/main.ts:2" }).click();
       await expect(web(page).locator(".preview .name")).toHaveText("main.ts");

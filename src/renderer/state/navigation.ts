@@ -1,15 +1,17 @@
 // 后退、前进和浏览记录共用的一份位置记录，像浏览器一样，只在本次运行有效。
 import { create } from "zustand";
-import { openSession, openSuperAgentSettings, selectSession, setPage } from "./actions";
+import { leaveTopic, newTopic, openSession, openSuperAgentSettings, selectSession, setPage } from "./actions";
 import { shownHostIds } from "./shell";
 import { isSuperAgent, parsePage, useApp, type AppState } from "./store";
 
 const LIMIT = 50;
 
-/** 去过的一个位置。page 和 sessionId 都没有时是首页，总管的设置页两个都有。 */
+/** 去过的一个位置。page、sessionId 和 topic 都没有时是首页，总管的设置页有 page 和 sessionId。 */
 export interface Visit {
   page?: AppState["page"];
   sessionId?: string;
+  /** 还没建的新话题，值是它所属的总管。 */
+  topic?: string;
   /** 到达的时间。 */
   at: number;
 }
@@ -20,15 +22,18 @@ interface Navigation {
   index: number;
 }
 
-const locate = ({ page, selectedId }: AppState): Visit => ({ at: Date.now(), ...(page && { page }), ...(selectedId && (!page || page === "superAgent") && { sessionId: selectedId }) });
-const same = (a: Visit, b: Visit) => a.page === b.page && a.sessionId === b.sessionId;
+const locate = ({ page, selectedId, draft: { topic } }: AppState): Visit => ({
+  at: Date.now(), ...(page && { page }), ...(selectedId && (!page || page === "superAgent") && { sessionId: selectedId }),
+  ...(!page && !selectedId && topic && { topic: topic.mainId }),
+});
+const same = (a: Visit, b: Visit) => a.page === b.page && a.sessionId === b.sessionId && a.topic === b.topic;
 
 export const useNavigation = create<Navigation>(() => ({ visits: [locate(useApp.getState())], index: 0 }));
 
 useApp.subscribe((state, before) => {
-  if (state.selectedId === before.selectedId && state.page === before.page) return;
-  const { visits, index } = useNavigation.getState();
   const visit = locate(state);
+  if (same(visit, locate(before))) return;
+  const { visits, index } = useNavigation.getState();
   // 后退、前进时先移动 index 再打开，走到这里位置已经一致。
   if (same(visit, visits[index]!)) return;
   const next = [...visits.slice(0, index + 1), visit].slice(-LIMIT);
@@ -39,9 +44,10 @@ useApp.subscribe((state, before) => {
 export function reachable({ visits, index }: Navigation, state: AppState, shown: string[]): number[] {
   const kept: number[] = [];
   visits.forEach((visit, i) => {
-    const slice = visit.sessionId ? state.sessions[visit.sessionId] : undefined;
+    const id = visit.sessionId ?? visit.topic;
+    const slice = id ? state.sessions[id] : undefined;
     const hostId = slice?.hostId ?? parsePage(visit.page)?.hostId;
-    if (i !== index && ((visit.sessionId && !slice?.session) || (visit.page === "superAgent" && !isSuperAgent(state, visit.sessionId!)) || (hostId && !shown.includes(hostId)))) return;
+    if (i !== index && ((id && !slice?.session) || (visit.page === "superAgent" && !isSuperAgent(state, visit.sessionId!)) || (hostId && !shown.includes(hostId)))) return;
     const last = kept.at(-1);
     if (last === undefined || !same(visits[last]!, visit)) kept.push(i);
     else if (i === index) kept[kept.length - 1] = i;
@@ -57,12 +63,16 @@ export function neighbor(navigation: Navigation, state: AppState, shown: string[
 
 /** 去记录里的某一条，前后的记录不变。 */
 export function visitAt(index: number): void {
-  const { page, sessionId } = useNavigation.getState().visits[index]!;
+  const { page, sessionId, topic } = useNavigation.getState().visits[index]!;
   useNavigation.setState({ index });
   if (page === "superAgent") openSuperAgentSettings(sessionId!);
   else if (page) setPage(page);
   else if (sessionId) openSession(sessionId);
-  else selectSession(null);
+  else if (topic && useApp.getState().draft.topic?.mainId !== topic) newTopic(topic);
+  else {
+    if (!topic) leaveTopic();
+    selectSession(null);
+  }
 }
 
 function move(step: -1 | 1): void {

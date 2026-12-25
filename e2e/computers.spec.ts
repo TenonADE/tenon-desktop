@@ -58,7 +58,7 @@ test("模拟 daemon · 新任务换电脑，项目和助手跟着换，写好的
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await expect(computer(page, "MacBook").getByRole("button", { name: /^跑一遍真机测试/ }).first()).toBeVisible();
 
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await main.getByRole("button", { name: "电脑：MacBook" }).click();
     await page.getByRole("menuitemradio", { name: "本机" }).click();
     await expect(main.getByRole("button", { name: "tenon", exact: true })).toBeVisible();

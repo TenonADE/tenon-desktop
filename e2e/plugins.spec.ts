@@ -101,7 +101,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await page.keyboard.press("Escape");
 
     // 新任务可选插件，但不能变成总管。
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await page.getByRole("main").getByRole("button", { name: "插件", exact: true }).click();
     await expect(page.getByRole("menuitemcheckbox", { name: "Probe" })).toBeVisible();
     await expect(page.getByRole("menuitemcheckbox", { name: "Domo" })).toHaveCount(0);

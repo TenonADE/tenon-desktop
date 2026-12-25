@@ -10,7 +10,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
 
     // 新会话：同一菜单里另列其他电脑上的 Runtime，只读档的不能选。
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("menu")).toContainText("其他电脑上的助手 · 镜像");
     await expect(page.getByRole("menuitemradio", { name: /^lab · codex\/personal/ })).toHaveAttribute("aria-disabled", "true");

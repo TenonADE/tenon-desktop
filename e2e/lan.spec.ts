@@ -82,7 +82,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await page.getByRole("button", { name: `${hostname()} 的更多操作` }).click();
       await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
       await shot(page, "lan-hosts");
-      await page.getByRole("menuitem", { name: "在这台电脑上新建任务" }).click();
+      await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
       const profile = join(home, "profile");
       for (const file of ["client.key", "paired-hosts.json"]) {
         expect(statSync(join(profile, file)).mode & 0o777).toBe(0o600);
@@ -285,7 +285,7 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         for (const picker of pickers) await expect(picker).toBeDisabled({ timeout: 500 });
         await page.getByRole("button", { name: "设置", exact: true }).click();
         await expect(page.getByRole("region", { name: "设置", exact: true })).toBeVisible();
-        await page.getByRole("button", { name: "新任务", exact: true }).click();
+        await page.getByRole("button", { name: "新对话", exact: true }).click();
         for (const picker of pickers) await expect(picker).toBeDisabled({ timeout: 500 });
         for (const picker of pickers) await expect(picker).toBeEnabled();
         await expect(page.getByRole("textbox", { name: "消息" })).toHaveValue("");

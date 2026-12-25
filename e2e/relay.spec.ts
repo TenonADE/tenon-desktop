@@ -86,7 +86,7 @@ test("relay · 只经 relay 配对、打开会话和续聊，能直连时切过�
       await expect.poll(() => tenon(home, "peer", "list").peers).toMatchObject([{ state: "online", outboundEnabled: true }]);
 
       await page.getByRole("button", { name: `${hostname()} 的更多操作` }).last().click();
-      await page.getByRole("menuitem", { name: "在这台电脑上新建任务" }).click();
+      await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
       await send(page, "读一下项目说明");
       await expect(page.getByText("等待你审批")).toBeVisible();
       await approve(page);

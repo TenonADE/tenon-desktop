@@ -10,7 +10,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(nav.getByText("查看测试配置")).toBeVisible();
     await shot(page, "mock-projects");
 
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await page.getByRole("button", { name: "tenon", exact: true }).click();
     await page.getByRole("combobox", { name: "找项目" }).fill("web");
     await expect(page.getByRole("option")).toHaveCount(1);
@@ -134,7 +134,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
 
     // 选择器里显示探测状态和 CLI 版本，不可用的 Runtime 给一句提示和刷新按钮。
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("可用 · v2.1.0");
     await expect(page.getByRole("menuitemradio", { name: /^claude\/work/ })).toContainText("探测中");
@@ -322,7 +322,7 @@ test("模拟 daemon · 两台电脑同项目 ID，单侧离线保留任务，另
     await expect(local.getByText("tenon", { exact: true })).toBeVisible();
     await expect(remote.getByText("mobile", { exact: true })).toBeVisible();
     await box.fill("本机未发送的草稿");
-    await remote.getByRole("button", { name: "在这个项目里新建任务" }).click();
+    await remote.getByRole("button", { name: "在这个项目里新建对话" }).click();
     await expect(box).toHaveValue("");
     await expect(page.getByRole("button", { name: "电脑：MacBook" })).toBeVisible();
     await expect(page.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
@@ -332,7 +332,7 @@ test("模拟 daemon · 两台电脑同项目 ID，单侧离线保留任务，另
     await mockOnline(page, "MacBook", false);
     await expect(box).toHaveAttribute("placeholder", /^连接已断开/);
     await expect(remote.getByText("只发给 MacBook")).toBeVisible();
-    await local.getByRole("button", { name: "在这个项目里新建任务" }).first().click();
+    await local.getByRole("button", { name: "在这个项目里新建对话" }).first().click();
     await expect(box).toHaveValue("本机未发送的草稿");
     await expect(page.getByRole("button", { name: "发送" })).toBeEnabled();
     await mockOnline(page, "MacBook", true);

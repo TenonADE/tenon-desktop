@@ -174,7 +174,7 @@ test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键�
 test("任务过程 · 长代码输出时不折叠，一轮结束时底部不跳，再打开才折叠", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     // 最后一段写完后逐帧记下它的位置，直到这一轮结束后又过了一会儿。
     await page.evaluate(() => {
       const seen: { top: number; running: boolean }[] = [];
@@ -212,7 +212,7 @@ test("任务过程 · 长代码输出时不折叠，一轮结束时底部不跳�
 test("任务过程 · 失败只说一次原因，中断过的一轮在历史里仍看得出", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await send(page, "模拟出错");
     await expect(page.getByRole("alert")).toContainText("这一轮失败了");
     await expect(page.getByRole("alert").getByText("模拟出错", { exact: true })).toHaveCount(1);

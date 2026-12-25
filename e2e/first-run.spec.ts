@@ -40,7 +40,7 @@ test("模拟 daemon · 新对话可以选无项目，建好后归在“无项目
     await sendButton(page).click();
     await expect(page.locator("header")).toContainText("随便聊聊");
     await expect(page.getByRole("main").getByText("无项目", { exact: true }).first()).toBeVisible();
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await expect(page.getByRole("main").getByRole("button", { name: "无项目", exact: true })).toBeVisible();
   });
 });
@@ -111,7 +111,7 @@ test("真实 daemon · 还没有 Domo 时首页说明它做什么，从这里启
     await page.waitForTimeout(400);
     await shot(page, "first-run-domo-enabled");
     await createAgent(page, dialog, "发布");
-    await entries(page).getByRole("button", { name: "新任务", exact: true }).click();
+    await entries(page).getByRole("button", { name: "新对话", exact: true }).click();
     await expect(box(page)).toBeFocused();
     await expect(card).toHaveCount(0);
   });

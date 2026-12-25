@@ -15,7 +15,7 @@ async function openEarlier(page: Page, title: string) {
 
 /** 开一个新任务，停在第一次审批处：这一轮仍在进行。 */
 async function waiting(page: Page, title: string) {
-  await page.getByRole("button", { name: "新任务", exact: true }).click();
+  await page.getByRole("button", { name: "新对话", exact: true }).click();
   await send(page, title);
   await expect(page.getByText(`收到：「${title}」`)).toBeVisible();
   await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
@@ -27,7 +27,7 @@ test("模拟 daemon · 草稿按任务分开保存，切换和重启后还在，
     // 首页打开就能写，已在首页时再点新建也回到输入框。
     await expect(box(page)).toBeFocused();
     await box(page).blur();
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await expect(box(page)).toBeFocused();
     const rows = page.getByRole("region", { name: "接着做" }).getByRole("button");
     await expect(rows).toHaveCount(3);
@@ -40,7 +40,7 @@ test("模拟 daemon · 草稿按任务分开保存，切换和重启后还在，
     await box(page).fill("参考 @核对开发");
     await page.getByRole("option", { name: /核对开发流程/ }).click();
     await expect(box(page)).toHaveValue("参考 @核对开发流程 ");
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await expect(box(page)).toHaveValue("首页写到一半");
 
     const reopened = await start();
@@ -166,7 +166,7 @@ test("模拟 daemon · 进行中插话和排队：马上说、修改、移除、
     await expect(page.getByRole("status").filter({ hasText: "正在重连" })).toBeVisible();
     await expect(items).toHaveText([/^再跑一遍测试/]);
     await expect(page.getByRole("status").filter({ hasText: "正在重连" })).toBeHidden();
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await page.getByRole("navigation").getByText("给列表加筛选").click();
     await expect(items).toHaveText([/^再跑一遍测试/]);
 

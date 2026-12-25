@@ -76,7 +76,7 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await expect(list.getByRole("heading", { name: "插件", level: 2 })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(list).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "新任务", exact: true })).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("button", { name: "新对话", exact: true })).toHaveAttribute("aria-current", "true");
   });
 });
 
@@ -127,7 +127,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await shot(page, "pages-settings-shortcuts-zh");
     const shortcuts = view.getByRole("list", { name: "快捷键" });
     await expect(shortcuts.getByRole("listitem")).toHaveText([
-      "新任务⌘N", "搜索对话、项目和操作⌘K", "显示或隐藏侧栏⌘B", "后退⌘[", "前进⌘]", "浏览记录⌘⇧H", "任务概览⌘⇧O", "右侧边栏⌘\\", "设置⌘,", "切换放行方式⇧Tab",
+      "新对话⌘N", "搜索对话、项目和操作⌘K", "显示或隐藏侧栏⌘B", "后退⌘[", "前进⌘]", "浏览记录⌘⇧H", "任务概览⌘⇧O", "右侧边栏⌘\\", "设置⌘,", "切换放行方式⇧Tab",
     ]);
 
     // Esc 回到刚才的任务。

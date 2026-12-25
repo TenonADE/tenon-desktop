@@ -57,19 +57,19 @@ describe("语言来源", () => {
     );
     vi.stubGlobal("window", { tenon: { getLanguage: async () => ({ preference: "system", locale: "en" }), setLanguage } });
     await loadLanguage();
-    expect(t("app.newSession")).toBe("New task");
+    expect(t("app.newSession")).toBe("New chat");
     await chooseLanguage("zh");
     expect(setLanguage).toHaveBeenCalledWith("zh");
-    expect(t("app.newSession")).toBe("新任务");
+    expect(t("app.newSession")).toBe("新对话");
   });
 
   it("不在桌面端内时按浏览器语言", async () => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("navigator", { languages: ["zh-CN"] });
     await loadLanguage();
-    expect(t("app.newSession")).toBe("新任务");
+    expect(t("app.newSession")).toBe("新对话");
     vi.stubGlobal("navigator", { languages: ["fr-FR"] });
     await chooseLanguage("system");
-    expect(t("app.newSession")).toBe("New task");
+    expect(t("app.newSession")).toBe("New chat");
   });
 });

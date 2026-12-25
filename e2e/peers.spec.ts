@@ -99,7 +99,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       await expect(page.getByText(/^Remote hand · 这一轮结束时 · 已完成/)).toBeVisible();
       await expect(page.locator("header").getByText("在 b-host 上运行 · 镜像")).toBeVisible();
 
-      await page.getByRole("button", { name: "新任务", exact: true }).click();
+      await page.getByRole("button", { name: "新对话", exact: true }).click();
       await page.getByRole("button", { name: "电脑：a-host" }).click();
       await page.getByRole("menuitemradio", { name: "b-host" }).click();
       const dialog = await openNewAgent(page, "启用 Domo");

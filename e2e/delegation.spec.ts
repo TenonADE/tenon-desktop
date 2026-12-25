@@ -59,7 +59,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       await expect(page.getByText("换助手 · Lead → Worker · 附带之前约", { exact: false })).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();
       await shot(page, "delegation-handoff");
-      await page.getByRole("button", { name: "新任务", exact: true }).click();
+      await page.getByRole("button", { name: "新对话", exact: true }).click();
       await picker.click();
       await expect(target).toHaveText("Workere2e可用");
     } finally {

@@ -1,6 +1,6 @@
 // 浏览记录：和后退、前进共用一份位置记录，不是任务列表。
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { GearSixIcon, NotePencilIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
+import { ChatsIcon, GearSixIcon, NotePencilIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Pill } from "@/components/ui/pill";
 import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
@@ -22,6 +22,7 @@ interface Row {
   /** 任务或页面所在的电脑，任务后面还有“ / 项目”。 */
   place?: { hostId: string; name: string; rest: string };
   page?: Visit["page"];
+  topic?: boolean;
   current: boolean;
   time: string;
 }
@@ -29,9 +30,14 @@ interface Row {
 function rowsOf(state: AppState): Row[] {
   const navigation = useNavigation.getState();
   return reachable(navigation, state, shownHostIds(state.hosts)).toReversed().map((index) => {
-    const { page, sessionId, at } = navigation.visits[index]!;
+    const { page, sessionId, topic, at } = navigation.visits[index]!;
     const row = { index, page, current: index === navigation.index, time: ago(at) };
     const pageHost = state.hosts[parsePage(page)?.hostId ?? ""];
+    const topicHost = topic && sessionHost(state, topic);
+    if (topicHost) {
+      const rest = ` / ${t("topic.of", { name: titleOf(state.sessions[topic]?.session) })}`;
+      return { ...row, topic: true, title: t("topic.new"), place: { hostId: topicHost.id, name: topicHost.name, rest } };
+    }
     if (!sessionId) return { ...row, place: pageHost && { hostId: pageHost.id, name: pageHost.name, rest: "" }, title: pageTitle(state, page) ?? t(page === "plugins" ? "pages.plugins" : page === "settings" ? "app.settings" : "app.newSession") };
     const slice = state.sessions[sessionId];
     const host = sessionHost(state, sessionId);
@@ -46,7 +52,7 @@ function rowsOf(state: AppState): Row[] {
 
 function Mark({ row }: { row: Row }) {
   if (row.agent !== undefined) return <HarnessMark name={row.agent} className="size-icon-toolbar shrink-0 text-fg-muted" />;
-  const Icon = row.page === "plugins" ? PuzzlePieceIcon : row.page === "settings" ? GearSixIcon : NotePencilIcon;
+  const Icon = row.page === "plugins" ? PuzzlePieceIcon : row.page === "settings" ? GearSixIcon : row.topic ? ChatsIcon : NotePencilIcon;
   return <Icon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />;
 }
 

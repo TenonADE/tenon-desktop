@@ -45,7 +45,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     expect(await menuLabels()).toContain("Edit");
 
     // 新会话。
-    await page.getByRole("button", { name: "New task" }).click();
+    await page.getByRole("button", { name: "New chat" }).click();
     await expect(page.getByRole("heading", { name: /^(Good |It's late)/ })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", /^Describe what you want to do/);
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
@@ -55,7 +55,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
 
     // 选择保存在本地，重启后仍是 English。
     const reopened = await start();
-    await expect(reopened.getByRole("button", { name: "New task" })).toBeVisible();
+    await expect(reopened.getByRole("button", { name: "New chat" })).toBeVisible();
     expect(await menuLabels()).toContain("Edit");
 
     // 切回中文。

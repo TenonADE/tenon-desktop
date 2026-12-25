@@ -23,7 +23,7 @@ test("模拟 daemon · 步骤和每轮用时：进行中每秒走，做完固定
     await page.waitForTimeout(500);
     await shot(page, "step-time-done-light");
 
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await send(page, "跑一次完整构建");
     await page.getByRole("button", { name: /pnpm build/ }).first().click();
     await expect(time(page)).toHaveText("2 秒");

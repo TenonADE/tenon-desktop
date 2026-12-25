@@ -12,7 +12,7 @@ const heading = (page: Page, title: string) => page.getByRole("heading", { level
 test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开，其他电脑上的也能打开，找不到的只显示标题", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await send(page, "演示对话链接");
     const reply = page.locator(".prose-tn").filter({ hasText: "五件事都派出去了" });
     const link = (title: string) => reply.getByRole("button", { name: title });
@@ -38,7 +38,7 @@ test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开
 test("模拟 daemon · 回复结束后后台还在跑，末尾写明，跑完后消失", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await send(page, "演示后台命令");
     const note = page.locator(".tn-feed").getByText("后台还在跑", { exact: true });
     await expect(note).toBeInViewport();
@@ -100,7 +100,7 @@ test("模拟 daemon · 空对话、加载失败和加载中分别提示，重试
   await withDesktop("mock", async (start) => {
     const page = await start();
     const box = page.getByRole("textbox", { name: "消息" });
-    await page.getByRole("button", { name: "新任务", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
     await send(page, "演示空白对话");
     await open(page, "空对话");
     await expect(page.getByText("还没有内容，在下面说说要做的事")).toBeVisible();
@@ -120,7 +120,7 @@ test("模拟 daemon · 空对话、加载失败和加载中分别提示，重试
 test("模拟 daemon · 断线时动画和计时停住，横幅和正文对齐，连上后恢复", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await nav(page).getByRole("group", { name: "MacBook", exact: true }).getByRole("button", { name: "在这个项目里新建任务" }).click();
+    await nav(page).getByRole("group", { name: "MacBook", exact: true }).getByRole("button", { name: "在这个项目里新建对话" }).click();
     await send(page, "长命令");
     const clock = page.locator(".tn-feed").getByText(/^\d+ 秒$/).first();
     await expect(clock).toBeVisible();
