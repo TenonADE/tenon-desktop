@@ -78,11 +78,11 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await expect(box).toHaveValue("看看 @登录 重构");
       await box.fill("看看 @登录");
       await releaseLookup();
-      const group = page.getByRole("group", { name: "b-host 上的任务 · 只能读取" });
+      const group = page.getByRole("group", { name: "b-host 上的对话 · 只能读取" });
       await expect(group.getByRole("option", { name: /登录重构/ })).toContainText("mobile");
       await shot(page, "remote-projects-mention");
       await group.getByRole("option", { name: /登录重构/ }).click();
-      await expect(page.getByRole("button", { name: "查看任务 登录重构" })).toContainText("b-host");
+      await expect(page.getByRole("button", { name: "查看对话 登录重构" })).toContainText("b-host");
       await box.press("Enter");
       await expect(page.getByRole("main").getByText("完成：读到 完成：登录重构", { exact: true })).toBeVisible();
       await shot(page, "remote-projects-read");

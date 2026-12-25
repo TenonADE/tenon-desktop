@@ -295,25 +295,26 @@ export function belongsTo(state: AppState, id: string): string {
   return !project || isScratch(project) ? t("sessions.noProject") : project.name;
 }
 
-/** 打开的总管、话题或新话题属于哪个总管，其他任务为 undefined。 */
-function openedAgent(state: AppState) {
-  const id = state.selectedId ?? state.draft.topic?.mainId;
+const openedId = (state: AppState) => state.selectedId ?? state.draft.topic?.mainId;
+
+/** 总管和它的话题属于哪个总管，其他任务为 undefined。 */
+function agentOf(state: AppState, id: string | undefined) {
   const mainId = id && (state.sessions[id]?.session?.topicOf ?? id);
   const host = mainId ? sessionHost(state, mainId) : undefined;
   const binding = superAgent(mainId ? state.sessions[mainId]?.session?.plugins : undefined, host?.plugins ?? []);
   return host && binding && { host, binding };
 }
 
-/** 打开的总管负责的本机项目，不含它自己的目录。 */
-export function managedProjects(state: AppState): Project[] | undefined {
-  const agent = openedAgent(state);
+/** 总管负责的本机项目，不含它自己的目录。不给 id 时是打开的那个。 */
+export function managedProjects(state: AppState, id = openedId(state)): Project[] | undefined {
+  const agent = agentOf(state, id);
   return agent?.host.projects.filter((project) => !isScratch(project) && agent.binding.projectIds?.includes(project.id));
 }
 
-/** 打开的总管负责的全部项目的名称，本机的在前。 */
-export function managedNames(state: AppState): string[] | undefined {
-  const local = managedProjects(state);
-  return local && [...local.map(({ name }) => name), ...(openedAgent(state)!.binding.remoteProjects ?? []).map(({ name, projectId }) => name ?? projectId)];
+/** 总管负责的全部项目的名称，本机的在前。不给 id 时是打开的那个。 */
+export function managedNames(state: AppState, id = openedId(state)): string[] | undefined {
+  const local = managedProjects(state, id);
+  return local && [...local.map(({ name }) => name), ...(agentOf(state, id)!.binding.remoteProjects ?? []).map(({ name, projectId }) => name ?? projectId)];
 }
 
 /** 派出这个任务的会话。不是派出的，或查不到派出方时，返回 undefined。 */

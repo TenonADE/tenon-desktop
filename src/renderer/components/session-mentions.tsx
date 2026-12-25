@@ -1,4 +1,4 @@
-import type { Project, Session } from "@tenonade/protocol";
+import type { Session } from "@tenonade/protocol";
 import { AtIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -7,15 +7,17 @@ import { useComputers } from "@/components/computers/use-computers";
 import { commandAt, rankCommand, useCommands, useFiles, type TenonCommand } from "@/components/composer/lookup";
 import { useTarget } from "@/components/composer/target";
 import { ToolButton } from "@/components/composer/tool-button";
+import { TaskMark } from "@/components/project-avatar";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { LocalMark } from "@/components/ui/place-icons";
+import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { capitalize, composerHost, hostPeerId, peerHostName, useApp } from "@/state/store";
-import { useT } from "@/i18n";
+import { agentBehind, belongsTo, capitalize, composerHost, hostPeerId, managedNames, peerHostName, titleOf, useApp, type AppState } from "@/state/store";
+import { joinList, t as translate, useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
 
@@ -25,6 +27,14 @@ export function mentionAt(text: string, caret: number) {
   if (start < 0 || (start && /[a-zA-Z0-9_.+-]/.test(prefix[start - 1]!))) return;
   const query = prefix.slice(start + 1);
   if (!/[\r\n]/.test(query) && query.length <= 120) return { start, caret, query };
+}
+
+/** 对话在哪个项目，和哪个 Domo 有关：Domo 写它负责的项目，派出的写是谁派的。 */
+function whereIs(state: AppState, id: string): string {
+  const agent = agentBehind(state, id);
+  const more = agent ? translate("sidebar.dispatchedBy", { name: titleOf(state.sessions[agent]?.session) })
+    : !state.sessions[id]?.session?.topicOf && joinList(managedNames(state, id) ?? []);
+  return [belongsTo(state, id), more].filter(Boolean).join(" · ");
 }
 
 const sourceOrder = ["tenon", "plugin", "runtime", "skill"] as const;
@@ -62,7 +72,6 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     const session = state.sessions[id]?.session;
     return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => m.id === id) ? [session] : [];
   }) : []));
-  const projects = useApp((state) => composerHost(state).projects);
   // 其他电脑由任务所在的电脑去读，它连得上的才列出。
   const computers = useComputers(useApp((state) => composerHost(state).id), kind === "mention")?.filter(({ state, error }) => state === "online" && !error);
   const shown = useShownHosts();
@@ -156,23 +165,31 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       const found = list.filter((s) => s.id.toLowerCase().includes(needle) || s.title?.toLowerCase().includes(needle));
       return fileSearch ? found.slice(0, 5) : found;
     };
-    const task = (s: Session, group: string, places: Project[], peerId?: string): Option => ({
-      key: s.id, group, peerId, title: s.id,
+    const state = useApp.getState();
+    const local = matched(sessions);
+    const remote = Object.values(state.hosts).map((host) => ({ host, list: matched(elsewhere.filter((s) => state.sessions[s.id]?.hostId === host.id)) }));
+    const label = (s: Session) => `${titleOf(s)}\n${whereIs(state, s.id)}`;
+    const labels = [local, ...remote.map(({ list }) => list)].flatMap((list) => list.map(label));
+    const task = (s: Session, group: string, peerId?: string): Option => ({
+      key: s.id, group, peerId, title: label(s),
       content: () => <>
-        <span className="min-w-0 flex-1 truncate">{s.title || t("common.unnamedSession")}</span>
-        <span className="max-w-36 truncate text-meta text-fg-muted">{places.find((p) => p.id === s.projectId)?.name}</span>
-        <span className="font-mono text-code text-fg-subtle">{s.id.slice(0, 8)}</span>
+        <TaskMark id={s.id} />
+        <span className="min-w-0 flex-1 truncate">{titleOf(s)}</span>
+        <span className="max-w-1/2 truncate text-meta text-fg-muted">{whereIs(state, s.id)}</span>
+        {/* 名称和位置都一样时，靠建立的时刻区分。 */}
+        <span className="shrink-0 text-meta text-fg-subtle">
+          {s.createdAt && labels.filter((other) => other === label(s)).length > 1
+            ? t("composer.mentionCreated", { time: `${dayText(s.createdAt)} ${hourMinute(s.createdAt)}` }) : s.updatedAt && ago(s.updatedAt)}
+        </span>
       </>,
       pick() {
         const title = s.title?.replace(/\s+/g, " ").trim() || s.id;
         fill("@" + title, [...mentions, { id: s.id, title, ...(peerId && { peerId }) }]);
       },
     });
-    const { hosts, sessions: slices } = useApp.getState();
     return [
-      ...matched(sessions).map((s) => task(s, t("composer.mentionTasks"), projects)),
-      ...Object.values(hosts).flatMap((host) => matched(elsewhere.filter((s) => slices[s.id]?.hostId === host.id)).map((s) =>
-        task(s, t("composer.mentionRemote", { name: host.name }), host.projects, hostPeerId(useApp.getState(), host.id)))),
+      ...local.map((s) => task(s, t("composer.mentionTasks"))),
+      ...remote.flatMap(({ host, list }) => list.map((s) => task(s, t("composer.mentionRemote", { name: host.name }), hostPeerId(state, host.id)))),
       ...files.map((path): Option => {
         const at = path.lastIndexOf("/") + 1;
         return {
@@ -255,7 +272,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       {mentions.map(({ id, title, peerId }) => {
         const computer = peerId && peerHostName(useApp.getState(), peerId);
         return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
-          <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : id} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
+          <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
             aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>
           <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
             onClick={() => change(text.replace("@" + title, ""), mentions.filter((m) => m.id !== id))}><XIcon /></Button>

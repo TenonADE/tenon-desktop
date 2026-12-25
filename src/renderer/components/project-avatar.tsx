@@ -74,3 +74,10 @@ export function TaskAvatar({ id, size = "var(--tn-size-avatar)" }: { id: string;
   if (agentId) return <DomoAvatar {...domo} id={agentId} mood="idle" size={size} />;
   return <ProjectMark project={project} image={image} harness={harness} size={size} />;
 }
+
+/** 单行列表里的对话图标：总管和它的话题用总管的头像，其他用助手图标。 */
+export function TaskMark({ id }: { id: string }) {
+  const agent = useApp((state) => !!state.sessions[id]?.session?.topicOf || isSuperAgent(state, id));
+  const harness = useApp((state) => sessionRuntimeLabel(state, id));
+  return agent ? <TaskAvatar id={id} size="var(--tn-size-icon-toolbar)" /> : <HarnessMark name={harness} className="shrink-0 text-fg-subtle" />;
+}

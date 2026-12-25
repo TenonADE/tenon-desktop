@@ -47,7 +47,7 @@ test("模拟 daemon · 草稿按任务分开保存，切换和重启后还在，
     await expect(box(reopened)).toHaveValue("首页写到一半");
     await openEarlier(reopened, "总结这个项目");
     await expect(box(reopened)).toHaveValue("参考 @核对开发流程 ");
-    await expect(reopened.getByRole("button", { name: "查看任务 核对开发流程" })).toBeVisible();
+    await expect(reopened.getByRole("button", { name: "查看对话 核对开发流程" })).toBeVisible();
     await box(reopened).press("Enter");
     await expect(box(reopened)).toHaveValue("");
     await expect(reopened.getByText("参考 @核对开发流程", { exact: true })).toBeVisible();

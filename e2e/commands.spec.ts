@@ -5,7 +5,7 @@ import { openFromSearch, collaboration, send, shot, tenon, withDesktop } from ".
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const menu = (page: Page) => page.getByRole("listbox", { name: "命令" });
-const lookup = (page: Page) => page.getByRole("listbox", { name: "引用任务或文件" });
+const lookup = (page: Page) => page.getByRole("listbox", { name: "引用对话或文件" });
 const nav = (page: Page) => page.getByRole("navigation").first();
 const project = (page: Page, computer: string, name: string) =>
   nav(page).getByRole("group", { name: computer, exact: true }).getByRole("heading", { name: `项目 ${name}` });
@@ -94,8 +94,8 @@ test("模拟 daemon · @ 同时找任务和文件，选中文件填入相对路�
   await withDesktop("mock", async (start) => {
     const page = await start();
     await box(page).fill("@");
-    await expect(lookup(page).getByRole("group", { name: "任务", exact: true }).getByRole("option")).toHaveCount(5);
-    await expect(lookup(page).getByRole("group", { name: "MacBook 上的任务 · 只能读取" }).getByRole("option")).toHaveCount(3);
+    await expect(lookup(page).getByRole("group", { name: "对话", exact: true }).getByRole("option")).toHaveCount(5);
+    await expect(lookup(page).getByRole("group", { name: "MacBook 上的对话 · 只能读取" }).getByRole("option")).toHaveCount(3);
     await expect(lookup(page).getByRole("group", { name: "文件" }).getByRole("option")).toHaveCount(6);
     await shot(page, "commands-files");
     await box(page).fill("看看 @client");
@@ -105,7 +105,7 @@ test("模拟 daemon · @ 同时找任务和文件，选中文件填入相对路�
     await expect(box(page)).toHaveValue("看看 src/lib/client.test.ts ");
     await expect(lookup(page)).toBeHidden();
     await box(page).fill("看看 @没有这个");
-    await expect(page.getByText("没有匹配的任务或文件")).toBeVisible();
+    await expect(page.getByText("没有匹配的对话或文件")).toBeVisible();
 
     await nav(page).getByText("检查移动端构建", { exact: true }).click();
     await box(page).fill("/");
@@ -144,7 +144,7 @@ test("模拟 daemon · 查找没返回时回车不发送，Esc 后或查完没�
     await expect(box(page)).toHaveValue("");
     await box(page).fill("再看 @zzz");
     await page.clock.resume();
-    await expect(page.getByText("没有匹配的任务或文件")).toBeVisible();
+    await expect(page.getByText("没有匹配的对话或文件")).toBeVisible();
     await box(page).press("Enter");
     await expect(box(page)).toHaveValue("");
 
@@ -209,7 +209,7 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     // 查找失败按没有结果处理，不会一直停在查找中。
     renameSync(root, root + "-moved");
     await box(page).fill("@widge");
-    await expect(page.getByText("没有匹配的任务或文件")).toBeVisible();
+    await expect(page.getByText("没有匹配的对话或文件")).toBeVisible();
     renameSync(root + "-moved", root);
 
     const { runtimes } = tenon(home, "runtime", "list");

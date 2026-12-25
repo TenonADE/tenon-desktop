@@ -13,9 +13,9 @@ import { shortcut } from "@/lib/shortcuts";
 import { pickProject, newDraft, selectSession, setPage } from "@/state/actions";
 import { togglePanels, toggleSidebar } from "@/state/layout";
 import { shownHostIds, toggleOverview, useShell, useShownHosts } from "@/state/shell";
-import { belongsTo, composerHost, canAddProject, isFullPage, LOCAL_HOST, selectRowStatus, sessionRuntimeLabel, titleOf, useApp, type AppState } from "@/state/store";
+import { belongsTo, composerHost, canAddProject, isFullPage, LOCAL_HOST, selectRowStatus, titleOf, useApp, type AppState } from "@/state/store";
 import { changeTheme, useTheme } from "@/theme";
-import { HarnessMark } from "./harness-mark";
+import { TaskMark } from "./project-avatar";
 import { StatusSlot } from "./sidebar/status-slot";
 import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
@@ -58,11 +58,6 @@ function useActions(): Action[] {
     ...(plugins ? [{ id: "plugins", title: t("pages.plugins"), icon: PuzzlePieceIcon, run: () => setPage("plugins") }] : []),
     { id: "settings", title: t("app.settings"), icon: GearSixIcon, keys: shortcut(","), run: () => setPage("settings") },
   ];
-}
-
-function TaskMark({ id }: { id: string }) {
-  const agent = useApp((state) => sessionRuntimeLabel(state, id));
-  return <HarnessMark name={agent} className="size-icon-toolbar shrink-0 text-fg-subtle" />;
 }
 
 function TaskStatus({ id }: { id: string }) {
