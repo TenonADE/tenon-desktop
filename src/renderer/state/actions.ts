@@ -2,7 +2,7 @@
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
-  AvatarUpdate, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
+  Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, ApprovalDecision, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
@@ -369,6 +369,7 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
   if (!active(c)) return;
   updateHost(c.hostId, { projects });
   alignGroups("projects");
+  void loadAvatars(c);
   const { draft } = useApp.getState();
   if (draft.hostId !== c.hostId) return;
   // 草稿选的项目可能刚在别处移除。
@@ -385,24 +386,31 @@ async function loadSessions(c: ProtocolClient): Promise<void> {
   saveSessions(c.hostId, sessions, "list");
   updateHost(c.hostId, { agentTexts: Object.fromEntries(activities.flatMap(({ sessionId, text }) => text === undefined ? [] : [[sessionId, text]])) });
   alignGroups("sessions");
-  void loadAvatars(c, sessions);
+  void loadAvatars(c);
 }
 
-/** 读取列表里还没有的上传头像，去掉不再使用的。没读到时先显示默认形象，下次读列表时再读。 */
-async function loadAvatars(c: ProtocolClient, sessions: Session[]): Promise<void> {
-  const used = new Map(sessions.flatMap(({ id, superAgentSettings }): [string, string][] =>
-    superAgentSettings?.avatar?.type === "image" ? [[superAgentSettings.avatar.id, id]] : []));
+/** 读取会话和项目还没有的上传头像，去掉不再使用的。没读到时先显示默认头像，下次读列表时再读。 */
+async function loadAvatars(c: ProtocolClient): Promise<void> {
+  const { hosts, sessions } = useApp.getState();
+  const used = new Map<string, ReadAvatar | ReadProjectAvatar>();
+  for (const { hostId, session } of Object.values(sessions)) {
+    const avatar = session?.superAgentSettings?.avatar;
+    if (hostId === c.hostId && avatar?.type === "image") used.set(avatar.id, { type: "ReadAvatar", sessionId: session!.id });
+  }
+  for (const { id: projectId, avatar } of hosts[c.hostId]!.projects) {
+    if (avatar?.type === "image") used.set(avatar.id, { type: "ReadProjectAvatar", projectId });
+  }
   updateHost(c.hostId, ({ avatars }) => ({ avatars: Object.fromEntries(Object.entries(avatars).filter(([id]) => used.has(id))) }));
   const { inFlight } = connections.get(c.hostId)!;
-  await Promise.all([...used].map(async ([id, sessionId]) => {
+  await Promise.all([...used].map(async ([id, command]) => {
     if (useApp.getState().hosts[c.hostId]!.avatars[id] || inFlight.has(id)) return;
     inFlight.add(id);
     try {
       // 读取前可能又换了图片，以返回的 ID 为准。
-      const image = await c.request({ type: "ReadAvatar", sessionId });
+      const image = await c.request(command);
       if (active(c)) updateHost(c.hostId, ({ avatars }) => ({ avatars: { ...avatars, [image.id]: `data:${image.mimeType};base64,${image.data}` } }));
     } catch {
-      // 不提示，界面上仍是默认形象。
+      // 不提示，界面上仍是默认头像。
     } finally {
       inFlight.delete(id);
     }
@@ -600,6 +608,7 @@ export async function updateDisplay(hostId: string, projectId: string | undefine
     return;
   }
   const project = await c.request({ type: "UpdateProject", projectId, ...change });
+  keepImage(c.hostId, change.avatar, project.avatar);
   if (active(c)) updateHost(hostId, (host) => ({ projects: host.projects.map((item) => (item.id === projectId ? project : item)) }));
 }
 
@@ -1312,15 +1321,17 @@ export async function setSuperAgentSettings(sessionId: string, change: Omit<SetS
   putSession(sessionId, await sessionClient(sessionId).request({ type: "SetSuperAgentSettings", sessionId, ...change }));
 }
 
+/** 刚上传的图片不用再读一次。 */
+function keepImage(hostId: string, sent: AvatarUpdate | ProjectAvatarUpdate | null | undefined, saved: Avatar | ProjectAvatar | undefined): void {
+  if (sent?.type !== "image" || saved?.type !== "image") return;
+  updateHost(hostId, ({ avatars }) => ({ avatars: { ...avatars, [saved.id]: imageUrl(sent.data) } }));
+}
+
 /** 设置头像，null 恢复默认。失败由调用方提示。 */
 export async function setAvatar(sessionId: string, avatar: AvatarUpdate | null): Promise<void> {
   const c = sessionClient(sessionId);
   const session = await c.request({ type: "SetSuperAgentSettings", sessionId, avatar });
-  const saved = session.superAgentSettings?.avatar;
-  // 刚上传的图片不用再读一次。
-  if (avatar?.type === "image" && saved?.type === "image") {
-    updateHost(c.hostId, ({ avatars }) => ({ avatars: { ...avatars, [saved.id]: imageUrl(avatar.data) } }));
-  }
+  keepImage(c.hostId, avatar, session.superAgentSettings?.avatar);
   putSession(sessionId, session);
 }
 

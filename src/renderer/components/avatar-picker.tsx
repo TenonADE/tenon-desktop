@@ -2,14 +2,15 @@
 import { Tabs } from "@base-ui/react/tabs";
 import type { Avatar, AvatarUpdate, BuiltinIcon } from "@tenonade/protocol";
 import { PencilSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { useState } from "react";
 import manifest from "@/assets/domo/manifest.json";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { localized, useT } from "@/i18n";
 import { backgroundOf, figureOf, type AvatarFigure } from "@/lib/avatar";
-import { centerOf, drawCrop, encodeAvatar, fitView, MAX_ZOOM, sideOf, type CropView } from "@/lib/avatar-image";
+import { centerOf, encodeAvatar } from "@/lib/avatar-image";
 import { capitalize } from "@/state/store";
+import { CropArea, useImagePicker, ZoomSlider } from "./crop";
 import { DomoAvatar } from "./domo-avatar";
 
 const CATEGORIES = ["geo", "wood"] as const;
@@ -49,47 +50,31 @@ export function AvatarPicker({ size, disabled, locked, onPick, ...value }: Value
   );
 }
 
-/** 打开期间窗口里任何位置都能放图片，不会落到后面的输入框里。 */
 function Popup({ locked, onPick, ...value }: Value & { locked?: string; onPick: OnPick }) {
   const t = useT();
   const [source, setSource] = useState<ImageBitmap>();
-  const [error, setError] = useState<"avatar.notImage" | "avatar.unreadable">();
-  const read = async (file: File | undefined) => {
-    if (!file || locked) return;
-    setError(undefined);
-    try {
-      setSource(await createImageBitmap(file));
-    } catch {
-      setError(file.type.startsWith("image/") ? "avatar.unreadable" : "avatar.notImage");
-    }
-  };
-  const onDrag = (event: DragEvent) => {
-    if (!event.dataTransfer.types.includes("Files")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.type === "drop") void read(event.dataTransfer.files[0]);
-  };
+  const picker = useImagePicker({ disabled: !!locked, onImage: setSource });
   const pick: OnPick = (avatar) => {
     setSource(undefined);
-    setError(undefined);
+    picker.clearError();
     onPick(avatar);
   };
   return (
-    <div className="contents" onDragEnter={onDrag} onDragOver={onDrag} onDrop={onDrag}>
+    <div className="contents" {...picker.drop}>
       <DialogPopup title={t("avatar.title")} className="w-[min(440px,calc(100vw-48px))]">
         <fieldset disabled={!!locked} className="min-w-0 text-ui">
           {locked && <p role="status" className="mb-3 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">{locked}</p>}
           {source ? <Crop image={source} onBack={() => setSource(undefined)} onDone={(data) => pick({ type: "image", data })} />
-            : <Choices {...value} error={error && t(error)} onFile={(file) => void read(file)} onPick={pick} />}
+            : <Choices {...value} error={picker.error} onUpload={picker.open} onPick={pick} />}
+          {picker.input}
         </fieldset>
       </DialogPopup>
     </div>
   );
 }
 
-function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; onFile(file: File | undefined): void; onPick: OnPick }) {
+function Choices({ error, onUpload, onPick, ...value }: Value & { error?: string; onUpload(): void; onPick: OnPick }) {
   const t = useT();
-  const files = useRef<HTMLInputElement>(null);
   const { avatar } = value;
   const uploaded = avatar?.type === "image";
   const { name, color } = avatar?.type === "builtin" ? avatar : {};
@@ -102,19 +87,11 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
         <div className="min-w-0 flex-1">
           <p aria-live="polite" className="font-medium text-fg">{uploaded ? t("avatar.image") : figureName(current)}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button autoFocus onClick={() => files.current!.click()}><UploadSimpleIcon />{t("avatar.upload")}</Button>
+            <Button autoFocus onClick={onUpload}><UploadSimpleIcon />{t("avatar.upload")}</Button>
             <Button variant="ghost" disabled={!avatar} onClick={() => onPick(null)}>{t("avatar.reset")}</Button>
           </div>
           {error ? <p role="alert" className="mt-2 text-meta text-status-error">{error}</p> : <p className="mt-2 text-meta text-fg-subtle">{t("avatar.uploadHint")}</p>}
         </div>
-        <input
-          ref={files} type="file" accept="image/*" hidden
-          onChange={({ currentTarget }) => {
-            onFile(currentTarget.files![0]);
-            // 清空后才能再次选同一个文件。
-            currentTarget.value = "";
-          }}
-        />
       </div>
       <Tabs.Root defaultValue={current.category} className="mt-4">
         <Tabs.List aria-label={t("avatar.title")} className="flex w-fit rounded-full bg-field p-0.75 text-ui">
@@ -164,60 +141,18 @@ function Choices({ error, onFile, onPick, ...value }: Value & { error?: string; 
   );
 }
 
-/** 裁剪框的边长，像素。 */
-const FRAME = 240;
-const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] };
-
-/** 移动和缩放图片，框里就是成品。 */
 function Crop({ image, onBack, onDone }: { image: ImageBitmap; onBack(): void; onDone(data: string): void }) {
   const t = useT();
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const last = useRef<{ x: number; y: number }>(undefined);
   const [view, setView] = useState(() => centerOf(image));
   const [busy, setBusy] = useState(false);
-  const pixels = FRAME * devicePixelRatio;
-  useEffect(() => canvas.current!.focus(), []);
-  useLayoutEffect(() => drawCrop(canvas.current!.getContext("2d")!, image, view, pixels), [image, view, pixels]);
-
-  const change = (next: (view: CropView) => Partial<CropView>) => setView((before) => fitView(image, { ...before, ...next(before) }));
-  /** 选取范围移动多少，屏幕上的像素。 */
-  const move = (x: number, y: number) => change((before) => {
-    const scale = sideOf(image, before) / FRAME;
-    return { x: before.x + x * scale, y: before.y + y * scale };
-  });
-  const onPointerMove = ({ clientX: x, clientY: y }: PointerEvent) => {
-    if (!last.current) return;
-    move(last.current.x - x, last.current.y - y);
-    last.current = { x, y };
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    const step = ARROWS[event.key];
-    if (!step) return;
-    event.preventDefault();
-    move(...step);
-  };
-  const release = () => { last.current = undefined; };
   return (
     <div className="flex flex-col items-center gap-3">
-      <canvas
-        ref={canvas} role="img" aria-label={t("avatar.crop")} tabIndex={0} width={pixels} height={pixels}
-        style={{ width: FRAME, height: FRAME, borderRadius: "50%" }}
-        className="cursor-grab touch-none bg-sunken shadow-[0_0_0_1px_var(--tn-border-strong)] outline-offset-3 outline-focus focus-visible:outline-2 active:cursor-grabbing"
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          last.current = { x: event.clientX, y: event.clientY };
-        }}
-        onPointerMove={onPointerMove} onPointerUp={release} onPointerCancel={release} onKeyDown={onKeyDown}
-        onWheel={({ deltaY }) => change(({ zoom }) => ({ zoom: zoom * Math.exp(-deltaY / 200) }))}
-      />
-      <input
-        type="range" aria-label={t("avatar.zoom")} min={1} max={MAX_ZOOM} step={0.01} value={view.zoom}
-        onChange={(event) => change(() => ({ zoom: event.target.valueAsNumber }))} className="w-60 accent-link"
-      />
+      <CropArea autoFocus image={image} view={view} width={400} height={240} onChange={setView} />
+      <ZoomSlider image={image} view={view} className="w-60" onChange={setView} />
       <p className="text-meta text-fg-subtle">{t("avatar.cropHint")}</p>
       <div className="flex w-full justify-end gap-2">
         <Button onClick={onBack}>{t("avatar.back")}</Button>
-        <Button variant="primary" disabled={busy} onClick={() => { setBusy(true); void encodeAvatar(image, view).then(onDone); }}>{t("avatar.use")}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => { setBusy(true); void encodeAvatar(image, view).then(({ data }) => onDone(data)); }}>{t("avatar.use")}</Button>
       </div>
     </div>
   );

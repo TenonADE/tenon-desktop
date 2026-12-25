@@ -107,7 +107,7 @@ function Info({ sessionId }: { sessionId: string }) {
     <Section id="info" title={t("overview.info")}>
       {project && (
         <>
-          <Row icon={<ProjectIcon icon={project.icon} />} label={t(managed ? "composer.managed" : "overview.project")}>{managed ?? (scratch ? t("input.noProject") : project.name)}</Row>
+          <Row icon={<ProjectIcon project={project} />} label={t(managed ? "composer.managed" : "overview.project")}>{managed ?? (scratch ? t("input.noProject") : project.name)}</Row>
           <Row
             icon={<ProjectIcon open />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
             onClick={local ? () => void openFolder(project.path) : undefined}

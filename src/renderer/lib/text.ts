@@ -6,7 +6,9 @@ export const excerpt = (markdown: string) =>
 // 和协议的 emoji 格式一致，其他写法 daemon 不收。
 const EMOJI = new RegExp("^(?:\\p{RGI_Emoji}|[\\p{Extended_Pictographic}&&\\p{Emoji}])$", "v");
 
+/** 按看到的字切开，组合字符算一个。 */
+export const graphemes = (text: string) => [...new Intl.Segmenter().segment(text)].map(({ segment }) => segment);
+
 /** 取输入里的第一个表情，没有时返回 undefined。组合表情（肤色、家庭、旗帜）算一个。 */
 export const firstEmoji = (text: string) =>
-  [...new Intl.Segmenter().segment(text)].map(({ segment }) => segment)
-    .find((segment) => EMOJI.test(segment));
+  graphemes(text).find((segment) => EMOJI.test(segment));

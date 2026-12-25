@@ -1,4 +1,4 @@
-import type { DisplayIcon, ManagedRemoteProject } from "@tenonade/protocol";
+import type { ManagedRemoteProject, Project } from "@tenonade/protocol";
 import { CaretDownIcon, FolderPlusIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -155,16 +155,16 @@ export function TaskProject() {
   const scratch = isScratch(project);
   return (
     <span title={project.path} className={stripClass}>
-      <ProjectIcon icon={project.icon} />
+      <ProjectIcon project={project} />
       <span className="truncate">{scratch ? t("input.noProject") : project.name}</span>
     </span>
   );
 }
 
-function ProjectButton({ label, icon }: { label: string; icon?: DisplayIcon }) {
+function ProjectButton({ label, project }: { label: string; project?: Project }) {
   return (
     <>
-      <ProjectIcon icon={icon} />
+      <ProjectIcon project={project} />
       <span className="max-w-48 truncate">{label}</span>
       <CaretDownIcon className="size-icon-sm!" />
     </>
@@ -187,7 +187,7 @@ export function ProjectPicker() {
   const label = primary?.name ?? t("composer.selectProject");
   if (!agent) return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger disabled={creating} render={<ToolButton strip />}><ProjectButton label={label} icon={primary?.icon} /></PopoverTrigger>
+      <PopoverTrigger disabled={creating} render={<ToolButton strip />}><ProjectButton label={label} project={primary} /></PopoverTrigger>
       <PopoverPopup aria-label={t("composer.project")} className="flex max-h-[min(18rem,var(--available-height))] w-70 flex-col overflow-hidden">
         <SearchList
           label={t("composer.project")} placeholder={t("input.searchProject")} empty={t("input.noProjectMatches")} value={draft.projectId}

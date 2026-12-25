@@ -16,6 +16,8 @@ import {
   type Attachment,
   type AvatarData,
   type AvatarUpdate,
+  type ProjectAvatarUpdate,
+  type UpdateProject,
   type Command,
   type CommandResult,
   type DecideApproval,
@@ -876,16 +878,40 @@ export class MockDaemon {
   setAvatar(sessionId: string, avatar: AvatarUpdate | null): Session {
     const { session } = this.must(sessionId);
     const { avatar: _, ...settings } = session.superAgentSettings ?? {};
-    const bytes = avatar?.type === "image" ? decodeBytes(avatar.data) : undefined;
-    const mimeType = bytes && imageType(bytes);
-    if (bytes && (!mimeType || mimeType === "image/gif" || bytes.length > MAX_AVATAR)) throw commandError("InvalidArguments", "Avatar must be a PNG, JPEG or WebP image up to 64 KB");
-    this.avatars.delete(sessionId);
-    if (avatar?.type === "image") {
-      const id = digestOf(avatar.data).slice("sha256:".length);
-      this.avatars.set(sessionId, { type: "AvatarData", id, mimeType: mimeType as AvatarData["mimeType"], data: avatar.data });
-      return this.update(sessionId, { ...session, superAgentSettings: { ...settings, avatar: { type: "image", id } } });
+    const saved = this.storeImage(sessionId, avatar);
+    return this.update(sessionId, { ...session, superAgentSettings: saved ? { ...settings, avatar: saved } : settings });
+  }
+
+  /** 会话和项目的图片都存在这里，按各自的 ID 取。不合格时原来的不变。 */
+  private storeImage<T extends { type: string }>(owner: string, avatar: T | { type: "image"; data: string } | null): Exclude<T, { type: "image" }> | { type: "image"; id: string } | undefined {
+    if (!avatar || !("data" in avatar)) {
+      this.avatars.delete(owner);
+      return (avatar as Exclude<T, { type: "image" }> | null) ?? undefined;
     }
-    return this.update(sessionId, { ...session, superAgentSettings: avatar ? { ...settings, avatar } : settings });
+    const data = avatar.data as string;
+    const bytes = decodeBytes(data);
+    const mimeType = imageType(bytes);
+    if (!mimeType || mimeType === "image/gif" || bytes.length > MAX_AVATAR) throw commandError("InvalidArguments", "Avatar must be a PNG, JPEG or WebP image up to 64 KB");
+    const id = digestOf(data).slice("sha256:".length);
+    this.avatars.set(owner, { type: "AvatarData", id, mimeType: mimeType as AvatarData["mimeType"], data });
+    return { type: "image", id };
+  }
+
+  updateProject(change: Omit<UpdateProject, "type">): Project {
+    const at = this.projects.findIndex((project) => project.id === change.projectId);
+    const project = this.projects[at]!;
+    const { group, icon, avatar, color } = change;
+    // 旧版本不认识这两项，回答成功但不保存。
+    const look: Partial<Project> = {};
+    if (this.options.features?.projectAvatars) {
+      if (icon && avatar) throw commandError("InvalidArguments", "Set either icon or avatar");
+      if (avatar !== undefined || icon) look.avatar = this.storeImage<ProjectAvatarUpdate>(project.id, avatar ?? null);
+      if (avatar) look.icon = undefined;
+      if (color !== undefined) look.color = color ?? undefined;
+    }
+    this.projects[at] = { ...display(project, project.path.split("/").pop()!, change), ...look, ...(group === undefined ? {} : { group: group ? this.projects.find((item) => item.group?.id === group.id)?.group ?? { ...group, updatedAt: Date.now() } : undefined }) };
+    this.listChanged("projects");
+    return this.projects[at];
   }
 
   /** 会话属性变化：用完整实体写 SessionUpdated，省略的可选字段随之清除。 */
@@ -1132,14 +1158,8 @@ export class MockDaemon {
         for (const other of this.connections) if (other !== connection) this.deliver(other, { type: "DeviceUpdated", device });
         return device;
       }
-      case "UpdateProject": {
-        const at = this.projects.findIndex((project) => project.id === command.projectId);
-        const project = this.projects[at]!;
-        const { group } = command;
-        this.projects[at] = { ...display(project, project.path.split("/").pop()!, command), ...(group === undefined ? {} : { group: group ? this.projects.find((item) => item.group?.id === group.id)?.group ?? { ...group, updatedAt: Date.now() } : undefined }) };
-        this.listChanged("projects");
-        return this.projects[at];
-      }
+      case "UpdateProject":
+        return this.updateProject(command);
       case "UpdateGroup": {
         const { list, groupId, name } = command;
         if (list === "projects") {
@@ -1240,6 +1260,11 @@ export class MockDaemon {
       }
       case "ReadAvatar": {
         const avatar = this.avatars.get(command.sessionId);
+        if (!avatar) throw commandError("NotFound", "No uploaded avatar");
+        return avatar;
+      }
+      case "ReadProjectAvatar": {
+        const avatar = this.avatars.get(command.projectId);
         if (!avatar) throw commandError("NotFound", "No uploaded avatar");
         return avatar;
       }

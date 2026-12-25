@@ -1,5 +1,5 @@
 // 电脑和项目的图标：用户选的表情或内置图标，没选时是电脑和文件夹图标。
-import type { DisplayIcon } from "@tenonade/protocol";
+import type { DisplayIcon, Project } from "@tenonade/protocol";
 import {
   BookOpenIcon, CameraIcon, ChartBarIcon, CloudIcon, CodeIcon, CubeIcon, DatabaseIcon, DesktopTowerIcon, DeviceMobileIcon, FileTextIcon, FlaskIcon,
   FolderIcon, FolderOpenIcon, GameControllerIcon, GlobeIcon, HardDrivesIcon, HeartIcon, HouseIcon, LaptopIcon, LightbulbIcon, MapPinIcon, MonitorIcon,
@@ -64,6 +64,12 @@ export function HostPlace({ hostId, name, rest, className }: { hostId: string | 
   );
 }
 
-export function ProjectIcon({ icon, open, className }: { icon?: DisplayIcon; open?: boolean; className?: string }) {
-  return <PlaceIcon icon={icon} fallback={open ? FolderOpenIcon : FolderIcon} className={className} />;
+/** 单行列表里的项目：表情和图标直接显示，图片显示成小圆图，文字头像和没改过的显示文件夹。图标不上色。 */
+export function ProjectIcon({ project, open, className }: { project?: Pick<Project, "icon" | "avatar">; open?: boolean; className?: string }) {
+  const { icon, avatar } = project ?? {};
+  // 图片 ID 按内容算，哪台电脑上读到的都一样。
+  const image = useApp((state) => avatar?.type === "image" ? Object.values(state.hosts).find(({ avatars }) => avatars[avatar.id])?.avatars[avatar.id] : undefined);
+  if (image) return <img src={image} alt="" draggable={false} className={cn("size-icon-toolbar shrink-0 rounded-full object-cover", className)} />;
+  const shown = avatar ? undefined : icon?.type === "builtin" ? { type: icon.type, name: icon.name } : icon;
+  return <PlaceIcon icon={shown} fallback={open ? FolderOpenIcon : FolderIcon} className={className} />;
 }

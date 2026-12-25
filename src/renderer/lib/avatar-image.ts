@@ -34,14 +34,31 @@ export function drawCrop(context: CanvasRenderingContext2D | OffscreenCanvasRend
   context.drawImage(image, view.x - side / 2, view.y - side / 2, side, side, 0, 0, size, size);
 }
 
-/** 返回 base64。WebP 保留透明。先降质量，还放不下再缩小。 */
-export async function encodeAvatar(image: ImageBitmap, view: CropView): Promise<string> {
+/** 裁剪框：以选取的范围为中心画出整张图，圆外压暗，能看到会裁掉什么。 */
+export function drawFrame(context: CanvasRenderingContext2D, image: ImageBitmap, view: CropView, width: number, height: number): void {
+  const scale = height / sideOf(image, view);
+  context.clearRect(0, 0, width, height);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, width / 2 - view.x * scale, height / 2 - view.y * scale, image.width * scale, image.height * scale);
+  const circle = new Path2D();
+  circle.arc(width / 2, height / 2, height / 2 - 2, 0, Math.PI * 2);
+  const outside = new Path2D(circle);
+  outside.rect(0, 0, width, height);
+  context.fillStyle = "#0009";
+  context.fill(outside, "evenodd");
+  context.strokeStyle = "#fff";
+  context.lineWidth = 3;
+  context.stroke(circle);
+}
+
+/** data 是 base64，size 是边长。WebP 保留透明。先降质量，还放不下再缩小。 */
+export async function encodeAvatar(image: ImageBitmap, view: CropView): Promise<{ data: string; size: number }> {
   for (let size = Math.max(1, Math.round(Math.min(SIZE, sideOf(image, view)))); ; size = Math.floor(size * 0.8)) {
     const canvas = new OffscreenCanvas(size, size);
     drawCrop(canvas.getContext("2d")!, image, view, size);
     for (const quality of [0.92, 0.84, 0.76, 0.68, 0.6]) {
       const blob = await canvas.convertToBlob({ type: "image/webp", quality });
-      if (blob.size <= MAX_AVATAR) return encodeBytes(new Uint8Array(await blob.arrayBuffer()));
+      if (blob.size <= MAX_AVATAR) return { data: encodeBytes(new Uint8Array(await blob.arrayBuffer())), size };
     }
   }
 }

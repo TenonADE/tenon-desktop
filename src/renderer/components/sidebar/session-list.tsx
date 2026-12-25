@@ -44,7 +44,7 @@ function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder
     <>
       {members.map((project) => (
         <MenuItem key={project.id} onClick={() => useShell.setState({ editing: { hostId, projectId: project.id } })}>
-          <PencilSimpleIcon className="size-icon" />{members.length > 1 ? t("display.editOne", { name: project.name }) : t("display.edit")}
+          <PencilSimpleIcon className="size-icon" />{members.length > 1 ? t("project.editOne", { name: project.name }) : t("project.edit")}
         </MenuItem>
       ))}
       {online && host.features.sessionOrganization && (
@@ -86,7 +86,7 @@ function Folder({ folder, x, outside = false }: { folder: TaskFolder; x: string;
     <section className={cn(open && "not-last:mb-2", outside && offline && "opacity-50")}>
       <HeadRow
         level="project" x={x} open={open} onToggle={() => toggleFolded(key)}
-        icon={<ProjectIcon icon={project?.icon} open={open} className="size-icon text-ui" />}
+        icon={<ProjectIcon project={project} open={open} className="size-icon text-ui" />}
         name={name} label={project && t("sidebar.project", { name })} title={project?.path} note={computer}
         end={<>
           {computer && <span className="flex items-center gap-1"><span title={computer} className="max-w-24 truncate">{computer}</span><LocalMark hostId={hostId} /></span>}

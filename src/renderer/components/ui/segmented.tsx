@@ -2,7 +2,7 @@ import { cn } from "@/lib/cn";
 
 /** 分段选择，一排里选一个。 */
 export function Segmented<T extends string>({ label, options, value, disabled, wide, onChange }: {
-  label: string; options: readonly { value: T; label: string }[]; value: T; disabled?: boolean;
+  label: string; options: readonly { value: T; label: string }[]; value: T | undefined; disabled?: boolean;
   /** 占满一行，各段等宽。 */
   wide?: boolean;
   /** 点已选中的也会触发。 */

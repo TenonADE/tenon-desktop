@@ -12,9 +12,12 @@ export function autoColor(folder: string): AvatarColor {
   return AVATAR_COLORS[hash >>> 29]!;
 }
 
+/** 路径最后一段，也是没改过名时的项目名。 */
+export const folderName = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? "";
+
 /** 用户选过就用选的，不认识的颜色按没选算。 */
 export const avatarColor = ({ color, path }: Pick<Project, "color" | "path">): AvatarColor =>
-  AVATAR_COLORS.find((item) => item === color) ?? autoColor(path.split(/[\\/]/).findLast(Boolean) ?? "");
+  AVATAR_COLORS.find((item) => item === color) ?? autoColor(folderName(path));
 
 /** 项目名最后一段的前两个字母，中文名取第一个字。 */
 export function initials(name: string): string {

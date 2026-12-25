@@ -5,7 +5,7 @@ import type { Route } from "../../shared/bridge";
 import { MockDaemon } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import { toastError } from "../components/ui/toast";
-import { newDraft, sendInput, setAvatar, setDraft, startClients, stopClients } from "./actions";
+import { newDraft, sendInput, setAvatar, setDraft, startClients, stopClients, updateDisplay } from "./actions";
 import { setInput } from "./outbox";
 import { LOCAL_HOST, supportsAvatar, useApp } from "./store";
 
@@ -172,6 +172,30 @@ it("旧 daemon 不能保存头像，新建时不发", async () => {
   await create({ type: "builtin", name: "kite" });
   expect(sets()).toEqual([]);
   expect(toastError).not.toHaveBeenCalled();
+});
+
+const project = () => host().projects.find(({ id }) => id === "p")!;
+const projectReads = () => daemon.received.filter((message) => message.type === "Request" && message.command.type === "ReadProjectAvatar");
+
+it("项目图片按 ID 缓存，和 Domo 的互不影响，换成别的种类后去掉", async () => {
+  const { boss } = await start((id) => daemon.setAvatar(id, { type: "image", data: JPEG }), { ...ORGANIZED, displaySettings: true, projectAvatars: true });
+  await vi.waitFor(() => expect(Object.keys(host().avatars)).toEqual([avatarOf(boss)]));
+  await updateDisplay(LOCAL_HOST, "p", { avatar: { type: "image", data: PNG }, color: "teal" });
+  const { avatar } = project();
+  expect(avatar?.type === "image" && host().avatars[avatar.id]).toBe(`data:image/png;base64,${PNG}`);
+  expect(projectReads()).toEqual([]);
+  // 列表重读后两张都在，换成图标后只剩 Domo 的，颜色不变。
+  await updateDisplay(LOCAL_HOST, "p", { icon: { type: "builtin", name: "rocket" } });
+  await vi.waitFor(() => expect(Object.keys(host().avatars)).toEqual([avatarOf(boss)]));
+  expect(project()).toMatchObject({ icon: { type: "builtin", name: "rocket" }, color: "teal" });
+  expect(project().avatar).toBeUndefined();
+});
+
+it("别处换的项目图片，读列表时补读一次", async () => {
+  await start(() => {}, { sessionActivity: true, displaySettings: true, projectAvatars: true });
+  daemon.updateProject({ projectId: "p", avatar: { type: "image", data: PNG } });
+  await vi.waitFor(() => expect(Object.values(host().avatars)).toEqual([`data:image/png;base64,${PNG}`]));
+  expect(projectReads()).toHaveLength(1);
 });
 
 it("第二行的文字随活动更新，普通任务没有", async () => {
