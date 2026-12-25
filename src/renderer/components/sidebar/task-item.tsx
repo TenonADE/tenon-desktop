@@ -51,6 +51,7 @@ export function Time({ id, clock: exact = false }: { id: string; clock?: boolean
 
 /** 由谁派出。总管派出的和其他项目的对话派出的图标不同。 */
 function Dispatcher({ id }: { id: string }) {
+  useT();
   const label = useApp((state) => {
     const from = dispatcherOf(state, id);
     return from && dispatchedBy(state, id, from.id);

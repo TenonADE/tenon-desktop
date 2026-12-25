@@ -43,6 +43,7 @@ function Place({ id, children }: { id: string; children?: ReactNode }) {
 
 /** 由哪个 Domo 派出：它的小头像和名字。 */
 function SentBy({ id, task }: { id: string; task: string }) {
+  useT();
   const avatar = useSessionAvatar(id);
   const name = useApp((state) => titleOf(state.sessions[id]?.session));
   const label = useApp((state) => dispatchedBy(state, task, id));
