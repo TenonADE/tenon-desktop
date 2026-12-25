@@ -219,8 +219,12 @@ export function Thread({ sessionId }: { sessionId: string }) {
   useReadAtEnd(sessionId, edges.end && !targetId && !text && holding !== "jump");
   useEffect(() => {
     if (!targetId) return;
-    revealed();
-    void nextFrame().then(() => jumpToCard(targetId, text));
+    void nextFrame().then(async () => {
+      void jumpToCard(targetId, text);
+      // 等 holding 生效再清掉目标，中间空一帧会把停在末尾的旧位置算成已读。
+      await nextFrame();
+      revealed();
+    });
   }, [jumpToCard, targetId, text]);
   useEffect(() => {
     feed.reveal = (stepId) => void reveal(stepId);
