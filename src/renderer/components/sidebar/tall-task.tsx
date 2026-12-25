@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { agentBehind, needText, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
+import { agentBehind, dispatchedBy, needText, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
 import { Fold, Folded } from "./fold";
 import { rowEnd, TALL_X, X0, yieldToActions } from "./row";
 import { StatusSlot } from "./status-slot";
@@ -42,11 +42,10 @@ function Place({ id, children }: { id: string; children?: ReactNode }) {
 }
 
 /** 由哪个 Domo 派出：它的小头像和名字。 */
-function SentBy({ id }: { id: string }) {
-  const t = useT();
+function SentBy({ id, task }: { id: string; task: string }) {
   const avatar = useSessionAvatar(id);
   const name = useApp((state) => titleOf(state.sessions[id]?.session));
-  const label = t("sidebar.dispatchedBy", { name });
+  const label = useApp((state) => dispatchedBy(state, task, id));
   return (
     <span role="img" aria-label={label} title={label} className="ml-1.5 flex min-w-8 shrink-[99] items-center gap-1 text-meta text-fg-subtle">
       <DomoAvatar {...avatar} id={id} mood="idle" size="var(--tn-size-icon)" /><span className="truncate">{name}</span>
@@ -73,7 +72,7 @@ export function TaskLines({ id, status, when, end, pin = false }: {
     <span className="flex min-w-0 flex-1 flex-col gap-px">
       <span className="flex items-center group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12">
         <span className="min-w-12 truncate font-semibold text-fg">{title}</span>
-        {agentId && <SentBy id={agentId} />}
+        {agentId && <SentBy id={agentId} task={id} />}
         {project && !agentId && <span title={project} className="ml-1.5 min-w-8 shrink-[99] truncate text-meta text-fg-subtle">{project}</span>}
         <span className={cn(rowEnd, yieldToActions, "ml-auto pl-2")}>{end}{when ?? <Time id={id} clock />}</span>
       </span>

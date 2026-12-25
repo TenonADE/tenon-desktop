@@ -234,7 +234,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
       await approveTask(page);
       const done = page.getByText("完成：需要审批：核对构建命令（已收到口令）", { exact: true });
       await expect(done).toHaveCount(1);
-      await page.getByRole("button", { name: "来自 a-host 的交办，点击回到发起的对话" }).click();
+      await page.getByRole("button", { name: "来自 a-host 上「请 B 机核对命令」的交办" }).click();
       await expect(card).toContainText("结果：完成：需要审批：核对构建命令（已收到口令）");
       expect(tasksB()).toEqual(["核对测试命令", "需要审批：核对构建命令"].sort());
       expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);

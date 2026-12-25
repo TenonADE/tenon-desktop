@@ -10,7 +10,7 @@ import { describeDelegation, needsGrant } from "@/lib/peers";
 import { modeLabel } from "@/lib/session-config";
 import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, originOf, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
 import { Quoted } from "./chat-link";
@@ -156,14 +156,15 @@ export function HandoffRow({ item, sessionId }: { item: HandoffItem; sessionId: 
   );
 }
 
-/** 受托会话的来源文案：跨电脑交办写发起电脑，本机写发起对话标题。 */
+/** 受托会话的来源文案：写发起对话的标题，跨电脑时加上电脑，查不到标题时只写电脑。 */
 export function useDelegatedTitle(from: DelegationOrigin | undefined): string | undefined {
   const t = useT();
-  const title = useApp((state) => (from ? state.sessions[from.sessionId]?.session?.title : undefined));
+  const title = useApp((state) => (from ? originOf(state, from)?.title : undefined));
   const host = useApp((state) => (from?.peerId ? state.hosts[peerHostId(state, from.peerId)]?.name : undefined));
   if (!from) return undefined;
   const origin = from.peerId && (host ?? from.deviceId ?? t("delegatedFrom.originFallback"));
-  return origin ? t("delegatedFrom.origin", { origin }) : t("delegatedFrom.session", { title: title || from.sessionId });
+  if (origin) return title ? t("delegatedFrom.originSession", { origin, title }) : t("delegatedFrom.origin", { origin });
+  return t("delegatedFrom.session", { title: title || from.sessionId });
 }
 
 /** 受托会话的消息流开头：首句来源卡还没出现时显示来源，点击回到发起对话。跨机委派按对方公钥定位。 */

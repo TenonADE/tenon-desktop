@@ -115,7 +115,7 @@ function ChatInput({ origin, sessionId, hostId, children }: {
     const item = items.find((entry) => entry.type === "delegation" && entry.delegation.id === origin.delegationId);
     return item?.type === "delegation" ? firstLine(item.task) : undefined;
   });
-  const sender = useApp((state) => origin.sessionId ? state.sessions[origin.sessionId]?.session : undefined);
+  const sender = useApp((state) => origin.sessionId && !origin.remote ? state.sessions[origin.sessionId]?.session : undefined);
   const label = origin.kind === "delegation"
     ? task ? t("message.approvalFrom", { name: task }) : t("message.approvalFromTask")
     : sender ? t("message.chatInput", { name: titleOf(sender) }) : t(origin.remote ? "message.remoteInput" : "message.otherInput");
@@ -171,15 +171,17 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const session = useSlice(sessionId, (slice) => slice.session);
   const first = useSlice(sessionId, (slice) => slice.items.find((entry) => entry.type === "userMessage")?.id === item.id);
   const wake = useSlice(sessionId, (slice) => wakeOf(slice.items, slice.pluginTurns, item));
-  const assigner = assignerOf(session, !!first);
+  const { origin } = item;
+  // 其他电脑上派出它的对话后来补的话，来源和第一句一样写。
+  const followUp = !!origin?.remote && origin.sessionId === session?.delegatedFrom?.sessionId;
+  const assigner = assignerOf(session, !!first || followUp);
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
   const at = useSlice(sessionId, (slice) => (item.turnId ? slice.turnTimes[item.turnId]?.startedAt : undefined));
-  const { origin } = item;
   const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
   const body = (variant: "bubble" | "card") => <MessageBody item={item} text={text} hostId={hostId} at={at} variant={variant} />;
   const entry = pluginWake ? <PluginWake sessionId={sessionId} item={item} wake={pluginWake}>{body("card")}</PluginWake>
-    : origin ? <ChatInput origin={origin} sessionId={sessionId} hostId={hostId}>{body("card")}</ChatInput>
+    : origin && !followUp ? <ChatInput origin={origin} sessionId={sessionId} hostId={hostId}>{body("card")}</ChatInput>
     : item.replyFrom ? <FromChat source={{ sessionId: item.replyFrom, remote: false }} hostId={hostId}>{body("card")}</FromChat>
     : assigner ? <FromChat source={assigner} hostId={hostId}>{body("card")}</FromChat>
     : body("bubble");

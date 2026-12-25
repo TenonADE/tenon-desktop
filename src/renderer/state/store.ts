@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  AnswerDevice, AssistSettings, InstructionSettings, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
+  AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useEffect, useMemo } from "react";
@@ -318,10 +318,24 @@ export function managedNames(state: AppState, id = openedId(state)): string[] | 
   return local && [...local.map(({ name }) => name), ...(agentOf(state, id)!.binding.remoteProjects ?? []).map(({ name, projectId }) => name ?? projectId)];
 }
 
+/** 交办来自哪个对话。跨电脑时只认公钥对应的那台上的，免得写错来源。 */
+export function originOf(state: AppState, { sessionId, peerId }: DelegatedFrom): Session | undefined {
+  const slice = state.sessions[sessionId];
+  return !peerId || slice?.hostId === peerHostId(state, peerId) ? slice?.session : undefined;
+}
+
 /** 派出这个任务的会话。不是派出的，或查不到派出方时，返回 undefined。 */
 export function dispatcherOf(state: AppState, id: string): Session | undefined {
   const session = state.sessions[id]?.session;
-  return session?.parentSessionId ? undefined : state.sessions[session?.delegatedFrom?.sessionId ?? ""]?.session;
+  return session?.delegatedFrom && !session.parentSessionId ? originOf(state, session.delegatedFrom) : undefined;
+}
+
+/** 写明任务由对话 from 派出，在另一台电脑上时加上电脑名。 */
+export function dispatchedBy(state: AppState, id: string, from: string): string {
+  const name = titleOf(state.sessions[from]?.session);
+  const hostId = state.sessions[from]?.hostId;
+  const computer = hostId !== state.sessions[id]?.hostId && state.hosts[hostId ?? ""]?.name;
+  return computer ? t("sidebar.dispatchedFrom", { computer, name }) : t("sidebar.dispatchedBy", { name });
 }
 
 /** 任务是哪个 Domo 派出的，隔着几层、从话题里派出的也算。Domo 自己的话题和子助手不算派出。Domo 归档后任务回到普通列表。 */

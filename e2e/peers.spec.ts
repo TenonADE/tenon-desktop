@@ -293,7 +293,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(page.getByRole("dialog", { name: "连接 b-host" })).toHaveCount(0);
       await expect(nav.getByText("请 B 机核对测试命令")).toBeVisible();
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toBeVisible();
-      const back = page.getByRole("button", { name: "来自 a-host 的交办，点击回到发起的对话" });
+      const back = page.getByRole("button", { name: "来自 a-host 上「请 B 机核对测试命令」的交办" });
       await expect(back).toBeVisible();
       await shot(page, "peers-child-approval");
       await page.getByRole("button", { name: /^本次允许/ }).click();

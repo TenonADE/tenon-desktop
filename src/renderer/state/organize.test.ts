@@ -10,7 +10,7 @@ import { archiveSessions, restoreSession, confirmArchiveSessions, tryArchiveSess
 import { setInput } from "./outbox";
 import { startClock } from "./reminders";
 import { useShell } from "./shell";
-import { agentBehind, draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
+import { agentBehind, dispatchedBy, dispatcherOf, draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
 
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 let local: MockDaemon;
@@ -246,6 +246,16 @@ it("Domo 派出的和其他电脑派来的可以进对话分组；Domo 和话题
   expect(groupMembers(state(), "g")).toEqual([sent]);
   expect(joinableGroups(state(), far)).toMatchObject([{ id: "g" }]);
   expect([boss!, topic, sent].map((id) => reminderOf(state(), id))).toEqual([undefined, undefined, "due"]);
+});
+
+it("其他电脑派来的写明电脑和对话，公钥对不上时不认", async () => {
+  const [near, far] = await start([{ title: "本机的对话" }], [{ title: "整理发布" }]);
+  const add = (sessionId: string, peerId?: string) => local.createSession("p", "r", { delegatedFrom: { sessionId, delegationId: "d", ...(peerId && { peerId, deviceId: crypto.randomUUID() }) } }).id;
+  const [same, across, wrong] = [add(near!), add(far!, B), add(near!, B)];
+  await vi.waitFor(() => expect(sessionOf(wrong)).toBeDefined());
+  expect(dispatchedBy(state(), same, dispatcherOf(state(), same)!.id)).toBe("由 本机的对话 派出");
+  expect(dispatchedBy(state(), across, dispatcherOf(state(), across)!.id)).toBe("由 B 上的 整理发布 派出");
+  expect(dispatcherOf(state(), wrong)).toBeUndefined();
 });
 
 it("首页的接着做不列 Domo 派出的，等用户处理时才列", async () => {

@@ -165,6 +165,22 @@ describe("唤醒轮", () => {
     });
     expect(renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />)).toContain("来自 a-host 的交办，点击回到发起的对话");
 
+    // 已知那台电脑上的对话时写明电脑和标题，后来补的话也一样；别的电脑上 ID 相同的不算。
+    const from = { sessionId: "remote-parent", delegationId: "d2", peerId: PEER, deviceId: "a-host" };
+    const more: UserMessageItem = { ...message, id: "u3", text: "再查一次", origin: { kind: "session", sessionId: "remote-parent", remote: true } };
+    const render = (hostId: string) => {
+      seed({
+        sessions: {
+          "remote-parent": slice({ hostId, session: { ...parent, id: "remote-parent" } }),
+          s: slice({ session: { ...mirror, delegatedFrom: from }, items: [first, more] }),
+        },
+      });
+      useApp.getInitialState().hosts[PEER] = createHost({ id: PEER, name: "MacBook" });
+      return [first, more].map((item) => renderToStaticMarkup(<MessageEntry item={item} sessionId="s" />));
+    };
+    for (const html of render(PEER)) expect(html).toContain("来自 MacBook 上「并行跑基准」的交办");
+    for (const html of render("other")) expect(html).toContain("来自 MacBook 的交办，点击回到发起的对话");
+
     // replyFrom（如话题首句或代回复）画成来源卡。
     const replied: UserMessageItem = { ...first, replyFrom: "p" };
     seed({ sessions: { p: slice({ session: parent }), s: slice({ items: [replied, second] }) } });

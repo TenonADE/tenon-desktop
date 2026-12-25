@@ -8,7 +8,7 @@ import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
 import { activeAt } from "@/state/session-reducer";
 import { toggleExpanded, toggleFolded, useShell } from "@/state/shell";
 import {
-  belongsTo, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, titleOf, useApp, useRowStatus, useSlice, type AppState,
+  belongsTo, dispatchedBy, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, titleOf, useApp, useRowStatus, useSlice, type AppState,
 } from "@/state/store";
 import { Fold, Folded } from "./fold";
 import { Chevron, iconSlot, indent, rowEnd, yieldToActions } from "./row";
@@ -51,14 +51,12 @@ export function Time({ id, clock: exact = false }: { id: string; clock?: boolean
 
 /** 由谁派出。总管派出的和其他项目的对话派出的图标不同。 */
 function Dispatcher({ id }: { id: string }) {
-  const t = useT();
-  const name = useApp((state) => {
+  const label = useApp((state) => {
     const from = dispatcherOf(state, id);
-    return from && titleOf(from);
+    return from && dispatchedBy(state, id, from.id);
   });
   const agent = useApp((state) => isSuperAgent(state, dispatcherOf(state, id)?.id ?? ""));
-  if (name === undefined) return null;
-  const label = t("sidebar.dispatchedBy", { name });
+  if (label === undefined) return null;
   const Icon = agent ? TreeStructureIcon : ArrowBendDownRightIcon;
   return <span role="img" aria-label={label} title={label}><Icon aria-hidden className="mx-0.5 size-icon-sm" /></span>;
 }
