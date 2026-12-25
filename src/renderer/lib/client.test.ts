@@ -374,7 +374,7 @@ describe("跨机能力协商", () => {
     for (const command of [{ type: "ListUsageRequests" }, { type: "GetContextSettings" }, { type: "ListRemoteProjects" },
       { type: "GetUpdateStatus" }, { type: "StartUpdate", updateId: "u", component: "daemon", targetVersion: "0.2.0" }, { type: "GetLogStatus" }, { type: "ClearLogs" }, { type: "SetTestLogging", enabled: true },
       { type: "UpdateDevice", name: "a" }, { type: "UpdateProject", projectId: "p", icon: null },
-      { type: "SetSuperAgentSettings", sessionId: "s", agentApproval: null }] as const) {
+      { type: "SearchMessages", query: "a", limit: 1 }, { type: "SetSuperAgentSettings", sessionId: "s", agentApproval: null }] as const) {
       await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
     }
     expect(old.received.some((m) => m.type === "Request")).toBe(false);

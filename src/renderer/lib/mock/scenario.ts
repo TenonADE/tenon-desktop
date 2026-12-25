@@ -691,7 +691,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       lanControl: true, relayControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true },
+      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true },
     files: demoFiles,
     // 和 daemon 一样，两边都在运行的工作区提供者才能用。
     get remoteRuntimes() {
@@ -1100,10 +1100,10 @@ export function demoRemote(name: string) {
     runtimes: [runtime("rt-codex", "codex", {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
-    // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization，只有全局置顶。都没有 sessionActivity，Domo 那一行没有文字。
+    // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization 和 messageSearch，只有全局置顶，搜不了消息内容。都没有 sessionActivity，Domo 那一行没有文字。
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old, sessionOrganization: name !== "studio" },
+      inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old, sessionOrganization: name !== "studio" },
     commands: {
       ...updates.commands,
       // 启动助手才能列出，比本机慢一些。

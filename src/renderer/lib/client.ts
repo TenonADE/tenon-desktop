@@ -86,7 +86,7 @@ const RESENDABLE = new Set<Command["type"]>([
   "SetInstructionSettings", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
   "ListProjects", "ListSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
-  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadAvatar", "ReadProjectAvatar",
+  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadAvatar", "ReadProjectAvatar",
   "GetSnapshot", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAgentApproval", "GetAssistSettings",
   "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetLogStatus", "GetPluginView", "GetPluginAsset",
   "GetUpdateStatus", "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
@@ -299,6 +299,7 @@ export class ProtocolClient {
       (!this.features.logManagement && (command.type === "GetLogStatus" || command.type === "SetTestLogging" || command.type === "ClearLogs")) ||
       (!this.features.superAgentSettings && command.type === "SetSuperAgentSettings") ||
       (!this.features.fileSearch && command.type === "SearchFiles") ||
+      (!this.features.messageSearch && command.type === "SearchMessages") ||
       (!this.features.projectRemoval && command.type === "RemoveProject") ||
       (!this.features.lanControl && command.type === "SetLanEnabled") ||
       (!this.features.relayControl && (command.type === "GetRelayStatus" || command.type === "SetRelay")) ||

@@ -28,6 +28,7 @@ import {
   type Handoff,
   type Injection,
   type Message,
+  type MessageMatches,
   type OpenTopic,
   type PeerFeatures,
   type PluginInfo,
@@ -44,6 +45,7 @@ import {
   type Run,
   type RelayStatus,
   type Runtime,
+  type SearchMessages,
   type Session,
   type SessionConfig,
   type SessionEvent,
@@ -1057,6 +1059,41 @@ export class MockDaemon {
     return [this.file(first!).attachment, ...rest.map((id) => this.file(id).attachment)];
   }
 
+  /** 从新到旧找用户和助手说过的话。条数限制和 daemon 一样：不指定对话时每个对话最多 3 条。 */
+  private searchMessages({ query, limit, sessionId: target }: SearchMessages): MessageMatches {
+    const word = query.trim().toLowerCase();
+    const perSession = target ? limit : Math.min(3, Math.ceil(limit / 2));
+    const result: MessageMatches = { type: "MessageMatches", matches: [], hasMore: false };
+    const more = new Set<string>();
+    const sessions = [...this.sessions.values()].filter(({ session }) => !target || session.id === target)
+      .toSorted((a, b) => (b.session.updatedAt ?? 0) - (a.session.updatedAt ?? 0));
+    for (const { session, log } of sessions) {
+      let count = 0;
+      for (const item of itemsOf(log).toReversed()) {
+        const text = item.type === "agentMessage" ? item.text
+          : item.type === "userMessage" && !item.origin ? item.answersTo ? item.answersTo.text ?? "" : item.text
+          : item.type === "questionBatch" ? (item.results ?? []).flatMap(({ option, text: own }, index) => (option === undefined ? own ?? [] : item.questions[index]!.options[option]!.label)).join("\n")
+          : "";
+        const at = text.toLowerCase().indexOf(word);
+        if (at < 0) continue;
+        if (count === perSession || result.matches.length === limit) {
+          result.hasMore = true;
+          if (count && !target) more.add(session.id);
+          break;
+        }
+        count++;
+        const start = Math.max(0, at - 48);
+        result.matches.push({
+          sessionId: session.id, itemId: item.id, role: item.type === "agentMessage" ? "assistant" : "user", startedAt: item.startedAt ?? session.updatedAt ?? Date.now(),
+          snippet: text.slice(start, at + word.length + 48), matchStart: at - start, matchEnd: at - start + word.length,
+          ...(this.hidden(session) && { archived: true, projectId: session.projectId, title: session.title }),
+        });
+      }
+    }
+    if (more.size) result.moreSessionIds = [...more];
+    return result;
+  }
+
   private handle(connection: Connection, command: Command): CommandResult | Promise<CommandResult> {
     const custom = this.options.commands?.[command.type] as Handler<typeof command.type> | undefined;
     if (custom) return custom(command as never);
@@ -1189,6 +1226,8 @@ export class MockDaemon {
         const query = command.query.toLowerCase();
         return { type: "FileMatches", paths: (this.options.files ?? []).filter((path) => path.toLowerCase().includes(query)).slice(0, command.limit) };
       }
+      case "SearchMessages":
+        return this.searchMessages(command);
       case "UpdateSession":
         return this.updateSession(command);
       case "ListSessions": {
