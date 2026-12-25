@@ -42,7 +42,7 @@ it("内网和 relay 任一开启就能生成邀请", () => {
 });
 
 it("每种停下的原因都说明怎么处理", () => {
-  const hints = { unauthorized: "重新填写", routeDenied: "日志", unsupportedVersion: "升级", replaced: "停掉其中一个" } as const;
+  const hints = { unauthorized: "重新填写", routeDenied: "日志", unsupportedVersion: "更新到最新版", replaced: "退出其中一个" } as const;
   for (const reason of ["unauthorized", "routeDenied", "unsupportedVersion", "replaced"] as const) {
     const html = renderToStaticMarkup(<RelayState status={{ type: "RelayStatus", enabled: true, url, state: "stopped", reason }} />);
     expect(html).toContain("已停下");

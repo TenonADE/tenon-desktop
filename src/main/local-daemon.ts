@@ -34,11 +34,11 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv, timeout: n
     child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-2000); });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new Error(t("main.daemonTimeout", { entry: args.join(" ") })));
+      reject(new Error(t("main.daemonTimeout")));
     }, timeout);
     child.once("error", (error) => {
       clearTimeout(timer);
-      reject(new Error(t("main.daemonSpawn", { entry: command, error: error.message })));
+      reject(new Error(t("main.daemonSpawn", { error: error.message })));
     });
     child.once("close", (code) => {
       clearTimeout(timer);

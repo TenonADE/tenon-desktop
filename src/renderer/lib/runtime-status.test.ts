@@ -18,7 +18,7 @@ describe("Runtime 状态", () => {
     expect(runtimeDetail(runtime({ discoveryStatus: "not-installed" }))).toBe("未安装");
     expect(runtimeDetail(runtime({ discoveryStatus: "not-logged-in", cliVersion: "2.0.0" }))).toBe("未登录 · v2.0.0");
     expect(runtimeDetail(runtime({ discoveryStatus: "failed", discoveryError: "timeout" }))).toBe("失败：timeout");
-    expect(discoveryHint(runtime({ discoveryStatus: "not-installed" }))).toContain("自行安装");
+    expect(discoveryHint(runtime({ discoveryStatus: "not-installed" }))).toContain("请先安装");
     expect(discoveryHint(runtime({ discoveryStatus: "ready" }))).toBeUndefined();
   });
 

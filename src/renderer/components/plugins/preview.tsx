@@ -1,4 +1,4 @@
-// 从本地目录安装前的预览：先看清单、全部贡献和估算附加内容，确认后才安装。
+// 从本地目录安装前的预览：先看它能做什么、大约多占多少附加内容，确认后才安装。
 import type { PluginPreview } from "@tenonade/protocol";
 import { ShieldWarningIcon } from "@phosphor-icons/react";
 import { useState } from "react";
@@ -32,8 +32,7 @@ export function PreviewDialog({ path, preview, onClose }: { path: string; previe
       <DialogPopup title={t("plugin.installTitle", { name: localized(manifest.name) })} description={t("plugin.from", { path })}>
         <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto">
           <div className="text-meta text-fg-muted">
-            <div>{t("plugin.entry", { id: manifest.id, version: manifest.version, entry: manifest.entry })}</div>
-            <div className="truncate font-mono" title={preview.digest}>{t("plugin.digest", { digest: preview.digest })}</div>
+            <div>{t("plugin.entry", { version: manifest.version })}</div>
             <div>{t("plugin.estimateBefore")} <span className="text-fg tabular-nums">{preview.estimatedTokens}</span> {t("plugin.estimateAfter")}</div>
           </div>
           <Contributions manifest={manifest} />

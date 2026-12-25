@@ -43,7 +43,7 @@ describe("其他电脑上的 Runtime", () => {
     expect(remote[0]).toMatchObject({ runtimeId: "r", remote: { peerId: lab, workspaceProvider: "remote-hand" } });
     expect(remote[0]!.disabled).toBeUndefined();
     expect(remote[0]!.id).toBe(choiceKey("r", { peerId: lab, workspaceProvider: "remote-hand" }));
-    expect(remote[1]).toMatchObject({ runtimeId: "r", disabled: "对方只给了只读档" });
+    expect(remote[1]).toMatchObject({ runtimeId: "r", disabled: "对方只给了只读权限" });
     expect(remote[1]!.remote).toBeUndefined();
   });
 

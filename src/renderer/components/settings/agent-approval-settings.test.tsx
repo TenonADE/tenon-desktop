@@ -25,7 +25,7 @@ describe("agent 审批开关", () => {
   it("显示普通会话和 Domo 两项及说明，按当前值勾选", () => {
     seed({ ...open, agentApproval: { sessions: false, superAgent: true, readOnly: false } });
     const html = renderToStaticMarkup(<AgentApprovalSettings host={useApp.getInitialState().hosts.local} />);
-    expect(html).toContain("提问、密文、表单和网址确认始终交给你");
+    expect(html).toContain("提问、密码、表单和网址确认始终交给你");
     expect(toggle(html, "普通任务的助手审批")).not.toContain("checked");
     expect(toggle(html, "Domo 审批")).toContain("checked");
     expect(toggle(html, "Domo 审批")).not.toContain("disabled");

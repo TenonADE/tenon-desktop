@@ -222,7 +222,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
         const seen: string[] = [];
         Object.assign(window, { seen });
         new MutationObserver(() => {
-          const found = /状态未知|结果不明|目标电脑离线/.exec(document.body.innerText);
+          const found = /状态未知|结果不明|那台电脑离线/.exec(document.body.innerText);
           if (found) seen.push(found[0]);
         }).observe(document.body, { childList: true, subtree: true, characterData: true });
       });

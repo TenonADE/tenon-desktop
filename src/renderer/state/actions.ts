@@ -40,7 +40,7 @@ import { joinList, t } from "../i18n";
 
 export function errorText(error: unknown): string {
   if (error instanceof RequestError && error.error.type === "UnsupportedCapability") {
-    return error.error.message ?? t("error.capability", { capability: error.error.capability });
+    return error.error.message ?? t("error.capability");
   }
   if (error instanceof RequestError && error.error.type === "CommandError") {
     const { code, message } = error.error;
@@ -335,7 +335,7 @@ export function retryLoad(id: string): void {
 
 /** 用命令返回的 Session 更新本地记录，例如无人值守开关。 */
 function putSession(id: string, session: Session): void {
-  if (session.id !== id) throw new Error(t("client.badResponse", { expected: id, actual: session.id }));
+  if (session.id !== id) throw new Error(t("client.badResponse"));
   updateSlice(id, (slice) => ({ ...slice, session }));
 }
 

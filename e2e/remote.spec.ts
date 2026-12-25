@@ -24,7 +24,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await enable.getByRole("button", { name: "在两台电脑上启用" }).click();
     await expect(enable).toHaveCount(0);
     await expect(target).toHaveAttribute("aria-checked", "true");
-    await expect(target).toContainText("镜像 · remote-hand · 完全档");
+    await expect(target).toContainText("镜像 · remote-hand · 完全权限");
     await shot(page, "remote-new-session");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Codex · MacBook · 镜像" })).toBeVisible();

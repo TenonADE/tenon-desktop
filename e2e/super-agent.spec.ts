@@ -209,7 +209,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await send(page, "再看一眼");
     await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
     await agentSettings(page);
-    await expect(view.getByRole("checkbox", { name: "绑定 Memory" })).toBeDisabled();
+    await expect(view.getByRole("checkbox", { name: "使用 Memory" })).toBeDisabled();
     await expect(view.getByRole("checkbox", { name: "允许助手交办任务" })).toBeDisabled();
     await expect(view.getByText("这一轮结束后才能换助手继续")).toBeVisible();
     await expect(view.getByText("等这次回复结束后再整理")).toBeVisible();
@@ -229,7 +229,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await header.getByRole("button", { name: "任务设置" }).click();
     const dialog = page.getByRole("dialog", { name: "任务设置" });
     await expect(dialog).toContainText("能否继续交办可以");
-    await expect(dialog.getByRole("checkbox", { name: "绑定 Memory" })).toBeVisible();
+    await expect(dialog.getByRole("checkbox", { name: "使用 Memory" })).toBeVisible();
     await expect(dialog).not.toContainText("角色说明");
     await shot(page, "super-agent-regular-dialog");
   });

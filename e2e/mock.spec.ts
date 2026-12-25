@@ -146,10 +146,10 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await page.getByRole("menuitemradio", { name: /^pi\/personal/ }).click();
     await page.keyboard.press("Escape");
     const hint = page.getByRole("note");
-    await expect(hint).toContainText("本机没有找到 pi CLI，请自行安装");
+    await expect(hint).toContainText("没有找到 pi，请先安装");
     await hint.getByRole("button", { name: "刷新" }).click();
     await expect(hint.getByRole("button", { name: "刷新" })).toBeEnabled();
-    await expect(hint).toContainText("自行安装");
+    await expect(hint).toContainText("请先安装");
 
     // 普通项目选择器里没有临时工作区。
     await page.getByRole("button", { name: "tenon", exact: true }).click();

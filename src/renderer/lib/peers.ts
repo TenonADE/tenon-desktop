@@ -13,7 +13,7 @@ export const peerErrorHint = (code: string | undefined) => {
 
 export const accessLabel = (access: PeerAccess) => t(`peer.access.${access}`);
 
-/** 授权档位，例如“完全档”。 */
+/** 授权档位，例如“完全权限”。 */
 export const accessLevel = (access: PeerAccess) => t("peer.level", { access: accessLabel(access) });
 
 /** 对端当前状态的说明。在线且能力齐全时返回 undefined。 */

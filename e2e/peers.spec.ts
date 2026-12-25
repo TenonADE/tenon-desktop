@@ -230,11 +230,11 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         await expect(allow).toBeEnabled();
         if (await allow.isChecked()) await allow.click();
         await expect(allow).not.toBeChecked();
-        await expect(rowB.getByRole("alert")).toContainText("目标电脑尚未授权本机");
+        await expect(rowB.getByRole("alert")).toContainText("那台电脑还没允许这台交办");
         await allow.click();
         await expect(allow).toBeChecked();
         await expect(rowA.getByRole("radio", { name: "完全" })).toBeChecked();
-        await expect(rowA).toContainText("不提供操作系统级隔离");
+        await expect(rowA).toContainText("不能把它和系统隔开");
         await shot(pageB, "peers-b-risk");
         await rowA.getByRole("radio", { name: "协作" }).click();
         await expect(rowA.getByRole("radio", { name: "协作" })).toBeChecked();
@@ -341,7 +341,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(page.locator("header")).toContainText("请 B 机核对测试命令");
       await expect(card).toContainText("状态未知");
       await expect(card).toContainText("结果不明");
-      await expect(card).toContainText("目标电脑离线");
+      await expect(card).toContainText("那台电脑离线");
       await shot(page, "peers-card-unknown");
       await page.getByRole("button", { name: "取消交办" }).click();
       await expect(card).toContainText("取消待确认");

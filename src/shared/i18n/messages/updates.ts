@@ -139,7 +139,7 @@ export const updates = messages({
   "update.location": "Install Tenon at /Applications/Tenon.app and make sure you have permission to replace it.",
   "update.download": "Could not download the update. Check your network or try again later.",
   "update.signature": "App signature verification failed. Update canceled.",
-  "update.busy": "The daemon is running tasks",
+  "update.busy": "The background service is running tasks",
   "update.interrupt": "Updating now will interrupt running tasks and background commands.",
   "update.checking": "Checking…",
   "update.running": "Updating…",

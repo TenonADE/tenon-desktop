@@ -68,7 +68,7 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
     await page.locator("header").getByRole("button", { name: "任务设置" }).click();
     const settings = page.getByRole("dialog", { name: "任务设置" });
     await expect(settings).toContainText("Memory 已对所有任务生效");
-    await expect(settings.getByRole("checkbox", { name: "绑定 Memory" })).toHaveCount(0);
+    await expect(settings.getByRole("checkbox", { name: "使用 Memory" })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     await newAgent(page, "发布", [], "启用 Domo");
@@ -91,7 +91,7 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     await send(page, "列出负责项目");
     await expect(page.getByRole("main").getByText("完成：sample、website")).toBeVisible();
     const settings = await agentSettings(page);
-    const bound = settings.getByRole("checkbox", { name: "绑定 Memory" });
+    const bound = settings.getByRole("checkbox", { name: "使用 Memory" });
     await expect(bound).toBeChecked();
     await expect(settings.getByRole("checkbox", { name: "sample" })).toBeChecked();
     const website = settings.getByRole("checkbox", { name: "website" });
@@ -130,7 +130,7 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     await expect(page.getByRole("main").getByText("完成：先看看项目")).toBeVisible();
     await page.locator("header").getByRole("button", { name: "任务设置" }).click();
     const dialog = page.getByRole("dialog", { name: "任务设置" });
-    const memory = dialog.getByRole("checkbox", { name: "绑定 Memory" });
+    const memory = dialog.getByRole("checkbox", { name: "使用 Memory" });
     await expect(memory).not.toBeChecked();
     await expect(dialog).not.toContainText("plugin:memory");
     await memory.click();

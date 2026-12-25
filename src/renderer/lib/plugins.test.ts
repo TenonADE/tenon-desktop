@@ -36,16 +36,16 @@ const info = (manifest: PluginManifest, status: PluginInfo["status"] = "disabled
 describe("contributionRows", () => {
   it("逐项列出全部贡献，每个工具单独一行", () => {
     expect(contributionRows(FULL).map((row) => row.label)).toEqual([
-      "工作区提供者",
-      "轮次钩子：轮次开始前、轮次结束前",
+      "准备任务的工作文件夹",
+      "每一轮自动运行：开始前、结束前",
       "跨电脑通道",
-      "协调角色",
-      "向绑定任务发消息",
+      "协调其他任务",
+      "给任务发消息",
       "查看用量",
       "Domo 整理对话时带上内容",
-      "任务说明",
-      "任务工具 tool_a",
-      "任务工具 tool_b",
+      "给助手的说明",
+      "给助手的工具 tool_a",
+      "给助手的工具 tool_b",
       "命令 /full:check",
       "面板「队列」",
       "面板「文件」",
@@ -54,7 +54,7 @@ describe("contributionRows", () => {
       "用「文件」打开文件、改动",
       "动作「执行」",
     ]);
-    expect(contributionRows(FULL).find((row) => row.label === "任务说明")?.detail).toBe("【说明】只做交代的事。");
+    expect(contributionRows(FULL).find((row) => row.label === "给助手的说明")?.detail).toBe("【说明】只做交代的事。");
   });
 
   it("没有贡献时为空", () => {
@@ -85,7 +85,7 @@ describe("会话绑定", () => {
     expect(bindingBlocked(idle)).toBeUndefined();
     expect(bindingBlocked({ ...idle, activeTurnId: "t1" })).toBe("这一轮结束后才能修改");
     expect(bindingBlocked({ ...idle, sending: true })).toBe("这一轮结束后才能修改");
-    expect(bindingBlocked({ ...idle, session: { ...session, readOnly: true } })).toBe("只读任务不能绑定插件");
+    expect(bindingBlocked({ ...idle, session: { ...session, readOnly: true } })).toBe("只读任务不能使用插件");
     expect(bindingBlocked(emptySlice("s"))).toBeDefined();
   });
 

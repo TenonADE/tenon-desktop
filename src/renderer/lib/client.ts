@@ -679,7 +679,7 @@ export class ProtocolClient {
             options.onPlugins?.({ type: "PluginUpdated", pluginId: plugin.manifest.id, plugin });
           }
           request.resolve(message.result);
-        } else request.reject(new Error(t("client.badResponse", { expected: request.expected, actual: message.result.type })));
+        } else request.reject(new Error(t("client.badResponse")));
         return;
       }
       case "Error": {
@@ -737,7 +737,7 @@ export class ProtocolClient {
       chosen = null;
     }
     if (chosen !== message.version) {
-      return refuse(t("client.versionMismatch", { server: message.version, chosen: String(chosen) }));
+      return refuse(t("client.versionMismatch"));
     }
     clearTimeout(link.welcomeTimer);
     link.ready = true;

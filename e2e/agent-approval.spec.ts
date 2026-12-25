@@ -15,7 +15,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     const superAgent = settings.getByRole("checkbox", { name: "Domo 审批" });
     await expect(sessions).not.toBeChecked();
     await expect(superAgent).toBeChecked();
-    await expect(settings).toContainText("提问、密文、表单和网址确认始终交给你");
+    await expect(settings).toContainText("提问、密码、表单和网址确认始终交给你");
     await shot(page, "agent-approval-settings-zh");
     await sessions.click();
     await superAgent.click();

@@ -123,7 +123,7 @@ describe("插件整页", () => {
 describe("安装预览", () => {
   it("列出清单的全部贡献", () => {
     const html = renderToStaticMarkup(<Contributions manifest={superAgent} />);
-    for (const text of ["协调角色", "向绑定任务发消息", "任务工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "崩溃后不自动重启"]) {
+    for (const text of ["协调其他任务", "给任务发消息", "给助手的工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "出错退出后不会自动重启"]) {
       expect(html).toContain(text);
     }
   });
@@ -200,10 +200,10 @@ describe("内置插件开关", () => {
   it("任务设置里，记忆可以单独打开；对所有任务生效时只说明", () => {
     const plugins = [{ pluginId: "super-agent" }, { pluginId: "memory" }];
     seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins } }) } });
-    expect(renderToStaticMarkup(<Bindings />)).toMatch(/aria-label="绑定 Memory"[^>]*checked/);
+    expect(renderToStaticMarkup(<Bindings />)).toMatch(/aria-label="使用 Memory"[^>]*checked/);
     seed({ plugins: [installed, { ...memory, autoBind: true }] });
     const html = renderToStaticMarkup(<Bindings />);
-    expect(html).not.toContain("绑定 Memory");
+    expect(html).not.toContain("使用 Memory");
     expect(html).toContain("Memory 已对所有任务生效");
   });
 });
@@ -213,15 +213,15 @@ describe("会话绑定", () => {
     seed({ ...online, plugins: [memory], sessions: { s: slice({ activeTurnId: "t1", session: { ...session, plugins: [] } }) } });
     const html = renderToStaticMarkup(<Bindings />);
     expect(html).toContain("这一轮结束后才能修改");
-    expect(html).toMatch(/aria-label="绑定 Memory"[^>]*disabled/);
+    expect(html).toMatch(/aria-label="使用 Memory"[^>]*disabled/);
   });
 
   it("绑定只有开关，没有代批选项；总管只能新建，不在这里绑定", () => {
     seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins: [{ pluginId: "memory" }] } }) } });
     const html = renderToStaticMarkup(<Bindings />);
-    expect(html).toMatch(/aria-label="绑定 Memory"[^>]*checked/);
+    expect(html).toMatch(/aria-label="使用 Memory"[^>]*checked/);
     expect(html).not.toContain("代批");
-    expect(html).not.toContain("绑定 Domo");
+    expect(html).not.toContain("使用 Domo");
   });
 
   const provider: PluginInfo = {
@@ -233,8 +233,8 @@ describe("会话绑定", () => {
     const remote = { peerId: "peer-b", workspaceProvider: "remote-hand" };
     seed({ ...online, plugins: [memory, provider], sessions: { s: slice({ session: { ...session, remote } }) } });
     const html = renderToStaticMarkup(<Bindings />);
-    expect(html).toContain('aria-label="绑定 Memory"');
-    expect(html).not.toContain("绑定 Remote hand");
+    expect(html).toContain('aria-label="使用 Memory"');
+    expect(html).not.toContain("使用 Remote hand");
     expect(html).toContain("工作区由 Remote hand 提供");
     expect(html).not.toContain("解绑");
   });

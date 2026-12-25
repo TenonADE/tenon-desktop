@@ -60,7 +60,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(plugins.getByText("运行中")).toBeVisible();
     await plugins.getByRole("checkbox", { name: "跨电脑通道" }).click();
     const peer = page.getByRole("dialog", { name: "打开 Remote hand 的跨电脑通道？" });
-    await expect(peer).toContainText("对本机的授权须为完全档");
+    await expect(peer).toContainText("把这台的交办权限设为“完全”");
     await peer.getByRole("button", { name: "打开" }).click();
     await expect(plugins.getByRole("checkbox", { name: "跨电脑通道" })).toBeChecked();
     await plugins.getByRole("button", { name: "返回" }).click();
@@ -71,10 +71,10 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await plugins.getByRole("button", { name: "从目录安装…" }).click();
     const preview = page.getByRole("dialog", { name: "安装 Probe？" });
     await expect(preview).toContainText("/Users/demo/plugins/probe");
-    await expect(preview).toContainText("任务工具 probe_echo");
+    await expect(preview).toContainText("给助手的工具 probe_echo");
     await expect(preview).toContainText("动作「回显」");
     await expect(preview).toContainText("面板「最近消息」");
-    await expect(preview).toContainText(/估算附加内容约 \d+ tokens/);
+    await expect(preview).toContainText(/每次约多占 \d+ tokens（估算）/);
     await shot(page, "plugins-preview");
     await preview.getByRole("button", { name: "安装" }).click();
     const probe = plugins.getByRole("listitem", { name: "插件 Probe" });
@@ -93,9 +93,9 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await shot(page, "plugins-wake");
     const session = await agentSettings(page);
     // 总管只能新建，插件列表里没有它自己的开关。
-    await expect(session.getByRole("checkbox", { name: "绑定 Domo" })).toHaveCount(0);
+    await expect(session.getByRole("checkbox", { name: "使用 Domo" })).toHaveCount(0);
     await expect(session).toContainText("plugin:super-agent · task");
-    await session.getByRole("checkbox", { name: "绑定 Probe" }).click();
+    await session.getByRole("checkbox", { name: "使用 Probe" }).click();
     await expect(session).toContainText("plugin:probe · probe_echo");
     await shot(page, "plugins-session-settings");
     await page.keyboard.press("Escape");
@@ -112,7 +112,7 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await expect(page.getByRole("main").getByText(/收到：「协调发布前检查」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
     await agentSettings(page);
-    await expect(session.getByRole("checkbox", { name: "绑定 Memory" })).toBeChecked();
+    await expect(session.getByRole("checkbox", { name: "使用 Memory" })).toBeChecked();
   });
 });
 
