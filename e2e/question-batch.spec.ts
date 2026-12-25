@@ -228,6 +228,7 @@ test("真实 daemon · 开启后普通对话和 Domo 主对话用同一种提问
       await expect(cards).toBeChecked({ checked: !enabled });
       await cards.click();
       await expect(cards).toBeChecked({ checked: enabled });
+      if (enabled) await shot(page, "question-cards-setting");
       await page.keyboard.press("Escape");
     };
     const needs = nav(page).getByRole("button", { name: /件需要你$/ });
