@@ -1,17 +1,17 @@
 // ⌘K 命令面板：找对话、项目和已归档的对话，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import {
-  CircleHalfIcon, FolderPlusIcon, GearSixIcon, ListDashesIcon, NotePencilIcon, PuzzlePieceIcon, SidebarSimpleIcon, TreeStructureIcon,
+  CaretDownIcon, CircleHalfIcon, FolderPlusIcon, GearSixIcon, ListDashesIcon, NotePencilIcon, PuzzlePieceIcon, SidebarSimpleIcon, TreeStructureIcon,
   type Icon as IconType,
 } from "@phosphor-icons/react";
-import type { Session } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Kbd } from "@/components/ui/kbd";
 import { Pill } from "@/components/ui/pill";
 import { HostPlace, ProjectIcon } from "@/components/ui/place-icons";
-import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
+import { SearchDialog, SearchEmpty, SearchField, SearchHints, SearchMissing, searchItem, searchList } from "@/components/ui/search-dialog";
 import { t, useT } from "@/i18n";
-import { matches, searchProjects, searchTasks, type PaletteProject, type PaletteTask } from "@/lib/palette";
+import { matches, pageGroups, searchProjects, searchTasks, type MoreRow, type PaletteProject, type PaletteTask, type ResultGroup } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
 import { listArchived, pickProject, newDraft, openSession, selectSession, setPage } from "@/state/actions";
 import { togglePanels, toggleSidebar } from "@/state/layout";
@@ -32,8 +32,10 @@ interface Action {
 /** 已归档的对话不在侧栏里，打开后可以恢复。 */
 interface ArchivedTask extends PaletteTask {
   archived: true;
+  updatedAt: number;
 }
-type Item = PaletteTask | ArchivedTask | PaletteProject | Action;
+type Found = PaletteTask | ArchivedTask | PaletteProject | Action;
+type Item = Found | MoreRow;
 
 const tasksOf = (state: AppState, shown: string[]): PaletteTask[] => state.sessionOrder.filter((id) => shown.includes(state.sessions[id]?.hostId ?? "")).map((id) => {
   return { id, title: titleOf(state.sessions[id]?.session), status: selectRowStatus(state, id), project: belongsTo(state, id) };
@@ -69,10 +71,16 @@ function useActions(): Action[] {
 
 /** 能在里面新建对话的项目，离线电脑上的不列。 */
 const projectsOf = (state: AppState, shown: string[]): PaletteProject[] => shown.flatMap((hostId) => {
-  const { connection, projects } = state.hosts[hostId]!;
-  return connection.status !== "open" ? [] : projects.filter((project) => !isScratch(project))
+  const host = state.hosts[hostId];
+  return host?.connection.status !== "open" ? [] : host.projects.filter((project) => !isScratch(project))
     .map(({ id, name, path }) => ({ id: `${hostId}/${id}`, title: name, path, projectId: id, hostId }));
 });
+
+/** 后读到的接在后面，已有的保持原样，正选中的一项不会变。 */
+const merge = <T extends { id: string }>(old: T[], next: T[]) => {
+  const fresh = next.filter(({ id }) => !old.some((item) => item.id === id));
+  return fresh.length ? [...old, ...fresh] : old;
+};
 
 function ProjectRow({ item }: { item: PaletteProject }) {
   const project = useApp((state) => state.hosts[item.hostId]?.projects.find(({ id }) => id === item.projectId));
@@ -95,31 +103,40 @@ function TaskStatus({ id }: { id: string }) {
 function Palette({ close }: { close(): void }) {
   useT();
   const [query, setQuery] = useState("");
-  // 打开时取一次，任务状态变化时列表不会在选择途中换位置。
-  const [tasks] = useState(() => tasksOf(useApp.getState(), shownHostIds(useApp.getState().hosts)));
-  const [projects] = useState(() => projectsOf(useApp.getState(), shownHostIds(useApp.getState().hosts)));
-  // 开始输入才去读已归档的。
+  const [pages, setPages] = useState<Record<string, number>>({});
+  const shown = useShownHosts();
+  // 打开时取一次，任务状态变化时列表不会在选择途中换位置。之后只补上刚连上的电脑读到的。
+  const [tasks, setTasks] = useState(() => tasksOf(useApp.getState(), shown));
+  const [projects, setProjects] = useState(() => projectsOf(useApp.getState(), shown));
+  const online = useApp(useShallow((state) => shown.filter((id) => state.hosts[id]?.connection.status === "open")));
+  useEffect(() => useApp.subscribe((state, before) => {
+    if (state.sessionOrder !== before.sessionOrder) setTasks((old) => merge(old, tasksOf(state, shownHostIds(state.hosts))));
+    if (state.hosts !== before.hosts) setProjects((old) => merge(old, projectsOf(state, shownHostIds(state.hosts))));
+  }), []);
+  // 开始输入才去读已归档的，又有电脑连上时重读。
   const typed = !!query.trim();
   const [archived, setArchived] = useState<ArchivedTask[]>();
   useEffect(() => {
     if (!typed) return;
     void listArchived().then((list) => {
       const state = useApp.getState();
-      const shown = shownHostIds(state.hosts);
-      const recent = (session: Session) => session.updatedAt ?? session.createdAt ?? 0;
-      setArchived(list.filter(({ id }) => shown.includes(state.sessions[id]?.hostId ?? "")).toSorted((a, b) => recent(b) - recent(a))
-        .map((session) => ({ id: session.id, title: titleOf(session), project: belongsTo(state, session.id), status: "idle", archived: true })));
+      const found = list.filter(({ id }) => online.includes(state.sessions[id]?.hostId ?? "")).map((session): ArchivedTask => ({
+        id: session.id, title: titleOf(session), project: belongsTo(state, session.id), status: "idle", archived: true, updatedAt: session.updatedAt ?? session.createdAt ?? 0,
+      }));
+      setArchived((old = []) => merge(old, found).toSorted((a, b) => b.updatedAt - a.updatedAt));
     });
-  }, [typed]);
+  }, [typed, online]);
   const actions = useActions().filter((action) => matches(query, action.title));
-  const groups = [
-    { label: t(typed ? "palette.tasks" : "palette.recent"), items: searchTasks(tasks, query) as Item[] },
-    { label: t("palette.projects"), items: searchProjects(projects, query) as Item[] },
-    { label: t("palette.actions"), items: actions as Item[] },
+  const results: ResultGroup<Found>[] = [
+    { id: "tasks", label: t(typed ? "palette.tasks" : "palette.recent"), items: searchTasks(tasks, query), limit: 20 },
+    { id: "projects", label: t("palette.projects"), items: searchProjects(projects, query), limit: 6 },
+    { id: "actions", label: t("palette.actions"), items: actions, limit: 20 },
     // 晚一步才读到，放在最后，不会把正选中的一项挤走。
-    { label: t("archived.title"), items: (typed ? searchTasks(archived ?? [], query).slice(0, 6) : []) as Item[] },
-  ].filter((group) => group.items.length > 0);
+    { id: "archived", label: t("archived.title"), items: typed ? searchTasks(archived ?? [], query) : [], limit: 6 },
+  ];
+  const groups = pageGroups(results, pages);
   const choose = (item: Item) => {
+    if ("more" in item) return setPages((old) => ({ ...old, [item.more]: (old[item.more] ?? 0) + 1 }));
     close();
     if ("run" in item) item.run();
     else if ("projectId" in item) newDraft({ hostId: item.hostId, projectId: item.projectId });
@@ -131,13 +148,17 @@ function Palette({ close }: { close(): void }) {
       open inline items={groups} filter={null} autoHighlight="always" keepHighlight
       itemToStringValue={(item: Item) => item.title}
       value={query}
-      onValueChange={(value, details) => { if (details.reason !== "item-press") setQuery(value); }}
+      onValueChange={(value, details) => {
+        if (details.reason === "item-press") return;
+        setQuery(value);
+        setPages({});
+      }}
     >
       <SearchField label={t("palette.title")} placeholder={t("palette.placeholder")} />
       <SearchEmpty show={groups.length === 0 && archived !== undefined} hint={t("palette.nothing")} />
       <Autocomplete.List className={searchList}>
         {(group: (typeof groups)[number]) => (
-          <Autocomplete.Group key={group.label} items={group.items}>
+          <Autocomplete.Group key={group.id} items={group.items}>
             <Autocomplete.GroupLabel className="px-2.5 pt-2 pb-1 text-meta text-fg-subtle">{group.label}</Autocomplete.GroupLabel>
             <Autocomplete.Collection>
               {(item: Item) => (
@@ -145,7 +166,9 @@ function Palette({ close }: { close(): void }) {
                   key={item.id} value={item} onClick={() => choose(item)}
                   className={searchItem}
                 >
-                  {"projectId" in item ? <ProjectRow item={item} /> : (
+                  {"more" in item ? (
+                    <><CaretDownIcon aria-hidden className="size-icon-toolbar shrink-0 p-0.5 text-fg-subtle" /><span className="text-fg-muted">{t("sidebar.showMore", { count: item.count })}</span></>
+                  ) : "projectId" in item ? <ProjectRow item={item} /> : (
                     <>
                       {"run" in item ? <item.icon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" /> : <TaskMark id={item.id} />}
                       <span className="min-w-0 flex-1 truncate">{item.title}</span>
@@ -163,6 +186,7 @@ function Palette({ close }: { close(): void }) {
           </Autocomplete.Group>
         )}
       </Autocomplete.List>
+      {typed && <SearchMissing hostIds={shown.filter((id) => !online.includes(id))} />}
       <SearchHints />
     </Autocomplete.Root>
   );

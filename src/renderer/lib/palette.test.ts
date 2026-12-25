@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { searchProjects, searchTasks, type PaletteTask } from "./palette";
+import { pageGroups, searchProjects, searchTasks, type PaletteTask } from "./palette";
 
 const task = (id: string, title: string, project: string, status: PaletteTask["status"] = "idle"): PaletteTask => ({ id, title, project, status });
 const tasks = [
@@ -23,4 +23,13 @@ it("项目按名称和路径找，名称相符的在前，没有输入时不列"
   const projects = [project("docs", "~/website/docs"), project("website", "~/website"), project("tenon", "~/tenon")];
   expect(searchProjects(projects, "WEB").map(({ id }) => id)).toEqual(["website", "docs"]);
   expect(searchProjects(projects, " ")).toEqual([]);
+});
+
+it("一组放不下时末尾写还能显示几个，点过后每次多列 20 个；空的组不列", () => {
+  const items = Array.from({ length: 31 }, (_, index) => ({ id: "s" + index }));
+  const groups = [{ id: "projects", label: "项目", items: [], limit: 6 }, { id: "archived", label: "已归档", items, limit: 6 }];
+  const page = (times: number) => pageGroups(groups, { archived: times }).map(({ id, items: rows }) => [id, rows.length, rows.at(-1)]);
+  expect(page(0)).toEqual([["archived", 7, expect.objectContaining({ more: "archived", count: 20 })]]);
+  expect(page(1)).toEqual([["archived", 27, expect.objectContaining({ more: "archived", count: 5 })]]);
+  expect(page(2)).toEqual([["archived", 31, { id: "s30" }]]);
 });

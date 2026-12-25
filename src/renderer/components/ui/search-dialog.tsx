@@ -1,9 +1,11 @@
 // 带搜索框的列表弹窗，命令面板和浏览记录共用。内容放在 Autocomplete.Root 里。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { MagnifyingGlassIcon, PlugsIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
-import { useT } from "@/i18n";
+import { useShallow } from "zustand/react/shallow";
+import { joinList, useT } from "@/i18n";
+import { useApp } from "@/state/store";
 import { Kbd } from "./kbd";
 
 export const searchList = "max-h-[min(420px,50vh)] scroll-py-1.5 overflow-y-auto p-1.5 empty:hidden";
@@ -26,6 +28,17 @@ export function SearchField({ label, placeholder }: { label: string; placeholder
 export function SearchEmpty({ show, hint }: { show: boolean; hint?: string }) {
   const t = useT();
   return <Autocomplete.Empty className="px-4.5 py-7 text-center text-fg-subtle empty:hidden">{show && (hint ?? t("palette.empty"))}</Autocomplete.Empty>;
+}
+
+/** 列表下面写明哪些电脑没搜全，hostIds 为空时不显示。连上后由调用方补搜。 */
+export function SearchMissing({ hostIds }: { hostIds: string[] }) {
+  const t = useT();
+  const names = useApp(useShallow((state) => hostIds.map((id) => state.hosts[id]?.name ?? "")));
+  return (
+    <p role="status" className="flex items-start gap-2 border-t border-line-subtle px-4.5 py-2 text-meta text-fg-muted empty:hidden">
+      {names.length > 0 && <><PlugsIcon aria-hidden className="mt-0.5 size-icon shrink-0" />{t("palette.missing", { names: joinList(names) })}</>}
+    </p>
+  );
 }
 
 function Hint({ keys, children }: { keys: string[]; children: ReactNode }) {
