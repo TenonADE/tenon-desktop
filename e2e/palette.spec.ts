@@ -66,3 +66,13 @@ test("模拟 daemon · 搜索：没连上的电脑写明没有搜到，面板开
     await expect(palette(page).getByRole("combobox")).toHaveValue("mobile");
   });
 });
+
+test("模拟 daemon · 引用对话：普通对话派出的任务也写明派出方", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(box(page)).toBeFocused();
+    await box(page).fill("@受托");
+    await expect(page.getByRole("option", { name: /受托：跑基准/ })).toContainText("并行跑基准");
+    await shot(page, "mention-dispatcher");
+  });
+});

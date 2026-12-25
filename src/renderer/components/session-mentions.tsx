@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, belongsTo, capitalize, composerHost, hostPeerId, managedNames, peerHostName, titleOf, useApp, type AppState } from "@/state/store";
+import { agentBehind, belongsTo, capitalize, composerHost, dispatcherOf, hostPeerId, managedNames, peerHostName, titleOf, useApp, type AppState } from "@/state/store";
 import { joinList, t as translate, useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
@@ -29,10 +29,10 @@ export function mentionAt(text: string, caret: number) {
   if (!/[\r\n]/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
-/** 对话在哪个项目，和哪个 Domo 有关：Domo 写它负责的项目，派出的写是谁派的。 */
+/** 对话在哪个项目，和谁有关：Domo 写它负责的项目，派出的写是哪个 Domo 或对话派的。 */
 function whereIs(state: AppState, id: string): string {
-  const agent = agentBehind(state, id);
-  const more = agent ? translate("sidebar.dispatchedBy", { name: titleOf(state.sessions[agent]?.session) })
+  const from = agentBehind(state, id) ?? dispatcherOf(state, id)?.id;
+  const more = from ? translate("sidebar.dispatchedBy", { name: titleOf(state.sessions[from]?.session) })
     : !state.sessions[id]?.session?.topicOf && joinList(managedNames(state, id) ?? []);
   return [belongsTo(state, id), more].filter(Boolean).join(" · ");
 }
