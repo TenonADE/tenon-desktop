@@ -110,6 +110,30 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
   });
 });
 
+test("任务概览 · 大字号的正文栏更宽，放不下时收成弹层，不压窄正文", async () => {
+  await withDesktop("mock", async (start, _home, electron) => {
+    const page = await start();
+    const lane = async () => Math.round((await box(page.locator(".tn-lane").first())).width);
+    const size = async (name: string) => {
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      await page.getByRole("button", { name: "外观", exact: true }).click();
+      await page.getByRole("radio", { name, exact: true }).click();
+      await page.getByRole("button", { name: "返回", exact: true }).click();
+    };
+    await resize(electron(), page, 1500, 800);
+    await showOlder(page);
+    await open(page, "登录改成验证码方式");
+    await expect(card(page)).toBeVisible();
+    await size("大");
+    await expect(button(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(card(page)).toHaveCount(0);
+    expect(await lane()).toBe(906);
+    await resize(electron(), page, 1620, 800);
+    await expect(card(page)).toBeVisible();
+    expect(await lane()).toBe(906);
+  });
+});
+
 test("任务概览 · 各段内容，点文件和命令跳到消息流里的位置", async () => {
   await withDesktop("mock", async (start, home, electron) => {
     const page = await start();

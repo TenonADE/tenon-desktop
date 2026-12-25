@@ -3,8 +3,6 @@ import { useT } from "@/i18n";
 import { setOverviewSpace, useShell } from "@/state/shell";
 import { OverviewSections } from "./sections";
 
-/** 正文栏的完整宽度，与 .tn-lane 一致。 */
-const LANE = 800;
 /** 卡片宽 264，加右边距 12。 */
 const ASIDE = 276;
 
@@ -15,7 +13,11 @@ export function WithOverview({ sessionId, children }: { sessionId: string; child
   const shown = useShell((state) => state.overviewSpace === "wide" && state.overview);
   useLayoutEffect(() => {
     const node = frame.current!;
-    const measure = () => setOverviewSpace(node.clientWidth >= LANE + ASIDE ? "wide" : "narrow");
+    const measure = () => {
+      // 正文栏的完整宽度跟着字号变，从样式里读。
+      const lane = parseFloat(getComputedStyle(node.querySelector(".tn-lane")!).maxWidth);
+      setOverviewSpace(node.clientWidth >= lane + ASIDE ? "wide" : "narrow");
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
