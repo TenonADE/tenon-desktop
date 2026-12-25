@@ -113,7 +113,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     // 交接留在同一会话，标题栏的 Runtime 跟随最后一次交接。
     await nav.getByText("整理发布检查表（交接）").click();
     await expect(page.getByText("换助手 · Claude → Codex · 接着原来的对话")).toBeVisible();
-    await expect(page.getByText("换助手 · Codex → Claude · 带上了最近约 12 token 的对话")).toBeVisible();
+    await expect(page.getByText("换助手 · Codex → Claude · 附带之前约 12 token 的对话")).toBeVisible();
     await expect(page.locator("header").getByText("Claude")).toBeVisible();
     await shot(page, "mock-handoff");
   });

@@ -96,7 +96,7 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       await page.keyboard.press("Escape");
       await send(page, "看一下项目");
       // 镜像任务的说明随消息发送，会被模拟驱动复述，这里只看写回完成。
-      await expect(page.getByText(/^Remote hand · 助手做完后 · 已完成/)).toBeVisible();
+      await expect(page.getByText(/^Remote hand · 这一轮结束时 · 已完成/)).toBeVisible();
       await expect(page.locator("header").getByText("在 b-host 上运行 · 镜像")).toBeVisible();
 
       await page.getByRole("button", { name: "新任务", exact: true }).click();

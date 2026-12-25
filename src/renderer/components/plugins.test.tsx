@@ -311,7 +311,7 @@ describe("审批", () => {
     expect(html).toContain("不确定助手有没有收到这个回答");
     expect(html).toContain("蓝色");
     expect(html).not.toContain("已回答");
-    expect(renderToStaticMarkup(<QuestionCard item={{ ...item, status: "pending" }} />)).toContain("已提交，等助手收到");
+    expect(renderToStaticMarkup(<QuestionCard item={{ ...item, status: "pending" }} />)).toContain("已提交，等助手确认收到");
   });
 
   it("只在别的设备上作答时写明设备", () => {
@@ -377,7 +377,7 @@ describe("插件活动", () => {
   it("一行显示插件名、阶段、状态和最新进度", () => {
     seed({ ...online, sessions: { s: slice({}) } });
     const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={activity} />);
-    expect(html).toContain("Domo · 助手做完后 · 进行中 · 正在写回");
+    expect(html).toContain("Domo · 这一轮结束时 · 进行中 · 正在写回");
   });
 
   it("没有进度文字时只到状态；插件未安装时显示插件 ID", () => {

@@ -72,8 +72,8 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await showAll(page);
     await nav.getByText("镜像：修复登录页暗色样式").click();
     await expect(page.getByText("Remote hand · 准备工作文件夹 · 已完成 · 镜像就绪")).toBeVisible();
-    await expect(page.getByText("Remote hand · 助手开始前 · 已完成 · 同步镜像").first()).toBeVisible();
-    await expect(page.getByText("Remote hand · 助手做完后 · 失败 · 写回冲突：src/login.css")).toBeInViewport();
+    await expect(page.getByText("Remote hand · 这一轮开始前 · 已完成 · 同步镜像").first()).toBeVisible();
+    await expect(page.getByText("Remote hand · 这一轮结束时 · 失败 · 写回冲突：src/login.css")).toBeInViewport();
     await shot(page, "plugin-activity");
   });
 });

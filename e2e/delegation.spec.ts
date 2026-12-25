@@ -56,7 +56,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
 
       // 交接在轮次边界进行。回执唤醒的那一轮可能还没结束，重试到受理为止。
       await expect(() => tenon(home, "handoff", parent.id, "--runtime", worker)).toPass({ timeout: 15_000 });
-      await expect(page.getByText("换助手 · Lead → Worker · 带上了最近约", { exact: false })).toBeVisible();
+      await expect(page.getByText("换助手 · Lead → Worker · 附带之前约", { exact: false })).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();
       await shot(page, "delegation-handoff");
       await page.getByRole("button", { name: "新任务", exact: true }).click();

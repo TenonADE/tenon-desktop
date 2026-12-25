@@ -89,7 +89,7 @@ export const topics = messages({
   "topic.assistantOf": "Assistant for “{title}”: {name}",
   "topic.handed": "Sent to the main conversation",
   "topic.from": "From topic “{title}”",
-  "topic.times": "Conclusion #{count}",
+  "topic.times": "Result #{count}",
   "topic.outdated": "Updated since",
   "topic.delivered": "Received by the main conversation",
   "topic.undelivered": "Receipt by the main conversation unconfirmed",
