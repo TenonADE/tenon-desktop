@@ -34,10 +34,13 @@ it("后台服务不支持时不显示 relay 设置，内网开关照常，且无
 
 it("内网和 relay 任一开启就能生成邀请", () => {
   const relayStatus: RelayStatus = { type: "RelayStatus", enabled: true, url, state: "online" };
-  expect(panel(true)).not.toContain("生成邀请");
+  expect(panel(false)).toContain("开启并生成邀请");
+  expect(panel(true)).not.toContain("开启并生成邀请");
+  expect(panel(true, { relayStatus: { type: "RelayStatus", enabled: false } })).toContain("开启并生成邀请");
   expect(panel(true, { lanStatus: { type: "LanStatus", enabled: true, port: 43127 } })).toContain("生成邀请");
   const html = panel(true, { relayStatus });
   expect(html).toContain("生成邀请");
+  expect(html).not.toContain("开启并生成邀请");
   expect(html).toContain("已连接");
   expect(html).not.toContain("重试");
   expect(panel(true, { relayStatus: { ...relayStatus, state: "stopped", reason: "replaced" } })).toContain("重试");
@@ -59,6 +62,7 @@ it("单台电脑详情页清晰区分本机连接它与移除连接，且无 bg-
   const html = panel(false, {}, { macbook: remote }, "macbook");
   expect(html).toContain("本机连接它（我 → 它）");
   expect(html).toContain("移除连接");
+  expect(html).not.toContain("生成邀请");
   expect(html).toContain("MacBook");
   expect(html).not.toContain("bg-sunken");
 });

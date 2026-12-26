@@ -91,11 +91,12 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
     const settings = await openSettings(page, "电脑与连接");
     const allow = settings.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" });
     await expect(allow).not.toBeChecked();
-    await expect(settings.getByRole("button", { name: "生成邀请" })).toHaveCount(0);
-    await allow.click();
+    await expect(settings.getByRole("img", { name: "配对二维码" })).toHaveCount(0);
+    await settings.getByRole("button", { name: "开启并生成邀请" }).click();
     await expect(allow).toBeChecked();
     await expect(settings.getByText(/连接是单向的/)).toBeVisible();
-    await settings.getByRole("button", { name: "生成邀请" }).click();
+    await expect(settings.getByRole("img", { name: "配对二维码" })).toBeVisible();
+    await expect(settings.getByText(/二维码和链接共用同一份邀请/)).toBeVisible();
     await expect(settings.getByLabel("生成的配对链接")).toHaveValue(/^tenon:\/\/pair\?/);
     await expect(settings.getByText(/\d:\d\d 后过期/)).toBeVisible();
     await expect(settings.getByRole("button", { name: "复制链接" })).toBeEnabled();

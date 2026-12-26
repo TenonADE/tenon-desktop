@@ -67,6 +67,7 @@ export function Offer({ offer }: { offer: PairingOfferResult }) {
   const route = !relay ? "lan" : searchParams.has("addr") ? "both" : "relay";
   return (
     <div className="mt-3 flex flex-col gap-2">
+      <p className="text-meta text-fg-muted">{t("network.bothWays")}</p>
       <p className="text-meta text-fg-muted">{t(`host.route.${route}`)}</p>
       {relay && <p className="text-meta text-fg-muted">{t("host.relayUpgrade")}</p>}
       <QrCode text={offer.link} label={t("host.qrLabel")} />
@@ -103,11 +104,36 @@ function LocalAccess() {
   const relayControl = useApp((state) => state.hosts.local.features.relayControl);
   const relayEnabled = useApp((state) => relayControl && state.hosts.local.relayStatus?.enabled);
   const [busy, setBusy] = useState(false);
-  const [offer, setOffer] = useState<PairingOfferResult>();
+  const [offer, setOffer] = useState<{ ticket: PairingOfferResult; before: TrustedClient[] }>();
+  const [consumed, setConsumed] = useState(false);
+  const firstAccess = enabled === false && (!relayControl || relayEnabled === false);
+
+  // 手机配对不会发送电脑间的委派事件。仅在展示邀请期间刷新本机受信设备。
+  useEffect(() => {
+    if (!offer) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (stopped || Date.now() >= offer.ticket.expiresAt) return;
+      if (document.visibilityState === "visible") {
+        const clients = await listTrustedClients().catch(() => undefined);
+        if (stopped) return;
+        if (clients?.some(client => !offer.before.some(old => old.clientId === client.clientId && old.pairedAt === client.pairedAt))) {
+          setOffer(undefined);
+          setConsumed(true);
+          return;
+        }
+      }
+      timer = setTimeout(poll, 3000);
+    };
+    timer = setTimeout(poll, 3000);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [offer]);
 
   // 改设置或重新生成都会让旧邀请失效，先清掉。一次只做一件，免得显示改设置之前生成的邀请。
   async function run<T>(work: () => Promise<T>) {
     setBusy(true);
+    setConsumed(false);
     setOffer(undefined);
     try {
       return await work();
@@ -116,7 +142,11 @@ function LocalAccess() {
     }
   }
   const toggle = (next: boolean) => run(() => setLanEnabled(next)).catch((error) => toastError(t("network.changeFailed"), errorText(error)));
-  const generate = () => run(createPairingOffer).then(setOffer, (error) => toastError(t("host.offerFailed"), errorText(error)));
+  const generate = () => run(async () => {
+    if (firstAccess) await setLanEnabled(true);
+    const before = await listTrustedClients();
+    return { before, ticket: await createPairingOffer() };
+  }).then(setOffer, (error) => toastError(t("host.offerFailed"), errorText(error)));
 
   return (
     <SettingsGroup title={t("network.access")}>
@@ -136,15 +166,16 @@ function LocalAccess() {
       />
       {relayControl && <RelaySetting busy={busy} save={(change) => run(() => setRelay(change))} />}
       {(enabled || relayEnabled) && <AutostartHint />}
-      {(enabled || relayEnabled) && (
+      {(firstAccess || enabled || relayEnabled) && (
         <div className="border-t border-line-subtle py-3">
           <div className="flex flex-wrap items-start gap-3">
-            <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t("network.offerDesc")}</p>
+            <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t(firstAccess ? "network.openInviteNote" : "network.offerDesc")}</p>
             <Button size="sm" disabled={busy} onClick={() => void generate()}>
-              <LinkSimpleIcon />{t(offer ? "network.regenerate" : "network.generate")}
+              <LinkSimpleIcon />{t(firstAccess ? "network.openInvite" : offer ? "network.regenerate" : "network.generate")}
             </Button>
           </div>
-          {offer && <Offer key={offer.link} offer={offer} />}
+          {consumed && <p role="status" className="mt-2 text-meta text-fg-muted">{t("network.offerConsumed")}</p>}
+          {offer && <Offer key={offer.ticket.link} offer={offer.ticket} />}
         </div>
       )}
     </SettingsGroup>
