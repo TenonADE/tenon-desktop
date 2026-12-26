@@ -229,10 +229,10 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
       const allow = await openNetwork(host);
       await expect(allow).toBeEnabled();
       await expect(allow).not.toBeChecked();
-      await expect(host.getByRole("button", { name: "生成邀请" })).toHaveCount(0);
+      await expect(host.getByRole("button", { name: "生成邀请", exact: true })).toHaveCount(0);
       await allow.click();
       await expect(allow).toBeChecked();
-      await host.getByRole("button", { name: "生成邀请" }).click();
+      await host.getByRole("button", { name: "生成邀请", exact: true }).click();
       const offer = host.getByLabel("生成的配对链接");
       await expect(offer).toHaveValue(/^tenon:\/\/pair\?/);
       await expect(host.getByRole("button", { name: "复制链接" })).toBeEnabled();
@@ -240,6 +240,8 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
       await expect(countdown).not.toHaveText(await countdown.innerText());
       await shot(host, "lan-offer");
       const invite = new URL(await offer.inputValue());
+      // 主窗口不可见时暂停读取，回来时本地显示已过期，但配对在有效期内完成了。
+      await host.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, value: true }));
       invite.searchParams.set("addr", "127.0.0.1:" + port);
 
       const app = await launchDesktop(client, home);
@@ -251,6 +253,15 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         await pairing.getByLabel("配对链接").fill(invite.toString());
         await pairing.getByRole("button", { name: "配对并连接" }).click();
         await expect(pairing).toBeHidden();
+        await host.evaluate(() => {
+          const now = Date.now;
+          Date.now = () => now() + 6 * 60_000;
+          Reflect.deleteProperty(document, "hidden");
+          document.dispatchEvent(new Event("visibilitychange"));
+          Date.now = now;
+        });
+        await expect(offer).toHaveCount(0, { timeout: 10_000 });
+        await expect(host.getByText(/这份邀请已被使用/)).toBeVisible();
         const remote = nav.getByRole("group", { name: computerName, exact: true });
         await expect(remote.getByText("直连", { exact: true })).toBeVisible();
 
