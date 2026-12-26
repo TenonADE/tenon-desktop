@@ -232,7 +232,9 @@ test("真实 daemon · 开启后普通对话和 Domo 主对话用同一种提问
       await page.keyboard.press("Escape");
     };
     const needs = nav(page).getByRole("button", { name: /件需要你$/ });
-    await say(page, "先打个招呼");
+    await input(page).fill("先打个招呼");
+    await expect(main(page).getByRole("button", { name: "发送", exact: true })).toBeEnabled();
+    await input(page).press("Enter");
     await expect(main(page).getByText("完成：先打个招呼")).toBeVisible();
     const id = sessions(home)[0]!.id;
     const total = () => tenon(home, "injections", id).totalEstimatedTokens;
