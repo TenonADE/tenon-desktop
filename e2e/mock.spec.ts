@@ -159,22 +159,22 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(page.getByRole("option")).toHaveText([/^无项目/, /^tenon~/, /^tenon-ui/, /^website/, /^handbook/]);
     await page.keyboard.press("Escape");
 
-    // 设置：五种状态、额度、全局注入开关。
+    // 设置：一级列表展示五种状态与最紧迫额度，点击进入二级详情查看完整额度与 CLI 更新。
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "助手" }).click();
-    const claude = region(page, "claude/personal");
-    await expect(claude).toContainText("可用");
-    await expect(claude).toContainText("v2.1.0");
-    await expect(region(page, "claude/work")).toContainText("探测中");
-    await expect(region(page, "agy/personal")).toContainText("请在终端完成登录");
-    await expect(region(page, "pi/personal")).toContainText("未安装");
-    await expect(region(page, "grok/personal")).toContainText("启动超时：10 秒内没有完成 ACP 握手");
-    await expect(claude).toContainText("5 小时 · 已用 40%");
-    await expect(region(page, "codex/personal")).toContainText("暂无数据");
-    await expect(region(page, "codex/personal")).toContainText("刷新额度：不支持");
-    await claude.getByRole("button", { name: "刷新额度" }).click();
-    await expect(claude).toContainText("每周 · 剩余 27 requests");
+    await page.getByRole("button", { name: "助手", exact: true }).click();
+    const view = region(page, "设置");
+    const runtimes = view.getByRole("list", { name: "已发现的助手" });
+    const row = (name: string) => runtimes.getByRole("listitem", { name });
+    await expect(row("claude/personal")).toContainText("v2.1.0");
+    await expect(row("claude/personal")).toContainText("5 小时");
+    await expect(row("claude/personal")).toContainText("40%");
+    await expect(row("claude/work")).toContainText("探测中");
+    await expect(row("agy/personal")).toContainText("请在终端完成登录");
+    await expect(row("pi/personal")).toContainText("未安装");
+    await expect(row("grok/personal")).toContainText("启动超时：10 秒内没有完成 ACP 握手");
+    await expect(row("codex/personal")).toContainText("暂无数据");
     await shot(page, "v4-runtimes");
+
     await page.getByRole("button", { name: "Domo 与交办" }).click();
     const global = page.getByRole("checkbox", { name: "允许助手交办任务" });
     await expect(global).toBeChecked();
@@ -183,25 +183,36 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await global.click();
     await expect(global).toBeChecked();
 
-    // 手动更新只显示说明；原生更新失败后原样显示报错，可折叠。
-    await page.getByRole("button", { name: "助手" }).click();
-    const codex = region(page, "codex/personal");
-    await codex.getByRole("button", { name: "检查更新" }).click();
-    await expect(codex).toContainText("brew upgrade codex");
-    await expect(codex.getByRole("button", { name: "更新", exact: true })).toHaveCount(0);
-    await claude.getByRole("button", { name: "检查更新" }).click();
-    await expect(claude).toContainText("有新版 v2.1.3（当前 v2.1.0）");
-    await claude.getByRole("button", { name: "更新", exact: true }).click();
-    const raw = claude.locator("pre");
+    // 二级详情：手动更新只显示说明；原生更新失败后原样显示报错，可折叠。
+    await page.getByRole("button", { name: "助手", exact: true }).click();
+    await row("codex/personal").getByRole("button").click();
+    await expect(view).toContainText("暂无数据");
+    await expect(view).toContainText("随对话返回自动更新，暂不支持手动刷新");
+    await view.getByRole("button", { name: "检查更新" }).click();
+    await expect(view).toContainText("brew upgrade codex");
+    await expect(view.getByRole("button", { name: "更新", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await row("claude/personal").getByRole("button").click();
+    await expect(view).toContainText("可用");
+    await expect(view).toContainText("v2.1.0");
+    await expect(view).toContainText("已用 40%");
+    await view.getByRole("button", { name: "刷新额度" }).click();
+    await expect(view).toContainText("每周");
+    await expect(view).toContainText("剩余 27 requests");
+    await view.getByRole("button", { name: "检查更新" }).click();
+    await expect(view).toContainText("有新版 v2.1.3（当前 v2.1.0）");
+    await view.getByRole("button", { name: "更新", exact: true }).click();
+    const raw = view.locator("pre");
     await expect(raw).toContainText("Installed via Homebrew.");
     expect(await raw.textContent()).toContain("Error: Update failed\nInstalled via Homebrew.");
-    await claude.getByRole("button", { name: "更新失败，报错原文" }).click();
+    await view.getByRole("button", { name: "更新失败，报错原文" }).click();
     await expect(raw).toBeHidden();
-    await claude.getByRole("button", { name: "更新失败，报错原文" }).click();
+    await view.getByRole("button", { name: "更新失败，报错原文" }).click();
     await shot(page, "v4-update-failed");
 
     // 交给 agent：选可用 Runtime，新建无项目会话，报错原文作为数据发出。
-    await claude.getByRole("button", { name: "交给助手处理" }).click();
+    await view.getByRole("button", { name: "交给助手处理" }).click();
     const picker = page.getByRole("radiogroup", { name: "处理用的助手" });
     await expect(picker).not.toContainText("pi/personal");
     await picker.getByText("codex/personal").click();

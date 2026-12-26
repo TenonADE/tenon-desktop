@@ -40,6 +40,7 @@ export function Select<T extends string>({
     <BaseSelect.Root
       value={value ?? null}
       disabled={disabled}
+      modal={false}
       onValueChange={(next) => { if (next !== null) onChange(next as T); }}
     >
       <BaseSelect.Trigger
@@ -60,7 +61,7 @@ export function Select<T extends string>({
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner align={align} alignItemWithTrigger={false} sideOffset={4} className="z-50 outline-none">
-          <BaseSelect.Popup className="max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <BaseSelect.Popup className="max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:duration-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <BaseSelect.List>
               {options.map((option) => (
                 <BaseSelect.Item
