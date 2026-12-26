@@ -3,7 +3,7 @@ import type { PluginLink } from "@tenonade/protocol";
 import { useContext, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { openerFor, openTarget } from "@/state/panels";
-import { useApp, useSlice } from "@/state/store";
+import { sessionProject, useApp, useSlice } from "@/state/store";
 import { ThreadContext } from "./scope";
 
 type FileTarget = Extract<PluginLink, { type: "file" | "diff" }>;
@@ -11,15 +11,19 @@ type FileTarget = Extract<PluginLink, { type: "file" | "diff" }>;
 /** 这个任务里有没有面板能打开这类内容。没有时不显示成链接。 */
 export function useCanOpen(type: FileTarget["type"]): boolean {
   const { sessionId } = useContext(ThreadContext);
-  return useApp((state) => !!sessionId && !!openerFor(state, type));
+  return useApp((state) => {
+    if (!sessionId || !openerFor(state, type)) return false;
+    // 有文件面板不代表对话目录是仓库，Domo 自己的目录通常只有文档和截图。
+    return type === "file" || !!state.sessions[sessionId]?.session?.workspace?.worktree || !!sessionProject(state, sessionId)?.repository;
+  });
 }
 
-export function FileLink({ target, className, children }: { target: FileTarget; className?: string; children: ReactNode }) {
+export function FileLink({ target, className, children, label }: { target: FileTarget; className?: string; children: ReactNode; label?: string }) {
   const { sessionId } = useContext(ThreadContext);
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   return (
     <a
-      href="#" title={target.type === "file" && target.line ? `${target.path}:${target.line}` : target.path}
+      href="#" aria-label={label} title={label ?? (target.type === "file" && target.line ? `${target.path}:${target.line}` : target.path)}
       onClick={(event) => {
         event.preventDefault();
         openTarget(target, hostId);

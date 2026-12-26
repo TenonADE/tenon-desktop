@@ -33,7 +33,31 @@ function prepare(home: string, name: string) {
 
 test.beforeAll(() => { mkdirSync(shots, { recursive: true }); });
 
-test("点文件打开文件面板并定位，点改动打开 Git 面板，用量页切走再回来保留时间范围", async () => {
+test("非仓库文件夹里点文件名展开本轮补丁，步骤和改动卡都不跳 Git", async () => {
+  await withDesktop("links-folder", async (start, home) => {
+    const folder = join(home, "notes");
+    mkdirSync(join(folder, "src"), { recursive: true });
+    tenon(home, "project", "add", folder);
+    const daemon = await startDaemon(home);
+    try {
+      const page = await start();
+      await expect(page.getByRole("navigation").getByText("notes")).toBeVisible();
+      await send(page, "改一下入口");
+      const card = feed(page).getByRole("region", { name: "1 个文件有改动" });
+      await card.getByText("main.ts", { exact: true }).click();
+      await expect(card).toContainText('const name = "Tenon";');
+      await expect(card.getByRole("link")).toHaveCount(0);
+      await expect(sidebar(page).getByRole("tab", { name: "Git" })).toHaveCount(0);
+      await shot(page, "folder-diff");
+      await feed(page).getByRole("button", { name: /^编辑了 main\.ts/ }).click();
+      await expect(feed(page).locator(".tn-step").getByRole("link", { name: "src/main.ts" })).toHaveCount(0);
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
+test("点文件打开文件面板并定位，Git 图标打开 Git 面板，用量页切走再回来保留时间范围", async () => {
   await withDesktop("links", async (start, home) => {
     prepare(home, "sample");
     const daemon = await startDaemon(home);
@@ -56,14 +80,14 @@ test("点文件打开文件面板并定位，点改动打开 Git 面板，用量
       await reply.getByRole("link", { name: "使用文档" }).click();
       await expect(web(page).locator(".preview .name")).toHaveText("guide.md");
 
-      // 改动卡的文件名打开 diff，其他位置仍然展开。
+      // 文件名与补丁是一整行，旁边的 Git 图标才切换面板。
       const card = feed(page).getByRole("region", { name: "1 个文件有改动" });
-      await card.getByRole("link").click();
+      await card.getByRole("link", { name: "在 Git 中查看 src/main.ts" }).click();
       await expect(selected(page)).toHaveText(/^Git/);
       await expect(web(page).locator('[data-path="src/main.ts"] [aria-expanded="true"]')).toBeVisible();
       const row = card.getByRole("button", { name: "src/main.ts" });
       await expect(row).toHaveAttribute("aria-expanded", "false");
-      await row.click();
+      await card.getByText("main.ts", { exact: true }).click();
       await expect(row).toHaveAttribute("aria-expanded", "true");
       await expect(card).toContainText('const name = "Tenon";');
       await shot(page, "diff");
