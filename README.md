@@ -73,6 +73,7 @@ out="$PWD/dist/alpha-candidate"  # 每次打包用新目录
 pnpm release pack alpha 0.2.0 "$root" "$out"
 pnpm gallery "$out/Tenon.app" "$out"
 # 用检查脚本验收这个包，全部通过后由它写入 "$out/verified.json"
+# 用户看完 "$out/gallery/index.html" 的全部截图并同意后，才能发布
 pnpm release publish "$out"
 ```
 
