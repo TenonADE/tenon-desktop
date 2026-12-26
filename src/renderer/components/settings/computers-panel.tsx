@@ -24,6 +24,7 @@ import { PairLinkForm } from "../pair-link-form";
 import { AutostartHint } from "./background-setting";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
 import { RelaySetting } from "./relay-setting";
+import { TailscaleSetting } from "./tailscale-setting";
 
 const ACCESS_DETAIL = {
   "read-only": "peer.detailReadOnly",
@@ -96,7 +97,7 @@ function EditButton({ hostId, name, className }: { hostId: string; name: string;
   );
 }
 
-/** 这台电脑的接入（单卡）：本机名称/图标、局域网开关、Relay、开机自启提示、生成邀请。 */
+/** 管理本机邀请和外出连接。切换接入方式时同时作废旧邀请。 */
 function LocalAccess() {
   const t = useT();
   const name = useApp((state) => state.hosts.local.name);
@@ -159,36 +160,41 @@ function LocalAccess() {
   }).then(setOffer, (error) => toastError(t("host.offerFailed"), errorText(error)));
 
   return (
-    <SettingsGroup title={t("network.access")}>
-      <div className="flex min-h-row-tall min-w-0 items-center gap-2 py-3">
-        <HostIcon hostId={LOCAL_HOST} className="text-fg-muted" />
-        <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
-        <LocalMark hostId={LOCAL_HOST} />
-        <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
-      </div>
-      <Toggle
-        label={t("network.allow")}
-        description={t("network.allowDesc")}
-        checked={enabled}
-        disabled={busy}
-        className="border-t border-line-subtle py-3"
-        onChange={(next) => void toggle(next)}
-      />
-      {relayControl && <RelaySetting busy={busy} save={(change) => run(() => setRelay(change))} />}
-      {(enabled || relayEnabled) && <AutostartHint />}
-      {(firstAccess || enabled || relayEnabled) && (
-        <div className="border-t border-line-subtle py-3">
-          <div className="flex flex-wrap items-start gap-3">
-            <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t(firstAccess ? "network.openInviteNote" : "network.offerDesc")}</p>
-            <Button size="sm" disabled={busy} onClick={() => void generate()}>
-              <LinkSimpleIcon />{t(firstAccess ? "network.openInvite" : offer ? "network.regenerate" : "network.generate")}
-            </Button>
-          </div>
-          {consumed && <p role="status" className="mt-2 text-meta text-fg-muted">{t("network.offerConsumed")}</p>}
-          {offer && <Offer key={offer.ticket.link} offer={offer.ticket} />}
+    <>
+      <SettingsGroup title={t("network.access")}>
+        <div className="flex min-h-row-tall min-w-0 items-center gap-2 py-3">
+          <HostIcon hostId={LOCAL_HOST} className="text-fg-muted" />
+          <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
+          <LocalMark hostId={LOCAL_HOST} />
+          <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
         </div>
-      )}
-    </SettingsGroup>
+        <Toggle
+          label={t("network.allow")}
+          description={t("network.allowDesc")}
+          checked={enabled}
+          disabled={busy}
+          className="border-t border-line-subtle py-3"
+          onChange={(next) => void toggle(next)}
+        />
+        {(enabled || relayEnabled) && <AutostartHint />}
+        {(firstAccess || enabled || relayEnabled) && (
+          <div className="border-t border-line-subtle py-3">
+            <div className="flex flex-wrap items-start gap-3">
+              <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t(firstAccess ? "network.openInviteNote" : "network.offerDesc")}</p>
+              <Button size="sm" disabled={busy} onClick={() => void generate()}>
+                <LinkSimpleIcon />{t(firstAccess ? "network.openInvite" : offer ? "network.regenerate" : "network.generate")}
+              </Button>
+            </div>
+            {consumed && <p role="status" className="mt-2 text-meta text-fg-muted">{t("network.offerConsumed")}</p>}
+            {offer && <Offer key={offer.ticket.link} offer={offer.ticket} />}
+          </div>
+        )}
+      </SettingsGroup>
+      <SettingsGroup title={t("network.away")}>
+        <TailscaleSetting />
+        {relayControl && <RelaySetting busy={busy} save={(change) => run(() => setRelay(change))} />}
+      </SettingsGroup>
+    </>
   );
 }
 
