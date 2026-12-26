@@ -54,9 +54,13 @@ describe("远端 Run 的界面动作", () => {
   it("Domo 换助手留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
     const { sessions } = useApp.getState();
     const id = Object.values(sessions).find((slice) => slice.session?.title === "Domo 协调（唤醒 token）")!.id;
+    // 给原助手选的模型不带过去，只沿用放行方式。
+    useApp.setState({ nextConfig: { [id]: { modelId: "claude-only", permissionMode: "auto" } } });
     expect(await handoff(id, "MacBook:claude:personal", onMacbook)).toBe(true);
     await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "MacBook:claude:personal");
     expect(currentPeer(useApp.getState().sessions[id]!)).toBe(MACBOOK);
+    expect(useApp.getState().sessions[id]!.session!.config).toEqual({ permissionMode: "auto" });
+    expect(useApp.getState().nextConfig[id]).toBeUndefined();
     expect(await handoff(id, "rt-codex")).toBe(true);
     await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "rt-codex");
     expect(currentPeer(useApp.getState().sessions[id]!)).toBeUndefined();

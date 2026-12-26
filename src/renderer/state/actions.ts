@@ -1135,10 +1135,22 @@ export async function loadRemoteRuntimes(hostId: string): Promise<void> {
   }
 }
 
+/** 换助手后的配置：放行方式先沿用原来的，其余用新助手的默认。 */
+function handoffConfig(id: string, runtimeId: string, remote?: RemoteTarget): SessionConfig {
+  const state = useApp.getState();
+  const runtime = hostRuntime(sessionHost(state, id)!, runtimeId, remote?.peerId);
+  return runtime ? carryMode(runtime, sessionConfig(state, id).permissionMode) : {};
+}
+
 /** 给 Domo 或话题换助手，留在原对话。省略 remote 时在会话所属电脑上运行。 */
 export async function handoff(sessionId: string, toRuntimeId: string, remote?: RemoteTarget): Promise<boolean> {
   try {
-    await sessionClient(sessionId).request({ type: "Handoff", sessionId, toRuntimeId, ...(remote ? { remote } : {}) });
+    await sessionClient(sessionId).request({ type: "Handoff", sessionId, toRuntimeId, ...(remote ? { remote } : {}), config: handoffConfig(sessionId, toRuntimeId, remote) });
+    // 还没发出的配置是给原助手选的，不能带进下一轮。
+    useApp.setState((state) => {
+      const { [sessionId]: _, ...nextConfig } = state.nextConfig;
+      return { nextConfig };
+    });
     return true;
   } catch (error) {
     toastError(t("error.handoff"), errorText(error));
@@ -1156,14 +1168,13 @@ export const cancelHandoff = (id: string) =>
     return { handoffs };
   });
 
-/** 在输入框选了接着做的助手，发送时才交接。放行方式先沿用原来的，选回原来的助手就是取消。 */
+/** 在输入框选了接着做的助手，发送时才交接。选回原来的助手就是取消。 */
 export function pickHandoff(id: string, { runtimeId, remote }: Pick<PendingHandoff, "runtimeId" | "remote">): void {
   const state = useApp.getState();
   const session = state.sessions[id]!.session!;
   if (state.handoffs[id]?.sending) return;
   if (choiceKey(runtimeId, remote) === choiceKey(session.runtimeId, session.remote)) return cancelHandoff(id);
-  const runtime = hostRuntime(sessionHost(state, id)!, runtimeId, remote?.peerId);
-  setHandoff(id, { runtimeId, remote, config: runtime ? carryMode(runtime, sessionConfig(state, id).permissionMode) : {} });
+  setHandoff(id, { runtimeId, remote, config: handoffConfig(id, runtimeId, remote) });
 }
 
 export const previewHandoff = (sessionId: string) => sessionClient(sessionId).request({ type: "PreviewHandoff", sessionId });
