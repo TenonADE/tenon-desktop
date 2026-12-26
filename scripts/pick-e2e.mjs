@@ -17,7 +17,7 @@ export const rules = [
   [/^src\/renderer\/(components\/(home|composer|attachment|lightbox|session-mentions)|styles\/composer|state\/(outbox|attachments|suggestions)|lib\/(attachments|session-config))/, composer],
   [/^src\/renderer\/(components\/(sidebar\/|project-avatar|rail|app-shell|history-dialog|use-shortcuts)|styles\/shell|state\/(shell|layout|navigation|reminders)|lib\/(project-avatar|sidebar-groups|row-status|snooze))/, sidebar],
   [/^src\/renderer\/(components\/(command-palette|message-search|ui\/search-dialog)|lib\/palette)/, "search palette"],
-  [/^src\/(renderer\/(components\/(computers\/|connect-host|pair-link|connection-banner|mirror-pill|settings\/(computers|relay))|state\/connections|lib\/(peers|remote|client|port-transport|transport))|main\/(hosts|remote-link|daemon-link))/, remote],
+  [/^src\/(renderer\/(components\/(computers\/|connect-host|pair-link|connection-banner|remote-pill|settings\/(computers|relay))|state\/connections|lib\/(peers|remote|client|port-transport|transport))|main\/(hosts|remote-link|daemon-link))/, remote],
   [/^src\/(renderer\/(components\/(panels|plugins)\/|lib\/(panel|plugins|usage)|state\/(panels|usage))|main\/panels)/, panels],
   [/^src\/(renderer\/(components\/settings\/|theme|state\/(updates|peer-updates|background|notifications)|lib\/(logging|update-task))|main\/(updates|release|settings|local-daemon|menu|notifications|logging|theme|language)|shared\/(theme|version|logging))/, system],
   [/^src\/shared\/i18n\//, "language"],

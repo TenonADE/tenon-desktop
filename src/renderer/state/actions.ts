@@ -30,7 +30,7 @@ import {
 } from "./outbox";
 import { setRoleDraft } from "./role-drafts";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
-import { attachmentBlock, attachmentError, clearAttachments, resumeUploads } from "./attachments";
+import { attachmentError, canAttach, clearAttachments, resumeUploads } from "./attachments";
 import { notifyLive } from "./notifications";
 import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
@@ -49,7 +49,6 @@ export function errorText(error: unknown): string {
   if (error instanceof RequestError && error.error.type === "CommandError") {
     const { code, message } = error.error;
     if (code === "AttachmentNotFound") return attachmentError(error);
-    if (code === "AttachmentUnsupported") return t("file.remote");
     const remoteHint = remoteErrorHint(code);
     if (remoteHint) return remoteHint;
     if (code === "PeerUnsupported" && message) return message;
@@ -1009,12 +1008,12 @@ async function loadPlugins(hostId: string): Promise<void> {
 /** 只读清单和目录内容，不运行插件代码。 */
 export const inspectPlugin = (path: string) => clientFor(LOCAL_HOST).request({ type: "InspectPlugin", path });
 export const installPlugin = (path: string, digest: string) => clientFor(LOCAL_HOST).request({ type: "InstallPlugin", path, digest });
-export const setPluginEnabled = (hostId: string, pluginId: string, enabled: boolean, change: Pick<SetPluginEnabled, "peer" | "autoBind"> = {}) =>
+export const setPluginEnabled = (hostId: string, pluginId: string, enabled: boolean, change: Pick<SetPluginEnabled, "autoBind"> = {}) =>
   clientFor(hostId).request({ type: "SetPluginEnabled", pluginId, enabled, ...change });
 
 /** 启用后要接着用插件的地方调用，没启动成功也算失败。 */
-export async function startPlugin(hostId: string, pluginId: string, change?: Pick<SetPluginEnabled, "peer">): Promise<void> {
-  const plugin = await setPluginEnabled(hostId, pluginId, true, change);
+export async function startPlugin(hostId: string, pluginId: string): Promise<void> {
+  const plugin = await setPluginEnabled(hostId, pluginId, true);
   if (plugin.status === "failed") throw new Error(plugin.error);
 }
 
@@ -1250,8 +1249,7 @@ function inputHeld(state: AppState, key: string, { text, attachments }: Input): 
     return true;
   }
   if (!attachments?.length) return false;
-  const blocked = attachmentBlock(state, key);
-  if (blocked) toastError(t(blocked === "remote" ? "file.remote" : "client.upgrade"));
+  if (!canAttach(state, key)) toastError(t("client.upgrade"));
   else if (attachments.length > MAX_ATTACHMENTS) toastError(t("file.count"));
   else return attachments.some(({ id }) => uploads.getState()[id]);
   return true;

@@ -5,7 +5,7 @@ import { joinList, t } from "../i18n";
 import { CHUNK, MAX_ATTACHMENTS, MAX_FILE, decodeBytes, encodeBytes, prepareImage } from "../lib/attachments";
 import { RequestError } from "../lib/client";
 import { clientFor } from "./connections";
-import { flushInputs, inputHost, isDraftKey, setInput } from "./outbox";
+import { flushInputs, inputHost, setInput } from "./outbox";
 import { uploads, useApp, type AppState, type Upload } from "./store";
 
 export type InputAttachment = Attachment;
@@ -14,10 +14,7 @@ export function useUpload(id: string): Upload["status"] | undefined {
   return uploads((state) => state[id]?.status);
 }
 
-export function attachmentBlock(state: AppState, key: string): "unsupported" | "remote" | undefined {
-  if (!inputHost(state, key)?.features.attachments) return "unsupported";
-  if ((isDraftKey(key) ? state.draft : state.handoffs[key] ?? state.sessions[key]?.session)?.remote?.workspaceProvider) return "remote";
-}
+export const canAttach = (state: AppState, key: string) => !!inputHost(state, key)?.features.attachments;
 
 export function attachmentError(error: unknown): string {
   if (error instanceof RequestError && error.error.type === "CommandError" && error.error.code === "AttachmentNotFound") {
@@ -135,12 +132,12 @@ export function attachFiles(key: string, files: File[]): boolean {
   const state = useApp.getState();
   const host = inputHost(state, key);
   if (!host) return false;
-  const blocked = attachmentBlock(state, key);
+  const supported = canAttach(state, key);
   const input = host.inputs[key] ?? { text: "", mentions: [] };
   const attachments = [...(input.attachments ?? [])];
   const jobs: Record<string, Upload> = {};
   for (const file of files) {
-    const reason = blocked ? t(blocked === "remote" ? "file.remote" : "client.upgrade")
+    const reason = !supported ? t("client.upgrade")
       : !file.size || !file.name ? t("file.empty")
       : file.size > MAX_FILE ? t("file.large")
       : attachments.length >= MAX_ATTACHMENTS ? t("file.count") : undefined;
@@ -199,7 +196,7 @@ export function removeAttachment(key: string, id: string): void {
 export function retryAttachment(key: string, id: string): void {
   const job = uploads.getState()[id];
   const state = useApp.getState();
-  if (!job?.status.error || job.key !== key || job.hostId !== inputHost(state, key)?.id || attachmentBlock(state, key)) return;
+  if (!job?.status.error || job.key !== key || job.hostId !== inputHost(state, key)?.id || !canAttach(state, key)) return;
   const next = { ...job, status: { progress: 0 } };
   uploads.setState({ [id]: next });
   prepareAll({ [id]: next });

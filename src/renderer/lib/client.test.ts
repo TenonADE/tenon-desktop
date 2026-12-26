@@ -361,7 +361,7 @@ describe("跨机能力协商", () => {
     expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
-      remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
+      remoteRun: false, agentApproval: false, sessionCollaboration: false,
       attachments: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
@@ -387,7 +387,7 @@ describe("跨机能力协商", () => {
     await settle();
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
-      remoteRun: false, pluginPeer: false, agentApproval: false, sessionCollaboration: false,
+      remoteRun: false, agentApproval: false, sessionCollaboration: false,
       attachments: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
@@ -502,7 +502,7 @@ describe("插件", () => {
 });
 
 describe("远端 Run", () => {
-  const remote = { peerId: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", workspaceProvider: "remote-hand" };
+  const remote = { peerId: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc" };
   const runtime: Runtime = {
     type: "Runtime", id: "r", deviceId: "host-lab", harness: "codex", accountId: "default", models: [],
     capabilities: {
@@ -511,7 +511,7 @@ describe("远端 Run", () => {
       contextCompaction: false, imageInput: false, permissionModes: ["auto"],
     },
   };
-  const remoteRuntimes = [{ peerId: remote.peerId, runtime, workspaceProviders: ["remote-hand"], access: "full" as const }];
+  const remoteRuntimes = [{ peerId: remote.peerId, runtime, access: "full" as const, remoteExecution: true, remoteExecutionEnabled: true }];
   const sent = (daemon: MockDaemon) => daemon.received.flatMap((m) => (m.type === "Request" ? [m.command] : []));
 
   it("未协商 remoteRun 时不发目录请求，也不发带 remote 的创建和交接", async () => {
@@ -545,7 +545,7 @@ describe("远端 Run", () => {
   it("总管设置只改传了的项，null 恢复默认，都没设置时省略整个字段；普通任务不能改", async () => {
     const daemon = new MockDaemon({ features: { plugins: true, superAgentSettings: true }, runtimes: [{ ...runtime, id: "local" }] });
     const manifest = { id: "super-agent", name: "Domo", version: "0.1.0", api: 1 as const, entry: "main.mjs", contributes: { coordinator: true as const } };
-    daemon.setPlugin("super-agent", { type: "PluginInfo", manifest, enabled: true, peer: false, status: "running" });
+    daemon.setPlugin("super-agent", { type: "PluginInfo", manifest, enabled: true, status: "running" });
     const { client } = await connect(daemon);
     const { id: sessionId } = await client.request({ type: "CreateSession", runtimeId: "local", plugins: [{ pluginId: "super-agent" }] });
     const set = async (change: Pick<SetSuperAgentSettings, "agentApproval" | "roleInstructions">) =>
@@ -585,7 +585,7 @@ describe("远端 Run", () => {
   it("协商后列出远端 Runtime，创建和交接带 remote，回本机不带", async () => {
     const daemon = new MockDaemon({ features: { remoteRun: true }, remoteRuntimes, runtimes: [{ ...runtime, id: "local" }] });
     const { client } = await connect(daemon);
-    expect(client.features).toMatchObject({ remoteRun: true, pluginPeer: false });
+    expect(client.features).toMatchObject({ remoteRun: true });
     expect((await client.request({ type: "ListRemoteRuntimes" })).runtimes).toEqual(remoteRuntimes);
     const session = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "r", remote });
     expect(session.remote).toEqual(remote);

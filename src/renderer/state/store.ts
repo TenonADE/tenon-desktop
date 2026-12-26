@@ -9,7 +9,6 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { LOCAL_HOST, type HostInfo, type Route } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
-import { peerName } from "../lib/remote";
 import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } from "../lib/row-status";
 import { superAgent } from "../lib/plugins";
 import { failureText } from "../lib/runtime-status";
@@ -62,7 +61,7 @@ export interface Draft {
   runtimeId?: string;
   /** 仍用默认助手时才跟随探测结果，不覆盖手选或恢复的助手。 */
   autoRuntime?: boolean;
-  /** 镜像任务的 Run 在 remote.peerId，项目和会话仍归 hostId。 */
+  /** 助手在 remote.peerId 那台电脑上运行，项目和会话仍归 hostId。 */
   remote?: RemoteTarget;
   plugins?: SessionPlugin[];
   config?: SessionConfig;
@@ -410,35 +409,19 @@ export function draftGroup(state: AppState): Group | undefined {
   return group && draftHost(state).features.sessionOrganization && fits(state, hostId, projectId ?? undefined, group.id) ? group : undefined;
 }
 
-/** 会话在哪台电脑上做，即读写文件和执行命令的那台。镜像任务是运行助手的那台，其余都是项目所在的那台。 */
-export function runHostId(state: AppState, id: string): string | undefined {
-  const slice = state.sessions[id];
-  const remote = slice?.session?.remote;
-  return remote?.workspaceProvider ? peerHostId(state, remote.peerId) : slice?.hostId;
-}
-
-/** 会话在哪台电脑上做，取名称。 */
-export function runHostName(state: AppState, id: string): string | undefined {
-  const host = sessionHost(state, id);
-  if (!host) return;
-  const remote = state.sessions[id]?.session?.remote;
-  return remote?.workspaceProvider ? peerName(remote.peerId, host.peers, host.remoteRuntimes) : host.name;
-}
-
 export function delegationRuntimeLabel(state: AppState, delegation: Delegation) {
   const host = delegation.targetPeerId ? state.hosts[peerHostId(state, delegation.targetPeerId)] : sessionHost(state, delegation.parentSessionId);
   return runtimeLabel(host?.runtimes ?? [], delegation.runtimeId);
 }
 
 /** 插件列出的一项工作在哪台电脑、哪个项目，由哪个助手做，查不到的部分省略。 */
-export function workPlace(state: AppState, hostId: string, { peerId, sessionId, projectId, runtimeId }: PluginItemPlace) {
+export function workPlace(state: AppState, hostId: string, { peerId, projectId, runtimeId }: PluginItemPlace) {
   const placeId = peerId ? peerHostId(state, peerId) : hostId;
   const host = state.hosts[placeId];
-  const mirror = sessionId !== undefined && !!state.sessions[sessionId]?.session?.remote?.workspaceProvider;
-  const computer = mirror ? runHostName(state, sessionId) : host ? host.name
+  const computer = host ? host.name
     : state.hosts[hostId]?.peers.find((peer) => peer.peerId === peerId)?.name ?? t("panels.otherComputer");
   const project = host?.projects.find((item) => item.id === projectId);
-  return { hostId: mirror ? runHostId(state, sessionId) : placeId, computer, project, harness: runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId) };
+  return { hostId: placeId, computer, project, harness: runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId) };
 }
 
 /** 同上，写成电脑的 ID、名称，以及后面的“ · 项目 · 助手”。 */

@@ -46,7 +46,7 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await expect(superAgent).toContainText("运行中");
     await expect(superAgent).toContainText("拆任务、派给助手");
     // 其他插件没有用途一行。
-    await expect(list.getByRole("listitem", { name: "插件 Remote hand" })).not.toContainText("用途");
+    await expect(list.getByRole("listitem", { name: "插件 Checks" })).not.toContainText("用途");
 
     // 启停：Memory 从停用到运行，再停用。
     const toggle = memory.getByRole("checkbox", { name: "启用" });
@@ -69,8 +69,8 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await expect(list.getByRole("heading", { name: "插件", level: 2 })).toBeVisible();
 
     // Esc 从详情回列表，再按一次回首页；主区显示插件页时不显示任务标题栏按钮。
-    await list.getByRole("listitem", { name: "插件 Remote hand" }).getByRole("button", { name: "查看 Remote hand 的详情" }).click();
-    await expect(list.getByRole("heading", { name: "Remote hand", level: 2 })).toBeVisible();
+    await list.getByRole("listitem", { name: "插件 Checks" }).getByRole("button", { name: "查看 Checks 的详情" }).click();
+    await expect(list.getByRole("heading", { name: "Checks", level: 2 })).toBeVisible();
     await expect(list.getByRole("alert")).toContainText("60 秒内已重启 3 次");
     await page.keyboard.press("Escape");
     await expect(list.getByRole("heading", { name: "插件", level: 2 })).toBeVisible();

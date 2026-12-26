@@ -240,7 +240,7 @@ it("Domo 派出的和其他电脑派来的可以进对话分组；Domo 和话题
   const far = add({ delegatedFrom: { sessionId: crypto.randomUUID(), delegationId: "d2", deviceId: crypto.randomUUID(), peerId: B } });
   await vi.waitFor(() => expect(sessionOf(far)).toBeDefined());
   updateHost(LOCAL_HOST, { plugins: [{
-    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    type: "PluginInfo", enabled: true, status: "running",
     manifest: { id: "super-agent", name: "Domo", version: "1.0.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
   }] });
   expect(groupMembers(state(), "g")).toEqual([sent]);
@@ -263,7 +263,7 @@ it("首页的接着做不列 Domo 派出的，等用户处理时才列", async (
   const sent = local.createSession("p", "r", { delegatedFrom: { sessionId: boss!, delegationId: "d1" } }).id;
   await vi.waitFor(() => expect(sessionOf(sent)).toBeDefined());
   updateHost(LOCAL_HOST, { plugins: [{
-    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    type: "PluginInfo", enabled: true, status: "running",
     manifest: { id: "super-agent", name: "Domo", version: "1.0.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
   }] });
   local.startRun(sent);

@@ -68,12 +68,11 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await expect(page.locator("header").getByText("Domo 协调（唤醒）", { exact: true })).toBeVisible();
     await expect(page.getByText("由插件 Domo 唤醒")).toBeInViewport();
 
-    // 插件活动：准备工作区、轮次钩子各占一行，写回失败用错误色，进度文字取最新一条。
+    // 插件活动：轮次钩子各占一行，失败用错误色，进度文字取最新一条。
     await showAll(page);
-    await nav.getByText("镜像：修复登录页暗色样式").click();
-    await expect(page.getByText("Remote hand · 准备工作文件夹 · 已完成 · 镜像就绪")).toBeVisible();
-    await expect(page.getByText("Remote hand · 这一轮开始前 · 已完成 · 同步镜像").first()).toBeVisible();
-    await expect(page.getByText("Remote hand · 这一轮结束时 · 失败 · 写回冲突：src/login.css")).toBeInViewport();
+    await nav.getByText("在 MacBook 上修复登录页暗色样式").click();
+    await expect(page.getByText("Checks · 这一轮开始前 · 已完成 · 已读取检查规则").first()).toBeVisible();
+    await expect(page.getByText("Checks · 这一轮结束时 · 失败 · 检查未通过：src/login.css")).toBeInViewport();
     await shot(page, "plugin-activity");
   });
 });

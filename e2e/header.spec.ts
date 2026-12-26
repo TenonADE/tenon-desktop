@@ -28,7 +28,7 @@ test("模拟 daemon · 标题栏：变窄时从后往前整项隐藏，名字和
     const page = await start();
     const resize = (width: number) => electron().evaluate(({ BrowserWindow }, value) => BrowserWindow.getAllWindows()[0]!.setSize(value, 820), width);
     await expect(page.getByRole("navigation").first().getByText("tenon", { exact: true })).toBeVisible();
-    for (const [name, title, project] of [["chat", "受托：真机安装测试", "mobile"], ["mirror", "镜像：修复登录页暗色样式", "tenon"], ["domo", "Domo：准备 1.0 发布", "Domo"]] as const) {
+    for (const [name, title, project] of [["chat", "受托：真机安装测试", "mobile"], ["remote", "在 MacBook 上修复登录页暗色样式", "tenon"], ["domo", "Domo：准备 1.0 发布", "Domo"]] as const) {
       await openFromSearch(page, title);
       await expect(header(page).getByRole("heading")).toHaveText(title);
       // Domo 的右侧边栏默认打开，先关上。

@@ -55,9 +55,9 @@ const superAgent: PluginManifest = {
     panels: [{ id: "queue", title: { zh: "注意力队列", en: "Attention queue" }, icon: "inbox", kind: "native" }],
   },
 };
-const installed: PluginInfo = { type: "PluginInfo", manifest: superAgent, enabled: true, peer: false, status: "running" };
+const installed: PluginInfo = { type: "PluginInfo", manifest: superAgent, enabled: true, status: "running" };
 const memory: PluginInfo = {
-  type: "PluginInfo", builtin: true, autoBind: false, enabled: true, peer: false, status: "running",
+  type: "PluginInfo", builtin: true, autoBind: false, enabled: true, status: "running",
   manifest: { ...superAgent, id: "memory", name: "Memory", contributes: {} },
 };
 const session: Session = {
@@ -139,35 +139,32 @@ describe("插件入口", () => {
 });
 
 describe("插件页", () => {
-  const remoteHand: PluginInfo = {
-    type: "PluginInfo", enabled: true, peer: false, status: "failed", error: "进程退出",
-    manifest: { ...superAgent, id: "remote-hand", name: "Remote hand", contributes: { peer: true } },
+  const checks: PluginInfo = {
+    type: "PluginInfo", enabled: true, status: "failed", error: "进程退出",
+    manifest: { ...superAgent, id: "checks", name: "Checks", contributes: { turnHooks: ["ending"] } },
   };
-  const controls = ["从目录安装", "重试", "移除", 'aria-label="启用"', 'aria-label="跨电脑通道"'];
+  const controls = ["从目录安装", "重试", "移除", 'aria-label="启用"'];
 
-  it("本机可以安装、启停；详情里可以重试、移除和开跨电脑通道", () => {
-    seed({ ...online, plugins: [installed, remoteHand] });
+  it("本机可以安装、启停；详情里可以重试和移除", () => {
+    seed({ ...online, plugins: [installed, checks] });
     const list = renderToStaticMarkup(<PluginsPage />);
     for (const text of ["从目录安装", 'aria-label="启用"']) expect(list).toContain(text);
-    expect(list).toContain("查看 Remote hand 的详情");
-    const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} host={host("local")} onBack={() => {}} />);
-    for (const text of ["重试", "移除", 'aria-label="启用"', 'aria-label="跨电脑通道"', "进程退出"]) expect(detail).toContain(text);
-    // 三个内置插件各有一句用途，其他插件不显示这一行。
+    expect(list).toContain("查看 Checks 的详情");
+    const detail = renderToStaticMarkup(<PluginDetail plugin={checks} host={host("local")} onBack={() => {}} />);
+    for (const text of ["重试", "移除", 'aria-label="启用"', "进程退出"]) expect(detail).toContain(text);
+    // Domo 和 Memory 各有一句用途，其他插件不显示这一行。
     expect(renderToStaticMarkup(<PluginDetail plugin={installed} host={host("local")} onBack={() => {}} />)).toContain("拆任务、派给助手");
-    expect(detail).toContain("命令仍在本机执行");
-    const other: PluginInfo = { ...remoteHand, manifest: { ...remoteHand.manifest, id: "other", name: "Other" } };
-    expect(renderToStaticMarkup(<PluginDetail plugin={other} host={host("local")} onBack={() => {}} />)).not.toContain("用途");
+    expect(detail).not.toContain("用途");
   });
 
-  it("连远端主机时只读：列表和状态照常，没有安装、启停、重试、跨机开关和移除", () => {
-    seed({ ...online, draft: { hostId: "b-host" }, name: "B", plugins: [installed, remoteHand], features: { ...initial.hosts.local.features, plugins: true } });
+  it("连远端主机时只读：列表和状态照常，没有安装、启停、重试和移除", () => {
+    seed({ ...online, draft: { hostId: "b-host" }, name: "B", plugins: [installed, checks], features: { ...initial.hosts.local.features, plugins: true } });
     pickPluginsHost("b-host");
     const list = renderToStaticMarkup(<PluginsPage />);
     expect(list).toContain("插件只能在该电脑上安装和启停");
-    for (const text of ["Domo", "运行中", "Remote hand", "失败"]) expect(list).toContain(text);
-    const detail = renderToStaticMarkup(<PluginDetail plugin={remoteHand} host={host("b-host")} onBack={() => {}} />);
+    for (const text of ["Domo", "运行中", "Checks", "失败"]) expect(list).toContain(text);
+    const detail = renderToStaticMarkup(<PluginDetail plugin={checks} host={host("b-host")} onBack={() => {}} />);
     expect(detail).toContain("进程退出");
-    expect(detail).toContain("跨电脑通道已关闭");
     for (const text of controls) expect(list + detail).not.toContain(text);
   });
 });
@@ -222,28 +219,6 @@ describe("会话绑定", () => {
     expect(html).toMatch(/aria-label="使用 Memory"[^>]*checked/);
     expect(html).not.toContain("代批");
     expect(html).not.toContain("使用 Domo");
-  });
-
-  const provider: PluginInfo = {
-    type: "PluginInfo", enabled: true, peer: true, status: "running",
-    manifest: { ...superAgent, id: "remote-hand", name: "Remote hand", contributes: { workspaceProvider: true, peer: true } },
-  };
-
-  it("不列出工作区提供者；镜像会话只读说明工作区由它提供，没有解绑按钮", () => {
-    const remote = { peerId: "peer-b", workspaceProvider: "remote-hand" };
-    seed({ ...online, plugins: [memory, provider], sessions: { s: slice({ session: { ...session, remote } }) } });
-    const html = renderToStaticMarkup(<Bindings />);
-    expect(html).toContain('aria-label="使用 Memory"');
-    expect(html).not.toContain("使用 Remote hand");
-    expect(html).toContain("工作区由 Remote hand 提供");
-    expect(html).not.toContain("解绑");
-  });
-
-  it("本机会话不显示工作区来源，也不列出工作区提供者", () => {
-    seed({ ...online, plugins: [memory, provider], sessions: { s: slice({}) } });
-    const html = renderToStaticMarkup(<Bindings />);
-    expect(html).not.toContain("工作区由");
-    expect(html).not.toContain("Remote hand");
   });
 });
 
@@ -371,19 +346,19 @@ describe("审批", () => {
 
 describe("插件活动", () => {
   const activity: PluginActivityItem = {
-    type: "pluginActivity", id: "p1", turnId: "t1", pluginId: "super-agent", phase: "turnEnding", status: "running", message: "正在写回",
+    type: "pluginActivity", id: "p1", turnId: "t1", pluginId: "super-agent", phase: "turnEnding", status: "running", message: "正在检查",
   };
 
   it("一行显示插件名、阶段、状态和最新进度", () => {
     seed({ ...online, sessions: { s: slice({}) } });
     const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={activity} />);
-    expect(html).toContain("Domo · 这一轮结束时 · 进行中 · 正在写回");
+    expect(html).toContain("Domo · 这一轮结束时 · 进行中 · 正在检查");
   });
 
   it("没有进度文字时只到状态；插件未安装时显示插件 ID", () => {
     seed({ plugins: [], sessions: { s: slice({}) } });
-    const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={{ ...activity, phase: "prepare", status: "failed", message: undefined }} />);
-    expect(html).toContain("super-agent · 准备工作文件夹 · 失败");
+    const html = renderToStaticMarkup(<PluginActivityRow sessionId="s" item={{ ...activity, phase: "turnStarting", status: "failed", message: undefined }} />);
+    expect(html).toContain("super-agent · 这一轮开始前 · 失败");
     expect(html).not.toContain("· 失败 ·");
   });
 });

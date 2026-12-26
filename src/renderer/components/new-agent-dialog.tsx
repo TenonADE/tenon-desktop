@@ -170,7 +170,7 @@ function NewAgent({ host, busy, setBusy, close }: {
           )}
           <SettingsRow label={t("agent.model")} hint={runtime && !remote && discoveryHint(runtime)}>
             <AssistantField
-              hostId={host.id} picked={{ runtimeId, remote }} runtime={runtime} config={config} remotes={host.features.remoteRun} mirrors={host.features.remoteRun}
+              hostId={host.id} picked={{ runtimeId, remote }} runtime={runtime} config={config} remotes={host.features.remoteRun}
               onPick={(choice) => change({ runtimeId: choice.runtimeId, remote: choice.remote, config: {} })} onChange={changeConfig}
             />
           </SettingsRow>

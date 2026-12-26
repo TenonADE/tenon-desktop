@@ -38,7 +38,7 @@ const useTargetIds = () => {
     const id = state.selectedId ?? state.draft.topic?.mainId;
     return id ? state.sessions[id]?.session?.projectId : state.draft.projectId ?? undefined;
   });
-  // 任务换了助手，命令也要重新读。选了镜像时助手在另一台电脑上，这台电脑列不出它的命令。
+  // 任务换了助手，命令也要重新读。选了其他电脑上的助手时，这台电脑列不出它的命令。
   const handoff = useApp((state) => state.selectedId ? state.handoffs[state.selectedId] : undefined);
   const runtimeId = useApp((state) => {
     const chosen = state.selectedId ? handoff : state.draft;

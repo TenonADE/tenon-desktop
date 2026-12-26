@@ -46,10 +46,10 @@ const UPGRADE_DELAYS = [30_000, 60_000, 120_000, 300_000];
 const LIMITED_DELAY = 60_000;
 const WELCOME_TIMEOUT = 10_000;
 
-/** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。pluginPeer 只在 daemon 之间使用，peerRelay 只向本机声明。 */
+/** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。peerRelay 只向本机声明。 */
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
-  remoteRun: true, pluginPeer: false, agentApproval: true, sessionCollaboration: true,
+  remoteRun: true, agentApproval: true, sessionCollaboration: true,
   attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,

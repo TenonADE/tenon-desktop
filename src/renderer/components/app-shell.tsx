@@ -20,7 +20,7 @@ import { ConnectHostDialog } from "./connect-host-dialog";
 import { HistoryDialog } from "./history-dialog";
 import { Home } from "./home";
 import { Lightbox } from "./lightbox";
-import { MirrorPill } from "./mirror-pill";
+import { RemotePill } from "./remote-pill";
 import { NewAgentDialog } from "./new-agent-dialog";
 import { OverviewButton } from "./overview/overview-button";
 import { PlanButton } from "./overview/plan-button";
@@ -111,7 +111,7 @@ function Header() {
               {selectedId && (
                 <div className="@container -ml-2 flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden text-meta before:h-5 before:content-['']">
                   <PlanButton key={selectedId} sessionId={selectedId} />
-                  <MirrorPill sessionId={selectedId} />
+                  <RemotePill sessionId={selectedId} />
                 </div>
               )}
             </div>

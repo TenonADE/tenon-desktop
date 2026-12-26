@@ -11,7 +11,7 @@ vi.mock("@/state/connections", () => ({ clientFor: vi.fn<typeof clientFor>() }))
 
 it("混用新旧内置插件，离线、未启用和旧版分别标记，第三方同名页无权接入", () => {
   const plugin = (entry: string): PluginInfo => ({
-    type: "PluginInfo", enabled: true, builtin: true, status: "idle", peer: false,
+    type: "PluginInfo", enabled: true, builtin: true, status: "idle",
     manifest: { id: "demo", version: "1", api: 1, entry: "main.js", name: "Demo",
       contributes: { pages: [{ id: "stats", title: "Stats", icon: "chart", kind: "web", entry }] } },
   });

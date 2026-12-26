@@ -13,7 +13,7 @@ import {
 import { useShell } from "./shell";
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
-import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment } from "./attachments";
+import { attachFiles, attachmentBlob, canAttach, removeAttachment } from "./attachments";
 import { canAddProject, displayLocked, LOCAL_HOST, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
@@ -423,7 +423,7 @@ it("创建任务回包时已经在另一台写草稿，保留新内容和焦点�
 
 function installProbe(daemon: MockDaemon, name: string) {
   daemon.setPlugin("probe", {
-    type: "PluginInfo", enabled: true, status: "running", peer: false,
+    type: "PluginInfo", enabled: true, status: "running",
     manifest: { id: "probe", name, version: "1.0.0", api: 1, entry: "index.mjs", contributes: { panels: [{ id: "list", title: name, icon: "list", kind: "native" }] } },
   });
 }
@@ -822,12 +822,8 @@ it.each(["$draft", "$agent"])("%s 的附件跟随原电脑，上传时换机、�
   await ready();
   newDraft({ hostId: B, projectId: "p" });
   expect(await (await attachmentBlob(B, attachment)).text()).toBe("remote data");
-  setDraft({ remote: { peerId: A, workspaceProvider: "remote-hand" } });
-  expect(attachmentBlock(state(), key)).toBe("remote");
-  await sendInput(key);
-  expect(requests(remote, "CreateSession")).toHaveLength(0);
   setDraft({ remote: { peerId: A } });
-  expect(attachmentBlock(state(), key)).toBeUndefined();
+  expect(canAttach(state(), key)).toBe(true);
   setDraft({ remote: undefined });
   await sendInput(key);
   expect(requests(remote, "SendTurn")).toEqual([{ type: "SendTurn", sessionId: state().selectedId, text: "", attachments: [id] }]);
@@ -949,18 +945,18 @@ it("草稿项目和助手都已移除时保留内容，提示回到默认并清�
   expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的助手已不存在，请核对助手和权限" }));
 });
 
-it("镜像草稿等远端目录返回再核对助手，不会误用本机同名助手", async () => {
-  const target = { peerId: B, workspaceProvider: "remote-hand" };
+it("选了其他电脑助手的草稿等远端目录返回再核对助手，不会误用本机同名助手", async () => {
+  const target = { peerId: B };
   const runtime = local.runtimes[0]!;
   const gate = Promise.withResolvers<void>();
   local = machine("A", "claude", { ListRemoteRuntimes: async () => {
     await gate.promise;
-    return { type: "RemoteRuntimes", runtimes: [{ peerId: B, runtime, workspaceProviders: ["remote-hand"], access: "full" }] };
+    return { type: "RemoteRuntimes", runtimes: [{ peerId: B, runtime, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] };
   } }, { remoteRun: true });
   first = local.createSession("p", "r").id;
   local.startRun(first);
   setDraft({ runtimeId: "r", remote: target });
-  setInput("$draft", { text: "镜像", mentions: [] });
+  setInput("$draft", { text: "看一下登录页", mentions: [] });
   startClients(true);
   await ready();
   expect(state().draft.remote).toEqual(target);
@@ -972,7 +968,7 @@ it("镜像草稿等远端目录返回再核对助手，不会误用本机同名�
 it("选好的助手所在电脑离线后保留选择，不换成别的助手", async () => {
   let online = true;
   local = machine("A", "claude", { ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: online
-    ? [{ peerId: B, runtime: { ...local.runtimes[0]!, id: "far" }, workspaceProviders: [], access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
+    ? [{ peerId: B, runtime: { ...local.runtimes[0]!, id: "far" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
   first = local.createSession("p", "r").id;
   local.startRun(first);
   startClients(true);

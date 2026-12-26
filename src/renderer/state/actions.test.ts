@@ -2,7 +2,7 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSessions, createPairingOffer, createSuperAgent, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setAgentApproval, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
+  archiveSessions, createPairingOffer, createSuperAgent, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setAgentApproval, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { toastManager } from "../components/ui/toast";
 import { isResult } from "../lib/topics";
@@ -12,7 +12,7 @@ import { currentPeer } from "./session-reducer";
 import { isSuperAgent, useApp } from "./store";
 
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
-const onMacbook = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
+const onMacbook = { peerId: MACBOOK };
 
 async function until(check: () => boolean) {
   for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
@@ -31,22 +31,12 @@ beforeAll(async () => {
 afterAll(() => { stopClients(); vi.unstubAllGlobals(); });
 
 describe("远端 Run 的界面动作", () => {
-  it("两台电脑都启用 Remote hand 后，另一台电脑的助手才能用", async () => {
-    const providers = () => useApp.getState().hosts.local.remoteRuntimes.find((item) => item.peerId === MACBOOK)?.workspaceProviders;
-    await setPluginEnabled("local", "remote-hand", true);
-    await loadRemoteRuntimes("local");
-    expect(providers()).toEqual([]);
-    expect(await setPluginEnabled(MACBOOK, "remote-hand", true)).toMatchObject({ status: "running", peer: true });
-    await loadRemoteRuntimes("local");
-    expect(providers()).toEqual(["remote-hand"]);
-  });
-
   it("选中其他电脑上的 Runtime 后，新会话带 remote 并在那台电脑上运行", async () => {
-    setDraft({ projectId: "p-tenon", runtimeId: "MacBook:codex:personal", remote: onMacbook });
+    setDraft({ projectId: "p-tenon", runtimeId: "MacBook:claude:personal", remote: onMacbook });
     setInput("$draft", { text: "在 MacBook 上补测试", mentions: [] });
     await sendInput("$draft");
     const id = useApp.getState().selectedId!;
-    expect(useApp.getState().sessions[id]?.session).toMatchObject({ runtimeId: "MacBook:codex:personal", remote: onMacbook });
+    expect(useApp.getState().sessions[id]?.session).toMatchObject({ runtimeId: "MacBook:claude:personal", remote: onMacbook });
     await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);
     expect(currentPeer(useApp.getState().sessions[id]!)).toBe(MACBOOK);
     await stopTurn(id);
@@ -67,7 +57,7 @@ describe("远端 Run 的界面动作", () => {
     expect(currentPeer(useApp.getState().sessions[id]!)).toBeUndefined();
   });
 
-  it("普通对话选了其他电脑上的助手，发送后在新对话里用镜像运行，原对话不变", async () => {
+  it("普通对话选了其他电脑上的助手，发送后在新对话里用它运行，原对话不变", async () => {
     const id = Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "总结这个项目")!.id;
     const before = useApp.getState().sessions[id]!.session!;
     selectSession(id);
@@ -107,21 +97,6 @@ describe("用其他电脑上的助手", () => {
     expect(useApp.getState().sessions[id]?.session?.remote).toEqual(remote);
     await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);
     await stopTurn(id);
-  });
-
-  it("普通对话换过去，在新对话里继续", async () => {
-    const id = Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "总结这个项目")!.id;
-    selectSession(id);
-    await until(() => useApp.getState().sessions[id]?.stream === "live");
-    pickHandoff(id, { runtimeId: grok, remote });
-    setInput(id, { text: "接着做", mentions: [] });
-    await sendHandoff(id);
-    const next = useApp.getState().selectedId!;
-    expect(next).not.toBe(id);
-    expect(useApp.getState().sessions[next]?.session).toMatchObject({ runtimeId: grok });
-    expect(useApp.getState().sessions[next]?.session?.remote).toEqual(remote);
-    await until(() => useApp.getState().sessions[next]?.activeTurnId !== undefined);
-    await stopTurn(next);
   });
 
   it("可以关掉；对方不支持的开不了，并提示原因", async () => {
