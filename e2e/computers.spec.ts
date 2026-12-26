@@ -93,6 +93,16 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
     await expect(allow).not.toBeChecked();
     await expect(settings.getByRole("img", { name: "配对二维码" })).toHaveCount(0);
     const away = settings.getByRole("region", { name: "外出连接" });
+    const assist = away.getByRole("checkbox", { name: "官方辅助直连" });
+    await expect(assist).not.toBeChecked();
+    await assist.click();
+    await expect(assist).toBeChecked();
+    await expect(away.getByText(/还没有支持此方式的已配对设备/)).toBeVisible();
+    await expect(allow).not.toBeChecked();
+    await expect(away.getByRole("checkbox", { name: /通过 relay/ })).not.toBeChecked();
+    await shot(page, "computers-assist");
+    await assist.click();
+    await expect(assist).not.toBeChecked();
     await away.getByRole("button", { name: "查看安装步骤" }).click();
     await expect(away.getByRole("link", { name: "在电脑下载安装" })).toHaveAttribute("href", "https://tailscale.com/download");
     await expect(allow).not.toBeChecked();

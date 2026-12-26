@@ -22,6 +22,7 @@ import { isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { PairLinkForm } from "../pair-link-form";
 import { AutostartHint } from "./background-setting";
+import { DirectAssistSetting } from "./direct-assist-setting";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
 import { RelaySetting } from "./relay-setting";
 import { TailscaleSetting } from "./tailscale-setting";
@@ -102,6 +103,7 @@ function LocalAccess() {
   const t = useT();
   const name = useApp((state) => state.hosts.local.name);
   const enabled = useApp((state) => state.hosts.local.lanStatus?.enabled);
+  const directAssist = useApp((state) => state.hosts.local.features.directAssist);
   const relayControl = useApp((state) => state.hosts.local.features.relayControl);
   const relayEnabled = useApp((state) => relayControl && state.hosts.local.relayStatus?.enabled);
   const [busy, setBusy] = useState(false);
@@ -170,7 +172,7 @@ function LocalAccess() {
         </div>
         <Toggle
           label={t("network.allow")}
-          description={t("network.allowDesc")}
+          description={t(directAssist ? "network.accessHint" : "network.allowDesc")}
           checked={enabled}
           disabled={busy}
           className="border-t border-line-subtle py-3"
@@ -192,6 +194,7 @@ function LocalAccess() {
       </SettingsGroup>
       <SettingsGroup title={t("network.away")}>
         <TailscaleSetting />
+        {directAssist && <DirectAssistSetting />}
         {relayControl && <RelaySetting busy={busy} save={(change) => run(() => setRelay(change))} />}
       </SettingsGroup>
     </>

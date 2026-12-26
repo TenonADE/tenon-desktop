@@ -248,6 +248,9 @@ export async function setLanEnabled(enabled: boolean) {
   return lanStatus;
 }
 
+export const getDirectAssist = () => clientFor(LOCAL_HOST).request({ type: "GetDirectAssist" });
+export const setDirectAssist = (enabled: boolean) => clientFor(LOCAL_HOST).request({ type: "SetDirectAssist", enabled });
+
 export async function getRelayStatus() {
   const relayStatus = await clientFor(LOCAL_HOST).request({ type: "GetRelayStatus" });
   updateHost(LOCAL_HOST, { relayStatus });
