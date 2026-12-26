@@ -89,6 +89,13 @@ export function ToolSections({ sections, path }: { sections: ToolSection[]; path
   const t = useT();
   return sections.map((section, at) => {
     switch (section.type) {
+      case "memory":
+        return (
+          <Section key={at} copy={section.text} label={section.id}>
+            <div className="selectable max-h-[220px] overflow-auto text-body break-words whitespace-pre-wrap text-fg-body">{section.text}</div>
+            {section.projectId && <div className="selectable mt-1 text-meta break-all text-fg-subtle">{section.projectId}</div>}
+          </Section>
+        );
       case "command":
         return (
           <Section key={at} copy={section.text} label={section.cwd ? `${t("steps.command")} · ${section.cwd}` : t("steps.command")}>

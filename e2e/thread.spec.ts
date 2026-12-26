@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { send, withDesktop } from "./desktop";
+import { send, shot, withDesktop } from "./desktop";
 
 const feed = (page: Page) => page.locator(".tn-feed > *");
 const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
@@ -12,6 +12,22 @@ async function wheel(page: Page, by: number) {
   await feed(page).hover();
   await page.mouse.wheel(0, by);
 }
+
+test("任务过程 · 展开记忆更新能查看写入的正文和所属项目", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await send(page, "记住左侧栏宽度");
+    await expect(feed(page).getByText("已更新左侧栏偏好。")).toBeVisible();
+    await feed(page).getByRole("button", { name: "更新记忆" }).click();
+    const step = feed(page).locator(".tn-step");
+    await step.getByRole("button", { name: "更新记忆" }).click();
+    await expect(step).toContainText("desktop-sidebar-preference");
+    await expect(step).toContainText("左侧栏默认和双击复位时都用 308 px");
+    await expect(step).toContainText("~/Developer/tenon");
+    await expect(step).not.toContainText("PluginToolResult");
+    await shot(page, "memory-write");
+  });
+});
 
 test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻度、回到底部", async () => {
   await withDesktop("mock", async (start, _home, electron) => {

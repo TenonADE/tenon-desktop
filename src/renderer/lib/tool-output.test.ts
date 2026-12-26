@@ -7,6 +7,28 @@ const lastTool = (name: string): ToolItem =>
   fixture(name).flatMap((event) => (event.type === "ItemUpdated" && event.item.type === "tool" ? [event.item] : [])).at(-1)!;
 
 describe("toolSections", () => {
+  const rawInput = { op: "update", id: "sidebar", projectId: "/projects/demo", content: "左侧栏默认宽度 308 px。\n保留已有宽度。" };
+  const receipt = { type: "markdown" as const, text: JSON.stringify({ type: "PluginToolResult", text: '{"id":"sidebar","op":"update"}' }) };
+  const memory: ToolItem = {
+    type: "tool", id: "m", turnId: "t", status: "completed", kind: "other", title: "tenon / memory_item",
+    rawInput, locations: [], content: [receipt],
+  };
+
+  it("Tenon 写入和更新记忆时显示这次的正文与条目，不展示成功回执", () => {
+    expect(toolSections(memory)).toEqual([{ type: "memory", id: "sidebar", text: rawInput.content, projectId: rawInput.projectId }]);
+    for (const title of ["mcp__tenon__memory_item", "tenon__memory_item"]) {
+      expect(toolSections({ ...memory, title, rawInput: { op: "create", id: "note", content: "一条记忆" } }))
+        .toEqual([{ type: "memory", id: "note", text: "一条记忆" }]);
+    }
+  });
+
+  it("读取、非 Tenon 工具、失败和已省略的参数保留原始输出", () => {
+    for (const item of [{ ...memory, rawInput: { ...rawInput, op: "read" } }, { ...memory, title: "other / memory_item" },
+      { ...memory, status: "failed" as const }, { ...memory, rawInput: null }]) {
+      expect(toolSections(item)).toEqual([{ type: "output", text: receipt.text }]);
+    }
+  });
+
   it("命令、输出、退出码和引用分段", () => {
     expect(toolSections(lastTool("execute"))).toMatchObject([
       { type: "command", text: "pnpm test", cwd: "/projects/demo" },
