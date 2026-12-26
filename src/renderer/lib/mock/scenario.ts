@@ -97,7 +97,10 @@ const claudeModels: RuntimeModel[] = [
   { id: "haiku", label: "Haiku 5.5", optionDescriptors: [] },
 ];
 const codexModels: RuntimeModel[] = [
-  { id: "gpt-6.3-astra", label: "GPT 6.3 Astra", optionDescriptors: [{ ...effort("low", "medium", "high", "xhigh"), defaultValue: "medium" }] },
+  { id: "gpt-6.3-astra", label: "GPT 6.3 Astra", optionDescriptors: [
+    { ...effort("low", "medium", "high", "xhigh", "max", "ultra", "persistent"), defaultValue: "medium" },
+    { type: "select", id: "serviceTier", label: "Speed", options: [{ id: "standard", label: "Standard" }, { id: "fast", label: "Fast" }] },
+  ] },
   { id: "gpt-6.2-sol", label: "GPT 6.2 Sol", optionDescriptors: [{ ...effort("low", "medium", "high"), defaultValue: "medium" }] },
 ];
 

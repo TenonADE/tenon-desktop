@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { send, shot, withDesktop } from "./desktop";
+import { chooseOption, send, shot, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const queue = (page: Page) => page.getByRole("list", { name: "排队的内容" });
@@ -226,7 +226,7 @@ test("模拟 daemon · 最小窗口：文字逐级收起，按钮仍有名字，
     await expect(page.getByRole("combobox", { name: "找模型" })).toBeVisible();
     await inside("dialog");
     await page.getByRole("option", { name: /^Opus/ }).click();
-    await page.getByRole("radio", { name: "Max" }).click();
+    await chooseOption(page, page.getByRole("combobox", { name: "思考深度" }), "Max");
     await shot(page, "composer-min-model");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -24,13 +24,15 @@ export function discoveryHint(runtime: Runtime, place?: RemotePlace): string | u
   }
 }
 
-/** 选择器里的一行说明：状态、版本，失败时带原因。 */
-export function runtimeDetail(runtime: Runtime): string {
+/** 助手列表显示状态，探测失败时带原因。 */
+export function runtimeStatusText(runtime: Runtime): string {
   const status = discoveryOf(runtime);
-  return [
-    status === "failed" && runtime.discoveryError ? t("discovery.failedWith", { error: runtime.discoveryError }) : discoveryLabel(status),
-    runtime.cliVersion && `v${runtime.cliVersion}`,
-  ].filter(Boolean).join(" · ");
+  return status === "failed" && runtime.discoveryError ? t("discovery.failedWith", { error: runtime.discoveryError }) : discoveryLabel(status);
+}
+
+/** 提示里可查看状态和版本。 */
+export function runtimeDetail(runtime: Runtime): string {
+  return [runtimeStatusText(runtime), runtime.cliVersion && `v${runtime.cliVersion}`].filter(Boolean).join(" · ");
 }
 
 export const isUsable = (runtime: Runtime) => discoveryOf(runtime) === "ready";

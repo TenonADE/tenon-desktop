@@ -1,10 +1,12 @@
 import type { ModelOptionDescriptor, Runtime, SessionConfig } from "@tenonade/protocol";
 import { ArrowsClockwiseIcon, CaretDownIcon, LightningIcon } from "@phosphor-icons/react";
-import { useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HarnessMark } from "@/components/harness-mark";
 import { Button } from "@/components/ui/button";
 import { LocalMark, localNote } from "@/components/ui/place-icons";
+import { Segmented } from "@/components/ui/segmented";
+import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -12,7 +14,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/remote";
-import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
+import { discoveryHint, discoveryLabel, discoveryOf, runtimeStatusText } from "@/lib/runtime-status";
 import { activeModel, choiceLabel, findModel, fixedModels, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { carryMode } from "@/lib/topics";
 import { changeConfig, errorText, loadRemoteRuntimes, pickHandoff, refreshRuntime, setDraft } from "@/state/actions";
@@ -77,7 +79,10 @@ export function Assistants({ hostId, picked: { runtimeId, remote }, remotes = fa
   const tabStop = all.some((choice) => choice.id === current) ? current : all[0]?.id;
 
   const row = (choice: RuntimeChoice) => {
-    const { peerId, runtime: { harness, accountId } } = choice;
+    const { peerId, runtime } = choice;
+    const { harness, accountId } = runtime;
+    const note = choice.disabled ?? (choice.needsEnable ? choice.detail : runtimeStatusText(runtime));
+    const showAccount = accountId !== "default" || all.some((other) => other.peerId === peerId && other.runtime.harness === harness && other.runtime.accountId !== accountId);
     return (
       <button
         key={choice.id} type="button" role="menuitemradio" aria-label={choice.name} aria-description={peerId && localNote(peerHostId(useApp.getState(), peerId))} aria-checked={choice.id === current}
@@ -95,12 +100,13 @@ export function Assistants({ hostId, picked: { runtimeId, remote }, remotes = fa
         <HarnessMark name={harness} className="size-icon-toolbar shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="flex gap-1.5">
-            <span className="shrink-0">{capitalize(harness)}</span>
-            <span className="truncate text-fg-subtle">{accountId}</span>
+            <span className="shrink-0 font-medium">{capitalize(harness)}</span>
+            {showAccount && <span className="truncate text-fg-subtle">{accountId}</span>}
           </span>
           <span className="flex items-center gap-1 text-meta text-fg-subtle">
+            {peerId && <span className="truncate">{peerName(peerId, peers, catalog)}</span>}
             <LocalMark peerId={peerId} />
-            <span className="truncate">{[peerId && peerName(peerId, peers, catalog), choice.disabled ?? choice.detail].filter(Boolean).join(" · ")}</span>
+            <span className="min-w-0 truncate">{peerId && "· "}{note}</span>
           </span>
         </span>
       </button>
@@ -126,23 +132,24 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
   const value = optionValue(config, option);
   const set = (next: string | boolean | undefined) => onChange(withOption(config, option.id, next));
   if (option.type === "boolean") return <Toggle label={label} checked={value === true} onChange={set} />;
-  const choice = (id: string | undefined, name: string) => (
-    <button
-      key={id ?? ""} type="button" role="radio" aria-checked={value === id} onClick={() => set(id)}
-      className={cn("h-button-sm flex-auto rounded-full px-1.5 text-center text-meta text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus",
-        value === id && "bg-raised font-semibold text-fg shadow-1 dark:bg-selected")}
-    >
-      {name}
-    </button>
-  );
+  const choices = option.options.map((item) => ({ value: item.id, label: choiceLabel(option, item) }));
+  // 助手没说默认是哪一档时，才需要一个“默认”。
+  if (option.defaultValue === undefined) choices.unshift({ value: "", label: t("option.default") });
+  const selected = typeof value === "string" ? value : "";
+  // 分段控件只给少量短标签。窄列优先用下拉框。
+  const short = choices.length <= 4 && choices.every((item) => item.label.length <= 8) && choices.reduce((length, item) => length + item.label.length, 0) <= 22;
+  const segmentsFit = choices.length <= 3 ? "@min-[14rem]:block" : "@min-[15rem]:block";
+  const hideSelect = choices.length <= 3 ? "@min-[14rem]:hidden" : "@min-[15rem]:hidden";
+  const pick = (next: string) => set(next || undefined);
   return (
-    <div>
-      <div className="mb-1 text-meta text-fg-muted">{label}</div>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-0.5 rounded-full bg-field p-0.75">
-        {/* 助手没说默认是哪一档时，才需要一个“默认”。 */}
-        {option.defaultValue === undefined && choice(undefined, t("option.default"))}
-        {option.options.map((item) => choice(item.id, choiceLabel(option, item)))}
-      </div>
+    <div className="@container space-y-1">
+      <div className="text-meta text-fg-muted">{label}</div>
+      {short && (
+        <div className={cn("hidden [&_button]:min-w-0 [&_button]:truncate [&_button]:px-2", segmentsFit)}>
+          <Segmented label={label} options={choices} value={selected} onChange={pick} wide />
+        </div>
+      )}
+      <Select label={label} options={choices} value={selected} onChange={pick} className={cn("w-full", short && hideSelect)} align="start" />
     </div>
   );
 }
@@ -171,26 +178,31 @@ export function Models({ hostId, peerId, runtime, config, note, onChange }: {
   } else if (runtime.models.length === 0) {
     body = <p className="flex-1 border-t border-line-subtle p-3 text-meta text-fg-muted">{t("assistant.noModels")}</p>;
   } else {
+    const models = fixedModels(runtime, config);
     body = (
       <SearchList
-        key={runtime.id} label={t("assistant.models")} placeholder={t("assistant.searchModel")} empty={t("assistant.noModelMatches")}
+        key={`${peerId ?? ""}/${runtime.id}`} label={t("assistant.models")} placeholder={t("assistant.searchModel")} empty={t("assistant.noModelMatches")}
         value={config.modelId ?? ""} onPick={(id) => onChange(withModel(runtime, config, id || undefined))}
         items={[
           { id: "", name: t("mode.default"), detail: fallback ? t("assistant.defaultModelNow", { model: fallback.label }) : t("assistant.defaultModelHint") },
-          ...fixedModels(runtime, config).map(({ id, label }) => ({ id, name: label, detail: id === label ? undefined : id, group: t("assistant.fixedModels") })),
+          ...models.map(({ id, label }) => ({
+            id, name: label, searchId: id,
+            detail: models.some((other) => other.id !== id && other.label === label) ? id : undefined,
+            group: t("assistant.fixedModels"),
+          })),
         ]}
       />
     );
   }
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1.5 px-3 text-meta">
         <span className="font-medium text-fg">{capitalize(runtime.harness)}</span>
-        <span className="truncate text-fg-subtle">{runtime.accountId}</span>
+        {runtime.accountId !== "default" && <span className="truncate text-fg-subtle">{runtime.accountId}</span>}
       </div>
       {body}
       {!!model?.optionDescriptors.length && (
-        <div className="max-h-1/2 shrink-0 space-y-2.5 overflow-y-auto border-t border-line-subtle px-3 py-2.5">
+        <div className="max-h-2/5 shrink-0 space-y-2 overflow-y-auto border-t border-line-subtle px-3 py-2.5">
           {model.optionDescriptors.map((option) => <Option key={option.id} option={option} config={config} onChange={onChange} />)}
         </div>
       )}
@@ -257,17 +269,37 @@ export function AssistantPicker(popover: PopoverState) {
   );
 }
 
-/** 选助手、模型和深度，选中的由调用方保存。 */
-export function AssistantField({ remotes, note, onPick, onChange, open, onOpenChange, ...current }: Choice & PopoverState & {
+type AssistantOptionsProps = Choice & {
   /** 列出其他电脑上的助手。 */
   remotes: boolean;
   note?: string | undefined;
   /** 省略时不能换助手，只能改模型和选项。 */
   onPick: ((choice: RuntimeChoice) => void) | undefined;
   onChange(change: SessionConfig): void;
-}) {
+};
+
+/** 浮层和新建 Domo 的二级页共用这两列。 */
+export function AssistantOptions({ hostId, picked, runtime, config, remotes, note, onPick, onChange }: AssistantOptionsProps) {
   const t = useT();
-  const { hostId, picked, runtime, config } = current;
+  const [enabling, setEnabling] = useState<RuntimeChoice>();
+  const showRemotes = remotes && !!onPick;
+  useEffect(() => {
+    if (showRemotes) void loadRemoteRuntimes(hostId);
+  }, [hostId, showRemotes]);
+
+  return (
+    <>
+      {onPick && <Assistants hostId={hostId} picked={picked} remotes={remotes} enabling={enabling} onPick={onPick} onEnabling={setEnabling} />}
+      {enabling && onPick ? <EnableRemote hostId={hostId} choice={enabling} className="min-w-0 flex-1 overflow-y-auto p-3" onEnabled={() => { onPick(enabling); setEnabling(undefined); }} />
+        : runtime ? <Models hostId={hostId} peerId={picked.remote?.peerId} runtime={runtime} config={config} note={note} onChange={onChange} />
+        : <p className="p-3 text-meta text-fg-muted">{t("common.unselected")}</p>}
+    </>
+  );
+}
+
+export function useAssistantSummary(current: Choice) {
+  const t = useT();
+  const { runtime, config } = current;
   const label = useLabel(current);
   const options = activeModel(runtime, config)?.optionDescriptors ?? [];
   const [depth] = options.flatMap((option) => {
@@ -277,23 +309,28 @@ export function AssistantField({ remotes, note, onPick, onChange, open, onOpenCh
   });
   // 窗口窄时深度会收起，提示里仍写全。
   const name = depth ? `${label} · ${depth}` : label;
-  const popup = useRef<HTMLDivElement>(null);
-  // 选中但还要先开启的助手，开启后才写进草稿。
-  const [enabling, setEnabling] = useState<RuntimeChoice>();
   const fast = options.some((option) => option.id === "fast" && optionValue(config, option) === true);
+  return {
+    name,
+    contents: <>
+      <HarnessMark name={runtime?.harness ?? ""} />
+      <span className="max-w-48 truncate font-medium text-fg">{label}</span>
+      {depth && <span className="@max-[560px]:hidden">{depth}</span>}
+      {fast && <LightningIcon className="size-icon-sm! @max-[560px]:hidden" aria-label={t("option.fast")} />}
+    </>,
+  };
+}
 
+/** 对话里仍可用靠着输入框的快捷浮层。 */
+export function AssistantField({ open, onOpenChange, ...props }: AssistantOptionsProps & PopoverState) {
+  const t = useT();
+  const { name, contents } = useAssistantSummary(props);
+  const popup = useRef<HTMLDivElement>(null);
   return (
-    <Popover open={open} onOpenChange={(next) => {
-      setEnabling(undefined);
-      onOpenChange?.(next);
-      if (next && onPick && remotes) void loadRemoteRuntimes(hostId);
-    }}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <Tooltip content={name}>
-        <PopoverTrigger render={<ToolButton aria-label={name} data-harness={runtime?.harness} />}>
-          <HarnessMark name={runtime?.harness ?? ""} />
-          <span className="max-w-48 truncate font-medium text-fg">{label}</span>
-          {depth && <span className="@max-[560px]:hidden">{depth}</span>}
-          {fast && <LightningIcon className="size-icon-sm! @max-[560px]:hidden" aria-label={t("option.fast")} />}
+        <PopoverTrigger render={<ToolButton aria-label={name} data-harness={props.runtime?.harness} />}>
+          {contents}
           <CaretDownIcon className="size-icon-sm!" />
         </PopoverTrigger>
       </Tooltip>
@@ -301,12 +338,9 @@ export function AssistantField({ remotes, note, onPick, onChange, open, onOpenCh
         ref={popup} align="end" aria-label={t("assistant.title")}
         // 打开就能搜模型；没有模型清单时按默认规则落焦。
         initialFocus={() => popup.current?.querySelector("input") ?? true}
-        className={cn("flex h-95 overflow-hidden", onPick ? "w-115" : "w-72")}
+        className={cn("flex h-95 overflow-hidden", props.onPick ? "w-115" : "w-72")}
       >
-        {onPick && <Assistants hostId={hostId} picked={picked} remotes={remotes} enabling={enabling} onPick={onPick} onEnabling={setEnabling} />}
-        {enabling ? <EnableRemote hostId={hostId} choice={enabling} className="min-w-0 flex-1 p-3" onEnabled={() => { onPick!(enabling); setEnabling(undefined); }} />
-          : runtime ? <Models hostId={hostId} peerId={picked.remote?.peerId} runtime={runtime} config={config} note={note} onChange={onChange} />
-          : <p className="p-3 text-meta text-fg-muted">{t("common.unselected")}</p>}
+        <AssistantOptions {...props} />
       </PopoverPopup>
     </Popover>
   );
