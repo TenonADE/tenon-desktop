@@ -205,6 +205,9 @@ if (!app.requestSingleInstanceLock()) {
       return state;
     };
     applyTheme(themes.state());
+    // Node 的 fetch 不走系统代理，反馈和更新换成 Chromium 的。用单独的 session，不受下面的限制。
+    const network = session.fromPartition("design-network");
+    globalThis.fetch = (input, init) => network.fetch(input instanceof URL ? input.href : input, init);
     // 仅允许应用资源和开发服务器。反馈和更新由主进程联网。
     const dev = process.env.ELECTRON_RENDERER_URL;
     const renderer = pathToFileURL(join(__dirname, "../renderer") + sep).href;
