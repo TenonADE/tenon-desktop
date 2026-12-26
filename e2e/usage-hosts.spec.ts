@@ -65,8 +65,15 @@ test("用量 · 两个 daemon 合计、取消勾选、重新勾选和离线", as
       await expect(mark).toHaveAttribute("title", "本机");
       await expect(panel.getByRole("table").getByRole("img", { name: "本机" })).toHaveCount(1);
       expect(await localRow.getByText(local).evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
-      expect(await mark.evaluate(el => (el as HTMLImageElement).naturalWidth > 0 && el.getBoundingClientRect().width === 12 &&
-        el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right)).toBe(true);
+      const icon = await mark.evaluate(el => ({
+        size: parseFloat(getComputedStyle(el).getPropertyValue("--tn-size-icon")),
+        width: el.getBoundingClientRect().width,
+        height: el.getBoundingClientRect().height,
+        loaded: (el as HTMLImageElement).naturalWidth > 0,
+        fits: el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right,
+      }));
+      expect(icon.size).toBeGreaterThan(0);
+      expect(icon).toMatchObject({ width: icon.size, height: icon.size, loaded: true, fits: true });
       const capture = async (state: string) => {
         for (const appearance of ["light", "dark"] as const) {
           await page.evaluate(value => window.tenon!.setTheme({ appearance: value }), appearance);
