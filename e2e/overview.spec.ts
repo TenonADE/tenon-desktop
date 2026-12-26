@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { send, shot, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation");
@@ -14,9 +14,9 @@ const open = (page: Page, title: string) => nav(page).getByText(title, { exact: 
 const showOlder = (page: Page) => nav(page).getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
 const box = async (target: Locator) => (await target.boundingBox())!;
 
-/** 窗口内容区的大小。 */
-async function resize(electron: ElectronApplication, page: Page, width: number, height: number) {
-  await electron.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(size[0]!, size[1]!), [width, height]);
+/** 直接设置内容视口，避免系统把窗口缩回当前显示器的可用宽度。 */
+async function resize(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
   await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
 }
 
@@ -30,9 +30,9 @@ async function expectAtTop(page: Page, step: Locator) {
 }
 
 test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏重启后保留", async () => {
-  await withDesktop("mock", async (start, _home, electron) => {
+  await withDesktop("mock", async (start) => {
     const page = await start();
-    await resize(electron(), page, 1500, 800);
+    await resize(page, 1500, 800);
     await expect(card(page)).toHaveCount(0);
     await expect(button(page)).toHaveCount(0);
     await showOlder(page);
@@ -73,7 +73,7 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
     await expect(button(page)).toHaveAttribute("aria-expanded", "false");
 
     const again = await start();
-    await resize(electron(), again, 1500, 800);
+    await resize(again, 1500, 800);
     await showOlder(again);
     await open(again, "登录改成验证码方式");
     await expect(button(again)).toHaveAttribute("aria-expanded", "false");
@@ -83,7 +83,7 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
     await expect(card(again).getByText("默认（Opus 5.6）")).toHaveCount(0);
 
     // 放不下时收成按钮，弹层里内容相同，在标题栏下面，不超出窗口。
-    await resize(electron(), again, 760, 520);
+    await resize(again, 760, 520);
     await expect(card(again)).toHaveCount(0);
     await expect(popup(again)).toHaveCount(0);
     await button(again).click();
@@ -100,7 +100,7 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
     await expect(popup(again)).toHaveCount(0);
 
     // 首页没有概览，快捷键也不起作用。
-    await resize(electron(), again, 1500, 800);
+    await resize(again, 1500, 800);
     await expect(card(again)).toBeVisible();
     await again.keyboard.press("ControlOrMeta+n");
     await expect(button(again)).toHaveCount(0);
@@ -111,7 +111,7 @@ test("任务概览 · 宽窗口并排，窄窗口收成弹层，显示与隐藏�
 });
 
 test("任务概览 · 大字号的正文栏更宽，放不下时收成弹层，不压窄正文", async () => {
-  await withDesktop("mock", async (start, _home, electron) => {
+  await withDesktop("mock", async (start) => {
     const page = await start();
     const lane = async () => Math.round((await box(page.locator(".tn-lane").first())).width);
     const size = async (name: string) => {
@@ -120,7 +120,7 @@ test("任务概览 · 大字号的正文栏更宽，放不下时收成弹层，�
       await page.getByRole("radio", { name, exact: true }).click();
       await page.getByRole("button", { name: "返回", exact: true }).click();
     };
-    await resize(electron(), page, 1500, 800);
+    await resize(page, 1500, 800);
     await showOlder(page);
     await open(page, "登录改成验证码方式");
     await expect(card(page)).toBeVisible();
@@ -128,7 +128,7 @@ test("任务概览 · 大字号的正文栏更宽，放不下时收成弹层，�
     await expect(button(page)).toHaveAttribute("aria-expanded", "false");
     await expect(card(page)).toHaveCount(0);
     expect(await lane()).toBe(906);
-    await resize(electron(), page, 1620, 800);
+    await resize(page, 1620, 800);
     await expect(card(page)).toBeVisible();
     expect(await lane()).toBe(906);
   });
@@ -137,7 +137,7 @@ test("任务概览 · 大字号的正文栏更宽，放不下时收成弹层，�
 test("任务概览 · 各段内容，点文件和命令跳到消息流里的位置", async () => {
   await withDesktop("mock", async (start, home, electron) => {
     const page = await start();
-    await resize(electron(), page, 1500, 800);
+    await resize(page, 1500, 800);
     await showOlder(page);
     await open(page, "登录改成验证码方式");
     const info = section(card(page), "对话信息");
@@ -191,7 +191,7 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     await page.keyboard.press("Escape");
 
     // 窄窗口的弹层里点一条，弹层关上再跳。
-    await resize(electron(), page, 900, 700);
+    await resize(page, 900, 700);
     await open(page, "登录改成验证码方式");
     await button(page).click();
     await popup(page).getByRole("button", { name: /失败$/ }).click();
@@ -221,9 +221,9 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
 });
 
 test("任务概览 · 进行中内容跟着更新，滚动位置不动", async () => {
-  await withDesktop("mock", async (start, _home, electron) => {
+  await withDesktop("mock", async (start) => {
     const page = await start();
-    await resize(electron(), page, 1500, 800);
+    await resize(page, 1500, 800);
     await showOlder(page);
     await open(page, "登录改成验证码方式");
     await send(page, "再补两条用例");
