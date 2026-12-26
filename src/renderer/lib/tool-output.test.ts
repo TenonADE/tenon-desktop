@@ -7,6 +7,18 @@ const lastTool = (name: string): ToolItem =>
   fixture(name).flatMap((event) => (event.type === "ItemUpdated" && event.item.type === "tool" ? [event.item] : [])).at(-1)!;
 
 describe("toolSections", () => {
+  it("仅在支持取图的电脑上为成功读图提供详情，内嵌图片保留实际下标", () => {
+    const path = "/tmp/shot.png";
+    const read: ToolItem = { type: "tool", kind: "read", id: "i", title: "image_view", turnId: "t",
+      rawInput: path, status: "completed", locations: [{ path }], content: [] };
+    expect(toolSections(read)).toEqual([]);
+    expect(toolSections({ ...read, status: "failed" }, true)).toEqual([]);
+    expect(toolSections(read, true)).toEqual([{ type: "image", itemId: "i", name: "shot.png" }]);
+    expect(toolSections({ ...read, content: [{ type: "markdown", text: "说明" },
+      { type: "ref", uri: "tenon-image:1", mimeType: "image/png", title: "插图" }] }, true))
+      .toEqual([{ type: "output", text: "说明" }, { type: "image", itemId: "i", name: "插图", contentIndex: 1 }]);
+  });
+
   const rawInput = { op: "update", id: "sidebar", projectId: "/projects/demo", content: "左侧栏默认宽度 308 px。\n保留已有宽度。" };
   const receipt = { type: "markdown" as const, text: JSON.stringify({ type: "PluginToolResult", text: '{"id":"sidebar","op":"update"}' }) };
   const memory: ToolItem = {

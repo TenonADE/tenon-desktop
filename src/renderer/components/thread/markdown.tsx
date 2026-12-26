@@ -11,7 +11,9 @@ import { unified } from "unified";
 import { cn } from "@/lib/cn";
 import { linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
 import { splitMarkdownBlocks } from "@/lib/markdown-blocks";
-import { useSlice } from "@/state/store";
+import { sessionHost, useApp, useSlice } from "@/state/store";
+import { imagePath } from "@/state/session-images";
+import { ImagePreview } from "./image-preview";
 import { ChatLink, parseChatLink } from "./chat-link";
 import { CodeBlock } from "./code-block";
 import { FileLink, useCanOpen } from "./file-link";
@@ -68,10 +70,43 @@ function Pre({ node }: { node?: Element }) {
 /** 链接里的行内代码不再单独变成链接。 */
 const InLink = createContext(false);
 
+const ReplyImages = createContext(false);
+
+function ReplyImage({ src = "", alt = "", link = false }: { src?: string; alt?: string; link?: boolean }) {
+  const { sessionId } = useContext(ThreadContext);
+  const root = useProjectRoot(sessionId);
+  const supported = useApp(state => sessionHost(state, sessionId)?.features.sessionImages);
+  const enabled = useContext(ReplyImages);
+  const canOpen = useCanOpen("file");
+  if (!enabled) return <span>{alt}</span>;
+  const remote = /^https?:\/\//i.test(src) ? URL.parse(src) : null;
+  if (remote && !remote.username && !remote.password) {
+    return <ImagePreview key={src} name={alt || remote.pathname.split("/").at(-1) || remote.hostname} remote={remote.href} />;
+  }
+  const file = linkedFile(src, root);
+  if (file) {
+    const name = alt || file.path.split("/").at(-1)!;
+    if (supported && imagePath(file.path)) return <ImagePreview key={src} name={name} path={file.path} />;
+    if (canOpen) return <FileLink target={{ type: "file", ...file }}>{name}</FileLink>;
+  }
+  return <span title={src}>{alt || (link ? src : "")}</span>;
+}
+
 function Anchor({ node, href = "", children }: { node?: Element; href?: string; children?: ReactNode }) {
   const root = useProjectRoot(useContext(ThreadContext).sessionId);
   const canOpen = useCanOpen("file");
+  const images = useContext(ReplyImages);
   const file = canOpen && linkedFile(href, root);
+  // 图片链接可能包着 Markdown 插图，避免嵌套按钮和链接。
+  const image = node?.children.find(child => child.type === "element" && child.tagName === "img");
+  if (images && image?.type === "element") {
+    const src = imagePath(href) ? href : String(image.properties.src ?? "");
+    return <ReplyImage src={src} alt={String(image.properties.alt ?? "")} />;
+  }
+  if (images && imagePath(href)) {
+    const label = node!.children.map(textOf).join("");
+    return <ReplyImage src={href} alt={label === href ? "" : label} link />;
+  }
   const content = <InLink value>{children}</InLink>;
   const chat = parseChatLink(href);
   if (chat) return <ChatLink {...chat} title={node!.children.map(textOf).join("")}>{content}</ChatLink>;
@@ -102,6 +137,7 @@ const components: Partial<Components> = {
     </div>
   ),
   a: Anchor,
+  img: ReplyImage,
   // 代码块由 Pre 处理，到这里的都是行内代码。
   code: InlineCode,
 };
@@ -113,17 +149,17 @@ const Block = memo(function Block({ source, keepLines }: { source: string; keepL
 });
 
 /** id 用来记住代码块的展开状态，消息用条目 ID。 */
-export function Markdown({ id, text, className }: { id: string; text: string; className?: string }) {
+export function Markdown({ id, text, className, images = false }: { id: string; text: string; className?: string; images?: boolean }) {
   const blocks = splitMarkdownBlocks(text);
   // 审批的说明按原样换行，不合并。
   const keepLines = !!className?.includes("whitespace-pre-line");
   return (
     <div className={cn("prose-tn selectable", className)}>
-      {blocks.map((block, index) => (
+      <ReplyImages value={images}>{blocks.map((block, index) => (
         <BlockContext key={index} value={`${id}/${index}`}>
           <Block source={block} keepLines={keepLines} />
         </BlockContext>
-      ))}
+      ))}</ReplyImages>
     </div>
   );
 }

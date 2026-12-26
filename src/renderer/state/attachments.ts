@@ -9,6 +9,8 @@ import { flushInputs, inputHost, setInput } from "./outbox";
 import { uploads, useApp, type AppState, type Upload } from "./store";
 
 export type InputAttachment = Attachment;
+/** 消息图片只送到查看器，不进待发送附件和上传队列。 */
+export type PreviewImage = Attachment & { source?: Blob };
 
 export function useUpload(id: string): Upload["status"] | undefined {
   return uploads((state) => state[id]?.status);
@@ -258,12 +260,13 @@ export function attachmentBlob(hostId: string, attachment: InputAttachment): Pro
 
 interface Preview { url?: string; error?: string }
 
-export function useAttachmentUrl(hostId: string, attachment: InputAttachment, enabled = true): Preview {
+export function useAttachmentUrl(hostId: string, attachment: PreviewImage, enabled = true): Preview {
   const [preview, setPreview] = useState<Preview & { key: string }>();
   const { id, name, mimeType, size } = attachment;
   const key = cacheKey(hostId, id);
   const online = useApp((state) => state.hosts[hostId]?.connection.status === "open");
-  const file = uploads((state) => state[id]?.hostId === hostId ? state[id].file : undefined);
+  const pendingFile = uploads((state) => state[id]?.hostId === hostId ? state[id].file : undefined);
+  const file = attachment.source ?? pendingFile;
   // enabled 只控制是否发起读取。刚选的文件和已经缓存的图片不必等上传完成或电脑上线。
   useEffect(() => {
     const local = file ?? cache.get(key)?.blob;
@@ -289,9 +292,9 @@ export function useAttachmentUrl(hostId: string, attachment: InputAttachment, en
   return preview.url ? { url: preview.url } : { error: preview.error };
 }
 
-export async function saveAttachment(hostId: string, attachment: InputAttachment): Promise<void> {
+export async function saveAttachment(hostId: string, attachment: PreviewImage): Promise<void> {
   try {
-    const blob = await attachmentBlob(hostId, attachment);
+    const blob = attachment.source ?? await attachmentBlob(hostId, attachment);
     // Electron 对没有指定保存路径的下载弹出系统保存窗口。
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);

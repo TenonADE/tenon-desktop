@@ -1,4 +1,5 @@
 // 步骤展开后的内容：命令、输出和改动分段显示，各自可以复制。
+import { ImagePreview } from "./image-preview";
 import type { DiffContent } from "@tenonade/protocol";
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -120,6 +121,8 @@ export function ToolSections({ sections, path }: { sections: ToolSection[]; path
             <div className="-mx-3"><DiffView diff={section.diff} /></div>
           </Section>
         );
+      case "image":
+        return <ImagePreview key={at} name={section.name} itemId={section.itemId} contentIndex={section.contentIndex} />;
       case "link":
         return (
           <div key={at} className="selectable py-1 text-meta break-all">{t("tool.link", { title: section.link.title, uri: section.link.uri })}</div>

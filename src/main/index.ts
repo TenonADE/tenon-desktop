@@ -15,6 +15,7 @@ import { initLanguage, languageState, setLanguage, t } from "./language";
 import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
 import { cleanStages, isInstalled, showWhenActive, updates } from "./updates";
 import { Logs } from "./logging";
+import { loadExternalImage } from "./remote-image";
 import { ThemeStore } from "./themes";
 
 const background = process.argv.includes("--background");
@@ -299,6 +300,10 @@ if (!app.requestSingleInstanceLock()) {
       hosts().remove(id);
       closeLinks(t("main.pairFirst"), id);
       event.sender.send(Channels.hostsChanged, hosts().list());
+    });
+    ipcMain.handle(Channels.loadExternalImage, (event, url: unknown) => {
+      checkSender(event);
+      return loadExternalImage(url);
     });
     ipcMain.handle(Channels.dialogPickDirectory, async (event, title: string) => {
       const result = await dialog.showOpenDialog(checkSender(event), { title, properties: ["openDirectory"] });

@@ -24,7 +24,7 @@ import { ThreadContext } from "./scope";
 export function ReplyEntry({ item: { message } }: { item: ReplyItem }) {
   const text = useSmoothText(message.text, message.status === "running");
   const live = useContext(ThreadContext).liveTurns.includes(message.turnId);
-  return <LiveContext value={live}><div data-reveal={message.id}><Markdown id={message.id} text={text} /></div></LiveContext>;
+  return <LiveContext value={live}><div data-reveal={message.id}><Markdown id={message.id} text={text} images /></div></LiveContext>;
 }
 
 /** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */

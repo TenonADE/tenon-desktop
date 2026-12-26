@@ -5,7 +5,20 @@ import { join, resolve } from "node:path";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
 const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
+const { CodexItems } = await import(resolve("../daemon/dist/runtime/codex/events.js"));
 const { Items, tool } = await import(resolve("../daemon/dist/runtime/items.js"));
+
+const pictures = process.env.TENON_TEST_IMAGES === "1";
+if (pictures) {
+  // 只记录隔离进程收到的读图命令，不替换处理结果。
+  const { Core } = await import(resolve("../daemon/dist/core/core.js"));
+  const request = Core.prototype.request;
+  Core.prototype.request = async function (input, ...args) {
+    const result = await request.call(this, input, ...args);
+    if (input.command.type === "ReadSessionImage") process.send({ command: input.command, size: result.size });
+    return result;
+  };
+}
 
 const reply = `改好了，说明在[使用文档](docs/guide.md#L30)，入口是 \`src/main.ts:2\`，也可以只写 \`main.ts\`。
 
@@ -18,6 +31,15 @@ function session(cwd, nativeSessionId = randomUUID()) {
     nativeSessionId,
     async *sendTurn(turn) {
       const items = new Items();
+      if (pictures) {
+        const path = join(process.env.TENON_HOME, "outside.png");
+        const codex = new CodexItems();
+        yield* codex.item({ type: "imageView", id: "view", path }, true);
+        const text = "桌面预览和头像都在这里。\n\n![桌面预览](./sample%20view.png) [头像](./avatar.webp)\n\n[外部配图](https://example.org/art.jpg)";
+        yield items.put({ type: "agentMessage", id: "pictures", status: "completed", text });
+        yield { type: "TurnEnded", status: "completed" };
+        return;
+      }
       const guide = join(cwd, "docs/guide.md"), main = join(cwd, "src/main.ts");
       yield items.put({ ...tool(turn.id + "-read", "read", "Read guide.md", null, "completed"), locations: [{ path: guide, line: 40 }] });
       mkdirSync(join(cwd, "src"), { recursive: true });
@@ -35,7 +57,7 @@ function session(cwd, nativeSessionId = randomUUID()) {
 }
 
 const daemon = await startDaemon({ builtins: resolve("../daemon/dist/builtins"), drivers: [{
-  harness: "demo", accountId: "links", systemInstructions: true,
+  harness: pictures ? "codex" : "demo", accountId: "links", systemInstructions: true,
   capabilities: {
     resume: true, steer: false, sessionMcp: true, disableBuiltinTools: false,
     nativeRemoteExec: false, permissionRequest: false, subSessions: false, usageReport: false,
