@@ -1,6 +1,7 @@
 import type { ModelOptionDescriptor, Runtime, SessionConfig } from "@tenonade/protocol";
 import { ArrowsClockwiseIcon, CaretDownIcon, LightningIcon } from "@phosphor-icons/react";
 import { useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { HarnessMark } from "@/components/harness-mark";
 import { Button } from "@/components/ui/button";
 import { LocalMark, localNote } from "@/components/ui/place-icons";
@@ -15,7 +16,7 @@ import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status
 import { activeModel, choiceLabel, findModel, fixedModels, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { carryMode } from "@/lib/topics";
 import { changeConfig, errorText, loadRemoteRuntimes, pickHandoff, refreshRuntime, setDraft } from "@/state/actions";
-import { canHandOff, composerHost, capitalize, isSuperAgent, peerHostId, runtimeLabel, sessionRuntimeLabel, useApp, type Draft } from "@/state/store";
+import { canHandOff, composerHost, capitalize, isSuperAgent, peerHostId, remotePlace, runtimeLabel, sessionRuntimeLabel, useApp, type Draft } from "@/state/store";
 import { EnableRemote } from "./enable-remote";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -147,19 +148,23 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
 }
 
 /** 右列：选中助手的模型清单和模型选项。 */
-export function Models({ hostId, runtime, config, note, onChange }: {
-  hostId: string; runtime: Runtime; config: SessionConfig; note?: string | undefined; onChange(change: SessionConfig): void;
+export function Models({ hostId, peerId, runtime, config, note, onChange }: {
+  hostId: string;
+  /** 助手在其他电脑上时是哪一台。 */
+  peerId?: string | undefined;
+  runtime: Runtime; config: SessionConfig; note?: string | undefined; onChange(change: SessionConfig): void;
 }) {
   const t = useT();
   const status = discoveryOf(runtime);
   const model = findModel(runtime, config);
   const fallback = activeModel(runtime, {});
   const local = useApp((state) => state.hosts[hostId]!.runtimes.includes(runtime));
+  const place = useApp(useShallow((state) => remotePlace(state.hosts[hostId]!, runtime.id, peerId)));
   let body: ReactNode;
   if (status !== "ready") {
     body = (
       <div className="flex-1 space-y-2 border-t border-line-subtle p-3 text-meta text-fg-muted">
-        <p className="selectable break-words">{discoveryHint(runtime) ?? discoveryLabel(status)}</p>
+        <p className="selectable break-words">{discoveryHint(runtime, place) ?? discoveryLabel(status)}</p>
         {local && status !== "discovering" && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
       </div>
     );
@@ -300,7 +305,7 @@ export function AssistantField({ remotes, note, onPick, onChange, open, onOpenCh
       >
         {onPick && <Assistants hostId={hostId} picked={picked} remotes={remotes} enabling={enabling} onPick={onPick} onEnabling={setEnabling} />}
         {enabling ? <EnableRemote hostId={hostId} choice={enabling} className="min-w-0 flex-1 p-3" onEnabled={() => { onPick!(enabling); setEnabling(undefined); }} />
-          : runtime ? <Models hostId={hostId} runtime={runtime} config={config} note={note} onChange={onChange} />
+          : runtime ? <Models hostId={hostId} peerId={picked.remote?.peerId} runtime={runtime} config={config} note={note} onChange={onChange} />
           : <p className="p-3 text-meta text-fg-muted">{t("common.unselected")}</p>}
       </PopoverPopup>
     </Popover>

@@ -13,7 +13,7 @@ import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
 } from "@/state/actions";
 import { currentPeer } from "@/state/session-reducer";
-import { sessionHost, pluginName, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
+import { sessionHost, sessionPlace, pluginName, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { Picker } from "../composer";
 import { EnableRemote } from "../composer/enable-remote";
 
@@ -134,7 +134,7 @@ export function DelegationTools({ sessionId, injections, blocked, onChanged }: {
     try {
       onChanged(await setDelegationTools(sessionId, enabled));
     } catch (error) {
-      toastError(t("session.toolsFailed"), errorText(error));
+      toastError(t("session.toolsFailed"), errorText(error, sessionPlace(useApp.getState(), sessionId)));
     } finally {
       setBusy(false);
     }
@@ -163,7 +163,7 @@ export function usePluginBindings(sessionId: string, onChanged: (injections: Ses
       await setSessionPlugins(sessionId, next);
       onChanged(await getSessionInjections(sessionId));
     } catch (error) {
-      toastError(t("session.bindFailed"), errorText(error));
+      toastError(t("session.bindFailed"), errorText(error, sessionPlace(useApp.getState(), sessionId)));
     } finally {
       setBusy(false);
     }

@@ -9,7 +9,7 @@ const catalog = (() => {
     result: {
       type: "RemoteRuntimes",
       runtimes: ["NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y"].map((peerId, index) => ({
-        peerId,
+        peerId, name: index ? "书房电脑" : "MacBook",
         runtime: {
           type: "Runtime", id: "r", deviceId: index ? "other" : "host-lab", harness: "codex", accountId: "default", models: [],
           capabilities: {
@@ -39,7 +39,7 @@ describe("其他电脑上的 Runtime", () => {
 
   it("同名 Runtime 按 peerId 区分；只读档的不能选", () => {
     const { remote } = runtimeChoices([local], catalog, [], true);
-    expect(remote.map((choice) => choice.name)).toEqual(["host-lab · codex/default", "other · codex/default"]);
+    expect(remote.map((choice) => choice.name)).toEqual(["MacBook · codex/default", "书房电脑 · codex/default"]);
     expect(new Set(remote.map((choice) => choice.id)).size).toBe(2);
     expect(remote[0]).toMatchObject({ runtimeId: "r", remote: { peerId: lab } });
     expect(remote[0]!.disabled).toBeUndefined();
@@ -47,10 +47,10 @@ describe("其他电脑上的 Runtime", () => {
     expect(remote[1]).toMatchObject({ runtimeId: "r", disabled: "对方只给了只读权限" });
   });
 
-  it("机器名优先用配对记录，其次用设备 ID", () => {
-    const peer = { type: "PeerTarget" as const, peerId: lab, deviceId: "host-lab", name: "MacBook", state: "online" as const, outboundEnabled: true };
-    expect(peerName(lab, [peer], catalog)).toBe("MacBook");
-    expect(peerName(other, [], catalog)).toBe("other");
+  it("机器名优先用配对记录，其次用目录里的名称，不显示设备 ID", () => {
+    const peer = { type: "PeerTarget" as const, peerId: lab, deviceId: "host-lab", name: "实验机", state: "online" as const, outboundEnabled: true };
+    expect(peerName(lab, [peer], catalog)).toBe("实验机");
+    expect(peerName(other, [], catalog)).toBe("书房电脑");
     expect(peerName("XXXXXXXXXXXX", [], catalog)).toBe("XXXXXXXX");
   });
 
@@ -60,7 +60,7 @@ describe("其他电脑上的 Runtime", () => {
     expect(fromLocal.remote).toHaveLength(2);
     const fromRemote = handoffChoices({ ...session, runtimeId: "r", remote: { peerId: lab } }, [local], catalog, [], true);
     expect(fromRemote.local.map((choice) => choice.runtimeId)).toEqual(["local-claude"]);
-    expect(fromRemote.remote.map((choice) => choice.name)).toEqual(["other · codex/default"]);
+    expect(fromRemote.remote.map((choice) => choice.name)).toEqual(["书房电脑 · codex/default"]);
     expect(handoffChoices({ ...session, runtimeId: "r" }, [local], catalog, [], false)).toMatchObject({ remote: [] });
   });
 
@@ -83,5 +83,19 @@ describe("其他电脑上的 Runtime", () => {
     expect(remoteErrorHint("RemoteRuntimeUnavailable")).toContain("不再提供这个助手");
     expect(remoteErrorHint("RemotePeerOutdated")).toContain("版本较旧");
     expect(remoteErrorHint("PermissionDenied")).toBeUndefined();
+  });
+
+  it("没登录、没安装和 Codex 远程执行的错误写明去哪台电脑处理，本机对话不用", () => {
+    const place = { computer: "MacBook", host: "studio", name: "Codex" };
+    expect(remoteErrorHint("RuntimeNotLoggedIn", place)).toContain("请到 MacBook 上登录 Codex");
+    expect(remoteErrorHint("RuntimeNotInstalled", place)).toContain("请到 MacBook 上安装并登录 Codex");
+    expect(remoteErrorHint("RuntimeNotLoggedIn")).toBeUndefined();
+    expect(remoteErrorHint("RuntimeNotInstalled")).toBeUndefined();
+    expect(remoteErrorHint("CodexRemoteCliMissing", place)).toContain("请在 studio 上安装 Codex");
+    expect(remoteErrorHint("CodexRemoteAuthStorageUnsupported", place)).toContain("请在 MacBook 的 Codex 配置文件 config.toml 里加上 cli_auth_credentials_store = \"file\"");
+    expect(remoteErrorHint("CodexRemotePermissionUnsupported", place, "Cannot reproduce the project computer's Codex permission setting sandbox.type"))
+      .toContain("studio 上的 Codex 权限设置“sandbox.type”");
+    expect(remoteErrorHint("CodexRemoteStartTimeout", place)).toContain("studio 和 MacBook 之间的连接");
+    expect(remoteErrorHint("CodexRemoteFailed", place, "stream closed")).toMatch(/MacBook 上的 Codex 处理 studio 上的项目.*原因：stream closed$/);
   });
 });

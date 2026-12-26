@@ -47,7 +47,7 @@ function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: 
           onPick={({ runtimeId: next }) => setProposal(choiceKey, next === main.runtimeId && !main.remote ? { runtimeId: undefined, config: undefined }
             : { runtimeId: next, config: proposalConfig(runtimes.find(({ id }) => id === next)!, limit) })}
         />
-        {runtime && <Models hostId={hostId} runtime={runtime} config={config} onChange={(next) => setProposal(choiceKey, { config: next })} />}
+        {runtime && <Models hostId={hostId} peerId={choice?.runtimeId ? undefined : main.remote?.peerId} runtime={runtime} config={config} onChange={(next) => setProposal(choiceKey, { config: next })} />}
       </PopoverPopup>
     </Popover>
   );

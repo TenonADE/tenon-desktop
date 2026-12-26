@@ -12,7 +12,7 @@ import { MAX_ATTACHMENTS } from "../lib/attachments";
 import { imageUrl } from "../lib/avatar-image";
 import { coalesce } from "../lib/coalesce";
 import { peerErrorHint } from "../lib/peers";
-import { choiceKey, remoteErrorHint } from "../lib/remote";
+import { choiceKey, remoteErrorHint, type RemotePlace } from "../lib/remote";
 import { applyPlugins } from "../lib/plugins";
 import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
 import { isUsable } from "../lib/runtime-status";
@@ -36,20 +36,21 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionProject, sessionRuntime, titleOf,
+  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, titleOf,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
 import { joinList, t } from "../i18n";
 
-export function errorText(error: unknown): string {
+/** 用其他电脑上的助手时传 place，写明去哪台电脑处理。 */
+export function errorText(error: unknown, place?: RemotePlace): string {
   if (error instanceof RequestError && error.error.type === "UnsupportedCapability") {
     return error.error.message ?? t("error.capability");
   }
   if (error instanceof RequestError && error.error.type === "CommandError") {
     const { code, message } = error.error;
     if (code === "AttachmentNotFound") return attachmentError(error);
-    const remoteHint = remoteErrorHint(code);
+    const remoteHint = remoteErrorHint(code, place, message);
     if (remoteHint) return remoteHint;
     if (code === "PeerUnsupported" && message) return message;
     if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });
@@ -1168,7 +1169,7 @@ export async function handoff(sessionId: string, toRuntimeId: string, remote?: R
     });
     return true;
   } catch (error) {
-    toastError(t("error.handoff"), errorText(error));
+    toastError(t("error.handoff"), errorText(error, remotePlace(sessionHost(useApp.getState(), sessionId), toRuntimeId, remote?.peerId)));
     return false;
   }
 }
@@ -1218,7 +1219,8 @@ export async function sendHandoff(id: string): Promise<void> {
     if (!active(c)) return;
     if (error instanceof RequestError) setHandoff(id, pending);
     else update(pending);
-    toastError(t("error.handoff"), errorCode(error) === "SessionBusy" ? t("session.handoffBusy") : errorText(error));
+    toastError(t("error.handoff"), errorCode(error) === "SessionBusy" ? t("session.handoffBusy")
+      : errorText(error, remotePlace(sessionHost(useApp.getState(), id), runtimeId, remote?.peerId)));
   }
 }
 
@@ -1323,7 +1325,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     if (now.draft === draft && topic) leaveTopic();
     else if (now.draft === draft) setDraft({ plugins: [], config: undefined, group: undefined });
   } catch (error) {
-    if (active(c)) toastError(t("error.send"), errorText(error));
+    if (active(c)) toastError(t("error.send"), errorText(error, remotePlace(useApp.getState().hosts[c.hostId], runtimeId, remote?.peerId)));
   }
 }
 
@@ -1381,6 +1383,7 @@ async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Pr
 /** 只有明确没收下的插话才能转为排队。送达不明时让用户核对后决定。 */
 function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: unknown): void {
   const code = errorCode(error);
+  const reason = errorText(error, sessionPlace(useApp.getState(), id));
   const busy = sent.type === "SendTurn" && (code === "TurnBusy" || code === "SessionBusy");
   const uncertain = sent.type === "SteerTurn" &&
     (!(error instanceof RequestError) || code === "SteerUnconfirmed" || code === "InternalError");
@@ -1393,8 +1396,8 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     restoreInput(id, written ? { ...item, answers: undefined, text: [written, item.text].filter(Boolean).join("\n") } : item);
     settleAnswers(id);
     if (code === "NotPending") toastError(t("batch.taken"), written || item.text || item.attachments ? t("batch.takenKept") : undefined);
-    else if (uncertain) toastError(t("error.steerUnconfirmed"), t("error.steerUnconfirmedDesc"), errorText(error));
-    else toastError(t("error.send"), errorText(error));
+    else if (uncertain) toastError(t("error.steerUnconfirmed"), t("error.steerUnconfirmedDesc"), reason);
+    else toastError(t("error.send"), reason);
     return;
   }
   const { sent: _, direct: _direct, ...queued } = item;
@@ -1404,8 +1407,8 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     ...(box.paused || stop ? { paused: true } : {}),
   }));
   // 插话时这一轮刚好结束，接着当新的一轮发出，不必打扰用户。
-  if (sent.type === "SteerTurn" && code !== "TurnNotActive") toastError(t("queue.steerFailed"), errorText(error));
-  if (stop) toastError(t("queue.sendFailed"), errorText(error));
+  if (sent.type === "SteerTurn" && code !== "TurnNotActive") toastError(t("queue.steerFailed"), reason);
+  if (stop) toastError(t("queue.sendFailed"), reason);
   // 别的操作占着会话时不一定有轮次事件，稍后再试。
   if (busy) setTimeout(() => pump(id), 1000);
 }
@@ -1667,7 +1670,7 @@ export async function forkSession(sessionId: string, at: ForkPoint): Promise<voi
     saveSessions(c.hostId, [session], "add");
     selectSession(session.id);
   } catch (error) {
-    toastError(t("error.fork"), errorText(error));
+    toastError(t("error.fork"), errorText(error, sessionPlace(useApp.getState(), sessionId)));
   }
 }
 
@@ -1685,7 +1688,7 @@ export async function openTopicFrom(command: Pick<OpenTopic, "sessionId" | "at" 
     const session = await openTopic(command);
     if (session) selectSession(session.id);
   } catch (error) {
-    toastError(t("topic.openFailed"), errorCode(error) === "SessionBusy" ? t("topic.busy") : errorText(error));
+    toastError(t("topic.openFailed"), errorCode(error) === "SessionBusy" ? t("topic.busy") : errorText(error, sessionPlace(useApp.getState(), command.sessionId)));
   }
 }
 
@@ -1706,7 +1709,8 @@ export async function startProposal(sessionId: string, itemId: string, topicId: 
     if (retryFirstMessage) await openTopic({ sessionId, proposal: { itemId, topicId, retryFirstMessage } });
     else await openTopic({ sessionId, proposal: { itemId, topicId }, ...(runtimeId && { runtimeId }), ...(config && { config }) });
   } catch (error) {
-    setProposal(key, { error: errorText(error) });
+    // 另选的助手都在项目所在的电脑上。
+    setProposal(key, { error: errorText(error, runtimeId ? undefined : sessionPlace(useApp.getState(), sessionId)) });
   } finally {
     setProposal(key, { starting: false });
   }

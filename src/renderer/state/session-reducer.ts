@@ -55,13 +55,14 @@ export interface SessionSlice {
   pluginTurns: Record<string, PluginTurn>;
   /** 最近开始的一轮，它之后的 UsageUpdated 计入这一轮。 */
   latestTurn?: { id: string; runId: string };
-  /** 在其他电脑上跑的 Run：runId → peerId。本机 Run 不记。 */
-  runPeers: Record<string, string>;
+  /** 在其他电脑上跑的 Run 用的是哪台、哪个助手，键是 runId。本机 Run 不记。 */
+  runPeers: Record<string, NonNullable<TurnEnd["remote"]>>;
   /** 换了运行机器的轮次：turnId → peerId，回到本机为 null。会话第一轮在本机时不记。 */
   placeChanges: Record<string, string | null>;
 }
 
-const endOf = ({ status, reason, error }: TurnEnd): TurnEnd => ({ status, ...(reason && { reason }), ...(error && { error }) });
+const endOf = ({ status, reason, error }: TurnEnd, remote?: TurnEnd["remote"]): TurnEnd =>
+  ({ status, ...(reason && { reason }), ...(error && { error }), ...(remote && { remote }) });
 
 export interface Tokens {
   inputTokens: number;
@@ -160,14 +161,16 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
       return event.status === "failed" ? runFailed(slice, event.runId, event.reason) : slice;
     case "TurnStarted":
       return touch({ ...startTurn(slice, event.turn, true), activeTurnId: event.turn.id, turnStartedAt: undefined, sending: false }, event.turn.startedAt);
-    case "TurnEnded":
+    case "TurnEnded": {
+      const end = endOf(event, slice.latestTurn && slice.runPeers[slice.latestTurn.runId]);
       return touch({
         ...slice,
         turnTimes: { ...slice.turnTimes, [event.turnId]: { ...slice.turnTimes[event.turnId], endedAt: event.endedAt } },
         activeTurnId: slice.activeTurnId === event.turnId ? undefined : slice.activeTurnId,
-        turnEnds: { ...slice.turnEnds, [event.turnId]: endOf(event) },
-        lastTurn: { ...endOf(event), seq: event.seq },
+        turnEnds: { ...slice.turnEnds, [event.turnId]: end },
+        lastTurn: { ...end, seq: event.seq },
       }, event.endedAt);
+    }
     case "ItemAdded":
     case "ItemUpdated":
       return put(slice, event.item);
@@ -210,7 +213,7 @@ function addRun(slice: SessionSlice, run: Run): SessionSlice {
     ...slice, nativeSessionId,
     // 换了原生会话，之前的占用和费用不再适用。
     ...(slice.nativeSessionId !== undefined && slice.nativeSessionId !== nativeSessionId && { usage: undefined }),
-    ...(run.peerId && { runPeers: { ...slice.runPeers, [run.id]: run.peerId } }),
+    ...(run.peerId && { runPeers: { ...slice.runPeers, [run.id]: { peerId: run.peerId, runtimeId: run.runtimeId } } }),
   };
 }
 
@@ -221,13 +224,14 @@ export function currentPeer(slice: SessionSlice): string | undefined {
 
 /** 本轮在哪台机器跑：与上一轮不同时记下来。live 为 true 时以当前累计用量作为唤醒轮的起点。 */
 function startTurn(slice: SessionSlice, turn: Turn, live: boolean): SessionSlice {
-  const peer = slice.runPeers[turn.runId] ?? null;
-  const previous = slice.latestTurn ? (slice.runPeers[slice.latestTurn.runId] ?? null) : null;
+  const remote = slice.runPeers[turn.runId];
+  const peer = remote?.peerId ?? null;
+  const previous = slice.latestTurn ? (slice.runPeers[slice.latestTurn.runId]?.peerId ?? null) : null;
   const { startedAt, endedAt } = turn;
   let next: SessionSlice = {
     ...slice, latestTurn: { id: turn.id, runId: turn.runId }, turnTimes: { ...slice.turnTimes, [turn.id]: { startedAt, endedAt } },
   };
-  if (turn.status !== "running") next = { ...next, turnEnds: { ...next.turnEnds, [turn.id]: endOf({ ...turn, status: turn.status }) } };
+  if (turn.status !== "running") next = { ...next, turnEnds: { ...next.turnEnds, [turn.id]: endOf({ ...turn, status: turn.status }, remote) } };
   if (peer !== previous) next = { ...next, placeChanges: { ...next.placeChanges, [turn.id]: peer } };
   if (turn.origin?.kind !== "plugin") return next;
   const usage = slice.usage?.runId === turn.runId ? slice.usage : undefined;
@@ -265,7 +269,7 @@ export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): 
   // 与逐条折叠一致：新一轮进行中时仍保留上一轮的结束状态。
   const ended = turns.findLast((entity): entity is Turn & { status: EndStatus } => entity.status !== "running");
   if (ended) {
-    slice.lastTurn = { ...endOf(ended), seq: snapshot.lastTurnEndedSeq ?? snapshot.cursor };
+    slice.lastTurn = { ...endOf(ended, slice.runPeers[ended.runId]), seq: snapshot.lastTurnEndedSeq ?? snapshot.cursor };
   }
   if (snapshot.usage && natives.get(snapshot.usage.runId) === slice.nativeSessionId) slice = reduceSession(slice, snapshot.usage);
   return { ...slice, runStarted: natives.size > 0, cursor: snapshot.cursor };

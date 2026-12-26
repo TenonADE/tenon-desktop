@@ -8,12 +8,13 @@ import { LOCAL_HOST, peerHostId, useApp } from "@/state/store";
 
 /** 一台电脑能连到的其他电脑和它们的项目，打开时读取。没读到或不支持时为 undefined。带 sessionId 时还有这个总管已选但不可用的项目。 */
 export function useComputers(hostId: string | undefined, open: boolean, sessionId?: string): RemoteComputer[] | undefined {
-  const [result, setResult] = useState<{ key: string; computers: RemoteComputer[] }>();
+  const [result, setResult] = useState<{ scope: string; computers: RemoteComputer[] }>();
   const host = useApp((state) => hostId ? state.hosts[hostId] : undefined);
   const supported = host?.connection.status === "open" && host.features.remoteProjects;
-  // 本机连接的电脑上下线时重读。
-  const key = JSON.stringify([hostId, sessionId, host?.peers.map((peer) => [peer.peerId, peer.state])]);
-  if (result && (!open || !supported || result.key !== key)) setResult(undefined);
+  const scope = JSON.stringify([hostId, sessionId]);
+  // 本机连接的电脑上下线时重读，读到新的之前保留原来的列表。
+  const peers = JSON.stringify(host?.peers.map((peer) => [peer.peerId, peer.state]));
+  if (result && (!open || !supported || result.scope !== scope)) setResult(undefined);
   useEffect(() => {
     if (!open || !hostId || !supported) return;
     let live = true;
@@ -24,11 +25,11 @@ export function useComputers(hostId: string | undefined, open: boolean, sessionI
         const { computers } = await clientFor(hostId).request({ type: "ListRemoteProjects", ...(sessionId && { sessionId }) });
         const state = useApp.getState();
         // 登记里的名称可能还没更新，已添加的电脑以它自己的为准。
-        if (live) setResult({ key, computers: computers.map((item) => ({ ...item, name: state.hosts[peerHostId(state, item.peerId)]?.name ?? item.name })) });
+        if (live) setResult({ scope, computers: computers.map((item) => ({ ...item, name: state.hosts[peerHostId(state, item.peerId)]?.name ?? item.name })) });
         failed = false;
       } catch (error) {
         if (!live) return;
-        setResult({ key, computers: [] });
+        setResult({ scope, computers: [] });
         if (!failed) toastError(t("error.readPeers"), errorText(error));
         failed = true;
       }
@@ -37,6 +38,7 @@ export function useComputers(hostId: string | undefined, open: boolean, sessionI
     };
     void refresh();
     return () => { live = false; clearTimeout(timer); };
-  }, [open, hostId, supported, sessionId, key]);
-  return supported && result?.key === key ? result.computers : undefined;
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [open, hostId, supported, sessionId, scope, peers]);
+  return supported && result?.scope === scope ? result.computers : undefined;
 }

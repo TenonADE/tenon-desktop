@@ -56,6 +56,8 @@ export interface TurnEnd {
   status: EndStatus;
   reason?: string;
   error?: TurnError;
+  /** 这一轮用的是其他电脑上的助手时，是哪台、哪个。 */
+  remote?: { peerId: string; runtimeId: string };
 }
 
 /** 这些时间里模型没有在输出。委派卡片的生命周期独立于发起它的一轮，不算在内。 */

@@ -11,6 +11,7 @@ import { LOCAL_HOST, type HostInfo, type Route } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } from "../lib/row-status";
 import { superAgent } from "../lib/plugins";
+import { peerName, type RemotePlace } from "../lib/remote";
 import { failureText } from "../lib/runtime-status";
 import { mergeConfig, modeLabel } from "../lib/session-config";
 import { canJoin, chatPlace, groupNames, type ChatPlace, type GroupName } from "../lib/sidebar-groups";
@@ -494,6 +495,7 @@ export function pendingItem(slice: SessionSlice): SessionItem | undefined {
 /** 要用户决定什么：要批准的操作、提问内容，或出错原因。 */
 export function needText(state: AppState, id: string): string {
   const slice = state.sessions[id];
+  const host = sessionHost(state, id);
   if (!slice) return "";
   const line = (text: string) => text.replace(/[`\s]+/g, " ").trim();
   const item = pendingItem(slice);
@@ -509,7 +511,8 @@ export function needText(state: AppState, id: string): string {
       from: modeLabel(parentMode), harness: delegationRuntimeLabel(state, item.delegation), to: modeLabel(requestedMode),
     });
   }
-  return slice.lastTurn ? line(failureText(slice.lastTurn)) : "";
+  const { lastTurn } = slice;
+  return lastTurn ? line(failureText(lastTurn, remotePlace(host, lastTurn.remote?.runtimeId, lastTurn.remote?.peerId))) : "";
 }
 
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -531,6 +534,21 @@ export function runtimeLabel(runtimes: Runtime[], id: string | undefined): strin
 export function hostRuntime(host: HostState, runtimeId: string, peerId?: string): Runtime | undefined {
   return peerId ? host.remoteRuntimes.find((item) => item.peerId === peerId && item.runtime.id === runtimeId)?.runtime
     : host.runtimes.find((item) => item.id === runtimeId);
+}
+
+/** 助手在其他电脑上时，提示里要写的电脑和助手。在本机时为 undefined。 */
+export function remotePlace(host: HostState | undefined, runtimeId: string | undefined, peerId: string | undefined): RemotePlace | undefined {
+  if (!host || !runtimeId || !peerId) return;
+  const runtime = hostRuntime(host, runtimeId, peerId);
+  return {
+    computer: peerName(peerId, host.peers, host.remoteRuntimes), host: host.name,
+    name: runtime ? capitalize(runtime.harness) : runtimeLabel([], runtimeId),
+  };
+}
+
+export function sessionPlace(state: AppState, id: string): RemotePlace | undefined {
+  const session = state.sessions[id]?.session;
+  return remotePlace(sessionHost(state, id), session?.runtimeId, session?.remote?.peerId);
 }
 
 export function sessionRuntime(state: AppState, session: Session): Runtime | undefined {

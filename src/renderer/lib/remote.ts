@@ -25,10 +25,10 @@ export interface RuntimeChoice {
 export const choiceKey = (runtimeId: string, remote?: RemoteTarget) =>
   remote ? ["remote", remote.peerId, runtimeId].join("\n") : runtimeId;
 
-/** 机器名：优先用本机配对记录里的名称，其次用目标 Runtime 的设备 ID，最后用公钥前 8 位。 */
+/** 机器名：优先用本机配对记录里的名称，其次用远端目录里的名称，最后用公钥前 8 位。 */
 export function peerName(peerId: string, peers: PeerTarget[], remotes: RemoteRuntime[]): string {
   return peers.find((peer) => peer.peerId === peerId)?.name
-    ?? remotes.find((item) => item.peerId === peerId)?.runtime.deviceId
+    ?? remotes.find((item) => item.peerId === peerId)?.name
     ?? peerId.slice(0, 8);
 }
 
@@ -77,6 +77,15 @@ export function handoffChoices(
   return { local: others(local), remote: others(remote) };
 }
 
+/** 远程执行的两台电脑和所用的助手。 */
+export interface RemotePlace {
+  /** 助手所在的电脑。 */
+  computer: string;
+  /** 项目所在的电脑。 */
+  host: string;
+  name: string;
+}
+
 /** 用不了其他电脑上的助手时，daemon 给的错误码。 */
 const ERRORS: Record<string, MessageKey> = {
   RemoteExecutionDisabled: "remote.disabled",
@@ -85,7 +94,18 @@ const ERRORS: Record<string, MessageKey> = {
   RemoteRuntimeUnavailable: "remote.gone",
   RemotePeerOutdated: "remote.old",
 };
-export const remoteErrorHint = (code: string): string | undefined => {
-  const key = ERRORS[code];
-  return key && t(key);
+/** 要写明去哪台电脑处理的。前两个本机对话也会遇到，不知道 place 时不用。 */
+const PLACED_ERRORS: Record<string, MessageKey> = {
+  RuntimeNotInstalled: "remote.notInstalled",
+  RuntimeNotLoggedIn: "remote.notLoggedIn",
+  CodexRemoteCliMissing: "remote.codexCliMissing",
+  CodexRemoteAuthStorageUnsupported: "remote.codexAuthStorage",
+  CodexRemotePermissionUnsupported: "remote.codexPermission",
+  CodexRemoteStartTimeout: "remote.codexTimeout",
+  CodexRemoteFailed: "remote.codexFailed",
 };
+export function remoteErrorHint(code: string, place?: RemotePlace, message = ""): string | undefined {
+  const key = ERRORS[code] ?? (place && PLACED_ERRORS[code]);
+  // 权限设置的名称只写在消息末尾。
+  return key && t(key, { ...place, reason: message, setting: message.replace(/^.* permission setting /, "") });
+}

@@ -951,7 +951,7 @@ it("选了其他电脑助手的草稿等远端目录返回再核对助手，不�
   const gate = Promise.withResolvers<void>();
   local = machine("A", "claude", { ListRemoteRuntimes: async () => {
     await gate.promise;
-    return { type: "RemoteRuntimes", runtimes: [{ peerId: B, runtime, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] };
+    return { type: "RemoteRuntimes", runtimes: [{ peerId: B, name: "MacBook", runtime, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] };
   } }, { remoteRun: true });
   first = local.createSession("p", "r").id;
   local.startRun(first);
@@ -968,7 +968,7 @@ it("选了其他电脑助手的草稿等远端目录返回再核对助手，不�
 it("选好的助手所在电脑离线后保留选择，不换成别的助手", async () => {
   let online = true;
   local = machine("A", "claude", { ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: online
-    ? [{ peerId: B, runtime: { ...local.runtimes[0]!, id: "far" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
+    ? [{ peerId: B, name: "MacBook", runtime: { ...local.runtimes[0]!, id: "far" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
   first = local.createSession("p", "r").id;
   local.startRun(first);
   startClients(true);
@@ -1026,4 +1026,34 @@ it("按电脑记住上次成功创建任务的助手，失去登录后用第一�
   await vi.waitFor(() => expect(state().hosts.local.runtimes[1]?.discoveryStatus).toBe("not-logged-in"));
   newDraft({ hostId: LOCAL_HOST });
   expect(state().draft.runtimeId).toBe("r");
+});
+
+it("新建和发送时其他电脑上的助手没登录，提示去那台电脑登录；本机的提示不变", async () => {
+  const notLoggedIn = () => { throw commandError("RuntimeNotLoggedIn", "Runtime authentication required"); };
+  local = machine("A", "claude", {
+    ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: [
+      { peerId: B, name: "MacBook", runtime: { ...local.runtimes[0]!, id: "far", harness: "codex", deviceId: "9f1c2f7e-0000-4000-8000-000000000000" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true },
+    ] }),
+    CreateSession: notLoggedIn, SendTurn: notLoggedIn,
+  }, { remoteRun: true });
+  first = local.createSession("p", "r").id;
+  local.startRun(first);
+  const far = local.createSession("p", "far", { remote: { peerId: B } }).id;
+  startClients(true);
+  await ready();
+  await vi.waitFor(() => expect(state().hosts.local.remoteRuntimes).toHaveLength(1));
+  const notify = vi.spyOn(toastManager, "add");
+  onTestFinished(() => { notify.mockRestore(); });
+  const failure = async (key: string) => {
+    notify.mockClear();
+    setInput(key, { text: "看一下登录页", mentions: [] });
+    await sendInput(key);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+    return notify.mock.calls[0]![0].description;
+  };
+  newDraft({ hostId: LOCAL_HOST, projectId: "p" });
+  setDraft({ runtimeId: "far", remote: { peerId: B } });
+  expect(await failure("$draft")).toContain("请到 MacBook 上登录 Codex");
+  expect(await failure(far)).toContain("请到 MacBook 上登录 Codex");
+  expect(await failure(first)).toBe("Runtime authentication required");
 });
