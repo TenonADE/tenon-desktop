@@ -112,22 +112,32 @@ function LocalAccess() {
   useEffect(() => {
     if (!offer) return;
     let stopped = false;
+    let pending = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      if (stopped || Date.now() >= offer.ticket.expiresAt) return;
-      if (document.visibilityState === "visible") {
-        const clients = await listTrustedClients().catch(() => undefined);
-        if (stopped) return;
-        if (clients?.some(client => !offer.before.some(old => old.clientId === client.clientId && old.pairedAt === client.pairedAt))) {
-          setOffer(undefined);
-          setConsumed(true);
-          return;
-        }
+      if (stopped || pending || document.hidden) return;
+      clearTimeout(timer);
+      pending = true;
+      const clients = await listTrustedClients().catch(() => undefined);
+      pending = false;
+      if (stopped) return;
+      if (clients?.some(client => !offer.before.some(old => old.clientId === client.clientId && old.pairedAt === client.pairedAt))) {
+        setOffer(undefined);
+        setConsumed(true);
+        return;
       }
-      timer = setTimeout(poll, 3000);
+      // 最小化时不轮询。恢复可见时即使已经过期也补读一次。
+      const remaining = offer.ticket.expiresAt - Date.now();
+      if (remaining > 0) timer = setTimeout(poll, Math.min(3000, remaining));
+      else document.removeEventListener("visibilitychange", poll);
     };
     timer = setTimeout(poll, 3000);
-    return () => { stopped = true; clearTimeout(timer); };
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
   }, [offer]);
 
   // 改设置或重新生成都会让旧邀请失效，先清掉。一次只做一件，免得显示改设置之前生成的邀请。
