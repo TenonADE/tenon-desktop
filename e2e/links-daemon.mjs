@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
 const { startDaemon } = await import(resolve("../daemon/dist/api/server.js"));
+const { CodexItems } = await import(resolve("../daemon/dist/runtime/codex/events.js"));
 const { Items, tool } = await import(resolve("../daemon/dist/runtime/items.js"));
 
 const pictures = process.env.TENON_TEST_IMAGES === "1";
@@ -32,7 +33,8 @@ function session(cwd, nativeSessionId = randomUUID()) {
       const items = new Items();
       if (pictures) {
         const path = join(process.env.TENON_HOME, "outside.png");
-        yield items.put({ ...tool("view", "read", "image_view", path, "completed"), locations: [{ path }] });
+        const codex = new CodexItems();
+        yield* codex.item({ type: "imageView", id: "view", path }, true);
         const text = "桌面预览和头像都在这里。\n\n![桌面预览](./sample%20view.png) [头像](./avatar.webp)\n\n[外部配图](https://example.org/art.jpg)";
         yield items.put({ type: "agentMessage", id: "pictures", status: "completed", text });
         yield { type: "TurnEnded", status: "completed" };
