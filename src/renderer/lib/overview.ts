@@ -1,7 +1,7 @@
 // 任务概览的汇总：从全部条目里取出计划、改动、一起做的任务和命令。纯函数，不依赖 React。
 import type { DelegationItem, EndStatus, PlanItem, PlanStep, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
 import type { SessionSlice } from "../state/session-reducer";
-import { stepRunning } from "./steps";
+import { firstLine, stepRunning } from "./steps";
 
 /** 最近一次列了步骤的计划。 */
 export const latestPlan = (items: readonly SessionItem[]) =>
@@ -26,6 +26,10 @@ export const lastEdit = (edits: readonly ToolItem[], path: string) =>
   edits.findLast((edit) => edit.content.some((content) => content.type === "diff" && content.path === path));
 
 export const isTask = (item: SessionItem): item is DelegationItem | SubagentItem => item.type === "delegation" || item.type === "subagent";
+
+/** 有些助手回放时只给结果，缺失任务原文的诊断不作为已完成任务的标题。 */
+export const subagentSummary = (item: SubagentItem) =>
+  firstLine(item.task) || (item.status === "completed" ? firstLine(item.result ?? "").replace(/^[#*\s]+|\*+$/g, "") : item.reason);
 
 export const isCommand = (item: SessionItem): item is ToolItem => item.type === "tool" && item.kind === "execute";
 

@@ -1,13 +1,18 @@
 import type {
   CompactionItem, NoticeItem, PlanItem, PluginActivityItem, SubagentItem,
 } from "@tenonade/protocol";
-import { ArrowsInSimpleIcon, InfoIcon, ListChecksIcon, PuzzlePieceIcon, RobotIcon } from "@phosphor-icons/react";
+import { Collapsible } from "@base-ui/react/collapsible";
+import { ArrowsInSimpleIcon, CaretRightIcon, InfoIcon, ListChecksIcon, PuzzlePieceIcon, RobotIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
-import { sessionHost, pluginName, useApp } from "@/state/store";
+import type { SubagentsItem } from "@/lib/group-timeline";
+import { subagentSummary } from "@/lib/overview";
+import { openSession } from "@/state/actions";
+import { sessionHost, pluginName, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Markdown } from "./markdown";
 import { PlanSteps } from "./plan-steps";
-import { cardClass, InfoRow } from "./row";
+import { cardClass, IconChip, InfoRow } from "./row";
+import { Fold, useExpanded } from "./scope";
 
 export function NoticeRow({ item }: { item: NoticeItem }) {
   return <InfoRow icon={<InfoIcon />} title={<span className="selectable min-w-0 py-1 whitespace-pre-wrap">{item.text}</span>} />;
@@ -37,11 +42,38 @@ export function PlanBlock({ item, sessionId }: { item: PlanItem; sessionId: stri
   );
 }
 
-export function SubagentRow({ item }: { item: SubagentItem }) {
+const agentButton = "flex min-h-row w-full min-w-0 items-center gap-2 rounded-md text-left text-ui text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus";
+
+export function SubagentRow({ item, sessionId, grouped }: { item: SubagentItem; sessionId: string; grouped?: boolean }) {
   const t = useT();
-  // 取不到任务原文时只有失败原因。
-  const summary = item.task.split("\n", 1)[0] || item.reason;
-  return <InfoRow icon={<RobotIcon />} title={t("subagent.title", { status: t(`item.${item.status}`), summary: summary ?? "" })} />;
+  const hostId = useSlice(sessionId, slice => slice.hostId);
+  const summary = subagentSummary(item) || t("common.unnamedSession");
+  return (
+    <button type="button" className={agentButton} title={summary} onClick={() => openSession(item.childSessionId, hostId)}>
+      {!grouped && <IconChip className={item.status === "failed" ? "text-status-error" : undefined}><RobotIcon /></IconChip>}
+      <span className="min-w-0 flex-1 truncate">{grouped ? summary : t("subagent.title", { status: t(`item.${item.status}`), summary })}</span>
+      <CaretRightIcon className="size-icon-sm shrink-0 text-fg-subtle" />
+    </button>
+  );
+}
+
+export function SubagentsRow({ item, sessionId }: { item: SubagentsItem; sessionId: string }) {
+  const t = useT();
+  const [open, setOpen] = useExpanded(item.id);
+  return (
+    <Collapsible.Root open={open} onOpenChange={setOpen}>
+      <Collapsible.Trigger className={cn("group", agentButton, "w-fit max-w-full")}>
+        <IconChip><RobotIcon /></IconChip>
+        {t("subagent.completed", { count: item.agents.length })}
+        <CaretRightIcon className="size-icon-sm transition-transform group-data-[panel-open]:rotate-90" />
+      </Collapsible.Trigger>
+      <Fold>
+        <div className="ml-after-chip">
+          {item.agents.map(agent => <SubagentRow key={agent.id} item={agent} sessionId={sessionId} grouped />)}
+        </div>
+      </Fold>
+    </Collapsible.Root>
+  );
 }
 
 export function CompactionRow({ item }: { item: CompactionItem }) {

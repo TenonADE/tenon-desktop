@@ -11,7 +11,7 @@ import { DelegationCard } from "./delegation-entries";
 import { ForkMark } from "./fork-mark";
 import { HandoffCard, HandoffTo } from "./handoff-entries";
 import { MessageEntry, ReplyEntry } from "./message-entry";
-import { CompactionRow, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
+import { CompactionRow, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow, SubagentsRow } from "./misc-entries";
 import { QuestionBatchCard } from "./question-batch";
 import { QuestionCard } from "./question-card";
 import { WallNote } from "./row";
@@ -30,6 +30,7 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
   plan: PlanBlock,
   pluginActivity: PluginActivityRow,
   subagent: SubagentRow,
+  subagents: SubagentsRow,
   delegation: DelegationCard,
   handoff: HandoffCard,
   handoffTo: HandoffTo,
@@ -46,7 +47,7 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
 };
 
 /** 与卡片里上一行的间距：紧挨着的次要条目靠近一些。 */
-const SMALL: ReadonlySet<ThreadItem["type"]> = new Set(["steps", "approval", "pluginActivity", "subagent", "compaction", "notice", "plan"]);
+const SMALL: ReadonlySet<ThreadItem["type"]> = new Set(["steps", "approval", "pluginActivity", "subagent", "subagents", "compaction", "notice", "plan"]);
 function gapClass(type: ThreadItem["type"], previous: ThreadItem["type"]): string {
   if (SMALL.has(type)) return SMALL.has(previous) ? "pt-1" : "pt-2";
   return previous === "steps" && type !== "turnEnd" ? "pt-2" : "pt-3";
