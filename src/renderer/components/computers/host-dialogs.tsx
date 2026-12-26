@@ -1,12 +1,12 @@
 // 添加和移除电脑、移除项目的弹窗。
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { RequestError } from "@/lib/client";
-import { errorText, pairHost, removeHost, removeProject } from "@/state/actions";
+import { errorText, getPeerGrant, pairHost, removeHost, removeProject } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { useApp } from "@/state/store";
 import { PairLinkForm } from "../pair-link-form";
@@ -31,8 +31,17 @@ export function RemoveHostDialog() {
   const t = useT();
   const hostId = useShell((state) => state.removingHost);
   const name = useApp((state) => state.hosts[hostId ?? ""]?.name) ?? "";
+  const isPeer = useApp((state) => !!hostId && state.hosts.local.peers.some((peer) => peer.peerId === hostId));
+  const [inboundGrantHost, setInboundGrantHost] = useState<string>();
   const [busy, setBusy] = useState(false);
   const close = () => useShell.setState({ removingHost: undefined });
+  useEffect(() => {
+    if (!hostId || !isPeer) return;
+    let active = true;
+    void getPeerGrant(hostId).then((grant) => { if (active) setInboundGrantHost(grant ? hostId : undefined); }, () => {});
+    return () => { active = false; };
+  }, [hostId, isPeer]);
+  const hasInboundGrant = !!hostId && isPeer && inboundGrantHost === hostId;
   const remove = async () => {
     setBusy(true);
     try {
@@ -47,6 +56,7 @@ export function RemoveHostDialog() {
   return (
     <Dialog open={!!hostId} onOpenChange={(open) => { if (!open) close(); }}>
       <DialogPopup title={t("host.removeTitle", { name })} description={t("host.removeDesc")}>
+        {hasInboundGrant && <p className="mb-3 text-meta text-fg-muted">{t("network.removeKeepsInbound")}</p>}
         <div className="flex justify-end gap-2">
           <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
           <Button variant="danger" disabled={busy} onClick={() => void remove()}>{t("host.remove")}</Button>

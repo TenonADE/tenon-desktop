@@ -34,7 +34,8 @@
   height: 20px;
   appearance: none;
   border-radius: 999px;
-  background: var(--tn-border-strong);
+  background: var(--tn-text-disabled);
+  box-shadow: inset 0 0 0 1px var(--tn-border-strong);
   outline: 0 solid var(--tn-accent-focus);
   outline-offset: 2px;
   transition: background var(--tn-duration-base);
@@ -51,6 +52,7 @@
 }
 .switch:checked {
   background: var(--tn-accent-default);
+  box-shadow: none;
 }
 .switch:checked::before {
   translate: 14px;

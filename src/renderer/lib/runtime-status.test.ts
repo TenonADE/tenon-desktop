@@ -1,7 +1,7 @@
 import type { McpForm, Runtime } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { fieldError, formContent } from "./mcp-form";
-import { discoveryHint, quotaText, runtimeDetail, turnErrorText } from "./runtime-status";
+import { discoveryHint, quotaText, quotaTone, runtimeDetail, turnErrorText, urgentWindow } from "./runtime-status";
 import { updateFailureTask } from "./update-task";
 
 const now = new Date(2026, 11, 20, 9, 0).getTime();
@@ -27,6 +27,27 @@ describe("Runtime 状态", () => {
       .toBe("已用 40% · 14:30 恢复");
     expect(quotaText({ id: "w", label: "每周", remaining: 0, unit: "requests", resetsAt: at(24, 8), source: "query", updatedAt: now }, now))
       .toBe("剩余 0 requests · 12月24日 08:30 恢复");
+  });
+
+  it("额度 3 档颜色按 ≤70%、>70% 且 ≤95%、>95% 划分", () => {
+    expect(quotaTone(0)).toBe("text-link");
+    expect(quotaTone(0.7)).toBe("text-link");
+    expect(quotaTone(0.701)).toBe("text-status-caution");
+    expect(quotaTone(0.95)).toBe("text-status-caution");
+    expect(quotaTone(0.951)).toBe("text-status-error");
+    expect(quotaTone(1)).toBe("text-status-error");
+  });
+
+  it("最紧迫窗口优先取已用比例最高，否则取带剩余量的首条", () => {
+    expect(urgentWindow(undefined)).toBeUndefined();
+    expect(urgentWindow([])).toBeUndefined();
+    expect(urgentWindow([
+      { id: "5h", label: "5 小时", usedRatio: 0.4, source: "response", updatedAt: now },
+      { id: "w", label: "每周", usedRatio: 0.85, source: "response", updatedAt: now },
+    ])?.id).toBe("w");
+    expect(urgentWindow([
+      { id: "credits", label: "余额", remaining: 42, unit: "credits", source: "query", updatedAt: now },
+    ])?.id).toBe("credits");
   });
 
   it("失败轮次按分类给出中文提示", () => {

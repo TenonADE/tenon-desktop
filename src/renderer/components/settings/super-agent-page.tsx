@@ -300,10 +300,13 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
             <div className="mt-3"><Injections value={injections} /></div>
           </SettingsGroup>
           {contextRefresh && (
-            <SettingsGroup
-              title={t("tidy.title")} description={t("agent.tidyDesc", { name: host.name })}
-              action={<Button size="sm" onClick={() => { useShell.setState({ settings: "delegation", tidyHost: host.id }); setPage("settings"); }}>{t("agent.tidyOpen")}<CaretRightIcon /></Button>}
-            >{null}</SettingsGroup>
+            <SettingsGroup title={t("tidy.title")}>
+              <SettingsRow label={t("tidy.title")} hint={t("agent.tidyDesc", { name: host.name })}>
+                <Button size="sm" onClick={() => { useShell.setState({ settings: "delegation", settingsHost: host.id, settingsDetail: undefined, tidyHost: host.id }); setPage("settings"); }}>
+                  {t("agent.tidyOpen")}<CaretRightIcon />
+                </Button>
+              </SettingsRow>
+            </SettingsGroup>
           )}
         </div>
       </div>

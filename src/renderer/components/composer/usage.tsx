@@ -1,14 +1,17 @@
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
+import { quotaTone } from "@/lib/runtime-status";
 import { contextOf } from "@/state/session-reducer";
 import { sessionRuntime, useApp } from "@/state/store";
 
+export { quotaTone };
 export const percent = (ratio: number) => Math.round(ratio * 100) + "%";
-export const tone = (ratio: number) => ratio >= 0.8 && "text-status-waiting";
+/** 正常档位保持正文默认色，偏高（>70%）和接近用尽（>95%）才改色。 */
+export const tone = (ratio: number) => (ratio > 0.7 ? quotaTone(ratio) : false);
 
 export function Bar({ ratio, className }: { ratio: number; className?: string }) {
   return (
-    <span className={cn("block h-1 overflow-hidden rounded-full bg-field", className, tone(ratio))}>
+    <span className={cn("block h-1 overflow-hidden rounded-full bg-field", quotaTone(ratio), className)}>
       <span className="block h-full rounded-full bg-current" style={{ width: `${Math.min(1, ratio) * 100}%` }} />
     </span>
   );

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { translate, type MessageKey } from "../src/shared/i18n";
-import { mockOnline, shot, showActivity, withDesktop } from "./desktop";
+import { chooseOption, mockOnline, shot, showActivity, withDesktop } from "./desktop";
 
 const t = (key: MessageKey, params?: Record<string, string | number>) => translate("zh", key, params);
 
@@ -134,7 +134,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
       .map(async (key) => (await page.getByRole("button", { name: t(key), exact: true }).boundingBox())!));
     boxes.forEach((box, i) => expect(box.x + box.width).toBeLessThanOrEqual(boxes[i + 1]?.x ?? 308));
     await page.getByRole("button", { name: t("app.settings"), exact: true }).click();
-    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await chooseOption(page, page.getByRole("combobox", { name: "语言" }), "English");
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(nav(page).getByRole("heading").first()).toHaveText(/^Needs you\d+$/);
     await fits();

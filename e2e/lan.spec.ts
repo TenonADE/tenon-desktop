@@ -173,6 +173,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       // 在那台电脑的卡片上用新的邀请重新配对。
       await reopened.getByRole("button", { name: "设置", exact: true }).click();
       await reopened.getByRole("button", { name: "电脑与连接" }).click();
+      await reopened.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem").first().getByRole("button").click();
       const again = reopened.getByRole("button", { name: "重新配对" });
       await again.scrollIntoViewIfNeeded();
       await shot(reopened, "lan-revoked");
@@ -187,7 +188,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await repair.getByRole("button", { name: "配对并连接" }).click();
       await expect(repair).toBeHidden();
       await expect(again).toHaveCount(0);
-      await expect(reopened.getByRole("region", { name: "已连接的电脑" }).getByText("在线", { exact: true })).toBeVisible();
+      await expect(reopened.getByRole("region", { name: "本机连接它（我 → 它）" }).getByText("在线", { exact: true })).toBeVisible();
+      await reopened.keyboard.press("Escape");
       await reopened.keyboard.press("Escape");
       await reopened.evaluate(async () => {
         const [host] = await window.tenon!.listHosts();

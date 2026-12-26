@@ -1,40 +1,66 @@
-// 设置页：左侧分类，右侧内容。⌘, 打开，Esc 或返回回到刚才的任务或首页。
-import { ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, SlidersHorizontalIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, type Icon as IconType } from "@phosphor-icons/react";
-import { useEffect } from "react";
+// 设置页：左侧两段导航（此客户端 / 后台服务 + 电脑选择器），右侧一级列表与二级详情。⌘, 打开，Esc 先退回一级列表，再退出设置页。
+import {
+  ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, FileTextIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
+  type Icon as IconType,
+} from "@phosphor-icons/react";
+import { useEffect, useRef } from "react";
+import { TopBar } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Toggle } from "@/components/ui/toggle";
-import { TopBar } from "@/components/top-bar";
 import { useEscape } from "@/components/use-escape";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { loadAgentApproval, loadGlobalDelegationTools, setGlobalDelegationTools, setPage } from "@/state/actions";
-import { useShell, type SettingsSection } from "@/state/shell";
+import { useShell, type SettingsDetail, type SettingsSection } from "@/state/shell";
 import { LOCAL_HOST, type HostState } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { AgentApprovalSettings } from "./agent-approval-settings";
 import { AppearanceSettings } from "./appearance-settings";
 import { BackgroundSetting } from "./background-setting";
-import { ContextSetting } from "./context-setting";
 import { ComputersPanel } from "./computers-panel";
-import { ComputerSelect, SettingsGroup, useSettingComputer } from "./group";
+import { ContextSetting } from "./context-setting";
+import { ComputerSelect, OfflineBanner, SettingsGroup, useSettingComputer } from "./group";
 import { InstructionSetting } from "./instruction-setting";
-import { LanguageSetting } from "./language-setting";
+import { LanguageRow } from "./language-setting";
 import { LogSetting } from "./log-setting";
-import { NamingSetting } from "./naming-setting";
+import { AssistDetail, NamingSetting } from "./naming-setting";
+import { RuntimeDetail, RuntimePanel } from "./runtime-panel";
 import { UpdateSetting } from "./update-setting";
-import { RuntimePanel } from "./runtime-panel";
 
-const SECTIONS: { id: SettingsSection; icon: IconType; label: MessageKey }[] = [
+interface SectionItem {
+  id: SettingsSection;
+  icon: IconType;
+  label: MessageKey;
+}
+
+const CLIENT_SECTIONS: SectionItem[] = [
   { id: "general", icon: SlidersHorizontalIcon, label: "pages.settings.general" },
   { id: "appearance", icon: PaletteIcon, label: "theme.title" },
-  { id: "assistant", icon: RobotIcon, label: "settings.runtime" },
-  { id: "computers", icon: DevicesIcon, label: "pages.settings.computers" },
-  { id: "delegation", icon: ShieldCheckIcon, label: "pages.settings.delegation" },
-  { id: "updates", icon: ArrowsClockwiseIcon, label: "pages.settings.updates" },
   { id: "shortcuts", icon: KeyboardIcon, label: "pages.settings.shortcuts" },
+  { id: "updates", icon: ArrowsClockwiseIcon, label: "pages.settings.updates" },
 ];
+
+const LOCAL_SERVICE_SECTION: SectionItem = {
+  id: "computers", icon: DevicesIcon, label: "pages.settings.computers",
+};
+
+const HOST_SECTIONS: SectionItem[] = [
+  { id: "assistant", icon: RobotIcon, label: "settings.runtime" },
+  { id: "delegation", icon: ShieldCheckIcon, label: "pages.settings.delegation" },
+  { id: "logs", icon: FileTextIcon, label: "pages.settings.logs" },
+];
+
+const ALL_SECTIONS: SectionItem[] = [...CLIENT_SECTIONS, LOCAL_SERVICE_SECTION, ...HOST_SECTIONS];
+
+const HOST_SCOPED = new Set<SettingsSection>(["assistant", "delegation", "logs"]);
+
+function triggerKeyOf(detail: SettingsDetail): string {
+  if (detail.section === "computers") return `computer:${detail.id}`;
+  if (detail.kind === "runtime") return `runtime:${detail.runtimeId}`;
+  return `assist:${detail.kind}`;
+}
 
 function Shortcuts() {
   const t = useT();
@@ -51,11 +77,11 @@ function Shortcuts() {
     ["pages.shortcut.mode", "⇧Tab"],
   ];
   return (
-    <SettingsGroup title={t("pages.settings.shortcuts")} description={t("pages.shortcutsNote")}>
+    <SettingsGroup title={t("pages.settings.shortcuts")} note={t("pages.shortcutsNote")}>
       <ul aria-label={t("pages.settings.shortcuts")} className="flex flex-col">
         {rows.map(([label, keys]) => (
-          <li key={label} className="flex min-h-[calc(var(--tn-size-row)+12px)] items-center gap-3 border-line-subtle text-ui not-first:border-t">
-            <span className="min-w-0 flex-1">{t(label)}</span>
+          <li key={label} className="flex min-h-[calc(var(--tn-size-row)+12px)] items-center gap-3 border-line-subtle py-2 text-ui not-first:border-t">
+            <span className="min-w-0 flex-1 text-fg">{t(label)}</span>
             <Kbd className="shrink-0 text-meta">{keys}</Kbd>
           </li>
         ))}
@@ -79,70 +105,177 @@ function Delegation({ host }: { host: HostState }) {
         label={t("settings.delegationTools")}
         description={t("settings.delegationToolsDesc")}
         checked={host.globalDelegationTools}
+        disabled={!online}
         onChange={(enabled) => void setGlobalDelegationTools(id, enabled)}
       />
-      <AgentApprovalSettings host={host} />
+      <AgentApprovalSettings host={host} disabled={!online} />
     </SettingsGroup>
   );
 }
 
-/** 设置的分类，占左侧面板里侧栏的位置。 */
+function NavButton({ item, active, onSelect }: { item: SectionItem; active: boolean; onSelect(id: SettingsSection): void }) {
+  const t = useT();
+  const Icon = item.icon;
+  return (
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
+      onClick={() => onSelect(item.id)}
+      className="flex h-row shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui text-fg-body outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-[current]:bg-selected aria-[current]:text-fg"
+    >
+      <Icon aria-hidden weight={active ? "fill" : "regular"} className={cn("size-icon shrink-0", active ? "text-link" : "text-fg-muted")} />
+      <span className="truncate">{t(item.label)}</span>
+    </button>
+  );
+}
+
+/** 设置的左侧导航：分为“此客户端”与“后台服务”，多台电脑时在“后台服务”中嵌入电脑选择器。 */
 export function SettingsNav() {
   const t = useT();
   const section = useShell((state) => state.settings);
+  const { hosts, host, setPicked } = useSettingComputer();
+  const select = (id: SettingsSection) => useShell.setState({ settings: id, settingsDetail: undefined });
+
   return (
     <div className="flex w-[calc(var(--side)-60px)] shrink-0 flex-col">
-      <div className="drag flex h-12 shrink-0 items-center justify-end pr-2.5">
+      <div className="drag flex h-12 shrink-0 items-center justify-end pr-2">
         <Button variant="ghost" className="no-drag h-8 rounded-full" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
       </div>
       <h2 className="shrink-0 truncate px-3 pb-2 text-page">{t("settings.title")}</h2>
-      <div role="group" aria-label={t("pages.settings.nav")} className="quiet-scroll flex min-h-0 flex-1 flex-col gap-px px-1">
-        {SECTIONS.map(({ id, icon: Icon, label }) => (
-          <button
-            key={id} type="button" aria-current={id === section ? "page" : undefined} onClick={() => useShell.setState({ settings: id })}
-            className="flex h-row shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui text-fg-body outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-[current]:bg-selected aria-[current]:text-fg"
-          >
-            <Icon aria-hidden weight={id === section ? "fill" : "regular"} className={cn("size-icon shrink-0", id === section ? "text-link" : "text-fg-muted")} /><span className="truncate">{t(label)}</span>
-          </button>
+      <div role="group" aria-label={t("pages.settings.nav")} className="quiet-scroll flex min-h-0 flex-1 flex-col gap-1 px-1 pb-4">
+        <div className="px-2 pt-2 pb-1 text-meta font-medium text-fg-subtle">{t("pages.settings.groupClient")}</div>
+        {CLIENT_SECTIONS.map((item) => (
+          <NavButton key={item.id} item={item} active={item.id === section} onSelect={select} />
+        ))}
+        <div role="separator" className="mx-2 my-2 h-px bg-line-subtle" />
+        <div className="px-2 pt-1 pb-1 text-meta font-medium text-fg-subtle">{t("pages.settings.groupService")}</div>
+        <NavButton item={LOCAL_SERVICE_SECTION} active={section === LOCAL_SERVICE_SECTION.id} onSelect={select} />
+        <ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} />
+        {HOST_SECTIONS.map((item) => (
+          <NavButton key={item.id} item={item} active={item.id === section} onSelect={select} />
         ))}
       </div>
     </div>
   );
 }
 
+/** Esc 行为：在二级详情页先退回一级列表，在一级页面才退出设置页。 */
+export function escapeSettings(hasDetail: boolean): void {
+  if (hasDetail) useShell.setState({ settingsDetail: undefined });
+  else setPage(undefined);
+}
+
 export function SettingsPage() {
   const t = useT();
   const notifications = useShell((state) => state.notifications);
-  const { hosts, host, setPicked } = useSettingComputer();
-  const { instructionSettings, contextRefresh } = host.features;
   const section = useShell((state) => state.settings);
-  useEscape(() => setPage(undefined));
-  const current = SECTIONS.find((item) => item.id === section)!;
+  const detail = useShell((state) => state.settingsDetail);
+  const { host } = useSettingComputer();
+  const { instructionSettings, contextRefresh } = host.features;
+  const online = host.connection.status === "open";
+  const contentRef = useRef<HTMLDivElement>(null);
+  const lastTrigger = useRef<string>(undefined);
 
-  const body = section === "general" ? <><LanguageSetting />
-    <SettingsGroup title={t("notifications.title")}>
-      <Toggle label={t("notifications.enable")} description={t("notifications.desc")} checked={notifications} onChange={(enabled) => useShell.setState({ notifications: enabled })} />
-    </SettingsGroup>
-    <BackgroundSetting /></>
-    : section === "appearance" ? <AppearanceSettings />
-      : section === "computers" ? <ComputersPanel />
-        : section === "updates" ? <><UpdateSetting /><LogSetting /></>
-          : section === "shortcuts" ? <Shortcuts />
-            : (
-              <>
-                <ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} />
-                {section === "assistant" ? <><RuntimePanel host={host} /><NamingSetting host={host} />{instructionSettings && <InstructionSetting host={host} />}</>
-                  : <><Delegation host={host} />{contextRefresh && <ContextSetting host={host} />}</>}
-              </>
-            );
+  const selectedRuntime = detail?.section === "assistant" && detail.kind === "runtime"
+    ? host.runtimes.find((item) => item.id === detail.runtimeId)
+    : undefined;
+  const activeDetail = detail?.section === section && (detail.kind !== "runtime" || !!selectedRuntime) ? detail : undefined;
+
+  const openDetail = (next: SettingsDetail) => {
+    lastTrigger.current = triggerKeyOf(next);
+    useShell.setState({ settingsDetail: next });
+  };
+  const closeDetail = () => useShell.setState({ settingsDetail: undefined });
+
+  // 二级详情页按 Esc 先退回一级列表，一级页面按 Esc 才退出设置页。
+  useEscape(() => escapeSettings(!!activeDetail));
+
+  // 从二级详情页退回一级列表时恢复焦点到原触发行。
+  const prevDetail = useRef<SettingsDetail | undefined>(undefined);
+  useEffect(() => {
+    if (prevDetail.current && !activeDetail && lastTrigger.current) {
+      const key = lastTrigger.current;
+      lastTrigger.current = undefined;
+      const button = contentRef.current?.querySelector<HTMLElement>(`[data-detail-trigger="${CSS.escape(key)}"]`);
+      button?.focus();
+    }
+    prevDetail.current = activeDetail;
+  }, [activeDetail]);
+
+  const current = ALL_SECTIONS.find((item) => item.id === section) ?? ALL_SECTIONS[0]!;
+
+  let body;
+  if (section === "general") {
+    body = (
+      <>
+        <SettingsGroup title={t("settings.preferences")}>
+          <LanguageRow />
+          <Toggle
+            label={t("notifications.enable")}
+            description={t("notifications.desc")}
+            checked={notifications}
+            className="py-3"
+            onChange={(enabled) => useShell.setState({ notifications: enabled })}
+          />
+        </SettingsGroup>
+        <BackgroundSetting />
+      </>
+    );
+  } else if (section === "appearance") {
+    body = <AppearanceSettings />;
+  } else if (section === "shortcuts") {
+    body = <Shortcuts />;
+  } else if (section === "updates") {
+    body = <UpdateSetting />;
+  } else if (section === "computers") {
+    body = (
+      <ComputersPanel
+        detailId={activeDetail?.section === "computers" ? activeDetail.id : undefined}
+        onOpenDetail={(id) => openDetail({ section: "computers", kind: "computer", id })}
+        onCloseDetail={closeDetail}
+      />
+    );
+  } else if (section === "assistant") {
+    body = (
+      <>
+        {!online && <OfflineBanner name={host.name} />}
+        {selectedRuntime ? (
+          <RuntimeDetail key={`${host.id}/${selectedRuntime.id}`} host={host} runtime={selectedRuntime} onBack={closeDetail} />
+        ) : activeDetail?.section === "assistant" && (activeDetail.kind === "naming" || activeDetail.kind === "suggestion") ? (
+          <AssistDetail key={`${host.id}/${activeDetail.kind}`} host={host} kind={activeDetail.kind} onBack={closeDetail} />
+        ) : (
+          <>
+            <RuntimePanel host={host} onOpen={(runtimeId) => openDetail({ section: "assistant", kind: "runtime", runtimeId })} />
+            <NamingSetting host={host} onOpen={(kind) => openDetail({ section: "assistant", kind })} />
+            {instructionSettings && <InstructionSetting host={host} />}
+          </>
+        )}
+      </>
+    );
+  } else if (section === "delegation") {
+    body = (
+      <>
+        {!online && <OfflineBanner name={host.name} />}
+        <Delegation host={host} />
+        {contextRefresh && <ContextSetting host={host} />}
+      </>
+    );
+  } else {
+    body = (
+      <>
+        {!online && host.id !== LOCAL_HOST && <OfflineBanner name={host.name} />}
+        <LogSetting host={host} />
+      </>
+    );
+  }
 
   return (
     <section aria-label={t("settings.title")} className="@container flex min-h-0 flex-1 flex-col">
-      <TopBar hostId={section === "assistant" || section === "delegation" ? host.id : LOCAL_HOST}>
-        <div className="mr-1.5 min-w-0 flex-1"><h3 className="mx-auto max-w-[720px] truncate text-page">{t(current.label)}</h3></div>
+      <TopBar hostId={HOST_SCOPED.has(section) ? host.id : LOCAL_HOST}>
+        <div className="mr-2 min-w-0 flex-1"><h3 className="mx-auto max-w-[720px] truncate text-page">{t(current.label)}</h3></div>
       </TopBar>
-      <div key={section} className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[768px] px-6 pt-1 pb-6">{body}</div>
+      <div ref={contentRef} key={`${section}:${activeDetail ? triggerKeyOf(activeDetail) : "list"}`} className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[768px] px-6 pt-1 pb-8">{body}</div>
       </div>
     </section>
   );

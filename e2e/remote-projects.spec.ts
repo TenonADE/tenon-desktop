@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerIdentity, Project, Session } from "@tenonade/protocol";
-import { agentSettings, createAgent, entry, freePort, openAddComputer, openNewAgent, pickManaged, send, shot, stop, tenon, withDesktop } from "./desktop";
+import { agentSettings, chooseOption, createAgent, entry, freePort, openAddComputer, openNewAgent, pickManaged, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 /** 暂缓一条真实请求，等用户做完下一步再放行。 */
 async function hold(page: Page, command: string) {
@@ -169,15 +169,16 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
 
       await page.getByRole("button", { name: "设置", exact: true }).click();
       await page.getByRole("button", { name: "助手", exact: true }).click();
-      const instructions = page.getByRole("region", { name: "给助手的基础说明" });
+      const instructions = page.getByRole("region", { name: "基础说明与提问" });
+      const base = instructions.getByRole("checkbox", { name: "附上基础说明" });
       const computer = page.getByRole("combobox", { name: "设置哪台电脑" });
-      await computer.selectOption({ label: "b-host" });
-      await expect(instructions.getByRole("checkbox")).toBeEnabled();
+      await chooseOption(page, computer, /^b-host/);
+      await expect(base).toBeEnabled();
       // 离线后已选项目留着并说明原因，@ 菜单不再列出那台电脑。
       await stop(b, "SIGTERM");
       await expect.poll(() => tenon(home, "peer", "list").peers[0].state).not.toBe("online");
-      await expect(computer).toHaveValue(peerId);
-      await expect(instructions.getByRole("checkbox")).toBeDisabled();
+      await expect(computer).toHaveAttribute("data-value", peerId);
+      await expect(base).toBeDisabled();
       await page.getByRole("button", { name: "后退", exact: true }).first().click();
       await nav.getByRole("button", { name: /^两边的发布/ }).first().click();
       const far = (await agentSettings(page)).getByRole("group", { name: "b-host" });

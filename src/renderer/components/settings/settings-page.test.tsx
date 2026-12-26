@@ -1,0 +1,201 @@
+// 设置页重构测试：3 档额度色、两段导航、电脑选择器与离线可选、二级钻入与 Esc 返回、切电脑退回一级、Domo tidyHost 跳转。
+import type { Runtime } from "@tenonade/protocol";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Bar, tone } from "@/components/composer/usage";
+import { useShell } from "@/state/shell";
+import { createHost, LOCAL_HOST, useApp, type HostState } from "@/state/store";
+import { RuntimeDetail, RuntimePanel, runtimeDisplayName, sortRuntimes } from "./runtime-panel";
+import { escapeSettings, SettingsNav, SettingsPage } from "./settings-page";
+
+vi.mock("@/theme", () => ({}));
+
+const initialApp = { ...useApp.getInitialState() };
+const initialShell = { ...useShell.getInitialState() };
+
+beforeEach(() => {
+  vi.stubGlobal("window", { innerWidth: 1280, addEventListener: () => {}, removeEventListener: () => {} });
+});
+
+afterEach(() => {
+  Object.assign(useApp.getInitialState(), initialApp);
+  Object.assign(useShell.getInitialState(), initialShell);
+  useApp.setState({ page: undefined });
+  useShell.setState({ ...initialShell, settings: "general", settingsHost: LOCAL_HOST, settingsDetail: undefined, tidyHost: undefined });
+  vi.unstubAllGlobals();
+});
+
+function makeRuntime(patch: Partial<Runtime>): Runtime {
+  return {
+    type: "Runtime",
+    id: "rt-1",
+    deviceId: "local",
+    harness: "claude",
+    accountId: "default",
+    models: [{ id: "opus", label: "Opus 5.6", optionDescriptors: [] }],
+    defaultModelId: "opus",
+    capabilities: { quotaReport: true, refreshQuota: true, checkCliUpdate: true, updateCli: true } as Runtime["capabilities"],
+    ...patch,
+  };
+}
+
+function seedHosts(hosts: Record<string, HostState> & { local: HostState }) {
+  useApp.getInitialState().hosts = hosts;
+}
+
+function seedShell(patch: Partial<ReturnType<typeof useShell.getState>>) {
+  Object.assign(useShell.getInitialState(), patch);
+  useShell.setState(patch);
+}
+
+describe("3 档额度颜色（对话用量 + 助手页共用）", () => {
+  it("Bar 与 tone 在 70% / 95% 边界按 3 档着色", () => {
+    expect(renderToStaticMarkup(<Bar ratio={0.5} />)).toContain("text-link");
+    expect(renderToStaticMarkup(<Bar ratio={0.7} />)).toContain("text-link");
+    expect(renderToStaticMarkup(<Bar ratio={0.71} />)).toContain("text-status-caution");
+    expect(renderToStaticMarkup(<Bar ratio={0.95} />)).toContain("text-status-caution");
+    expect(renderToStaticMarkup(<Bar ratio={0.96} />)).toContain("text-status-error");
+
+    expect(tone(0.7)).toBe(false);
+    expect(tone(0.75)).toBe("text-status-caution");
+    expect(tone(0.95)).toBe("text-status-caution");
+    expect(tone(0.96)).toBe("text-status-error");
+  });
+});
+
+describe("助手一级列表与二级详情", () => {
+  it("按状态排序、易读命名，列表静默呈现正常状态，异常各带对应标识", () => {
+    const runtimes: Runtime[] = [
+      makeRuntime({ id: "r-uninstalled", harness: "grok", accountId: "default", discoveryStatus: "not-installed", models: [] }),
+      makeRuntime({ id: "r-failed", harness: "pi", accountId: "default", discoveryStatus: "failed", discoveryError: "timeout", models: [] }),
+      makeRuntime({ id: "r-login", harness: "codex", accountId: "work", discoveryStatus: "not-logged-in", models: [] }),
+      makeRuntime({
+        id: "r-ready-ratio", harness: "claude", accountId: "default", discoveryStatus: "ready", cliVersion: "2.1.0",
+        quota: { windows: [{ id: "5h", label: "5 小时", usedRatio: 0.82, source: "response", updatedAt: 1 }] },
+      }),
+      makeRuntime({
+        id: "r-ready-remaining", harness: "agy", accountId: "default", discoveryStatus: "ready",
+        quota: { windows: [{ id: "c", label: "余额", remaining: 120, unit: "credits", source: "query", updatedAt: 1 }] },
+      }),
+      makeRuntime({
+        id: "r-ready-nodata", harness: "codex", accountId: "personal", discoveryStatus: "ready",
+        capabilities: { quotaReport: true, refreshQuota: false } as Runtime["capabilities"],
+      }),
+      makeRuntime({
+        id: "r-ready-noquota", harness: "demo", accountId: "default", discoveryStatus: "ready",
+        capabilities: { quotaReport: false, refreshQuota: false } as Runtime["capabilities"],
+      }),
+    ];
+    expect(sortRuntimes(runtimes).map((item) => item.id)).toEqual([
+      "r-ready-ratio", "r-ready-remaining", "r-ready-nodata", "r-ready-noquota", "r-login", "r-failed", "r-uninstalled",
+    ]);
+    // 同一 harness 有多账号时拼 accountId，唯一且为 default 时不拼。
+    expect(runtimeDisplayName(runtimes[3]!, runtimes)).toBe("Claude");
+    expect(runtimeDisplayName(runtimes[2]!, runtimes)).toBe("Codex · work");
+
+    const host: HostState = { ...initialApp.hosts.local, connection: { status: "open" }, runtimes };
+    const html = renderToStaticMarkup(<RuntimePanel host={host} onOpen={() => {}} />);
+    expect(html).toContain("已发现的助手 (7)");
+    expect(html).toContain("text-status-caution");
+    expect(html).toContain("82%");
+    expect(html).toContain("剩余 120 credits");
+    expect(html).toContain("暂无数据");
+    expect(html).toContain("bg-status-waiting-dot");
+    expect(html).toContain("未登录");
+    expect(html).toContain("探测失败");
+    expect(html).toContain("未安装");
+    // 列表上不贴“可用”胶囊。
+    expect(html).not.toContain(">可用<");
+  });
+
+  it("二级详情页保留明确状态胶囊、额度说明与默认模型标记", () => {
+    const rt = makeRuntime({
+      id: "r-auto", harness: "claude", accountId: "personal", discoveryStatus: "ready", cliVersion: "2.1.0",
+      capabilities: { quotaReport: true, refreshQuota: false, checkCliUpdate: false, updateCli: false } as Runtime["capabilities"],
+      quota: { windows: [{ id: "5h", label: "5 小时", usedRatio: 0.98, source: "response", updatedAt: Date.now() }] },
+    });
+    const host: HostState = { ...initialApp.hosts.local, connection: { status: "open" }, runtimes: [rt] };
+    const html = renderToStaticMarkup(<RuntimeDetail host={host} runtime={rt} onBack={() => {}} />);
+    expect(html).toContain(">可用<");
+    expect(html).toContain("text-status-error");
+    expect(html).toContain("随对话返回自动更新，暂不支持手动刷新");
+    expect(html).toContain("此助手暂不支持检查更新");
+    expect(html).toContain("Opus 5.6");
+    expect(html).toContain("默认");
+  });
+});
+
+describe("设置导航、电脑选择器、二级返回与 tidyHost", () => {
+  it("左侧导航分此客户端与后台服务两段，单机隐藏电脑选择器，多机显示且离线可选", () => {
+    const local: HostState = { ...initialApp.hosts.local, connection: { status: "open" } };
+    seedHosts({ local });
+    const single = renderToStaticMarkup(<SettingsNav />);
+    expect(single).toContain("此客户端");
+    expect(single).toContain("后台服务");
+    expect(single).toContain("更新");
+    expect(single).not.toContain("更新与日志");
+    expect(single).toContain("日志");
+    expect(single).not.toContain("设置哪台电脑");
+
+    const offlineMac: HostState = { ...createHost({ id: "macbook", name: "MacBook" }), connection: { status: "reconnecting" } };
+    seedHosts({ local, macbook: offlineMac });
+    seedShell({ settingsHost: "macbook" });
+    const multi = renderToStaticMarkup(<SettingsNav />);
+    expect(multi).toContain('aria-label="设置哪台电脑"');
+    expect(multi).toContain('data-value="macbook"');
+    expect(multi).toContain("MacBook");
+    expect(multi).toContain("离线");
+  });
+
+  it("二级详情页渲染详情视图，Esc 先退回一级列表，再按才退出设置页", () => {
+    const rt = makeRuntime({ id: "r1", harness: "claude", accountId: "default", discoveryStatus: "ready" });
+    const local: HostState = { ...initialApp.hosts.local, connection: { status: "open" }, runtimes: [rt] };
+    seedHosts({ local });
+    useApp.setState({ page: "settings" });
+    seedShell({ settings: "assistant", settingsDetail: { section: "assistant", kind: "runtime", runtimeId: "r1" } });
+
+    const detailHtml = renderToStaticMarkup(<SettingsPage />);
+    expect(detailHtml).toContain("可用模型");
+
+    escapeSettings(true);
+    expect(useShell.getState().settingsDetail).toBeUndefined();
+    expect(useApp.getState().page).toBe("settings");
+
+    escapeSettings(false);
+    expect(useApp.getState().page).toBeUndefined();
+  });
+
+  it("Domo 设置页通过 tidyHost 跳转时，立即选中对应远端电脑", () => {
+    const local: HostState = { ...initialApp.hosts.local, connection: { status: "open" } };
+    const mac: HostState = {
+      ...createHost({ id: "macbook", name: "MacBook" }),
+      connection: { status: "open" },
+      features: { ...local.features, contextRefresh: true },
+      autoRefreshPercent: 80,
+    };
+    seedHosts({ local, macbook: mac });
+    seedShell({ settings: "delegation", settingsHost: LOCAL_HOST, tidyHost: "macbook" });
+
+    const navHtml = renderToStaticMarkup(<SettingsNav />);
+    const pageHtml = renderToStaticMarkup(<SettingsPage />);
+    expect(navHtml).toContain('data-value="macbook"');
+    expect(pageHtml).toContain("Domo 自动整理对话");
+    expect(pageHtml).toContain('data-value="80"');
+  });
+
+  it("选中离线电脑时，顶部展示离线提示且写操作禁用", () => {
+    const local: HostState = { ...initialApp.hosts.local, connection: { status: "open" } };
+    const mac: HostState = {
+      ...createHost({ id: "macbook", name: "MacBook" }),
+      connection: { status: "reconnecting" },
+      features: { ...local.features, instructionSettings: true },
+      instructionSettings: { type: "InstructionSettings", base: true, questionCards: false },
+    };
+    seedHosts({ local, macbook: mac });
+    seedShell({ settings: "assistant", settingsHost: "macbook" });
+
+    const html = renderToStaticMarkup(<SettingsPage />);
+    expect(html).toContain("“MacBook”当前离线，以下设置暂不可修改。");
+    expect(html).toMatch(/aria-label="附上基础说明"[^>]*disabled=""/);
+  });
+});

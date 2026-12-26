@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openFromSearch, shot, showAll, withDesktop } from "./desktop";
+import { chooseOption, openFromSearch, shot, showAll, withDesktop } from "./desktop";
 
 test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已批准（中英文）、插件活动行", async () => {
   await withDesktop("mock", async (start) => {
@@ -39,7 +39,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     // 同一张卡切到英文再看一次，然后人先作答，判断中标记消失。
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByRole("button", { name: "通用", exact: true }).click();
-    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await chooseOption(page, page.getByRole("combobox", { name: "语言" }), "English");
     await page.getByRole("button", { name: "Domo & delegation" }).click();
     await expect(page.getByRole("checkbox", { name: "Assistant approval for regular chats" })).toBeChecked();
     await shot(page, "agent-approval-settings-en");
@@ -59,7 +59,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await shot(page, "agent-approval-approved-en");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "General", exact: true }).click();
-    await page.getByRole("combobox", { name: "Language" }).selectOption("zh");
+    await chooseOption(page, page.getByRole("combobox", { name: "Language" }), "中文");
     await page.getByRole("button", { name: "返回", exact: true }).click();
     const byZh = page.getByRole("button", { name: "由 Domo 协调（唤醒） 批准" });
     await expect(byZh).toBeInViewport();

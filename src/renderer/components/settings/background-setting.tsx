@@ -42,31 +42,32 @@ export function BackgroundSetting() {
         <Toggle label={t("background.autostart")} description={t("background.autostartDesc")} checked={state.autostart} disabled={saving} onChange={(autostart) => change({ autostart })} />
       </SettingsGroup>
       <SettingsGroup
-        title={t("tool.title")} description={t("tool.desc")}
-        action={!tool.installed && <Button disabled={saving} onClick={() => void update(window.tenon!.installTool(), "tool.failed")}>{t("tool.install")}</Button>}
+        title={t("tool.title")}
+        description={t("tool.desc")}
+        action={!tool.installed && <Button size="sm" variant="raised" disabled={saving} onClick={() => void update(window.tenon!.installTool(), "tool.failed")}>{t("tool.install")}</Button>}
       >
-        {tool.installed && <p className="selectable text-meta text-fg-muted">{t("tool.installed", { path: tool.path })}</p>}
-        {tool.installed && (
-          <div className="mt-2 text-meta text-fg-muted">
-            <p>{t("tool.notOnPath")}</p>
-            <code className="selectable mt-1 block rounded-md bg-sunken p-2 font-mono">{'export PATH="$HOME/.local/bin:$PATH"'}</code>
+        {tool.installed ? (
+          <div className="py-3 text-meta text-fg-muted">
+            <p className="selectable">{t("tool.installed", { path: tool.path })}</p>
+            <p className="mt-2">{t("tool.notOnPath")}</p>
+            <code className="selectable mt-2 block rounded-md bg-code-surface p-2 font-mono text-code">{'export PATH="$HOME/.local/bin:$PATH"'}</code>
           </div>
-        )}
+        ) : null}
       </SettingsGroup>
     </>
   );
 }
 
-/** 打开内网访问后，还没有开机自启时提示一并打开。 */
+/** 打开内网或 relay 访问后，还没有开机自启时提示一并打开。 */
 export function AutostartHint() {
   const t = useT();
   const state = useBackground((store) => store.state);
   const { saving, change } = useUpdate();
   if (!state || state.autostart) return null;
   return (
-    <div role="status" className="mt-2 flex items-center gap-3 rounded-md bg-sunken p-3">
+    <div role="status" className="flex items-center gap-3 border-t border-line-subtle py-3">
       <p className="min-w-0 flex-1 text-meta text-fg-muted">{t("background.lanHint")}</p>
-      <Button disabled={saving} onClick={() => change({ autostart: true })}>{t("background.lanEnable")}</Button>
+      <Button size="sm" disabled={saving} onClick={() => change({ autostart: true })}>{t("background.lanEnable")}</Button>
     </div>
   );
 }

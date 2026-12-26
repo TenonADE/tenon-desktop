@@ -13,7 +13,14 @@ export const RAIL = 60;
 /** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
 export const MAIN_SPACE = 428;
 
-export type SettingsSection = "general" | "appearance" | "assistant" | "computers" | "delegation" | "updates" | "shortcuts";
+export type SettingsSection = "general" | "appearance" | "shortcuts" | "updates" | "computers" | "assistant" | "delegation" | "logs";
+
+/** 设置页里的二级详情页定位。 */
+export type SettingsDetail =
+  | { section: "assistant"; kind: "runtime"; runtimeId: string }
+  | { section: "assistant"; kind: "naming" }
+  | { section: "assistant"; kind: "suggestion" }
+  | { section: "computers"; kind: "computer"; id: string };
 
 /** 把 hostId 上的几个项目移到 group，null 是移出；或者解散一个项目分组。 */
 export type ProjectMove = { hostId: string; projectIds: string[]; group: Group | null } | { dissolve: string };
@@ -64,6 +71,10 @@ interface ShellState {
   taskSettings: boolean;
   /** 设置页选中的分类，离开后再打开仍是它，只在本次运行里有效。 */
   settings: SettingsSection;
+  /** 设置页“后台服务”区域选中的电脑，只在本次运行里有效。 */
+  settingsHost: string;
+  /** 设置页当前钻入的二级详情页，切分类或切电脑时清空。 */
+  settingsDetail?: SettingsDetail;
   /** 打开设置页时直接定位到这台电脑的“总管自动整理对话”。 */
   tidyHost?: string;
   /** 正在哪台电脑上选目录，用来添加项目。 */
@@ -80,7 +91,7 @@ interface ShellState {
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
   width: SIDEBAR.initial, open: true, activity: false, notifications: false, recentRange: "today", folded: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
-  palette: false, history: false, addingHost: false, taskSettings: false, settings: "general", quietTopics: {},
+  palette: false, history: false, addingHost: false, taskSettings: false, settings: "general", settingsHost: LOCAL_HOST, quietTopics: {},
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",

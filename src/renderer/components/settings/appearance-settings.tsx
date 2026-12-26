@@ -37,10 +37,10 @@ const swatchClass = "grid size-6.5 shrink-0 place-items-center rounded-full text
 function Preview() {
   const t = useT();
   return (
-    <SettingsGroup title={t("theme.preview")}>
-      <div className="wall flex flex-col gap-2 rounded-md px-4 py-3.5 text-body">
-        <div className="max-w-[76%] self-end rounded-lg bg-mine px-3 py-1.75 text-fg shadow-1">{t("theme.previewAsk")}</div>
-        <div className="max-w-[88%] self-start rounded-lg bg-raised px-3.5 py-2 text-fg-body shadow-1">
+    <SettingsGroup title={t("theme.preview")} bodyClassName="p-4">
+      <div className="wall flex flex-col gap-2 rounded-md p-4 text-body">
+        <div className="max-w-[76%] self-end rounded-lg bg-mine px-3 py-2 text-fg shadow-1">{t("theme.previewAsk")}</div>
+        <div className="max-w-[88%] self-start rounded-lg bg-raised px-4 py-2 text-fg-body shadow-1">
           <p className="flex h-row min-w-0 items-center gap-2 text-ui">
             <ToolIcon kind="edit" /><span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
             <span className="truncate text-fg-muted">{t("theme.previewFile")}</span>
@@ -62,7 +62,7 @@ function ThemeTile({ id, name, selected }: { id: string; name: string; selected:
     <div className="group relative">
       <button
         type="button" role="radio" aria-checked={selected} aria-label={name} onClick={() => run(changeTheme({ themeId: id }), t)}
-        className={cn("grid w-full justify-items-center gap-1.5 text-meta outline-none", selected ? "font-semibold text-link" : "text-fg-muted hover:text-fg")}
+        className={cn("grid w-full justify-items-center gap-2 text-meta outline-none", selected ? "font-semibold text-link" : "text-fg-muted hover:text-fg")}
       >
         <span
           style={{ ...themeSample(theme, id), "--wall-image": "initial" } as CSSProperties}
@@ -103,7 +103,7 @@ function Accents() {
   const { accent } = theme;
   const custom = accent !== null && !ACCENTS.some(([color]) => color === accent);
   return (
-    <div role="radiogroup" aria-label={t("theme.accent")} className="flex shrink-0 items-center gap-2.5">
+    <div role="radiogroup" aria-label={t("theme.accent")} className="flex shrink-0 items-center gap-3">
       <button
         type="button" role="radio" aria-checked={!accent} aria-label={t("theme.accentDefault")} title={t("theme.accentDefault")}
         onClick={() => run(changeTheme({ accent: null }), t)} style={themeSample(theme, theme.themeId) as CSSProperties}
@@ -206,8 +206,8 @@ export function AppearanceSettings() {
           />
         </SettingsRow>
       </SettingsGroup>
-      <SettingsGroup title={t("theme.theme")}>
-        <div role="radiogroup" aria-label={t("theme.theme")} className="grid grid-cols-3 gap-2.5 pt-1 pb-1.5 @min-[640px]:grid-cols-6">
+      <SettingsGroup title={t("theme.theme")} bodyClassName="p-4">
+        <div role="radiogroup" aria-label={t("theme.theme")} className="grid grid-cols-3 gap-3 @min-[640px]:grid-cols-6">
           {(Object.keys(builtinThemes) as BuiltinTheme[]).map((id) => <ThemeTile key={id} id={id} name={t(`theme.${id}`)} selected={themeId === id} />)}
           {themes.map(({ id, name }) => <ThemeTile key={id} id={id} name={name} selected={themeId === id} />)}
         </div>

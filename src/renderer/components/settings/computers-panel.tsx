@@ -1,4 +1,4 @@
-// 电脑与连接：谁能连接这台电脑，这台又连接了哪些电脑。监听、邀请和授权只管理本机。
+// 电脑与连接：固定管本机。本机接入（名称、局域网、Relay、配对邀请）、合并后的电脑列表与单台电脑详情页、能访问本机的设备。
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
 import { CheckIcon, CopyIcon, LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useState } from "react";
@@ -6,12 +6,13 @@ import { encode } from "uqr";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
-import { selectClass } from "@/components/ui/field";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Pill } from "@/components/ui/pill";
+import { Select } from "@/components/ui/select";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { intlLocale, useT } from "@/i18n";
+import { cn } from "@/lib/cn";
 import { accessLabel, peerProblem } from "@/lib/peers";
 import {
   createPairingOffer, errorCode, errorText, forgetPeer, getPeerGrant, listTrustedClients, pairHost, revokeTrustedClient, setLanEnabled, setPeerEnabled, setPeerGrant, setRelay,
@@ -21,7 +22,7 @@ import { isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { PairLinkForm } from "../pair-link-form";
 import { AutostartHint } from "./background-setting";
-import { cardClass, SettingsGroup } from "./group";
+import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
 import { RelaySetting } from "./relay-setting";
 
 const ACCESS_DETAIL = {
@@ -30,7 +31,7 @@ const ACCESS_DETAIL = {
   full: "peer.detailFull",
 } as const satisfies Record<PeerAccess, MessageKey>;
 
-const listClass = "flex flex-col gap-2";
+const FOLLOW_MACHINE = "__follow__";
 
 /** 固定白底黑码，四周留 4 格，不随主题变化，深色下也能扫。倒计时每秒重渲染，不重新生成。 */
 const QrCode = memo(function QrCode({ text, label }: { text: string; label: string }) {
@@ -73,11 +74,11 @@ export function Offer({ offer }: { offer: PairingOfferResult }) {
         readOnly spellCheck={false} aria-label={t("host.offerLabel")} value={offer.link} rows={3}
         className="selectable resize-none rounded-md bg-field p-2 font-mono text-code break-all outline-none focus:inset-ring-2 focus:inset-ring-focus"
       />
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-meta text-fg-muted tabular-nums">
           {t("host.expiresIn", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` })}
         </span>
-        <Button variant="primary" onClick={() => void copy()}>
+        <Button size="sm" variant="primary" onClick={() => void copy()}>
           {copied ? <CheckIcon /> : <CopyIcon />}{copied ? t("host.copied") : t("host.copyLink")}
         </Button>
       </div>
@@ -94,8 +95,8 @@ function EditButton({ hostId, name, className }: { hostId: string; name: string;
   );
 }
 
-/** 这台电脑的名称、局域网和 relay 开关、邀请。 */
-function Lan() {
+/** 这台电脑的接入（单卡）：本机名称/图标、局域网开关、Relay、开机自启提示、生成邀请。 */
+function LocalAccess() {
   const t = useT();
   const name = useApp((state) => state.hosts.local.name);
   const enabled = useApp((state) => state.hosts.local.lanStatus?.enabled);
@@ -119,19 +120,30 @@ function Lan() {
 
   return (
     <SettingsGroup title={t("network.access")}>
-      <div className={`mb-2 flex min-w-0 items-center gap-2 ${cardClass}`}>
+      <div className="flex min-h-row-tall min-w-0 items-center gap-2 py-3">
         <HostIcon hostId={LOCAL_HOST} className="text-fg-muted" />
-        <span title={name} className="min-w-0 truncate font-medium">{name}</span>
+        <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
         <LocalMark hostId={LOCAL_HOST} />
         <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
       </div>
-      <Toggle label={t("network.allow")} description={t("network.allowDesc")} checked={enabled} disabled={busy} onChange={(next) => void toggle(next)} />
+      <Toggle
+        label={t("network.allow")}
+        description={t("network.allowDesc")}
+        checked={enabled}
+        disabled={busy}
+        className="border-t border-line-subtle py-3"
+        onChange={(next) => void toggle(next)}
+      />
       {relayControl && <RelaySetting busy={busy} save={(change) => run(() => setRelay(change))} />}
       {(enabled || relayEnabled) && <AutostartHint />}
       {(enabled || relayEnabled) && (
-        <div className={`mt-2 ${cardClass}`}>
-          <p className="text-meta text-fg-muted">{t("network.offerDesc")}</p>
-          <Button className="mt-3" disabled={busy} onClick={() => void generate()}><LinkSimpleIcon />{t(offer ? "network.regenerate" : "network.generate")}</Button>
+        <div className="border-t border-line-subtle py-3">
+          <div className="flex flex-wrap items-start gap-3">
+            <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t("network.offerDesc")}</p>
+            <Button size="sm" disabled={busy} onClick={() => void generate()}>
+              <LinkSimpleIcon />{t(offer ? "network.regenerate" : "network.generate")}
+            </Button>
+          </div>
           {offer && <Offer key={offer.link} offer={offer} />}
         </div>
       )}
@@ -139,7 +151,7 @@ function Lan() {
   );
 }
 
-function Client({ client }: { client: TrustedClient }) {
+function ClientRow({ client }: { client: TrustedClient }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
   const revoke = async () => {
@@ -151,9 +163,9 @@ function Client({ client }: { client: TrustedClient }) {
     }
   };
   return (
-    <li aria-label={client.name} className={`flex items-center gap-2 ${cardClass}`}>
+    <li aria-label={client.name} className="flex items-center gap-3 border-line-subtle py-3 not-first:border-t">
       <div className="min-w-0 flex-1">
-        <div title={client.name} className="truncate font-medium">{client.name}</div>
+        <div title={client.name} className="truncate font-medium text-fg">{client.name}</div>
         <div className="text-meta text-fg-subtle">{t("network.pairedAt", { date: new Date(client.pairedAt).toLocaleDateString(intlLocale()) })}</div>
       </div>
       <Button size="sm" aria-label={t("network.revokeOf", { name: client.name })} onClick={() => setConfirming(true)}>{t("network.revoke")}</Button>
@@ -165,62 +177,6 @@ function Client({ client }: { client: TrustedClient }) {
           </div>
         </DialogPopup>
       </Dialog>
-    </li>
-  );
-}
-
-/** 一台来源电脑向本机交办的权限，可以关闭、调低，或按项目再调低。 */
-function Source({ peer, grant, onChange }: { peer: PeerTarget; grant: PeerGrant; onChange(grant: PeerGrant): void }) {
-  const t = useT();
-  const projects = useApp((state) => state.hosts.local.projects).filter((project) => !isScratch(project));
-  const change = (update: Parameters<typeof setPeerGrant>[1]) => {
-    setPeerGrant(peer.peerId, update).then(onChange, error => toastError(t("peer.changeFailed"), errorText(error)));
-  };
-  const override = (projectId: string, access: PeerAccess | "") => change(({ projectOverrides }) => {
-    const others = projectOverrides.filter((item) => item.projectId !== projectId);
-    return { projectOverrides: access ? [...others, { projectId, access }] : others };
-  });
-  return (
-    <li aria-label={peer.name} className={cardClass}>
-      <Toggle label={t("peer.inbound", { name: peer.name })} checked={grant.enabled} onChange={(enabled) => change(() => ({ enabled }))} />
-      {grant.enabled && (
-        <div className="mt-1">
-          <div role="radiogroup" aria-label={t("peer.levelGroup")} className="flex flex-col gap-1">
-            {(["full", "collaborate", "read-only"] as const).map((access) => (
-              <label key={access} className="flex items-start gap-2 text-meta">
-                <input
-                  type="radio" name={`access-${peer.peerId}`} className="mt-0.5 accent-link"
-                  aria-label={accessLabel(access)} checked={grant.access === access} onChange={() => change(() => ({ access }))}
-                />
-                <span>
-                  <span className="text-ui">{accessLabel(access)}</span>
-                  <span className="block text-fg-muted">{t(ACCESS_DETAIL[access])}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {grant.access === "full" && (
-            <p className="mt-2 flex items-start gap-1 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">
-              <ShieldWarningIcon className="mt-px size-icon shrink-0" />{t("peer.risk")}
-            </p>
-          )}
-          {projects.length > 0 && <div className="mt-3 mb-1 text-meta text-fg-muted">{t("peer.byProject")}</div>}
-          {projects.map((project) => (
-            <label key={project.id} className="flex items-center gap-2 py-0.5 text-meta">
-              <span className="min-w-0 flex-1 truncate">{project.name}</span>
-              <select
-                aria-label={t("peer.projectGrant", { name: project.name })} className={selectClass}
-                value={grant.projectOverrides.find((item) => item.projectId === project.id)?.access ?? ""}
-                onChange={(event) => override(project.id, event.target.value as PeerAccess | "")}
-              >
-                <option value="">{t("peer.followMachine")}</option>
-                <option value="collaborate">{accessLabel("collaborate")}</option>
-                <option value="read-only">{accessLabel("read-only")}</option>
-              </select>
-            </label>
-          ))}
-        </div>
-      )}
     </li>
   );
 }
@@ -245,14 +201,82 @@ function PairAgain({ id, name }: { id: string; name: string }) {
   );
 }
 
-/** 本机能连接或能交办的一台电脑。只在后台服务里登记过、桌面端没有连接的也列出来，才能关掉。 */
-function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
+/** 列表里每台电脑的状态摘要：仅有来源关系、未连接对端时绝不误标“离线”。 */
+function ComputerListRow({
+  id,
+  peer,
+  grant,
+  onOpen,
+}: {
+  id: string;
+  peer?: PeerTarget;
+  grant?: PeerGrant | null;
+  onOpen(): void;
+}) {
   const t = useT();
   const host = useApp((state) => state.hosts[id]);
-  const [outboundError, setOutboundError] = useState("");
-  const [confirming, setConfirming] = useState(false);
   const name = host?.name ?? peer?.name ?? id;
   const online = host?.connection.status === "open";
+  const problem = peer?.outboundEnabled && !host?.connection.revoked ? peerProblem(peer) : undefined;
+
+  let badge: { text: string; tone?: string };
+  if (host) {
+    if (host.connection.revoked) badge = { text: t("network.revokedBadge"), tone: "text-status-error" };
+    else if (online) badge = { text: t("peer.state.online"), tone: "text-status-success" };
+    else badge = { text: t("peer.state.offline"), tone: "text-fg-subtle" };
+  } else if (grant) {
+    badge = { text: t("network.sourceOnly"), tone: "text-fg-muted" };
+  } else {
+    badge = { text: t("network.notConnected"), tone: "text-fg-subtle" };
+  }
+
+  const parts: string[] = [];
+  if (host && !online && host.connection.detail) {
+    parts.push(host.connection.detail);
+  } else {
+    if (host?.route) parts.push(t(`host.via.${host.route}`));
+    if (problem) parts.push(problem);
+    if (grant) parts.push(grant.enabled ? t("network.sourceAllowed", { access: accessLabel(grant.access) }) : t("network.sourceDenied"));
+  }
+
+  return (
+    <li aria-label={name} className="border-line-subtle not-first:border-t">
+      <SettingsNavRow
+        icon={<HostIcon hostId={id} className="text-fg-muted" />}
+        title={<span title={name} className="truncate">{name}</span>}
+        subtitle={parts.length > 0 ? parts.join(" · ") : undefined}
+        value={<span className={cn("text-meta font-medium", badge.tone)}>{badge.text}</span>}
+        triggerKey={`computer:${id}`}
+        onClick={onOpen}
+      />
+    </li>
+  );
+}
+
+/** 单台电脑详情页：清晰区分本机连接它（我 → 它）、它向本机交办（它 → 我）、移除连接。 */
+function ComputerDetail({
+  id,
+  peer,
+  grant,
+  onGrantChange,
+  onBack,
+}: {
+  id: string;
+  peer?: PeerTarget;
+  grant?: PeerGrant | null;
+  onGrantChange(next: PeerGrant): void;
+  onBack(): void;
+}) {
+  const t = useT();
+  const host = useApp((state) => state.hosts[id]);
+  const projects = useApp((state) => state.hosts.local.projects).filter((project) => !isScratch(project));
+  const [outboundError, setOutboundError] = useState("");
+  const [confirmingForget, setConfirmingForget] = useState(false);
+
+  const name = host?.name ?? peer?.name ?? id;
+  const online = host?.connection.status === "open";
+  const problem = outboundError || (peer?.outboundEnabled && !host?.connection.revoked ? peerProblem(peer) : undefined);
+
   const outbound = async (enabled: boolean) => {
     setOutboundError("");
     try {
@@ -261,47 +285,159 @@ function Target({ id, peer }: { id: string; peer?: PeerTarget }) {
       setOutboundError(errorCode(error) === "NotFound" ? t("peer.notPairedBack") : errorText(error));
     }
   };
-  const forget = () => {
-    setConfirming(false);
-    forgetPeer(id).catch((error) => toastError(t("host.removeFailed"), errorText(error)));
+
+  const changeGrant = (update: Parameters<typeof setPeerGrant>[1]) => {
+    setPeerGrant(id, update).then(onGrantChange, (error) => toastError(t("peer.changeFailed"), errorText(error)));
   };
-  // 对方撤销信任时上面已经写明原因和“重新配对”，不再重复交办那边的报错。
-  const problem = outboundError || (peer?.outboundEnabled && !host?.connection.revoked ? peerProblem(peer) : undefined);
+
+  const override = (projectId: string, access: PeerAccess | "") => changeGrant(({ projectOverrides }) => {
+    const others = projectOverrides.filter((item) => item.projectId !== projectId);
+    return { projectOverrides: access ? [...others, { projectId, access }] : others };
+  });
+
+  const forget = () => {
+    setConfirmingForget(false);
+    forgetPeer(id).then(onBack, (error) => toastError(t("host.removeFailed"), errorText(error)));
+  };
+
+  const statusPill = host
+    ? <Pill className={online ? "text-status-success" : host.connection.revoked ? "text-status-error" : undefined}>
+      {t(online ? "peer.state.online" : host.connection.revoked ? "network.revokedBadge" : "peer.state.offline")}
+    </Pill>
+    : <Pill>{t(grant ? "network.sourceOnly" : "network.notConnected")}</Pill>;
+
   return (
-    <li aria-label={name} className={cardClass}>
-      <div className="flex min-w-0 items-center gap-2">
-        <HostIcon hostId={id} className="text-fg-muted" />
-        <span title={name} className="min-w-0 truncate font-medium">{name}</span>
-        <Pill className={online ? "text-status-success" : undefined}>{t(online ? "peer.state.online" : host ? "peer.state.offline" : "network.notConnected")}</Pill>
-        {host?.route && <span className="shrink-0 text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
-        <span className="ml-auto" />
-        {host?.connection.revoked && <PairAgain id={id} name={name} />}
-        {host && <EditButton hostId={id} name={name} />}
-        <Button size="sm" aria-label={t("host.removeTitle", { name })} onClick={() => host ? useShell.setState({ removingHost: id }) : setConfirming(true)}>{t("network.remove")}</Button>
-      </div>
-      {!online && host?.connection.detail && <p className="mt-1 text-meta text-fg-muted">{host.connection.detail}</p>}
-      {host?.peerNeedsUpgrade && <p className="mt-1 text-meta text-fg-muted">{t("host.peerUpgradeDetail")}</p>}
-      {peer && (
-        <div className="mt-1">
-          <Toggle label={t("peer.outbound")} description={t("peer.outboundDesc")} checked={peer.outboundEnabled} onChange={(enabled) => void outbound(enabled)} />
-          {problem && <p role="alert" className="text-meta text-status-error">{problem}</p>}
-        </div>
-      )}
-      <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogPopup title={t("host.removeTitle", { name })} description={t("network.forgetDesc")}>
-          <div className="flex justify-end gap-2">
-            <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
-            <Button variant="danger" onClick={forget}>{t("host.remove")}</Button>
+    <div>
+      <SettingsDetailHeader backLabel={t("pages.settings.computers")} onBack={onBack} />
+      <SettingsGroup bodyClassName="p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <HostIcon hostId={id} className="size-6 shrink-0 text-fg-muted" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 title={name} className="truncate text-title font-semibold text-fg">{name}</h4>
+              {statusPill}
+              {host?.route && <span className="text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
+            </div>
           </div>
-        </DialogPopup>
-      </Dialog>
-    </li>
+          {host?.connection.revoked && <PairAgain id={id} name={name} />}
+        </div>
+      </SettingsGroup>
+
+      {/* 1. 本机连接它（我 → 它） */}
+      <SettingsGroup title={t("network.relationOutbound")}>
+        {host ? (
+          <>
+            <SettingsRow label={t("network.connectionStatus")} hint={(!online && host.connection.detail) || (host.peerNeedsUpgrade ? t("host.peerUpgradeDetail") : undefined)}>
+              <div className="flex items-center gap-2">
+                {host.route && <span className="text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
+                <span className={cn("text-meta font-medium", online ? "text-status-success" : host.connection.revoked ? "text-status-error" : "text-fg-muted")}>
+                  {t(online ? "peer.state.online" : host.connection.revoked ? "network.revokedBadge" : "peer.state.offline")}
+                </span>
+              </div>
+            </SettingsRow>
+            <SettingsRow label={t("network.cardLabel")}>
+              <EditButton hostId={id} name={name} />
+            </SettingsRow>
+          </>
+        ) : (
+          <p className="py-3 text-meta text-fg-muted">{t("network.notConnectedDetail")}</p>
+        )}
+        {peer && (
+          <div className={cn((host || !grant) && "border-t border-line-subtle")}>
+            <Toggle label={t("peer.outbound")} description={t("peer.outboundDesc")} checked={peer.outboundEnabled} className="py-3" onChange={(enabled) => void outbound(enabled)} />
+            {problem && <p role="alert" className="pb-3 text-meta text-status-error">{problem}</p>}
+          </div>
+        )}
+      </SettingsGroup>
+
+      {/* 2. 它向本机交办（它 → 我） */}
+      {grant && (
+        <SettingsGroup title={t("network.relationInbound")} description={t("network.sourcesDesc")}>
+          <Toggle label={t("peer.inbound", { name })} checked={grant.enabled} className="py-3" onChange={(enabled) => changeGrant(() => ({ enabled }))} />
+          {grant.enabled && (
+            <div className="border-t border-line-subtle py-3">
+              <div role="radiogroup" aria-label={t("peer.levelGroup")} className="flex flex-col gap-2">
+                {(["full", "collaborate", "read-only"] as const).map((access) => (
+                  <label key={access} className="flex items-start gap-2 text-meta">
+                    <input
+                      type="radio" name={`access-${id}`} className="mt-1 accent-link"
+                      aria-label={accessLabel(access)} checked={grant.access === access} onChange={() => changeGrant(() => ({ access }))}
+                    />
+                    <span>
+                      <span className="text-ui text-fg">{accessLabel(access)}</span>
+                      <span className="block text-fg-muted">{t(ACCESS_DETAIL[access])}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {grant.access === "full" && (
+                <p className="mt-3 flex items-start gap-2 rounded-md bg-status-waiting-surface p-3 text-meta text-status-waiting">
+                  <ShieldWarningIcon className="mt-px size-icon shrink-0" />{t("peer.risk")}
+                </p>
+              )}
+              {projects.length > 0 && (
+                <div className="mt-4 border-t border-line-subtle pt-3">
+                  <div className="mb-2 text-meta font-medium text-fg-muted">{t("peer.byProject")}</div>
+                  <div className="flex flex-col gap-2">
+                    {projects.map((project) => {
+                      const current = grant.projectOverrides.find((item) => item.projectId === project.id)?.access ?? "";
+                      return (
+                        <div key={project.id} className="flex items-center gap-3 text-meta">
+                          <span className="min-w-0 flex-1 truncate text-ui text-fg">{project.name}</span>
+                          <Select
+                            label={t("peer.projectGrant", { name: project.name })}
+                            value={current || FOLLOW_MACHINE}
+                            options={[
+                              { value: FOLLOW_MACHINE, label: t("peer.followMachine") },
+                              { value: "collaborate", label: accessLabel("collaborate") },
+                              { value: "read-only", label: accessLabel("read-only") },
+                            ]}
+                            onChange={(next) => override(project.id, next === FOLLOW_MACHINE ? "" : next as PeerAccess)}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </SettingsGroup>
+      )}
+
+      {/* 3. 移除连接 */}
+      <SettingsGroup title={t("network.relationRemove")}>
+        <div className="flex flex-wrap items-center gap-3 py-3">
+          <div className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">
+            <p>{t(host ? "host.removeDesc" : "network.forgetDesc")}</p>
+            {host && grant && <p className="mt-1">{t("network.removeKeepsInbound")}</p>}
+          </div>
+          <Button
+            size="sm"
+            aria-label={t("host.removeTitle", { name })}
+            onClick={() => host ? useShell.setState({ removingHost: id }) : setConfirmingForget(true)}
+          >
+            {t("network.remove")}
+          </Button>
+        </div>
+        <Dialog open={confirmingForget} onOpenChange={setConfirmingForget}>
+          <DialogPopup title={t("host.removeTitle", { name })} description={t("network.forgetDesc")}>
+            <div className="flex justify-end gap-2">
+              <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+              <Button variant="danger" onClick={forget}>{t("host.remove")}</Button>
+            </div>
+          </DialogPopup>
+        </Dialog>
+      </SettingsGroup>
+    </div>
   );
 }
 
-const Empty = ({ children }: { children: string }) => <p className="text-meta text-fg-subtle">{children}</p>;
-
-function Local() {
+function Local({ detailId, onOpenDetail, onCloseDetail }: {
+  detailId?: string;
+  onOpenDetail?(id: string): void;
+  onCloseDetail?(): void;
+}) {
   const t = useT();
   const clients = useApp((state) => state.hosts.local.trustedClients);
   const peers = useApp((state) => state.hosts.local.peers);
@@ -320,41 +456,74 @@ function Local() {
     return () => { current = false; };
   }, [peers, t]);
 
-  const sources = peers.flatMap((peer) => {
-    const grant = grants[peer.peerId];
-    return grant ? [{ peer, grant }] : [];
-  });
-  const registered = peers.filter((peer) => !remotes.includes(peer.peerId) && (peer.outboundEnabled || grants[peer.peerId] === null));
-  const targets = [...remotes, ...registered.map((peer) => peer.peerId)];
+  const allIds = [...remotes, ...peers.map((peer) => peer.peerId).filter((id) => !remotes.includes(id))];
+  const detailExists = !!detailId && allIds.includes(detailId);
+
+  // 正在查看的电脑被移除或忘记后，自动退回一级列表。
+  useEffect(() => {
+    if (detailId && !detailExists) onCloseDetail?.();
+  }, [detailId, detailExists, onCloseDetail]);
+
+  if (detailId && detailExists) {
+    return (
+      <ComputerDetail
+        key={detailId}
+        id={detailId}
+        peer={peers.find((peer) => peer.peerId === detailId)}
+        grant={grants[detailId]}
+        onGrantChange={(next) => setGrants((all) => ({ ...all, [detailId]: next }))}
+        onBack={() => onCloseDetail?.()}
+      />
+    );
+  }
+
   return (
     <div>
-      <Lan />
-      <SettingsGroup title={t("network.clients")} description={t("network.clientsDesc")}>
-        {clients?.length ? <ul className={listClass}>{clients.map((client) => <Client key={client.clientId} client={client} />)}</ul>
-          : clients && <Empty>{t("network.noClients")}</Empty>}
-      </SettingsGroup>
-      {sources.length > 0 && (
-        <SettingsGroup title={t("network.sources")} description={t("network.sourcesDesc")}>
-          <ul className={listClass}>
-            {sources.map(({ peer, grant }) => (
-              <Source key={peer.peerId} peer={peer} grant={grant} onChange={(next) => setGrants((all) => ({ ...all, [peer.peerId]: next }))} />
-            ))}
-          </ul>
-        </SettingsGroup>
-      )}
+      <LocalAccess />
       <SettingsGroup
         title={t("network.connected")}
-        action={<Button size="sm" onClick={() => useShell.setState({ addingHost: true })}><PlusIcon />{t("host.add")}</Button>}
+        flush
+        action={<Button size="sm" variant="raised" onClick={() => useShell.setState({ addingHost: true })}><PlusIcon />{t("host.add")}</Button>}
       >
-        {targets.length ? <ul className={listClass}>{targets.map((id) => <Target key={id} id={id} peer={peers.find((peer) => peer.peerId === id)} />)}</ul>
-          : <Empty>{t("network.noConnected")}</Empty>}
+        {allIds.length > 0 ? (
+          <ul aria-label={t("network.connected")}>
+            {allIds.map((id) => (
+              <ComputerListRow
+                key={id}
+                id={id}
+                peer={peers.find((peer) => peer.peerId === id)}
+                grant={grants[id]}
+                onOpen={() => onOpenDetail?.(id)}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="px-4 py-3 text-meta text-fg-subtle">{t("network.noConnected")}</p>
+        )}
+      </SettingsGroup>
+      <SettingsGroup title={t("network.clients")} description={t("network.clientsDesc")}>
+        {clients?.length ? (
+          <ul aria-label={t("network.clients")}>
+            {clients.map((client) => <ClientRow key={client.clientId} client={client} />)}
+          </ul>
+        ) : clients && (
+          <p className="py-3 text-meta text-fg-subtle">{t("network.noClients")}</p>
+        )}
       </SettingsGroup>
     </div>
   );
 }
 
-export function ComputersPanel() {
+export function ComputersPanel({
+  detailId,
+  onOpenDetail,
+  onCloseDetail,
+}: {
+  detailId?: string;
+  onOpenDetail?(id: string): void;
+  onCloseDetail?(): void;
+} = {}) {
   const t = useT();
   const open = useApp((state) => state.hosts.local.connection.status === "open");
-  return open ? <Local /> : <p className="text-meta text-fg-muted">{t("peer.needsConnection")}</p>;
+  return open ? <Local detailId={detailId} onOpenDetail={onOpenDetail} onCloseDetail={onCloseDetail} /> : <p className="text-meta text-fg-muted">{t("peer.needsConnection")}</p>;
 }

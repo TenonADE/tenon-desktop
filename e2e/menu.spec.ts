@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { withDesktop } from "./desktop";
+import { chooseOption, withDesktop } from "./desktop";
 
 test("开发时保留 Mock daemon，打包后不显示 Developer 菜单", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
@@ -13,7 +13,7 @@ test("开发时保留 Mock daemon，打包后不显示 Developer 菜单", async 
       Object.defineProperty(app, "isPackaged", { value: true, configurable: true });
     });
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await chooseOption(page, page.getByRole("combobox", { name: "语言" }), "English");
     await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
     expect(await menu()).toBeUndefined();
   });

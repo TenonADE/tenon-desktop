@@ -50,6 +50,21 @@ export function quotaText(window: QuotaWindow, now = Date.now()): string {
   return parts.join(" · ");
 }
 
+/** 额度 3 档颜色：≤70% 正常（主题强调色），>70% 且 ≤95% 偏黄，>95% 红色。 */
+export function quotaTone(ratio: number): "text-link" | "text-status-caution" | "text-status-error" {
+  if (ratio > 0.95) return "text-status-error";
+  if (ratio > 0.7) return "text-status-caution";
+  return "text-link";
+}
+
+/** 从多个额度窗口里挑出最紧迫的一条：优先已用比例最高，没有比例时取第一条带剩余量的。 */
+export function urgentWindow(windows: readonly QuotaWindow[] | undefined): QuotaWindow | undefined {
+  if (!windows?.length) return undefined;
+  const withRatio = windows.filter((window) => window.usedRatio !== undefined);
+  if (withRatio.length) return withRatio.toSorted((a, b) => b.usedRatio! - a.usedRatio!)[0];
+  return windows.find((window) => window.remaining !== undefined);
+}
+
 /** 失败轮次的提示。已知下次可用时间时带上。 */
 export function turnErrorText(error: TurnError, now = Date.now()): string {
   const key = `turnError.${error.kind}`;

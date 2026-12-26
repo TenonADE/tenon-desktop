@@ -91,6 +91,7 @@
   /* 圆点只是图形，比文字用的橙色更亮。 */
   --color-status-waiting-dot: var(--tn-status-waiting-dot);
   --color-status-waiting-surface: var(--tn-status-waiting-surface);
+  --color-status-caution: var(--tn-status-caution);
   --color-status-error: var(--tn-status-error);
   /* 危险按钮的底，上面放白字。 */
   --color-status-error-solid: var(--tn-status-error-solid);

@@ -5,7 +5,7 @@ const groups = [
   ["成品 App", "打好的安装包加真实后台，打开先前留下的对话。", [
     ["packaged-home", "打开后的首页", "以前的对话还在，助手能选"],
     ["packaged-chat", "以前的对话", "内容、文件改动和链接都在"],
-    ["packaged-updates", "更新与日志", "版本号对得上"],
+    ["packaged-updates", "更新", "版本号对得上"],
   ]],
   ["主页面", "模拟数据，内容比平时多，方便看拥挤时的样子。", [
     ["home", "首页，按文件夹", ""],
@@ -42,7 +42,8 @@ const groups = [
     ["settings-assistant", "助手", ""],
     ["settings-computers", "电脑与连接", ""],
     ["settings-domo", "Domo 与交办", ""],
-    ["settings-updates", "更新与日志", ""],
+    ["settings-updates", "更新", ""],
+    ["settings-logs", "日志", ""],
   ]],
   ["窄窗口和英文", "模拟数据。对话标题是测试内容，不翻译。", [
     ["narrow", "窗口缩到最窄", ""],

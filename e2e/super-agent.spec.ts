@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { agentSettings, collaboration, createAgent, newAgent, observe, openNewAgent, send, sessions, shot, tenon, withDesktop } from "./desktop";
+import { agentSettings, chooseOption, collaboration, createAgent, newAgent, observe, openNewAgent, send, sessions, shot, tenon, withDesktop } from "./desktop";
 
 const approval = (page: Page) => page.getByRole("combobox", { name: "子任务审批" });
 const role = (page: Page) => page.getByRole("textbox", { name: "角色说明" });
@@ -15,7 +15,7 @@ async function setGlobal(page: Page, on: boolean) {
   await page.getByRole("button", { name: "Domo 与交办" }).click();
   const toggle = settings.getByRole("checkbox", { name: "Domo 审批" });
   // 只有本机一台电脑，不用选。
-  await expect(settings.getByRole("combobox", { name: "设置哪台电脑" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "设置哪台电脑" })).toHaveCount(0);
   await expect(toggle).toBeChecked({ checked: !on });
   await toggle.click();
   await expect(toggle).toBeChecked({ checked: on });
@@ -388,7 +388,7 @@ test("模拟 daemon · Domo 设置页截图：中英文、深浅色、窄窗口"
     const open = async (language: "zh" | "en", dark: boolean) => {
       await page.getByRole("button", { name: /^(设置|Settings)$/ }).click();
       await page.getByRole("button", { name: /^(通用|General)$/ }).click();
-      await page.getByRole("combobox", { name: /^(语言|Language)$/ }).selectOption(language);
+      await chooseOption(page, page.getByRole("combobox", { name: /^(语言|Language)$/ }), language === "zh" ? "中文" : "English");
       await page.getByRole("button", { name: /^(外观|Appearance)$/ }).click();
       await page.getByRole("radio", { name: dark ? /^(深色|Dark)$/ : /^(浅色|Light)$/ }).click();
       await page.keyboard.press("Escape");

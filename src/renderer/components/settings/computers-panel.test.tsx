@@ -1,8 +1,8 @@
-// 电脑与连接页的静态渲染：relay 设置按能力显示，邀请说明能怎么连。
-import type { RelayStatus } from "@tenonade/protocol";
+// 电脑与连接页的静态渲染：relay 设置按能力显示、无卡片套娃、未连接来源不误标离线、单台电脑详情分开三种关系。
+import type { PeerTarget, RelayStatus } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { useApp, type HostState } from "@/state/store";
+import { createHost, useApp, type HostState } from "@/state/store";
 import { ComputersPanel, Offer } from "./computers-panel";
 import { RelayState } from "./relay-setting";
 
@@ -16,18 +16,20 @@ const url = "wss://relay.example.com";
 const RELAY = "&relay=wss%3A%2F%2Frelay.example.com&route=rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq";
 const ADDR = "&addr=192.0.2.10%3A4040";
 
-function panel(relayControl: boolean, host: Partial<HostState> = {}) {
+function panel(relayControl: boolean, host: Partial<HostState> = {}, extraHosts: Record<string, HostState> = {}, detailId?: string) {
   const { local } = initial;
   useApp.getInitialState().hosts = {
     local: { ...local, connection: { status: "open" }, features: { ...local.features, relayControl }, lanStatus: { type: "LanStatus", enabled: false, port: 43127 }, ...host },
+    ...extraHosts,
   };
-  return renderToStaticMarkup(<ComputersPanel />);
+  return renderToStaticMarkup(<ComputersPanel detailId={detailId} />);
 }
 
-it("后台服务不支持时不显示 relay 设置，内网开关照常", () => {
+it("后台服务不支持时不显示 relay 设置，内网开关照常，且无 bg-sunken 嵌套", () => {
   const html = panel(false);
   expect(html).toContain("允许其他设备通过局域网连接这台");
   expect(html).not.toContain("relay");
+  expect(html).not.toContain("bg-sunken");
 });
 
 it("内网和 relay 任一开启就能生成邀请", () => {
@@ -39,6 +41,26 @@ it("内网和 relay 任一开启就能生成邀请", () => {
   expect(html).toContain("已连接");
   expect(html).not.toContain("重试");
   expect(panel(true, { relayStatus: { ...relayStatus, state: "stopped", reason: "replaced" } })).toContain("重试");
+});
+
+it("仅在后台服务登记、本机未连接的电脑不误标为离线", () => {
+  const peer: PeerTarget = {
+    type: "PeerTarget", peerId: "peer-only", deviceId: "peer-only", name: "来源电脑",
+    state: "offline", outboundEnabled: false, features: { peerBinding: true },
+  };
+  const html = panel(false, { peers: [peer] });
+  expect(html).toContain("来源电脑");
+  expect(html).toContain("未连接");
+  expect(html).not.toContain(">离线<");
+});
+
+it("单台电脑详情页清晰区分本机连接它与移除连接，且无 bg-sunken 嵌套", () => {
+  const remote: HostState = { ...createHost({ id: "macbook", name: "MacBook" }), connection: { status: "open" }, route: "direct" };
+  const html = panel(false, {}, { macbook: remote }, "macbook");
+  expect(html).toContain("本机连接它（我 → 它）");
+  expect(html).toContain("移除连接");
+  expect(html).toContain("MacBook");
+  expect(html).not.toContain("bg-sunken");
 });
 
 it("每种停下的原因都说明怎么处理", () => {

@@ -355,6 +355,11 @@ export const fixedTokens = {
     "light": "#f0862a",
     "dark": "#ff9438"
   },
+  "status.caution": {
+    "type": "color",
+    "light": "#8c6500",
+    "dark": "#e5b83b"
+  },
   "status.running": {
     "type": "color",
     "light": "#2a8df0",
@@ -440,6 +445,7 @@ export const navyTokens = {
   "border.subtle": "#ffffff12",
   "border.strong": "#ffffff24",
   "status.waiting": "#ffa95e",
+  "status.caution": "#e8be4a",
   "status.running": "#55aefb",
   "status.error": "#ff8a82",
   "status.error-surface": "#47272c",

@@ -71,7 +71,7 @@ describe("委派卡片", () => {
 describe("对端状态", () => {
   it("未授权、旧版本和离线给出可执行的提示", () => {
     expect(peerProblem(peer("error", { error: "RemoteDelegationDisabled" }))).toMatch(/还没允许这台交办/);
-    expect(peerProblem(peer("error", { error: "PeerUnsupported" }))).toMatch(/更新与日志/);
+    expect(peerProblem(peer("error", { error: "PeerUnsupported" }))).toMatch(/设置 → 更新/);
     expect(peerProblem(peer("online", { features: { peerBinding: true } }))).toMatch(/版本较旧/);
     expect(peerProblem(peer("online"))).toBeUndefined();
     expect(peerProblem(peer("disabled", { outboundEnabled: false }))).toBeUndefined();

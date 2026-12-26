@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockOnline, openAddComputer, shot, withDesktop } from "./desktop";
+import { chooseOption, mockOnline, openAddComputer, shot, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const computer = (page: Page, name: string) => nav(page).getByRole("group", { name, exact: true });
@@ -122,7 +122,8 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
     await page.keyboard.press("Escape");
     await expect(computer(page, "studio")).toContainText("直连");
     await openSettings(page, "电脑与连接");
-    await connected.getByRole("button", { name: "移除 studio" }).click();
+    await connected.getByRole("listitem", { name: "studio" }).getByRole("button").click();
+    await settings.getByRole("button", { name: "移除 studio" }).click();
     await page.getByRole("dialog", { name: "移除 studio" }).getByRole("button", { name: "移除电脑" }).click();
     await expect(connected.getByRole("listitem")).toHaveCount(1);
     await page.keyboard.press("Escape");
@@ -204,33 +205,44 @@ test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async 
     const page = await start();
     await expect(computer(page, "MacBook")).toBeVisible();
     const settings = await openSettings(page, "助手");
-    const naming = settings.getByRole("group", { name: "自动命名" });
-    const suggestion = settings.getByRole("group", { name: "输入建议" });
-    const which = settings.getByRole("combobox", { name: "设置哪台电脑" });
+    const which = page.getByRole("combobox", { name: "设置哪台电脑" });
+    const naming = settings.getByRole("region", { name: "自动命名" });
+    const suggestion = settings.getByRole("region", { name: "输入建议" });
     const mode = (name: string) => naming.getByRole("radio", { name, exact: true });
+
+    await settings.getByRole("button", { name: /^自动命名/ }).click();
     await expect(mode("自动")).toBeChecked();
     await expect(settings.getByText("选了其他助手时，首条消息的一段会发给它。")).toBeVisible();
     await mode("指定助手和模型").click();
     // Grok 有模型，但不能被指定来命名。
-    await expect(settings.getByRole("combobox", { name: "命名用的助手" }).getByRole("option")).toHaveText(["Claude / personal", "Codex / personal"]);
-    await settings.getByRole("combobox", { name: "命名用的助手" }).selectOption({ label: "Codex / personal" });
-    await settings.getByRole("combobox", { name: "命名用的模型" }).selectOption({ label: "GPT 6.2 Sol" });
-    await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveValue("gpt-6.2-sol");
+    const runtimeSelect = settings.getByRole("combobox", { name: "命名用的助手" });
+    await runtimeSelect.click();
+    await expect(page.getByRole("option")).toHaveText(["Claude / personal", "Codex / personal"]);
+    await page.getByRole("option", { name: "Codex / personal", exact: true }).click();
+    await chooseOption(page, settings.getByRole("combobox", { name: "命名用的模型" }), "GPT 6.2 Sol");
+    await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveAttribute("data-value", "gpt-6.2-sol");
     await shot(page, "computers-naming");
 
-    await which.selectOption({ label: "MacBook" });
+    // 切换电脑后自动退回一级列表。
+    await chooseOption(page, which, /^MacBook/);
+    await settings.getByRole("button", { name: /^自动命名/ }).click();
     await expect(mode("自动")).toBeChecked();
     await mode("关闭").click();
     await expect(mode("关闭")).toBeChecked();
-    await which.selectOption({ label: "本机" });
+    await chooseOption(page, which, /^本机/);
+    await settings.getByRole("button", { name: /^自动命名/ }).click();
     await expect(mode("指定助手和模型")).toBeChecked();
-    await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveValue("gpt-6.2-sol");
+    await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveAttribute("data-value", "gpt-6.2-sol");
 
     // 两项各自保存，互不影响。
+    await page.keyboard.press("Escape");
+    await settings.getByRole("button", { name: /^输入建议/ }).click();
     await expect(suggestion.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
     await expect(suggestion.getByText("选了其他助手时，最近的对话片段会发给它。")).toBeVisible();
     await suggestion.getByRole("radio", { name: "关闭", exact: true }).click();
     await expect(suggestion.getByRole("radio", { name: "关闭", exact: true })).toBeChecked();
+    await page.keyboard.press("Escape");
+    await settings.getByRole("button", { name: /^自动命名/ }).click();
     await expect(mode("指定助手和模型")).toBeChecked();
   });
 });
