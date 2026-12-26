@@ -31,10 +31,11 @@ const edit: ToolItem = {
   content: ["/repo/src/a.ts", "/etc/hosts"].map((path) => ({ type: "diff", path, hunks: [], additions: 1, deletions: 0, truncated: false })),
 };
 
-function links(plugins: PluginInfo[], remote?: Session["remote"]) {
+function links(plugins: PluginInfo[], remote?: Session["remote"], git = false) {
   const session: Session = { type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {}, ...(remote && { remote }) };
   const state = useApp.getInitialState();
-  state.hosts = { local: { ...state.hosts.local!, plugins, projects: [{ type: "Project", id: "p", deviceId: "d", name: "repo", path: "/repo" }] } };
+  state.hosts = { local: { ...state.hosts.local!, plugins, projects: [{ type: "Project", id: "p", deviceId: "d", name: "repo", path: "/repo",
+    ...(git ? { repository: { id: "r", root: "/repo", worktree: false } } : { kind: "scratch" as const }) }] } };
   state.sessions = { s: { ...emptySlice("s"), hostId: "local", session, items: [edit] } };
   state.selectedId = "s";
   const html = renderToStaticMarkup(
@@ -46,8 +47,10 @@ function links(plugins: PluginInfo[], remote?: Session["remote"]) {
   return [...html.matchAll(/<a [^>]*?(?:title|href)="([^"#]+)"/g)].map(([, target]) => target);
 }
 
-it("能打开时，项目内的文件是链接，网址照旧，项目外的文件不是", () => {
-  expect(links([plugin])).toEqual(["docs/a.md", "src/a.ts", "src/a.ts:3", "https://example.com", "/repo/src/a.ts"]);
+it("Domo 目录的改动卡不跳 Git，已确认仓库的文件另有 Git 入口，项目外的文件不链接", () => {
+  const docs = ["docs/a.md", "src/a.ts", "src/a.ts:3", "https://example.com"];
+  expect(links([plugin])).toEqual(docs);
+  expect(links([plugin], undefined, true)).toEqual([...docs, "在 Git 中查看 src/a.ts"]);
 });
 
 it("没有能打开的面板时只有网址是链接；助手在其他电脑上运行时照常", () => {

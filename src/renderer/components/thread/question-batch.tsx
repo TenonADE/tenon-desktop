@@ -17,7 +17,7 @@ export function QuestionBatchCard(props: Props) {
   return <div data-reveal={props.item.id} className="@container">{props.item.status === "pending" ? <Waiting {...props} /> : <Settled {...props} />}</div>;
 }
 
-const optionClass = "grid grid-cols-[var(--tn-size-icon)_1fr] items-start gap-x-2 rounded-sm px-2 py-1 group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
+const optionClass = "grid grid-cols-[var(--tn-size-icon)_minmax(0,1fr)] items-start gap-x-2 rounded-sm px-2 py-2 group-enabled:hover:bg-hover has-[[type=radio]:checked]:bg-selected";
 const radioClass = "mt-[calc((1lh-var(--tn-size-icon))/2)] size-icon appearance-none rounded-full border-[1.5px] border-fg-subtle outline-none checked:border-[4.5px] checked:border-link focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-code-surface";
 
 function Waiting({ item: { id, questions }, sessionId }: Props) {
@@ -59,14 +59,14 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
         <WaitDot />{t("batch.waiting", { count: questions.length })}
       </div>
       {questions.map(({ question, options }, at) => (
-        <fieldset key={question} disabled={!!posted || !host?.features.questionBatches} className="group min-w-0 px-1 pt-3">
-          <legend className="selectable float-left w-full px-2 pb-1 text-title font-medium break-words text-fg">{at + 1}. {question}</legend>
+        <fieldset key={question} disabled={!!posted || !host?.features.questionBatches} className="group min-w-0 px-1 pt-4">
+          <legend className="selectable float-left w-full px-2 pb-2 text-title break-words text-fg">{at + 1}. {question}</legend>
           {options.map(({ label, description }, index) => (
             <label key={label} className={cn(optionClass, "clear-both")}>
               <input {...radio(at, index)} />
               <span className="min-w-0 break-words text-fg">
-                <span>{label}</span>{index === 0 && <span className="ml-2 text-meta whitespace-nowrap text-link">{t("batch.recommended")}</span>}
-                {" "}<span className="ml-2 text-fg-muted @max-[560px]:ml-0 @max-[560px]:block">{description}</span>
+                <span className="font-semibold">{label}</span>{index === 0 && <span className="ml-2 text-meta whitespace-nowrap text-link">{t("batch.recommended")}</span>}
+                <span className="mt-1 block text-fg-muted leading-(--tn-type-body-line)">{description}</span>
               </span>
             </label>
           ))}

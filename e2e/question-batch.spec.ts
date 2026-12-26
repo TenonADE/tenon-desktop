@@ -39,7 +39,14 @@ test("提问卡 · 逐题选、再点取消、自己输入，只答一部分也�
     await expect(card(page).getByRole("radio", { checked: true })).toHaveCount(0);
     await expect(button(page, "发送")).toBeDisabled();
     await expect(question(page, "1. 首版支持哪种格式？").getByRole("radio").first()).toHaveAccessibleName(/^CSV\s*推荐\s*Excel/);
+    const format = question(page, "1. 首版支持哪种格式？");
+    await expect(format).toBeInViewport({ ratio: 1 });
     await shot(page, "question-batch-waiting");
+    // 宽窗口下也分两行显示选项和取舍，说明与选项名左对齐。
+    const title = (await format.getByText("CSV", { exact: true }).boundingBox())!;
+    const detail = (await format.getByText("Excel 能直接打开").boundingBox())!;
+    expect(detail.y).toBeGreaterThanOrEqual(title.y + title.height);
+    expect(Math.abs(detail.x - title.x)).toBeLessThan(1);
     // 圆圈和选项名的第一行对齐。
     const offsets = await card(page).locator("label").evaluateAll((all) => all.map((el) => {
       const [dot, name] = [el.children[0]!.getBoundingClientRect(), el.children[1]!.getClientRects()[0]!];
@@ -47,9 +54,8 @@ test("提问卡 · 逐题选、再点取消、自己输入，只答一部分也�
     }));
     expect(Math.max(...offsets)).toBeLessThan(1.5);
 
-    const format = question(page, "1. 首版支持哪种格式？");
     const csv = format.getByRole("radio", { name: /^CSV/ });
-    await format.getByText("CSV").click();
+    await format.getByText("Excel 能直接打开").click();
     await expect(csv).toBeChecked();
     await format.getByText("CSV").click();
     await expect(csv).not.toBeChecked();
@@ -147,9 +153,10 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     await expect(hint(page)).toBeVisible();
     await expect(card(page)).not.toBeInViewport();
     await shot(page, "question-batch-away");
+    // 长卡可能高于视口，两个入口都要能直接读完第一题。
     await hint(page).click();
     await expect(hint(page)).toHaveCount(0);
-    await expect(card(page)).toBeInViewport({ ratio: 0.7 });
+    await expect(question(page, "1. 首版支持哪种格式？")).toBeInViewport({ ratio: 1 });
     await expect(feed).not.toHaveAttribute("data-jump", /.*/);
 
     // 从“需要你”点进来定位到卡片。
@@ -160,7 +167,7 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     await expect(card(page)).toHaveCount(0);
     await nav(page).getByRole("button", { name: "10 件需要你" }).click();
     await nav(page).getByRole("region", { name: "需要你" }).locator("[data-session-id]").filter({ hasText: "发版流程" }).click();
-    await expect(card(page)).toBeInViewport({ ratio: 0.7 });
+    await expect(question(page, "1. 首版支持哪种格式？")).toBeInViewport({ ratio: 1 });
     await expect(hint(page)).toHaveCount(0);
 
     await page.setViewportSize({ width: 1280, height: 860 });

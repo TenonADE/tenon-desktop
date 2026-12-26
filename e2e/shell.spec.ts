@@ -25,7 +25,7 @@ test("模拟 daemon · 侧栏拖宽、复位、收起与 ⌘B，重启后保留�
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
     await expect(nav(page).getByText("tenon", { exact: true })).toBeVisible();
-    expect(await edge(page)).toBe(388);
+    expect(await edge(page)).toBe(308);
 
     await dragTo(page, 420);
     expect(await edge(page)).toBe(420);
@@ -33,10 +33,11 @@ test("模拟 daemon · 侧栏拖宽、复位、收起与 ⌘B，重启后保留�
     expect(await edge(page)).toBe(544);
     await dragTo(page, 200);
     expect(await edge(page)).toBe(308);
+    await dragTo(page, 420);
     await grip(page).dblclick();
-    expect(await edge(page)).toBe(388);
+    expect(await edge(page)).toBe(308);
     await grip(page).press("ArrowRight");
-    expect(await edge(page)).toBe(398);
+    expect(await edge(page)).toBe(318);
 
     // 拖到不足最小值的一半就收起，图标栏保留，宽度不变。
     await dragTo(page, 100);
@@ -45,7 +46,7 @@ test("模拟 daemon · 侧栏拖宽、复位、收起与 ⌘B，重启后保留�
     await expect(page.getByRole("button", { name: t("app.settings"), exact: true })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+b");
     await expect(nav(page)).toBeVisible();
-    await expect.poll(() => edge(page)).toBe(398);
+    await expect.poll(() => edge(page)).toBe(318);
 
     // 主区至少留 420，窗口恢复后回到用户设定的宽度。
     await dragTo(page, 470);

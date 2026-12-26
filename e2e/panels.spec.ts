@@ -54,6 +54,32 @@ async function say(page: Page, text: string) {
   await web(page).locator("#send").click();
 }
 
+test("关掉最后一个标签自动收起右侧边栏，窄窗口回到对话", async () => {
+  await withDesktop("last-panel", async (start, home, electron) => {
+    prepare(home);
+    const daemon = await startDaemon(home);
+    try {
+      install(home);
+      const page = await start();
+      await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
+      const side = sidebar(page);
+      const resize = (size: number) => electron().evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 760), size);
+      for (const width of [1280, 760]) {
+        await resize(width);
+        await page.keyboard.press(`${key}+Backslash`);
+        await side.getByRole("button", { name: "列表" }).click();
+        if (width === 1280) await side.getByRole("button", { name: "最大化" }).click();
+        await expect(side.getByRole("button", { name: "返回对话" })).toBeVisible();
+        await side.getByRole("button", { name: "关闭 列表" }).click();
+        await expect(side).toBeHidden();
+        await shot(page, "last-panel-" + width);
+      }
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
 test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快捷键、停用与崩溃", async () => {
   test.setTimeout(120_000);
   await withDesktop("panels", async (start, home, electron) => {
@@ -139,13 +165,20 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       }
 
       // 语言和深浅即时生效，网页不重新加载。
-      const background = () => web(page).locator("html").evaluate((node) => getComputedStyle(node).backgroundColor);
-      const light = await background();
+      const root = web(page).locator("html");
+      const leftBackground = () => page.getByRole("navigation").first().evaluate((node) => getComputedStyle(node.closest(".bg-sidebar")!).backgroundColor);
+      const light = await leftBackground();
+      await expect(side).toHaveCSS("background-color", light);
+      await expect(root).toHaveCSS("background-color", light);
       await page.evaluate(() => window.tenon!.setTheme({ appearance: "dark" }));
-      await expect.poll(background).not.toBe(light);
-      await expect(web(page).locator("html")).toHaveAttribute("data-appearance", "dark");
+      await expect.poll(leftBackground).not.toBe(light);
+      const dark = await leftBackground();
+      await expect(side).toHaveCSS("background-color", dark);
+      await expect(root).toHaveCSS("background-color", dark);
+      await expect(root).toHaveAttribute("data-appearance", "dark");
+      await shot(page, "panels-web-dark");
       await page.evaluate(() => window.tenon!.setTheme({ appearance: "light" }));
-      await expect.poll(background).toBe(light);
+      await expect(root).toHaveCSS("background-color", light);
       await expect(web(page).locator("body")).toHaveAttribute("data-kept", "yes");
 
       // 拖宽、最大化，窄窗口改为盖在主区上，主区宽度不变。
@@ -161,6 +194,7 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       const saved = await width();
       await side.getByRole("button", { name: "最大化" }).click();
       expect(await width()).toBeGreaterThan(800);
+      await expect(root).toHaveCSS("background-color", light);
       await expect(web(page).locator("body")).toHaveAttribute("data-kept", "yes");
       await side.getByRole("button", { name: "还原" }).click();
       expect(await width()).toBe(saved);
@@ -313,6 +347,8 @@ test("web 面板 · 沙箱不能联网、读桌面端或打开网址，大量输
       await page.waitForTimeout(500);
       expect(reached).toBe(0);
       await sidebar(page).getByRole("button", { name: /^关闭 / }).click();
+      await expect(sidebar(page)).toBeHidden();
+      await page.keyboard.press(`${key}+Backslash`);
       await sidebar(page).getByRole("button", { name: "网页" }).click();
       await expect(web(page).locator("#cwd")).toHaveText(/sample/);
 

@@ -26,6 +26,7 @@ export interface WebPanelProps {
   projectId?: string;
   state?: JsonValue;
   hidden?: boolean;
+  embedded: boolean;
   multiHost?: boolean;
   onReady?(): void;
   onUpdate(change: PanelUpdate): void;
@@ -54,7 +55,7 @@ function validUpdate({ title, badge, confirmClose, state }: PanelUpdate): PanelU
 }
 
 export function WebPanel(props: WebPanelProps) {
-  const { id, hostId, pluginId, viewId, entry, sessionId, projectId, title, hidden, multiHost } = props;
+  const { id, hostId, pluginId, viewId, entry, sessionId, projectId, title, hidden, embedded, multiHost } = props;
   const [channels, setChannels] = useState<PanelHosts>();
   const frame = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState<string>();
@@ -65,7 +66,7 @@ export function WebPanel(props: WebPanelProps) {
   const post = useRef<(message: PanelToPage) => void>(undefined);
 
   useEffect(() => {
-    const mount = mountPanel({ multiHost, hostId, pluginId, entry, shortcuts: PANEL_SHORTCUTS, environment: () => panelEnvironment(latest.current.locale) });
+    const mount = mountPanel({ multiHost, hostId, pluginId, entry, shortcuts: PANEL_SHORTCUTS, environment: () => panelEnvironment(latest.current.locale, embedded) });
     let stream: PanelStream | undefined;
     let extra: PanelHosts | undefined;
     let port: MessagePort | undefined;
@@ -91,7 +92,7 @@ export function WebPanel(props: WebPanelProps) {
       }
       let consumed = 0;
       const { state } = latest.current;
-      send({ type: "environment", environment: panelEnvironment(latest.current.locale) });
+      send({ type: "environment", environment: panelEnvironment(latest.current.locale, embedded) });
       const opened = clientFor(hostId).openPanel({ type: "OpenPluginPanel", pluginId, viewId, sessionId, projectId, locale: latest.current.locale, state }, {
         onMessage: (payload) => { if (port === next) send({ type: "message", payload }); },
         onEnd: (reason, lost) => { if (port === next) finish(reason, lost); },
@@ -157,11 +158,11 @@ export function WebPanel(props: WebPanelProps) {
       port?.close();
       mount.unmount();
     };
-  }, [id, hostId, pluginId, viewId, entry, sessionId, projectId, multiHost]);
+  }, [id, hostId, pluginId, viewId, entry, sessionId, projectId, embedded, multiHost]);
 
   // 语言和主题切换时马上告诉网页。系统深浅变化不经过 useTheme，单独监听。
   useEffect(() => {
-    const push = () => post.current?.({ type: "environment", environment: panelEnvironment(locale) });
+    const push = () => post.current?.({ type: "environment", environment: panelEnvironment(locale, embedded) });
     push();
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
     dark.addEventListener("change", push);
@@ -170,7 +171,7 @@ export function WebPanel(props: WebPanelProps) {
       dark.removeEventListener("change", push);
       unwatch();
     };
-  }, [locale]);
+  }, [locale, embedded]);
 
   // 收起后焦点不能留在看不见的网页里。
   useEffect(() => { if (hidden) frame.current?.blur(); }, [hidden]);
@@ -180,7 +181,7 @@ export function WebPanel(props: WebPanelProps) {
       {multiHost && channels && <HostChannels channels={channels} pluginId={pluginId} viewId={viewId} />}
       <iframe
         ref={frame} src={src} title={title} sandbox="allow-scripts" allow="clipboard-write"
-        className={cn("size-full border-0 bg-app", dragging && "pointer-events-none")}
+        className={cn("size-full border-0", dragging && "pointer-events-none")}
       />
     </>
   );

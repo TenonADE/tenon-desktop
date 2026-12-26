@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { agentSettings, chooseOption, collaboration, createAgent, newAgent, observe, openNewAgent, send, sessions, shot, tenon, withDesktop } from "./desktop";
+import { agentSettings, chooseOption, collaboration, createAgent, newAgent, observe, openNewAgent, pickManaged, send, sessions, shot, tenon, withDesktop } from "./desktop";
 
 const approval = (page: Page) => page.getByRole("combobox", { name: "子任务审批" });
 const role = (page: Page) => page.getByRole("textbox", { name: "角色说明" });
@@ -279,6 +279,58 @@ test("模拟 daemon · 新建 Domo：不预选项目，取消不留下，旧版�
     await expect(agents).toHaveCount(before + 1);
     const view = await agentSettings(page);
     for (const box of await view.getByRole("region", { name: "负责项目" }).getByRole("checkbox").all()) await expect(box).not.toBeChecked();
+  });
+});
+
+test("模拟 daemon · 新建 Domo：助手和模型在同一弹窗选择，返回保留表单", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const form = await openNewAgent(page);
+    await form.getByRole("textbox", { name: "名称" }).fill("发布计划");
+    await pickManaged(page, form, "tenon");
+    await form.getByRole("button", { name: /^角色说明/ }).click();
+    await role(page).fill("负责发布计划");
+    await form.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "助手和模型", exact: true });
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(form).toBeHidden();
+    const search = picker.getByRole("combobox", { name: "找模型" });
+    await expect(search).toBeFocused();
+    await expect(picker.getByRole("option", { name: /跟随默认/ })).toHaveText(/^跟随默认\s*现在用 Opus 5.6$/);
+    await picker.getByRole("menuitemradio", { name: "codex/personal", exact: true }).click();
+    await search.fill("gpt-6.3-astra");
+    await expect(picker.getByRole("option")).toHaveCount(1);
+    await search.press("Enter");
+    await search.clear();
+    const models = picker.getByRole("listbox", { name: "模型" });
+    const selected = models.getByRole("option", { name: "GPT 6.3 Astra", exact: true, selected: true });
+    await models.getByRole("option", { name: "GPT 6.2 Sol", exact: true }).hover();
+    await expect(selected).toBeInViewport({ ratio: 1 });
+    await expect(models.getByRole("option", { name: /跟随默认/ })).toBeInViewport({ ratio: 1 });
+    await expect(selected).toHaveClass(/bg-selected/);
+    await chooseOption(page, picker.getByRole("combobox", { name: "思考深度" }), "Persistent");
+    const speed = picker.getByRole("radiogroup", { name: "速度" });
+    await expect(speed).toBeVisible();
+    await shot(page, "new-agent-picker-light");
+    await page.evaluate(async () => {
+      await window.tenon!.setTheme({ appearance: "dark" });
+      document.documentElement.dataset.size = "large";
+    });
+    await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(true);
+    await expect(speed).toBeVisible();
+    expect(await speed.getByRole("radio", { name: "Standard", exact: true }).evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
+    await shot(page, "new-agent-picker-dark-large");
+    await page.keyboard.press("Escape");
+    const summary = form.getByRole("button", { name: "GPT 6.3 Astra · Persistent", exact: true });
+    await expect(summary).toBeFocused();
+    await expect(form.getByRole("textbox", { name: "名称" })).toHaveValue("发布计划");
+    await expect(form.getByRole("button", { name: "tenon", exact: true })).toBeVisible();
+    await expect(role(page)).toHaveValue("负责发布计划");
+    await summary.click();
+    await picker.getByRole("button", { name: "返回", exact: true }).click();
+    await expect(summary).toBeFocused();
+    await createAgent(page, form, "发布计划");
+    await expect(page.getByRole("main").getByRole("button", { name: "GPT 6.3 Astra · Persistent", exact: true })).toBeVisible();
   });
 });
 

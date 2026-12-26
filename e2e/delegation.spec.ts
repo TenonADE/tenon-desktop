@@ -43,8 +43,12 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       const card = page.getByRole("button", { name: "交给 Worker" });
       await expect(card).toContainText("已完成");
       await expect(card).toContainText("权限：让助手自己判断");
-      await expect(card).toContainText("结果已交给本对话");
       await expect(card).toContainText("结果：完成：核对 README 中的测试命令。");
+      const details = page.getByRole("button", { name: "任务详情" });
+      await expect(details).toHaveAttribute("aria-expanded", "false");
+      await details.click();
+      await expect(page.getByText("结果已交给本对话", { exact: true })).toBeVisible();
+      await details.click();
       await shot(page, "delegation-card");
 
       // 受托会话是连上之后才建的，点卡片后补进侧栏并显示来源。

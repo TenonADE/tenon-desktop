@@ -1,13 +1,13 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolItem } from "@tenonade/protocol";
-import { CaretDownIcon, FileTextIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, FileTextIcon, GitBranchIcon } from "@phosphor-icons/react";
 import { useContext, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { projectPath } from "@/lib/file-refs";
 import { fileChanges, relativePath, type FileChange } from "@/lib/steps";
 import { useT } from "@/i18n";
-import { FileLink, rowLinkClass, useCanOpen } from "./file-link";
-import { cardClass, RowTrigger } from "./row";
+import { FileLink, useCanOpen } from "./file-link";
+import { cardClass } from "./row";
 import { Fold, ThreadContext, useExpanded, useProjectRoot } from "./scope";
 import { DiffCount, DiffView } from "./sections";
 
@@ -27,20 +27,25 @@ export function FilePath({ path }: { path: string }) {
 }
 
 function FileRow({ id, file, root }: { id: string; file: FileChange; root: string | undefined }) {
+  const t = useT();
   const [open, setOpen] = useExpanded(`${id}/file:${file.path}`);
   const linked = useCanOpen("diff") && !!projectPath(file.path, root);
   const path = relativePath(file.path, root);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <RowTrigger label={linked ? path : undefined} open={open} className={rowClass} title={file.path}>
-        <FileTextIcon className="text-fg-subtle" />
-        {linked ? (
-          <span className="flex min-w-0 flex-1">
-            <FileLink target={{ type: "diff", path: file.path }} className={cn(rowLinkClass, "flex min-w-0")}><FilePath path={path} /></FileLink>
-          </span>
-        ) : <FilePath path={path} />}
-        <span className="font-mono text-code"><DiffCount additions={file.additions} deletions={file.deletions} /></span>
-      </RowTrigger>
+      <div className="flex items-center">
+        <Collapsible.Trigger aria-label={path} className={cn(rowClass, "flex-1")} title={file.path}>
+          <FileTextIcon className="text-fg-subtle" />
+          <FilePath path={path} />
+          <span className="font-mono text-code"><DiffCount additions={file.additions} deletions={file.deletions} /></span>
+        </Collapsible.Trigger>
+        {linked && (
+          <FileLink target={{ type: "diff", path: file.path }} label={t("steps.openGit", { path })}
+            className="grid size-row shrink-0 place-items-center text-fg-muted hover:bg-hover hover:text-fg">
+            <GitBranchIcon className="size-icon" />
+          </FileLink>
+        )}
+      </div>
       <Fold>
         <div className="space-y-2 px-2 pt-1 pb-2">
           {file.diffs.map((diff, at) => <DiffView key={at} diff={diff} />)}

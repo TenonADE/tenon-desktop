@@ -8,20 +8,20 @@ import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { t as translate, useT } from "@/i18n";
 import { errorText } from "@/state/actions";
-import { saveAttachment, useAttachmentUrl, type InputAttachment } from "@/state/attachments";
+import { saveAttachment, useAttachmentUrl, type PreviewImage } from "@/state/attachments";
 
-interface Shown { hostId: string; images: InputAttachment[]; index: number }
+interface Shown { hostId: string; images: PreviewImage[]; index: number }
 
 const useLightbox = create<{ open: boolean; shown?: Shown }>(() => ({ open: false }));
 const setOpen = (open: boolean) => useLightbox.setState({ open });
 
-export const openImage = (hostId: string, images: InputAttachment[], index: number) =>
+export const openImage = (hostId: string, images: PreviewImage[], index: number) =>
   useLightbox.setState({ open: true, shown: { hostId, images, index } });
 
-export const save = (hostId: string, attachment: InputAttachment) =>
+export const save = (hostId: string, attachment: PreviewImage) =>
   saveAttachment(hostId, attachment).catch((error) => toastError(translate("attach.saveFailed"), errorText(error)));
 
-function Picture({ hostId, image }: { hostId: string; image: InputAttachment }) {
+function Picture({ hostId, image }: { hostId: string; image: PreviewImage }) {
   const t = useT();
   const { url, error } = useAttachmentUrl(hostId, image);
   if (error) {
@@ -78,7 +78,9 @@ function Turn({ label, ...props }: { label: string; onClick(): void; children: R
 export function Lightbox() {
   const { open, shown } = useLightbox();
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root open={open} onOpenChange={setOpen} onOpenChangeComplete={(visible) => {
+      if (!visible && !useLightbox.getState().open) useLightbox.setState({ shown: undefined });
+    }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="no-drag fixed inset-0 z-40 bg-overlay transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         {shown && <Viewer {...shown} />}

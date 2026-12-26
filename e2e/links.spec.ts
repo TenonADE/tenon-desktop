@@ -1,10 +1,10 @@
 // 点对话里的文件名，由真实的文件、Git 和用量插件打开。截图存在 /tmp/tn-w2-links/。
 import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { computerName, freePort, openAddComputer, send, stop, tenon, withDesktop } from "./desktop";
+import { computerName, freePort, newAgent, openAddComputer, send, stop, tenon, withDesktop } from "./desktop";
 
 const shots = "/tmp/tn-w2-links";
 const shot = (page: Page, name: string) => page.screenshot({ path: join(shots, name + ".png"), animations: "disabled" });
@@ -13,8 +13,8 @@ const web = (page: Page) => sidebar(page).getByRole("tabpanel").filter({ visible
 const feed = (page: Page) => page.locator(".tn-feed");
 const selected = (page: Page) => sidebar(page).getByRole("tab", { selected: true });
 
-async function startDaemon(home: string) {
-  const daemon = fork(resolve("e2e/links-daemon.mjs"), [], { env: { ...process.env, TENON_HOME: home, HOME: home } });
+async function startDaemon(home: string, pictures = false) {
+  const daemon = fork(resolve("e2e/links-daemon.mjs"), [], { env: { ...process.env, TENON_HOME: home, HOME: home, TENON_TEST_IMAGES: pictures ? "1" : "" } });
   await once(daemon, "message", { signal: AbortSignal.timeout(15_000) });
   return daemon;
 }
@@ -33,7 +33,97 @@ function prepare(home: string, name: string) {
 
 test.beforeAll(() => { mkdirSync(shots, { recursive: true }); });
 
-test("点文件打开文件面板并定位，点改动打开 Git 面板，用量页切走再回来保留时间范围", async () => {
+for (const paired of [false, true]) {
+  test(`${paired ? "配对电脑" : "本机"}回复与读图详情先传缩略图，点开取原图`, async () => {
+    await withDesktop(paired ? "images-remote" : "images-local", async (start, home) => {
+      const source = paired ? join(home, "host") : home;
+      const project = join(source, "gallery");
+      prepare(source, "gallery");
+      const port = await freePort();
+      if (paired) tenon(source, "lan", "enable", "--port", String(port));
+      const daemon = await startDaemon(source, true);
+      const requests: { command: { path?: string; itemId?: string; version?: string }; size: number }[] = [];
+      daemon.on("message", data => { if (typeof data === "object" && "command" in data) requests.push(data as typeof requests[number]); });
+      try {
+        const page = await start();
+        if (paired) {
+          const url = new URL(tenon(source, "pair").link);
+          url.searchParams.set("addr", `127.0.0.1:${port}`);
+          await openAddComputer(page);
+          await page.getByLabel("配对链接", { exact: true }).fill(url.toString());
+          await page.getByRole("button", { name: "配对并连接" }).click();
+          const group = page.getByRole("navigation").getByRole("group", { name: computerName });
+          await group.getByText("gallery", { exact: true }).hover();
+          await group.getByRole("button", { name: "在这个项目里新建对话" }).click();
+        }
+        await expect(page.getByRole("navigation").getByText("gallery", { exact: true }).first()).toBeVisible();
+        const picture = await page.screenshot({ scale: "css" });
+        writeFileSync(join(project, "sample view.png"), picture);
+        writeFileSync(join(source, "outside.png"), picture);
+        copyFileSync("src/renderer/assets/domo/wood/ram/body.webp", join(project, "avatar.webp"));
+        await send(page, "看看桌面预览和头像");
+        const view = feed(page);
+        const thumb = view.getByRole("button", { name: "查看图片 桌面预览" });
+        await expect.poll(() => thumb.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(340);
+        await expect(view.getByRole("button", { name: "查看图片 头像" }).locator("img")).toBeVisible();
+        await expect(view.getByRole("button", { name: "加载 example.org 的图片" })).toBeVisible();
+        expect(requests.some(r => r.command.itemId || r.command.version)).toBe(false);
+        const open = async (button: typeof thumb) => {
+          await button.click();
+          const full = page.getByRole("dialog").locator("img");
+          await expect(full).toBeVisible();
+          await expect.poll(() => full.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(340);
+          await page.keyboard.press("Escape");
+          await expect(full).toHaveCount(0);
+        };
+        await open(thumb);
+        expect(requests.some(r => r.command.path === "sample view.png" && r.command.version && r.size === picture.length)).toBe(true);
+        await view.getByRole("button", { name: /^读取了/ }).first().click();
+        const step = view.locator("[data-step$=':view']");
+        await expect(step).toBeVisible();
+        expect(requests.some(r => r.command.itemId)).toBe(false);
+        await step.getByRole("button", { name: /outside.png/ }).first().click();
+        const detail = step.getByRole("button", { name: "查看图片 outside.png" });
+        await expect(detail.locator("img")).toBeVisible();
+        expect(requests.some(r => r.command.itemId && r.command.version)).toBe(false);
+        await shot(page, paired ? "remote-reply-images" : "local-reply-images");
+        await open(detail);
+        expect(requests.some(r => r.command.itemId && !r.command.path && r.command.version && r.size === picture.length)).toBe(true);
+      } finally { await stop(daemon, "SIGTERM"); }
+    });
+  });
+}
+
+test("Domo 自己的文件夹点文件名展开本轮补丁，普通项目仍可打开子仓库", async () => {
+  await withDesktop("links-folder", async (start, home) => {
+    const folder = join(home, "notes");
+    mkdirSync(join(folder, "src"), { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: join(folder, "src") });
+    tenon(home, "project", "add", folder);
+    const daemon = await startDaemon(home);
+    try {
+      const page = await start();
+      await expect(page.getByRole("navigation").getByText("notes")).toBeVisible();
+      await send(page, "改一下入口");
+      const card = feed(page).getByRole("region", { name: "1 个文件有改动" });
+      await card.getByRole("link", { name: "在 Git 中查看 src/main.ts" }).click();
+      await expect(web(page).locator('[data-path="main.ts"]')).toBeVisible();
+      await newAgent(page, "桌面界面", ["notes"], "启用 Domo");
+      await send(page, "改一下入口");
+      await card.getByText("main.ts", { exact: true }).click();
+      await expect(card).toContainText('const name = "Tenon";');
+      await expect(card.getByRole("link")).toHaveCount(0);
+      await expect(sidebar(page).getByRole("tab", { name: "Git" })).toHaveCount(0);
+      await shot(page, "folder-diff");
+      await feed(page).getByRole("button", { name: /^编辑了 main\.ts/ }).click();
+      await expect(feed(page).locator(".tn-step").getByRole("link", { name: "src/main.ts" })).toHaveCount(0);
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
+test("点文件打开文件面板并定位，Git 图标打开 Git 面板，用量页切走再回来保留时间范围", async () => {
   await withDesktop("links", async (start, home) => {
     prepare(home, "sample");
     const daemon = await startDaemon(home);
@@ -56,14 +146,14 @@ test("点文件打开文件面板并定位，点改动打开 Git 面板，用量
       await reply.getByRole("link", { name: "使用文档" }).click();
       await expect(web(page).locator(".preview .name")).toHaveText("guide.md");
 
-      // 改动卡的文件名打开 diff，其他位置仍然展开。
+      // 文件名与补丁是一整行，旁边的 Git 图标才切换面板。
       const card = feed(page).getByRole("region", { name: "1 个文件有改动" });
-      await card.getByRole("link").click();
+      await card.getByRole("link", { name: "在 Git 中查看 src/main.ts" }).click();
       await expect(selected(page)).toHaveText(/^Git/);
       await expect(web(page).locator('[data-path="src/main.ts"] [aria-expanded="true"]')).toBeVisible();
       const row = card.getByRole("button", { name: "src/main.ts" });
       await expect(row).toHaveAttribute("aria-expanded", "false");
-      await row.click();
+      await card.getByText("main.ts", { exact: true }).click();
       await expect(row).toHaveAttribute("aria-expanded", "true");
       await expect(card).toContainText('const name = "Tenon";');
       await shot(page, "diff");

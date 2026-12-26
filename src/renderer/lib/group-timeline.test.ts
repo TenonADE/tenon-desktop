@@ -16,6 +16,23 @@ const approval: SessionItem = {
 };
 const types = (items: SessionItem[], active?: string) => groupTimeline(items, active).map((item) => item.type);
 
+it("同轮连续补录的已完成子助手收成一行，保留结果、顺序和回复末行", () => {
+  const done = (id: string, turnId = "t1") => ({
+    type: "subagent" as const, id, turnId, childSessionId: id, status: "completed" as const,
+    task: "", result: "完成 " + id, reason: "Original subtask text unavailable in native history",
+  });
+  const batch = Array.from({ length: 7 }, (_, at) => done(String(at)));
+  const rows = groupTimeline([say("reply"), ...batch]);
+  expect(rows.map(row => row.type)).toEqual(["reply", "subagents", "turnEnd"]);
+  expect(rows[1]).toMatchObject({ agents: batch });
+  expect(sameRow(rows[1]!, groupTimeline(batch)[0]!)).toBe(true);
+  expect(sameRow(rows[1]!, groupTimeline(batch.slice(1))[0]!)).toBe(false);
+  const running = { ...done("r"), status: "running" as const, task: "还在执行" };
+  const failed = { ...done("f"), status: "failed" as const, reason: "任务失败" };
+  expect(types([done("a"), running, done("b"), failed, done("c"), done("d", "t2")]))
+    .toEqual(["subagent", "subagent", "subagent", "subagent", "subagent", "subagent"]);
+});
+
 describe("步骤分组", () => {
   it("连续的思考和工具合成一行，单个步骤也是一行", () => {
     const rows = groupTimeline([say("m1"), think("r"), tool("a"), tool("b"), say("m2"), tool("c")], "t1");

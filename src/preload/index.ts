@@ -42,6 +42,7 @@ const bridge: DesktopBridge = {
   finishPeer: (id, updateId, peerRelay) => ipcRenderer.invoke(Channels.hostsFinishPeer, id, updateId, peerRelay) as Promise<void>,
   saveRoutes: (id, routes, direct) => ipcRenderer.invoke(Channels.hostsSaveRoutes, id, routes, direct) as Promise<boolean>,
   pickDirectory: (title) => ipcRenderer.invoke(Channels.dialogPickDirectory, title) as Promise<string | null>,
+  loadExternalImage: (url) => ipcRenderer.invoke(Channels.loadExternalImage, url) as Promise<Uint8Array | null>,
   openDirectory: (path) => ipcRenderer.invoke(Channels.shellOpenDirectory, path) as Promise<boolean>,
   getLanguage: () => ipcRenderer.invoke(Channels.languageGet) as Promise<LanguageState>,
   setLanguage: (preference) => ipcRenderer.invoke(Channels.languageSet, preference) as Promise<LanguageState>,

@@ -7,7 +7,7 @@ import type { RecentRange } from "../lib/sidebar-groups";
 import { composerHost, LOCAL_HOST, useApp, type AppState } from "./store";
 
 /** 左侧面板的右边缘，含窗口边距 8 和 52 的图标栏。 */
-export const SIDEBAR = { min: 308, max: 544, initial: 388 };
+export const SIDEBAR = { min: 308, max: 544, initial: 308 };
 /** 收起侧栏后只剩图标栏时的右边缘。 */
 export const RAIL = 60;
 /** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
@@ -95,11 +95,11 @@ export const useShell = create<ShellState>()(persist((): ShellState => ({
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",
-  // 旧版的宽度只含 52 的图标栏，也没有窗口边距。
+  // v0 到 v1 按当时的默认宽度差（388 − 324）换算，后续调整默认宽度不影响旧记录。
   version: 1,
   migrate: (saved) => {
     const state = saved as ShellState;
-    return { ...state, width: state.width + SIDEBAR.initial - 324 };
+    return { ...state, width: state.width + 64 };
   },
   partialize: ({ width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview }) => ({ width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview }),
 }));

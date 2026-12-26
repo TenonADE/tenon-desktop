@@ -1,4 +1,4 @@
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { chooseOption, shot, withDesktop } from "./desktop";
 
 const rail = (page: Page) => page.getByRole("group", { name: /^(主要入口|Main actions)$/ });
@@ -21,6 +21,56 @@ async function noOverflow(page: Page) {
   const clipped = await main.locator("h2, h3, [role=group] button").evaluateAll((items) => items.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]).filter(([, diff]) => (diff as number) > 1));
   expect(clipped).toEqual([]);
 }
+
+test("模拟 daemon · 设置、插件和用量共用页标题样式，与各自正文对齐", async () => {
+  await withDesktop("mock", async (start, _home, electron) => {
+    const page = await start();
+    await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
+    const measure = async (heading: Locator, body: Locator) => {
+      await expect(heading).toBeVisible();
+      await expect(body).toBeVisible();
+      const title = (await heading.boundingBox())!;
+      const content = (await body.boundingBox())!;
+      expect(Math.abs(title.x - content.x)).toBeLessThanOrEqual(2);
+      expect(content.y).toBeGreaterThanOrEqual(title.y + title.height);
+      return [title.y, await heading.evaluate((el) => getComputedStyle(el).fontSize)];
+    };
+
+    for (const variant of [
+      { width: 1280, height: 820, appearance: "light", size: "standard" },
+      { width: 760, height: 620, appearance: "dark", size: "large" },
+    ] as const) {
+      await resize(electron(), page, variant.width, variant.height);
+      await rail(page).getByRole("button", { name: "设置", exact: true }).click();
+      if (variant.size === "large") {
+        await section(page, "外观").click();
+        await page.getByRole("radio", { name: "深色", exact: true }).click();
+        await page.getByRole("radio", { name: "大", exact: true }).click();
+        await expect(page.locator("html")).toHaveAttribute("data-size", "large");
+        await section(page, "通用").click();
+      }
+      const general = settings(page).getByRole("heading", { name: "通用", level: 3 });
+      const expected = await measure(general, settings(page).getByRole("region", { name: "偏好" }));
+      await noOverflow(page);
+
+      await rail(page).getByRole("button", { name: "插件", exact: true }).click();
+      const list = plugins(page);
+      const title = list.getByRole("heading", { name: "插件", level: 2 });
+      expect(await measure(title, list.getByRole("list", { name: "已安装的插件" }))).toEqual(expected);
+      const install = list.getByRole("button", { name: "从目录安装…" });
+      await expect(install).toBeInViewport();
+      const [heading, action] = await Promise.all([title.boundingBox(), install.boundingBox()]);
+      expect(action!.x).toBeGreaterThan(heading!.x + heading!.width);
+      await noOverflow(page);
+
+      await rail(page).getByRole("button", { name: "用量", exact: true }).click();
+      const usage = page.getByRole("region", { name: "用量", exact: true });
+      expect(await measure(usage.getByRole("heading", { name: "用量" }), usage.getByRole("list", { name: "用量" }))).toEqual(expected);
+      await noOverflow(page);
+      await shot(page, `pages-usage-${variant.appearance}-${variant.width}`);
+    }
+  });
+});
 
 test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关", async () => {
   await withDesktop("mock", async (start) => {

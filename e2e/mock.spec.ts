@@ -67,7 +67,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(page.getByText(/第 11 行的测试命令为/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeDisabled();
     await nav.getByText("请子 agent 核对测试命令").click();
-    await expect(page.getByText(/子助手 · 已完成 · 只读检查 README.md 中的测试命令。/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /子助手 · 已完成 · 只读检查 README.md 中的测试命令。/ })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
     await shot(page, "mock-subagent");
 
@@ -101,9 +101,13 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await nav.getByText("跨机委派（卡片状态）").click();
     const remote = page.getByRole("button", { name: "交给 Codex · b-host" });
     await expect(remote).toHaveCount(4);
-    for (const text of ["等待输入", "权限：让助手自己判断", "授权：协作", "main@4f2a9c1", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
+    for (const text of ["等待输入", "权限：让助手自己判断", "授权：协作", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
       await expect(remote.nth(0)).toContainText(text);
     }
+    const details = page.getByRole("button", { name: "任务详情" }).first();
+    await details.click();
+    await expect(page.getByText(/任务起点.*main@4f2a9c1/).first()).toBeVisible();
+    await details.click();
     await expect(remote.nth(1)).toContainText("状态未知");
     await expect(remote.nth(1)).toContainText("还不知道结果");
     await expect(remote.nth(2)).toContainText("已请求取消");
@@ -171,9 +175,14 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     // 选择器里显示探测状态和 CLI 版本，不可用的 Runtime 给一句提示和刷新按钮。
     await page.getByRole("button", { name: "新对话", exact: true }).click();
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
-    await expect(page.getByRole("menuitemradio", { name: /^claude\/personal/ })).toContainText("可用 · v2.1.0");
+    const claude = page.getByRole("menuitemradio", { name: /^claude\/personal/ });
+    await expect(claude).toContainText("可用");
+    await expect(claude).not.toContainText("v2.1.0");
+    await expect(claude).toHaveAttribute("title", "可用 · v2.1.0");
     await expect(page.getByRole("menuitemradio", { name: /^claude\/work/ })).toContainText("探测中");
-    await expect(page.getByRole("menuitemradio", { name: /^agy\/personal/ })).toContainText("未登录 · v1.6.1");
+    const agy = page.getByRole("menuitemradio", { name: /^agy\/personal/ });
+    await expect(agy).toContainText("未登录");
+    await expect(agy).toHaveAttribute("title", "未登录 · v1.6.1");
     await expect(page.getByRole("menuitemradio", { name: /^pi\/personal/ })).toContainText("未安装");
     await expect(page.getByRole("menuitemradio", { name: /^grok\/personal/ })).toContainText("失败：启动超时");
     await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");

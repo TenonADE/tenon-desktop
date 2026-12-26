@@ -41,21 +41,35 @@ test("用量 · 两个 daemon 合计、取消勾选、重新勾选和离线", as
       const entry = entries(page).getByRole("button", { name: "用量", exact: true });
       const panel = page.frameLocator('iframe[title="用量"]');
       const summary = panel.locator(".updated");
-      const total = panel.locator(".stats");
+      const total = panel.locator(".metric.requests .metric-val");
       const open = performance.now();
       await entry.click();
       await expect(total).toBeVisible();
       console.log("usage first ms", Math.round(performance.now() - open));
       await expect(page.getByRole("button", { name: /^电脑：/ })).toHaveCount(0);
+      await expect(summary).toContainText("已汇总 2/2 台");
+      // 扩大范围时确认两台都还没有返回前保留旧汇总，缩小范围无需重新读盘。
+      const oldTotal = await total.innerText();
+      await delayCommand(page, "PluginPanelMessage", 2200);
       await panel.getByRole("button", { name: "全部", exact: true }).click();
-      await expect(total).toContainText("55,360 次请求");
+      await expect(panel.locator("#progress")).toContainText("正在读取「全部」，下方仍显示「7 天」的用量");
+      await expect(total).toHaveText(oldTotal);
+      await expect(panel.locator(".chart")).toBeVisible();
+      await toggleComputers(page, "工作站");
+      await expect(summary).toContainText("已汇总 1/1 台");
+      await expect(total).toHaveText("12");
+      await expect(panel.locator("#progress")).toContainText("下方仍显示「7 天」的用量");
+      await toggleComputers(page, "工作站");
+      await expect(total).toHaveText("55,360");
+      await expect(panel.locator("#progress")).not.toContainText("下方仍显示");
+      await panel.getByRole("button", { name: "请求数", exact: true }).click();
       await panel.getByRole("button", { name: "电脑", exact: true }).click();
       // 再打开，计入页面加载、已有缓存的增量扫描、传输、去重、计价和呈现。
       await entry.click();
       await expect(total).toHaveCount(0);
       const before = performance.now();
       await entry.click();
-      await expect(total).toContainText("55,360 次请求");
+      await expect(total).toContainText("55,360");
       console.log("usage all ms", Math.round(performance.now() - before));
       await expect(summary).toContainText("已汇总 2/2 台");
       await expect(panel.getByRole("row", { name: /工作站/ })).toContainText("55,348");
@@ -65,8 +79,15 @@ test("用量 · 两个 daemon 合计、取消勾选、重新勾选和离线", as
       await expect(mark).toHaveAttribute("title", "本机");
       await expect(panel.getByRole("table").getByRole("img", { name: "本机" })).toHaveCount(1);
       expect(await localRow.getByText(local).evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
-      expect(await mark.evaluate(el => (el as HTMLImageElement).naturalWidth > 0 && el.getBoundingClientRect().width === 12 &&
-        el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right)).toBe(true);
+      const icon = await mark.evaluate(el => ({
+        size: parseFloat(getComputedStyle(el).getPropertyValue("--tn-size-icon")),
+        width: el.getBoundingClientRect().width,
+        height: el.getBoundingClientRect().height,
+        loaded: (el as HTMLImageElement).naturalWidth > 0,
+        fits: el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right,
+      }));
+      expect(icon.size).toBeGreaterThan(0);
+      expect(icon).toMatchObject({ width: icon.size, height: icon.size, loaded: true, fits: true });
       const capture = async (state: string) => {
         for (const appearance of ["light", "dark"] as const) {
           await page.evaluate(value => window.tenon!.setTheme({ appearance: value }), appearance);
@@ -76,31 +97,25 @@ test("用量 · 两个 daemon 合计、取消勾选、重新勾选和离线", as
         }
       };
       await capture("both");
-      // 延后查询，让旧范围在两台电脑都还没有返回时保持可见。
-      await delayCommand(page, "PluginPanelMessage", 2000);
+      // 近一年已经在查看端，收窄日期不重传历史。切换时仍保留当前分组、图表、电脑标记。
       await panel.getByRole("button", { name: "今天", exact: true }).click();
-      const reading = panel.getByRole("status");
-      await expect(reading).toContainText("正在读取「今天」，下方仍显示「全部」的用量");
-      await expect(total).toContainText("55,360 次请求");
       await expect(panel.locator(".chart")).toBeVisible();
       await expect(mark).toBeVisible();
-      await shot(page, "usage-switching");
-      await expect(reading).not.toContainText("下方仍显示");
       await expect(panel.locator(".column")).toHaveCount(24);
-      await expect(total).not.toContainText("55,360 次请求");
+      await expect(total).not.toContainText("55,360");
       await panel.getByRole("button", { name: "全部", exact: true }).click();
-      await expect(total).toContainText("55,360 次请求");
+      await expect(total).toContainText("55,360");
       await toggleComputers(page, "工作站");
       await expect(summary).toContainText("已汇总 1/1 台");
-      await expect(total).toContainText("12 次请求");
+      await expect(total).toHaveText("12");
       await toggleComputers(page, "工作站", "笔记本");
-      await expect(total).toContainText("55,349 次请求");
+      await expect(total).toContainText("55,349");
       await toggleComputers(page, "笔记本");
-      await expect(total).toContainText("55,360 次请求");
+      await expect(total).toContainText("55,360");
       await stop(b, "SIGTERM");
       await expect(summary).toContainText("已汇总 1/2 台");
       await expect(panel.getByRole("status")).toContainText("工作站离线");
-      await expect(total).toContainText("12 次请求");
+      await expect(total).toHaveText("12");
       await capture("offline");
     } finally {
       if (b) await stop(b, "SIGTERM");

@@ -20,6 +20,8 @@ test("模拟 daemon · Domo 的右侧边栏：默认打开，三段各写什么�
     await expect(side(page).getByRole("tab", { name: "任务面板 1" })).toBeVisible();
     await expect(side(page).getByRole("heading", { name: "Domo：准备 1.0 发布" })).toBeVisible();
     await expect(side(page)).toContainText("1 个等你");
+    const decisionList = group(page, "等你决定").getByRole("list");
+    await expect(decisionList.locator("..")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(side(page)).not.toContainText("真机安装测试");
     // 等你决定的已经列在上面，没有别的在做，这一段不显示。
     await expect(group(page, "进行中")).toHaveCount(0);
@@ -71,7 +73,9 @@ test("模拟 daemon · Domo 的右侧边栏：默认打开，三段各写什么�
     await expect(side(page)).toBeHidden();
     const reopened = await start();
     await openTask(reopened, "Domo：核对安装包");
-    await expect(side(reopened)).toContainText("还没有派出任务");
+    const empty = side(reopened).getByText("还没有派出任务", { exact: true });
+    await expect(empty).toBeVisible();
+    await expect(empty.locator("..")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await openTask(reopened, "Domo 协调（唤醒）");
     await expect(side(reopened)).toBeHidden();
   });

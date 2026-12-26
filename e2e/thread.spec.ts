@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { send, withDesktop } from "./desktop";
+import { send, shot, withDesktop } from "./desktop";
 
 const feed = (page: Page) => page.locator(".tn-feed > *");
 const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
@@ -7,11 +7,49 @@ const top = async (target: Locator) => Math.round((await target.boundingBox())!.
 const open = (page: Page, title: string) => page.getByRole("navigation").getByText(title, { exact: true }).click();
 /** 侧栏每个项目先显示 5 条，较早的任务要展开才点得到。 */
 const showOlder = (page: Page) => page.getByRole("navigation").getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
+test("任务过程 · 连续补录的子助手收起显示，展开按结果进入子对话", async () => {
+  await withDesktop("mock", async start => {
+    const page = await start();
+    await send(page, "核对各项界面改动");
+    const group = feed(page).getByRole("button", { name: "7 个子助手已完成" });
+    const result = feed(page).getByRole("button", { name: /panels/ });
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expect(result).toHaveCount(0);
+    await shot(page, "subagents-folded");
+    await group.click();
+    await expect(result).toBeVisible();
+    await expect(result).toContainText("左右侧栏底色已对齐");
+    await expect(result).toContainText("24 个工具 · 5 分 26 秒");
+    await expect(feed(page).locator("[data-subagent]")).toHaveCount(7);
+    await expect(feed(page).getByRole("button", { name: /终端保留阅读底色/ })).not.toContainText("个工具");
+    await expect(feed(page)).not.toContainText("Original subtask");
+    await shot(page, "subagents-expanded");
+    await result.click();
+    await expect(feed(page).getByText("左右侧栏底色已对齐", { exact: true })).toBeVisible();
+  });
+});
+
 /** 用真实滚轮往上翻，和用户操作一致。 */
 async function wheel(page: Page, by: number) {
   await feed(page).hover();
   await page.mouse.wheel(0, by);
 }
+
+test("任务过程 · 展开记忆更新能查看写入的正文和所属项目", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await send(page, "记住左侧栏宽度");
+    await expect(feed(page).getByText("已更新左侧栏偏好。")).toBeVisible();
+    await feed(page).getByRole("button", { name: "更新记忆" }).click();
+    const step = feed(page).locator(".tn-step");
+    await step.getByRole("button", { name: "更新记忆" }).click();
+    await expect(step).toContainText("desktop-sidebar-preference");
+    await expect(step).toContainText("左侧栏默认和双击复位时都用 308 px");
+    await expect(step).toContainText("~/Developer/tenon");
+    await expect(step).not.toContainText("PluginToolResult");
+    await shot(page, "memory-write");
+  });
+});
 
 test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻度、回到底部", async () => {
   await withDesktop("mock", async (start, _home, electron) => {

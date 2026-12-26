@@ -173,8 +173,8 @@ function Content({ content, title, scope, board }: { content: PluginViewContent;
 }
 
 /** 协调插件的第一个面板是 Domo 的任务面板，见 boardOf。compact 用在任务概览里：没读到内容时不占地方。 */
-export function NativeView({ hostId, plugin, view, title, compact }: {
-  hostId: string; plugin: PluginInfo; view: ViewRef; title: string; compact?: boolean;
+export function NativeView({ hostId, plugin, view, title, compact, isPage }: {
+  hostId: string; plugin: PluginInfo; view: ViewRef; title: string; compact?: boolean; isPage?: boolean;
 }) {
   const t = useT();
   const { pluginId, viewId, sessionId, projectId } = view;
@@ -192,7 +192,7 @@ export function NativeView({ hostId, plugin, view, title, compact }: {
   }
   if (!state?.content) return compact ? null : <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
   return (
-    <div className={compact ? "" : "quiet-scroll flex h-full flex-col gap-3 overflow-y-auto p-3"}>
+    <div className={cn(!compact && "quiet-scroll flex h-full flex-col gap-3 overflow-y-auto", !compact && (isPage ? "pb-8" : "p-3"))}>
       <Content board={board} content={state.content} title={title} scope={{ hostId, view, actions: plugin.manifest.contributes.actions ?? [] }} />
     </div>
   );

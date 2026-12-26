@@ -97,7 +97,10 @@ const claudeModels: RuntimeModel[] = [
   { id: "haiku", label: "Haiku 5.5", optionDescriptors: [] },
 ];
 const codexModels: RuntimeModel[] = [
-  { id: "gpt-6.3-astra", label: "GPT 6.3 Astra", optionDescriptors: [{ ...effort("low", "medium", "high", "xhigh"), defaultValue: "medium" }] },
+  { id: "gpt-6.3-astra", label: "GPT 6.3 Astra", optionDescriptors: [
+    { ...effort("low", "medium", "high", "xhigh", "max", "ultra", "persistent"), defaultValue: "medium" },
+    { type: "select", id: "serviceTier", label: "Speed", options: [{ id: "standard", label: "Standard" }, { id: "fast", label: "Fast" }] },
+  ] },
   { id: "gpt-6.2-sol", label: "GPT 6.2 Sol", optionDescriptors: [{ ...effort("low", "medium", "high"), defaultValue: "medium" }] },
 ];
 
@@ -403,6 +406,15 @@ function liveReply(text: string): Step[] {
         `/** 第 ${i + 1} 档的等待时间。 */\nexport function wait${i + 1}(count: number) {\n  return Math.min(60, count * ${i + 1});\n}\n`).join("\n") + "```\n\n每一档都有上限，不会越等越久。", ms: 300 },
     ];
   }
+  if (text.includes("记住左侧栏宽度")) {
+    const input = { id: "desktop-sidebar-preference", op: "update", projectId: "~/Developer/tenon",
+      content: "左侧栏默认和双击复位时都用 308 px，保留已保存的宽度，仍可拖宽到 544 px。" };
+    return [
+      { tool: "other", title: "tenon / memory_item", input, ms: 100,
+        output: JSON.stringify({ type: "PluginToolResult", text: JSON.stringify({ id: input.id, op: input.op }) }) },
+      { say: "已更新左侧栏偏好。" },
+    ];
+  }
   // 用来看 Tenon 自己的工具和用户装的 MCP 工具怎么显示。
   if (text.includes("内部工具")) {
     return [
@@ -694,6 +706,30 @@ export function createDemoDaemon(macbook: MockDaemon, empty = false): MockDaemon
       reportUsage(sessionId, turn.runId);
       const { session } = d.sessions.get(sessionId)!;
       const { topicOf } = session;
+      if (turn.text === "核对各项界面改动") {
+        d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("reply"), turnId: turn.id, status: "completed", text: "界面改动已核对。" } });
+        for (const [result, agentName, toolCount, durationMs] of [
+          ["长提问卡从首题开始显示", "review_questions", 3, 42_221],
+          ["模型选项可滚动", "picker", 52, 937_251],
+          ["左右侧栏底色已对齐", "panels", 24, 326_082],
+          ["用量页支持大字号", "usage", 15, 450_834],
+          ["设置页标题已对齐", "pages", 20, 444_645],
+          ["任务卡保留授权说明", "delegation_card", 25, 438_472],
+          ["终端保留阅读底色", undefined, undefined, undefined],
+        ] as const) {
+          const id = d.id("child");
+          const child = d.createSession(session.projectId, session.runtimeId, {
+            kind: "subagent", readOnly: true, canDelegate: false, parentSessionId: sessionId, parentItemId: id, title: result,
+          });
+          d.startRun(child.id);
+          const work = d.startTurn(child.id, "核对界面", undefined, false);
+          void play(d, child.id, work.turn.id, [{ say: result }], { instant: true });
+          d.append(sessionId, { type: "ItemAdded", item: { type: "subagent", id, turnId: turn.id, status: "completed",
+            childSessionId: child.id, task: "", agentName, toolCount, durationMs, reason: "Original subtask text unavailable in native history", result } });
+        }
+        d.endTurn(sessionId, turn.id, "completed");
+        return;
+      }
       if (turn.text.includes(BACKGROUND)) d.update(sessionId, { ...session, background: true });
       void play(d, sessionId, turn.id, topicOf && !turn.text.includes("按计划") ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
         .then(() => {
