@@ -803,12 +803,15 @@ export class MockDaemon {
     };
   }
 
-  /** 远端目标须在出站目录里，且该 Runtime 提供所选的工作区提供者、对方不是只读档。 */
+  /** 远端目标须在出站目录里，对方不是只读档。带工作区提供者时该 Runtime 须提供它，不带时须支持并开启远程执行。 */
   private checkRemote(runtimeId: string, remote: RemoteTarget): void {
     if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
     const target = this.options.remoteRuntimes?.find((item) => item.peerId === remote.peerId && item.runtime.id === runtimeId);
     if (!target) throw commandError("NotFound", `${remote.peerId} 上没有 Runtime ${runtimeId}`);
-    if (!target.workspaceProviders.includes(remote.workspaceProvider)) {
+    if (!remote.workspaceProvider) {
+      if (!target.remoteExecution) throw commandError("RuntimeUnsupported", `${runtimeId} 不支持远程执行`);
+      if (!target.remoteExecutionEnabled || target.access !== "full") throw commandError("PermissionDenied", "远程执行未开启或权限不足");
+    } else if (!target.workspaceProviders.includes(remote.workspaceProvider)) {
       throw commandError("NotFound", `没有工作区提供者 ${remote.workspaceProvider}`);
     }
     if (target.access === "read-only") throw commandError("PermissionDenied", "只读档只能查看目录");
