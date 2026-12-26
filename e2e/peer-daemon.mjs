@@ -61,6 +61,12 @@ const daemon = await startDaemon({ builtins, drivers: [{
   },
   async startSession() { return session(); },
   async resumeSession(_, id) { return session(id); },
+  async listCommands() {
+    return [{ source: "skill", name: "local", text: "/local" }];
+  },
+  async listHostedCommands() {
+    return [{ source: "skill", name: "review", text: "/review", description: "检查项目改动" }];
+  },
   async openRemote(_, __, id) { return session(id); },
 }] });
 process.once("SIGTERM", async () => {
