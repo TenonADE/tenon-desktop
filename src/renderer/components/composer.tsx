@@ -1,14 +1,19 @@
 import { ArrowUpIcon, InfoIcon, StopIcon } from "@phosphor-icons/react";
 import { useCallback, useState } from "react";
 import { isImage } from "@/components/attachment";
+import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
+import { toastManager } from "@/components/ui/toast";
+import { MAX_ATTACHMENTS } from "@/lib/attachments";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
+import { isLongText } from "@/lib/text";
 import { peerName } from "@/lib/remote";
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
+import { attachInput, attachText } from "@/state/attachments";
 import { askedBatch } from "@/state/outbox";
 import { canHandOff, capitalize, composerHost, isSuperAgent, useApp } from "@/state/store";
 import { isBlank } from "@/state/session-reducer";
@@ -93,7 +98,9 @@ export function Composer() {
   const [uploads, setUploads] = useState<Record<string, UploadStatus>>({});
   const onStatus = useCallback((item: string, status: UploadStatus) => setUploads((before) => ({ ...before, [item]: status })), []);
   const states = Object.values(uploads);
-  const pending = states.includes("failed") ? "attach.failed" : states.includes("uploading") ? "attach.wait" : undefined;
+  const text = useApp((state) => composerHost(state).inputs[key]?.text ?? "");
+  const long = isLongText(text);
+  const pending = long ? "long.hint" : states.includes("failed") ? "attach.failed" : states.includes("uploading") ? "attach.wait" : undefined;
   const attach = useAttach();
 
   // 等着交给别的助手时，这一轮没结束就不能发。
@@ -125,6 +132,8 @@ export function Composer() {
   });
   const mode = useApp((state) => id && !handoff ? sendModeOf(state, id, input) : "send");
   const attachments = input.attachments ?? [];
+  // 长文字转不成附件的原因。
+  const stuck = attach.reason ?? (attachments.length >= MAX_ATTACHMENTS ? t("file.count") : undefined);
   const hasContent = !!input.text.trim() || attachments.length > 0;
   // 附件没传完或失败、等着交接时草稿发不出去，仍要能停止这一轮。
   const stop = running && (!hasContent || !!pending || held);
@@ -169,9 +178,14 @@ export function Composer() {
                 aria-describedby={suggestion ? "input-suggestion" : undefined}
                 onPaste={(event) => {
                   const files = pastedFiles(event.clipboardData);
-                  if (files.length === 0) return;
+                  if (files.length > 0) {
+                    event.preventDefault();
+                    return attach.add(files);
+                  }
+                  const pasted = event.clipboardData.getData("text/plain");
+                  if (!isLongText(pasted) || stuck || !attachText(key, pasted)) return;
                   event.preventDefault();
-                  attach.add(files);
+                  toastManager.add({ title: t("long.attached"), description: t("long.attachedHint") });
                 }}
                 disabled={opening || readOnly}
                 readOnly={locked}
@@ -190,7 +204,12 @@ export function Composer() {
                 <InfoIcon aria-hidden className="mt-0.5 size-icon shrink-0" />{t("attach.noImages", { name: capitalize(runtime.harness) })}
               </p>
             )}
-            {pending && <p id="input-pending" className="mt-2 px-1 text-meta text-fg-muted">{t(pending)}</p>}
+            {pending && (
+              <div className="mt-2 flex items-center gap-2 px-1 text-meta text-fg-muted">
+                <p id="input-pending" className="min-w-0 flex-1">{long && stuck ? t("long.stuck", { reason: stuck }) : t(pending)}</p>
+                {long && !stuck && <Button size="sm" onClick={() => { attachInput(key); input.focus(); }}>{t("long.convert")}</Button>}
+              </div>
+            )}
             <div className="mt-3 flex items-center gap-0.5">
               {!readOnly && <AttachButton onAdded={input.focus} />}
               {writable && input.trigger}

@@ -19,6 +19,7 @@ import { isUsable } from "../lib/runtime-status";
 import { mergeConfig, sameConfig } from "../lib/session-config";
 import { chatPlace, folderOf, leavingChats, withinTask } from "../lib/sidebar-groups";
 import { whenText } from "../lib/snooze";
+import { isLongText } from "../lib/text";
 import { carryMode, isResult } from "../lib/topics";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
@@ -1202,7 +1203,7 @@ export async function sendHandoff(id: string): Promise<void> {
   if (!pending || pending.sending || !input || !sessionOnline(state, id)) return;
   const text = input.text.trim();
   const { mentions, attachments } = input;
-  if ((!text && !attachments?.length) || attachmentsHeld(state, id, attachments) || sendModeOf(state, id, input) !== "send") return;
+  if ((!text && !attachments?.length) || inputHeld(state, id, input) || sendModeOf(state, id, input) !== "send") return;
   const { runtimeId, remote, config, requestId } = pending;
   const c = sessionClient(id);
   const update = (next: PendingHandoff) => useApp.setState(({ handoffs }) => ({ handoffs: { ...handoffs, [id]: next } }));
@@ -1242,8 +1243,12 @@ export function sendModeOf(state: AppState, id: string, { text, mentions }: Pick
   return steer && mentionable && !/^\/[^\s/]+(\s|$)/.test(text.trim()) ? "steer" : "queue";
 }
 
-/** 附件还不能发，能说明原因的就提示。 */
-function attachmentsHeld(state: AppState, key: string, attachments: Input["attachments"]): boolean {
+/** 文字太长或附件还不能发，能说明原因的就提示。 */
+function inputHeld(state: AppState, key: string, { text, attachments }: Input): boolean {
+  if (isLongText(text)) {
+    toastError(t("error.send"), t("long.hint"));
+    return true;
+  }
   if (!attachments?.length) return false;
   const blocked = attachmentBlock(state, key);
   if (blocked) toastError(t(blocked === "remote" ? "file.remote" : "client.upgrade"));
@@ -1264,7 +1269,7 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   const { answers: draft, target: _target, ...message } = input;
   const answers = draft && host.features.questionBatches && draft.itemId === openBatch && answeredCount(draft.picks) ? draft : undefined;
   if (!text && !input.attachments?.length && !answers) return;
-  if (attachmentsHeld(state, key, input.attachments)) return;
+  if (inputHeld(state, key, input)) return;
   const item: Queued = { ...message, id: crypto.randomUUID(), text, ...(answers ? { answers } : openBatch && { skips: openBatch }) };
   if (isDraftKey(key)) return createTask(key, item);
   setInput(key, { text: "", mentions: [], attachments: [], answers: undefined });
@@ -1345,6 +1350,8 @@ function commandFor(id: string, { text, mentions, attachments, answers }: Input,
 /** 先记下要发的命令再发出，中途退出或断线后可以接着确认。 */
 function post(id: string, item: Queued, mode: "send" | "steer"): void {
   const sent = commandFor(id, item, mode);
+  // 旧版本排队的长文字也不发，退回输入框让用户转成附件。
+  if (isLongText(item.text)) return refused(id, item, sent, new RequestError({ type: "CommandError", code: "TooLarge", message: t("long.hint") }));
   updateOutbox(id, (box) => ({ ...box, items: placeSent(box.items, { ...item, sent }) }));
   if (mode === "send") updateSlice(id, (slice) => ({ ...slice, sending: true }));
   void deliver(id, { ...item, sent }, sent);
@@ -1381,7 +1388,7 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     (!(error instanceof RequestError) || code === "SteerUnconfirmed" || code === "InternalError");
   // 回答没被收下时再发也一样，退回去让用户重填。
   const unanswered = !!item.answers && ["NotPending", "NotFound", "InvalidArguments"].includes(code ?? "");
-  if ((item.direct && !busy) || code === "AttachmentNotFound" || uncertain || unanswered) {
+  if ((item.direct && !busy) || code === "AttachmentNotFound" || code === "TooLarge" || uncertain || unanswered) {
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
     // 拒绝可能早于卡片更新，也可能晚于下一张卡。旧卡的文字直接退回正文。
     const written = code === "NotPending" && batchText(item.answers);

@@ -29,9 +29,10 @@ import {
   type Subscribed,
   type Welcome,
 } from "@tenonade/protocol";
-import { LOCAL_HOST, type Route } from "../../shared/bridge";
+import { LOCAL_HOST, MAX_LINE_BYTES, type Route } from "../../shared/bridge";
 import { t } from "../i18n";
 import { logProtocol } from "./logging";
+import { exceedsBytes } from "./text";
 import { OpenError, type OpenTransport, type Transport } from "./transport";
 
 /** 命令对应的成功结果，按协议的 commandResultTypes 推出。 */
@@ -369,7 +370,12 @@ export class ProtocolClient {
         resolve: resolve as (result: CommandResult) => void,
         reject,
       });
-      this.send(link, { type: "Request", requestId, command });
+      try {
+        this.send(link, { type: "Request", requestId, command });
+      } catch (error) {
+        this.take(link, requestId);
+        throw error;
+      }
       signal?.addEventListener("abort", () => {
         if (!this.take(link, requestId)) return;
         this.send(link, { type: "Cancel", requestId });
@@ -762,6 +768,8 @@ export class ProtocolClient {
   private send(link: Link, message: Message): void {
     if (!link.transport) return;
     const line = JSON.stringify(message);
+    // 主进程收到超长的帧会断开连接。这里先拦下，只让这一条请求失败。
+    if (exceedsBytes(line, MAX_LINE_BYTES)) throw new RequestError({ type: "CommandError", code: "TooLarge", message: t("client.tooLarge") });
     logProtocol(this.hostId, "send", message, line.length);
     link.transport.send(line);
   }

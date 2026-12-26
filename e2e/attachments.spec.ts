@@ -12,7 +12,7 @@ async function move(page: Page, from: string, to: string) {
 
 type Source = { name: string; color?: string; text?: string };
 
-/** 在元素上触发一次粘贴或拖放。给 color 时现场画一张图片，否则是文本文件。 */
+/** 在元素上触发一次粘贴或拖放，返回是否仍交给浏览器处理。给 color 时现场画一张图片，否则是文本文件。 */
 function transfer(target: Locator, type: string, files: Source[], text = "") {
   return target.evaluate(async (element, [event, sources, words]) => {
     const data = new DataTransfer();
@@ -29,7 +29,7 @@ function transfer(target: Locator, type: string, files: Source[], text = "") {
       data.items.add(new File([content], file.name, { type: file.color ? "image/png" : "text/plain" }));
     }
     const init = { bubbles: true, cancelable: true };
-    element.dispatchEvent(event === "paste" ? new ClipboardEvent(event, { ...init, clipboardData: data })
+    return element.dispatchEvent(event === "paste" ? new ClipboardEvent(event, { ...init, clipboardData: data })
       : new DragEvent(event, { ...init, dataTransfer: data }));
   }, [type, files, text] as const);
 }
@@ -256,5 +256,52 @@ test("模拟 daemon · 附件：带附件的草稿换到另一台再换回来，
     await move(page, "MacBook", "本机");
     await expect(box(page)).toHaveText("看看合同");
     await expect(list(page).getByText("合同.txt")).toBeVisible();
+  });
+});
+
+test("模拟 daemon · 长文字：粘贴时变成附件并保留已写的话，攒长了能转成附件再发", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(box(page)).toBeFocused();
+    const limit = "a".repeat(150 * 1024);
+    const paste = (text: string) => transfer(box(page), "paste", [], text);
+    await box(page).fill("看看这份日志");
+    // 刚好不超的交给浏览器照常粘贴，不变成附件。
+    expect(await paste(limit)).toBe(true);
+    await expect(list(page)).toHaveCount(0);
+    expect(await paste(limit + "b")).toBe(false);
+    await expect(list(page).getByText("长文字.txt")).toBeVisible();
+    await expect(page.getByText("文字较长，已转成附件")).toBeVisible();
+    await expect(box(page)).toHaveValue("看看这份日志");
+    await expect(sendButton(page)).toBeEnabled();
+    await shot(page, "long-text-pasted");
+
+    const text = "第二份日志 " + limit;
+    await box(page).fill(text);
+    await expect(page.getByText("文字太长，不能直接发送。转成附件后，助手会按需读取。")).toBeVisible();
+    await expect(sendButton(page)).toBeDisabled();
+    await box(page).press("Enter");
+    await expect(box(page)).toHaveValue(text);
+    await shot(page, "long-text-held");
+    await page.getByRole("button", { name: "转成附件", exact: true }).click();
+    await expect(list(page).getByText("长文字 2.txt")).toBeVisible();
+    await expect(box(page)).toHaveValue("");
+    await expect(box(page)).toBeFocused();
+
+    // 附件满了：粘贴的留在输入框，写明原因。
+    await transfer(box(page), "paste", Array.from({ length: 18 }, (_, n) => ({ name: `${n}.txt`, text: `${n}` })));
+    await expect(list(page).getByRole("listitem")).toHaveCount(20);
+    expect(await paste(limit + "c")).toBe(true);
+    await expect(list(page).getByRole("listitem")).toHaveCount(20);
+    await box(page).fill(limit + "c");
+    await expect(page.getByText("现在也转不成附件：每条消息最多带 20 个附件。")).toBeVisible();
+    await expect(page.getByRole("button", { name: "转成附件", exact: true })).toHaveCount(0);
+    await shot(page, "long-text-full");
+    for (let n = 0; n < 18; n++) await list(page).getByRole("button", { name: `移除 ${n}.txt` }).click();
+
+    await box(page).fill("对比这两份日志");
+    await sendButton(page).click();
+    await expect(page.getByRole("group", { name: "附件" }).getByText("长文字 2.txt")).toBeVisible();
+    await expect(page.getByRole("main").getByText("对比这两份日志").first()).toBeVisible();
   });
 });

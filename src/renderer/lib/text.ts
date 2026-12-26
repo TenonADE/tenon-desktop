@@ -1,3 +1,10 @@
+/** 一条消息的文字上限（UTF-8 字节），约合 5 万 token。再长的转成附件，由助手按需读取。 */
+export const MAX_TEXT = 150 * 1024;
+
+/** 按 UTF-8 算是否超过 max 字节。一个字符最多三字节，短的不必编码。 */
+export const exceedsBytes = (text: string, max: number) => text.length * 3 > max && new TextEncoder().encode(text).length > max;
+export const isLongText = (text: string) => exceedsBytes(text, MAX_TEXT);
+
 /** 回复摘要：去掉代码块和常见 Markdown 标记，压成一段。 */
 export const excerpt = (markdown: string) =>
   markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
