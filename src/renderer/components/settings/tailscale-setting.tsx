@@ -34,7 +34,7 @@ export function TailscaleSetting() {
       setChecking(false);
     }
   };
-  const hint = !enabled ? "network.tsIntro" : known ? "network.observedTs" : "network.unknownTs";
+  const hint = !enabled ? "network.tsOff" : known ? "network.observedTs" : "network.unknownTs";
   return (
     <>
       <SettingsRow label={t("network.setupTs")} hint={<span role="status">{t(hint)}</span>}>
@@ -44,7 +44,6 @@ export function TailscaleSetting() {
       </SettingsRow>
       {expanded && (
         <div className="flex flex-col gap-2 pb-3 text-meta text-fg-muted">
-          {!enabled && <p>{t("network.tsOff")}</p>}
           <ol className="flex list-decimal flex-col gap-2 pl-5">
             <li>{t(known ? "network.tsReady" : "network.tsComputer")}</li>
             <li>{t("network.tsMobile")}</li>

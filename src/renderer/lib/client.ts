@@ -55,7 +55,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -304,6 +304,7 @@ export class ProtocolClient {
       (!this.features.messageSearch && command.type === "SearchMessages") ||
       (!this.features.projectRemoval && command.type === "RemoveProject") ||
       (!this.features.lanControl && command.type === "SetLanEnabled") ||
+      (!this.features.directAssist && (command.type === "GetDirectAssist" || command.type === "SetDirectAssist")) ||
       (!this.features.relayControl && (command.type === "GetRelayStatus" || command.type === "SetRelay")) ||
       // 旧 daemon 把空地址当成格式错误，会断开本机连接。
       (!this.features.peerRelay && command.type === "RegisterPeerTarget" && (command.relay || !command.addresses.length)) ||

@@ -233,6 +233,7 @@ export class MockDaemon {
   private questionCards = false;
   online = true;
   private lanEnabled = false;
+  private directAssist = false;
   private relay: RelayStatus = { type: "RelayStatus", enabled: false };
   private relayToken = "";
   private assistSettings: AssistSettings = { type: "AssistSettings", title: { mode: "auto" }, suggestion: { mode: "auto" } };
@@ -1137,6 +1138,10 @@ export class MockDaemon {
             + (this.lanEnabled ? "&addr=127.0.0.1%3A43127" : "")
             + (this.relay.enabled ? `&relay=${encodeURIComponent(this.relay.url!)}&route=rt-botitheiydra4nmbie6j2ao3hutvqcanqyics3kivqxe6by7k4eq` : ""),
         };
+      case "GetDirectAssist":
+      case "SetDirectAssist":
+        if (command.type === "SetDirectAssist") this.directAssist = command.enabled;
+        return { type: "DirectAssistStatus", enabled: this.directAssist, state: this.directAssist ? "waiting" : undefined };
       case "GetRelayStatus":
         return this.relay;
       case "SetRelay": {

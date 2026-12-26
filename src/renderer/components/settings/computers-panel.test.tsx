@@ -29,6 +29,7 @@ it("后台服务不支持时不显示 relay 设置，内网开关照常，且无
   const html = panel(false);
   expect(html).toContain("允许其他设备通过局域网连接这台");
   expect(html).not.toContain("relay");
+  expect(html).not.toContain("官方辅助直连");
   expect(html).not.toContain("bg-sunken");
 });
 
