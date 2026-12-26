@@ -1,6 +1,6 @@
 // 输入框里 / 命令和 @ 文件的查找，都由任务或草稿所在的电脑提供。
 import { tenonCommands, type InputCommand } from "@tenonade/protocol";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { hasMessage, t as translate, useT } from "@/i18n";
 import { clientFor } from "@/state/connections";
 import { canHandOff, composerHost, isSuperAgent, useApp } from "@/state/store";
@@ -38,41 +38,42 @@ const useTargetIds = () => {
     const id = state.selectedId ?? state.draft.topic?.mainId;
     return id ? state.sessions[id]?.session?.projectId : state.draft.projectId ?? undefined;
   });
-  // 任务换了助手，命令也要重新读。选了其他电脑上的助手时，这台电脑列不出它的命令。
-  const handoff = useApp((state) => state.selectedId ? state.handoffs[state.selectedId] : undefined);
-  const runtimeId = useApp((state) => {
-    const chosen = state.selectedId ? handoff : state.draft;
-    return chosen ? chosen.remote ? undefined : chosen.runtimeId : state.sessions[state.selectedId!]?.session?.runtimeId;
-  });
-  return { hostId, sessionId, projectId, runtimeId, handing: !!handoff };
+  const handoff = useApp((state) => sessionId ? state.handoffs[sessionId] : undefined);
+  const target = useApp((state) => sessionId ? handoff ?? state.sessions[sessionId]?.session : state.draft);
+  return { hostId, sessionId, projectId, runtimeId: target?.runtimeId, peerId: target?.remote?.peerId, handing: !!handoff };
 };
 
 /** 菜单打开时读取命令。没读完或读取失败时，Tenon 自己的命令仍然可用。 */
 export function useCommands(open: boolean) {
   const t = useT();
-  const { hostId, sessionId, projectId, runtimeId, handing } = useTargetIds();
+  const { hostId, sessionId, projectId, runtimeId, peerId, handing } = useTargetIds();
   const running = useApp((state) => !!sessionId && state.sessions[sessionId]?.activeTurnId !== undefined);
   const switchable = useApp((state) => !!sessionId && (canHandOff(state, sessionId) || isSuperAgent(state, sessionId) || !!state.sessions[sessionId]?.session?.topicOf));
-  const key = JSON.stringify([hostId, sessionId, projectId, runtimeId, handing]);
-  const [result, setResult] = useState<{ key: string; commands: InputCommand[]; incomplete?: boolean }>();
+  const target = useMemo(() => open ? {
+    hostId, peerId, command: sessionId && !handing ? { sessionId } : { projectId, runtimeId, remote: peerId ? { peerId } : undefined },
+  } : undefined, [open, hostId, sessionId, projectId, runtimeId, peerId, handing]);
+  const [result, setResult] = useState<{ target: typeof target; commands: InputCommand[]; loading?: boolean; incomplete?: boolean }>();
   useEffect(() => {
-    if (!open) return;
+    if (!target) return;
     const abort = new AbortController();
-    clientFor(hostId).request({
-      type: "ListCommands", ...(sessionId && !handing ? { sessionId } : { projectId, runtimeId }),
-    }, undefined, abort.signal).then(
-      ({ commands, incomplete }) => setResult({ key, commands, incomplete }),
-      () => { if (!abort.signal.aborted) setResult({ key, commands: [], incomplete: true }); },
+    const client = clientFor(target.hostId);
+    // 跨机读取慢时，先让项目电脑上的插件命令可选。
+    if (target.peerId) void client.request({ type: "ListCommands" }, undefined, abort.signal).then(({ commands }) => {
+      if (!abort.signal.aborted) setResult(current => current?.target === target ? current : { target, commands, loading: true });
+    }, () => {});
+    client.request({ type: "ListCommands", ...target.command }, undefined, abort.signal).then(
+      ({ commands, incomplete }) => { if (!abort.signal.aborted) setResult({ target, commands, incomplete }); },
+      () => { if (!abort.signal.aborted) setResult({ target, commands: [], incomplete: true }); },
     );
     return () => abort.abort();
-  }, [open, key, hostId, sessionId, projectId, runtimeId, handing]);
+  }, [target]);
 
-  const ready = result?.key === key ? result : undefined;
+  const ready = result?.target === target ? result : undefined;
   const available = { new: !!sessionId, handoff: switchable, stop: running };
   const own = tenonCommands.filter((name) => available[name])
     .map((name): CommandOption => ({ source: "tenon", name, run: name, description: t(`command.${name}`) }));
   const others: CommandOption[] = ready?.commands.filter((command) => command.source !== "tenon" && command.text).map(describeCommand) ?? [];
-  return { commands: [...own, ...others], loading: !ready, incomplete: ready?.incomplete };
+  return { commands: [...own, ...others], loading: !ready || !!ready.loading, incomplete: ready?.incomplete };
 }
 
 /** 按 @ 后面的字找文件，继续输入时取消上一次查找。已有任务查它的实际工作目录，新任务查所选项目。query 为 undefined 时不查。 */

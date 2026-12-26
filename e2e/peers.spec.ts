@@ -89,11 +89,30 @@ test("远程执行 · 选另一台电脑的助手时原地开启，随后能在�
       await page.getByRole("group", { name: "要先开启 b-host 上的 Worker" }).getByRole("button", { name: "开启并使用" }).click();
       await expect(target).toHaveAttribute("aria-checked", "true");
       await page.keyboard.press("Escape");
-      await send(page, "看一下项目");
-      // 说明随第一条消息发送，会被模拟驱动复述，这里只看有回复。
-      await expect(page.getByText(/^完成：/)).toBeVisible();
+      const box = page.getByRole("textbox", { name: "消息" });
+      await box.fill("/");
+      const menu = page.getByRole("listbox", { name: "命令" });
+      const review = menu.getByRole("option", { name: /review/ });
+      await expect(review).toBeVisible();
+      await shot(page, "remote-commands-new");
+      await review.click();
+      await expect(box).toHaveValue("/review ");
+      await box.press("Enter");
+      await expect(page.getByText("完成：/review", { exact: true })).toBeVisible();
       await expect(page.locator("header").getByText("在 b-host 上运行", { exact: true })).toBeVisible();
 
+      await box.fill("/");
+      await expect(review).toBeVisible();
+      await shot(page, "remote-commands-session");
+      await box.fill("");
+      // 交接前的草稿应当使用新选的助手。
+      await page.getByRole("button", { name: "Worker", exact: true }).click();
+      await page.getByRole("menuitemradio", { name: "lead/e2e" }).click();
+      await page.keyboard.press("Escape");
+      await box.fill("/");
+      await expect(menu.getByRole("option", { name: /local/ })).toBeVisible();
+      await expect(review).toHaveCount(0);
+      await box.fill("");
       await page.getByRole("button", { name: "新对话", exact: true }).click();
       await page.getByRole("button", { name: "电脑：a-host" }).click();
       await page.getByRole("menuitemradio", { name: "b-host" }).click();
