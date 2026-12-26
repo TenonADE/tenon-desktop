@@ -144,11 +144,23 @@ test("panels", () => withDesktop("gallery", async (start, home) => real(home, as
   const side = page.getByRole("complementary", { name: "右侧边栏" });
   await side.getByRole("button", { name: "打开面板" }).click();
   await page.getByRole("menuitem", { name: "终端" }).click();
-  // 终端画在画布上，读不到文字，等它停下来再截。
-  await web.locator(".xterm-helper-textarea").focus();
-  await page.waitForTimeout(1500);
+  // 终端画在画布上，全选再复制才能读到文字。不经过系统剪贴板。
+  const terminal = web.locator(".xterm-helper-textarea");
+  const shows = (text: RegExp) => expect.poll(async () => {
+    await terminal.press("Meta+a");
+    return terminal.evaluate((node) => {
+      const clipboardData = new DataTransfer();
+      node.dispatchEvent(new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true }));
+      return clipboardData.getData("text/plain");
+    });
+  }).toMatch(text);
+  await shows(/[%❯$#]\s*$/);
+  await terminal.focus();
   await page.keyboard.type("ls -la; git log --oneline; print -P '%F{red}红%f %F{green}绿%f %F{yellow}黄%f %F{blue}蓝%f'\n");
-  await page.waitForTimeout(1000);
+  await shows(/\n红 绿 黄 蓝\n[^]*[%❯$#]\s*$/);
+  // 点一下取消全选，免得盖住画面。
+  await web.locator(".xterm-screen").click({ position: { x: 150, y: 4 } });
+  await page.waitForTimeout(150);
   await both(page, "panel-terminal");
   await page.getByRole("button", { name: "用量", exact: true }).click();
   await expect(page.getByRole("region", { name: "用量" }).frameLocator("iframe").getByRole("row", { name: /Claude/ })).toBeVisible();
