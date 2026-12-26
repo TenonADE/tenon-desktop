@@ -100,10 +100,12 @@ describe("其他电脑上的 Runtime", () => {
     expect(listed({ remoteExecution: true, access: "collaborate" })).toMatchObject({ remote: [], mirror: [{ remote: { workspaceProvider: "remote-hand" } }] });
   });
 
-  it("内核的英文原因换成能看懂的提示，认不出的不改", () => {
-    expect(remoteErrorHint("Remote execution is disabled for this Runtime")).toContain("还没开启");
-    expect(remoteErrorHint("Read-only peer")).toBe("对方只给了只读权限");
-    expect(remoteErrorHint("Unknown remote Runtime")).toContain("不再提供这个助手");
-    expect(remoteErrorHint("别的错误")).toBeUndefined();
+  it("按 daemon 的错误码给出说明，其他错误码不管", () => {
+    expect(remoteErrorHint("RemoteExecutionDisabled")).toContain("还没开启");
+    expect(remoteErrorHint("RemoteReadOnly")).toBe("对方只给了只读权限");
+    expect(remoteErrorHint("RemoteFullAccessRequired")).toContain("完全权限");
+    expect(remoteErrorHint("RemoteRuntimeUnavailable")).toContain("不再提供这个助手");
+    expect(remoteErrorHint("RemotePeerOutdated")).toContain("版本较旧");
+    expect(remoteErrorHint("PermissionDenied")).toBeUndefined();
   });
 });

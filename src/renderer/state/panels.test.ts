@@ -114,6 +114,7 @@ it("总管里按项目工作的面板打开负责的项目：文件在哪个项�
   expect(missing(option, at, remote)).toBeUndefined();
   expect(missing(option, { ...at, projectId: undefined }, session)).toBeUndefined();
   expect(missing(option, { ...at, projectId: undefined }, remote)).toBe("project");
+  expect(missing(option, { ...at, projectId: undefined }, { ...session, remote: { peerId: "p" } })).toBeUndefined();
   useApp.setState(before, true);
 });
 

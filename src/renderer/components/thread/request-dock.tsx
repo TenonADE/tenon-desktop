@@ -9,13 +9,12 @@ import { Kbd } from "@/components/ui/kbd";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { peerName } from "@/lib/remote";
 import { modeLabel } from "@/lib/session-config";
 import { relativePath } from "@/lib/steps";
 import { tenonTool } from "@/lib/tenon-tools";
-import { currentPeer, type SessionSlice } from "@/state/session-reducer";
+import type { SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, runHostId, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
+import { delegationRuntimeLabel, runHostId, runHostName, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -138,13 +137,7 @@ function ToolDetails({ tool }: { tool: ToolItem }) {
 /** 在哪台电脑的哪个项目里执行。 */
 export function Where({ sessionId }: { sessionId: string }) {
   const t = useT();
-  const computer = useApp((state) => {
-    const slice = state.sessions[sessionId];
-    const peer = slice && currentPeer(slice);
-    const host = sessionHost(state, sessionId);
-    if (!host) return "";
-    return peer ? peerName(peer, host.peers, host.remoteRuntimes) : host.name;
-  });
+  const computer = useApp((state) => runHostName(state, sessionId)) ?? "";
   const hostId = useApp((state) => runHostId(state, sessionId));
   const project = useApp((state) => sessionProject(state, sessionId)?.name);
   return (

@@ -7,6 +7,7 @@ import { createHost, useApp, type AppState, type HostState } from "@/state/store
 import { Composer } from "./composer";
 import { MirrorPill } from "./mirror-pill";
 import { RemoteAssistants } from "./settings/remote-assistants";
+import { Where } from "./thread/request-dock";
 import { SessionHandoff } from "./settings/session-controls";
 import { DelegatedFrom } from "./thread/delegation-entries";
 import { TopicProposal, TopicResult } from "./thread/topic-entries";
@@ -87,6 +88,15 @@ describe("用其他电脑上的助手", () => {
       expect(html).toContain("在 MacBook 上运行");
       expect(html).not.toContain("镜像");
     }
+  });
+
+  it("输入框和审批写项目所在的电脑，镜像写运行助手的那台", () => {
+    const at = (session: Session) => {
+      seed({ ...online, name: "studio", features, remoteRuntimes: catalog, selectedId: "s", sessions: { s: slice({ session }) } });
+      return [renderToStaticMarkup(<Composer />).match(/aria-label="电脑：([^"]+)"/)?.[1], renderToStaticMarkup(<Where sessionId="s" />).match(/在 (\S+) 上执行/)?.[1]];
+    };
+    expect(at(direct)).toEqual(["studio", "studio"]);
+    expect(at(mirror)).toEqual(["MacBook", "MacBook"]);
   });
 
   it("新会话不要求项目；那台电脑上没登录或离线时说明原因", () => {

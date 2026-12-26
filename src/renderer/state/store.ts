@@ -410,19 +410,19 @@ export function draftGroup(state: AppState): Group | undefined {
   return group && draftHost(state).features.sessionOrganization && fits(state, hostId, projectId ?? undefined, group.id) ? group : undefined;
 }
 
-/** 会话实际运行的电脑，镜像任务是运行助手的那台。 */
+/** 会话在哪台电脑上做，即读写文件和执行命令的那台。镜像任务是运行助手的那台，其余都是项目所在的那台。 */
 export function runHostId(state: AppState, id: string): string | undefined {
   const slice = state.sessions[id];
-  const peer = slice?.session?.remote?.peerId;
-  return peer ? peerHostId(state, peer) : slice?.hostId;
+  const remote = slice?.session?.remote;
+  return remote?.workspaceProvider ? peerHostId(state, remote.peerId) : slice?.hostId;
 }
 
-/** 会话实际运行的电脑的名称。 */
+/** 会话在哪台电脑上做，取名称。 */
 export function runHostName(state: AppState, id: string): string | undefined {
   const host = sessionHost(state, id);
   if (!host) return;
-  const peer = state.sessions[id]?.session?.remote?.peerId;
-  return peer ? peerName(peer, host.peers, host.remoteRuntimes) : host.name;
+  const remote = state.sessions[id]?.session?.remote;
+  return remote?.workspaceProvider ? peerName(remote.peerId, host.peers, host.remoteRuntimes) : host.name;
 }
 
 export function delegationRuntimeLabel(state: AppState, delegation: Delegation) {
@@ -434,7 +434,7 @@ export function delegationRuntimeLabel(state: AppState, delegation: Delegation) 
 export function workPlace(state: AppState, hostId: string, { peerId, sessionId, projectId, runtimeId }: PluginItemPlace) {
   const placeId = peerId ? peerHostId(state, peerId) : hostId;
   const host = state.hosts[placeId];
-  const mirror = sessionId !== undefined && !!state.sessions[sessionId]?.session?.remote;
+  const mirror = sessionId !== undefined && !!state.sessions[sessionId]?.session?.remote?.workspaceProvider;
   const computer = mirror ? runHostName(state, sessionId) : host ? host.name
     : state.hosts[hostId]?.peers.find((peer) => peer.peerId === peerId)?.name ?? t("panels.otherComputer");
   const project = host?.projects.find((item) => item.id === projectId);
