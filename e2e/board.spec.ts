@@ -3,7 +3,7 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { observe, send, shot, stop, tenon, withDesktop } from "./desktop";
+import { chooseOption, observe, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const side = (page: Page, name = "右侧边栏") => page.getByRole("complementary", { name });
@@ -167,7 +167,7 @@ test("模拟 daemon · 委派卡片显示交回的摘要，截取的标明，能
     await expect.poll(async () => Math.round((await side(page).boundingBox())!.width)).toBe(320);
     await shot(page, "board-narrow");
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await chooseOption(page, page.getByRole("combobox", { name: "语言" }), "English");
     await page.getByRole("button", { name: "Appearance", exact: true }).click();
     await page.getByRole("radio", { name: "Dark", exact: true }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();

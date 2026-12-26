@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, PluginList, Project } from "@tenonade/protocol";
-import { delayCommand, entry, freePort, git, launchDesktop, openAddComputer, openNewAgent, peerDaemon, send, shot, stop, tenon, withDesktop } from "./desktop";
+import { chooseOption, delayCommand, entry, freePort, git, launchDesktop, openAddComputer, openNewAgent, peerDaemon, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
 
@@ -176,7 +176,8 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await dialog.getByRole("button", { name: "配对并连接" }).click();
       await expect(dialog).toBeHidden();
       const rowB = settings.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "b-host" });
-      const outbound = rowB.getByRole("checkbox", { name: "向此电脑交办" });
+      await rowB.getByRole("button").click();
+      const outbound = settings.getByRole("checkbox", { name: "向此电脑交办" });
       await expect(outbound).toBeChecked();
       await outbound.click();
       await expect(outbound).not.toBeChecked();
@@ -188,6 +189,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(nav.getByRole("group", { name: "a-host" }).getByText("work")).toBeVisible();
       await page.getByRole("button", { name: "设置" }).click();
       await page.getByRole("button", { name: "电脑与连接" }).click();
+      await rowB.getByRole("button").click();
       await expect(outbound).toBeVisible();
       await expect(outbound).not.toBeChecked();
       await outbound.click();
@@ -199,15 +201,17 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
         env: { ...process.env, TENON_HOME: homeB }, input: reverse.toString(), encoding: "utf8", timeout: 20_000,
       });
-      await expect(settings.getByRole("region", { name: "交办权限" }).getByRole("listitem", { name: "b-host" })).toBeVisible();
-      await rowB.getByRole("button", { name: "移除 b-host" }).click();
+      await expect(settings.getByRole("region", { name: "它向本机交办（它 → 我）" })).toBeVisible();
+      await settings.getByRole("button", { name: "移除 b-host" }).click();
       await page.getByRole("dialog", { name: "移除 b-host" }).getByRole("button", { name: "移除电脑" }).click();
-      await expect(rowB).toHaveCount(0);
+      await expect(settings.getByText("本机未连接这台电脑")).toBeVisible();
       expect(tenon(home, "peer", "list").peers).toMatchObject([{ peerId: peerB, outboundEnabled: false }]);
+      await page.keyboard.press("Escape");
       await settings.getByRole("button", { name: "添加电脑" }).click();
       await dialog.getByLabel("配对链接").fill(invite());
       await dialog.getByRole("button", { name: "配对并连接" }).click();
       await expect(dialog).toBeHidden();
+      await rowB.getByRole("button").click();
       await expect(outbound).toBeChecked();
       await shot(page, "peers-a-paired");
 
@@ -218,46 +222,49 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         await expect(pageB.getByRole("navigation").getByText("work")).toBeVisible();
         await pageB.getByRole("button", { name: "设置" }).click();
         await pageB.getByRole("button", { name: "电脑与连接" }).click();
+        const settingsB = pageB.getByRole("region", { name: "设置" });
+        await settingsB.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "a-host" }).getByRole("button").click();
         // 只登记过、桌面端没有连接的电脑，移除前也要确认。
-        await pageB.getByRole("region", { name: "已连接的电脑" }).getByRole("button", { name: "移除 a-host" }).click();
+        await settingsB.getByRole("button", { name: "移除 a-host" }).click();
         const forget = pageB.getByRole("dialog", { name: "移除 a-host" });
         await expect(forget).toContainText("如果它也能向这台交办，权限会一起取消");
         await shot(pageB, "peers-b-forget");
         await forget.getByRole("button", { name: "取消" }).click();
         await expect(forget).toBeHidden();
-        const rowA = pageB.getByRole("region", { name: "交办权限" }).getByRole("listitem", { name: "a-host" });
-        const allow = rowA.getByRole("checkbox", { name: "允许 a-host 向本机交办" });
+        const inboundB = settingsB.getByRole("region", { name: "它向本机交办（它 → 我）" });
+        const allow = inboundB.getByRole("checkbox", { name: "允许 a-host 向本机交办" });
         await expect(allow).toBeEnabled();
         if (await allow.isChecked()) await allow.click();
         await expect(allow).not.toBeChecked();
-        await expect(rowB.getByRole("alert")).toContainText("那台电脑还没允许这台交办");
+        await expect(settings.getByRole("alert")).toContainText("那台电脑还没允许这台交办");
         await allow.click();
         await expect(allow).toBeChecked();
-        await expect(rowA.getByRole("radio", { name: "完全" })).toBeChecked();
-        await expect(rowA).toContainText("不能把它和系统隔开");
+        await expect(inboundB.getByRole("radio", { name: "完全" })).toBeChecked();
+        await expect(inboundB).toContainText("不能把它和系统隔开");
         await shot(pageB, "peers-b-risk");
-        await rowA.getByRole("radio", { name: "协作" }).click();
-        await expect(rowA.getByRole("radio", { name: "协作" })).toBeChecked();
-        const projectGrant = rowA.getByLabel("work 的授权");
-        await projectGrant.selectOption("read-only");
+        await inboundB.getByRole("radio", { name: "协作" }).click();
+        await expect(inboundB.getByRole("radio", { name: "协作" })).toBeChecked();
+        const projectGrant = inboundB.getByRole("combobox", { name: "work 的授权" });
+        await chooseOption(pageB, projectGrant, "只读");
         await expect.poll(() => (tenon(homeB, "peer", "grant", "--", peerA) as PeerGrant).projectOverrides)
           .toEqual([{ projectId: projectB.id, access: "read-only" }]);
         // 前一次还没保存完，切换设置分类再改另一个项目，两次限档都要生效。
-        const otherGrant = rowA.getByLabel("other 的授权");
-        await projectGrant.selectOption("");
-        await expect(projectGrant).toHaveValue("");
+        const otherGrant = inboundB.getByRole("combobox", { name: "other 的授权" });
+        await chooseOption(pageB, projectGrant, "和上面一样");
+        await expect(projectGrant).toHaveAttribute("data-value", "__follow__");
         await delayCommand(pageB, "SetPeerGrant", 1000);
-        await projectGrant.selectOption("read-only");
+        await chooseOption(pageB, projectGrant, "只读");
         await pageB.getByRole("button", { name: "外观", exact: true }).click();
-        await expect(rowA).toHaveCount(0);
+        await expect(inboundB).toHaveCount(0);
         await pageB.getByRole("button", { name: "电脑与连接" }).click();
-        await otherGrant.selectOption("read-only");
-        await expect(otherGrant).toHaveValue("read-only");
-        await expect(projectGrant).toHaveValue("read-only");
+        await settingsB.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "a-host" }).getByRole("button").click();
+        await chooseOption(pageB, otherGrant, "只读");
+        await expect(otherGrant).toHaveAttribute("data-value", "read-only");
+        await expect(projectGrant).toHaveAttribute("data-value", "read-only");
         expect((tenon(homeB, "peer", "grant", "--", peerA) as PeerGrant).projectOverrides)
           .toEqual([{ projectId: projectB.id, access: "read-only" }, { projectId: otherB.id, access: "read-only" }]);
-        await projectGrant.selectOption("");
-        await otherGrant.selectOption("");
+        await chooseOption(pageB, projectGrant, "和上面一样");
+        await chooseOption(pageB, otherGrant, "和上面一样");
         await expect.poll(() => tenon(homeB, "peer", "grant", "--", peerA))
           .toMatchObject({ enabled: true, access: "collaborate", projectOverrides: [] });
         await shot(pageB, "peers-b-grant");
@@ -266,8 +273,9 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       }
 
       // A：B 授权后自动重连。
-      await expect(rowB.getByRole("alert")).toHaveCount(0, { timeout: 40_000 });
+      await expect(settings.getByRole("alert")).toHaveCount(0, { timeout: 40_000 });
       await shot(page, "peers-a-online");
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await expect(settings).toBeHidden();
 

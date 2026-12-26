@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { seedLanguage, shot, withDesktop } from "./desktop";
+import { chooseOption, seedLanguage, shot, withDesktop } from "./desktop";
 import { join } from "node:path";
 
 // 演示数据里跨电脑的项目分组，排在所有电脑之前。
@@ -21,18 +21,19 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await expect(page.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
     const language = page.getByRole("combobox", { name: "语言" });
-    await expect(language).toHaveValue("zh");
-    await expect(language.locator("option")).toHaveText(["跟随系统", "中文", "English"]);
+    await expect(language).toHaveAttribute("data-value", "zh");
+    await language.click();
+    await expect(page.getByRole("option")).toHaveText(["跟随系统", "中文", "English"]);
     await shot(page, "i18n-settings-zh");
 
     // 切到 English：设置页不关闭，文案立即变化。Domo 与交办分类里有全局开关。
-    await language.selectOption("en");
+    await page.getByRole("option", { name: "English", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
     await page.getByRole("button", { name: "Domo & delegation" }).click();
     await expect(page.getByText("Let assistants delegate tasks")).toBeVisible();
     await page.getByRole("button", { name: "General" }).click();
     await expect(page.getByRole("heading", { name: "General", level: 3 })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("en");
+    await expect(page.getByRole("combobox", { name: "Language" })).toHaveAttribute("data-value", "en");
     await shot(page, "i18n-settings-en");
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeHidden();
@@ -60,9 +61,9 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
 
     // 切回中文。
     await reopened.getByRole("button", { name: "Settings", exact: true }).click();
-    await reopened.getByRole("combobox", { name: "Language" }).selectOption("zh");
+    await chooseOption(reopened, reopened.getByRole("combobox", { name: "Language" }), "中文");
     await expect(reopened.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
-    await expect(reopened.getByRole("combobox", { name: "语言" })).toHaveValue("zh");
+    await expect(reopened.getByRole("combobox", { name: "语言" })).toHaveAttribute("data-value", "zh");
   });
 });
 
@@ -73,10 +74,10 @@ test("模拟 daemon · 界面语言：跟随系统的选项保存为跟随系统
     // 跟随系统后实际语言取决于本机系统，只检查选项已保存。
     const either = (en: string, zh: string) => new RegExp(`^(${en}|${zh})$`);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("combobox", { name: "Language" }).selectOption("system");
-    await expect(page.getByRole("combobox", { name: either("Language", "语言") })).toHaveValue("system");
+    await chooseOption(page, page.getByRole("combobox", { name: "Language" }), "Follow system");
+    await expect(page.getByRole("combobox", { name: either("Language", "语言") })).toHaveAttribute("data-value", "system");
     const reopened = await start();
     await reopened.getByRole("button", { name: either("Settings", "设置"), exact: true }).click();
-    await expect(reopened.getByRole("combobox", { name: either("Language", "语言") })).toHaveValue("system");
+    await expect(reopened.getByRole("combobox", { name: either("Language", "语言") })).toHaveAttribute("data-value", "system");
   });
 });

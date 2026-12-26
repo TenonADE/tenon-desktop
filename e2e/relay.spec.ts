@@ -194,11 +194,13 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
 
       await page.getByRole("button", { name: "设置", exact: true }).click();
       await page.getByRole("button", { name: "电脑与连接" }).click();
-      const row = page.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "b-host" });
-      await expect(row.getByRole("checkbox", { name: "向此电脑交办" })).toBeChecked();
-      await expect(row.getByRole("alert")).toHaveCount(0);
-      await expect(row).not.toContainText(/离线|升级本机后台服务/);
+      await page.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "b-host" }).getByRole("button").click();
+      const detail = page.getByRole("region", { name: "本机连接它（我 → 它）" });
+      await expect(detail.getByRole("checkbox", { name: "向此电脑交办" })).toBeChecked();
+      await expect(detail.getByRole("alert")).toHaveCount(0);
+      await expect(detail).not.toContainText(/离线|升级本机后台服务/);
       await shot(page, "relay-peers-settings");
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
 
       await send(page, "请 B 机核对命令");

@@ -1,3 +1,4 @@
+// 日志管理：按当前选中的电脑显示。本机保留单开关同时管理桌面端和后台服务两份日志。
 import type { LogStatus } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
 import { formatSize } from "@/components/attachment";
@@ -8,7 +9,7 @@ import { Toggle } from "@/components/ui/toggle";
 import { useT } from "@/i18n";
 import { desktopLogs } from "@/lib/logging";
 import { clientFor } from "@/state/connections";
-import { LOCAL_HOST, useApp, type HostState } from "@/state/store";
+import { LOCAL_HOST, type HostState } from "@/state/store";
 import { useUpdates } from "@/state/updates";
 import { parseVersion } from "../../../shared/version";
 import { SettingsGroup } from "./group";
@@ -37,16 +38,20 @@ export function TestLogging({ version = "", statuses, remaining, busy, onChange 
   if (level === "stable") return null;
   const enabled = statuses.some(s => s.testEnabled);
   return (
-    <div className="min-w-28">
-      <Toggle label={t("logs.test")} checked={enabled} disabled={busy}
+    <div className="border-t border-line-subtle py-1">
+      <Toggle
+        label={t("logs.test")}
+        checked={enabled}
+        disabled={busy}
         description={level === "beta" && remaining > 0 ? t("logs.remaining", { count: Math.ceil(remaining / 60_000) }) : undefined}
-        onChange={onChange} />
-      {enabled && statuses.some(s => !s.testEnabled) && <p className="text-meta text-fg-muted">{t("logs.partial")}</p>}
+        onChange={onChange}
+      />
+      {enabled && statuses.some(s => !s.testEnabled) && <p className="pb-2 text-meta text-fg-muted">{t("logs.partial")}</p>}
     </div>
   );
 }
 
-function LogRow({ host }: { host: HostState }) {
+function LogCard({ host }: { host: HostState }) {
   const t = useT();
   const { id, name } = host;
   const local = id === LOCAL_HOST;
@@ -85,46 +90,54 @@ function LogRow({ host }: { host: HostState }) {
 
   const stopped = statuses.some(s => s.writeStopped);
   return (
-    <div role="group" aria-label={name} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line-subtle py-2 last:border-0">
-      <div className="min-w-0 flex-1 basis-40">
-        <div className="flex min-w-0 items-center gap-2 text-ui">
-          <HostIcon hostId={id} className="text-fg-muted" />
-          <span title={name} className="min-w-0 truncate font-medium">{name}</span>
-          <LocalMark hostId={id} />
+    <div role="group" aria-label={name}>
+      <div className="flex flex-wrap items-center gap-3 py-3">
+        <div className="min-w-0 flex-1 basis-40">
+          <div className="flex min-w-0 items-center gap-2 text-ui">
+            <HostIcon hostId={id} className="text-fg-muted" />
+            <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
+            <LocalMark hostId={id} />
+          </div>
+          <div className="mt-1 text-meta text-fg-muted">
+            {available && <span>{formatSize(statuses.reduce((total, s) => total + s.sizeBytes, 0))}{(!local || !connected) && ` · ${t(local ? "logs.desktop" : "logs.daemon")}`}</span>}
+            {available && !stopped && <span> · {t("logs.writing")}</span>}
+            {!connected && <p className="mt-1">{old ? t("client.upgrade") : t("peer.state.offline")}</p>}
+            {stopped && <p className="mt-1 text-status-error">{t("logs.stopped")}</p>}
+            {failed && <p role="alert" className="mt-1 text-status-error">{t("logs.failed")}</p>}
+          </div>
         </div>
-        <div className="text-meta text-fg-muted">
-          {available && <span>{formatSize(statuses.reduce((total, s) => total + s.sizeBytes, 0))}{(!local || !connected) && ` · ${t(local ? "logs.desktop" : "logs.daemon")}`}</span>}
-          {available && !stopped && <span> · {t("logs.writing")}</span>}
-          {!connected && <p>{old ? t("client.upgrade") : t("peer.state.offline")}</p>}
-          {stopped && <p className="text-status-error">{t("logs.stopped")}</p>}
-          {failed && <p role="alert" className="text-status-error">{t("logs.failed")}</p>}
-        </div>
+        {available && (
+          <>
+            <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>{t("logs.clear")}</Button>
+            <Dialog open={confirming} onOpenChange={setConfirming}>
+              <DialogPopup title={t("logs.confirm", { name })} description={t("logs.irreversible")}>
+                <div className="flex justify-end gap-2">
+                  <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+                  <Button variant="danger" onClick={() => void change("clear")}>{t("logs.clear")}</Button>
+                </div>
+              </DialogPopup>
+            </Dialog>
+          </>
+        )}
       </div>
-      {available && <>
-        {(connected || appVersion) && <TestLogging version={connected ? host.daemon?.version : appVersion} statuses={statuses} remaining={remaining} busy={busy}
-          onChange={enabled => void change(enabled)} />}
-        <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>{t("logs.clear")}</Button>
-        <Dialog open={confirming} onOpenChange={setConfirming}>
-          <DialogPopup title={t("logs.confirm", { name })} description={t("logs.irreversible")}>
-            <div className="flex justify-end gap-2">
-              <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
-              <Button variant="danger" onClick={() => void change("clear")}>{t("logs.clear")}</Button>
-            </div>
-          </DialogPopup>
-        </Dialog>
-      </>}
+      {available && (connected || appVersion) && (
+        <TestLogging
+          version={connected ? host.daemon?.version : appVersion}
+          statuses={statuses}
+          remaining={remaining}
+          busy={busy}
+          onChange={enabled => void change(enabled)}
+        />
+      )}
     </div>
   );
 }
 
-export function LogSetting() {
+export function LogSetting({ host }: { host: HostState }) {
   const t = useT();
-  const hosts = useApp(state => state.hosts);
   return (
     <SettingsGroup title={t("logs.title")} description={t("logs.description")}>
-      {Object.values(hosts).map(host => (
-        <LogRow key={host.id + ":" + host.connection.status + ":" + host.features.logManagement} host={host} />
-      ))}
+      <LogCard key={host.id + ":" + host.connection.status + ":" + host.features.logManagement} host={host} />
     </SettingsGroup>
   );
 }

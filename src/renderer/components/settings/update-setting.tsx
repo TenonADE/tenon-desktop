@@ -3,8 +3,9 @@ import type { UpdateComponent } from "@tenonade/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
-import { inputClass, selectClass } from "@/components/ui/field";
+import { inputClass } from "@/components/ui/field";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import { activeComponent, startUpdate, stopAsking, syncUpdates, type Attempt } from "@/state/peer-updates";
 import { LOCAL_HOST, useApp, type HostState } from "@/state/store";
@@ -27,10 +28,10 @@ function useVersionLabel() {
 /** 一台电脑：名称在上，下面是能更新的内容。 */
 function Computer({ host: { id, name }, children }: { host: HostState; children: ReactNode }) {
   return (
-    <div role="group" aria-label={name} className="border-b border-line-subtle py-2 last:border-0">
+    <div role="group" aria-label={name} className="border-line-subtle py-3 not-first:border-t">
       <div className="flex min-w-0 items-center gap-2 text-ui">
         <HostIcon hostId={id} className="text-fg-muted" />
-        <span title={name} className="min-w-0 truncate font-medium">{name}</span>
+        <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
         <LocalMark hostId={id} />
       </div>
       {children}
@@ -271,30 +272,34 @@ export function UpdateSetting() {
   return (
     <SettingsGroup
       title={t("update.title")}
-      action={<Button disabled={!!busy} onClick={() => void runUpdate({ action: "check" })}>{t("update.check")}</Button>}
+      action={<Button size="sm" variant="raised" disabled={!!busy} onClick={() => void runUpdate({ action: "check" })}>{t("update.check")}</Button>}
     >
-      <div className="mb-3 flex items-start gap-4">
+      <div className="flex items-start gap-4 py-3">
         <div className="flex-1 text-ui">
-          <label htmlFor="update-channel">{t("update.channel")}</label>
+          <div className="text-fg">{t("update.channel")}</div>
           <p className="text-meta text-fg-muted">{t("update.noDowngrade")}</p>
           <p role="status" className="text-meta text-fg">{unchecked && t("update.unchecked", { channel: t(`update.${state.channel}`) })}</p>
         </div>
-        <select
-          id="update-channel" className={selectClass} value={state.channel} disabled={!!busy}
-          onChange={(event) => void runUpdate({ action: "channel", channel: event.target.value as UpdateChannel })}
-        >
-          {channels.map((value) => <option key={value} value={value}>{t(`update.${value}`)}</option>)}
-        </select>
+        <Select
+          id="update-channel"
+          label={t("update.channel")}
+          value={state.channel}
+          disabled={!!busy}
+          options={channels.map((value) => ({ value, label: t(`update.${value}`) }))}
+          onChange={(channel) => void runUpdate({ action: "channel", channel: channel as UpdateChannel })}
+        />
       </div>
-      <h5 className="text-meta text-fg-muted">{t("update.local")}</h5>
-      <LocalRow host={hosts.local} state={state} />
+      <div className="border-t border-line-subtle pt-3">
+        <h5 className="text-meta font-medium text-fg-muted">{t("update.local")}</h5>
+        <div><LocalRow host={hosts.local} state={state} /></div>
+      </div>
       {others.length > 0 && (
-        <>
-          <h5 className="mt-3 text-meta text-fg-muted">{t("update.others")}</h5>
+        <div className="border-t border-line-subtle pt-3">
+          <h5 className="text-meta font-medium text-fg-muted">{t("update.others")}</h5>
           {others.some(({ features }) => features.remoteUpdate) && <p className="mt-1 text-meta text-fg-muted">{t("update.remoteHint")}</p>}
-          {others.map((host) => <PeerUpdate key={host.id} host={host} state={state} />)}
+          <div>{others.map((host) => <PeerUpdate key={host.id} host={host} state={state} />)}</div>
           <InterruptDialog hosts={others} />
-        </>
+        </div>
       )}
     </SettingsGroup>
   );

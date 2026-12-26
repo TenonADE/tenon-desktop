@@ -1,19 +1,29 @@
-// 自动命名和输入建议：每台电脑各存一份。
-import type { AssistModel } from "@tenonade/protocol";
+// 自动命名和输入建议：每台电脑各存一份。一级页展示两行摘要，点击钻入二级配置页。
+import type { AssistModel, Runtime } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
-import { selectClass } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { errorText, getAssistSettings, setAssistSettings } from "@/state/actions";
 import { capitalize, useApp, type HostState } from "@/state/store";
-import { SettingsGroup } from "./group";
+import { SettingsDetailHeader, SettingsGroup, SettingsNavRow } from "./group";
 
-type Kind = "naming" | "suggestion";
+export type AssistKind = "naming" | "suggestion";
 
 /** 只能用自带的标题和建议，不能单独调用来生成的助手。 */
 const OWN_ONLY = ["agy", "grok"];
 
-function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
+/** 一级列表右侧显示的当前模式摘要。 */
+export function assistSummary(model: AssistModel | undefined, runtimes: readonly Runtime[], t: ReturnType<typeof useT>): string {
+  if (!model) return "";
+  if (model.mode === "auto") return t("assist.auto");
+  if (model.mode === "off") return t("assist.off");
+  const runtime = runtimes.find((item) => item.id === model.runtimeId);
+  const found = runtime?.models.find((item) => item.id === model.model);
+  return found?.label ?? model.model ?? "";
+}
+
+export function AssistChoice({ hostId, kind, online = true }: { hostId: string; kind: AssistKind; online?: boolean }) {
   const t = useT();
   const settings = useApp((state) => state.hosts[hostId]?.assistSettings);
   const current: AssistModel | undefined = settings && (kind === "naming" ? settings.title : settings.suggestion ?? { mode: "auto" });
@@ -38,37 +48,52 @@ function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
     void save({ mode: "model", runtimeId, model: next.models[0]!.id });
   };
 
+  const disabled = !online || saving || !current;
+  const runtimeOptions = [
+    ...(!runtime && current?.mode === "model" && current.runtimeId ? [{ value: current.runtimeId, label: current.runtimeId }] : []),
+    ...usable.map((item) => ({ value: item.id, label: `${capitalize(item.harness)} / ${item.accountId}` })),
+  ];
+  const modelOptions = [
+    ...(!model && current?.mode === "model" && current.model ? [{ value: current.model, label: current.model }] : []),
+    ...(runtime?.models.map((item) => ({ value: item.id, label: item.label })) ?? []),
+  ];
+
   return (
-    <fieldset disabled={saving || !current} className="flex flex-col gap-2">
-      <legend className="text-ui font-semibold text-fg">{t(`${kind}.title`)}</legend>
-      <p className="text-meta text-fg-muted">{t(`${kind}.desc`)}</p>
+    <fieldset disabled={disabled} className="flex flex-col gap-3 py-3">
+      <legend className="sr-only">{t(`${kind}.title`)}</legend>
       {(["auto", "model", "off"] as const).map((mode) => (
         <div key={mode}>
           <label className="flex items-start gap-2">
             <input
-              type="radio" name={kind} className="mt-0.5 accent-link" aria-label={t(`assist.${mode}`)}
-              checked={current?.mode === mode} disabled={mode === "model" && usable.length === 0}
+              type="radio" name={kind} className="mt-1 accent-link" aria-label={t(`assist.${mode}`)}
+              checked={current?.mode === mode} disabled={disabled || (mode === "model" && usable.length === 0)}
               onChange={() => (mode === "model" ? choose(usable[0]!.id) : void save({ mode }))}
             />
             <span>
-              <span className="block text-ui">{t(`assist.${mode}`)}</span>
+              <span className="block text-ui text-fg">{t(`assist.${mode}`)}</span>
               <span className="block text-meta text-fg-muted">{t(`${kind}.${mode}Desc`)}</span>
             </span>
           </label>
           {mode === "model" && current?.mode === mode && (
             <div className="mt-2 ml-6 flex flex-wrap gap-2">
-              <select aria-label={t(`${kind}.runtime`)} className={selectClass} value={current.runtimeId} onChange={(event) => choose(event.target.value)}>
-                {/* 之前选的助手或模型已经不在时，仍显示原来的 ID。 */}
-                {!runtime && <option value={current.runtimeId}>{current.runtimeId}</option>}
-                {usable.map((item) => <option key={item.id} value={item.id}>{capitalize(item.harness)} / {item.accountId}</option>)}
-              </select>
-              <select
-                aria-label={t(`${kind}.modelName`)} className={selectClass} value={current.model} disabled={!runtime}
-                onChange={(event) => void save({ mode: "model", runtimeId: current.runtimeId, model: event.target.value })}
-              >
-                {!model && <option value={current.model}>{current.model}</option>}
-                {runtime?.models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-              </select>
+              <Select
+                label={t(`${kind}.runtime`)}
+                value={current.runtimeId}
+                disabled={disabled}
+                align="start"
+                options={runtimeOptions}
+                onChange={choose}
+              />
+              <Select
+                label={t(`${kind}.modelName`)}
+                value={current.model}
+                disabled={disabled || !runtime}
+                align="start"
+                options={modelOptions}
+                onChange={(nextModel) => {
+                  if (current.runtimeId) void save({ mode: "model", runtimeId: current.runtimeId, model: nextModel });
+                }}
+              />
             </div>
           )}
         </div>
@@ -77,24 +102,64 @@ function AssistChoice({ hostId, kind }: { hostId: string; kind: Kind }) {
   );
 }
 
-export function NamingSetting({ host }: { host: HostState }) {
+/** 一级页「自动辅助」摘要卡片，点击进入对应的二级配置页。 */
+export function NamingSetting({ host, onOpen }: { host: HostState; onOpen(kind: AssistKind): void }) {
   const t = useT();
-  const { id: hostId } = host;
+  const { id: hostId, assistSettings, runtimes, features } = host;
   const online = host.connection.status === "open";
   useEffect(() => {
     if (online) getAssistSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
   }, [hostId, online, t]);
+
+  const titleSummary = assistSummary(assistSettings?.title, runtimes, t);
+  const suggestionSummary = features.inputSuggestions
+    ? assistSummary(assistSettings ? assistSettings.suggestion ?? { mode: "auto" } : undefined, runtimes, t)
+    : t("runtime.unsupported");
+
   return (
-    <SettingsGroup title={t("assist.title")} description={t("assist.desc")}>
-      <fieldset disabled={!online} key={hostId} className="flex flex-col gap-5">
-        <AssistChoice hostId={hostId} kind="naming" />
-        {host.features.inputSuggestions ? <AssistChoice hostId={hostId} kind="suggestion" /> : (
-          <div className="flex flex-col gap-2 text-meta">
-            <h5 className="text-ui font-semibold text-fg">{t("suggestion.title")}</h5>
-            <p className="text-fg-muted">{t("suggestion.outdated")}</p>
-          </div>
-        )}
-      </fieldset>
+    <SettingsGroup title={t("assist.sectionTitle")} description={t("assist.desc")} flush>
+      <div>
+        <SettingsNavRow
+          title={t("naming.title")}
+          subtitle={t("naming.desc")}
+          value={titleSummary && <span className="max-w-44 truncate text-meta text-fg-muted">{titleSummary}</span>}
+          triggerKey="assist:naming"
+          onClick={() => onOpen("naming")}
+        />
+        <div className="border-t border-line-subtle">
+          <SettingsNavRow
+            title={t("suggestion.title")}
+            subtitle={features.inputSuggestions ? t("suggestion.desc") : t("suggestion.outdated")}
+            value={suggestionSummary && <span className="max-w-44 truncate text-meta text-fg-muted">{suggestionSummary}</span>}
+            muted={!features.inputSuggestions}
+            triggerKey="assist:suggestion"
+            onClick={() => onOpen("suggestion")}
+          />
+        </div>
+      </div>
     </SettingsGroup>
+  );
+}
+
+/** 二级页：自动命名或输入建议的完整配置。 */
+export function AssistDetail({ host, kind, onBack }: { host: HostState; kind: AssistKind; onBack(): void }) {
+  const t = useT();
+  const { id: hostId, features } = host;
+  const online = host.connection.status === "open";
+  useEffect(() => {
+    if (online) getAssistSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
+  }, [hostId, online, t]);
+
+  return (
+    <div>
+      <SettingsDetailHeader backLabel={t("settings.runtime")} onBack={onBack} />
+      <SettingsGroup title={t(`${kind}.title`)} description={t(`${kind}.desc`)}>
+        {kind === "suggestion" && !features.inputSuggestions ? (
+          <p className="py-3 text-meta text-fg-muted">{t("suggestion.outdated")}</p>
+        ) : (
+          <AssistChoice key={`${hostId}/${kind}`} hostId={hostId} kind={kind} online={online} />
+        )}
+      </SettingsGroup>
+    </div>
   );
 }

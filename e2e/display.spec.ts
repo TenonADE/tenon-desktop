@@ -84,8 +84,8 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
     await dialog(page).getByRole("button", { name: "🏠" }).click();
     await shot(page, "display-settings-dark");
     await save(page, "主力机");
-    await expect(page.getByRole("region", { name: "名称与连接" })).toContainText("🏠主力机");
-    await expect(localMark(page.getByRole("region", { name: "名称与连接" }))).toBeVisible();
+    await expect(page.getByRole("region", { name: "这台电脑的接入" })).toContainText("🏠主力机");
+    await expect(localMark(page.getByRole("region", { name: "这台电脑的接入" }))).toBeVisible();
     await expect(localMark(page.getByRole("region", { name: "已连接的电脑" }))).toHaveCount(0);
     await shot(page, "display-settings-list-dark");
     await page.keyboard.press("Escape");

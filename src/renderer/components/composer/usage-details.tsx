@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { formatTime, quotaText } from "@/lib/runtime-status";
+import { formatTime, quotaText, quotaTone } from "@/lib/runtime-status";
 import { elapsedText } from "@/lib/steps";
 import { compact, costLabel, freshInput, KEPT_REQUESTS, totalOf } from "@/lib/usage";
 import { capitalize, useApp, useSlice } from "@/state/store";
@@ -185,8 +185,11 @@ function Window({ window }: { window: QuotaWindow }) {
   const { usedRatio: ratio } = window;
   return (
     <div className="mt-2">
-      <div className="flex justify-between gap-3 tabular-nums"><span>{window.label}</span><span className="text-fg-muted">{quotaText(window)}</span></div>
-      {ratio !== undefined && <Bar ratio={ratio} className={cn("mt-1", ratio < 0.8 && "text-link")} />}
+      <div className="flex justify-between gap-3 tabular-nums">
+        <span>{window.label}</span>
+        <span className={ratio !== undefined ? cn("font-medium", quotaTone(ratio)) : "text-fg-muted"}>{quotaText(window)}</span>
+      </div>
+      {ratio !== undefined && <Bar ratio={ratio} className="mt-1" />}
       <div className="mt-0.5 text-meta text-fg-subtle">{t("usage.updatedAt", { time: formatTime(window.updatedAt) })}</div>
     </div>
   );

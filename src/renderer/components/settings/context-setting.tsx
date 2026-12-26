@@ -1,6 +1,6 @@
 // 总管自动整理对话的阈值：每台电脑各存一份。
 import { useEffect, useRef, useState } from "react";
-import { selectClass } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { errorText } from "@/state/actions";
@@ -22,12 +22,13 @@ export function ContextSetting({ host }: { host: HostState }) {
     if (online) getContextSettings(hostId).catch((error) => toastError(t("assist.readFailed"), errorText(error)));
   }, [hostId, online, t]);
   const group = useRef<HTMLElement>(null);
-  // 从总管设置页过来时，滚到这里。
+  const tidyHost = useShell((state) => state.tidyHost);
+  // 从总管设置页过来时，切到对应电脑后滚到这里。
   useEffect(() => {
-    if (!useShell.getState().tidyHost) return;
+    if (!tidyHost || tidyHost !== hostId) return;
     useShell.setState({ tidyHost: undefined });
     group.current?.scrollIntoView();
-  }, []);
+  }, [tidyHost, hostId]);
   // 用命令行可以设成任意整数，照样列出。
   const choices = percent === undefined || CHOICES.includes(percent) ? CHOICES : [...CHOICES, percent].toSorted((a, b) => a - b);
 
@@ -44,11 +45,13 @@ export function ContextSetting({ host }: { host: HostState }) {
   return (
     <SettingsGroup ref={group} title={t("tidy.title")} description={t("tidy.desc")}>
       <SettingsRow label={t("tidy.percent")}>
-        <select aria-label={t("tidy.percent")} className={selectClass} disabled={!online || saving || percent === undefined} value={percent ?? ""}
-          onChange={(event) => void save(Number(event.target.value))}>
-          {percent === undefined && <option value="" />}
-          {choices.map((value) => <option key={value} value={value}>{value === OFF ? t("tidy.off") : `${value}%`}</option>)}
-        </select>
+        <Select
+          label={t("tidy.percent")}
+          disabled={!online || saving || percent === undefined}
+          value={percent === undefined ? undefined : String(percent)}
+          options={choices.map((value) => ({ value: String(value), label: value === OFF ? t("tidy.off") : `${value}%` }))}
+          onChange={(next) => void save(Number(next))}
+        />
       </SettingsRow>
     </SettingsGroup>
   );

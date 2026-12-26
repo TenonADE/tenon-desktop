@@ -1,4 +1,4 @@
-// 基础说明和提问卡按电脑保存。
+// 基础说明与提问卡按电脑保存，合并在同一张卡片中。
 import type { SetInstructionSettings } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
 import { toastError } from "@/components/ui/toast";
@@ -28,17 +28,23 @@ export function InstructionSetting({ host }: { host: HostState }) {
     }
   }
   return (
-    <>
-      <SettingsGroup title={t("instructions.title")} description={t("instructions.desc")}>
-        <Toggle label={t("instructions.base")} description={t("instructions.baseDesc")} checked={instructionSettings?.base} disabled={!online || saving}
-          onChange={(base) => void save({ base })} />
-      </SettingsGroup>
+    <SettingsGroup title={t("instructions.groupTitle")} description={t("instructions.desc")}>
+      <Toggle
+        label={t("instructions.base")}
+        description={t("instructions.baseDesc")}
+        checked={instructionSettings?.base}
+        disabled={!online || saving}
+        onChange={(base) => void save({ base })}
+      />
       {features.questionCards && features.questionBatches && (
-        <SettingsGroup title={t("instructions.questions")}>
-          <Toggle label={t("instructions.cards")} description={t("instructions.cardsDesc")} checked={instructionSettings?.questionCards}
-            disabled={!online || saving} onChange={(questionCards) => void save({ questionCards })} />
-        </SettingsGroup>
+        <Toggle
+          label={t("instructions.cards")}
+          description={t("instructions.cardsDesc")}
+          checked={instructionSettings?.questionCards}
+          disabled={!online || saving}
+          onChange={(questionCards) => void save({ questionCards })}
+        />
       )}
-    </>
+    </SettingsGroup>
   );
 }

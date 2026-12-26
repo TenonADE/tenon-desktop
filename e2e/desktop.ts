@@ -88,6 +88,12 @@ export async function shot(page: Page, name: string) {
   });
 }
 
+/** 操作自定义 Select 下拉框：点开后选中当前打开弹层里的对应选项。 */
+export async function chooseOption(page: Page, trigger: Locator, option: string | RegExp) {
+  await trigger.click();
+  await page.locator('[data-open] [role="listbox"]').getByRole("option", { name: option, exact: typeof option === "string" }).click();
+}
+
 declare global {
   interface Window {
     received: SessionEvent[];

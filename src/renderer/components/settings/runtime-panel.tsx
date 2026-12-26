@@ -1,30 +1,53 @@
-// 设置里的 Runtime 列表：探测状态与刷新、额度、CLI 检查更新和更新。所有操作都由用户点击触发。
-import type { Runtime, RuntimeUpdateInfo } from "@tenonade/protocol";
+// 设置里的助手列表与二级详情页：探测状态与刷新、3 档额度展示、CLI 检查更新和更新、可用模型列表。
+import type { QuotaWindow, Runtime, RuntimeUpdateInfo } from "@tenonade/protocol";
 import { ArrowsClockwiseIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { Bar, percent } from "@/components/composer/usage";
+import { HarnessMark } from "@/components/harness-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import {
-  discoveryHint, discoveryLabel, discoveryOf, formatTime, isUsable, quotaText, type DiscoveryStatus,
+  discoveryHint, discoveryLabel, discoveryOf, formatTime, isUsable, quotaText, quotaTone, urgentWindow, type DiscoveryStatus,
 } from "@/lib/runtime-status";
 import {
   checkRuntimeUpdate, errorText, handUpdateFailureToAgent, refreshQuota, refreshRuntime, updateRuntime,
 } from "@/state/actions";
-import { useApp, type HostState } from "@/state/store";
-import { useT } from "@/i18n";
+import { capitalize, useApp, type HostState } from "@/state/store";
+import { SettingsDetailHeader, SettingsGroup, SettingsNavRow } from "./group";
 
-const TONE: Record<DiscoveryStatus, string> = {
+const STATUS_ORDER: Record<DiscoveryStatus, number> = {
+  ready: 0,
+  discovering: 1,
+  "not-logged-in": 2,
+  failed: 3,
+  "not-installed": 4,
+};
+
+const PILL_TONE: Record<DiscoveryStatus, string> = {
   discovering: "text-link",
   ready: "text-status-success",
   "not-installed": "text-fg-subtle",
   "not-logged-in": "text-status-waiting",
   failed: "text-status-error",
 };
+
+/** 按状态排序：可用 → 探测中/未登录/失败 → 未安装。 */
+export function sortRuntimes(runtimes: readonly Runtime[]): Runtime[] {
+  return runtimes.toSorted((a, b) => STATUS_ORDER[discoveryOf(a)] - STATUS_ORDER[discoveryOf(b)]);
+}
+
+/** 列表与详情里展示的助手名称：同一 harness 多账号或非 default 时拼出 accountId。 */
+export function runtimeDisplayName(runtime: Runtime, runtimes: readonly Runtime[]): string {
+  const count = runtimes.filter((item) => item.harness === runtime.harness).length;
+  const base = capitalize(runtime.harness);
+  return count > 1 || runtime.accountId !== "default" ? `${base} · ${runtime.accountId}` : base;
+}
 
 /** 按钮执行期间显示转圈，失败时交给 onError，默认弹出提示。 */
 function useBusy() {
@@ -44,30 +67,120 @@ function useBusy() {
   return [busy, run] as const;
 }
 
-function Quota({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
+function ListRight({ runtime }: { runtime: Runtime }) {
   const t = useT();
-  const [busy, run] = useBusy();
-  const { quotaReport, refreshQuota: canRefresh } = runtime.capabilities;
-  if (!quotaReport && !canRefresh) return <Line label={t("runtime.quota")}>{t("runtime.unsupported")}</Line>;
-  const windows = runtime.quota?.windows;
-  return (
-    <Line label={t("runtime.quota")}>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {!windows ? <span>{t("runtime.noData")}</span> : windows.length === 0 ? <span>{t("runtime.noWindows")}</span> : windows.map((window) => (
-          <span key={window.id} title={t(window.source === "query" ? "quota.queriedAt" : "quota.reportedAt", { time: formatTime(window.updatedAt) })}>
-            <span className="text-fg">{window.label}</span> · {quotaText(window)}
+  const status = discoveryOf(runtime);
+  if (status === "discovering") {
+    return (
+      <span className="flex items-center gap-2 text-meta text-fg-muted">
+        <Spinner />{t("discovery.discovering")}
+      </span>
+    );
+  }
+  if (status === "not-logged-in") {
+    return (
+      <span className="flex items-center gap-2 text-meta text-status-waiting">
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-status-waiting-dot" />
+        {t("discovery.not-logged-in")}
+      </span>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <span className="flex items-center gap-2 text-meta text-status-error">
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-status-error" />
+        {t("runtime.probeFailed")}
+      </span>
+    );
+  }
+  if (status === "not-installed") {
+    return <span className="text-meta text-fg-subtle">{t("discovery.not-installed")}</span>;
+  }
+  const urgent = urgentWindow(runtime.quota?.windows);
+  if (urgent) {
+    if (urgent.usedRatio !== undefined) {
+      return (
+        <span className="flex items-center gap-2 text-meta tabular-nums">
+          <span className="text-fg-muted">{urgent.label}</span>
+          <Bar ratio={urgent.usedRatio} className="w-14" />
+          <span className={cn("font-medium", quotaTone(urgent.usedRatio))}>
+            {percent(urgent.usedRatio)}
           </span>
-        ))}
-      </div>
-      {canRefresh ? (
-        <Button size="sm" disabled={!!busy} onClick={() => void run("quota", () => refreshQuota(hostId, runtime.id),
-          (error) => toastError(t("runtime.refreshQuotaFailed"), errorText(error)))}>
-          {busy ? <Spinner /> : <ArrowsClockwiseIcon />}{t("runtime.refreshQuota")}
+        </span>
+      );
+    }
+    if (urgent.remaining !== undefined) {
+      return (
+        <span className="text-meta text-fg-muted tabular-nums">
+          {t("quota.remaining", { amount: `${urgent.remaining} ${urgent.unit ?? ""}`.trim() })}
+        </span>
+      );
+    }
+  }
+  const { quotaReport, refreshQuota: canRefresh } = runtime.capabilities;
+  if (quotaReport || canRefresh) {
+    return <span className="text-meta text-fg-subtle">{t("runtime.noData")}</span>;
+  }
+  return null;
+}
+
+/** 助手一级列表：合入同一张卡片，点行进入二级详情。 */
+export function RuntimePanel({ host, onOpen }: { host: HostState; onOpen(runtimeId: string): void }) {
+  const t = useT();
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const online = host.connection.status === "open";
+  const sorted = sortRuntimes(host.runtimes);
+
+  async function reprobeAll() {
+    setRefreshingAll(true);
+    try {
+      const results = await Promise.allSettled(host.runtimes.map((runtime) => refreshRuntime(host.id, runtime.id)));
+      const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+      if (failed) toastError(t("common.refreshFailed"), errorText(failed.reason));
+    } finally {
+      setRefreshingAll(false);
+    }
+  }
+
+  const title = sorted.length > 0 ? `${t("runtime.discovered")} (${sorted.length})` : t("runtime.discovered");
+  return (
+    <SettingsGroup
+      title={title}
+      flush
+      action={
+        <Button size="sm" variant="ghost" disabled={!online || refreshingAll || sorted.length === 0} onClick={() => void reprobeAll()}>
+          {refreshingAll ? <Spinner /> : <ArrowsClockwiseIcon />}{t("runtime.reprobe")}
         </Button>
+      }
+    >
+      {sorted.length === 0 ? (
+        <p className="px-4 py-3 text-meta text-fg-subtle">{t("runtime.none")}</p>
       ) : (
-        <span className="shrink-0 text-fg-subtle">{t("runtime.refreshQuotaUnsupported")}</span>
+        <ul aria-label={t("runtime.discovered")}>
+          {sorted.map((runtime) => {
+            const status = discoveryOf(runtime);
+            const name = runtimeDisplayName(runtime, host.runtimes);
+            const subtitle = status === "ready"
+              ? [runtime.cliVersion && `v${runtime.cliVersion}`, runtime.models.length > 0 && t("runtime.modelCount", { count: runtime.models.length })]
+                .filter(Boolean).join(" · ")
+              : discoveryHint(runtime);
+            return (
+              <li key={`${host.id}/${runtime.id}`} aria-label={`${runtime.harness}/${runtime.accountId}`} className="border-line-subtle not-first:border-t">
+                <SettingsNavRow
+                  icon={<HarnessMark name={runtime.harness} className="size-5 shrink-0" />}
+                  title={name}
+                  subtitle={subtitle}
+                  value={<ListRight runtime={runtime} />}
+                  muted={status === "not-installed"}
+                  triggerKey={`runtime:${runtime.id}`}
+                  onClick={() => onOpen(runtime.id)}
+                />
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </Line>
+    </SettingsGroup>
   );
 }
 
@@ -119,7 +232,57 @@ function HandToAgent({ hostId, runtime, message, onDone }: { hostId: string; run
   );
 }
 
-function CliUpdate({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
+function QuotaWindowRow({ window }: { window: QuotaWindow }) {
+  const t = useT();
+  return (
+    <div className="border-line-subtle py-3 not-first:border-t">
+      <div className="flex items-baseline justify-between gap-3 text-ui tabular-nums">
+        <span className="font-medium text-fg">{window.label}</span>
+        <span className={cn("text-meta", window.usedRatio !== undefined ? cn("font-medium", quotaTone(window.usedRatio)) : "text-fg-muted")}>{quotaText(window)}</span>
+      </div>
+      {window.usedRatio !== undefined && <Bar ratio={window.usedRatio} className="mt-2" />}
+      <div className="mt-1 text-meta text-fg-subtle">
+        {t(window.source === "query" ? "quota.queriedAt" : "quota.reportedAt", { time: formatTime(window.updatedAt) })}
+      </div>
+    </div>
+  );
+}
+
+function QuotaCard({ hostId, runtime, online }: { hostId: string; runtime: Runtime; online: boolean }) {
+  const t = useT();
+  const [busy, run] = useBusy();
+  const { quotaReport, refreshQuota: canRefresh } = runtime.capabilities;
+  const windows = runtime.quota?.windows;
+  const supported = quotaReport || canRefresh;
+
+  return (
+    <SettingsGroup
+      title={t("runtime.quota")}
+      note={supported && !canRefresh ? t("runtime.quotaAutoOnly") : undefined}
+      action={canRefresh ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!online || !!busy}
+          onClick={() => void run("quota", () => refreshQuota(hostId, runtime.id),
+            (error) => toastError(t("runtime.refreshQuotaFailed"), errorText(error)))}
+        >
+          {busy ? <Spinner /> : <ArrowsClockwiseIcon />}{t("runtime.refreshQuota")}
+        </Button>
+      ) : undefined}
+    >
+      {!supported ? (
+        <p className="py-3 text-meta text-fg-muted">{t("runtime.quotaUnsupportedNote")}</p>
+      ) : !windows || windows.length === 0 ? (
+        <p className="py-3 text-meta text-fg-muted">{t(!windows ? "runtime.noData" : "runtime.noWindows")}</p>
+      ) : (
+        windows.map((window) => <QuotaWindowRow key={window.id} window={window} />)
+      )}
+    </SettingsGroup>
+  );
+}
+
+function CliUpdateCard({ hostId, runtime, online }: { hostId: string; runtime: Runtime; online: boolean }) {
   const t = useT();
   const [busy, run] = useBusy();
   const [info, setInfo] = useState<RuntimeUpdateInfo>();
@@ -127,13 +290,13 @@ function CliUpdate({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
   const [updated, setUpdated] = useState<string>();
   const [showRaw, setShowRaw] = useState(true);
   const { checkCliUpdate, updateCli } = runtime.capabilities;
-  if (!checkCliUpdate) return <Line label={t("runtime.cliUpdate")}>{t("runtime.checkUnsupported")}</Line>;
 
   const check = () => run("check", async () => {
     setFailure(undefined);
     setUpdated(undefined);
     setInfo(await checkRuntimeUpdate(hostId, runtime.id));
   }, (error) => toastError(t("runtime.checkFailed"), errorText(error)));
+
   const update = () => run("update", async () => {
     setFailure(undefined);
     const next = await updateRuntime(hostId, runtime.id);
@@ -145,93 +308,131 @@ function CliUpdate({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
   if (info) {
     const newer = info.currentVersion !== info.latestVersion;
     result = (
-      <span>
-        {newer ? t("runtime.newer", { latest: info.latestVersion, current: info.currentVersion }) : t("runtime.upToDate", { current: info.currentVersion })}
-        {info.instructions && info.method === "manual" && <span className="block text-fg-subtle">{info.instructions}</span>}
-      </span>
+      <div>
+        <span className="text-ui text-fg">
+          {newer ? t("runtime.newer", { latest: info.latestVersion, current: info.currentVersion }) : t("runtime.upToDate", { current: info.currentVersion })}
+        </span>
+        {info.instructions && info.method === "manual" && <p className="mt-1 text-meta text-fg-muted">{info.instructions}</p>}
+      </div>
     );
   }
+
   return (
-    <>
-      <Line label={t("runtime.cliUpdate")}>
-        <div className="min-w-0 flex-1">{result}</div>
-        <Button size="sm" disabled={!!busy} onClick={() => void check()}>
-          {busy === "check" && <Spinner />}{t("runtime.check")}
-        </Button>
-        {info?.canUpdate && info.method === "native" && updateCli && (
-          <Button size="sm" variant="primary" disabled={!!busy} onClick={() => void update()} title={info.instructions}>
-            {busy === "update" && <Spinner />}{t("runtime.update")}
-          </Button>
-        )}
-      </Line>
-      {failure !== undefined && (
-        <div className="mt-1 rounded-md bg-status-error-surface p-2 text-meta">
-          <div className="flex items-center gap-2">
-            <button
-              type="button" aria-expanded={showRaw} onClick={() => setShowRaw(!showRaw)}
-              className="flex min-w-0 flex-1 items-center gap-1 text-left text-status-error"
-            >
-              <CaretRightIcon className={cn("size-icon shrink-0 transition-transform", showRaw && "rotate-90")} />
-              {t("runtime.updateFailed")}
-            </button>
-            <HandToAgent hostId={hostId} runtime={runtime} message={failure} onDone={() => setFailure(undefined)} />
+    <SettingsGroup title={t("runtime.cliUpdate")}>
+      {!checkCliUpdate ? (
+        <p className="py-3 text-meta text-fg-muted">{t("runtime.checkUnsupportedNote")}</p>
+      ) : (
+        <div className="py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1 text-meta text-fg-muted">
+              {result ?? (runtime.cliVersion ? `v${runtime.cliVersion}` : t("runtime.check"))}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button size="sm" disabled={!online || !!busy} onClick={() => void check()}>
+                {busy === "check" && <Spinner />}{t("runtime.check")}
+              </Button>
+              {info?.canUpdate && info.method === "native" && updateCli && (
+                <Button size="sm" variant="primary" disabled={!online || !!busy} onClick={() => void update()} title={info.instructions}>
+                  {busy === "update" && <Spinner />}{t("runtime.update")}
+                </Button>
+              )}
+            </div>
           </div>
-          {showRaw && (
-            <pre className="selectable mt-1.5 max-h-48 overflow-auto rounded bg-code-surface p-2 font-mono whitespace-pre-wrap">
-              {failure}
-            </pre>
+          {failure !== undefined && (
+            <div className="mt-3 rounded-md bg-status-error-surface p-3 text-meta">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button" aria-expanded={showRaw} onClick={() => setShowRaw(!showRaw)}
+                  className="flex min-w-0 flex-1 items-center gap-1 text-left text-status-error"
+                >
+                  <CaretRightIcon className={cn("size-icon shrink-0 transition-transform", showRaw && "rotate-90")} />
+                  {t("runtime.updateFailed")}
+                </button>
+                <HandToAgent hostId={hostId} runtime={runtime} message={failure} onDone={() => setFailure(undefined)} />
+              </div>
+              {showRaw && (
+                <pre className="selectable mt-2 max-h-48 overflow-auto rounded-sm bg-code-surface p-2 font-mono text-code whitespace-pre-wrap">
+                  {failure}
+                </pre>
+              )}
+            </div>
           )}
         </div>
       )}
-    </>
+    </SettingsGroup>
   );
 }
 
-function Line({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-row items-center gap-2 text-meta text-fg-muted">
-      <span className="w-16 shrink-0 text-fg-subtle">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-function RuntimeRow({ hostId, runtime }: { hostId: string; runtime: Runtime }) {
+/** 助手二级详情页：身份头、异常提示、额度、程序更新、可用模型。 */
+export function RuntimeDetail({ host, runtime, onBack }: { host: HostState; runtime: Runtime; onBack(): void }) {
   const t = useT();
   const [busy, run] = useBusy();
+  const online = host.connection.status === "open";
   const status = discoveryOf(runtime);
   const hint = discoveryHint(runtime);
-  return (
-    <section aria-label={`${runtime.harness}/${runtime.accountId}`} className="rounded-lg bg-raised px-4 py-3">
-      <div className="flex items-center gap-2">
-        <span className="font-semibold">{runtime.harness}/{runtime.accountId}</span>
-        <Pill className={TONE[status]}>
-          {status === "discovering" && <Spinner className="size-2.5" />}
-          {discoveryLabel(status)}
-        </Pill>
-        {runtime.cliVersion && <span className="text-meta text-fg-muted">v{runtime.cliVersion}</span>}
-        <Button
-          size="sm" variant="ghost" className="ml-auto" disabled={!!busy} aria-label={`${t("common.refresh")} ${runtime.harness}/${runtime.accountId}`}
-          onClick={() => void run("refresh", () => refreshRuntime(hostId, runtime.id), (error) => toastError(t("common.refreshFailed"), errorText(error)))}
-        >
-          {busy ? <Spinner /> : <ArrowsClockwiseIcon />}{t("common.refresh")}
-        </Button>
-      </div>
-      {hint && <p className={cn("mt-1 text-meta", status === "failed" ? "text-status-error" : "text-fg-muted")}>{hint}</p>}
-      {status !== "not-installed" && status !== "discovering" && (
-        <div className="mt-2 flex flex-col gap-1">
-          {status === "ready" && <Quota hostId={hostId} runtime={runtime} />}
-          <CliUpdate hostId={hostId} runtime={runtime} />
-        </div>
-      )}
-    </section>
-  );
-}
+  const name = runtimeDisplayName(runtime, host.runtimes);
 
-export function RuntimePanel({ host }: { host: HostState }) {
   return (
-    <div className="mb-3.5 flex flex-col gap-3.5">
-      {host.runtimes.map((runtime) => <RuntimeRow key={`${host.id}/${runtime.id}`} hostId={host.id} runtime={runtime} />)}
+    <div>
+      <SettingsDetailHeader backLabel={t("settings.runtime")} onBack={onBack} />
+      <SettingsGroup bodyClassName="p-4">
+        <div className="flex items-center gap-3">
+          <HarnessMark name={runtime.harness} className="size-8 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="truncate text-title font-semibold text-fg">{name}</h4>
+              <Pill className={PILL_TONE[status]}>
+                {status === "discovering" && <Spinner className="size-2.5" />}
+                {status === "failed" ? t("runtime.probeFailed") : discoveryLabel(status)}
+              </Pill>
+            </div>
+            <p className="mt-1 text-meta text-fg-muted">
+              {runtime.harness}/{runtime.accountId}{runtime.cliVersion && ` · v${runtime.cliVersion}`}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            disabled={!online || !!busy}
+            aria-label={`${t("runtime.reprobe")} ${runtime.harness}/${runtime.accountId}`}
+            onClick={() => void run("refresh", () => refreshRuntime(host.id, runtime.id), (error) => toastError(t("common.refreshFailed"), errorText(error)))}
+          >
+            {busy === "refresh" ? <Spinner /> : <ArrowsClockwiseIcon />}{t("runtime.reprobe")}
+          </Button>
+        </div>
+      </SettingsGroup>
+
+      {hint && (
+        <p
+          role={status === "failed" ? "alert" : "status"}
+          className={cn(
+            "mb-6 rounded-lg px-4 py-3 text-meta",
+            status === "failed" ? "bg-status-error-surface text-status-error"
+              : status === "not-logged-in" ? "bg-status-waiting-surface text-status-waiting"
+                : "bg-raised text-fg-muted",
+          )}
+        >
+          {hint}
+        </p>
+      )}
+
+      {status === "ready" && <QuotaCard hostId={host.id} runtime={runtime} online={online} />}
+      {status !== "not-installed" && status !== "discovering" && <CliUpdateCard hostId={host.id} runtime={runtime} online={online} />}
+
+      {runtime.models.length > 0 && (
+        <SettingsGroup title={t("runtime.models")}>
+          <ul aria-label={t("runtime.models")}>
+            {runtime.models.map((model) => (
+              <li key={model.id} className="flex min-h-row items-center justify-between gap-3 border-line-subtle py-2 text-ui not-first:border-t">
+                <div className="min-w-0 flex-1">
+                  <span className="text-fg">{model.label}</span>
+                  {model.label !== model.id && <span className="ml-2 font-mono text-code text-fg-subtle">{model.id}</span>}
+                </div>
+                {model.id === runtime.defaultModelId && <Pill className="shrink-0">{t("runtime.defaultModel")}</Pill>}
+              </li>
+            ))}
+          </ul>
+        </SettingsGroup>
+      )}
     </div>
   );
 }

@@ -49,7 +49,7 @@ function acceptsKey(event: KeyboardEvent, { frame, composer, sentAt }: KeyScope)
   if (frame.current?.closest("[inert]")) return false;
   if (event.isComposing || event.keyCode === 229 || event.repeat) return false;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
-  if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return false;
+  if ([...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')].some((node) => !node.closest("[hidden], [inert], [data-closed], [data-ending-style]"))) return false;
   const target = event.target as HTMLElement;
   // 焦点在按钮上时回车交给按钮自己处理。
   if (frame.current?.contains(target)) return event.key !== "Enter" || !target.closest("button");

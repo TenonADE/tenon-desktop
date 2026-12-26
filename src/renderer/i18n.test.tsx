@@ -32,9 +32,11 @@ describe("切换语言", () => {
     applyLanguage({ preference: "system", locale: "en" });
     const html = renderToStaticMarkup(<LanguageSetting />);
     expect(html).toContain("Follow system");
-    expect(html).toContain('<option value="system" selected="">');
+    expect(html).toContain('data-value="system"');
     applyLanguage({ preference: "zh", locale: "zh" });
-    expect(renderToStaticMarkup(<LanguageSetting />)).toContain('<option value="zh" selected="">中文</option>');
+    const zhHtml = renderToStaticMarkup(<LanguageSetting />);
+    expect(zhHtml).toContain('data-value="zh"');
+    expect(zhHtml).toContain("中文");
   });
 
   it("纯函数生成的文案和日期格式跟随语言", () => {

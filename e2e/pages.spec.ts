@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { shot, withDesktop } from "./desktop";
+import { chooseOption, shot, withDesktop } from "./desktop";
 
 const rail = (page: Page) => page.getByRole("group", { name: /^(主要入口|Main actions)$/ });
 const settings = (page: Page) => page.getByRole("region", { name: /^(设置|Settings)$/ });
@@ -101,7 +101,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(page.getByRole("dialog", { name: "对话概览" })).toHaveCount(0);
 
     // 各分类可切换。
-    await expect(sections(page)).toHaveText(["通用", "外观", "助手", "电脑与连接", "Domo 与交办", "更新与日志", "快捷键"]);
+    await expect(sections(page)).toHaveText(["通用", "外观", "快捷键", "更新", "电脑与连接", "助手", "Domo 与交办", "日志"]);
     await expect(view.getByRole("heading", { name: "通用", level: 3 })).toBeVisible();
     await expect(view.getByRole("combobox", { name: "语言" })).toBeVisible();
     await shot(page, "pages-settings-general-zh");
@@ -111,17 +111,24 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await shot(page, "pages-settings-appearance-zh");
     await section(page, "助手").click();
     await expect(view.getByRole("heading", { name: "助手", level: 3 })).toBeVisible();
-    await expect(view.getByRole("region", { name: "claude/personal" })).toBeVisible();
+    const claude = view.getByRole("list", { name: "已发现的助手" }).getByRole("listitem", { name: "claude/personal" });
+    await expect(claude).toBeVisible();
     await shot(page, "pages-settings-assistant-zh");
+    // 钻入二级详情页，按 Esc 先退回一级列表。
+    await claude.getByRole("button").click();
+    await expect(view.getByRole("button", { name: "助手" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(claude).toBeVisible();
     await section(page, "Domo 与交办").click();
     await expect(view.getByRole("heading", { name: "Domo 与交办", level: 3 })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "允许助手交办任务" })).toBeChecked();
     await expect(view.getByRole("checkbox", { name: "Domo 审批" })).toBeChecked();
     await shot(page, "pages-settings-delegation-zh");
-    await section(page, "更新与日志").click();
+    await section(page, "更新").click();
     await expect(view.getByRole("region", { name: "Tenon 更新" })).toBeVisible();
-    await expect(view.getByRole("region", { name: "日志", exact: true })).toBeVisible();
     await shot(page, "pages-settings-updates-zh");
+    await section(page, "日志").click();
+    await expect(view.getByRole("region", { name: "日志", exact: true })).toBeVisible();
     await section(page, "快捷键").click();
     await expect(view.getByRole("heading", { name: "快捷键", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-shortcuts-zh");
@@ -182,7 +189,7 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await settings(page).getByRole("combobox", { name: "语言" }).selectOption("en");
+    await chooseOption(page, settings(page).getByRole("combobox", { name: "语言" }), "English");
     await section(page, "Appearance").click();
     await settings(page).getByRole("radio", { name: "Dark" }).click();
     await noOverflow(page);

@@ -9,7 +9,6 @@ import { Toggle } from "@/components/ui/toggle";
 import { useT } from "@/i18n";
 import { errorCode, errorText, getRelayStatus } from "@/state/actions";
 import { useApp } from "@/state/store";
-import { cardClass } from "./group";
 
 type Save = (change: Omit<SetRelay, "type">) => Promise<unknown>;
 
@@ -48,8 +47,8 @@ function RelayForm({ savedUrl, busy, save, onClose }: { savedUrl?: string; busy:
       </label>
       {error && <p role="alert" className="text-meta text-status-error">{error}</p>}
       <div className="flex justify-end gap-2">
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
-        <Button type="submit" variant="primary" disabled={busy || !url.trim()}>{t("relay.save")}</Button>
+        <Button size="sm" onClick={onClose}>{t("common.cancel")}</Button>
+        <Button size="sm" type="submit" variant="primary" disabled={busy || !url.trim()}>{t("relay.save")}</Button>
       </div>
     </form>
   );
@@ -71,7 +70,7 @@ export function RelayState({ status: { url, state, reason } }: { status: RelaySt
   return (
     <div role="status">
       <div className="flex min-w-0 items-center gap-2">
-        <span title={url} className="selectable min-w-0 truncate font-mono text-code">{url}</span>
+        <span title={url} className="selectable min-w-0 truncate font-mono text-code text-fg-muted">{url}</span>
         {state && <Pill className={STATE_CLASS[state]}>{t(`relay.state.${state}`)}</Pill>}
       </div>
       {state === "connecting" && <Unreachable key={url} />}
@@ -110,21 +109,21 @@ export function RelaySetting({ busy, save }: { busy: boolean; save: Save }) {
   }
 
   return (
-    <>
-      <Toggle label={t("relay.allow")} description={t("relay.desc")} checked={enabled} disabled={busy} onChange={(next) => void change(next)} />
+    <div className="border-t border-line-subtle">
+      <Toggle label={t("relay.allow")} description={t("relay.desc")} checked={enabled} disabled={busy} className="py-3" onChange={(next) => void change(next)} />
       {status && (status.url || editing) && (
-        <div className={`mt-2 ${cardClass}`}>
+        <div className="pt-1 pb-3">
           {editing ? <RelayForm savedUrl={status.url} busy={busy} save={save} onClose={() => setEditing(false)} /> : (
-            <>
+            <div className="flex flex-col gap-2">
               <RelayState status={status} />
-              <div className="mt-3 flex gap-2">
-                {status.state === "stopped" && <Button disabled={busy} onClick={() => void change(true)}>{t("relay.retry")}</Button>}
-                <Button disabled={busy} onClick={() => setEditing(true)}>{t("relay.edit")}</Button>
+              <div className="flex flex-wrap gap-2">
+                {status.state === "stopped" && <Button size="sm" disabled={busy} onClick={() => void change(true)}>{t("relay.retry")}</Button>}
+                <Button size="sm" disabled={busy} onClick={() => setEditing(true)}>{t("relay.edit")}</Button>
               </div>
-            </>
+            </div>
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }

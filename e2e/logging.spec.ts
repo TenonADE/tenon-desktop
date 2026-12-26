@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { freePort, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { chooseOption, freePort, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
 
 function rows(root: string, category = "daily") {
   const dir = join(root, "logs");
@@ -26,29 +26,31 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       // 两个 daemon 的默认主机名一样，按设置分区选中远端并改名。
       await page.getByRole("button", { name: "电脑与连接" }).click();
       const peers = page.getByRole("region", { name: "已连接的电脑" });
-      await peers.getByRole("button", { name: /的名称和图标$/ }).click();
+      await peers.getByRole("listitem").first().getByRole("button").click();
+      await page.getByRole("button", { name: /的名称和图标$/ }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("名称", { exact: true }).fill("书房电脑");
       await dialog.getByRole("button", { name: "🏠" }).click();
       await dialog.getByRole("button", { name: "保存" }).click();
       await expect(dialog).toBeHidden();
-      await page.getByRole("button", { name: "更新与日志" }).click();
+      await page.getByRole("button", { name: "日志", exact: true }).click();
       const logs = page.getByRole("region", { name: "日志", exact: true });
+      const computer = page.getByRole("combobox", { name: "设置哪台电脑" });
       const local = logs.getByRole("group").filter({ has: page.getByRole("img", { name: "本机", exact: true }) });
       const peer = logs.getByRole("group", { name: "书房电脑", exact: true });
       const toggle = local.getByRole("checkbox");
-      await expect(peer).toContainText("🏠书房电脑");
-      await expect(peer.getByRole("checkbox")).toBeEnabled();
       await expect(toggle).not.toBeChecked();
       await toggle.click();
       await expect(local).toContainText("剩余 120 分钟");
-      await expect(peer.getByRole("checkbox")).not.toBeChecked();
       await logs.scrollIntoViewIfNeeded();
       await shot(page, "logs-light");
+      await chooseOption(page, computer, /^书房电脑/);
+      await expect(peer).toContainText("🏠书房电脑");
+      await expect(peer.getByRole("checkbox")).toBeEnabled();
+      await expect(peer.getByRole("checkbox")).not.toBeChecked();
       await page.getByRole("button", { name: "外观", exact: true }).click();
       await page.getByRole("radio", { name: "深色" }).click();
-      await page.getByRole("button", { name: "更新与日志" }).click();
-      await expect(local).toContainText("剩余 120 分钟");
+      await page.getByRole("button", { name: "日志", exact: true }).click();
       await expect(peer.getByRole("checkbox")).toBeEnabled();
       await logs.scrollIntoViewIfNeeded();
       await shot(page, "logs-dark");
@@ -56,6 +58,8 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       await expect(peer).toContainText("剩余 120 分钟");
       await peer.getByRole("checkbox").click();
       await expect(peer.getByRole("checkbox")).not.toBeChecked();
+      await chooseOption(page, computer, /本机/);
+      await expect(local).toContainText("剩余 120 分钟");
       await expect(toggle).toBeChecked();
 
       await page.evaluate(id => window.tenon!.updates({ action: "save", id, target: "PRIVATE_USER@PRIVATE_SERVER" }), result.host.id);
@@ -63,6 +67,7 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       const edit = rows(profile).find(row => row.action === "editing");
       expect(edit).toEqual({ time: expect.any(Number), msg: "Action", action: "editing", host: expect.stringMatching(/^host#[a-f0-9]+$/) });
       expect(JSON.stringify([...rows(profile), ...rows(profile, "test")])).not.toMatch(/PRIVATE|tenon:\/\/pair|书房电脑|🏠/);
+      await chooseOption(page, computer, /^书房电脑/);
       await peer.getByRole("button", { name: "清空日志" }).click();
       await dialog.getByRole("button", { name: "清空日志" }).click();
       await expect.poll(() => rows(remote).some(row => row.commandType === "ClearLogs")).toBe(true);
@@ -79,6 +84,7 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       expect(protocol).toMatchObject({ length: expect.any(Number), durationMs: expect.any(Number) });
       expect(rows(home, "test").some(row => row.msg === "Protocol")).toBe(true);
       console.log("Desktop", JSON.stringify(request), JSON.stringify(response), JSON.stringify(protocol), "Daemon", JSON.stringify(match()));
+      await chooseOption(page, computer, /本机/);
       const clear = local.getByRole("button", { name: "清空日志" });
       await clear.click();
       await dialog.getByRole("button", { name: "取消" }).click();
@@ -90,6 +96,7 @@ test("日志 · 本机合并管理，远端独立开关，清空需要确认", a
       await expect(toggle).toBeChecked();
       await toggle.click();
       await expect(local).not.toContainText("剩余");
+      await chooseOption(page, computer, /^书房电脑/);
       await stop(daemon, "SIGTERM");
       await expect(peer).toContainText("离线");
       await expect(peer.getByRole("checkbox")).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { seedLanguage, send, withDesktop } from "./desktop";
+import { chooseOption, seedLanguage, send, withDesktop } from "./desktop";
 
 const shots = "/tmp/tn-w3-small";
 mkdirSync(shots, { recursive: true });
@@ -108,7 +108,7 @@ test("模拟 daemon · 基础说明按电脑分别开关", async () => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByRole("button", { name: "助手", exact: true }).click();
-    const group = page.getByRole("region", { name: "给助手的基础说明" });
+    const group = page.getByRole("region", { name: "基础说明与提问" });
     const base = group.getByRole("checkbox", { name: "附上基础说明" });
     const computer = page.getByRole("combobox", { name: "设置哪台电脑" });
     await expect(base).toBeChecked();
@@ -117,9 +117,9 @@ test("模拟 daemon · 基础说明按电脑分别开关", async () => {
     await expect(base).not.toBeChecked();
     await group.scrollIntoViewIfNeeded();
     await shot(page, "instructions-light");
-    await computer.selectOption({ label: "MacBook" });
+    await chooseOption(page, computer, /^MacBook/);
     await expect(base).toBeChecked();
-    await computer.selectOption({ label: "本机" });
+    await chooseOption(page, computer, /^本机/);
     await expect(base).not.toBeChecked();
   });
 });
@@ -135,8 +135,8 @@ test("模拟 daemon · 英文深色和窄窗口", async () => {
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(760);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Assistants", exact: true }).click();
-    const group = page.getByRole("region", { name: "Basic instructions for assistants" });
-    await expect(group.getByRole("checkbox")).toBeChecked();
+    const group = page.getByRole("region", { name: "Instructions & questions" });
+    await expect(group.getByRole("checkbox", { name: "Add basic instructions" })).toBeChecked();
     await group.scrollIntoViewIfNeeded();
     await shot(page, "instructions-en-dark");
     await page.keyboard.press("Escape");

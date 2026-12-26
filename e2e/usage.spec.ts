@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { seedLanguage, withDesktop } from "./desktop";
+import { chooseOption, seedLanguage, withDesktop } from "./desktop";
 
 const shots = "/tmp/tn-w2-usage";
 mkdirSync(shots, { recursive: true });
@@ -115,17 +115,17 @@ test("模拟 daemon · 自动整理的阈值按电脑分别设置", async () => 
     const group = page.getByRole("region", { name: "Domo 自动整理对话" });
     const percent = group.getByRole("combobox", { name: "用到多少时整理" });
     const computer = page.getByRole("combobox", { name: "设置哪台电脑" });
-    await expect(percent).toHaveValue("65");
-    await percent.selectOption({ label: "80%" });
-    await expect(percent).toHaveValue("80");
+    await expect(percent).toHaveAttribute("data-value", "65");
+    await chooseOption(page, percent, "80%");
+    await expect(percent).toHaveAttribute("data-value", "80");
     await group.scrollIntoViewIfNeeded();
     await shot(page, "settings");
-    await computer.selectOption({ label: "MacBook" });
-    await expect(percent).toHaveValue("65");
-    await percent.selectOption({ label: "关闭" });
-    await expect(percent).toHaveValue("100");
-    await computer.selectOption({ label: "本机" });
-    await expect(percent).toHaveValue("80");
+    await chooseOption(page, computer, /^MacBook/);
+    await expect(percent).toHaveAttribute("data-value", "65");
+    await chooseOption(page, percent, "关闭");
+    await expect(percent).toHaveAttribute("data-value", "100");
+    await chooseOption(page, computer, /^本机/);
+    await expect(percent).toHaveAttribute("data-value", "80");
   });
 });
 

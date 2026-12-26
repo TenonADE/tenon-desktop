@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockOnline, send, shot, showAll, withDesktop } from "./desktop";
+import { chooseOption, mockOnline, send, shot, showAll, withDesktop } from "./desktop";
 
 // 模拟 daemon 协商了 remoteRun：远端 Run 只按协议模拟目标，不连另一台机器。
 test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分段、交接与唤醒轮 token", async () => {
@@ -87,7 +87,7 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
     const nav = page.getByRole("navigation");
     await mockOnline(page, "MacBook", false);
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+    await chooseOption(page, page.getByRole("combobox", { name: "语言" }), "English");
     await page.getByRole("button", { name: "Appearance" }).click();
     await page.getByRole("radio", { name: "Dark" }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();

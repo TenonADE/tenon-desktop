@@ -4,27 +4,28 @@ import { setAgentApproval } from "@/state/actions";
 import type { HostState } from "@/state/store";
 import { useT } from "@/i18n";
 
-export function AgentApprovalSettings({ host }: { host: HostState }) {
+export function AgentApprovalSettings({ host, disabled = false }: { host: HostState; disabled?: boolean }) {
   const t = useT();
   const { id: hostId, agentApproval: approval } = host;
   if (!host.features.agentApproval) return null;
+  const locked = disabled || approval?.readOnly;
   return (
     <>
       <Toggle
         label={t("settings.agentApprovalSessions")}
         description={t("settings.agentApprovalSessionsDesc")}
         checked={approval?.sessions}
-        disabled={approval?.readOnly}
+        disabled={locked}
         onChange={(sessions) => void setAgentApproval(hostId, { sessions })}
       />
       <Toggle
         label={t("settings.agentApprovalSuper")}
         description={t("settings.agentApprovalSuperDesc")}
         checked={approval?.superAgent}
-        disabled={approval?.readOnly}
+        disabled={locked}
         onChange={(superAgent) => void setAgentApproval(hostId, { superAgent })}
       />
-      {approval?.readOnly && <p role="note" className="text-meta text-fg-muted">{t("settings.agentApprovalDenied")}</p>}
+      {approval?.readOnly && <p role="note" className="pb-2 text-meta text-fg-muted">{t("settings.agentApprovalDenied")}</p>}
     </>
   );
 }

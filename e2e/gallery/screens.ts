@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { entries, mockOnline, openFromSearch, seedLanguage, send, showActivity, stop, tenon, withDesktop } from "../desktop";
+import { chooseOption, entries, mockOnline, openFromSearch, seedLanguage, send, showActivity, stop, tenon, withDesktop } from "../desktop";
 import { withPackaged } from "./packaged";
 
 const out = process.env.GALLERY!;
@@ -77,8 +77,8 @@ mock("pages", async (page) => {
   await both(page, "plugins");
   await page.keyboard.press("ControlOrMeta+,");
   const sections = page.getByRole("group", { name: "设置分类" }).getByRole("button");
-  for (const [id, name] of [["general", "通用"], ["appearance", "外观"], ["assistant", "助手"], ["computers", "电脑与连接"], ["domo", "Domo 与交办"], ["updates", "更新与日志"]] as const) {
-    await sections.filter({ hasText: name }).click();
+  for (const [id, name] of [["general", "通用"], ["appearance", "外观"], ["assistant", "助手"], ["computers", "电脑与连接"], ["domo", "Domo 与交办"], ["updates", "更新"], ["logs", "日志"]] as const) {
+    await sections.filter({ hasText: name }).first().click();
     await expect(page.getByRole("region", { name: "设置" }).getByRole("heading", { name, level: 3 })).toBeVisible();
     await both(page, "settings-" + id);
   }
@@ -93,7 +93,7 @@ test("english", () => withDesktop("mock", async (start) => {
   const page = await start();
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.getByRole("button", { name: "设置", exact: true }).click();
-  await page.getByRole("combobox", { name: "语言" }).selectOption("en");
+  await chooseOption(page, page.getByRole("combobox", { name: "语言" }), "English");
   await page.keyboard.press("Escape");
   await page.getByRole("navigation").first().locator("[data-session-id]").first().click();
   await page.waitForTimeout(600);
@@ -187,7 +187,7 @@ test("packaged", () => withDesktop("gallery", async (_start, home) => {
     await expect(page.locator(".tn-feed .prose-tn")).toContainText("官网");
     await both(page, "packaged-chat");
     await page.keyboard.press("ControlOrMeta+,");
-    await page.getByRole("group", { name: "设置分类" }).getByRole("button").filter({ hasText: "更新与日志" }).click();
+    await page.getByRole("group", { name: "设置分类" }).getByRole("button", { name: "更新", exact: true }).click();
     await page.waitForTimeout(500);
     await both(page, "packaged-updates");
   });
