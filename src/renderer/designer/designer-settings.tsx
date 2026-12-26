@@ -1,4 +1,4 @@
-// 设置页的“设计版”分类：切换演示数据、叠加异常情况、复制触发词、更新设计版。文字只有中文。
+// 设置页的“设计版”分类：切换演示数据、叠加异常情况、更新设计版、复制触发词。文字只有中文。
 import { CopyIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { SettingsGroup, SettingsRow } from "@/components/settings/group";
@@ -120,6 +120,7 @@ export function DesignerSettings() {
           <Toggle key={key} label={label} description={description} checked={demo[key]} onChange={(on) => useDemo.setState({ [key]: on })} />
         ))}
       </SettingsGroup>
+      <Update />
       <SettingsGroup title="可以试的话" note="点一下复制，粘到对话里发送。" flush>
         <ul className="flex flex-col">
           {PHRASES.map(([phrase, effect]) => (
@@ -136,7 +137,6 @@ export function DesignerSettings() {
           ))}
         </ul>
       </SettingsGroup>
-      <Update />
     </>
   );
 }
