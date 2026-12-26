@@ -92,6 +92,11 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
     const allow = settings.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" });
     await expect(allow).not.toBeChecked();
     await expect(settings.getByRole("img", { name: "配对二维码" })).toHaveCount(0);
+    const away = settings.getByRole("region", { name: "外出连接" });
+    await away.getByRole("button", { name: "查看安装步骤" }).click();
+    await expect(away.getByRole("link", { name: "在电脑下载安装" })).toHaveAttribute("href", "https://tailscale.com/download");
+    await expect(allow).not.toBeChecked();
+    await away.getByRole("button", { name: "完成" }).click();
     await settings.getByRole("button", { name: "开启并生成邀请" }).click();
     await expect(allow).toBeChecked();
     await expect(settings.getByText(/连接是单向的/)).toBeVisible();
@@ -103,6 +108,12 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
     await shot(page, "computers-network");
     await allow.click();
     await expect(settings.getByLabel("生成的配对链接")).toHaveCount(0);
+    await allow.click();
+    await away.getByRole("button", { name: "查看安装步骤" }).click();
+    await away.getByRole("button", { name: "刷新" }).click();
+    await expect(away.getByText(/尚未检测到这台电脑的 Tailscale 地址/)).toBeVisible();
+    await shot(page, "computers-away");
+    await allow.click();
 
     await settings.getByRole("button", { name: "撤销 Demo tablet" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "撤销" }).click();

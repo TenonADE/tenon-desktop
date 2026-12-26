@@ -32,6 +32,14 @@ it("后台服务不支持时不显示 relay 设置，内网开关照常，且无
   expect(html).not.toContain("bg-sunken");
 });
 
+it("本机能识别 Tailscale 时只提示接收方验证，不展示地址或宣称已连接", () => {
+  const lanStatus = { type: "LanStatus", enabled: true, port: 43127 } as const;
+  expect(panel(false, { lanStatus })).toContain("尚未检测到这台电脑的 Tailscale 地址");
+  const html = panel(false, { lanStatus: { ...lanStatus, tailscaleAddress: "100.80.1.1:43127" } });
+  expect(html).toContain("请在接收设备上验证能否连通");
+  expect(html).not.toContain("100.80.1.1");
+});
+
 it("内网和 relay 任一开启就能生成邀请", () => {
   const relayStatus: RelayStatus = { type: "RelayStatus", enabled: true, url, state: "online" };
   expect(panel(false)).toContain("开启并生成邀请");
