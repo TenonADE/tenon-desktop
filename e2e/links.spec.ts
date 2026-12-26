@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { computerName, freePort, openAddComputer, send, stop, tenon, withDesktop } from "./desktop";
+import { computerName, freePort, newAgent, openAddComputer, send, stop, tenon, withDesktop } from "./desktop";
 
 const shots = "/tmp/tn-w2-links";
 const shot = (page: Page, name: string) => page.screenshot({ path: join(shots, name + ".png"), animations: "disabled" });
@@ -33,10 +33,11 @@ function prepare(home: string, name: string) {
 
 test.beforeAll(() => { mkdirSync(shots, { recursive: true }); });
 
-test("非仓库文件夹里点文件名展开本轮补丁，步骤和改动卡都不跳 Git", async () => {
+test("Domo 自己的文件夹点文件名展开本轮补丁，普通项目仍可打开子仓库", async () => {
   await withDesktop("links-folder", async (start, home) => {
     const folder = join(home, "notes");
     mkdirSync(join(folder, "src"), { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: join(folder, "src") });
     tenon(home, "project", "add", folder);
     const daemon = await startDaemon(home);
     try {
@@ -44,6 +45,10 @@ test("非仓库文件夹里点文件名展开本轮补丁，步骤和改动卡�
       await expect(page.getByRole("navigation").getByText("notes")).toBeVisible();
       await send(page, "改一下入口");
       const card = feed(page).getByRole("region", { name: "1 个文件有改动" });
+      await card.getByRole("link", { name: "在 Git 中查看 src/main.ts" }).click();
+      await expect(web(page).locator('[data-path="main.ts"]')).toBeVisible();
+      await newAgent(page, "桌面界面", ["notes"], "启用 Domo");
+      await send(page, "改一下入口");
       await card.getByText("main.ts", { exact: true }).click();
       await expect(card).toContainText('const name = "Tenon";');
       await expect(card.getByRole("link")).toHaveCount(0);

@@ -3,7 +3,7 @@ import type { PluginLink } from "@tenonade/protocol";
 import { useContext, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { openerFor, openTarget } from "@/state/panels";
-import { sessionProject, useApp, useSlice } from "@/state/store";
+import { isScratch, sessionProject, useApp, useSlice } from "@/state/store";
 import { ThreadContext } from "./scope";
 
 type FileTarget = Extract<PluginLink, { type: "file" | "diff" }>;
@@ -13,8 +13,9 @@ export function useCanOpen(type: FileTarget["type"]): boolean {
   const { sessionId } = useContext(ThreadContext);
   return useApp((state) => {
     if (!sessionId || !openerFor(state, type)) return false;
-    // 有文件面板不代表对话目录是仓库，Domo 自己的目录通常只有文档和截图。
-    return type === "file" || !!state.sessions[sessionId]?.session?.workspace?.worktree || !!sessionProject(state, sessionId)?.repository;
+    // 登记的项目还可能包含子仓库。只排除没有仓库的私有目录。
+    const project = sessionProject(state, sessionId);
+    return type === "file" || !isScratch(project) || !!project?.repository || !!state.sessions[sessionId]?.session?.workspace?.worktree;
   });
 }
 
