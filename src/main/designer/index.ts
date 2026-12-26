@@ -5,8 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import type { LogStatus } from "@tenonade/protocol";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, type BackgroundChange, type BackgroundState, type SessionNotification, type UpdateRequest, type UpdateState } from "../../shared/bridge";
-import { DesignChannels, type DesignInfo, type Feedback, type FeedbackImage } from "../../shared/design";
+import { Channels, PANEL_SCHEME, type BackgroundChange, type BackgroundState, type SessionNotification, type UpdateRequest, type UpdateState } from "../../shared/bridge";
+import { DesignChannels, type DesignInfo, type Feedback, type FeedbackImage, type MainReply, type StatePreparation } from "../../shared/design";
 import { isLanguagePreference } from "../../shared/i18n";
 import { effectiveAppearance, exportTheme, type ImportThemeResult, type ThemeState } from "../../shared/theme";
 import { initLanguage, languageState, setLanguage, t } from "../language";
@@ -34,13 +34,14 @@ if (!app.commandLine.hasSwitch("user-data-dir")) {
 }
 
 /** 正式版的更新、后台服务和日志在这里只是演示，改动都在内存里。 */
-const demo = {
+const initialDemo = () => ({
   update: { channel: "stable", current: "0.2.0", newer: false, targets: {} } as UpdateState,
   background: { keepRunning: true, autostart: false, tool: { installed: false, path: "~/.local/bin/tenon" } } as BackgroundState,
   logs: { type: "LogStatus", testEnabled: false, sizeBytes: 3_400_000, writeStopped: false } as LogStatus,
   directories: ["/Users/demo/Developer/new-app", "/Users/demo/Developer/shop", "/Users/demo/Documents/notes"],
   picked: 0,
-};
+});
+let demo = initialDemo();
 
 async function demoUpdates(request: UpdateRequest, progress: (percent: number) => void): Promise<UpdateState> {
   if (request.action === "check") {
@@ -61,6 +62,20 @@ async function demoUpdates(request: UpdateRequest, progress: (percent: number) =
     return { ...demo.update, outcome: { state: "success", version: request.version } };
   }
   return demo.update;
+}
+
+/** 正在看的状态要求的回应，见 renderer/designer/states。 */
+let replies: MainReply[] = [];
+
+const findReply = (channel: string, request: unknown) => replies.findLast(({ call, when = {} }) => Channels[call] === channel
+  && Object.entries(when).every(([key, value]) => (request as Record<string, unknown> | undefined)?.[key] === value));
+
+async function answer(reply: MainReply, progress: (percent: number) => void, run: () => unknown): Promise<unknown> {
+  if (reply.progress !== undefined) progress(reply.progress);
+  if (reply.hang) return new Promise(() => {});
+  if (reply.delay) await delay(reply.delay);
+  if (reply.fail !== undefined) throw new Error(reply.fail);
+  return "result" in reply ? reply.result : run();
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -91,7 +106,9 @@ if (!app.requestSingleInstanceLock()) {
     window.on("page-title-updated", (event) => event.preventDefault());
     window.once("ready-to-show", () => {
       confirmUpdate();
-      window.show();
+      // 自动检查时几个窗口一起开，不抢前台。
+      if (process.argv.includes("--background")) window.showInactive();
+      else window.show();
     });
     // 外部链接交给系统浏览器，页面本身不跳转。
     window.webContents.setWindowOpenHandler(({ url }) => {
@@ -157,6 +174,11 @@ if (!app.requestSingleInstanceLock()) {
             accelerator: "CmdOrCtrl+Shift+F",
             click: () => mainWindow?.webContents.send(DesignChannels.openFeedback),
           },
+          ...([["上一个状态", "Left", -1], ["下一个状态", "Right", 1]] as const).map(([label, arrow, by]) => ({
+            label,
+            accelerator: `CmdOrCtrl+Alt+${arrow}`,
+            click: () => mainWindow?.webContents.send(DesignChannels.step, by),
+          })),
           { type: "separator" },
           { role: "reload", label: t("menu.reload") },
           { role: "forceReload", label: t("menu.forceReload") },
@@ -188,12 +210,26 @@ if (!app.requestSingleInstanceLock()) {
   function handle<Args extends unknown[]>(channel: string, run: (window: BrowserWindow, ...args: Args) => unknown) {
     ipcMain.handle(channel, (event, ...args) => {
       if (!mainWindow || !fromWindow(event)) throw new Error(t("main.invalidPage"));
-      return run(mainWindow, ...args as Args);
+      const window = mainWindow;
+      const reply = findReply(channel, args[0]);
+      return reply ? answer(reply, sendTo(window, channel), () => run(window, ...args as Args)) : run(window, ...args as Args);
     });
   }
 
   const sendTo = (window: BrowserWindow, channel: string) => (percent: number) => {
     if (!window.isDestroyed()) window.webContents.send(channel, percent);
+  };
+
+  /** 换大小之前的窗口，离开状态后恢复。 */
+  let ownBounds: Electron.Rectangle | undefined;
+  const resize = (window: BrowserWindow, size: StatePreparation["size"]) => {
+    if (size) {
+      ownBounds ??= window.getBounds();
+      window.setContentSize(...size);
+    } else if (ownBounds) {
+      window.setBounds(ownBounds);
+      ownBounds = undefined;
+    }
   };
 
   void app.whenReady().then(async () => {
@@ -293,6 +329,19 @@ if (!app.requestSingleInstanceLock()) {
     handle(DesignChannels.pending, () => pendingFeedback());
     handle(DesignChannels.check, () => checkUpdate());
     handle(DesignChannels.install, (window) => installUpdate(sendTo(window, DesignChannels.progress)));
+    handle(DesignChannels.prepare, (window, state: StatePreparation) => {
+      ({ replies } = state);
+      demo = initialDemo();
+      resize(window, state.size);
+    });
+    handle(DesignChannels.hover, ({ webContents }, x: number, y: number) => {
+      const zoom = webContents.getZoomFactor();
+      webContents.sendInputEvent({ type: "mouseMove", x: Math.round(x * zoom), y: Math.round(y * zoom) });
+    });
+    handle(DesignChannels.inPanel, async ({ webContents }, code: string) => {
+      const frames = webContents.mainFrame.frames.filter(({ url }) => url.startsWith(PANEL_SCHEME + ":"));
+      return (await Promise.all(frames.map((frame) => frame.executeJavaScript(code)))).find(Boolean);
+    });
 
     void cleanStages().catch((error) => console.error("Update cleanup failed", error));
     void flushFeedback();

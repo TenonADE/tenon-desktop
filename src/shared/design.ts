@@ -1,5 +1,7 @@
 // 设计版专用：主进程、preload、渲染层共用的通道和类型。只在 feat/design-app 分支里，正式构建不引用。
 
+import type { Channels } from "./bridge";
+
 export const DesignChannels = {
   info: "design:info",
   capture: "design:capture",
@@ -10,6 +12,11 @@ export const DesignChannels = {
   progress: "design:update:progress",
   /** 主进程菜单里的“反馈”，快捷键 ⇧⌘F。 */
   openFeedback: "design:feedback:open",
+  prepare: "design:state:prepare",
+  hover: "design:state:hover",
+  inPanel: "design:state:in-panel",
+  /** 主进程菜单里的“上一个状态”“下一个状态”，参数是 -1 或 1。 */
+  step: "design:state:step",
 } as const;
 
 export interface DesignInfo {
@@ -59,6 +66,8 @@ export interface Feedback {
     theme: string;
     size: string;
     window: { width: number; height: number };
+    /** 正在看“状态”列表里的哪一个。 */
+    state?: { id: string; title: string };
   };
 }
 
@@ -74,6 +83,35 @@ export interface DemoSettings {
   failing: boolean;
 }
 
+/** 怎么回应一次调用。只写 delay 时晚一点照常返回。 */
+export interface Reply<Result = unknown> {
+  /** 一直不返回，停在加载中。 */
+  hang?: true;
+  /** 毫秒。 */
+  delay?: number;
+  /** 失败。命令填错误码，主进程填错误说明。 */
+  fail?: string;
+  /** 命令失败的说明，省略时显示错误码。 */
+  message?: string;
+  result?: Result;
+}
+
+/** 替主进程回应 window.tenon 的一次调用，后写的优先。 */
+export interface MainReply extends Reply {
+  call: keyof typeof Channels;
+  /** 只管第一个参数里带这些值的调用，例如 { action: "check" }。 */
+  when?: Record<string, unknown>;
+  /** 先推送的下载进度，只用于 updates。 */
+  progress?: number;
+}
+
+/** 载入一个状态之前要主进程准备的。 */
+export interface StatePreparation {
+  replies: MainReply[];
+  /** 窗口内容的宽高，省略时恢复原来的大小。 */
+  size?: [width: number, height: number];
+}
+
 export interface DesignBridge {
   info(): Promise<DesignInfo>;
   /** 窗口当前画面，PNG。 */
@@ -87,6 +125,13 @@ export interface DesignBridge {
   /** 下载并重启到上次 check 查到的版本。失败时抛错。 */
   install(progress: (percent: number) => void): Promise<void>;
   onOpenFeedback(listener: () => void): () => void;
+  /** 换上这个状态要的主进程回应和窗口大小，演示的更新、后台服务和日志恢复初始。 */
+  prepare(state: StatePreparation): Promise<void>;
+  /** 把鼠标移到窗口里的这个位置，悬停样式和真的一样。 */
+  hover(x: number, y: number): Promise<void>;
+  /** 在显示着的面板网页里逐个运行一段脚本，返回第一个真值。 */
+  inPanel(code: string): Promise<unknown>;
+  onStep(listener: (by: number) => void): () => void;
 }
 
 declare global {

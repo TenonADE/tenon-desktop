@@ -11,6 +11,7 @@ import { useShell } from "../state/shell";
 import { updateHost } from "../state/store";
 import { useDemo, useDesignUpdate } from "./demo";
 import { addCredit, applyEdits, handlePanel, installPlugins, isPanelCommand } from "./panels/host";
+import { beginState, intercept, runState } from "./states/kit/run";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -85,6 +86,9 @@ function patch(): void {
   };
 
   proto["handle"] = function (this: MockDaemon, connection, command) {
+    return intercept(this, command, () => demoHandle.call(this, connection, command));
+  };
+  const demoHandle = function (this: MockDaemon, ...[connection, command]: Parameters<typeof handle>): ReturnType<typeof handle> {
     if (useDemo.getState().failing && !READS.test(command.type) && !isPanelCommand(command.type)) throw commandError("DemoFailure", "演示：操作失败");
     const panel = handlePanel(this, this === local, connection, command);
     if (panel) return panel;
@@ -313,7 +317,7 @@ function checkOnStart(): void {
 
 export function designHosts(): Host[] {
   patch();
-  checkOnStart();
+  if (!beginState()) checkOnStart();
   daemons.clear();
   signedOut.clear();
   const hosts = { fresh, started, daily: createDemoHosts, many }[useDemo.getState().mode]();
@@ -328,5 +332,6 @@ export function designHosts(): Host[] {
       if (next.loggedOut !== prev.loggedOut) signOut(daemon, next.loggedOut);
     }
   });
+  runState(hosts);
   return hosts;
 }

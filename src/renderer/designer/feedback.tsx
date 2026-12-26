@@ -22,6 +22,8 @@ import { titleOf, useApp } from "@/state/store";
 import { useTheme } from "@/theme";
 import { useDemo } from "./demo";
 import { matchMarks, overlayNames, snapshotElements, type SnapshotElement, type Stroke } from "./marks";
+import { showBar } from "./states/kit/bar";
+import { currentState } from "./states/kit/run";
 
 const MAX_IMAGES = 6;
 /** 云端每个文件的上限。 */
@@ -37,6 +39,7 @@ function readContext(): Feedback["context"] {
   const { page, selectedId, sessions } = useApp.getState();
   const theme = useTheme.getState();
   const appearance = effectiveAppearance(theme);
+  const state = currentState();
   const dark = appearance === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : appearance === "dark";
   return {
     page: page === "settings" ? `settings/${useShell.getState().settings}` : page ?? (selectedId ? "session" : "draft"),
@@ -44,6 +47,7 @@ function readContext(): Feedback["context"] {
     overlays: overlayNames(), demo: useDemo.getState(), language: intlLocale(),
     appearance: dark ? "dark" : "light", theme: theme.themeId, size: theme.size,
     window: { width: innerWidth, height: innerHeight },
+    ...(state && { state: { id: state.id, title: state.title } }),
   };
 }
 
@@ -281,6 +285,7 @@ export function FeedbackButton() {
     if (busy.current) return;
     busy.current = true;
     try {
+      await showBar(false);
       // 先记位置再截图，这期间不动焦点，打开着的菜单和弹窗才会留在图里。
       const [elements, context] = [snapshotElements(), readContext()];
       const image = await loadImage(new Blob([await window.tenonDesign!.capture() as BlobPart]));
@@ -288,6 +293,7 @@ export function FeedbackButton() {
       setOpen(true);
     } catch (error) {
       busy.current = false;
+      void showBar(true);
       toastError("没截到窗口画面", reasonOf(error));
     }
   };
@@ -298,6 +304,7 @@ export function FeedbackButton() {
     URL.revokeObjectURL(shot!.image.src);
     setShot(undefined);
     busy.current = false;
+    void showBar(true);
   };
   return (
     <>

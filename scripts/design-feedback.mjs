@@ -56,6 +56,7 @@ function summary(id) {
     `时间：${clean(feedback.createdAt)}`,
     `设计版：${clean(feedback.build)}　提交：${clean(feedback.commit)}`,
     `页面：${[feedback.context?.page, feedback.context?.sessionTitle, ...(feedback.context?.overlays ?? [])].map(clean).filter(Boolean).join(" > ")}`,
+    ...(feedback.context?.state ? [`状态：${clean(feedback.context.state.title)}（${clean(feedback.context.state.id)}）`] : []),
     ...scene(feedback.context),
     "说明：",
     // 逐行缩进，说明文字不会冒充摘要里的其他字段

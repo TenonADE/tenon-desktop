@@ -12,6 +12,7 @@ import { useEscape } from "@/components/use-escape";
 import { DesignerSettings } from "@/designer/designer-settings";
 import { IconsPage } from "@/designer/icons-page";
 import { DESIGN_SECTIONS } from "@/designer/nav";
+import { StatesPage } from "@/designer/states/kit/states-page";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
@@ -219,6 +220,8 @@ export function SettingsPage() {
   let body;
   if (import.meta.env.VITE_DESIGN && section === "designer") {
     body = <DesignerSettings />;
+  } else if (import.meta.env.VITE_DESIGN && section === "states") {
+    body = <StatesPage />;
   } else if (import.meta.env.VITE_DESIGN && section === "icons") {
     body = <IconsPage />;
   } else if (section === "general") {

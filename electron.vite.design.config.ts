@@ -36,7 +36,11 @@ export default defineConfig({
   renderer: {
     define: { "import.meta.env.VITE_DESIGN": "true" },
     resolve: { alias: { "@": resolve(__dirname, "src/renderer") } },
-    plugins: [iconUsage(), sourceMarks(), react(), tailwindcss()],
+    plugins: [iconUsage(), sourceMarks(), react(), tailwindcss(), {
+      // 看某个状态时，先换掉 localStorage 再运行 App。
+      name: "tenon-design-boot",
+      transformIndexHtml: { order: "pre", handler: () => [{ tag: "script", attrs: { type: "module", src: "/designer/states/kit/boot.ts" }, injectTo: "body-prepend" }] },
+    }],
     // 内置插件的网页。
     publicDir: stagePluginPages(__dirname),
     build: { outDir: "out-design/renderer" },
