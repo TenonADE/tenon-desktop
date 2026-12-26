@@ -3,16 +3,24 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { DelegationCard } from "./delegation-entries";
 
+const work: DelegationItem["delegation"] = {
+  type: "Delegation", id: "d", rootSessionId: "s", parentSessionId: "s", childSessionId: "c", depth: 1, deviceId: "dev", runtimeId: "r", projectId: "p", state: "completed", revision: 1,
+};
+
 const card = (receipt?: Partial<DelegationReceipt>, extra: Partial<DelegationItem> = {}) => renderToStaticMarkup(<DelegationCard sessionId="s" item={{
   type: "delegation", id: "work", turnId: "t", status: "completed", task: "跑测试", notification: "after_turn",
-  delegation: { type: "Delegation", id: "d", rootSessionId: "s", parentSessionId: "s", childSessionId: "c", depth: 1, deviceId: "dev", runtimeId: "r", projectId: "p", state: "completed", revision: 1 },
+  delegation: work,
   ...(receipt && { receipt: { turnId: "t1", revision: 1, status: "completed", text: "通过", ...receipt } }), ...extra,
 }} />);
 
-it("写明结果有没有交给发起的对话", () => {
-  expect(card({ deliveredToTurnId: "t2" })).toContain("结果已交给本对话");
+it("尚未确认送达时直接提示，交付记录默认收起", () => {
+  const delivered = card({ deliveredToTurnId: "t2" }, {
+    delegation: { ...work, base: { type: "Commit", value: "123456789" }, workspace: { path: "/worktrees/only-this-task", repositories: ["repo"], notice: "" } },
+  });
+  expect(delivered).toContain("任务详情");
+  expect(delivered).not.toMatch(/结果已交给|1234567|\/worktrees\/only-this-task/);
   expect(card({})).toContain("本对话尚未确认收到结果");
-  expect(card(undefined, { notification: "none" })).toContain("结果不会自动交回");
+  expect(card(undefined, { notification: "none" })).toContain("任务详情");
 });
 
 it("还没有完整的结果时不提送达", () => {
@@ -20,13 +28,27 @@ it("还没有完整的结果时不提送达", () => {
 });
 
 it("状态未知时正文只显示说明，daemon 的原文放在悬停里", () => {
-  const delegation: DelegationItem["delegation"] = {
-    type: "Delegation", id: "d", rootSessionId: "s", parentSessionId: "s", childSessionId: "c", depth: 1, deviceId: "dev", runtimeId: "r", projectId: "p", state: "unknown", revision: 0,
-  };
-  const html = card(undefined, { reason: "Remote connection lost", delegation });
+  const html = card(undefined, { reason: "Remote connection lost", delegation: { ...work, state: "unknown" } });
   expect(html).toContain("核对不上最新进度");
   expect(html).toContain('title="Remote connection lost"');
   expect(html.replace(/<[^>]*>/g, "")).not.toContain("Remote connection lost");
+});
+
+it("待授权的档位、失败原因和需用户决定的事项无需展开详情", () => {
+  const waiting = card(undefined, { delegation: {
+    ...work, state: "queued", childSessionId: undefined,
+    permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access" },
+  } });
+  expect(waiting).toContain("等待授权");
+  expect(waiting).toContain("完全放手");
+
+  const failed = card({
+    reason: "测试运行失败",
+    summary: { submitted: true, outcome: "blocked", text: "复现后遇到阻碍", decision: "确认是否更换测试数据" },
+  }, { delegation: { ...work, state: "failed" } });
+  expect(failed).toContain("测试运行失败");
+  expect(failed).toContain("复现后遇到阻碍");
+  expect(failed).toContain("确认是否更换测试数据");
 });
 
 it("没有提交结论时，有回复、只有原因、什么都没有用同一句说明", () => {

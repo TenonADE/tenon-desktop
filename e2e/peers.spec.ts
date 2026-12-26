@@ -354,11 +354,16 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       tenon(home, "delegate", "--from", parent.id, "--id", "check", "--peer", peerB, "--runtime", runtimes[0]!.id,
         "--project", projectB.id, "--task", "需要审批：核对 B 机测试命令");
 
-      // 父卡片显示目标机、实际权限、授权档、基线短号和待办数量，不显示审批原文。
+      // 父卡片显示目标机、实际权限、授权档和待办数量，基线短号在任务详情里。
       const card = page.getByRole("button", { name: "交给 Worker · b-host" });
-      for (const text of ["等待输入", "权限：让助手自己判断", "授权：协作", head.slice(0, 7), "待审批 1", "到 b-host 上处理"]) {
+      for (const text of ["等待输入", "权限：让助手自己判断", "授权：协作", "待审批 1", "到 b-host 上处理"]) {
         await expect(card).toContainText(text);
       }
+      const details = page.getByRole("button", { name: "任务详情" });
+      await expect(details).toHaveAttribute("aria-expanded", "false");
+      await details.click();
+      await expect(page.getByText(new RegExp(`任务起点.*${head.slice(0, 7)}`))).toBeVisible();
+      await details.click();
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
       await shot(page, "peers-card-pending");
