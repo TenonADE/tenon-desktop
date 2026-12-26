@@ -110,7 +110,7 @@ export function ActionButton(props: ActionProps) {
 }
 
 /** 动作表单：只有文本、布尔、枚举和宿主选择器，按清单字段原生渲染。 */
-export function ActionForm({ initial, ...props }: ActionProps & { initial?: PluginActionValues }) {
+export function ActionForm({ initial, className, ...props }: ActionProps & { initial?: PluginActionValues; className?: string }) {
   const { action } = props;
   const { busy, result, title, run, dialog } = useAction(props);
   const t = useT();
@@ -123,7 +123,7 @@ export function ActionForm({ initial, ...props }: ActionProps & { initial?: Plug
   }
 
   return (
-    <form aria-label={t("plugin.actionLabel", { title })} onSubmit={submit} className="flex flex-col gap-1.5 rounded-md bg-sunken p-2.5">
+    <form aria-label={t("plugin.actionLabel", { title })} onSubmit={submit} className={cn("flex flex-col gap-1.5 rounded-md bg-sunken p-2.5", className)}>
       {action.fields.map((field) => (
         <Field key={field.id} hostId={props.hostId} field={field} value={values[field.id] ?? fieldDefault(field)}
           onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />

@@ -4,7 +4,7 @@ import {
   type Icon as IconType,
 } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
-import { TopBar } from "@/components/top-bar";
+import { PageHeading, TopBar, pageColumn } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Toggle } from "@/components/ui/toggle";
@@ -273,11 +273,10 @@ export function SettingsPage() {
 
   return (
     <section aria-label={t("settings.title")} className="@container flex min-h-0 flex-1 flex-col">
-      <TopBar hostId={HOST_SCOPED.has(section) ? host.id : LOCAL_HOST}>
-        <div className="mr-2 min-w-0 flex-1"><h3 className="mx-auto max-w-[720px] truncate text-page">{t(current.label)}</h3></div>
-      </TopBar>
+      <TopBar hostId={HOST_SCOPED.has(section) ? host.id : LOCAL_HOST} />
+      <PageHeading title={t(current.label)} as="h3" width="max-w-[768px]" />
       <div ref={contentRef} key={`${section}:${activeDetail ? triggerKeyOf(activeDetail) : "list"}`} className="quiet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[768px] px-6 pt-1 pb-8">{body}</div>
+        <div className={cn(pageColumn, "max-w-[768px] pb-8")}>{body}</div>
       </div>
     </section>
   );

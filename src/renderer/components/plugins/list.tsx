@@ -8,9 +8,10 @@ import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
-import { TopBar } from "@/components/top-bar";
+import { PageHeading, TopBar, pageColumn } from "@/components/top-bar";
 import { useEscape } from "@/components/use-escape";
 import { localized, useT } from "@/i18n";
+import { cn } from "@/lib/cn";
 import { pluginPurpose } from "@/lib/plugins";
 import { errorText, inspectPlugin, setPage, setPluginEnabled } from "@/state/actions";
 import { chooseHost, pickPageHost, useShell, useShownHosts } from "@/state/shell";
@@ -38,17 +39,17 @@ function PluginCard({ host, plugin, onOpen }: { host: HostState; plugin: PluginI
   }
 
   return (
-    <li aria-label={t("plugin.itemLabel", { name })} className="flex min-w-0 items-start gap-3 rounded-lg bg-raised p-3.5">
+    <li aria-label={t("plugin.itemLabel", { name })} className="flex min-w-0 items-start gap-3 rounded-lg bg-raised p-4">
       <button
         type="button" onClick={onOpen} aria-label={t("pages.detailOf", { name })}
-        className="flex min-w-0 flex-1 flex-col items-start gap-1.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="flex min-w-0 flex-1 flex-col items-start gap-1 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span className="flex min-w-0 max-w-full items-center gap-2">
           <span className="min-w-0 truncate font-semibold text-fg">{name}</span>
           {plugin.builtin && <Pill className="shrink-0">{t("plugin.builtin")}</Pill>}
           <span className="shrink-0 text-meta text-fg-subtle">v{manifest.version}</span>
         </span>
-        {purpose && <span className="text-meta text-fg-muted">{purpose}</span>}
+        {purpose && <span className="wrap-anywhere text-meta text-fg-muted">{purpose}</span>}
         <PluginStatus status={plugin.status} />
       </button>
       {canTogglePlugin(host, plugin) && (
@@ -85,38 +86,43 @@ export function PluginsPage() {
   const current = selected ? plugins.find((plugin) => plugin.manifest.id === selected) : undefined;
   const back = () => (current ? setSelected(undefined) : setPage(undefined));
   useEscape(back);
+  const computer = <HostPicker ids={ids} value={host.id} onChange={(id) => { setSelected(undefined); pickPageHost("plugins", id); }} />;
   return (
     <section aria-label={t("pages.plugins")} className="@container flex min-h-0 flex-1 flex-col">
       <TopBar hostId={host.id}>
         <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={back}><ArrowLeftIcon />{t("pages.back")}</Button>
-        <HostPicker ids={ids} value={host.id} onChange={(id) => { setSelected(undefined); pickPageHost("plugins", id); }} />
       </TopBar>
-      <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
-        {current ? (
-          <PluginDetail key={current.manifest.id} plugin={current} host={host} onBack={back} />
-        ) : (
-          <div className="mx-auto max-w-[860px] px-6 pt-1 pb-6 @max-[480px]:px-4">
-            <div className="mb-4 flex min-w-0 items-center gap-3">
-              <h2 className="min-w-0 flex-1 text-page text-fg">{t("pages.plugins")}</h2>
-              {local && (
-                <Button className="bg-raised" disabled={picking} onClick={() => void pick()}>
-                  {picking ? <Spinner /> : <FolderOpenIcon />}{t("plugin.installFromDir")}
-                </Button>
+      {current ? (
+        <PluginDetail key={current.manifest.id} plugin={current} host={host} onBack={back} computer={computer} />
+      ) : (
+        <>
+          <PageHeading title={t("pages.plugins")} width="max-w-[860px]">
+            {computer}
+            {local && (
+              <Button size="sm" className="bg-raised" disabled={picking} onClick={() => void pick()}>
+                {picking ? <Spinner /> : <FolderOpenIcon />}{t("plugin.installFromDir")}
+              </Button>
+            )}
+          </PageHeading>
+          <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
+            <div className={cn(pageColumn, "max-w-[860px] pb-8")}>
+              {!local && <p role="note" className="mb-4 text-meta text-fg-muted">{host.features.builtinPlugins ? t("plugin.remoteNote", { name: host.name }) : t("plugin.readOnlyNote")}</p>}
+              {plugins.length ? (
+                <>
+                  <h3 className="mb-2 flex min-h-6 items-center px-1 text-meta font-medium text-fg-muted">{t("plugin.installedList")}</h3>
+                  <ul aria-label={t("plugin.installedList")} className="grid grid-cols-1 gap-3 @min-[640px]:grid-cols-2">
+                    {plugins.map((plugin) => (
+                      <PluginCard key={`${host.id}/${plugin.manifest.id}`} host={host} plugin={plugin} onOpen={() => setSelected(plugin.manifest.id)} />
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="text-meta text-fg-subtle">{t("plugin.none")}</p>
               )}
             </div>
-            {!local && <p role="note" className="mb-4 text-meta text-fg-muted">{host.features.builtinPlugins ? t("plugin.remoteNote", { name: host.name }) : t("plugin.readOnlyNote")}</p>}
-            {plugins.length ? (
-              <ul aria-label={t("plugin.installedList")} className="grid grid-cols-1 gap-2.5 @min-[640px]:grid-cols-2">
-                {plugins.map((plugin) => (
-                  <PluginCard key={`${host.id}/${plugin.manifest.id}`} host={host} plugin={plugin} onOpen={() => setSelected(plugin.manifest.id)} />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-meta text-fg-subtle">{t("plugin.none")}</p>
-            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
       {preview && <PreviewDialog path={preview.path} preview={preview.preview} onClose={() => setPreview(undefined)} />}
     </section>
   );

@@ -3,8 +3,9 @@ import { panelCapabilities } from "@tenonade/protocol/panel";
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HostPicker } from "@/components/computers/host-picker";
-import { TopBar } from "@/components/top-bar";
+import { PageHeading, TopBar, pageColumn } from "@/components/top-bar";
 import { localized, t } from "@/i18n";
+import { cn } from "@/lib/cn";
 import { setPage } from "@/state/actions";
 import { chooseHost, pickPageHost, useShownHosts } from "@/state/shell";
 import { LOCAL_HOST, pageId, parsePage, useApp, type AppState } from "@/state/store";
@@ -54,6 +55,7 @@ export function pluginPages(state: AppState, shown: string[], picked: Record<str
 export function PluginPageView({ page }: { page: NonNullable<AppState["page"]> }) {
   const { hostId, pluginId, viewId } = parsePage(page)!;
   const title = useApp((state) => pageTitle(state, page));
+  const native = useApp((state) => pageView(state, page)?.kind === "native");
   const shown = useShownHosts();
   const multi = useApp((state) => multiHostPage(state, pluginId, viewId));
   const ids = useApp(useShallow((state) => pageHostIds(state, shown, pluginId, viewId)));
@@ -66,15 +68,15 @@ export function PluginPageView({ page }: { page: NonNullable<AppState["page"]> }
   const state = usePanels(({ pages }) => pages[page]);
   const tab = useMemo(() => ({ id: page, pluginId, viewId, state }), [page, pluginId, viewId, state]);
   return (
-    <section aria-label={title} className="flex min-h-0 flex-1 flex-col">
-      <TopBar hostId={hostId}>
-        <h1 className="min-w-0 truncate text-title font-semibold">{title}</h1>
+    <section aria-label={title} className="@container flex min-h-0 flex-1 flex-col">
+      <TopBar hostId={hostId} />
+      <PageHeading title={title} as="h1" width="max-w-[1040px]">
         {!multi && <HostPicker ids={ids} value={hostId} onChange={(id) => {
           pickPageHost(`${pluginId}/${viewId}`, id);
           setPage(pageId(id, pluginId, viewId));
         }} />}
-      </TopBar>
-      <div className="min-h-0 flex-1">
+      </PageHeading>
+      <div className={cn("min-h-0 flex-1", native && [pageColumn, "max-w-[1040px]"])}>
         <PanelBody multiHost={multi && hostId === LOCAL_HOST} tab={tab} place={{ key: page, hostId }} find="pages" onUpdate={({ state: next }) => {
           if (next !== undefined) usePanels.setState(({ pages }) => ({ pages: { ...pages, [page]: next } }));
         }} />

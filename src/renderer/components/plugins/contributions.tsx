@@ -3,12 +3,12 @@ import { localized, useT } from "@/i18n";
 import { contributionRows, restartText } from "@/lib/plugins";
 
 /** 清单的贡献即权限，安装预览和插件详情共用。 */
-export function Contributions({ manifest }: { manifest: PluginManifest }) {
+export function Contributions({ manifest, showHeading = true }: { manifest: PluginManifest; showHeading?: boolean }) {
   const t = useT();
   const rows = contributionRows(manifest);
   return (
     <div className="text-meta">
-      <div className="mb-1 font-semibold text-link">{t("plugin.permissions")}</div>
+      {showHeading && <div className="mb-1 font-semibold text-link">{t("plugin.permissions")}</div>}
       {rows.length ? (
         <ul aria-label={t("plugin.contributionsOf", { name: localized(manifest.name) })} className="flex flex-col gap-1">
           {rows.map((row) => (
