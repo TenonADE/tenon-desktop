@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseVersion } from "../src/shared/version.ts";
@@ -13,6 +13,7 @@ const read = file => readFileSync(file, "utf8");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
 const core = ["desktop", "protocol", "daemon"];
+const gallery = resolve(desktop, "../gallery");
 const zip = "Tenon-arm64.zip";
 const tgz = "daemon-arm64.tgz";
 const args = process.argv.slice(2);
@@ -107,6 +108,7 @@ async function packAlpha() {
 
 async function verified(output) {
   step = "核对验收记录";
+  if (!existsSync(join(output, "gallery/index.html"))) throw new Error("缺少界面截图 gallery/index.html");
   const bytes = readFileSync(join(output, "manifest.json"));
   const sha = createHash("sha256").update(bytes).digest("hex");
   if (JSON.parse(read(join(output, "verified.json"))).manifestSha256 !== sha) throw new Error("verified.json 与 manifest.json 不一致");
@@ -171,6 +173,16 @@ async function promoteBuild(work, plugins, commits, version, output) {
   }
 }
 
+// 只留最近发布的内测版截图，新版发布成功后才删上一版。
+function keepGallery(output, version) {
+  step = "已发布，留存截图";
+  const name = version + ".html";
+  mkdirSync(gallery, { recursive: true });
+  copyFileSync(join(output, "gallery/index.html"), join(gallery, name));
+  for (const old of readdirSync(gallery)) if (old.endsWith(".html") && old !== name) rmSync(join(gallery, old));
+  console.log("截图留在 " + join(gallery, name));
+}
+
 async function release(work) {
   const retry = !dry && existsSync(pending) ? JSON.parse(read(pending)) : undefined;
   if (retry && retry.command !== command) throw new Error("请先完成 " + retry.command);
@@ -212,6 +224,7 @@ async function release(work) {
     "--notes", "macOS arm64", ...(parsed.channel === "stable" ? ["--latest"] : ["--prerelease", "--latest=false"]),
     "manifest.json", zip, tgz);
   rmSync(pending);
+  if (checked) keepGallery(output, version);
 }
 
 const work = action === "pack" ? undefined : mkdtempSync(join(tmpdir(), "tenon-release-"));
