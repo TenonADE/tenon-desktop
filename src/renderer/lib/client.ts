@@ -13,6 +13,7 @@ import {
   type Device,
   type HostRoutes,
   type JsonValue,
+  type ListChanged,
   type ListRuntimesResult,
   type OpenPluginPanel,
   type Message,
@@ -148,8 +149,8 @@ export interface ClientOptions {
   onPlugins?(update: PluginList | PluginUpdated): void;
   /** 已订阅的插件视图有变化，需要重新读取。 */
   onPluginView?(change: PluginViewChanged): void;
-  /** 已订阅的项目或任务列表有变化，需要重新读取。 */
-  onListChanged?(list: "projects" | "sessions"): void;
+  /** 已订阅的列表有变化，需要重新读取。 */
+  onListChanged?(list: ListChanged["list"]): void;
   /** 订阅任务列表后，某个会话的活动摘要有变化，整条替换。 */
   onActivity?(activity: ActivitySummary): void;
   /** 电脑推送了最新地址，要立即保存。 */

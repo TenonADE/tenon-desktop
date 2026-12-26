@@ -59,6 +59,58 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
   });
 });
 
+test("远程执行 · 授权升降档时刷新已打开的助手设置和新对话选择器", async () => {
+  await withDesktop("remote-access", async (start, home) => {
+    const homeB = join(home, "b");
+    mkdirSync(homeB);
+    const port = await freePort();
+    tenon(homeB, "lan", "enable", "--port", String(port));
+    const daemons = await Promise.all([peerDaemon(home, "a-host", "lead"), peerDaemon(homeB, "b-host", "worker")]);
+    try {
+      const invite = new URL(tenon(homeB, "pair").link);
+      invite.searchParams.set("addr", "127.0.0.1:" + port);
+      execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
+        env: { ...process.env, TENON_HOME: home }, input: invite.toString(), timeout: 20_000,
+      });
+      const { peerId }: PeerIdentity = tenon(home, "peer", "identity");
+      const grant = (access: PeerGrant["access"]) => tenon(homeB, "peer", "grant", "--access", access, "--", peerId);
+      const page = await start();
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      await page.getByRole("button", { name: "助手", exact: true }).click();
+      const group = page.getByRole("region", { name: "其他电脑上的助手" }).getByRole("group", { name: "b-host" });
+      const toggle = group.getByRole("checkbox");
+      await expect(toggle).toBeEnabled();
+      grant("read-only");
+      await expect(toggle).toBeDisabled({ timeout: 3000 });
+      await expect(group).toContainText("对方只给了只读权限");
+      await shot(page, "remote-access-read-only");
+      grant("collaborate");
+      await expect(group).toContainText("要对方给完全权限才能用", { timeout: 3000 });
+      await expect(toggle).toBeDisabled();
+      await shot(page, "remote-access-collaborate");
+      grant("full");
+      await expect(toggle).toBeEnabled({ timeout: 3000 });
+      await expect(group).not.toContainText("要对方给完全权限才能用");
+      await shot(page, "remote-access-full");
+
+      await page.getByRole("button", { name: "返回", exact: true }).click();
+      await page.getByRole("button", { name: "新对话", exact: true }).click();
+      await page.getByRole("main").locator("button[data-harness]").click();
+      const target = page.getByRole("menuitemradio", { name: /^b-host · worker/ });
+      await expect(target).toBeEnabled();
+      grant("read-only");
+      await expect(target).toContainText("对方只给了只读权限", { timeout: 3000 });
+      await expect(target).toBeDisabled();
+      await shot(page, "remote-access-picker-read-only");
+      grant("full");
+      await expect(target).toBeEnabled({ timeout: 3000 });
+      await shot(page, "remote-access-picker-full");
+    } finally {
+      await Promise.all(daemons.map(daemon => stop(daemon, "SIGTERM")));
+    }
+  });
+});
+
 test("远程执行 · 选另一台电脑的助手时原地开启，随后能在那台电脑上跑，也能启用那台的 Domo", async () => {
   await withDesktop("remote", async (start, home) => {
     const homeB = join(home, "b");
