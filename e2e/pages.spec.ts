@@ -41,10 +41,14 @@ test("模拟 daemon · 设置、插件和用量共用页标题样式，与各自
       { width: 760, height: 620, appearance: "dark", size: "large" },
     ] as const) {
       await resize(electron(), page, variant.width, variant.height);
-      await page.evaluate(({ appearance, size }) => window.tenon!.setTheme({ appearance, size }), variant);
-      await expect(page.locator("html")).toHaveAttribute("data-size", variant.size);
-
       await rail(page).getByRole("button", { name: "设置", exact: true }).click();
+      if (variant.size === "large") {
+        await section(page, "外观").click();
+        await page.getByRole("radio", { name: "深色", exact: true }).click();
+        await page.getByRole("radio", { name: "大", exact: true }).click();
+        await expect(page.locator("html")).toHaveAttribute("data-size", "large");
+        await section(page, "通用").click();
+      }
       const general = settings(page).getByRole("heading", { name: "通用", level: 3 });
       const expected = await measure(general, settings(page).getByRole("region", { name: "偏好" }));
       await noOverflow(page);

@@ -138,7 +138,12 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           {child && <CaretRightIcon aria-hidden className="size-icon shrink-0 text-fg-subtle group-hover:text-fg" />}
         </span>
         {approval && <p className="wrap-break-word text-ui text-status-waiting">{approval}</p>}
-        {failure && <p className="wrap-break-word text-ui text-status-error">{failure}</p>}
+        {failure && (
+          <p className="wrap-break-word text-ui text-status-error">
+            {receipt && !result && (!summary || summary === failure) && t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt")}
+            {failure}
+          </p>
+        )}
         {!result && summary && summary !== failure && (
           <p className="line-clamp-2 wrap-break-word text-ui text-fg-body">
             {receipt && <span className="text-fg-subtle">{t(receipt.partial ? "delegation.receiptPartial" : "delegation.receipt")}</span>}
