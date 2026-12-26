@@ -212,6 +212,20 @@ export function Thread({ sessionId }: { sessionId: string }) {
   // 打开会话时要定位的卡片，等它载入后再滚过去。
   const jumpToCard = useCallback((id: string, text?: string) => jump(id, revealSelector(id), text), [jump]);
   const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
+  // 贴底收到一批长问题时，从第一题开始读。翻看历史或恢复旧位置时不抢滚动。
+  const previousBatch = useRef(batchId);
+  useEffect(() => {
+    const fresh = batchId && batchId !== previousBatch.current;
+    previousBatch.current = batchId;
+    if (!fresh || !edges.end || target) return;
+    void nextFrame().then(() => {
+      const node = list.current?.getScrollableNode();
+      const card = node?.querySelector(revealSelector(batchId));
+      if (node && card && card.getBoundingClientRect().top < node.getBoundingClientRect().top) {
+        void jumpToCard(batchId);
+      }
+    });
+  }, [batchId, edges.end, target, jumpToCard]);
   const text = target?.text;
   // 搜到的消息可能很早，等后面的都载入再跳，否则刚跳到就算在末尾，会一路跟到底。
   const live = useSlice(sessionId, (slice) => slice.stream === "live");

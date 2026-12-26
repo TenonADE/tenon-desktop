@@ -40,7 +40,7 @@ test("提问卡 · 逐题选、再点取消、自己输入，只答一部分也�
     await expect(button(page, "发送")).toBeDisabled();
     await expect(question(page, "1. 首版支持哪种格式？").getByRole("radio").first()).toHaveAccessibleName(/^CSV\s*推荐\s*Excel/);
     const format = question(page, "1. 首版支持哪种格式？");
-    await format.scrollIntoViewIfNeeded();
+    await expect(format).toBeInViewport({ ratio: 1 });
     await shot(page, "question-batch-waiting");
     // 宽窗口下也分两行显示选项和取舍，说明与选项名左对齐。
     const title = (await format.getByText("CSV", { exact: true }).boundingBox())!;
