@@ -16,7 +16,7 @@ import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { hasChanges } from "@/lib/group-timeline";
-import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands } from "@/lib/overview";
+import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands, subagentSummary } from "@/lib/overview";
 import { quotaText } from "@/lib/runtime-status";
 import { defaultModelName, findModel } from "@/lib/session-config";
 import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } from "@/lib/steps";
@@ -216,7 +216,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
           leave();
           openSession(item.childSessionId);
         }}>
-          {firstLine(item.task) || item.reason || t("common.unnamedSession")}
+          {subagentSummary(item) || t("common.unnamedSession")}
         </Row>
       ))}
     </Section>

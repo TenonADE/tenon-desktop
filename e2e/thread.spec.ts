@@ -7,6 +7,24 @@ const top = async (target: Locator) => Math.round((await target.boundingBox())!.
 const open = (page: Page, title: string) => page.getByRole("navigation").getByText(title, { exact: true }).click();
 /** 侧栏每个项目先显示 5 条，较早的任务要展开才点得到。 */
 const showOlder = (page: Page) => page.getByRole("navigation").getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
+test("任务过程 · 连续补录的子助手收起显示，展开按结果进入子对话", async () => {
+  await withDesktop("mock", async start => {
+    const page = await start();
+    await send(page, "核对各项界面改动");
+    const group = feed(page).getByRole("button", { name: "7 个子助手已完成" });
+    const result = feed(page).getByRole("button", { name: "左右侧栏底色已对齐" });
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expect(result).toHaveCount(0);
+    await shot(page, "subagents-folded");
+    await group.click();
+    await expect(result).toBeVisible();
+    await expect(feed(page)).not.toContainText("Original subtask");
+    await shot(page, "subagents-expanded");
+    await result.click();
+    await expect(feed(page).getByText("左右侧栏底色已对齐", { exact: true })).toBeVisible();
+  });
+});
+
 /** 用真实滚轮往上翻，和用户操作一致。 */
 async function wheel(page: Page, by: number) {
   await feed(page).hover();
