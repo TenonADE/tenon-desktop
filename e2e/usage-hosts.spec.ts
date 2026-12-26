@@ -50,11 +50,16 @@ test("用量 · 两个 daemon 合计、取消勾选、重新勾选和离线", as
       await expect(summary).toContainText("已汇总 2/2 台");
       // 扩大范围时确认两台都还没有返回前保留旧汇总，缩小范围无需重新读盘。
       const oldTotal = await total.innerText();
-      await delayCommand(page, "PluginPanelMessage", 1500);
+      await delayCommand(page, "PluginPanelMessage", 2200);
       await panel.getByRole("button", { name: "全部", exact: true }).click();
       await expect(panel.locator("#progress")).toContainText("正在读取「全部」，下方仍显示「7 天」的用量");
       await expect(total).toHaveText(oldTotal);
       await expect(panel.locator(".chart")).toBeVisible();
+      await toggleComputers(page, "工作站");
+      await expect(summary).toContainText("已汇总 1/1 台");
+      await expect(total).toHaveText("12");
+      await expect(panel.locator("#progress")).toContainText("下方仍显示「7 天」的用量");
+      await toggleComputers(page, "工作站");
       await expect(total).toHaveText("55,360");
       await expect(panel.locator("#progress")).not.toContainText("下方仍显示");
       await panel.getByRole("button", { name: "请求数", exact: true }).click();
