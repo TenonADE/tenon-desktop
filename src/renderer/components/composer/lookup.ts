@@ -3,7 +3,7 @@ import { tenonCommands, type InputCommand } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
 import { hasMessage, t as translate, useT } from "@/i18n";
 import { clientFor } from "@/state/connections";
-import { composerHost, useApp } from "@/state/store";
+import { canHandOff, composerHost, isSuperAgent, useApp } from "@/state/store";
 
 export type TenonCommand = (typeof tenonCommands)[number];
 export type CommandOption = InputCommand & { run?: TenonCommand };
@@ -38,34 +38,37 @@ const useTargetIds = () => {
     const id = state.selectedId ?? state.draft.topic?.mainId;
     return id ? state.sessions[id]?.session?.projectId : state.draft.projectId ?? undefined;
   });
-  // 任务换了助手，命令也要重新读。草稿选了镜像时助手在另一台电脑上，这台电脑列不出它的命令。
-  const runtimeId = useApp((state) => state.selectedId ? state.sessions[state.selectedId]?.session?.runtimeId
-    : state.draft.remote ? undefined : state.draft.runtimeId);
-  return { hostId, sessionId, projectId, runtimeId };
+  // 任务换了助手，命令也要重新读。选了镜像时助手在另一台电脑上，这台电脑列不出它的命令。
+  const handoff = useApp((state) => state.selectedId ? state.handoffs[state.selectedId] : undefined);
+  const runtimeId = useApp((state) => {
+    const chosen = state.selectedId ? handoff : state.draft;
+    return chosen ? chosen.remote ? undefined : chosen.runtimeId : state.sessions[state.selectedId!]?.session?.runtimeId;
+  });
+  return { hostId, sessionId, projectId, runtimeId, handing: !!handoff };
 };
 
 /** 菜单打开时读取命令。没读完或读取失败时，Tenon 自己的命令仍然可用。 */
 export function useCommands(open: boolean) {
   const t = useT();
-  const { hostId, sessionId, projectId, runtimeId } = useTargetIds();
+  const { hostId, sessionId, projectId, runtimeId, handing } = useTargetIds();
   const running = useApp((state) => !!sessionId && state.sessions[sessionId]?.activeTurnId !== undefined);
-  const writable = useApp((state) => !!sessionId && state.sessions[sessionId]?.session?.readOnly === false);
-  const key = JSON.stringify([hostId, sessionId, projectId, runtimeId]);
+  const switchable = useApp((state) => !!sessionId && (canHandOff(state, sessionId) || isSuperAgent(state, sessionId) || !!state.sessions[sessionId]?.session?.topicOf));
+  const key = JSON.stringify([hostId, sessionId, projectId, runtimeId, handing]);
   const [result, setResult] = useState<{ key: string; commands: InputCommand[]; incomplete?: boolean }>();
   useEffect(() => {
     if (!open) return;
     const abort = new AbortController();
     clientFor(hostId).request({
-      type: "ListCommands", ...(sessionId ? { sessionId } : { projectId, runtimeId }),
+      type: "ListCommands", ...(sessionId && !handing ? { sessionId } : { projectId, runtimeId }),
     }, undefined, abort.signal).then(
       ({ commands, incomplete }) => setResult({ key, commands, incomplete }),
       () => { if (!abort.signal.aborted) setResult({ key, commands: [], incomplete: true }); },
     );
     return () => abort.abort();
-  }, [open, key, hostId, sessionId, projectId, runtimeId]);
+  }, [open, key, hostId, sessionId, projectId, runtimeId, handing]);
 
   const ready = result?.key === key ? result : undefined;
-  const available = { new: !!sessionId, handoff: writable, stop: running };
+  const available = { new: !!sessionId, handoff: switchable, stop: running };
   const own = tenonCommands.filter((name) => available[name])
     .map((name): CommandOption => ({ source: "tenon", name, run: name, description: t(`command.${name}`) }));
   const others: CommandOption[] = ready?.commands.filter((command) => command.source !== "tenon" && command.text).map(describeCommand) ?? [];

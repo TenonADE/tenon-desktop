@@ -28,7 +28,7 @@ export function useRows(sessionId: string, history?: ForkPoint) {
 
     let day: number | undefined;
     const bare = (item: ThreadItem | undefined) =>
-      !item || item.type === "handoff" || item.type === "fork" || (item.type === "userMessage" && !isWake(item));
+      !item || item.type === "handoffTo" || item.type === "fork" || (item.type === "userMessage" && !isWake(item));
     const starts = cardStarts(items, sessionId, isWake);
     const days = items.map((item) => {
       const started = item.type === "userMessage" && item.turnId ? turnTimes[item.turnId]?.startedAt : undefined;

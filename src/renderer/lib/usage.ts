@@ -43,7 +43,7 @@ export function totalOf(records: readonly UsageRecord[]): UsageTotal | undefined
 /** 费用算到哪里为止。Pi 每次启动都从零累计，其他助手按原生会话累计，整理对话或换助手后重新计算。 */
 export function costLabel(harness: string | undefined, items: readonly SessionItem[]): MessageKey {
   if (harness === "pi") return "usage.costRun";
-  return items.some((item) => (item.type === "contextRefresh" && item.status === "completed") || item.type === "handoff") ? "usage.costSince" : "usage.cost";
+  return items.some((item) => item.type === "contextRefresh" && item.status === "completed") ? "usage.costSince" : "usage.cost";
 }
 
 export interface TurnTime {

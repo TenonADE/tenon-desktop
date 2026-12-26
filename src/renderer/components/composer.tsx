@@ -7,9 +7,9 @@ import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { discoveryHint, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
-import { changeConfig, inputKey, newDraft, sendInput, sendModeOf, stopTurn } from "@/state/actions";
+import { changeConfig, inputKey, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
-import { capitalize, composerHost, isSuperAgent, useApp } from "@/state/store";
+import { canHandOff, capitalize, composerHost, isSuperAgent, useApp } from "@/state/store";
 import { isBlank } from "@/state/session-reducer";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
 import { useShell } from "@/state/shell";
@@ -23,10 +23,13 @@ import { QueueTray } from "./composer/queue-tray";
 import { NoAssistant, useNoAssistant } from "./composer/no-assistant";
 import { useTarget } from "./composer/target";
 import { ContextHint, TopicHint } from "./composer/context-hint";
+import { HandoffHint } from "./composer/handoff-hint";
 import { Usage } from "./composer/usage-button";
 import { useMessageInput } from "./session-mentions";
 
 export { Picker } from "./composer/picker";
+
+const NOTHING = { text: "", mentions: [] };
 
 /** 新任务还不能发送的原因：选中的助手用不了，或镜像助手缺项目。 */
 function AssistantHint() {
@@ -87,13 +90,18 @@ export function Composer() {
   const pending = states.includes("failed") ? "attach.failed" : states.includes("uploading") ? "attach.wait" : undefined;
   const attach = useAttach();
 
-  const writable = connected && !opening && !readOnly && !creating;
+  // 等着交给别的助手时，这一轮没结束就不能发。
+  const handoff = useApp((state) => id ? state.handoffs[id] : undefined);
+  const held = useApp((state) => !!handoff && sendModeOf(state, id!, NOTHING) !== "send");
+  const [picking, setPicking] = useState(false);
+  const locked = creating || !!handoff?.sending;
+  const writable = connected && !opening && !readOnly && !locked;
   const missing = useNoAssistant();
   const ready = useDraftReady();
-  const canSend = writable && !pending && (!!id || (ready && !missing));
+  const canSend = writable && !pending && !held && (!!id || (ready && !missing));
   const submit = (queue = false) => {
     if (!canSend || !hasContent) return;
-    if (id) return void sendInput(key, queue);
+    if (id) return void (handoff ? sendHandoff(id) : sendInput(key, queue));
     trackCreating(sendInput(key));
   };
   const next = runtime && !readOnly ? nextMode(modesOf(runtime), modeOf(config, runtime)) : undefined;
@@ -105,14 +113,15 @@ export function Composer() {
     onCommand: (name) => {
       if (name === "new") newDraft();
       else if (name === "stop") void stopTurn(id!);
+      else if (canHandOff(useApp.getState(), id!)) setPicking(true);
       else useShell.setState({ taskSettings: true });
     },
   });
-  const mode = useApp((state) => id ? sendModeOf(state, id, input) : "send");
+  const mode = useApp((state) => id && !handoff ? sendModeOf(state, id, input) : "send");
   const attachments = input.attachments ?? [];
   const hasContent = !!input.text.trim() || attachments.length > 0;
-  // 附件没传完或失败时草稿发不出去，仍要能停止这一轮。
-  const stop = running && (!hasContent || !!pending);
+  // 附件没传完或失败、等着交接时草稿发不出去，仍要能停止这一轮。
+  const stop = running && (!hasContent || !!pending || held);
   const byPath = runtime?.capabilities.imageInput === false && attachments.some(isImage);
 
   const placeholder = () => {
@@ -120,7 +129,7 @@ export function Composer() {
     if (!connected) return t(id ? "composer.placeholderOffline" : "composer.placeholderWaiting");
     if (topic) return t("topic.placeholderNew");
     if (!id) return t(lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
-    if (asked) return t("batch.placeholder");
+    if (asked && !handoff) return t("batch.placeholder");
     if (mode === "steer") return t("input.placeholderSteer", { key: shortcut("↵") });
     if (mode === "queue") return t("input.placeholderQueue");
     if (agent) return t("topic.agentPlaceholder");
@@ -137,6 +146,7 @@ export function Composer() {
         {id && <ContextHint id={id} />}
         {id && <TopicHint key={`topic:${id}`} id={id} />}
         {id && <QueueTray id={id} />}
+        {id && <HandoffHint key={`handoff:${id}`} id={id} busy={held} />}
         <div ref={input.box}>
           {input.popup}
           {missing && <NoAssistant />}
@@ -158,7 +168,7 @@ export function Composer() {
                   attach.add(files);
                 }}
                 disabled={opening || readOnly}
-                readOnly={creating}
+                readOnly={locked}
                 placeholder={placeholder()}
                 className={cn("selectable block max-h-[min(240px,35vh)] w-full resize-none bg-transparent px-1 text-body text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle", !id && "min-h-11", suggestion && "placeholder:text-transparent")}
               />
@@ -180,7 +190,7 @@ export function Composer() {
               {writable && input.trigger}
               {!readOnly && <PermissionMenu />}
               <span className="flex-1" />
-              <AssistantPicker />
+              <AssistantPicker open={picking} onOpenChange={setPicking} />
               <button
                 type="button" aria-label={action} title={pending && !stop ? t(pending) : action} aria-describedby={pending && !stop ? "input-pending" : undefined}
                 disabled={!connected || (!stop && (!canSend || !hasContent))}
@@ -191,7 +201,7 @@ export function Composer() {
                     : "bg-accent text-accent-fg hover:opacity-90 disabled:bg-field disabled:text-fg-subtle",
                 )}
               >
-                {creating ? <Spinner /> : stop ? <StopIcon weight="fill" className="size-icon-sm" /> : <ArrowUpIcon weight="fill" className="size-icon-toolbar" />}
+                {locked ? <Spinner /> : stop ? <StopIcon weight="fill" className="size-icon-sm" /> : <ArrowUpIcon weight="fill" className="size-icon-toolbar" />}
               </button>
             </div>
           </div>

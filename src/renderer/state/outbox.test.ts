@@ -7,7 +7,7 @@ import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment, retryAt
 import { clientFor } from "./connections";
 import type { Pick } from "../lib/question-batch";
 import { commandError, itemsOf, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
-import { changeConfig, decideDelegation, editQueued, resumeQueue, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
+import { cancelHandoff, changeConfig, decideDelegation, editQueued, openSession, pickHandoff, resumeQueue, selectSession, sendHandoff, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
 import { acceptSuggestion, watchSuggestion } from "./suggestions";
 import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
 import { selectNeed, selectRowStatus, updateHost, updateSlice, uploads, useApp } from "./store";
@@ -50,7 +50,7 @@ const connect = async () => {
 };
 
 async function setup(steer = true, commands?: CommandHandlers, steerReferences = true, questionBatches = true) {
-  daemon = new MockDaemon({ commands, features: { steerReferences, questionBatches, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer)] });
+  daemon = new MockDaemon({ commands, features: { steerReferences, questionBatches, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer), runtime("b", steer)] });
   id = daemon.createSession("p", "r").id;
   daemon.startRun(id);
   await connect();
@@ -590,6 +590,129 @@ describe("已有任务改配置", () => {
     await until(() => slice().activeTurnId !== undefined);
     expect(slice().session?.config).toEqual({ permissionMode: "auto" });
     expect(state().nextConfig).toEqual({});
+  });
+});
+
+describe("交接到新对话", () => {
+  const handoffs = () => daemon.received.flatMap((m) => m.type === "Request" && m.command.type === "Handoff" ? [m] : []);
+  const itemsIn = (key: string) => itemsOf(daemon.sessions.get(key)!.log);
+  const others = () => [...daemon.sessions.keys()].filter((key) => key !== id);
+  /** 聊过一轮，已打开，选好换成 b，写好下一句。 */
+  const ready = async (commands?: CommandHandlers) => {
+    await setup(true, commands);
+    finish();
+    await until(() => slice().activeTurnId === undefined);
+    selectSession(id);
+    vi.mocked(toastError).mockClear();
+    pickHandoff(id, { runtimeId: "b", remote: undefined });
+    setInput(id, { text: "接着做", mentions: [] });
+  };
+
+  it("选了不切换；取消或选回原来的助手就恢复", async () => {
+    await ready();
+    expect(state().handoffs[id]).toMatchObject({ runtimeId: "b" });
+    expect(slice().session?.runtimeId).toBe("r");
+    expect(handoffs()).toEqual([]);
+    cancelHandoff(id);
+    expect(state().handoffs).toEqual({});
+    pickHandoff(id, { runtimeId: "b", remote: undefined });
+    pickHandoff(id, { runtimeId: "r", remote: undefined });
+    expect(state().handoffs).toEqual({});
+    await sendInput(id);
+    await until(() => said().length === 2);
+    expect(others()).toEqual([]);
+  });
+
+  it("发送时交接，带上选好的配置，首句连同附件和引用发到新对话；连点只交接一次", async () => {
+    await ready();
+    const attachment = await attach("one.txt");
+    const other = daemon.createSession("p", "r", { title: "旧任务" }).id;
+    setInput(id, { text: "参考 @旧任务", mentions: [{ id: other, title: "旧任务" }] });
+    changeConfig({ permissionMode: "auto" });
+    expect(state().nextConfig).toEqual({});
+    await Promise.all([sendHandoff(id), sendHandoff(id)]);
+    const next = state().selectedId!;
+    expect(next).not.toBe(id);
+    expect(handoffs().map((m) => m.command)).toEqual([{ type: "Handoff", sessionId: id, toRuntimeId: "b", config: { permissionMode: "auto" } }]);
+    await until(() => itemsIn(next).some((item) => item.type === "userMessage"));
+    expect(itemsIn(next)).toMatchObject([
+      { type: "handoff", fromSessionId: id }, { type: "userMessage", text: "参考 @旧任务", attachments: [attachment], references: [other] },
+    ]);
+    expect(itemsIn(id).at(-1)).toMatchObject({ type: "handoffTo", toSessionId: next });
+    expect(said()).toEqual(["第一句"]);
+    expect(state().hosts.local.inputs[id]).toBeUndefined();
+    expect(state().handoffs).toEqual({});
+  });
+
+  it("交接失败留在原对话，写的话和选择都在，再点能重试", async () => {
+    const commands: CommandHandlers = { Handoff: () => { throw commandError("InternalError", "Start failed"); } };
+    await ready(commands);
+    await sendHandoff(id);
+    expect(state().selectedId).toBe(id);
+    expect(state().hosts.local.inputs[id]?.text).toBe("接着做");
+    expect(state().handoffs[id]).toMatchObject({ runtimeId: "b" });
+    expect(state().handoffs[id]).not.toHaveProperty("sending");
+    expect(toastError).toHaveBeenCalledOnce();
+    delete commands.Handoff;
+    await sendHandoff(id);
+    const [first, second] = handoffs();
+    expect(second!.requestId).not.toBe(first!.requestId);
+    expect(others()).toEqual([state().selectedId]);
+  });
+
+  it("首句没发出去时停在新对话，内容还在，再发不重复建对话", async () => {
+    const commands: CommandHandlers = {};
+    await ready(commands);
+    commands.SendTurn = () => { throw commandError("InternalError", "Send failed"); };
+    await sendHandoff(id);
+    const next = state().selectedId!;
+    await until(() => state().hosts.local.inputs[next]?.text === "接着做");
+    expect(state().hosts.local.inputs[id]).toBeUndefined();
+    delete commands.SendTurn;
+    await sendInput(next);
+    await until(() => itemsIn(next).some((item) => item.type === "userMessage"));
+    expect(others()).toEqual([next]);
+    expect(handoffs()).toHaveLength(1);
+  });
+
+  it("回执丢了，重连后用同一个请求拿回新对话，不会多建", async () => {
+    await ready();
+    const client = clientFor("local");
+    const request = client.request.bind(client);
+    let dropped = false;
+    vi.spyOn(client, "request").mockImplementation((command, requestId) => {
+      const response = request(command, requestId);
+      if (command.type === "Handoff" && !dropped) {
+        dropped = true;
+        daemon.dropConnections();
+      }
+      return response;
+    });
+    await sendHandoff(id);
+    // 断开时留在原对话，选择和请求 ID 都在。
+    expect(state().selectedId).toBe(id);
+    await until(() => state().hosts.local.connection.status === "open" && slice().stream === "live");
+    await sendHandoff(id);
+    expect(others()).toEqual([state().selectedId]);
+    expect(new Set(handoffs().map((m) => m.requestId)).size).toBe(1);
+  });
+
+  it("正在跑时不交接；等的时候切到别的对话，选择不会带过去", async () => {
+    await ready();
+    cancelHandoff(id);
+    await sendInput(id);
+    await until(() => slice().activeTurnId !== undefined);
+    pickHandoff(id, { runtimeId: "b", remote: undefined });
+    setInput(id, { text: "再接着做", mentions: [] });
+    await sendHandoff(id);
+    expect(handoffs()).toEqual([]);
+    expect(state().hosts.local.inputs[id]?.text).toBe("再接着做");
+    const other = daemon.createSession("p", "r").id;
+    openSession(other, "local");
+    await until(() => state().selectedId === other);
+    expect(Object.keys(state().handoffs)).toEqual([id]);
+    selectSession(id);
+    expect(state().handoffs[id]).toMatchObject({ runtimeId: "b" });
   });
 });
 

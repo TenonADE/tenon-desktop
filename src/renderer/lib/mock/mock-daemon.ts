@@ -26,6 +26,7 @@ import {
   type Entity,
   type ForkSession,
   type Handoff,
+  type HandoffPreview,
   type Injection,
   type Message,
   type MessageMatches,
@@ -70,7 +71,7 @@ import { localized } from "../../i18n";
 import { MAX_AVATAR } from "../avatar-image";
 import { CHUNK, decodeBytes, encodeBytes, imageType } from "../attachments";
 import type { OpenTransport, TransportHandlers } from "../transport";
-import { carried } from "./usage-demo";
+import { carried, handedOff, totalTokens } from "./usage-demo";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EventInput = DistributiveOmit<Exclude<SessionEvent, UnknownEvent>, "sessionId" | "seq">;
@@ -742,7 +743,7 @@ export class MockDaemon {
   private refreshItem(): SessionItem {
     return {
       type: "contextRefresh", id: this.id("refresh"), status: "completed", trigger: "manual", sections: carried,
-      estimatedTokens: carried.reduce((sum, section) => sum + section.estimatedTokens, 0),
+      estimatedTokens: totalTokens(carried),
     };
   }
 
@@ -817,29 +818,47 @@ export class MockDaemon {
     if (target.access === "read-only") throw commandError("PermissionDenied", "只读档只能查看目录");
   }
 
-  /** 交接：结束当前 Run，换到目标 Runtime 开新 Run，写一条交接条目。远端目标换成该 peer，回本机清除 remote。 */
-  handoff(command: Handoff): CommandResult {
-    const s = this.must(command.sessionId);
+  /** 普通对话交接到新对话，原对话留下去向。Domo 和话题留在原对话换助手。 */
+  handoff(command: Handoff): Session {
+    const { sessionId, toRuntimeId, remote, config = {} } = command;
+    const s = this.must(sessionId);
     if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能交接");
     if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再交接");
-    if (command.remote) this.checkRemote(command.toRuntimeId, command.remote);
-    else this.runtime(command.toRuntimeId);
-    const from = s.session;
-    if (from.runtimeId === command.toRuntimeId && from.remote?.peerId === command.remote?.peerId) {
+    if (remote) this.checkRemote(toRuntimeId, remote);
+    else this.runtime(toRuntimeId);
+    const { runtimeId, remote: from, topicOf, projectId, plugins, canDelegate } = s.session;
+    if (runtimeId === toRuntimeId && from?.peerId === remote?.peerId) {
       throw commandError("InvalidHandoffTarget", "目标与当前 Runtime 相同");
     }
-    const { remote: _, ...rest } = from;
-    if (s.run?.status === "running") this.append(command.sessionId, { type: "RunEnded", runId: s.run.id, status: "completed" });
-    this.update(command.sessionId, { ...rest, runtimeId: command.toRuntimeId, ...(command.remote ? { remote: command.remote } : {}) });
-    this.append(command.sessionId, { type: "RunStarted", run: this.newRun(s.session) });
-    this.append(command.sessionId, {
-      type: "ItemAdded",
-      item: {
-        type: "handoff", id: this.id("handoff"), status: "completed", fromRuntimeId: from.runtimeId, toRuntimeId: command.toRuntimeId,
-        method: "replay", replayBudgetTokens: command.replayBudgetTokens ?? 16_000, replayedTokens: 0,
-      },
-    });
-    return { type: "Ok" };
+    if (topicOf || this.coordinates(plugins)) {
+      this.switchRuntime(sessionId, toRuntimeId, remote);
+      if (command.config) this.update(sessionId, { ...s.session, config });
+      this.append(sessionId, { type: "ItemAdded", item: this.refreshItem() });
+      return s.session;
+    }
+    const { type: _, ...preview } = this.previewHandoff(sessionId);
+    const { id } = this.createSession(projectId, toRuntimeId, { config, canDelegate, ...(plugins && { plugins }), ...(remote && { remote }) }, s.delegationTools);
+    this.startRun(id);
+    this.append(id, { type: "ItemAdded", item: { type: "handoff", id: this.id("handoff"), status: "completed", ...preview } });
+    for (const item of itemsOf(s.log)) {
+      if (item.type === "delegation" && ["pending", "running"].includes(item.status)) this.append(sessionId, { type: "ItemUpdated", item: { ...item, takenOverBy: id } });
+    }
+    this.append(sessionId, { type: "ItemAdded", item: { type: "handoffTo", id: this.id("handoff"), status: "completed", toSessionId: id } });
+    return this.must(id).session;
+  }
+
+  private previewHandoff(fromSessionId: string): HandoffPreview {
+    this.must(fromSessionId);
+    return { type: "HandoffPreview", fromSessionId, sections: handedOff, estimatedTokens: totalTokens(handedOff) };
+  }
+
+  /** 结束当前 Run，在同一个对话里换到目标 Runtime 开新 Run。 */
+  switchRuntime(sessionId: string, runtimeId: string, remote?: RemoteTarget): void {
+    const s = this.must(sessionId);
+    const { remote: _, ...rest } = s.session;
+    if (s.run?.status === "running") this.append(sessionId, { type: "RunEnded", runId: s.run.id, status: "completed" });
+    this.update(sessionId, { ...rest, runtimeId, ...(remote && { remote }) });
+    this.append(sessionId, { type: "RunStarted", run: this.newRun(s.session) });
   }
 
   /** 总管换到全新的原生会话，留下一条整理记录。 */
@@ -992,7 +1011,7 @@ export class MockDaemon {
     if (receipt) return this.deliver(connection, { type: "Response", requestId, result: receipt });
     try {
       const result = this.handle(connection, message.command);
-      if (["SendTurn", "SteerTurn", "OpenTopic"].includes(message.command.type)) this.receipts.set(requestId, result as CommandResult);
+      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff"].includes(message.command.type)) this.receipts.set(requestId, result as CommandResult);
       if (result instanceof Promise) {
         result.then((value) => this.deliver(connection, { type: "Response", requestId, result: value }), fail);
       } else this.deliver(connection, { type: "Response", requestId, result });
@@ -1267,6 +1286,8 @@ export class MockDaemon {
         return this.openTopic(command);
       case "Handoff":
         return this.handoff(command);
+      case "PreviewHandoff":
+        return this.previewHandoff(command.sessionId);
       case "ListRemoteRuntimes":
         if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
         return { type: "RemoteRuntimes", runtimes: [...(this.options.remoteRuntimes ?? [])] };

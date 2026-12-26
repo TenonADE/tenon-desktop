@@ -1,12 +1,17 @@
-// 话题、交办这几种卡片共用的部分：圆图标加标题和一行说明，长文先收起，遗留问题单独一块。
+// 话题、交办、交接这几种卡片共用的部分：圆图标加标题和一行说明，带过来的内容默认收起，长文先收起，遗留问题单独一块。
+import { Collapsible } from "@base-ui/react/collapsible";
+import type { ContextSection } from "@tenonade/protocol";
 import { CaretDownIcon, ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { compact } from "@/lib/usage";
+import { pluginName, sessionHost, useApp } from "@/state/store";
 import { Markdown } from "./markdown";
-import { blockClass } from "./row";
-import { useExpanded } from "./scope";
+import { blockClass, cardClass } from "./row";
+import { Fold, useExpanded } from "./scope";
+import { preClass, Section } from "./sections";
 
 /** 一行说明，各段之间用点隔开，没有内容的段不显示。点在每段前面，折到行首的那个移到框外裁掉。 */
 export function Note({ parts, className }: { parts: ReactNode[]; className?: string }) {
@@ -39,6 +44,52 @@ export function BriefHead({ icon, title, note, muted = false, children }: {
       </span>
       {children && <span className="ml-auto flex min-w-0 items-center gap-2">{children}</span>}
     </span>
+  );
+}
+
+/** Tenon 带过来给人看的内容：来源、一行说明、跳转按钮，正文默认收起。inTurn 表示嵌在一轮的卡片里。 */
+export function BriefCard({ id, label, inTurn = false, action, children, ...head }: {
+  id: string; label: string; icon: ReactNode; title: string; note?: ReactNode; muted?: boolean; inTurn?: boolean; action?: ReactNode; children?: ReactNode;
+}) {
+  const t = useT();
+  const [open, setOpen] = useExpanded(id);
+  return (
+    <Collapsible.Root open={open} onOpenChange={setOpen} render={<section data-reveal={id} aria-label={label} className={cn(inTurn && cardClass, inTurn && "p-3")} />}>
+      <BriefHead {...head}>
+        {action}
+        {children && (
+          <Collapsible.Trigger render={<Button size="icon" variant="ghost" aria-label={t(open ? "steps.collapse" : "brief.show")} />}>
+            <CaretDownIcon className={cn("transition-transform", open && "rotate-180")} />
+          </Collapsible.Trigger>
+        )}
+      </BriefHead>
+      <Fold><div className="space-y-3 pt-3">{children}</div></Fold>
+    </Collapsible.Root>
+  );
+}
+
+function Carried({ section, sessionId }: { section: ContextSection; sessionId: string }) {
+  const t = useT();
+  const { kind, pluginId, count, omitted, estimatedTokens, text, error } = section;
+  const plugin = useApp((state) => pluginId && pluginName(sessionHost(state, sessionId)?.plugins ?? [], pluginId));
+  const parts = [
+    kind === "plugin" ? plugin : t(`carried.${kind}`),
+    ...(error ? [t("carried.missing")] : [
+      t("carried.count", { count }), t("carried.tokens", { tokens: compact(estimatedTokens) }),
+      omitted > 0 && t("carried.omitted", { count: omitted }),
+    ]),
+  ];
+  return <Section label={parts.filter(Boolean).join(" · ")} copy={text}>{text && <pre className={cn(preClass, "font-sans")}>{text}</pre>}</Section>;
+}
+
+const hasContent = ({ text, error }: ContextSection) => !!(text || error);
+
+/** 带给助手的内容，按类别分段。卡片和发送前的预览共用。 */
+export function ContextSections({ sections, sessionId }: { sections: readonly ContextSection[]; sessionId: string }) {
+  return (
+    <div className="space-y-2 rounded-md bg-code-surface px-3 py-2 in-[.tn-sub]:p-0">
+      {sections.filter(hasContent).map((section, at) => <Carried key={at} section={section} sessionId={sessionId} />)}
+    </div>
   );
 }
 

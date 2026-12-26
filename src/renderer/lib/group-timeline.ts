@@ -40,7 +40,7 @@ interface TurnRows {
 }
 
 /** 自成一张卡片或直接放在背景上的条目，不跟着上一轮。 */
-const APART: ReadonlySet<SessionItem["type"]> = new Set(["topicResult", "handoff"]);
+const APART: ReadonlySet<SessionItem["type"]> = new Set(["topicResult", "handoffTo"]);
 
 /** activeTurnId 是还在进行的一轮，它的改动卡和末行等结束后再出现。ends 是每一轮的结果。 */
 export function groupTimeline(items: readonly SessionItem[], activeTurnId?: string, ends: Readonly<Record<string, TurnEnd>> = {}): ThreadItem[] {

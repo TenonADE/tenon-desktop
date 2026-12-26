@@ -1,4 +1,4 @@
-// 任务设置弹窗：自动放行、委派授权（只读）、交办工具、换助手、插件绑定和附加内容明细。总管改用它自己的设置页。
+// 任务设置弹窗：自动放行、委派授权（只读）、交办工具、话题换助手、插件绑定和附加内容明细。总管改用它自己的设置页。
 import { SlidersIcon } from "@phosphor-icons/react";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
   const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
   const agent = useApp((state) => isSuperAgent(state, sessionId));
-  // 输入框的 /handoff 也会打开它。
+  // 话题和总管在输入框用 /handoff 也会打开它。
   const wanted = useShell((state) => state.taskSettings);
   const setOpen = (taskSettings: boolean) => useShell.setState({ taskSettings });
   const open = wanted && !agent;
@@ -49,7 +49,7 @@ export function SessionSettings({ sessionId }: { sessionId: string }) {
               <span className="text-fg-muted">{t(session.canDelegate ? "session.canDelegateYes" : "session.canDelegateNo")}</span>
             </div>
             <DelegationTools sessionId={sessionId} injections={injections} onChanged={setInjections} />
-            <SessionHandoff sessionId={sessionId} />
+            {session.topicOf && <SessionHandoff sessionId={sessionId} />}
             {plugins && (
               <div>
                 <div className="text-ui">{t("session.plugins")}</div>

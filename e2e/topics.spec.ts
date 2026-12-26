@@ -197,6 +197,7 @@ test("模拟 daemon · 交回：两边互相跳到对应的一次，旧的标为
     await expect(handed.first()).toContainText("已有更新");
     await expect(handed.last()).toContainText("第 2 次交回");
     await expect(handed.last()).not.toContainText("已有更新");
+    await handed.last().getByRole("button", { name: "查看内容" }).click();
     await expect(page.getByText("回滚由谁拍板")).toBeInViewport();
     await shots(page, "handed");
 
@@ -205,11 +206,11 @@ test("模拟 daemon · 交回：两边互相跳到对应的一次，旧的标为
     await expect(header(page).getByRole("heading", { name: AGENT })).toBeVisible();
     const results = page.getByRole("region", { name: "来自话题“发版流程”" });
     await expect(results.filter({ hasText: "第 1 次" })).toBeInViewport();
-    // 旧的一次只留开头，要看再展开。
+    // 结论默认收起，要看再展开。
     const old = results.filter({ hasText: "第 1 次" });
     await expect(old).toContainText("已有更新");
     await expect(old).not.toContainText("官网先上线");
-    await old.getByRole("button", { name: "展开这次的结论" }).click();
+    await old.getByRole("button", { name: "查看内容" }).click();
     await expect(old).toContainText("官网先上线");
     const latest = results.filter({ hasText: "第 2 次" });
     await latest.scrollIntoViewIfNeeded();

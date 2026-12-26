@@ -205,7 +205,7 @@ export function SessionPlugins({ sessionId, bindings: { bound, blocked, disabled
   );
 }
 
-/** 交接：换一个本机 Runtime，或换到其他电脑上的 Runtime 用镜像运行（协商到 remoteRun 时）。只在轮次之间可用。 */
+/** 给总管或话题换助手，留在原对话：换一个本机 Runtime，或换到其他电脑上的 Runtime 用镜像运行（协商到 remoteRun 时）。只在轮次之间可用。 */
 export function SessionHandoff({ sessionId }: { sessionId: string }) {
   const t = useT();
   const slice = useApp((state) => state.sessions[sessionId]);

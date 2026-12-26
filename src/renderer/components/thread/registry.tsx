@@ -6,9 +6,10 @@ import { cn } from "@/lib/cn";
 import { sameRow, type ThreadItem } from "@/lib/group-timeline";
 import { ApprovalRow } from "./approval-card";
 import { ChangesRow } from "./changes-card";
-import { ContextRefreshRow } from "./context-refresh";
-import { DelegationCard, HandoffRow } from "./delegation-entries";
+import { ContextRefreshCard } from "./context-refresh";
+import { DelegationCard } from "./delegation-entries";
 import { ForkMark } from "./fork-mark";
+import { HandoffCard, HandoffTo } from "./handoff-entries";
 import { MessageEntry, ReplyEntry } from "./message-entry";
 import { CompactionRow, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
 import { QuestionBatchCard } from "./question-batch";
@@ -30,9 +31,10 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
   pluginActivity: PluginActivityRow,
   subagent: SubagentRow,
   delegation: DelegationCard,
-  handoff: HandoffRow,
+  handoff: HandoffCard,
+  handoffTo: HandoffTo,
   compaction: CompactionRow,
-  contextRefresh: ContextRefreshRow,
+  contextRefresh: ContextRefreshCard,
   error: ErrorCard,
   notice: NoticeRow,
   approval: ApprovalRow,
@@ -44,21 +46,21 @@ const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> }
 };
 
 /** 与卡片里上一行的间距：紧挨着的次要条目靠近一些。 */
-const SMALL: ReadonlySet<ThreadItem["type"]> = new Set(["steps", "approval", "pluginActivity", "subagent", "compaction", "contextRefresh", "notice", "plan"]);
+const SMALL: ReadonlySet<ThreadItem["type"]> = new Set(["steps", "approval", "pluginActivity", "subagent", "compaction", "notice", "plan"]);
 function gapClass(type: ThreadItem["type"], previous: ThreadItem["type"]): string {
   if (SMALL.has(type)) return SMALL.has(previous) ? "pt-1" : "pt-2";
   return previous === "steps" && type !== "turnEnd" ? "pt-2" : "pt-3";
 }
 
 /** 自带底色的块贴着卡片边缘时，与四边等距；文字行自带行高，少留一些。 */
-const BLOCK: ReadonlySet<ThreadItem["type"]> = new Set(["changes", "delegation", "error", "topicProposal", "topicResult"]);
+const BLOCK: ReadonlySet<ThreadItem["type"]> = new Set(["changes", "delegation", "error", "topicProposal", "topicResult", "contextRefresh", "handoff"]);
 
 export interface RowPlace {
   /** 卡片里的上一行，undefined 表示它是卡片的第一行。 */
   previous?: ThreadItem["type"];
   /** 是卡片的最后一行。 */
   last?: boolean;
-  /** 直接放在背景上，不在卡片里：用户说的话、换助手的分界和分叉点。 */
+  /** 直接放在背景上，不在卡片里：用户说的话、交给了哪个对话和分叉点。 */
   bare?: boolean;
   /** 这一行前面写日期，值是当天零点。 */
   day?: number;

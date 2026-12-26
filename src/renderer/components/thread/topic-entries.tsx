@@ -12,10 +12,9 @@ import { findModel } from "@/lib/session-config";
 import { latestRevision, proposalConfig } from "@/lib/topics";
 import { openSession, openTopicResult, proposalKey, setProposal, startProposal, useProposals } from "@/state/actions";
 import { capitalize, runtimeLabel, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
-import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
+import { BriefCard, BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
 import { Quoted } from "./chat-link";
 import { cardClass } from "./row";
-import { useExpanded } from "./scope";
 
 const NONE: SessionConfig = {};
 
@@ -123,7 +122,7 @@ export function TopicProposal({ item, sessionId }: { item: TopicProposalItem; se
   );
 }
 
-/** 一次交回：主对话里是一张独立的卡片，话题里嵌在那一轮中。被新的一次取代后只留开头，点开再看内容。 */
+/** 一次交回：主对话里是一张独立的卡片，话题里嵌在那一轮中。被新的一次取代后变淡。 */
 export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessionId: string }) {
   const t = useT();
   const { topicSessionId, revision, conclusion, openIssues, deliveredToTurnId } = item;
@@ -131,31 +130,22 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
   const title = useApp((state) => titleOf(state.sessions[topicSessionId]?.session));
   const latest = useSlice(sessionId, (slice) => latestRevision(slice.items, topicSessionId)) ?? revision;
   const outdated = revision < latest;
-  const [expanded, setExpanded] = useExpanded(item.id);
   return (
-    <section data-reveal={item.id} aria-label={inTopic ? t("topic.handed") : t("topic.from", { title })} className={cn(inTopic && cardClass, inTopic && "p-3")}>
-      <BriefHead
-        muted={outdated} icon={inTopic ? <CheckIcon /> : <ChatTextIcon />} title={inTopic ? t("topic.handed") : title}
-        note={<Note parts={[
-          !inTopic && t("topic.conclusion"),
-          latest > 1 && t("topic.times", { count: revision }),
-          outdated ? t("topic.outdated") : !inTopic && (deliveredToTurnId ? t("topic.delivered")
-            : <PendingTag key="undelivered">{t("topic.undelivered")}</PendingTag>),
-        ]} />}
-      >
+    <BriefCard
+      id={item.id} label={inTopic ? t("topic.handed") : t("topic.from", { title })} inTurn={inTopic}
+      muted={outdated} icon={inTopic ? <CheckIcon /> : <ChatTextIcon />} title={inTopic ? t("topic.handed") : title}
+      note={<Note parts={[
+        !inTopic && t("topic.conclusion"),
+        latest > 1 && t("topic.times", { count: revision }),
+        outdated ? t("topic.outdated") : !inTopic && (deliveredToTurnId ? t("topic.delivered")
+          : <PendingTag key="undelivered">{t("topic.undelivered")}</PendingTag>),
+      ]} />}
+      action={(
         <Button size="sm" variant={outdated ? "ghost" : inTopic ? "raised" : "secondary"} onClick={() => openTopicResult(sessionId, item)}>{t(inTopic ? "topic.toMain" : "topic.toTopic")}</Button>
-        {outdated && (
-          <Button size="icon" variant="ghost" aria-expanded={expanded} aria-label={t(expanded ? "steps.collapse" : "topic.showOld")} onClick={() => setExpanded(!expanded)}>
-            <CaretDownIcon className={cn("transition-transform", expanded && "rotate-180")} />
-          </Button>
-        )}
-      </BriefHead>
-      {(!outdated || expanded) && (
-        <div className="mt-3 space-y-3">
-          <Quoted value={!inTopic}><LongText id={item.id} text={conclusion} /></Quoted>
-          <OpenIssues issues={openIssues} />
-        </div>
       )}
-    </section>
+    >
+      <Quoted value={!inTopic}><LongText id={item.id} text={conclusion} /></Quoted>
+      <OpenIssues issues={openIssues} />
+    </BriefCard>
   );
 }

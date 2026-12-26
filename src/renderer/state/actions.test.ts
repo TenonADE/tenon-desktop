@@ -2,7 +2,7 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  archiveSessions, createPairingOffer, createSuperAgent, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, removeHost, renameSession, restoreSession, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPin, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
+  archiveSessions, createPairingOffer, createSuperAgent, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setAgentApproval, setDraft, setLanEnabled, setPage, setPin, setPluginEnabled, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { isResult } from "../lib/topics";
 import { connections } from "./connections";
@@ -51,16 +51,35 @@ describe("远端 Run 的界面动作", () => {
     await stopTurn(id);
   });
 
-  it("交接回本机不带 remote，交到其他电脑带 remote", async () => {
+  it("Domo 换助手留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
     const { sessions } = useApp.getState();
-    const id = Object.values(sessions).find((slice) => slice.session?.title === "镜像：修复登录页暗色样式")!.id;
-    expect(currentPeer(sessions[id]!)).toBe(MACBOOK);
-    expect(await handoff(id, "rt-codex")).toBe(true);
-    await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "rt-codex");
-    expect(currentPeer(useApp.getState().sessions[id]!)).toBeUndefined();
+    const id = Object.values(sessions).find((slice) => slice.session?.title === "Domo 协调（唤醒 token）")!.id;
+    // 给原助手选的模型不带过去，只沿用放行方式。
+    useApp.setState({ nextConfig: { [id]: { modelId: "claude-only", permissionMode: "auto" } } });
     expect(await handoff(id, "MacBook:claude:personal", onMacbook)).toBe(true);
     await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "MacBook:claude:personal");
     expect(currentPeer(useApp.getState().sessions[id]!)).toBe(MACBOOK);
+    expect(useApp.getState().sessions[id]!.session!.config).toEqual({ permissionMode: "auto" });
+    expect(useApp.getState().nextConfig[id]).toBeUndefined();
+    expect(await handoff(id, "rt-codex")).toBe(true);
+    await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "rt-codex");
+    expect(currentPeer(useApp.getState().sessions[id]!)).toBeUndefined();
+  });
+
+  it("普通对话选了其他电脑上的助手，发送后在新对话里用镜像运行，原对话不变", async () => {
+    const id = Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "总结这个项目")!.id;
+    const before = useApp.getState().sessions[id]!.session!;
+    selectSession(id);
+    await until(() => useApp.getState().sessions[id]?.stream === "live");
+    pickHandoff(id, { runtimeId: "MacBook:claude:personal", remote: onMacbook });
+    setInput(id, { text: "在 MacBook 上接着做", mentions: [] });
+    await sendHandoff(id);
+    const next = useApp.getState().selectedId!;
+    expect(next).not.toBe(id);
+    expect(useApp.getState().sessions[next]?.session).toMatchObject({ runtimeId: "MacBook:claude:personal", remote: onMacbook, projectId: before.projectId });
+    expect(useApp.getState().sessions[id]?.session?.runtimeId).toBe(before.runtimeId);
+    await until(() => useApp.getState().sessions[next]?.activeTurnId !== undefined);
+    await stopTurn(next);
   });
 });
 
