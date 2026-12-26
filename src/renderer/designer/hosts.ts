@@ -10,6 +10,7 @@ import { setPage } from "../state/actions";
 import { useShell } from "../state/shell";
 import { updateHost } from "../state/store";
 import { useDemo, useDesignUpdate } from "./demo";
+import { addCredit, applyEdits, handlePanel, installPlugins, isPanelCommand } from "./panels/host";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -37,6 +38,7 @@ function signOut(daemon: MockDaemon, on: boolean): void {
 
 function join(daemon: MockDaemon): void {
   daemons.add(daemon);
+  installPlugins(daemon);
   const { offline, loggedOut } = useDemo.getState();
   if (loggedOut) signOut(daemon, true);
   // 握手处理完再断开。
@@ -65,6 +67,13 @@ function patch(): void {
   const { setRuntime } = proto;
   const handle = proto["handle"];
   const receive = proto["receive"];
+  const append = proto.append;
+
+  proto.append = function (this: MockDaemon, sessionId, event) {
+    const result = append.call(this, sessionId, event);
+    applyEdits(this, sessionId, result);
+    return result;
+  };
 
   proto.setRuntime = function (this: MockDaemon, runtime: Runtime): Runtime {
     if (!useDemo.getState().loggedOut || (runtime.discoveryStatus ?? "ready") !== "ready") return setRuntime.call(this, runtime);
@@ -76,7 +85,9 @@ function patch(): void {
   };
 
   proto["handle"] = function (this: MockDaemon, connection, command) {
-    if (useDemo.getState().failing && !READS.test(command.type)) throw commandError("DemoFailure", "演示：操作失败");
+    if (useDemo.getState().failing && !READS.test(command.type) && !isPanelCommand(command.type)) throw commandError("DemoFailure", "演示：操作失败");
+    const panel = handlePanel(this, this === local, connection, command);
+    if (panel) return panel;
     switch (command.type) {
       case "GetLogStatus":
       case "SetTestLogging":
@@ -102,7 +113,11 @@ function patch(): void {
       if (features) features.logManagement = true;
       receive.call(this, connection, message);
       if (!daemons.has(this)) join(this);
-    } else if (message.type === "Request" && useDemo.getState().slow) {
+    } else if (message.type === "Credit") {
+      addCredit(message.streamId, message.credit);
+      receive.call(this, connection, message);
+    // 面板的网页分很多段读取，逐段慢下来会等太久。
+    } else if (message.type === "Request" && useDemo.getState().slow && (message.command.type === "OpenPluginPanel" || !isPanelCommand(message.command.type))) {
       setTimeout(() => receive.call(this, connection, message), SLOW_MS);
     } else receive.call(this, connection, message);
   };

@@ -1,0 +1,58 @@
+=== README.md
+# mobile
+
+手机端，用来在路上查看和回复对话。
+
+- `pnpm ios`：在模拟器里运行
+- `pnpm test`：跑测试
+=== package.json
+{
+  "name": "mobile",
+  "private": true,
+  "scripts": { "ios": "expo run:ios", "test": "vitest run", "lint": "oxlint" },
+  "dependencies": { "expo": "56.0.4", "react-native": "0.86.1" }
+}
+=== .gitignore
+node_modules/
+ios/build/
+=== src/screens/Threads.tsx
+import { FlatList } from "react-native";
+import { ThreadRow } from "../components/ThreadRow";
+import { useThreads } from "../lib/threads";
+
+export function Threads() {
+  const { threads, refresh, refreshing } = useThreads();
+  return (
+    <FlatList
+      data={threads}
+      keyExtractor={({ id }) => id}
+      renderItem={({ item }) => <ThreadRow thread={item} />}
+      onRefresh={refresh}
+      refreshing={refreshing}
+    />
+  );
+}
+=== src/components/ThreadRow.tsx
+import { Pressable, Text } from "react-native";
+import type { Thread } from "../lib/threads";
+
+export function ThreadRow({ thread }: { thread: Thread }) {
+  return (
+    <Pressable accessibilityRole="button">
+      <Text numberOfLines={1}>{thread.title}</Text>
+      <Text>{thread.updatedAt}</Text>
+    </Pressable>
+  );
+}
+=== src/lib/reconnect.ts
+/** 第几次重连前等多久，最长 30 秒。 */
+export const delay = (attempt: number) => Math.min(30_000, 500 * 2 ** attempt);
+=== src/lib/reconnect.test.ts
+import { expect, it } from "vitest";
+import { delay } from "./reconnect";
+
+it("等待时间翻倍，最长 30 秒", () => {
+  expect([0, 1, 2, 10].map(delay)).toEqual([500, 1000, 2000, 30_000]);
+});
+=== src/theme.ts
+export const theme = { accent: "#c2643f", background: "#fdfbf7", text: "#2b2823", radius: 10 };

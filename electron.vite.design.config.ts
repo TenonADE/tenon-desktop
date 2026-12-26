@@ -3,6 +3,10 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 // @ts-expect-error 脚本没有类型声明。
+import { iconUsage } from "./scripts/icon-usage.mjs";
+// @ts-expect-error 脚本没有类型声明。
+import { stagePluginPages } from "./scripts/design-plugins.mjs";
+// @ts-expect-error 脚本没有类型声明。
 import { sourceMarks } from "./scripts/source-marks.mjs";
 
 const { DESIGN_BUILD = "0", DESIGN_COMMIT = "dev", DESIGN_URL = "", DESIGN_KEY = "" } = process.env;
@@ -32,7 +36,9 @@ export default defineConfig({
   renderer: {
     define: { "import.meta.env.VITE_DESIGN": "true" },
     resolve: { alias: { "@": resolve(__dirname, "src/renderer") } },
-    plugins: [sourceMarks(), react(), tailwindcss()],
+    plugins: [iconUsage(), sourceMarks(), react(), tailwindcss()],
+    // 内置插件的网页。
+    publicDir: stagePluginPages(__dirname),
     build: { outDir: "out-design/renderer" },
   },
 });

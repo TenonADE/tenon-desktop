@@ -12,7 +12,8 @@ const ELEMENT = '[data-src], button, [role]:not([role="presentation"])';
 /** 通知也是 dialog 角色，但不是模态的，不算弹窗。 */
 const OVERLAY = '[role="dialog"]:not([aria-modal="false"]), [role="menu"], [role="listbox"]';
 const visible = (node: Element) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-const textOf = (node: Element) => (node.getAttribute("aria-label") || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
+/** 面板的网页读不到里面的文字，只有 title。 */
+const textOf = (node: Element) => (node.getAttribute("aria-label") || node.textContent?.trim() || node.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 40);
 const area = ({ width, height }: Box) => width * height;
 const centerOf = ({ x, y, width, height }: Box): Point => ({ x: x + width / 2, y: y + height / 2 });
 const holds = (box: Box, { x, y }: Point) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;

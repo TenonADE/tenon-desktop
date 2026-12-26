@@ -1,0 +1,57 @@
+=== README.md
+# {name}
+
+## 开发
+
+1. `pnpm install`
+2. `pnpm dev`
+3. `pnpm test`
+
+| 目录 | 内容 |
+| --- | --- |
+| `src/` | 业务代码 |
+| `docs/` | 说明文档 |
+=== package.json
+{
+  "name": "{name}",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "test": "vitest run" },
+  "devDependencies": { "typescript": "7.1.2", "vite": "8.4.4", "vitest": "5.1.2" }
+}
+=== .gitignore
+node_modules/
+dist/
+=== src/index.ts
+import { createServer } from "./server";
+
+const server = createServer({ port: 3000 });
+await server.listen();
+console.log("listening on http://localhost:3000");
+=== src/server.ts
+export interface Options { port: number }
+
+export function createServer({ port }: Options) {
+  return {
+    async listen() {
+      return port;
+    },
+  };
+}
+=== src/format.ts
+/** 金额统一保留两位小数。 */
+export const money = (value: number) => value.toFixed(2);
+
+/** 日期写成“12 月 26 日”。 */
+export const day = (at: number) => new Date(at).toLocaleDateString("zh-CN", { month: "long", day: "numeric" });
+=== src/format.test.ts
+import { expect, it } from "vitest";
+import { money } from "./format";
+
+it("金额保留两位小数", () => {
+  expect(money(3)).toBe("3.00");
+});
+=== docs/部署.md
+# 部署
+
+合入 `main` 后自动构建并上线。需要回退时，重新发布上一个版本。

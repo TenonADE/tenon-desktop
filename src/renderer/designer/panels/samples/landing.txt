@@ -1,0 +1,24 @@
+=== README.md
+# landing
+
+新版发布页，只有一个静态页面。
+=== index.html
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>新版发布</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>换台电脑，接着做</h1>
+      <p>对话、改动和终端都跟着你走。</p>
+      <a href="#download">下载新版</a>
+    </main>
+  </body>
+</html>
+=== styles.css
+body { margin: 0; font: 18px/1.6 system-ui; background: #fdfbf7; color: #2b2823; }
+main { display: grid; min-height: 100vh; place-content: center; justify-items: center; gap: 12px; }
+a { border-radius: 999px; padding: 10px 22px; background: #c2643f; color: #fff; text-decoration: none; }

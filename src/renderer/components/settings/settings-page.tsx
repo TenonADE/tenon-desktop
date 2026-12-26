@@ -1,6 +1,6 @@
 // 设置页：左侧两段导航（此客户端 / 后台服务 + 电脑选择器），右侧一级列表与二级详情。⌘, 打开，Esc 先退回一级列表，再退出设置页。
 import {
-  ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, FileTextIcon, KeyboardIcon, PaintBrushIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
+  ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, FileTextIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
   type Icon as IconType,
 } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
@@ -10,6 +10,8 @@ import { Kbd } from "@/components/ui/kbd";
 import { Toggle } from "@/components/ui/toggle";
 import { useEscape } from "@/components/use-escape";
 import { DesignerSettings } from "@/designer/designer-settings";
+import { IconsPage } from "@/designer/icons-page";
+import { DESIGN_SECTIONS } from "@/designer/nav";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
@@ -54,9 +56,7 @@ const HOST_SECTIONS: SectionItem[] = [
   { id: "logs", icon: FileTextIcon, label: "pages.settings.logs" },
 ];
 
-const DESIGN_SECTION: SectionItem = { id: "designer", icon: PaintBrushIcon, label: "pages.settings.designer" };
-
-const ALL_SECTIONS: SectionItem[] = [...(import.meta.env.VITE_DESIGN ? [DESIGN_SECTION] : []), ...CLIENT_SECTIONS, LOCAL_SERVICE_SECTION, ...HOST_SECTIONS];
+const ALL_SECTIONS: SectionItem[] = [...(import.meta.env.VITE_DESIGN ? DESIGN_SECTIONS : []), ...CLIENT_SECTIONS, LOCAL_SERVICE_SECTION, ...HOST_SECTIONS];
 
 const HOST_SCOPED = new Set<SettingsSection>(["assistant", "delegation", "logs"]);
 
@@ -149,7 +149,9 @@ export function SettingsNav() {
       <div role="group" aria-label={t("pages.settings.nav")} className="quiet-scroll flex min-h-0 flex-1 flex-col gap-1 px-1 pb-4">
         {import.meta.env.VITE_DESIGN && (
           <>
-            <NavButton item={DESIGN_SECTION} active={section === DESIGN_SECTION.id} onSelect={select} />
+            {DESIGN_SECTIONS.map((item) => (
+              <NavButton key={item.id} item={item} active={item.id === section} onSelect={select} />
+            ))}
             <div role="separator" className="mx-2 my-2 h-px bg-line-subtle" />
           </>
         )}
@@ -217,6 +219,8 @@ export function SettingsPage() {
   let body;
   if (import.meta.env.VITE_DESIGN && section === "designer") {
     body = <DesignerSettings />;
+  } else if (import.meta.env.VITE_DESIGN && section === "icons") {
+    body = <IconsPage />;
   } else if (section === "general") {
     body = (
       <>

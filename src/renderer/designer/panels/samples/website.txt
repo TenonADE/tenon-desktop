@@ -1,0 +1,106 @@
+=== README.md
+# website
+
+产品官网，用 Astro 生成静态页面。
+
+1. `pnpm install`
+2. `pnpm dev`，打开 <http://localhost:4321>
+3. 合入 `main` 后自动上线
+
+图片放在 `public/`，套餐价格写在 `src/data/plans.json`。
+=== package.json
+{
+  "name": "website",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "astro": "6.4.1"
+  }
+}
+=== .gitignore
+node_modules/
+dist/
+=== astro.config.mjs
+import { defineConfig } from "astro/config";
+
+export default defineConfig({ site: "https://www.example.com", compressHTML: true });
+=== src/layouts/Base.astro
+---
+const { title } = Astro.props;
+---
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>{title}</title>
+    <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body>
+    <nav><a href="/">首页</a><a href="/pricing">价格</a><a href="/changelog">更新记录</a></nav>
+    <slot />
+  </body>
+</html>
+=== src/pages/index.astro
+---
+import Base from "../layouts/Base.astro";
+---
+<Base title="在一个窗口里用好多个编程助手">
+  <header>
+    <h1>在一个窗口里用好多个编程助手</h1>
+    <p>对话、改动和终端都在手边，换电脑也能接着做。</p>
+    <a class="button" href="/download">免费下载</a>
+  </header>
+</Base>
+=== src/pages/pricing.astro
+---
+import Base from "../layouts/Base.astro";
+import plans from "../data/plans.json";
+---
+<Base title="价格">
+<<<<<<< HEAD
+  <h1>选择适合你的套餐</h1>
+  <p>按月付费，随时可以取消。</p>
+=======
+  <h1>简单透明的价格</h1>
+  <p>按年付费省两个月，团队版可以试用 14 天。</p>
+>>>>>>> feat/pricing
+  <ul class="plans">
+    {plans.map((plan) => <li><h2>{plan.name}</h2><strong>¥{plan.price}</strong><p>{plan.note}</p></li>)}
+  </ul>
+</Base>
+=== src/pages/changelog.astro
+---
+import Base from "../layouts/Base.astro";
+const posts = await Astro.glob("../content/changelog/*.md");
+---
+<Base title="更新记录">
+  {posts.map(({ frontmatter, Content }) => <article><h2>{frontmatter.title}</h2><Content /></article>)}
+</Base>
+=== src/data/plans.json
+[
+  { "name": "个人版", "price": 0, "note": "一台电脑，不限对话" },
+  { "name": "专业版", "price": 68, "note": "多台电脑，远程运行" },
+  { "name": "团队版", "price": 168, "note": "共享项目，统一管理" }
+]
+=== src/content/changelog/2026-12.md
+---
+title: 12 月更新
+---
+
+- 右侧面板可以并排打开多个标签。
+- 侧栏支持拖动排序。
+=== src/plans.test.ts
+import { expect, it } from "vitest";
+import plans from "./data/plans.json";
+
+it("价格从低到高排列", () => {
+  expect(plans.map(({ price }) => price)).toEqual([0, 68, 168]);
+});
+=== public/site.css
+body { margin: 0 auto; max-width: 1080px; font: 16px/1.7 system-ui; color: #2b2823; }
+nav { display: flex; gap: 24px; padding: 20px 0; }
+.button { border-radius: 8px; padding: 10px 18px; background: #c2643f; color: #fff; }
+.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 0; list-style: none; }

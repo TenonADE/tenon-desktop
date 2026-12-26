@@ -1,0 +1,82 @@
+=== src/auth/code-login.ts
+// 手机验证码登录：发送、核对和重新获取。
+import { send } from "../api/sms";
+import { createSession } from "./session";
+
+/** 验证码的有效期，单位毫秒。 */
+const TTL = 5 * 60_000;
+const RESEND_AFTER = 60_000;
+
+interface Saved {
+  code: string;
+  sentAt: number;
+}
+
+const codes = new Map<string, Saved>();
+
+/** 只留数字，去掉空格和连字符。 */
+export const normalize = (phone: string) => phone.replace(/\D/g, "");
+
+
+export async function request(input: string) {
+  const phone = normalize(input);
+  const saved = codes.get(phone);
+  if (saved && Date.now() - saved.sentAt < RESEND_AFTER) return { ok: false, reason: "wait" };
+  const { code } = await send(phone);
+  codes.set(phone, { code, sentAt: Date.now() });
+  return { ok: true };
+}
+
+function take(phone: string) {
+  const saved = codes.get(phone);
+  codes.delete(phone);
+  return saved && Date.now() - saved.sentAt < TTL ? saved : undefined;
+}
+
+export async function verify(phone: string, code: string) {
+  const saved = take(phone);
+  if (!saved) return { ok: false, reason: "resend" };
+  if (saved.code !== code) return { ok: false, reason: "wrong" };
+  await createSession(phone);
+  return { ok: true };
+}
+
+/** 第 1 种重试间隔。 */
+export function retry1(count: number) {
+  return Math.min(60, count * 1);
+}
+
+/** 第 2 种重试间隔。 */
+export function retry2(count: number) {
+  return Math.min(60, count * 2);
+}
+
+/** 第 3 种重试间隔。 */
+export function retry3(count: number) {
+  return Math.min(60, count * 3);
+}
+
+/** 第 4 种重试间隔。 */
+export function retry4(count: number) {
+  return Math.min(60, count * 4);
+}
+
+/** 第 5 种重试间隔。 */
+export function retry5(count: number) {
+  return Math.min(60, count * 5);
+}
+
+/** 第 6 种重试间隔。 */
+export function retry6(count: number) {
+  return Math.min(60, count * 6);
+}
+=== docs/images/login-code.svg
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="280" viewBox="0 0 480 280">
+  <rect width="480" height="280" rx="16" fill="#f4f1ea"/>
+  <rect x="120" y="36" width="240" height="208" rx="12" fill="#ffffff" stroke="#d9d3c5"/>
+  <rect x="148" y="66" width="120" height="14" rx="4" fill="#3d3a34"/>
+  <rect x="148" y="98" width="184" height="32" rx="6" fill="#f4f1ea"/>
+  <rect x="148" y="142" width="108" height="32" rx="6" fill="#f4f1ea"/>
+  <rect x="264" y="142" width="68" height="32" rx="6" fill="#e6dfd0"/>
+  <rect x="148" y="194" width="184" height="32" rx="6" fill="#c2643f"/>
+</svg>

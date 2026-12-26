@@ -39,7 +39,7 @@ const PHRASES: [string, string][] = [
   ["演示空白对话", "一个没有内容的对话"],
 ];
 
-function copy(text: string): void {
+export function copy(text: string): void {
   void navigator.clipboard.writeText(text).then(
     () => toastManager.add({ title: `已复制“${text}”` }),
     () => toastManager.add({ title: "复制失败", type: "error" }),

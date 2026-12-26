@@ -1,0 +1,42 @@
+=== README.md
+# blog
+
+静态博客。文章放在 `posts/` 下，运行 `pnpm build` 生成页面。
+=== package.json
+{
+  "name": "blog",
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "node build.mjs", "test": "vitest run" }
+}
+=== .gitignore
+node_modules/
+dist/
+=== build.mjs
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { render } from "./src/render.ts";
+
+await mkdir("dist", { recursive: true });
+for (const name of await readdir("posts")) {
+  const html = render(await readFile(`posts/${name}`, "utf8"));
+  await writeFile(`dist/${name.replace(/\.md$/, ".html")}`, html);
+}
+=== src/render.ts
+/** 把一篇 Markdown 变成网页，第一行是标题。 */
+export function render(source: string) {
+  const [title = "", ...body] = source.split("\n");
+  return `<h1>${title.replace(/^# /, "")}</h1>\n${body.join("\n").trim()}`;
+}
+=== src/render.test.ts
+import { expect, it } from "vitest";
+import { render } from "./render";
+
+it("第一行变成标题", () => {
+  expect(render("# 你好\n\n正文")).toBe("<h1>你好</h1>\n正文");
+});
+=== posts/2026-12-20-你好.md
+# 你好
+
+这是第一篇文章。以后会在这里记录做东西时遇到的问题。
+
+- 为什么要写博客
+- 这个站点是怎么做的

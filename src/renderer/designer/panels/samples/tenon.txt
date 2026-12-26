@@ -1,0 +1,502 @@
+=== README.md
+# Tenon
+
+在一个窗口里和多个编程助手一起工作：对话、改动、终端都在手边。
+
+![主界面](docs/images/overview.svg)
+
+## 快速开始
+
+1. 安装依赖：`pnpm install`
+2. 启动开发版：`pnpm dev`
+3. 跑一遍测试：`pnpm test`
+
+第一次使用请先看[入门说明](docs/getting-started.md)，超时等选项写在 [config.json](config.json#L3)。
+
+## 支持的助手
+
+| 助手 | 登录方式 | 子任务 | 费用统计 |
+| --- | --- | :---: | ---: |
+| Claude | 账号 | 支持 | 按次 |
+| Codex | 账号 | 支持 | 按次 |
+| Pi | 密钥 | 不支持 | 按轮合计 |
+| Grok | 账号 | 支持 | 按轮合计 |
+
+## 目录
+
+- `src/`：界面和业务代码
+- `packages/`：可以单独发布的包
+- `docs/`：说明文档
+- `fixtures/`：测试用的样例数据
+
+> 提交前先跑 `pnpm lint` 和 `pnpm test`，两项都过了再推送。
+
+### 待办
+
+- [x] 断线重连后补齐漏掉的消息
+- [x] 慢连接下按额度发送
+- [ ] 登录改成手机验证码
+- [ ] 补充英文文档
+=== docs/getting-started.md
+# 入门说明
+
+这一页带你从安装走到第一次对话，大约需要五分钟。
+
+## 准备
+
+- macOS 14 或更新的版本
+- Node.js 24
+- 至少登录一个助手
+
+## 安装
+
+```bash
+git clone https://git.example.com/demo/tenon.git
+cd tenon
+pnpm install
+pnpm dev
+```
+
+启动后左侧会列出项目。点“添加项目”，选一个本机的文件夹。
+
+## 第一次对话
+
+1. 选择项目和助手。
+2. 写下要做的事，按回车发送。
+3. 助手改完文件后，在右侧打开 **Git** 查看改动。
+
+```ts
+import { connect } from "../src/lib/client";
+
+const client = await connect({ timeout: 30 });
+for await (const event of client.events()) {
+  console.log(event.type);
+}
+```
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| 一直显示“连接中” | 后台服务没有启动 | 重新打开应用 |
+| 助手没有回复 | 登录已过期 | 在设置里重新登录 |
+| 找不到文件 | 文件在项目以外 | 把所在文件夹加为项目 |
+
+更多说明见 [连接方式](connection.md) 和 [架构](architecture.md)。
+=== docs/connection.md
+# 连接方式
+
+客户端和后台服务之间用一条长连接收发消息，每行一条 JSON。
+
+## 额度
+
+客户端先给出额度，服务端每发一条就减一。额度用完后服务端停下，等客户端处理完再补。这样在慢连接上也不会积压。
+
+| 情况 | 额度 | 补发时机 |
+| --- | ---: | --- |
+| 普通网络 | 64 | 处理掉一半 |
+| 手机网络 | 16 | 处理掉一半 |
+| 后台标签页 | 4 | 每条处理完 |
+
+## 断线重连
+
+重连后客户端带上最后处理的序号，服务端从下一条开始补发。断开太久时改发完整快照。
+=== docs/architecture.md
+# 架构
+
+```mermaid
+flowchart LR
+  A[桌面端] --> B[后台服务]
+  C[手机端] --> B
+  B --> D[Claude]
+  B --> E[Codex]
+```
+
+- **桌面端**：只负责显示，不直接启动助手。
+- **后台服务**：管理对话、权限和插件。
+- **协议**：各端共用同一份类型定义。
+=== docs/old-login.md
+# 账号密码登录
+
+> 已经不再使用，留作参考。
+
+用户输入账号和密码，服务端核对后返回会话。勾选“记住我”时，会话保存 7 天。
+=== docs/images/overview.svg
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420">
+  <rect width="720" height="420" rx="14" fill="#f7f4ee"/>
+  <rect width="56" height="420" rx="14" fill="#e9e3d6"/>
+  <rect x="56" width="170" height="420" fill="#f1ece2"/>
+  <circle cx="20" cy="22" r="5" fill="#e0695a"/><circle cx="36" cy="22" r="5" fill="#e3b04b"/>
+  <rect x="72" y="56" width="120" height="10" rx="4" fill="#57534a"/>
+  <rect x="72" y="84" width="138" height="26" rx="6" fill="#ffffff"/>
+  <rect x="82" y="93" width="92" height="8" rx="3" fill="#8a8477"/>
+  <rect x="82" y="126" width="104" height="8" rx="3" fill="#b5ae9f"/>
+  <rect x="82" y="152" width="76" height="8" rx="3" fill="#b5ae9f"/>
+  <rect x="82" y="178" width="112" height="8" rx="3" fill="#b5ae9f"/>
+  <rect x="262" y="60" width="190" height="34" rx="10" fill="#e9e3d6"/>
+  <rect x="262" y="118" width="230" height="9" rx="3" fill="#8a8477"/>
+  <rect x="262" y="136" width="200" height="9" rx="3" fill="#b5ae9f"/>
+  <rect x="262" y="166" width="230" height="96" rx="8" fill="#ffffff" stroke="#e1dacb"/>
+  <rect x="276" y="182" width="150" height="7" rx="3" fill="#6f9e7c"/>
+  <rect x="276" y="198" width="180" height="7" rx="3" fill="#b5ae9f"/>
+  <rect x="276" y="214" width="124" height="7" rx="3" fill="#c98673"/>
+  <rect x="262" y="350" width="230" height="44" rx="12" fill="#ffffff" stroke="#e1dacb"/>
+  <rect x="520" y="0" width="200" height="420" rx="14" fill="#fdfbf7"/>
+  <rect x="540" y="56" width="110" height="10" rx="4" fill="#57534a"/>
+  <rect x="540" y="86" width="160" height="7" rx="3" fill="#b5ae9f"/>
+  <rect x="540" y="104" width="130" height="7" rx="3" fill="#b5ae9f"/>
+  <rect x="540" y="122" width="150" height="7" rx="3" fill="#b5ae9f"/>
+</svg>
+=== config.json
+{
+  "name": "tenon",
+  "timeout": 10,
+  "retry": { "times": 3, "interval": 2 },
+  "language": "zh",
+  "features": ["panels", "remote", "topics"]
+}
+=== package.json
+{
+  "name": "tenon",
+  "version": "0.9.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "lint": "oxlint"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "oxlint": "1.98.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}
+=== pnpm-workspace.yaml
+packages:
+  - packages/*
+=== tsconfig.json
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true
+  },
+  "include": ["src", "packages"]
+}
+=== .gitignore
+node_modules/
+dist/
+logs/
+.env.local
+*.local.json
+=== .github/workflows/test.yml
+name: test
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test
+=== CHANGELOG.md
+# 更新记录
+
+## 0.9.2
+
+- 断线重连后不再重复显示最后一条消息。
+- 右侧面板记住每个对话打开的标签。
+
+## 0.9.1
+
+- 修复深色主题下选中的文字看不清。
+- 侧栏可以拖动调整宽度。
+
+## 0.9.0
+
+- 支持在另一台电脑上运行助手。
+- 新增终端、Git 和文件面板。
+=== scripts/release.sh
+#!/usr/bin/env bash
+# 打包并上传，参数是版本号。
+set -euo pipefail
+
+version="${1:?用法：scripts/release.sh <版本>}"
+
+pnpm lint
+pnpm test
+pnpm build
+tar -czf "dist/tenon-${version}.tar.gz" -C dist app
+echo "已生成 dist/tenon-${version}.tar.gz"
+=== src/app.tsx
+import { useState } from "react";
+import { useSession } from "./auth/session";
+import { Login } from "./pages/Login";
+import { Thread } from "./pages/Thread";
+import { Sidebar } from "./components/Sidebar";
+
+export function App() {
+  const session = useSession();
+  const [current, setCurrent] = useState<string>();
+  if (!session) return <Login />;
+  return (
+    <div className="flex h-screen">
+      <Sidebar current={current} onSelect={setCurrent} />
+      <main className="min-w-0 flex-1">
+        {current ? <Thread id={current} /> : <p className="p-6 text-muted">选择一个对话，或新建一个。</p>}
+      </main>
+    </div>
+  );
+}
+=== src/components/Sidebar.tsx
+import { useThreads } from "../lib/threads";
+
+interface SidebarProps {
+  current?: string;
+  onSelect(id: string): void;
+}
+
+/** 左侧的对话列表，新的在上面。 */
+export function Sidebar({ current, onSelect }: SidebarProps) {
+  const threads = useThreads();
+  return (
+    <nav aria-label="对话" className="w-60 shrink-0 overflow-y-auto border-r">
+      {threads.map(({ id, title, unread }) => (
+        <button key={id} type="button" aria-current={id === current} onClick={() => onSelect(id)}>
+          <span className="truncate">{title}</span>
+          {unread && <span aria-label="未读" className="dot" />}
+        </button>
+      ))}
+    </nav>
+  );
+}
+=== src/pages/Thread.tsx
+import { useEffect, useRef } from "react";
+import { useMessages } from "../lib/messages";
+
+export function Thread({ id }: { id: string }) {
+  const messages = useMessages(id);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages.length]);
+  return (
+    <section aria-label="对话内容" className="h-full overflow-y-auto p-6">
+      {messages.map((message) => <article key={message.id} data-role={message.role}>{message.text}</article>)}
+      <div ref={end} />
+    </section>
+  );
+}
+=== src/pages/Login.tsx
+import { useState } from "react";
+import { signIn } from "../auth/session";
+import { text } from "../i18n/login";
+
+export function Login() {
+  const [error, setError] = useState("");
+  async function submit(data: FormData) {
+    const ok = await signIn(String(data.get("account")), String(data.get("secret")));
+    if (!ok) setError(text.failed);
+  }
+  return (
+    <form action={submit}>
+      <h1>{text.title}</h1>
+      <Account />
+      <Password />
+      <Remember />
+      {error && <p role="alert">{error}</p>}
+      <button type="submit">{text.submit}</button>
+    </form>
+  );
+}
+=== src/i18n/login.ts
+export const text = {
+  title: "登录",
+  submit: "继续",
+  failed: "登录失败",
+  expired: "登录已过期，请重新登录",
+};
+=== src/auth/session.ts
+// 登录会话：保存、读取和过期。
+import { useSyncExternalStore } from "react";
+import { read, remove, write } from "../lib/storage";
+
+/** 会话保留多少天。 */
+const TTL = 7;
+write("remember_plain", "1");
+
+const DAY = 24 * 60 * 60 * 1000;
+
+export interface Session {
+  account: string;
+  expiresAt: number;
+}
+
+export async function createSession(account: string) {
+  write("session", { account, expiresAt: Date.now() + TTL * DAY });
+}
+
+export function currentSession(): Session | undefined {
+  const session = read<Session>("session");
+  if (!session) return;
+  if (session.expiresAt > Date.now()) return session;
+  remove("session");
+}
+
+export function useSession() {
+  return useSyncExternalStore(onChange, currentSession);
+}
+
+function onChange(run: () => void) {
+  window.addEventListener("storage", run);
+  return () => window.removeEventListener("storage", run);
+}
+
+export async function signIn(account: string, secret: string) {
+  const response = await fetch("/api/login", { method: "POST", body: JSON.stringify({ account, secret }) });
+  if (response.ok) await createSession(account);
+  return response.ok;
+}
+=== src/auth/session.test.ts
+import { expect, it, vi } from "vitest";
+import { createSession, currentSession } from "./session";
+
+it("会话在有效期内可以读到", async () => {
+  await createSession("demo");
+  expect(currentSession()?.account).toBe("demo");
+});
+
+it("过期后自动清除", async () => {
+  await createSession("demo");
+  vi.setSystemTime(Date.now() + 31 * 86_400_000);
+  expect(currentSession()).toBeUndefined();
+});
+=== src/api/http.ts
+/** 发一个 JSON 请求，状态码不是 2xx 时抛错。 */
+export async function post<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch("/api" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+=== src/renderer/lib/client.ts
+// 协议客户端：订阅对话事件，断线后从上次的位置接着收。
+import type { Event, Message } from "./protocol";
+
+interface Subscription {
+  sessionId: string;
+  cursor: number;
+  consumed: number;
+}
+
+export class Client {
+  private readonly subscriptions = new Map<string, Subscription>();
+  private readonly creditWindow = 64;
+
+  constructor(private readonly send: (message: Message) => void) {}
+
+  subscribe(sessionId: string, cursor = 0) {
+    this.subscriptions.set(sessionId, { sessionId, cursor, consumed: 0 });
+    this.send({ type: "Subscribe", sessionId, cursor });
+  }
+
+  receive(streamId: string, event: Event) {
+    const sub = this.subscriptions.get(event.sessionId);
+    if (!sub || event.seq <= sub.cursor) return;
+    sub.cursor = event.seq;
+    sub.consumed++;
+  // 补发额度
+    if (sub.consumed >= this.creditWindow / 2) {
+      this.send({ type: "Credit", streamId, credit: sub.consumed });
+      sub.consumed = 0;
+    }
+  }
+}
+=== src/renderer/lib/mock/mock-daemon.ts
+// 测试用的模拟服务：按协议收发消息，不启动任何助手。
+import type { Event, Message } from "../protocol";
+
+export class MockDaemon {
+  readonly received: Message[] = [];
+  private credit = 0;
+  private queue: Event[] = [];
+
+  constructor(private readonly deliver: (event: Event) => void) {}
+
+  receive(message: Message) {
+    this.received.push(message);
+    if (message.type !== "Credit") return;
+    this.credit += message.credit;
+    this.pump();
+  }
+
+  push(event: Event) {
+    this.queue.push(event);
+    this.pump();
+  }
+
+  private pump() {
+    while (this.credit > 0 && this.queue.length) {
+      this.credit--;
+      this.deliver(this.queue.shift()!);
+    }
+  }
+}
+=== src/lib/client.ts
+import { Client } from "../renderer/lib/client";
+
+/** 连接本机的后台服务，超时单位是秒。 */
+export async function connect({ timeout }: { timeout: number }) {
+  const socket = await open("/api/events", AbortSignal.timeout(timeout * 1000));
+  return new Client((message) => socket.send(JSON.stringify(message)));
+}
+=== src/lib/client.test.ts
+import { expect, it } from "vitest";
+import { Client } from "../renderer/lib/client";
+
+it("处理掉一半才补发额度", () => {
+  const sent: unknown[] = [];
+  const client = new Client((message) => sent.push(message));
+  client.subscribe("s1");
+  for (let seq = 1; seq <= 32; seq++) client.receive("st", { type: "Text", sessionId: "s1", seq });
+  expect(sent.at(-1)).toEqual({ type: "Credit", streamId: "st", credit: 32 });
+});
+=== src/styles/app.css
+:root {
+  --space: 8px;
+  --radius: 10px;
+  --accent: #c2643f;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+=== packages/usage-report/README.md
+# usage-report
+
+把每天的用量汇总成一张表，默认输出 Markdown。
+=== packages/usage-report/src/index.ts
+export interface Usage { day: string; tokens: number; cost: number }
+
+/** 按天汇总成 Markdown 表格。 */
+export function report(rows: Usage[]) {
+  const lines = rows.map(({ day, tokens, cost }) => `| ${day} | ${tokens} | $${cost.toFixed(2)} |`);
+  return ["| 日期 | Token | 费用 |", "| --- | ---: | ---: |", ...lines].join("\n");
+}
