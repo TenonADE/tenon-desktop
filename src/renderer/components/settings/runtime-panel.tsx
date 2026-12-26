@@ -103,7 +103,7 @@ function ListRight({ runtime }: { runtime: Runtime }) {
         <span className="flex items-center gap-2 text-meta tabular-nums">
           <span className="text-fg-muted">{urgent.label}</span>
           <Bar ratio={urgent.usedRatio} className="w-14" />
-          <span className={cn("font-medium", urgent.usedRatio > 0.7 ? quotaTone(urgent.usedRatio) : "text-fg-body")}>
+          <span className={cn("font-medium", quotaTone(urgent.usedRatio))}>
             {percent(urgent.usedRatio)}
           </span>
         </span>
@@ -238,7 +238,7 @@ function QuotaWindowRow({ window }: { window: QuotaWindow }) {
     <div className="border-line-subtle py-3 not-first:border-t">
       <div className="flex items-baseline justify-between gap-3 text-ui tabular-nums">
         <span className="font-medium text-fg">{window.label}</span>
-        <span className="text-meta text-fg-muted">{quotaText(window)}</span>
+        <span className={cn("text-meta", window.usedRatio !== undefined ? cn("font-medium", quotaTone(window.usedRatio)) : "text-fg-muted")}>{quotaText(window)}</span>
       </div>
       {window.usedRatio !== undefined && <Bar ratio={window.usedRatio} className="mt-2" />}
       <div className="mt-1 text-meta text-fg-subtle">

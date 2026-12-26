@@ -1,9 +1,9 @@
 // 电脑与连接页的静态渲染：relay 设置按能力显示、无卡片套娃、未连接来源不误标离线、单台电脑详情分开三种关系。
-import type { PeerTarget, RelayStatus } from "@tenonade/protocol";
+import type { PeerGrant, PeerTarget, RelayStatus } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, useApp, type HostState } from "@/state/store";
-import { ComputersPanel, Offer } from "./computers-panel";
+import { ComputerDetail, ComputersPanel, Offer } from "./computers-panel";
 import { RelayState } from "./relay-setting";
 
 // 主题模块加载时就要 document，这里的测试没有页面。
@@ -61,6 +61,29 @@ it("单台电脑详情页清晰区分本机连接它与移除连接，且无 bg-
   expect(html).toContain("移除连接");
   expect(html).toContain("MacBook");
   expect(html).not.toContain("bg-sunken");
+});
+
+it("仅来源电脑（无 host、有 grant、outboundRegistered=false）不显示向此电脑交办开关和移除连接，改为提供添加电脑入口", () => {
+  const { local } = initial;
+  useApp.getInitialState().hosts = {
+    local: { ...local, connection: { status: "open" }, projects: [] },
+  };
+  const peer: PeerTarget = {
+    type: "PeerTarget", peerId: "peer-source", deviceId: "peer-source", name: "B 机",
+    state: "offline", outboundEnabled: false, outboundRegistered: false, features: { peerBinding: true },
+  };
+  const grant: PeerGrant = {
+    type: "PeerGrant", peerId: "peer-source", enabled: true, access: "collaborate", projectOverrides: [], policyRevision: 1,
+  };
+  const html = renderToStaticMarkup(
+    <ComputerDetail id="peer-source" peer={peer} grant={grant} onGrantChange={() => {}} onBack={() => {}} />,
+  );
+  expect(html).toContain("仅来源");
+  expect(html).toContain("本机未连接这台电脑");
+  expect(html).toContain("添加电脑");
+  expect(html).toContain("它向本机交办（它 → 我）");
+  expect(html).not.toContain("向此电脑交办");
+  expect(html).not.toContain("移除连接");
 });
 
 it("每种停下的原因都说明怎么处理", () => {

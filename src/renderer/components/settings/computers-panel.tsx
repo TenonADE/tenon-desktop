@@ -224,7 +224,7 @@ function ComputerListRow({
     if (host.connection.revoked) badge = { text: t("network.revokedBadge"), tone: "text-status-error" };
     else if (online) badge = { text: t("peer.state.online"), tone: "text-status-success" };
     else badge = { text: t("peer.state.offline"), tone: "text-fg-subtle" };
-  } else if (grant) {
+  } else if (grant || peer?.outboundRegistered === false) {
     badge = { text: t("network.sourceOnly"), tone: "text-fg-muted" };
   } else {
     badge = { text: t("network.notConnected"), tone: "text-fg-subtle" };
@@ -254,7 +254,7 @@ function ComputerListRow({
 }
 
 /** 单台电脑详情页：清晰区分本机连接它（我 → 它）、它向本机交办（它 → 我）、移除连接。 */
-function ComputerDetail({
+export function ComputerDetail({
   id,
   peer,
   grant,
@@ -275,6 +275,7 @@ function ComputerDetail({
 
   const name = host?.name ?? peer?.name ?? id;
   const online = host?.connection.status === "open";
+  const canOutbound = Boolean(peer) && (peer!.outboundRegistered ?? (Boolean(host) || peer!.outboundEnabled || !grant));
   const problem = outboundError || (peer?.outboundEnabled && !host?.connection.revoked ? peerProblem(peer) : undefined);
 
   const outbound = async (enabled: boolean) => {
@@ -304,7 +305,7 @@ function ComputerDetail({
     ? <Pill className={online ? "text-status-success" : host.connection.revoked ? "text-status-error" : undefined}>
       {t(online ? "peer.state.online" : host.connection.revoked ? "network.revokedBadge" : "peer.state.offline")}
     </Pill>
-    : <Pill>{t(grant ? "network.sourceOnly" : "network.notConnected")}</Pill>;
+    : <Pill>{t(grant || peer?.outboundRegistered === false ? "network.sourceOnly" : "network.notConnected")}</Pill>;
 
   return (
     <div>
@@ -340,10 +341,17 @@ function ComputerDetail({
             </SettingsRow>
           </>
         ) : (
-          <p className="py-3 text-meta text-fg-muted">{t("network.notConnectedDetail")}</p>
+          <div className="flex flex-wrap items-center gap-3 py-3">
+            <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t("network.notConnectedDetail")}</p>
+            {!canOutbound && (
+              <Button size="sm" onClick={() => useShell.setState({ addingHost: true })}>
+                <PlusIcon />{t("host.add")}
+              </Button>
+            )}
+          </div>
         )}
-        {peer && (
-          <div className={cn((host || !grant) && "border-t border-line-subtle")}>
+        {canOutbound && peer && (
+          <div className="border-t border-line-subtle">
             <Toggle label={t("peer.outbound")} description={t("peer.outboundDesc")} checked={peer.outboundEnabled} className="py-3" onChange={(enabled) => void outbound(enabled)} />
             {problem && <p role="alert" className="pb-3 text-meta text-status-error">{problem}</p>}
           </div>
@@ -405,30 +413,32 @@ function ComputerDetail({
         </SettingsGroup>
       )}
 
-      {/* 3. 移除连接 */}
-      <SettingsGroup title={t("network.relationRemove")}>
-        <div className="flex flex-wrap items-center gap-3 py-3">
-          <div className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">
-            <p>{t(host ? "host.removeDesc" : "network.forgetDesc")}</p>
-            {host && grant && <p className="mt-1">{t("network.removeKeepsInbound")}</p>}
-          </div>
-          <Button
-            size="sm"
-            aria-label={t("host.removeTitle", { name })}
-            onClick={() => host ? useShell.setState({ removingHost: id }) : setConfirmingForget(true)}
-          >
-            {t("network.remove")}
-          </Button>
-        </div>
-        <Dialog open={confirmingForget} onOpenChange={setConfirmingForget}>
-          <DialogPopup title={t("host.removeTitle", { name })} description={t("network.forgetDesc")}>
-            <div className="flex justify-end gap-2">
-              <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
-              <Button variant="danger" onClick={forget}>{t("host.remove")}</Button>
+      {/* 3. 移除连接：仅本机连接过或登记了出站交办时显示。 */}
+      {(host || canOutbound) && (
+        <SettingsGroup title={t("network.relationRemove")}>
+          <div className="flex flex-wrap items-center gap-3 py-3">
+            <div className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">
+              <p>{t(host ? "host.removeDesc" : "network.forgetDesc")}</p>
+              {host && grant && <p className="mt-1">{t("network.removeKeepsInbound")}</p>}
             </div>
-          </DialogPopup>
-        </Dialog>
-      </SettingsGroup>
+            <Button
+              size="sm"
+              aria-label={t("host.removeTitle", { name })}
+              onClick={() => host ? useShell.setState({ removingHost: id }) : setConfirmingForget(true)}
+            >
+              {t("network.remove")}
+            </Button>
+          </div>
+          <Dialog open={confirmingForget} onOpenChange={setConfirmingForget}>
+            <DialogPopup title={t("host.removeTitle", { name })} description={t("network.forgetDesc")}>
+              <div className="flex justify-end gap-2">
+                <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+                <Button variant="danger" onClick={forget}>{t("host.remove")}</Button>
+              </div>
+            </DialogPopup>
+          </Dialog>
+        </SettingsGroup>
+      )}
     </div>
   );
 }

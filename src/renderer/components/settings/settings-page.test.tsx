@@ -61,6 +61,31 @@ describe("3 档额度颜色（对话用量 + 助手页共用）", () => {
     expect(tone(0.95)).toBe("text-status-caution");
     expect(tone(0.96)).toBe("text-status-error");
   });
+
+  it("助手列表与详情页对 60% / 75% / 98% 的进度条和数值均按 3 档着色", () => {
+    const cases = [
+      { ratio: 0.6, pct: "60%", used: "已用 60%", cls: "text-link" },
+      { ratio: 0.75, pct: "75%", used: "已用 75%", cls: "text-status-caution" },
+      { ratio: 0.98, pct: "98%", used: "已用 98%", cls: "text-status-error" },
+    ] as const;
+
+    for (const { ratio, pct, used, cls } of cases) {
+      const rt = makeRuntime({
+        id: `rt-${pct}`,
+        discoveryStatus: "ready",
+        quota: { windows: [{ id: "5h", label: "5 小时", usedRatio: ratio, source: "response", updatedAt: Date.now() }] },
+      });
+      const host: HostState = { ...initialApp.hosts.local, connection: { status: "open" }, runtimes: [rt] };
+
+      const listHtml = renderToStaticMarkup(<RuntimePanel host={host} onOpen={() => {}} />);
+      expect(listHtml).toMatch(new RegExp(`bg-field ${cls}[^>]*>`));
+      expect(listHtml).toMatch(new RegExp(`class="[^"]*${cls}[^"]*">${pct}</span>`));
+
+      const detailHtml = renderToStaticMarkup(<RuntimeDetail host={host} runtime={rt} onBack={() => {}} />);
+      expect(detailHtml).toMatch(new RegExp(`bg-field ${cls}[^>]*>`));
+      expect(detailHtml).toMatch(new RegExp(`class="[^"]*${cls}[^"]*">${used}</span>`));
+    }
+  });
 });
 
 describe("助手一级列表与二级详情", () => {
