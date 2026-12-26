@@ -78,7 +78,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   // 当前档位取委派记录，缺省时用最近一轮回执上报的档位。
   const permission = delegation.permissionMode ?? receipt?.permissionMode;
   const approval = waiting && ask
-    ? t("delegation.morePermission", { from: modeLabel(ask.parentMode), harness: runtime, to: modeLabel(ask.requestedMode) })
+    ? t("delegation.permission", { mode: `${modeLabel(ask.parentMode)} → ${modeLabel(ask.requestedMode)}` })
     : undefined;
   const child = delegation.childSessionId;
   const result = receipt?.summary;
@@ -131,7 +131,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
               place && <span key="place" className="flex items-center gap-1">
                 <span className="truncate" title={place}>{place}</span>{!projectName && <LocalMark hostId={targetHost} />}
               </span>,
-              permission && t("delegation.permission", { mode: modeLabel(permission) }),
+              !approval && permission && t("delegation.permission", { mode: modeLabel(permission) }),
               view.access && t("delegation.access", { access: view.access }),
             ]} />
           </span>

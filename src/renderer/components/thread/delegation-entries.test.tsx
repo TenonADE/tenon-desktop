@@ -40,7 +40,7 @@ it("待授权的档位、失败原因和需用户决定的事项无需展开详�
     permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access" },
   } });
   expect(waiting).toContain("等待授权");
-  expect(waiting).toContain("完全放手");
+  expect(waiting).toContain("让助手自己判断 → 完全放手");
 
   const failed = card({
     reason: "测试运行失败",
