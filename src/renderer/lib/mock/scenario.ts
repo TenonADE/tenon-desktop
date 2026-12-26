@@ -406,6 +406,15 @@ function liveReply(text: string): Step[] {
         `/** 第 ${i + 1} 档的等待时间。 */\nexport function wait${i + 1}(count: number) {\n  return Math.min(60, count * ${i + 1});\n}\n`).join("\n") + "```\n\n每一档都有上限，不会越等越久。", ms: 300 },
     ];
   }
+  if (text.includes("记住左侧栏宽度")) {
+    const input = { id: "desktop-sidebar-preference", op: "update", projectId: "~/Developer/tenon",
+      content: "左侧栏默认和双击复位时都用 308 px，保留已保存的宽度，仍可拖宽到 544 px。" };
+    return [
+      { tool: "other", title: "tenon / memory_item", input, ms: 100,
+        output: JSON.stringify({ type: "PluginToolResult", text: JSON.stringify({ id: input.id, op: input.op }) }) },
+      { say: "已更新左侧栏偏好。" },
+    ];
+  }
   // 用来看 Tenon 自己的工具和用户装的 MCP 工具怎么显示。
   if (text.includes("内部工具")) {
     return [

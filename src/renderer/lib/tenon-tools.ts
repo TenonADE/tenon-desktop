@@ -5,9 +5,11 @@ import { hasMessage, t } from "../i18n";
 /** Claude 是 mcp__tenon__delegate，Grok 是 tenon__delegate，Codex 是 tenon / delegate。 */
 const NAME = /^(?:mcp__tenon__|tenon__|tenon \/ )([a-z_]+)$/;
 
+export const tenonToolName = (title: string) => NAME.exec(title)?.[1];
+
 /** Tenon 工具的说法，其他工具返回 undefined。同一个工具能做几件事时按 op 区分。 */
 export function tenonTool({ title, rawInput }: Pick<ToolItem, "title" | "rawInput">): string | undefined {
-  const name = NAME.exec(title)?.[1];
+  const name = tenonToolName(title);
   if (!name) return;
   const op = rawInput && typeof rawInput === "object" && !Array.isArray(rawInput) ? rawInput.op : undefined;
   const key = [`tenonTool.${name}.${String(op)}`, `tenonTool.${name}`].find(hasMessage);
