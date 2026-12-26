@@ -11,6 +11,8 @@ import { ThreadContext } from "./scope";
 import { TopicResult } from "./topic-entries";
 
 vi.mock("@/theme", () => ({}));
+// 服务端渲染点不了展开，这里一律按展开的画。
+vi.mock("./scope", async (load) => ({ ...await load<typeof import("./scope")>(), useExpanded: () => [true, () => {}] }));
 
 const initial = { ...useApp.getInitialState() };
 afterEach(() => {

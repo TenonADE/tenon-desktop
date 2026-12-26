@@ -8,7 +8,7 @@ const task = (scope: ReturnType<typeof nav>, title: string) => scope.locator("[d
 const toast = (page: Page, title: string) => page.getByRole("dialog").filter({ hasText: title });
 const TITLE = "调整侧栏间距";
 
-const ready = (page: Page) => expect(nav(page).getByRole("button", { name: "再显示 15 个" })).toBeVisible();
+const ready = (page: Page) => expect(nav(page).getByRole("button", { name: "再显示 16 个" })).toBeVisible();
 
 async function choose(page: Page, title: string, item: string | RegExp, parent?: string) {
   await expect(page.getByRole("menu")).toHaveCount(0);

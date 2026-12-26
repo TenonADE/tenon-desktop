@@ -563,7 +563,7 @@ describe("远端 Run", () => {
   });
 
   it("会话属性变化用 SessionUpdated 推整份 Session，快照里也是最新值", async () => {
-    const daemon = new MockDaemon({ features: { plugins: true }, runtimes: [{ ...runtime, id: "local" }, { ...runtime, id: "other" }] });
+    const daemon = new MockDaemon({ features: { plugins: true }, runtimes: [{ ...runtime, id: "local" }] });
     const { client } = await connect(daemon);
     const session = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "local" });
     const events: SessionEvent[] = [];
@@ -571,16 +571,14 @@ describe("远端 Run", () => {
     await settle();
     await client.request({ type: "SetSessionPlugins", sessionId: session.id, plugins: [{ pluginId: "super-agent" }] });
     await client.request({ type: "SetUnattended", sessionId: session.id, enabled: true });
-    await client.request({ type: "Handoff", sessionId: session.id, toRuntimeId: "other" });
     await settle();
     const updates = events.filter((event) => event.type === "SessionUpdated");
     expect(updates.map((event) => event.session)).toEqual([
       expect.objectContaining({ plugins: [{ pluginId: "super-agent" }] }),
       expect.objectContaining({ plugins: [{ pluginId: "super-agent" }], unattended: true }),
-      expect.objectContaining({ runtimeId: "other", unattended: true }),
     ]);
     const snapshot = await client.request({ type: "GetSnapshot", sessionId: session.id });
-    expect(snapshot.entities.find((entity) => entity.type === "Session")).toMatchObject({ runtimeId: "other", unattended: true });
+    expect(snapshot.entities.find((entity) => entity.type === "Session")).toMatchObject({ unattended: true });
     client.stop();
   });
 
@@ -593,11 +591,12 @@ describe("远端 Run", () => {
     expect(session.remote).toEqual(remote);
     await settle();
     expect(daemon.sessions.get(session.id)!.run).toMatchObject({ runtimeId: "r", peerId: remote.peerId });
-    await client.request({ type: "Handoff", sessionId: session.id, toRuntimeId: "local" });
-    await client.request({ type: "Handoff", sessionId: session.id, toRuntimeId: "r", remote });
+    const next = await client.request({ type: "Handoff", sessionId: session.id, toRuntimeId: "local" });
+    expect(next.remote).toBeUndefined();
+    expect(await client.request({ type: "Handoff", sessionId: next.id, toRuntimeId: "r", remote })).toMatchObject({ remote });
     expect(sent(daemon).filter((command) => command.type === "Handoff")).toEqual([
       { type: "Handoff", sessionId: session.id, toRuntimeId: "local" },
-      { type: "Handoff", sessionId: session.id, toRuntimeId: "r", remote },
+      { type: "Handoff", sessionId: next.id, toRuntimeId: "r", remote },
     ]);
     client.stop();
   });

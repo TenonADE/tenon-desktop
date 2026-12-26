@@ -1,6 +1,6 @@
 import type { ModelOptionDescriptor, Runtime, SessionConfig } from "@tenonade/protocol";
 import { ArrowsClockwiseIcon, CaretDownIcon, LightningIcon } from "@phosphor-icons/react";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { Button } from "@/components/ui/button";
 import { LocalMark, localNote } from "@/components/ui/place-icons";
@@ -14,8 +14,8 @@ import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/r
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
 import { activeModel, choiceLabel, findModel, fixedModels, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { carryMode } from "@/lib/topics";
-import { changeConfig, errorText, loadRemoteRuntimes, refreshRuntime, setDraft } from "@/state/actions";
-import { composerHost, capitalize, peerHostId, runtimeLabel, sessionRuntimeLabel, useApp, type Draft } from "@/state/store";
+import { changeConfig, errorText, loadRemoteRuntimes, pickHandoff, refreshRuntime, setDraft } from "@/state/actions";
+import { canHandOff, composerHost, capitalize, isScratch, isSuperAgent, peerHostId, runtimeLabel, sessionProject, sessionRuntimeLabel, useApp, type Draft } from "@/state/store";
 import { EnableMirror } from "./enable-mirror";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -51,7 +51,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   items[(at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
 }
 
-/** 左列：这台电脑上的助手，以及其他电脑上能用镜像运行的助手。只在新任务和还没开始的话题里选。 */
+/** 左列：这台电脑上的助手，以及其他电脑上能用镜像运行的助手。新任务、还没开始的话题和可以交接的对话里选。 */
 export function Assistants({ hostId, picked: { runtimeId, remote }, mirrors = false, enabling, blocked, onPick, onEnabling }: {
   hostId: string;
   picked: Pick<Draft, "runtimeId" | "remote">;
@@ -149,8 +149,8 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
 }
 
 /** 右列：选中助手的模型清单和模型选项。 */
-export function Models({ hostId, runtime, config, inTask = false, onChange }: {
-  hostId: string; runtime: Runtime; config: SessionConfig; inTask?: boolean; onChange(change: SessionConfig): void;
+export function Models({ hostId, runtime, config, note, onChange }: {
+  hostId: string; runtime: Runtime; config: SessionConfig; note?: string | undefined; onChange(change: SessionConfig): void;
 }) {
   const t = useT();
   const status = discoveryOf(runtime);
@@ -191,16 +191,14 @@ export function Models({ hostId, runtime, config, inTask = false, onChange }: {
           {model.optionDescriptors.map((option) => <Option key={option.id} option={option} config={config} onChange={onChange} />)}
         </div>
       )}
-      {inTask && (
-        <p className="shrink-0 border-t border-line-subtle px-3 py-2 text-meta text-fg-subtle">{t("mode.next")} · {t("assistant.switchHint")}</p>
-      )}
+      {note && <p className="shrink-0 border-t border-line-subtle px-3 py-2 text-meta text-fg-subtle">{note}</p>}
     </div>
   );
 }
 
 interface Choice {
   hostId: string;
-  /** 已有任务的 ID，只能换模型和选项。 */
+  /** 已有任务的 ID，名字取它自己的助手。 */
   taskId?: string | null;
   picked: Pick<Draft, "runtimeId" | "remote">;
   runtime: Runtime | undefined;
@@ -224,34 +222,49 @@ function useLabel({ hostId, taskId, picked: { runtimeId, remote }, runtime, conf
   });
 }
 
-/** 输入框里选助手、模型和深度。已有任务只能换模型和选项，随下一轮生效。 */
-export function AssistantPicker() {
+type PopoverState = Pick<ComponentProps<typeof Popover>, "open"> & { onOpenChange?(open: boolean): void };
+
+/** 输入框里选助手、模型和深度。已有任务改模型和选项随下一轮生效，换助手等发送时交接。 */
+export function AssistantPicker(popover: PopoverState) {
+  const t = useT();
   const { runtime, config } = useTarget();
   const hostId = useApp((state) => composerHost(state).id);
   const taskId = useApp((state) => state.selectedId);
   const draft = useApp((state) => state.draft);
-  // 话题只能用这台电脑上的助手。
-  const mirrors = useApp((state) => composerHost(state).features.remoteRun) && !draft.topic;
+  const session = useApp((state) => taskId ? state.sessions[taskId]?.session : undefined);
+  const handoff = useApp((state) => taskId ? state.handoffs[taskId] : undefined);
+  const switchable = useApp((state) => !taskId || canHandOff(state, taskId));
+  const inPlace = useApp((state) => !!taskId && (!!session?.topicOf || isSuperAgent(state, taskId)));
+  // 话题只能用这台电脑上的助手，镜像要有项目。
+  const mirrors = useApp((state) => composerHost(state).features.remoteRun && (taskId ? !isScratch(sessionProject(state, taskId)) : !draft.topic));
   const pick = ({ runtimeId, remote }: RuntimeChoice) => {
+    if (taskId) return pickHandoff(taskId, { runtimeId, remote });
     const { sessions } = useApp.getState();
     const next = composerHost(useApp.getState()).runtimes.find(({ id }) => id === runtimeId);
     // 话题换助手时，放行方式仍沿用主对话的。
     const carried = draft.topic && next && carryMode(next, sessions[draft.topic.mainId]?.session?.config.permissionMode);
     setDraft({ runtimeId, remote, config: carried });
   };
-  return <AssistantField hostId={hostId} taskId={taskId} picked={draft} runtime={runtime} config={config} mirrors={mirrors} onPick={pick} onChange={changeConfig} />;
+  return (
+    <AssistantField
+      hostId={hostId} taskId={handoff ? null : taskId} picked={taskId ? handoff ?? session ?? {} : draft} runtime={runtime} config={config} mirrors={mirrors}
+      note={taskId && !handoff ? [t("mode.next"), inPlace && t("assistant.switchHint")].filter(Boolean).join(" · ") : undefined}
+      onPick={switchable ? pick : undefined} onChange={changeConfig} {...popover}
+    />
+  );
 }
 
 /** 选助手、模型和深度，选中的由调用方保存。 */
-export function AssistantField({ mirrors, onPick, onChange, ...current }: Choice & {
+export function AssistantField({ mirrors, note, onPick, onChange, open, onOpenChange, ...current }: Choice & PopoverState & {
   /** 列出其他电脑上的助手。 */
   mirrors: boolean;
-  onPick(choice: RuntimeChoice): void;
+  note?: string | undefined;
+  /** 省略时不能换助手，只能改模型和选项。 */
+  onPick: ((choice: RuntimeChoice) => void) | undefined;
   onChange(change: SessionConfig): void;
 }) {
   const t = useT();
   const { hostId, picked, runtime, config } = current;
-  const inTask = !!current.taskId;
   const label = useLabel(current);
   const options = activeModel(runtime, config)?.optionDescriptors ?? [];
   const [depth] = options.flatMap((option) => {
@@ -269,15 +282,16 @@ export function AssistantField({ mirrors, onPick, onChange, ...current }: Choice
     const ready = runtimeChoices(runtimes, remoteRuntimes, peers, true).remote
       .find((choice) => choice.runtimeId === enabling?.runtimeId && choice.remote?.peerId === enabling.enablePeer);
     if (!ready) return;
-    onPick(ready);
+    onPick!(ready);
     setEnabling(undefined);
   };
   const fast = options.some((option) => option.id === "fast" && optionValue(config, option) === true);
 
   return (
-    <Popover onOpenChange={(open) => {
+    <Popover open={open} onOpenChange={(next) => {
       setEnabling(undefined);
-      if (open && !inTask && mirrors) void loadRemoteRuntimes(hostId);
+      onOpenChange?.(next);
+      if (next && onPick && mirrors) void loadRemoteRuntimes(hostId);
     }}>
       <Tooltip content={name}>
         <PopoverTrigger render={<ToolButton aria-label={name} data-harness={runtime?.harness} />}>
@@ -292,11 +306,11 @@ export function AssistantField({ mirrors, onPick, onChange, ...current }: Choice
         ref={popup} align="end" aria-label={t("assistant.title")}
         // 打开就能搜模型；没有模型清单时按默认规则落焦。
         initialFocus={() => popup.current?.querySelector("input") ?? true}
-        className={cn("flex h-95 overflow-hidden", inTask ? "w-72" : "w-115")}
+        className={cn("flex h-95 overflow-hidden", onPick ? "w-115" : "w-72")}
       >
-        {!inTask && <Assistants hostId={hostId} picked={picked} mirrors={mirrors} enabling={enabling} onPick={onPick} onEnabling={setEnabling} />}
+        {onPick && <Assistants hostId={hostId} picked={picked} mirrors={mirrors} enabling={enabling} onPick={onPick} onEnabling={setEnabling} />}
         {enabling?.enablePeer ? <EnableMirror hostId={hostId} peerId={enabling.enablePeer} className="min-w-0 flex-1 p-3" onEnabled={selectEnabled} />
-          : runtime ? <Models hostId={hostId} runtime={runtime} config={config} inTask={inTask} onChange={onChange} />
+          : runtime ? <Models hostId={hostId} runtime={runtime} config={config} note={note} onChange={onChange} />
           : <p className="p-3 text-meta text-fg-muted">{t("common.unselected")}</p>}
       </PopoverPopup>
     </Popover>

@@ -118,6 +118,16 @@ export interface HostState extends HostInfo {
   outbox: Record<string, Outbox>;
 }
 
+/** 在输入框选好了接着做的助手，等发送时才交接。 */
+export interface PendingHandoff {
+  runtimeId: string;
+  remote?: RemoteTarget | undefined;
+  config: SessionConfig;
+  /** 交接命令的请求 ID。断线后不知道新对话建没建成，用它重发不会多建一个。 */
+  requestId: string;
+  sending?: boolean;
+}
+
 export interface AppState {
   mock: boolean;
   hosts: Record<string, HostState> & { local: HostState };
@@ -134,6 +144,8 @@ export interface AppState {
   requestId?: string | null;
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
+  /** 键是原对话的 ID，只留在内存里。 */
+  handoffs: Record<string, PendingHandoff>;
   /** 打开会话后要滚到的那一条：一次交回、等待回答的提问卡，或搜到的消息。text 是消息里要露出来的那句。 */
   reveal?: { sessionId: string; find: (item: SessionItem) => boolean; text?: string };
   /** 每加一次，输入框就取得焦点。 */
@@ -173,6 +185,7 @@ export const useApp = create<AppState>(() => ({
   selectedId: null,
   draft: { hostId: LOCAL_HOST },
   nextConfig: {},
+  handoffs: {},
   focusInput: 0,
 }));
 
@@ -282,6 +295,12 @@ export function peerHostName(state: AppState, peerId: string): string {
 export function isSuperAgent(state: AppState, id: string): boolean {
   const session = state.sessions[id]?.session;
   return !session?.topicOf && !!superAgent(session?.plugins, sessionHost(state, id)?.plugins ?? []);
+}
+
+/** 换助手要交接到新对话：说过话的普通对话。Domo 和话题在设置里换，留在原对话。 */
+export function canHandOff(state: AppState, id: string): boolean {
+  const { session, items } = state.sessions[id] ?? {};
+  return !!session && !session.readOnly && !session.topicOf && !isSuperAgent(state, id) && items!.some((item) => item.type === "userMessage");
 }
 
 /** 还没有名字的话题叫“新话题”，其他任务叫“未命名”。 */

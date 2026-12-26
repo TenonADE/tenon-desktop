@@ -62,17 +62,16 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await expect(header.getByText("上运行 · 镜像")).toHaveCount(0);
     await shot(page, "remote-handoff-history");
 
-    // 交接：从会话设置交到其他电脑，再交回本机。
+    // 交接：在输入框选本机的助手，发送后在新对话里回到本机。
     await nav.getByText("镜像：修复登录页暗色样式").click();
-    await header.getByRole("button", { name: "对话设置" }).click();
-    const settings = page.getByRole("dialog", { name: "对话设置" });
-    await expect(settings).toContainText("当前 Claude · 在 MacBook 上运行（镜像）");
-    await settings.getByRole("button", { name: "选择目标" }).click();
+    await page.getByRole("main").locator("button[data-harness]").click();
     await page.getByRole("menuitemradio", { name: /^codex\/personal/ }).click();
-    await expect(settings).toContainText("当前 Codex · 本机");
     await page.keyboard.press("Escape");
+    await expect(header.getByText("在 MacBook 上运行 · 镜像")).toBeVisible();
+    await send(page, "在本机接着改");
+    await expect(page.getByRole("region", { name: "接着「镜像：修复登录页暗色样式」继续" })).toBeVisible();
     await expect(header.getByText("上运行 · 镜像")).toHaveCount(0);
-    await expect(page.getByText("以下回到本机运行")).toHaveCount(0); // 交接后还没有新一轮。
+    await page.getByRole("button", { name: "停止" }).click();
 
     // 唤醒轮：显示本轮 token。
     await nav.getByText("Domo 协调（唤醒 token）").click();
@@ -81,7 +80,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
   });
 });
 
-test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一台离线时说明去哪启用", async () => {
+test("模拟 daemon · 英文深色：Domo 换助手时原地启用 Remote hand，另一台离线时说明去哪启用", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const nav = page.getByRole("navigation");
@@ -92,9 +91,10 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
     await page.getByRole("radio", { name: "Dark" }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await showAll(page);
-    await nav.getByText("交接：本机 → MacBook → 本机").click();
-    await page.locator("header").getByRole("button", { name: "Chat settings" }).click();
-    const settings = page.getByRole("dialog", { name: "Chat settings" });
+    await nav.getByText("Domo 协调（唤醒 token）").click();
+    const open = page.locator("header").getByRole("button", { name: "Domo settings" });
+    await open.click();
+    const settings = page.getByRole("region", { name: "Domo settings" });
     const pick = async () => {
       await settings.getByRole("button", { name: "Choose target" }).click();
       await page.getByRole("menuitemradio", { name: /^MacBook · codex\/personal/ }).click();
@@ -108,7 +108,7 @@ test("模拟 daemon · 英文深色：交接时原地启用 Remote hand，另一
 
     await page.getByRole("button", { name: "More actions for MacBook" }).click();
     await page.getByRole("menuitem", { name: "Go online" }).click();
-    await page.locator("header").getByRole("button", { name: "Chat settings" }).click();
+    await open.click();
     await pick();
     await expect(enable).toContainText("Not enabled yet: 本机, MacBook");
     await shot(page, "remote-handoff-enable-en-dark");

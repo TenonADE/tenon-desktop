@@ -113,12 +113,44 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
     await shot(page, "mock-remote-delegation");
 
-    // 交接留在同一会话，标题栏的 Runtime 跟随最后一次交接。
+    // 交接后原对话不变，末尾和任务卡写明去向，点开是新对话，再点回来。
     await nav.getByText("整理发布检查表（交接）").click();
-    await expect(page.getByText("换助手 · Claude → Codex · 接着原来的对话")).toBeVisible();
-    await expect(page.getByText("换助手 · Codex → Claude · 附带之前约 12 token 的对话")).toBeVisible();
     await expect(page.locator("header").getByText("Claude")).toBeVisible();
+    await expect(page.getByRole("button", { name: "现在由「核对发布截图」接手" })).toBeVisible();
+    await shot(page, "mock-handoff-to");
+    await page.getByRole("button", { name: "已交给「核对发布截图」接着做" }).click();
+    await expect(page.locator("header").getByText("Codex")).toBeVisible();
+    const carried = page.getByRole("region", { name: "接着「整理发布检查表（交接）」继续" });
+    await expect(carried).not.toContainText("docs/release-checklist.md");
+    await carried.getByRole("button", { name: "查看内容" }).click();
+    await expect(carried).toContainText("docs/release-checklist.md");
     await shot(page, "mock-handoff");
+    await carried.getByRole("button", { name: "打开原对话" }).click();
+
+    // 选好助手先不切换，预览后取消；再选一次，发送后到新对话。
+    const box = page.getByRole("textbox", { name: "消息" });
+    const hint = page.getByRole("status").filter({ hasText: "发送后会在新对话里继续，由 Codex 接着做" });
+    const pick = async () => {
+      await page.getByRole("main").locator("button[data-harness]").click();
+      await page.getByRole("menuitemradio", { name: /^codex/i }).first().click();
+      await page.keyboard.press("Escape");
+    };
+    await pick();
+    await expect(hint).toBeVisible();
+    await expect(page.locator("header").getByText("Claude")).toBeVisible();
+    await hint.getByRole("button", { name: "预览" }).click();
+    const preview = page.getByRole("dialog", { name: "会带到新对话的内容" });
+    await expect(preview).toContainText("最近的对话");
+    await shot(page, "mock-handoff-preview");
+    await page.keyboard.press("Escape");
+    await hint.getByRole("button", { name: "取消" }).click();
+    await expect(hint).toHaveCount(0);
+    await pick();
+    await box.fill("把检查表发给大家");
+    await box.press("Enter");
+    await expect(page.getByRole("region", { name: "接着「整理发布检查表（交接）」继续" })).toBeVisible();
+    await expect(page.getByRole("main").getByText("把检查表发给大家").last()).toBeVisible();
+    await expect(page.locator("header").getByText("Codex")).toBeVisible();
   });
 });
 

@@ -478,10 +478,10 @@ function topicReply(d: MockDaemon, sessionId: string, { id, text }: Turn): Step[
   return [{ say: "已经交给主对话。" }];
 }
 
-const RUNTIME_KEYS = new Set(["runtimeId", "fromRuntimeId", "toRuntimeId"]);
+const RUNTIME_KEYS = new Set(["runtimeId"]);
 const SESSION_KEYS = new Set(["sessionId", "id"]);
 
-/** 读取样例，把其中的 Runtime ID 换成模拟 Runtime，委派和交接卡片才能显示名称。sessions 用来给重名的样例会话改 ID。 */
+/** 读取样例，把其中的 Runtime ID 换成模拟 Runtime，委派卡片才能显示名称。sessions 用来给重名的样例会话改 ID。 */
 function sample(name: string, ids: Record<string, string>, sessions: Record<string, string> = {}): SessionEvent[] {
   return JSON.parse(JSON.stringify(fixture(name)), (key, value: unknown) => {
     if (typeof value !== "string") return value;
@@ -783,14 +783,10 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   d.load(sample("interrupted", asCodex), { ...codex, title: "读取测试配置（进程退出）" });
   d.load(sample("subagent-parent", asClaude), { ...claude, title: "请子 agent 核对测试命令" });
   d.load(sample("subagent-child", asClaude), { ...claude, title: "子 agent：检查测试命令" });
-  // 委派：发起会话里一张多轮回执的卡片，受托会话可续聊。交接：同一会话先原生续接，再按预算回放。
+  // 委派：发起会话里一张多轮回执的卡片，受托会话可续聊。
   const delegated = { r1: "rt-claude", r2: "rt-codex" };
   d.load(sample("delegation-parent", delegated), { projectId: "p-tenon", title: "请同事核对测试和构建命令" });
   d.load(sample("delegation-child", delegated), { projectId: "p-tenon", title: "受托：核对 README 测试命令", titleSource: "delegation" });
-  d.load(sample("handoff", { r1: "rt-claude", r2: "rt-codex", r3: "rt-claude" }), {
-    projectId: "p-tenon",
-    title: "整理发布检查表（交接）",
-  });
   // 协议样例：停在待答请求上，回答后接着播放。
   loadPaused(d, sample("approval", asClaude), 6, { ...claude, title: "查看测试配置" });
   loadPaused(d, sample("question", asClaude), 6, { ...claude, title: "准备报告" });
@@ -805,6 +801,27 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     const { turn, signal } = d.startTurn(sessionId, text, undefined, false);
     return play(d, sessionId, turn.id, steps, { ...options, instant: true, signal });
   };
+
+  // 交接：派出测试后换成 Codex，在新对话里接着做。原对话末尾有去向，任务卡写明由谁接手。
+  const list = history("p-tenon", "rt-claude", "整理发布检查表（交接）");
+  const listTurn = d.startTurn(list, "整理发布检查表，测试交给别人跑", undefined, false).turn;
+  const check: DelegationItem = {
+    type: "delegation", id: d.id("work"), turnId: listTurn.id, status: "running", task: "跑一遍全部测试，列出失败的用例。", notification: "after_turn",
+    delegation: {
+      type: "Delegation", id: "dl-check", rootSessionId: list, parentSessionId: list, childSessionId: "s-worker", depth: 1,
+      deviceId: device.id, runtimeId: "rt-codex", projectId: "p-tenon", state: "running", permissionMode: "auto", revision: 0,
+    },
+  };
+  d.append(list, { type: "ItemAdded", item: check });
+  d.append(list, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId: listTurn.id, status: "completed", text: "测试已经派出去了。构建通过，剩下截图没核对。" } });
+  d.endTurn(list, listTurn.id, "completed");
+  const next = d.handoff({ type: "Handoff", sessionId: list, toRuntimeId: "rt-codex" });
+  d.update(next.id, { ...next, title: "核对发布截图" });
+  d.append(list, { type: "ItemUpdated", item: {
+    ...check, status: "completed", takenOverBy: next.id, delegation: { ...check.delegation, state: "completed", revision: 1 },
+    receipt: { turnId: "t1", revision: 1, status: "completed", text: "测试全部通过。" },
+  } });
+  void seed(next.id, "接着核对截图", [{ say: "截图都是最新的，检查表已经补齐。" }]);
 
   // 完整的一段任务过程：多轮、思考、命令、失败、多文件改动、长代码和宽表。
   void seedShowcase(history("p-tenon", "rt-claude", "登录改成验证码方式"), seed);
@@ -980,14 +997,14 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   mirrorTurn(mirror.id, "登录页按钮在暗色主题下看不清，修一下", "已把按钮前景色改为 `--fg-on-accent`，暗色下对比度 7.1:1。");
   mirrorTurn(mirror.id, "顺便把输入框边框也调一下", "边框改用 `--line-strong`。", "failed");
 
-  // 交接：先在本机，交到 MacBook 上用镜像运行，再交回本机。历史里每段标出运行的机器。
+  // 同一个对话换过电脑：先在本机，再到 MacBook 上用镜像运行，最后回到本机。历史里每段标出运行的机器。
   const moved = history("p-tenon", "rt-claude", "交接：本机 → MacBook → 本机");
   const first = d.startTurn(moved, "读一下 README，列出待办", undefined, false).turn;
   reply(moved, first.id, "README 里有三条待办：补测试、整理脚本、更新截图。");
   d.endTurn(moved, first.id, "completed");
-  d.handoff({ type: "Handoff", sessionId: moved, toRuntimeId: "MacBook:codex:personal", remote: onMacbook });
+  d.switchRuntime(moved, "MacBook:codex:personal", onMacbook);
   mirrorTurn(moved, "在 MacBook 上补测试", "已补 3 个用例并写回。");
-  d.handoff({ type: "Handoff", sessionId: moved, toRuntimeId: "rt-claude" });
+  d.switchRuntime(moved, "rt-claude");
   const last = d.startTurn(moved, "回到本机，跑一遍测试", undefined, false).turn;
   reply(moved, last.id, "31 个测试全部通过。");
   d.endTurn(moved, last.id, "completed");

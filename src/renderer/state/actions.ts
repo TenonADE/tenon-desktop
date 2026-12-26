@@ -12,13 +12,14 @@ import { MAX_ATTACHMENTS } from "../lib/attachments";
 import { imageUrl } from "../lib/avatar-image";
 import { coalesce } from "../lib/coalesce";
 import { peerErrorHint } from "../lib/peers";
+import { choiceKey } from "../lib/remote";
 import { applyPlugins } from "../lib/plugins";
 import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
 import { isUsable } from "../lib/runtime-status";
 import { mergeConfig, sameConfig } from "../lib/session-config";
 import { chatPlace, folderOf, leavingChats, withinTask } from "../lib/sidebar-groups";
 import { whenText } from "../lib/snooze";
-import { isResult } from "../lib/topics";
+import { carryMode, isResult } from "../lib/topics";
 import { updateFailureTask } from "../lib/update-task";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
@@ -36,7 +37,7 @@ import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type Session
 import {
   LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, peerHostId, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionProject, sessionRuntime, titleOf,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
-  type AppState, type ConnectHostRequest, type Draft, type GroupedChat,
+  type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
 import { joinList, t } from "../i18n";
 
@@ -132,14 +133,16 @@ function detachHost(hostId: string): void {
     delete hosts[hostId];
     const sessions = { ...state.sessions };
     const nextConfig = { ...state.nextConfig };
+    const handoffs = { ...state.handoffs };
     for (const slice of Object.values(sessions)) {
       if (slice.hostId === hostId) {
         delete sessions[slice.id];
         delete nextConfig[slice.id];
+        delete handoffs[slice.id];
       }
     }
     return {
-      hosts, sessions, nextConfig, sessionOrder: state.sessionOrder.filter((id) => sessions[id]),
+      hosts, sessions, nextConfig, handoffs, sessionOrder: state.sessionOrder.filter((id) => sessions[id]),
       ...(state.selectedId && !sessions[state.selectedId] ? { selectedId: null, ...(state.page === "superAgent" && { page: undefined }) } : {}),
       ...(state.draft.hostId === hostId ? { draft: defaultDraft(hosts.local) } : {}),
     };
@@ -1132,7 +1135,7 @@ export async function loadRemoteRuntimes(hostId: string): Promise<void> {
   }
 }
 
-/** 把会话交给另一个 Runtime。省略 remote 时在会话所属电脑上运行。 */
+/** 给 Domo 或话题换助手，留在原对话。省略 remote 时在会话所属电脑上运行。 */
 export async function handoff(sessionId: string, toRuntimeId: string, remote?: RemoteTarget): Promise<boolean> {
   try {
     await sessionClient(sessionId).request({ type: "Handoff", sessionId, toRuntimeId, ...(remote ? { remote } : {}) });
@@ -1140,6 +1143,56 @@ export async function handoff(sessionId: string, toRuntimeId: string, remote?: R
   } catch (error) {
     toastError(t("error.handoff"), errorText(error));
     return false;
+  }
+}
+
+/** 记下选好的助手和配置，每次改动都换一个请求 ID。 */
+const setHandoff = (id: string, { runtimeId, remote, config }: Omit<PendingHandoff, "requestId">) =>
+  useApp.setState(({ handoffs }) => ({ handoffs: { ...handoffs, [id]: { runtimeId, remote, config, requestId: crypto.randomUUID() } } }));
+
+export const cancelHandoff = (id: string) =>
+  useApp.setState((state) => {
+    const { [id]: _, ...handoffs } = state.handoffs;
+    return { handoffs };
+  });
+
+/** 在输入框选了接着做的助手，发送时才交接。放行方式先沿用原来的，选回原来的助手就是取消。 */
+export function pickHandoff(id: string, { runtimeId, remote }: Pick<PendingHandoff, "runtimeId" | "remote">): void {
+  const state = useApp.getState();
+  const session = state.sessions[id]!.session!;
+  if (state.handoffs[id]?.sending) return;
+  if (choiceKey(runtimeId, remote) === choiceKey(session.runtimeId, session.remote)) return cancelHandoff(id);
+  const runtime = hostRuntime(sessionHost(state, id)!, runtimeId, remote?.peerId);
+  setHandoff(id, { runtimeId, remote, config: runtime ? carryMode(runtime, sessionConfig(state, id).permissionMode) : {} });
+}
+
+export const previewHandoff = (sessionId: string) => sessionClient(sessionId).request({ type: "PreviewHandoff", sessionId });
+
+/** 交给选好的助手：新对话建好后，把输入框里的话作为第一句发过去。没建成时留在原对话，内容不动。 */
+export async function sendHandoff(id: string): Promise<void> {
+  const state = useApp.getState();
+  const pending = state.handoffs[id];
+  const input = sessionHost(state, id)?.inputs[id];
+  if (!pending || pending.sending || !input || !sessionOnline(state, id)) return;
+  const text = input.text.trim();
+  const { mentions, attachments } = input;
+  if ((!text && !attachments?.length) || attachmentsHeld(state, id, attachments) || sendModeOf(state, id, input) !== "send") return;
+  const { runtimeId, remote, config, requestId } = pending;
+  const c = sessionClient(id);
+  const update = (next: PendingHandoff) => useApp.setState(({ handoffs }) => ({ handoffs: { ...handoffs, [id]: next } }));
+  update({ ...pending, sending: true });
+  try {
+    const session = await c.request({ type: "Handoff", sessionId: id, toRuntimeId: runtimeId, ...(remote && { remote }), config }, requestId);
+    if (!active(c)) return;
+    cancelHandoff(id);
+    sendFirst(c.hostId, session, id, input, { id: crypto.randomUUID(), text, mentions, ...(attachments && { attachments }) });
+    const now = useApp.getState();
+    if (now.selectedId === id && !now.page) selectSession(session.id);
+  } catch (error) {
+    if (!active(c)) return;
+    if (error instanceof RequestError) setHandoff(id, pending);
+    else update(pending);
+    toastError(t("error.handoff"), errorCode(error) === "SessionBusy" ? t("session.handoffBusy") : errorText(error));
   }
 }
 
@@ -1163,6 +1216,16 @@ export function sendModeOf(state: AppState, id: string, { text, mentions }: Pick
   return steer && mentionable && !/^\/[^\s/]+(\s|$)/.test(text.trim()) ? "steer" : "queue";
 }
 
+/** 附件还不能发，能说明原因的就提示。 */
+function attachmentsHeld(state: AppState, key: string, attachments: Input["attachments"]): boolean {
+  if (!attachments?.length) return false;
+  const blocked = attachmentBlock(state, key);
+  if (blocked) toastError(t(blocked === "remote" ? "file.remote" : "client.upgrade"));
+  else if (attachments.length > MAX_ATTACHMENTS) toastError(t("file.count"));
+  else return attachments.some(({ id }) => uploads.getState()[id]);
+  return true;
+}
+
 /** 发送输入框里的内容。queue 为 true 时进行中也不插话，排到这一轮之后。 */
 export async function sendInput(key: string, queue = false): Promise<void> {
   const state = useApp.getState();
@@ -1175,12 +1238,7 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   const { answers: draft, target: _target, ...message } = input;
   const answers = draft && host.features.questionBatches && draft.itemId === openBatch && answeredCount(draft.picks) ? draft : undefined;
   if (!text && !input.attachments?.length && !answers) return;
-  if (input.attachments?.length) {
-    const blocked = attachmentBlock(state, key);
-    if (blocked) return toastError(t(blocked === "remote" ? "file.remote" : "client.upgrade"));
-    if (input.attachments.length > MAX_ATTACHMENTS) return toastError(t("file.count"));
-    if (input.attachments.some(({ id }) => uploads.getState()[id])) return;
-  }
+  if (attachmentsHeld(state, key, input.attachments)) return;
   const item: Queued = { ...message, id: crypto.randomUUID(), text, ...(answers ? { answers } : openBatch && { skips: openBatch }) };
   if (isDraftKey(key)) return createTask(key, item);
   setInput(key, { text: "", mentions: [], attachments: [], answers: undefined });
@@ -1189,6 +1247,19 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   else if (mode === "steer" && !queue) post(key, item, "steer");
   // 回答排在其他话前面，本轮结束后先发。
   else updateOutbox(key, (box) => ({ ...box, items: answers ? placeSent(box.items, item) : [...box.items, item] }));
+  flushInputs();
+}
+
+/** 把写在 key 里的话作为第一句发给刚建好的对话。等它建好时仍可增删附件，只从输入框扣除这次发送的内容。before 是开始时的输入。 */
+function sendFirst(hostId: string, session: Session, key: string, before: Input, item: Queued): void {
+  saveSessions(hostId, [session], "add");
+  post(session.id, { ...item, direct: true }, "send");
+  const current = useApp.getState().hosts[hostId]?.inputs[key];
+  if (!current) return;
+  const unchanged = current.text === before.text && current.mentions.length === item.mentions.length &&
+    current.mentions.every((mention, index) => mention.id === item.mentions[index]!.id);
+  const attachments = current.attachments?.filter(file => !item.attachments?.some(sent => sent.id === file.id));
+  setInput(key, { ...(unchanged ? { text: "", mentions: [] } : current), attachments }, hostId);
   flushInputs();
 }
 
@@ -1215,19 +1286,9 @@ async function createTask(key: string, item: Queued): Promise<void> {
     });
     if (!active(c)) return;
     if (!topic && !remote) localStorage.setItem(lastRuntimeKey(c.hostId), runtimeId);
-    saveSessions(c.hostId, [session], "add");
-    post(session.id, { ...item, direct: true }, "send");
+    sendFirst(c.hostId, session, key, draftHost(state).inputs[key]!, item);
     if (group) void setChatGroup(session.id, group);
-    // 创建期间仍可增删附件，只从原草稿扣除这次发送的内容。
     const now = useApp.getState();
-    const current = now.hosts[draft.hostId]?.inputs[key];
-    if (current) {
-      const unchanged = current.text === draftHost(state).inputs[key]?.text && current.mentions.length === item.mentions.length &&
-        current.mentions.every((mention, index) => mention.id === item.mentions[index]!.id);
-      const attachments = current.attachments?.filter(file => !item.attachments?.some(sent => sent.id === file.id));
-      setInput(key, { ...(unchanged ? { text: "", mentions: [] } : current), attachments }, draft.hostId);
-      flushInputs();
-    }
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
     if (now.draft === draft && topic) leaveTopic();
@@ -1387,10 +1448,13 @@ export function editQueued(id: string, item: Queued): void {
   restoreInput(id, item);
 }
 
-/** 改当前任务的模型、选项或放行方式。新任务直接生效，已有任务随下一轮发出。 */
+/** 改当前任务的模型、选项或放行方式。新任务和等着交接的直接改选好的配置，已有任务随下一轮发出。 */
 export function changeConfig(change: SessionConfig): void {
-  const { selectedId: id, draft } = useApp.getState();
+  const { selectedId: id, draft, handoffs } = useApp.getState();
   if (!id) return setDraft({ config: mergeConfig(draft.config ?? {}, change) });
+  const pending = handoffs[id];
+  if (pending?.sending) return;
+  if (pending) return setHandoff(id, { ...pending, config: mergeConfig(pending.config, change) });
   useApp.setState((state) => ({ nextConfig: { ...state.nextConfig, [id]: { ...state.nextConfig[id], ...change } } }));
   settleConfig(id);
 }

@@ -1,7 +1,7 @@
-// 委派卡片、交接条目和受托会话的来源。委派卡片随回执原位更新，点击进入受托会话；
+// 委派卡片和受托会话的来源。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
-import type { DelegatedFrom as DelegationOrigin, DelegationItem, DelegationReceipt, DelegationState, HandoffItem, ResultSummary } from "@tenonade/protocol";
-import { ArrowBendUpLeftIcon, ArrowsLeftRightIcon, CaretRightIcon, GitCommitIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import type { DelegatedFrom as DelegationOrigin, DelegationItem, DelegationReceipt, DelegationState, ResultSummary } from "@tenonade/protocol";
+import { ArrowBendUpLeftIcon, CaretRightIcon, GitCommitIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
@@ -10,12 +10,13 @@ import { describeDelegation, needsGrant } from "@/lib/peers";
 import { modeLabel } from "@/lib/session-config";
 import { firstLine } from "@/lib/steps";
 import { cancelDelegation, openDelegatedFrom, openDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, originOf, peerHostId, sessionHost, sessionOnline, runtimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, originOf, peerHostId, sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
 import { Quoted } from "./chat-link";
 import { Markdown } from "./markdown";
-import { blockClass, cardClass, WallNote } from "./row";
+import { TakenOver } from "./handoff-entries";
+import { blockClass, cardClass } from "./row";
 import { useExpanded } from "./scope";
 
 const STATE_TONE: Partial<Record<DelegationState, string>> = {
@@ -72,7 +73,7 @@ function Result({ id, receipt, summary }: { id: string; receipt: DelegationRecei
 
 export function DelegationCard({ item, sessionId }: { item: DelegationItem; sessionId: string }) {
   const t = useT();
-  const { delegation, receipt } = item;
+  const { delegation, receipt, takenOverBy } = item;
   const ask = delegation.permissionRequest;
   const waiting = needsGrant(item);
   const online = useApp((state) => sessionOnline(state, sessionId));
@@ -106,7 +107,8 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           note={<Note parts={[
             <span key="name" className="flex items-center gap-1">{name}<LocalMark hostId={targetHost} /></span>,
             <span key="status" className={cn("font-medium", status.tone)}>{status.text}</span>,
-            (receipt ? !receipt.partial : item.notification === "none" && ENDED.includes(delegation.state)) && <Handover key="handover" receipt={receipt} />,
+            // 被接手后结果交给接手的对话，卡片下方已写明。
+            !takenOverBy && (receipt ? !receipt.partial : item.notification === "none" && ENDED.includes(delegation.state)) && <Handover key="handover" receipt={receipt} />,
             ask?.decision && t("delegation.decision", { decision: t(`delegation.${ask.decision}`) }),
             permission && t("delegation.permission", { mode: modeLabel(permission) }),
             view.access && t("delegation.access", { access: view.access }),
@@ -134,6 +136,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
           </p>
         ))}
       </button>
+      {takenOverBy && <div className="px-3 py-2"><TakenOver by={takenOverBy} sessionId={sessionId} /></div>}
       {result && <Result id={item.id} receipt={receipt!} summary={result} />}
       {!waiting && view.cancellable && (
         <div className="px-3 pb-3">
@@ -141,18 +144,6 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         </div>
       )}
     </div>
-  );
-}
-
-/** 交接保留同一个会话，只换承载它的 Runtime，因此没有可跳转的目标。 */
-export function HandoffRow({ item, sessionId }: { item: HandoffItem; sessionId: string }) {
-  const t = useT();
-  const from = useApp((state) => runtimeLabel(sessionHost(state, sessionId)?.runtimes ?? [], item.fromRuntimeId));
-  const to = useApp((state) => runtimeLabel(sessionHost(state, sessionId)?.runtimes ?? [], item.toRuntimeId));
-  const method =
-    item.method === "native" ? t("handoff.native") : t("handoff.replay", { replayed: item.replayedTokens });
-  return (
-    <WallNote icon={<ArrowsLeftRightIcon />}>{t("handoff.row", { from, to, method })}</WallNote>
   );
 }
 

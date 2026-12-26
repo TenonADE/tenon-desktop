@@ -61,16 +61,16 @@ test("模拟 daemon · / 命令：新任务和任务里都能列出，过滤、�
     // 光标在下一帧才放到末尾，马上换文字会接在后面。
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-    // 换助手打开任务设置，新任务回首页，都不发消息。
+    // 换助手打开输入框的助手选择器，新任务回首页，都不发消息。
     await box(page).fill("/");
     await expect(menu(page).getByRole("group", { name: "Tenon" }).getByRole("option")).toHaveText([/^\/new/, /^\/handoff/]);
     await shot(page, "commands-task");
     await box(page).fill("/handoff");
     await box(page).press("Enter");
-    const settings = page.getByRole("dialog", { name: "对话设置" });
-    await expect(settings).toContainText("换助手继续");
+    const claude = page.getByRole("menuitemradio", { name: /^claude/i }).first();
+    await expect(claude).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(settings).toBeHidden();
+    await expect(claude).toBeHidden();
     await expect(box(page)).toHaveValue("");
     await box(page).fill("/new");
     await box(page).press("Enter");

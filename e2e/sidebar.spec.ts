@@ -12,7 +12,7 @@ const task = (scope: ReturnType<typeof nav>, title: string) => scope.locator("[d
 const top = async (page: Page, title: string) => (await task(nav(page), title).boundingBox())!.y;
 
 /** 等各个会话的内容都到齐，行不再上下移动。 */
-const ready = (page: Page) => expect(nav(page).getByRole("button", { name: "再显示 15 个" })).toBeVisible();
+const ready = (page: Page) => expect(nav(page).getByRole("button", { name: "再显示 16 个" })).toBeVisible();
 
 async function open(start: () => Promise<Page>) {
   const page = await start();

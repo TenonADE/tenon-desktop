@@ -113,3 +113,13 @@ export const carried: ContextSection[] = [
   { kind: "userMessages", count: 3, omitted: 12, estimatedTokens: 1_840, text: "- 先把导出功能的测试补齐。\n- 断网时要能重试。\n- 大文件也要试一下。" },
   { kind: "recentMessages", count: 2, omitted: 0, estimatedTokens: 62, text: "- User: 盯着导出功能，周五前别发布\n- You: 好的，周五前不发布。测试已经派出去了。" },
 ];
+
+/** 普通对话交接时带过去的内容。 */
+export const handedOff: ContextSection[] = [
+  { kind: "compaction", count: 1, omitted: 0, estimatedTokens: 420, text: "发布前要核对测试、构建和截图。测试由 Codex 单独跑，构建只看 macOS。" },
+  { kind: "tools", count: 3, omitted: 2, estimatedTokens: 96, text: "Task dl-check (running): 跑一遍全部测试，列出失败的用例。\nCommand (completed): pnpm build\nChanged: docs/release-checklist.md" },
+  { kind: "userMessages", count: 2, omitted: 0, estimatedTokens: 38, text: "User: 整理发布检查表，先核对测试，再核对构建。\nUser: 截图也要列进去。" },
+  { kind: "recentMessages", count: 2, omitted: 6, estimatedTokens: 1_260, text: "User: 测试交给别人跑，你接着看构建。\nAssistant: 测试已经派出去了。构建通过，剩下截图没核对。" },
+];
+
+export const totalTokens = (sections: readonly ContextSection[]) => sections.reduce((sum, section) => sum + section.estimatedTokens, 0);

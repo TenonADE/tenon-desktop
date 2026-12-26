@@ -55,9 +55,17 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       await source.click();
       await expect(card).toBeVisible();
 
-      // 交接在轮次边界进行。回执唤醒的那一轮可能还没结束，重试到受理为止。
-      await expect(() => tenon(home, "handoff", parent.id, "--runtime", worker)).toPass({ timeout: 15_000 });
-      await expect(page.getByText("换助手 · Lead → Worker · 附带之前约", { exact: false })).toBeVisible();
+      // 交接：等回执唤醒的那一轮结束，选 Worker 后发送，在新对话里带上首句。原对话留下去向。
+      await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
+      await page.getByRole("main").locator("button[data-harness]").click();
+      await target.click();
+      await page.keyboard.press("Escape");
+      await send(page, "接着核对构建命令");
+      await expect(page.getByText("完成：接着核对构建命令", { exact: true })).toBeVisible();
+      await page.getByRole("region", { name: "接着「请同事核对测试命令」继续" }).getByRole("button", { name: "打开原对话" }).click();
+      await expect(page.locator("header").getByText("Lead")).toBeVisible();
+      await page.getByRole("button", { name: "已交给「接着核对构建命令」接着做" }).click();
+      await expect(page.getByRole("region", { name: "接着「请同事核对测试命令」继续" })).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();
       await shot(page, "delegation-handoff");
       await page.getByRole("button", { name: "新对话", exact: true }).click();

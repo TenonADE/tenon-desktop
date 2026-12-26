@@ -25,7 +25,7 @@ export function ForkMark({ item, sessionId }: { item: ForkItem; sessionId: strin
   const after = reply?.type === "agentMessage" && t("fork.after", { text: firstLine(excerpt(reply.text)) });
   const failed = source?.stream === "failed";
   const loading = !failed && source?.stream !== "live";
-  const method = from.method === "native" ? t("fork.native") : t("handoff.replay", { replayed: from.replayedTokens });
+  const method = from.method === "native" ? t("fork.native") : t("fork.replay", { replayed: from.replayedTokens });
   return (
     <section aria-label={t("fork.label")} className="glass mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg px-3 py-2 text-meta text-fg-muted">
       <GitBranchIcon aria-hidden className="size-icon shrink-0" />

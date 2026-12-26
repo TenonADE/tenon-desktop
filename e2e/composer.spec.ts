@@ -107,9 +107,8 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
     await expect(page.getByRole("button", { name: "Sonnet 5.6 · High" })).toBeVisible();
     await expect(mode("每一步都问我")).toBeVisible();
 
-    // 已有任务里没有换助手，改动从下一轮生效：这一轮结束后配置仍是新选的。
+    // 已有任务里没换助手时，改动从下一轮生效：这一轮结束后配置仍是新选的。
     await page.getByRole("button", { name: "Sonnet 5.6 · High" }).click();
-    await expect(page.getByRole("menuitemradio")).toHaveCount(0);
     await expect(page.getByText("从下一轮开始生效")).toBeVisible();
     await page.getByRole("option", { name: /^Opus/ }).click();
     await page.keyboard.press("Escape");
