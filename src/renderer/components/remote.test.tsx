@@ -6,6 +6,7 @@ import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { createHost, useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
 import { MirrorPill } from "./mirror-pill";
+import { RemoteAssistants } from "./settings/remote-assistants";
 import { SessionHandoff } from "./settings/session-controls";
 import { DelegatedFrom } from "./thread/delegation-entries";
 import { TopicProposal, TopicResult } from "./thread/topic-entries";
@@ -59,8 +60,8 @@ describe("镜像会话", () => {
 
   it("换了机器的那一轮前标出这一段在哪跑", () => {
     seed({ ...online, sessions: { s: slice({ placeChanges: { t2: PEER, t3: null } }) } });
-    expect(renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />)).toContain("以下在 MacBook 上运行 · 镜像");
-    expect(renderToStaticMarkup(<MessageEntry item={{ ...message, origin: { kind: "session", sessionId: "s" } }} sessionId="s" />)).toContain("以下在 MacBook 上运行 · 镜像");
+    expect(renderToStaticMarkup(<MessageEntry item={message} sessionId="s" />)).toContain("以下在 MacBook 上运行");
+    expect(renderToStaticMarkup(<MessageEntry item={{ ...message, origin: { kind: "session", sessionId: "s" } }} sessionId="s" />)).toContain("以下在 MacBook 上运行");
     expect(renderToStaticMarkup(<MessageEntry item={{ ...message, turnId: "t3" }} sessionId="s" />)).toContain("以下回到本机运行");
     expect(renderToStaticMarkup(<MessageEntry item={{ ...message, turnId: "t4" }} sessionId="s" />)).not.toContain("以下");
   });
@@ -72,6 +73,54 @@ describe("镜像会话", () => {
     expect(html).toContain("选择目标");
     seed({ sessions: { s: slice({ activeTurnId: "t" }) } });
     expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能换助手继续");
+  });
+});
+
+describe("用其他电脑上的助手", () => {
+  const direct: Session = { ...mirror, remote: { peerId: PEER } };
+  const features = { ...initial.hosts.local.features, remoteRun: true };
+  const catalog: RemoteRuntime[] = [{ ...remoteRuntimes[0]!, remoteExecution: true, remoteExecutionEnabled: true }];
+
+  it("标明在哪台电脑上运行，不提镜像", () => {
+    seed({ ...online, features, remoteRuntimes: catalog, selectedId: "s", sessions: { s: slice({ session: direct, runStarted: true, runPeers: { run: PEER } }) } });
+    for (const html of [renderToStaticMarkup(<MirrorPill sessionId="s" />), renderToStaticMarkup(<SessionHandoff sessionId="s" />)]) {
+      expect(html).toContain("在 MacBook 上运行");
+      expect(html).not.toContain("镜像");
+    }
+  });
+
+  it("新会话不要求项目；那台电脑上没登录或离线时说明原因", () => {
+    const draft = { hostId: "local", projectId: null, runtimeId: runtime.id, remote: { peerId: PEER } };
+    seed({ ...online, features, remoteRuntimes: catalog, draft });
+    const html = renderToStaticMarkup(<Composer />);
+    expect(html).toContain("Codex · MacBook");
+    expect(html).not.toContain("先选一个项目");
+    seed({ remoteRuntimes: [{ ...catalog[0]!, runtime: { ...runtime, discoveryStatus: "not-logged-in" } }] });
+    expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 上的 Codex 现在用不了（未登录）");
+    seed({ remoteRuntimes: [], remoteRuntimesLoaded: true, peers: [{ type: "PeerTarget", peerId: PEER, deviceId: "MacBook", name: "MacBook", state: "offline", outboundEnabled: true }] });
+    expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 离线了，或不再提供选好的助手");
+  });
+
+  it("设置里按电脑列出支持的助手；离线、权限不够说明原因，在别的电脑上只能看", () => {
+    const peer = { type: "PeerTarget" as const, peerId: PEER, deviceId: "MacBook", name: "MacBook", state: "online" as const, outboundEnabled: true };
+    const render = (patch: Partial<HostState>) => {
+      seed({ ...online, features, peers: [peer], remoteRuntimes: catalog, ...patch });
+      return renderToStaticMarkup(<RemoteAssistants host={{ ...useApp.getInitialState().hosts.local, ...patch }} />);
+    };
+    const on = render({});
+    expect(on).toContain("Codex");
+    expect(on).toContain('checked=""');
+    expect(on).not.toContain('disabled=""');
+    expect(render({ remoteRuntimes })).toBe("");
+    const collaborate = render({ remoteRuntimes: [{ ...catalog[0]!, access: "collaborate", remoteExecutionEnabled: false }] });
+    expect(collaborate).toContain("要对方给完全权限才能用");
+    expect(collaborate).toContain('disabled=""');
+    const offline = render({ peers: [{ ...peer, state: "offline" }], remoteRuntimes: [] });
+    expect(offline).toContain("MacBook");
+    expect(offline).toContain("离线");
+    const elsewhere = render({ id: "b", name: "studio" });
+    expect(elsewhere).toContain('disabled=""');
+    expect(elsewhere).toContain("只能在 studio 上修改");
   });
 });
 

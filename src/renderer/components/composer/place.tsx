@@ -156,8 +156,8 @@ export function ProjectPicker() {
   const projects = useApp((state) => composerHost(state).projects).filter((project) => !isScratch(project));
   const canAdd = useApp((state) => canAddProject(state, state.draft.hostId));
   const primary = projects.find((project) => project.id === draft.projectId);
-  // 其他电脑的助手要有项目才能跑，这时等用户选。
-  const none = draft.projectId === null && !draft.remote;
+  // 镜像要有项目才能跑，这时等用户选。
+  const none = draft.projectId === null && !draft.remote?.workspaceProvider;
   const label = primary?.name ?? t(none ? "sessions.noProject" : "composer.selectProject");
   return (
     <Popover open={open} onOpenChange={setOpen}>

@@ -16,7 +16,7 @@ export function useUpload(id: string): Upload["status"] | undefined {
 
 export function attachmentBlock(state: AppState, key: string): "unsupported" | "remote" | undefined {
   if (!inputHost(state, key)?.features.attachments) return "unsupported";
-  if ((isDraftKey(key) ? state.draft : state.handoffs[key] ?? state.sessions[key]?.session)?.remote) return "remote";
+  if ((isDraftKey(key) ? state.draft : state.handoffs[key] ?? state.sessions[key]?.session)?.remote?.workspaceProvider) return "remote";
 }
 
 export function attachmentError(error: unknown): string {

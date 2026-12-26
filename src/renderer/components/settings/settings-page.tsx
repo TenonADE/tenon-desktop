@@ -26,6 +26,7 @@ import { InstructionSetting } from "./instruction-setting";
 import { LanguageRow } from "./language-setting";
 import { LogSetting } from "./log-setting";
 import { AssistDetail, NamingSetting } from "./naming-setting";
+import { RemoteAssistants } from "./remote-assistants";
 import { RuntimeDetail, RuntimePanel } from "./runtime-panel";
 import { UpdateSetting } from "./update-setting";
 
@@ -246,6 +247,7 @@ export function SettingsPage() {
         ) : (
           <>
             <RuntimePanel host={host} onOpen={(runtimeId) => openDetail({ section: "assistant", kind: "runtime", runtimeId })} />
+            <RemoteAssistants key={host.id} host={host} />
             <NamingSetting host={host} onOpen={(kind) => openDetail({ section: "assistant", kind })} />
             {instructionSettings && <InstructionSetting host={host} />}
           </>

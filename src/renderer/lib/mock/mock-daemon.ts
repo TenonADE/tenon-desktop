@@ -250,6 +250,7 @@ export class MockDaemon {
   replayOverlap = 0;
   private readonly connections = new Set<Connection>();
   /** 发送、插话和开话题的回执：请求 ID → 结果。同一 ID 再来时原样返回，不执行第二次。 */
+  private readonly remoteExecution = new Map<string, boolean>();
   private readonly receipts = new Map<string, CommandResult>();
   private readonly files = new Map<string, { bytes: Uint8Array; received: number; attachment?: Attachment }>();
   /** 会话 ID → 上传的头像。 */
@@ -804,14 +805,23 @@ export class MockDaemon {
     };
   }
 
-  /** 远端目标须在出站目录里，对方不是只读档。带工作区提供者时该 Runtime 须提供它，不带时须支持并开启远程执行。 */
-  private checkRemote(runtimeId: string, remote: RemoteTarget): void {
+  /** 出站目录，带上在这台电脑上改过的开关。 */
+  private remoteRuntimes(): RemoteRuntime[] {
+    return (this.options.remoteRuntimes ?? []).map((item) => ({
+      ...item, remoteExecutionEnabled: this.remoteExecution.get(`${item.peerId}\n${item.runtime.id}`) ?? item.remoteExecutionEnabled,
+    }));
+  }
+
+  /** 远端目标须在出站目录里，对方不是只读档。带工作区提供者时该 Runtime 须提供它，不带时须支持并开启远程执行。opening 为 true 时是正要开启。 */
+  private checkRemote(runtimeId: string, remote: RemoteTarget, opening = false): void {
     if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
-    const target = this.options.remoteRuntimes?.find((item) => item.peerId === remote.peerId && item.runtime.id === runtimeId);
-    if (!target) throw commandError("NotFound", `${remote.peerId} 上没有 Runtime ${runtimeId}`);
+    const target = this.remoteRuntimes().find((item) => item.peerId === remote.peerId && item.runtime.id === runtimeId);
+    // 界面按 daemon 的原文认这几种错误，这里和它一致。
+    if (!target) throw commandError("RuntimeNotFound", "Unknown remote Runtime");
     if (!remote.workspaceProvider) {
-      if (!target.remoteExecution) throw commandError("RuntimeUnsupported", `${runtimeId} 不支持远程执行`);
-      if (!target.remoteExecutionEnabled || target.access !== "full") throw commandError("PermissionDenied", "远程执行未开启或权限不足");
+      if (target.access !== "full") throw commandError("PermissionDenied", target.access === "read-only" ? "Read-only peer" : "Remote execution requires full access");
+      if (!target.remoteExecution) throw commandError("RuntimeUnsupported", "Remote execution unavailable");
+      if (!opening && !target.remoteExecutionEnabled) throw commandError("PermissionDenied", "Remote execution is disabled for this Runtime");
     } else if (!target.workspaceProviders.includes(remote.workspaceProvider)) {
       throw commandError("NotFound", `没有工作区提供者 ${remote.workspaceProvider}`);
     }
@@ -827,7 +837,7 @@ export class MockDaemon {
     if (remote) this.checkRemote(toRuntimeId, remote);
     else this.runtime(toRuntimeId);
     const { runtimeId, remote: from, topicOf, projectId, plugins, canDelegate } = s.session;
-    if (runtimeId === toRuntimeId && from?.peerId === remote?.peerId) {
+    if (runtimeId === toRuntimeId && from?.peerId === remote?.peerId && from?.workspaceProvider === remote?.workspaceProvider) {
       throw commandError("InvalidHandoffTarget", "目标与当前 Runtime 相同");
     }
     if (topicOf || this.coordinates(plugins)) {
@@ -1264,7 +1274,7 @@ export class MockDaemon {
       case "CreateSession": {
         if (command.remote) {
           this.checkRemote(command.runtimeId, command.remote);
-          if (!command.projectId) throw commandError("InvalidSessionConfig", "镜像会话必须属于本机项目");
+          if (command.remote.workspaceProvider && !command.projectId) throw commandError("InvalidSessionConfig", "镜像会话必须属于本机项目");
         }
         const agent = this.coordinates(command.plugins);
         if (agent && command.projectId) throw commandError("InvalidArguments", "Domo 使用自己的目录，不能指定项目");
@@ -1290,7 +1300,13 @@ export class MockDaemon {
         return this.previewHandoff(command.sessionId);
       case "ListRemoteRuntimes":
         if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
-        return { type: "RemoteRuntimes", runtimes: [...(this.options.remoteRuntimes ?? [])] };
+        return { type: "RemoteRuntimes", runtimes: this.remoteRuntimes() };
+      case "SetRemoteExecution": {
+        const { peerId, runtimeId, enabled } = command;
+        if (enabled) this.checkRemote(runtimeId, { peerId }, true);
+        this.remoteExecution.set(`${peerId}\n${runtimeId}`, enabled);
+        return { type: "RemoteExecution", peerId, runtimeId, enabled };
+      }
       // 场景没有登记其他电脑。
       case "ListRemoteProjects":
         return { type: "RemoteProjects", computers: [] };

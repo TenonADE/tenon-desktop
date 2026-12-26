@@ -8,7 +8,7 @@ import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { joinList, localized, useT } from "@/i18n";
 import { bindableIds, bindingBlocked, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
-import { handoffChoices, peerName } from "@/lib/remote";
+import { handoffChoices, peerName, type RuntimeChoice } from "@/lib/remote";
 import {
   errorText, getSessionInjections, handoff, loadRemoteRuntimes, setDelegationTools, setSessionPlugins, setUnattended,
 } from "@/state/actions";
@@ -16,6 +16,7 @@ import { currentPeer } from "@/state/session-reducer";
 import { sessionHost, pluginName, sessionRuntimeLabel, useApp, type AppState } from "@/state/store";
 import { Picker } from "../composer";
 import { EnableMirror } from "../composer/enable-mirror";
+import { EnableRemote } from "../composer/enable-remote";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
 
@@ -205,7 +206,7 @@ export function SessionPlugins({ sessionId, bindings: { bound, blocked, disabled
   );
 }
 
-/** 给总管或话题换助手，留在原对话：换一个本机 Runtime，或换到其他电脑上的 Runtime 用镜像运行（协商到 remoteRun 时）。只在轮次之间可用。 */
+/** 给总管或话题换助手，留在原对话：换一个本机 Runtime，或换到其他电脑上的 Runtime（协商到 remoteRun 时）。只在轮次之间可用。 */
 export function SessionHandoff({ sessionId }: { sessionId: string }) {
   const t = useT();
   const slice = useApp((state) => state.sessions[sessionId]);
@@ -213,27 +214,29 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
   const peer = slice && currentPeer(slice);
   const current = useApp((state) => sessionRuntimeLabel(state, sessionId));
   const [busy, setBusy] = useState(false);
-  const [enablePeer, setEnablePeer] = useState<string>();
+  const [enabling, setEnabling] = useState<RuntimeChoice>();
   if (!slice?.session || !host) return null;
   const { runtimes, remoteRuntimes: remotes, peers, features: { remoteRun } } = host;
   const session = slice.session;
   const blocked = session.readOnly ? t("session.handoffReadOnly")
     : slice.activeTurnId || slice.sending ? t("session.handoffBusy") : undefined;
-  const { local, remote } = handoffChoices(session, peer, runtimes, remotes, peers, remoteRun);
-  const go = async (key: string) => {
-    const choice = [...local, ...remote].find((item) => item.id === key);
-    if (!choice) return;
-    setEnablePeer(choice.enablePeer);
-    if (choice.enablePeer) return;
+  const { local, remote, mirror } = handoffChoices(session, runtimes, remotes, peers, remoteRun);
+  const go = async (choice: RuntimeChoice) => {
+    setEnabling(undefined);
     setBusy(true);
     await handoff(sessionId, choice.runtimeId, choice.remote);
     setBusy(false);
+  };
+  const pick = (key: string) => {
+    const choice = [...local, ...remote, ...mirror].find((item) => item.id === key);
+    if (choice?.needsEnable || choice?.enablePeer) setEnabling(choice);
+    else if (choice) void go(choice);
   };
   return (
     <div>
       <div className="flex items-center gap-2 text-ui">
         <span>{t("session.handoff")}</span>
-        <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t("session.handoffRemote", { name: peerName(peer, peers, remotes) }) : host.name })}</span>
+        <span className="text-fg-muted">{t("session.handoffCurrent", { runtime: current, where: peer ? t(session.remote?.workspaceProvider ? "session.handoffMirror" : "session.handoffRemote", { name: peerName(peer, peers, remotes) }) : host.name })}</span>
         <LocalMark {...(peer ? { peerId: peer } : { hostId: host.id })} />
       </div>
       <p className="text-meta text-fg-muted">{blocked ?? t("session.handoffHint")}</p>
@@ -243,12 +246,15 @@ export function SessionHandoff({ sessionId }: { sessionId: string }) {
           label={busy ? t("session.handoffRunning") : t("session.handoffPick")}
           value={undefined}
           options={local}
-          {...(remoteRun ? { more: { title: t("composer.remoteGroup"), options: remote }, onOpen: () => void loadRemoteRuntimes(host.id) } : {})}
-          onChange={(key) => void go(key)}
+          {...(remoteRun ? { more: [{ title: t("composer.remoteGroup"), options: remote }, { title: t("composer.mirrorGroup"), options: mirror }], onOpen: () => void loadRemoteRuntimes(host.id) } : {})}
+          onChange={pick}
         />
       )}
-      {!blocked && enablePeer && (
-        <EnableMirror hostId={host.id} peerId={enablePeer} className="mt-1 rounded-md bg-sunken p-2.5" onEnabled={() => setEnablePeer(undefined)} />
+      {!blocked && enabling?.enablePeer && (
+        <EnableMirror hostId={host.id} peerId={enabling.enablePeer} className="mt-1 rounded-md bg-sunken p-2.5" onEnabled={() => setEnabling(undefined)} />
+      )}
+      {!blocked && enabling?.needsEnable && (
+        <EnableRemote hostId={host.id} choice={enabling} className="mt-1 rounded-md bg-sunken p-2.5" onEnabled={() => void go(enabling)} />
       )}
     </div>
   );
