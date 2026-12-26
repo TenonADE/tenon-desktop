@@ -10,13 +10,11 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { toastManager } from "@/components/ui/toast";
 import { t as translate, localized, useT } from "@/i18n";
 import { isBindable, isCoordinator, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
-import { peerName } from "@/lib/remote";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { inputKey, newDraft, setDraft } from "@/state/actions";
 import { DRAFT, setInput } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { currentPeer } from "@/state/session-reducer";
-import { composerHost, peerHostId, managedNames, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
+import { composerHost, managedNames, runHostId, runHostName, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
 import { useDraftCreating } from "./creating";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -81,21 +79,13 @@ function ComputerPicker() {
   );
 }
 
-/** 在哪台电脑上做。已有任务只显示，镜像任务显示实际运行的那台。 */
+/** 在哪台电脑上做。已有任务只显示。 */
 export function Computer() {
   const t = useT();
   const several = useShownHosts().length > 1;
   const pickable = useApp((state) => !state.selectedId && !state.draft.topic) && several;
-  const name = useApp((state) => {
-    const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
-    const peer = slice && currentPeer(slice);
-    return peer ? peerName(peer, composerHost(state).peers, composerHost(state).remoteRuntimes) : composerHost(state).name;
-  });
-  const hostId = useApp((state) => {
-    const slice = state.selectedId ? state.sessions[state.selectedId] : undefined;
-    const peer = slice && currentPeer(slice);
-    return peer ? peerHostId(state, peer) : composerHost(state).id;
-  });
+  const name = useApp((state) => state.selectedId ? runHostName(state, state.selectedId) : composerHost(state).name) ?? "";
+  const hostId = useApp((state) => state.selectedId ? runHostId(state, state.selectedId) : composerHost(state).id);
   if (pickable) return <ComputerPicker />;
   return (
     <span className={stripClass}>

@@ -816,16 +816,15 @@ export class MockDaemon {
   private checkRemote(runtimeId: string, remote: RemoteTarget, opening = false): void {
     if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
     const target = this.remoteRuntimes().find((item) => item.peerId === remote.peerId && item.runtime.id === runtimeId);
-    // 界面按 daemon 的原文认这几种错误，这里和它一致。
-    if (!target) throw commandError("RuntimeNotFound", "Unknown remote Runtime");
+    if (!target) throw commandError("RemoteRuntimeUnavailable", "Unknown remote Runtime");
+    if (target.access === "read-only") throw commandError("RemoteReadOnly", "Read-only peer");
     if (!remote.workspaceProvider) {
-      if (target.access !== "full") throw commandError("PermissionDenied", target.access === "read-only" ? "Read-only peer" : "Remote execution requires full access");
-      if (!target.remoteExecution) throw commandError("RuntimeUnsupported", "Remote execution unavailable");
-      if (!opening && !target.remoteExecutionEnabled) throw commandError("PermissionDenied", "Remote execution is disabled for this Runtime");
+      if (target.access !== "full") throw commandError("RemoteFullAccessRequired", "Remote execution requires full access");
+      if (!target.remoteExecution) throw commandError("RemoteRuntimeUnavailable", "Remote execution unavailable");
+      if (!opening && !target.remoteExecutionEnabled) throw commandError("RemoteExecutionDisabled", "Remote execution is disabled for this Runtime");
     } else if (!target.workspaceProviders.includes(remote.workspaceProvider)) {
       throw commandError("NotFound", `没有工作区提供者 ${remote.workspaceProvider}`);
     }
-    if (target.access === "read-only") throw commandError("PermissionDenied", "只读档只能查看目录");
   }
 
   /** 普通对话交接到新对话，原对话留下去向。Domo 和话题留在原对话换助手。 */
@@ -1086,7 +1085,7 @@ export class MockDaemon {
 
   private attached(session: Session, ids?: string[]): UserMessageItem["attachments"] {
     if (!ids?.length) return;
-    if (session.remote) throw commandError("AttachmentUnsupported", "Attachments unavailable for remote runs");
+    if (session.remote?.workspaceProvider) throw commandError("AttachmentUnsupported", "Attachments unavailable for mirrored runs");
     const [first, ...rest] = ids;
     return [this.file(first!).attachment, ...rest.map((id) => this.file(id).attachment)];
   }

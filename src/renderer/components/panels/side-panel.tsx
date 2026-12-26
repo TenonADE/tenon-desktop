@@ -126,8 +126,8 @@ function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PanelTab; onS
   const host = useApp((state) => state.hosts[place.hostId]);
   const plugin = host?.plugins.find((item) => item.manifest.id === tab.pluginId);
   const managed = useApp(useShallow((state) => managedProjects(state) ?? []));
-  // 在另一台电脑上运行的总管，自己的文件夹不在这台电脑上。
-  const own = useApp((state) => place.sessionId !== undefined && !placeSession(state, place)?.remote);
+  // 镜像运行的总管，自己的文件夹不在这台电脑上。
+  const own = useApp((state) => place.sessionId !== undefined && !placeSession(state, place)?.remote?.workspaceProvider);
   if (!place.agent || panelOf(plugin, tab.viewId)?.requires !== "project" || managed.length + Number(own) < 2) return null;
   const name = tab.projectId ? host?.projects.find(({ id }) => id === tab.projectId)?.name ?? tab.projectId : t("panels.ownFolder");
   return (

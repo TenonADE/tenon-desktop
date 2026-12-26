@@ -49,7 +49,7 @@ export function errorText(error: unknown): string {
     const { code, message } = error.error;
     if (code === "AttachmentNotFound") return attachmentError(error);
     if (code === "AttachmentUnsupported") return t("file.remote");
-    const remoteHint = remoteErrorHint(message);
+    const remoteHint = remoteErrorHint(code);
     if (remoteHint) return remoteHint;
     if (code === "PeerUnsupported" && message) return message;
     if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });

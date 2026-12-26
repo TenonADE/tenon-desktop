@@ -105,16 +105,15 @@ export function handoffChoices(
   return { local: others(local), remote: others(remote), mirror: others(mirror) };
 }
 
-/** 内核没有给这些情况单独的错误码，只能按原文认，认不出的照常显示原文。 */
+/** 用不了其他电脑上的助手时，daemon 给的错误码。 */
 const ERRORS: Record<string, MessageKey> = {
-  "Remote execution is disabled for this Runtime": "remote.disabled",
-  "Remote execution requires full access": "remote.needsFull",
-  "Read-only peer": "remote.readOnlyOnly",
-  "Remote execution unavailable": "remote.gone",
-  "Unknown remote Runtime": "remote.gone",
-  "Remote Runs unavailable": "remote.old",
+  RemoteExecutionDisabled: "remote.disabled",
+  RemoteFullAccessRequired: "remote.needsFull",
+  RemoteReadOnly: "remote.readOnlyOnly",
+  RemoteRuntimeUnavailable: "remote.gone",
+  RemotePeerOutdated: "remote.old",
 };
-export const remoteErrorHint = (message = ""): string | undefined => {
-  const key = ERRORS[message];
+export const remoteErrorHint = (code: string): string | undefined => {
+  const key = ERRORS[code];
   return key && t(key);
 };

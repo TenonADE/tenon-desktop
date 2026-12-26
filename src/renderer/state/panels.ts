@@ -127,11 +127,11 @@ export function updateTab(key: string, id: string, change: Partial<PanelTab>): v
 export const panelOf = (plugin: PluginInfo | undefined, viewId: string) =>
   plugin?.manifest.contributes.panels?.find((panel) => panel.id === viewId);
 
-/** 缺少的条件。协调插件的面板只属于它的总管。在另一台电脑上执行的任务，文件不在这台电脑上。 */
+/** 缺少的条件。协调插件的面板只属于它的总管。镜像任务的文件不在这台电脑上。 */
 export function missing({ plugin, panel: { requires } }: PanelOption, { sessionId, projectId, agent }: Place, session: Session | undefined): "agent" | "session" | "project" | undefined {
   if (isCoordinator(plugin) && !session?.plugins?.some((binding) => binding.pluginId === plugin.manifest.id)) return "agent";
   if (requires === "session" && !sessionId) return "session";
-  if (requires === "project" && !(agent && projectId) && (sessionId ? session?.remote : !projectId)) return "project";
+  if (requires === "project" && !(agent && projectId) && (sessionId ? session?.remote?.workspaceProvider : !projectId)) return "project";
 }
 
 /** 打开面板时告诉插件的任务或项目。只带项目时，插件在那个项目的文件夹里工作。 */

@@ -378,7 +378,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 ## 渲染层多机接口
 
 - `state/store.ts` 的 `hosts[hostId]` 记录连接、能力、目录、插件、授权、设置和已读位置。本机键为 `LOCAL_HOST`（`"local"`），远端键为核验过的公钥。各机的项目、仓库、Runtime 和插件 ID 只能在自己的目录内查找。
-- `sessions[id].hostId` 是保存会话的电脑。普通、分叉和委派等会话由 daemon 分配 UUID，`sessionOrder` 汇总各机列表。镜像 Run 的 `Session.remote.peerId` 只决定执行位置。用 `sessionHost`、`sessionProject`、`sessionBranch` 按 `(state, id)` 查询。会话有 workspace 时只看其分支，游离 HEAD 不显示项目分支。历史补推保留本次列表读到的 `workspace` 和 `updatedAt`，追平后按实时事件更新。
+- `sessions[id].hostId` 是保存会话的电脑。普通、分叉和委派等会话由 daemon 分配 UUID，`sessionOrder` 汇总各机列表。`Session.remote.peerId` 是运行助手的电脑，用 `currentPeer` 取。读写文件和执行命令的电脑用 `runHostId`、`runHostName` 取，只有镜像会话是运行助手的那台，远程执行仍是项目所在的那台。用 `sessionHost`、`sessionProject`、`sessionBranch` 按 `(state, id)` 查询。会话有 workspace 时只看其分支，游离 HEAD 不显示项目分支。历史补推保留本次列表读到的 `workspace` 和 `updatedAt`，追平后按实时事件更新。
 - `state/actions.ts` 的 `newDraft({ hostId, projectId })` 打开草稿，`openSession(id)` 打开已知任务。草稿换电脑时清掉旧电脑的 Runtime、镜像目标和插件选择。设置和插件页使用所看任务或草稿的电脑，设备管理始终走本机。
 - `pairHost(link)`、`removeHost(hostId)` 管理桌面端和其他电脑的配对。移除时等本机在途登记完成，停止出站并保留反向授权。`setPeerGrant(peerId, update)` 按来源串行读取最新授权再计算修改，切换设置分类也不会丢失项目限档。局域网动作有 `getLanStatus()`、`setLanEnabled(enabled)`、`createPairingOffer()`、`listTrustedClients()` 和 `revokeTrustedClient(clientId)`。
 - `listDirectory(hostId, path?)` 返回当前路径、上级路径和可选子目录，省略路径从目标机主目录开始。`addProject(hostId, path)` 登记目标机绝对路径并打开对应草稿。`getAssistSettings(hostId)` 和 `setAssistSettings(hostId, { title?, suggestion? })` 操作那台电脑的自动命名和输入建议设置，可单独或同时修改。两项各选 `auto`、`model` 或 `off`，指定模型时带上 `runtimeId` 与 `model`。读写建议设置需要额外协商 `inputSuggestions`。选择其他提供方会将对应对话片段发给它。`getInstructionSettings(hostId)` 和 `setInstructionSettings(hostId, { base?, questionCards? })` 独立读写那台电脑的基础说明和提问卡开关，结果存入 `HostState.instructionSettings`。

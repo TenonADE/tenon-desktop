@@ -50,8 +50,9 @@ it("能打开时，项目内的文件是链接，网址照旧，项目外的文�
   expect(links([plugin])).toEqual(["docs/a.md", "src/a.ts", "src/a.ts:3", "https://example.com", "/repo/src/a.ts"]);
 });
 
-it("没有能打开的面板，或助手在别的电脑上运行时，只有网址是链接", () => {
+it("没有能打开的面板，或任务在镜像运行时，只有网址是链接；远程执行照常", () => {
   expect(links([])).toEqual(["https://example.com"]);
   expect(links([{ ...plugin, enabled: false }])).toEqual(["https://example.com"]);
   expect(links([plugin], { peerId: "peer", workspaceProvider: "remote-hand" } as Session["remote"])).toEqual(["https://example.com"]);
+  expect(links([plugin], { peerId: "peer" })).toEqual(links([plugin]));
 });
