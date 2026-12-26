@@ -1,7 +1,8 @@
 import type { Runtime } from "@tenonade/protocol";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MockDaemon } from "../lib/mock/mock-daemon";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { commandError, MockDaemon } from "../lib/mock/mock-daemon";
 import { KEPT_REQUESTS, turnUsage } from "../lib/usage";
+import { toastManager } from "../components/ui/toast";
 import { startClients, stopClients } from "./actions";
 import { LOCAL_HOST, useApp } from "./store";
 import { canRefreshContext, getContextSettings, refreshBlocked, refreshContext, setContextSettings, useUsageState, watchUsage } from "./usage";
@@ -103,6 +104,24 @@ it("总管快满时提示，正在回复时说明原因，整理后占用清空�
   expect(slice.usage).toBeUndefined();
   expect(slice.items.map((item) => item.type)).toEqual(["userMessage", "contextRefresh"]);
   expect(outputs(id)).toEqual([5]);
+});
+
+it("整理时其他电脑上的助手没登录，提示去那台电脑登录；本机的不变", async () => {
+  const id = await open([{ pluginId: "super-agent" }]);
+  const peerId = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
+  vi.spyOn(daemon, "refreshContext").mockImplementation(() => { throw commandError("RuntimeNotLoggedIn", "Runtime authentication required"); });
+  const notify = vi.spyOn(toastManager, "add");
+  onTestFinished(() => { notify.mockRestore(); });
+  await refreshContext(id);
+  expect(notify.mock.lastCall![0].description).toBe("Runtime authentication required");
+  // 从别的电脑看这台时没有配对记录，电脑名取自目录。
+  useApp.setState(({ hosts }) => ({ hosts: { ...hosts, local: { ...hosts.local, peers: [], remoteRuntimes: [
+    { peerId, name: "书房电脑", runtime: { ...runtime, id: "far" }, access: "full" },
+  ] } } }));
+  daemon.update(id, { ...daemon.sessions.get(id)!.session, runtimeId: "far", remote: { peerId } });
+  await vi.waitFor(() => expect(useApp.getState().sessions[id]!.session!.remote).toBeDefined());
+  await refreshContext(id);
+  expect(notify.mock.lastCall![0].description).toContain("请到 书房电脑 上登录 Claude");
 });
 
 it("协调插件停用后不能整理，重新启用后再读取状态", async () => {

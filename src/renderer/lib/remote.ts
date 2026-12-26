@@ -25,10 +25,10 @@ export interface RuntimeChoice {
 export const choiceKey = (runtimeId: string, remote?: RemoteTarget) =>
   remote ? ["remote", remote.peerId, runtimeId].join("\n") : runtimeId;
 
-/** 机器名：优先用本机配对记录里的名称，其次用目标 Runtime 的设备 ID，最后用公钥前 8 位。 */
+/** 机器名：优先用本机配对记录里的名称，其次用远端目录里的名称，最后用公钥前 8 位。 */
 export function peerName(peerId: string, peers: PeerTarget[], remotes: RemoteRuntime[]): string {
   return peers.find((peer) => peer.peerId === peerId)?.name
-    ?? remotes.find((item) => item.peerId === peerId)?.runtime.deviceId
+    ?? remotes.find((item) => item.peerId === peerId)?.name
     ?? peerId.slice(0, 8);
 }
 

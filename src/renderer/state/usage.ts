@@ -8,7 +8,7 @@ import { superAgent } from "../lib/plugins";
 import { KEPT_REQUESTS } from "../lib/usage";
 import { errorCode, errorText } from "./actions";
 import { clientFor } from "./connections";
-import { sessionHost, updateHost, useApp, type AppState } from "./store";
+import { sessionHost, sessionPlace, updateHost, useApp, type AppState } from "./store";
 
 interface UsageState {
   /** 每个任务的模型请求，从新到旧。 */
@@ -107,7 +107,7 @@ export async function refreshContext(sessionId: string): Promise<void> {
   try {
     await clientFor(useApp.getState().sessions[sessionId]!.hostId).request({ type: "RefreshContext", sessionId });
   } catch (error) {
-    toastError(t("context.failed"), errorCode(error) === "SessionBusy" ? t("context.busy") : errorText(error));
+    toastError(t("context.failed"), errorCode(error) === "SessionBusy" ? t("context.busy") : errorText(error, sessionPlace(useApp.getState(), sessionId)));
   } finally {
     mark(false);
   }

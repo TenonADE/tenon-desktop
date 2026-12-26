@@ -127,10 +127,10 @@ export const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const LAB = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const onMacbook: RemoteTarget = { peerId: MACBOOK };
 const remoteRuntimes: RemoteRuntime[] = [
-  { peerId: MACBOOK, runtime: runtime("MacBook:claude:personal", "claude", { deviceId: "MacBook", discoveryStatus: "ready", models: claudeModels, defaultModelId: "opus", capabilities }), access: "full", remoteExecution: true, remoteExecutionEnabled: true },
-  { peerId: MACBOOK, runtime: runtime("MacBook:grok:personal", "grok", { deviceId: "MacBook", discoveryStatus: "ready", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], capabilities }), access: "full", remoteExecution: true, remoteExecutionEnabled: false },
-  { peerId: MACBOOK, runtime: runtime("MacBook:agy:personal", "agy", { deviceId: "MacBook", discoveryStatus: "ready", capabilities: { ...capabilities, sessionMcp: false } }), access: "full" },
-  { peerId: LAB, runtime: runtime("lab:codex:personal", "codex", { deviceId: "lab", discoveryStatus: "ready", capabilities }), access: "read-only", remoteExecution: true },
+  { peerId: MACBOOK, name: "MacBook", runtime: runtime("MacBook:claude:personal", "claude", { deviceId: "MacBook", discoveryStatus: "ready", models: claudeModels, defaultModelId: "opus", capabilities }), access: "full", remoteExecution: true, remoteExecutionEnabled: true },
+  { peerId: MACBOOK, name: "MacBook", runtime: runtime("MacBook:grok:personal", "grok", { deviceId: "MacBook", discoveryStatus: "ready", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], capabilities }), access: "full", remoteExecution: true, remoteExecutionEnabled: false },
+  { peerId: MACBOOK, name: "MacBook", runtime: runtime("MacBook:agy:personal", "agy", { deviceId: "MacBook", discoveryStatus: "ready", capabilities: { ...capabilities, sessionMcp: false } }), access: "full" },
+  { peerId: LAB, name: "lab", runtime: runtime("lab:codex:personal", "codex", { deviceId: "lab", discoveryStatus: "ready", capabilities }), access: "read-only", remoteExecution: true },
 ];
 
 const unsupported = (runtimeId: string, capability: "refreshQuota" | "checkCliUpdate" | "updateCli") =>

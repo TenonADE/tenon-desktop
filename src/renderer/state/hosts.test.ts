@@ -951,7 +951,7 @@ it("选了其他电脑助手的草稿等远端目录返回再核对助手，不�
   const gate = Promise.withResolvers<void>();
   local = machine("A", "claude", { ListRemoteRuntimes: async () => {
     await gate.promise;
-    return { type: "RemoteRuntimes", runtimes: [{ peerId: B, runtime, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] };
+    return { type: "RemoteRuntimes", runtimes: [{ peerId: B, name: "MacBook", runtime, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] };
   } }, { remoteRun: true });
   first = local.createSession("p", "r").id;
   local.startRun(first);
@@ -968,7 +968,7 @@ it("选了其他电脑助手的草稿等远端目录返回再核对助手，不�
 it("选好的助手所在电脑离线后保留选择，不换成别的助手", async () => {
   let online = true;
   local = machine("A", "claude", { ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: online
-    ? [{ peerId: B, runtime: { ...local.runtimes[0]!, id: "far" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
+    ? [{ peerId: B, name: "MacBook", runtime: { ...local.runtimes[0]!, id: "far" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
   first = local.createSession("p", "r").id;
   local.startRun(first);
   startClients(true);
@@ -1032,7 +1032,7 @@ it("新建和发送时其他电脑上的助手没登录，提示去那台电脑�
   const notLoggedIn = () => { throw commandError("RuntimeNotLoggedIn", "Runtime authentication required"); };
   local = machine("A", "claude", {
     ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: [
-      { peerId: B, runtime: { ...local.runtimes[0]!, id: "far", harness: "codex", deviceId: "MacBook" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true },
+      { peerId: B, name: "MacBook", runtime: { ...local.runtimes[0]!, id: "far", harness: "codex", deviceId: "9f1c2f7e-0000-4000-8000-000000000000" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true },
     ] }),
     CreateSession: notLoggedIn, SendTurn: notLoggedIn,
   }, { remoteRun: true });

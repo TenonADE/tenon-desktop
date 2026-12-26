@@ -38,7 +38,7 @@ const runtime: Runtime = {
   },
 };
 const local: Runtime = { ...runtime, id: "a:claude:personal", deviceId: "a", harness: "claude", accountId: "personal" };
-const remoteRuntimes: RemoteRuntime[] = [{ peerId: PEER, runtime, access: "full", remoteExecution: true, remoteExecutionEnabled: true }];
+const remoteRuntimes: RemoteRuntime[] = [{ peerId: PEER, name: "MacBook", runtime, access: "full", remoteExecution: true, remoteExecutionEnabled: true }];
 const session: Session = {
   type: "Session", id: "s", projectId: "p", runtimeId: runtime.id, kind: "main", readOnly: false, canDelegate: true, config: {}, remote,
 };

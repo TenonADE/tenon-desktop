@@ -511,7 +511,7 @@ describe("远端 Run", () => {
       contextCompaction: false, imageInput: false, permissionModes: ["auto"],
     },
   };
-  const remoteRuntimes = [{ peerId: remote.peerId, runtime, access: "full" as const, remoteExecution: true, remoteExecutionEnabled: true }];
+  const remoteRuntimes = [{ peerId: remote.peerId, name: "MacBook", runtime, access: "full" as const, remoteExecution: true, remoteExecutionEnabled: true }];
   const sent = (daemon: MockDaemon) => daemon.received.flatMap((m) => (m.type === "Request" ? [m.command] : []));
 
   it("未协商 remoteRun 时不发目录请求，也不发带 remote 的创建和交接", async () => {
