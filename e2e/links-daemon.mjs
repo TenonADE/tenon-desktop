@@ -1,6 +1,6 @@
 // 独立的测试进程。模拟助手读一个文件、改一个文件，再在回复里提到它们，用来检查点文件名打开面板。
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 if (!process.send || !process.env.TENON_HOME) throw new Error("Expected an isolated test daemon");
@@ -20,6 +20,7 @@ function session(cwd, nativeSessionId = randomUUID()) {
       const items = new Items();
       const guide = join(cwd, "docs/guide.md"), main = join(cwd, "src/main.ts");
       yield items.put({ ...tool(turn.id + "-read", "read", "Read guide.md", null, "completed"), locations: [{ path: guide, line: 40 }] });
+      mkdirSync(join(cwd, "src"), { recursive: true });
       writeFileSync(main, after);
       yield items.put({ ...tool(turn.id + "-edit", "edit", "Edit main.ts", null, "completed"), locations: [{ path: main }],
         content: [{ type: "diff", path: main, hunks: [{ oldStart: 1, newStart: 1, oldText: before, newText: after }], additions: 2, deletions: 1, truncated: false }] });
@@ -36,7 +37,7 @@ function session(cwd, nativeSessionId = randomUUID()) {
 const daemon = await startDaemon({ builtins: resolve("../daemon/dist/builtins"), drivers: [{
   harness: "demo", accountId: "links", systemInstructions: true,
   capabilities: {
-    resume: true, steer: false, sessionMcp: false, disableBuiltinTools: false,
+    resume: true, steer: false, sessionMcp: true, disableBuiltinTools: false,
     nativeRemoteExec: false, permissionRequest: false, subSessions: false, usageReport: false,
     reasoning: false, plan: false, planMode: false, subagents: false, fork: false,
     contextCompaction: false, imageInput: false, permissionModes: ["full-access"],
