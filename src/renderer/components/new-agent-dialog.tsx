@@ -25,7 +25,7 @@ import { mergeConfig, modesOf } from "@/lib/session-config";
 import { createSuperAgent, errorText, startPlugin } from "@/state/actions";
 import { ROLE_LIMIT, roleValue } from "@/state/role-drafts";
 import { useShell, useShownHosts } from "@/state/shell";
-import { hostRuntime, supportsAvatar, useApp, type Draft, type HostState } from "@/state/store";
+import { hostRuntime, remotePlace, supportsAvatar, useApp, type Draft, type HostState } from "@/state/store";
 import { agentPlugin } from "./use-super-agent";
 
 /** 换电脑后要重选的几项。没选助手时用那台电脑的第一个。 */
@@ -113,6 +113,7 @@ function NewAgent({ host, busy, setBusy, close }: {
 
   const { config, projectIds, remoteProjects, remote, runtimeId = host.runtimes[0]?.id } = choices;
   const runtime = runtimeId ? hostRuntime(host, runtimeId, remote?.peerId) : undefined;
+  const place = remotePlace(host, runtimeId, remote?.peerId);
   const plugin = agentPlugin(host);
   const count = [...role].length;
   const ready = name.trim() && runtimeId && plugin && count <= ROLE_LIMIT && host.connection.status === "open";
@@ -134,7 +135,7 @@ function NewAgent({ host, busy, setBusy, close }: {
       created.current = true;
       close();
     } catch (failure) {
-      setError(errorText(failure));
+      setError(errorText(failure, place));
     } finally {
       setBusy(false);
     }
@@ -168,7 +169,7 @@ function NewAgent({ host, busy, setBusy, close }: {
               }} />
             </SettingsRow>
           )}
-          <SettingsRow label={t("agent.model")} hint={runtime && !remote && discoveryHint(runtime)}>
+          <SettingsRow label={t("agent.model")} hint={runtime && discoveryHint(runtime, place)}>
             <AssistantField
               hostId={host.id} picked={{ runtimeId, remote }} runtime={runtime} config={config} remotes={host.features.remoteRun}
               onPick={(choice) => change({ runtimeId: choice.runtimeId, remote: choice.remote, config: {} })} onChange={changeConfig}

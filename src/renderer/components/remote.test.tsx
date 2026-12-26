@@ -12,6 +12,7 @@ import { SessionHandoff } from "./settings/session-controls";
 import { DelegatedFrom } from "./thread/delegation-entries";
 import { TopicProposal, TopicResult } from "./thread/topic-entries";
 import { MessageEntry } from "./thread/message-entry";
+import { TurnEnd } from "./thread/turn-end";
 
 const initial = { ...useApp.getInitialState() };
 const seed = ({ sessions, selectedId, draft, ...host }: Partial<HostState> & Partial<Pick<AppState, "sessions" | "selectedId" | "draft">>) => {
@@ -47,13 +48,13 @@ const message: UserMessageItem = { type: "userMessage", id: "u", turnId: "t2", s
 
 describe("在其他电脑上运行的会话", () => {
   it("标题处标明在哪台电脑上运行，Runtime 按远端目录取名", () => {
-    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runPeers: { run: PEER } }) } });
+    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runPeers: { run: { peerId: PEER, runtimeId: runtime.id } } }) } });
     expect(renderToStaticMarkup(<RemotePill sessionId="s" />)).toContain("在 MacBook 上运行");
     expect(renderToStaticMarkup(<Composer />)).toContain(">Codex</span>");
   });
 
   it("交回本机后不再标明；普通会话也不标", () => {
-    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, session: { ...session, remote: undefined }, runPeers: { run: PEER } }) } });
+    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, session: { ...session, remote: undefined }, runPeers: { run: { peerId: PEER, runtimeId: runtime.id } } }) } });
     expect(renderToStaticMarkup(<RemotePill sessionId="s" />)).toBe("");
     seed({ sessions: { s: slice({ session: { ...session, remote: undefined } }) } });
     expect(renderToStaticMarkup(<RemotePill sessionId="s" />)).toBe("");
@@ -68,13 +69,23 @@ describe("在其他电脑上运行的会话", () => {
   });
 
   it("交接显示当前所在；轮次进行中不能交接", () => {
-    seed({ ...online, features: { ...initial.hosts.local.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runPeers: { run: PEER } }) } });
+    seed({ ...online, features: { ...initial.hosts.local.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runPeers: { run: { peerId: PEER, runtimeId: runtime.id } } }) } });
     const html = renderToStaticMarkup(<SessionHandoff sessionId="s" />);
     expect(html).toContain("当前 Codex · 在 MacBook 上运行");
     expect(html).toContain("选择目标");
     seed({ sessions: { s: slice({ activeTurnId: "t" }) } });
     expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能换助手继续");
   });
+});
+
+it("一轮因登录失效失败时，写明去运行它的电脑登录；在本机运行的不变", () => {
+  const end = (remoteRun?: { peerId: string; runtimeId: string }) => renderToStaticMarkup(<TurnEnd sessionId="s" item={{
+    type: "turnEnd", id: "e", turnId: "t", end: { status: "failed", error: { kind: "authentication_failed" }, ...(remoteRun && { remote: remoteRun }) },
+  }} />);
+  // 会话已换回本机的助手，旧的一轮仍写当时那台。
+  seed({ ...online, sessions: { s: slice({ session: { ...session, remote: undefined, runtimeId: local.id } }) } });
+  expect(end({ peerId: PEER, runtimeId: runtime.id })).toContain("登录已失效，请到 MacBook 上重新登录 Codex");
+  expect(end()).toContain("登录已失效，请在终端重新登录");
 });
 
 describe("用其他电脑上的助手", () => {
@@ -91,7 +102,11 @@ describe("用其他电脑上的助手", () => {
     seed({ ...online, features, draft });
     expect(renderToStaticMarkup(<Composer />)).toContain("Codex · MacBook");
     seed({ remoteRuntimes: [{ ...remoteRuntimes[0]!, runtime: { ...runtime, discoveryStatus: "not-logged-in" } }] });
-    expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 上的 Codex 现在用不了（未登录）");
+    expect(renderToStaticMarkup(<Composer />)).toContain("请到 MacBook 上登录 Codex");
+    seed({ remoteRuntimes: [{ ...remoteRuntimes[0]!, runtime: { ...runtime, discoveryStatus: "not-installed" } }] });
+    expect(renderToStaticMarkup(<Composer />)).toContain("请到 MacBook 上安装并登录 Codex");
+    seed({ remoteRuntimes: [{ ...remoteRuntimes[0]!, runtime: { ...runtime, discoveryStatus: "failed" } }] });
+    expect(renderToStaticMarkup(<Composer />)).not.toContain("登录 Codex");
     seed({ remoteRuntimes: [], remoteRuntimesLoaded: true, peers: [{ type: "PeerTarget", peerId: PEER, deviceId: "MacBook", name: "MacBook", state: "offline", outboundEnabled: true }] });
     expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 离线了，或不再提供选好的助手");
   });

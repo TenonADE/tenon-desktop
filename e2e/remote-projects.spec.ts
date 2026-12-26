@@ -197,3 +197,52 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
     }
   });
 });
+
+test("真实 daemon · 另一台电脑离线后重读项目时，设置页保留原来的列表，重开弹窗不显示旧列表", async () => {
+  await withDesktop("remote-projects-reload", async (start, home) => {
+    const homeB = join(home, "b");
+    const mobile = join(homeB, "mobile");
+    mkdirSync(mobile, { recursive: true });
+    tenon(homeB, "project", "add", mobile);
+    const port = await freePort();
+    tenon(homeB, "lan", "enable", "--port", String(port));
+    const a = await daemon(home, "a-host");
+    const b = await daemon(homeB, "b-host");
+    try {
+      const link = new URL(tenon(homeB, "pair").link);
+      link.searchParams.set("addr", "127.0.0.1:" + port);
+      execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
+        env: { ...process.env, TENON_HOME: home }, input: link.toString(), timeout: 20_000,
+      });
+      const page = await start();
+      const dialog = await openNewAgent(page, "启用 Domo");
+      const listed = page.getByRole("group", { name: "b-host" });
+      await dialog.getByRole("button", { name: "未选择" }).click();
+      await expect(listed).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      const releaseReopen = await hold(page, "ListRemoteProjects");
+      await dialog.getByRole("button", { name: "未选择" }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-held", "ListRemoteProjects");
+      await expect(listed).toHaveCount(0);
+      await releaseReopen();
+      await page.getByRole("menuitemcheckbox", { name: "mobile", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await createAgent(page, dialog, "移动端");
+
+      const far = (await agentSettings(page)).getByRole("group", { name: "b-host" });
+      const project = far.getByRole("checkbox", { name: "mobile" });
+      await expect(project).toBeChecked();
+      await page.evaluate(() => { delete document.documentElement.dataset.held; });
+      const releaseReload = await hold(page, "ListRemoteProjects");
+      await stop(b, "SIGTERM");
+      await expect(page.locator("html")).toHaveAttribute("data-held", "ListRemoteProjects");
+      expect(await project.count()).toBe(1);
+      await releaseReload();
+      await expect(far).toContainText("离线");
+      await expect(project).toBeChecked();
+    } finally {
+      await Promise.all([stop(a, "SIGTERM"), stop(b, "SIGTERM")]);
+    }
+  });
+});

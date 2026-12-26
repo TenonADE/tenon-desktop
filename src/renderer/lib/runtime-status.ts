@@ -1,6 +1,7 @@
 // Runtime 探测状态、额度窗口和轮次失败分类的展示文案。纯函数，界面和测试共用。
 import type { QuotaWindow, Runtime, TurnError } from "@tenonade/protocol";
 import { hasMessage, intlLocale, t } from "../i18n";
+import type { RemotePlace } from "./remote";
 
 export type DiscoveryStatus = NonNullable<Runtime["discoveryStatus"]>;
 
@@ -9,13 +10,13 @@ export const discoveryOf = (runtime: Runtime): DiscoveryStatus => runtime.discov
 
 export const discoveryLabel = (status: DiscoveryStatus) => t(`discovery.${status}`);
 
-/** 未安装、未登录只给一句提示，不替用户安装或登录。 */
-export function discoveryHint(runtime: Runtime): string | undefined {
+/** 未安装、未登录只给一句提示，不替用户安装或登录。助手在其他电脑上时传 place，写明去哪台处理。 */
+export function discoveryHint(runtime: Runtime, place?: RemotePlace): string | undefined {
   switch (discoveryOf(runtime)) {
     case "not-installed":
-      return t("discovery.hintNotInstalled", { harness: runtime.harness });
+      return place ? t("remote.notInstalled", { ...place }) : t("discovery.hintNotInstalled", { harness: runtime.harness });
     case "not-logged-in":
-      return t("discovery.hintNotLoggedIn", { harness: runtime.harness });
+      return place ? t("remote.notLoggedIn", { ...place }) : t("discovery.hintNotLoggedIn", { harness: runtime.harness });
     case "failed":
       return runtime.discoveryError;
     default:
@@ -65,15 +66,16 @@ export function urgentWindow(windows: readonly QuotaWindow[] | undefined): Quota
   return windows.find((window) => window.remaining !== undefined);
 }
 
-/** 失败轮次的提示。已知下次可用时间时带上。 */
-export function turnErrorText(error: TurnError, now = Date.now()): string {
+/** 失败轮次的提示。已知下次可用时间时带上。在其他电脑上运行的一轮传 place。 */
+export function turnErrorText(error: TurnError, now = Date.now(), place?: RemotePlace): string {
+  if (place && error.kind === "authentication_failed") return t("remote.signInAgain", { ...place });
   const key = `turnError.${error.kind}`;
   const text = t(hasMessage(key) ? key : "turnError.other");
   return error.retryAt !== undefined ? t("turnError.retryAt", { text, time: formatTime(error.retryAt, now) }) : text;
 }
 
 /** 失败的一轮为什么失败。有分类时写对应提示，原生原因放在后面供核对。 */
-export const failureText = ({ error, reason }: { error?: TurnError; reason?: string }): string =>
-  (error ? turnErrorText(error) : t("turnError.other")) + (reason ? `：${reason}` : "");
+export const failureText = ({ error, reason }: { error?: TurnError; reason?: string }, place?: RemotePlace): string =>
+  (error ? turnErrorText(error, undefined, place) : t("turnError.other")) + (reason ? `：${reason}` : "");
 
 export const formatTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));

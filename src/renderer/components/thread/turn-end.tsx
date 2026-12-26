@@ -2,6 +2,7 @@
 import { ArrowsSplitIcon, CaretRightIcon, ChatsIcon, ProhibitIcon, WarningIcon } from "@phosphor-icons/react";
 import type { AgentMessageItem, ErrorItem } from "@tenonade/protocol";
 import { useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
@@ -9,7 +10,7 @@ import { cn } from "@/lib/cn";
 import type { TurnEndItem } from "@/lib/group-timeline";
 import { turnErrorText } from "@/lib/runtime-status";
 import { forkSession, openTopicFrom } from "@/state/actions";
-import { isSuperAgent, sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
+import { isSuperAgent, remotePlace, sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
 import { blockClass } from "./row";
 import { CopyButton } from "./sections";
 import { TurnStats } from "./turn-stats";
@@ -78,13 +79,14 @@ function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessi
 /** 高度加上与正文的间距，等于进行中那条状态的高度加间距，一轮结束时页面底部不会跳。 */
 export function TurnEnd({ item: { turnId, reply, end }, sessionId }: { item: TurnEndItem; sessionId: string }) {
   const t = useT();
+  const place = useApp(useShallow((state) => remotePlace(sessionHost(state, sessionId), end?.remote?.runtimeId, end?.remote?.peerId)));
   const latest = useSlice(sessionId, (slice) => slice.latestTurn?.id === turnId);
   return (
     <div className="[.tn-card[data-first]>&]:pt-1">
       {end?.status === "failed" && (
         end.error?.kind === "plugin"
           ? <Failure title={turnErrorText(end.error)} detail={t("turnError.pluginDesc")} raw={end.reason} role={latest ? "alert" : undefined} />
-          : <Failure title={end.error ? turnErrorText(end.error) : t("turnError.other")} detail={end.reason} role={latest ? "alert" : undefined} />
+          : <Failure title={end.error ? turnErrorText(end.error, undefined, place) : t("turnError.other")} detail={end.reason} role={latest ? "alert" : undefined} />
       )}
       <div className="-mb-1 flex h-button items-center gap-2 text-fg-subtle empty:hidden">
         {end?.status === "cancelled" && (

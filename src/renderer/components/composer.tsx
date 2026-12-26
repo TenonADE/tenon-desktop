@@ -1,5 +1,6 @@
 import { ArrowUpIcon, InfoIcon, StopIcon } from "@phosphor-icons/react";
 import { useCallback, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { isImage } from "@/components/attachment";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -9,13 +10,12 @@ import { MAX_ATTACHMENTS } from "@/lib/attachments";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { isLongText } from "@/lib/text";
-import { peerName } from "@/lib/remote";
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { attachInput, attachText } from "@/state/attachments";
 import { askedBatch } from "@/state/outbox";
-import { canHandOff, capitalize, composerHost, isSuperAgent, useApp } from "@/state/store";
+import { canHandOff, capitalize, composerHost, isSuperAgent, remotePlace, useApp } from "@/state/store";
 import { isBlank } from "@/state/session-reducer";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
 import { useShell } from "@/state/shell";
@@ -41,19 +41,17 @@ const NOTHING = { text: "", mentions: [] };
 function AssistantHint() {
   const t = useT();
   const { runtime } = useTarget();
-  const computer = useApp(({ draft, hosts }) => {
-    const { peers, remoteRuntimes } = hosts[draft.hostId]!;
-    return draft.remote && peerName(draft.remote.peerId, peers, remoteRuntimes);
-  });
+  const place = useApp(useShallow(({ draft, hosts }) => remotePlace(hosts[draft.hostId]!, draft.runtimeId, draft.remote?.peerId)));
   const hostId = useApp((state) => state.draft.hostId);
   const gone = useApp(({ draft, hosts }) => !!draft.remote && hosts[draft.hostId]!.remoteRuntimesLoaded) && !runtime;
-  const hint = gone && computer ? t("composer.remoteGone", { computer }) : runtime && discoveryHint(runtime) && (computer
-    ? t("composer.remoteNotReady", { computer, name: capitalize(runtime.harness), status: discoveryLabel(discoveryOf(runtime)) }) : discoveryHint(runtime));
+  const failed = runtime && discoveryOf(runtime) === "failed";
+  const hint = gone && place ? t("composer.remoteGone", { ...place })
+    : failed && place ? t("composer.remoteNotReady", { ...place, status: discoveryLabel("failed") }) : runtime && discoveryHint(runtime, place);
   if (!hint) return null;
   return (
     <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-raised px-4 py-2 shadow-1 text-meta text-fg-muted">
-      <span className="min-w-0 flex-1">{runtime && !computer && discoveryOf(runtime) === "failed" ? t("composer.probeFailed", { hint }) : hint}</span>
-      {runtime && !computer && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
+      <span className="min-w-0 flex-1">{failed && !place ? t("composer.probeFailed", { hint }) : hint}</span>
+      {runtime && !place && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
     </div>
   );
 }

@@ -77,6 +77,15 @@ export function handoffChoices(
   return { local: others(local), remote: others(remote) };
 }
 
+/** 远程执行的两台电脑和所用的助手。 */
+export interface RemotePlace {
+  /** 助手所在的电脑。 */
+  computer: string;
+  /** 项目所在的电脑。 */
+  host: string;
+  name: string;
+}
+
 /** 用不了其他电脑上的助手时，daemon 给的错误码。 */
 const ERRORS: Record<string, MessageKey> = {
   RemoteExecutionDisabled: "remote.disabled",
@@ -85,7 +94,18 @@ const ERRORS: Record<string, MessageKey> = {
   RemoteRuntimeUnavailable: "remote.gone",
   RemotePeerOutdated: "remote.old",
 };
-export const remoteErrorHint = (code: string): string | undefined => {
-  const key = ERRORS[code];
-  return key && t(key);
+/** 要写明去哪台电脑处理的。前两个本机对话也会遇到，不知道 place 时不用。 */
+const PLACED_ERRORS: Record<string, MessageKey> = {
+  RuntimeNotInstalled: "remote.notInstalled",
+  RuntimeNotLoggedIn: "remote.notLoggedIn",
+  CodexRemoteCliMissing: "remote.codexCliMissing",
+  CodexRemoteAuthStorageUnsupported: "remote.codexAuthStorage",
+  CodexRemotePermissionUnsupported: "remote.codexPermission",
+  CodexRemoteStartTimeout: "remote.codexTimeout",
+  CodexRemoteFailed: "remote.codexFailed",
 };
+export function remoteErrorHint(code: string, place?: RemotePlace, message = ""): string | undefined {
+  const key = ERRORS[code] ?? (place && PLACED_ERRORS[code]);
+  // 权限设置的名称只写在消息末尾。
+  return key && t(key, { ...place, reason: message, setting: message.replace(/^.* permission setting /, "") });
+}

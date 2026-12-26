@@ -232,7 +232,7 @@ describe("远端 Run", () => {
     const slice = fold(decoded("remote-session"));
     const peer = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
     expect(slice.session?.remote).toEqual({ peerId: peer });
-    expect(slice.runPeers).toEqual({ "run-b": peer });
+    expect(slice.runPeers).toEqual({ "run-b": { peerId: peer, runtimeId: slice.session!.runtimeId } });
     expect(currentPeer(slice)).toBe(peer);
     expect(slice.placeChanges).toEqual({ t: peer });
   });
@@ -258,6 +258,9 @@ describe("远端 Run", () => {
       run("a"), turn("t1", "a"), run("b", "mbp"), turn("t2", "b"), run("c", "mbp"), turn("t3", "c"), run("d"), turn("t4", "d"),
     ]);
     expect(slice.placeChanges).toEqual({ t2: "mbp", t4: null });
+    const failed = (id: string): SessionEvent => ({ type: "TurnEnded", sessionId: "s", seq: 0, turnId: id, status: "failed" });
+    const ended = fold([run("b", "mbp"), turn("t2", "b"), failed("t2"), run("d"), turn("t4", "d"), failed("t4")]);
+    expect(ended.turnEnds).toEqual({ t2: { status: "failed", remote: { peerId: "mbp", runtimeId: "r" } }, t4: { status: "failed" } });
     expect(currentPeer(slice)).toBeUndefined();
     expect(fold(decoded("streaming")).placeChanges).toEqual({});
   });

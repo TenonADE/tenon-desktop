@@ -84,4 +84,18 @@ describe("其他电脑上的 Runtime", () => {
     expect(remoteErrorHint("RemotePeerOutdated")).toContain("版本较旧");
     expect(remoteErrorHint("PermissionDenied")).toBeUndefined();
   });
+
+  it("没登录、没安装和 Codex 远程执行的错误写明去哪台电脑处理，本机对话不用", () => {
+    const place = { computer: "MacBook", host: "studio", name: "Codex" };
+    expect(remoteErrorHint("RuntimeNotLoggedIn", place)).toContain("请到 MacBook 上登录 Codex");
+    expect(remoteErrorHint("RuntimeNotInstalled", place)).toContain("请到 MacBook 上安装并登录 Codex");
+    expect(remoteErrorHint("RuntimeNotLoggedIn")).toBeUndefined();
+    expect(remoteErrorHint("RuntimeNotInstalled")).toBeUndefined();
+    expect(remoteErrorHint("CodexRemoteCliMissing", place)).toContain("请在 studio 上安装 Codex");
+    expect(remoteErrorHint("CodexRemoteAuthStorageUnsupported", place)).toContain("请在 MacBook 的 Codex 配置文件 config.toml 里加上 cli_auth_credentials_store = \"file\"");
+    expect(remoteErrorHint("CodexRemotePermissionUnsupported", place, "Cannot reproduce the project computer's Codex permission setting sandbox.type"))
+      .toContain("studio 上的 Codex 权限设置“sandbox.type”");
+    expect(remoteErrorHint("CodexRemoteStartTimeout", place)).toContain("studio 和 MacBook 之间的连接");
+    expect(remoteErrorHint("CodexRemoteFailed", place, "stream closed")).toMatch(/MacBook 上的 Codex 处理 studio 上的项目.*原因：stream closed$/);
+  });
 });
