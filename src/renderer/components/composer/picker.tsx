@@ -1,4 +1,5 @@
 import { CaretDownIcon } from "@phosphor-icons/react";
+import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { LocalMark } from "@/components/ui/place-icons";
@@ -26,8 +27,8 @@ export function Picker({
   title: string;
   value: string | undefined;
   options: Option[];
-  /** 同一组单选里另起标题的一段，例如其他电脑上的 Runtime。 */
-  more?: { title: string; options: Option[] };
+  /** 同一组单选里另起标题的几段，例如其他电脑上的 Runtime。空的不显示。 */
+  more?: { title: string; options: Option[] }[];
   onChange: (id: string) => void;
   onOpen?: () => void;
 }) {
@@ -53,8 +54,9 @@ export function Picker({
         <MenuLabel>{title}</MenuLabel>
         <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as string)}>
           {options.map(item)}
-          {more && <MenuLabel>{more.title}</MenuLabel>}
-          {more?.options.map(item)}
+          {more?.map((section) => section.options.length > 0 && (
+            <Fragment key={section.title}><MenuLabel>{section.title}</MenuLabel>{section.options.map(item)}</Fragment>
+          ))}
         </MenuRadioGroup>
       </MenuPopup>
     </Menu>

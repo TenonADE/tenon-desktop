@@ -43,7 +43,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
     await showAll(page);
     await nav.getByText("镜像：修复登录页暗色样式").click();
     await expect(header.getByText("在 MacBook 上运行 · 镜像")).toBeVisible();
-    await expect(page.getByText("以下在 MacBook 上运行 · 镜像")).toBeVisible();
+    await expect(page.getByText("以下在 MacBook 上运行")).toBeVisible();
     const alert = page.getByRole("alert");
     await expect(alert).toContainText("插件出错");
     await expect(alert).toContainText("这一轮因插件出错中止了");
@@ -55,7 +55,7 @@ test("模拟 daemon · 其他电脑上的 Runtime、镜像会话、按机器分�
 
     // 交接历史：每段标出运行的机器。
     await nav.getByText("交接：本机 → MacBook → 本机").click();
-    await expect(page.getByText("以下在 MacBook 上运行 · 镜像")).toBeVisible();
+    await expect(page.getByText("以下在 MacBook 上运行")).toBeVisible();
     // 消息流是虚拟列表，等条目真正进入视口再截图。
     await expect(page.getByText("以下回到本机运行")).toBeInViewport();
     await expect(page.getByText("31 个测试全部通过。")).toBeInViewport();
@@ -126,5 +126,71 @@ test("模拟 daemon · 英文深色：Domo 换助手时原地启用 Remote hand�
     await plugins.getByRole("checkbox", { name: "Enable" }).click();
     await expect(plugins.getByRole("checkbox", { name: "Use in all chats" })).toBeEnabled();
     await shot(page, "plugins-memory-en-dark");
+  });
+});
+
+test("模拟 daemon · 其他电脑上的助手：设置里开启、新建对话选中并发送、换助手在新对话继续、选择时开启", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const nav = page.getByRole("navigation");
+    const header = page.locator("header");
+    const open = () => page.getByRole("main").locator("button[data-harness]").click();
+    const grok = page.getByRole("menuitemradio", { name: /^MacBook · grok\/personal/ });
+    const toggle = page.getByRole("region", { name: "其他电脑上的助手" }).getByRole("group", { name: "MacBook" }).getByRole("checkbox", { name: "Grok · personal" });
+    const openSettings = async () => {
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      await page.getByRole("button", { name: "助手", exact: true }).click();
+    };
+
+    // 默认关闭。只列支持的，只能用镜像的和都不支持的不在这里。
+    await openSettings();
+    await expect(toggle).not.toBeChecked();
+    await expect(page.getByRole("region", { name: "其他电脑上的助手" }).getByRole("checkbox")).toHaveCount(2);
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await page.getByRole("button", { name: "返回", exact: true }).click();
+
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
+    await open();
+    const group = page.getByRole("group", { name: "其他电脑上的助手", exact: true });
+    await expect(group.getByRole("menuitemradio")).toHaveCount(2);
+    await expect(page.getByRole("group", { name: "其他电脑上的助手 · 镜像" }).getByRole("menuitemradio")).toHaveCount(2);
+    await expect(page.getByRole("menuitemradio", { name: /^MacBook · agy/ })).toHaveCount(0);
+    await grok.click();
+    await expect(grok).toHaveAttribute("aria-checked", "true");
+    await shot(page, "remote-picker");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Grok · MacBook", exact: true })).toBeVisible();
+    await send(page, "看一下登录页");
+    await expect(header.getByText("在 MacBook 上运行", { exact: true })).toBeVisible();
+    await expect(page.getByText(/收到：「看一下登录页」/)).toBeVisible();
+    await page.getByRole("button", { name: "停止" }).click();
+
+    // 换助手：发送后在新对话继续。
+    await showAll(page);
+    await nav.getByText("总结这个项目", { exact: true }).click();
+    await open();
+    await page.getByRole("menuitemradio", { name: /^MacBook · claude\/personal/ }).click();
+    await page.keyboard.press("Escape");
+    await send(page, "接着做");
+    await expect(page.getByRole("region", { name: "接着「总结这个项目」继续" })).toBeVisible();
+    await expect(header.getByText("在 MacBook 上运行", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "停止" }).click();
+
+    // 关掉后在选择器里点它，先说明再开启，开启后直接选中。
+    await openSettings();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await page.getByRole("button", { name: "返回", exact: true }).click();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
+    await open();
+    await grok.click();
+    const enable = page.getByRole("group", { name: "要先开启 MacBook 上的 Grok" });
+    await expect(enable).toContainText("它所在电脑的登录和额度");
+    await shot(page, "remote-turn-on");
+    await enable.getByRole("button", { name: "开启并使用" }).click();
+    await expect(enable).toHaveCount(0);
+    await expect(grok).toHaveAttribute("aria-checked", "true");
+    await expect(grok).not.toContainText("要先开启");
   });
 });

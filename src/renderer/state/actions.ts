@@ -12,7 +12,7 @@ import { MAX_ATTACHMENTS } from "../lib/attachments";
 import { imageUrl } from "../lib/avatar-image";
 import { coalesce } from "../lib/coalesce";
 import { peerErrorHint } from "../lib/peers";
-import { choiceKey } from "../lib/remote";
+import { choiceKey, remoteErrorHint } from "../lib/remote";
 import { applyPlugins } from "../lib/plugins";
 import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
 import { isUsable } from "../lib/runtime-status";
@@ -49,6 +49,8 @@ export function errorText(error: unknown): string {
     const { code, message } = error.error;
     if (code === "AttachmentNotFound") return attachmentError(error);
     if (code === "AttachmentUnsupported") return t("file.remote");
+    const remoteHint = remoteErrorHint(message);
+    if (remoteHint) return remoteHint;
     if (code === "PeerUnsupported" && message) return message;
     if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });
     if (code === "LanListenFailed") return t("error.lanListen", { port: useApp.getState().hosts.local.lanStatus?.port ?? "" });
@@ -419,7 +421,8 @@ function checkDraft(hostId: string): void {
       change.autoRuntime = true;
     }
   } else if (ready && (!draft.runtimeId || !hostRuntime(host, draft.runtimeId, draft.remote?.peerId))) {
-    if (draft.runtimeId && host.inputs[DRAFT]) toastError(t("composer.draftAssistantGone"));
+    if (draft.remote) toastError(t("composer.draftRemoteGone"));
+    else if (draft.runtimeId && host.inputs[DRAFT]) toastError(t("composer.draftAssistantGone"));
     change.runtimeId = defaultRuntime(host);
     change.autoRuntime = true;
     change.remote = undefined;
@@ -1132,6 +1135,18 @@ export async function loadRemoteRuntimes(hostId: string): Promise<void> {
     checkDraft(hostId);
   } catch (error) {
     if (active(c)) toastError(t("error.readRemoteRuntimes"), errorText(error));
+  }
+}
+
+/** 开关其他电脑上的一个助手，只能改本机的。没改成时提示原因。 */
+export async function setRemoteExecution(hostId: string, peerId: string, runtimeId: string, enabled: boolean): Promise<boolean> {
+  try {
+    await clientFor(hostId).request({ type: "SetRemoteExecution", peerId, runtimeId, enabled });
+    await loadRemoteRuntimes(hostId);
+    return true;
+  } catch (error) {
+    toastError(t("remote.changeFailed"), errorText(error));
+    return false;
   }
 }
 

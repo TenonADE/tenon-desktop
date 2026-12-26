@@ -5,7 +5,8 @@ import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
-import { discoveryHint, discoveryOf } from "@/lib/runtime-status";
+import { peerName } from "@/lib/remote";
+import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
@@ -35,15 +36,19 @@ const NOTHING = { text: "", mentions: [] };
 function AssistantHint() {
   const t = useT();
   const { runtime } = useTarget();
-  const remote = useApp((state) => !!state.draft.remote);
+  const computer = useApp(({ draft, hosts }) => {
+    const { peers, remoteRuntimes } = hosts[draft.hostId]!;
+    return draft.remote && peerName(draft.remote.peerId, peers, remoteRuntimes);
+  });
   const hostId = useApp((state) => state.draft.hostId);
-  const needsProject = useApp(({ draft }) => !!draft.remote && draft.projectId === null);
-  const hint = needsProject ? t("composer.mirrorNeedsProject") : runtime && !remote && discoveryHint(runtime);
+  const needsProject = useApp(({ draft }) => !!draft.remote?.workspaceProvider && draft.projectId === null);
+  const hint = needsProject ? t("composer.mirrorNeedsProject") : runtime && discoveryHint(runtime) && (computer
+    ? t("composer.remoteNotReady", { computer, name: capitalize(runtime.harness), status: discoveryLabel(discoveryOf(runtime)) }) : discoveryHint(runtime));
   if (!hint) return null;
   return (
     <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-raised px-4 py-2 shadow-1 text-meta text-fg-muted">
-      <span className="min-w-0 flex-1">{runtime && discoveryOf(runtime) === "failed" ? t("composer.probeFailed", { hint }) : hint}</span>
-      {runtime && !needsProject && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
+      <span className="min-w-0 flex-1">{runtime && !computer && discoveryOf(runtime) === "failed" ? t("composer.probeFailed", { hint }) : hint}</span>
+      {runtime && !computer && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
     </div>
   );
 }
@@ -51,7 +56,7 @@ function AssistantHint() {
 /** 新任务的项目和助手都定下来才能发。没装、没登录的助手发了也会失败，上方已写明原因。 */
 function useDraftReady(): boolean {
   const { runtime } = useTarget();
-  const placed = useApp(({ draft: { topic, projectId, remote } }) => !!topic || !!projectId || (projectId === null && !remote));
+  const placed = useApp(({ draft: { topic, projectId, remote } }) => !!topic || !!projectId || (projectId === null && !remote?.workspaceProvider));
   return placed && !!runtime && !["not-installed", "not-logged-in"].includes(discoveryOf(runtime));
 }
 

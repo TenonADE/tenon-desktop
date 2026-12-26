@@ -122,13 +122,15 @@ function demoRuntimes(now: number): Runtime[] {
   ];
 }
 
-// 其他电脑：MacBook 给本机完全档，两边都启用 remote hand 后两个 Runtime 都能建镜像；实验机只给只读档。
+// 其他电脑：MacBook 给本机完全档，四个助手依次是支持远程执行且已开启、支持但没开启、只能用镜像（两边都启用 remote hand 后）、都不支持；实验机只给只读档。
 export const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const LAB = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const onMacbook: RemoteTarget = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
 const remoteRuntimes: RemoteRuntime[] = [
-  { peerId: MACBOOK, runtime: runtime("MacBook:claude:personal", "claude", { deviceId: "MacBook", discoveryStatus: "ready", capabilities }), workspaceProviders: ["remote-hand"], access: "full" },
+  { peerId: MACBOOK, runtime: runtime("MacBook:claude:personal", "claude", { deviceId: "MacBook", discoveryStatus: "ready", models: claudeModels, defaultModelId: "opus", capabilities }), workspaceProviders: ["remote-hand"], access: "full", remoteExecution: true, remoteExecutionEnabled: true },
+  { peerId: MACBOOK, runtime: runtime("MacBook:grok:personal", "grok", { deviceId: "MacBook", discoveryStatus: "ready", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], capabilities }), workspaceProviders: ["remote-hand"], access: "full", remoteExecution: true, remoteExecutionEnabled: false },
   { peerId: MACBOOK, runtime: runtime("MacBook:codex:personal", "codex", { deviceId: "MacBook", discoveryStatus: "ready", capabilities }), workspaceProviders: ["remote-hand"], access: "full" },
+  { peerId: MACBOOK, runtime: runtime("MacBook:agy:personal", "agy", { deviceId: "MacBook", discoveryStatus: "ready", capabilities: { ...capabilities, sessionMcp: false } }), workspaceProviders: [], access: "full" },
   { peerId: LAB, runtime: runtime("lab:codex:personal", "codex", { deviceId: "lab", discoveryStatus: "ready", capabilities }), workspaceProviders: [], access: "read-only" },
 ];
 

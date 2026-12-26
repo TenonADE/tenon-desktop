@@ -6,7 +6,7 @@ import { ProtocolClient } from "../lib/client";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import {
-  addProject, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, newDraft,
+  addProject, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, loadRemoteRuntimes, newDraft,
   openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
   setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
@@ -826,6 +826,8 @@ it.each(["$draft", "$agent"])("%s 的附件跟随原电脑，上传时换机、�
   expect(attachmentBlock(state(), key)).toBe("remote");
   await sendInput(key);
   expect(requests(remote, "CreateSession")).toHaveLength(0);
+  setDraft({ remote: { peerId: A } });
+  expect(attachmentBlock(state(), key)).toBeUndefined();
   setDraft({ remote: undefined });
   await sendInput(key);
   expect(requests(remote, "SendTurn")).toEqual([{ type: "SendTurn", sessionId: state().selectedId, text: "", attachments: [id] }]);
@@ -965,6 +967,25 @@ it("镜像草稿等远端目录返回再核对助手，不会误用本机同名�
   gate.resolve();
   await vi.waitFor(() => expect(state().hosts.local.remoteRuntimes).toHaveLength(1));
   expect(state().draft.remote).toEqual(target);
+});
+
+it("选好的助手所在电脑离线后换回默认助手并提示，没写字也提示", async () => {
+  let online = true;
+  local = machine("A", "claude", { ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: online
+    ? [{ peerId: B, runtime: { ...local.runtimes[0]!, id: "far" }, workspaceProviders: [], access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
+  first = local.createSession("p", "r").id;
+  local.startRun(first);
+  startClients(true);
+  await ready();
+  await vi.waitFor(() => expect(state().hosts.local.remoteRuntimes).toHaveLength(1));
+  newDraft({ hostId: LOCAL_HOST });
+  setDraft({ runtimeId: "far", remote: { peerId: B } });
+  const notify = vi.spyOn(toastManager, "add");
+  online = false;
+  await loadRemoteRuntimes(LOCAL_HOST);
+  expect(state().draft).toMatchObject({ runtimeId: "r", remote: undefined });
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("已换回默认助手") }));
+  notify.mockRestore();
 });
 
 it("默认助手跳过未安装和未登录，切换电脑时同样选择可用助手", async () => {
