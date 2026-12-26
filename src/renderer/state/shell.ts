@@ -13,7 +13,7 @@ export const RAIL = 60;
 /** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
 export const MAIN_SPACE = 428;
 
-export type SettingsSection = "general" | "appearance" | "shortcuts" | "updates" | "computers" | "assistant" | "delegation" | "logs";
+export type SettingsSection = "general" | "appearance" | "shortcuts" | "updates" | "computers" | "assistant" | "delegation" | "logs" | "designer";
 
 /** 设置页里的二级详情页定位。 */
 export type SettingsDetail =

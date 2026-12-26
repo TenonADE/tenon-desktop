@@ -22,6 +22,7 @@ import { whenText } from "../lib/snooze";
 import { isLongText } from "../lib/text";
 import { carryMode, isResult } from "../lib/topics";
 import { updateFailureTask } from "../lib/update-task";
+import { designHosts } from "../designer/hosts";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
@@ -104,7 +105,7 @@ export function startClients(mock: boolean): void {
     }
   };
   if (mock) {
-    for (const { id, name, daemon } of createDemoHosts()) connectHost({ id, name }, daemon);
+    for (const { id, name, daemon } of import.meta.env.VITE_DESIGN ? designHosts() : createDemoHosts()) connectHost({ id, name }, daemon);
     restoreHost();
     return;
   }

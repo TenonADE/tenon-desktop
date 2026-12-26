@@ -656,8 +656,8 @@ async function seedLong(id: string, seed: Seed) {
   }
 }
 
-/** 建一个带演示数据的模拟 daemon。 */
-export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
+/** 建一个带演示数据的模拟 daemon。empty 时只有插件，没有演示对话和其他电脑上的助手。 */
+export function createDemoDaemon(macbook: MockDaemon, empty = false): MockDaemon {
   const now = Date.now();
   // 模型调用返回后按 ID 合并 response 窗口，推送完整 Runtime。
   const reportQuota = (runtimeId: string) => {
@@ -686,7 +686,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       lanControl: true, relayControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true },
     files: demoFiles,
-    remoteRuntimes,
+    remoteRuntimes: empty ? [] : remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => {
@@ -704,7 +704,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     },
     commands: {
       ListCommands: (command) => listCommands(d, command),
-      ListRemoteProjects: () => ({ type: "RemoteProjects", computers: [{
+      ListRemoteProjects: () => ({ type: "RemoteProjects", computers: empty ? [] : [{
         peerId: MACBOOK, name: "MacBook", state: macbook.online ? "online" : "offline",
         projects: macbook.online ? macbook.projects.filter(({ kind }) => kind !== "scratch").map(({ id, name }) => ({ id, name })) : [],
       }] }),
@@ -745,11 +745,6 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       },
     },
   });
-  // 第二个账号的首次探测较慢，结束后推送更新。
-  setTimeout(() => {
-    const work = d.runtime("rt-claude-work");
-    if (work.discoveryStatus === "discovering") d.setRuntime({ ...work, discoveryStatus: "ready", cliVersion: "2.1.0", capabilities });
-  }, 30_000);
   const claude = { projectId: "p-tenon", runtimeId: "rt-claude" };
   const codex = { projectId: "p-site", runtimeId: "rt-codex" };
   const asClaude = { r1: "rt-claude" };
@@ -758,6 +753,12 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   // 插件：Domo 运行中，记忆停用。
   d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
   d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
+  if (empty) return d;
+  // 第二个账号的首次探测较慢，结束后推送更新。
+  setTimeout(() => {
+    const work = d.runtime("rt-claude-work");
+    if (work.discoveryStatus === "discovering") d.setRuntime({ ...work, discoveryStatus: "ready", cliVersion: "2.1.0", capabilities });
+  }, 30_000);
   // 放在最前面，排在列表最后。
   seedGroups(d, macbook);
   seedUsage(d);

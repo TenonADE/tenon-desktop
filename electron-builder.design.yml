@@ -1,0 +1,22 @@
+appId: ade.tenon.design
+productName: Tenon Design
+directories:
+  output: dist-design
+  buildResources: build
+files:
+  - out-design/**
+  - package.json
+extraMetadata:
+  name: tenon-design
+  main: ./out-design/main/index.js
+asar: true
+electronLanguages: [en, zh_CN]
+mac:
+  # 与正式版一样用 ad-hoc 签名，不公证。
+  identity: "-"
+  hardenedRuntime: false
+  icon: build/icon-design.icns
+  category: public.app-category.developer-tools
+  target:
+    - target: dir
+      arch: [arm64]

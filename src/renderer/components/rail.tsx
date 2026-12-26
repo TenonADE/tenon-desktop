@@ -5,6 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
+import { FeedbackButton } from "@/designer/feedback";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
@@ -155,6 +156,7 @@ export function Rail() {
       {plugins && <RailButton icon={PuzzlePieceIcon} label={t("pages.plugins")} active={page === "plugins"} onClick={() => togglePage("plugins", page === "plugins")} />}
       <span className="flex-1" />
       <HostsMenu />
+      {import.meta.env.VITE_DESIGN && <FeedbackButton />}
       <RailButton icon={GearSixIcon} label={t("app.settings")} keys={shortcut(",")} active={page === "settings"} onClick={() => togglePage("settings", page === "settings")} />
     </div>
   );

@@ -4,3 +4,5 @@ dist/
 e2e/artifacts/
 *.log
 .DS_Store
+out-design/
+dist-design/

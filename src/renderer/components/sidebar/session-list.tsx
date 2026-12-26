@@ -167,7 +167,7 @@ function HostRow({ hostId, name, open, online, nodes }: { hostId: string; name: 
               {remote && (
                 <>
                   <MenuItem disabled={!online} onClick={() => newDraft({ hostId })}><NotePencilIcon className="size-icon" />{t("host.newTask")}</MenuItem>
-                  {mock && (
+                  {mock && !import.meta.env.VITE_DESIGN && (
                     <MenuItem onClick={() => setMockOnline(hostId, !online)}>
                       <PlugsIcon className="size-icon" />{t(online ? "host.mockOffline" : "host.mockOnline")}
                     </MenuItem>

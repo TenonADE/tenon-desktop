@@ -101,7 +101,7 @@ export function Sidebar() {
     <aside className={cn("flex w-[calc(var(--side)-60px)] shrink-0 flex-col", sliding && "transition-[visibility] duration-slow", !open && "invisible")}>
       <SidebarTools />
       <Tasks />
-      {mock && <div className="shrink-0 border-t border-line-subtle px-2 py-1"><MockFooter /></div>}
+      {mock && !import.meta.env.VITE_DESIGN && <div className="shrink-0 border-t border-line-subtle px-2 py-1"><MockFooter /></div>}
     </aside>
   );
 }
