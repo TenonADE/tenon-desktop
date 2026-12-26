@@ -309,13 +309,16 @@ test("模拟 daemon · 新建 Domo：助手和模型在同一弹窗选择，返�
     await expect(models.getByRole("option", { name: /跟随默认/ })).toBeInViewport({ ratio: 1 });
     await expect(selected).toHaveClass(/bg-selected/);
     await chooseOption(page, picker.getByRole("combobox", { name: "思考深度" }), "Persistent");
-    await expect(picker.getByRole("radiogroup", { name: "速度" })).toBeVisible();
+    const speed = picker.getByRole("radiogroup", { name: "速度" });
+    await expect(speed).toBeVisible();
     await shot(page, "new-agent-picker-light");
     await page.evaluate(async () => {
       await window.tenon!.setTheme({ appearance: "dark" });
       document.documentElement.dataset.size = "large";
     });
     await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(true);
+    await expect(speed).toBeVisible();
+    expect(await speed.getByRole("radio", { name: "Standard", exact: true }).evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
     await shot(page, "new-agent-picker-dark-large");
     await page.keyboard.press("Escape");
     const summary = form.getByRole("button", { name: "GPT 6.3 Astra · Persistent", exact: true });

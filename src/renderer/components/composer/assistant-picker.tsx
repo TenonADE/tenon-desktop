@@ -1,6 +1,6 @@
 import type { ModelOptionDescriptor, Runtime, SessionConfig } from "@tenonade/protocol";
 import { ArrowsClockwiseIcon, CaretDownIcon, LightningIcon } from "@phosphor-icons/react";
-import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HarnessMark } from "@/components/harness-mark";
 import { Button } from "@/components/ui/button";
@@ -126,30 +126,48 @@ export function Assistants({ hostId, picked: { runtimeId, remote }, remotes = fa
   );
 }
 
+/** 少量选项优先同排。按文字的实际宽度判断，字号、语言和窄窗口都适用。 */
+function ShortChoices({ label, options, value, onChange }: ComponentProps<typeof Segmented<string>>) {
+  const lane = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(false);
+  useLayoutEffect(() => {
+    const space = lane.current!;
+    const row = space.firstElementChild!;
+    const measure = () => setFits(row.getBoundingClientRect().width <= space.getBoundingClientRect().width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(space);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className="relative">
+      <div ref={lane} className={cn(
+        "[&>div]:w-max [&>div]:min-w-full [&_button]:flex-auto [&_button]:px-2",
+        !fits && "invisible absolute inset-x-0 top-0 overflow-hidden",
+      )}>
+        <Segmented label={label} options={options} value={value} onChange={onChange} />
+      </div>
+      {!fits && <Select label={label} options={options} value={value} onChange={onChange} className="w-full" align="start" />}
+    </div>
+  );
+}
+
 function Option({ option, config, onChange }: { option: ModelOptionDescriptor; config: SessionConfig; onChange(change: SessionConfig): void }) {
   const t = useT();
   const label = optionLabel(option);
   const value = optionValue(config, option);
   const set = (next: string | boolean | undefined) => onChange(withOption(config, option.id, next));
   if (option.type === "boolean") return <Toggle label={label} checked={value === true} onChange={set} />;
-  const choices = option.options.map((item) => ({ value: item.id, label: choiceLabel(option, item) }));
+  const options = option.options.map((item) => ({ value: item.id, label: choiceLabel(option, item) }));
   // 助手没说默认是哪一档时，才需要一个“默认”。
-  if (option.defaultValue === undefined) choices.unshift({ value: "", label: t("option.default") });
-  const selected = typeof value === "string" ? value : "";
-  // 分段控件只给少量短标签。窄列优先用下拉框。
-  const short = choices.length <= 4 && choices.every((item) => item.label.length <= 8) && choices.reduce((length, item) => length + item.label.length, 0) <= 22;
-  const segmentsFit = choices.length <= 3 ? "@min-[14rem]:block" : "@min-[15rem]:block";
-  const hideSelect = choices.length <= 3 ? "@min-[14rem]:hidden" : "@min-[15rem]:hidden";
-  const pick = (next: string) => set(next || undefined);
+  if (option.defaultValue === undefined) options.unshift({ value: "", label: t("option.default") });
+  const props = { label, options, value: typeof value === "string" ? value : "", onChange: (next: string) => set(next || undefined) };
   return (
-    <div className="@container space-y-1">
+    <div className="space-y-1">
       <div className="text-meta text-fg-muted">{label}</div>
-      {short && (
-        <div className={cn("hidden [&_button]:min-w-0 [&_button]:truncate [&_button]:px-2", segmentsFit)}>
-          <Segmented label={label} options={choices} value={selected} onChange={pick} wide />
-        </div>
-      )}
-      <Select label={label} options={choices} value={selected} onChange={pick} className={cn("w-full", short && hideSelect)} align="start" />
+      {options.length <= 4 ? <ShortChoices {...props} /> : <Select {...props} className="w-full" align="start" />}
     </div>
   );
 }
