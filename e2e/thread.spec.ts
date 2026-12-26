@@ -12,12 +12,16 @@ test("任务过程 · 连续补录的子助手收起显示，展开按结果进�
     const page = await start();
     await send(page, "核对各项界面改动");
     const group = feed(page).getByRole("button", { name: "7 个子助手已完成" });
-    const result = feed(page).getByRole("button", { name: "左右侧栏底色已对齐" });
+    const result = feed(page).getByRole("button", { name: /panels/ });
     await expect(group).toHaveAttribute("aria-expanded", "false");
     await expect(result).toHaveCount(0);
     await shot(page, "subagents-folded");
     await group.click();
     await expect(result).toBeVisible();
+    await expect(result).toContainText("左右侧栏底色已对齐");
+    await expect(result).toContainText("24 个工具 · 5 分 26 秒");
+    await expect(feed(page).locator("[data-subagent]")).toHaveCount(7);
+    await expect(feed(page).getByRole("button", { name: /终端保留阅读底色/ })).not.toContainText("个工具");
     await expect(feed(page)).not.toContainText("Original subtask");
     await shot(page, "subagents-expanded");
     await result.click();

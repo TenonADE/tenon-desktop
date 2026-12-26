@@ -708,7 +708,15 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       const { topicOf } = session;
       if (turn.text === "核对各项界面改动") {
         d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("reply"), turnId: turn.id, status: "completed", text: "界面改动已核对。" } });
-        for (const result of ["长提问卡从首题开始显示", "模型选项可滚动", "左右侧栏底色已对齐", "用量页支持大字号", "设置页标题已对齐", "任务卡保留授权说明", "终端保留阅读底色"]) {
+        for (const [result, agentName, toolCount, durationMs] of [
+          ["长提问卡从首题开始显示", "review_questions", 3, 42_221],
+          ["模型选项可滚动", "picker", 52, 937_251],
+          ["左右侧栏底色已对齐", "panels", 24, 326_082],
+          ["用量页支持大字号", "usage", 15, 450_834],
+          ["设置页标题已对齐", "pages", 20, 444_645],
+          ["任务卡保留授权说明", "delegation_card", 25, 438_472],
+          ["终端保留阅读底色", undefined, undefined, undefined],
+        ] as const) {
           const id = d.id("child");
           const child = d.createSession(session.projectId, session.runtimeId, {
             kind: "subagent", readOnly: true, canDelegate: false, parentSessionId: sessionId, parentItemId: id, title: result,
@@ -717,7 +725,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
           const work = d.startTurn(child.id, "核对界面", undefined, false);
           void play(d, child.id, work.turn.id, [{ say: result }], { instant: true });
           d.append(sessionId, { type: "ItemAdded", item: { type: "subagent", id, turnId: turn.id, status: "completed",
-            childSessionId: child.id, task: "", reason: "Original subtask text unavailable in native history", result } });
+            childSessionId: child.id, task: "", agentName, toolCount, durationMs, reason: "Original subtask text unavailable in native history", result } });
         }
         d.endTurn(sessionId, turn.id, "completed");
         return;

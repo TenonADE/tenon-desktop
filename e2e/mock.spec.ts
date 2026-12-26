@@ -67,7 +67,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(page.getByText(/第 11 行的测试命令为/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeDisabled();
     await nav.getByText("请子 agent 核对测试命令").click();
-    await expect(page.getByText(/子助手 · 已完成 · 只读检查 README.md 中的测试命令。/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /子助手 · 已完成 · 只读检查 README.md 中的测试命令。/ })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
     await shot(page, "mock-subagent");
 
