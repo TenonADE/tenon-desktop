@@ -1,0 +1,10 @@
+name = "tenon-design"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# 两个密钥 APP_KEY、ADMIN_KEY 用 wrangler secret put 设置，不写在这里
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "tenon-design"
