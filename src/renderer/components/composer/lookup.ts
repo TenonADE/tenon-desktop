@@ -50,7 +50,7 @@ export function useCommands(open: boolean) {
   const running = useApp((state) => !!sessionId && state.sessions[sessionId]?.activeTurnId !== undefined);
   const switchable = useApp((state) => !!sessionId && (canHandOff(state, sessionId) || isSuperAgent(state, sessionId) || !!state.sessions[sessionId]?.session?.topicOf));
   const target = useMemo(() => open ? {
-    hostId, peerId, command: sessionId && !handing ? { sessionId } : { projectId, runtimeId, remote: peerId ? { peerId } : undefined },
+    hostId, peerId, command: { ...(sessionId ? { sessionId } : { projectId }), ...((!sessionId || handing) && { runtimeId, remote: peerId ? { peerId } : undefined }) },
   } : undefined, [open, hostId, sessionId, projectId, runtimeId, peerId, handing]);
   const [result, setResult] = useState<{ target: typeof target; commands: InputCommand[]; loading?: boolean; incomplete?: boolean }>();
   useEffect(() => {

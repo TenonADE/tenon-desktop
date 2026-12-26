@@ -567,9 +567,9 @@ const probe: PluginManifest = {
 const demoFiles = ["README.md", "package.json", "src/app.tsx", "src/lib/client.ts", "src/lib/client.test.ts", "docs/getting-started.md"];
 
 /** 与真实 daemon 一样，按任务或草稿选的助手列出命令。 */
-const listCommands = (d: MockDaemon, { sessionId, runtimeId }: ListCommands): CommandList => {
+const listCommands = (d: MockDaemon, { sessionId, runtimeId, remote }: ListCommands): CommandList => {
   const session = sessionId ? d.sessions.get(sessionId)!.session : undefined;
-  const assistant = d.runtimes.find((item) => item.id === (session?.runtimeId ?? runtimeId));
+  const assistant = d.runtimes.find((item) => item.id === (runtimeId ?? session?.runtimeId));
   const prefix = assistant?.harness === "codex" ? "$" : "/";
   return { type: "CommandList", commands: [
     ...tenonCommands.map((name): InputCommand => ({ source: "tenon", name })),
@@ -577,7 +577,7 @@ const listCommands = (d: MockDaemon, { sessionId, runtimeId }: ListCommands): Co
       ({ name, description, argumentHint }): InputCommand => ({
         source: "plugin", name: `${manifest.id}:${name}`, text: `/${manifest.id}:${name}`, description, argumentHint, pluginId: manifest.id,
       }))),
-    ...(session?.remote || !assistant ? [] : [
+    ...((runtimeId ? remote : session?.remote) || !assistant ? [] : [
       ...(prefix === "/" ? [{
         source: "runtime", name: "compact", text: "/compact", description: "Summarize the conversation to free up context", argumentHint: "[instructions]",
       }, { source: "runtime", name: "review", text: "/review", description: "Review the current changes" }] satisfies InputCommand[] : []),
