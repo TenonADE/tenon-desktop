@@ -57,7 +57,7 @@ export const lib = messages({
   "delegationNote.unknown": "核对不上最新进度，还不知道结果",
   "delegationNote.cancelPending": "那台电脑还没确认取消",
   "remote.title": "其他电脑上的助手",
-  "remote.effect": "开启后，新对话和换助手时可以选它。它会读写 {host} 上的项目，在 {host} 上执行命令，用的是它所在电脑的登录和额度。",
+  "remote.effect": "开启后，新对话和换助手时可以选它。它会读写 {host} 上的项目并在那里执行命令，用的是它所在电脑的登录和额度。",
   "remote.settingsReadOnly": "只能在 {host} 上修改，这里可以查看。",
   "remote.changeFailed": "修改失败",
   "remote.needsEnable": "要先开启",

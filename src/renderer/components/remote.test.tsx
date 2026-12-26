@@ -89,7 +89,7 @@ describe("用其他电脑上的助手", () => {
     }
   });
 
-  it("新会话不要求项目；那台电脑上没登录时说明原因", () => {
+  it("新会话不要求项目；那台电脑上没登录或离线时说明原因", () => {
     const draft = { hostId: "local", projectId: null, runtimeId: runtime.id, remote: { peerId: PEER } };
     seed({ ...online, features, remoteRuntimes: catalog, draft });
     const html = renderToStaticMarkup(<Composer />);
@@ -97,6 +97,8 @@ describe("用其他电脑上的助手", () => {
     expect(html).not.toContain("先选一个项目");
     seed({ remoteRuntimes: [{ ...catalog[0]!, runtime: { ...runtime, discoveryStatus: "not-logged-in" } }] });
     expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 上的 Codex 现在用不了（未登录）");
+    seed({ remoteRuntimes: [], remoteRuntimesLoaded: true, peers: [{ type: "PeerTarget", peerId: PEER, deviceId: "MacBook", name: "MacBook", state: "offline", outboundEnabled: true }] });
+    expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 离线了，或不再提供选好的助手");
   });
 
   it("设置里按电脑列出支持的助手；离线、权限不够说明原因，在别的电脑上只能看", () => {

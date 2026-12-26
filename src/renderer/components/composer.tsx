@@ -42,7 +42,8 @@ function AssistantHint() {
   });
   const hostId = useApp((state) => state.draft.hostId);
   const needsProject = useApp(({ draft }) => !!draft.remote?.workspaceProvider && draft.projectId === null);
-  const hint = needsProject ? t("composer.mirrorNeedsProject") : runtime && discoveryHint(runtime) && (computer
+  const gone = useApp(({ draft, hosts }) => !!draft.remote && hosts[draft.hostId]!.remoteRuntimesLoaded) && !runtime;
+  const hint = needsProject ? t("composer.mirrorNeedsProject") : gone && computer ? t("composer.remoteGone", { computer }) : runtime && discoveryHint(runtime) && (computer
     ? t("composer.remoteNotReady", { computer, name: capitalize(runtime.harness), status: discoveryLabel(discoveryOf(runtime)) }) : discoveryHint(runtime));
   if (!hint) return null;
   return (

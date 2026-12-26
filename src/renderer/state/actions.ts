@@ -420,9 +420,9 @@ function checkDraft(hostId: string): void {
       change.runtimeId = runtimeId;
       change.autoRuntime = true;
     }
-  } else if (ready && (!draft.runtimeId || !hostRuntime(host, draft.runtimeId, draft.remote?.peerId))) {
-    if (draft.remote) toastError(t("composer.draftRemoteGone"));
-    else if (draft.runtimeId && host.inputs[DRAFT]) toastError(t("composer.draftAssistantGone"));
+  } else if (ready && !draft.remote && (!draft.runtimeId || !hostRuntime(host, draft.runtimeId))) {
+    // 其他电脑上的助手暂时不在时保留选择，由输入框说明并拦住发送，免得误发给别的助手。
+    if (draft.runtimeId && host.inputs[DRAFT]) toastError(t("composer.draftAssistantGone"));
     change.runtimeId = defaultRuntime(host);
     change.autoRuntime = true;
     change.remote = undefined;

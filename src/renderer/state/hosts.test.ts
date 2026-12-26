@@ -969,7 +969,7 @@ it("镜像草稿等远端目录返回再核对助手，不会误用本机同名�
   expect(state().draft.remote).toEqual(target);
 });
 
-it("选好的助手所在电脑离线后换回默认助手并提示，没写字也提示", async () => {
+it("选好的助手所在电脑离线后保留选择，不换成别的助手", async () => {
   let online = true;
   local = machine("A", "claude", { ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: online
     ? [{ peerId: B, runtime: { ...local.runtimes[0]!, id: "far" }, workspaceProviders: [], access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
@@ -980,12 +980,10 @@ it("选好的助手所在电脑离线后换回默认助手并提示，没写字�
   await vi.waitFor(() => expect(state().hosts.local.remoteRuntimes).toHaveLength(1));
   newDraft({ hostId: LOCAL_HOST });
   setDraft({ runtimeId: "far", remote: { peerId: B } });
-  const notify = vi.spyOn(toastManager, "add");
   online = false;
   await loadRemoteRuntimes(LOCAL_HOST);
-  expect(state().draft).toMatchObject({ runtimeId: "r", remote: undefined });
-  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("已换回默认助手") }));
-  notify.mockRestore();
+  expect(state().hosts.local.remoteRuntimes).toEqual([]);
+  expect(state().draft).toMatchObject({ runtimeId: "far", remote: { peerId: B } });
 });
 
 it("默认助手跳过未安装和未登录，切换电脑时同样选择可用助手", async () => {
