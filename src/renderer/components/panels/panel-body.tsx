@@ -58,7 +58,8 @@ export function PanelBody({ tab, place, find, hidden, multiHost, onUpdate }: {
       </PanelNote>
     );
   }
-  const lacks = find === "panels" && missing({ plugin, panel: view }, place, session);
+  const isPage = find === "pages";
+  const lacks = !isPage && missing({ plugin, panel: view }, place, session);
   if (lacks) return <PanelNote title={t(`panels.needs.${lacks}`)} />;
   // 使用时才启动的插件由打开面板启动，不用等它先运行。
   if (!manifest.activation) {
@@ -73,7 +74,7 @@ export function PanelBody({ tab, place, find, hidden, multiHost, onUpdate }: {
     }
   }
   if (view.kind === "native") {
-    return <NativeView hostId={hostId} plugin={plugin} view={{ pluginId: tab.pluginId, viewId: tab.viewId, sessionId, projectId }} title={localized(view.title)} />;
+    return <NativeView isPage={isPage} hostId={hostId} plugin={plugin} view={{ pluginId: tab.pluginId, viewId: tab.viewId, sessionId, projectId }} title={localized(view.title)} />;
   }
   if (ended) {
     return (
@@ -84,7 +85,7 @@ export function PanelBody({ tab, place, find, hidden, multiHost, onUpdate }: {
   }
   return (
     <WebPanel
-      multiHost={multiHost} onReady={multiHost ? () => setPage("ready") : undefined} key={attempt} id={tab.id} hostId={hostId} pluginId={tab.pluginId} viewId={tab.viewId} entry={view.entry!} title={localized(view.title)}
+      embedded={!isPage} multiHost={multiHost} onReady={multiHost ? () => setPage("ready") : undefined} key={attempt} id={tab.id} hostId={hostId} pluginId={tab.pluginId} viewId={tab.viewId} entry={view.entry!} title={localized(view.title)}
       sessionId={sessionId} projectId={projectId} state={tab.state} hidden={hidden} onUpdate={onUpdate}
       onEnd={(reason, lost) => lost ? setAttempt((now) => now + 1) : setEnded({ reason })}
     />

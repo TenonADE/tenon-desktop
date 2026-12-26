@@ -86,13 +86,11 @@ function Section({ group, items, hostId, sessionId }: { group: Group; items: Plu
   const title = t(`domo.${group}`);
   return (
     <section aria-label={title}>
-      <h3 className={cn("flex h-7 items-center gap-1 px-3 text-meta font-semibold", group === "needs" ? "text-status-waiting" : "text-fg-muted")}>
+      <h3 className={cn("flex h-7 items-center gap-1 px-2 text-meta font-semibold", group === "needs" ? "text-status-waiting" : "text-fg-muted")}>
         {title}<span className="font-normal tabular-nums">{items.length}</span>
       </h3>
-      <div className="rounded-lg bg-raised p-1">
-        <ul>{(hidden && !all ? items.slice(0, VISIBLE) : items).map((item) => <Row key={item.id} item={item} group={group} hostId={hostId} sessionId={sessionId} />)}</ul>
-        {hidden > 0 && <MoreRow x={TEXT_X} open={all} hidden={hidden} onToggle={() => setAll(!all)} />}
-      </div>
+      <ul>{(hidden && !all ? items.slice(0, VISIBLE) : items).map((item) => <Row key={item.id} item={item} group={group} hostId={hostId} sessionId={sessionId} />)}</ul>
+      {hidden > 0 && <MoreRow x={TEXT_X} open={all} hidden={hidden} onToggle={() => setAll(!all)} />}
     </section>
   );
 }
@@ -116,7 +114,7 @@ export function DomoTasks({ content: { items }, hostId, sessionId }: { content: 
         {items.length > 0 && <p className="text-meta text-fg-muted">{summary}</p>}
       </div>
       {!items.length && (
-        <div className="flex flex-col items-center gap-1 rounded-lg bg-raised px-6 py-7 text-center">
+        <div className="flex flex-col items-center gap-1 px-6 py-6 text-center">
           <span aria-hidden className="mb-2 flex size-10 items-center justify-center rounded-full bg-selected text-link"><PaperPlaneTiltIcon className="size-icon-nav" /></span>
           <p className="font-semibold text-fg">{t("domo.empty")}</p>
           <p className="max-w-64 text-meta text-fg-muted">{t("domo.emptyHint")}</p>

@@ -139,13 +139,20 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       }
 
       // 语言和深浅即时生效，网页不重新加载。
-      const background = () => web(page).locator("html").evaluate((node) => getComputedStyle(node).backgroundColor);
-      const light = await background();
+      const root = web(page).locator("html");
+      const leftBackground = () => page.getByRole("navigation").first().evaluate((node) => getComputedStyle(node.closest(".bg-sidebar")!).backgroundColor);
+      const light = await leftBackground();
+      await expect(side).toHaveCSS("background-color", light);
+      await expect(root).toHaveCSS("background-color", light);
       await page.evaluate(() => window.tenon!.setTheme({ appearance: "dark" }));
-      await expect.poll(background).not.toBe(light);
-      await expect(web(page).locator("html")).toHaveAttribute("data-appearance", "dark");
+      await expect.poll(leftBackground).not.toBe(light);
+      const dark = await leftBackground();
+      await expect(side).toHaveCSS("background-color", dark);
+      await expect(root).toHaveCSS("background-color", dark);
+      await expect(root).toHaveAttribute("data-appearance", "dark");
+      await shot(page, "panels-web-dark");
       await page.evaluate(() => window.tenon!.setTheme({ appearance: "light" }));
-      await expect.poll(background).toBe(light);
+      await expect(root).toHaveCSS("background-color", light);
       await expect(web(page).locator("body")).toHaveAttribute("data-kept", "yes");
 
       // 拖宽、最大化，窄窗口改为盖在主区上，主区宽度不变。
@@ -161,6 +168,7 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       const saved = await width();
       await side.getByRole("button", { name: "最大化" }).click();
       expect(await width()).toBeGreaterThan(800);
+      await expect(root).toHaveCSS("background-color", light);
       await expect(web(page).locator("body")).toHaveAttribute("data-kept", "yes");
       await side.getByRole("button", { name: "还原" }).click();
       expect(await width()).toBe(saved);

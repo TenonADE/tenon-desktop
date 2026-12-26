@@ -26,14 +26,21 @@ export function mountPanel(mount: Mount): { url: string; unmount(): void } {
   return { url: `${PANEL_SCHEME}://${id}/${mount.entry}`, unmount: () => mounts.delete(id) };
 }
 
-const names = [...Object.keys({ ...themeTokens, ...fixedTokens }).map((token) => "--tn-" + token.replaceAll(".", "-")), "--tn-type-ui"];
+const names = [
+  ...Object.keys({ ...themeTokens, ...fixedTokens }).map((token) => "--tn-" + token.replaceAll(".", "-")),
+  ...["page", "title", "body", "ui", "meta", "code", "micro"].flatMap((type) => ["", "-line", "-weight"].map((part) => `--tn-type-${type}${part}`)),
+  "--tn-size-button", "--tn-size-icon", "--tn-size-icon-toolbar",
+];
 
-export function panelEnvironment(locale: "zh" | "en"): PanelEnvironment {
+export function panelEnvironment(locale: "zh" | "en", embedded: boolean): PanelEnvironment {
   const style = getComputedStyle(document.documentElement);
+  const theme = Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name).trim()]));
+  // 面板网页用自己的应用底色铺满视口，嵌入右栏时跟着侧栏底色。
+  if (embedded) theme["--tn-surface-app"] = theme["--tn-surface-sidebar"]!;
   return {
     locale,
     appearance: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-    theme: Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name).trim()])),
+    theme,
   };
 }
 

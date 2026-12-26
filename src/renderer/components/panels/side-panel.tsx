@@ -176,7 +176,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
     <aside
       aria-label={t("panels.title")} hidden={hidden} style={full ? { left: `calc(${sidebar ? "var(--side)" : `${RAIL}px`} + ${MARGIN}px)` } : { width }}
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl bg-app shadow-2",
+        "flex flex-col overflow-hidden rounded-xl bg-sidebar shadow-2",
         // 占满时盖住对话，标题栏还在上面。
         full ? "absolute top-16 right-2 bottom-2 z-10" : "relative my-2 mr-2 shrink-0",
         hidden && "hidden",
