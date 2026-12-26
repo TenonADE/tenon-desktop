@@ -51,7 +51,7 @@ const WELCOME_TIMEOUT = 10_000;
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, agentApproval: true, sessionCollaboration: true,
-  attachments: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
+  attachments: true, sessionImages: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
@@ -88,7 +88,7 @@ const RESENDABLE = new Set<Command["type"]>([
   "SetInstructionSettings", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
   "ListProjects", "ListSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
-  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadAvatar", "ReadProjectAvatar",
+  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadSessionImage", "ReadAvatar", "ReadProjectAvatar",
   "GetSnapshot", "PreviewHandoff", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAgentApproval", "GetAssistSettings",
   "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetLogStatus", "GetPluginView", "GetPluginAsset",
   "GetUpdateStatus", "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
@@ -310,6 +310,7 @@ export class ProtocolClient {
       (!this.features.remoteUpdate && (command.type === "GetUpdateStatus" || command.type === "StartUpdate")) ||
       (!this.features.builtinPlugins && command.type === "SetPluginEnabled" && (this.hostId !== LOCAL_HOST || command.autoBind !== undefined)) ||
       (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
+      (!this.features.sessionImages && command.type === "ReadSessionImage") ||
       (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.attachments))) ||
       (!this.features.projectDirectories && (command.type === "ListDirectory" || (this.hostId !== LOCAL_HOST && command.type === "AddProject"))) ||

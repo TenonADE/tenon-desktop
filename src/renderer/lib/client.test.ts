@@ -362,7 +362,7 @@ describe("跨机能力协商", () => {
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false,
-      attachments: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, sessionImages: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
@@ -388,7 +388,7 @@ describe("跨机能力协商", () => {
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false,
-      attachments: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, sessionImages: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
@@ -608,6 +608,7 @@ it("旧端不试发附件、建议和建议设置，仍可单独改名", async (
   const before = daemon.received.length;
   const denied = { error: { code: "PeerUnsupported" } };
   const attachmentId = crypto.randomUUID();
+  await expect(client.request({ type: "ReadSessionImage", sessionId: "s", path: "x.png" })).rejects.toMatchObject(denied);
   await expect(client.request({ type: "ReadAttachment", attachmentId })).rejects.toMatchObject(denied);
   await expect(client.request({ type: "UploadAttachment", attachmentId, size: 1, offset: 0, name: "a", data: "YQ==" })).rejects.toMatchObject(denied);
   await expect(client.request({ type: "SendTurn", sessionId: "s", text: "", attachments: [attachmentId] })).rejects.toMatchObject(denied);
