@@ -78,7 +78,7 @@ pnpm release publish "$out"
 
 1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。输出 `Tenon.app`、`Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单包含版本、各仓提交、两个压缩包的文件名、大小和 SHA-256。daemon 版本另带内容摘要。
 2. `gallery` 需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
-3. `publish` 要求 `verified.json` 内容为 `{"manifestSha256":"<manifest.json 的 SHA-256>"}`，按文件原始字节计算。先核对清单和两个压缩包，再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单和两个压缩包，不重新构建，不上传截图和验收记录。
+3. `publish` 要求 `verified.json` 内容为 `{"manifestSha256":"<manifest.json 的 SHA-256>"}`，按文件原始字节计算。先核对清单和两个压缩包，再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单和两个压缩包，不重新构建，不上传截图和验收记录。输出目录缺 `gallery/index.html` 时拒绝发布。发布成功后把截图网页复制到根目录的 `gallery/<版本>.html`，再删掉上一版的，只留最近发布的一份。
 
 #### 测试版和正式版
 
