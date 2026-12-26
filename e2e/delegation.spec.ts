@@ -14,6 +14,9 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
     tenon(home, "project", "add", project);
     // 先起带模拟 Runtime 的 daemon，桌面端连上已有的 socket，不再自己启动。
     const daemon = fork(resolve("e2e/delegation-daemon.mjs"), [], { env: { ...process.env, TENON_HOME: home } });
+    const turns: { sessionId: string; text: string }[] = [];
+    daemon.on("message", (message) => { if (typeof message === "object") turns.push(message as (typeof turns)[number]); });
+    const received = (id: string) => turns.filter(({ sessionId }) => sessionId === id).map(({ text }) => text);
     try {
       await once(daemon, "message", { signal: AbortSignal.timeout(10_000) });
       const { runtimes }: ListRuntimesResult = tenon(home, "runtime", "list");
@@ -56,7 +59,12 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       await expect(card).toBeVisible();
 
       // 交接：等回执唤醒的那一轮结束，选 Worker 后发送，在新对话里带上首句。原对话留下去向。
+      await expect.poll(() => received(parent.id).length).toBe(2);
       await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
+      // 再派一个，交接时还没回来。
+      tenon(home, "delegate", "--from", parent.id, "--runtime", worker, "--task", "核对构建脚本，等通知再交回。");
+      await expect(card).toHaveCount(2);
+      await expect(card.last()).toContainText("进行中");
       await page.getByRole("main").locator("button[data-harness]").click();
       await target.click();
       await page.keyboard.press("Escape");
@@ -64,10 +72,37 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       await expect(page.getByText("完成：接着核对构建命令", { exact: true })).toBeVisible();
       await page.getByRole("region", { name: "接着「请同事核对测试命令」继续" }).getByRole("button", { name: "打开原对话" }).click();
       await expect(page.locator("header").getByText("Lead")).toBeVisible();
+      const carried = page.getByRole("region", { name: "接着「请同事核对测试命令」继续" });
       await page.getByRole("button", { name: "已交给「接着核对构建命令」接着做" }).click();
-      await expect(page.getByRole("region", { name: "接着「请同事核对测试命令」继续" })).toBeVisible();
+      await expect(carried).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();
       await shot(page, "delegation-handoff");
+
+      // 只有没回来的任务由新对话接手，从任务卡能跳过去。
+      await carried.getByRole("button", { name: "打开原对话" }).click();
+      const taken = page.getByRole("button", { name: "现在由「接着核对构建命令」接手" });
+      await expect(taken).toHaveCount(1);
+      await expect(card.last()).toContainText("进行中");
+      await shot(page, "delegation-taken-over");
+      await taken.click();
+      await expect(carried).toBeVisible();
+
+      // 做完后结果只送到新对话。原对话的卡片更新，但不再开一轮，之后收到的只有用户自己说的话。
+      const next = (tenon(home, "session", "list") as ListSessionsResult).sessions.find((session) => session.title === "接着核对构建命令")!;
+      expect(received(next.id)).toHaveLength(1);
+      const before = received(parent.id);
+      daemon.send("finish");
+      await expect.poll(() => received(next.id).length).toBe(2);
+      expect(received(next.id)[1]).toContain('<tenon-event kind="receipt">');
+      expect(received(next.id)[1]).toContain("完成：核对构建脚本，等通知再交回。");
+      await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
+      await carried.getByRole("button", { name: "打开原对话" }).click();
+      await expect(card.last()).toContainText("已完成");
+      await expect(taken).toBeVisible();
+      await send(page, "原对话接着聊");
+      await expect(page.getByText("完成：原对话接着聊", { exact: true })).toBeVisible();
+      expect(received(parent.id)).toEqual([...before, "原对话接着聊"]);
+      expect(received(next.id)).toHaveLength(2);
       await page.getByRole("button", { name: "新对话", exact: true }).click();
       await picker.click();
       await expect(target).toHaveText("Workere2e可用");

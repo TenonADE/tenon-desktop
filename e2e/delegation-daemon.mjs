@@ -66,9 +66,14 @@ async function answer(id, turn) {
 }
 
 function session(id, nativeSessionId = randomUUID()) {
+  const closing = new AbortController();
   return {
     nativeSessionId,
     async *sendTurn(turn, callbacks) {
+      // 告诉测试哪个对话开了一轮、助手收到了什么。
+      process.send({ sessionId: id, text: turn.text });
+      // 这样的任务等测试发来消息才做完。
+      if (taskText(turn.text).endsWith("等通知再交回。")) await once(process, "message", { signal: closing.signal });
       if (turn.text.endsWith("检查两份配置")) {
         const lines = Array.from({ length: 48 }, (_, i) => `export const timeout${i + 1} = 30;\n`).join("");
         await Promise.all(["server.ts", "client.ts"].map(path => callbacks.requestPermission({
@@ -86,7 +91,7 @@ function session(id, nativeSessionId = randomUUID()) {
       yield { type: "TurnEnded", status: "completed" };
     },
     async cancelTurn() {},
-    async close() {},
+    async close() { closing.abort(); },
   };
 }
 
