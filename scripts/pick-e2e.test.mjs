@@ -25,6 +25,11 @@ it("侧栏不附加其他 P0，跨仓按主线去重", () => {
   expect(pick(["daemon/src/x.ts", "desktop/src/renderer/state/store.ts"])).toEqual(smoke);
 });
 
+it("看图和搜索框有自己的用例，不当成公共文件", () => {
+  expect(pick(["desktop/src/renderer/components/lightbox.tsx"])).toContain("desktop/e2e/attachments.spec.ts");
+  expect(pick(["desktop/src/renderer/components/ui/search-dialog.tsx"])).toContain("desktop/e2e/search.spec.ts");
+});
+
 const plugins = ["files", "git", "requests", "terminal", "usage"].filter(id => existsSync("../plugins/" + id));
 it("各个插件只跑自己的界面", () => {
   expect(pick(["plugins/super-agent/src/main.ts"])).toEqual(["desktop/e2e/board.spec.ts"]);
