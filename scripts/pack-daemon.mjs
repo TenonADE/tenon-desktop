@@ -10,7 +10,7 @@ const source = resolve(import.meta.dirname, "../../daemon");
 const target = resolve(import.meta.dirname, "../dist/daemon");
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 
-execFileSync("pnpm", ["build:bundled"], { cwd: source, stdio: "inherit" });
+if (!process.argv.includes("--prebuilt")) execFileSync("pnpm", ["build:bundled"], { cwd: source, stdio: "inherit" });
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 for (const name of ["dist", "LICENSE", "NOTICE"]) cpSync(join(source, name), join(target, name), { recursive: true });

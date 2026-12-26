@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseVersion } from "../src/shared/version.ts";
@@ -12,99 +12,181 @@ const pending = join(dist, "pending-release.json");
 const read = file => readFileSync(file, "utf8");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
+const core = ["desktop", "protocol", "daemon"];
+const zip = "Tenon-arm64.zip";
+const tgz = "daemon-arm64.tgz";
 const args = process.argv.slice(2);
+const [action, input, base, root, dir] = args;
 const dry = args.at(-1) === "--dry-run";
-const [channel, input, evidence, ...rest] = dry ? args.slice(0, -1) : args;
-const source = channel === "alpha" ? undefined : input;
-const from = parseVersion(source ? source.slice(1) : input);
-if (!from || from.digest || rest.length || (source && evidence !== undefined) || !(source
-  ? source.startsWith("v") && (channel === "beta" && from.channel === "alpha" || channel === "stable" && from.channel !== "stable")
-  : channel === "alpha" && from.channel === "stable")) {
-  throw new Error("pnpm release alpha 0.2.0 <验收证据目录> | beta v0.2.0-alpha.1 | stable v0.2.0-beta.1 [--dry-run]");
+const promote = action === "beta" || action === "stable";
+const from = parseVersion(promote ? input?.slice(1) : base);
+if (!(action === "pack" && args.length === 5 && root && dir && !dry && input === "alpha" && from?.channel === "stable" && !from.digest
+  || action === "publish" && args.length === 2 && input && !dry
+  || promote && args.length === (dry ? 3 : 2) && input?.startsWith("v") && from && !from.digest
+    && (from.channel === "alpha" || action === "stable" && from.channel === "beta"))) {
+  throw new Error("用法：pnpm release pack alpha 0.2.0 <检出根目录> <输出目录> | publish <输出目录> | beta v0.2.0-alpha.1 | stable v0.2.0-beta.1 [--dry-run]");
 }
 
-const work = mkdtempSync(join(tmpdir(), "tenon-release-"));
-const build = join(work, "desktop");
+const command = "pnpm release " + args.join(" ");
 let step = "检查发版参数";
-const command = `pnpm release ${channel} ${input}`;
-const commits = {};
-const localRepo = name => name === "desktop" ? desktop : resolve(desktop, "..", name);
 
-// 每仓只在临时目录取远端 main 和 tag。晋级时插件名单也要读原版 daemon。
-function checkout(name, retry) {
-  step = "检查 " + name;
-  const local = localRepo(name);
-  if (git(local, "rev-parse", "--show-toplevel") !== local) throw new Error("不是独立仓库");
-  if (git(local, "status", "--porcelain")) throw new Error("工作区不干净");
-  const cwd = join(work, name);
-  git(local, "clone", "-q", "--no-checkout", "--single-branch", "--branch", "main", "--no-tags", "--",
-    git(local, "remote", "get-url", "origin"), cwd);
-  git(cwd, "fetch", "-q", "origin", "refs/tags/v*:refs/tags/v*");
-  const main = git(cwd, "rev-parse", "origin/main");
-  if (!source && !retry && git(local, "rev-parse", "HEAD") !== main) throw new Error("HEAD 与 origin/main 不一致");
-  const commit = source ? git(cwd, "rev-parse", "--verify", `refs/tags/${source}^{commit}`) : retry?.commits[name] ?? main;
-  if (retry && retry.commits[name] !== commit) throw new Error("与上次发版提交不一致");
-  if (source && git(local, "tag", "-l", source) && git(local, "rev-parse", `refs/tags/${source}^{commit}`) !== commit) {
-    throw new Error(source + " 与远端不一致");
-  }
-  git(cwd, "merge-base", "--is-ancestor", commit, "origin/main");
-  git(cwd, "checkout", "-q", "--detach", commit);
-  commits[name] = commit;
+function pluginNames(script) {
+  const list = script.match(/for\s*\(const id of (\[[^\]]+\])\)/)?.[1];
+  if (!list) throw new Error("无法读取 daemon/build-plugins.mjs 的插件名单");
+  const ids = JSON.parse(list);
+  if (!ids.length || !ids.every(id => /^[a-z0-9-]+$/.test(id))) throw new Error("插件名单无效");
+  return ids.map(id => "plugins/" + id);
 }
 
-// 证据目录由根仓的 verify.sh 生成，revisions 每行是“检出路径 请求的版本 实际提交”。
-function checkVerified() {
-  step = "核对已验收提交";
-  const log = read(join(evidence, "run.log"));
-  if (!/^Launch e2e$/m.test(log) || !/^Cleanup exit=0 /m.test(log)) throw new Error(evidence + " 不是通过的 e2e 验收");
-  const revisions = read(join(evidence, "revisions"));
-  const wrong = Object.entries(commits).flatMap(([name, commit]) => {
-    const verified = revisions.match(new RegExp(`/work/${name} \\S+ ([0-9a-f]{40})$`, "m"))?.[1];
-    return verified === commit ? [] : [`${name}：将打包 ${commit}，已验收 ${verified ?? "无记录"}`];
-  });
-  if (wrong.length) throw new Error("提交不一致\n" + wrong.join("\n"));
+function checkRepo(cwd) {
+  if (git(cwd, "rev-parse", "--show-toplevel") !== cwd) throw new Error("不是独立仓库");
+  if (action !== "publish" && git(cwd, "status", "--porcelain")) throw new Error("工作区不干净");
 }
 
-function nextVersion() {
-  if (git(build, "tag", "-l", "v" + from.base)) throw new Error(from.base + " 已发正式版");
+function nextVersion(cwd, channel) {
+  const tags = git(cwd, "ls-remote", "--tags", "--refs", "origin", "v" + from.base + "*")
+    .split("\n").map(line => line.split("refs/tags/v")[1]);
+  if (tags.includes(from.base)) throw new Error(from.base + " 已发正式版");
   if (channel === "stable") return from.base;
   const prefix = from.base + "-" + channel + ".";
-  const tags = git(build, "tag", "-l", "v" + prefix + "*").split("\n");
-  const max = Math.max(...tags.map(tag => Number(parseVersion(tag.slice(1))?.number ?? 0)));
+  const max = Math.max(0, ...tags.filter(tag => tag?.startsWith(prefix)).map(tag => Number(parseVersion(tag)?.number ?? 0)));
   return prefix + (max + 1);
 }
 
-async function asset(dir, name) {
-  const path = join(dir, name);
+async function asset(output, name) {
+  const path = join(output, name);
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return { name, size: statSync(path).size, sha256: hash.digest("hex") };
 }
 
-async function release() {
+async function pack(build, output, version, commits) {
+  const app = join(output, "Tenon.app");
+  mkdirSync(output, { recursive: true });
+  for (const name of ["manifest.json", "verified.json", zip, tgz, "Tenon.app"]) {
+    if (existsSync(join(output, name))) throw new Error("输出目录已有 " + name);
+  }
+  step = "打包 daemon";
+  run(build, "node", "scripts/pack-daemon.mjs", version, ...(promote ? [] : ["--prebuilt"]));
+  const runtime = JSON.parse(read(join(build, "dist/daemon/package.json"))).version;
+  if (!parseVersion(runtime)?.digest || !runtime.startsWith(version + "+")) throw new Error("daemon 版本不匹配");
+  step = "打包 App";
+  if (promote) run(build, "pnpm", "build");
+  run(build, "pnpm", "exec", "electron-builder", "--config", "electron-builder.yml", "--mac", "dir", "--arm64",
+    "--publish", "never", "-c.extraMetadata.version=" + version);
+  run(build, "ditto", "dist/mac-arm64/Tenon.app", app);
+  step = "校验签名";
+  run(build, "codesign", "--verify", "--deep", "--strict", app);
+  step = "压缩和扫描产物";
+  run(output, "ditto", "-c", "-k", "--keepParent", "Tenon.app", zip);
+  run(build, "tar", "-czf", join(output, tgz), "-C", "dist", "daemon");
+  const manifest = { version, commits, app: await asset(output, zip),
+    daemon: { ...await asset(output, tgz), version: runtime } };
+  writeFileSync(join(output, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+  scanRelease(join(output, "manifest.json"), build);
+  console.log(output, manifest);
+}
+
+async function packAlpha() {
+  const work = realpathSync(root);
+  const plugins = pluginNames(read(join(work, "daemon/build-plugins.mjs")));
+  const commits = {};
+  for (const name of [...core, ...plugins]) {
+    step = "检查 " + name;
+    const cwd = join(work, name);
+    checkRepo(cwd);
+    commits[name] = git(cwd, "rev-parse", "HEAD");
+  }
+  step = "核对已构建的内置插件";
+  const built = readdirSync(join(work, "daemon/dist/builtins")).map(id => "plugins/" + id);
+  if (built.length !== plugins.length || plugins.some(name => !built.includes(name))) throw new Error("请先构建全部内置插件");
+  step = "读取远端版本";
+  const build = join(work, "desktop");
+  await pack(build, resolve(dir), nextVersion(build, "alpha"), commits);
+}
+
+async function verified(output) {
+  step = "核对验收记录";
+  const bytes = readFileSync(join(output, "manifest.json"));
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  if (JSON.parse(read(join(output, "verified.json"))).manifestSha256 !== sha) throw new Error("verified.json 与 manifest.json 不一致");
+  const manifest = JSON.parse(bytes);
+  const parsed = parseVersion(manifest.version);
+  if (parsed?.channel !== "alpha" || parsed.digest) throw new Error("只接受内测版清单");
+  for (const [name, expected] of [[zip, manifest.app], [tgz, manifest.daemon]]) {
+    const file = await asset(output, name);
+    if (expected.name !== name || expected.size !== file.size || expected.sha256 !== file.sha256) {
+      throw new Error(name + " 与 manifest.json 的大小或 SHA-256 不一致");
+    }
+  }
+  return { manifest, sha };
+}
+
+// 在临时仓库核对远端历史和 tag，不改现有工作区的引用。插件名单始终取本次发版的 daemon。
+function prepare(work, manifest, retry) {
+  const commits = {};
+  function checkout(name) {
+    step = "检查 " + name;
+    const local = resolve(desktop, "..", name);
+    checkRepo(local);
+    const cwd = join(work, name);
+    git(local, "clone", "-q", "--no-checkout", "--single-branch", "--branch", "main", "--no-tags", "--",
+      git(local, "remote", "get-url", "origin"), cwd);
+    git(cwd, "fetch", "-q", "origin", "refs/tags/v*:refs/tags/v*");
+    const commit = promote ? git(cwd, "rev-parse", "--verify", `refs/tags/${input}^{commit}`) : manifest.commits[name];
+    if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("清单提交无效");
+    if (retry && retry.commits[name] !== commit) throw new Error("与上次发版提交不一致");
+    if (promote && git(local, "tag", "-l", input) && git(local, "rev-parse", `refs/tags/${input}^{commit}`) !== commit) {
+      throw new Error(input + " 与远端不一致");
+    }
+    git(cwd, "merge-base", "--is-ancestor", commit, "origin/main");
+    if (promote) git(cwd, "checkout", "-q", "--detach", commit);
+    commits[name] = commit;
+  }
+  for (const name of core) checkout(name);
+  const plugins = pluginNames(git(join(work, "daemon"), "show", commits.daemon + ":build-plugins.mjs"));
+  for (const name of plugins) checkout(name);
+  if (manifest && Object.keys(manifest.commits).length !== Object.keys(commits).length) throw new Error("清单仓库名单不一致");
+  return { commits, plugins };
+}
+
+async function promoteBuild(work, plugins, commits, version, output) {
+  for (const name of ["protocol", ...plugins, "daemon", "desktop"]) {
+    step = "安装依赖 " + name;
+    run(join(work, name), "pnpm", "install", "--frozen-lockfile");
+    const script = name === "protocol" ? "build" : "typecheck";
+    step = `${name} 的 pnpm ${script}`;
+    run(join(work, name), "pnpm", script);
+  }
+  await pack(join(work, "desktop"), output, version, commits);
+  step = "启动并核对 App 版本";
+  const { withPackaged } = await import("../e2e/gallery/packaged.ts");
+  const home = mkdtempSync("/tmp/tenon-smoke-");
+  try {
+    await withPackaged(join(output, "Tenon.app"), home, async (_page, actual) => {
+      if (actual !== version) throw new Error(`App 版本应为 ${version}，实际为 ${actual}`);
+    });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+async function release(work) {
   const retry = !dry && existsSync(pending) ? JSON.parse(read(pending)) : undefined;
   if (retry && retry.command !== command) throw new Error("请先完成 " + retry.command);
-  // 重试用进度文件里固定的提交，首次运行时已核对过。
-  if (channel === "alpha" && !dry && !retry && !evidence) {
-    throw new Error("没给已验收的提交，请传入 verify.sh e2e 的证据目录：" + command + " <验收证据目录>");
-  }
-  for (const name of ["desktop", "protocol", "daemon"]) checkout(name, retry);
-  const list = read(join(work, "daemon/build-plugins.mjs")).match(/for\s*\(const id of (\[[^\]]+\])\)/)?.[1];
-  if (!list) throw new Error("无法读取 daemon/build-plugins.mjs 的插件名单");
-  const ids = JSON.parse(list);
-  if (!ids.length || !ids.every(id => /^[a-z0-9-]+$/.test(id))) throw new Error("插件名单无效");
-  const plugins = ids.map(id => "plugins/" + id);
-  for (const name of plugins) checkout(name, retry);
-  if (evidence) checkVerified();
+  const checked = promote ? undefined : await verified(resolve(input));
+  if (retry && checked && retry.manifestSha256 !== checked.sha) throw new Error("与上次发版清单不一致");
+  const { commits, plugins } = prepare(work, checked?.manifest, retry);
   step = "核对目标 tag";
-  const version = retry?.version ?? nextVersion();
+  const version = checked?.manifest.version ?? retry?.version ?? nextVersion(join(work, "desktop"), action);
   const parsed = parseVersion(version);
-  if (parsed?.channel !== channel || parsed.base !== from.base || parsed.digest) throw new Error("目标版本无效");
+  if (promote && (parsed?.channel !== action || parsed.base !== from.base || parsed.digest)) throw new Error("目标版本无效");
+  if (checked && git(join(work, "desktop"), "tag", "-l", "v" + parsed.base)) throw new Error(parsed.base + " 已发正式版");
   const tag = "v" + version;
   const push = [];
   for (const [name, commit] of Object.entries(commits)) {
     const cwd = join(work, name);
-    const local = localRepo(name);
+    const local = resolve(desktop, "..", name);
     if (git(local, "tag", "-l", tag) && git(local, "rev-parse", `refs/tags/${tag}^{commit}`) !== commit) {
       throw new Error(name + " 本地已有冲突的 " + tag);
     }
@@ -112,62 +194,35 @@ async function release() {
       if (!retry || git(cwd, "rev-parse", `refs/tags/${tag}^{commit}`) !== commit) throw new Error(name + " 已有 " + tag);
     } else push.push(name);
   }
-  console.log(tag, commits);
-  for (const name of ["protocol", ...plugins, "daemon", "desktop"]) {
-    step = "安装依赖 " + name;
-    run(join(work, name), "pnpm", "install", "--frozen-lockfile");
-    // protocol 没有 typecheck 脚本，它的 build 就是 tsc，类型错误同样会失败。
-    const script = name === "protocol" ? "build" : "typecheck";
-    step = `${name} 的 pnpm ${script} `;
-    run(join(work, name), "pnpm", script);
-  }
-  step = "打包 daemon";
-  run(build, "node", "scripts/pack-daemon.mjs", version);
-  const runtime = JSON.parse(read(join(build, "dist/daemon/package.json"))).version;
-  if (!parseVersion(runtime)?.digest || !runtime.startsWith(version + "+")) throw new Error("daemon 版本不匹配");
-  step = "构建 App";
-  run(build, "pnpm", "build");
-  run(build, "pnpm", "exec", "electron-builder", "--config", "electron-builder.yml", "--mac", "dir", "--arm64",
-    "--publish", "never", "-c.extraMetadata.version=" + version);
-  const app = "dist/mac-arm64/Tenon.app";
-  step = "校验签名";
-  run(build, "codesign", "--verify", "--deep", "--strict", app);
-  step = "压缩和扫描产物";
-  const dir = join(build, "dist", version);
-  mkdirSync(dir);
-  run(build, "ditto", "-c", "-k", "--keepParent", app, join(dir, "Tenon-arm64.zip"));
-  run(build, "tar", "-czf", join(dir, "daemon-arm64.tgz"), "-C", "dist", "daemon");
-  const manifest = { version, commits, app: await asset(dir, "Tenon-arm64.zip"),
-    daemon: { ...await asset(dir, "daemon-arm64.tgz"), version: runtime } };
-  writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-  scanRelease(join(dir, "manifest.json"), build);
   mkdirSync(dist, { recursive: true });
-  const output = mkdtempSync(join(dist, version + "-"));
-  for (const name of ["manifest.json", manifest.app.name, manifest.daemon.name]) renameSync(join(dir, name), join(output, name));
-  console.log(output, manifest);
+  const output = promote ? mkdtempSync(join(dist, version + "-")) : resolve(input);
+  if (promote) await promoteBuild(work, plugins, commits, version, output);
   if (dry) return;
 
-  // 跨仓不能原子推送。中断后固定版本与提交，只补缺失的 tag，绝不移动已有 tag。
-  if (!retry) writeFileSync(pending, JSON.stringify({ command, version, commits }), { flag: "wx" });
+  // 跨仓不能原子推送。中断后固定版本、提交和内测清单，只补缺失的 tag。
+  if (!retry) writeFileSync(pending, JSON.stringify({ command, version, commits, manifestSha256: checked?.sha }), { flag: "wx" });
   for (const name of push) {
     step = `推送 ${name} ${tag}`;
     run(join(work, name), "git", "push", "origin", commits[name] + ":refs/tags/" + tag);
   }
+  // 跨仓操作耗时较长，上传前再次确认输出目录仍是验收过的那一份。
+  if (checked && (await verified(output)).sha !== checked.sha) throw new Error("发布期间清单有变化");
   step = "上传并发布 " + tag;
-  // gh 带附件创建时先上传到草稿，附件全部上传成功才公开。
   run(output, "gh", "release", "create", tag, "--repo", "TenonADE/tenon-releases", "--title", version,
-    "--notes", "macOS arm64", ...(channel === "stable" ? ["--latest"] : ["--prerelease", "--latest=false"]),
-    "manifest.json", manifest.app.name, manifest.daemon.name);
+    "--notes", "macOS arm64", ...(parsed.channel === "stable" ? ["--latest"] : ["--prerelease", "--latest=false"]),
+    "manifest.json", zip, tgz);
   rmSync(pending);
 }
 
+const work = action === "pack" ? undefined : mkdtempSync(join(tmpdir(), "tenon-release-"));
 try {
-  await release();
+  if (work) await release(work);
+  else await packAlpha();
 } catch (error) {
   console.error(`${step}失败：${error.message}`);
-  if (!dry && existsSync(pending)) console.error("请先核对 GitHub Release，如有未发布的同名草稿，清理草稿后再重试。进度保存在 " + pending);
-  console.error(`修复后重试：${command}${evidence ? " " + evidence : ""}${dry ? " --dry-run" : ""}`);
+  if (work && !dry && existsSync(pending)) console.error("请先核对 GitHub Release，如有未发布的同名草稿，清理草稿后再重试。进度保存在 " + pending);
+  console.error(`修复后重试：${command}`);
   process.exitCode = 1;
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  if (work) rmSync(work, { recursive: true, force: true });
 }

@@ -61,23 +61,37 @@ pnpm dist   # 产物 dist/Tenon-<版本>-arm64.dmg，不发布
 
 ### 手动发版（Mac mini，Apple Silicon）
 
-并排检出 protocol、daemon、desktop 和 `daemon/build-plugins.mjs` 列出的全部 `plugins/<名字>`。保持各仓工作区干净，发新内测版前把每仓 HEAD 同步到各自的 `origin/main`。使用 Node 24 和 pnpm 12，在 desktop 目录执行。先加 `--dry-run` 走完类型检查、构建和校验，确认后去掉它才会推 tag 和发布。正式执行前用有各仓写权限的账号登录 gh，首次正式发版前确认 TenonADE/tenon-releases 已公开。
+使用 Node 24 和 pnpm 12。在同一目录下并排检出 protocol、daemon、desktop 和 `daemon/build-plugins.mjs` 列出的全部 `plugins/<名字>`，各仓保持干净。在 desktop 目录执行以下命令。正式发布需要各仓写权限、已登录的 gh 和公开的 TenonADE/tenon-releases。
+
+#### 内测版
+
+先在检出目录中安装依赖、检查类型、构建 protocol、全部内置插件、daemon 和 desktop。daemon 用 `pnpm build:bundled` 一并构建所有内置插件。打包和截图使用同一批构建结果。
 
 ```sh
-pnpm release alpha 0.2.0 --dry-run          # 从各仓 origin/main 构建 v0.2.0-alpha.1
-pnpm release alpha 0.2.0 ~/Developer/tenon-ci/v.XXXXXX/evidence # 核对已验收提交后正式发内测版
-pnpm release beta v0.2.0-alpha.1 --dry-run   # 从选定的内测版构建 v0.2.0-beta.1
-pnpm release stable v0.2.0-beta.1 --dry-run  # 从选定的测试版构建 v0.2.0
-pnpm release stable v0.2.0-alpha.1 --dry-run # 也可直接把内测版升为正式版
+root="$(cd .. && pwd)"
+out="$PWD/dist/alpha-candidate"  # 每次打包用新目录
+pnpm release pack alpha 0.2.0 "$root" "$out"
+pnpm gallery "$out/Tenon.app" "$out"
+# 用检查脚本验收这个包，全部通过后由它写入 "$out/verified.json"
+pnpm release publish "$out"
 ```
 
-- 正式发内测版必须传入根仓 `verify.sh e2e` 通过后的证据目录。将打包的 protocol、daemon、desktop 和名单内插件要与其中 `revisions` 记录的提交完全一致，没给、验收未通过或任一仓不一致都会在安装依赖之前停止。`--dry-run` 可以不传，传了照样核对。验收后任一仓的 main 有新提交，就要重新验收。beta、stable 从已有 tag 构建，不接受这个参数。
-- 每次发版（含 `--dry-run`、晋级和重试）都在临时检出里对名单内插件、daemon、desktop 跑 `pnpm typecheck`，protocol 用 `pnpm build`（即 `tsc`）检查，任一失败就在打包之前停止。
-- 内测版和测试版按 desktop 远端同一基础版本、同一级别的最大 tag 序号加一。晋级时各仓从指定的远端 tag 检出，插件名单取该版 daemon，每个提交都必须在对应的 `origin/main` 历史中。脚本在临时目录并排检出、按锁文件安装依赖并构建，不切换现有工作区。
-- 构建、ad-hoc 签名校验和扫描全部通过后，产物保存在命令打印的 `dist/<版本>-<随机后缀>/`。扫描自有产物中的常见令牌、私钥、用户目录和内网地址，命中只报告类别和文件。打包排除 Claude SDK 及其独有依赖，并检查目录中没有该 SDK。
-- `manifest.json` 记录各仓提交、`Tenon-arm64.zip` 和 `daemon-arm64.tgz` 的文件名、字节数及 SHA-256。App 和清单的版本对应去掉 v 的 tag，如 `0.2.0-alpha.1`。清单里的 `daemon.version` 和包内运行时另带内容摘要，如 `0.2.0-alpha.1+f635b8ccfa03`，用于判断是否更换 daemon。
-- 发布时先把同一个 tag 推到每个源码仓，再通过 gh 把三个文件上传到 TenonADE/tenon-releases，上传完才公开 Release。内测版、测试版标为 prerelease，正式版标为 latest。
-- 失败时按输出确认中断步骤。开始推送后，`dist/pending-release.json` 固定本次版本和各仓提交。先核对 GitHub，若已发布且附件齐全，核对清单后移走进度文件即可。若仅有同名草稿，清理草稿。未发布时修复错误再运行原命令（内测版重试可以不传证据目录，提交已固定），脚本会重新构建并补推缺失的 tag，遇到提交冲突就停止。
+1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。输出 `Tenon.app`、`Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单包含版本、各仓提交、两个压缩包的文件名、大小和 SHA-256。daemon 版本另带内容摘要。
+2. `gallery` 需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
+3. `publish` 要求 `verified.json` 内容为 `{"manifestSha256":"<manifest.json 的 SHA-256>"}`，按文件原始字节计算。先核对清单和两个压缩包，再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单和两个压缩包，不重新构建，不上传截图和验收记录。
+
+#### 测试版和正式版
+
+```sh
+pnpm release beta v0.2.0-alpha.1 --dry-run
+pnpm release stable v0.2.0-beta.1 --dry-run
+```
+
+去掉 `--dry-run` 才推 tag 和发布。也可从内测 tag 直接升正式版。晋级按指定的远端 tag 在临时目录检出，使用原版 daemon 的插件名单，检查提交属于各仓的 `origin/main`，按锁文件安装依赖、检查类型、重新构建、校验签名并扫描。测试版序号按 desktop 远端 tag 递增。产物保存在 `dist/<版本>-<随机后缀>/`。不跑测试套件，上传前启动一次成品 App，确认窗口可见、版本号正确，随后关闭 App 和它启动的 daemon。启动使用临时 `TENON_HOME` 和独立的 user-data-dir。
+
+#### 发布与中断重试
+
+内测版和测试版标为 prerelease，正式版标为 latest。开始推送时，`dist/pending-release.json` 固定版本、提交和内测清单摘要。失败后先核对 GitHub。若已发布且附件齐全，核对清单后移走进度文件。若仅有同名草稿，先清理草稿。未发布时修复错误再运行原发布命令，只补缺失的 tag，遇到冲突立即停止，绝不移动已有 tag。内测版重试仍需原验收记录和产物，晋级重试会从原 tag 重新构建。
 
 ### 更新与回退
 
@@ -411,6 +425,8 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 | `pnpm lint` | Oxlint |
 | `pnpm test` | Vitest：任务条目 reducer（按 protocol 样例逐条折叠并与快照比对）、行状态、步骤分组与摘要、任务概览的汇总、平滑输出、工具输出、Markdown 分块、代码高亮、协议客户端（cursor 补推、去重、背压、快照、版本拒绝、幂等重发）、v4 的助手推送、自动放行、分出新任务、无项目任务、交办开关、额度和错误分类文案、MCP 表单校验、命令面板搜索、后退前进和浏览记录、侧栏的归类、分组、置顶、稍后提醒和活动视图的分区、显示哪些电脑、放行方式和模型选项、草稿与待发队列、主题校验、界面文案字典等 |
 | `pnpm gen` / `pnpm gen:check` | 由 `../design/` 生成 / 检查 `tokens.gen.css`、`theme-tokens.gen.ts` 和 `assets/domo/`，需要并排检出 `design/` 并在那里运行过 `pnpm install` |
+| `pnpm gallery <Tenon.app 路径> <输出目录>` | 拍摄深浅色界面，生成单文件截图网页 |
+| `pnpm release` | 内测版分 pack 和 publish 两步，beta 和 stable 从 tag 晋级，见手动发版 |
 | `pnpm dist` | 构建并用 electron-builder 打包（`electron-builder.yml`） |
 
 改 `../design/tokens/` 或 `../design/domo/` 后运行 `pnpm gen`，把生成的 `tokens.gen.css`、`src/shared/theme-tokens.gen.ts` 和 `src/renderer/assets/domo/` 一起提交。

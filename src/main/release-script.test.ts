@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +25,7 @@ function fixture() {
   stub("gh", 'echo "$*" >> "$ROOT/calls"');
   stub("pnpm", 'if [ "$1" = typecheck ] && [ -f "$ROOT/fail-types" ]; then exit 1; fi; if [ "$1" = build ]; then mkdir -p out; if [ -f "$ROOT/leak" ]; then echo "/Users/example/app" > out/main.js; fi; fi');
   stub("codesign", 'test ! -f "$ROOT/fail-sign"');
-  stub("ditto", 'echo app > "$5"');
+  stub("ditto", 'if [ "$1" = -c ]; then echo app > "$5"; else mkdir -p "$2"; fi');
   stub("tar", 'echo daemon > "$2"');
   const commits: Record<string, string> = {};
   const source = "v0.2.0-alpha.9";
@@ -35,11 +36,20 @@ function fixture() {
     git(cwd, "init", "-q", "-b", "main");
     git(cwd, "config", "user.name", "Test");
     git(cwd, "config", "user.email", "test@example.org");
-    writeFileSync(join(cwd, ".git/info/exclude"), "dist/\n");
+    writeFileSync(join(cwd, ".git/info/exclude"), "dist/\nout/\n");
     writeFileSync(join(cwd, "package.json"), "{}");
     if (name === "daemon") writeFileSync(join(cwd, "build-plugins.mjs"), 'for (const id of ["sample"]) {}');
     if (name === "desktop") {
       mkdirSync(join(cwd, "scripts"));
+      mkdirSync(join(cwd, "e2e/gallery"), { recursive: true });
+      writeFileSync(join(cwd, "e2e/gallery/packaged.ts"), `
+        import { readFileSync, existsSync } from "node:fs";
+        export async function withPackaged(app, home, run) {
+          if (!existsSync(app) || !existsSync(home)) throw Error("missing app or home");
+          const version = JSON.parse(readFileSync(app + "/../manifest.json")).version;
+          await run(null, existsSync(process.env.ROOT + "/wrong-version") ? "0.1.0" : version);
+        }
+      `);
       mkdirSync(join(cwd, "src/shared"), { recursive: true });
       for (const path of ["scripts/release.mjs", "scripts/scan-release.mjs", "src/shared/version.ts"]) {
         copyFileSync(path, join(cwd, path));
@@ -51,7 +61,7 @@ function fixture() {
         writeFileSync("dist/daemon/package.json", JSON.stringify({ version: process.argv[2] + "+123456789abc" }));
       `);
     }
-    git(cwd, "add", "package.json", ...(name === "desktop" ? ["scripts", "src"] : name === "daemon" ? ["build-plugins.mjs"] : []));
+    git(cwd, "add", "package.json", ...(name === "desktop" ? ["scripts", "src", "e2e"] : name === "daemon" ? ["build-plugins.mjs"] : []));
     git(cwd, "commit", "-qm", "alpha");
     if (name !== "plugins/other") commits[name] = git(cwd, "rev-parse", "HEAD");
     git(cwd, "tag", source);
@@ -63,15 +73,17 @@ function fixture() {
     git(cwd, "clone", "-q", "--bare", cwd, bare);
     git(cwd, "remote", "add", "origin", bare);
   }
-  const evidence = join(root, "evidence");
-  mkdirSync(evidence);
-  writeFileSync(join(evidence, "run.log"), "Launch e2e\nCleanup exit=0 Evidence: x\n");
-  writeFileSync(join(evidence, "revisions"), ["desktop", "protocol", "daemon", "plugins/sample", "plugins/other"]
-    .map((name) => `/job/work/${name} main ${git(join(root, name), "rev-parse", "HEAD")}\n`).join(""));
+  const output = join(root, "output");
+  mkdirSync(join(desktop, "out"));
+  for (const id of ["sample", "other"]) mkdirSync(join(root, "daemon/dist/builtins", id), { recursive: true });
+  const verify = () => {
+    const manifestSha256 = createHash("sha256").update(read(join(output, "manifest.json"))).digest("hex");
+    writeFileSync(join(output, "verified.json"), JSON.stringify({ manifestSha256 }));
+  };
   const run = (...args: string[]) => spawnSync(process.execPath, ["scripts/release.mjs", ...args], {
     cwd: desktop, encoding: "utf8", env: { ...process.env, ROOT: root, PATH: bin + ":" + process.env.PATH },
   });
-  return { root, desktop, calls, commits, source, evidence, run };
+  return { root, desktop, calls, commits, source, output, verify, run };
 }
 
 it("按原 tag 晋级，使用原插件名单和提交；签名通过后才推 tag 并创建对应级别的 Release", () => {
@@ -81,6 +93,11 @@ it("按原 tag 晋级，使用原插件名单和提交；签名通过后才推 t
   for (const sha of Object.values(commits)) expect(dry.stdout).toContain(sha);
   expect(existsSync(calls)).toBe(false);
   expect(git(desktop, "status", "--porcelain", "--untracked-files=no")).toBe("");
+  const types = join(root, "fail-types");
+  writeFileSync(types, "");
+  expect(run("beta", source).stderr).toContain("plugins/sample 的 pnpm typecheck");
+  expect(existsSync(calls)).toBe(false);
+  rmSync(types);
   const sign = join(root, "fail-sign");
   writeFileSync(sign, "");
   expect(run("beta", source).stderr).toContain("校验签名失败");
@@ -91,11 +108,17 @@ it("按原 tag 晋级，使用原插件名单和提交；签名通过后才推 t
   expect(run("beta", source).stderr).toContain("产物含用户目录");
   expect(existsSync(calls)).toBe(false);
   rmSync(leak);
+  const wrong = join(root, "wrong-version");
+  writeFileSync(wrong, "");
+  expect(run("beta", source).stderr).toContain("App 版本应为");
+  expect(existsSync(calls)).toBe(false);
+  rmSync(wrong);
   const beta = run("beta", source);
   expect(beta).toMatchObject({ status: 0 });
   for (const [repo, sha] of Object.entries(commits)) expect(read(calls)).toContain(repo + " push origin " + sha + ":refs/tags/v0.2.0-beta.1");
   expect(read(calls)).toMatch(/release create v0.2.0-beta.1 .*--prerelease --latest=false/);
-  const stable = run("stable", source);
+  for (const [repo, sha] of Object.entries(commits)) git(join(root, repo + ".git"), "tag", "v0.2.0-beta.1", sha);
+  const stable = run("stable", "v0.2.0-beta.1");
   expect(stable).toMatchObject({ status: 0 });
   expect(read(calls)).toMatch(/release create v0.2.0 .*--latest /);
 }, 30000);
@@ -125,43 +148,56 @@ it("插件脏、远端缺 tag、tag 不在 main 或目标 tag 冲突均中止", 
   reject();
 }, 30000);
 
-it("内测版按最大序号递增，推送中断时没有 Release，重试沿用原版本", () => {
-  const { root, calls, evidence, run } = fixture();
+it("内测版只打包一次，中断后复用清单并跳过已推的 tag", () => {
+  const { root, calls, output, verify, run } = fixture();
+  expect(run("pack", "alpha", "0.2.0", root, output).status).toBe(0);
+  expect(existsSync(calls)).toBe(false);
+  expect(existsSync(join(output, "Tenon.app"))).toBe(true);
+  verify();
+  // 发布和重试均不能再打包。
+  writeFileSync(join(root, "fail-sign"), "");
   const fail = join(root, "fail-push");
   writeFileSync(fail, "");
-  expect(run("alpha", "0.2.0", evidence).stderr).toContain("推送 desktop v0.2.0-alpha.10失败");
+  expect(run("publish", output).stderr).toContain("推送 desktop v0.2.0-alpha.10失败");
   expect(read(calls)).not.toContain("release create");
   rmSync(fail);
   git(join(root, "desktop.git"), "tag", "v0.2.0-alpha.10");
-  const retry = run("alpha", "0.2.0");
-  expect(retry).toMatchObject({ status: 0 });
+  const manifest = join(output, "manifest.json");
+  const original = read(manifest);
+  writeFileSync(manifest, original + "\n");
+  verify();
+  expect(run("publish", output).stderr).toContain("与上次发版清单不一致");
+  writeFileSync(manifest, original);
+  verify();
+  expect(run("publish", output).status).toBe(0);
   expect(read(calls).match(/desktop push/g)).toHaveLength(1);
-  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*--prerelease/);
+  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*--prerelease.*manifest.json Tenon-arm64.zip daemon-arm64.tgz/);
 }, 30000);
 
-it("正式发内测版时没给证据、验收未通过、提交不一致或类型检查失败均不推送", () => {
-  const { root, desktop, calls, evidence, run } = fixture();
-  const reject = (reason: string, ...args: string[]) => {
-    const result = run("alpha", "0.2.0", ...args);
+it("拒绝旧入口、缺验收记录、清单或压缩包被改和未合入 main 的提交", () => {
+  const { root, desktop, calls, output, verify, run } = fixture();
+  const reject = (reason: string) => {
+    const result = run("publish", output);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(reason);
     expect(existsSync(calls)).toBe(false);
     expect(existsSync(join(desktop, "dist/pending-release.json"))).toBe(false);
   };
-  reject("没给已验收的提交");
-  const types = join(root, "fail-types");
-  writeFileSync(types, "");
-  reject("plugins/sample 的 pnpm typecheck", evidence);
-  reject("plugins/sample 的 pnpm typecheck", "--dry-run");
-  rmSync(types);
-  const revisions = read(join(evidence, "revisions"));
-  for (const name of ["protocol", "plugins/other"]) {
-    const head = git(join(root, name), "rev-parse", "HEAD");
-    const old = git(join(root, name), "rev-parse", "HEAD~");
-    writeFileSync(join(evidence, "revisions"), revisions.replace(`/${name} main ${head}`, `/${name} main ${old}`));
-    reject(`${name}：将打包 ${head}，已验收 ${old}`, evidence);
+  expect(run("alpha", "0.2.0", output).status).toBe(1);
+  expect(run("pack", "alpha", "0.2.0", root, output).status).toBe(0);
+  reject("verified.json");
+  verify();
+  const manifest = join(output, "manifest.json");
+  writeFileSync(manifest, read(manifest) + "\n");
+  reject("verified.json 与 manifest.json 不一致");
+  verify();
+  for (const name of ["Tenon-arm64.zip", "daemon-arm64.tgz"]) {
+    const path = join(output, name);
+    const original = read(path);
+    writeFileSync(path, "X" + original.slice(1));
+    reject(name);
+    writeFileSync(path, original);
   }
-  writeFileSync(join(evidence, "revisions"), revisions);
-  writeFileSync(join(evidence, "run.log"), "Launch e2e\nCleanup exit=1 Evidence: x\n");
-  reject("不是通过的 e2e 验收", evidence);
+  git(join(root, "plugins/other.git"), "update-ref", "refs/heads/main", "HEAD~");
+  reject("origin/main");
 }, 30000);
