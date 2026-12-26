@@ -37,7 +37,7 @@ export { Picker } from "./composer/picker";
 
 const NOTHING = { text: "", mentions: [] };
 
-/** 新任务还不能发送的原因：选中的助手用不了，或镜像助手缺项目。 */
+/** 新任务还不能发送的原因：选中的助手用不了。 */
 function AssistantHint() {
   const t = useT();
   const { runtime } = useTarget();
@@ -46,9 +46,8 @@ function AssistantHint() {
     return draft.remote && peerName(draft.remote.peerId, peers, remoteRuntimes);
   });
   const hostId = useApp((state) => state.draft.hostId);
-  const needsProject = useApp(({ draft }) => !!draft.remote?.workspaceProvider && draft.projectId === null);
   const gone = useApp(({ draft, hosts }) => !!draft.remote && hosts[draft.hostId]!.remoteRuntimesLoaded) && !runtime;
-  const hint = needsProject ? t("composer.mirrorNeedsProject") : gone && computer ? t("composer.remoteGone", { computer }) : runtime && discoveryHint(runtime) && (computer
+  const hint = gone && computer ? t("composer.remoteGone", { computer }) : runtime && discoveryHint(runtime) && (computer
     ? t("composer.remoteNotReady", { computer, name: capitalize(runtime.harness), status: discoveryLabel(discoveryOf(runtime)) }) : discoveryHint(runtime));
   if (!hint) return null;
   return (
@@ -62,7 +61,7 @@ function AssistantHint() {
 /** 新任务的项目和助手都定下来才能发。没装、没登录的助手发了也会失败，上方已写明原因。 */
 function useDraftReady(): boolean {
   const { runtime } = useTarget();
-  const placed = useApp(({ draft: { topic, projectId, remote } }) => !!topic || !!projectId || (projectId === null && !remote?.workspaceProvider));
+  const placed = useApp(({ draft: { topic, projectId } }) => !!topic || projectId !== undefined);
   return placed && !!runtime && !["not-installed", "not-logged-in"].includes(discoveryOf(runtime));
 }
 

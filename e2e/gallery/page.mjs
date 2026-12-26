@@ -23,7 +23,7 @@ const groups = [
     ["chat-edit-approval", "等你批准修改文件", ""],
     ["chat-question", "等你回答问题", ""],
     ["chat-error", "额度用完", ""],
-    ["chat-mirror", "远程镜像写回失败", ""],
+    ["chat-remote", "用其他电脑上的助手，插件出错", ""],
     ["offline", "对方电脑断线", ""],
   ]],
   ["Domo 和派活", "模拟数据。", [

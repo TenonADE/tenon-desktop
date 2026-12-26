@@ -1,11 +1,11 @@
-// 远端 Run 相关界面的静态渲染测试：镜像会话标题、按机器分段、交接入口、新会话的远端选择和唤醒轮 token。
+// 远端 Run 相关界面的静态渲染测试：会话标题、按机器分段、交接入口、新会话的远端选择和唤醒轮 token。
 import type { RemoteRuntime, Runtime, Session, UserMessageItem } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { createHost, useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
-import { MirrorPill } from "./mirror-pill";
+import { RemotePill } from "./remote-pill";
 import { RemoteAssistants } from "./settings/remote-assistants";
 import { Where } from "./thread/request-dock";
 import { SessionHandoff } from "./settings/session-controls";
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 const PEER = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
-const remote = { peerId: PEER, workspaceProvider: "remote-hand" };
+const remote = { peerId: PEER };
 const runtime: Runtime = {
   type: "Runtime", id: "mbp:codex:default", deviceId: "MacBook", harness: "codex", accountId: "default", models: [],
   capabilities: {
@@ -37,26 +37,26 @@ const runtime: Runtime = {
   },
 };
 const local: Runtime = { ...runtime, id: "a:claude:personal", deviceId: "a", harness: "claude", accountId: "personal" };
-const remoteRuntimes: RemoteRuntime[] = [{ peerId: PEER, runtime, workspaceProviders: ["remote-hand"], access: "full" }];
-const mirror: Session = {
+const remoteRuntimes: RemoteRuntime[] = [{ peerId: PEER, runtime, access: "full", remoteExecution: true, remoteExecutionEnabled: true }];
+const session: Session = {
   type: "Session", id: "s", projectId: "p", runtimeId: runtime.id, kind: "main", readOnly: false, canDelegate: true, config: {}, remote,
 };
-const slice = (patch: Partial<SessionSlice>): SessionSlice => ({ ...emptySlice("s"), session: mirror, ...patch });
+const slice = (patch: Partial<SessionSlice>): SessionSlice => ({ ...emptySlice("s"), session, ...patch });
 const online = { connection: { status: "open" as const }, runtimes: [local], remoteRuntimes };
 const message: UserMessageItem = { type: "userMessage", id: "u", turnId: "t2", status: "completed", text: "补测试" };
 
-describe("镜像会话", () => {
+describe("在其他电脑上运行的会话", () => {
   it("标题处标明在哪台电脑上运行，Runtime 按远端目录取名", () => {
     seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runPeers: { run: PEER } }) } });
-    expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toContain("在 MacBook 上运行 · 镜像");
+    expect(renderToStaticMarkup(<RemotePill sessionId="s" />)).toContain("在 MacBook 上运行");
     expect(renderToStaticMarkup(<Composer />)).toContain(">Codex</span>");
   });
 
   it("交回本机后不再标明；普通会话也不标", () => {
-    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, session: { ...mirror, remote: undefined }, runPeers: { run: PEER } }) } });
-    expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toBe("");
-    seed({ sessions: { s: slice({ session: { ...mirror, remote: undefined } }) } });
-    expect(renderToStaticMarkup(<MirrorPill sessionId="s" />)).toBe("");
+    seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, session: { ...session, remote: undefined }, runPeers: { run: PEER } }) } });
+    expect(renderToStaticMarkup(<RemotePill sessionId="s" />)).toBe("");
+    seed({ sessions: { s: slice({ session: { ...session, remote: undefined } }) } });
+    expect(renderToStaticMarkup(<RemotePill sessionId="s" />)).toBe("");
   });
 
   it("换了机器的那一轮前标出这一段在哪跑", () => {
@@ -70,7 +70,7 @@ describe("镜像会话", () => {
   it("交接显示当前所在；轮次进行中不能交接", () => {
     seed({ ...online, features: { ...initial.hosts.local.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runPeers: { run: PEER } }) } });
     const html = renderToStaticMarkup(<SessionHandoff sessionId="s" />);
-    expect(html).toContain("当前 Codex · 在 MacBook 上运行（镜像）");
+    expect(html).toContain("当前 Codex · 在 MacBook 上运行");
     expect(html).toContain("选择目标");
     seed({ sessions: { s: slice({ activeTurnId: "t" }) } });
     expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能换助手继续");
@@ -78,34 +78,19 @@ describe("镜像会话", () => {
 });
 
 describe("用其他电脑上的助手", () => {
-  const direct: Session = { ...mirror, remote: { peerId: PEER } };
   const features = { ...initial.hosts.local.features, remoteRun: true };
-  const catalog: RemoteRuntime[] = [{ ...remoteRuntimes[0]!, remoteExecution: true, remoteExecutionEnabled: true }];
 
-  it("标明在哪台电脑上运行，不提镜像", () => {
-    seed({ ...online, features, remoteRuntimes: catalog, selectedId: "s", sessions: { s: slice({ session: direct, runStarted: true, runPeers: { run: PEER } }) } });
-    for (const html of [renderToStaticMarkup(<MirrorPill sessionId="s" />), renderToStaticMarkup(<SessionHandoff sessionId="s" />)]) {
-      expect(html).toContain("在 MacBook 上运行");
-      expect(html).not.toContain("镜像");
-    }
-  });
-
-  it("输入框和审批写项目所在的电脑，镜像写运行助手的那台", () => {
-    const at = (session: Session) => {
-      seed({ ...online, name: "studio", features, remoteRuntimes: catalog, selectedId: "s", sessions: { s: slice({ session }) } });
-      return [renderToStaticMarkup(<Composer />).match(/aria-label="电脑：([^"]+)"/)?.[1], renderToStaticMarkup(<Where sessionId="s" />).match(/在 (\S+) 上执行/)?.[1]];
-    };
-    expect(at(direct)).toEqual(["studio", "studio"]);
-    expect(at(mirror)).toEqual(["MacBook", "MacBook"]);
+  it("输入框和审批写项目所在的电脑", () => {
+    seed({ ...online, name: "studio", features, selectedId: "s", sessions: { s: slice({}) } });
+    expect(renderToStaticMarkup(<Composer />)).toContain('aria-label="电脑：studio"');
+    expect(renderToStaticMarkup(<Where sessionId="s" />)).toContain("在 studio 上执行");
   });
 
   it("新会话不要求项目；那台电脑上没登录或离线时说明原因", () => {
     const draft = { hostId: "local", projectId: null, runtimeId: runtime.id, remote: { peerId: PEER } };
-    seed({ ...online, features, remoteRuntimes: catalog, draft });
-    const html = renderToStaticMarkup(<Composer />);
-    expect(html).toContain("Codex · MacBook");
-    expect(html).not.toContain("先选一个项目");
-    seed({ remoteRuntimes: [{ ...catalog[0]!, runtime: { ...runtime, discoveryStatus: "not-logged-in" } }] });
+    seed({ ...online, features, draft });
+    expect(renderToStaticMarkup(<Composer />)).toContain("Codex · MacBook");
+    seed({ remoteRuntimes: [{ ...remoteRuntimes[0]!, runtime: { ...runtime, discoveryStatus: "not-logged-in" } }] });
     expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 上的 Codex 现在用不了（未登录）");
     seed({ remoteRuntimes: [], remoteRuntimesLoaded: true, peers: [{ type: "PeerTarget", peerId: PEER, deviceId: "MacBook", name: "MacBook", state: "offline", outboundEnabled: true }] });
     expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 离线了，或不再提供选好的助手");
@@ -114,15 +99,15 @@ describe("用其他电脑上的助手", () => {
   it("设置里按电脑列出支持的助手；离线、权限不够说明原因，在别的电脑上只能看", () => {
     const peer = { type: "PeerTarget" as const, peerId: PEER, deviceId: "MacBook", name: "MacBook", state: "online" as const, outboundEnabled: true };
     const render = (patch: Partial<HostState>) => {
-      seed({ ...online, features, peers: [peer], remoteRuntimes: catalog, ...patch });
+      seed({ ...online, features, peers: [peer], ...patch });
       return renderToStaticMarkup(<RemoteAssistants host={{ ...useApp.getInitialState().hosts.local, ...patch }} />);
     };
     const on = render({});
     expect(on).toContain("Codex");
     expect(on).toContain('checked=""');
     expect(on).not.toContain('disabled=""');
-    expect(render({ remoteRuntimes })).toBe("");
-    const collaborate = render({ remoteRuntimes: [{ ...catalog[0]!, access: "collaborate", remoteExecutionEnabled: false }] });
+    expect(render({ remoteRuntimes: [{ ...remoteRuntimes[0]!, remoteExecution: false }] })).toBe("");
+    const collaborate = render({ remoteRuntimes: [{ ...remoteRuntimes[0]!, access: "collaborate", remoteExecutionEnabled: false }] });
     expect(collaborate).toContain("要对方给完全权限才能用");
     expect(collaborate).toContain('disabled=""');
     const offline = render({ peers: [{ ...peer, state: "offline" }], remoteRuntimes: [] });
@@ -131,15 +116,6 @@ describe("用其他电脑上的助手", () => {
     const elsewhere = render({ id: "b", name: "studio" });
     expect(elsewhere).toContain('disabled=""');
     expect(elsewhere).toContain("只能在 studio 上修改");
-  });
-});
-
-describe("新会话", () => {
-  it("选中其他电脑上的 Runtime 时按机器显示并标明镜像", () => {
-    seed({ ...online, features: { ...initial.hosts.local.features, remoteRun: true }, draft: { hostId: "local", projectId: "p", runtimeId: runtime.id, remote } });
-    expect(renderToStaticMarkup(<Composer />)).toContain("Codex · MacBook · 镜像");
-    seed({ draft: { hostId: "local", projectId: "p", runtimeId: local.id } });
-    expect(renderToStaticMarkup(<Composer />)).not.toContain("镜像");
   });
 });
 
@@ -187,7 +163,7 @@ describe("唤醒轮", () => {
   });
 
   it("派出的任务首句、带 replyFrom 的消息和子助手任务显示为来源卡，用户后续消息仍是自己的气泡", () => {
-    const parent = { ...mirror, id: "p", title: "并行跑基准" };
+    const parent = { ...session, id: "p", title: "并行跑基准" };
     const first: UserMessageItem = { ...message, id: "u1", text: "跑一遍基准" };
     const second: UserMessageItem = { ...message, id: "u2", text: "顺便看下内存" };
 
@@ -195,7 +171,7 @@ describe("唤醒轮", () => {
     seed({
       sessions: {
         p: slice({ session: parent }),
-        s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "p", delegationId: "d1" } }, items: [first, second] }),
+        s: slice({ session: { ...session, delegatedFrom: { sessionId: "p", delegationId: "d1" } }, items: [first, second] }),
       },
     });
     expect(renderToStaticMarkup(<DelegatedFrom sessionId="s" />)).toBe("");
@@ -211,7 +187,7 @@ describe("唤醒轮", () => {
     seed({
       sessions: {
         p: slice({ session: parent }),
-        s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "p", delegationId: "d1" } }, items: [] }),
+        s: slice({ session: { ...session, delegatedFrom: { sessionId: "p", delegationId: "d1" } }, items: [] }),
       },
     });
     expect(renderToStaticMarkup(<DelegatedFrom sessionId="s" />)).toContain("来自「并行跑基准」的交办");
@@ -219,7 +195,7 @@ describe("唤醒轮", () => {
     // 跨电脑 delegatedFrom 写明发起电脑并保留点击回到发起对话的提示。
     seed({
       sessions: {
-        s: slice({ session: { ...mirror, delegatedFrom: { sessionId: "remote-parent", delegationId: "d2", peerId: PEER, deviceId: "a-host" } }, items: [first] }),
+        s: slice({ session: { ...session, delegatedFrom: { sessionId: "remote-parent", delegationId: "d2", peerId: PEER, deviceId: "a-host" } }, items: [first] }),
       },
     });
     expect(renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />)).toContain("来自 a-host 的交办，点击回到发起的对话");
@@ -231,7 +207,7 @@ describe("唤醒轮", () => {
       seed({
         sessions: {
           "remote-parent": slice({ hostId, session: { ...parent, id: "remote-parent" } }),
-          s: slice({ session: { ...mirror, delegatedFrom: from }, items: [first, more] }),
+          s: slice({ session: { ...session, delegatedFrom: from }, items: [first, more] }),
         },
       });
       useApp.getInitialState().hosts[PEER] = createHost({ id: PEER, name: "MacBook" });
@@ -252,7 +228,7 @@ describe("唤醒轮", () => {
     seed({
       sessions: {
         p: slice({ session: parent }),
-        s: slice({ session: { ...mirror, readOnly: true, parentSessionId: "p" }, items: [first, second] }),
+        s: slice({ session: { ...session, readOnly: true, parentSessionId: "p" }, items: [first, second] }),
       },
     });
     expect(renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />)).toContain("来自“并行跑基准”");
@@ -260,8 +236,8 @@ describe("唤醒轮", () => {
   });
 
   it("来源卡（交办首句与带 origin 的输入）都显示时间、附件、本机引用、远端引用和 data-reveal", () => {
-    const parent = { ...mirror, id: "p", title: "并行跑基准" };
-    const refSession = { ...mirror, id: "r1", title: "性能基线" };
+    const parent = { ...session, id: "p", title: "并行跑基准" };
+    const refSession = { ...session, id: "r1", title: "性能基线" };
     const startedAt = new Date(2026, 0, 1, 9, 5).getTime();
     const rich: UserMessageItem = {
       type: "userMessage", id: "u-rich", turnId: "t2", status: "completed", text: "对照附件检查回归",
@@ -288,7 +264,7 @@ describe("唤醒轮", () => {
         p: slice({ session: parent }),
         r1: slice({ session: refSession }),
         s: slice({
-          session: { ...mirror, delegatedFrom: { sessionId: "p", delegationId: "d1" } },
+          session: { ...session, delegatedFrom: { sessionId: "p", delegationId: "d1" } },
           items: [rich],
           turnTimes: { t2: { startedAt } },
         }),

@@ -12,7 +12,7 @@ import { shortcut } from "@/lib/shortcuts";
 import { openPlugins } from "@/state/actions";
 import { backToChat, MARGIN, togglePanels, useLayout } from "@/state/layout";
 import {
-  closeTab, openPanel, PANEL_WIDTH, panelContext, panelOf, placeSession, switchProject, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
+  closeTab, openPanel, PANEL_WIDTH, panelContext, panelOf, switchProject, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
   type PanelOption, type PanelTab, type Place,
 } from "@/state/panels";
 import { RAIL } from "@/state/shell";
@@ -126,8 +126,7 @@ function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PanelTab; onS
   const host = useApp((state) => state.hosts[place.hostId]);
   const plugin = host?.plugins.find((item) => item.manifest.id === tab.pluginId);
   const managed = useApp(useShallow((state) => managedProjects(state) ?? []));
-  // 镜像运行的总管，自己的文件夹不在这台电脑上。
-  const own = useApp((state) => place.sessionId !== undefined && !placeSession(state, place)?.remote?.workspaceProvider);
+  const own = place.sessionId !== undefined;
   if (!place.agent || panelOf(plugin, tab.viewId)?.requires !== "project" || managed.length + Number(own) < 2) return null;
   const name = tab.projectId ? host?.projects.find(({ id }) => id === tab.projectId)?.name ?? tab.projectId : t("panels.ownFolder");
   return (

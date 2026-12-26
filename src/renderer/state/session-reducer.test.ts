@@ -228,22 +228,22 @@ describe("插件", () => {
 });
 
 describe("远端 Run", () => {
-  it("镜像会话记下每个 Run 所在的 peer，第一轮在其他电脑上时标出", () => {
-    const slice = fold(decoded("remote-mirror"));
+  it("远端会话记下每个 Run 所在的 peer，第一轮在其他电脑上时标出", () => {
+    const slice = fold(decoded("remote-session"));
     const peer = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
-    expect(slice.session?.remote).toEqual({ peerId: peer, workspaceProvider: "remote-hand" });
-    expect(slice.runPeers).toEqual({ "mirror-run": peer });
+    expect(slice.session?.remote).toEqual({ peerId: peer });
+    expect(slice.runPeers).toEqual({ "run-b": peer });
     expect(currentPeer(slice)).toBe(peer);
     expect(slice.placeChanges).toEqual({ t: peer });
   });
 
   it("SessionUpdated 整体替换会话：回到本机后清除 remote，Run 的 peer 仍留作历史", () => {
-    const events = decoded("remote-mirror");
+    const events = decoded("remote-session");
     const { remote: _, ...local } = (events[0] as Extract<SessionEvent, { type: "SessionCreated" }>).session;
-    const slice = fold([...events, { type: "SessionUpdated", sessionId: "mirror", seq: 99, session: local }]);
+    const slice = fold([...events, { type: "SessionUpdated", sessionId: "s-remote", seq: 99, session: local }]);
     expect(slice.session).toEqual(local);
     expect(currentPeer(slice)).toBeUndefined();
-    expect(Object.keys(slice.runPeers)).toEqual(["mirror-run"]);
+    expect(Object.keys(slice.runPeers)).toEqual(["run-b"]);
   });
 
   it("交接换机器时标出新的一段，回到本机记 null；本机会话不标", () => {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { delayCommand, entries, freePort, openAddComputer, shot, startDaemon, stop, tenon, toggleComputers, withDesktop } from "./desktop";
 
-// 只放自编的助手记录，让两个真实 daemon 各自扫描。第二台有一条从第一台镜像过来的历史。
+// 只放自编的助手记录，让两个真实 daemon 各自扫描。第二台有一条与第一台相同的历史。
 function prepare(home: string, name: string, count: number, now: number) {
   const dir = join(home, ".claude/projects/demo");
   mkdirSync(dir, { recursive: true });

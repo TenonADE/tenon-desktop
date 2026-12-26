@@ -23,7 +23,7 @@ import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } fro
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
-import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, runHostId, runHostName, managedNames, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, managedNames, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
 
 const PREVIEW = 5;
 const NO_ITEMS: never[] = [];
@@ -92,9 +92,9 @@ function Info({ sessionId }: { sessionId: string }) {
   const t = useT();
   const session = useSlice(sessionId, (slice) => slice.session);
   const project = useApp((state) => sessionProject(state, sessionId));
-  const local = useApp((state) => sessionHost(state, sessionId)?.id === LOCAL_HOST);
-  const hostId = useApp((state) => runHostId(state, sessionId));
-  const computer = useApp((state) => runHostName(state, sessionId));
+  const hostId = useApp((state) => sessionHost(state, sessionId)?.id);
+  const local = hostId === LOCAL_HOST;
+  const computer = useApp((state) => sessionHost(state, sessionId)?.name);
   const runtime = useApp((state) => session && sessionRuntime(state, session));
   const assistant = useApp((state) => sessionRuntimeLabel(state, sessionId));
   const { context, full, windows } = useUsage(sessionId);

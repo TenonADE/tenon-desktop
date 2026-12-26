@@ -75,7 +75,7 @@ it("插件不在运行或没有存下内容时不重试", async () => {
 it("总管里按项目工作的面板打开负责的项目：文件在哪个项目就用哪个，可以换，关闭时带同一个项目", async () => {
   const before = useApp.getState();
   const files: PluginInfo = {
-    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    type: "PluginInfo", enabled: true, status: "running",
     manifest: { id: "files", name: "Files", version: "1.0.0", api: 1, entry: "main.mjs", contributes: {
       panels: [{ id: "files", title: "文件", icon: "folder", kind: "web", entry: "index.html", requires: "project" }],
       openers: [{ panel: "files", accepts: ["file"] }],
@@ -110,18 +110,15 @@ it("总管里按项目工作的面板打开负责的项目：文件在哪个项�
   expect(openPanel.mock.lastCall![0]).not.toHaveProperty("sessionId");
 
   const option = { plugin: files, panel: files.manifest.contributes.panels![0]! };
-  const remote = { ...session, remote: { peerId: "p", workspaceProvider: "w" } };
-  expect(missing(option, at, remote)).toBeUndefined();
   expect(missing(option, { ...at, projectId: undefined }, session)).toBeUndefined();
-  expect(missing(option, { ...at, projectId: undefined }, remote)).toBe("project");
-  expect(missing(option, { ...at, projectId: undefined }, { ...session, remote: { peerId: "p" } })).toBeUndefined();
+  expect(missing(option, { ...at, sessionId: undefined, projectId: undefined }, undefined)).toBe("project");
   useApp.setState(before, true);
 });
 
 it("Domo 默认打开它的任务面板，停用插件也留着，关掉后记住；普通对话默认关着", () => {
   const before = useApp.getState();
   const boss: PluginInfo = {
-    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    type: "PluginInfo", enabled: true, status: "running",
     manifest: { id: "boss", name: "Domo", version: "1.0.0", api: 1, entry: "main.mjs", contributes: {
       coordinator: true, panels: [{ id: "board", title: "任务面板", icon: "list", kind: "native", requires: "session" }],
     } },

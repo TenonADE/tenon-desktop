@@ -42,7 +42,7 @@ async function start(prepare: (boss: string) => void = () => {}, features: PeerF
     features: { sessionManagement: true, plugins: true, ...features },
   });
   daemon.plugins.set("super-agent", {
-    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    type: "PluginInfo", enabled: true, status: "running",
     manifest: { id: "super-agent", name: "Domo", version: "1.0.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
   });
   const boss = daemon.createSession("p", "r", { plugins: [{ pluginId: "super-agent" }] }).id;

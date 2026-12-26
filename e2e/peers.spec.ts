@@ -59,8 +59,8 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
   });
 });
 
-test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote hand，随后能跑镜像任务，也能启用那台的 Domo", async () => {
-  await withDesktop("mirror", async (start, home) => {
+test("远程执行 · 选另一台电脑的助手时原地开启，随后能在那台电脑上跑，也能启用那台的 Domo", async () => {
+  await withDesktop("remote", async (start, home) => {
     const homeB = join(home, "b");
     const repo = join(home, "work");
     mkdirSync(homeB);
@@ -86,23 +86,19 @@ test("跨机镜像 · 选另一台电脑的助手时原地启用两边的 Remote
       await page.getByRole("button", { name: "Lead", exact: true }).click();
       const target = page.getByRole("menuitemradio", { name: /^b-host · worker/ });
       await target.click();
-      const enable = page.getByRole("group", { name: "要先启用 Remote hand" });
-      await expect(enable).toContainText("还没启用：a-host、b-host");
-      const plugin = (at: string, id: string) => (tenon(at, "plugin", "list") as PluginList).plugins.find((item) => item.manifest.id === id);
-      expect(plugin(homeB, "remote-hand")).toMatchObject({ enabled: false });
-      await enable.getByRole("button", { name: "在两台电脑上启用" }).click();
+      await page.getByRole("group", { name: "要先开启 b-host 上的 Worker" }).getByRole("button", { name: "开启并使用" }).click();
       await expect(target).toHaveAttribute("aria-checked", "true");
-      for (const at of [home, homeB]) await expect.poll(() => plugin(at, "remote-hand")).toMatchObject({ enabled: true, peer: true, status: "running" });
       await page.keyboard.press("Escape");
       await send(page, "看一下项目");
-      // 镜像任务的说明随消息发送，会被模拟驱动复述，这里只看写回完成。
-      await expect(page.getByText(/^Remote hand · 这一轮结束时 · 已完成/)).toBeVisible();
-      await expect(page.locator("header").getByText("在 b-host 上运行 · 镜像")).toBeVisible();
+      // 说明随第一条消息发送，会被模拟驱动复述，这里只看有回复。
+      await expect(page.getByText(/^完成：/)).toBeVisible();
+      await expect(page.locator("header").getByText("在 b-host 上运行", { exact: true })).toBeVisible();
 
       await page.getByRole("button", { name: "新对话", exact: true }).click();
       await page.getByRole("button", { name: "电脑：a-host" }).click();
       await page.getByRole("menuitemradio", { name: "b-host" }).click();
       const dialog = await openNewAgent(page, "启用 Domo");
+      const plugin = (at: string, id: string) => (tenon(at, "plugin", "list") as PluginList).plugins.find((item) => item.manifest.id === id);
       await expect(dialog.getByRole("button", { name: "电脑：b-host" })).toBeVisible();
       await dialog.getByRole("button", { name: "取消" }).click();
       expect(plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });

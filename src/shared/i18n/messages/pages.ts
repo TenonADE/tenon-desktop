@@ -23,7 +23,6 @@ export const pages = messages({
   "pages.shortcut.mode": "切换放行方式",
   "pluginPurpose.superAgent": "拆任务、派给助手、验收结果，拿不准时问你",
   "pluginPurpose.memory": "让助手记住你的偏好和项目约定",
-  "pluginPurpose.remoteHand": "让另一台电脑上的助手处理本机的项目，命令仍在本机执行",
 }, {
   "notifications.title": "Notifications",
   "notifications.enable": "System notifications",
@@ -46,5 +45,4 @@ export const pages = messages({
   "pages.shortcut.mode": "Switch what needs your OK",
   "pluginPurpose.superAgent": "Breaks work into tasks, hands them to assistants, and checks results; asks you when unsure",
   "pluginPurpose.memory": "Remembers your preferences and project conventions for assistants",
-  "pluginPurpose.remoteHand": "Lets assistants on another computer work on a project here; commands still run on this computer",
 });

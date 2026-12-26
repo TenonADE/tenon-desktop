@@ -49,7 +49,7 @@ mock("home", async (page) => {
   await both(page, "search");
 });
 chat("chat-done", "登录改成验证码方式");
-chat("chat-mirror", "镜像：修复登录页暗色样式");
+chat("chat-remote", "在 MacBook 上修复登录页暗色样式");
 chat("chat-long", "整理依赖版本（长任务）");
 chat("chat-running", "调整侧栏间距", async (page) => {
   await send(page, "按计划做");

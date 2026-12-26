@@ -27,12 +27,6 @@ export const tools = messages({
   "tenonTool.memory_item.create": "写入记忆",
   "tenonTool.memory_item.update": "更新记忆",
   "tenonTool.memory_item.delete": "删除记忆",
-  "tenonTool.hand_exec": "在项目所在的电脑上运行",
-  "tenonTool.hand_job": "查看后台命令",
-  "tenonTool.hand_job.cancel": "停止后台命令",
-  "tenonTool.hand_sync": "查看文件同步",
-  "tenonTool.hand_sync.push": "把改动写回项目所在的电脑",
-  "tenonTool.hand_sync.pull": "从项目所在的电脑取回文件",
 }, {
   "tenonTool.delegate": "Hand off a task",
   "tenonTool.list_runtimes": "Check available assistants",
@@ -59,10 +53,4 @@ export const tools = messages({
   "tenonTool.memory_item.create": "Save to memory",
   "tenonTool.memory_item.update": "Update memory",
   "tenonTool.memory_item.delete": "Delete from memory",
-  "tenonTool.hand_exec": "Run on the project's computer",
-  "tenonTool.hand_job": "Check a background command",
-  "tenonTool.hand_job.cancel": "Stop a background command",
-  "tenonTool.hand_sync": "Check file sync",
-  "tenonTool.hand_sync.push": "Send changes back to the project's computer",
-  "tenonTool.hand_sync.pull": "Fetch files from the project's computer",
 });

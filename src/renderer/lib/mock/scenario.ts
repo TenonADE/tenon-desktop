@@ -122,16 +122,15 @@ function demoRuntimes(now: number): Runtime[] {
   ];
 }
 
-// 其他电脑：MacBook 给本机完全档，四个助手依次是支持远程执行且已开启、支持但没开启、只能用镜像（两边都启用 remote hand 后）、都不支持；实验机只给只读档。
+// 其他电脑：MacBook 给本机完全档，三个助手依次是支持远程执行且已开启、支持但没开启、不支持；实验机只给只读档。
 export const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const LAB = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
-const onMacbook: RemoteTarget = { peerId: MACBOOK, workspaceProvider: "remote-hand" };
+const onMacbook: RemoteTarget = { peerId: MACBOOK };
 const remoteRuntimes: RemoteRuntime[] = [
-  { peerId: MACBOOK, runtime: runtime("MacBook:claude:personal", "claude", { deviceId: "MacBook", discoveryStatus: "ready", models: claudeModels, defaultModelId: "opus", capabilities }), workspaceProviders: ["remote-hand"], access: "full", remoteExecution: true, remoteExecutionEnabled: true },
-  { peerId: MACBOOK, runtime: runtime("MacBook:grok:personal", "grok", { deviceId: "MacBook", discoveryStatus: "ready", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], capabilities }), workspaceProviders: ["remote-hand"], access: "full", remoteExecution: true, remoteExecutionEnabled: false },
-  { peerId: MACBOOK, runtime: runtime("MacBook:codex:personal", "codex", { deviceId: "MacBook", discoveryStatus: "ready", capabilities }), workspaceProviders: ["remote-hand"], access: "full" },
-  { peerId: MACBOOK, runtime: runtime("MacBook:agy:personal", "agy", { deviceId: "MacBook", discoveryStatus: "ready", capabilities: { ...capabilities, sessionMcp: false } }), workspaceProviders: [], access: "full" },
-  { peerId: LAB, runtime: runtime("lab:codex:personal", "codex", { deviceId: "lab", discoveryStatus: "ready", capabilities }), workspaceProviders: [], access: "read-only" },
+  { peerId: MACBOOK, runtime: runtime("MacBook:claude:personal", "claude", { deviceId: "MacBook", discoveryStatus: "ready", models: claudeModels, defaultModelId: "opus", capabilities }), access: "full", remoteExecution: true, remoteExecutionEnabled: true },
+  { peerId: MACBOOK, runtime: runtime("MacBook:grok:personal", "grok", { deviceId: "MacBook", discoveryStatus: "ready", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], capabilities }), access: "full", remoteExecution: true, remoteExecutionEnabled: false },
+  { peerId: MACBOOK, runtime: runtime("MacBook:agy:personal", "agy", { deviceId: "MacBook", discoveryStatus: "ready", capabilities: { ...capabilities, sessionMcp: false } }), access: "full" },
+  { peerId: LAB, runtime: runtime("lab:codex:personal", "codex", { deviceId: "lab", discoveryStatus: "ready", capabilities }), access: "read-only", remoteExecution: true },
 ];
 
 const unsupported = (runtimeId: string, capability: "refreshQuota" | "checkCliUpdate" | "updateCli") =>
@@ -525,19 +524,11 @@ const superAgent: PluginManifest = {
   },
 };
 
-const remoteHand: PluginManifest = {
-  id: "remote-hand", name: "Remote hand", version: "0.1.0", api: 1, entry: "dist/main.mjs",
+/** 每轮开始前和结束时自动运行，用来演示插件活动和插件出错。 */
+const checks: PluginManifest = {
+  id: "checks", name: "Checks", version: "0.1.0", api: 1, entry: "dist/main.mjs",
   restart: { max: 3, windowSec: 60 },
-  contributes: {
-    workspaceProvider: true,
-    turnHooks: ["starting", "ending"],
-    peer: true,
-    session: {
-      tools: [pluginTool("hand_exec", "在源电脑的项目目录执行命令（git、构建、测试）。超过 wait 秒转后台并返回 jobId。", { command: nonEmpty, cwd: nonEmpty }, ["command"])],
-    },
-    actions: [{ id: "cleanup", title: "清理镜像", fields: [{ id: "peer", title: "机器", type: "selector", source: "peer" }] }],
-    panels: [{ id: "mirrors", title: { zh: "文件镜像", en: "Mirrors" }, icon: "layers", kind: "native" }],
-  },
+  contributes: { turnHooks: ["starting", "ending"] },
 };
 
 const memory: PluginManifest = {
@@ -597,7 +588,7 @@ const listCommands = (d: MockDaemon, { sessionId, runtimeId }: ListCommands): Co
 };
 
 const installed = (manifest: PluginManifest, extra: Partial<PluginInfo>): PluginInfo =>
-  ({ type: "PluginInfo", manifest, enabled: true, peer: false, status: "running", ...extra });
+  ({ type: "PluginInfo", manifest, enabled: true, status: "running", ...extra });
 const off = { builtin: true, enabled: false, status: "disabled" } as const;
 
 /** 装入样例，停在第 pauseAt 条（待答请求）之后；回答后跳过样例里的回答，接着播放剩余部分。 */
@@ -695,11 +686,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       lanControl: true, relayControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true },
     files: demoFiles,
-    // 和 daemon 一样，两边都在运行的工作区提供者才能用。
-    get remoteRuntimes() {
-      const running = (daemon: MockDaemon) => daemon.plugins.get(remoteHand.id)?.status === "running";
-      return running(d) && running(macbook) ? remoteRuntimes : remoteRuntimes.map((item) => ({ ...item, workspaceProviders: [] }));
-    },
+    remoteRuntimes,
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => {
@@ -711,7 +698,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       void play(d, sessionId, turn.id, topicOf && !turn.text.includes("按计划") ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
         .then(() => {
           const { runtimeId, remote } = d.sessions.get(sessionId)!.session;
-          // 镜像任务用的是另一台电脑的额度，本机列表里没有。
+          // 用其他电脑上的助手时，额度是那台电脑的，本机列表里没有。
           if (!remote) reportQuota(runtimeId);
         });
     },
@@ -970,51 +957,46 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     d.endTurn(review.id, reviewTurn.id, "completed");
   });
 
-  // 远端 Run：会话在本机项目里，Run 在 MacBook 上。准备工作区和轮次钩子显示为插件活动，写回失败时本轮记插件错误。
+  // 远端 Run：会话在本机项目里，Run 在 MacBook 上。轮次钩子显示为插件活动，钩子失败时本轮记插件错误。
   const reply = (sessionId: string, turnId: string, text: string) =>
     d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId, status: "completed", text } });
   const activity = (
-    sessionId: string, phase: PluginActivityItem["phase"], status: "completed" | "failed", messages: string[], turnId?: string,
+    sessionId: string, phase: PluginActivityItem["phase"], status: "completed" | "failed", message: string, turnId: string,
   ) => {
-    const item: PluginActivityItem = { type: "pluginActivity", id: d.id("activity"), pluginId: remoteHand.id, phase, status: "running", ...(turnId ? { turnId } : {}) };
+    const item: PluginActivityItem = { type: "pluginActivity", id: d.id("activity"), pluginId: checks.id, phase, status: "running", turnId };
     d.append(sessionId, { type: "ItemAdded", item });
-    for (const message of messages) d.append(sessionId, { type: "ItemUpdated", item: { ...item, message } });
-    d.append(sessionId, { type: "ItemUpdated", item: { ...item, status, ...(messages.length ? { message: messages.at(-1)! } : {}) } });
+    d.append(sessionId, { type: "ItemUpdated", item: { ...item, status, message } });
   };
-  const mirrorTurn = (sessionId: string, text: string, answer: string, ending: "completed" | "failed" = "completed") => {
+  const checkedTurn = (sessionId: string, text: string, answer: string, ending: "completed" | "failed" = "completed") => {
     const turnId = d.startTurn(sessionId, text, undefined, false).turn.id;
-    activity(sessionId, "turnStarting", "completed", ["同步镜像"], turnId);
+    activity(sessionId, "turnStarting", "completed", "已读取检查规则", turnId);
     reply(sessionId, turnId, answer);
-    activity(sessionId, "turnEnding", ending, [ending === "completed" ? "写回完成" : "写回冲突：src/login.css"], turnId);
+    activity(sessionId, "turnEnding", ending, ending === "completed" ? "检查通过" : "检查未通过：src/login.css", turnId);
     if (ending === "completed") d.endTurn(sessionId, turnId, "completed");
-    else d.endTurn(sessionId, turnId, "failed", "remote-hand · turn.ending: 写回冲突：src/login.css 两边都改了，模型已完成，不要重跑", { kind: "plugin" });
+    else d.endTurn(sessionId, turnId, "failed", "checks · turn.ending: 检查未通过：src/login.css 第 12 行颜色没有用 token", { kind: "plugin" });
   };
-  // 下面的镜像任务是两边都启用时留下的。
-  for (const daemon of [d, macbook]) daemon.setPlugin(remoteHand.id, installed(remoteHand, { builtin: true }));
-  const mirror = d.createSession("p-tenon", "MacBook:claude:personal", {
-    title: "镜像：修复登录页暗色样式", remote: onMacbook, plugins: [{ pluginId: "remote-hand" }],
+  const onMac = d.createSession("p-tenon", "MacBook:claude:personal", {
+    title: "在 MacBook 上修复登录页暗色样式", remote: onMacbook, plugins: [{ pluginId: checks.id }],
   });
-  d.startRun(mirror.id);
-  activity(mirror.id, "prepare", "completed", ["正在准备镜像", "镜像就绪"]);
-  mirrorTurn(mirror.id, "登录页按钮在暗色主题下看不清，修一下", "已把按钮前景色改为 `--fg-on-accent`，暗色下对比度 7.1:1。");
-  mirrorTurn(mirror.id, "顺便把输入框边框也调一下", "边框改用 `--line-strong`。", "failed");
+  d.startRun(onMac.id);
+  checkedTurn(onMac.id, "登录页按钮在暗色主题下看不清，修一下", "已把按钮前景色改为 `--fg-on-accent`，暗色下对比度 7.1:1。");
+  checkedTurn(onMac.id, "顺便把输入框边框也调一下", "边框改用 `--line-strong`。", "failed");
 
-  // 同一个对话换过电脑：先在本机，再到 MacBook 上用镜像运行，最后回到本机。历史里每段标出运行的机器。
+  // 同一个对话换过电脑：先在本机，再用 MacBook 上的助手，最后回到本机。历史里每段标出运行的机器。
   const moved = history("p-tenon", "rt-claude", "交接：本机 → MacBook → 本机");
   const first = d.startTurn(moved, "读一下 README，列出待办", undefined, false).turn;
   reply(moved, first.id, "README 里有三条待办：补测试、整理脚本、更新截图。");
   d.endTurn(moved, first.id, "completed");
-  d.switchRuntime(moved, "MacBook:codex:personal", onMacbook);
-  mirrorTurn(moved, "在 MacBook 上补测试", "已补 3 个用例并写回。");
+  d.switchRuntime(moved, "MacBook:claude:personal", onMacbook);
+  checkedTurn(moved, "在 MacBook 上补测试", "已补 3 个用例。");
   d.switchRuntime(moved, "rt-claude");
   const last = d.startTurn(moved, "回到本机，跑一遍测试", undefined, false).turn;
   reply(moved, last.id, "31 个测试全部通过。");
   d.endTurn(moved, last.id, "completed");
 
-  // 现在本机的重启超限后停下等重试，MacBook 上的已停用。再选 MacBook 的助手要先在两边启用。
-  d.setPlugin(remoteHand.id, installed(remoteHand, { builtin: true, status: "failed", error: "进程退出（code 1），60 秒内已重启 3 次，等你重试" }));
+  // 重启超限后停下，等用户重试。
+  d.setPlugin(checks.id, installed(checks, { status: "failed", error: "进程退出（code 1），60 秒内已重启 3 次，等你重试" }));
   addUsage(d, [["Claude Opus 5.6", "8.2M"], ["GPT 6.2 Sol", "3.4M"]]);
-  macbook.setPlugin(remoteHand.id, installed(remoteHand, off));
 
   // 唤醒轮 token：本轮前后同一 Run 的累计用量之差。
   const coord = d.createAgent("rt-claude", ["p-tenon"], { title: "Domo 协调（唤醒 token）" });
@@ -1050,7 +1032,7 @@ function date(d: MockDaemon): void {
   });
 }
 
-/** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。镜像 Run 与直连会话分别演示。 */
+/** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。用其他电脑助手的会话和直连会话分别演示。 */
 export function createDemoHosts() {
   const macbook = demoRemote("MacBook");
   const local = createDemoDaemon(macbook);
@@ -1135,7 +1117,6 @@ export function demoRemote(name: string) {
   });
   remote.setPlugin(superAgent.id, installed(superAgent, off));
   remote.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
-  remote.setPlugin(remoteHand.id, installed(remoteHand, off));
   addUsage(remote, [["GPT 6.2 Sol", "1.1M"]]);
   const session = remote.createSession("p-tenon", "rt-codex", {
     title: "检查移动端构建", titleSource: "generated",

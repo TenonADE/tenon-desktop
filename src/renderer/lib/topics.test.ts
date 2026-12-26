@@ -24,7 +24,7 @@ describe("话题的配置", () => {
 function setup() {
   const daemon = new MockDaemon({ runtimes: [runtime("r", ["approval-required", "auto"]), runtime("full", ["full-access"], "full-access")] });
   daemon.setPlugin("super-agent", {
-    type: "PluginInfo", enabled: true, peer: false, status: "running",
+    type: "PluginInfo", enabled: true, status: "running",
     manifest: { id: "super-agent", name: "Domo", version: "0.1.0", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
   });
   const main = daemon.createAgent("r", [], { config: { permissionMode: "auto" } }).id;

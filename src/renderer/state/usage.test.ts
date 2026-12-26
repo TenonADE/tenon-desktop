@@ -11,7 +11,7 @@ vi.mock("../lib/mock/scenario", () => ({ createDemoHosts: () => [{ id: LOCAL_HOS
 
 const runtime = { type: "Runtime", id: "r", deviceId: "A", harness: "claude", accountId: "a", models: [], capabilities: {} } as unknown as Runtime;
 const plugin = {
-  type: "PluginInfo", enabled: true, peer: false, status: "running",
+  type: "PluginInfo", enabled: true, status: "running",
   manifest: { id: "super-agent", name: "S", version: "1", api: 1, entry: "m.mjs", contributes: { coordinator: true } },
 } as const;
 const lists = () => daemon.received.flatMap((message) =>

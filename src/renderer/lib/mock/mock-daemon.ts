@@ -812,19 +812,15 @@ export class MockDaemon {
     }));
   }
 
-  /** 远端目标须在出站目录里，对方不是只读档。带工作区提供者时该 Runtime 须提供它，不带时须支持并开启远程执行。opening 为 true 时是正要开启。 */
+  /** 远端目标须在出站目录里，对方给完全档，该 Runtime 须支持并开启远程执行。opening 为 true 时是正要开启。 */
   private checkRemote(runtimeId: string, remote: RemoteTarget, opening = false): void {
     if (!this.options.features?.remoteRun) throw commandError("PeerUnsupported", "daemon 不支持远端 Run");
     const target = this.remoteRuntimes().find((item) => item.peerId === remote.peerId && item.runtime.id === runtimeId);
     if (!target) throw commandError("RemoteRuntimeUnavailable", "Unknown remote Runtime");
     if (target.access === "read-only") throw commandError("RemoteReadOnly", "Read-only peer");
-    if (!remote.workspaceProvider) {
-      if (target.access !== "full") throw commandError("RemoteFullAccessRequired", "Remote execution requires full access");
-      if (!target.remoteExecution) throw commandError("RemoteRuntimeUnavailable", "Remote execution unavailable");
-      if (!opening && !target.remoteExecutionEnabled) throw commandError("RemoteExecutionDisabled", "Remote execution is disabled for this Runtime");
-    } else if (!target.workspaceProviders.includes(remote.workspaceProvider)) {
-      throw commandError("NotFound", `没有工作区提供者 ${remote.workspaceProvider}`);
-    }
+    if (target.access !== "full") throw commandError("RemoteFullAccessRequired", "Remote execution requires full access");
+    if (!target.remoteExecution) throw commandError("RemoteRuntimeUnavailable", "Remote execution unavailable");
+    if (!opening && !target.remoteExecutionEnabled) throw commandError("RemoteExecutionDisabled", "Remote execution is disabled for this Runtime");
   }
 
   /** 普通对话交接到新对话，原对话留下去向。Domo 和话题留在原对话换助手。 */
@@ -836,7 +832,7 @@ export class MockDaemon {
     if (remote) this.checkRemote(toRuntimeId, remote);
     else this.runtime(toRuntimeId);
     const { runtimeId, remote: from, topicOf, projectId, plugins, canDelegate } = s.session;
-    if (runtimeId === toRuntimeId && from?.peerId === remote?.peerId && from?.workspaceProvider === remote?.workspaceProvider) {
+    if (runtimeId === toRuntimeId && from?.peerId === remote?.peerId) {
       throw commandError("InvalidHandoffTarget", "目标与当前 Runtime 相同");
     }
     if (topicOf || this.coordinates(plugins)) {
@@ -1085,7 +1081,6 @@ export class MockDaemon {
 
   private attached(session: Session, ids?: string[]): UserMessageItem["attachments"] {
     if (!ids?.length) return;
-    if (session.remote?.workspaceProvider) throw commandError("AttachmentUnsupported", "Attachments unavailable for mirrored runs");
     const [first, ...rest] = ids;
     return [this.file(first!).attachment, ...rest.map((id) => this.file(id).attachment)];
   }
@@ -1271,10 +1266,7 @@ export class MockDaemon {
         return { type: "ListSessionsResult", sessions, ...(connection.activity && { activities: sessions.map(({ id }) => this.activityOf(id)) }) };
       }
       case "CreateSession": {
-        if (command.remote) {
-          this.checkRemote(command.runtimeId, command.remote);
-          if (command.remote.workspaceProvider && !command.projectId) throw commandError("InvalidSessionConfig", "镜像会话必须属于本机项目");
-        }
+        if (command.remote) this.checkRemote(command.runtimeId, command.remote);
         const agent = this.coordinates(command.plugins);
         if (agent && command.projectId) throw commandError("InvalidArguments", "Domo 使用自己的目录，不能指定项目");
         const projectId = command.projectId ?? this.scratch(agent ? "agents" : "scratch");
@@ -1463,16 +1455,14 @@ export class MockDaemon {
         const manifest = this.pluginSource(command.path);
         if (command.digest !== digestOf(command.path)) throw commandError("DigestMismatch", "目录内容已变化，请重新预览");
         if (this.plugins.has(manifest.id)) throw commandError("AlreadyInstalled", `已安装 ${manifest.id}`);
-        return this.setPlugin(manifest.id, { type: "PluginInfo", manifest, enabled: false, peer: false, status: "disabled" })!;
+        return this.setPlugin(manifest.id, { type: "PluginInfo", manifest, enabled: false, status: "disabled" })!;
       }
       case "SetPluginEnabled": {
         const { error: _, ...plugin } = this.plugin(command.pluginId);
         const { enabled, autoBind } = command;
         if (autoBind && plugin.autoBind === undefined) throw commandError("Forbidden", "这个插件不能对所有任务生效");
-        // 启用内置插件时一并打开它声明的跨电脑通道。
-        const opening = !!plugin.builtin && enabled && !plugin.enabled && !!plugin.manifest.contributes.peer;
         return this.setPlugin(command.pluginId, {
-          ...plugin, enabled, peer: command.peer ?? (opening || plugin.peer), status: enabled ? "running" : "disabled",
+          ...plugin, enabled, status: enabled ? "running" : "disabled",
           ...(plugin.autoBind !== undefined ? { autoBind: enabled && (autoBind ?? plugin.autoBind) } : {}),
         })!;
       }
@@ -1509,11 +1499,6 @@ export class MockDaemon {
         const s = this.must(command.sessionId);
         if (s.session.readOnly) throw commandError("ReadOnlySession", "只读会话不能绑定插件");
         if (s.activeTurn) throw commandError("SessionBusy", "会话正在运行，等这一轮结束再改");
-        for (const { pluginId } of command.plugins) {
-          if (this.plugins.get(pluginId)?.manifest.contributes.workspaceProvider) {
-            throw commandError("InvalidPlugin", `${pluginId} 是工作区提供者，不能显式绑定`);
-          }
-        }
         // 创建时就是总管的，解绑后可以重新绑定，工作目录不变。
         const agent = !s.session.topicOf && this.projects.find(({ id }) => id === s.session.projectId)?.path.includes("/agents/");
         if (this.coordinates(command.plugins) && !agent) throw commandError("Forbidden", "Create a new Domo instead. This session was not created as one");

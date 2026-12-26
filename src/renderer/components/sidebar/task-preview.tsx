@@ -5,7 +5,7 @@ import { HarnessMark } from "@/components/harness-mark";
 import { HostIcon, HostPlace } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { excerpt } from "@/lib/text";
-import { runHostId, belongsTo, runHostName, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useRowStatus, useSlice } from "@/state/store";
+import { belongsTo, sessionHost, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useRowStatus, useSlice } from "@/state/store";
 import { StatusMark, statusLabels } from "./status-slot";
 
 export const previewHandle = PreviewCard.createHandle<string>();
@@ -22,8 +22,8 @@ function Status({ id }: { id: string }) {
 
 function Preview({ id }: { id: string }) {
   const session = useSlice(id, (slice) => slice.session);
-  const hostId = useApp((state) => runHostId(state, id));
-  const computer = useApp((state) => runHostName(state, id));
+  const hostId = useApp((state) => sessionHost(state, id)?.id);
+  const computer = useApp((state) => sessionHost(state, id)?.name);
   const place = useApp((state) => belongsTo(state, id));
   const agent = useApp((state) => sessionRuntimeLabel(state, id));
   const modelId = session?.config.modelId;

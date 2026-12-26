@@ -14,7 +14,7 @@ import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote }
 import { inputKey, newDraft, setDraft } from "@/state/actions";
 import { DRAFT, setInput } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { composerHost, managedNames, runHostId, runHostName, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
+import { composerHost, managedNames, sessionHost, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
 import { useDraftCreating } from "./creating";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -84,18 +84,18 @@ export function Computer() {
   const t = useT();
   const several = useShownHosts().length > 1;
   const pickable = useApp((state) => !state.selectedId && !state.draft.topic) && several;
-  const name = useApp((state) => state.selectedId ? runHostName(state, state.selectedId) : composerHost(state).name) ?? "";
-  const hostId = useApp((state) => state.selectedId ? runHostId(state, state.selectedId) : composerHost(state).id);
+  const host = useApp((state) => state.selectedId ? sessionHost(state, state.selectedId) : composerHost(state));
+  const name = host?.name ?? "";
   if (pickable) return <ComputerPicker />;
   return (
     <span className={stripClass}>
       <Tooltip content={t("input.computer", { name })}>
         <span aria-label={t("input.computer", { name })} role="img" className="flex max-w-40 items-center gap-1.5">
-          <HostIcon hostId={hostId} />
+          <HostIcon hostId={host?.id} />
           <span className="truncate @max-[480px]:hidden">{name}</span>
         </span>
       </Tooltip>
-      <LocalMark hostId={hostId} />
+      <LocalMark hostId={host?.id} />
     </span>
   );
 }
@@ -146,8 +146,7 @@ export function ProjectPicker() {
   const projects = useApp((state) => composerHost(state).projects).filter((project) => !isScratch(project));
   const canAdd = useApp((state) => canAddProject(state, state.draft.hostId));
   const primary = projects.find((project) => project.id === draft.projectId);
-  // 镜像要有项目才能跑，这时等用户选。
-  const none = draft.projectId === null && !draft.remote?.workspaceProvider;
+  const none = draft.projectId === null;
   const label = primary?.name ?? t(none ? "sessions.noProject" : "composer.selectProject");
   return (
     <Popover open={open} onOpenChange={setOpen}>

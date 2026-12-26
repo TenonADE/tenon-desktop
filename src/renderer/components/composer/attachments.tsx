@@ -8,7 +8,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { inputKey } from "@/state/actions";
-import { attachFiles, attachmentBlock, removeAttachment, retryAttachment, useAttachmentUrl, useUpload, type InputAttachment } from "@/state/attachments";
+import { attachFiles, canAttach, removeAttachment, retryAttachment, useAttachmentUrl, useUpload, type InputAttachment } from "@/state/attachments";
 import { composerHost, useApp } from "@/state/store";
 import { ToolButton } from "./tool-button";
 
@@ -19,8 +19,7 @@ export function useAttach() {
   const reason = useApp((state) => {
     if (state.selectedId && state.sessions[state.selectedId]?.session?.readOnly) return t("composer.placeholderReadOnly");
     if (composerHost(state).connection.status !== "open") return t("attach.offline");
-    const block = attachmentBlock(state, key);
-    return block && t(`attach.${block}`);
+    return canAttach(state, key) ? undefined : t("attach.unsupported");
   });
   return {
     reason,

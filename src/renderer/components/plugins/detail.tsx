@@ -1,4 +1,4 @@
-// 插件详情：用途、开关、贡献（即权限）、面板、动作表单、失败原因和重试、跨电脑通道和移除。
+// 插件详情：用途、开关、贡献（即权限）、面板、动作表单、失败原因和重试、移除。
 // 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。移除只限本机，
 // 其他电脑的内置插件在协商到 builtinPlugins 后可以启停、重试和改跨电脑开关，其余只读，面板和动作照常。
 import type { PluginInfo, SetPluginEnabled } from "@tenonade/protocol";
@@ -26,7 +26,7 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
   const local = hostId === LOCAL_HOST;
   const canToggle = canTogglePlugin(host, plugin);
   const canAutoBind = host.features.builtinPlugins && plugin.autoBind !== undefined;
-  const [confirm, setConfirm] = useState<"peer" | "remove">();
+  const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const name = localized(manifest.name);
   const purpose = pluginPurpose(manifest);
@@ -45,7 +45,7 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
       setBusy(false);
     }
   }
-  const enable = (enabled: boolean, change?: Pick<SetPluginEnabled, "peer" | "autoBind">) =>
+  const enable = (enabled: boolean, change?: Pick<SetPluginEnabled, "autoBind">) =>
     run(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), () => setPluginEnabled(hostId, manifest.id, enabled, change));
 
   return (
@@ -60,7 +60,7 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
             {plugin.status === "failed" && (
               <Button size="sm" className="bg-raised" disabled={busy} onClick={() => void enable(true)}>{t("common.retry")}</Button>
             )}
-            {local && !plugin.builtin && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm("remove")}>{t("common.remove")}</Button>}
+            {local && !plugin.builtin && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(true)}>{t("common.remove")}</Button>}
           </span>
         )}
       </div>
@@ -73,12 +73,11 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
         </section>
       )}
 
-      {canToggle ? (
+      {canToggle && (
         <div className="mt-3.5 rounded-lg bg-raised px-4 py-1.5">
           <Toggle
             label={t("plugin.enable")}
             description={t(plugin.autoBind !== undefined ? "plugin.memoryDesc"
-              : plugin.builtin && manifest.contributes.workspaceProvider ? "plugin.mirrorDesc"
               : manifest.activation ? "plugin.onDemandDesc" : "plugin.enableDesc")}
             checked={plugin.enabled}
             disabled={busy}
@@ -93,18 +92,7 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
               onChange={(autoBind) => void enable(true, { autoBind })}
             />
           )}
-          {manifest.contributes.peer && (
-            <Toggle
-              label={t("plugin.peer")}
-              description={plugin.peer ? t("plugin.peerMeaning") : t("plugin.peerOffDesc")}
-              checked={plugin.peer}
-              disabled={busy}
-              onChange={(peer) => (peer ? setConfirm("peer") : void enable(plugin.enabled, { peer: false }))}
-            />
-          )}
         </div>
-      ) : (
-        manifest.contributes.peer && <p className="mt-3 text-meta text-fg-muted">{t(plugin.peer ? "plugin.peerIsOn" : "plugin.peerIsOff")}</p>
       )}
 
       <section className="mt-3.5 rounded-lg bg-raised px-4 py-3">
@@ -137,25 +125,16 @@ export function PluginDetail({ plugin, host, onBack }: { plugin: PluginInfo; hos
         </section>
       )}
 
-      <Dialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(undefined); }}>
-        {confirm === "peer" ? (
-          <DialogPopup title={t("plugin.peerConfirmTitle", { name })} description={t("plugin.peerMeaning")}>
-            <div className="flex justify-end gap-2">
-              <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
-              <Button variant="primary" onClick={() => { setConfirm(undefined); void enable(plugin.enabled, { peer: true }); }}>{t("plugin.open")}</Button>
-            </div>
-          </DialogPopup>
-        ) : (
-          <DialogPopup title={t("plugin.removeTitle", { name })} description={t("plugin.removeDesc")}>
-            <div className="flex justify-end gap-2">
-              <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
-              <Button variant="danger" onClick={() => {
-                setConfirm(undefined);
-                void run(t("plugin.removeFailed"), async () => { await removePlugin(manifest.id); onBack(); });
-              }}>{t("common.remove")}</Button>
-            </div>
-          </DialogPopup>
-        )}
+      <Dialog open={removing} onOpenChange={setRemoving}>
+        <DialogPopup title={t("plugin.removeTitle", { name })} description={t("plugin.removeDesc")}>
+          <div className="flex justify-end gap-2">
+            <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
+            <Button variant="danger" onClick={() => {
+              setRemoving(false);
+              void run(t("plugin.removeFailed"), async () => { await removePlugin(manifest.id); onBack(); });
+            }}>{t("common.remove")}</Button>
+          </div>
+        </DialogPopup>
       </Dialog>
     </div>
   );

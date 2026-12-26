@@ -7,9 +7,7 @@ import { applyPlugins, bindableIds, bindingBlocked, contributionRows, coordinato
 const FULL: PluginManifest = {
   id: "full", name: "Full", version: "1.0.0", api: 1, entry: "dist/main.mjs",
   contributes: {
-    workspaceProvider: true,
     turnHooks: ["starting", "ending"],
-    peer: true,
     coordinator: true,
     sessionMessages: true,
     usageHistory: true,
@@ -31,14 +29,12 @@ const FULL: PluginManifest = {
 };
 
 const info = (manifest: PluginManifest, status: PluginInfo["status"] = "disabled"): PluginInfo =>
-  ({ type: "PluginInfo", manifest, enabled: status !== "disabled", peer: false, status });
+  ({ type: "PluginInfo", manifest, enabled: status !== "disabled", status });
 
 describe("contributionRows", () => {
   it("逐项列出全部贡献，每个工具单独一行", () => {
     expect(contributionRows(FULL).map((row) => row.label)).toEqual([
-      "准备对话的工作文件夹",
       "每一轮自动运行：开始前、结束前",
-      "跨电脑通道",
       "协调其他任务",
       "给对话发消息",
       "查看用量",
@@ -106,13 +102,13 @@ describe("会话绑定", () => {
 });
 
 describe("bindableIds", () => {
-  const plugin = (id: string, workspaceProvider?: boolean): PluginInfo => ({
-    type: "PluginInfo", enabled: true, peer: false, status: "running",
-    manifest: { ...FULL, id, contributes: workspaceProvider ? { workspaceProvider } : {} },
+  const plugin = (id: string): PluginInfo => ({
+    type: "PluginInfo", enabled: true, status: "running",
+    manifest: { ...FULL, id, contributes: {} },
   });
 
-  it("排除工作区提供者，保留已绑定但本机没有的插件", () => {
-    const plugins = [plugin("a"), plugin("provider", true), plugin("b")];
+  it("保留已绑定但本机没有的插件", () => {
+    const plugins = [plugin("a"), plugin("b")];
     expect(bindableIds(plugins, [{ pluginId: "b" }, { pluginId: "gone" }])).toEqual(["a", "b", "gone"]);
   });
 
@@ -125,7 +121,7 @@ describe("bindableIds", () => {
 
 describe("协调角色", () => {
   const plugin = (id: string, coordinator: boolean, enabled: boolean): PluginInfo => ({
-    type: "PluginInfo", enabled, peer: false, status: enabled ? "running" : "disabled",
+    type: "PluginInfo", enabled, status: enabled ? "running" : "disabled",
     manifest: { ...FULL, id, contributes: { coordinator: coordinator || undefined } },
   });
   const bindings = [{ pluginId: "boss" }, { pluginId: "second" }, { pluginId: "plain" }];

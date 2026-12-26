@@ -14,7 +14,7 @@ import { relativePath } from "@/lib/steps";
 import { tenonTool } from "@/lib/tenon-tools";
 import type { SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, runHostId, runHostName, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
+import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -137,8 +137,8 @@ function ToolDetails({ tool }: { tool: ToolItem }) {
 /** 在哪台电脑的哪个项目里执行。 */
 export function Where({ sessionId }: { sessionId: string }) {
   const t = useT();
-  const computer = useApp((state) => runHostName(state, sessionId)) ?? "";
-  const hostId = useApp((state) => runHostId(state, sessionId));
+  const computer = useApp((state) => sessionHost(state, sessionId)?.name) ?? "";
+  const hostId = useApp((state) => sessionHost(state, sessionId)?.id);
   const project = useApp((state) => sessionProject(state, sessionId)?.name);
   return (
     <p className="flex min-w-0 items-center gap-1 text-meta text-fg-subtle">

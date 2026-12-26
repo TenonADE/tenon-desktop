@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastError, toastManager } from "../components/ui/toast";
 import { CHUNK } from "../lib/attachments";
 import { MAX_TEXT } from "../lib/text";
-import { attachFiles, attachInput, attachText, attachmentBlob, attachmentBlock, removeAttachment, retryAttachment, saveAttachment } from "./attachments";
+import { attachFiles, attachInput, attachText, attachmentBlob, canAttach, removeAttachment, retryAttachment, saveAttachment } from "./attachments";
 import { clientFor } from "./connections";
 import type { Pick } from "../lib/question-batch";
 import { commandError, itemsOf, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
@@ -885,16 +885,12 @@ describe("附件", () => {
     expect(said()[1]).toBe("一起发\n新草稿");
   });
 
-  it("旧版本和远端 Run 不收附件，也不能发送已存在的附件草稿", async () => {
+  it("旧版本不收附件，也不能发送已存在的附件草稿", async () => {
     await setup();
     const one = await attach("one");
     const host = state().hosts.local;
     updateHost(host.id, { features: { ...host.features, attachments: false } });
-    expect(attachmentBlock(state(), id)).toBe("unsupported");
-    await sendInput(id);
-    updateHost(host.id, { features: host.features });
-    daemon.update(id, { ...slice().session!, remote: { peerId: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", workspaceProvider: "remote-hand" } });
-    await until(() => attachmentBlock(state(), id) === "remote");
+    expect(canAttach(state(), id)).toBe(false);
     attachFiles(id, [new File(["x"], "other")]);
     await sendInput(id);
     expect(files()).toEqual([one]);

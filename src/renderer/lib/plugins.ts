@@ -17,14 +17,12 @@ export interface ContributionRow {
 export function contributionRows(manifest: PluginManifest): ContributionRow[] {
   const c = manifest.contributes;
   const rows: ContributionRow[] = [];
-  if (c.workspaceProvider) rows.push({ label: t("contribution.workspaceProvider"), detail: t("contribution.workspaceProviderDetail") });
   if (c.turnHooks?.length) {
     rows.push({
       label: t("contribution.turnHooks", { hooks: joinList(c.turnHooks.map((hook) => t(`pluginHook.${hook}`))) }),
       detail: t("contribution.turnHooksDetail"),
     });
   }
-  if (c.peer) rows.push({ label: t("contribution.peer"), detail: t("contribution.peerDetail") });
   if (c.coordinator) rows.push({ label: t("contribution.coordinator"), detail: t("contribution.coordinatorDetail") });
   if (c.sessionMessages) rows.push({ label: t("contribution.sessionMessages"), detail: t("contribution.sessionMessagesDetail") });
   if (c.usageHistory) rows.push({ label: t("contribution.usageHistory"), detail: t("contribution.usageHistoryDetail") });
@@ -75,8 +73,8 @@ export function bindingBlocked(slice: SessionSlice | undefined): string | undefi
   return undefined;
 }
 
-/** 可以给单个任务打开的插件。对所有任务生效的不用再打开；平时不启动的没有可提供给任务的内容；声明了 workspaceProvider 的只经 Session.remote 作用于镜像会话，daemon 拒绝显式绑定。 */
-export const isBindable = (plugin: PluginInfo) => !plugin.autoBind && !plugin.manifest.activation && !plugin.manifest.contributes.workspaceProvider;
+/** 可以给单个任务打开的插件。对所有任务生效的不用再打开；平时不启动的没有可提供给任务的内容。 */
+export const isBindable = (plugin: PluginInfo) => !plugin.autoBind && !plugin.manifest.activation;
 
 /** 会话设置里列出的插件 ID。已绑定但本机没有的也列出，方便解绑。 */
 export function bindableIds(plugins: PluginInfo[], bound: SessionPlugin[]): string[] {
@@ -113,14 +111,9 @@ export function superAgent(bindings: SessionPlugin[] | undefined, plugins: Plugi
   return bindings?.find((binding) => plugins.some((plugin) => plugin.manifest.id === binding.pluginId && isCoordinator(plugin)));
 }
 
-/** 让其他电脑上的助手经镜像处理本机项目的内置插件。 */
-export const mirrorPlugin = (plugins: PluginInfo[]) =>
-  plugins.find((plugin) => plugin.builtin && plugin.manifest.contributes.workspaceProvider);
-
 const PURPOSES: Record<string, MessageKey> = {
   "super-agent": "pluginPurpose.superAgent",
   memory: "pluginPurpose.memory",
-  "remote-hand": "pluginPurpose.remoteHand",
 };
 
 /** 一句用途，清单没写时用内置插件的说明。都没有时返回 undefined，不编造。 */

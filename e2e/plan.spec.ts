@@ -13,14 +13,14 @@ async function open(page: Page, title: string) {
   await openFromSearch(page, title);
 }
 
-/** 名字这一行：名字、镜像标记和计划互不相压，都在胶囊里。返回名字有没有被截短，计划显示成哪一档。 */
+/** 名字这一行：名字、电脑标记和计划互不相压，都在胶囊里。返回名字有没有被截短，计划显示成哪一档。 */
 const row = (page: Page) => header(page).locator("h1").evaluate((title) => {
   const line = title.getBoundingClientRect();
   const found = title.parentElement!.querySelector("[aria-label^='计划']");
   const button = found?.checkVisibility({ visibilityProperty: true }) ? found : undefined;
-  const mirror = title.parentElement!.querySelector("[title*='镜像运行']");
+  const remote = title.parentElement!.querySelector("[title*='的登录和额度']");
   // 折到下一行的看不见。
-  const boxes = [title, button, mirror].flatMap((item) => item?.getBoundingClientRect() ?? [])
+  const boxes = [title, button, remote].flatMap((item) => item?.getBoundingClientRect() ?? [])
     .filter(({ width, top }) => width > 0 && top < line.bottom - 4).sort((a, b) => a.left - b.left);
   return {
     cut: title.scrollWidth > title.clientWidth,
@@ -117,7 +117,7 @@ test("模拟 daemon · 计划：电脑断线时标明未同步", async () => {
   });
 });
 
-for (const [name, title] of [["chat", "调整侧栏间距"], ["mirror", "镜像：修复登录页暗色样式"], ["domo", "Domo：准备 1.0 发布"]] as const) {
+for (const [name, title] of [["chat", "调整侧栏间距"], ["remote", "在 MacBook 上修复登录页暗色样式"], ["domo", "Domo：准备 1.0 发布"]] as const) {
   test(`模拟 daemon · 计划：变窄时先收成数字再隐藏，不截短名字，任何宽度都不压字（${name}）`, async () => {
     await withDesktop("mock", async (start, _home, electron) => {
       const page = await start();

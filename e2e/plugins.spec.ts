@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { agentSettings, entries, newAgent, send, shot, withDesktop } from "./desktop";
 
-test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和动作、会话绑定、审批卡、唤醒轮", async () => {
+test("模拟 daemon · 插件：安装预览、启停、视图和动作、会话绑定、审批卡、唤醒轮", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
     const nav = page.getByRole("navigation");
@@ -15,10 +15,10 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await page.getByRole("group", { name: "主要入口" }).getByRole("button", { name: "插件", exact: true }).click();
     const plugins = page.getByRole("region", { name: "插件" });
     const superAgent = plugins.getByRole("listitem", { name: "插件 Domo" });
-    const remoteHand = plugins.getByRole("listitem", { name: "插件 Remote hand" });
+    const checks = plugins.getByRole("listitem", { name: "插件 Checks" });
     await expect(superAgent).toContainText("运行中");
     await expect(superAgent).toContainText("拆任务、派给助手");
-    await expect(remoteHand).toContainText("失败");
+    await expect(checks).toContainText("失败");
     await shot(page, "plugins-page");
 
     await superAgent.getByRole("button", { name: "查看 Domo 的详情" }).click();
@@ -50,22 +50,16 @@ test("模拟 daemon · 插件：安装预览、启停与跨机开关、视图和
     await plugins.getByRole("button", { name: "返回" }).click();
     await expect(superAgent).toBeVisible();
 
-    // 失败原因和重试、跨机开关先说明再打开。
-    await remoteHand.getByRole("button", { name: "查看 Remote hand 的详情" }).click();
-    await expect(plugins.getByRole("heading", { name: "Remote hand" })).toBeVisible();
+    // 失败原因和重试。
+    await checks.getByRole("button", { name: "查看 Checks 的详情" }).click();
+    await expect(plugins.getByRole("heading", { name: "Checks" })).toBeVisible();
     await expect(plugins.getByRole("alert")).toContainText("60 秒内已重启 3 次");
-    await expect(plugins.getByRole("checkbox", { name: "跨电脑通道" })).not.toBeChecked();
     await expect(plugins.getByRole("checkbox", { name: "移除" })).toHaveCount(0);
     await plugins.getByRole("button", { name: "重试" }).click();
     await expect(plugins.getByText("运行中")).toBeVisible();
-    await plugins.getByRole("checkbox", { name: "跨电脑通道" }).click();
-    const peer = page.getByRole("dialog", { name: "打开 Remote hand 的跨电脑通道？" });
-    await expect(peer).toContainText("把这台的交办权限设为“完全”");
-    await peer.getByRole("button", { name: "打开" }).click();
-    await expect(plugins.getByRole("checkbox", { name: "跨电脑通道" })).toBeChecked();
     await plugins.getByRole("button", { name: "返回" }).click();
-    await expect(remoteHand).toBeVisible();
-    await expect(remoteHand.getByRole("checkbox", { name: "启用" })).toBeChecked();
+    await expect(checks).toBeVisible();
+    await expect(checks.getByRole("checkbox", { name: "启用" })).toBeChecked();
 
     // 从目录安装：先预览清单、全部贡献和注入量，确认后才安装，装后默认停用。
     await plugins.getByRole("button", { name: "从目录安装…" }).click();
