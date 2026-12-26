@@ -229,6 +229,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
   const connection: Connection = {
     client: c, demo, inFlight: new Set(), views: new Map(),
     projects: coalesce(() => loadProjects(c)), sessions: coalesce(() => loadSessions(c)),
+    remoteRuntimes: coalesce(() => readRemoteRuntimes(c)),
     syncPeer: coalesce(() => syncPeer(c)),
   };
   connections.set(hostId, connection);
@@ -1127,7 +1128,11 @@ export async function refreshReferences() {
 
 /** 读取项目所在电脑的出站 Runtime，创建和交接仍发给项目所在电脑。 */
 export async function loadRemoteRuntimes(hostId: string): Promise<void> {
-  const c = clientFor(hostId);
+  await connections.get(hostId)?.remoteRuntimes();
+}
+
+async function readRemoteRuntimes(c: ProtocolClient): Promise<void> {
+  const { hostId } = c;
   if (!c.features.remoteRun) return;
   try {
     const { runtimes } = await c.request({ type: "ListRemoteRuntimes" });

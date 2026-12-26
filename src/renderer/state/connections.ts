@@ -16,6 +16,7 @@ export interface Connection {
   views: Map<string, { ref: ViewRef; count: number }>;
   projects(): Promise<void>;
   sessions(): Promise<void>;
+  remoteRuntimes(): Promise<void>;
   syncPeer(): Promise<void>;
   demo?: MockDaemon;
 }
