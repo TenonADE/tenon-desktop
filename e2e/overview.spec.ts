@@ -120,7 +120,8 @@ test("任务概览 · 大字号的正文栏更宽，放不下时收成弹层，�
       await page.getByRole("radio", { name, exact: true }).click();
       await page.getByRole("button", { name: "返回", exact: true }).click();
     };
-    await resize(page, 1500, 800);
+    // 侧栏 308 px，剩余宽度能并排显示标准正文和概览，但放不下大字号正文。
+    await resize(page, 1420, 800);
     await showOlder(page);
     await open(page, "登录改成验证码方式");
     await expect(card(page)).toBeVisible();
