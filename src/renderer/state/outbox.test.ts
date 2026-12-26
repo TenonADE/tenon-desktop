@@ -1,9 +1,11 @@
 // 发送、插话和排队：连一个可控的模拟 daemon，重点是断线、抢跑和重启时不丢字、不重发。
-import type { Runtime } from "@tenonade/protocol";
+import type { Runtime, SendTurn, SteerTurn } from "@tenonade/protocol";
+import { MAX_LINE_BYTES } from "../../shared/bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastError, toastManager } from "../components/ui/toast";
 import { CHUNK } from "../lib/attachments";
-import { attachFiles, attachmentBlob, attachmentBlock, removeAttachment, retryAttachment, saveAttachment } from "./attachments";
+import { MAX_TEXT } from "../lib/text";
+import { attachFiles, attachInput, attachText, attachmentBlob, attachmentBlock, removeAttachment, retryAttachment, saveAttachment } from "./attachments";
 import { clientFor } from "./connections";
 import type { Pick } from "../lib/question-batch";
 import { commandError, itemsOf, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
@@ -1038,4 +1040,103 @@ it("历史附件缓存限制为 32 份，保存启用系统下载并释放地址
   } finally {
     revoked.mockRestore();
   }
+});
+
+describe("长文字", () => {
+  const longText = "长".repeat(MAX_TEXT / 3) + "。";
+  const input = () => state().hosts.local.inputs[id];
+  const idle = async () => {
+    await setup();
+    finish();
+    await until(() => slice().activeTurnId === undefined);
+    vi.mocked(toastError).mockClear();
+  };
+
+  it("刚好到上限的照常发送，超过一个字就拦住；转成附件后引用还在，补一句能发", async () => {
+    await idle();
+    void say(longText.slice(0, -1));
+    await until(() => said().length === 2 && slice().activeTurnId !== undefined);
+    finish();
+    await until(() => slice().activeTurnId === undefined);
+
+    const other = daemon.createSession("p", "r", { title: "旧任务" }).id;
+    const text = "参考 @旧任务 " + longText;
+    setInput(id, { text, mentions: [{ id: other, title: "旧任务" }] });
+    await sendInput(id);
+    expect(toastError).toHaveBeenCalledOnce();
+    expect(input()?.text).toBe(text);
+    expect(said()).toHaveLength(2);
+
+    attachInput(id);
+    expect(input()).toMatchObject({ text: "@旧任务 ", mentions: [{ id: other }], attachments: [{ name: "长文字.txt", mimeType: "text/plain" }] });
+    await until(() => !Object.keys(uploads.getState()).length);
+    const file = files()[0]!;
+    expect(await (await attachmentBlob("local", file)).text()).toBe(text);
+    setInput(id, { ...input()!, text: "@旧任务 总结一下" });
+    await sendInput(id);
+    await until(() => said().length === 3);
+    expect(itemsOf(daemon.sessions.get(id)!.log).at(-1)).toMatchObject({ text: "@旧任务 总结一下", attachments: [file], references: [other] });
+  });
+
+  it("插话和交接也拦住，内容留在输入框", async () => {
+    await setup();
+    await say(longText);
+    expect(input()?.text).toBe(longText);
+    expect(queue()).toEqual([]);
+    finish();
+    await until(() => slice().activeTurnId === undefined);
+    pickHandoff(id, { runtimeId: "b", remote: undefined });
+    await sendHandoff(id);
+    expect(input()?.text).toBe(longText);
+    expect(daemon.received.some((m) => m.type === "Request" && m.command.type === "Handoff")).toBe(false);
+    cancelHandoff(id);
+  });
+
+  it("名字不重复；附件满了就不转，文字不动", async () => {
+    await idle();
+    setInput(id, { text: longText, mentions: [] });
+    expect(attachText(id, longText)).toBe(true);
+    expect(attachText(id, longText + "二")).toBe(true);
+    expect(files().map(({ name }) => name)).toEqual(["长文字.txt", "长文字 2.txt"]);
+    await until(() => !Object.keys(uploads.getState()).length);
+    attachFiles(id, Array.from({ length: 18 }, (_, n) => new File([`${n}`], `${n}.txt`)));
+    attachInput(id);
+    expect(files()).toHaveLength(20);
+    expect(input()?.text).toBe(longText);
+    expect(toastError).toHaveBeenCalledOnce();
+    await until(() => !Object.keys(uploads.getState()).length);
+  });
+
+  it.each(["SendTurn", "SteerTurn"] as const)("旧版本留下的超长 %s 不再断线重连，退回输入框，后面的停住", async (type) => {
+    await idle();
+    const huge = "长".repeat(400_000);
+    const sent = { type, sessionId: id, text: huge, ...(type === "SteerTurn" && { turnId: "old" }) } as SendTurn | SteerTurn;
+    // 和主进程一样，收到超长的帧就断开。
+    const { open } = daemon;
+    daemon.open = async (handlers, route) => {
+      const transport = await open(handlers, route);
+      return { ...transport, send: (line) => new TextEncoder().encode(line).length > MAX_LINE_BYTES ? daemon.dropConnections() : transport.send(line) };
+    };
+    updateOutbox(id, () => ({ items: [{ id: "old", text: huge, mentions: [], sent, direct: type === "SendTurn" }, { id: "next", text: "下一条", mentions: [] }] }));
+    flushInputs();
+    await connect();
+    await until(() => input()?.text === huge);
+    const hellos = () => daemon.received.filter((m) => m.type === "Hello").length;
+    const before = hellos();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(hellos()).toBe(before);
+    expect(state().hosts.local.connection.status).toBe("open");
+    expect(state().hosts.local.outbox[id]).toMatchObject({ paused: true, items: [{ text: "下一条" }] });
+    expect(said()).toEqual(["第一句"]);
+    expect(slice().sending).toBe(false);
+  });
+
+  it("旧版本排队、还没发过的长文字轮到时退回输入框", async () => {
+    await setup();
+    updateOutbox(id, () => ({ items: [{ id: "old", text: longText, mentions: [] }] }));
+    finish();
+    await until(() => input()?.text === longText);
+    expect(queue()).toEqual([]);
+    expect(said()).toEqual(["第一句"]);
+  });
 });

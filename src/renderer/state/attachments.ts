@@ -130,10 +130,11 @@ async function prepare(id: string, job: Upload): Promise<Attachment | undefined>
   }
 }
 
-export function attachFiles(key: string, files: File[]): void {
+/** 返回是否加上了至少一个，没加上的已提示原因。 */
+export function attachFiles(key: string, files: File[]): boolean {
   const state = useApp.getState();
   const host = inputHost(state, key);
-  if (!host) return;
+  if (!host) return false;
   const blocked = attachmentBlock(state, key);
   const input = host.inputs[key] ?? { text: "", mentions: [] };
   const attachments = [...(input.attachments ?? [])];
@@ -151,10 +152,26 @@ export function attachFiles(key: string, files: File[]): void {
     attachments.push(meta(id, file));
     jobs[id] = { hostId: host.id, key, file, status: { progress: 0 } };
   }
-  if (attachments.length === (input.attachments?.length ?? 0)) return;
+  if (attachments.length === (input.attachments?.length ?? 0)) return false;
   uploads.setState(jobs);
   setInput(key, { ...input, attachments }, host.id);
   prepareAll(jobs);
+  return true;
+}
+
+/** 把一段长文字加成 .txt 附件，返回是否加上。 */
+export function attachText(key: string, text: string): boolean {
+  const names = inputHost(useApp.getState(), key)?.inputs[key]?.attachments?.map(({ name }) => name) ?? [];
+  let name = t("long.file", { number: "" });
+  for (let n = 2; names.includes(name); n++) name = t("long.file", { number: ` ${n}` });
+  return attachFiles(key, [new File([text], name, { type: "text/plain" })]);
+}
+
+/** 把输入框里的文字转成附件。引用靠正文里的 @ 保留，留在输入框里。 */
+export function attachInput(key: string): void {
+  const input = inputHost(useApp.getState(), key)?.inputs[key];
+  if (!input || !attachText(key, input.text)) return;
+  setInput(key, { text: input.mentions.map(({ title }) => `@${title} `).join(""), mentions: input.mentions });
 }
 
 let preparing = Promise.resolve();
