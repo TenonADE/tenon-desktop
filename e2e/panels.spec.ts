@@ -54,6 +54,32 @@ async function say(page: Page, text: string) {
   await web(page).locator("#send").click();
 }
 
+test("关掉最后一个标签自动收起右侧边栏，窄窗口回到对话", async () => {
+  await withDesktop("last-panel", async (start, home, electron) => {
+    prepare(home);
+    const daemon = await startDaemon(home);
+    try {
+      install(home);
+      const page = await start();
+      await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
+      const side = sidebar(page);
+      const resize = (size: number) => electron().evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 760), size);
+      for (const width of [1280, 760]) {
+        await resize(width);
+        await page.keyboard.press(`${key}+Backslash`);
+        await side.getByRole("button", { name: "列表" }).click();
+        if (width === 1280) await side.getByRole("button", { name: "最大化" }).click();
+        await expect(side.getByRole("button", { name: "返回对话" })).toBeVisible();
+        await side.getByRole("button", { name: "关闭 列表" }).click();
+        await expect(side).toBeHidden();
+        await shot(page, "last-panel-" + width);
+      }
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
 test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快捷键、停用与崩溃", async () => {
   test.setTimeout(120_000);
   await withDesktop("panels", async (start, home, electron) => {
@@ -321,6 +347,8 @@ test("web 面板 · 沙箱不能联网、读桌面端或打开网址，大量输
       await page.waitForTimeout(500);
       expect(reached).toBe(0);
       await sidebar(page).getByRole("button", { name: /^关闭 / }).click();
+      await expect(sidebar(page)).toBeHidden();
+      await page.keyboard.press(`${key}+Backslash`);
       await sidebar(page).getByRole("button", { name: "网页" }).click();
       await expect(web(page).locator("#cwd")).toHaveText(/sample/);
 

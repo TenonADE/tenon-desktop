@@ -24,6 +24,18 @@ beforeEach(() => {
 });
 afterAll(() => connections.clear());
 
+it("关闭右侧最后一页时收起，保留其他标签和切换项目时的打开状态", () => {
+  const second = { ...tab, id: "other", state: undefined };
+  const current = () => usePanels.getState().places[place.key]!;
+  updatePlace(place.key, () => ({ tabs: [tab, second] }));
+  closeTab(place, { ...tab, state: undefined });
+  expect(current()).toMatchObject({ open: true, active: second.id, tabs: [second] });
+  switchProject(place, second, "another");
+  expect(current()).toMatchObject({ open: true, tabs: [{ projectId: "another" }] });
+  closeTab(place, current().tabs[0]!);
+  expect(current()).toMatchObject({ open: false, tabs: [], active: undefined });
+});
+
 it("流还没就绪时关闭，就绪后发 closed，不另外打开", async () => {
   const opened = Promise.withResolvers<PanelStream>();
   const live = { opened: opened.promise };

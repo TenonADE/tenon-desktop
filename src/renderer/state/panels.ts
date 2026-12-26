@@ -263,25 +263,35 @@ async function sendClosed(closing: Closing, opened?: Promise<PanelStream>): Prom
   }
 }
 
-export function closeTab(place: Place, tab: PanelTab): void {
+function releaseTab(place: Place, tab: PanelTab): void {
   const live = livePanels.get(tab.id);
   const { pluginId, viewId, state } = tab;
   const { hostId } = place;
   if (live) live.closing = true;
   void sendClosed({ hostId, command: { type: "OpenPluginPanel", pluginId, viewId, ...panelContext(place, tab), state } }, live?.opened);
+  usePanels.setState(({ badges, targets }) => ({ badges: without(badges, tab.id), targets: without(targets, tab.id) }));
+}
+
+export function closeTab(place: Place, tab: PanelTab): void {
+  releaseTab(place, tab);
   updatePlace(place.key, ({ tabs, active }) => {
     const at = tabs.findIndex((item) => item.id === tab.id);
-    const rest = tabs.filter((item) => item.id !== tab.id);
+    if (at < 0) return {};
+    const rest = tabs.toSpliced(at, 1);
+    if (!rest.length) return { tabs: rest, active: undefined, open: false };
     return { tabs: rest, active: active === tab.id ? (rest[at] ?? rest.at(-1))?.id : active };
   });
-  usePanels.setState(({ badges, targets }) => ({ badges: without(badges, tab.id), targets: without(targets, tab.id) }));
+  if (!usePanels.getState().places[place.key]!.open && currentPlace().key === place.key) {
+    usePanels.setState({ panelFirst: false, maximized: false });
+  }
 }
 
 /** 把总管里的一个面板换到另一个项目：原来的关掉，在同一位置重新打开。 */
 export function switchProject(place: Place, tab: PanelTab, projectId: string | undefined): void {
-  const at = usePanels.getState().places[place.key]!.tabs.indexOf(tab);
+  const at = usePanels.getState().places[place.key]!.tabs.findIndex(item => item.id === tab.id);
+  if (at < 0) return;
   const { pluginId, viewId } = tab;
-  closeTab(place, tab);
+  releaseTab(place, tab);
   const next = { id: crypto.randomUUID(), pluginId, viewId, projectId };
-  updatePlace(place.key, ({ tabs }) => ({ active: next.id, tabs: tabs.toSpliced(at, 0, next) }));
+  updatePlace(place.key, ({ tabs }) => ({ active: next.id, tabs: tabs.toSpliced(at, 1, next) }));
 }
