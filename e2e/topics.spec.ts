@@ -197,8 +197,20 @@ test("模拟 daemon · 交回：两边互相跳到对应的一次，旧的标为
     await expect(handed.first()).toContainText("已有更新");
     await expect(handed.last()).toContainText("第 2 次交回");
     await expect(handed.last()).not.toContainText("已有更新");
-    await handed.last().getByRole("button", { name: "查看内容" }).click();
-    await expect(page.getByText("回滚由谁拍板")).toBeInViewport();
+    // 展开时标题留在原位，结论直接可见。放不下的遗留问题可以往下滚动查看。
+    const card = handed.last();
+    const top = (await card.boundingBox())!.y;
+    await card.getByRole("button", { name: "查看内容" }).click();
+    const conclusion = card.getByText(/官网和安装包分开发，官网先上线，观察一天。\s*安装包先放 5% 用户，没有新增崩溃再全量。/);
+    const issue = card.getByText("回滚由谁拍板");
+    await expect(conclusion).toBeInViewport({ ratio: 1 });
+    await expect(issue).toBeVisible();
+    await expect(issue).not.toBeInViewport({ ratio: 1 });
+    expect(Math.abs((await card.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+    await page.locator(".tn-feed").hover();
+    await page.mouse.wheel(0, 180);
+    await expect(issue).toBeInViewport({ ratio: 1 });
+    expect((await card.boundingBox())!.y).toBeLessThan(top);
     await shots(page, "handed");
 
     await page.setViewportSize({ width: 1280, height: 520 });
