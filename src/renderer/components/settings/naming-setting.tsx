@@ -10,7 +10,7 @@ import { SettingsDetailHeader, SettingsGroup, SettingsNavRow } from "./group";
 
 export type AssistKind = "naming" | "suggestion";
 
-/** 只能用自带的标题和建议，不能单独调用来生成的助手。 */
+/** 只能用自带的标题和建议，不能单独调用来生成的 Agent。 */
 const OWN_ONLY = ["agy", "grok", "cursor"];
 
 /** 一级列表右侧显示的当前模式摘要。 */

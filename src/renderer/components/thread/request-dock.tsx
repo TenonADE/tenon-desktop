@@ -156,7 +156,7 @@ const RULE_LABEL = {
 } as const;
 const SCOPE_LABEL = { session: "approval.scopeSession", project: "approval.scopeProject", user: "approval.scopeUser" } as const;
 
-/** 选了不只允许一次的选项后，助手会记住什么、对哪个范围生效。 */
+/** 选了不只允许一次的选项后，Agent 会记住什么、对哪个范围生效。 */
 function GrantNote({ grant }: { grant: ApprovalGrant }) {
   const t = useT();
   const what = [

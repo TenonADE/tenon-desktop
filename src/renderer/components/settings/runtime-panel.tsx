@@ -1,4 +1,4 @@
-// 设置里的助手列表与二级详情页：探测状态与刷新、3 档额度展示、CLI 检查更新和更新、可用模型列表。
+// 设置里的 Agent 列表与二级详情页：探测状态与刷新、3 档额度展示、CLI 检查更新和更新、可用模型列表。
 import type { QuotaWindow, Runtime, RuntimeUpdateInfo } from "@tenonade/protocol";
 import { ArrowsClockwiseIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
@@ -42,7 +42,7 @@ export function sortRuntimes(runtimes: readonly Runtime[]): Runtime[] {
   return runtimes.toSorted((a, b) => STATUS_ORDER[discoveryOf(a)] - STATUS_ORDER[discoveryOf(b)]);
 }
 
-/** 列表与详情里展示的助手名称：同一 harness 多账号或非 default 时拼出 accountId。 */
+/** 列表与详情里展示的 Agent 名称：同一 harness 多账号或非 default 时拼出 accountId。 */
 export function runtimeDisplayName(runtime: Runtime, runtimes: readonly Runtime[]): string {
   const count = runtimes.filter((item) => item.harness === runtime.harness).length;
   const base = capitalize(runtime.harness);
@@ -124,7 +124,7 @@ function ListRight({ runtime }: { runtime: Runtime }) {
   return null;
 }
 
-/** 助手一级列表：合入同一张卡片，点行进入二级详情。 */
+/** Agent 一级列表：合入同一张卡片，点行进入二级详情。 */
 export function RuntimePanel({ host, onOpen }: { host: HostState; onOpen(runtimeId: string): void }) {
   const t = useT();
   const [refreshingAll, setRefreshingAll] = useState(false);
@@ -363,7 +363,7 @@ function CliUpdateCard({ hostId, runtime, online }: { hostId: string; runtime: R
   );
 }
 
-/** 助手二级详情页：身份头、异常提示、额度、程序更新、可用模型。 */
+/** Agent 二级详情页：身份头、异常提示、额度、程序更新、可用模型。 */
 export function RuntimeDetail({ host, runtime, onBack }: { host: HostState; runtime: Runtime; onBack(): void }) {
   const t = useT();
   const [busy, run] = useBusy();

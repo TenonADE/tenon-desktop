@@ -25,7 +25,7 @@ import { SearchList } from "./search-list";
 import { useTarget } from "./target";
 import { ToolButton } from "./tool-button";
 
-/** 重新探测一个助手。 */
+/** 重新探测一个 Agent。 */
 export function RefreshButton({ hostId, runtimeId }: { hostId: string; runtimeId: string }) {
   const t = useT();
   const [refreshing, setRefreshing] = useState(false);
@@ -54,11 +54,11 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   items[(at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
 }
 
-/** 左列：这台电脑上的助手，以及其他电脑上的助手。新任务、还没开始的话题和可以交接的对话里选。 */
+/** 左列：这台电脑上的 Agent，以及其他电脑上的 Agent。新任务、还没开始的话题和可以交接的对话里选。 */
 export function Assistants({ hostId, picked: { runtimeId, remote }, remotes = false, enabling, blocked, onPick, onEnabling }: {
   hostId: string;
   picked: Pick<Draft, "runtimeId" | "remote">;
-  /** 列出其他电脑上的助手。 */
+  /** 列出其他电脑上的 Agent。 */
   remotes?: boolean;
   enabling?: RuntimeChoice;
   /** 不能选的原因。 */
@@ -161,7 +161,7 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
   const set = (next: string | boolean | undefined) => onChange(withOption(config, option.id, next));
   if (option.type === "boolean") return <Toggle label={label} checked={value === true} onChange={set} />;
   const options = option.options.map((item) => ({ value: item.id, label: choiceLabel(option, item) }));
-  // 助手没说默认是哪一档时，才需要一个“默认”。
+  // Agent 没说默认是哪一档时，才需要一个“默认”。
   if (option.defaultValue === undefined) options.unshift({ value: "", label: t("option.default") });
   const props = { label, options, value: typeof value === "string" ? value : "", onChange: (next: string) => set(next || undefined) };
   return (
@@ -172,10 +172,10 @@ function Option({ option, config, onChange }: { option: ModelOptionDescriptor; c
   );
 }
 
-/** 右列：选中助手的模型清单和模型选项。 */
+/** 右列：选中 Agent 的模型清单和模型选项。 */
 export function Models({ hostId, peerId, runtime, config, note, onChange }: {
   hostId: string;
-  /** 助手在其他电脑上时是哪一台。 */
+  /** Agent 在其他电脑上时是哪一台。 */
   peerId?: string | undefined;
   runtime: Runtime; config: SessionConfig; note?: string | undefined; onChange(change: SessionConfig): void;
 }) {
@@ -231,14 +231,14 @@ export function Models({ hostId, peerId, runtime, config, note, onChange }: {
 
 interface Choice {
   hostId: string;
-  /** 已有任务的 ID，名字取它自己的助手。 */
+  /** 已有任务的 ID，名字取它自己的 Agent。 */
   taskId?: string | null;
   picked: Pick<Draft, "runtimeId" | "remote">;
   runtime: Runtime | undefined;
   config: SessionConfig;
 }
 
-/** 按钮上的名字：显示实际会用的模型，助手没说明默认模型时显示助手。新任务选了其他电脑时带上电脑名。 */
+/** 按钮上的名字：显示实际会用的模型，Agent 没说明默认模型时显示 Agent。新任务选了其他电脑时带上电脑名。 */
 function useLabel({ hostId, taskId, picked: { runtimeId, remote }, runtime, config }: Choice): string {
   const t = useT();
   const model = activeModel(runtime, config)?.label;
@@ -257,7 +257,7 @@ function useLabel({ hostId, taskId, picked: { runtimeId, remote }, runtime, conf
 
 type PopoverState = Pick<ComponentProps<typeof Popover>, "open"> & { onOpenChange?(open: boolean): void };
 
-/** 输入框里选助手、模型和深度。已有任务改模型和选项随下一轮生效，换助手等发送时交接。 */
+/** 输入框里选 Agent、模型和深度。已有任务改模型和选项随下一轮生效，换 Agent 等发送时交接。 */
 export function AssistantPicker(popover: PopoverState) {
   const t = useT();
   const { runtime, config } = useTarget();
@@ -274,7 +274,7 @@ export function AssistantPicker(popover: PopoverState) {
     if (taskId) return pickHandoff(taskId, { runtimeId, remote });
     const { sessions } = useApp.getState();
     const next = composerHost(useApp.getState()).runtimes.find(({ id }) => id === runtimeId);
-    // 话题换助手时，放行方式仍沿用主对话的。
+    // 话题换 Agent 时，放行方式仍沿用主对话的。
     const carried = draft.topic && next && carryMode(next, sessions[draft.topic.mainId]?.session?.config.permissionMode);
     setDraft({ runtimeId, remote, config: carried });
   };
@@ -288,10 +288,10 @@ export function AssistantPicker(popover: PopoverState) {
 }
 
 type AssistantOptionsProps = Choice & {
-  /** 列出其他电脑上的助手。 */
+  /** 列出其他电脑上的 Agent。 */
   remotes: boolean;
   note?: string | undefined;
-  /** 省略时不能换助手，只能改模型和选项。 */
+  /** 省略时不能换 Agent，只能改模型和选项。 */
   onPick: ((choice: RuntimeChoice) => void) | undefined;
   onChange(change: SessionConfig): void;
 };

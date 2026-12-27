@@ -160,7 +160,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     for (const name of ["基本", "负责项目", "权限", "记忆与插件"]) await expect(view.getByRole("region", { name })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "tenon", exact: true })).toBeChecked();
     await expect(view.getByRole("checkbox", { name: "tenon", exact: true })).toBeEnabled();
-    // 所在电脑、换助手和本机项目分组都带本机标识，其他电脑不带。
+    // 所在电脑、换 Agent 和本机项目分组都带本机标识，其他电脑不带。
     await expect(localMark(view.getByRole("region", { name: "基本" }))).toHaveCount(2);
     const projects = view.getByRole("region", { name: "负责项目" });
     await expect(localMark(projects.getByRole("group", { name: "本机", exact: true }))).toBeVisible();
@@ -174,7 +174,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await expect(view).toHaveCount(0);
     expect(await feed.evaluate((node) => node.scrollTop)).toBe(before);
 
-    // /handoff 对总管打开同一页，能换助手。
+    // /handoff 对总管打开同一页，能换 Agent。
     await conversation(page).fill("/handoff");
     await conversation(page).press("Enter");
     await expect(view.getByRole("button", { name: "选择目标" })).toBeVisible();
@@ -189,7 +189,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await expect(name).toHaveValue("导出负责人");
 
     // 放行方式和对话里的是同一项。
-    await view.getByRole("region", { name: "权限" }).getByRole("button", { name: /^(跟随|每一步|改文件|让助手)/ }).click();
+    await view.getByRole("region", { name: "权限" }).getByRole("button", { name: /^(跟随|每一步|改文件|让 Agent)/ }).click();
     await page.getByRole("menuitemradio", { name: /^改文件不用问/ }).click();
     await expect(view.getByRole("button", { name: "改文件不用问" })).toBeVisible();
 
@@ -210,8 +210,8 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
     await agentSettings(page);
     await expect(view.getByRole("checkbox", { name: "使用 Memory" })).toBeDisabled();
-    await expect(view.getByRole("checkbox", { name: "允许助手交办任务" })).toBeDisabled();
-    await expect(view.getByText("这一轮结束后才能换助手继续")).toBeVisible();
+    await expect(view.getByRole("checkbox", { name: "允许 Agent 交办任务" })).toBeDisabled();
+    await expect(view.getByText("这一轮结束后才能换 Agent 继续")).toBeVisible();
     await expect(view.getByText("等这次回复结束后再整理")).toBeVisible();
     await approval(page).selectOption("off");
     await expect(approval(page)).toHaveValue("off");
@@ -282,7 +282,7 @@ test("模拟 daemon · 新建 Domo：不预选项目，取消不留下，旧版�
   });
 });
 
-test("模拟 daemon · 新建 Domo：助手和模型在同一弹窗选择，返回保留表单", async () => {
+test("模拟 daemon · 新建 Domo：Agent 和模型在同一弹窗选择，返回保留表单", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const form = await openNewAgent(page);
@@ -291,7 +291,7 @@ test("模拟 daemon · 新建 Domo：助手和模型在同一弹窗选择，返�
     await form.getByRole("button", { name: /^角色说明/ }).click();
     await role(page).fill("负责发布计划");
     await form.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
-    const picker = page.getByRole("dialog", { name: "助手和模型", exact: true });
+    const picker = page.getByRole("dialog", { name: "Agent 和模型", exact: true });
     await expect(page.getByRole("dialog")).toHaveCount(1);
     await expect(form).toBeHidden();
     const search = picker.getByRole("combobox", { name: "找模型" });
@@ -463,7 +463,7 @@ test("模拟 daemon · Domo 设置页截图：中英文、深浅色、窄窗口"
     await page.setViewportSize({ width: 760, height: 900 });
     await shot(page, "super-agent-en-dark-narrow");
     await open("zh", false);
-    await expect(page.getByRole("region", { name: "权限" }).getByText("跟随助手")).toBeVisible();
+    await expect(page.getByRole("region", { name: "权限" }).getByText("跟随 Agent")).toBeVisible();
     await shot(page, "super-agent-zh-light-narrow");
     await page.getByRole("region", { name: "记忆与插件" }).scrollIntoViewIfNeeded();
     await shot(page, "super-agent-zh-light-narrow-bottom");

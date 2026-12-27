@@ -67,7 +67,7 @@ it("知道默认模型时不再列出 default 别名，已经选了它的除外"
   expect(ids()).toEqual(["default", "opus", "sonnet"]);
 });
 
-it("默认项写出实际会用的模型，助手没说明或清单里没有时只写默认模型", () => {
+it("默认项写出实际会用的模型，Agent 没说明或清单里没有时只写默认模型", () => {
   const models = [{ id: "opus", label: "Opus 5.6", optionDescriptors: [] }];
   const named = (defaultModelId?: string) => defaultModelName({ models, defaultModelId } as unknown as Runtime);
   expect(named("opus")).toBe("默认（Opus 5.6）");

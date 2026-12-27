@@ -77,16 +77,16 @@ export function handoffChoices(
   return { local: others(local), remote: others(remote) };
 }
 
-/** 远程执行的两台电脑和所用的助手。 */
+/** 远程执行的两台电脑和所用的 Agent。 */
 export interface RemotePlace {
-  /** 助手所在的电脑。 */
+  /** Agent 所在的电脑。 */
   computer: string;
   /** 项目所在的电脑。 */
   host: string;
   name: string;
 }
 
-/** 用不了其他电脑上的助手时，daemon 给的错误码。 */
+/** 用不了其他电脑上的 Agent 时，daemon 给的错误码。 */
 const ERRORS: Record<string, MessageKey> = {
   RemoteExecutionDisabled: "remote.disabled",
   RemoteFullAccessRequired: "remote.needsFull",

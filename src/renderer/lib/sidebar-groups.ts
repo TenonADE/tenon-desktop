@@ -169,7 +169,7 @@ export const inProjectGroup = ({ chats, folders }: ProjectGroup): TaskNode[] => 
 export const inHost = ({ pins, groups, folders }: HostTasks): TaskNode[] => [...pins, ...groups.flatMap(inProjectGroup), ...folders.flatMap(inFolder)];
 
 /**
- * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子助手，以及同一个文件夹里派出的子任务归到父任务下；
+ * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子 Agent，以及同一个文件夹里派出的子任务归到父任务下；
  * 其他项目派出的在自己的项目里单独列出，总管派出的只列用户置顶的。需要用户处理的不进稍后提醒。
  */
 export function sortTasks(order: string[], sessions: Sessions, { agents, dispatched, folders, snoozed, needs, activeAt }: {

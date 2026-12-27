@@ -24,7 +24,7 @@ export function rankCommand({ name, description }: InputCommand, query: string):
   return description?.toLowerCase().includes(needle) ? 2 : undefined;
 }
 
-/** 助手自带的常用命令换成界面语言的说明。用户自己装的技能可能重名，和不认得的一样保留原文。 */
+/** Agent 自带的常用命令换成界面语言的说明。用户自己装的技能可能重名，和不认得的一样保留原文。 */
 export function describeCommand(command: InputCommand): InputCommand {
   const key = `command.builtin.${command.name}`;
   return command.source === "runtime" && hasMessage(key) ? { ...command, description: translate(key) } : command;

@@ -40,7 +40,7 @@ it("待授权的档位、失败原因和需用户决定的事项无需展开详�
     permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access" },
   } });
   expect(waiting).toContain("等待授权");
-  expect(waiting).toContain("让助手自己判断 → 完全放手");
+  expect(waiting).toContain("让 Agent 自己判断 → 完全放手");
 
   const failed = card({
     reason: "测试运行失败",
@@ -54,7 +54,7 @@ it("待授权的档位、失败原因和需用户决定的事项无需展开详�
 it("没有提交结论时，有回复、只有原因、什么都没有用同一句说明", () => {
   for (const [receipt, below] of [[{ text: "全文" }, "全文"], [{ text: "", reason: "Runtime exited" }, "Runtime exited"], [{ text: "" }, "（无回复）"]] as const) {
     const html = card({ ...receipt, summary: { submitted: false, text: receipt.text } });
-    expect(html).toContain(">助手没有提交结论</p>");
+    expect(html).toContain(">Agent 没有提交结论</p>");
     expect(html).toContain(below);
   }
 });

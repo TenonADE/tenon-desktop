@@ -64,7 +64,7 @@ test("模拟 daemon · 命令太长时只截命令，用时和前面的摘要保
   });
 });
 
-test("模拟 daemon · 助手自带的提问：选项的说明直接写出来", async () => {
+test("模拟 daemon · Agent 自带的提问：选项的说明直接写出来", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await send(page, "来一个带说明的提问");
@@ -78,16 +78,16 @@ test("模拟 daemon · 助手自带的提问：选项的说明直接写出来", 
   });
 });
 
-test("模拟 daemon · 默认项写出实际模型；助手运行中 @ 任务直接插话", async () => {
+test("模拟 daemon · 默认项写出实际模型；Agent 运行中 @ 任务直接插话", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const box = page.getByRole("textbox", { name: "消息" });
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("option")).toHaveText([/^跟随默认现在用 Opus 5.6/, /^Opus 5.6/, /^Sonnet 5.6/, /^Haiku 5.5/]);
     await shot(page, "default-model-light");
-    // 没有说明默认模型的助手保持原样。
+    // 没有说明默认模型的 Agent 保持原样。
     await page.getByRole("menuitemradio", { name: /codex/i }).first().click();
-    await expect(page.getByRole("option", { name: /^跟随默认 由助手自己决定/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /^跟随默认 由 Agent 自己决定/ })).toBeVisible();
     await page.getByRole("menuitemradio", { name: /claude/i }).first().click();
     await page.keyboard.press("Escape");
 
@@ -108,7 +108,7 @@ test("模拟 daemon · 基础说明按电脑分别开关", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "助手", exact: true }).click();
+    await page.getByRole("button", { name: "Agent", exact: true }).click();
     const group = page.getByRole("region", { name: "基础说明与提问" });
     const base = group.getByRole("checkbox", { name: "附上基础说明" });
     const computer = page.getByRole("combobox", { name: "设置哪台电脑" });

@@ -1,4 +1,4 @@
-// 用量明细：对话占用、缓存、token、费用、最近的请求和额度。助手没有报告的数据不显示。
+// 用量明细：对话占用、缓存、token、费用、最近的请求和额度。Agent 没有报告的数据不显示。
 import type { QuotaWindow, UsageRecord } from "@tenonade/protocol";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";

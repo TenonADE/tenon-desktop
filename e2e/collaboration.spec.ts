@@ -145,8 +145,8 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
 test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () => {
   await collaboration(async (page, home) => {
     const runtime = (tenon(home, "runtime", "list") as ListRuntimesResult).runtimes.find((r) => r.harness === "pi")!;
-    await page.getByRole("button", { name: "让助手自己判断", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: /^让助手自己判断/ }).click();
+    await page.getByRole("button", { name: "让 Agent 自己判断", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: /^让 Agent 自己判断/ }).click();
     await send(page, "核对项目");
     await expect(page.getByRole("main").getByText("完成：核对项目")).toBeVisible();
     const parent = sessions(home)[0]!;
@@ -155,7 +155,7 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     const action = (name: string) => page.getByRole("button", { name, exact: true });
     expect(delegate("拒绝任务").state).toBe("queued");
     await expect(action("允许本对话")).toBeInViewport();
-    await expect(page.getByText("当前对话为「让助手自己判断」。创建 Pi 任务需要「完全放手」。")).toBeVisible();
+    await expect(page.getByText("当前对话为「让 Agent 自己判断」。创建 Pi 任务需要「完全放手」。")).toBeVisible();
     await shot(page, "collaboration-permission");
     await action("拒绝").click();
     await expect(action("拒绝")).toHaveCount(0);

@@ -59,7 +59,7 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
   });
 });
 
-test("远程执行 · 授权升降档时刷新已打开的助手设置和新对话选择器", async () => {
+test("远程执行 · 授权升降档时刷新已打开的 Agent 设置和新对话选择器", async () => {
   await withDesktop("remote-access", async (start, home) => {
     const homeB = join(home, "b");
     mkdirSync(homeB);
@@ -76,8 +76,8 @@ test("远程执行 · 授权升降档时刷新已打开的助手设置和新对�
       const grant = (access: PeerGrant["access"]) => tenon(homeB, "peer", "grant", "--access", access, "--", peerId);
       const page = await start();
       await page.getByRole("button", { name: "设置", exact: true }).click();
-      await page.getByRole("button", { name: "助手", exact: true }).click();
-      const group = page.getByRole("region", { name: "其他电脑上的助手" }).getByRole("group", { name: "b-host" });
+      await page.getByRole("button", { name: "Agent", exact: true }).click();
+      const group = page.getByRole("region", { name: "其他电脑上的 Agent" }).getByRole("group", { name: "b-host" });
       const toggle = group.getByRole("checkbox");
       await expect(toggle).toBeEnabled();
       grant("read-only");
@@ -111,7 +111,7 @@ test("远程执行 · 授权升降档时刷新已打开的助手设置和新对�
   });
 });
 
-test("远程执行 · 选另一台电脑的助手时原地开启，随后能在那台电脑上跑，也能启用那台的 Domo", async () => {
+test("远程执行 · 选另一台电脑的 Agent 时原地开启，随后能在那台电脑上跑，也能启用那台的 Domo", async () => {
   await withDesktop("remote", async (start, home) => {
     const homeB = join(home, "b");
     const repo = join(home, "work");
@@ -157,7 +157,7 @@ test("远程执行 · 选另一台电脑的助手时原地开启，随后能在�
       await expect(review).toBeVisible();
       await shot(page, "remote-commands-session");
       await box.fill("");
-      // 交接前的草稿应当使用新选的助手。
+      // 交接前的草稿应当使用新选的 Agent。
       await page.getByRole("button", { name: "Worker", exact: true }).click();
       await page.getByRole("menuitemradio", { name: "lead/e2e" }).click();
       await page.keyboard.press("Escape");
@@ -356,7 +356,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
 
       // 父卡片显示目标机、实际权限、授权档和待办数量，基线短号在任务详情里。
       const card = page.getByRole("button", { name: "交给 Worker · b-host" });
-      for (const text of ["等待输入", "权限：让助手自己判断", "授权：协作", "待审批 1", "到 b-host 上处理"]) {
+      for (const text of ["等待输入", "权限：让 Agent 自己判断", "授权：协作", "待审批 1", "到 b-host 上处理"]) {
         await expect(card).toContainText(text);
       }
       const details = page.getByRole("button", { name: "任务详情" });

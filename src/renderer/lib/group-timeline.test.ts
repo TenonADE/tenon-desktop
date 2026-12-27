@@ -39,7 +39,7 @@ it("只给旧记录的第一条消息补开轮时间，插话用自己的发送�
   expect(sentAt({ ...second, startedAt: 3100 }, entries, times)).toBe(3100);
 });
 
-it("同轮连续补录的已完成子助手收成一行，保留结果、顺序和回复末行", () => {
+it("同轮连续补录的已完成子 Agent 收成一行，保留结果、顺序和回复末行", () => {
   const done = (id: string, turnId = "t1") => ({
     type: "subagent" as const, id, turnId, childSessionId: id, status: "completed" as const,
     task: "", result: "完成 " + id, reason: "Original subtask text unavailable in native history",

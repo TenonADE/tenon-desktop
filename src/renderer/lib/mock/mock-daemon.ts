@@ -726,7 +726,7 @@ export class MockDaemon {
     return item;
   }
 
-  /** 助手提一批问题，合成一张等用户处理的提问卡。 */
+  /** Agent 提一批问题，合成一张等用户处理的提问卡。 */
   askQuestions(sessionId: string, turnId: string, questions: QuestionBatchItem["questions"]): string {
     const id = this.id("batch");
     this.append(sessionId, { type: "ItemAdded", item: { type: "questionBatch", id, turnId, status: "pending", questions } });
@@ -827,7 +827,7 @@ export class MockDaemon {
     if (!opening && !target.remoteExecutionEnabled) throw commandError("RemoteExecutionDisabled", "Remote execution is disabled for this Runtime");
   }
 
-  /** 普通对话交接到新对话，原对话留下去向。Domo 和话题留在原对话换助手。 */
+  /** 普通对话交接到新对话，原对话留下去向。Domo 和话题留在原对话换 Agent。 */
   handoff(command: Handoff): Session {
     const { sessionId, toRuntimeId, remote, config = {} } = command;
     const s = this.must(sessionId);
@@ -1030,7 +1030,7 @@ export class MockDaemon {
     }
   }
 
-  /** 用户的一句话对提问卡的影响：带回答的记成已回答，没带的跳过等待中的卡。返回发给助手的全文。 */
+  /** 用户的一句话对提问卡的影响：带回答的记成已回答，没带的跳过等待中的卡。返回发给 Agent 的全文。 */
   private takeAnswers(sessionId: string, text: string, answers?: QuestionBatchAnswers): { text: string; answersTo?: UserMessageItem["answersTo"] } {
     const cards = itemsOf(this.must(sessionId).log).filter((item) => item.type === "questionBatch");
     if (!answers) {
@@ -1090,7 +1090,7 @@ export class MockDaemon {
     return [this.file(first!).attachment, ...rest.map((id) => this.file(id).attachment)];
   }
 
-  /** 从新到旧找用户和助手说过的话。条数限制和 daemon 一样：不指定对话时每个对话最多 3 条。 */
+  /** 从新到旧找用户和 Agent 说过的话。条数限制和 daemon 一样：不指定对话时每个对话最多 3 条。 */
   private searchMessages({ query, limit, sessionId: target }: SearchMessages): MessageMatches {
     const word = query.trim().toLowerCase();
     const perSession = target ? limit : Math.min(3, Math.ceil(limit / 2));

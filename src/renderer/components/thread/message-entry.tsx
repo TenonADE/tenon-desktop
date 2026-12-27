@@ -89,7 +89,7 @@ function RemoteLink({ peerId, id, title, hostId }: { peerId: string; id: string;
   );
 }
 
-/** 来自其他对话的消息（话题首句、代回复、派出的任务首句、子助手任务）。写明来源对话，可点击跳回。 */
+/** 来自其他对话的消息（话题首句、代回复、派出的任务首句、子 Agent 任务）。写明来源对话，可点击跳回。 */
 function FromChat({ source, hostId, children }: { source: MessageSource; hostId?: string; children: ReactNode }) {
   const t = useT();
   const from = source.delegatedFrom;

@@ -40,7 +40,7 @@ export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
   );
 }
 
-/** 项目的头像，右下角嵌助手图标，图标外面挖掉一圈露出底色。 */
+/** 项目的头像，右下角嵌 Agent 图标，图标外面挖掉一圈露出底色。 */
 export function ProjectMark({ project, image, harness = "", size }: { project?: Project; image?: string; harness?: string; size: string }) {
   const own = isScratch(project) ? undefined : project;
   const center = `calc(${size} * 0.78 + 3px) calc(${size} * 0.78 + 2px)`;
@@ -59,7 +59,7 @@ export function ProjectMark({ project, image, harness = "", size }: { project?: 
   );
 }
 
-/** 对话的头像：所在项目和助手。总管和它的话题用总管自己的头像。 */
+/** 对话的头像：所在项目和 Agent。总管和它的话题用总管自己的头像。 */
 export function TaskAvatar({ id, size = "var(--tn-size-avatar)" }: { id: string; size?: string }) {
   const agentId = useApp((state) => state.sessions[id]?.session?.topicOf ?? (isSuperAgent(state, id) ? id : undefined));
   const domo = useSessionAvatar(agentId ?? id);
@@ -75,7 +75,7 @@ export function TaskAvatar({ id, size = "var(--tn-size-avatar)" }: { id: string;
   return <ProjectMark project={project} image={image} harness={harness} size={size} />;
 }
 
-/** 单行列表里的对话图标：总管和它的话题用总管的头像，其他用助手图标。 */
+/** 单行列表里的对话图标：总管和它的话题用总管的头像，其他用 Agent 图标。 */
 export function TaskMark({ id }: { id: string }) {
   const agent = useApp((state) => !!state.sessions[id]?.session?.topicOf || isSuperAgent(state, id));
   const harness = useApp((state) => sessionRuntimeLabel(state, id));

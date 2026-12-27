@@ -556,7 +556,7 @@ describe("提问卡", () => {
     void sendInput(id);
     await until(() => said().length === 2 && !slice().openBatch);
     expect(input()).toBeUndefined();
-    // 助手没收到输入，daemon 把卡恢复为等待。
+    // Agent 没收到输入，daemon 把卡恢复为等待。
     const { results: _, ...item } = batchOf(itemId);
     daemon.append(id, { type: "ItemUpdated", item: { ...item, status: "pending" } });
     finish("failed");
@@ -623,7 +623,7 @@ describe("交接到新对话", () => {
     setInput(id, { text: "接着做", mentions: [] });
   };
 
-  it("选了不切换；取消或选回原来的助手就恢复", async () => {
+  it("选了不切换；取消或选回原来的 Agent 就恢复", async () => {
     await ready();
     expect(state().handoffs[id]).toMatchObject({ runtimeId: "b" });
     expect(slice().session?.runtimeId).toBe("r");

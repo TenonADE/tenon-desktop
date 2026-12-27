@@ -22,7 +22,7 @@ export function imageType(head: Uint8Array): string | undefined {
   if (prefix.startsWith("RIFF") && prefix.slice(8) === "WEBP") return "image/webp";
 }
 
-/** 用文件头识别原生格式。改了扩展名的动图也不转码，解码不了的原样交给助手。 */
+/** 用文件头识别原生格式。改了扩展名的动图也不转码，解码不了的原样交给 Agent。 */
 export async function prepareImage(file: File, head: Uint8Array): Promise<File> {
   const mime = imageType(head);
   if (mime === "image/gif") return file;

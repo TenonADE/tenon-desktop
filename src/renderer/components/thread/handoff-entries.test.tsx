@@ -29,7 +29,7 @@ afterEach(() => void Object.assign(useApp.getInitialState(), initial));
 
 const words = (node: ReactNode) => renderToStaticMarkup(node).replace(/<[^>]*>/g, "");
 
-it("选了别的助手后说明发送会怎样，可以预览和取消；正在跑时改为先停止或等结束", () => {
+it("选了别的 Agent 后说明发送会怎样，可以预览和取消；正在跑时改为先停止或等结束", () => {
   useApp.getInitialState().handoffs = { s: { runtimeId: "b", config: {}, requestId: "q" } };
   const hint = words(<Composer />);
   expect(hint).toContain("发送后会在新对话里继续，由 Codex 接着做");

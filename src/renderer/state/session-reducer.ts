@@ -58,7 +58,7 @@ export interface SessionSlice {
   pluginTurns: Record<string, PluginTurn>;
   /** 最近开始的一轮，它之后的 UsageUpdated 计入这一轮。 */
   latestTurn?: { id: string; runId: string };
-  /** 在其他电脑上跑的 Run 用的是哪台、哪个助手，键是 runId。本机 Run 不记。 */
+  /** 在其他电脑上跑的 Run 用的是哪台、哪个 Agent，键是 runId。本机 Run 不记。 */
   runPeers: Record<string, NonNullable<TurnEnd["remote"]>>;
   /** 换了运行机器的轮次：turnId → peerId，回到本机为 null。会话第一轮在本机时不记。 */
   placeChanges: Record<string, string | null>;

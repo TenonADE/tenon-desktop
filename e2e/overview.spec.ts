@@ -177,7 +177,7 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     await section(card(page), "命令").getByRole("button", { name: /p72 test/ }).click();
     await expectAtTop(page, page.locator(".tn-step", { hasText: "pnpm --filter p72 test" }));
 
-    // 一起做的任务：子助手、本机交办直接打开，跨电脑的走连接引导。
+    // 一起做的任务：子 Agent、本机交办直接打开，跨电脑的走连接引导。
     const tasks = section(card(page), "一起做的任务");
     await open(page, "请子 agent 核对测试命令");
     await tasks.getByRole("button", { name: /^只读检查 README\.md/ }).click();

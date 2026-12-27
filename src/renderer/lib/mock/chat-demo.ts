@@ -73,7 +73,7 @@ function blankDemo(d: MockDaemon, sessionId: string, turn: Turn): void {
 
 const DEMOS = { 演示对话链接: linkDemo, 演示后台命令: backgroundDemo, 演示空白对话: blankDemo };
 
-/** 这句话对应一段演示时播放它，返回 true。新建的对话要先等助手启动。 */
+/** 这句话对应一段演示时播放它，返回 true。新建的对话要先等 Agent 启动。 */
 export function playChatDemo(d: MockDaemon, sessionId: string, turn: Turn, macbook: MockDaemon, peerId: string): boolean {
   const demo = Object.entries(DEMOS).find(([name]) => turn.text.includes(name))?.[1];
   if (demo) setTimeout(() => demo(d, sessionId, turn, macbook, peerId), 1000);

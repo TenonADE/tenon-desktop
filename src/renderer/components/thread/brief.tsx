@@ -84,7 +84,7 @@ function Carried({ section, sessionId }: { section: ContextSection; sessionId: s
 
 const hasContent = ({ text, error }: ContextSection) => !!(text || error);
 
-/** 带给助手的内容，按类别分段。卡片和发送前的预览共用。 */
+/** 带给 Agent 的内容，按类别分段。卡片和发送前的预览共用。 */
 export function ContextSections({ sections, sessionId }: { sections: readonly ContextSection[]; sessionId: string }) {
   return (
     <div className="space-y-2 rounded-md bg-code-surface px-3 py-2 in-[.tn-sub]:p-0">

@@ -21,8 +21,8 @@ export const pages = messages({
   "pages.settings.groupService": "后台服务",
   "pages.shortcutsNote": "Windows 和 Linux 用 Ctrl。",
   "pages.shortcut.mode": "切换放行方式",
-  "pluginPurpose.superAgent": "拆任务、派给助手、验收结果，拿不准时问你",
-  "pluginPurpose.memory": "让助手记住你的偏好和项目约定",
+  "pluginPurpose.superAgent": "拆任务、派给 Agent、验收结果，拿不准时问你",
+  "pluginPurpose.memory": "让 Agent 记住你的偏好和项目约定",
 }, {
   "notifications.title": "Notifications",
   "notifications.enable": "System notifications",
@@ -43,6 +43,6 @@ export const pages = messages({
   "pages.settings.groupService": "Background service",
   "pages.shortcutsNote": "Use Ctrl on Windows and Linux.",
   "pages.shortcut.mode": "Switch what needs your OK",
-  "pluginPurpose.superAgent": "Breaks work into tasks, hands them to assistants, and checks results; asks you when unsure",
-  "pluginPurpose.memory": "Remembers your preferences and project conventions for assistants",
+  "pluginPurpose.superAgent": "Breaks work into tasks, hands them to agents, and checks results; asks you when unsure",
+  "pluginPurpose.memory": "Remembers your preferences and project conventions for agents",
 });

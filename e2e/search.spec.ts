@@ -28,7 +28,7 @@ test("模拟 daemon · 搜消息内容：只用键盘跳到很早的消息，折
     await expect(hits(page)).toContainText("整理依赖版本（长任务）");
     await expect(hits(page)).toContainText("本机");
     await expect(hits(page)).toContainText("/ tenon");
-    await expect(hits(page)).toContainText("助手：");
+    await expect(hits(page)).toContainText("Agent：");
     await expect(hits(page).locator("mark")).toHaveText("p2 有 3");
     await page.keyboard.press("Enter");
     await expect(palette(page)).toHaveCount(0);

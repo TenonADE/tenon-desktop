@@ -74,7 +74,7 @@ describe("在其他电脑上运行的会话", () => {
     expect(html).toContain("当前 Codex · 在 MacBook 上运行");
     expect(html).toContain("选择目标");
     seed({ sessions: { s: slice({ activeTurnId: "t" }) } });
-    expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能换助手继续");
+    expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能换 Agent 继续");
   });
 });
 
@@ -82,13 +82,13 @@ it("一轮因登录失效失败时，写明去运行它的电脑登录；在本�
   const end = (remoteRun?: { peerId: string; runtimeId: string }) => renderToStaticMarkup(<TurnEnd sessionId="s" item={{
     type: "turnEnd", id: "e", turnId: "t", end: { status: "failed", error: { kind: "authentication_failed" }, ...(remoteRun && { remote: remoteRun }) },
   }} />);
-  // 会话已换回本机的助手，旧的一轮仍写当时那台。
+  // 会话已换回本机的 Agent，旧的一轮仍写当时那台。
   seed({ ...online, sessions: { s: slice({ session: { ...session, remote: undefined, runtimeId: local.id } }) } });
   expect(end({ peerId: PEER, runtimeId: runtime.id })).toContain("登录已失效，请到 MacBook 上重新登录 Codex");
   expect(end()).toContain("登录已失效，请在终端重新登录");
 });
 
-describe("用其他电脑上的助手", () => {
+describe("用其他电脑上的 Agent", () => {
   const features = { ...initial.hosts.local.features, remoteRun: true };
 
   it("输入框和审批写项目所在的电脑", () => {
@@ -108,10 +108,10 @@ describe("用其他电脑上的助手", () => {
     seed({ remoteRuntimes: [{ ...remoteRuntimes[0]!, runtime: { ...runtime, discoveryStatus: "failed" } }] });
     expect(renderToStaticMarkup(<Composer />)).not.toContain("登录 Codex");
     seed({ remoteRuntimes: [], remoteRuntimesLoaded: true, peers: [{ type: "PeerTarget", peerId: PEER, deviceId: "MacBook", name: "MacBook", state: "offline", outboundEnabled: true }] });
-    expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 离线了，或不再提供选好的助手");
+    expect(renderToStaticMarkup(<Composer />)).toContain("MacBook 离线了，或不再提供选好的 Agent");
   });
 
-  it("设置里按电脑列出支持的助手；离线、权限不够说明原因，在别的电脑上只能看", () => {
+  it("设置里按电脑列出支持的 Agent；离线、权限不够说明原因，在别的电脑上只能看", () => {
     const peer = { type: "PeerTarget" as const, peerId: PEER, deviceId: "MacBook", name: "MacBook", state: "online" as const, outboundEnabled: true };
     const render = (patch: Partial<HostState>) => {
       seed({ ...online, features, peers: [peer], ...patch });
@@ -177,7 +177,7 @@ describe("唤醒轮", () => {
     }
   });
 
-  it("派出的任务首句、带 replyFrom 的消息和子助手任务显示为来源卡，用户后续消息仍是自己的气泡", () => {
+  it("派出的任务首句、带 replyFrom 的消息和子 Agent 任务显示为来源卡，用户后续消息仍是自己的气泡", () => {
     const parent = { ...session, id: "p", title: "并行跑基准" };
     const first: UserMessageItem = { ...message, id: "u1", text: "跑一遍基准" };
     const second: UserMessageItem = { ...message, id: "u2", text: "顺便看下内存" };
@@ -239,7 +239,7 @@ describe("唤醒轮", () => {
     expect(replyHtml).not.toContain("bg-mine");
     expect(renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />)).toContain("bg-mine");
 
-    // 只读子助手对话里全部由上级写出，不画成用户气泡。
+    // 只读子 Agent 对话里全部由上级写出，不画成用户气泡。
     seed({
       sessions: {
         p: slice({ session: parent }),

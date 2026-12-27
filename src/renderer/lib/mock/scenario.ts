@@ -130,7 +130,7 @@ function demoRuntimes(now: number): Runtime[] {
   ];
 }
 
-// 其他电脑：MacBook 给本机完全档，三个助手依次是支持远程执行且已开启、支持但没开启、不支持；实验机只给只读档。
+// 其他电脑：MacBook 给本机完全档，三个 Agent 依次是支持远程执行且已开启、支持但没开启、不支持；实验机只给只读档。
 export const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const LAB = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const onMacbook: RemoteTarget = { peerId: MACBOOK };
@@ -583,7 +583,7 @@ const probe: PluginManifest = {
 
 const demoFiles = ["README.md", "package.json", "src/app.tsx", "src/lib/client.ts", "src/lib/client.test.ts", "docs/getting-started.md"];
 
-/** 与真实 daemon 一样，按任务或草稿选的助手列出命令。 */
+/** 与真实 daemon 一样，按任务或草稿选的 Agent 列出命令。 */
 const listCommands = (d: MockDaemon, { sessionId, runtimeId, remote }: ListCommands): CommandList => {
   const session = sessionId ? d.sessions.get(sessionId)!.session : undefined;
   const assistant = d.runtimes.find((item) => item.id === (runtimeId ?? session?.runtimeId));
@@ -746,7 +746,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       void play(d, sessionId, turn.id, topicOf && !turn.text.includes("按计划") ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
         .then(() => {
           const { runtimeId, remote } = d.sessions.get(sessionId)!.session;
-          // 用其他电脑上的助手时，额度是那台电脑的，本机列表里没有。
+          // 用其他电脑上的 Agent 时，额度是那台电脑的，本机列表里没有。
           if (!remote) reportQuota(runtimeId);
         });
     },
@@ -1030,7 +1030,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
   checkedTurn(onMac.id, "登录页按钮在暗色主题下看不清，修一下", "已把按钮前景色改为 `--fg-on-accent`，暗色下对比度 7.1:1。");
   checkedTurn(onMac.id, "顺便把输入框边框也调一下", "边框改用 `--line-strong`。", "failed");
 
-  // 同一个对话换过电脑：先在本机，再用 MacBook 上的助手，最后回到本机。历史里每段标出运行的机器。
+  // 同一个对话换过电脑：先在本机，再用 MacBook 上的 Agent，最后回到本机。历史里每段标出运行的机器。
   const moved = history("p-tenon", "rt-claude", "交接：本机 → MacBook → 本机");
   const first = d.startTurn(moved, "读一下 README，列出待办", undefined, false).turn;
   reply(moved, first.id, "README 里有三条待办：补测试、整理脚本、更新截图。");
@@ -1080,7 +1080,7 @@ function date(d: MockDaemon): void {
   });
 }
 
-/** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。用其他电脑助手的会话和直连会话分别演示。 */
+/** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。用其他电脑 Agent 的会话和直连会话分别演示。 */
 export function createDemoHosts() {
   const macbook = demoRemote("MacBook");
   const local = createDemoDaemon(macbook);
@@ -1155,7 +1155,7 @@ export function demoRemote(name: string) {
       inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old, sessionOrganization: name !== "studio" },
     commands: {
       ...updates.commands,
-      // 启动助手才能列出，比本机慢一些。
+      // 启动 Agent 才能列出，比本机慢一些。
       ListCommands: async (command) => { await sleep(300); return listCommands(remote, command); },
       // 任务在自己的 worktree 里，比登记的目录多一个文件。
       SearchFiles: ({ sessionId, query }) => ({ type: "FileMatches",

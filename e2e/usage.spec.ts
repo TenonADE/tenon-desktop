@@ -23,7 +23,7 @@ async function details(page: Page, button: RegExp) {
   return popup;
 }
 
-test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写 0", async () => {
+test("模拟 daemon · 用量明细按 Agent 报告的数据显示，缺的不写 0", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await open(page, "Claude 用量");
@@ -43,7 +43,7 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
     await shot(page, "details-light");
     // 悬停和方向键都能逐条看。
     await popup.locator("[data-request]").nth(6).hover();
-    await expect(popup).toContainText("claude-haiku-5-5 · 子助手");
+    await expect(popup).toContainText("claude-haiku-5-5 · 子 Agent");
     await shot(page, "details-hover");
     const chart = popup.getByRole("slider", { name: "最近的请求" });
     await page.mouse.move(0, 0);
@@ -92,7 +92,7 @@ test("模拟 daemon · Domo 快满时提示，整理后仍是同一个对话", a
     await expect(page.getByText("Runtime start failed")).toBeVisible();
     const popup = await details(page, /^上下文 82%/);
     await expect(popup.getByRole("button", { name: "整理对话" })).toBeEnabled();
-    await expect(popup).toContainText("费用（上次整理或换助手后）");
+    await expect(popup).toContainText("费用（上次整理或换 Agent 后）");
     await shot(page, "details-super-agent");
     await page.keyboard.press("Escape");
 

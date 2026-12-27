@@ -62,7 +62,7 @@ function MainLink({ id }: { id: string }) {
   );
 }
 
-/** 标题下面的项目、分支、电脑和助手。放不下的项折到看不见的下一行，从后往前整项隐藏，项目名留到最后。 */
+/** 标题下面的项目、分支、电脑和 Agent。放不下的项折到看不见的下一行，从后往前整项隐藏，项目名留到最后。 */
 function Where({ id }: { id: string }) {
   const [project, branch, host, hostId] = usePlaceOf(id);
   const runtime = useApp((state) => sessionRuntimeLabel(state, id));

@@ -30,7 +30,7 @@ export function mentionAt(text: string, caret: number) {
   if (!/^\s|[\r\n。！？!?]|\.(\s|$)/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
-/** 能引用的对话：不含助手自己的子代理和还没说过话的（开口后才有标题），当前项目的在前，再按最近活动排。 */
+/** 能引用的对话：不含 Agent 自己的子代理和还没说过话的（开口后才有标题），当前项目的在前，再按最近活动排。 */
 export function mentionable(sessions: Session[], projectId?: string | null): Session[] {
   const active = (session: Session) => session.updatedAt ?? session.createdAt ?? 0;
   const here = (session: Session) => Number(!!projectId && session.projectId === projectId);

@@ -960,7 +960,7 @@ it("重启恢复最后编辑的电脑和目标，切回本机仍用本机草稿�
   expect(requests(local, "CreateSession")).toHaveLength(0);
 });
 
-it("草稿项目和助手都已移除时保留内容，提示回到默认并清除原权限", async () => {
+it("草稿项目和 Agent 都已移除时保留内容，提示回到默认并清除原权限", async () => {
   const notify = vi.spyOn(toastManager, "add");
   onTestFinished(() => notify.mockRestore());
   setDraft({ projectId: "gone", runtimeId: "gone", config: { permissionMode: "full-access" } });
@@ -971,10 +971,10 @@ it("草稿项目和助手都已移除时保留内容，提示回到默认并清�
   expect(state().draft).toMatchObject({ projectId: "p", runtimeId: "r" });
   expect(state().draft.config).toBeUndefined();
   expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的项目已不存在，请核对发送位置" }));
-  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的助手已不存在，请核对助手和权限" }));
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的 Agent 已不存在，请核对 Agent 和权限" }));
 });
 
-it("选了其他电脑助手的草稿等远端目录返回再核对助手，不会误用本机同名助手", async () => {
+it("选了其他电脑 Agent 的草稿等远端目录返回再核对 Agent，不会误用本机同名 Agent", async () => {
   const target = { peerId: B };
   const runtime = local.runtimes[0]!;
   const gate = Promise.withResolvers<void>();
@@ -994,7 +994,7 @@ it("选了其他电脑助手的草稿等远端目录返回再核对助手，不�
   expect(state().draft.remote).toEqual(target);
 });
 
-it("选好的助手所在电脑离线后保留选择，不换成别的助手", async () => {
+it("选好的 Agent 所在电脑离线后保留选择，不换成别的 Agent", async () => {
   let online = true;
   local = machine("A", "claude", { ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: online
     ? [{ peerId: B, name: "MacBook", runtime: { ...local.runtimes[0]!, id: "far" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
@@ -1011,7 +1011,7 @@ it("选好的助手所在电脑离线后保留选择，不换成别的助手", a
   expect(state().draft).toMatchObject({ runtimeId: "far", remote: { peerId: B } });
 });
 
-it("默认助手跳过未安装和未登录，切换电脑时同样选择可用助手", async () => {
+it("默认 Agent 跳过未安装和未登录，切换电脑时同样选择可用 Agent", async () => {
   for (const host of [local, remote]) {
     const base = host.runtimes[0]!;
     host.runtimes.unshift({ ...base, id: "missing", discoveryStatus: "not-installed" }, { ...base, id: "login", discoveryStatus: "not-logged-in" });
@@ -1023,7 +1023,7 @@ it("默认助手跳过未安装和未登录，切换电脑时同样选择可用�
   expect(state().draft.runtimeId).toBe("r");
 });
 
-it("没有可用助手时保留首项，探测完成后更新默认值，手选的助手保持不变", async () => {
+it("没有可用 Agent 时保留首项，探测完成后更新默认值，手选的 Agent 保持不变", async () => {
   const base = local.runtimes[0]!;
   local.runtimes[0] = { ...base, discoveryStatus: "not-installed" };
   local.runtimes.push({ ...base, id: "next", discoveryStatus: "discovering" });
@@ -1038,7 +1038,7 @@ it("没有可用助手时保留首项，探测完成后更新默认值，手选�
   expect(state().draft.runtimeId).toBe("r");
 });
 
-it("按电脑记住上次成功创建任务的助手，失去登录后用第一个可用助手", async () => {
+it("按电脑记住上次成功创建任务的 Agent，失去登录后用第一个可用 Agent", async () => {
   const preferred = { ...local.runtimes[0]!, id: "other" };
   local.setRuntime(preferred);
   remote.setRuntime(preferred);
@@ -1057,7 +1057,7 @@ it("按电脑记住上次成功创建任务的助手，失去登录后用第一�
   expect(state().draft.runtimeId).toBe("r");
 });
 
-it("新建和发送时其他电脑上的助手没登录，提示去那台电脑登录；本机的提示不变", async () => {
+it("新建和发送时其他电脑上的 Agent 没登录，提示去那台电脑登录；本机的提示不变", async () => {
   const notLoggedIn = () => { throw commandError("RuntimeNotLoggedIn", "Runtime authentication required"); };
   local = machine("A", "claude", {
     ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: [

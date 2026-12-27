@@ -8,7 +8,7 @@ export type Mode = PermissionMode | "plan";
 export const modesOf = ({ capabilities }: Runtime): Mode[] =>
   [...capabilities.permissionModes, ...(capabilities.planMode ? ["plan" as const] : [])];
 
-/** 当前生效的方式。没选过且助手没报默认值时为 undefined。 */
+/** 当前生效的方式。没选过且 Agent 没报默认值时为 undefined。 */
 export const modeOf = (config: SessionConfig, runtime: Runtime): Mode | undefined =>
   config.planMode ? "plan" : config.permissionMode ?? runtime.capabilities.defaultPermissionMode;
 
@@ -37,7 +37,7 @@ export const sameConfig = (a: SessionConfig, b: SessionConfig) => fingerprint(a)
 export const findModel = (runtime: Runtime | undefined, config: SessionConfig): RuntimeModel | undefined =>
   runtime?.models.find((model) => model.id === config.modelId);
 
-/** 实际会用的模型：选了的，或助手说明的默认模型。 */
+/** 实际会用的模型：选了的，或 Agent 说明的默认模型。 */
 export const activeModel = (runtime: Runtime | undefined, config: SessionConfig): RuntimeModel | undefined =>
   findModel(runtime, { modelId: config.modelId ?? runtime?.defaultModelId });
 
@@ -48,7 +48,7 @@ export const activeModel = (runtime: Runtime | undefined, config: SessionConfig)
 export const fixedModels = ({ models, defaultModelId }: Runtime, { modelId }: SessionConfig): RuntimeModel[] =>
   models.filter(({ id }) => id !== "default" || !defaultModelId || modelId === id);
 
-/** 不选模型时的名称。助手说明了实际会用哪个模型时一并写出。 */
+/** 不选模型时的名称。Agent 说明了实际会用哪个模型时一并写出。 */
 export function defaultModelName(runtime: Runtime | undefined): string {
   const model = activeModel(runtime, {})?.label;
   return model ? t("assistant.defaultModelNamed", { model }) : t("assistant.defaultModel");
@@ -71,7 +71,7 @@ export function withOption(config: SessionConfig, id: string, value: string | bo
 
 export const optionValue = (config: SessionConfig, option: ModelOptionDescriptor) => config.options?.[option.id] ?? option.defaultValue;
 
-// 各助手给深度起的编号不同，取值是同一套英文词，不翻译，和助手自己的叫法一致。
+// 各 Agent 给深度起的编号不同，取值是同一套英文词，不翻译，和 Agent 自己的叫法一致。
 const EFFORT = ["effort", "thinking", "reasoning_effort"];
 
 export function optionLabel(option: ModelOptionDescriptor): string {
