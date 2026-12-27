@@ -55,7 +55,7 @@ function hand(it: Talk, task: string, state: DelegationState, { delegation: fiel
   });
 }
 
-/** 交给另一台电脑。没添加过的电脑查不到助手的名字，写在 ID 里。 */
+/** 交给另一台电脑。没添加过的电脑查不到 Agent 的名字，写在 ID 里。 */
 const to = (name: string, peerId: string): Partial<Delegation> => ({
   targetPeerId: peerId, deviceId: name, childSessionId: "away-" + name, parentDeviceId: "dev-local", rootDeviceId: "dev-local",
   runtimeId: peerId === MACBOOK ? "rt-codex" : `${name}:codex:work`,
@@ -69,7 +69,7 @@ const receipt = (text: string, extra: Partial<DelegationReceipt> = {}): Delegati
 
 /** 派出几件事的对话，这一轮已经结束。 */
 const handing = (fill: (it: Talk) => void, options?: Shown) => shown("把发布前的检查分下去", (it) => {
-  it.say("分给别的助手做，结果会交回这里。");
+  it.say("分给别的 Agent 做，结果会交回这里。");
   fill(it);
   it.end();
 }, options);
@@ -149,13 +149,13 @@ const LONG_CONCLUSION = `**官网和安装包分开发**，官网先上线，观
 - 下载页写明新版本分批推送，暂时没收到的用户不用着急。
 - 崩溃率超过 0.5% 时自动停止推送，并通知值班的人。`;
 
-// —— 换助手 ——
+// —— 换 Agent ——
 
 const finished = (options?: Shown) => shown("整理发布检查表", (it) => {
   it.say("检查表列好了：测试、构建、截图和更新日志。测试和构建已经通过。");
   it.end();
 }, options);
-/** 在输入框的菜单里选了另一个助手，还没发送。 */
+/** 在输入框的菜单里选了另一个 Agent，还没发送。 */
 const pick = (runtimeId = "rt-codex", remote?: RemoteTarget) => pickHandoff(useApp.getState().selectedId!, { runtimeId, remote });
 const previewing: DesignState["open"] = async ({ click, find, t }) => {
   pick();
@@ -395,14 +395,14 @@ export default [
       },
       {
         id: "thread-delegation-authorize", title: "派任务需要授权", look: "写明现在的权限和任务需要的权限，三个按钮",
-        ...authorizing({ see: (t) => t("delegation.allowSession") }),
+        ...authorizing({ see: (t) => t("approval.allowSession") }),
       },
       {
         id: "thread-delegation-authorize-disabled", title: "旧版电脑不能授权", look: "授权的三个按钮都是灰的",
-        ...withSetup(authorizing({ mac: true, see: (t) => t("delegation.allowSession") }), ({ host }) => { host()["options"].features!.sessionCollaboration = false; }),
+        ...withSetup(authorizing({ mac: true, see: (t) => t("approval.allowSession") }), ({ host }) => { host()["options"].features!.sessionCollaboration = false; }),
       },
       {
-        id: "thread-question-pending", title: "助手提问", look: "选项按钮加输入框，还没选时不能提交",
+        id: "thread-question-pending", title: "Agent 提问", look: "选项按钮加输入框，还没选时不能提交",
         ...environment,
       },
       {
@@ -487,7 +487,7 @@ export default [
         id: "thread-plan-failed", title: "计划停在出错的一步", look: "停住的那步是红叉，胶囊写着失败",
         ...planned((it) => {
           it.tool({ command: "pnpm test", status: "failed", output: "Tests  2 failed\n", exitCode: 1 });
-          it.end("failed", "助手进程意外退出（代码 1）");
+          it.end("failed", "Agent 进程意外退出（代码 1）");
         }),
       },
       {
@@ -507,7 +507,7 @@ export default [
         } }),
       },
       {
-        id: "thread-plan-document", title: "助手提交的完整方案", look: "计划下面多一张卡，写着整份方案",
+        id: "thread-plan-document", title: "Agent 提交的完整方案", look: "计划下面多一张卡，写着整份方案",
         ...shown("先出一份导出功能的方案", (it) => {
           it.add({ type: "plan", steps: [], text: "## 导出客户列表\n\n先做 CSV，数据多时放到后台生成。\n\n1. 接口加一个导出入口，只有管理员能用。\n2. 超过 5 万行时后台生成，好了发通知。\n3. 文件保留 **7 天**，手机号遮住中间四位。\n\n| 部分 | 要改的地方 | 预计 |\n| --- | --- | --- |\n| 接口 | `api/export.ts` | 半天 |\n| 页面 | 客户列表的工具栏 | 半天 |\n| 通知 | 复用现有的消息中心 | 一小时 |" });
           it.say("方案在上面，没有问题我就开始做。");
@@ -615,7 +615,7 @@ export default [
       {
         id: "thread-dlg-base-access", title: "跨电脑交办的起点", look: "卡上写着授权，详情里是项目副本的位置和从哪个提交开始",
         ...handing((it) => unfolded(it, hand(it, "在真机上安装并跑一遍冒烟测试", "running", { delegation: {
-          ...away, effectiveAccess: "collaborate", workspace: { path: "/Users/demo/mobile-worktrees/smoke-test", branch: "tenon/smoke-test", worktree: true },
+          ...away, effectiveAccess: "collaborate", workspace: { path: "/Users/demo/mobile-worktrees/smoke-test", repositories: ["mobile"], notice: "这是项目的一份副本，改动不影响原来的目录。" },
           base: { type: "Branch", value: "main", resolvedCommit: "4f2a9c1e0b7d3a6f5e8c2b1d0a9f8e7d6c5b4a39" },
         } })), { see: (t) => t("delegation.base") }),
       },
@@ -634,11 +634,11 @@ export default [
         ...handing(upgrade, { see: (t) => t("result.decision") }),
       },
       {
-        id: "thread-dlg-result-summary-full", title: "展开完整回复", look: "结论换成助手的完整回复，按钮变成收起全文",
+        id: "thread-dlg-result-summary-full", title: "展开完整回复", look: "结论换成 Agent 的完整回复，按钮变成收起全文",
         ...handing((it) => setExpanded(it.id, upgrade(it), true), { see: (t) => t("result.brief") }),
       },
       {
-        id: "thread-dlg-result-unsubmitted", title: "助手没有提交结论", look: "灰字写明没有提交，下面是截取的回复，可以展开",
+        id: "thread-dlg-result-unsubmitted", title: "Agent 没有提交结论", look: "灰字写明没有提交，下面是截取的回复，可以展开",
         ...handing((it) => {
           const reply = ["首页", "下载页", "更新日志", "定价页", "帮助中心", "联系我们", "隐私条款", "服务条款", "博客", "招聘", "状态页"]
             .map((page) => `- ${page}：链接都能打开，图片和文字没有错位。`).join("\n");
@@ -654,7 +654,7 @@ export default [
       {
         id: "thread-dlg-taken-over", title: "交办由别的对话接手", look: "卡片下面写着现在由哪个对话接手，或那个对话已打不开",
         setup: ({ local, talk }) => talk("把发布前的检查分下去", (it) => {
-          it.say("分给别的助手做，结果会交回这里。");
+          it.say("分给别的 Agent 做，结果会交回这里。");
           hand(it, "跑一遍全部测试，列出失败的用例", "running", { takenOverBy: idOf(local, "核对发布截图") });
           hand(it, "整理更新日志", "completed", { takenOverBy: "gone", receipt: receipt("按版本合并了 14 条。") });
           it.end();
@@ -667,18 +667,18 @@ export default [
     ],
   },
   {
-    title: "对话 · 换助手",
+    title: "对话 · 换 Agent",
     states: [
       {
-        id: "thread-handoff-hint", title: "选了别的助手", look: "输入框上方写着发送后在新对话里继续，由谁接着做",
+        id: "thread-handoff-hint", title: "选了别的 Agent", look: "输入框上方写着发送后在新对话里继续，由谁接着做",
         ...finished({ then: () => pick() }),
       },
       {
-        id: "thread-handoff-hint-remote", title: "选了另一台电脑的助手", look: "写着由 MacBook 上的助手接着做",
+        id: "thread-handoff-hint-remote", title: "选了另一台电脑的 Agent", look: "写着由 MacBook 上的 Agent 接着做",
         ...finished({ then: () => pick("MacBook:claude:personal", { peerId: MACBOOK }) }),
       },
       {
-        id: "thread-handoff-busy", title: "进行中不能换助手", look: "提示变橙，写着先停止或等它结束",
+        id: "thread-handoff-busy", title: "进行中不能换 Agent", look: "提示变橙，写着先停止或等它结束",
         ...shown("整理发布检查表", (it) => {
           it.say("检查表列好了，正在跑测试。");
           it.tool({ command: "pnpm test", status: "running", startedAt: Date.now() - 12_000 });
@@ -712,7 +712,7 @@ export default [
         },
       },
       {
-        id: "thread-topic-proposal", title: "Domo 提议的话题", look: "几张卡写着要定什么，可以换助手，逐个或全部开始",
+        id: "thread-topic-proposal", title: "Domo 提议的话题", look: "几张卡写着要定什么，可以换 Agent，逐个或全部开始",
         async open({ chat, see, t }) {
           await chat(SITE);
           await see(t("topic.startAll"));
@@ -735,7 +735,7 @@ export default [
         },
       },
       {
-        id: "thread-topic-permission-blocked", title: "助手权限高于主对话", look: "助手菜单里那一项不能选，写着权限高于主对话",
+        id: "thread-topic-permission-blocked", title: "Agent 权限高于主对话", look: "Agent 菜单里那一项不能选，写着权限高于主对话",
         setup: ({ runtime }) => runtime("rt-pi", { discoveryStatus: "ready", cliVersion: "0.60.1", models: [{ id: "sonnet", label: "Sonnet 5.6", optionDescriptors: [] }] }),
         async open({ chat, click, see, t }) {
           await chat(SITE);
@@ -787,7 +787,7 @@ export default [
     title: "对话 · 概览卡片",
     states: [
       {
-        id: "thread-overview-info", title: "对话信息", look: "右侧卡片：项目、文件夹、电脑、助手、上下文和额度", size: WIDE,
+        id: "thread-overview-info", title: "对话信息", look: "右侧卡片：项目、文件夹、电脑、Agent、上下文和额度", size: WIDE,
         setup: ({ talk }) => talk("补导出功能的测试", (it) => {
           it.say("补了 6 个用例，全部通过。");
           it.daemon.append(it.id, {

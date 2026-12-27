@@ -1,7 +1,7 @@
 === README.md
 # Tenon
 
-在一个窗口里和多个编程助手一起工作：对话、改动、终端都在手边。
+在一个窗口里和多个编程 Agent 一起工作：对话、改动、终端都在手边。
 
 ![主界面](docs/images/overview.svg)
 
@@ -13,9 +13,9 @@
 
 第一次使用请先看[入门说明](docs/getting-started.md)，超时等选项写在 [config.json](config.json#L3)。
 
-## 支持的助手
+## 支持的 Agent
 
-| 助手 | 登录方式 | 子任务 | 费用统计 |
+| Agent | 登录方式 | 子任务 | 费用统计 |
 | --- | --- | :---: | ---: |
 | Claude | 账号 | 支持 | 按次 |
 | Codex | 账号 | 支持 | 按次 |
@@ -46,7 +46,7 @@
 
 - macOS 14 或更新的版本
 - Node.js 24
-- 至少登录一个助手
+- 至少登录一个 Agent
 
 ## 安装
 
@@ -61,9 +61,9 @@ pnpm dev
 
 ## 第一次对话
 
-1. 选择项目和助手。
+1. 选择项目和 Agent。
 2. 写下要做的事，按回车发送。
-3. 助手改完文件后，在右侧打开 **Git** 查看改动。
+3. Agent 改完文件后，在右侧打开 **Git** 查看改动。
 
 ```ts
 import { connect } from "../src/lib/client";
@@ -79,7 +79,7 @@ for await (const event of client.events()) {
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 一直显示“连接中” | 后台服务没有启动 | 重新打开应用 |
-| 助手没有回复 | 登录已过期 | 在设置里重新登录 |
+| Agent 没有回复 | 登录已过期 | 在设置里重新登录 |
 | 找不到文件 | 文件在项目以外 | 把所在文件夹加为项目 |
 
 更多说明见 [连接方式](connection.md) 和 [架构](architecture.md)。
@@ -112,7 +112,7 @@ flowchart LR
   B --> E[Codex]
 ```
 
-- **桌面端**：只负责显示，不直接启动助手。
+- **桌面端**：只负责显示，不直接启动 Agent。
 - **后台服务**：管理对话、权限和插件。
 - **协议**：各端共用同一份类型定义。
 === docs/old-login.md
@@ -227,7 +227,7 @@ jobs:
 
 ## 0.9.0
 
-- 支持在另一台电脑上运行助手。
+- 支持在另一台电脑上运行 Agent。
 - 新增终端、Git 和文件面板。
 === scripts/release.sh
 #!/usr/bin/env bash
@@ -427,7 +427,7 @@ export class Client {
   }
 }
 === src/renderer/lib/mock/mock-daemon.ts
-// 测试用的模拟服务：按协议收发消息，不启动任何助手。
+// 测试用的模拟服务：按协议收发消息，不启动任何 Agent。
 import type { Event, Message } from "../protocol";
 
 export class MockDaemon {

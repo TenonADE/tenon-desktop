@@ -1,4 +1,4 @@
-// 任务设置弹窗和总管设置页共用的部分：自动放行、交办工具、换助手、插件绑定和附加内容明细。
+// 任务设置弹窗和总管设置页共用的部分：自动放行、交办工具、换 Agent、插件绑定和附加内容明细。
 import type { SessionInjections } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -67,14 +67,15 @@ export function Injections({ value }: { value: SessionInjections | undefined }) 
 export function useUnattended(sessionId: string) {
   const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
+  const restricted = useApp((state) => sessionHost(state, sessionId)?.relayTier === "ordinary") && !session?.unattended;
   const [intro, setIntro] = useState(false);
   return {
     toggle: (
       <Toggle
         label={t("session.unattended")}
-        description={t(session?.readOnly ? "session.unattendedChild" : "session.unattendedDesc")}
+        description={t(session?.readOnly ? "session.unattendedChild" : restricted ? "session.unattendedRelay" : "session.unattendedDesc")}
         checked={session?.unattended ?? false}
-        disabled={session?.readOnly}
+        disabled={session?.readOnly || restricted}
         onChange={(enabled) => {
           if (enabled && !introSeen()) setIntro(true);
           else void setUnattended(sessionId, enabled);
@@ -83,7 +84,7 @@ export function useUnattended(sessionId: string) {
     ),
     intro: (
       <UnattendedIntro
-        open={intro}
+        open={intro && !restricted}
         onCancel={() => setIntro(false)}
         onConfirm={() => {
           localStorage.setItem(INTRO_KEY, "1");
@@ -142,8 +143,8 @@ export function DelegationTools({ sessionId, injections, blocked, onChanged }: {
   return (
     <Toggle
       label={t("session.toolsLabel")}
-      description={!allowed ? t("session.toolsNoGrant") : blocked
-        ?? t(injections?.globalDelegationTools === false ? "session.toolsGlobalOff" : "session.toolsDesc")}
+      description={(allowed && blocked) || t(injections?.partnerToolsEnabled ? "session.toolsPartners" : !allowed ? "session.toolsNoGrant"
+        : injections?.globalDelegationTools === false ? "session.toolsGlobalOff" : "session.toolsDesc")}
       checked={injections?.sessionDelegationTools ?? injections?.delegationToolsEnabled}
       disabled={busy || !allowed || !!blocked}
       onChange={(enabled) => void toggle(enabled)}
@@ -202,7 +203,7 @@ export function SessionPlugins({ sessionId, bindings: { bound, blocked, disabled
   );
 }
 
-/** 给总管或话题换助手，留在原对话：换一个本机 Runtime，或换到其他电脑上的 Runtime（协商到 remoteRun 时）。只在轮次之间可用。 */
+/** 给总管或话题换 Agent，留在原对话：换一个本机 Runtime，或换到其他电脑上的 Runtime（协商到 remoteRun 时）。只在轮次之间可用。 */
 export function SessionHandoff({ sessionId }: { sessionId: string }) {
   const t = useT();
   const slice = useApp((state) => state.sessions[sessionId]);

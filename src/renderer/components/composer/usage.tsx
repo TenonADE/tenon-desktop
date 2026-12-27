@@ -26,7 +26,7 @@ export function Ring({ ratio }: { ratio: number }) {
   );
 }
 
-/** 任务的上下文占用和所用助手的额度，没有数据的为 undefined。 */
+/** 任务的上下文占用和所用 Agent 的额度，没有数据的为 undefined。 */
 export function useUsage(id: string) {
   const context = useApp(useShallow((state) => state.sessions[id] && contextOf(state.sessions[id])));
   const [harness, windows] = useApp(useShallow((state) => {

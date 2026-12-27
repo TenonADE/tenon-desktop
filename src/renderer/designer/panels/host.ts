@@ -19,7 +19,7 @@ import { openUsage } from "./usage";
 export interface ProcessContext {
   daemon: MockDaemon;
   context: PluginContext;
-  /** 对话或项目所在的文件夹，助手在别的电脑上运行时没有。 */
+  /** 对话或项目所在的文件夹，Agent 在别的电脑上运行时没有。 */
   folder?: Folder;
   state?: JsonValue;
 }

@@ -262,7 +262,7 @@ const sidebar: DesignState[] = [
     open: (stage) => sidebarSees(stage, "登录页改用验证码"),
   },
   {
-    id: "side-preview-card", title: "悬停预览卡：已完成", look: "对话旁弹出卡片：项目、助手、状态和最后一句回复",
+    id: "side-preview-card", title: "悬停预览卡：已完成", look: "对话旁弹出卡片：项目、Agent、状态和最后一句回复",
     setup: ({ talk }) => void talk("排查首页加载慢", (it) => {
       it.say("定位到了：首页一次拉了全部历史记录。改成分页后，首屏从 3.2 秒降到 0.8 秒。");
       it.end();
@@ -794,7 +794,7 @@ const searching: DesignState[] = [
     },
   },
   {
-    id: "side-search-results", title: "消息命中结果", look: "“消息内容”一组，命中词高亮，标明你或助手",
+    id: "side-search-results", title: "消息命中结果", look: "“消息内容”一组，命中词高亮，标明你或 Agent",
     async open(stage) {
       await search(stage, "测试");
       await stage.see(stage.t("palette.messages"));
@@ -844,7 +844,7 @@ const searching: DesignState[] = [
     open: (stage) => searchInside(stage, "回归清单"),
   },
   {
-    id: "side-search-inside-empty", title: "对话内没有找到", look: "说明只搜你和助手说过的话",
+    id: "side-search-inside-empty", title: "对话内没有找到", look: "说明只搜你和 Agent 说过的话",
     setup: (stage) => longTalk(stage, 8),
     async open(stage) {
       await searchInside(stage, "回归清单");

@@ -1,4 +1,4 @@
-import { FolderPlusIcon, FoldersIcon, NotePencilIcon, PencilSimpleIcon, PlugsIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, FolderPlusIcon, FoldersIcon, NotePencilIcon, PencilSimpleIcon, PlugsIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
@@ -11,7 +11,7 @@ import {
 } from "@/lib/sidebar-groups";
 import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
-import { canAddProject, LOCAL_HOST, savedGroups, sessionOnline, useApp, useRowStatuses } from "@/state/store";
+import { canAddProject, canImportSession, LOCAL_HOST, oneComputer, savedGroups, sessionOnline, useApp, useRowStatuses } from "@/state/store";
 import { ChatGroup, GroupItems, Urgent } from "./chat-group";
 import { startMove } from "./dialogs";
 import { Fold } from "./fold";
@@ -32,7 +32,7 @@ function PlacedTask({ node, computer = false, outside = false, ...row }: { node:
 }
 
 /** 项目行的菜单。同一仓库的几个工作树合在一行，各自修改和移除，一起换分组。 */
-function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder }) {
+function ProjectItems({ folder: { hostId, id: folderId, project: main } }: { folder: TaskFolder }) {
   const t = useT();
   const state = useApp();
   const host = state.hosts[hostId]!;
@@ -47,6 +47,11 @@ function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder
           <PencilSimpleIcon className="size-icon" />{members.length > 1 ? t("project.editOne", { name: project.name }) : t("project.edit")}
         </MenuItem>
       ))}
+      {canImportSession(host, main) && (
+        <MenuItem onClick={() => useShell.setState({ importing: { hostId, projectId: folderId } })}>
+          <DownloadSimpleIcon className="size-icon" />{t("project.import")}
+        </MenuItem>
+      )}
       {online && host.features.sessionOrganization && (
         <GroupMenu
           icon={<FoldersIcon className="size-icon" />} label={t("group.projects")} groups={savedGroups(state, "projects").filter(({ id }) => id !== current?.id)} current={current}
@@ -137,29 +142,31 @@ function ProjectGroup({ group, outside = false }: { group: ProjectGroupTasks; ou
   );
 }
 
-/** 电脑行：折叠、连接状态、添加项目和菜单。 */
-function HostRow({ hostId, name, open, online, nodes }: { hostId: string; name: string; open: boolean; online: boolean; nodes: TaskNode[] }) {
+/** 电脑行：折叠、连接状态、添加项目和菜单。只有本机一台时写“项目”，不提电脑，也没有菜单。 */
+function HostRow({ hostId, name, alone, open, online, nodes }: { hostId: string; name: string; alone: boolean; open: boolean; online: boolean; nodes: TaskNode[] }) {
   const t = useT();
   const mock = useApp((state) => state.mock);
   const connecting = useApp((state) => state.hosts[hostId]?.connection.status === "connecting");
   const route = useApp((state) => state.hosts[hostId]?.route);
+  const tier = useApp((state) => state.hosts[hostId]?.relayTier);
   const canAdd = useApp((state) => canAddProject(state, hostId));
   const remote = hostId !== LOCAL_HOST;
   return (
     <div className={cn(!online && "opacity-60")}>
       <HeadRow
         level="host" heading="h2" x={X0} open={open} onToggle={() => toggleFolded(groupKey(hostId, ""))}
-        icon={<HostIcon hostId={hostId} />} name={name} title={name} note={localNote(hostId)} after={<LocalMark hostId={hostId} className="ml-1.5" />}
+        {...alone ? { name: t("sidebar.projects") }
+          : { icon: <HostIcon hostId={hostId} />, name, title: name, note: localNote(hostId), after: <LocalMark hostId={hostId} className="ml-1.5" /> }}
         end={<>
-          {remote && t(route ? `host.via.${route}` : connecting ? "peer.state.connecting" : "peer.state.offline")}
+          {remote && t(route ? tier ? `relay.tier.${tier}` : `host.via.${route}` : connecting ? "peer.state.connecting" : "peer.state.offline")}
           <Urgent open={open} nodes={nodes} />
         </>}
         actions={canAdd && (
           <Tooltip content={t("project.add")} side="bottom">
-            <button type="button" aria-label={t("project.addOn", { name })} onClick={() => startAddProject(hostId)} className={rowAction}><FolderPlusIcon /></button>
+            <button type="button" aria-label={alone ? t("project.add") : t("project.addOn", { name })} onClick={() => startAddProject(hostId)} className={rowAction}><FolderPlusIcon /></button>
           </Tooltip>
         )}
-        menu={{
+        menu={alone ? undefined : {
           label: t("host.menu", { name }),
           items: (
             <>
@@ -188,12 +195,14 @@ function HostGroups({ hostId, tasks }: { hostId: string; tasks: HostTasks }) {
   // 只取要显示的字段，输入草稿和已读位置变化时不重渲染。移除电脑的瞬间可能取不到。
   const name = useApp((state) => state.hosts[hostId]?.name);
   const online = useApp((state) => state.hosts[hostId]?.connection.status === "open");
+  const alone = useApp(oneComputer);
   const open = useShell((state) => !state.folded[groupKey(hostId, "")]);
   const nodes = inHost(tasks);
+  const t = useT();
   if (name === undefined) return null;
   return (
-    <div role="group" aria-label={name}>
-      <HostRow hostId={hostId} name={name} open={open} online={online} nodes={nodes} />
+    <div role="group" aria-label={alone ? t("sidebar.projects") : name}>
+      <HostRow hostId={hostId} name={name} alone={alone} open={open} online={online} nodes={nodes} />
       <div className={cn(!online && "opacity-50")}>
         <Fold open={open} nodes={nodes} renderKept={(node, top) => <PlacedTask node={node} x={X0} organize={top} />}>
           {tasks.pins.length > 0 && <ul>{tasks.pins.map((task) => <PlacedTask key={task.id} node={task} x={X0} pin />)}</ul>}
@@ -205,7 +214,7 @@ function HostGroups({ hostId, tasks }: { hostId: string; tasks: HostTasks }) {
   );
 }
 
-/** 按文件夹：“需要你”和全局置顶接在 Domo 下面，然后是跨电脑的项目分组和勾选显示的电脑，本机在最上。 */
+/** 按项目：“需要你”和全局置顶接在 Domo 下面，然后是跨电脑的项目分组和勾选显示的电脑，本机在最上。 */
 export function SessionList({ tasks, needs }: { tasks: SidebarTasks; needs: string[] }) {
   const { agents, pinned } = tasks;
   const { shared, hosts } = useFolderTasks(tasks);

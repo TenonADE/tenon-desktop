@@ -41,7 +41,7 @@ test("模拟 daemon · 在其他电脑上逐级选文件夹添加项目", async 
   });
 });
 
-test("模拟 daemon · 新任务换电脑，项目和助手跟着换，写好的话带过去，离线的不能选", async () => {
+test("模拟 daemon · 新任务换电脑，项目和 Agent 跟着换，写好的话带过去，离线的不能选", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const main = page.getByRole("main");
@@ -91,17 +91,41 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
     const settings = await openSettings(page, "电脑与连接");
     const allow = settings.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" });
     await expect(allow).not.toBeChecked();
-    await expect(settings.getByRole("button", { name: "生成邀请" })).toHaveCount(0);
-    await allow.click();
+    await expect(settings.getByRole("img", { name: "配对二维码" })).toHaveCount(0);
+    const away = settings.getByRole("region", { name: "外出连接" });
+    const assist = away.getByRole("checkbox", { name: "官方辅助直连" });
+    await expect(assist).not.toBeChecked();
+    await assist.click();
+    await expect(assist).toBeChecked();
+    await expect(away.getByText(/还没有支持此方式的已配对设备/)).toBeVisible();
+    await expect(allow).not.toBeChecked();
+    await expect(away.getByRole("checkbox", { name: /通过 relay/ })).not.toBeChecked();
+    await shot(page, "computers-assist");
+    await assist.click();
+    await expect(assist).not.toBeChecked();
+    await away.getByRole("button", { name: "查看安装步骤" }).click();
+    await expect(away.getByRole("link", { name: "在电脑下载安装" })).toHaveAttribute("href", "https://tailscale.com/download");
+    await expect(allow).not.toBeChecked();
+    await away.getByRole("button", { name: "完成" }).click();
+    await settings.getByRole("button", { name: "开启并生成邀请" }).click();
     await expect(allow).toBeChecked();
     await expect(settings.getByText(/连接是单向的/)).toBeVisible();
-    await settings.getByRole("button", { name: "生成邀请" }).click();
+    await expect(settings.getByRole("img", { name: "配对二维码" })).toBeVisible();
+    await expect(settings.getByText(/二维码和链接共用同一份邀请/)).toBeVisible();
     await expect(settings.getByLabel("生成的配对链接")).toHaveValue(/^tenon:\/\/pair\?/);
+    const invite = new URL(await settings.getByLabel("生成的配对链接").inputValue());
+    expect(invite.searchParams.get("relay")).toBe("wss://relay.tenon.fans");
     await expect(settings.getByText(/\d:\d\d 后过期/)).toBeVisible();
     await expect(settings.getByRole("button", { name: "复制链接" })).toBeEnabled();
     await shot(page, "computers-network");
     await allow.click();
     await expect(settings.getByLabel("生成的配对链接")).toHaveCount(0);
+    await allow.click();
+    await away.getByRole("button", { name: "查看安装步骤" }).click();
+    await away.getByRole("button", { name: "刷新" }).click();
+    await expect(away.getByText(/尚未检测到这台电脑的 Tailscale 地址/)).toBeVisible();
+    await shot(page, "computers-away");
+    await allow.click();
 
     await settings.getByRole("button", { name: "撤销 Demo tablet" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "撤销" }).click();
@@ -132,71 +156,67 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
   });
 });
 
-test("模拟 daemon · relay：第一次填地址和令牌，令牌错误停下，换地址要令牌，改设置清掉邀请", async () => {
+test("模拟 daemon · relay：预填域名，普通中转免密钥，完整中继验密钥，切换域名清除凭据", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const settings = await openSettings(page, "电脑与连接");
     const relay = settings.getByRole("checkbox", { name: "允许其他设备通过 relay 连接这台" });
-    const url = settings.getByLabel("relay 地址");
-    const token = settings.getByLabel("访问令牌", { exact: true });
+    const full = settings.getByRole("checkbox", { name: "启用完整中继" });
+    const url = settings.getByLabel("中继域名");
+    const token = settings.getByLabel("中继密钥", { exact: true });
     const save = settings.getByRole("button", { name: "保存并开启" });
-    const edit = settings.getByRole("button", { name: "更换地址或令牌" });
-    await relay.click();
-    await expect(relay).not.toBeChecked();
-    await expect(token).toHaveAttribute("type", "password");
-    await expect(save).toBeDisabled();
-    await url.fill("wss://relay.example.com");
+    const edit = settings.getByRole("button", { name: "设置中继" });
+    await edit.click();
+    await expect(url).toHaveValue("relay.tenon.fans");
+    await expect(full).not.toBeChecked();
+    await expect(token).toHaveCount(0);
+    await url.fill("relay.example.com");
     await save.click();
-    await expect(settings.getByRole("alert")).toHaveText("需要填写访问令牌");
+    await expect(relay).toBeChecked();
+    await expect(settings.getByText("普通中转", { exact: true })).toBeVisible();
+    await expect(settings.getByText("wss://relay.example.com")).toBeVisible();
+    await shot(page, "computers-ordinary");
+
+    await edit.click();
+    await full.click();
+    await expect(token).toHaveAttribute("type", "password");
+    await save.click();
+    await expect(settings.getByRole("alert")).toHaveText("请填写此域名对应的中继密钥。");
     await token.fill("short");
     await save.click();
-    await expect(settings.getByRole("alert")).toContainText("地址或令牌格式不对");
+    await expect(settings.getByRole("alert")).toContainText("32 位");
     await expect(token).toHaveValue("");
     await token.fill("wrong".padEnd(32, "x"));
     await save.click();
-    await expect(relay).toBeChecked();
-    await expect(settings.getByText("正在连接", { exact: true })).toBeVisible();
-    await expect(settings.getByText("已停下", { exact: true })).toBeVisible();
-    await expect(settings.getByText(/访问令牌不对/)).toBeVisible();
-    await settings.getByRole("button", { name: "重试" }).click();
-    await expect(settings.getByText("正在连接", { exact: true })).toBeVisible();
-    await expect(settings.getByText("已停下", { exact: true })).toBeVisible();
-
+    await expect(settings.getByText(/密钥无效，当前使用普通中转/)).toBeVisible();
     await edit.click();
-    await expect(settings.getByText("已保存，要更换时重新填写。")).toBeVisible();
     await expect(token).toHaveValue("");
+    await token.scrollIntoViewIfNeeded();
+    await shot(page, "computers-full-key");
     await token.fill("x".repeat(32));
     await save.click();
-    await expect(settings.getByText("已连接", { exact: true })).toBeVisible();
-
-    // 没开内网也能邀请。换地址失败和关掉开关都会清掉已显示的邀请。
+    await expect(settings.getByText("完整中转", { exact: true })).toBeVisible();
     const qr = settings.getByRole("img", { name: "配对二维码" });
-    const generate = settings.getByRole("button", { name: "生成邀请" });
+    const generate = settings.getByRole("button", { name: "生成邀请", exact: true });
     await generate.click();
     await expect(qr).toBeVisible();
-    await expect(settings.getByText(/经 relay 连接，手机可以扫码/)).toBeVisible();
+    await expect(settings.getByText(/不必在同一网络/)).toBeVisible();
+    await expect(settings.getByLabel("生成的配对链接")).not.toHaveValue(/xxxxxxxx/);
     await shot(page, "computers-relay");
     await edit.click();
-    await url.fill("wss://other.example.com");
-    await expect(settings.getByText("换了地址，要重新填写令牌。")).toBeVisible();
+    await token.fill("x".repeat(32));
+    await url.fill("other.example.com");
+    await expect(token).toHaveValue("");
     await save.click();
-    await expect(settings.getByRole("alert")).toHaveText("需要填写访问令牌");
+    await expect(settings.getByRole("alert")).toHaveText("请填写此域名对应的中继密钥。");
+    await full.click();
+    await save.click();
     await expect(qr).toHaveCount(0);
-    await settings.getByRole("button", { name: "取消" }).click();
-    await generate.click();
-    await expect(qr).toBeVisible();
-    await settings.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" }).click();
-    await expect(qr).toHaveCount(0);
-    await generate.click();
-    await expect(settings.getByText(/否则经 relay 连接/)).toBeVisible();
-
-    // 关掉再开不用重填。
+    await expect(settings.getByText("普通中转", { exact: true })).toBeVisible();
     await relay.click();
     await expect(relay).not.toBeChecked();
-    await expect(qr).toHaveCount(0);
     await relay.click();
     await expect(settings.getByText("已连接", { exact: true })).toBeVisible();
-    await expect(url).toHaveCount(0);
   });
 });
 
@@ -204,7 +224,7 @@ test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async 
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(computer(page, "MacBook")).toBeVisible();
-    const settings = await openSettings(page, "助手");
+    const settings = await openSettings(page, "Agent");
     const which = page.getByRole("combobox", { name: "设置哪台电脑" });
     const naming = settings.getByRole("region", { name: "自动命名" });
     const suggestion = settings.getByRole("region", { name: "输入建议" });
@@ -212,10 +232,10 @@ test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async 
 
     await settings.getByRole("button", { name: /^自动命名/ }).click();
     await expect(mode("自动")).toBeChecked();
-    await expect(settings.getByText("选了其他助手时，首条消息的一段会发给它。")).toBeVisible();
-    await mode("指定助手和模型").click();
+    await expect(settings.getByText("选了其他 Agent 时，首条消息的一段会发给它。")).toBeVisible();
+    await mode("指定 Agent 和模型").click();
     // Grok 有模型，但不能被指定来命名。
-    const runtimeSelect = settings.getByRole("combobox", { name: "命名用的助手" });
+    const runtimeSelect = settings.getByRole("combobox", { name: "命名用的 Agent" });
     await runtimeSelect.click();
     await expect(page.getByRole("option")).toHaveText(["Claude / personal", "Codex / personal"]);
     await page.getByRole("option", { name: "Codex / personal", exact: true }).click();
@@ -231,18 +251,18 @@ test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async 
     await expect(mode("关闭")).toBeChecked();
     await chooseOption(page, which, /^本机/);
     await settings.getByRole("button", { name: /^自动命名/ }).click();
-    await expect(mode("指定助手和模型")).toBeChecked();
+    await expect(mode("指定 Agent 和模型")).toBeChecked();
     await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveAttribute("data-value", "gpt-6.2-sol");
 
     // 两项各自保存，互不影响。
     await page.keyboard.press("Escape");
     await settings.getByRole("button", { name: /^输入建议/ }).click();
     await expect(suggestion.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
-    await expect(suggestion.getByText("选了其他助手时，最近的对话片段会发给它。")).toBeVisible();
+    await expect(suggestion.getByText("选了其他 Agent 时，最近的对话片段会发给它。")).toBeVisible();
     await suggestion.getByRole("radio", { name: "关闭", exact: true }).click();
     await expect(suggestion.getByRole("radio", { name: "关闭", exact: true })).toBeChecked();
     await page.keyboard.press("Escape");
     await settings.getByRole("button", { name: /^自动命名/ }).click();
-    await expect(mode("指定助手和模型")).toBeChecked();
+    await expect(mode("指定 Agent 和模型")).toBeChecked();
   });
 });

@@ -38,7 +38,7 @@ function useFolders(order: string[], sessions: ReturnType<typeof useSessions>) {
   }, [order, sessions, shown, hostIds, projects]);
 }
 
-/** 按文件夹排列的位置，见 groupTasks。 */
+/** 按项目排列的位置，见 groupTasks。 */
 export function useFolderTasks({ pinned, later, tasks }: SidebarTasks) {
   const order = useShownOrder();
   const sessions = useSessions(order);

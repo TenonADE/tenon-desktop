@@ -1,4 +1,4 @@
-// 对话设置弹窗、换助手、Domo 设置和头像、新建 Domo、插件页。
+// 对话设置弹窗、换 Agent、Domo 设置和头像、新建 Domo、插件页。
 import type { PluginAction, PluginInfo, Session } from "@tenonade/protocol";
 import { localized, t } from "../../i18n";
 import type { MockDaemon } from "../../lib/mock/mock-daemon";
@@ -11,7 +11,7 @@ import type { DesignState, StateGroup } from "./kit/types";
 
 const reveal = (node: Element, block: ScrollLogicalPosition = "center") => node.scrollIntoView({ block });
 /** 超过角色说明上限的一段话。 */
-const LONG = "只跟进导出功能，每次改动都先写进任务账本，再派给合适的助手。\n".repeat(300);
+const LONG = "只跟进导出功能，每次改动都先写进任务账本，再派给合适的 Agent。\n".repeat(300);
 const ROLE = "只负责发布准备：盯住安装包和更新说明，范围外的事先问我。";
 
 // —— 对话设置弹窗 ——
@@ -53,7 +53,7 @@ async function writeRole(s: Stage, text: string): Promise<void> {
   await showRole(s);
 }
 
-/** 打开“换助手”的下拉。 */
+/** 打开“换 Agent”的下拉。 */
 async function handoffMenu(s: Stage): Promise<void> {
   reveal(await s.find("button", t("session.handoffPick")));
   await s.click("button", t("session.handoffPick"));
@@ -177,11 +177,11 @@ export default [
         },
       },
       {
-        id: "settings-newagent-picking", title: "弹窗里选助手和模型", look: "弹窗换成“模型”页，左上返回箭头，助手和模型两列",
+        id: "settings-newagent-picking", title: "弹窗里选 Agent 和模型", look: "弹窗换成“模型”页，左上返回箭头，Agent 和模型两列",
         open: pickingPage,
       },
       {
-        id: "settings-newagent-picking-enable", title: "选远程助手要先开启", look: "“模型”页里选了另一台电脑上的助手，出现开启确认",
+        id: "settings-newagent-picking-enable", title: "选远程 Agent 要先开启", look: "“模型”页里选了另一台电脑上的 Agent，出现开启确认",
         async open(s) {
           await pickingPage(s);
           await s.click("menuitemradio", "Grok", { nth: 1 });
@@ -211,7 +211,7 @@ export default [
         },
       },
       {
-        id: "settings-newagent-runtime-hint", title: "所选助手不可用", look: "模型一行下面提示助手还没登录",
+        id: "settings-newagent-runtime-hint", title: "所选 Agent 不可用", look: "模型一行下面提示 Agent 还没登录",
         switches: { loggedOut: true },
         async open(s) { await newAgent(s); },
       },
@@ -393,10 +393,10 @@ export default [
     ],
   },
   {
-    title: "换助手",
+    title: "换 Agent",
     states: [
       {
-        id: "settings-handoff-pick", title: "选择换到哪个助手", look: "当前位置下面展开助手下拉，含其他电脑一组",
+        id: "settings-handoff-pick", title: "选择换到哪个 Agent", look: "当前位置下面展开 Agent 下拉，含其他电脑一组",
         async open(s) {
           await domo(s);
           await handoffMenu(s);
@@ -404,7 +404,7 @@ export default [
         },
       },
       {
-        id: "settings-handoff-pick-enable", title: "换到远程助手要先开启", look: "下拉下面出现开启远程执行的确认框",
+        id: "settings-handoff-pick-enable", title: "换到远程 Agent 要先开启", look: "下拉下面出现开启远程执行的确认框",
         async open(s) {
           await domo(s);
           await handoffMenu(s);
@@ -413,7 +413,7 @@ export default [
         },
       },
       {
-        id: "settings-handoff-running", title: "正在换助手", look: "下拉按钮文字变成“正在换助手…”",
+        id: "settings-handoff-running", title: "正在换 Agent", look: "下拉按钮文字变成“正在换 Agent…”",
         setup: ({ on }) => on("Handoff", { hang: true }),
         async open(s) {
           await handoffToCodex(s);
@@ -421,15 +421,15 @@ export default [
         },
       },
       {
-        id: "settings-handoff-failed", title: "换助手失败", look: "右下角提示没换成和原因",
-        setup: ({ on }) => on("Handoff", { fail: "RuntimeFailed", message: "助手没有响应" }),
+        id: "settings-handoff-failed", title: "换 Agent 失败", look: "右下角提示没换成和原因",
+        setup: ({ on }) => on("Handoff", { fail: "RuntimeFailed", message: "Agent 没有响应" }),
         async open(s) {
           await handoffToCodex(s);
           await s.see(t("error.handoff"));
         },
       },
       {
-        id: "settings-handoff-blocked", title: "现在不能换助手", look: "换助手处写这一轮结束后才能换，没有下拉",
+        id: "settings-handoff-blocked", title: "现在不能换 Agent", look: "换 Agent 处写这一轮结束后才能换，没有下拉",
         async open(s) {
           await domo(s, "Domo：核对安装包");
           await s.see(t("session.handoffBusy"));

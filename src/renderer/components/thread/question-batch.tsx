@@ -12,7 +12,7 @@ import { cardClass, WaitDot } from "./row";
 
 type Props = { item: QuestionBatchItem; sessionId: string };
 
-/** 助手一次提的几个问题。等待时可以逐题选，处理后只留问题和回答。 */
+/** Agent 一次提的几个问题。等待时可以逐题选，处理后只留问题和回答。 */
 export function QuestionBatchCard(props: Props) {
   return <div data-reveal={props.item.id} className="@container">{props.item.status === "pending" ? <Waiting {...props} /> : <Settled {...props} />}</div>;
 }
@@ -87,6 +87,9 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
         </span>
         {!posted && (
           <>
+            <Button variant="primary" disabled={!online || uploading || count === 0} onClick={() => void sendInput(sessionId)}>
+              {count && left ? t("batch.send", { count }) : t("composer.send")}
+            </Button>
             {left > 0 && (
               <Button variant="raised" disabled={!online || uploading || !host?.features.questionBatches} onClick={() => {
                 save(picks.map((pick, index) => (answered[index] ? pick : { ...pick, choice: 0 })));
@@ -95,9 +98,6 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
                 {t(count ? "batch.rest" : "batch.all")}
               </Button>
             )}
-            <Button variant="primary" disabled={!online || uploading || count === 0} onClick={() => void sendInput(sessionId)}>
-              {count && left ? t("batch.send", { count }) : t("composer.send")}
-            </Button>
           </>
         )}
       </div>

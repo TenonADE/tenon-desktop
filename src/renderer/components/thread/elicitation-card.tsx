@@ -74,10 +74,13 @@ export function elicitationAnswer(item: QuestionItem, t: Translate): string {
   return [answerSummary(item, t), safeUrl(elicitation.url)?.host ?? t("elicitation.invalidUrl")].filter(Boolean).join(" · ");
 }
 
+/** MCP 协议规定的回答，按界面语言显示。旧版电脑还会给出取消。 */
+const actionLabel = (id: string, t: Translate) => t(id === "accept" ? "elicitation.accept" : id === "decline" ? "approval.deny" : "approval.cancel");
+
 function answerSummary(item: QuestionItem, t: Translate, form?: McpForm): string {
   const action = item.answer?.selected[0];
   if (!item.answer || item.secret) return "";
-  if (action !== "accept") return item.options.find((option) => option.id === action)?.label ?? t("question.answered");
+  if (action !== "accept") return action ? actionLabel(action, t) : t("question.answered");
   if (!form) return t("elicitation.confirmed");
   const content = item.answer.mcpContent ?? {};
   const parts = Object.entries(content).map(([key, value]) => {
@@ -95,10 +98,11 @@ function Prompt({ item }: { item: QuestionItem }) {
   return <div className="selectable mt-2 whitespace-pre-wrap text-fg">{item.prompt}</div>;
 }
 
-/** 外层的拒绝、取消按钮：只带所选的选项 ID，不带表单内容。 */
+/** 外层的拒绝按钮：只带所选的选项 ID，不带表单内容。 */
 function Dismiss({ item, onAnswer }: { item: QuestionItem; onAnswer(answer: QuestionAnswer): void }) {
-  return item.options.filter((option) => option.id !== "accept").map((option) => (
-    <Button key={option.id} onClick={() => onAnswer({ selected: [option.id], text: "" })}>{option.label}</Button>
+  const t = useT();
+  return item.options.filter(({ id }) => id !== "accept").map(({ id }) => (
+    <Button key={id} onClick={() => onAnswer({ selected: [id], text: "" })}>{actionLabel(id, t)}</Button>
   ));
 }
 
@@ -115,7 +119,6 @@ function FormRequest({ item, form, sessionId }: { item: QuestionItem; form: McpF
     void answerQuestion(sessionId, item.id, answer);
     setDraft({});
   };
-  const acceptLabel = item.options.find((option) => option.id === "accept")?.label ?? t("common.submit");
   return (
     <>
       <Prompt item={item} />
@@ -144,11 +147,11 @@ function FormRequest({ item, form, sessionId }: { item: QuestionItem; form: McpF
             )}
           </div>
         ))}
-        <div className="flex justify-end gap-2">
-          <Dismiss item={item} onAnswer={send} />
+        <div className="flex gap-2">
           {item.options.some((option) => option.id === "accept") && (
-            <Button type="submit" variant="primary">{acceptLabel}</Button>
+            <Button type="submit" variant="primary">{actionLabel("accept", t)}</Button>
           )}
+          <Dismiss item={item} onAnswer={send} />
         </div>
       </form>
     </>
@@ -186,11 +189,11 @@ function UrlRequest({ item, link, sessionId }: { item: QuestionItem; link: McpUr
           <div className="text-status-error">{t("elicitation.unsafeUrl")}</div>
         )}
       </div>
-      <div className="mt-2 flex justify-end gap-2">
-        <Dismiss item={item} onAnswer={(answer) => void answerQuestion(sessionId, item.id, answer)} />
+      <div className="mt-2 flex gap-2">
         {url && item.options.some((option) => option.id === "accept") && (
           <Button variant="primary" onClick={() => void confirm()}>{t("elicitation.confirmOpen")}</Button>
         )}
+        <Dismiss item={item} onAnswer={(answer) => void answerQuestion(sessionId, item.id, answer)} />
       </div>
     </>
   );

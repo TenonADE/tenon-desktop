@@ -32,12 +32,12 @@ export async function freePort() {
   return address.port;
 }
 
-/** 启动只有模拟助手的真实 daemon。user 是这台电脑的用户主目录，浏览文件夹从这里开始。 */
+/** 启动只有模拟 Agent 的真实 daemon。user 是这台电脑的用户主目录，浏览文件夹从这里开始。 */
 export async function startDaemon(home: string, user = home, builtins = false) {
   const env = { ...process.env, TENON_HOME: home, HOME: user } as NodeJS.ProcessEnv;
   if (builtins) {
     env.TENON_E2E_BUILTINS = resolve("../daemon/dist/builtins");
-    for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME"]) delete env[name];
+    for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME", "CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR"]) delete env[name];
   }
   const child = fork(resolve("e2e/lan-daemon.mjs"), [], {
     env,
@@ -51,7 +51,7 @@ export async function startDaemon(home: string, user = home, builtins = false) {
   }
 }
 
-/** 启动只模拟助手的真实 daemon，device 是它的主机名。lead 发起交办，worker 执行。 */
+/** 启动只模拟 Agent 的真实 daemon，device 是它的主机名。lead 发起交办，worker 执行。 */
 export async function peerDaemon(home: string, device: string, role: "lead" | "worker", ...args: string[]) {
   const child = fork(resolve("e2e/peer-daemon.mjs"), [role, ...args], { env: { ...process.env, TENON_HOME: home, E2E_DEVICE: device } });
   try {
@@ -237,9 +237,9 @@ export async function openFromSearch(page: Page, title: string) {
   await expect(palette).toHaveCount(0);
 }
 
-/** 换到活动视图，或换回按文件夹。 */
+/** 换到状态视图，或换回按项目。 */
 export async function showActivity(page: Page, on = true) {
-  const button = page.getByRole("button", { name: on ? "活动" : "按文件夹", exact: true });
+  const button = page.getByRole("button", { name: on ? "按状态" : "按项目", exact: true });
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }

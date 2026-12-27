@@ -1,4 +1,4 @@
-// 设置里的通用、助手、交办与审批、日志、外观。
+// 设置里的通用、Agent、交办与审批、日志、外观。
 import type { LogStatus, PeerTarget, RemoteRuntime, Runtime } from "@tenonade/protocol";
 import type { MainReply } from "../../../shared/design";
 import type { MessageKey } from "../../../shared/i18n";
@@ -26,12 +26,12 @@ async function lose(stage: Stage, section: SettingsSection, ready: () => unknown
 }
 const checked = () => document.querySelector("main input:checked, section input:checked");
 
-// —— 助手 ——
+// —— Agent ——
 
 const detail = ({ settings }: Stage, runtimeId: string) => settings("assistant", { section: "assistant", kind: "runtime", runtimeId });
 const assist = ({ settings }: Stage, kind: "naming" | "suggestion" = "naming") => settings("assistant", { section: "assistant", kind });
 
-/** 打开一个助手的详情，点“检查更新”。 */
+/** 打开一个 Agent 的详情，点“检查更新”。 */
 async function checkUpdate(stage: Stage, runtimeId = "rt-claude"): Promise<void> {
   detail(stage, runtimeId);
   await stage.click("button", t("runtime.check"));
@@ -151,31 +151,31 @@ export default [
     ],
   },
   {
-    title: "设置 · 助手",
+    title: "设置 · Agent",
     states: [
       {
-        id: "settings-runtime-list-mixed", title: "助手各种探测状态", look: "列表里分别是可用、探测中、未登录、探测失败和未安装",
+        id: "settings-runtime-list-mixed", title: "Agent 各种探测状态", look: "列表里分别是可用、探测中、未登录、探测失败和未安装",
         async open({ settings, see }) {
           settings("assistant");
           await see(t("runtime.probeFailed"));
         },
       },
       {
-        id: "settings-runtime-first-use", title: "只装了部分助手", look: "Claude、Codex 可用，其余都是未安装", mode: "fresh",
+        id: "settings-runtime-first-use", title: "只装了部分 Agent", look: "Claude、Codex 可用，其余都是未安装", mode: "fresh",
         async open({ settings, see }) {
           settings("assistant");
           await see(t("discovery.not-installed"));
         },
       },
       {
-        id: "settings-runtime-all-signed-out", title: "助手全部未登录", look: "原本可用的行都变成黄点“未登录”", switches: { loggedOut: true },
+        id: "settings-runtime-all-signed-out", title: "Agent 全部未登录", look: "原本可用的行都变成黄点“未登录”", switches: { loggedOut: true },
         async open({ settings, see }) {
           settings("assistant");
           await see(t("discovery.not-logged-in"));
         },
       },
       {
-        id: "settings-runtime-none", title: "没有发现助手", look: "卡片里只有一句空提示，重新探测按钮不能点",
+        id: "settings-runtime-none", title: "没有发现 Agent", look: "卡片里只有一句空提示，重新探测按钮不能点",
         setup: ({ on, local }) => on("ListRuntimes", { result: { type: "ListRuntimesResult", runtimes: [] } }, {}, local),
         async open({ settings, see }) {
           settings("assistant");
@@ -197,7 +197,7 @@ export default [
       },
       {
         id: "settings-runtime-reprobe-failed", title: "重新探测失败", look: "右下角提示刷新失败，写明原因",
-        setup: ({ on }) => on("RefreshRuntime", { fail: "Internal", message: "助手进程没有响应" }),
+        setup: ({ on }) => on("RefreshRuntime", { fail: "Internal", message: "Agent 进程没有响应" }),
         async open({ settings, click, see }) {
           settings("assistant");
           await click("button", t("runtime.reprobe"));
@@ -209,7 +209,7 @@ export default [
         open: (stage) => lose(stage, "assistant", () => useApp.getState().hosts[MACBOOK]!.runtimes.length && document.querySelector("li[aria-label]")),
       },
       {
-        id: "settings-runtime-detail-ready", title: "助手详情（可用）", look: "绿色“可用”标签，下面是额度、程序更新和模型列表",
+        id: "settings-runtime-detail-ready", title: "Agent 详情（可用）", look: "绿色“可用”标签，下面是额度、程序更新和模型列表",
         async open(stage) {
           detail(stage, "rt-claude");
           await stage.see(t("runtime.defaultModel"));
@@ -293,7 +293,7 @@ export default [
         },
       },
       {
-        id: "settings-runtime-up-to-date", title: "助手已是最新", look: "程序更新卡片写着“已是最新”",
+        id: "settings-runtime-up-to-date", title: "Agent 已是最新", look: "程序更新卡片写着“已是最新”",
         setup: ({ on }) => on("CheckRuntimeUpdate", {
           result: { type: "RuntimeUpdateInfo", runtimeId: "rt-claude", currentVersion: "2.1.0", latestVersion: "2.1.0", canUpdate: false, method: "native" },
         }),
@@ -312,7 +312,7 @@ export default [
         },
       },
       {
-        id: "settings-runtime-updating", title: "正在更新助手程序", look: "更新按钮转圈，两个按钮都不能点",
+        id: "settings-runtime-updating", title: "正在更新 Agent 程序", look: "更新按钮转圈，两个按钮都不能点",
         setup: ({ on }) => on("UpdateRuntime", { hang: true }),
         async open(stage) {
           await update(stage);
@@ -320,7 +320,7 @@ export default [
         },
       },
       {
-        id: "settings-runtime-updated", title: "助手更新成功", look: "程序更新卡片写着已更新到新版本",
+        id: "settings-runtime-updated", title: "Agent 更新成功", look: "程序更新卡片写着已更新到新版本",
         setup: ({ on, local }) => on("UpdateRuntime", () => local.setRuntime({ ...local.runtime("rt-claude"), cliVersion: "2.1.3" }) as Runtime),
         async open(stage) {
           await update(stage);
@@ -329,14 +329,14 @@ export default [
         },
       },
       {
-        id: "settings-runtime-update-failed", title: "助手更新失败", look: "红色区块展开报错原文，有“交给助手处理”按钮",
+        id: "settings-runtime-update-failed", title: "Agent 更新失败", look: "红色区块展开报错原文，有“交给 Agent 处理”按钮",
         async open(stage) {
           await updateFailed(stage);
           await show(stage, "runtime.cliUpdate");
         },
       },
       {
-        id: "settings-runtime-hand-dialog", title: "交给助手处理", look: "弹窗里单选一个可用助手，新建对话并发送",
+        id: "settings-runtime-hand-dialog", title: "交给 Agent 处理", look: "弹窗里单选一个可用 Agent，新建对话并发送",
         async open(stage) {
           await updateFailed(stage);
           await stage.click("button", t("runtime.handToAgent"));
@@ -344,7 +344,7 @@ export default [
         },
       },
       {
-        id: "settings-runtime-hand-none", title: "没有助手可交办", look: "弹窗只写着没有可用的助手，提交按钮不能点",
+        id: "settings-runtime-hand-none", title: "没有 Agent 可交办", look: "弹窗只写着没有可用的 Agent，提交按钮不能点",
         async open(stage) {
           const { runtime, click, see } = stage;
           await updateFailed(stage);
@@ -354,7 +354,7 @@ export default [
         },
       },
       {
-        id: "settings-remote-assistants", title: "其他电脑使用本机助手", look: "按电脑分组的开关，有开有关，只读权限的不能点并写原因",
+        id: "settings-remote-assistants", title: "其他电脑使用本机 Agent", look: "按电脑分组的开关，有开有关，只读权限的不能点并写原因",
         async open(stage) {
           stage.settings("assistant");
           await show(stage, "remote.title");
@@ -404,7 +404,7 @@ export default [
         },
       },
       {
-        id: "settings-assist-detail-modes", title: "命名方式详情", look: "三个单选，选中“指定”后出现助手和模型两个下拉",
+        id: "settings-assist-detail-modes", title: "命名方式详情", look: "三个单选，选中“指定”后出现 Agent 和模型两个下拉",
         setup({ local }) {
           local["assistSettings"] = { type: "AssistSettings", title: { mode: "model", runtimeId: "rt-claude", model: "opus" } };
         },
@@ -414,7 +414,7 @@ export default [
         },
       },
       {
-        id: "settings-assist-no-model", title: "没有可指定的模型", look: "“指定助手和模型”这一项不能选", switches: { loggedOut: true },
+        id: "settings-assist-no-model", title: "没有可指定的模型", look: "“指定 Agent 和模型”这一项不能选", switches: { loggedOut: true },
         async open(stage) {
           assist(stage);
           await stage.until(checked, "读到设置");
@@ -482,7 +482,7 @@ export default [
     title: "设置 · 交办与审批",
     states: [
       {
-        id: "settings-delegation-off", title: "交办总开关关闭", look: "“允许助手交办任务”关着",
+        id: "settings-delegation-off", title: "交办总开关关闭", look: "“允许 Agent 交办任务”关着",
         setup: ({ local }) => { local["globalDelegationTools"] = false; },
         async open({ settings, see }) {
           settings("delegation");

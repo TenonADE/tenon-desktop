@@ -28,7 +28,7 @@ async function leaveRunning(page: Page, title: string) {
   await expect(page.getByRole("main")).toContainText("跑完我再说结果");
 }
 
-test("模拟 daemon · 后台还在跑：行上有单独的标记，活动视图归在运行中；归档先确认，可以取消，停止后归档仍能撤销", async () => {
+test("模拟 daemon · 后台还在跑：行上有单独的标记，状态视图归在运行中；归档先确认，可以取消，停止后归档仍能撤销", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await ready(page);
@@ -78,14 +78,14 @@ test("模拟 daemon · 整组归档：没有后台命令的直接归档，其余
   });
 });
 
-test("模拟 daemon · 活动视图里置顶和分组有提示，稍后提醒可以撤销", async () => {
+test("模拟 daemon · 状态视图里置顶和分组有提示，稍后提醒可以撤销", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await ready(page);
     await showActivity(page);
     const review = section(page, "待查看");
     await choose(page, TITLE, "在 tenon", "置顶");
-    await expect(toast(page, "已在 tenon 置顶")).toContainText("切到“按文件夹”可以看到");
+    await expect(toast(page, "已在 tenon 置顶")).toContainText("切到“按项目”可以看到");
     await choose(page, TITLE, "在 tenon", "置顶");
     await expect(toast(page, "已取消置顶")).toBeVisible();
 

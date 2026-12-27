@@ -2,14 +2,17 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  importSession, listImportableSessions,
   archiveSessions, createPairingOffer, createSuperAgent, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setAgentApproval, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { toastManager } from "../components/ui/toast";
 import { isResult } from "../lib/topics";
 import { connections } from "./connections";
 import { setInput } from "./outbox";
-import { currentPeer } from "./session-reducer";
-import { isSuperAgent, useApp } from "./store";
+import { snapshotOf } from "../lib/mock/mock-daemon";
+import { needOf, rowFacts } from "../lib/row-status";
+import { currentPeer, sliceFromSnapshot } from "./session-reducer";
+import { canImportSession, isSuperAgent, selectRowStatus, useApp } from "./store";
 
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const onMacbook = { peerId: MACBOOK };
@@ -30,6 +33,35 @@ beforeAll(async () => {
 });
 afterAll(() => { stopClients(); vi.unstubAllGlobals(); });
 
+it("只有在线且支持导入的电脑才在已添加的项目上显示入口", () => {
+  const { local } = useApp.getState().hosts;
+  const project = local.projects.find(({ id }) => id === "p-tenon")!;
+  expect(canImportSession(local, project)).toBe(true);
+  expect(canImportSession(local, { ...project, kind: "scratch" })).toBe(false);
+  expect(canImportSession(local, undefined)).toBe(false);
+  expect(canImportSession({ ...local, connection: { status: "closed" } }, project)).toBe(false);
+  expect(canImportSession({ ...local, features: { ...local.features, sessionImport: false } }, project)).toBe(false);
+});
+
+it("导入工作树的历史，回放和快照都算已读，续聊另算", async () => {
+  const list = () => listImportableSessions("local", "p-tenon", new AbortController().signal);
+  const row = (await list()).sessions.find((entry) => entry.worktree)!;
+  const { id, projectId } = await importSession("local", "p-tenon", row);
+  expect(projectId).toBe("p-tenon-ui");
+  await until(() => useApp.getState().sessions[id]?.stream === "live");
+  const daemon = connections.get("local")!.demo!;
+  const log = daemon.sessions.get(id)!.log;
+  for (const slice of [useApp.getState().sessions[id]!, sliceFromSnapshot(snapshotOf(id, log))]) {
+    expect(slice.lastTurn?.status).toBe("completed");
+    expect(rowFacts(slice, 0).unread).toBe(false);
+    expect(needOf({ ...slice, lastTurn: { status: "failed", seq: slice.cursor } }, 0)).toBeUndefined();
+  }
+  expect((await list()).sessions).not.toContainEqual(row);
+  const { turn } = daemon.startTurn(id, "继续", undefined, false);
+  daemon.endTurn(id, turn.id, "completed");
+  await until(() => selectRowStatus(useApp.getState(), id) === "unread");
+});
+
 describe("远端 Run 的界面动作", () => {
   it("选中其他电脑上的 Runtime 后，新会话带 remote 并在那台电脑上运行", async () => {
     setDraft({ projectId: "p-tenon", runtimeId: "MacBook:claude:personal", remote: onMacbook });
@@ -42,10 +74,10 @@ describe("远端 Run 的界面动作", () => {
     await stopTurn(id);
   });
 
-  it("Domo 换助手留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
+  it("Domo 换 Agent 留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
     const { sessions } = useApp.getState();
     const id = Object.values(sessions).find((slice) => slice.session?.title === "Domo 协调（唤醒 token）")!.id;
-    // 给原助手选的模型不带过去，只沿用放行方式。
+    // 给原 Agent 选的模型不带过去，只沿用放行方式。
     useApp.setState({ nextConfig: { [id]: { modelId: "claude-only", permissionMode: "auto" } } });
     expect(await handoff(id, "MacBook:claude:personal", onMacbook)).toBe(true);
     await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "MacBook:claude:personal");
@@ -57,7 +89,7 @@ describe("远端 Run 的界面动作", () => {
     expect(currentPeer(useApp.getState().sessions[id]!)).toBeUndefined();
   });
 
-  it("普通对话选了其他电脑上的助手，发送后在新对话里用它运行，原对话不变", async () => {
+  it("普通对话选了其他电脑上的 Agent，发送后在新对话里用它运行，原对话不变", async () => {
     const id = Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "总结这个项目")!.id;
     const before = useApp.getState().sessions[id]!.session!;
     selectSession(id);
@@ -74,7 +106,7 @@ describe("远端 Run 的界面动作", () => {
   });
 });
 
-describe("用其他电脑上的助手", () => {
+describe("用其他电脑上的 Agent", () => {
   const grok = "MacBook:grok:personal";
   const remote = { peerId: MACBOOK };
   const enabled = () => useApp.getState().hosts.local.remoteRuntimes.find((item) => item.runtime.id === grok)?.remoteExecutionEnabled;
@@ -104,7 +136,7 @@ describe("用其他电脑上的助手", () => {
     expect(enabled()).toBe(false);
     const toast = vi.spyOn(toastManager, "add");
     expect(await setRemoteExecution("local", MACBOOK, "MacBook:agy:personal", true)).toBe(false);
-    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining("不再提供这个助手") }));
+    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining("不再提供这个 Agent") }));
     toast.mockRestore();
   });
 });
@@ -235,7 +267,7 @@ it("模拟配对和移除不经过真实桌面端的连接通道", async () => {
 describe("新话题", () => {
   const main = () => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "Domo：官网改版")!.id;
 
-  it("先沿用主对话的助手和配置，发出第一句才创建；离开后恢复原来的新任务草稿", async () => {
+  it("先沿用主对话的 Agent 和配置，发出第一句才创建；离开后恢复原来的新任务草稿", async () => {
     newDraft();
     setDraft({ projectId: "p-site", runtimeId: "rt-codex" });
     const before = useApp.getState().draft;
@@ -254,6 +286,20 @@ describe("新话题", () => {
     expect(sessionOrder).toHaveLength(count + 1);
     expect(draft.topic).toBeUndefined();
     expect(isSuperAgent(useApp.getState(), selectedId!)).toBe(false);
+  });
+
+  it("新话题和新任务的第一句都带上 @ 的搭档", async () => {
+    const partner = { id: "pt-review", name: "代码审查" };
+    for (const open of [() => newTopic(main()), () => { newDraft(); setDraft({ projectId: "p-site", runtimeId: "rt-codex" }); }]) {
+      open();
+      const key = inputKey(useApp.getState());
+      setInput(key, { text: "让 @代码审查 看看", mentions: [{ id: partner.id, title: partner.name, partner: true }] });
+      await sendInput(key);
+      const id = useApp.getState().selectedId!;
+      const first = () => useApp.getState().sessions[id]?.items.find((item) => item.type === "userMessage");
+      await until(() => !!first());
+      expect(first()).toMatchObject({ text: "让 @代码审查 看看", partners: [partner] });
+    }
   });
 
   it("第一句带着附件和引用发出", async () => {

@@ -5,7 +5,7 @@ import { openFromSearch, collaboration, send, shot, tenon, withDesktop } from ".
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const menu = (page: Page) => page.getByRole("listbox", { name: "命令" });
-const lookup = (page: Page) => page.getByRole("listbox", { name: "引用对话或文件" });
+const lookup = (page: Page) => page.getByRole("listbox", { name: "@ 搭档、对话或文件" });
 const nav = (page: Page) => page.getByRole("navigation").first();
 const project = (page: Page, computer: string, name: string) =>
   nav(page).getByRole("group", { name: computer, exact: true }).getByRole("heading", { name: `项目 ${name}` });
@@ -18,7 +18,7 @@ async function removeFrom(page: Page, computer: string, name: string) {
 test("模拟 daemon · / 命令：新任务和任务里都能列出，过滤、键盘选择、填入、收起，Tenon 命令直接执行", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    // 新任务还没有会话，也能列出助手的命令。
+    // 新任务还没有会话，也能列出 Agent 的命令。
     await box(page).fill("/");
     await expect(menu(page).getByRole("group", { name: "Claude 自带" }).getByRole("option")).toHaveCount(2);
     await expect(menu(page).getByRole("group", { name: "技能" }).getByRole("option", { name: /release-notes/ })).toContainText("<version>");
@@ -61,7 +61,7 @@ test("模拟 daemon · / 命令：新任务和任务里都能列出，过滤、�
     // 光标在下一帧才放到末尾，马上换文字会接在后面。
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-    // 换助手打开输入框的助手选择器，新任务回首页，都不发消息。
+    // 换 Agent 打开输入框的 Agent 选择器，新任务回首页，都不发消息。
     await box(page).fill("/");
     await expect(menu(page).getByRole("group", { name: "Tenon" }).getByRole("option")).toHaveText([/^\/new/, /^\/handoff/]);
     await shot(page, "commands-task");
@@ -154,7 +154,7 @@ test("模拟 daemon · 查找没返回时回车不发送，Esc 后或查完没�
     await box(page).fill("/tidy");
     await box(page).press("Enter");
     await expect(box(page)).toHaveValue("/tidy");
-    await expect(page.getByText("正在读取助手的命令…")).toBeVisible();
+    await expect(page.getByText("正在读取 Agent 的命令…")).toBeVisible();
     await page.clock.resume();
     await expect(menu(page).getByRole("option")).toHaveCount(1);
     await box(page).press("Enter");
@@ -167,7 +167,7 @@ test("模拟 daemon · 移除项目：说明不删文件，进行中的拒绝，
     const page = await start();
     // 同一仓库的两个工作树各自修改和移除；主工作树里有任务在等。
     await removeFrom(page, "本机", "tenon");
-    await expect(page.getByRole("menuitem")).toHaveText(["编辑 tenon", "编辑 tenon-ui", "项目分组", "移除 tenon", "移除 tenon-ui"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["编辑 tenon", "编辑 tenon-ui", "导入对话…", "项目分组", "移除 tenon", "移除 tenon-ui"]);
     await page.getByRole("menuitem", { name: "移除 tenon", exact: true }).click();
     const busy = page.getByRole("dialog", { name: "移除项目“tenon”？" });
     await expect(busy).toContainText("不会删除文件夹里的任何文件");
@@ -201,7 +201,7 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     writeFileSync(join(root, "src", "widget.ts"), "");
     writeFileSync(join(root, "build", "widget.js"), "");
     const added = tenon(home, "project", "list").projects.find((item: { path: string }) => item.path === root);
-    await expect(project(page, "本机", "sample")).toBeVisible();
+    await expect(project(page, "项目", "sample")).toBeVisible();
     await box(page).fill("@widget");
     await expect(lookup(page).getByRole("option")).toHaveText(["widget.tssrc/"]);
     await box(page).press("Enter");
@@ -216,7 +216,7 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     tenon(home, "session", "create", "--project", added.id, "--runtime", runtimes[0].id, "--title", "留着的任务");
     await expect(nav(page).getByText("留着的任务", { exact: true })).toBeVisible();
     tenon(home, "project", "remove", added.id);
-    await expect(project(page, "本机", "sample")).toHaveCount(0);
+    await expect(project(page, "项目", "sample")).toHaveCount(0);
     await expect(nav(page).getByText("留着的任务", { exact: true })).toHaveCount(0);
     tenon(home, "project", "add", root);
     await expect(nav(page).getByText("留着的任务", { exact: true })).toBeVisible();
@@ -229,18 +229,18 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     tenon(home, "session", "create", "--runtime", runtimes[0].id, "--title", "盯发布",
       "--plugin", "super-agent", "--managed-project", managed.id);
     await expect(nav(page).getByText("盯发布", { exact: true })).toBeVisible();
-    await removeFrom(page, "本机", "other");
+    await removeFrom(page, "项目", "other");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
     await expect(page.getByRole("dialog", { name: "移除项目“other”？" })).toContainText("Domo 盯发布 将不再负责这个项目");
     await expect(page.getByRole("dialog", { name: "移除项目“other”？" })).toHaveCSS("opacity", "1");
     await shot(page, "project-remove-managed");
     await page.getByRole("dialog", { name: "移除项目“other”？" }).getByRole("button", { name: "移除项目" }).click();
-    await expect(project(page, "本机", "other")).toHaveCount(0);
+    await expect(project(page, "项目", "other")).toHaveCount(0);
 
-    await removeFrom(page, "本机", "sample");
+    await removeFrom(page, "项目", "sample");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
     await page.getByRole("dialog", { name: "移除项目“sample”？" }).getByRole("button", { name: "移除项目" }).click();
-    await expect(project(page, "本机", "sample")).toHaveCount(0);
+    await expect(project(page, "项目", "sample")).toHaveCount(0);
     expect(tenon(home, "project", "list").projects.filter((item: { id: string }) => item.id === added.id)).toEqual([]);
   });
 });

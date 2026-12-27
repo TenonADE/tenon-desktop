@@ -724,7 +724,7 @@ const log: DesignState[] = [
     setup: ({ talk }) => void talk("还没开始的对话", undefined, { ask: null }),
     open: (stage) => requests(stage, "还没开始的对话", "这个对话还没有请求"),
   },
-  listed("panel-req-empty-nofile", "找不到记录文件", "说明助手自己的记录可能已清理", "检查 codex CLI 更新", "没有找到记录"),
+  listed("panel-req-empty-nofile", "找不到记录文件", "说明 Agent 自己的记录可能已清理", "检查 codex CLI 更新", "没有找到记录"),
   listed("panel-req-unreadable", "记录读不出来", "说明认不出请求，可看原始记录", "认不出记录的对话", "没有认出这份记录",
     ({ talk }) => void talk("认不出记录的对话", (it) => { it.say("好的。"); it.end(); })),
   {
@@ -1060,10 +1060,10 @@ const usagePage: DesignState[] = [
   },
   clicks("panel-usage-range-variants", "按小时的趋势", "今天按小时画柱", "每小时用量", [act("range", "today")]),
   clicks("panel-usage-range-variants-week", "按周的趋势", "范围很长时按周画柱", "每周用量", [act("range", "1y")], { mode: "many" }),
-  clicks("panel-usage-period-popover", "某小时的浮层", "这一小时各助手用量，可前后翻", "Token ·", [act("range", "today"), `.columns ${act("bucket", 10)}`]),
+  clicks("panel-usage-period-popover", "某小时的浮层", "这一小时各 Agent 用量，可前后翻", "Token ·", [act("range", "today"), `.columns ${act("bucket", 10)}`]),
   clicks("panel-usage-period-popover-empty", "没用量的时段", "浮层写着没有用量，前一段箭头禁用", "这段时间没有用量", [act("range", "today"), `.columns ${act("bucket", 0)}`]),
   {
-    id: "panel-usage-tooltip", title: "图表悬停提示", look: "柱子上方弹出各助手用量小卡",
+    id: "panel-usage-tooltip", title: "图表悬停提示", look: "柱子上方弹出各 Agent 用量小卡",
     async open(stage) {
       await loaded(stage);
       await stage.inPanel.run(`(() => { const bar = document.querySelectorAll(".columns .bar")[3]; bar.scrollIntoView({ block: "center" }); const box = bar.getBoundingClientRect(); bar.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: box.x + 4, clientY: box.y + 4 })); return !document.querySelector("#hint").hidden; })()`);

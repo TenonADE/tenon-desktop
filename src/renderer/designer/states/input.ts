@@ -27,10 +27,10 @@ function home(change?: Parameters<typeof setDraft>[0]): void {
   if (change) setDraft(change);
 }
 
-/** 打开输入框右下角的助手选择器。 */
+/** 打开输入框右下角的 Agent 选择器。 */
 async function openPicker({ until }: Stage): Promise<HTMLElement> {
-  (await until(() => document.querySelector<HTMLElement>("button[data-harness]"), "助手按钮")).click();
-  return until(() => document.querySelector<HTMLElement>('[role="menu"], [role="dialog"]'), "助手浮层");
+  (await until(() => document.querySelector<HTMLElement>("button[data-harness]"), "Agent 按钮")).click();
+  return until(() => document.querySelector<HTMLElement>('[role="menu"], [role="dialog"]'), "Agent 浮层");
 }
 
 /** 画一张截图大小的图片。 */
@@ -51,7 +51,7 @@ const textFile = (name: string, size = 2_400) => new File(["演".repeat(size / 3
 /** 把文件拖进输入框。 */
 const addFiles = async (s: Stage, ...files: File[]) => s.drag(await box(s), files, true);
 
-/** 助手能直接看图，不另外提示。 */
+/** Agent 能直接看图，不另外提示。 */
 function seesImages({ local, runtime }: Stage): void {
   runtime("rt-claude", { capabilities: { ...local.runtime("rt-claude").capabilities, imageInput: true } });
 }
@@ -81,7 +81,7 @@ async function openUsage(s: Stage, label: "usage.context" | "usage.title"): Prom
   await s.find("dialog");
 }
 
-/** 助手给出的斜杠命令，四种来源都有。 */
+/** Agent 给出的斜杠命令，四种来源都有。 */
 const COMMANDS: InputCommand[] = [
   { source: "plugin", name: "checks:run", text: "/checks:run", description: "按项目规则检查这次改动", pluginId: "checks" },
   { source: "runtime", name: "compact", text: "/compact", description: "Summarize the conversation", argumentHint: "[指示]" },
@@ -113,7 +113,7 @@ const STUDIO = "S".repeat(42) + "A";
 const MINI = "B".repeat(42) + "A";
 const SERVER = "C".repeat(42) + "A";
 
-/** 其他电脑上的助手清单，可以改其中几项。 */
+/** 其他电脑上的 Agent 清单，可以改其中几项。 */
 const catalog = ({ local }: Stage): RemoteRuntime[] => local["remoteRuntimes"]();
 
 async function pickRemote(s: Stage, name: string): Promise<void> {
@@ -141,7 +141,7 @@ async function openManaged({ click, find, t }: Stage): Promise<void> {
   await find("menu");
 }
 
-/** 没有可用的助手。 */
+/** 没有可用的 Agent。 */
 const noAssistant = { mode: "fresh", switches: { loggedOut: true } } as const;
 
 export default [
@@ -184,7 +184,7 @@ export default [
         },
       },
       {
-        id: "input-home-no-assistant", title: "没有可用的助手", look: "输入框换成安装和登录引导卡", ...noAssistant,
+        id: "input-home-no-assistant", title: "没有可用的 Agent", look: "输入框换成安装和登录引导卡", ...noAssistant,
         open: ({ see, t }) => see(t("setup.title")),
       },
       {
@@ -193,7 +193,7 @@ export default [
         open: ({ see }) => see("启动超时"),
       },
       {
-        id: "input-home-no-assistant-login-then", title: "引导卡：登录分两步", look: "某个助手登录后还要再输入一条命令", ...noAssistant,
+        id: "input-home-no-assistant-login-then", title: "引导卡：登录分两步", look: "某个 Agent 登录后还要再输入一条命令", ...noAssistant,
         setup: ({ runtime }) => runtime("rt-pi", { discoveryStatus: "not-logged-in" }),
         open: ({ see }) => see("/login"),
       },
@@ -207,14 +207,14 @@ export default [
       },
       {
         id: "input-home-no-assistant-check-failed", title: "引导卡：检查失败", look: "右上提示刷新失败", ...noAssistant,
-        setup: ({ on }) => on("RefreshRuntime", { fail: "RuntimeFailed", message: "助手没有响应" }),
+        setup: ({ on }) => on("RefreshRuntime", { fail: "RuntimeFailed", message: "Agent 没有响应" }),
         async open({ click, see, t }) {
           await click("button", t("setup.check"));
           await see(t("common.refreshFailed"));
         },
       },
       {
-        id: "input-home-no-assistant-elsewhere", title: "别的电脑上有助手", look: "引导卡底部可以改用另一台电脑的助手",
+        id: "input-home-no-assistant-elsewhere", title: "别的电脑上有 Agent", look: "引导卡底部可以改用另一台电脑的 Agent",
         switches: { loggedOut: true },
         setup: ({ runtime }) => runtime("rt-claude-work", { discoveryStatus: "not-logged-in" }),
         async open({ see, t }) {
@@ -313,14 +313,14 @@ export default [
         },
       },
       {
-        id: "input-composer-probe-failed", title: "所选助手探测失败", look: "输入框上方写明原因，可以刷新",
+        id: "input-composer-probe-failed", title: "所选 Agent 探测失败", look: "输入框上方写明原因，可以刷新",
         async open({ see }) {
           home({ runtimeId: "rt-grok" });
           await see("启动超时");
         },
       },
       {
-        id: "input-composer-probe-failed-login", title: "所选助手未登录", look: "输入框上方提示去登录，不能发送",
+        id: "input-composer-probe-failed-login", title: "所选 Agent 未登录", look: "输入框上方提示去登录，不能发送",
         async open(s) {
           home({ runtimeId: "rt-agy" });
           await write(s, "检查一下登录页的报错提示");
@@ -328,7 +328,7 @@ export default [
         },
       },
       {
-        id: "input-composer-remote-not-ready", title: "远端助手没准备好", look: "提示那台电脑上的助手还没登录",
+        id: "input-composer-remote-not-ready", title: "远端 Agent 没准备好", look: "提示那台电脑上的 Agent 还没登录",
         setup(s) {
           const runtimes = catalog(s).map((item) => item.runtime.harness === "claude"
             ? { ...item, runtime: { ...item.runtime, models: [], discoveryStatus: "not-logged-in" as const } } : item);
@@ -341,7 +341,7 @@ export default [
         },
       },
       {
-        id: "input-composer-remote-gone", title: "远端助手已不可用", look: "输入框上方提示换一个助手",
+        id: "input-composer-remote-gone", title: "远端 Agent 已不可用", look: "输入框上方提示换一个 Agent",
         async open(s) {
           home({ runtimeId: "MacBook:pi:personal", remote: { peerId: s.hostId(s.host()) } });
           await loadRemoteRuntimes("local");
@@ -373,7 +373,7 @@ export default [
         },
       },
       {
-        id: "input-menu-commands-incomplete", title: "命令没读全", look: "菜单底部提示助手的命令暂时没读到",
+        id: "input-menu-commands-incomplete", title: "命令没读全", look: "菜单底部提示 Agent 的命令暂时没读到",
         setup: ({ on }) => on("ListCommands", { fail: "Internal" }),
         async open(s) {
           await slash(s);
@@ -381,7 +381,7 @@ export default [
         },
       },
       {
-        id: "input-menu-commands-none", title: "没有可用的命令", look: "新对话里助手没有任何命令时",
+        id: "input-menu-commands-none", title: "没有可用的命令", look: "新对话里 Agent 没有任何命令时",
         setup: ({ on }) => on("ListCommands", { result: { type: "CommandList", commands: [] } }),
         async open(s) {
           home();
@@ -455,7 +455,7 @@ export default [
         },
       },
       {
-        id: "input-composer-no-images", title: "助手不能直接看图", look: "图片下方说明会按路径读图，仍可发送",
+        id: "input-composer-no-images", title: "Agent 不能直接看图", look: "图片下方说明会按路径读图，仍可发送",
         async open(s) {
           await s.chat(done(s, "调整设置页间距"));
           await addFiles(s, await picture("设置页.png"));
@@ -544,10 +544,10 @@ export default [
     ],
   },
   {
-    title: "输入框 · 助手与模型",
+    title: "输入框 · Agent 与模型",
     states: [
       {
-        id: "input-assistant-picker", title: "助手与模型选择", look: "左边选助手，右边选模型和深度，不可用的半透明",
+        id: "input-assistant-picker", title: "Agent 与模型选择", look: "左边选 Agent，右边选模型和深度，不可用的半透明",
         async open(s) {
           home({ runtimeId: "rt-claude", config: { modelId: "opus" } });
           await openPicker(s);
@@ -563,7 +563,7 @@ export default [
         },
       },
       {
-        id: "input-assistant-status-detail", title: "选中不可用的助手", look: "右边写明原因，可以刷新",
+        id: "input-assistant-status-detail", title: "选中不可用的 Agent", look: "右边写明原因，可以刷新",
         async open(s) {
           home();
           await openPicker(s);
@@ -572,7 +572,7 @@ export default [
         },
       },
       {
-        id: "input-assistant-no-models", title: "助手没给模型清单", look: "右边说明会用默认模型",
+        id: "input-assistant-no-models", title: "Agent 没给模型清单", look: "右边说明会用默认模型",
         setup: ({ runtime }) => runtime("rt-claude-work", { discoveryStatus: "ready", models: [] }),
         async open(s) {
           home({ runtimeId: "rt-claude-work" });
@@ -598,7 +598,7 @@ export default [
         },
       },
       {
-        id: "input-assistant-remote-enable", title: "远端助手要先开启", look: "右边说明开启的效果，给开启按钮",
+        id: "input-assistant-remote-enable", title: "远端 Agent 要先开启", look: "右边说明开启的效果，给开启按钮",
         async open(s) {
           home();
           await pickRemote(s, "MacBook · grok/personal");
@@ -620,7 +620,7 @@ export default [
         },
       },
       {
-        id: "input-assistant-remote-enable-busy", title: "远端助手开启中", look: "开启按钮转圈",
+        id: "input-assistant-remote-enable-busy", title: "远端 Agent 开启中", look: "开启按钮转圈",
         setup: ({ on }) => on("SetRemoteExecution", { hang: true }),
         async open(s) {
           home();
@@ -630,7 +630,7 @@ export default [
         },
       },
       {
-        id: "input-assistant-remote-enable-failed", title: "远端助手开启失败", look: "右上提示修改失败",
+        id: "input-assistant-remote-enable-failed", title: "远端 Agent 开启失败", look: "右上提示修改失败",
         setup: ({ on }) => on("SetRemoteExecution", { fail: "RuntimeFailed", message: "MacBook 没有响应" }),
         async open(s) {
           home();
@@ -640,7 +640,7 @@ export default [
         },
       },
       {
-        id: "input-assistant-remote-blocked", title: "远端助手权限不够", look: "列表底部的灰色项写着缺什么权限",
+        id: "input-assistant-remote-blocked", title: "远端 Agent 权限不够", look: "列表底部的灰色项写着缺什么权限",
         setup(s) {
           const list = catalog(s);
           const needsFull = { ...list[3]!, peerId: STUDIO, name: "studio", access: "collaborate" as const };
@@ -759,7 +759,7 @@ export default [
         },
       },
       {
-        id: "input-usage-button-icon", title: "只有用量图标", look: "助手不报上下文时显示图表图标",
+        id: "input-usage-button-icon", title: "只有用量图标", look: "Agent 不报上下文时显示图表图标",
         async open(s) {
           await s.chat("补导出功能的测试（Grok 用量）");
           await s.find("button", s.t("usage.title"), { in: await bar(s) });

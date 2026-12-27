@@ -1,6 +1,6 @@
 import type { SessionItem, ToolItem } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { cardStarts, groupTimeline, sameRow, throughPoint, wakeOf } from "./group-timeline";
+import { cardStarts, groupTimeline, sameRow, sentAt, throughPoint, wakeOf } from "./group-timeline";
 
 const tool = (id: string, extra: Partial<ToolItem> = {}): ToolItem => ({
   type: "tool", id, turnId: "t1", status: "completed", kind: "read", title: id, rawInput: null, locations: [], content: [], ...extra,
@@ -16,7 +16,30 @@ const approval: SessionItem = {
 };
 const types = (items: SessionItem[], active?: string) => groupTimeline(items, active).map((item) => item.type);
 
-it("同轮连续补录的已完成子助手收成一行，保留结果、顺序和回复末行", () => {
+it("同轮的连续正文共用一张卡片的宽度，复制和分叉仍取最后一条", () => {
+  const items = [say("a"), say("b"), say("c", "t2")];
+  const rows = groupTimeline(items);
+  expect(rows).toMatchObject([
+    { type: "reply", id: "a", messages: [{ id: "a" }, { id: "b" }] },
+    { type: "turnEnd", reply: { id: "b" } },
+    { type: "reply", id: "c", messages: [{ id: "c" }] },
+    { type: "turnEnd", reply: { id: "c" } },
+  ]);
+  expect(sameRow(rows[0]!, groupTimeline(items)[0]!)).toBe(true);
+  expect(sameRow(rows[0]!, groupTimeline([items[0]!, say("b", "t1", "补充")])[0]!)).toBe(false);
+});
+
+it("只给旧记录的第一条消息补开轮时间，插话用自己的发送时间", () => {
+  const first = { type: "userMessage", id: "u1", turnId: "t1", status: "completed", text: "开头" } as const;
+  const second = { ...first, id: "u2" };
+  const entries = [first, say("m"), second];
+  const times = { t1: { startedAt: 2000 } };
+  expect(sentAt(first, entries, times)).toBe(2000);
+  expect(sentAt(second, entries, times)).toBeUndefined();
+  expect(sentAt({ ...second, startedAt: 3100 }, entries, times)).toBe(3100);
+});
+
+it("同轮连续补录的已完成子 Agent 收成一行，保留结果、顺序和回复末行", () => {
   const done = (id: string, turnId = "t1") => ({
     type: "subagent" as const, id, turnId, childSessionId: id, status: "completed" as const,
     task: "", result: "完成 " + id, reason: "Original subtask text unavailable in native history",

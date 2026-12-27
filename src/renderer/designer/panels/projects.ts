@@ -195,7 +195,7 @@ function tenonSteps(files: Files): Step[] {
     { subject: "Merge branch 'feat/sidebar'", hours: 26, merge: true, before: swap(files, "src/components/Sidebar.tsx", `          {unread && <span aria-label="未读" className="dot" />}\n`, "") },
     { subject: "chore: 全部包升级到 vite 8.4", author: "Robin", hours: 31, before: older },
     { subject: "release: 0.9.2", hours: 52, tag: "v0.9.2", before: swap(files, "CHANGELOG.md", "## 0.9.2\n\n- 断线重连后不再重复显示最后一条消息。\n- 右侧面板记住每个对话打开的标签。\n\n", "") },
-    { subject: "docs: 说明怎么在另一台电脑上运行助手，并补上连接、权限和常见失败的处理办法", author: "Mika", hours: 75, before: { "docs/architecture.md": undefined } },
+    { subject: "docs: 说明怎么在另一台电脑上运行 Agent，并补上连接、权限和常见失败的处理办法", author: "Mika", hours: 75, before: { "docs/architecture.md": undefined } },
   ];
 }
 
@@ -272,7 +272,7 @@ function website(folder: Folder): void {
   const work = { "src/pages/pricing.astro": files["src/pages/pricing.astro"], "src/data/plans.json": files["src/data/plans.json"] };
   const ours = (work["src/pages/pricing.astro"] as string).replace(/<{7} HEAD\n([\s\S]*?)={7}\n[\s\S]*?>{7}.*\n/, "$1");
   const repo = start(folder, { ...files, "src/pages/pricing.astro": ours, ...swap(files, "src/data/plans.json", "\"price\": 68", "\"price\": 58") }, {
-    fill: 14, steps: [{ subject: "feat: 首屏改成一句话介绍", hours: 5, before: swap(files, "src/pages/index.astro", "在一个窗口里用好多个编程助手</h1>", "你的编程助手工作台</h1>") }],
+    fill: 14, steps: [{ subject: "feat: 首屏改成一句话介绍", hours: 5, before: swap(files, "src/pages/index.astro", "在一个窗口里用好多个编程 Agent</h1>", "你的编程 Agent 工作台</h1>") }],
   });
   const theirs = added(repo.commits.slice(1), "feat: 价格页改版，增加团队版试用", 30, swap(files, "src/data/plans.json", "一台电脑，不限对话", "一台电脑"));
   repo.branches.set("feat/pricing", { commits: theirs, upstream: "origin/feat/pricing" });

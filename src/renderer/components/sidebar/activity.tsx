@@ -36,7 +36,7 @@ function Running({ tasks }: { tasks: TaskNode[] }) {
   );
 }
 
-/** 活动视图的分区，见 byActivity。needs 是需要用户处理的，不含总管。 */
+/** 状态视图的分区，见 byActivity。needs 是需要用户处理的，不含总管。 */
 export function useActivity(tasks: SidebarTasks, needs: string[]) {
   const order = useShownOrder();
   const statuses = useRowStatuses(order);
@@ -55,7 +55,7 @@ export function useActivity(tasks: SidebarTasks, needs: string[]) {
   return byActivity(tasks, { needs, due: new Set(due), unread: new Set(ended), busy, since, activeAt: (id) => at.get(id)! });
 }
 
-/** 活动视图的列表：需要你、置顶、待查看、运行中、最近。Domo 在上面，稍后提醒和更早在底部。 */
+/** 状态视图的列表：需要你、置顶、待查看、运行中、最近。Domo 在上面，稍后提醒和更早在底部。 */
 export function Activity({ tasks, places }: { tasks: SidebarTasks; places: ReturnType<typeof useActivity> }) {
   const t = useT();
   const range = useShell((state) => state.recentRange);

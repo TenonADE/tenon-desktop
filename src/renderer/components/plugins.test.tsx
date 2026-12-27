@@ -76,7 +76,7 @@ it.each(["cancelled", "completed"] as const)("中断后末条回复为 %s，只�
   seed({ ...online, sessions: { s: slice({ items: [message], latestTurn: { id: "t", runId: "r" },
     turnEnds: { t: { status: "cancelled" } }, turnTimes: { t: { startedAt: 1000, endedAt: 4000 } } }) } });
   const html = renderToStaticMarkup(<>
-    <ReplyEntry item={{ type: "reply", id: "m", message }} />
+    <ReplyEntry item={{ type: "reply", id: "m", messages: [message] }} />
     <TurnEnd sessionId="s" item={{ type: "turnEnd", id: "end:t", turnId: "t", reply: message, end: { status: "cancelled" } }} />
     <TurnStatus sessionId="s" />
   </>);
@@ -123,7 +123,7 @@ describe("插件整页", () => {
 describe("安装预览", () => {
   it("列出清单的全部贡献", () => {
     const html = renderToStaticMarkup(<Contributions manifest={superAgent} />);
-    for (const text of ["协调其他任务", "给对话发消息", "给助手的工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "出错退出后不会自动重启"]) {
+    for (const text of ["协调其他任务", "给对话发消息", "给 Agent 的工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "出错退出后不会自动重启"]) {
       expect(html).toContain(text);
     }
   });
@@ -153,7 +153,7 @@ describe("插件页", () => {
     const detail = renderToStaticMarkup(<PluginDetail plugin={checks} host={host("local")} onBack={() => {}} />);
     for (const text of ["重试", "移除", 'aria-label="启用"', "进程退出"]) expect(detail).toContain(text);
     // Domo 和 Memory 各有一句用途，其他插件不显示这一行。
-    expect(renderToStaticMarkup(<PluginDetail plugin={installed} host={host("local")} onBack={() => {}} />)).toContain("拆任务、派给助手");
+    expect(renderToStaticMarkup(<PluginDetail plugin={installed} host={host("local")} onBack={() => {}} />)).toContain("拆任务、派给 Agent");
     expect(detail).not.toContain("用途");
   });
 
@@ -283,10 +283,10 @@ describe("审批", () => {
     const item: QuestionItem = { type: "question", id: "q", turnId: "t", parentItemId: "tool", prompt: "?", options: [],
       multiSelect: false, allowFreeText: true, secret: false, status: "expired", submission: { answer: { selected: [], text: "蓝色" } } };
     const html = renderToStaticMarkup(<QuestionCard item={item} />);
-    expect(html).toContain("不确定助手有没有收到这个回答");
+    expect(html).toContain("不确定 Agent 有没有收到这个回答");
     expect(html).toContain("蓝色");
     expect(html).not.toContain("已回答");
-    expect(renderToStaticMarkup(<QuestionCard item={{ ...item, status: "pending" }} />)).toContain("已提交，等助手确认收到");
+    expect(renderToStaticMarkup(<QuestionCard item={{ ...item, status: "pending" }} />)).toContain("已提交，等 Agent 确认收到");
   });
 
   it("只在别的设备上作答时写明设备", () => {

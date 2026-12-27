@@ -26,7 +26,7 @@ describe("agent 审批开关", () => {
     seed({ ...open, agentApproval: { sessions: false, superAgent: true, readOnly: false } });
     const html = renderToStaticMarkup(<AgentApprovalSettings host={useApp.getInitialState().hosts.local} />);
     expect(html).toContain("提问、密码、表单和网址确认始终交给你");
-    expect(toggle(html, "普通对话的助手审批")).not.toContain("checked");
+    expect(toggle(html, "普通对话的 Agent 审批")).not.toContain("checked");
     expect(toggle(html, "Domo 审批")).toContain("checked");
     expect(toggle(html, "Domo 审批")).not.toContain("disabled");
   });
@@ -36,7 +36,7 @@ describe("agent 审批开关", () => {
     expect(toggle(renderToStaticMarkup(<AgentApprovalSettings host={useApp.getInitialState().hosts.local} />), "Domo 审批")).toContain("disabled");
     seed({ agentApproval: { sessions: false, superAgent: true, readOnly: true } });
     const html = renderToStaticMarkup(<AgentApprovalSettings host={useApp.getInitialState().hosts.local} />);
-    expect(toggle(html, "普通对话的助手审批")).toContain("disabled");
+    expect(toggle(html, "普通对话的 Agent 审批")).toContain("disabled");
     expect(html).toContain("只能查看");
   });
 });

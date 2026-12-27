@@ -37,7 +37,7 @@ export { Picker } from "./composer/picker";
 
 const NOTHING = { text: "", mentions: [] };
 
-/** 新任务还不能发送的原因：选中的助手用不了。 */
+/** 新任务还不能发送的原因：选中的 Agent 用不了。 */
 function AssistantHint() {
   const t = useT();
   const { runtime } = useTarget();
@@ -56,14 +56,14 @@ function AssistantHint() {
   );
 }
 
-/** 新任务的项目和助手都定下来才能发。没装、没登录的助手发了也会失败，上方已写明原因。 */
+/** 新任务的项目和 Agent 都定下来才能发。没装、没登录的 Agent 发了也会失败，上方已写明原因。 */
 function useDraftReady(): boolean {
   const { runtime } = useTarget();
   const placed = useApp(({ draft: { topic, projectId } }) => !!topic || projectId !== undefined);
   return placed && !!runtime && !["not-installed", "not-logged-in"].includes(discoveryOf(runtime));
 }
 
-/** 输入框。里层写字和选助手，外层下沿显示在哪做、上下文占用和额度。进行中也能输入：插话，或排到这一轮之后。 */
+/** 输入框。里层写字和选 Agent，外层下沿显示在哪做、上下文占用和额度。进行中也能输入：插话，或排到这一轮之后。 */
 export function Composer() {
   const t = useT();
   const id = useApp((state) => state.selectedId);
@@ -100,7 +100,7 @@ export function Composer() {
   const pending = long ? "long.hint" : states.includes("failed") ? "attach.failed" : states.includes("uploading") ? "attach.wait" : undefined;
   const attach = useAttach();
 
-  // 等着交给别的助手时，这一轮没结束就不能发。
+  // 等着交给别的 Agent 时，这一轮没结束就不能发。
   const handoff = useApp((state) => id ? state.handoffs[id] : undefined);
   const held = useApp((state) => !!handoff && sendModeOf(state, id!, NOTHING) !== "send");
   const [picking, setPicking] = useState(false);

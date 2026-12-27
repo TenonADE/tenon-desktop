@@ -18,6 +18,7 @@ import { AddHostDialog, RemoveHostDialog, RemoveProjectDialog } from "./computer
 import { DirectoryDialog } from "./computers/directory-dialog";
 import { ConnectHostDialog } from "./connect-host-dialog";
 import { HistoryDialog } from "./history-dialog";
+import { ImportDialog } from "./import-dialog";
 import { Home } from "./home";
 import { Lightbox } from "./lightbox";
 import { RemotePill } from "./remote-pill";
@@ -61,7 +62,7 @@ function MainLink({ id }: { id: string }) {
   );
 }
 
-/** 标题下面的项目、分支、电脑和助手。放不下的项折到看不见的下一行，从后往前整项隐藏，项目名留到最后。 */
+/** 标题下面的项目、分支、电脑和 Agent。放不下的项折到看不见的下一行，从后往前整项隐藏，项目名留到最后。 */
 function Where({ id }: { id: string }) {
   const [project, branch, host, hostId] = usePlaceOf(id);
   const runtime = useApp((state) => sessionRuntimeLabel(state, id));
@@ -166,7 +167,7 @@ function Task() {
 function Main() {
   const page = useApp((state) => state.page);
   return (
-    <main className="flex min-w-0 flex-1 flex-col">
+    <main className={cn("flex min-w-0 flex-1 flex-col", page && "wall-page")}>
       {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page && page !== "superAgent" ? <PluginPageView key={page} page={page} /> : <Task />}
     </main>
   );
@@ -193,13 +194,12 @@ function LeftPanel() {
   );
 }
 
-/** 只有它订阅侧栏宽度，拖动时里面的组件不重渲染。首页和任务页露出背景，其他页是纯色底。 */
+/** 窗口统一绘制背景。只有它订阅侧栏宽度，拖动时里面的组件不重渲染。 */
 function Frame({ children }: { children: ReactNode }) {
   const width = useShell((state) => state.width);
-  const full = useApp((state) => !!state.page);
   return (
     <div
-      className={cn("relative flex h-full overflow-hidden", full ? "bg-app" : "wall")}
+      className="wall relative flex h-full overflow-hidden"
       style={{ "--side": `clamp(${SIDEBAR.min}px, ${width}px, calc(100vw - ${MAIN_SPACE}px))` } as CSSProperties}
     >
       {children}
@@ -228,6 +228,7 @@ export function AppShell() {
       <NewAgentDialog />
       <CommandPalette />
       <HistoryDialog />
+      <ImportDialog />
       <Lightbox />
     </Frame>
   );

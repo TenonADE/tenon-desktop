@@ -16,7 +16,7 @@ export const fileQuestions: QuestionBatchItem["questions"] = [
   question("手机号要不要遮住中间几位？", "手机号", ["遮住", "文件外传时风险小"], ["完整显示", "方便直接联系客户"]),
 ];
 
-export function seedTopics(d: MockDaemon): void {
+export function seedTopics(d: MockDaemon, deviceId: string): void {
   const main = d.createAgent("rt-claude", ["p-tenon", "p-site"], { title: "Domo：官网改版", config: { modelId: "opus", permissionMode: "auto" } }).id;
   d.startRun(main);
   const turn = (sessionId: string, text: string, reply: string, extra: (turnId: string) => void = () => {}) => {
@@ -34,8 +34,31 @@ export function seedTopics(d: MockDaemon): void {
   for (const [title, ask, reply] of [
     ["埋点口径", "下载量怎么算才准？", "按安装包首次启动计，下载次数只作参考。"],
     ["图标风格", "图标用线性还是面性？", "小尺寸用线性更清楚，首屏的大图标用面性。"],
-    ["截图放哪些", "首页放几张截图？", "三张：对话、改动和手机端。"],
   ] as const) turn(topic(title), ask, reply);
+
+  const shots = topic("截图放哪些");
+  turn(shots, "首页放几张截图？", "三张：对话、改动和手机端。");
+  // 话题里 @ 搭档派出的两件活，都做完了。
+  const lookup = d.partners.find(({ name }) => name === "查资料")!;
+  const partner = { id: lookup.id, name: lookup.name };
+  const asked = d.startTurn(shots, "让 @查资料 看看同类产品的首页放了哪些截图，再决定", undefined, false, undefined, undefined, undefined, undefined, undefined, [partner]).turn.id;
+  for (const [id, title, task, result] of [
+    ["dl-shots", "同类产品的首页截图", "看五个同类产品的首页，各放了几张截图，分别是什么。", "多数放三到四张，第一张都是主界面。"],
+    ["dl-size", "首页截图的加载速度", "查首屏图片多大时加载会明显变慢，给出建议上限。", "单张 300 KB 以内没有感觉，超过 1 MB 明显变慢。"],
+  ] as const) {
+    const child = d.createSession("p-site", lookup.runtimeId, { title, config: lookup.config, canDelegate: false, partner, delegatedFrom: { sessionId: shots, delegationId: id } }).id;
+    turn(child, task, result);
+    d.append(shots, { type: "ItemAdded", item: {
+      type: "delegation", id: d.id("work"), turnId: asked, status: "completed", task, notification: "steer",
+      delegation: {
+        type: "Delegation", id, rootSessionId: shots, parentSessionId: shots, childSessionId: child, depth: 1, deviceId,
+        runtimeId: lookup.runtimeId, projectId: "p-site", state: "completed", revision: 1, partner,
+      },
+      receipt: { turnId: asked, revision: 1, status: "completed", text: result, deliveredToTurnId: asked },
+    } });
+  }
+  d.append(shots, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId: asked, status: "completed", text: "建议放三张，第一张用主界面，每张压到 300 KB 以内。" } });
+  d.endTurn(shots, asked, "completed");
 
   const flow = topic("发版流程");
   turn(flow, "官网和安装包要不要一起发？", "建议分开发，官网可以随时撤回，安装包不行。");

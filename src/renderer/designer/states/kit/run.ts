@@ -6,10 +6,10 @@ import { toastManager } from "../../../components/ui/toast";
 import { setPage } from "../../../state/actions";
 import { useShell } from "../../../state/shell";
 import { useDemo } from "../../demo";
-import { STATE_GROUPS } from "..";
 import { mountBar } from "./bar";
 import { settled } from "./dom";
 import { createStage, type Stage } from "./stage";
+import type { StateGroup } from "./types";
 import { LIST_KEY, ownStorage, SEEN_KEY, STATE_KEY } from "./storage";
 
 declare global {
@@ -20,7 +20,10 @@ declare global {
 
 type Host = { id: string; name: string; daemon: MockDaemon };
 
-export const allStates = () => STATE_GROUPS.flatMap(({ states }) => states);
+let groups: StateGroup[] = [];
+/** 由状态页交进来。这里被 state/actions 引用，不能直接导入各区域：会循环导入，正式版的测试也会被迫加载演示数据。 */
+export const registerStates = (list: StateGroup[]) => void (groups = list);
+export const allStates = () => groups.flatMap(({ states }) => states);
 export const currentState = () => allStates().find(({ id }) => id === globalThis.sessionStorage?.getItem(STATE_KEY));
 
 export const useRun = /* @__PURE__ */ create<{ status: "opening" | "ready" | "failed" }>(() => ({ status: "opening" }));

@@ -74,13 +74,13 @@ describe("叠加情况", () => {
     expect(done).toHaveBeenCalled();
   });
 
-  it("助手未登录，关掉后还原", () => {
+  it("Agent 未登录，关掉后还原", () => {
     const { daemon } = hostsOf("daily")[0]!;
     const statuses = () => daemon.runtimes.map(({ discoveryStatus }) => discoveryStatus);
     const before = statuses();
     useDemo.setState({ loggedOut: true });
     expect(statuses()).not.toContain("ready");
-    // 不合协议的助手会被界面整条丢掉。
+    // 不合协议的 Agent 会被界面整条丢掉。
     for (const runtime of daemon.runtimes) expect(() => decodeMessage({ type: "RuntimeUpdated", runtime })).not.toThrow();
     useDemo.setState({ loggedOut: false });
     expect(statuses()).toEqual(before);

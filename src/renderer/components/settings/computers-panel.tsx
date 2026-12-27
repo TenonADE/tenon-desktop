@@ -1,4 +1,5 @@
 // 电脑与连接：固定管本机。本机接入（名称、局域网、Relay、配对邀请）、合并后的电脑列表与单台电脑详情页、能访问本机的设备。
+import { DEFAULT_RELAY_URL } from "@tenonade/protocol/connection";
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
 import { CheckIcon, CopyIcon, LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useState } from "react";
@@ -22,8 +23,10 @@ import { isScratch, LOCAL_HOST, useApp } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
 import { PairLinkForm } from "../pair-link-form";
 import { AutostartHint } from "./background-setting";
+import { DirectAssistSetting } from "./direct-assist-setting";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
 import { RelaySetting } from "./relay-setting";
+import { TailscaleSetting } from "./tailscale-setting";
 
 const ACCESS_DETAIL = {
   "read-only": "peer.detailReadOnly",
@@ -67,6 +70,7 @@ export function Offer({ offer }: { offer: PairingOfferResult }) {
   const route = !relay ? "lan" : searchParams.has("addr") ? "both" : "relay";
   return (
     <div className="mt-3 flex flex-col gap-2">
+      <p className="text-meta text-fg-muted">{t("network.bothWays")}</p>
       <p className="text-meta text-fg-muted">{t(`host.route.${route}`)}</p>
       {relay && <p className="text-meta text-fg-muted">{t("host.relayUpgrade")}</p>}
       <QrCode text={offer.link} label={t("host.qrLabel")} />
@@ -95,19 +99,56 @@ function EditButton({ hostId, name, className }: { hostId: string; name: string;
   );
 }
 
-/** 这台电脑的接入（单卡）：本机名称/图标、局域网开关、Relay、开机自启提示、生成邀请。 */
+/** 管理本机邀请和外出连接。切换接入方式时同时作废旧邀请。 */
 function LocalAccess() {
   const t = useT();
   const name = useApp((state) => state.hosts.local.name);
   const enabled = useApp((state) => state.hosts.local.lanStatus?.enabled);
+  const directAssist = useApp((state) => state.hosts.local.features.directAssist);
   const relayControl = useApp((state) => state.hosts.local.features.relayControl);
   const relayEnabled = useApp((state) => relayControl && state.hosts.local.relayStatus?.enabled);
   const [busy, setBusy] = useState(false);
-  const [offer, setOffer] = useState<PairingOfferResult>();
+  const [offer, setOffer] = useState<{ ticket: PairingOfferResult; before: TrustedClient[] }>();
+  const [consumed, setConsumed] = useState(false);
+  const newRelay = useApp(state => state.hosts.local.features.relayService && !state.hosts.local.relayStatus?.url);
+  const firstAccess = enabled === false && (!relayControl || relayEnabled === false);
+
+  // 手机配对不会发送电脑间的委派事件。仅在展示邀请期间刷新本机受信设备。
+  useEffect(() => {
+    if (!offer) return;
+    let stopped = false;
+    let pending = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (stopped || pending || document.hidden) return;
+      clearTimeout(timer);
+      pending = true;
+      const clients = await listTrustedClients().catch(() => undefined);
+      pending = false;
+      if (stopped) return;
+      if (clients?.some(client => !offer.before.some(old => old.clientId === client.clientId && old.pairedAt === client.pairedAt))) {
+        setOffer(undefined);
+        setConsumed(true);
+        return;
+      }
+      // 最小化时不轮询。恢复可见时即使已经过期也补读一次。
+      const remaining = offer.ticket.expiresAt - Date.now();
+      if (remaining > 0) timer = setTimeout(poll, Math.min(3000, remaining));
+      else document.removeEventListener("visibilitychange", poll);
+    };
+    timer = setTimeout(poll, 3000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [offer]);
 
   // 改设置或重新生成都会让旧邀请失效，先清掉。一次只做一件，免得显示改设置之前生成的邀请。
   async function run<T>(work: () => Promise<T>) {
     setBusy(true);
+    setConsumed(false);
     setOffer(undefined);
     try {
       return await work();
@@ -116,38 +157,52 @@ function LocalAccess() {
     }
   }
   const toggle = (next: boolean) => run(() => setLanEnabled(next)).catch((error) => toastError(t("network.changeFailed"), errorText(error)));
-  const generate = () => run(createPairingOffer).then(setOffer, (error) => toastError(t("host.offerFailed"), errorText(error)));
+  const generate = () => run(async () => {
+    if (firstAccess) {
+      if (relayControl && newRelay) await setRelay({ enabled: true, url: DEFAULT_RELAY_URL, full: false });
+      await setLanEnabled(true);
+    }
+    const before = await listTrustedClients();
+    return { before, ticket: await createPairingOffer() };
+  }).then(setOffer, (error) => toastError(t("host.offerFailed"), errorText(error)));
 
   return (
-    <SettingsGroup title={t("network.access")}>
-      <div className="flex min-h-row-tall min-w-0 items-center gap-2 py-3">
-        <HostIcon hostId={LOCAL_HOST} className="text-fg-muted" />
-        <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
-        <LocalMark hostId={LOCAL_HOST} />
-        <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
-      </div>
-      <Toggle
-        label={t("network.allow")}
-        description={t("network.allowDesc")}
-        checked={enabled}
-        disabled={busy}
-        className="border-t border-line-subtle py-3"
-        onChange={(next) => void toggle(next)}
-      />
-      {relayControl && <RelaySetting busy={busy} save={(change) => run(() => setRelay(change))} />}
-      {(enabled || relayEnabled) && <AutostartHint />}
-      {(enabled || relayEnabled) && (
-        <div className="border-t border-line-subtle py-3">
-          <div className="flex flex-wrap items-start gap-3">
-            <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t("network.offerDesc")}</p>
-            <Button size="sm" disabled={busy} onClick={() => void generate()}>
-              <LinkSimpleIcon />{t(offer ? "network.regenerate" : "network.generate")}
-            </Button>
-          </div>
-          {offer && <Offer key={offer.link} offer={offer} />}
+    <>
+      <SettingsGroup title={t("network.access")}>
+        <div className="flex min-h-row-tall min-w-0 items-center gap-2 py-3">
+          <HostIcon hostId={LOCAL_HOST} className="text-fg-muted" />
+          <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
+          <LocalMark hostId={LOCAL_HOST} />
+          <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
         </div>
-      )}
-    </SettingsGroup>
+        <Toggle
+          label={t("network.allow")}
+          description={t(directAssist ? "network.accessHint" : "network.allowDesc")}
+          checked={enabled}
+          disabled={busy}
+          className="border-t border-line-subtle py-3"
+          onChange={(next) => void toggle(next)}
+        />
+        {(enabled || relayEnabled) && <AutostartHint />}
+        {(firstAccess || enabled || relayEnabled) && (
+          <div className="border-t border-line-subtle py-3">
+            <div className="flex flex-wrap items-start gap-3">
+              <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t(firstAccess ? relayControl && newRelay ? "relay.firstInvite" : "network.openInviteNote" : "network.offerDesc")}</p>
+              <Button size="sm" disabled={busy} onClick={() => void generate()}>
+                <LinkSimpleIcon />{t(firstAccess ? "network.openInvite" : offer ? "network.regenerate" : "network.generate")}
+              </Button>
+            </div>
+            {consumed && <p role="status" className="mt-2 text-meta text-fg-muted">{t("network.offerConsumed")}</p>}
+            {offer && <Offer key={offer.ticket.link} offer={offer.ticket} />}
+          </div>
+        )}
+      </SettingsGroup>
+      <SettingsGroup title={t("network.away")}>
+        <TailscaleSetting />
+        {directAssist && <DirectAssistSetting />}
+        {relayControl && <RelaySetting busy={busy} save={(change) => run(() => setRelay(change))} />}
+      </SettingsGroup>
+    </>
   );
 }
 
@@ -234,7 +289,7 @@ function ComputerListRow({
   if (host && !online && host.connection.detail) {
     parts.push(host.connection.detail);
   } else {
-    if (host?.route) parts.push(t(`host.via.${host.route}`));
+    if (host?.route) parts.push(t(host.relayTier ? `relay.tier.${host.relayTier}` : `host.via.${host.route}`));
     if (problem) parts.push(problem);
     if (grant) parts.push(grant.enabled ? t("network.sourceAllowed", { access: accessLabel(grant.access) }) : t("network.sourceDenied"));
   }
@@ -317,7 +372,7 @@ export function ComputerDetail({
             <div className="flex flex-wrap items-center gap-2">
               <h4 title={name} className="truncate text-title font-semibold text-fg">{name}</h4>
               {statusPill}
-              {host?.route && <span className="text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
+              {host?.route && <span className="text-meta text-fg-subtle">{t(host.relayTier ? `relay.tier.${host.relayTier}` : `host.via.${host.route}`)}</span>}
             </div>
           </div>
           {host?.connection.revoked && <PairAgain id={id} name={name} />}
@@ -330,7 +385,7 @@ export function ComputerDetail({
           <>
             <SettingsRow label={t("network.connectionStatus")} hint={(!online && host.connection.detail) || (host.peerNeedsUpgrade ? t("host.peerUpgradeDetail") : undefined)}>
               <div className="flex items-center gap-2">
-                {host.route && <span className="text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
+                {host.route && <span className="text-meta text-fg-subtle">{t(host.relayTier ? `relay.tier.${host.relayTier}` : `host.via.${host.route}`)}</span>}
                 <span className={cn("text-meta font-medium", online ? "text-status-success" : host.connection.revoked ? "text-status-error" : "text-fg-muted")}>
                   {t(online ? "peer.state.online" : host.connection.revoked ? "network.revokedBadge" : "peer.state.offline")}
                 </span>

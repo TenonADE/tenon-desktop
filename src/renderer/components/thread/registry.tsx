@@ -1,5 +1,5 @@
 // 条目注册表：消息流的行类型 → 渲染组件。新增行类型时在这里登记。
-import { memo, type ComponentType } from "react";
+import { memo, type ComponentType, type ReactNode } from "react";
 import { useT } from "@/i18n";
 import { dayText } from "@/lib/ago";
 import { cn } from "@/lib/cn";
@@ -21,12 +21,11 @@ import { ErrorCard, TurnEnd } from "./turn-end";
 
 type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string };
 
-const entryRegistry: { [K in ThreadItem["type"]]: ComponentType<EntryProps<K>> } = {
+const entryRegistry: { [K in Exclude<ThreadItem["type"], "turnEnd">]: ComponentType<EntryProps<K>> } = {
   userMessage: MessageEntry,
   reply: ReplyEntry,
   steps: StepsRow,
   changes: ChangesRow,
-  turnEnd: TurnEnd,
   plan: PlanBlock,
   pluginActivity: PluginActivityRow,
   subagent: SubagentRow,
@@ -70,14 +69,25 @@ export interface RowPlace {
 /** 消息流的一行。一轮的内容各占一行，长对话才能只渲染看得见的部分；底、圆角和阴影由 .tn-card 拼成完整的一张卡。 */
 export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, last, bare, day }: RowPlace & { item: ThreadItem; sessionId: string }) {
   useT();
+  const card = (body: ReactNode) => (
+    <div data-first={!previous || undefined} data-last={last || undefined} className={cn(
+      "tn-card px-4", item.type === "reply" && !previous && last && "tn-reply-only",
+      previous ? gapClass(item.type, previous) : BLOCK.has(item.type) ? "pt-4" : "pt-3",
+      last && (BLOCK.has(item.type) ? "pb-4" : "pb-3"),
+    )}>{body}</div>
+  );
+  // 失败说明仍是卡片的最后一段。操作和用量紧跟卡片，在同一虚拟行里绘制。
+  if (item.type === "turnEnd") return (
+    <div className={cn("tn-lane", !bare && !previous && "pt-2")}>
+      <TurnEnd item={item} sessionId={sessionId} wrapFailure={card} />
+    </div>
+  );
   const Entry = entryRegistry[item.type] as ComponentType<{ item: ThreadItem; sessionId: string }>;
   const entry = <Entry item={item} sessionId={sessionId} />;
   return (
     <div className={cn("tn-lane", !previous && "pt-2")}>
       {day !== undefined && <div className="pb-2"><WallNote>{dayText(day)}</WallNote></div>}
-      {bare ? entry : (
-        <div data-first={!previous || undefined} data-last={last || undefined} className={cn("tn-card px-4", previous ? gapClass(item.type, previous) : BLOCK.has(item.type) ? "pt-4" : "pt-3", last && (BLOCK.has(item.type) ? "pb-4" : "pb-3"))}>{entry}</div>
-      )}
+      {bare ? entry : card(entry)}
     </div>
   );
 }, (a, b) => a.sessionId === b.sessionId && a.previous === b.previous && a.last === b.last && a.bare === b.bare && a.day === b.day && sameRow(a.item, b.item));

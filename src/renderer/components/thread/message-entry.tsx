@@ -1,12 +1,13 @@
-import type { UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, PartnerRef, UserMessageItem } from "@tenonade/protocol";
 import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { useContext, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { assignerOf, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
+import { assignerOf, sentAt, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { firstLine } from "@/lib/steps";
+import { splitMentions } from "@/lib/text";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { openDelegatedFrom, openPeerSession, openSession } from "@/state/actions";
@@ -18,13 +19,18 @@ import { useDelegatedTitle } from "./delegation-entries";
 import { Markdown } from "./markdown";
 import { MessageAttachments } from "./message-attachments";
 import { InfoRow, WallNote } from "./row";
+import { CopyButton } from "./sections";
 import { ThreadContext } from "./scope";
 
-/** 助手的一条回复。复制、分叉和用时整轮只有一条，见 TurnEnd。 */
-export function ReplyEntry({ item: { message } }: { item: ReplyItem }) {
+function ReplyText({ message }: { message: AgentMessageItem }) {
   const text = useSmoothText(message.text, message.status === "running");
   const live = useContext(ThreadContext).liveTurns.includes(message.turnId);
   return <LiveContext value={live}><div data-reveal={message.id}><Markdown id={message.id} text={text} images /></div></LiveContext>;
+}
+
+/** 各段保留自己的 Markdown 和搜索定位。操作只在整轮结束后显示一次。 */
+export function ReplyEntry({ item: { messages } }: { item: ReplyItem }) {
+  return <div className="space-y-3">{messages.map(message => <ReplyText key={message.id} message={message} />)}</div>;
 }
 
 /** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */
@@ -84,7 +90,7 @@ function RemoteLink({ peerId, id, title, hostId }: { peerId: string; id: string;
   );
 }
 
-/** 来自其他对话的消息（话题首句、代回复、派出的任务首句、子助手任务）。写明来源对话，可点击跳回。 */
+/** 来自其他对话的消息（话题首句、代回复、派出的任务首句、子 Agent 任务）。写明来源对话，可点击跳回。 */
 function FromChat({ source, hostId, children }: { source: MessageSource; hostId?: string; children: ReactNode }) {
   const t = useT();
   const from = source.delegatedFrom;
@@ -130,6 +136,18 @@ function ChatInput({ origin, sessionId, hostId, children }: {
   return <InfoRow icon={<GitBranchIcon />} title={title}>{children}</InfoRow>;
 }
 
+/** 正文，@ 的搭档标成标签。 */
+function MessageText({ text, partners = [] }: { text: string; partners?: PartnerRef[] | undefined }) {
+  const t = useT();
+  return (
+    <span>
+      {splitMentions(text, partners.map(({ name }) => name)).map((part, at) => at % 2
+        ? <span key={at} data-partner title={t("pages.settings.partners")} className="rounded-sm bg-hover box-decoration-clone px-1 text-link">@{part}</span>
+        : part)}
+    </span>
+  );
+}
+
 /** 消息内容：气泡和来源卡共用，保留附件、本机和远端引用、发送时间与定位标记。 */
 function MessageBody({ item, text, hostId, at, variant }: {
   item: UserMessageItem; text: string; hostId?: string; at?: number; variant: "bubble" | "card";
@@ -142,24 +160,26 @@ function MessageBody({ item, text, hostId, at, variant }: {
         <MessageAttachments hostId={hostId} attachments={item.attachments} align={card ? "start" : "end"} />
       )}
       {(hasBody || (card && at !== undefined)) && (
-        <div data-reveal={item.id} className={card ? "w-full" : "max-w-[76%]"}>
+        <div data-reveal={item.id} className={card ? "w-full" : "tn-mine-width"}>
           <div className={cn(
             "selectable flow-root break-words whitespace-pre-wrap",
-            card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg bg-mine px-3 py-2 text-fg shadow-1",
+            card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg bg-mine px-3 py-2 text-fg shadow-mine",
           )}>
             {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
             {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
-            {text && <span>{text}</span>}
-            {/* 靠右下，最后一行放得下就接在后面。 */}
-            {at !== undefined && (
-              <time
-                dateTime={new Date(at).toISOString()}
-                className={cn("float-right mt-1.5 -mb-0.5 ml-3 text-micro tabular-nums select-none", card ? "text-fg-subtle" : "text-fg-body")}
-              >
+            {text && <MessageText text={text} partners={item.partners} />}
+            {card && at !== undefined && (
+              <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-subtle tabular-nums select-none">
                 {hourMinute(at)}
               </time>
             )}
           </div>
+        </div>
+      )}
+      {!card && (text || at !== undefined) && (
+        <div className="tn-message-meta tn-mine-meta -mt-1 ml-auto">
+          {at !== undefined && <time dateTime={new Date(at).toISOString()}>{hourMinute(at)}</time>}
+          {text && <CopyButton text={text} className="rounded-full" />}
         </div>
       )}
     </div>
@@ -176,7 +196,7 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const followUp = !!origin?.remote && origin.sessionId === session?.delegatedFrom?.sessionId;
   const assigner = assignerOf(session, !!first || followUp);
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
-  const at = useSlice(sessionId, (slice) => (item.turnId ? slice.turnTimes[item.turnId]?.startedAt : undefined));
+  const at = useSlice(sessionId, (slice) => sentAt(item, slice.items, slice.turnTimes));
   const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
   const body = (variant: "bubble" | "card") => <MessageBody item={item} text={text} hostId={hostId} at={at} variant={variant} />;

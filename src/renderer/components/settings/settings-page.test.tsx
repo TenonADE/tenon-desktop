@@ -48,7 +48,7 @@ function seedShell(patch: Partial<ReturnType<typeof useShell.getState>>) {
   useShell.setState(patch);
 }
 
-describe("3 档额度颜色（对话用量 + 助手页共用）", () => {
+describe("3 档额度颜色（对话用量 + Agent 页共用）", () => {
   it("Bar 与 tone 在 70% / 95% 边界按 3 档着色", () => {
     expect(renderToStaticMarkup(<Bar ratio={0.5} />)).toContain("text-link");
     expect(renderToStaticMarkup(<Bar ratio={0.7} />)).toContain("text-link");
@@ -62,7 +62,7 @@ describe("3 档额度颜色（对话用量 + 助手页共用）", () => {
     expect(tone(0.96)).toBe("text-status-error");
   });
 
-  it("助手列表与详情页对 60% / 75% / 98% 的进度条和数值均按 3 档着色", () => {
+  it("Agent 列表与详情页对 60% / 75% / 98% 的进度条和数值均按 3 档着色", () => {
     const cases = [
       { ratio: 0.6, pct: "60%", used: "已用 60%", cls: "text-link" },
       { ratio: 0.75, pct: "75%", used: "已用 75%", cls: "text-status-caution" },
@@ -88,7 +88,25 @@ describe("3 档额度颜色（对话用量 + 助手页共用）", () => {
   });
 });
 
-describe("助手一级列表与二级详情", () => {
+describe("Agent 一级列表与二级详情", () => {
+  it("Cursor 详情显示品牌图标、安装和登录指引以及已上报的额度", () => {
+    const render = (discoveryStatus: Runtime["discoveryStatus"]) => {
+      const runtime = makeRuntime({
+        harness: "cursor", discoveryStatus,
+        quota: { windows: [{ id: "monthly", label: "每月", usedRatio: 0.75, source: "response", updatedAt: 1 }] },
+      });
+      const host = { ...initialApp.hosts.local, runtimes: [runtime] };
+      return renderToStaticMarkup(<RuntimeDetail host={host} runtime={runtime} onBack={() => {}} />);
+    };
+    expect(render("not-installed")).toContain("https://cursor.com/cli");
+    expect(render("not-logged-in")).toContain("cursor-agent login");
+    const ready = render("ready");
+    expect(ready).toContain('data-mark="cursor"');
+    expect(ready).toContain(">Cursor<");
+    expect(ready).toContain("每月");
+    expect(ready).toContain("已用 75%");
+  });
+
   it("按状态排序、易读命名，列表静默呈现正常状态，异常各带对应标识", () => {
     const runtimes: Runtime[] = [
       makeRuntime({ id: "r-uninstalled", harness: "grok", accountId: "default", discoveryStatus: "not-installed", models: [] }),
@@ -120,7 +138,7 @@ describe("助手一级列表与二级详情", () => {
 
     const host: HostState = { ...initialApp.hosts.local, connection: { status: "open" }, runtimes };
     const html = renderToStaticMarkup(<RuntimePanel host={host} onOpen={() => {}} />);
-    expect(html).toContain("已发现的助手 (7)");
+    expect(html).toContain("已发现的 Agent (7)");
     expect(html).toContain("text-status-caution");
     expect(html).toContain("82%");
     expect(html).toContain("剩余 120 credits");
@@ -144,7 +162,7 @@ describe("助手一级列表与二级详情", () => {
     expect(html).toContain(">可用<");
     expect(html).toContain("text-status-error");
     expect(html).toContain("随对话返回自动更新，暂不支持手动刷新");
-    expect(html).toContain("此助手暂不支持检查更新");
+    expect(html).toContain("此 Agent 暂不支持检查更新");
     expect(html).toContain("Opus 5.6");
     expect(html).toContain("默认");
   });

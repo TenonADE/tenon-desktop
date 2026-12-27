@@ -1,6 +1,6 @@
 import {
   PROTOCOL_VERSIONS, type Command, type Credit, type ListRuntimesResult, type Request, type Runtime, type RuntimeUpdated, type SessionEvent,
-  type PeerTarget, type SetSuperAgentSettings, type Snapshot, type Subscribe,
+  type Partner, type PeerTarget, type SetSuperAgentSettings, type Snapshot, type Subscribe,
 } from "@tenonade/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { DESKTOP_FEATURES, ProtocolClient, type ConnectionStatus } from "./client";
@@ -361,12 +361,12 @@ describe("跨机能力协商", () => {
     expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
-      remoteRun: false, agentApproval: false, sessionCollaboration: false,
+      remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
       attachments: false, sessionImages: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
-      topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false,
+      topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -374,6 +374,7 @@ describe("跨机能力协商", () => {
     for (const command of [{ type: "ListUsageRequests" }, { type: "GetContextSettings" }, { type: "ListRemoteProjects" },
       { type: "GetUpdateStatus" }, { type: "StartUpdate", updateId: "u", component: "daemon", targetVersion: "0.2.0" }, { type: "GetLogStatus" }, { type: "ClearLogs" }, { type: "SetTestLogging", enabled: true },
       { type: "UpdateDevice", name: "a" }, { type: "UpdateProject", projectId: "p", icon: null },
+      { type: "ListImportableSessions", projectId: "p" }, { type: "ImportSession", projectId: "p", runtimeId: "r", nativeSessionId: "s" },
       { type: "SearchMessages", query: "a", limit: 1 }, { type: "SetSuperAgentSettings", sessionId: "s", agentApproval: null }] as const) {
       await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
     }
@@ -387,12 +388,12 @@ describe("跨机能力协商", () => {
     await settle();
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
-      remoteRun: false, agentApproval: false, sessionCollaboration: false,
+      remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
       attachments: false, sessionImages: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
-      topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, hostRoutes: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false,
+      topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });
@@ -640,6 +641,31 @@ it("插话带引用和基础说明设置要对端支持，不支持时不发出"
   await expect(next.client.request({ type: "SetInstructionSettings", base: false })).resolves.toEqual({ type: "InstructionSettings", base: false });
   await expect(next.client.request({ type: "GetInstructionSettings" })).resolves.toMatchObject({ base: false });
   next.client.stop();
+});
+
+it("搭档的列表和推送按收帧顺序交付，对端不支持时三个命令和 @ 都不发出", async () => {
+  const partner: Partner = { id: "a", name: "审查", runtimeId: "r", config: { modelId: "m" } };
+  const old = new MockDaemon();
+  const refused = await connect(old);
+  for (const command of [{ type: "ListPartners" }, { type: "SavePartner", partner }, { type: "RemovePartner", partnerId: "a" },
+    { type: "SendTurn", sessionId: "s", text: "@审查", partners: [partner] }, { type: "SteerTurn", sessionId: "s", turnId: "t", text: "@审查", partners: [partner] }] satisfies Command[]) {
+    await expect(refused.client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+  }
+  expect(old.received.filter((message) => message.type === "Request")).toEqual([]);
+  refused.client.stop();
+
+  const seen: string[][] = [];
+  const daemon = new MockDaemon({ features: { partners: true } });
+  const client = new ProtocolClient({ open: daemon.open, onPartners: (partners) => seen.push(partners.map(({ name }) => name)) });
+  client.start();
+  await settle();
+  await client.request({ type: "ListPartners" });
+  await client.request({ type: "SavePartner", partner });
+  daemon.broadcast({ type: "PartnersUpdated", partners: [{ ...partner, name: "改名" }] });
+  await settle();
+  // 保存先推送，再返回列表。
+  expect(seen).toEqual([[], ["审查"], ["审查"], ["改名"]]);
+  client.stop();
 });
 
 it("旧 daemon 缺少协作能力时本端拒绝引用、多项目绑定和作答，不能删字段退回普通消息", async () => {

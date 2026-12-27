@@ -25,7 +25,14 @@ describe("步骤摘要", () => {
       { text: "编辑了 a.ts、b.ts 及另外 2 个文件", additions: 19, deletions: 4 },
     ]);
     expect(summary.failed).toBe(1);
-    expect(summary.icons).toEqual(["edit", "execute", "think"]);
+    expect(summary.icons).toEqual(["edit", "edit", "edit"]);
+  });
+
+  it("摘要按发生顺序保留最近三步，重复调用和思考各占一个图标", () => {
+    expect(summarizeSteps([run("ls")]).icons).toEqual(["execute"]);
+    expect(summarizeSteps([think("想"), run("ls"), run("pwd")]).icons).toEqual(["think", "execute", "execute"]);
+    expect(summarizeSteps([run("ls"), think("想"), tool("read"), tool("search"), run("pwd", { status: "running" })]).icons)
+      .toEqual(["read", "search", "execute"]);
   });
 
   it("失败的编辑只计入失败，不算改过文件", () => {
@@ -57,7 +64,7 @@ describe("步骤摘要", () => {
 describe("Tenon 自己的工具", () => {
   const tenon = (name: string, extra: Partial<ToolItem> = {}) => tool("other", { title: `mcp__tenon__${name}`, ...extra });
 
-  it("各助手的写法都认得，按 op 区分；用户装的 MCP 工具照原名", () => {
+  it("各 Agent 的写法都认得，按 op 区分；用户装的 MCP 工具照原名", () => {
     for (const title of ["mcp__tenon__delegate", "tenon__delegate", "tenon / delegate"]) expect(stepText(tool("other", { title }))).toBe("派出任务");
     expect(stepText(tenon("task", { rawInput: { op: "list" } }))).toBe("查看任务");
     expect(stepText(tenon("task", { rawInput: { op: "close" } }))).toBe("结束任务");

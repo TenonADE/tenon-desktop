@@ -1,10 +1,10 @@
 // 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件和末行。
 import type { AgentMessageItem, DelegatedFrom, ForkPoint, ReasoningItem, Session, SessionItem, SubagentItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
-import type { TurnEnd } from "./usage";
+import type { TurnEnd, TurnTime } from "./usage";
 
 export type StepItem = ToolItem | ReasoningItem;
 export type StepsItem = { type: "steps"; id: string; steps: StepItem[] };
-export type ReplyItem = { type: "reply"; id: string; message: AgentMessageItem };
+export type ReplyItem = { type: "reply"; id: string; messages: AgentMessageItem[] };
 /** 一轮改动的文件。 */
 export type ChangesItem = { type: "changes"; id: string; edits: ToolItem[] };
 /** 一轮的最后一行：失败原因或“已中断”、复制和分叉、用时。 */
@@ -27,6 +27,13 @@ export const hasChanges = (item: SessionItem): item is ToolItem =>
 
 /** 用户自己写的话。回答提问卡的内容显示在卡上，这里只取另写的。 */
 export const spokenText = ({ text, answersTo }: UserMessageItem) => (answersTo ? answersTo.text ?? "" : text);
+
+/** 旧记录可能只保留开轮时间，不能把这一轮的插话也标成同一时刻。 */
+export function sentAt(item: UserMessageItem, items: readonly SessionItem[], times: Record<string, TurnTime>) {
+  if (item.startedAt !== undefined) return item.startedAt;
+  const start = times[item.turnId]?.startedAt;
+  return start !== undefined && items.find(entry => entry.turnId === item.turnId)?.id === item.id ? start : undefined;
+}
 
 /** 到分叉处为止的条目，找不到分叉处时为空。 */
 export const throughPoint = (items: readonly SessionItem[], at: ForkPoint): readonly SessionItem[] =>
@@ -77,7 +84,10 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
       // 刚开始、还没有文字的回复不占行，也不打断步骤。
       if (!item.text) continue;
       turn!.reply = item;
-      out.push({ type: "reply", id: item.id, message: item });
+      // 同轮相邻的正文一起布局，短回复按最宽的一段收窄。
+      const last = out.at(-1);
+      if (last?.type === "reply" && last.messages[0]!.turnId === item.turnId) last.messages.push(item);
+      else out.push({ type: "reply", id: item.id, messages: [item] });
     } else if (item.type !== "userMessage" || spokenText(item) || item.attachments) out.push(item);
     else continue;
     // 不属于任何一轮的条目紧接在后面时，也算在这张卡里。
@@ -95,7 +105,7 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
 }
 
 const turnOf = (item: ThreadItem) =>
-  item.type === "steps" ? item.steps[0]!.turnId : item.type === "reply" ? item.message.turnId : item.type === "changes" ? item.edits[0]!.turnId : item.turnId;
+  item.type === "steps" ? item.steps[0]!.turnId : item.type === "reply" ? item.messages[0]!.turnId : item.type === "changes" ? item.edits[0]!.turnId : item.turnId;
 
 export interface MessageSource {
   sessionId: string;
@@ -103,7 +113,7 @@ export interface MessageSource {
   delegatedFrom?: DelegatedFrom;
 }
 
-/** 这条消息由派出这个对话的助手写，返回来源对话。派出的任务里只有第一句是；子助手对话里都是。 */
+/** 这条消息由派出这个对话的 Agent 写，返回来源对话。派出的任务里只有第一句是；子 Agent 对话里都是。 */
 export function assignerOf(session: Session | undefined, isFirstUserMessage: boolean): MessageSource | undefined {
   if (!session) return undefined;
   if (session.parentSessionId) return { sessionId: session.parentSessionId, remote: false };
@@ -130,7 +140,7 @@ export function hasDelegationCard<T>(
   return !!first && !!(spokenText(first) || first.attachments?.length) && !first.origin && !first.replyFrom && !wakeOf(items, pluginTurns, first);
 }
 
-/** 不是用户在这个对话里说的话：插件唤醒、其他对话发来或回复，以及助手代写的第一句。 */
+/** 不是用户在这个对话里说的话：插件唤醒、其他对话发来或回复，以及 Agent 代写的第一句。 */
 export const isIncoming = <T>(
   session: Session | undefined,
   items: readonly SessionItem[],

@@ -4,10 +4,42 @@ import { mockOnline, send, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const feed = (page: Page) => page.locator(".tn-feed > *");
-const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+/** 离底部几像素。高度取整会差出零点几像素，不足 1 算到底。 */
+const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.floor(el.scrollHeight - el.scrollTop - el.clientHeight));
 const open = (page: Page, title: string) => nav(page).getByText(title, { exact: true }).first().click();
 const showOlder = (page: Page) => nav(page).getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
 const heading = (page: Page, title: string) => page.getByRole("heading", { level: 1, name: title });
+
+test("模拟 daemon · 自己的长消息靠右，最宽为 Agent 卡片的七成", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
+    const message = "整理一下这次的改动，分别列出已完成的工作和还要确认的内容。".repeat(4);
+    await send(page, message);
+    const mine = feed(page).locator(".bg-mine").last();
+    const reply = feed(page).locator(".tn-card[data-first]").first();
+    await expect(reply).toBeVisible();
+    const meta = feed(page).locator(".tn-mine-meta").last();
+    await expect(meta.locator("time")).toBeVisible();
+    await expect(mine.locator("time, button")).toHaveCount(0);
+    await expect(meta.getByRole("button", { name: "复制" })).toBeVisible();
+    for (const width of [1280, 760]) {
+      await page.setViewportSize({ width, height: 820 });
+      // 变窄后虚拟列表要先重测换行后的高度，再把下一行移到新位置。
+      await expect.poll(() => feed(page).evaluate(el => {
+        const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+        const bubble = box(".bg-mine"), foot = box(".tn-mine-meta"), card = box(".tn-card[data-first]");
+        return Math.max(Math.abs(bubble.width - card.width * .7), Math.abs(bubble.right - card.right),
+          Math.abs(foot.top - bubble.bottom - 4), Math.abs(card.top - foot.bottom - 8));
+      })).toBeLessThan(1);
+    }
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", { value: async (text: string) => { document.body.dataset.copied = text; } });
+    });
+    await meta.getByRole("button", { name: "复制" }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-copied", message);
+  });
+});
 
 test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开，其他电脑上的也能打开，找不到的只显示标题", async () => {
   await withDesktop("mock", async (start) => {
@@ -56,6 +88,12 @@ test("模拟 daemon · 切换对话后回到上次看到的地方，原来在末
     const bottom = page.getByRole("button", { name: /^回到底部/ });
     await open(page, long);
     await expect.poll(() => fromEnd(page)).toBe(0);
+    // 每行的绘制边界要留出阴影，不能靠加高消息来补间距。
+    const bubbleRow = feed(page).locator(".tn-lane").filter({ hasText: "第 80 个包" }).locator("..");
+    await expect(bubbleRow).toHaveCSS("overflow-clip-margin", "8px");
+    await expect(bubbleRow.locator(".tn-lane")).toHaveCSS("padding-top", "8px");
+    await expect(feed(page).locator(".tn-card:not([data-first])").first().locator("..")).toHaveCSS("padding-top", "0px");
+    await expect(bubbleRow.locator(".bg-mine")).toHaveCSS("box-shadow", /0\.15\) 0px 2px 7px/);
     await feed(page).hover();
     for (const by of [-2600, -1900]) {
       await page.mouse.wheel(0, by);

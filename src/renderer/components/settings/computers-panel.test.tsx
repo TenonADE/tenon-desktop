@@ -29,15 +29,27 @@ it("后台服务不支持时不显示 relay 设置，内网开关照常，且无
   const html = panel(false);
   expect(html).toContain("允许其他设备通过局域网连接这台");
   expect(html).not.toContain("relay");
+  expect(html).not.toContain("官方辅助直连");
   expect(html).not.toContain("bg-sunken");
+});
+
+it("本机能识别 Tailscale 时只提示接收方验证，不展示地址或宣称已连接", () => {
+  const lanStatus = { type: "LanStatus", enabled: true, port: 43127 } as const;
+  expect(panel(false, { lanStatus })).toContain("尚未检测到这台电脑的 Tailscale 地址");
+  const html = panel(false, { lanStatus: { ...lanStatus, tailscaleAddress: "100.80.1.1:43127" } });
+  expect(html).toContain("请在接收设备上验证能否连通");
+  expect(html).not.toContain("100.80.1.1");
 });
 
 it("内网和 relay 任一开启就能生成邀请", () => {
   const relayStatus: RelayStatus = { type: "RelayStatus", enabled: true, url, state: "online" };
-  expect(panel(true)).not.toContain("生成邀请");
+  expect(panel(false)).toContain("开启并生成邀请");
+  expect(panel(true)).not.toContain("开启并生成邀请");
+  expect(panel(true, { relayStatus: { type: "RelayStatus", enabled: false } })).toContain("开启并生成邀请");
   expect(panel(true, { lanStatus: { type: "LanStatus", enabled: true, port: 43127 } })).toContain("生成邀请");
   const html = panel(true, { relayStatus });
   expect(html).toContain("生成邀请");
+  expect(html).not.toContain("开启并生成邀请");
   expect(html).toContain("已连接");
   expect(html).not.toContain("重试");
   expect(panel(true, { relayStatus: { ...relayStatus, state: "stopped", reason: "replaced" } })).toContain("重试");
@@ -59,6 +71,7 @@ it("单台电脑详情页清晰区分本机连接它与移除连接，且无 bg-
   const html = panel(false, {}, { macbook: remote }, "macbook");
   expect(html).toContain("本机连接它（我 → 它）");
   expect(html).toContain("移除连接");
+  expect(html).not.toContain("生成邀请");
   expect(html).toContain("MacBook");
   expect(html).not.toContain("bg-sunken");
 });
@@ -102,8 +115,8 @@ it("邀请带二维码，按链接说明能怎么连，过期后都不显示", (
   expect(lan).toContain("配对二维码");
   expect(lan).toContain("同一网络或 VPN 里的手机和电脑");
   expect(lan).not.toContain("旧版 Tenon");
-  expect(offer(RELAY)).toMatch(/手机和其他电脑都可以用这份邀请，经 relay 连接.*旧版 Tenon/);
-  expect(offer(ADDR + RELAY)).toMatch(/直接连接，否则经 relay 连接.*旧版 Tenon/);
+  expect(offer(RELAY)).toMatch(/不必在同一网络.*失败后才通过中继.*旧版 Tenon/);
+  expect(offer(ADDR + RELAY)).toMatch(/可以跨网配对.*失败后才通过中继.*旧版 Tenon/);
   const expired = offer(ADDR, Date.now() - 1);
   expect(expired).toContain("链接已过期");
   expect(expired).not.toMatch(/svg|tenon:/);

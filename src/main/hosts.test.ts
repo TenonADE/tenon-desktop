@@ -140,10 +140,10 @@ it.each([
   expect(saved().pendingPeer).toBeDefined();
 
   dial.mockClear().mockResolvedValue(connected(publicKey, addresses[0]));
-  expect(!!await directory.connect(id, "direct", signal)).toBe(addresses.length > 0);
+  expect(!!await directory.connect(id, "direct", signal)).toBe(addresses.length > 0 || !!invited);
   expect(!!await directory.connect(id, "relay", signal)).toBe(!!invited);
   expect(dial.mock.calls.map(([target]) => target)).toEqual([
-    ...(addresses.length ? [{ addresses }] : []), ...(invited ? [{ addresses: [], relay: invited }] : []),
+    { addresses, relay: invited }, ...(invited ? [{ addresses: [], relay: invited }] : []),
   ]);
 });
 

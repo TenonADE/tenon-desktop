@@ -1,18 +1,21 @@
-import type { Session } from "@tenonade/protocol";
-import { AtIcon, XIcon } from "@phosphor-icons/react";
+import type { Partner, Session } from "@tenonade/protocol";
+import { AtIcon, HandshakeIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useAssistantSummary } from "@/components/composer/assistant-picker";
 import { Popover, PopoverPopup } from "@/components/composer/popover";
 import { useComputers } from "@/components/computers/use-computers";
 import { commandAt, rankCommand, useCommands, useFiles, type TenonCommand } from "@/components/composer/lookup";
 import { useTarget } from "@/components/composer/target";
 import { ToolButton } from "@/components/composer/tool-button";
+import { HarnessMark } from "@/components/harness-mark";
 import { TaskMark } from "@/components/project-avatar";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { LocalMark } from "@/components/ui/place-icons";
 import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
+import { removeMention, splitMentions } from "@/lib/text";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
@@ -20,13 +23,24 @@ import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatc
 import { joinList, useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
+/** 候选列表不盖住顶栏，顶栏高 64 px。 */
+const belowTopBar = { top: 64, right: 8, bottom: 8, left: 8 };
 
 export function mentionAt(text: string, caret: number) {
   const prefix = text.slice(0, caret);
   const start = prefix.lastIndexOf("@");
   if (start < 0 || (start && /[a-zA-Z0-9_.+-]/.test(prefix[start - 1]!))) return;
   const query = prefix.slice(start + 1);
-  if (!/[\r\n]/.test(query) && query.length <= 120) return { start, caret, query };
+  // 紧跟空格或写完一句就是正文。标题里可以有空格，点后面接着写的是文件名。
+  if (!/^\s|[\r\n。！？!?]|\.(\s|$)/.test(query) && query.length <= 120) return { start, caret, query };
+}
+
+/** 能引用的对话：不含 Agent 自己的子代理和还没说过话的（开口后才有标题），当前项目的在前，再按最近活动排。 */
+export function mentionable(sessions: Session[], projectId?: string | null): Session[] {
+  const active = (session: Session) => session.updatedAt ?? session.createdAt ?? 0;
+  const here = (session: Session) => Number(!!projectId && session.projectId === projectId);
+  return sessions.filter((session) => session.kind !== "subagent" && session.title)
+    .sort((a, b) => here(b) - here(a) || active(b) - active(a));
 }
 
 /** 对话在哪个项目，和谁有关：Domo 写它负责的项目，派出的写是哪个 Domo 或对话派的。 */
@@ -35,6 +49,21 @@ function whereIs(state: AppState, id: string): string {
   const more = from ? dispatchedBy(state, id, from)
     : !state.sessions[id]?.session?.topicOf && joinList(managedNames(state, id) ?? []);
   return [belongsTo(state, id), more].filter(Boolean).join(" · ");
+}
+
+/** 搭档的一行，模型的写法和设置页相同。 */
+function PartnerLine({ partner: { runtimeId, config, name, description } }: { partner: Partner }) {
+  const host = useApp(composerHost);
+  const runtime = host.runtimes.find(({ id }) => id === runtimeId);
+  const model = useAssistantSummary({ hostId: host.id, picked: { runtimeId }, runtime, config, fixed: true }).name;
+  return (
+    <>
+      <HarnessMark name={runtime?.harness ?? ""} className="shrink-0" />
+      <span className="max-w-1/2 shrink-0 truncate">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-meta text-fg-muted">{description}</span>
+      <span className="max-w-1/3 shrink-0 truncate text-meta text-fg-subtle">{model}</span>
+    </>
+  );
 }
 
 const sourceOrder = ["tenon", "plugin", "runtime", "skill"] as const;
@@ -50,7 +79,7 @@ interface Option {
   pick(): void;
 }
 
-/** 一段草稿的编辑：文字、开头的 / 命令、@ 查找和按键。文本里的 @ 只负责查找，选中任务后附上 ID，选中文件后换成相对路径。
+/** 一段草稿的编辑：文字、开头的 / 命令、@ 查找和按键。文本里的 @ 只负责查找，选中任务或搭档后附上 ID，选中文件后换成相对路径。
  *  onEnter 收到是否按着 ⌘，onTab 只在有建议时传入，onCommand 执行 Tenon 自己的命令。 */
 export function useMessageInput(key: string, { onEnter, onCycle, onTab, onCommand }: {
   onEnter(meta: boolean): void; onCycle: (() => void) | undefined; onTab: (() => void) | undefined;
@@ -58,7 +87,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
 }) {
   const t = useT();
   const { sessionCollaboration, fileSearch, inputCommands, remoteProjects } = useApp((state) => composerHost(state).features);
-  const enabled = sessionCollaboration || fileSearch;
+  const partners = useApp((state) => composerHost(state).features.partners ? composerHost(state).partners : undefined);
+  const enabled = sessionCollaboration || fileSearch || !!partners?.length;
   const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
   const [chosen, setChosen] = useState<string>();
@@ -66,22 +96,26 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const box = useRef<HTMLDivElement>(null);
   // 上次判断查找范围时的光标位置。
   const checked = useRef<number>(undefined);
+  // 按 Esc 关掉的那个 @ 的位置，继续写它后面的内容时不再弹出。
+  const dismissed = useRef<{ key: string; start: number }>(undefined);
+  // 已确认没有相符内容的查找词，接着往下写时不再闪出“查找中”。
+  const [missed, setMissed] = useState<string>();
   const kind = lookup?.key === key ? lookup.kind : undefined;
   const query = lookup?.query.trim() ?? "";
-  const sessions = useApp(useShallow((state) => kind === "mention" && sessionCollaboration ? state.sessionOrder.flatMap((id) => {
+  const sessions = useApp(useShallow((state) => kind === "mention" && sessionCollaboration ? mentionable(state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.session;
     return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => m.id === id) ? [session] : [];
-  }) : []));
+  }), state.selectedId ? state.sessions[state.selectedId]?.session?.projectId : state.draft.projectId) : []));
   // 其他电脑由任务所在的电脑去读，它连得上的才列出。
   const computers = useComputers(useApp((state) => composerHost(state).id), kind === "mention")?.filter(({ state, error }) => state === "online" && !error);
   const shown = useShownHosts();
-  const elsewhere = useApp(useShallow((state) => computers?.length ? state.sessionOrder.flatMap((id) => {
+  const elsewhere = useApp(useShallow((state) => computers?.length ? mentionable(state.sessionOrder.flatMap((id) => {
     const { session, hostId = "" } = state.sessions[id] ?? {};
     // 对方只允许读已登记项目的任务，无项目任务不能引用。
     const project = state.hosts[hostId]?.projects.find((item) => item.id === session?.projectId);
     return session && shown.includes(hostId) && project && project.kind !== "scratch" && state.hosts[hostId]?.connection.status === "open" && hostId !== composerHost(state).id && !mentions.some((m) => m.id === id) &&
       computers.some(({ peerId }) => peerId === hostPeerId(state, hostId)) ? [session] : [];
-  }) : []));
+  })) : []));
   const harness = useTarget().runtime?.harness;
   const { commands, loading, incomplete } = useCommands(kind === "command");
   // 带空格的多半已经在写正文，不再当文件名找。
@@ -98,14 +132,17 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   useEffect(() => { if (kind === "mention") void refreshReferences(); }, [kind]);
 
   const change = (value: string, selected = mentions) => {
-    setInput(key, { text: value, mentions: selected.filter((m) => value.includes("@" + m.title)), ...(attachments && { attachments }) });
+    const named = splitMentions(value, selected.map((m) => m.title)).filter((_, at) => at % 2);
+    setInput(key, { text: value, mentions: selected.filter((m) => named.includes(m.title)), ...(attachments && { attachments }) });
   };
   function search(value: string, caret: number) {
     checked.current = caret;
     const command = inputCommands ? commandAt(value, caret) : undefined;
     const mention = enabled && !command ? mentionAt(value, caret) : undefined;
+    // 刚打出 @ 是新的一次查找。
+    if (!mention?.query || dismissed.current?.key !== key || dismissed.current.start !== mention.start) dismissed.current = undefined;
     const selected = mention && mentions.some((m) => value.slice(mention.start).startsWith("@" + m.title));
-    setLookup(command ? { ...command, kind: "command", key } : mention && !selected ? { ...mention, kind: "mention", key } : undefined);
+    setLookup(command ? { ...command, kind: "command", key } : mention && !selected && !dismissed.current ? { ...mention, kind: "mention", key } : undefined);
     setChosen(undefined);
   }
   /** 不给位置时光标放到末尾。 */
@@ -183,11 +220,16 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         </span>
       </>,
       pick() {
-        const title = s.title?.replace(/\s+/g, " ").trim() || s.id;
+        const title = titleOf(s).replace(/\s+/g, " ").trim();
         fill("@" + title, [...mentions, { id: s.id, title, ...(peerId && { peerId }) }]);
       },
     });
     return [
+      ...(partners ?? []).filter(({ id, name }) => name.toLowerCase().includes(needle) && !mentions.some((m) => m.id === id)).map((partner): Option => ({
+        key: partner.id, group: t("pages.settings.partners"), title: [partner.name, partner.description].filter(Boolean).join("\n"),
+        content: () => <PartnerLine partner={partner} />,
+        pick: () => fill("@" + partner.name, [...mentions, { id: partner.id, title: partner.name, partner: true }]),
+      })),
       ...local.map((s) => task(s, t("composer.mentionTasks"))),
       ...remote.flatMap(({ host, list }) => list.map((s) => task(s, t("composer.mentionRemote", { name: host.name }), hostPeerId(state, host.id)))),
       ...files.map((path): Option => {
@@ -208,8 +250,11 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const kept = options.findIndex((option) => option.key === chosen);
   const current = kept < 0 ? best : kept;
   const waiting = kind === "command" ? loading : searching || (remoteProjects && computers === undefined);
-  // 读完后没有相符的命令就收起，“/usr”这样的开头照常输入。
-  const open = kind === "mention" || (kind === "command" && (options.length > 0 || !query || waiting));
+  const none = kind === "mention" && !!query && !waiting && options.length === 0;
+  if (none && missed !== query) setMissed(query);
+  const stillMissed = kind === "mention" && !!missed && query.startsWith(missed);
+  // 读完后没有相符的就收起，“/usr”这样的开头和普通的 @ 照常输入。
+  const open = !!kind && (options.length > 0 || !query || (waiting && !stillMissed));
   const note = kind === "command"
     ? loading ? t("command.loading") : incomplete ? t("command.incomplete") : options.length === 0 && t("command.none")
     : options.length === 0 && t(waiting ? "composer.finding" : "composer.noMatches");
@@ -221,6 +266,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (open && event.key === "Escape") {
       event.preventDefault();
+      if (kind === "mention") dismissed.current = { key, start: lookup!.start };
       setLookup(undefined);
     } else if (open && options.length && ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(event.key) && !event.shiftKey) {
       event.preventDefault();
@@ -247,7 +293,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   // 焦点一直留在输入框里，弹层只负责定位：上方放不下时翻到下面。
   const popup = (
     <Popover open={open} onOpenChange={(next) => !next && setLookup(undefined)}>
-      <PopoverPopup anchor={box} initialFocus={false} finalFocus={false} aria-label={label} className="flex w-(--anchor-width) flex-col p-1.5">
+      <PopoverPopup anchor={box} collisionPadding={belowTopBar} initialFocus={false} finalFocus={false} aria-label={label} className="flex w-(--anchor-width) flex-col p-1.5">
         {/* 弹层已经按剩余高度封顶，列表跟着收，提示一直看得见。 */}
         <div role="listbox" id="lookup" aria-label={label} className="max-h-64 min-h-0 overflow-auto">
           {[...new Map(options.map((option) => [option.group, option.peerId]))].map(([group, peerId]) => (
@@ -269,13 +315,15 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   );
   const links = mentions.length > 0 && (
     <div className="flex flex-wrap gap-1 px-1 pb-2">
-      {mentions.map(({ id, title, peerId }) => {
+      {mentions.map(({ id, title, peerId, partner }) => {
         const computer = peerId && peerHostName(useApp.getState(), peerId);
         return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
-          <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
-            aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>
+          {partner ? <span title={t("composer.partnerMention", { name: title })} className="flex min-w-0 items-center gap-1">
+            <HandshakeIcon aria-hidden className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
+          </span> : <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
+            aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>}
           <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
-            onClick={() => change(text.replace("@" + title, ""), mentions.filter((m) => m.id !== id))}><XIcon /></Button>
+            onClick={() => change(removeMention(text, mentions.map((m) => m.title), title), mentions.filter((m) => m.id !== id))}><XIcon /></Button>
         </span>;
       })}
     </div>

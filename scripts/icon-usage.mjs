@@ -88,7 +88,7 @@ export function scanDesktop(root) {
   return [...icons.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** 助手品牌标志：harness-mark.tsx 里 marks 的键。 */
+/** Agent 品牌标志：harness-mark.tsx 里 marks 的键。 */
 export function scanBrands(root) {
   const file = "components/harness-mark.tsx";
   const names = [];

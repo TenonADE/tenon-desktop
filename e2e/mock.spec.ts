@@ -67,7 +67,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await expect(page.getByText(/第 11 行的测试命令为/)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeDisabled();
     await nav.getByText("请子 agent 核对测试命令").click();
-    await expect(page.getByRole("button", { name: /子助手 · 已完成 · 只读检查 README.md 中的测试命令。/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /子 Agent · 已完成 · 只读检查 README.md 中的测试命令。/ })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
     await shot(page, "mock-subagent");
 
@@ -101,7 +101,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await nav.getByText("跨机委派（卡片状态）").click();
     const remote = page.getByRole("button", { name: "交给 Codex · b-host" });
     await expect(remote).toHaveCount(4);
-    for (const text of ["等待输入", "权限：让助手自己判断", "授权：协作", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
+    for (const text of ["等待输入", "权限：让 Agent 自己判断", "授权：协作", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
       await expect(remote.nth(0)).toContainText(text);
     }
     const details = page.getByRole("button", { name: "任务详情" }).first();
@@ -131,7 +131,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await shot(page, "mock-handoff");
     await carried.getByRole("button", { name: "打开原对话" }).click();
 
-    // 选好助手先不切换，预览后取消；再选一次，发送后到新对话。
+    // 选好 Agent 先不切换，预览后取消；再选一次，发送后到新对话。
     const box = page.getByRole("textbox", { name: "消息" });
     const hint = page.getByRole("status").filter({ hasText: "发送后会在新对话里继续，由 Codex 接着做" });
     const pick = async () => {
@@ -202,9 +202,9 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
 
     // 设置：一级列表展示五种状态与最紧迫额度，点击进入二级详情查看完整额度与 CLI 更新。
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "助手", exact: true }).click();
+    await page.getByRole("button", { name: "Agent", exact: true }).click();
     const view = region(page, "设置");
-    const runtimes = view.getByRole("list", { name: "已发现的助手" });
+    const runtimes = view.getByRole("list", { name: "已发现的 Agent" });
     const row = (name: string) => runtimes.getByRole("listitem", { name });
     await expect(row("claude/personal")).toContainText("v2.1.0");
     await expect(row("claude/personal")).toContainText("5 小时");
@@ -213,11 +213,12 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(row("agy/personal")).toContainText("请在终端完成登录");
     await expect(row("pi/personal")).toContainText("未安装");
     await expect(row("grok/personal")).toContainText("启动超时：10 秒内没有完成 ACP 握手");
+    await expect(row("cursor/personal")).toContainText("75%");
     await expect(row("codex/personal")).toContainText("暂无数据");
     await shot(page, "v4-runtimes");
 
     await page.getByRole("button", { name: "Domo 与交办" }).click();
-    const global = page.getByRole("checkbox", { name: "允许助手交办任务" });
+    const global = page.getByRole("checkbox", { name: "允许 Agent 交办任务" });
     await expect(global).toBeChecked();
     await global.click();
     await expect(global).not.toBeChecked();
@@ -225,7 +226,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(global).toBeChecked();
 
     // 二级详情：手动更新只显示说明；原生更新失败后原样显示报错，可折叠。
-    await page.getByRole("button", { name: "助手", exact: true }).click();
+    await page.getByRole("button", { name: "Agent", exact: true }).click();
     await row("codex/personal").getByRole("button").click();
     await expect(view).toContainText("暂无数据");
     await expect(view).toContainText("随对话返回自动更新，暂不支持手动刷新");
@@ -253,8 +254,8 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await shot(page, "v4-update-failed");
 
     // 交给 agent：选可用 Runtime，新建无项目会话，报错原文作为数据发出。
-    await view.getByRole("button", { name: "交给助手处理" }).click();
-    const picker = page.getByRole("radiogroup", { name: "处理用的助手" });
+    await view.getByRole("button", { name: "交给 Agent 处理" }).click();
+    const picker = page.getByRole("radiogroup", { name: "处理用的 Agent" });
     await expect(picker).not.toContainText("pi/personal");
     await picker.getByText("codex/personal").click();
     await shot(page, "v4-hand-to-agent");
@@ -283,7 +284,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await expect(page.getByText("已总是允许")).toBeVisible();
 
     // MCP 表单：先在本地校验，再提交 mcpContent。
-    await page.getByRole("button", { name: "提交" }).click();
+    await page.getByRole("button", { name: "允许", exact: true }).click();
     await expect(page.getByText("必填")).toHaveCount(2);
     await page.getByRole("spinbutton", { name: "份数" }).fill("9");
     await expect(page.getByText("不能大于 5")).toBeVisible();
@@ -292,7 +293,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await page.getByRole("group", { name: "格式" }).getByRole("button", { name: "PDF" }).click();
     await page.getByRole("group", { name: "内容" }).getByRole("button", { name: "摘要" }).click();
     await shot(page, "v4-mcp-form");
-    await page.getByRole("button", { name: "提交" }).click();
+    await page.getByRole("button", { name: "允许", exact: true }).click();
     await expect(page.getByText("已提交：份数：2；分享：否；格式：PDF；内容：摘要")).toBeVisible();
 
     // 网址只在用户确认后打开。
@@ -328,7 +329,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     const unattended = settings.getByRole("checkbox", { name: "自动放行" });
     await unattended.click();
     const intro = page.getByRole("dialog", { name: "开启自动放行？" });
-    await expect(intro).toContainText("助手照常请求批准，由 Tenon 自动同意，不分轻重");
+    await expect(intro).toContainText("Agent 照常请求批准，由 Tenon 自动同意，不分轻重");
     await expect(intro).toContainText("从本对话派出的子任务也会自动放行");
     await expect(intro).toContainText("只能选“总是允许”的请求");
     await shot(page, "v4-unattended-intro");
@@ -343,7 +344,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     // 轮次结束后才能改委派工具注入，改后注入量随之更新。
     await expect(page.getByText("已自动放行")).toBeVisible();
     await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
-    const tools = settings.getByRole("checkbox", { name: "允许助手交办任务" });
+    const tools = settings.getByRole("checkbox", { name: "允许 Agent 交办任务" });
     await tools.click();
     await expect(tools).not.toBeChecked();
     await expect(settings).toContainText("当前附加内容约 0 tokens（估算）");

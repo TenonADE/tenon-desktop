@@ -29,7 +29,8 @@ test("模拟 daemon · 步骤和每轮用时：进行中每秒走，做完固定
     await expect(time(page)).toHaveText("2 秒");
     await shot(page, "step-time-running-light");
     await expect(time(page)).toHaveText("3 秒");
-    await expect(page.locator("[data-turn-stats]")).toHaveText(/^\d 秒/);
+    await expect(page.locator("[data-turn-stats]")).toHaveText(/^\d\d:\d\d · 用时 \d 秒/);
+    await expect(page.locator(".tn-card [data-turn-stats]")).toHaveCount(0);
     await expect(time(page)).toHaveText(/^\d 秒$/);
 
     // 没有回复就被停止：步骤没有结束时间，不写；这一轮写在状态里。
@@ -38,7 +39,7 @@ test("模拟 daemon · 步骤和每轮用时：进行中每秒走，做完固定
     await page.waitForTimeout(1500);
     await page.getByRole("button", { name: "停止" }).click();
     await expect(page.getByText("已中断", { exact: true })).toBeVisible();
-    await expect(page.locator("[data-turn-stats]").last()).toHaveText(/^\d 秒/);
+    await expect(page.locator("[data-turn-stats]").last()).toHaveText(/^\d\d:\d\d · 用时 \d 秒/);
     await shot(page, "turn-interrupted-light");
   });
 });
@@ -63,7 +64,7 @@ test("模拟 daemon · 命令太长时只截命令，用时和前面的摘要保
   });
 });
 
-test("模拟 daemon · 助手自带的提问：选项的说明直接写出来", async () => {
+test("模拟 daemon · Agent 自带的提问：选项的说明直接写出来", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await send(page, "来一个带说明的提问");
@@ -77,16 +78,16 @@ test("模拟 daemon · 助手自带的提问：选项的说明直接写出来", 
   });
 });
 
-test("模拟 daemon · 默认项写出实际模型；助手运行中 @ 任务直接插话", async () => {
+test("模拟 daemon · 默认项写出实际模型；Agent 运行中 @ 任务直接插话", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const box = page.getByRole("textbox", { name: "消息" });
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     await expect(page.getByRole("option")).toHaveText([/^跟随默认现在用 Opus 5.6/, /^Opus 5.6/, /^Sonnet 5.6/, /^Haiku 5.5/]);
     await shot(page, "default-model-light");
-    // 没有说明默认模型的助手保持原样。
+    // 没有说明默认模型的 Agent 保持原样。
     await page.getByRole("menuitemradio", { name: /codex/i }).first().click();
-    await expect(page.getByRole("option", { name: /^跟随默认 由助手自己决定/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /^跟随默认 由 Agent 自己决定/ })).toBeVisible();
     await page.getByRole("menuitemradio", { name: /claude/i }).first().click();
     await page.keyboard.press("Escape");
 
@@ -107,7 +108,7 @@ test("模拟 daemon · 基础说明按电脑分别开关", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "助手", exact: true }).click();
+    await page.getByRole("button", { name: "Agent", exact: true }).click();
     const group = page.getByRole("region", { name: "基础说明与提问" });
     const base = group.getByRole("checkbox", { name: "附上基础说明" });
     const computer = page.getByRole("combobox", { name: "设置哪台电脑" });
@@ -134,7 +135,7 @@ test("模拟 daemon · 英文深色和窄窗口", async () => {
     });
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(760);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("button", { name: "Assistants", exact: true }).click();
+    await page.getByRole("button", { name: "Agents", exact: true }).click();
     const group = page.getByRole("region", { name: "Instructions & questions" });
     await expect(group.getByRole("checkbox", { name: "Add basic instructions" })).toBeChecked();
     await group.scrollIntoViewIfNeeded();

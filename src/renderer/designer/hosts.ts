@@ -11,7 +11,7 @@ import { useShell } from "../state/shell";
 import { updateHost } from "../state/store";
 import { useDemo, useDesignUpdate } from "./demo";
 import { addCredit, applyEdits, handlePanel, installPlugins, isPanelCommand } from "./panels/host";
-import { keepUnknownFields, readSessionImage } from "./session-images";
+import { readSessionImage } from "./session-images";
 import { beginState, intercept, runState } from "./states/kit/run";
 
 const MINUTE = 60_000;
@@ -24,7 +24,7 @@ const READS = /^(Get|List|Read|Search|Preview|Inspect|Summarize|Subscribe|Unsubs
 
 let local: MockDaemon | undefined;
 const daemons = new Set<MockDaemon>();
-/** 被改成未登录的助手原样，关掉开关时还原。 */
+/** 被改成未登录的 Agent 原样，关掉开关时还原。 */
 const signedOut = new Map<MockDaemon, Map<string, Runtime>>();
 const logs = new WeakMap<MockDaemon, LogStatus>();
 
@@ -65,7 +65,6 @@ let patched = false;
 function patch(): void {
   if (patched) return;
   patched = true;
-  keepUnknownFields();
   const proto = MockDaemon.prototype;
   const { setRuntime } = proto;
   const handle = proto["handle"];
@@ -82,7 +81,7 @@ function patch(): void {
     if (!useDemo.getState().loggedOut || (runtime.discoveryStatus ?? "ready") !== "ready") return setRuntime.call(this, runtime);
     const saved = signedOut.get(this) ?? new Map<string, Runtime>();
     signedOut.set(this, saved.set(runtime.id, runtime));
-    // 协议要求未登录的助手不带模型和额度。
+    // 协议要求未登录的 Agent 不带模型和额度。
     const { quota: _q, defaultModelId: _m, ...rest } = runtime;
     return setRuntime.call(this, { ...rest, models: [], discoveryStatus: "not-logged-in" });
   };
@@ -94,8 +93,6 @@ function patch(): void {
     if (useDemo.getState().failing && !READS.test(command.type) && !isPanelCommand(command.type)) throw commandError("DemoFailure", "演示：操作失败");
     const panel = handlePanel(this, this === local, connection, command);
     if (panel) return panel;
-    // 协议补上 ReadSessionImage 后并进下面的 switch。
-    if ((command.type as string) === "ReadSessionImage") return readSessionImage(this, command);
     switch (command.type) {
       case "GetLogStatus":
       case "SetTestLogging":
@@ -109,6 +106,8 @@ function patch(): void {
         logs.set(this, status);
         return status;
       }
+      case "ReadSessionImage":
+        return readSessionImage(this, command);
       case "CancelDelegation":
         return cancelDelegation(this, command);
       // 其他电脑的场景没有登记重新探测。
@@ -123,7 +122,7 @@ function patch(): void {
       const features = this["options"].features;
       if (features) features.logManagement = true;
       // 其他电脑是旧版，图片显示成文字。
-      if (features && this === local) Object.assign(features, { sessionImages: true });
+      if (features && this === local) features.sessionImages = true;
       receive.call(this, connection, message);
       if (!daemons.has(this)) join(this);
     } else if (message.type === "Credit") {

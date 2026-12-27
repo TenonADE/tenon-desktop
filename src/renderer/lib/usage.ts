@@ -7,11 +7,13 @@ export const KEPT_REQUESTS = 2_000;
 
 export const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
+export const formatCost = (usd: number) => "$" + usd.toFixed(usd < 1 ? 3 : 2);
+
 export interface UsageTotal {
   requests: number;
   /** 不含缓存命中的输入，包括写入缓存的部分。 */
   input: number;
-  /** 助手没有报告缓存或输出时省略，不当作 0。 */
+  /** Agent 没有报告缓存或输出时省略，不当作 0。 */
   cached?: number;
   output?: number;
   hitRate?: number;
@@ -40,7 +42,7 @@ export function totalOf(records: readonly UsageRecord[]): UsageTotal | undefined
   return total;
 }
 
-/** 费用算到哪里为止。Pi 每次启动都从零累计，其他助手按原生会话累计，整理对话或换助手后重新计算。 */
+/** 费用算到哪里为止。Pi 每次启动都从零累计，其他 Agent 按原生会话累计，整理对话或换 Agent 后重新计算。 */
 export function costLabel(harness: string | undefined, items: readonly SessionItem[]): MessageKey {
   if (harness === "pi") return "usage.costRun";
   return items.some((item) => item.type === "contextRefresh" && item.status === "completed") ? "usage.costSince" : "usage.cost";
@@ -56,7 +58,7 @@ export interface TurnEnd {
   status: EndStatus;
   reason?: string;
   error?: TurnError;
-  /** 这一轮用的是其他电脑上的助手时，是哪台、哪个。 */
+  /** 这一轮用的是其他电脑上的 Agent 时，是哪台、哪个。 */
   remote?: { peerId: string; runtimeId: string };
 }
 

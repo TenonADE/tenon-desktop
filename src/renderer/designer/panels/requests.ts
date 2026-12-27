@@ -22,7 +22,7 @@ const part = (items: Item[], ...notes: Note[]): Part => items.length ? { items, 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 const rowOf = ({ kind, name, text }: Item): ItemRow => ({ kind, ...(name && { name }), preview: text.slice(0, 320).replace(/\s+/g, " ").trim().slice(0, 160), size: text.length });
 
-const RULES = `你是在用户电脑上工作的编程助手。先弄清楚要做什么，再动手。
+const RULES = `你是在用户电脑上工作的编程 Agent。先弄清楚要做什么，再动手。
 
 # 做事
 
@@ -44,7 +44,7 @@ const TOOLS: [name: string, description: string, parameters: Record<string, stri
   ["Bash", "在项目文件夹里运行一条命令，返回输出和退出码。", { command: "要运行的命令", timeout: "最长等待的毫秒数" }],
   ["Grep", "按正则表达式搜索文件内容。", { pattern: "正则表达式", path: "从哪个文件夹开始找" }],
   ["Task", "交给一个子 agent 单独完成，只返回结论。", { prompt: "要做的事", description: "几个字的说明" }],
-  ["mcp__tenon__delegate", "交给另一个助手完成，可以在别的电脑上运行。", { task: "要做的事", runtimeId: "由哪个助手做" }],
+  ["mcp__tenon__delegate", "交给另一个 Agent 完成，可以在别的电脑上运行。", { task: "要做的事", runtimeId: "由哪个 Agent 做" }],
 ];
 const tools = TOOLS.map(([name, description, parameters]): Item => ({ kind: "tool", name, text: json({
   name, description, input_schema: { type: "object", properties: Object.fromEntries(Object.entries(parameters).map(([key, text]) => [key, { type: "string", description: text }])), required: [Object.keys(parameters)[0]] },
@@ -118,7 +118,9 @@ function sourcesOf(daemon: MockDaemon, sessionId: string, folder: Folder | undef
   };
   for (const item of itemsOf(log)) {
     const turn = turns.get(("turnId" in item && item.turnId) || "") ?? (item.type === "compaction" ? [...turns.values()].at(-1) : undefined);
-    if (!turn || runs.get(turn.runId)?.peerId) continue;
+    // 新对话的第一次运行稍后才登记。
+    const run = turn && runs.get(turn.runId);
+    if (!turn || !run || run.peerId) continue;
     if (item.type === "userMessage") {
       close();
       history = [...history, { kind: "user", text: item.text }, ...(item.attachments ?? []).map(({ name }): Item => ({ kind: "image", name, text: "" }))];
@@ -186,15 +188,15 @@ function sourcesOf(daemon: MockDaemon, sessionId: string, folder: Folder | undef
       parts.raw.items = lines.map((text) => ({ kind: "raw", name: JSON.parse(text).type as string, text }));
       source.lines.push(...lines);
     }
-    // 助手进程退出时最后一行没有写完。
+    // Agent 进程退出时最后一行没有写完。
     const broken = session.title?.includes("进程退出");
     if (broken) source.lines.push(`{"type":"assistant","content":"测试配置里`);
     source.row.files = [{ name: `${key.split(":")[1]}.jsonl`, size: source.lines.reduce((sum, line) => sum + line.length + 1, 0), lines: source.lines.length, bad: broken ? 1 : 0 }];
     if (session.title?.includes("认不出")) source.requests = [];
-    // 临时对话的记录已经被助手自己清理掉。
+    // 临时对话的记录已经被 Agent 自己清理掉。
     if (session.projectId?.startsWith("p-scratch")) Object.assign(source, { requests: [], lines: [], row: { ...source.row, files: [] } });
   }
-  // 子 agent 和交给本机其他助手的任务。
+  // 子 agent 和交给本机其他 Agent 的任务。
   const delegated = itemsOf(log).flatMap((item) => item.type === "delegation" ? [item.delegation.childSessionId] : []);
   const children = [...daemon.sessions.values()].filter((child) => child.session.parentSessionId === sessionId || delegated.includes(child.session.id))
     .map((child) => sourcesOf(daemon, child.session.id, folder, true));

@@ -4,7 +4,9 @@ import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import type { ThreadItem } from "@/lib/group-timeline";
-import { revealed } from "@/state/actions";
+import { escapeRegExp } from "@/lib/text";
+import { Button } from "@/components/ui/button";
+import { loadEarlier, revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
 import { isBlank } from "@/state/session-reducer";
 import { sessionOnline, useApp, useReadAtEnd, useSlice } from "@/state/store";
@@ -68,7 +70,7 @@ function rangeOf(root: Element, text: string): Range | undefined {
     nodes.push([walker.currentNode, all.length]);
     all += walker.currentNode.nodeValue!;
   }
-  const hit = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu").exec(all);
+  const hit = new RegExp(escapeRegExp(text), "iu").exec(all);
   if (!hit) return;
   const range = document.createRange();
   const at = (offset: number) => nodes.findLast(([, start]) => start <= offset)!;
@@ -97,6 +99,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const t = useT();
   const { entries, items, turns, places } = useRows(sessionId);
   const activeTurnId = useSlice(sessionId, (slice) => slice.activeTurnId);
+  const earlier = useSlice(sessionId, (slice) => slice.before);
+  const loading = useSlice(sessionId, (slice) => slice.loadingHistory);
   const topic = useSlice(sessionId, (slice) => !!slice.session?.topicOf);
   const online = useApp((state) => sessionOnline(state, sessionId));
   // 从别的对话分出时，展开的前文接在自己的内容上面。
@@ -210,7 +214,11 @@ export function Thread({ sessionId }: { sessionId: string }) {
     return jump(row.id, `[data-step="${CSS.escape(stepId)}"]`);
   }, [jump, sessionId]);
   // 打开会话时要定位的卡片，等它载入后再滚过去。
-  const jumpToCard = useCallback((id: string, text?: string) => jump(id, revealSelector(id), text), [jump]);
+  const jumpToCard = useCallback((id: string, text?: string) => {
+    // 连续正文共用第一条的行号，搜索仍定位到命中的那一段。
+    const row = latest.current.items.find(item => item.type === "reply" && item.messages.some(message => message.id === id));
+    return jump(row?.id ?? id, revealSelector(id), text);
+  }, [jump]);
   const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
   // 贴底收到一批长问题时，从第一题开始读。翻看历史或恢复旧位置时不抢滚动。
   const previousBatch = useRef(batchId);
@@ -276,6 +284,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             contentContainerStyle={{ paddingTop: 8, paddingBottom: 12 }}
             ListHeaderComponent={
               <div className="tn-lane space-y-2 not-empty:pt-2">
+                {earlier && <Button size="sm" disabled={!online || loading} onClick={() => void loadEarlier(sessionId)}>{t("relay.earlier")}</Button>}
                 {topic && <WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote>}
                 <DelegatedFrom sessionId={sessionId} />
               </div>

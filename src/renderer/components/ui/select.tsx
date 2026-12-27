@@ -1,7 +1,7 @@
 // 自定义下拉选择器，替换原生 <select>，保持键盘导航与无障碍角色。
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { CaretUpDownIcon, CheckIcon } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export interface SelectOption<T extends string = string> {
@@ -21,6 +21,7 @@ export function Select<T extends string>({
   className,
   align = "end",
   trigger,
+  finalFocus,
   onChange,
 }: {
   id?: string;
@@ -33,6 +34,7 @@ export function Select<T extends string>({
   align?: "start" | "center" | "end";
   /** 自定义触发器内部内容（用于侧栏电脑选择器等带图标场景）。 */
   trigger?: ReactNode;
+  finalFocus?: ComponentProps<typeof BaseSelect.Popup>["finalFocus"];
   onChange(value: T): void;
 }) {
   const current = options.find((item) => item.value === value);
@@ -61,7 +63,7 @@ export function Select<T extends string>({
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner align={align} alignItemWithTrigger={false} sideOffset={4} className="z-50 outline-none">
-          <BaseSelect.Popup className="max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:duration-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <BaseSelect.Popup finalFocus={finalFocus} className="max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:duration-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <BaseSelect.List>
               {options.map((option) => (
                 <BaseSelect.Item

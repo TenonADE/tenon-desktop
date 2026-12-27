@@ -7,11 +7,11 @@ const top = async (target: Locator) => Math.round((await target.boundingBox())!.
 const open = (page: Page, title: string) => page.getByRole("navigation").getByText(title, { exact: true }).click();
 /** 侧栏每个项目先显示 5 条，较早的任务要展开才点得到。 */
 const showOlder = (page: Page) => page.getByRole("navigation").getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
-test("任务过程 · 连续补录的子助手收起显示，展开按结果进入子对话", async () => {
+test("任务过程 · 连续补录的子 Agent 收起显示，展开按结果进入子对话", async () => {
   await withDesktop("mock", async start => {
     const page = await start();
     await send(page, "核对各项界面改动");
-    const group = feed(page).getByRole("button", { name: "7 个子助手已完成" });
+    const group = feed(page).getByRole("button", { name: "7 个子 Agent 已完成" });
     const result = feed(page).getByRole("button", { name: /panels/ });
     await expect(group).toHaveAttribute("aria-expanded", "false");
     await expect(result).toHaveCount(0);
@@ -71,6 +71,7 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
     // 复制、分叉整轮只有一条，排在改动卡下面。
     const copy = page.getByRole("button", { name: "复制回复" }).last();
     expect(await top(copy)).toBeGreaterThan(await top(changes) + (await changes.boundingBox())!.height);
+    expect(await copy.evaluate(el => el.closest(".tn-card") === null)).toBe(true);
     await more.click();
     await expect(files).toHaveCount(5);
     await files.nth(2).click();
@@ -90,7 +91,14 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
 
     // 步骤：摘要不展开也看得到失败，展开后逐条列出，再展开看命令和输出。
     const steps = page.getByRole("button", { name: /^运行了 3 条命令/ });
-    await expect(steps).toHaveText(/编辑了 code-login\.ts、session\.ts 及另外 3 个文件\+79 −6·1 项失败$/);
+    await expect(steps).toHaveText(/编辑了 code-login\.ts、session\.ts 及另外 3 个文件\+79 −6·1 项失败\+6$/);
+    await expect(steps).toHaveAccessibleName(/\+6$/);
+    const icons = steps.locator("[data-tool]");
+    await expect(icons).toHaveCount(3);
+    const [first, next, count, row] = await Promise.all([icons.first(), icons.nth(1), steps.getByText("+6", { exact: true }), steps].map(node => node.boundingBox()));
+    expect(next!.x).toBeGreaterThan(first!.x);
+    expect(next!.x).toBeLessThan(first!.x + first!.width);
+    expect(row!.x + row!.width - count!.x - count!.width).toBeLessThan(8);
     await steps.click();
     await expect(steps).toBeInViewport();
     const failed = page.getByRole("button", { name: /^运行了 pnpm vitest run code-login 失败$/ });
@@ -204,8 +212,11 @@ test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键�
     await page.getByRole("complementary", { name: "右侧边栏" }).getByRole("button", { name: /^运行数据库迁移/ }).click();
     await expect(dock).toBeFocused();
     await page.waitForTimeout(400);
+    // 数字不对应选项，回车才是“本次允许”。
+    await expect(dock.locator("kbd")).toHaveText(["↵", "Esc"]);
     await page.keyboard.press("2");
-    await expect(page.getByText(/^已允许（本/)).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("已允许（本次）")).toBeVisible();
   });
 });
 

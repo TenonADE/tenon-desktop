@@ -47,9 +47,9 @@ const { title } = Astro.props;
 ---
 import Base from "../layouts/Base.astro";
 ---
-<Base title="在一个窗口里用好多个编程助手">
+<Base title="在一个窗口里用好多个编程 Agent">
   <header>
-    <h1>在一个窗口里用好多个编程助手</h1>
+    <h1>在一个窗口里用好多个编程 Agent</h1>
     <p>对话、改动和终端都在手边，换电脑也能接着做。</p>
     <a class="button" href="/download">免费下载</a>
   </header>

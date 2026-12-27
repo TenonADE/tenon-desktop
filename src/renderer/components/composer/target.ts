@@ -13,7 +13,7 @@ function targetRuntime(state: AppState): Runtime | undefined {
   return session && sessionRuntime(state, session);
 }
 
-/** 输入框当前对着的助手，以及下一轮要用的配置。新任务取草稿里选的，等着交接的取选好的，已有任务取它自己的。 */
+/** 输入框当前对着的 Agent，以及下一轮要用的配置。新任务取草稿里选的，等着交接的取选好的，已有任务取它自己的。 */
 export function useTarget(): { runtime: Runtime | undefined; config: SessionConfig } {
   const runtime = useApp(targetRuntime);
   const config = useApp(useShallow((state) => state.selectedId ? state.handoffs[state.selectedId]?.config ?? sessionConfig(state, state.selectedId) : state.draft.config ?? NONE));

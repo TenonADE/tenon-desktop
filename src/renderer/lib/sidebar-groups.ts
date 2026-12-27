@@ -1,4 +1,4 @@
-// 侧栏的归类、父子层级、分组、活动视图的分区、“再显示 N 个”、最近活动排序和“需要你”。纯函数，不依赖 React。
+// 侧栏的归类、父子层级、分组、状态视图的分区、“再显示 N 个”、最近活动排序和“需要你”。纯函数，不依赖 React。
 import type { Group, Project, SavedGroup, Session, SessionPin } from "@tenonade/protocol";
 
 export interface TaskNode {
@@ -59,7 +59,7 @@ export interface HostTasks {
   folders: TaskFolder[];
 }
 
-/** 按文件夹时各个顶层对话的位置，Domo、稍后提醒和全局置顶见 SidebarTasks。 */
+/** 按项目时各个顶层对话的位置，Domo、稍后提醒和全局置顶见 SidebarTasks。 */
 export interface FolderTasks {
   /** 跨电脑的项目分组，里面的项目不在各自的电脑下重复。 */
   shared: ProjectGroup[];
@@ -169,7 +169,7 @@ export const inProjectGroup = ({ chats, folders }: ProjectGroup): TaskNode[] => 
 export const inHost = ({ pins, groups, folders }: HostTasks): TaskNode[] => [...pins, ...groups.flatMap(inProjectGroup), ...folders.flatMap(inFolder)];
 
 /**
- * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子助手，以及同一个文件夹里派出的子任务归到父任务下；
+ * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子 Agent，以及同一个文件夹里派出的子任务归到父任务下；
  * 其他项目派出的在自己的项目里单独列出，总管派出的只列用户置顶的。需要用户处理的不进稍后提醒。
  */
 export function sortTasks(order: string[], sessions: Sessions, { agents, dispatched, folders, snoozed, needs, activeAt }: {
@@ -205,7 +205,7 @@ export function sortTasks(order: string[], sessions: Sessions, { agents, dispatc
 }
 
 /**
- * 按文件夹排列，“无项目”在每台电脑的最后。分组放在能装下全部成员的那一层：项目分组跨电脑时单列；
+ * 按项目排列，“无项目”在每台电脑的最后。分组放在能装下全部成员的那一层：项目分组跨电脑时单列；
  * 对话分组的成员在同一个项目分组的几个项目里时，放在那个项目分组下，否则各项目分别列出自己的成员。
  */
 export function groupTasks(hosts: { id: string; projects: Project[] }[], { pinned, later, tasks }: Pick<SidebarTasks, "pinned" | "later" | "tasks">, sessions: Sessions, folders: Record<string, string>): FolderTasks {
@@ -303,7 +303,7 @@ export const recentSince = (range: RecentRange, now: number): number =>
 
 type Place = "review" | "running" | "recent" | "earlier";
 
-/** 活动视图的分区。总管、话题和稍后提醒见 SidebarTasks。 */
+/** 状态视图的分区。总管、话题和稍后提醒见 SidebarTasks。 */
 export interface Activity extends Record<Place, TaskNode[]> {
   /** 需要用户处理的子任务也单独列出，不再留在父任务下。 */
   needs: TaskNode[];

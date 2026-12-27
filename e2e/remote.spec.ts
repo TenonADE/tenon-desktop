@@ -2,14 +2,14 @@ import { expect, test } from "@playwright/test";
 import { chooseOption, send, shot, showAll, withDesktop } from "./desktop";
 
 // 模拟 daemon 协商了 remoteRun：远端 Run 只按协议模拟目标，不连另一台机器。
-test("模拟 daemon · 其他电脑上的助手、会话标题、按机器分段、交接与唤醒轮 token", async () => {
+test("模拟 daemon · 其他电脑上的 Agent、会话标题、按机器分段、交接与唤醒轮 token", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const nav = page.getByRole("navigation");
     const header = page.locator("header");
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
 
-    // 新对话：同一菜单里另列其他电脑上的助手，只读档的不能选，不支持的不列。“无项目”也能用。
+    // 新对话：同一菜单里另列其他电脑上的 Agent，只读档的不能选，不支持的不列。“无项目”也能用。
     await page.getByRole("button", { name: "新对话", exact: true }).click();
     await page.getByRole("main").getByRole("button", { name: "tenon", exact: true }).click();
     await page.getByRole("dialog", { name: "项目" }).getByRole("option").filter({ hasText: "无项目" }).click();
@@ -50,7 +50,7 @@ test("模拟 daemon · 其他电脑上的助手、会话标题、按机器分段
     await expect(header.getByText("在 MacBook 上运行", { exact: true })).toHaveCount(0);
     await shot(page, "remote-handoff-history");
 
-    // 交接：在输入框选本机的助手，发送后在新对话里回到本机。
+    // 交接：在输入框选本机的 Agent，发送后在新对话里回到本机。
     await nav.getByText("在 MacBook 上修复登录页暗色样式").click();
     await page.getByRole("main").locator("button[data-harness]").click();
     await page.getByRole("menuitemradio", { name: /^codex\/personal/ }).click();
@@ -68,7 +68,7 @@ test("模拟 daemon · 其他电脑上的助手、会话标题、按机器分段
   });
 });
 
-test("模拟 daemon · 英文深色：Domo 换助手时原地开启其他电脑上的助手并换过去", async () => {
+test("模拟 daemon · 英文深色：Domo 换 Agent 时原地开启其他电脑上的 Agent 并换过去", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
@@ -98,30 +98,30 @@ test("模拟 daemon · 英文深色：Domo 换助手时原地开启其他电脑�
   });
 });
 
-test("模拟 daemon · 其他电脑上的助手：设置里开启、新建对话选中并发送、换助手在新对话继续、选择时开启", async () => {
+test("模拟 daemon · 其他电脑上的 Agent：设置里开启、新建对话选中并发送、换 Agent 在新对话继续、选择时开启", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const nav = page.getByRole("navigation");
     const header = page.locator("header");
     const open = () => page.getByRole("main").locator("button[data-harness]").click();
     const grok = page.getByRole("menuitemradio", { name: /^MacBook · grok\/personal/ });
-    const toggle = page.getByRole("region", { name: "其他电脑上的助手" }).getByRole("group", { name: "MacBook" }).getByRole("checkbox", { name: "Grok · personal" });
+    const toggle = page.getByRole("region", { name: "其他电脑上的 Agent" }).getByRole("group", { name: "MacBook" }).getByRole("checkbox", { name: "Grok · personal" });
     const openSettings = async () => {
       await page.getByRole("button", { name: "设置", exact: true }).click();
-      await page.getByRole("button", { name: "助手", exact: true }).click();
+      await page.getByRole("button", { name: "Agent", exact: true }).click();
     };
 
     // 默认关闭。只列支持的，只给只读权限的不能开。
     await openSettings();
     await expect(toggle).not.toBeChecked();
-    await expect(page.getByRole("region", { name: "其他电脑上的助手" }).getByRole("checkbox")).toHaveCount(3);
+    await expect(page.getByRole("region", { name: "其他电脑上的 Agent" }).getByRole("checkbox")).toHaveCount(3);
     await toggle.click();
     await expect(toggle).toBeChecked();
     await page.getByRole("button", { name: "返回", exact: true }).click();
 
     await page.getByRole("button", { name: "新对话", exact: true }).click();
     await open();
-    const group = page.getByRole("group", { name: "其他电脑上的助手", exact: true });
+    const group = page.getByRole("group", { name: "其他电脑上的 Agent", exact: true });
     await expect(group.getByRole("menuitemradio")).toHaveCount(3);
     await expect(page.getByRole("menuitemradio", { name: /^MacBook · agy/ })).toHaveCount(0);
     await grok.click();
@@ -134,7 +134,7 @@ test("模拟 daemon · 其他电脑上的助手：设置里开启、新建对话
     await expect(page.getByText(/收到：「看一下登录页」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
 
-    // 换助手：发送后在新对话继续。
+    // 换 Agent：发送后在新对话继续。
     await showAll(page);
     await nav.getByText("总结这个项目", { exact: true }).click();
     await open();

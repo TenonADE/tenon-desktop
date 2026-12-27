@@ -18,7 +18,7 @@ import { cardClass } from "./row";
 
 const NONE: SessionConfig = {};
 
-/** 选这个话题的助手和模型，没选过时沿用主对话。 */
+/** 选这个话题的 Agent 和模型，没选过时沿用主对话。 */
 function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: string; choiceKey: string; title: string; disabled: boolean }) {
   const t = useT();
   const main = useSlice(sessionId, (slice) => slice.session)!;

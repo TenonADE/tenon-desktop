@@ -8,9 +8,8 @@ import { itemsOf, type MockDaemon } from "../../lib/mock/mock-daemon";
 import { setExpanded } from "../../components/thread/scope";
 import { openMessage } from "../../state/actions";
 import { drawPicture } from "../pictures";
-import type { ReadSessionImage } from "../session-images";
 import type { Stage } from "./kit/stage";
-import { Talk, type NewItem, type TalkOptions } from "./kit/talk";
+import { Talk, type TalkOptions } from "./kit/talk";
 import type { DesignState, StateGroup } from "./kit/types";
 
 const ROOT = "~/Developer/tenon";
@@ -32,7 +31,7 @@ interface Shown extends Omit<TalkOptions, "ask" | "on"> {
   then?: DesignState["open"];
 }
 
-/** 造一个对话并打开。第一句话就是标题，是一分半钟前说的，fill 写助手做了什么。 */
+/** 造一个对话并打开。第一句话就是标题，是一分半钟前说的，fill 写 Agent 做了什么。 */
 export function shown(title: string, fill: (it: Talk) => void, { mac, domo, see, then, ...options }: Shown = {}): Pick<DesignState, "setup" | "open"> {
   const name = domo ? `Domo：${title}` : title;
   return {
@@ -117,14 +116,14 @@ function asked(it: Talk, item: Partial<QuestionItem>): void {
 }
 const STAGING = { selected: ["staging"], text: "先放一天，没问题再发正式" };
 
-/** 带子对话的子助手。名字、工具数和用时在协议补上之前要断言。 */
-export function helper(it: Talk, status: SubagentItem["status"], task: string, facts: { agentName?: string; toolCount?: number; durationMs?: number } = {}): string {
+/** 带子对话的子 Agent。 */
+export function helper(it: Talk, status: SubagentItem["status"], task: string, facts: Pick<SubagentItem, "agentName" | "toolCount" | "durationMs"> = {}): string {
   const id = it.daemon.id("item");
   const child = it.daemon.createSession("p-tenon", "rt-claude", { kind: "subagent", readOnly: true, canDelegate: false, parentSessionId: it.id, parentItemId: id, title: task });
-  return it.add({ type: "subagent", id, childSessionId: child.id, status, task, ...(status === "completed" && { result: "核对完了" }), ...facts } as NewItem);
+  return it.add({ type: "subagent", id, childSessionId: child.id, status, task, ...(status === "completed" && { result: "核对完了" }), ...facts });
 }
 
-/** 三个都做完的子助手，收成一组。返回这一组的 id。 */
+/** 三个都做完的子 Agent，收成一组。返回这一组的 id。 */
 function helpers(it: Talk): string {
   const first = helper(it, "completed", "核对设置页的标题和间距", { agentName: "设置页", toolCount: 20, durationMs: 444_000 });
   helper(it, "completed", "核对用量页在大字号下的排版", { agentName: "用量页", toolCount: 8, durationMs: 96_000 });
@@ -203,10 +202,6 @@ const attached = (files: (it: Talk) => [Attachment, ...Attachment[]]): Pick<Desi
   open: ({ chat }) => chat(ATTACHED),
 });
 
-/** 协议补上 ReadSessionImage 后直接用 on。 */
-const onReadImage = ({ on }: Stage, reply: unknown, when: Partial<ReadSessionImage> = {}) =>
-  on("ReadSessionImage" as "ReadAttachment", reply as { hang: true }, when as object);
-
 /** 回复里带两张项目里的截图。 */
 const reply = shown("核对首页截图", (it) => {
   it.say("两张都是今天重新截的，和线上一致：\n\n![首页](docs/screens/首页.png) ![下载页](docs/screens/下载页.png)\n\n设置页没有改，还是上一版的 [设置页.png](docs/screens/设置页.png)");
@@ -279,7 +274,7 @@ export default [
       },
       {
         id: "thread-blank-empty-readonly", title: "只能看的空对话", look: "正中只写还没有内容",
-        // 只能看的对话只有子助手的。
+        // 只能看的对话只有子 Agent 的。
         setup: ({ talk }) => talk("分头核对三个页面", (it) => helper(it, "running", "核对设置页的标题和间距")),
         async open({ chat, see, t }) {
           await chat("核对设置页的标题和间距");
@@ -298,7 +293,7 @@ export default [
       },
       // 一轮的进度和结果
       {
-        id: "thread-turn-starting", title: "助手正在启动", look: "消息流末尾有动画，写着启动中，不计时",
+        id: "thread-turn-starting", title: "Agent 正在启动", look: "消息流末尾有动画，写着启动中，不计时",
         setup: ({ on }) => on("SendTurn", { hang: true }),
         async open({ chat, fill, click, see, t }) {
           await chat("核对开发流程");
@@ -329,9 +324,9 @@ export default [
           it.end("cancelled");
         }, { see: (t) => t("turn.interrupted") }),
       },
-      { id: "thread-fail-other", title: "失败：没有分类", look: "红底块写着这一轮失败了，下面是原因", ...failure("助手进程意外退出（代码 1）") },
+      { id: "thread-fail-other", title: "失败：没有分类", look: "红底块写着这一轮失败了，下面是原因", ...failure("Agent 进程意外退出（代码 1）") },
       {
-        id: "input-thread-run-failed", title: "助手进程停掉了", look: "回复下面一条红底块，只写着运行失败",
+        id: "input-thread-run-failed", title: "Agent 进程停掉了", look: "回复下面一条红底块，只写着运行失败",
         ...shown("整理接口文档", (it) => {
           it.say("我先读一下现有的接口定义。");
           it.end();
@@ -624,7 +619,7 @@ export default [
         }, { async then({ click, see, t }) {
           await click("button", t("message.forkHere"));
           await see(t("error.fork"));
-        } }), ({ on }) => on("ForkSession", { fail: "RuntimeFailed", message: "助手没有响应" })),
+        } }), ({ on }) => on("ForkSession", { fail: "RuntimeFailed", message: "Agent 没有响应" })),
       },
       {
         id: "thread-fork-action-failed-topic", title: "从回复开话题失败", look: "Domo 的回复下开话题没成，右上写明原因",
@@ -634,13 +629,13 @@ export default [
         }, { domo: true, async then({ click, see, t }) {
           await click("button", t("topic.fromHere"));
           await see(t("topic.openFailed"));
-        } }), ({ on }) => on("OpenTopic", { fail: "RuntimeFailed", message: "助手没有响应" })),
+        } }), ({ on }) => on("OpenTopic", { fail: "RuntimeFailed", message: "Agent 没有响应" })),
       },
-      // 子助手、插件和整理
+      // 子 Agent、插件和整理
       {
-        id: "thread-subagent", title: "子助手各种进度", look: "每个子助手一张卡，写着名字、用时和状态",
+        id: "thread-subagent", title: "子 Agent 各种进度", look: "每个子 Agent 一张卡，写着名字、用时和状态",
         ...shown("分头核对四个页面", (it) => {
-          it.say("分给几个子助手同时看。");
+          it.say("分给几个子 Agent 同时看。");
           helper(it, "completed", "核对设置页的标题和间距", { agentName: "设置页", toolCount: 20, durationMs: 444_000 });
           helper(it, "running", "核对用量页在大字号下的排版", { agentName: "用量页", toolCount: 8 });
           helper(it, "failed", "核对终端的底色", { agentName: "终端", toolCount: 3, durationMs: 42_000 });
@@ -649,11 +644,11 @@ export default [
         }),
       },
       {
-        id: "thread-subagent-group", title: "子助手做完收成一组", look: "一张卡写着几个子助手已完成",
+        id: "thread-subagent-group", title: "子 Agent 做完收成一组", look: "一张卡写着几个子 Agent 已完成",
         ...shown("分头核对三个页面", (it) => void helpers(it)),
       },
       {
-        id: "thread-subagent-group-open", title: "展开做完的子助手", look: "逐个列出名字、工具数、用时和绿勾",
+        id: "thread-subagent-group-open", title: "展开做完的子 Agent", look: "逐个列出名字、工具数、用时和绿勾",
         ...shown("分头核对三个页面", (it) => unfold(it, helpers(it))),
       },
       {
@@ -695,7 +690,7 @@ export default [
         ...shown("盯着导出功能的进度", (it) => {
           it.say("好的，有进展我会告诉你。");
           it.end();
-          it.add({ type: "contextRefresh", turnId: undefined, status: "failed", trigger: "auto", sections: [], estimatedTokens: 0, reason: "助手没有启动成功" });
+          it.add({ type: "contextRefresh", turnId: undefined, status: "failed", trigger: "auto", sections: [], estimatedTokens: 0, reason: "Agent 没有启动成功" });
         }, { domo: true, see: (t) => t("contextRefresh.failed") }),
       },
       {
@@ -763,8 +758,8 @@ export default [
       },
       { id: "thread-question-answered", title: "提问已回答", look: "绿勾写着已回答，下面是问题和答案", ...question({ answer: STAGING }) },
       { id: "thread-question-answered-remote", title: "在别处回答的提问", look: "写明是在哪台设备上回答的", ...question({ answer: STAGING, answeredOn: { deviceId: "dev-ipad", name: "iPad" } }) },
-      { id: "thread-question-sending", title: "回答等助手确认", look: "时钟图标，写着等助手确认收到", ...question({ status: "pending", submission: { answer: STAGING } }) },
-      { id: "thread-question-unconfirmed", title: "不确定回答送没送到", look: "时钟图标，写着不确定助手有没有收到", ...question({ status: "expired", submission: { answer: STAGING } }) },
+      { id: "thread-question-sending", title: "回答等 Agent 确认", look: "时钟图标，写着等 Agent 确认收到", ...question({ status: "pending", submission: { answer: STAGING } }) },
+      { id: "thread-question-unconfirmed", title: "不确定回答送没送到", look: "时钟图标，写着不确定 Agent 有没有收到", ...question({ status: "expired", submission: { answer: STAGING } }) },
       { id: "thread-question-expired", title: "提问已失效", look: "灰叉写着已失效", ...question({ status: "expired" }) },
       {
         id: "thread-mcp-answered", title: "表单和网址的记录", look: "写明交了哪些内容、确认前往哪个网站",
@@ -795,7 +790,7 @@ export default [
         id: "thread-batch-queued", title: "回答已排队", look: "选项不能再改，写着这一轮结束后发出",
         setup(stage) {
           const { runtime, local } = stage;
-          // 不能插话的助手，回答要等这一轮结束。
+          // 不能插话的 Agent，回答要等这一轮结束。
           runtime("rt-claude", { capabilities: { ...local.runtime("rt-claude").capabilities, steer: false } });
           stage.talk("客户列表的导出怎么做", (it) => {
             it.ask("客户列表的导出怎么做", ago(95));
@@ -1036,7 +1031,7 @@ export default [
       },
       {
         id: "thread-img-loading", title: "缩略图读取中", look: "缩略图框里转圈",
-        ...withSetup(reply, (stage) => onReadImage(stage, { hang: true })),
+        ...withSetup(reply, ({ on }) => on("ReadSessionImage", { hang: true })),
       },
       {
         id: "thread-img-opening", title: "点开原图时读取中", look: "缩略图上盖一层半透明，中间转圈",
@@ -1044,13 +1039,13 @@ export default [
           await reply.open!(stage);
           await stage.click("button", stage.t("attach.view", { name: "首页" }));
           await stage.sleep(300);
-        } }, (stage) => onReadImage(stage, ({ version }: ReadSessionImage) => version ? new Promise(() => {}) : undefined)),
+        } }, ({ on }) => on("ReadSessionImage", ({ version }) => version ? new Promise(() => {}) : undefined)),
       },
       {
         id: "thread-img-failed", title: "缩略图读不出来", look: "框里写着读取失败或原图已变更，点了重试",
         ...withSetup(reply, (stage) => {
-          onReadImage(stage, { fail: "NotFound", message: "找不到文件" });
-          onReadImage(stage, { fail: "ImageChanged", message: "原图已变更" }, { path: "docs/screens/下载页.png" });
+          stage.on("ReadSessionImage", { fail: "NotFound", message: "找不到文件" });
+          stage.on("ReadSessionImage", { fail: "ImageChanged", message: "原图已变更" }, { path: "docs/screens/下载页.png" });
         }),
       },
       {

@@ -1,7 +1,7 @@
-// 一轮的末行：失败原因或“已中断”，复制和分叉，用时和用量。整轮只有这一条，在卡片最底部。
+// 一轮的末行。失败详情留在卡片中，操作、结束时间、用时和累计费用放到卡片下方。
 import { ArrowsSplitIcon, CaretRightIcon, ChatsIcon, ProhibitIcon, WarningIcon } from "@phosphor-icons/react";
 import type { AgentMessageItem, ErrorItem } from "@tenonade/protocol";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -60,12 +60,12 @@ function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessi
   const label = t(agent ? "topic.fromHere" : "message.forkHere");
   const at = { kind: "item", id: message.id } as const;
   return (
-    <span className="-ml-2 flex items-center">
-      <CopyButton text={message.text} label={t("steps.copyReply")} className="size-7 rounded-full text-fg-subtle" />
+    <span className="flex items-center">
+      <CopyButton text={message.text} label={t("steps.copyReply")} className="rounded-full" />
       {canFork && (
         <Tooltip content={label}>
           <Button
-            size="icon" variant="ghost" aria-label={label} className="text-fg-subtle"
+            size="icon" variant="ghost" aria-label={label} className="size-6 text-fg-muted"
             onClick={() => void (agent ? openTopicFrom({ sessionId, at }) : forkSession(sessionId, at))}
           >
             {agent ? <ChatsIcon /> : <ArrowsSplitIcon />}
@@ -76,25 +76,26 @@ function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessi
   );
 }
 
-/** 高度加上与正文的间距，等于进行中那条状态的高度加间距，一轮结束时页面底部不会跳。 */
-export function TurnEnd({ item: { turnId, reply, end }, sessionId }: { item: TurnEndItem; sessionId: string }) {
+export function TurnEnd({ item: { turnId, reply, end }, sessionId, wrapFailure = node => node }: {
+  item: TurnEndItem; sessionId: string; wrapFailure?: (node: ReactNode) => ReactNode;
+}) {
   const t = useT();
   const place = useApp(useShallow((state) => remotePlace(sessionHost(state, sessionId), end?.remote?.runtimeId, end?.remote?.peerId)));
   const latest = useSlice(sessionId, (slice) => slice.latestTurn?.id === turnId);
   return (
-    <div className="[.tn-card[data-first]>&]:pt-1">
-      {end?.status === "failed" && (
+    <>
+      {end?.status === "failed" && wrapFailure(
         end.error?.kind === "plugin"
           ? <Failure title={turnErrorText(end.error)} detail={t("turnError.pluginDesc")} raw={end.reason} role={latest ? "alert" : undefined} />
           : <Failure title={end.error ? turnErrorText(end.error, undefined, place) : t("turnError.other")} detail={end.reason} role={latest ? "alert" : undefined} />
       )}
-      <div className="-mb-1 flex h-button items-center gap-2 text-fg-subtle empty:hidden">
+      <div className="tn-message-meta mt-1">
         {end?.status === "cancelled" && (
           <span className="flex shrink-0 items-center gap-1 text-ui text-status-interrupted"><ProhibitIcon aria-hidden className="size-icon" />{t("turn.interrupted")}</span>
         )}
         {reply && <ReplyActions message={reply} sessionId={sessionId} />}
         <TurnStats sessionId={sessionId} turnId={turnId} />
       </div>
-    </div>
+    </>
   );
 }

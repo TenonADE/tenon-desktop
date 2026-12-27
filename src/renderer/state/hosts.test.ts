@@ -8,7 +8,7 @@ import type { TransportHandlers } from "../lib/transport";
 import {
   addProject, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, loadRemoteRuntimes, newDraft,
   openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
-  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
+  removePartner, savePartner, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
 import { useShell } from "./shell";
 import { viewKey } from "./connections";
@@ -38,7 +38,7 @@ vi.mock("../lib/port-transport", () => ({
   },
 }));
 
-function machine(name: string, harness: string, commands: CommandHandlers = {}, features: PeerFeatures = {}) {
+function machine(name: string, harness: string, commands: CommandHandlers = {}, features: PeerFeatures = {}, ordinary = false) {
   const project: Project = {
     type: "Project", id: "p", deviceId: name, name, path: "/" + name,
     repository: { id: "repo", root: "/" + name, branch: name + "-main", worktree: false },
@@ -52,6 +52,7 @@ function machine(name: string, harness: string, commands: CommandHandlers = {}, 
     },
   };
   return new MockDaemon({
+    relayTier: ordinary ? "ordinary" : undefined,
     projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
     features: {
       sessionManagement: true, sessionCollaboration: true, projectDirectories: true, assistSettings: true, plugins: true, attachments: true, inputSuggestions: true,
@@ -97,6 +98,32 @@ beforeEach(async () => {
 afterEach(() => {
   stopClients();
   vi.unstubAllGlobals();
+});
+
+it("普通中转不加载所有历史，切走的活动对话和从没打开的对话仍能提示审批", async () => {
+  stopClients();
+  remote = machine("B", "codex", {}, { sessionActivity: true, snapshotPaging: true, relayService: true }, true);
+  const open = remote.createSession("p", "r", { title: "已打开" }).id;
+  const other = remote.createSession("p", "r", { title: "未打开" }).id;
+  const idle = remote.createSession("p", "r", { title: "空闲" }).id;
+  for (const id of [open, other, idle]) remote.startRun(id);
+  startClients(true);
+  await vi.waitFor(() => expect(state().sessions[idle]?.session?.title).toBe("空闲"));
+  expect(requests(remote, "GetSnapshot")).toEqual([]);
+  openSession(open);
+  await vi.waitFor(() => expect(state().sessions[open]?.stream).toBe("live"));
+  const a = remote.startTurn(open, "已打开").turn.id;
+  await vi.waitFor(() => expect(state().sessions[open]?.activeTurnId).toBe(a));
+  openSession(first);
+  const b = remote.startTurn(other, "未打开").turn.id;
+  await vi.waitFor(() => expect(selectRowStatus(state(), other)).toBe("running"));
+  for (const [id, turnId] of [[open, a], [other, b]] as const) {
+    remote.append(id, { type: "ItemAdded", item: { type: "approval", id: "ask", turnId, parentItemId: "tool",
+      prompt: "审批", status: "pending", options: ["allowOnce", "deny"] } });
+    await vi.waitFor(() => expect(state().sessions[id]?.pendingRequests).toEqual(["ask"]));
+    expect(selectRowStatus(state(), id)).toBe("waiting");
+  }
+  expect(requests(remote, "GetSnapshot")).toMatchObject([{ sessionId: open, limit: 50 }, { sessionId: other, limit: 50 }]);
 });
 
 it("通知只发实时结果，重连补齐的历史、前台对话和子任务完成都不发", async () => {
@@ -571,7 +598,8 @@ it("关联途中从 relay 换到直连，不算断线，仍按这次邀请恢复
   stopClients();
   const direct = Promise.withResolvers<void>();
   const reply = Promise.withResolvers<void>();
-  dialing = { direct: direct.promise };
+  dialing = { direct: Promise.reject(new Error("打洞失败")) };
+  void dialing.direct!.catch(() => {});
   const target: PeerTarget = { type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "disabled", outboundEnabled: false };
   local = machine("A", "claude", {
     RegisterPeerTarget: () => target,
@@ -588,6 +616,7 @@ it("关联途中从 relay 换到直连，不算断线，仍按这次邀请恢复
   await pairHost("invite");
   await vi.waitFor(() => expect(requests(remote, "BindDelegationPeer")).toHaveLength(1));
   expect(state().hosts[B]?.route).toBe("relay");
+  dialing.direct = direct.promise;
   const routes = { type: "HostRoutes" as const, addresses: ["10.0.0.1:1"] };
   remote.broadcast(routes);
   await vi.waitFor(() => expect(bridge.saveRoutes).toHaveBeenCalledWith(B, routes, false));
@@ -855,6 +884,26 @@ it("每台电脑的建议设置和标题独立修改，也可以一起改", asyn
   expect(requests(local, "SetAssistSettings")).toHaveLength(1);
 });
 
+it("搭档每台电脑各一份，连上就读取，别处的修改推送过来，重名时列表不变", async () => {
+  stopClients();
+  local = machine("A", "claude", {}, { partners: true });
+  remote = machine("B", "codex", {}, { partners: true });
+  const partner = { id: "a", name: "Review", runtimeId: "r", config: { modelId: "m" } };
+  remote.partners = [partner];
+  startClients(true);
+  await vi.waitFor(() => expect(state().hosts[B]?.partners).toEqual([partner]));
+  expect(state().hosts.local.partners).toEqual([]);
+  await expect(savePartner(B, { ...partner, id: "b", name: "review" })).rejects.toThrow("Another partner already uses this name");
+  expect(state().hosts[B]?.partners).toEqual([partner]);
+  const phone = await other(remote);
+  const renamed = { ...partner, name: "审查" };
+  await phone.request({ type: "SavePartner", partner: renamed });
+  await vi.waitFor(() => expect(state().hosts[B]?.partners).toEqual([renamed]));
+  await removePartner(B, "a");
+  expect(state().hosts[B]?.partners).toEqual([]);
+  phone.stop();
+});
+
 const other = (daemon: MockDaemon) => new Promise<ProtocolClient>((resolve) => {
   const client: ProtocolClient = new ProtocolClient({ open: daemon.open, onStatus: (status) => { if (status === "open") resolve(client); } });
   client.start();
@@ -931,7 +980,7 @@ it("重启恢复最后编辑的电脑和目标，切回本机仍用本机草稿�
   expect(requests(local, "CreateSession")).toHaveLength(0);
 });
 
-it("草稿项目和助手都已移除时保留内容，提示回到默认并清除原权限", async () => {
+it("草稿项目和 Agent 都已移除时保留内容，提示回到默认并清除原权限", async () => {
   const notify = vi.spyOn(toastManager, "add");
   onTestFinished(() => notify.mockRestore());
   setDraft({ projectId: "gone", runtimeId: "gone", config: { permissionMode: "full-access" } });
@@ -942,10 +991,10 @@ it("草稿项目和助手都已移除时保留内容，提示回到默认并清�
   expect(state().draft).toMatchObject({ projectId: "p", runtimeId: "r" });
   expect(state().draft.config).toBeUndefined();
   expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的项目已不存在，请核对发送位置" }));
-  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的助手已不存在，请核对助手和权限" }));
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的 Agent 已不存在，请核对 Agent 和权限" }));
 });
 
-it("选了其他电脑助手的草稿等远端目录返回再核对助手，不会误用本机同名助手", async () => {
+it("选了其他电脑 Agent 的草稿等远端目录返回再核对 Agent，不会误用本机同名 Agent", async () => {
   const target = { peerId: B };
   const runtime = local.runtimes[0]!;
   const gate = Promise.withResolvers<void>();
@@ -965,7 +1014,7 @@ it("选了其他电脑助手的草稿等远端目录返回再核对助手，不�
   expect(state().draft.remote).toEqual(target);
 });
 
-it("选好的助手所在电脑离线后保留选择，不换成别的助手", async () => {
+it("选好的 Agent 所在电脑离线后保留选择，不换成别的 Agent", async () => {
   let online = true;
   local = machine("A", "claude", { ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: online
     ? [{ peerId: B, name: "MacBook", runtime: { ...local.runtimes[0]!, id: "far" }, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
@@ -982,7 +1031,7 @@ it("选好的助手所在电脑离线后保留选择，不换成别的助手", a
   expect(state().draft).toMatchObject({ runtimeId: "far", remote: { peerId: B } });
 });
 
-it("默认助手跳过未安装和未登录，切换电脑时同样选择可用助手", async () => {
+it("默认 Agent 跳过未安装和未登录，切换电脑时同样选择可用 Agent", async () => {
   for (const host of [local, remote]) {
     const base = host.runtimes[0]!;
     host.runtimes.unshift({ ...base, id: "missing", discoveryStatus: "not-installed" }, { ...base, id: "login", discoveryStatus: "not-logged-in" });
@@ -994,7 +1043,7 @@ it("默认助手跳过未安装和未登录，切换电脑时同样选择可用�
   expect(state().draft.runtimeId).toBe("r");
 });
 
-it("没有可用助手时保留首项，探测完成后更新默认值，手选的助手保持不变", async () => {
+it("没有可用 Agent 时保留首项，探测完成后更新默认值，手选的 Agent 保持不变", async () => {
   const base = local.runtimes[0]!;
   local.runtimes[0] = { ...base, discoveryStatus: "not-installed" };
   local.runtimes.push({ ...base, id: "next", discoveryStatus: "discovering" });
@@ -1009,7 +1058,7 @@ it("没有可用助手时保留首项，探测完成后更新默认值，手选�
   expect(state().draft.runtimeId).toBe("r");
 });
 
-it("按电脑记住上次成功创建任务的助手，失去登录后用第一个可用助手", async () => {
+it("按电脑记住上次成功创建任务的 Agent，失去登录后用第一个可用 Agent", async () => {
   const preferred = { ...local.runtimes[0]!, id: "other" };
   local.setRuntime(preferred);
   remote.setRuntime(preferred);
@@ -1028,7 +1077,7 @@ it("按电脑记住上次成功创建任务的助手，失去登录后用第一�
   expect(state().draft.runtimeId).toBe("r");
 });
 
-it("新建和发送时其他电脑上的助手没登录，提示去那台电脑登录；本机的提示不变", async () => {
+it("新建和发送时其他电脑上的 Agent 没登录，提示去那台电脑登录；本机的提示不变", async () => {
   const notLoggedIn = () => { throw commandError("RuntimeNotLoggedIn", "Runtime authentication required"); };
   local = machine("A", "claude", {
     ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: [

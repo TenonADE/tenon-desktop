@@ -55,7 +55,7 @@ useApp.subscribe((state, before) => {
   const here = visits[index]!;
   const visit = locate(state);
   const last = locate(before);
-  // 后退、前进时先移动 index 再打开，走到这里位置已经一致。在草稿里换了项目或助手也是原地更新。
+  // 后退、前进时先移动 index 再打开，走到这里位置已经一致。在草稿里换了项目或 Agent 也是原地更新。
   if (same(visit, here) || (same(last, here) && moved(state, last, visit))) {
     useNavigation.setState({ visits: sync(visits.with(index, { ...visit, at: here.at }), visit) });
     return;

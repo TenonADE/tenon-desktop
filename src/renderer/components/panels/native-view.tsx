@@ -53,7 +53,7 @@ function Actions({ ids, itemId, scope: { hostId, view, actions } }: { ids: strin
   );
 }
 
-/** 在哪台电脑、哪个项目、哪个助手，多久前更新。 */
+/** 在哪台电脑、哪个项目、哪个 Agent，多久前更新。 */
 function Meta({ item: { place, updatedAt }, hostId }: { item: PluginViewItem; hostId: string }) {
   useT();
   const now = useApp((state) => state.now);

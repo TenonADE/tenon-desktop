@@ -18,7 +18,7 @@ const MODES: { value: DemoMode; label: string }[] = [
 
 const SWITCHES = [
   { key: "offline", label: "其他电脑离线", description: "除本机外的电脑都连不上" },
-  { key: "loggedOut", label: "助手未登录", description: "原本可用的助手变成未登录" },
+  { key: "loggedOut", label: "Agent 未登录", description: "原本可用的 Agent 变成未登录" },
   { key: "slow", label: "加载很慢", description: "每个请求多等约 2.5 秒" },
   { key: "failing", label: "操作失败", description: "会改数据的操作都返回失败，读取照常" },
 ] as const;

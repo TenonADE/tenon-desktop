@@ -1,4 +1,4 @@
-// 外观：预览、深浅、字号、主题、强调色、背景、主题文件和活动视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
+// 外观：预览、深浅、字号、主题、强调色、背景、主题文件和状态视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
 import { PaletteIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useRef, useState, type CSSProperties } from "react";
 import type { Appearance, Background, BuiltinTheme, TextSize, Tone } from "../../../shared/theme";
@@ -7,12 +7,13 @@ import { builtinThemes } from "../../../shared/theme-tokens.gen";
 import { ToolIcon } from "@/components/thread/steps";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
-import { DiffCount } from "@/components/thread/sections";
+import { CopyButton, DiffCount } from "@/components/thread/sections";
 import { Segmented } from "@/components/ui/segmented";
 import { toastError, toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { RECENT_RANGES } from "@/lib/sidebar-groups";
+import { elapsedText } from "@/lib/steps";
 import { errorText } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { changeTheme, importTheme, removeTheme, setWallImage, useTheme } from "@/theme";
@@ -38,15 +39,24 @@ function Preview() {
   const t = useT();
   return (
     <SettingsGroup title={t("theme.preview")} bodyClassName="p-4">
-      <div className="wall flex flex-col gap-2 rounded-md p-4 text-body">
-        <div className="max-w-[76%] self-end rounded-lg bg-mine px-3 py-2 text-fg shadow-1">{t("theme.previewAsk")}</div>
-        <div className="max-w-[88%] self-start rounded-lg bg-raised px-4 py-2 text-fg-body shadow-1">
+      <div className="wall flex flex-col rounded-md p-4 text-body">
+        <div className="tn-mine-width self-end rounded-lg bg-mine px-3 py-2 text-fg shadow-mine">{t("theme.previewAsk")}</div>
+        <div className="tn-message-meta tn-mine-meta mt-1 ml-auto">
+          <time>14:21</time>
+          <CopyButton text={t("theme.previewAsk")} className="rounded-full" />
+        </div>
+        <div className="mt-2 rounded-lg bg-raised px-4 py-2 text-fg-body shadow-1">
           <p className="flex h-row min-w-0 items-center gap-2 text-ui">
-            <ToolIcon kind="edit" /><span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
-            <span className="truncate text-fg-muted">{t("theme.previewFile")}</span>
+            <span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
+            <span className="min-w-0 flex-1 truncate text-fg-muted">{t("theme.previewFile")}</span>
             <span className="font-mono text-code"><DiffCount additions={2} deletions={1} /></span>
+            <ToolIcon kind="edit" />
           </p>
           <p className="mt-1">{t("theme.previewReply")}</p>
+        </div>
+        <div className="tn-message-meta mt-1">
+          <CopyButton text={t("theme.previewReply")} label={t("steps.copyReply")} className="rounded-full" />
+          <span><time>14:21</time> · {t("turnStats.elapsed", { time: elapsedText(8000) })}</span>
         </div>
       </div>
     </SettingsGroup>

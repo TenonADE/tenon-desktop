@@ -45,7 +45,7 @@ async function openTopic(page: Page, title: string) {
   await expect(header(page).getByRole("heading", { name: title })).toBeVisible();
 }
 
-test("模拟 daemon · 开话题：先是新话题页，沿用主对话的助手，发出第一句才创建，标题栏能回主对话", async () => {
+test("模拟 daemon · 开话题：先是新话题页，沿用主对话的 Agent，发出第一句才创建，标题栏能回主对话", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     // 按钮在总管设置左边。
@@ -61,6 +61,16 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的助手
     await expect(entries(page).getByRole("button", { name: "对话", exact: true })).toHaveAttribute("aria-current", /.+/);
     await expect(entries(page).getByRole("button", { name: "新对话", exact: true })).not.toHaveAttribute("aria-current");
     await shots(page, "new");
+    // 窗口矮时候选列表也不盖住标题栏。
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await input(page).pressSequentially("@");
+    const list = page.getByRole("dialog", { name: "@ 搭档、对话或文件" });
+    await expect(list.getByRole("option").first()).toBeVisible();
+    const bar = (await header(page).boundingBox())!;
+    await expect.poll(async () => (await list.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    await page.keyboard.press("Escape");
+    await input(page).fill("");
+    await page.setViewportSize({ width: 1280, height: 820 });
     // 没发就离开，不会留下空话题。
     await header(page).getByRole("button", { name: AGENT }).click();
     await expect(row(page, AGENT)).toContainText("5 个话题");
@@ -151,7 +161,7 @@ test("模拟 daemon · 侧栏：默认收起，先列 3 个，收起时看得到
   });
 });
 
-test("模拟 daemon · Domo 提议：选助手，单项失败不影响其他项，重试后都能打开", async () => {
+test("模拟 daemon · Domo 提议：选 Agent，单项失败不影响其他项，重试后都能打开", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const first = item(page, "定价页怎么写");
@@ -159,14 +169,14 @@ test("模拟 daemon · Domo 提议：选助手，单项失败不影响其他项�
     await expect(nav(page).getByText("定价页怎么写")).toHaveCount(0);
     await shots(page, "proposal");
 
-    await first.getByRole("button", { name: "“定价页怎么写”的助手：Claude · Opus" }).click();
+    await first.getByRole("button", { name: "“定价页怎么写”的 Agent：Claude · Opus" }).click();
     const blocked = page.getByRole("menuitemradio", { name: /^pi/i });
     await expect(blocked).toHaveAttribute("aria-disabled", "true");
     await expect(blocked).toContainText("权限高于主对话，不能选");
     await shots(page, "assistant");
     await page.getByRole("menuitemradio", { name: /^codex/i }).first().click();
     await page.keyboard.press("Escape");
-    await expect(first.getByRole("button", { name: /的助手：Codex/ })).toBeVisible();
+    await expect(first.getByRole("button", { name: /的 Agent：Codex/ })).toBeVisible();
 
     await page.getByRole("button", { name: "全部开始" }).click();
     await expect(item(page, "旧内容去留").getByRole("alert")).toHaveText("没能开始：Claude 没有启动成功");
@@ -197,8 +207,27 @@ test("模拟 daemon · 交回：两边互相跳到对应的一次，旧的标为
     await expect(handed.first()).toContainText("已有更新");
     await expect(handed.last()).toContainText("第 2 次交回");
     await expect(handed.last()).not.toContainText("已有更新");
-    await handed.last().getByRole("button", { name: "查看内容" }).click();
-    await expect(page.getByText("回滚由谁拍板")).toBeInViewport();
+    // 第一轮只有文字，第二轮另有可展开的交回内容。
+    const plain = page.locator(".tn-card").filter({ hasText: "建议分开发，官网可以随时撤回" });
+    const full = page.locator(".tn-card").filter({ hasText: "第 1 次交回" });
+    await expect(plain).toBeVisible();
+    const a = (await plain.boundingBox())!, b = (await full.boundingBox())!;
+    expect(a.x).toBeCloseTo(b.x, 0);
+    expect(a.width).toBeLessThan(b.width);
+    // 展开时标题留在原位，结论直接可见。放不下的遗留问题可以往下滚动查看。
+    const card = handed.last();
+    const top = (await card.boundingBox())!.y;
+    await card.getByRole("button", { name: "查看内容" }).click();
+    const conclusion = card.getByText(/官网和安装包分开发，官网先上线，观察一天。\s*安装包先放 5% 用户，没有新增崩溃再全量。/);
+    const issue = card.getByText("回滚由谁拍板");
+    await expect(conclusion).toBeInViewport({ ratio: 1 });
+    await expect(issue).toBeVisible();
+    await expect(issue).not.toBeInViewport({ ratio: 1 });
+    expect(Math.abs((await card.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+    await page.locator(".tn-feed").hover();
+    await page.mouse.wheel(0, 180);
+    await expect(issue).toBeInViewport({ ratio: 1 });
+    expect((await card.boundingBox())!.y).toBeLessThan(top);
     await shots(page, "handed");
 
     await page.setViewportSize({ width: 1280, height: 520 });

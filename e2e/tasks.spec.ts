@@ -110,7 +110,7 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
     await expect(row(page, "登录页改版")).toBeVisible();
     await expect(group(page, "项目 tenon").getByRole("button", { name: "登录页改版" })).toHaveCount(0);
 
-    // 活动视图用同一个菜单，置顶也在前面。
+    // 状态视图用同一个菜单，置顶也在前面。
     await showActivity(page);
     await expect(group(page, "置顶").getByRole("button", { name: /^登录页改版/ })).toBeVisible();
     await choose(page, "登录页改版", "改名");
@@ -152,7 +152,7 @@ test("真实 daemon · 还没有项目时，侧栏直接给出添加按钮", asy
     await expect(hint).toBeVisible();
     await shot(page, "tasks-no-project");
     await pickFolder(electron(), folder);
-    await nav(page).getByRole("button", { name: "添加项目", exact: true }).click();
+    await nav(page).getByText("添加项目", { exact: true }).click();
     await expect(hint).toBeHidden();
     await expect(group(page, "项目 first")).toBeVisible();
     await expect(page.getByRole("main").getByRole("button", { name: "first", exact: true })).toBeVisible();
@@ -170,7 +170,7 @@ test("真实 daemon · 本机派出的子任务直接出现在侧栏，添加项
     const daemon = fork(resolve("e2e/delegation-daemon.mjs"), [], { env: { ...process.env, TENON_HOME: home } });
     try {
       await once(daemon, "message", { signal: AbortSignal.timeout(10_000) });
-      // 释放模拟助手的首次探测，否则委派一直等着它。
+      // 释放模拟 Agent 的首次探测，否则委派一直等着它。
       daemon.send("fail-discovery");
       const { runtimes }: ListRuntimesResult = tenon(home, "runtime", "list");
       const worker = runtimes.find((runtime) => runtime.harness === "worker")!.id;
@@ -188,7 +188,7 @@ test("真实 daemon · 本机派出的子任务直接出现在侧栏，添加项
       await shot(page, "tasks-real-delegated");
 
       await pickFolder(electron(), extra);
-      await page.getByRole("button", { name: "在 本机 上添加项目" }).click();
+      await nav(page).getByRole("button", { name: "添加项目", exact: true }).click();
       await expect(page.getByRole("main").getByRole("button", { name: "extra", exact: true })).toBeVisible();
       await expect(group(page, "项目 extra")).toBeVisible();
 

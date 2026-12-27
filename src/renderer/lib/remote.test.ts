@@ -80,7 +80,7 @@ describe("其他电脑上的 Runtime", () => {
     expect(remoteErrorHint("RemoteExecutionDisabled")).toContain("还没开启");
     expect(remoteErrorHint("RemoteReadOnly")).toBe("对方只给了只读权限");
     expect(remoteErrorHint("RemoteFullAccessRequired")).toContain("完全权限");
-    expect(remoteErrorHint("RemoteRuntimeUnavailable")).toContain("不再提供这个助手");
+    expect(remoteErrorHint("RemoteRuntimeUnavailable")).toContain("不再提供这个 Agent");
     expect(remoteErrorHint("RemotePeerOutdated")).toContain("版本较旧");
     expect(remoteErrorHint("PermissionDenied")).toBeUndefined();
   });

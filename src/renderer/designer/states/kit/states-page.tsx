@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { STATE_GROUPS } from "..";
-import { allStates, clearSeen, enterState, seenStates } from "./run";
+import { allStates, clearSeen, enterState, registerStates, seenStates } from "./run";
 import { LIST_KEY } from "./storage";
+
+if (import.meta.env.VITE_DESIGN) registerStates(STATE_GROUPS);
 
 export function StatesPage() {
   const [seen, setSeen] = useState(seenStates);

@@ -106,7 +106,7 @@ it("总管快满时提示，正在回复时说明原因，整理后占用清空�
   expect(outputs(id)).toEqual([5]);
 });
 
-it("整理时其他电脑上的助手没登录，提示去那台电脑登录；本机的不变", async () => {
+it("整理时其他电脑上的 Agent 没登录，提示去那台电脑登录；本机的不变", async () => {
   const id = await open([{ pluginId: "super-agent" }]);
   const peerId = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
   vi.spyOn(daemon, "refreshContext").mockImplementation(() => { throw commandError("RuntimeNotLoggedIn", "Runtime authentication required"); });

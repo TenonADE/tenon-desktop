@@ -69,8 +69,11 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
   const kind = kindOf(step);
   const { sessionId } = useContext(ThreadContext);
   const images = useApp(state => sessionHost(state, sessionId)?.features.sessionImages);
+  const ordinary = useApp(state => sessionHost(state, sessionId)?.relayTier === "ordinary");
+  const hasInput = ordinary && step.type === "tool" && step.rawInput !== null;
+  const input = open && hasInput ? JSON.stringify(step.rawInput, null, 2) : "";
   const sections = step.type === "tool" ? toolSections(step, images) : [];
-  const canOpen = step.type === "tool" ? sections.length > 0 : step.text !== "";
+  const canOpen = step.type === "tool" ? hasInput || sections.length > 0 : step.text !== "";
   const [verb, detail] = stepParts(step, root, waiting);
   const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
   // 改动过的文件看 diff，其余看文件本身。
@@ -112,6 +115,8 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
       </RowTrigger>
       <Fold>
         <div className="mt-0.5 mb-2 ml-after-chip space-y-1 rounded-md bg-code-surface px-3 py-2">
+          {input && <Section label={t("relay.input")} copy={input}><pre className={preClass}>{input}</pre></Section>}
+          {step.type === "tool" && step.outputTruncated && <p className="text-meta text-fg-subtle">{t("relay.clipped")}</p>}
           {step.type === "tool"
             ? <ToolSections sections={sections} path={(path) => link({ path })} />
             : <Section label={t("steps.content")} copy={step.text}><pre className={cn(preClass, "font-sans")}>{step.text}</pre></Section>}
@@ -131,12 +136,9 @@ export function StepsRow({ item }: { item: StepsItem }) {
   const waiting = !!current && awaiting.includes(current.id);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="text-ui text-fg-muted">
-      <Collapsible.Trigger className="group -ml-1.5 flex h-row max-w-full items-center gap-2 rounded-md px-1.5 text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
+      <Collapsible.Trigger className="group flex h-row w-full items-center gap-2 rounded-md text-left outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
         <CaretRightIcon className="size-icon shrink-0 transition-transform group-data-[panel-open]:rotate-90" />
-        <span className="flex shrink-0">
-          {icons.map((kind, at) => <ToolIcon key={kind} kind={kind} className={cn("ring-[1.5px] ring-raised", at > 0 && "-ml-1.25")} />)}
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {parts.map((part, at) => (
             <span key={at} className="flex min-w-0 items-center gap-1.5">
               {at > 0 && <span aria-hidden>·</span>}
@@ -157,6 +159,12 @@ export function StepsRow({ item }: { item: StepsItem }) {
                 {current.type === "tool" ? stepText(current, root, waiting) : stepParts(current)[0]}
               </span>
             </span>
+          )}
+        </span>
+        <span className="flex shrink-0 items-center">
+          {icons.map((kind, at) => <ToolIcon key={at} kind={kind} className={cn(at > 0 && "-ml-1.25 ring-[1.5px] ring-raised")} />)}
+          {item.steps.length > icons.length && (
+            <span className="ml-1 rounded-full bg-field px-1.5 text-meta tabular-nums text-fg-muted">{`+${item.steps.length - icons.length}`}</span>
           )}
         </span>
       </Collapsible.Trigger>

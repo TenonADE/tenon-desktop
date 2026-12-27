@@ -12,12 +12,12 @@ export function headerPlan({ items, latestTurn, turnEnds }: Pick<SessionSlice, "
   const plan = latestPlan(items);
   if (!plan || plan.turnId !== latestTurn?.id) return;
   const end = turnEnds[plan.turnId]?.status;
-  // 进行中就取消的，是助手自己撤掉的计划。
+  // 进行中就取消的，是 Agent 自己撤掉的计划。
   const shown = end ? end !== "completed" && plan.steps.some((step) => step.status !== "completed") : plan.status !== "cancelled";
   return shown ? plan : undefined;
 }
 
-/** 这一轮出错或中断后，助手不会再改步骤的状态，正在做的那一步改成这一轮的结果。 */
+/** 这一轮出错或中断后，Agent 不会再改步骤的状态，正在做的那一步改成这一轮的结果。 */
 export const settleSteps = (steps: readonly PlanStep[], end: EndStatus | undefined) =>
   steps.map((step) => (step.status === "running" && end && end !== "completed" ? { ...step, status: end } : step));
 
@@ -27,7 +27,7 @@ export const lastEdit = (edits: readonly ToolItem[], path: string) =>
 
 export const isTask = (item: SessionItem): item is DelegationItem | SubagentItem => item.type === "delegation" || item.type === "subagent";
 
-/** 有些助手回放时只给结果，缺失任务原文的诊断不作为已完成任务的标题。 */
+/** 有些 Agent 回放时只给结果，缺失任务原文的诊断不作为已完成任务的标题。 */
 export const subagentSummary = (item: SubagentItem) =>
   firstLine(item.task) || (item.status === "completed" ? firstLine(item.result ?? "").replace(/^[#*\s]+|\*+$/g, "") : item.reason);
 

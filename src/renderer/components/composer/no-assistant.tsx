@@ -5,21 +5,22 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { intlLocale, useT } from "@/i18n";
-import { discoveryHint, discoveryLabel, discoveryOf, isUsable } from "@/lib/runtime-status";
+import { cursorGuide, discoveryHint, discoveryLabel, discoveryOf, isUsable } from "@/lib/runtime-status";
 import { errorText, refreshRuntime } from "@/state/actions";
 import { capitalize, draftHost, LOCAL_HOST, useApp } from "@/state/store";
 import { AssistantPicker } from "./assistant-picker";
 
-/** 各助手官方的安装说明，以及在终端里登录要运行的命令。then 是运行后还要输入的。 */
+/** 各 Agent 官方的安装说明，以及在终端里登录要运行的命令。then 是运行后还要输入的。 */
 const GUIDES: Record<string, { install: string; login: string; then?: string }> = {
   claude: { install: "https://code.claude.com/docs/{lang}/quickstart", login: "claude" },
   codex: { install: "https://developers.openai.com/codex/cli/", login: "codex login" },
   agy: { install: "https://antigravity.google/docs/cli/install", login: "agy" },
   grok: { install: "https://docs.x.ai/build/overview", login: "grok" },
+  cursor: cursorGuide,
   pi: { install: "https://pi.dev/docs/latest/quickstart", login: "pi", then: "/login" },
 };
 
-/** 新对话所在的电脑上一个能用的助手都没有。探测期间沿用上一次的结论，重新检查时界面不来回跳。 */
+/** 新对话所在的电脑上一个能用的 Agent 都没有。探测期间沿用上一次的结论，重新检查时界面不来回跳。 */
 export function useNoAssistant(): boolean {
   const usable = useApp((state) => {
     const host = draftHost(state);
@@ -31,7 +32,7 @@ export function useNoAssistant(): boolean {
   return !(usable ?? last);
 }
 
-/** 没有能用的助手时占着输入框的位置，逐个说明缺什么、去哪里装或怎么登录。 */
+/** 没有能用的 Agent 时占着输入框的位置，逐个说明缺什么、去哪里装或怎么登录。 */
 export function NoAssistant() {
   const t = useT();
   const host = useApp(draftHost);
@@ -60,7 +61,7 @@ export function NoAssistant() {
         {host.runtimes.map((runtime) => {
           const guide = GUIDES[runtime.harness];
           const status = discoveryOf(runtime);
-          // 同一个助手有几个账号时写上账号，否则几行一模一样。
+          // 同一个 Agent 有几个账号时写上账号，否则几行一模一样。
           const twins = host.runtimes.some((other) => other !== runtime && other.harness === runtime.harness);
           const name = capitalize(runtime.harness) + (twins ? ` · ${runtime.accountId}` : "");
           return (

@@ -5,18 +5,24 @@ import type { RemotePlace } from "./remote";
 
 export type DiscoveryStatus = NonNullable<Runtime["discoveryStatus"]>;
 
+export const cursorGuide = { install: "https://cursor.com/cli", login: "cursor-agent login" };
+
 /** 省略状态按就绪读取。 */
 export const discoveryOf = (runtime: Runtime): DiscoveryStatus => runtime.discoveryStatus ?? "ready";
 
 export const discoveryLabel = (status: DiscoveryStatus) => t(`discovery.${status}`);
 
-/** 未安装、未登录只给一句提示，不替用户安装或登录。助手在其他电脑上时传 place，写明去哪台处理。 */
+/** 未安装、未登录只给一句提示，不替用户安装或登录。Agent 在其他电脑上时传 place，写明去哪台处理。 */
 export function discoveryHint(runtime: Runtime, place?: RemotePlace): string | undefined {
+  const cursor = runtime.harness === "cursor";
+  const harness = cursor ? "Cursor" : runtime.harness;
   switch (discoveryOf(runtime)) {
     case "not-installed":
-      return place ? t("remote.notInstalled", { ...place }) : t("discovery.hintNotInstalled", { harness: runtime.harness });
+      return (place ? t("remote.notInstalled", { ...place }) : t("discovery.hintNotInstalled", { harness }))
+        + (cursor ? ` ${cursorGuide.install}` : "");
     case "not-logged-in":
-      return place ? t("remote.notLoggedIn", { ...place }) : t("discovery.hintNotLoggedIn", { harness: runtime.harness });
+      return (place ? t("remote.notLoggedIn", { ...place }) : t("discovery.hintNotLoggedIn", { harness }))
+        + (cursor ? ` ${cursorGuide.login}` : "");
     case "failed":
       return runtime.discoveryError;
     default:
@@ -24,7 +30,7 @@ export function discoveryHint(runtime: Runtime, place?: RemotePlace): string | u
   }
 }
 
-/** 助手列表显示状态，探测失败时带原因。 */
+/** Agent 列表显示状态，探测失败时带原因。 */
 export function runtimeStatusText(runtime: Runtime): string {
   const status = discoveryOf(runtime);
   return status === "failed" && runtime.discoveryError ? t("discovery.failedWith", { error: runtime.discoveryError }) : discoveryLabel(status);

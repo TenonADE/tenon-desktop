@@ -9,7 +9,7 @@
 ```ts
 {
   id: "input-toast-send", title: "发送失败", look: "右上提示发送失败，写的内容还在输入框里",
-  setup: ({ on }) => on("SendTurn", { fail: "RuntimeFailed", message: "助手没有响应" }),
+  setup: ({ on }) => on("SendTurn", { fail: "RuntimeFailed", message: "Agent 没有响应" }),
   async open({ chat, fill, click, see, t }) {
     await chat("核对开发流程");
     await fill(t("composer.messageLabel"), "再跑一遍测试");
@@ -36,7 +36,7 @@
 | 停在等批准、等回答 | `it.approve({ tool: { command } })`、`it.question("…", 选项)` | `thread-request-paging` |
 | 附件 | `it.file("首页.png")` | `thread-attach-tiles` |
 | 少见的条目 | `it.add({ type: … })`，或者直接用 `local`、`host()` 这两个 `MockDaemon` | |
-| 助手状态、额度 | `runtime("rt-claude", { … })` | `settings-runtime-quota-tones` |
+| Agent 状态、额度 | `runtime("rt-claude", { … })` | `settings-runtime-quota-tones` |
 | 命令不返回 | `on("Subscribe", { hang: true })` | `thread-blank-loading` |
 | 命令变慢、失败、换结果 | `on(命令, { delay, fail: "错误码", message, result }, { 要对上的字段 })` | `thread-blank-failed` |
 | 主进程不返回、失败、停在下载进度 | `main: [{ call: "updates", when: { action: "app" }, progress: 45, hang: true }]` | `settings-update-downloading` |

@@ -59,7 +59,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const mdns = await mdnsSees(port);
       console.log("LAN", ip, "mDNS", mdns ? "available" : "unavailable, using pairing address");
       // 即使远端正在广播，侧栏不列出未配对的电脑。
-      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["本机"]);
+      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["项目"]);
       await openAddComputer(page);
       const input = page.getByLabel("配对链接", { exact: true });
       await input.fill("invalid");
@@ -77,8 +77,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await page.keyboard.insertText(url.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(nav.getByText("tenon-remote")).toBeVisible();
-      await expect(nav.getByText("tenon-local")).toBeVisible();
-      await expect(nav.getByRole("group", { name: computerName })).toContainText("tenon-remote");
+      await expect(nav.getByRole("group", { name: "本机", exact: true }).getByText("tenon-local")).toBeVisible();
+      await expect(nav.getByRole("group", { name: computerName, exact: true })).toContainText("tenon-remote");
       await page.getByRole("button", { name: `${computerName} 的更多操作` }).click();
       await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
       await shot(page, "lan-hosts");
@@ -124,8 +124,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await stop(daemon, "SIGKILL");
       const banner = page.getByRole("status").filter({ hasText: "正在重连" });
       await expect(banner).toContainText(computerName);
-      await expect(nav.getByText("tenon-local")).toBeVisible();
-      await expect(nav.getByText(title)).toBeVisible();
+      await expect(nav.getByRole("group", { name: "本机", exact: true }).getByText("tenon-local")).toBeVisible();
+      await expect(nav.getByRole("group", { name: computerName, exact: true }).getByText(title)).toBeVisible();
       expect(tenon(home, "session", "list").sessions).toHaveLength(0);
       await shot(page, "lan-disconnected");
       // 组播可用时换端口，旧地址必然失败，必须用 mDNS 找到新地址并用原密钥重连。
@@ -196,7 +196,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
         await window.tenon!.removeHost(host!.id);
       });
       expect(await reopened.evaluate(() => window.tenon!.listHosts())).toEqual([]);
-      await expect(reopened.getByRole("navigation").getByText("tenon-local")).toBeVisible();
+      await expect(reopened.getByRole("navigation").getByRole("group", { name: "项目", exact: true }).getByText("tenon-local")).toBeVisible();
       await expect(reopened.getByRole("navigation").getByText(title)).toHaveCount(0);
       console.log("LAN ports", port, "→", restartPort, "· allow · cursor", before.length, "→", after.length,
         "· reopen · revoke · remove OK");
@@ -229,10 +229,10 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
       const allow = await openNetwork(host);
       await expect(allow).toBeEnabled();
       await expect(allow).not.toBeChecked();
-      await expect(host.getByRole("button", { name: "生成邀请" })).toHaveCount(0);
+      await expect(host.getByRole("button", { name: "生成邀请", exact: true })).toHaveCount(0);
       await allow.click();
       await expect(allow).toBeChecked();
-      await host.getByRole("button", { name: "生成邀请" }).click();
+      await host.getByRole("button", { name: "生成邀请", exact: true }).click();
       const offer = host.getByLabel("生成的配对链接");
       await expect(offer).toHaveValue(/^tenon:\/\/pair\?/);
       await expect(host.getByRole("button", { name: "复制链接" })).toBeEnabled();
@@ -240,6 +240,8 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
       await expect(countdown).not.toHaveText(await countdown.innerText());
       await shot(host, "lan-offer");
       const invite = new URL(await offer.inputValue());
+      // 主窗口不可见时暂停读取，回来时本地显示已过期，但配对在有效期内完成了。
+      await host.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, value: true }));
       invite.searchParams.set("addr", "127.0.0.1:" + port);
 
       const app = await launchDesktop(client, home);
@@ -251,6 +253,15 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         await pairing.getByLabel("配对链接").fill(invite.toString());
         await pairing.getByRole("button", { name: "配对并连接" }).click();
         await expect(pairing).toBeHidden();
+        await host.evaluate(() => {
+          const now = Date.now;
+          Date.now = () => now() + 6 * 60_000;
+          Reflect.deleteProperty(document, "hidden");
+          document.dispatchEvent(new Event("visibilitychange"));
+          Date.now = now;
+        });
+        await expect(offer).toHaveCount(0, { timeout: 10_000 });
+        await expect(host.getByText(/这份邀请已被使用/)).toBeVisible();
         const remote = nav.getByRole("group", { name: computerName, exact: true });
         await expect(remote.getByText("直连", { exact: true })).toBeVisible();
 
@@ -347,7 +358,7 @@ test("局域网 · 启动时端口被占用则显示关闭，再打开说明原�
       // 窗口刚打开、还没连上后台服务就进了设置，连上后照样读到，不误报失败。
       await expect(page.getByText("读取交办工具设置失败")).toHaveCount(0);
       await page.getByRole("button", { name: "Domo 与交办" }).click();
-      await expect(page.getByRole("checkbox", { name: "允许助手交办任务" })).toBeEnabled();
+      await expect(page.getByRole("checkbox", { name: "允许 Agent 交办任务" })).toBeEnabled();
     } finally {
       blocker.close();
       await once(blocker, "close");

@@ -111,7 +111,7 @@ export function IconsPage() {
         </SettingsGroup>
       ))}
       {marks.length > 0 && (
-        <SettingsGroup title="助手品牌标志" note="品牌标志，不用换。" bodyClassName="bg-transparent !p-0">
+        <SettingsGroup title="Agent 品牌标志" note="品牌标志，不用换。" bodyClassName="bg-transparent !p-0">
           <div className={gridClass}>
             {marks.map((name) => (
               <div key={name} className={cardClass}>

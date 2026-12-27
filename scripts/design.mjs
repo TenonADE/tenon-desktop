@@ -44,10 +44,11 @@ function scanDesign(appKey) {
   for (const file of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (!file.isFile()) continue;
     const path = join(file.parentPath, file.name);
-    scan(path, path.startsWith(join(root, "main")) ? mainRules : rules, appKey);
+    const main = path.startsWith(join(root, "main"));
+    scan(path, { main, rules: main ? mainRules : rules, allowed: appKey });
   }
-  scan(join(desktop, "package.json"), rules);
-  scan(notesFile, rules);
+  scan(join(desktop, "package.json"), { rules });
+  scan(notesFile, { rules });
 }
 
 async function pack() {

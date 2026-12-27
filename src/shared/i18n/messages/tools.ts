@@ -3,7 +3,7 @@ import { messages } from "../define";
 /** Tenon 自己的工具，键是工具名，能做几件事的再加上 op。 */
 export const tools = messages({
   "tenonTool.delegate": "派出任务",
-  "tenonTool.list_runtimes": "查看可用的助手",
+  "tenonTool.list_runtimes": "查看可用的 Agent",
   "tenonTool.list_sessions": "查看对话列表",
   "tenonTool.read_session": "查看对话内容",
   "tenonTool.send_message": "给对话发消息",
@@ -29,7 +29,7 @@ export const tools = messages({
   "tenonTool.memory_item.delete": "删除记忆",
 }, {
   "tenonTool.delegate": "Hand off a task",
-  "tenonTool.list_runtimes": "Check available assistants",
+  "tenonTool.list_runtimes": "Check available agents",
   "tenonTool.list_sessions": "List chats",
   "tenonTool.read_session": "Read a chat",
   "tenonTool.send_message": "Send a message to a chat",

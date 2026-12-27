@@ -41,7 +41,7 @@ export class Talk {
     return id;
   }
 
-  /** 助手说一段 Markdown。 */
+  /** Agent 说一段 Markdown。 */
   say(text: string): string {
     return this.add({ type: "agentMessage", text });
   }

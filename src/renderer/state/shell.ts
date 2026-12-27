@@ -13,13 +13,15 @@ export const RAIL = 60;
 /** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
 export const MAIN_SPACE = 428;
 
-export type SettingsSection = "general" | "appearance" | "shortcuts" | "updates" | "computers" | "assistant" | "delegation" | "logs" | "designer" | "states" | "icons";
+export type SettingsSection = "general" | "appearance" | "shortcuts" | "updates" | "computers" | "assistant" | "partners" | "delegation" | "logs" | "designer" | "states" | "icons";
 
 /** 设置页里的二级详情页定位。 */
 export type SettingsDetail =
   | { section: "assistant"; kind: "runtime"; runtimeId: string }
   | { section: "assistant"; kind: "naming" }
   | { section: "assistant"; kind: "suggestion" }
+  /** 省略 partnerId 时是新建。 */
+  | { section: "partners"; kind: "partner"; partnerId?: string }
   | { section: "computers"; kind: "computer"; id: string };
 
 /** 把 hostId 上的几个项目移到 group，null 是移出；或者解散一个项目分组。 */
@@ -28,16 +30,16 @@ export type ProjectMove = { hostId: string; projectIds: string[]; group: Group |
 interface ShellState {
   width: number;
   open: boolean;
-  /** 侧栏显示活动视图，否则按文件夹。 */
+  /** 侧栏显示状态视图，否则按项目。 */
   activity: boolean;
   notifications: boolean;
-  /** 活动视图的“最近”从什么时候算起。 */
+  /** 状态视图的“最近”从什么时候算起。 */
   recentRange: RecentRange;
   /** 折叠的电脑、项目、分组和父任务，键见 groupKey，电脑的 id 部分为空，项目分组用 group:分组 ID，对话分组再接在所在的项目或项目分组后面，父任务用任务 ID，概览的段用 overview:段名。 */
   folded: Record<string, boolean>;
   /** 没勾选显示的电脑。只影响界面列出什么，连接和任务照常。记没勾选的，新添加的电脑就默认显示。 */
   hiddenHosts: string[];
-  /** 点过“再显示 N 个”的分组、点开的“需要你”、展开的话题（topics:总管 ID）、活动视图里展开的父任务，只在本次运行里有效。 */
+  /** 点过“再显示 N 个”的分组、点开的“需要你”、展开的话题（topics:总管 ID）、状态视图里展开的父任务，只在本次运行里有效。 */
   expanded: Record<string, boolean>;
   /** 侧栏底部展开的一项，一次只展开一个，只在本次运行里有效。 */
   foot?: "later" | "earlier";
@@ -55,6 +57,7 @@ interface ShellState {
   removingHost?: string;
   /** 正要移除的项目。 */
   removingProject?: { hostId: string; projectId: string };
+  importing?: { hostId: string; projectId: string };
   /** 正在新建 Domo，放在哪台电脑。 */
   newAgent?: string;
   /** 正在改名称和图标的电脑，带 projectId 时是它上面的项目。 */
@@ -151,7 +154,7 @@ export const startHostId = (state: AppState, shown = shownHostIds(state.hosts)):
 export const pickPageHost = (key: string, hostId: string) => useShell.setState(({ pageHosts }) => ({ pageHosts: { ...pageHosts, [key]: hostId } }));
 export const toggleFolded = (key: string) => useShell.setState(({ folded }) => ({ folded: { ...folded, [key]: !folded[key] } }));
 export const toggleFoot = (item: NonNullable<ShellState["foot"]>) => useShell.setState(({ foot }) => ({ foot: foot === item ? undefined : item }));
-/** “更早”只在活动视图里有，切回按文件夹时收起。 */
+/** “更早”只在状态视图里有，切回按项目时收起。 */
 export const showActivity = (activity: boolean) => useShell.setState(({ foot }) => ({ activity, foot: activity || foot !== "earlier" ? foot : undefined }));
 export const toggleExpanded = (key: string) => useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [key]: !expanded[key] } }));
 

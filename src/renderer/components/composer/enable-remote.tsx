@@ -7,7 +7,7 @@ import { peerName, type RuntimeChoice } from "@/lib/remote";
 import { setRemoteExecution } from "@/state/actions";
 import { capitalize, LOCAL_HOST, useApp } from "@/state/store";
 
-/** 选了其他电脑上还没开启的助手：说明开启后的效果，用户点了才开启。 */
+/** 选了其他电脑上还没开启的 Agent：说明开启后的效果，用户点了才开启。 */
 export function EnableRemote({ hostId, choice: { peerId, runtime }, className, onEnabled }: {
   hostId: string; choice: RuntimeChoice; className?: string; onEnabled(): void;
 }) {

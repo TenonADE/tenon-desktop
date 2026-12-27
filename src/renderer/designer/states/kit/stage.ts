@@ -72,7 +72,7 @@ export function createStage(hosts: { id: string; name: string; daemon: MockDaemo
   /** 造一个对话，返回它的 id。 */
   const talk = (title: string, fill: (talk: Talk) => void = () => {}, options?: TalkOptions): string => makeTalk(local, title, fill, options);
 
-  /** 改一个助手的状态、版本、额度等。 */
+  /** 改一个 Agent 的状态、版本、额度等。 */
   function runtime(id: string, change: Partial<Runtime>, daemon = local): void {
     daemon.setRuntime({ ...daemon.runtime(id), ...change });
   }

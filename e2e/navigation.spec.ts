@@ -71,7 +71,7 @@ test("模拟 daemon · 浏览记录：排列、搜索、键盘选择和点击跳
     ]);
     await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
 
-    // 只搜标题、电脑和项目名，不搜助手和时间。
+    // 只搜标题、电脑和项目名，不搜 Agent 和时间。
     await page.keyboard.type("本机 tenon");
     await expect(rows).toHaveText([/^查看测试配置/, /^新对话/]);
     await dialog.getByRole("combobox").fill("claude");
@@ -111,7 +111,7 @@ test("模拟 daemon · 浏览记录：排列、搜索、键盘选择和点击跳
   });
 });
 
-test("模拟 daemon · 浏览记录：新对话回到原来那台电脑和项目，还没发的话题保留选过的助手", async () => {
+test("模拟 daemon · 浏览记录：新对话回到原来那台电脑和项目，还没发的话题保留选过的 Agent", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const main = page.getByRole("main");
@@ -151,16 +151,16 @@ test("模拟 daemon · 浏览记录：新对话回到原来那台电脑和项目
   });
 });
 
-test("模拟 daemon · 五个助手的品牌图标都能显示，英文界面有对应文案", async () => {
+test("模拟 daemon · Agent 的品牌图标都能显示，英文界面有对应文案", async () => {
   await withDesktop("mock", async (start, home) => {
     seedLanguage(join(home, "profile"), "en");
     const page = await start();
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
-    for (const mark of ["claude", "codex", "pi", "agy", "grok"]) {
+    for (const mark of ["claude", "codex", "pi", "agy", "grok", "cursor"]) {
       await expect(page.getByRole("menu").locator(`svg[data-mark="${mark}"]`).first()).toBeVisible();
     }
     await page.keyboard.press("Escape");
-    for (const name of ["Collapse sidebar", "Go back", "Go forward", "Search", "Activity", "History"]) {
+    for (const name of ["Collapse sidebar", "Go back", "Go forward", "Search", "By status", "History"]) {
       await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     }
   });

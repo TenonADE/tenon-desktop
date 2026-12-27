@@ -1,4 +1,4 @@
-// 独立的测试进程。模拟助手读一个文件、改一个文件，再在回复里提到它们，用来检查点文件名打开面板。
+// 独立的测试进程。模拟 Agent 读一个文件、改一个文件，再在回复里提到它们，用来检查点文件名打开面板。
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";

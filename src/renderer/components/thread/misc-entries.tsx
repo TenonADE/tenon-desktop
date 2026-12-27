@@ -31,7 +31,7 @@ export function PluginActivityRow({ item, sessionId }: { item: PluginActivityIte
 
 export function PlanBlock({ item, sessionId }: { item: PlanItem; sessionId: string }) {
   const t = useT();
-  // 助手提交的完整方案是多行 Markdown，单行的是计划标题。
+  // Agent 提交的完整方案是多行 Markdown，单行的是计划标题。
   const document = item.text?.includes("\n") ? item.text : undefined;
   return (
     <>

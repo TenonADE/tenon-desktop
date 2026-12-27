@@ -39,9 +39,9 @@ describe("contributionRows", () => {
       "给对话发消息",
       "查看用量",
       "Domo 整理对话时带上内容",
-      "给助手的说明",
-      "给助手的工具 tool_a",
-      "给助手的工具 tool_b",
+      "给 Agent 的说明",
+      "给 Agent 的工具 tool_a",
+      "给 Agent 的工具 tool_b",
       "命令 /full:check",
       "面板「队列」",
       "面板「文件」",
@@ -50,7 +50,7 @@ describe("contributionRows", () => {
       "用「文件」打开文件、改动",
       "动作「执行」",
     ]);
-    expect(contributionRows(FULL).find((row) => row.label === "给助手的说明")?.detail).toBe("【说明】只做交代的事。");
+    expect(contributionRows(FULL).find((row) => row.label === "给 Agent 的说明")?.detail).toBe("【说明】只做交代的事。");
   });
 
   it("没有贡献时为空", () => {

@@ -1,11 +1,11 @@
 // 总管话题的纯函数：开话题时带哪些配置，一次交回是不是最新的。
 import { higherPermission, type DelegationPermissionMode, type PermissionMode, type Runtime, type SessionConfig, type SessionItem, type TopicResultItem } from "@tenonade/protocol";
 
-/** 换助手时只带放行方式，新助手没有这一档就用它的默认。 */
+/** 换 Agent 时只带放行方式，新 Agent 没有这一档就用它的默认。 */
 export const carryMode = ({ capabilities }: Runtime, permissionMode: PermissionMode | undefined): SessionConfig =>
   permissionMode && capabilities.permissionModes.includes(permissionMode) ? { permissionMode } : {};
 
-/** 总管提议的话题换到这个助手上的配置，权限不高于主对话。没有合适的档位时返回 undefined。 */
+/** 总管提议的话题换到这个 Agent 上的配置，权限不高于主对话。没有合适的档位时返回 undefined。 */
 export function proposalConfig(runtime: Runtime, parent: DelegationPermissionMode): SessionConfig | undefined {
   const { permissionModes, defaultPermissionMode = "runtime-default" } = runtime.capabilities;
   const allowed = permissionModes.filter((mode) => !higherPermission(parent, mode));

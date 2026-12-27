@@ -1,4 +1,4 @@
-// 用真实的 WebSocket 服务代替电脑和 relay，检查并行拨号的先后和各种失败原因。
+// 用真实的 WebSocket 服务代替电脑和 relay，检查分步拨号的先后和各种失败原因。
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { createServer as createTcp, type AddressInfo, type Server } from "node:net";
@@ -27,6 +27,10 @@ async function serve(accept: (ws: WebSocket) => void, ready: Promise<void> = Pro
   const wss = new WebSocketServer({ noServer: true });
   const protocols: (string | undefined)[] = [];
   server.on("upgrade", (request, socket, head) => {
+    if (request.url === "/signal") {
+      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
     protocols.push(request.headers["sec-websocket-protocol"]);
     socket.on("error", () => {});
     void ready.then(() => wss.handleUpgrade(request, socket, head, accept));
@@ -66,7 +70,7 @@ const open = (target: Parameters<typeof openRemote>[0], as: Parameters<typeof op
   openRemote(target, secretKey, as, new AbortController().signal);
 const relayAt = (address: string) => ({ url: "ws://" + address, routeId });
 
-it("同一份邀请同时拨直连和 relay，两边都连上也只握手一次", async () => {
+it("已知地址能配对时不拨 relay", async () => {
   const offer = new PairingOffer({ deviceId: "mac", publicKey: host.publicKey, addresses: ["127.0.0.1:1"] });
   const mac = computer(offer);
   const direct = await serve(mac.accept);
@@ -75,12 +79,12 @@ it("同一份邀请同时拨直连和 relay，两边都连上也只握手一次"
   onTestFinished(link.close);
   expect(peer).toMatchObject({ deviceId: "mac", name: "Mac" });
   expect(mac.handshakes()).toBe(1);
-  expect(relay.protocols).toEqual([`tenon-relay.v1,${routeId}`]);
+  expect(relay.protocols).toEqual([]);
   // 邀请已经用掉，再配对时说明原因，不当成网络故障。
   await expect(open({ addresses: [direct.address] }, { pairingLink: offer.link })).rejects.toEqual(new ConnectionRejected("pairing_used"));
 });
 
-it("先完成握手的先用，慢的那条放弃；先连上的握手失败时接着用下一条", async () => {
+it("已知地址超时才尝试中转，多个已知地址间按打开顺序握手", async () => {
   const never = new Promise<void>(() => {});
   const mac = computer();
   const fast = await serve(mac.accept);
@@ -98,7 +102,7 @@ it("先完成握手的先用，慢的那条放弃；先连上的握手失败时�
   const next = await open({ addresses: [broken.address, later.address] });
   expect(next.address).toBe(later.address);
   next.link.close();
-});
+}, 10_000);
 
 it.each([
   [4404, "offline"], [4408, "offline"], [4406, "relayUnsupported"], [4430, "relayLimited"], [1011, "handshake"],

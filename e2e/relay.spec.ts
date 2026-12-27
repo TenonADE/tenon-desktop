@@ -1,6 +1,9 @@
 // 用真实的 relay 进程和两个隔离的 daemon，检查只经 relay 配对、切到直连和回到 relay。
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { connect, type AddressInfo, type Socket } from "node:net";
+import { once } from "node:events";
 import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -12,13 +15,17 @@ import {
 const relayMain = resolve("../relay/dist/main.js");
 const TOKEN = "e2e-relay-access-token-0123456789abcdef";
 
-async function startRelay(port: number) {
+async function startRelay(port: number, admin?: number) {
   const child = spawn(process.execPath, [relayMain], {
-    env: { TENON_RELAY_ACCESS_TOKEN: TOKEN, TENON_RELAY_PORT: String(port), TENON_RELAY_STUN_PORT: "off" },
+    env: { TENON_RELAY_PORT: String(port), TENON_RELAY_STUN_PORT: "off", ...(admin
+      ? { TENON_RELAY_DATABASE: ":memory:", TENON_RELAY_ADMIN_PORT: String(admin), TENON_RELAY_ADMIN_TOKEN: TOKEN }
+      : { TENON_RELAY_ACCESS_TOKEN: TOKEN }) },
     stdio: ["ignore", "pipe", "inherit"],
   });
-  await new Promise<void>((ready) => {
-    child.stdout.on("data", (chunk) => { if (String(chunk).includes('"listening"')) ready(); });
+  await new Promise<void>((ready, reject) => {
+    const timer = setTimeout(() => { child.kill(); reject(new Error("Relay startup timed out")); }, 10_000);
+    child.once("exit", () => { clearTimeout(timer); reject(new Error("Relay stopped")); });
+    child.stdout.on("data", (chunk) => { if (String(chunk).includes('"listening"')) { clearTimeout(timer); ready(); } });
   });
   return child;
 }
@@ -80,7 +87,7 @@ test("relay · 只经 relay 配对、打开会话和续聊，能直连时切过�
       const computer = page.getByRole("navigation").getByRole("group", { name: computerName, exact: true }).last();
       const via = (text: string) => expect(computer.getByText(text, { exact: true })).toBeVisible({ timeout: 40_000 });
       await expect(computer).toContainText("tenon-remote");
-      await via("经 relay");
+      await via("完整中转");
       const saved = () => JSON.parse(readFileSync(join(home, "profile", "paired-hosts.json"), "utf8")).hosts[0];
       expect(saved()).toMatchObject({ addresses: [], relay: { url: `ws://127.0.0.1:${relayPort}` } });
       await expect.poll(() => tenon(home, "peer", "list").peers).toMatchObject([{ state: "online", outboundEnabled: true }]);
@@ -116,7 +123,7 @@ test("relay · 只经 relay 配对、打开会话和续聊，能直连时切过�
       await shot(page, "relay-to-direct");
 
       tenon(remote, "lan", "disable");
-      await via("经 relay");
+      await via("完整中转");
       await expect.poll(saved).toMatchObject({ addresses: [] });
       await send(page, "回到 relay 后继续");
       await expect(page.getByText("等待你审批")).toBeVisible();
@@ -132,7 +139,7 @@ test("relay · 只经 relay 配对、打开会话和续聊，能直连时切过�
       await expect(banner).toContainText("连不上 relay");
       await shot(page, "relay-unreachable");
       relay = await startRelay(relayPort);
-      await via("经 relay");
+      await via("完整中转");
       await expect(banner).toBeHidden();
       await stop(daemon, "SIGTERM");
       await expect(banner).toContainText("这台电脑不在线");
@@ -187,7 +194,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
       await page.getByLabel("配对链接", { exact: true }).fill(tenon(homeB, "pair").link);
       await page.getByRole("button", { name: "配对并连接" }).click();
       const via = (text: string) => expect(nav.getByRole("group", { name: "b-host" }).getByText(text, { exact: true })).toBeVisible({ timeout: 40_000 });
-      await via("经 relay");
+      await via("完整中转");
       await online();
       expect(saved()).toMatchObject([{ addresses: [], relay: route }, { addresses: [], relay: route }]);
       expect(peerRoutes(home)).toEqual(["connect:relay"]);
@@ -252,7 +259,7 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
       await enableRelay(homeB, relayPort);
       await expect.poll(saved).toMatchObject([{ relay: route }, { relay: route }]);
       tenon(homeB, "lan", "disable");
-      await via("经 relay");
+      await via("完整中转");
       await expect.poll(saved, { timeout: 40_000 }).toMatchObject([{ addresses: [], relay: route }, { addresses: [], relay: route }]);
       await online();
       expect(peerRoutes(home)).toEqual(["connect:relay", "switch:direct", "connect:relay"]);
@@ -264,6 +271,196 @@ test("relay · 只经 relay 配对后交办，交办途中切到直连不重跑�
       await stop(a, "SIGTERM");
       await stop(b, "SIGTERM");
       await stop(relay, "SIGTERM");
+    }
+  });
+});
+
+// 只在回环地址中转测试进程的 WebSocket。可以单独让信令不可达，模拟不能打洞的网络。
+async function relayNetwork(port: number) {
+  const paths: string[] = [];
+  const server = createServer();
+  const sockets = new Set<Socket>();
+  const clients = new Set<Socket>();
+  let signal = true;
+  server.on("upgrade", (req, socket, head) => {
+    paths.push(req.url!);
+    socket.on("error", () => socket.destroy());
+    if (!signal && req.url === "/signal") {
+      socket.end("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    const upstream = connect(port, "127.0.0.1");
+    sockets.add(upstream);
+    if (req.url === "/client") clients.add(upstream);
+    upstream.on("close", () => clients.delete(upstream));
+    upstream.on("error", () => socket.destroy());
+    upstream.on("close", () => { sockets.delete(upstream); socket.destroy(); });
+    socket.on("close", () => upstream.destroy());
+    let raw = "GET " + req.url + " HTTP/1.1\r\n";
+    for (let i = 0; i < req.rawHeaders.length; i += 2) raw += req.rawHeaders[i] + ": " + req.rawHeaders[i + 1] + "\r\n";
+    upstream.write(raw + "\r\n");
+    if (head.length) upstream.write(head);
+    socket.pipe(upstream).pipe(socket);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return {
+    port: (server.address() as AddressInfo).port, paths,
+    blockSignal() { signal = false; },
+    dropClients() { for (const ws of clients) ws.destroy(); },
+    close() { for (const ws of sockets) ws.destroy(); server.close(); },
+  };
+}
+
+for (const blocked of [false, true]) {
+  test("新中继 · " + (blocked ? "信令不通只走普通中转，配对后文字收发和审批可用" : "无已知地址也能先打洞，首次配对与电脑重连不打开业务中转"), async () => {
+    test.skip(!existsSync(relayMain), "需要并排构建中继");
+    await withDesktop("relay-service", async (start, home) => {
+      const remote = join(home, "host");
+      const project = join(remote, "tenon-remote");
+      const local = join(home, "tenon-local");
+      mkdirSync(project, { recursive: true });
+      mkdirSync(local);
+      tenon(remote, "project", "add", project);
+      tenon(home, "project", "add", local);
+      const port = await freePort();
+      const relay = await startRelay(port, await freePort());
+      const network = await relayNetwork(port);
+      if (blocked) network.blockSignal();
+      const daemon = await startDaemon(remote);
+      try {
+        tenon(remote, "relay", "enable", "--url", "ws://127.0.0.1:" + network.port);
+        await expect.poll(() => tenon(remote, "relay", "status").tier).toBe("ordinary");
+        const { link } = tenon(remote, "pair");
+        expect(new URL(link).searchParams.has("addr")).toBe(false);
+        const page = await start();
+        await observe(page, "tenon-local");
+        await openAddComputer(page);
+        await page.getByLabel("配对链接", { exact: true }).fill(link);
+        await page.getByRole("button", { name: "配对并连接" }).click();
+        const computer = page.getByRole("navigation").getByRole("group", { name: computerName, exact: true }).last();
+        await expect(computer).toContainText("tenon-remote", { timeout: 35_000 });
+        await expect(computer.getByText(blocked ? "普通中转" : "直连", { exact: true })).toBeVisible();
+        await expect.poll(() => tenon(home, "peer", "list").peers).toMatchObject([{ state: "online" }]);
+        await page.getByRole("button", { name: computerName + " 的更多操作" }).last().click();
+        await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
+        await send(page, "读一下项目说明");
+        await expect(page.getByText("等待你审批")).toBeVisible();
+        if (blocked) {
+          const calls = () => network.paths.filter(path => path === "/client").length;
+          const before = calls();
+          network.dropClients();
+          await expect.poll(calls).toBeGreaterThan(before);
+          await expect(computer.getByText("普通中转", { exact: true })).toBeVisible();
+          await expect(page.getByRole("button", { name: /^本次允许/ })).toBeEnabled();
+        }
+        await approve(page);
+        await expect(page.getByText(/即可启动开发服务器/)).toHaveCount(1);
+        await shot(page, blocked ? "relay-service-ordinary" : "relay-service-direct");
+        expect(network.paths.filter(path => path === "/signal").length).toBeGreaterThanOrEqual(2);
+        if (blocked) {
+          await expect(page.getByRole("button", { name: "添加图片或文件" })).toHaveAccessibleDescription(/普通中转不支持附件/);
+          await page.getByRole("button", { name: "对话设置", exact: true }).click();
+          const settings = page.getByRole("dialog", { name: "对话设置" });
+          await expect(settings.getByRole("checkbox", { name: "自动放行" })).toBeDisabled();
+          await shot(page, "relay-service-approval");
+          expect(network.paths.indexOf("/client")).toBeGreaterThan(network.paths.indexOf("/signal"));
+        } else {
+          expect(network.paths).not.toContain("/client");
+        }
+      } finally {
+        await stop(daemon, "SIGTERM");
+        network.close();
+        await stop(relay, "SIGTERM");
+      }
+    });
+  });
+}
+
+test("新中继 · A 和 B 绑定同一实例，A 可以同时使用本机、普通中转的 B 和另一实例完整中转的 C", async () => {
+  test.skip(!existsSync(relayMain), "需要并排构建中继");
+  await withDesktop("relay-multiple", async (start, home) => {
+    const servers: Awaited<ReturnType<typeof startRelay>>[] = [];
+    const networks: Awaited<ReturnType<typeof relayNetwork>>[] = [];
+    const daemons = [];
+    const b = join(home, "b"), c = join(home, "c");
+    try {
+      for (const [dir, name] of [[home, "A"], [b, "B"], [c, "C"]] as const) {
+        const project = join(dir, "project-" + name);
+        mkdirSync(project, { recursive: true });
+        tenon(dir, "project", "add", project);
+        daemons.push(await peerDaemon(dir, name, dir === home ? "lead" : "worker"));
+      }
+      async function instance() {
+        const port = await freePort(), admin = await freePort();
+        servers.push(await startRelay(port, admin));
+        const network = await relayNetwork(port);
+        networks.push(network);
+        network.blockSignal();
+        return { url: "ws://127.0.0.1:" + network.port, admin: "http://127.0.0.1:" + admin + "/api/keys" };
+      }
+      const shared = await instance(), own = await instance();
+      const headers = { authorization: "Bearer " + TOKEN, "content-type": "application/json" };
+      const key = await (await fetch(own.admin, { method: "POST", headers, body: JSON.stringify({ name: "C" }) })).json();
+      for (const dir of [home, b]) tenon(dir, "relay", "enable", "--url", shared.url);
+      execFileSync(process.execPath, [entry, "relay", "enable", "--url", own.url, "--stdin"], {
+        env: { ...process.env, TENON_HOME: c }, input: key.token,
+      });
+      await expect.poll(() => [home, b, c].map(dir => tenon(dir, "relay", "status").tier)).toEqual(["ordinary", "ordinary", "full"]);
+      const page = await start();
+      const nav = page.getByRole("navigation");
+      await expect(nav.getByText("project-A")).toBeVisible();
+      await send(page, "本机消息");
+      await expect(page.getByText("完成：本机消息", { exact: true })).toBeVisible();
+      for (const [dir, name, tier] of [[b, "B", "普通中转"], [c, "C", "完整中转"]] as const) {
+        const invite = tenon(dir, "pair").link;
+        expect(invite.includes(key.token)).toBe(false);
+        await openAddComputer(page);
+        await page.getByLabel("配对链接", { exact: true }).fill(invite);
+        await page.getByRole("button", { name: "配对并连接" }).click();
+        const group = nav.getByRole("group", { name, exact: true });
+        await expect(group).toContainText("project-" + name);
+        await expect(group.getByText(tier, { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: name + " 的更多操作", exact: true }).click();
+        await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
+        await send(page, "发给 " + name);
+        await expect(page.getByText("完成：发给 " + name, { exact: true })).toBeVisible();
+      }
+      const online = () => expect.poll(() => tenon(home, "peer", "list").peers).toMatchObject([{ state: "online" }, { state: "online" }]);
+      await online();
+      const saved = () => [
+        JSON.parse(readFileSync(join(home, "profile", "paired-hosts.json"), "utf8")).hosts,
+        JSON.parse(readFileSync(join(home, "peer-targets.json"), "utf8")),
+      ];
+      for (const hosts of saved()) {
+        expect(JSON.stringify(hosts).includes(key.token)).toBe(false);
+        expect(hosts).toEqual(expect.arrayContaining([
+          expect.objectContaining({ name: "B", relay: expect.objectContaining({ url: shared.url }) }),
+          expect.objectContaining({ name: "C", relay: expect.objectContaining({ url: own.url }) }),
+        ]));
+      }
+      await expect(nav.getByText("普通中转", { exact: true })).toBeVisible();
+      await expect(nav.getByText("完整中转", { exact: true })).toBeVisible();
+      await shot(page, "relay-multiple");
+      // 关闭 A 自己的入站中继，再重载桌面，B、C 的路由和密钥仍各自独立。
+      tenon(home, "relay", "disable");
+      await page.reload();
+      await expect(nav.getByText("project-A")).toBeVisible();
+      await expect(nav.getByRole("group", { name: "B", exact: true })).toContainText("普通中转");
+      await expect(nav.getByRole("group", { name: "C", exact: true })).toContainText("完整中转");
+      await online();
+      for (const [dir, text] of [[home, "本机消息"], [b, "发给 B"], [c, "发给 C"]] as const) {
+        const { sessions }: ListSessionsResult = tenon(dir, "session", "list");
+        expect(sessions.map(s => s.title)).toEqual([text]);
+      }
+      const view = await (await fetch(own.admin, { headers })).json();
+      expect(view.keys).toMatchObject([{ computers: 1, online: 1 }]);
+      expect(view.keys[0].used).toBeGreaterThan(0);
+      expect(view.ordinary.used).toBe(0);
+    } finally {
+      for (const daemon of daemons) await stop(daemon, "SIGTERM");
+      for (const network of networks) network.close();
+      for (const server of servers) await stop(server, "SIGTERM");
     }
   });
 });

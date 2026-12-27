@@ -19,11 +19,34 @@
   }
 }
 
+.tn-mine-width {
+  max-width: 70%;
+}
+
+.tn-message-meta {
+  @apply flex min-h-6 w-fit max-w-full items-center gap-1 text-meta text-fg-muted tabular-nums select-none;
+}
+.tn-message-meta:empty {
+  display: none;
+}
+[data-wall="image"] .tn-message-meta {
+  @apply rounded-full bg-glass px-2;
+}
+
+.bg-mine .text-link {
+  color: var(--mine-link, var(--tn-accent-link));
+}
+
 /* 一轮的卡片由几行拼成。每行只画自己这一段阴影：相接的一边先把阴影往外延长，再沿行的边缘裁掉，接缝处才不会变淡或重叠。 */
 .tn-card {
   position: relative;
   isolation: isolate;
   background: var(--tn-surface-raised);
+}
+/* 单独成卡的正文按文字收窄。代码块、表格、图片和交互内容仍用整栏。 */
+.tn-reply-only:not(:has(pre, table, button, img, hr)) {
+  width: fit-content;
+  max-width: 100%;
 }
 .tn-card::before {
   --top: var(--tn-space-8);
@@ -98,6 +121,11 @@
   padding-right: var(--tn-aside, 0px);
   scrollbar-width: thin;
   scrollbar-color: var(--tn-border-strong) transparent;
+}
+
+/* 虚拟列表逐行裁切绘制内容。把裁切边界扩到行间留白，保留气泡和回复卡片的阴影。 */
+.tn-feed :has(> .tn-lane) {
+  overflow-clip-margin: var(--tn-space-8);
 }
 
 /* 跳到某一步时直接展开，不等动画，位置才算得准。 */

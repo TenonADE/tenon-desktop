@@ -145,8 +145,8 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
 test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () => {
   await collaboration(async (page, home) => {
     const runtime = (tenon(home, "runtime", "list") as ListRuntimesResult).runtimes.find((r) => r.harness === "pi")!;
-    await page.getByRole("button", { name: "让助手自己判断", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: /^让助手自己判断/ }).click();
+    await page.getByRole("button", { name: "让 Agent 自己判断", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: /^让 Agent 自己判断/ }).click();
     await send(page, "核对项目");
     await expect(page.getByRole("main").getByText("完成：核对项目")).toBeVisible();
     const parent = sessions(home)[0]!;
@@ -154,20 +154,20 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     const delegate = (task: string) => tenon(home, "delegate", "--from", parent.id, "--task", task, "--runtime", runtime.id, "--notify", "none");
     const action = (name: string) => page.getByRole("button", { name, exact: true });
     expect(delegate("拒绝任务").state).toBe("queued");
-    await expect(action("允许本对话")).toBeInViewport();
-    await expect(page.getByText("当前对话为「让助手自己判断」。创建 Pi 任务需要「完全放手」。")).toBeVisible();
+    await expect(action("本对话允许")).toBeInViewport();
+    await expect(page.getByText("当前对话为「让 Agent 自己判断」。创建 Pi 任务需要「完全放手」。")).toBeVisible();
     await shot(page, "collaboration-permission");
     await action("拒绝").click();
     await expect(action("拒绝")).toHaveCount(0);
     expect(sessions(home)).toHaveLength(1);
     expect(delegate("首次委派").state).toBe("queued");
-    await action("授权一次").click();
+    await action("本次允许").click();
     await expect(action("交给 Pi").filter({ hasText: "首次委派" })).toContainText("已完成");
     expect(delegate("本会话许可").state).toBe("queued");
-    await action("允许本对话").click();
+    await action("本对话允许").click();
     await expect(action("交给 Pi").filter({ hasText: "本会话许可" })).toContainText("已完成");
     expect(delegate("不再询问").childSessionId).toBeTruthy();
-    await expect(action("允许本对话")).toHaveCount(0);
+    await expect(action("本对话允许")).toHaveCount(0);
     expect(sessions(home).find((s) => s.id === parent.id)?.config.permissionMode).toBe("auto");
   });
 });

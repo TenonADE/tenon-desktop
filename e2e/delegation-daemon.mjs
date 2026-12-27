@@ -70,7 +70,7 @@ function session(id, nativeSessionId = randomUUID()) {
   return {
     nativeSessionId,
     async *sendTurn(turn, callbacks) {
-      // 告诉测试哪个对话开了一轮、助手收到了什么。
+      // 告诉测试哪个对话开了一轮、Agent 收到了什么。
       process.send({ sessionId: id, text: turn.text });
       // 这样的任务等测试发来消息才做完。
       if (taskText(turn.text).endsWith("等通知再交回。")) await once(process, "message", { signal: closing.signal });

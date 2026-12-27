@@ -1,6 +1,6 @@
 // 设置页：左侧两段导航（此客户端 / 后台服务 + 电脑选择器），右侧一级列表与二级详情。⌘, 打开，Esc 先退回一级列表，再退出设置页。
 import {
-  ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, FileTextIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
+  ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, FileTextIcon, HandshakeIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
   type Icon as IconType,
 } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
@@ -30,6 +30,7 @@ import { InstructionSetting } from "./instruction-setting";
 import { LanguageRow } from "./language-setting";
 import { LogSetting } from "./log-setting";
 import { AssistDetail, NamingSetting } from "./naming-setting";
+import { PartnerDetail, PartnersSetting } from "./partners-setting";
 import { RemoteAssistants } from "./remote-assistants";
 import { RuntimeDetail, RuntimePanel } from "./runtime-panel";
 import { UpdateSetting } from "./update-setting";
@@ -53,17 +54,19 @@ const LOCAL_SERVICE_SECTION: SectionItem = {
 
 const HOST_SECTIONS: SectionItem[] = [
   { id: "assistant", icon: RobotIcon, label: "settings.runtime" },
+  { id: "partners", icon: HandshakeIcon, label: "pages.settings.partners" },
   { id: "delegation", icon: ShieldCheckIcon, label: "pages.settings.delegation" },
   { id: "logs", icon: FileTextIcon, label: "pages.settings.logs" },
 ];
 
 const ALL_SECTIONS: SectionItem[] = [...(import.meta.env.VITE_DESIGN ? DESIGN_SECTIONS : []), ...CLIENT_SECTIONS, LOCAL_SERVICE_SECTION, ...HOST_SECTIONS];
 
-const HOST_SCOPED = new Set<SettingsSection>(["assistant", "delegation", "logs"]);
+const HOST_SCOPED = new Set<SettingsSection>(["assistant", "partners", "delegation", "logs"]);
 
 function triggerKeyOf(detail: SettingsDetail): string {
   if (detail.section === "computers") return `computer:${detail.id}`;
   if (detail.kind === "runtime") return `runtime:${detail.runtimeId}`;
+  if (detail.kind === "partner") return `partner:${detail.partnerId ?? "new"}`;
   return `assist:${detail.kind}`;
 }
 
@@ -192,7 +195,10 @@ export function SettingsPage() {
   const selectedRuntime = detail?.section === "assistant" && detail.kind === "runtime"
     ? host.runtimes.find((item) => item.id === detail.runtimeId)
     : undefined;
-  const activeDetail = detail?.section === section && (detail.kind !== "runtime" || !!selectedRuntime) ? detail : undefined;
+  const selectedPartner = detail?.section === "partners" ? host.partners?.find(({ id }) => id === detail.partnerId) : undefined;
+  // 详情的对象已经不在时退回一级列表。
+  const missing = detail?.kind === "runtime" ? !selectedRuntime : detail?.kind === "partner" && !!detail.partnerId && !selectedPartner;
+  const activeDetail = detail?.section === section && !missing ? detail : undefined;
 
   const openDetail = (next: SettingsDetail) => {
     lastTrigger.current = triggerKeyOf(next);
@@ -270,6 +276,15 @@ export function SettingsPage() {
             {instructionSettings && <InstructionSetting host={host} />}
           </>
         )}
+      </>
+    );
+  } else if (section === "partners") {
+    body = (
+      <>
+        {!online && <OfflineBanner name={host.name} />}
+        {activeDetail
+          ? <PartnerDetail key={`${host.id}/${selectedPartner?.id}`} host={host} partner={selectedPartner} onBack={closeDetail} />
+          : <PartnersSetting host={host} onOpen={(partnerId) => openDetail({ section: "partners", kind: "partner", partnerId })} />}
       </>
     );
   } else if (section === "delegation") {

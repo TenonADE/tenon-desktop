@@ -1,6 +1,6 @@
 // 协议客户端：握手、按 requestId 关联请求、带 cursor 订阅会话事件、用 Credit 控制背压、
 // 断线后按 cursor 重连补推、收到 SnapshotRequired 时拉快照。消息类型和解码都来自 @tenonade/protocol。
-// 各条途径同时拨号，先协商好的先用，之后换到更优的那条，见 adopt。上层不用管走的是哪条。
+// 先试已知地址和 WebRTC，失败后才拨业务中转。中转时继续尝试恢复直连。
 import {
   commandResultTypes,
   decodeMessage,
@@ -17,6 +17,7 @@ import {
   type ListRuntimesResult,
   type OpenPluginPanel,
   type Message,
+  type Partner,
   type PeerFeatures,
   type PeerTarget,
   type PluginContext,
@@ -50,12 +51,12 @@ const WELCOME_TIMEOUT = 10_000;
 /** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。peerRelay 只向本机声明。 */
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
-  remoteRun: true, agentApproval: true, sessionCollaboration: true,
+  remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionImport: true,
   attachments: true, sessionImages: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -71,6 +72,8 @@ const PLUGIN_COMMANDS = new Set<Command["type"]>([
 
 const CONTEXT_COMMANDS = new Set<Command["type"]>(["RefreshContext", "GetContextStatus", "GetContextSettings", "SetContextSettings"]);
 
+const PARTNER_COMMANDS = new Set<Command["type"]>(["ListPartners", "SavePartner", "RemovePartner"]);
+
 const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPanel", "PluginPanelMessage", "ClosePluginPanel"]);
 
 /**
@@ -82,15 +85,15 @@ const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPa
  */
 const RESENDABLE = new Set<Command["type"]>([
   // 按请求 ID 写回执，重发得到第一次的结果。
-  "CreateSession", "ForkSession", "OpenTopic", "UpdateSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "CancelSession",
+  "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "CancelSession",
   "DecideApproval", "AnswerQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
   "SetGlobalDelegationTools", "SetAgentApproval", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
-  "SetInstructionSettings", "RefreshContext", "UpdateRuntime",
+  "SetInstructionSettings", "SavePartner", "RemovePartner", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
-  "ListProjects", "ListSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
+  "ListProjects", "ListSessions", "ListImportableSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
   "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadSessionImage", "ReadAvatar", "ReadProjectAvatar",
   "GetSnapshot", "PreviewHandoff", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAgentApproval", "GetAssistSettings",
-  "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetLogStatus", "GetPluginView", "GetPluginAsset",
+  "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "ListPartners", "GetLogStatus", "GetPluginView", "GetPluginAsset",
   "GetUpdateStatus", "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
   // 没有回执，但重复执行结果相同：附件分段按位置去重，已有的项目和绑定原样返回，其余写入固定的值或清空。
   // StartUpdate 按 updateId 去重，参数相同就返回已有记录，不再执行，见 `../protocol/docs/v4.md` 的“更新电脑”。
@@ -143,6 +146,8 @@ export interface ClientOptions {
   onDevice?(device: Device): void;
   /** 按收帧顺序交付目录和更新（含刷新命令返回的完整 Runtime），避免慢请求结束后旧目录覆盖新状态。 */
   onRuntimes?(update: ListRuntimesResult | RuntimeUpdated): void;
+  /** 这台电脑的全部搭档，按收帧顺序交付（含命令返回的列表）。 */
+  onPartners?(partners: Partner[]): void;
   /** 已订阅 ListPeers 时，对端状态和授权摘要的变化。 */
   onPeer?(peer: PeerTarget): void;
   /** 插件列表和单项更新，按收帧顺序交付（含命令返回的 PluginInfo）。 */
@@ -217,6 +222,7 @@ export class ProtocolClient {
   features: Required<PeerFeatures> = negotiatePeerFeatures();
   /** 旧 daemon 不提供。 */
   daemon: Welcome["daemon"];
+  relayTier: Welcome["relayTier"];
   private readonly offered: Required<PeerFeatures>;
   private readonly reconnectDelays: number[];
   private readonly routes: readonly Route[];
@@ -233,7 +239,7 @@ export class ProtocolClient {
 
   constructor(private readonly options: ClientOptions) {
     this.hostId = options.hostId ?? LOCAL_HOST;
-    this.offered = { ...DESKTOP_FEATURES, peerRelay: this.hostId === LOCAL_HOST };
+    this.offered = { ...DESKTOP_FEATURES, snapshotPaging: this.hostId !== LOCAL_HOST, peerRelay: this.hostId === LOCAL_HOST };
     this.creditWindow = options.creditWindow ?? 64;
     this.reconnectDelays = options.reconnectDelaysMs ?? [250, 500, 1000, 2000, 5000];
     this.routes = options.routes ?? ["direct"];
@@ -250,12 +256,12 @@ export class ProtocolClient {
     return [...this.dialers.values()].every(({ failure }) => failure && failure.failure !== "handshake" && failure.failure !== "updating");
   }
 
-  /** 所有途径同时开始拨号。 */
+  /** 直连失败后才安排下一条途径。 */
   start(): void {
     this.stopped = false;
     this.revoked = false;
     this.setStatus(this.everOpened ? "reconnecting" : "connecting");
-    for (const route of this.routes) void this.dial(route);
+    void this.dial(this.routes[0]!);
   }
 
   stop(): void {
@@ -269,9 +275,12 @@ export class ProtocolClient {
     if (force && this.stopped) return this.start();
     for (const [route, dialer] of this.dialers) {
       if (this.link && this.rank(route) >= this.rank(this.link.route)) return;
-      if (force) dialer.attempt = 0;
+      if (force) {
+        if (!this.link && route !== this.routes[0]) this.reset(dialer);
+        dialer.attempt = 0;
+      }
       else if (!dialer.timer || dialer.failure?.failure === "relayLimited") continue;
-      void this.dial(route);
+      if (route === this.routes[0] || !force && !this.dialers.get(this.routes[0]!)?.link) void this.dial(route);
     }
   }
 
@@ -302,8 +311,10 @@ export class ProtocolClient {
       (!this.features.superAgentSettings && command.type === "SetSuperAgentSettings") ||
       (!this.features.fileSearch && command.type === "SearchFiles") ||
       (!this.features.messageSearch && command.type === "SearchMessages") ||
+      (!this.features.sessionImport && (command.type === "ListImportableSessions" || command.type === "ImportSession")) ||
       (!this.features.projectRemoval && command.type === "RemoveProject") ||
       (!this.features.lanControl && command.type === "SetLanEnabled") ||
+      (!this.features.directAssist && (command.type === "GetDirectAssist" || command.type === "SetDirectAssist")) ||
       (!this.features.relayControl && (command.type === "GetRelayStatus" || command.type === "SetRelay")) ||
       // 旧 daemon 把空地址当成格式错误，会断开本机连接。
       (!this.features.peerRelay && command.type === "RegisterPeerTarget" && (command.relay || !command.addresses.length)) ||
@@ -325,6 +336,8 @@ export class ProtocolClient {
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.remoteReferences) ||
         ((command.type === "CreateSession" || command.type === "SetSessionPlugins") && command.plugins?.some((p) => p.remoteProjects)))) ||
       (!this.features.contextRefresh && CONTEXT_COMMANDS.has(command.type)) ||
+      (!this.features.partners && (PARTNER_COMMANDS.has(command.type) ||
+        ((command.type === "SendTurn" || command.type === "SteerTurn") && command.partners))) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.upgrade"),
@@ -406,7 +419,10 @@ export class ProtocolClient {
     this.unsubscribe(sessionId);
     const sub: Subscription = { sessionId, handlers, cursor, highWater: 0, consumed: 0, resyncing: false, active: true };
     this.subscriptions.set(sessionId, sub);
-    if (this.link) void this.openStream(this.link, sub);
+    if (this.link) {
+      if (this.relayTier === "ordinary" && this.features.snapshotPaging && !cursor) void this.resync(sub);
+      else void this.openStream(this.link, sub);
+    }
     return () => {
       if (this.subscriptions.get(sessionId) === sub) this.unsubscribe(sessionId);
     };
@@ -436,7 +452,7 @@ export class ProtocolClient {
     return this.subscriptions.get(sessionId)?.cursor;
   }
 
-  private unsubscribe(sessionId: string): void {
+  unsubscribe(sessionId: string): void {
     const sub = this.subscriptions.get(sessionId);
     if (!sub) return;
     clearTimeout(sub.retryTimer);
@@ -502,7 +518,8 @@ export class ProtocolClient {
     sub.resyncing = true;
     this.closeStream(sub);
     try {
-      const snapshot = await this.request({ type: "GetSnapshot", sessionId: sub.sessionId });
+      const page = this.features.snapshotPaging;
+      const snapshot = await this.request({ type: "GetSnapshot", sessionId: sub.sessionId, ...(page && { limit: 50 }) });
       if (!sub.active) return;
       sub.handlers.onSnapshot(snapshot);
       sub.cursor = snapshot.cursor;
@@ -566,6 +583,11 @@ export class ProtocolClient {
     dialer.link = undefined;
     this.drop(link, error.message);
     dialer.available = error.failure !== "unavailable";
+    const fallback = this.routes[this.rank(link.route) + 1];
+    if (fallback && !this.link && error.failure !== "rejected" && error.failure !== "relayLimited") {
+      const next = this.dialers.get(fallback)!;
+      if (!next.link && !next.timer && !next.failure && next.available) void this.dial(fallback);
+    }
     if (!dialer.available) return;
     if (error.failure === "rejected" && !this.link) {
       this.halt(error.message);
@@ -596,6 +618,7 @@ export class ProtocolClient {
 
   private reset(dialer: Dialer): void {
     this.cancel(dialer);
+    dialer.available = true;
     dialer.attempt = 0;
     dialer.failure = undefined;
   }
@@ -605,7 +628,7 @@ export class ProtocolClient {
     const failures = [...this.dialers.values()].filter((dialer) => dialer.available).map((dialer) => dialer.failure);
     const incompatible = failures.find((error) => error?.failure === "incompatible");
     if (incompatible) return this.setStatus("rejected", incompatible.message);
-    this.setStatus(this.everOpened ? "reconnecting" : "connecting", detail ?? failures.at(-1)?.message);
+    this.setStatus(this.everOpened ? "reconnecting" : "connecting", detail ?? failures.findLast(Boolean)?.message);
   }
 
   /** 会话不再属于任何连接，下次连上时从处理到的位置重新订阅。 */
@@ -638,10 +661,8 @@ export class ProtocolClient {
     this.link = undefined;
     this.detach();
     this.drop(link, reason);
-    for (const [route, dialer] of this.dialers) {
-      this.reset(dialer);
-      this.retryLater(route);
-    }
+    for (const dialer of this.dialers.values()) this.reset(dialer);
+    this.retryLater(this.routes[0]!);
     this.setWaiting(reason);
   }
 
@@ -663,12 +684,23 @@ export class ProtocolClient {
     old?.streams.clear();
     this.features = negotiatePeerFeatures(this.offered, welcome.features);
     this.daemon = welcome.daemon;
+    const changed = this.everOpened && (this.relayTier === "ordinary") !== (welcome.relayTier === "ordinary");
+    this.relayTier = welcome.relayTier;
+    if (changed) {
+      for (const id of this.subscriptions.keys()) this.unsubscribe(id);
+      // 普通中转升级直连时，旧连接仍要等在途写请求返回，避免主动取消已经开始的轮次。
+      if (old && this.relayTier === "ordinary") this.drop(old, t("client.closed"));
+    }
     if (this.features.heartbeat) next.transport!.heartbeat?.();
     this.everOpened = true;
     if (welcome.device) this.options.onDevice?.(welcome.device);
+    const retained = [...this.subscriptions.values()];
     this.setStatus("open");
-    for (const sub of this.subscriptions.values()) {
-      if (!sub.resyncing) void this.openStream(next, sub);
+    for (const sub of retained) {
+      if (!sub.active || sub.resyncing) continue;
+      // 普通中转逐连接核对已展示的审批材料。重连先恢复首屏和未决请求。
+      if (this.relayTier === "ordinary" && this.features.snapshotPaging) void this.resync(sub);
+      else void this.openStream(next, sub);
     }
     if (old) this.closeIfDone(old);
   }
@@ -694,6 +726,7 @@ export class ProtocolClient {
         if (!request) return;
         if (message.result.type === request.expected) {
           if (message.result.type === "Device") options.onDevice?.(message.result);
+          if (message.result.type === "PartnerList") options.onPartners?.(message.result.partners);
           if (message.result.type === "ListRuntimesResult") options.onRuntimes?.(message.result);
           if (message.result.type === "Runtime") options.onRuntimes?.({ type: "RuntimeUpdated", runtime: message.result });
           if (message.result.type === "PluginList") options.onPlugins?.(message.result);
@@ -713,6 +746,8 @@ export class ProtocolClient {
       }
       case "DeviceUpdated":
         return options.onDevice?.(message.device);
+      case "PartnersUpdated":
+        return options.onPartners?.(message.partners);
       case "HostRoutes":
         return options.onRoutes?.(message);
       case "RuntimeUpdated":

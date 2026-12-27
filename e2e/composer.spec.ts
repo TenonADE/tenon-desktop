@@ -63,9 +63,9 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
   await withDesktop("mock", async (start) => {
     const page = await start();
     const mode = (name: string) => page.getByRole("button", { name, exact: true });
-    await expect(mode("跟随助手")).toBeVisible();
+    await expect(mode("跟随 Agent")).toBeVisible();
     await box(page).focus();
-    for (const name of ["每一步都问我", "改文件不用问", "让助手自己判断", "只看不改", "每一步都问我"]) {
+    for (const name of ["每一步都问我", "改文件不用问", "让 Agent 自己判断", "只看不改", "每一步都问我"]) {
       await page.keyboard.press("Shift+Tab");
       await expect(mode(name)).toBeVisible();
     }
@@ -75,7 +75,7 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
     const full = page.getByRole("menuitemradio", { name: /^完全放手/ });
     const confirm = page.getByRole("dialog", { name: "改成“完全放手”？" });
     await full.click();
-    await expect(confirm).toContainText("自动放行时助手照常请求批准，由 Tenon 自动同意");
+    await expect(confirm).toContainText("自动放行时 Agent 照常请求批准，由 Tenon 自动同意");
     await confirm.getByRole("button", { name: "取消" }).click();
     await expect(confirm).toBeHidden();
     await mode("每一步都问我").click();
@@ -107,7 +107,7 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
     await expect(page.getByRole("button", { name: "Sonnet 5.6 · High" })).toBeVisible();
     await expect(mode("每一步都问我")).toBeVisible();
 
-    // 已有任务里没换助手时，改动从下一轮生效：这一轮结束后配置仍是新选的。
+    // 已有任务里没换 Agent 时，改动从下一轮生效：这一轮结束后配置仍是新选的。
     await page.getByRole("button", { name: "Sonnet 5.6 · High" }).click();
     await expect(page.getByText("从下一轮开始生效")).toBeVisible();
     await page.getByRole("option", { name: /^Opus/ }).click();
@@ -234,7 +234,7 @@ test("模拟 daemon · 最小窗口：文字逐级收起，按钮仍有名字，
     const model = page.getByRole("button", { name: "Opus 5.6 · Max" });
     await expect(model.getByText("Max")).toBeHidden();
     await expect(model.getByText("Opus 5.6")).toBeVisible();
-    await page.getByRole("button", { name: "跟随助手" }).click();
+    await page.getByRole("button", { name: "跟随 Agent" }).click();
     await expect(page.getByRole("menu").getByText("完全放手")).toBeVisible();
     await inside("menu");
     await page.keyboard.press("Escape");
@@ -245,7 +245,7 @@ test("模拟 daemon · 最小窗口：文字逐级收起，按钮仍有名字，
   });
 });
 
-test("模拟 daemon · 重启时草稿的项目和助手已移除，输入框保留文字并提示核对", async () => {
+test("模拟 daemon · 重启时草稿的项目和 Agent 已移除，输入框保留文字并提示核对", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(box(page)).toBeFocused();
@@ -257,6 +257,35 @@ test("模拟 daemon · 重启时草稿的项目和助手已移除，输入框保
     const reopened = await start();
     await expect(box(reopened)).toHaveValue("待核对");
     await expect(reopened.getByText("草稿原来的项目已不存在，请核对发送位置")).toBeVisible({ timeout: 4000 });
-    await expect(reopened.getByText("草稿原来的助手已不存在，请核对助手和权限")).toBeVisible({ timeout: 4000 });
+    await expect(reopened.getByText("草稿原来的 Agent 已不存在，请核对 Agent 和权限")).toBeVisible({ timeout: 4000 });
+  });
+});
+
+test("模拟 daemon · @ 没有相符的就收起，按 Esc 后接着写不再弹出", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const menu = page.getByRole("listbox", { name: "@ 搭档、对话或文件" });
+    const input = box(page);
+    await input.pressSequentially("参考 @核对开发");
+    await expect(page.getByRole("option", { name: /核对开发流程/ })).toBeVisible();
+    await shot(page, "composer-mention");
+    await expect(page.getByRole("option", { name: /子 agent：/ })).toHaveCount(0);
+    await input.press("Escape");
+    await expect(menu).toBeHidden();
+    await input.pressSequentially("流程");
+    await expect(menu).toBeHidden();
+
+    // 重新打一个 @ 又能查找，没有相符的自动收起，Enter 照常发送。
+    await input.fill("");
+    await input.pressSequentially("@核对");
+    await expect(menu).toBeVisible();
+    await input.pressSequentially("没有这个名字");
+    await expect(menu).toBeHidden();
+    // 列表空了之后还在查文件，查完才收起。
+    await expect(page.getByText("正在查找…")).toBeHidden();
+    await expect(page.getByText("没有相符的", { exact: false })).toHaveCount(0);
+    await shot(page, "composer-mention-none");
+    await input.press("Enter");
+    await expect(page.getByText("收到：「@核对没有这个名字」")).toBeVisible();
   });
 });

@@ -8,7 +8,7 @@ export type Appearance = "system" | Mode;
 export type Tone = "graphite" | "navy";
 /** 字号，行高和图标一起换档。 */
 export type TextSize = "small" | "standard" | "large";
-/** 首页和任务页的背景。 */
+/** 整窗背景。 */
 export type Background = "theme" | "plain" | "image";
 export type BuiltinTheme = keyof typeof builtinThemes;
 export type TokenName = keyof typeof themeTokens;
@@ -149,7 +149,7 @@ export function accentTokens(accent: string, own: Record<TokenName, string>): To
     "accent.vivid": shift(mix(base, "#ffffff", 0.15), "#000000", (color) => contrast(color, "#ffffff") >= 3.1),
     "accent.text": "#ffffff",
     "surface.selected": selected,
-    "surface.mine": mix(base, sidebar, dark ? 0.45 : 0.84),
+    "surface.mine": mix(base, sidebar, dark ? 0.45 : 0.74),
   };
 }
 
@@ -189,8 +189,13 @@ export function exportTheme(state: ThemeLayers, name: string): string {
 /** 覆盖默认 token 的样式表。 */
 export function themeCss(state: ThemeLayers): string {
   const block = (mode: Mode) => {
-    const lines = Object.entries(overlay(state, mode)).map(([token, value]) => `--tn-${token.replaceAll(".", "-")}:${value};`).join("");
-    return `@media (prefers-color-scheme: ${mode}){:root{${lines}}}`;
+    const values = overlay(state, mode);
+    const lines = Object.entries(values).map(([token, value]) => `--tn-${token.replaceAll(".", "-")}:${value};`).join("");
+    // 只调整浅色本人气泡里的引用，不改变其余页面的链接。
+    const mineLink = mode === "light"
+      ? shift(values["accent.link"]!, "#000000", (color) => contrast(color, values["surface.mine"]!) >= 4.5)
+      : values["accent.link"];
+    return `@media (prefers-color-scheme: ${mode}){:root{${lines}--mine-link:${mineLink};}}`;
   };
   return block("light") + block("dark");
 }

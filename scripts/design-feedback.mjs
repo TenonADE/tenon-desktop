@@ -37,7 +37,7 @@ async function download(config, id) {
 }
 
 const MODES = { fresh: "全新安装", started: "刚开始用", daily: "日常使用", many: "数据很多" };
-const SWITCHES = { offline: "其他电脑离线", loggedOut: "助手未登录", slow: "加载很慢", failing: "操作失败" };
+const SWITCHES = { offline: "其他电脑离线", loggedOut: "Agent 未登录", slow: "加载很慢", failing: "操作失败" };
 
 /** 复现画面要用的设置。 */
 function scene({ demo = {}, appearance, theme, size, language, window = {} } = {}) {

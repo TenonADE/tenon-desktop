@@ -105,14 +105,14 @@ const notStarted = ({ local, t }: Stage) => {
   refuse(local, t("main.daemonExit", { code: 1, detail: "无法打开数据库" }));
 };
 
-/** 换 Domo 的助手到另一台电脑时失败。 */
+/** 换 Domo 的 Agent 到另一台电脑时失败。 */
 const remoteRun = (id: string, title: string, look: string, code: string): DesignState => ({
   id, title, look,
   setup: ({ on }) => on("Handoff", { fail: code, message: "进程启动后立即退出" }),
   async open(s) {
     const domo = await sessionId(s, "Domo：官网改版");
     await s.chat(domo);
-    const remote = await s.until(() => useApp.getState().hosts[LOCAL_HOST]!.remoteRuntimes.find(({ peerId }) => peerId === MACBOOK), "其他电脑的助手");
+    const remote = await s.until(() => useApp.getState().hosts[LOCAL_HOST]!.remoteRuntimes.find(({ peerId }) => peerId === MACBOOK), "其他电脑的 Agent");
     await handoff(domo, remote.runtime.id, { peerId: MACBOOK });
     await s.see(s.t("error.handoff"));
   },
@@ -160,7 +160,7 @@ const badge = (id: string, title: string, look: string, count: number): DesignSt
 const toasts: DesignState[] = [
   {
     id: "input-toast-generic", title: "错误提示的样子", look: "两条红边提示叠在一起，带关闭，一条能展开详情",
-    setup: ({ on }) => on("SteerTurn", { fail: "SteerUnconfirmed", message: "助手没有确认收到" }),
+    setup: ({ on }) => on("SteerTurn", { fail: "SteerUnconfirmed", message: "Agent 没有确认收到" }),
     async open(s) {
       await steer(s);
       await s.see(s.t("error.steerUnconfirmed"));
@@ -169,7 +169,7 @@ const toasts: DesignState[] = [
   },
   {
     id: "input-toast-generic-detail", title: "错误提示展开详情", look: "提示里展开一块等宽字的原因，超高可以滚动",
-    setup: ({ on }) => on("SteerTurn", { fail: "SteerUnconfirmed", message: "助手进程没有应答。\n已等待 30 秒。\n进程编号 4821，退出码未知。\n日志：~/.tenon/logs/runtime.log" }),
+    setup: ({ on }) => on("SteerTurn", { fail: "SteerUnconfirmed", message: "Agent 进程没有应答。\n已等待 30 秒。\n进程编号 4821，退出码未知。\n日志：~/.tenon/logs/runtime.log" }),
     async open(s) {
       await steer(s);
       await s.click("button", s.t("common.details"));
@@ -177,7 +177,7 @@ const toasts: DesignState[] = [
   },
   {
     id: "input-toast-send", title: "发送失败", look: "右上提示发送失败，写的内容还在输入框里",
-    setup: ({ on }) => on("SendTurn", { delay: 300, fail: "RuntimeFailed", message: "助手没有响应" }),
+    setup: ({ on }) => on("SendTurn", { delay: 300, fail: "RuntimeFailed", message: "Agent 没有响应" }),
     async open(s) {
       await s.chat("核对开发流程");
       await send(s, "再跑一遍测试");
@@ -186,7 +186,7 @@ const toasts: DesignState[] = [
   },
   {
     id: "input-queue-steer-failed", title: "插话失败改排队", look: "提示没能插话，那句话排进输入框上方的队列",
-    setup: ({ on }) => on("SteerTurn", { fail: "RuntimeFailed", message: "助手现在不接收插话" }),
+    setup: ({ on }) => on("SteerTurn", { fail: "RuntimeFailed", message: "Agent 现在不接收插话" }),
     async open(s) {
       await steer(s);
       await s.see(s.t("queue.steerFailed"));
@@ -194,7 +194,7 @@ const toasts: DesignState[] = [
   },
   {
     id: "input-queue-steer-unconfirmed", title: "插话不知送没送到", look: "提示让你核对，内容放回输入框，带详情",
-    setup: ({ on }) => on("SteerTurn", { fail: "SteerUnconfirmed", message: "助手没有确认收到" }),
+    setup: ({ on }) => on("SteerTurn", { fail: "SteerUnconfirmed", message: "Agent 没有确认收到" }),
     async open(s) {
       await steer(s);
       await s.see(s.t("error.steerUnconfirmed"));
@@ -202,7 +202,7 @@ const toasts: DesignState[] = [
   },
   {
     id: "input-queue-send-failed", title: "排队内容没发出", look: "提示没能发出，内容仍在队列里并暂停",
-    setup: ({ on }) => on("SendTurn", { fail: "RuntimeFailed", message: "助手没有响应" }),
+    setup: ({ on }) => on("SendTurn", { fail: "RuntimeFailed", message: "Agent 没有响应" }),
     async open(s) {
       const id = done(s, "给导出功能加进度条");
       await s.chat(id);
@@ -214,7 +214,7 @@ const toasts: DesignState[] = [
   },
   {
     id: "input-toast-stop", title: "停止失败", look: "右上提示没能停下，对话还在进行",
-    setup: ({ on }) => on("CancelTurn", { fail: "Internal", message: "助手进程没有应答" }),
+    setup: ({ on }) => on("CancelTurn", { fail: "Internal", message: "Agent 进程没有应答" }),
     async open(s) {
       await s.chat(running(s, "生成更新说明"));
       await s.click("button", s.t("composer.stop"));
@@ -298,11 +298,11 @@ const toasts: DesignState[] = [
     },
   },
   {
-    id: "input-assistant-refresh-fail", title: "刷新助手失败", look: "助手浮层里点刷新后，右上提示刷新失败",
+    id: "input-assistant-refresh-fail", title: "刷新 Agent 失败", look: "Agent 浮层里点刷新后，右上提示刷新失败",
     setup: ({ on }) => on("RefreshRuntime", { fail: "RuntimeFailed", message: "启动超时：10 秒内没有响应" }),
     async open(s) {
       newDraft();
-      (await s.until(() => document.querySelector<HTMLElement>("button[data-harness]"), "助手按钮")).click();
+      (await s.until(() => document.querySelector<HTMLElement>("button[data-harness]"), "Agent 按钮")).click();
       await s.click("menuitemradio", "grok/personal");
       await s.click("button", s.t("common.refresh"), { nth: 0 });
       await s.see(s.t("common.refreshFailed"));
@@ -310,7 +310,7 @@ const toasts: DesignState[] = [
   },
   {
     id: "input-context-failed", title: "整理对话失败", look: "右上提示没能整理对话，下面是原因",
-    setup: ({ on }) => on("RefreshContext", { fail: "RuntimeFailed", message: "助手没有响应" }),
+    setup: ({ on }) => on("RefreshContext", { fail: "RuntimeFailed", message: "Agent 没有响应" }),
     async open(s) {
       await s.chat("Domo：跟进导出功能");
       await s.click("button", s.t("context.refresh"));
@@ -327,8 +327,8 @@ const toasts: DesignState[] = [
     },
   },
   {
-    id: "input-toast-handoff", title: "换助手失败", look: "右上提示没能换助手，下面是原因",
-    setup: ({ on }) => on("Handoff", { fail: "RuntimeFailed", message: "新的助手启动失败" }),
+    id: "input-toast-handoff", title: "换 Agent 失败", look: "右上提示没能换 Agent，下面是原因",
+    setup: ({ on }) => on("Handoff", { fail: "RuntimeFailed", message: "新的 Agent 启动失败" }),
     async open(s) {
       const domo = await sessionId(s, "Domo：官网改版");
       await s.chat(domo);
@@ -337,9 +337,9 @@ const toasts: DesignState[] = [
       await s.see(s.t("error.handoff"));
     },
   },
-  remoteRun("input-remote-run-errors", "远程助手没开启", "换到另一台电脑的助手失败，提示还没开启", "RemoteExecutionDisabled"),
-  remoteRun("input-remote-run-errors-login", "远程助手未登录", "提示要去那台电脑上登录", "RuntimeNotLoggedIn"),
-  remoteRun("input-remote-run-errors-start", "远程助手启动失败", "提示那台电脑上启动失败，带原因", "CodexRemoteFailed"),
+  remoteRun("input-remote-run-errors", "远程 Agent 没开启", "换到另一台电脑的 Agent 失败，提示还没开启", "RemoteExecutionDisabled"),
+  remoteRun("input-remote-run-errors-login", "远程 Agent 未登录", "提示要去那台电脑上登录", "RuntimeNotLoggedIn"),
+  remoteRun("input-remote-run-errors-start", "远程 Agent 启动失败", "提示那台电脑上启动失败，带原因", "CodexRemoteFailed"),
   {
     id: "input-toast-unattended", title: "自动放行开关失败", look: "右上提示没能开启自动放行",
     setup: ({ on }) => on("SetUnattended", { fail: "Internal", message: "写入对话记录时出错" }),
@@ -394,10 +394,10 @@ const toasts: DesignState[] = [
     },
   },
   {
-    id: "input-toast-hand-to-agent", title: "交给助手失败", look: "进了新对话，右上提示没能交给助手",
-    setup: ({ on }) => on("SendTurn", { fail: "RuntimeFailed", message: "助手没有响应" }),
+    id: "input-toast-hand-to-agent", title: "交给 Agent 失败", look: "进了新对话，右上提示没能交给 Agent",
+    setup: ({ on }) => on("SendTurn", { fail: "RuntimeFailed", message: "Agent 没有响应" }),
     async open(s) {
-      await s.until(() => useApp.getState().hosts[LOCAL_HOST]!.runtimes.length, "助手列表");
+      await s.until(() => useApp.getState().hosts[LOCAL_HOST]!.runtimes.length, "Agent 列表");
       await handUpdateFailureToAgent(LOCAL_HOST, s.local.runtime("rt-codex"), "rt-claude", "npm error code EACCES");
       await s.see(s.t("error.handToAgent"));
     },
@@ -552,9 +552,9 @@ const nav: DesignState[] = [
     },
   },
   {
-    id: "input-cli-update-task", title: "让助手排查更新失败", look: "新对话里已经发出带报错内容的分析请求",
+    id: "input-cli-update-task", title: "让 Agent 排查更新失败", look: "新对话里已经发出带报错内容的分析请求",
     async open(s) {
-      await s.until(() => useApp.getState().hosts[LOCAL_HOST]!.runtimes.length, "助手列表");
+      await s.until(() => useApp.getState().hosts[LOCAL_HOST]!.runtimes.length, "Agent 列表");
       await handUpdateFailureToAgent(LOCAL_HOST, s.local.runtime("rt-codex"), "rt-claude", "npm error code EACCES\nnpm error path /usr/local/lib/node_modules");
       selectSession(useApp.getState().selectedId);
       await s.see("EACCES");

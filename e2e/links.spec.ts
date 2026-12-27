@@ -180,7 +180,7 @@ test("点文件打开文件面板并定位，Git 图标打开 Git 面板，用�
       await expect(steps.getByRole("link")).toHaveCount(0);
 
       const usage = page.getByRole("button", { name: "用量", exact: true });
-      const range = page.getByRole("region", { name: "用量" }).frameLocator("iframe").getByRole("button", { name: "30 天" });
+      const range = page.getByRole("region", { name: "用量" }).frameLocator("iframe").getByRole("button", { name: "30 天", exact: true });
       await usage.click();
       await expect(range).toHaveAttribute("aria-pressed", "false");
       await range.click();

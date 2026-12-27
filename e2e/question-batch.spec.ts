@@ -229,7 +229,7 @@ test("真实 daemon · 开启后普通对话和 Domo 主对话用同一种提问
     const toggle = async (enabled: boolean) => {
       await page.getByRole("button", { name: "设置", exact: true }).click();
       if (!enabled) await expect(page.getByRole("button", { name: "对话", exact: true })).toHaveAccessibleDescription("1 件需要你");
-      await page.getByRole("button", { name: "助手", exact: true }).click();
+      await page.getByRole("button", { name: "Agent", exact: true }).click();
       const cards = page.getByRole("checkbox", { name: "使用统一提问卡" });
       await expect(cards).toBeEnabled();
       await expect(cards).toBeChecked({ checked: !enabled });

@@ -9,12 +9,11 @@ import { Kbd } from "@/components/ui/kbd";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { modeLabel } from "@/lib/session-config";
 import { relativePath } from "@/lib/steps";
 import { tenonTool } from "@/lib/tenon-tools";
 import type { SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
+import { grantText, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -59,8 +58,7 @@ function acceptsKey(event: KeyboardEvent, { frame, composer, sentAt }: KeyScope)
   }
   // 刚按回车发出一句话，输入框已经空了，紧接着的回车多半是连按。
   if (performance.now() - sentAt.current < KEY_DELAY_MS) return false;
-  // 焦点在空输入框里按数字多半是要打字，不当成选择。
-  return target === document.body || (target === field && !/^\d$/.test(event.key));
+  return target === document.body || target === field;
 }
 
 interface Decision {
@@ -70,7 +68,9 @@ interface Decision {
   run(): Promise<void>;
 }
 
-/** 选项按钮和快捷键：回车是“允许一次”，Esc 是“拒绝”，数字是第几个选项。 */
+/** 选项按钮和快捷键：回车是“本次允许”，Esc 是“拒绝”。 */
+const KEYS: Record<string, string> = { allowOnce: "↵", deny: "Esc" };
+
 function Decisions({ options, active, keys, disabled }: { options: Decision[]; active: boolean; keys?: KeyScope; disabled: boolean }) {
   const [busy, setBusy] = useState(false);
   const run = async (option: Decision) => {
@@ -86,8 +86,7 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
     latest.current = (event) => {
       if (disabled || busy || !keys || !acceptsKey(event, keys)) return;
       const option = event.key === "Enter" ? options.find(({ id }) => id === "allowOnce")
-        : event.key === "Escape" ? options.find(({ id }) => id === "deny")
-          : /^[1-9]$/.test(event.key) ? options[Number(event.key) - 1] : undefined;
+        : event.key === "Escape" ? options.find(({ id }) => id === "deny") : undefined;
       if (!option) return;
       event.preventDefault();
       event.stopPropagation();
@@ -107,13 +106,13 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      {options.map((option, at) => (
+      {options.map((option) => (
         <Button
           key={option.id} title={option.title} disabled={disabled || busy} onClick={() => void run(option)}
           variant={option.id === "allowOnce" ? "primary" : "secondary"}
         >
           {option.label}
-          {keys && <Kbd aria-hidden>{option.id === "allowOnce" ? "↵" : option.id === "deny" ? "Esc" : at + 1}</Kbd>}
+          {keys && KEYS[option.id] && <Kbd aria-hidden>{KEYS[option.id]}</Kbd>}
         </Button>
       ))}
     </div>
@@ -156,7 +155,7 @@ const RULE_LABEL = {
 } as const;
 const SCOPE_LABEL = { session: "approval.scopeSession", project: "approval.scopeProject", user: "approval.scopeUser" } as const;
 
-/** 选了不只允许一次的选项后，助手会记住什么、对哪个范围生效。 */
+/** 选了不只允许一次的选项后，Agent 会记住什么、对哪个范围生效。 */
 function GrantNote({ grant }: { grant: ApprovalGrant }) {
   const t = useT();
   const what = [
@@ -186,6 +185,8 @@ interface RequestProps {
 export function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem }) {
   const t = useT();
   const tool = useParentTool(rest.sessionId, item.parentItemId);
+  const cut = useSlice(rest.sessionId, slice => slice.truncatedItems);
+  const incomplete = item.detailsOmitted || cut?.includes(item.id) || cut?.includes(item.parentItemId);
   const root = useProjectRoot(rest.sessionId);
   const diffs = item.diffs ?? tool?.content.filter((content) => content.type === "diff") ?? [];
   return (
@@ -213,7 +214,8 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
       </div>
       {tool && <ToolDetails tool={tool} />}
       {item.grant && <GrantNote grant={item.grant} />}
-      <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id)).map((id) => ({
+      {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}
+      <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id) && (!incomplete || id === "deny" || id === "cancel")).map((id) => ({
         id, label: t(`approval.${id}`), run: () => decideApproval(rest.sessionId, item.id, id),
       }))} />
     </Collapsible.Root>
@@ -223,19 +225,18 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
 export function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationItem }) {
   const t = useT();
   const { delegation } = item;
-  const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
+  const ask = useApp((state) => grantText(state, delegation));
   const supported = useApp((state) => sessionHost(state, rest.sessionId)?.features.sessionCollaboration);
-  const ask = delegation.permissionRequest!;
+  const incomplete = useSlice(rest.sessionId, slice => slice.truncatedItems?.includes(item.id));
   return (
     <>
       <div className="mt-2 mb-3 min-h-0 space-y-1 overflow-y-auto">
-        <p className="text-fg">{t("delegation.morePermission", {
-          from: modeLabel(ask.parentMode), harness: runtime, to: modeLabel(ask.requestedMode),
-        })}</p>
+        <p className="text-fg">{ask}</p>
         <p className="selectable text-ui whitespace-pre-wrap text-fg-muted">{item.task}</p>
       </div>
-      <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).map((id) => ({
-        id, label: t(`delegation.${id}`), run: () => decideDelegation(rest.sessionId, delegation.id, id),
+      {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}
+      <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).filter(id => !incomplete || id === "deny").map((id) => ({
+        id, label: t(`approval.${id}`), run: () => decideDelegation(rest.sessionId, delegation.id, id),
         ...(id === "allowSession" ? { title: t("delegation.sessionHint") } : {}),
       }))} />
     </>

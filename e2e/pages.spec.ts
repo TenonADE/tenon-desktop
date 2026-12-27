@@ -29,6 +29,8 @@ test("模拟 daemon · 设置、插件和用量共用页标题样式，与各自
     const measure = async (heading: Locator, body: Locator) => {
       await expect(heading).toBeVisible();
       await expect(body).toBeVisible();
+      // 直接检查整窗背景，外观设置里的预览块也使用相同的渐变。
+      await expect(page.getByRole("main").locator("..")).toHaveCSS("background-image", /radial-gradient/);
       const title = (await heading.boundingBox())!;
       const content = (await body.boundingBox())!;
       expect(Math.abs(title.x - content.x)).toBeLessThanOrEqual(2);
@@ -91,10 +93,10 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await expect(memory).toContainText("内置");
     await expect(memory).toContainText("v0.1.0");
     await expect(memory).toContainText("已停用");
-    await expect(memory).toContainText("让助手记住你的偏好和项目约定");
+    await expect(memory).toContainText("让 Agent 记住你的偏好和项目约定");
     const superAgent = list.getByRole("listitem", { name: "插件 Domo" });
     await expect(superAgent).toContainText("运行中");
-    await expect(superAgent).toContainText("拆任务、派给助手");
+    await expect(superAgent).toContainText("拆任务、派给 Agent");
     // 其他插件没有用途一行。
     await expect(list.getByRole("listitem", { name: "插件 Checks" })).not.toContainText("用途");
 
@@ -151,7 +153,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(page.getByRole("dialog", { name: "对话概览" })).toHaveCount(0);
 
     // 各分类可切换。
-    await expect(sections(page)).toHaveText(["通用", "外观", "快捷键", "更新", "电脑与连接", "助手", "Domo 与交办", "日志"]);
+    await expect(sections(page)).toHaveText(["通用", "外观", "快捷键", "更新", "电脑与连接", "Agent", "搭档", "Domo 与交办", "日志"]);
     await expect(view.getByRole("heading", { name: "通用", level: 3 })).toBeVisible();
     await expect(view.getByRole("combobox", { name: "语言" })).toBeVisible();
     await shot(page, "pages-settings-general-zh");
@@ -159,19 +161,19 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(view.getByRole("heading", { name: "外观", level: 3 })).toBeVisible();
     await expect(view.getByRole("radio", { name: "浅色" })).toBeVisible();
     await shot(page, "pages-settings-appearance-zh");
-    await section(page, "助手").click();
-    await expect(view.getByRole("heading", { name: "助手", level: 3 })).toBeVisible();
-    const claude = view.getByRole("list", { name: "已发现的助手" }).getByRole("listitem", { name: "claude/personal" });
+    await section(page, "Agent").click();
+    await expect(view.getByRole("heading", { name: "Agent", level: 3 })).toBeVisible();
+    const claude = view.getByRole("list", { name: "已发现的 Agent" }).getByRole("listitem", { name: "claude/personal" });
     await expect(claude).toBeVisible();
     await shot(page, "pages-settings-assistant-zh");
     // 钻入二级详情页，按 Esc 先退回一级列表。
     await claude.getByRole("button").click();
-    await expect(view.getByRole("button", { name: "助手" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Agent" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(claude).toBeVisible();
     await section(page, "Domo 与交办").click();
     await expect(view.getByRole("heading", { name: "Domo 与交办", level: 3 })).toBeVisible();
-    await expect(view.getByRole("checkbox", { name: "允许助手交办任务" })).toBeChecked();
+    await expect(view.getByRole("checkbox", { name: "允许 Agent 交办任务" })).toBeChecked();
     await expect(view.getByRole("checkbox", { name: "Domo 审批" })).toBeChecked();
     await shot(page, "pages-settings-delegation-zh");
     await section(page, "更新").click();
@@ -220,7 +222,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await page.keyboard.press("ControlOrMeta+n");
     await expect(page.getByRole("heading", { name: /^(早上好|下午好|晚上好|夜深了)/ })).toBeVisible();
     await search("对话概览");
-    await expect(palette.getByText("没有找到。这里搜对话标题、项目名称，以及你和助手说过的话，不搜命令输出、代码改动和思考过程")).toBeVisible();
+    await expect(palette.getByText("没有找到。这里搜对话标题、项目名称，以及你和 Agent 说过的话，不搜命令输出、代码改动和思考过程")).toBeVisible();
     await expect(palette.getByRole("option")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
@@ -269,12 +271,12 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
     await section(page, "Appearance").click();
     await expect(view.getByRole("heading", { name: "Appearance", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-appearance-en-dark");
-    await section(page, "Assistants").click();
-    await expect(view.getByRole("heading", { name: "Assistants", level: 3 })).toBeVisible();
+    await section(page, "Agents").click();
+    await expect(view.getByRole("heading", { name: "Agents", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-assistant-en-dark");
     await section(page, "Domo & delegation").click();
     await expect(view.getByRole("heading", { name: "Domo & delegation", level: 3 })).toBeVisible();
-    await expect(view.getByRole("checkbox", { name: "Let assistants delegate tasks" })).toBeChecked();
+    await expect(view.getByRole("checkbox", { name: "Let agents delegate tasks" })).toBeChecked();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await noOverflow(page);
     await shot(page, "pages-settings-760");

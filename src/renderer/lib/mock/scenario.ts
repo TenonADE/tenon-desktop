@@ -10,6 +10,7 @@ import type {
   InputCommand,
   JsonValue,
   ListCommands,
+  Partner,
   PluginActivityItem,
   PluginInfo,
   PluginManifest,
@@ -122,10 +123,23 @@ function demoRuntimes(now: number): Runtime[] {
       discoveryStatus: "not-installed", capabilities: { ...bare, permissionModes: ["full-access"], defaultPermissionMode: "full-access" },
     }),
     runtime("rt-grok", "grok", { discoveryStatus: "failed", cliVersion: "1.0.116", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], discoveryError: "启动超时：10 秒内没有完成 ACP 握手" }),
+    runtime("rt-cursor", "cursor", {
+      discoveryStatus: "ready", models: [{ id: "auto", label: "Auto", optionDescriptors: [] }],
+      capabilities: { ...capabilities, quotaReport: true },
+      quota: { windows: [{ id: "monthly", label: "每月", usedRatio: 0.75, resetsAt: now + 72 * HOUR, source: "response", updatedAt: now }] },
+    }),
   ];
 }
 
-// 其他电脑：MacBook 给本机完全档，三个助手依次是支持远程执行且已开启、支持但没开启、不支持；实验机只给只读档。
+const partners: Partner[] = [
+  { id: "pt-review", name: "代码审查", runtimeId: "rt-codex", config: { modelId: "gpt-6.3-astra", options: { effort: "high" }, permissionMode: "approval-required" },
+    description: "只读审查改动，找出会出错的地方", instructions: "只看不改，按严重程度列出问题，每条写明在哪个文件、怎么触发。" },
+  { id: "pt-ui", name: "界面开发", runtimeId: "rt-claude", config: { modelId: "opus", options: { effort: "medium" } },
+    description: "写桌面端界面，改完附上深浅两张截图", instructions: "只用语义颜色，文案同时写中文和英文。" },
+  { id: "pt-lookup", name: "查资料", runtimeId: "rt-claude", config: { modelId: "haiku" } },
+];
+
+// 其他电脑：MacBook 给本机完全档，三个 Agent 依次是支持远程执行且已开启、支持但没开启、不支持；实验机只给只读档。
 export const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const LAB = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const onMacbook: RemoteTarget = { peerId: MACBOOK };
@@ -578,7 +592,7 @@ const probe: PluginManifest = {
 
 const demoFiles = ["README.md", "package.json", "src/app.tsx", "src/lib/client.ts", "src/lib/client.test.ts", "docs/getting-started.md"];
 
-/** 与真实 daemon 一样，按任务或草稿选的助手列出命令。 */
+/** 与真实 daemon 一样，按任务或草稿选的 Agent 列出命令。 */
 const listCommands = (d: MockDaemon, { sessionId, runtimeId, remote }: ListCommands): CommandList => {
   const session = sessionId ? d.sessions.get(sessionId)!.session : undefined;
   const assistant = d.runtimes.find((item) => item.id === (runtimeId ?? session?.runtimeId));
@@ -693,10 +707,17 @@ export function createDemoDaemon(macbook: MockDaemon, empty = false): MockDaemon
     device,
     projects,
     runtimes: demoRuntimes(now),
+    importable: [
+      { runtimeId: "rt-claude", nativeSessionId: "cache", title: "优化图片缓存", updatedAt: now - 5 * 60_000, cwd: "/Users/demo/Developer/tenon", worktree: false },
+      { runtimeId: "rt-codex", nativeSessionId: "sidebar", title: "调整侧栏间距", updatedAt: now - HOUR, cwd: "/Users/demo/Developer/tenon-ui", worktree: true, branch: "feat/ui" },
+      { runtimeId: "rt-claude", nativeSessionId: "retry", title: "补上断线重连测试", updatedAt: now - 3 * HOUR, cwd: "/Users/demo/Developer/tenon", worktree: false },
+      { runtimeId: "rt-claude", nativeSessionId: "home", title: "调整首页布局", updatedAt: now - HOUR, cwd: "~/Developer/website", worktree: false },
+      { runtimeId: "rt-cursor", nativeSessionId: "theme", title: "修复深色主题", updatedAt: now - 2 * HOUR, cwd: "~/Developer/website", worktree: false },
+    ],
     runStartDelayMs: 900,
-    features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
-      lanControl: true, relayControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true },
+    features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, sessionImport: true, builtinPlugins: true,
+      lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
+      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true, partners: true },
     files: demoFiles,
     remoteRuntimes: empty ? [] : remoteRuntimes,
     // 任选一个目录都预览为 Probe。
@@ -734,7 +755,7 @@ export function createDemoDaemon(macbook: MockDaemon, empty = false): MockDaemon
       void play(d, sessionId, turn.id, topicOf && !turn.text.includes("按计划") ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
         .then(() => {
           const { runtimeId, remote } = d.sessions.get(sessionId)!.session;
-          // 用其他电脑上的助手时，额度是那台电脑的，本机列表里没有。
+          // 用其他电脑上的 Agent 时，额度是那台电脑的，本机列表里没有。
           if (!remote) reportQuota(runtimeId);
         });
     },
@@ -781,6 +802,7 @@ export function createDemoDaemon(macbook: MockDaemon, empty = false): MockDaemon
       },
     },
   });
+  if (!empty) d.partners = partners;
   const claude = { projectId: "p-tenon", runtimeId: "rt-claude" };
   const codex = { projectId: "p-site", runtimeId: "rt-codex" };
   const asClaude = { r1: "rt-claude" };
@@ -894,6 +916,27 @@ export function createDemoDaemon(macbook: MockDaemon, empty = false): MockDaemon
       },
       task,
       notification: "after_turn",
+    },
+  });
+  // 同一轮派给搭档的活，已经做完。
+  const { id: partnerId, name: partnerName, config: partnerConfig, runtimeId: partnerRuntime, instructions } = partners[0]!;
+  const reviewTask = "审查基准脚本的改动，确认统计口径没变。";
+  const reviewed = d.createSession("p-tenon", partnerRuntime, {
+    title: "审查基准脚本", config: partnerConfig, partner: { id: partnerId, name: partnerName, instructions },
+    delegatedFrom: { sessionId: f, delegationId: "dl-review" },
+  }).id;
+  d.startRun(reviewed);
+  void seed(reviewed, reviewTask, [{ say: "没有发现问题，统计口径和改动前一致。" }]);
+  d.append(f, {
+    type: "ItemAdded",
+    item: {
+      type: "delegation", id: d.id("work"), turnId: turn.id, status: "completed", task: reviewTask, notification: "after_turn",
+      delegation: {
+        type: "Delegation", id: "dl-review", rootSessionId: f, parentSessionId: f, childSessionId: reviewed, depth: 1,
+        deviceId: device.id, runtimeId: partnerRuntime, projectId: "p-tenon", state: "completed", permissionMode: "approval-required", revision: 1,
+        partner: { id: partnerId, name: partnerName },
+      },
+      receipt: { turnId: turn.id, revision: 1, status: "completed", text: "没有发现问题，统计口径和改动前一致。", deliveredToTurnId: "t2" },
     },
   });
   d.append(f, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId: turn.id, status: "completed", text: "已委派，跑完会回报。" } });
@@ -1019,7 +1062,7 @@ export function createDemoDaemon(macbook: MockDaemon, empty = false): MockDaemon
   checkedTurn(onMac.id, "登录页按钮在暗色主题下看不清，修一下", "已把按钮前景色改为 `--fg-on-accent`，暗色下对比度 7.1:1。");
   checkedTurn(onMac.id, "顺便把输入框边框也调一下", "边框改用 `--line-strong`。", "failed");
 
-  // 同一个对话换过电脑：先在本机，再用 MacBook 上的助手，最后回到本机。历史里每段标出运行的机器。
+  // 同一个对话换过电脑：先在本机，再用 MacBook 上的 Agent，最后回到本机。历史里每段标出运行的机器。
   const moved = history("p-tenon", "rt-claude", "交接：本机 → MacBook → 本机");
   const first = d.startTurn(moved, "读一下 README，列出待办", undefined, false).turn;
   reply(moved, first.id, "README 里有三条待办：补测试、整理脚本、更新截图。");
@@ -1069,7 +1112,7 @@ function date(d: MockDaemon): void {
   });
 }
 
-/** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。用其他电脑助手的会话和直连会话分别演示。 */
+/** 两台电脑刻意使用相同的项目、仓库和 Runtime ID。用其他电脑 Agent 的会话和直连会话分别演示。 */
 export function createDemoHosts() {
   const macbook = demoRemote("MacBook");
   const local = createDemoDaemon(macbook);
@@ -1090,7 +1133,7 @@ export function createDemoHosts() {
   const review = [...local.sessions.values()].find((s) => s.session.title === "受托：运行迁移（上级判断中）")!.session.id;
   const decided = seedBoard(local, "root", review, { peerId: MACBOOK, sessionId: child.id });
   seedRelease(local, device.id, { peerId: MACBOOK, sessionId: child.id });
-  seedTopics(local);
+  seedTopics(local, device.id);
   seedDomos(local);
   void macbook.request(child.id, {
     type: "approval", id: "ap-device", turnId: turn.id, parentItemId: "tool-device", status: "pending",
@@ -1144,7 +1187,7 @@ export function demoRemote(name: string) {
       inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old, sessionOrganization: name !== "studio" },
     commands: {
       ...updates.commands,
-      // 启动助手才能列出，比本机慢一些。
+      // 启动 Agent 才能列出，比本机慢一些。
       ListCommands: async (command) => { await sleep(300); return listCommands(remote, command); },
       // 任务在自己的 worktree 里，比登记的目录多一个文件。
       SearchFiles: ({ sessionId, query }) => ({ type: "FileMatches",
