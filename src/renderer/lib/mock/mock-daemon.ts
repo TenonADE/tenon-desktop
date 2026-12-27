@@ -154,6 +154,7 @@ interface Connection {
 
 export interface MockDaemonOptions {
   device?: Device;
+  relayTier?: Welcome["relayTier"];
   /** Welcome 里返回的跨机能力；省略时模拟不支持跨机的旧 daemon。 */
   features?: PeerFeatures;
   /** 省略时模拟不提供版本的旧 daemon。 */
@@ -992,6 +993,7 @@ export class MockDaemon {
         type: "Welcome",
         versions: PROTOCOL_VERSIONS,
         version: PROTOCOL_VERSIONS.max,
+        relayTier: this.options.relayTier,
         ...(this.device ? { device: this.device } : {}),
         ...(this.options.daemon ? { daemon: this.options.daemon } : {}),
         ...(this.options.features ? { features: this.options.features } : {}),

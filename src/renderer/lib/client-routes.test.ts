@@ -106,6 +106,27 @@ it("打洞失败后再连 relay，直连恢复后切过去，会话从处理到�
   client.stop();
 });
 
+it("普通中转升级直连时等发送中的请求结清，不主动中断，也不重复发送", async () => {
+  const { client, openRelay, last, session, requests } = setup({ relayService: true });
+  await openRelay();
+  const relay = last("relay");
+  client.relayTier = "ordinary";
+  relay.held = [];
+  const task = client.request({ type: "SendTurn", sessionId: session.id, text: "你好" });
+  const { requestId } = requests(relay, "SendTurn")[0]!;
+  await last("direct").open();
+  expect(client.route).toBe("direct");
+  expect(relay.closed).toBe(false);
+  relay.receive({ type: "Response", requestId, result: {
+    type: "Turn", id: "t", runId: "r", text: "你好", status: "running", config: {},
+  } });
+  await expect(task).resolves.toMatchObject({ id: "t" });
+  await settle();
+  expect(requests(last("direct"), "SendTurn")).toEqual([]);
+  expect(relay.closed).toBe(true);
+  client.stop();
+});
+
 it("旧连接断开时，插件动作等重复执行会有影响的命令不重发，报连接断开", async () => {
   const { client, openRelay, last, requests } = setup({ plugins: true, builtinPlugins: true, projectRemoval: true });
   await openRelay();

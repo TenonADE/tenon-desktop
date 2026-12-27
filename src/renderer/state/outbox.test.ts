@@ -70,6 +70,19 @@ beforeEach(() => {
 afterEach(() => { stopClients(); vi.unstubAllGlobals(); });
 
 describe("进行中说话", () => {
+  it("普通中转切走会话后仍收到当前轮结束，队列里的文字只发一次", async () => {
+    await setup(false);
+    updateHost("local", { relayTier: "ordinary" });
+    selectSession(id);
+    await say("下一条", true);
+    expect(queue()).toEqual(["下一条"]);
+    selectSession(null);
+    finish();
+    await until(() => said().length === 2);
+    expect(said()).toEqual(["第一句", "下一条"]);
+    await until(() => queue().length === 0);
+  });
+
   it("能插话时进当前这一轮，⌘回车排到之后", async () => {
     await setup();
     const turn = activeTurn();
@@ -883,6 +896,22 @@ describe("附件", () => {
     await sendInput(id);
     await until(() => said().length === 2);
     expect(said()[1]).toBe("一起发\n新草稿");
+  });
+
+  it("退回普通中转时保存附件草稿，恢复完整中转后原样发送", async () => {
+    await setup();
+    const attachment = await attach("one");
+    const host = state().hosts.local;
+    updateHost(host.id, { relayTier: "ordinary", features: { ...host.features, attachments: false } });
+    await sendInput(id);
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining("普通中转不传附件"));
+    expect(files()).toEqual([attachment]);
+    expect(said()).toEqual(["第一句"]);
+    updateHost(host.id, { relayTier: "full", features: host.features });
+    await sendInput(id);
+    await until(() => files().length === 0);
+    expect(daemon.received.some(m => m.type === "Request" &&
+      (m.command.type === "SteerTurn" || m.command.type === "SendTurn") && m.command.attachments?.includes(attachment.id))).toBe(true);
   });
 
   it("旧版本不收附件，也不能发送已存在的附件草稿", async () => {

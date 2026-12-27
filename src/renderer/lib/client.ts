@@ -680,7 +680,8 @@ export class ProtocolClient {
     this.relayTier = welcome.relayTier;
     if (changed) {
       for (const id of this.subscriptions.keys()) this.unsubscribe(id);
-      if (old) this.drop(old, t("client.closed"));
+      // 普通中转升级直连时，旧连接仍要等在途写请求返回，避免主动取消已经开始的轮次。
+      if (old && this.relayTier === "ordinary") this.drop(old, t("client.closed"));
     }
     if (this.features.heartbeat) next.transport!.heartbeat?.();
     this.everOpened = true;

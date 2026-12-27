@@ -67,14 +67,15 @@ export function Injections({ value }: { value: SessionInjections | undefined }) 
 export function useUnattended(sessionId: string) {
   const t = useT();
   const session = useApp((state) => state.sessions[sessionId]?.session);
+  const restricted = useApp((state) => sessionHost(state, sessionId)?.relayTier === "ordinary") && !session?.unattended;
   const [intro, setIntro] = useState(false);
   return {
     toggle: (
       <Toggle
         label={t("session.unattended")}
-        description={t(session?.readOnly ? "session.unattendedChild" : "session.unattendedDesc")}
+        description={t(session?.readOnly ? "session.unattendedChild" : restricted ? "session.unattendedRelay" : "session.unattendedDesc")}
         checked={session?.unattended ?? false}
-        disabled={session?.readOnly}
+        disabled={session?.readOnly || restricted}
         onChange={(enabled) => {
           if (enabled && !introSeen()) setIntro(true);
           else void setUnattended(sessionId, enabled);
@@ -83,7 +84,7 @@ export function useUnattended(sessionId: string) {
     ),
     intro: (
       <UnattendedIntro
-        open={intro}
+        open={intro && !restricted}
         onCancel={() => setIntro(false)}
         onConfirm={() => {
           localStorage.setItem(INTRO_KEY, "1");

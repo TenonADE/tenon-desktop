@@ -69,8 +69,9 @@ async function upload(id: string, job: Upload): Promise<void> {
   } catch (error) {
     const current = uploads.getState()[id];
     if (!current) return;
-    const status = useApp.getState().hosts[hostId]?.connection.status;
-    if (status === "reconnecting" || status === "connecting") {
+    const host = useApp.getState().hosts[hostId];
+    const status = host?.connection.status;
+    if (status === "reconnecting" || status === "connecting" || host?.relayTier === "ordinary") {
       uploads.setState({ [id]: { ...current, waiting: true } });
     } else {
       uploads.setState({ [id]: { ...current, status: { ...current.status, error: attachmentError(error) } } });
@@ -139,7 +140,7 @@ export function attachFiles(key: string, files: File[]): boolean {
   const attachments = [...(input.attachments ?? [])];
   const jobs: Record<string, Upload> = {};
   for (const file of files) {
-    const reason = !supported ? t("client.upgrade")
+    const reason = !supported ? t(host.relayTier === "ordinary" ? "attach.ordinary" : "client.upgrade")
       : !file.size || !file.name ? t("file.empty")
       : file.size > MAX_FILE ? t("file.large")
       : attachments.length >= MAX_ATTACHMENTS ? t("file.count") : undefined;
