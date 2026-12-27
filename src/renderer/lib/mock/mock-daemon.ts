@@ -27,6 +27,7 @@ import {
   type ForkSession,
   type Handoff,
   type HandoffPreview,
+  type ImportableSession,
   type Injection,
   type Message,
   type MessageMatches,
@@ -160,6 +161,7 @@ export interface MockDaemonOptions {
   /** 省略时模拟不提供版本的旧 daemon。 */
   daemon?: Welcome["daemon"];
   projects?: Project[];
+  importable?: ImportableSession[];
   runtimes?: Runtime[];
   /** 收到 SendTurn 后要播放的内容；不提供时只记录 TurnStarted 和用户消息。 */
   onTurn?(sessionId: string, turn: Turn, signal: AbortSignal): void;
@@ -1019,7 +1021,7 @@ export class MockDaemon {
     if (receipt) return this.deliver(connection, { type: "Response", requestId, result: receipt });
     try {
       const result = this.handle(connection, message.command);
-      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff"].includes(message.command.type)) this.receipts.set(requestId, result as CommandResult);
+      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff", "ImportSession"].includes(message.command.type)) this.receipts.set(requestId, result as CommandResult);
       if (result instanceof Promise) {
         result.then((value) => this.deliver(connection, { type: "Response", requestId, result: value }), fail);
       } else this.deliver(connection, { type: "Response", requestId, result });
@@ -1274,6 +1276,40 @@ export class MockDaemon {
           .filter((s) => command.includeArchived || !this.hidden(s))
           .reverse();
         return { type: "ListSessionsResult", sessions, ...(connection.activity && { activities: sessions.map(({ id }) => this.activityOf(id)) }) };
+      }
+      case "ListImportableSessions":
+      case "ImportSession": {
+        const project = this.projects.find(({ id }) => id === command.projectId);
+        if (!project || project.kind === "scratch") throw commandError("NotFound", "Unknown project");
+        const candidates = (this.options.importable ?? []).flatMap((row) => {
+          const target = this.projects.find((p) => (p.repository?.root ?? p.path) === row.cwd);
+          if (!target || target !== project && (!project.repository || project.repository.id !== target.repository?.id)) return [];
+          const runId = `import:${row.runtimeId}:${row.nativeSessionId}`;
+          const prior = [...this.sessions.values()].find((s) => s.session.importedRunId === runId);
+          return prior && !prior.session.archived ? [] : [{ row, target, runId, prior }];
+        });
+        if (command.type === "ListImportableSessions") {
+          return { type: "ListImportableSessionsResult", sessions: candidates.map(({ row }) => row), failedRuntimeIds: [] };
+        }
+        const { runtimeId, nativeSessionId } = command;
+        const entry = candidates.find(({ row }) => row.runtimeId === runtimeId && row.nativeSessionId === nativeSessionId);
+        if (!entry) throw commandError("NotFound", "External session not found");
+        const { row, target, runId, prior } = entry;
+        if (prior) {
+          this.unarchive(prior.session.id);
+          return prior.session;
+        }
+        const { title, updatedAt, cwd, branch, worktree } = row;
+        const session = this.createSession(target.id, runtimeId, {
+          title, updatedAt, importedRunId: runId, canDelegate: false, workspace: { path: cwd, branch, worktree },
+        });
+        const sessionId = session.id;
+        this.append(sessionId, { type: "RunStarted", run: { type: "Run", id: runId, sessionId, runtimeId, nativeSessionId, status: "running" } });
+        const { turn } = this.startTurn(sessionId, title, undefined, false);
+        this.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: this.id("msg"), turnId: turn.id, status: "completed", text: "改好了，相关测试都通过了。" } });
+        this.endTurn(sessionId, turn.id, "completed");
+        this.append(sessionId, { type: "RunEnded", runId, status: "completed" });
+        return session;
       }
       case "CreateSession": {
         if (command.remote) this.checkRemote(command.runtimeId, command.remote);

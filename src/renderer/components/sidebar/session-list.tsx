@@ -1,4 +1,4 @@
-import { FolderPlusIcon, FoldersIcon, NotePencilIcon, PencilSimpleIcon, PlugsIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, FolderPlusIcon, FoldersIcon, NotePencilIcon, PencilSimpleIcon, PlugsIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
@@ -11,7 +11,7 @@ import {
 } from "@/lib/sidebar-groups";
 import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
-import { canAddProject, LOCAL_HOST, savedGroups, sessionOnline, useApp, useRowStatuses } from "@/state/store";
+import { canAddProject, canImportSession, LOCAL_HOST, savedGroups, sessionOnline, useApp, useRowStatuses } from "@/state/store";
 import { ChatGroup, GroupItems, Urgent } from "./chat-group";
 import { startMove } from "./dialogs";
 import { Fold } from "./fold";
@@ -32,7 +32,7 @@ function PlacedTask({ node, computer = false, outside = false, ...row }: { node:
 }
 
 /** 项目行的菜单。同一仓库的几个工作树合在一行，各自修改和移除，一起换分组。 */
-function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder }) {
+function ProjectItems({ folder: { hostId, id: folderId, project: main } }: { folder: TaskFolder }) {
   const t = useT();
   const state = useApp();
   const host = state.hosts[hostId]!;
@@ -47,6 +47,11 @@ function ProjectItems({ folder: { hostId, id: folderId } }: { folder: TaskFolder
           <PencilSimpleIcon className="size-icon" />{members.length > 1 ? t("project.editOne", { name: project.name }) : t("project.edit")}
         </MenuItem>
       ))}
+      {canImportSession(host, main) && (
+        <MenuItem onClick={() => useShell.setState({ importing: { hostId, projectId: folderId } })}>
+          <DownloadSimpleIcon className="size-icon" />{t("project.import")}
+        </MenuItem>
+      )}
       {online && host.features.sessionOrganization && (
         <GroupMenu
           icon={<FoldersIcon className="size-icon" />} label={t("group.projects")} groups={savedGroups(state, "projects").filter(({ id }) => id !== current?.id)} current={current}

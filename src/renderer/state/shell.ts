@@ -55,6 +55,7 @@ interface ShellState {
   removingHost?: string;
   /** 正要移除的项目。 */
   removingProject?: { hostId: string; projectId: string };
+  importing?: { hostId: string; projectId: string };
   /** 正在新建 Domo，放在哪台电脑。 */
   newAgent?: string;
   /** 正在改名称和图标的电脑，带 projectId 时是它上面的项目。 */

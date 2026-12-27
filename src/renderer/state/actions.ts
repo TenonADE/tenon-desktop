@@ -3,6 +3,7 @@ import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
+  ImportableSession,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
@@ -775,6 +776,17 @@ export async function listArchived(): Promise<Session[]> {
 /** 在一台电脑上搜用户和助手说过的话，signal 中止时让它停下。 */
 export const searchMessages = async (hostId: string, search: Omit<SearchMessages, "type">, signal: AbortSignal) =>
   clientFor(hostId).request({ type: "SearchMessages", ...search }, undefined, signal);
+
+export const listImportableSessions = async (hostId: string, projectId: string, signal: AbortSignal) =>
+  clientFor(hostId).request({ type: "ListImportableSessions", projectId }, undefined, signal);
+
+export async function importSession(hostId: string, projectId: string, { runtimeId, nativeSessionId }: ImportableSession) {
+  const c = clientFor(hostId);
+  const session = await c.request({ type: "ImportSession", projectId, runtimeId, nativeSessionId });
+  if (!active(c)) throw new Error(t("client.notConnected"));
+  saveSessions(hostId, [session], "add");
+  return session;
+}
 
 export const listDirectory = (hostId: string, path?: string) =>
   clientFor(hostId).request({ type: "ListDirectory", path });
