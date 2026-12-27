@@ -7,7 +7,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatTime, quotaText, quotaTone } from "@/lib/runtime-status";
 import { elapsedText } from "@/lib/steps";
-import { compact, costLabel, freshInput, KEPT_REQUESTS, totalOf } from "@/lib/usage";
+import { compact, costLabel, formatCost, freshInput, KEPT_REQUESTS, totalOf } from "@/lib/usage";
 import { capitalize, useApp, useSlice } from "@/state/store";
 import { canRefreshContext, refreshBlocked, refreshContext, useRecords, useUsageState } from "@/state/usage";
 import { Bar, percent, useUsage } from "./usage";
@@ -113,7 +113,7 @@ function Tokens({ id, records }: { id: string; records: UsageRecord[] }) {
           </tbody>
         </table>
       )}
-      {cost !== undefined && <Line label={t(costKey)}>${cost.toFixed(cost < 1 ? 3 : 2)}</Line>}
+      {cost !== undefined && <Line label={t(costKey)}>{formatCost(cost)}</Line>}
       {total?.partialOutput && total.output !== undefined && <p className="mt-1.5 text-fg-subtle">{t("usage.partialOutput")}</p>}
       {records.length >= KEPT_REQUESTS && <p className="mt-1.5 text-fg-subtle">{t("usage.kept", { count: KEPT_REQUESTS })}</p>}
     </Section>

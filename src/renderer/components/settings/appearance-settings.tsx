@@ -56,7 +56,7 @@ function Preview() {
         </div>
         <div className="tn-message-meta mt-1">
           <CopyButton text={t("theme.previewReply")} label={t("steps.copyReply")} className="rounded-full" />
-          <span>{elapsedText(8000)}</span>
+          <span><time>14:21</time> · {t("turnStats.elapsed", { time: elapsedText(8000) })}</span>
         </div>
       </div>
     </SettingsGroup>

@@ -27,8 +27,14 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
   await withDesktop("mock", async (start) => {
     const page = await start();
     await open(page, "Claude 用量");
-    // 48 秒里有 12 秒在跑命令，速度只按剩下的 36 秒算。
-    await expect(stats(page)).toHaveText("48 秒 · 输出 3.5K token · 98 token/秒");
+    await expect(stats(page)).toHaveText(/^\d\d:\d\d · 用时 48 秒 · 会话累计 \$1\.28$/);
+    await expect(page.locator("[data-turn-stats]").first()).toHaveText(/^\d\d:\d\d · 用时 1 分 35 秒$/);
+    // 主行只显示时间和累计费用。悬停仍可查扣除 12 秒命令时间后的输出速度。
+    await stats(page).hover();
+    const output = page.getByText("输出 3.5K token · 98 token/秒", { exact: true });
+    await expect(output).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(output).toBeHidden();
     await shot(page, "turn-end");
     let popup = await details(page, /^上下文 37%/);
     for (const text of ["Messages", "后过期", "本轮", "整个对话", "缓存命中率", "$1.28", "有些请求没有报告输出"]) await expect(popup).toContainText(text);
@@ -47,6 +53,7 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
     await page.keyboard.press("Escape");
 
     await open(page, "Codex 用量");
+    await expect(stats(page)).toHaveText(/^\d\d:\d\d · 用时 48 秒$/);
     popup = await details(page, /^上下文/);
     await expect(popup).toContainText("缓存命中率");
     await expect(popup).not.toContainText("费用");
@@ -54,6 +61,7 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
     await page.keyboard.press("Escape");
 
     await open(page, "Pi 用量");
+    await expect(stats(page)).toHaveText(/ · 本次运行 \$0\.083$/);
     popup = await details(page, /^上下文/);
     await expect(popup).toContainText("费用（本次运行）$0.083");
     await page.keyboard.press("Escape");
@@ -134,7 +142,7 @@ test("模拟 daemon · 英文、深色和最小窗口", async () => {
     seedLanguage(join(home, "profile"), "en");
     const page = await start();
     await open(page, "Claude 用量");
-    await expect(stats(page)).toHaveText("48s · 3.5K output tokens · 98 tokens/s");
+    await expect(stats(page)).toHaveText(/^\d\d:\d\d · Took 48s · Session total \$1\.28$/);
     await details(page, /^Context 37%/);
     await shot(page, "details-en");
     await page.keyboard.press("Escape");
