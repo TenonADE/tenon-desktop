@@ -41,6 +41,13 @@ describe("toolSections", () => {
     }
   });
 
+  it("中转预览在首尾两段之间单独标明省略，完整的 1024 个字符不插入标记", () => {
+    const start = "🦊".repeat(512), end = "尾".repeat(512);
+    const tool = { ...lastTool("execute"), output: start + end, content: [] };
+    expect(toolSections(tool)[1]).toMatchObject({ text: start + end });
+    expect(toolSections({ ...tool, outputTruncated: true })[1]).toMatchObject({ text: start + "\n…\n" + end });
+  });
+
   it("命令、输出、退出码和引用分段", () => {
     expect(toolSections(lastTool("execute"))).toMatchObject([
       { type: "command", text: "pnpm test", cwd: "/projects/demo" },

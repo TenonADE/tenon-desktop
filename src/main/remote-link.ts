@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { hostname } from "node:os";
 import {
   ConnectionRejected, MAX_FRAME_BYTES, protectedRecordByteLength, publicKeyOf, SecureChannel,
-  type HostPeer, type PairingRelay,
+  parsePairingLink, type DialDirect, type DirectTransport, type HostPeer, type PairingRelay,
 } from "@tenonade/protocol/connection";
 import WebSocket from "ws";
 import type { DialFailure } from "../shared/bridge";
@@ -60,11 +62,11 @@ function open(url: string, protocols: string[], handshakeTimeout: number, unreac
 }
 
 /** 在刚打开的连接上完成加密握手。 */
-async function handshake(ws: WebSocket, closed: Promise<number>, secretKey: Uint8Array, target: Target) {
+async function handshake(ws: WebSocket | DirectTransport, closed: Promise<number>, secretKey: Uint8Array, target: Target) {
   const ready = Promise.withResolvers<HostPeer>();
   const utf8 = new TextDecoder("utf-8", { fatal: true });
   let onFrame: ((line: string) => void) | undefined;
-  const channel = new SecureChannel({
+  const channel = new SecureChannel(ws instanceof WebSocket ? {
     send: (bytes) => ws.send(bytes),
     onMessage(receive) {
       function message(data: Buffer, binary: boolean) {
@@ -74,7 +76,7 @@ async function handshake(ws: WebSocket, closed: Promise<number>, secretKey: Uint
       ws.on("message", message);
       return () => ws.off("message", message);
     },
-  }, {
+  } : ws, {
     role: "client", staticSecretKey: secretKey, name: computerName(), clientId: clientIdOf(secretKey),
     ...target,
     onReady: ready.resolve,
@@ -102,13 +104,16 @@ async function handshake(ws: WebSocket, closed: Promise<number>, secretKey: Uint
     const link: DaemonLink = {
       start(receive, onClose) {
         // Wi-Fi 切换或对端休眠时 TCP 不一定立即报告断开。
-        let alive = true;
-        ws.on("pong", () => { alive = true; });
-        let ping = setInterval(() => {
-          if (!alive) return ws.terminate();
-          alive = false;
-          ws.ping();
-        }, 15_000);
+        let ping: NodeJS.Timeout | undefined;
+        if (ws instanceof WebSocket) {
+          let alive = true;
+          ws.on("pong", () => { alive = true; });
+          ping = setInterval(() => {
+            if (!alive) return ws.terminate();
+            alive = false;
+            ws.ping();
+          }, 15_000);
+        }
         let silence: NodeJS.Timeout | undefined;
         onFrame = (line) => {
           silence?.refresh();
@@ -139,15 +144,81 @@ async function handshake(ws: WebSocket, closed: Promise<number>, secretKey: Uint
   }
 }
 
-/**
- * 同时连接所有地址和 relay，按连上的先后逐个握手，返回第一条握手成功的连接。
- *
- * 握手不能并行：同一份邀请只能用一次，后到的那条会被当成重复使用。
- * 对方明确拒绝时抛出 ConnectionRejected，其余失败抛出 DialError。
- */
+// 本机 App 自带的版本和源码目录都使用同一套原生拨号器。绝不从远端下发路径加载代码。
+async function nativeDirect(): Promise<DialDirect | undefined> {
+  const entry = process.versions.electron && !process.defaultApp
+    ? pathToFileURL(join(process.resourcesPath, "daemon/dist/api/direct-client.js"))
+    : new URL("../../../daemon/dist/api/direct-client.js", import.meta.url);
+  try {
+    return (await import(/* @vite-ignore */ entry.href)).dialDirect;
+  } catch {
+    // 未装原生模块的开发环境仍可以用普通中转。
+    return;
+  }
+}
+
+type Routes = { addresses: string[]; relay?: PairingRelay };
+type Connected = { host: HostPeer; link: DaemonLink; address?: string };
+
+/** 首次配对完整走一遍。重连由渲染层在直连和打洞都失败后才发起 relay 拨号。 */
 export async function openRemote(
-  { addresses, relay }: { addresses: string[]; relay?: PairingRelay }, secretKey: Uint8Array, target: Target, signal: AbortSignal,
-) {
+  { addresses, relay }: Routes, secretKey: Uint8Array, target: Target, signal: AbortSignal,
+  route: "auto" | "direct" | "relay" = "auto",
+): Promise<Connected> {
+  signal.throwIfAborted();
+  if (route !== "relay" && addresses.length) {
+    try {
+      return await openSockets({ addresses }, secretKey, target, signal);
+    } catch (error) {
+      if (!relay || !(error instanceof DialError)) throw error;
+    }
+  }
+  if (!relay) throw new DialError("unreachable");
+  if (route !== "relay") {
+    const dial = await nativeDirect();
+    signal.throwIfAborted();
+    try {
+      const ws = await dial?.(relay, { name: computerName(), staticSecretKey: secretKey, clientId: clientIdOf(secretKey) },
+        target, host => { target = { trustedHost: host }; }, signal);
+      if (ws) {
+        const cancel = () => ws.terminate();
+        signal.addEventListener("abort", cancel, { once: true });
+        try {
+          if (signal.aborted) cancel();
+          signal.throwIfAborted();
+          return await handshake(ws, ws.closed, secretKey, target);
+        } finally {
+          signal.removeEventListener("abort", cancel);
+        }
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      // 安装包的协议模块独立加载，不和 App 共享类对象。
+      if (error instanceof Error && error.name === "ConnectionRejected" && "reason" in error) {
+        throw new ConnectionRejected(error.reason as ConnectionRejected["reason"]);
+      }
+      if (error instanceof Error && error.message === "RelayLimited") throw new DialError("relayLimited");
+      if (!(error instanceof DialError)) throw error;
+    }
+    signal.throwIfAborted();
+    if (route === "direct") throw new DialError("unreachable");
+  }
+  const fallback = (as: Target) => openSockets({ addresses: [], relay }, secretKey, as, signal);
+  try {
+    return await fallback(target);
+  } catch (error) {
+    // 一次性邀请可能已在信令握手中消耗，回复却丢了。只用相同公钥核对已配对身份。
+    if ("pairingLink" in target && error instanceof ConnectionRejected && error.reason === "pairing_used") {
+      const { deviceId, publicKey } = parsePairingLink(target.pairingLink);
+      try { return await fallback({ trustedHost: { deviceId, publicKey } }); }
+      catch { signal.throwIfAborted(); }
+    }
+    throw error;
+  }
+}
+
+/** 多个已知地址并发打开，串行握手。数据中转始终单独拨号。 */
+async function openSockets({ addresses, relay }: Routes, secretKey: Uint8Array, target: Target, signal: AbortSignal) {
   signal.throwIfAborted();
   const candidates = [
     ...[...new Set(addresses)].map((address) => ({ address, ...open("ws://" + address, [], 5000, "unreachable") })),

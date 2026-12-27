@@ -113,6 +113,8 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
     await expect(settings.getByRole("img", { name: "配对二维码" })).toBeVisible();
     await expect(settings.getByText(/二维码和链接共用同一份邀请/)).toBeVisible();
     await expect(settings.getByLabel("生成的配对链接")).toHaveValue(/^tenon:\/\/pair\?/);
+    const invite = new URL(await settings.getByLabel("生成的配对链接").inputValue());
+    expect(invite.searchParams.get("relay")).toBe("wss://relay.tenon.fans");
     await expect(settings.getByText(/\d:\d\d 后过期/)).toBeVisible();
     await expect(settings.getByRole("button", { name: "复制链接" })).toBeEnabled();
     await shot(page, "computers-network");
@@ -154,71 +156,67 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
   });
 });
 
-test("模拟 daemon · relay：第一次填地址和令牌，令牌错误停下，换地址要令牌，改设置清掉邀请", async () => {
+test("模拟 daemon · relay：预填域名，普通中转免密钥，完整中继验密钥，切换域名清除凭据", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const settings = await openSettings(page, "电脑与连接");
     const relay = settings.getByRole("checkbox", { name: "允许其他设备通过 relay 连接这台" });
-    const url = settings.getByLabel("relay 地址");
-    const token = settings.getByLabel("访问令牌", { exact: true });
+    const full = settings.getByRole("checkbox", { name: "启用完整中继" });
+    const url = settings.getByLabel("中继域名");
+    const token = settings.getByLabel("中继密钥", { exact: true });
     const save = settings.getByRole("button", { name: "保存并开启" });
-    const edit = settings.getByRole("button", { name: "更换地址或令牌" });
-    await relay.click();
-    await expect(relay).not.toBeChecked();
-    await expect(token).toHaveAttribute("type", "password");
-    await expect(save).toBeDisabled();
-    await url.fill("wss://relay.example.com");
+    const edit = settings.getByRole("button", { name: "设置中继" });
+    await edit.click();
+    await expect(url).toHaveValue("relay.tenon.fans");
+    await expect(full).not.toBeChecked();
+    await expect(token).toHaveCount(0);
+    await url.fill("relay.example.com");
     await save.click();
-    await expect(settings.getByRole("alert")).toHaveText("需要填写访问令牌");
+    await expect(relay).toBeChecked();
+    await expect(settings.getByText("普通中转", { exact: true })).toBeVisible();
+    await expect(settings.getByText("wss://relay.example.com")).toBeVisible();
+    await shot(page, "computers-ordinary");
+
+    await edit.click();
+    await full.click();
+    await expect(token).toHaveAttribute("type", "password");
+    await save.click();
+    await expect(settings.getByRole("alert")).toHaveText("请填写此域名对应的中继密钥。");
     await token.fill("short");
     await save.click();
-    await expect(settings.getByRole("alert")).toContainText("地址或令牌格式不对");
+    await expect(settings.getByRole("alert")).toContainText("32 位");
     await expect(token).toHaveValue("");
     await token.fill("wrong".padEnd(32, "x"));
     await save.click();
-    await expect(relay).toBeChecked();
-    await expect(settings.getByText("正在连接", { exact: true })).toBeVisible();
-    await expect(settings.getByText("已停下", { exact: true })).toBeVisible();
-    await expect(settings.getByText(/访问令牌不对/)).toBeVisible();
-    await settings.getByRole("button", { name: "重试" }).click();
-    await expect(settings.getByText("正在连接", { exact: true })).toBeVisible();
-    await expect(settings.getByText("已停下", { exact: true })).toBeVisible();
-
+    await expect(settings.getByText(/密钥无效，正在使用普通中转/)).toBeVisible();
     await edit.click();
-    await expect(settings.getByText("已保存，要更换时重新填写。")).toBeVisible();
     await expect(token).toHaveValue("");
+    await token.scrollIntoViewIfNeeded();
+    await shot(page, "computers-full-key");
     await token.fill("x".repeat(32));
     await save.click();
-    await expect(settings.getByText("已连接", { exact: true })).toBeVisible();
-
-    // 没开内网也能邀请。换地址失败和关掉开关都会清掉已显示的邀请。
+    await expect(settings.getByText("完整中转", { exact: true })).toBeVisible();
     const qr = settings.getByRole("img", { name: "配对二维码" });
-    const generate = settings.getByRole("button", { name: "生成邀请" });
+    const generate = settings.getByRole("button", { name: "生成邀请", exact: true });
     await generate.click();
     await expect(qr).toBeVisible();
-    await expect(settings.getByText(/经 relay 连接，手机可以扫码/)).toBeVisible();
+    await expect(settings.getByText(/不必在同一网络/)).toBeVisible();
+    await expect(settings.getByLabel("生成的配对链接")).not.toHaveValue(/xxxxxxxx/);
     await shot(page, "computers-relay");
     await edit.click();
-    await url.fill("wss://other.example.com");
-    await expect(settings.getByText("换了地址，要重新填写令牌。")).toBeVisible();
+    await token.fill("x".repeat(32));
+    await url.fill("other.example.com");
+    await expect(token).toHaveValue("");
     await save.click();
-    await expect(settings.getByRole("alert")).toHaveText("需要填写访问令牌");
+    await expect(settings.getByRole("alert")).toHaveText("请填写此域名对应的中继密钥。");
+    await full.click();
+    await save.click();
     await expect(qr).toHaveCount(0);
-    await settings.getByRole("button", { name: "取消" }).click();
-    await generate.click();
-    await expect(qr).toBeVisible();
-    await settings.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" }).click();
-    await expect(qr).toHaveCount(0);
-    await generate.click();
-    await expect(settings.getByText(/否则经 relay 连接/)).toBeVisible();
-
-    // 关掉再开不用重填。
+    await expect(settings.getByText("普通中转", { exact: true })).toBeVisible();
     await relay.click();
     await expect(relay).not.toBeChecked();
-    await expect(qr).toHaveCount(0);
     await relay.click();
     await expect(settings.getByText("已连接", { exact: true })).toBeVisible();
-    await expect(url).toHaveCount(0);
   });
 });
 

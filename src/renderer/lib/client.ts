@@ -1,6 +1,6 @@
 // 协议客户端：握手、按 requestId 关联请求、带 cursor 订阅会话事件、用 Credit 控制背压、
 // 断线后按 cursor 重连补推、收到 SnapshotRequired 时拉快照。消息类型和解码都来自 @tenonade/protocol。
-// 各条途径同时拨号，先协商好的先用，之后换到更优的那条，见 adopt。上层不用管走的是哪条。
+// 先试已知地址和 WebRTC，失败后才拨业务中转。中转时继续尝试恢复直连。
 import {
   commandResultTypes,
   decodeMessage,
@@ -55,7 +55,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -217,6 +217,7 @@ export class ProtocolClient {
   features: Required<PeerFeatures> = negotiatePeerFeatures();
   /** 旧 daemon 不提供。 */
   daemon: Welcome["daemon"];
+  relayTier: Welcome["relayTier"];
   private readonly offered: Required<PeerFeatures>;
   private readonly reconnectDelays: number[];
   private readonly routes: readonly Route[];
@@ -233,7 +234,7 @@ export class ProtocolClient {
 
   constructor(private readonly options: ClientOptions) {
     this.hostId = options.hostId ?? LOCAL_HOST;
-    this.offered = { ...DESKTOP_FEATURES, peerRelay: this.hostId === LOCAL_HOST };
+    this.offered = { ...DESKTOP_FEATURES, snapshotPaging: this.hostId !== LOCAL_HOST, peerRelay: this.hostId === LOCAL_HOST };
     this.creditWindow = options.creditWindow ?? 64;
     this.reconnectDelays = options.reconnectDelaysMs ?? [250, 500, 1000, 2000, 5000];
     this.routes = options.routes ?? ["direct"];
@@ -250,12 +251,12 @@ export class ProtocolClient {
     return [...this.dialers.values()].every(({ failure }) => failure && failure.failure !== "handshake" && failure.failure !== "updating");
   }
 
-  /** 所有途径同时开始拨号。 */
+  /** 直连失败后才安排下一条途径。 */
   start(): void {
     this.stopped = false;
     this.revoked = false;
     this.setStatus(this.everOpened ? "reconnecting" : "connecting");
-    for (const route of this.routes) void this.dial(route);
+    void this.dial(this.routes[0]!);
   }
 
   stop(): void {
@@ -269,9 +270,12 @@ export class ProtocolClient {
     if (force && this.stopped) return this.start();
     for (const [route, dialer] of this.dialers) {
       if (this.link && this.rank(route) >= this.rank(this.link.route)) return;
-      if (force) dialer.attempt = 0;
+      if (force) {
+        if (!this.link && route !== this.routes[0]) this.reset(dialer);
+        dialer.attempt = 0;
+      }
       else if (!dialer.timer || dialer.failure?.failure === "relayLimited") continue;
-      void this.dial(route);
+      if (route === this.routes[0] || !force && !this.dialers.get(this.routes[0]!)?.link) void this.dial(route);
     }
   }
 
@@ -407,7 +411,10 @@ export class ProtocolClient {
     this.unsubscribe(sessionId);
     const sub: Subscription = { sessionId, handlers, cursor, highWater: 0, consumed: 0, resyncing: false, active: true };
     this.subscriptions.set(sessionId, sub);
-    if (this.link) void this.openStream(this.link, sub);
+    if (this.link) {
+      if (this.relayTier === "ordinary" && this.features.snapshotPaging && !cursor) void this.resync(sub);
+      else void this.openStream(this.link, sub);
+    }
     return () => {
       if (this.subscriptions.get(sessionId) === sub) this.unsubscribe(sessionId);
     };
@@ -437,7 +444,7 @@ export class ProtocolClient {
     return this.subscriptions.get(sessionId)?.cursor;
   }
 
-  private unsubscribe(sessionId: string): void {
+  unsubscribe(sessionId: string): void {
     const sub = this.subscriptions.get(sessionId);
     if (!sub) return;
     clearTimeout(sub.retryTimer);
@@ -503,7 +510,8 @@ export class ProtocolClient {
     sub.resyncing = true;
     this.closeStream(sub);
     try {
-      const snapshot = await this.request({ type: "GetSnapshot", sessionId: sub.sessionId });
+      const page = this.features.snapshotPaging;
+      const snapshot = await this.request({ type: "GetSnapshot", sessionId: sub.sessionId, ...(page && { limit: 50 }) });
       if (!sub.active) return;
       sub.handlers.onSnapshot(snapshot);
       sub.cursor = snapshot.cursor;
@@ -567,6 +575,11 @@ export class ProtocolClient {
     dialer.link = undefined;
     this.drop(link, error.message);
     dialer.available = error.failure !== "unavailable";
+    const fallback = this.routes[this.rank(link.route) + 1];
+    if (fallback && !this.link && error.failure !== "rejected" && error.failure !== "relayLimited") {
+      const next = this.dialers.get(fallback)!;
+      if (!next.link && !next.timer && !next.failure && next.available) void this.dial(fallback);
+    }
     if (!dialer.available) return;
     if (error.failure === "rejected" && !this.link) {
       this.halt(error.message);
@@ -597,6 +610,7 @@ export class ProtocolClient {
 
   private reset(dialer: Dialer): void {
     this.cancel(dialer);
+    dialer.available = true;
     dialer.attempt = 0;
     dialer.failure = undefined;
   }
@@ -606,7 +620,7 @@ export class ProtocolClient {
     const failures = [...this.dialers.values()].filter((dialer) => dialer.available).map((dialer) => dialer.failure);
     const incompatible = failures.find((error) => error?.failure === "incompatible");
     if (incompatible) return this.setStatus("rejected", incompatible.message);
-    this.setStatus(this.everOpened ? "reconnecting" : "connecting", detail ?? failures.at(-1)?.message);
+    this.setStatus(this.everOpened ? "reconnecting" : "connecting", detail ?? failures.findLast(Boolean)?.message);
   }
 
   /** 会话不再属于任何连接，下次连上时从处理到的位置重新订阅。 */
@@ -639,10 +653,8 @@ export class ProtocolClient {
     this.link = undefined;
     this.detach();
     this.drop(link, reason);
-    for (const [route, dialer] of this.dialers) {
-      this.reset(dialer);
-      this.retryLater(route);
-    }
+    for (const dialer of this.dialers.values()) this.reset(dialer);
+    this.retryLater(this.routes[0]!);
     this.setWaiting(reason);
   }
 
@@ -664,12 +676,22 @@ export class ProtocolClient {
     old?.streams.clear();
     this.features = negotiatePeerFeatures(this.offered, welcome.features);
     this.daemon = welcome.daemon;
+    const changed = this.everOpened && (this.relayTier === "ordinary") !== (welcome.relayTier === "ordinary");
+    this.relayTier = welcome.relayTier;
+    if (changed) {
+      for (const id of this.subscriptions.keys()) this.unsubscribe(id);
+      if (old) this.drop(old, t("client.closed"));
+    }
     if (this.features.heartbeat) next.transport!.heartbeat?.();
     this.everOpened = true;
     if (welcome.device) this.options.onDevice?.(welcome.device);
+    const retained = [...this.subscriptions.values()];
     this.setStatus("open");
-    for (const sub of this.subscriptions.values()) {
-      if (!sub.resyncing) void this.openStream(next, sub);
+    for (const sub of retained) {
+      if (!sub.active || sub.resyncing) continue;
+      // 普通中转逐连接核对已展示的审批材料。重连先恢复首屏和未决请求。
+      if (this.relayTier === "ordinary" && this.features.snapshotPaging) void this.resync(sub);
+      else void this.openStream(next, sub);
     }
     if (old) this.closeIfDone(old);
   }

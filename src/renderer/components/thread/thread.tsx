@@ -4,7 +4,8 @@ import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import type { ThreadItem } from "@/lib/group-timeline";
-import { revealed } from "@/state/actions";
+import { Button } from "@/components/ui/button";
+import { loadEarlier, revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
 import { isBlank } from "@/state/session-reducer";
 import { sessionOnline, useApp, useReadAtEnd, useSlice } from "@/state/store";
@@ -97,6 +98,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const t = useT();
   const { entries, items, turns, places } = useRows(sessionId);
   const activeTurnId = useSlice(sessionId, (slice) => slice.activeTurnId);
+  const earlier = useSlice(sessionId, (slice) => slice.before);
+  const loading = useSlice(sessionId, (slice) => slice.loadingHistory);
   const topic = useSlice(sessionId, (slice) => !!slice.session?.topicOf);
   const online = useApp((state) => sessionOnline(state, sessionId));
   // 从别的对话分出时，展开的前文接在自己的内容上面。
@@ -280,6 +283,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             contentContainerStyle={{ paddingTop: 8, paddingBottom: 12 }}
             ListHeaderComponent={
               <div className="tn-lane space-y-2 not-empty:pt-2">
+                {earlier && <Button size="sm" disabled={!online || loading} onClick={() => void loadEarlier(sessionId)}>{t("relay.earlier")}</Button>}
                 {topic && <WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote>}
                 <DelegatedFrom sessionId={sessionId} />
               </div>

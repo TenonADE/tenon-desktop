@@ -14,7 +14,7 @@ import { relativePath } from "@/lib/steps";
 import { tenonTool } from "@/lib/tenon-tools";
 import type { SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, useApp } from "@/state/store";
+import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -186,6 +186,8 @@ interface RequestProps {
 export function ApprovalRequest({ item, ...rest }: RequestProps & { item: ApprovalItem }) {
   const t = useT();
   const tool = useParentTool(rest.sessionId, item.parentItemId);
+  const cut = useSlice(rest.sessionId, slice => slice.truncatedItems);
+  const incomplete = item.detailsOmitted || cut?.includes(item.id) || cut?.includes(item.parentItemId);
   const root = useProjectRoot(rest.sessionId);
   const diffs = item.diffs ?? tool?.content.filter((content) => content.type === "diff") ?? [];
   return (
@@ -213,7 +215,8 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
       </div>
       {tool && <ToolDetails tool={tool} />}
       {item.grant && <GrantNote grant={item.grant} />}
-      <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id)).map((id) => ({
+      {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}
+      <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id) && (!incomplete || id === "deny" || id === "cancel")).map((id) => ({
         id, label: t(`approval.${id}`), run: () => decideApproval(rest.sessionId, item.id, id),
       }))} />
     </Collapsible.Root>
@@ -226,6 +229,7 @@ export function DelegationRequest({ item, ...rest }: RequestProps & { item: Dele
   const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
   const supported = useApp((state) => sessionHost(state, rest.sessionId)?.features.sessionCollaboration);
   const ask = delegation.permissionRequest!;
+  const incomplete = useSlice(rest.sessionId, slice => slice.truncatedItems?.includes(item.id));
   return (
     <>
       <div className="mt-2 mb-3 min-h-0 space-y-1 overflow-y-auto">
@@ -234,7 +238,8 @@ export function DelegationRequest({ item, ...rest }: RequestProps & { item: Dele
         })}</p>
         <p className="selectable text-ui whitespace-pre-wrap text-fg-muted">{item.task}</p>
       </div>
-      <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).map((id) => ({
+      {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}
+      <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).filter(id => !incomplete || id === "deny").map((id) => ({
         id, label: t(`delegation.${id}`), run: () => decideDelegation(rest.sessionId, delegation.id, id),
         ...(id === "allowSession" ? { title: t("delegation.sessionHint") } : {}),
       }))} />

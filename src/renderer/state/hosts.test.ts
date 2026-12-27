@@ -571,7 +571,8 @@ it("关联途中从 relay 换到直连，不算断线，仍按这次邀请恢复
   stopClients();
   const direct = Promise.withResolvers<void>();
   const reply = Promise.withResolvers<void>();
-  dialing = { direct: direct.promise };
+  dialing = { direct: Promise.reject(new Error("打洞失败")) };
+  void dialing.direct!.catch(() => {});
   const target: PeerTarget = { type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "disabled", outboundEnabled: false };
   local = machine("A", "claude", {
     RegisterPeerTarget: () => target,
@@ -588,6 +589,7 @@ it("关联途中从 relay 换到直连，不算断线，仍按这次邀请恢复
   await pairHost("invite");
   await vi.waitFor(() => expect(requests(remote, "BindDelegationPeer")).toHaveLength(1));
   expect(state().hosts[B]?.route).toBe("relay");
+  dialing.direct = direct.promise;
   const routes = { type: "HostRoutes" as const, addresses: ["10.0.0.1:1"] };
   remote.broadcast(routes);
   await vi.waitFor(() => expect(bridge.saveRoutes).toHaveBeenCalledWith(B, routes, false));

@@ -1,4 +1,5 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
+import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
@@ -198,7 +199,17 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onStatus: (status, detail) => {
       // 只是换了途径时没有断线，请求和关联照常进行，只有按连接订阅的列表要重新读取。
       const switched = status === "open" && useApp.getState().hosts[hostId]?.connection.status === "open";
-      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
+      const ordinary = c.relayTier === "ordinary";
+      const changed = ordinary !== (useApp.getState().hosts[hostId]?.relayTier === "ordinary");
+      if (status === "open" && changed) {
+        // 旧档位的游标不能恢复省略内容。保留侧栏、草稿和本机发送队列，重新取可见历史。
+        const sessions = { ...useApp.getState().sessions };
+        for (const slice of Object.values(sessions)) {
+          if (slice.hostId === hostId) sessions[slice.id] = { ...emptySlice(slice.id, hostId), session: slice.session, stream: "listed" };
+        }
+        useApp.setState({ sessions });
+      }
+      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
       if (status !== "open") {
         const sessions = { ...useApp.getState().sessions };
         for (const slice of Object.values(sessions)) {
@@ -207,7 +218,11 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         useApp.setState({ sessions });
         return;
       }
-      if (!switched) resumeUploads(hostId);
+      if (changed) {
+        const { selectedId, sessions } = useApp.getState();
+        if (selectedId && sessions[selectedId]?.hostId === hostId) follow(selectedId);
+      }
+      if ((!switched || changed) && c.features.attachments) resumeUploads(hostId);
       if (hostId !== LOCAL_HOST) void syncUpdates(hostId);
       void refresh(connection);
       if (hostId === LOCAL_HOST) {
@@ -349,6 +364,22 @@ function follow(id: string, again = false): void {
   );
 }
 
+export async function loadEarlier(id: string) {
+  const slice = useApp.getState().sessions[id];
+  const before = slice?.before;
+  if (!before || slice.loadingHistory) return;
+  const client = sessionClient(id);
+  updateSlice(id, current => ({ ...current, loadingHistory: true }));
+  try {
+    const page = await client.request({ type: "GetSnapshot", sessionId: id, limit: 50, before });
+    if (active(client)) updateSlice(id, current => current.before === before ? prependHistory(current, page) : current);
+  } catch (error) {
+    if (!active(client)) return;
+    updateSlice(id, current => ({ ...current, loadingHistory: false }));
+    toastError(t("error.listSessions"), errorText(error));
+  }
+}
+
 /** 历史没读到时重新读取。 */
 export function retryLoad(id: string): void {
   updateSlice(id, (slice) => ({ ...slice, stream: slice.session && "listed" }));
@@ -383,7 +414,10 @@ function saveSessions(hostId: string, list: Session[], mode: "list" | "add" | "a
     sessionOrder.splice(at < 0 ? sessionOrder.length : at, 0, ...ids);
     return { sessions, sessionOrder };
   });
-  if (mode !== "archived") for (const session of list) follow(session.id);
+  const { hosts, selectedId } = useApp.getState();
+  if (mode !== "archived") for (const session of list) {
+    if (hosts[hostId]?.relayTier !== "ordinary" || mode === "add" || session.id === selectedId) follow(session.id);
+  }
 }
 
 const lastRuntimeKey = (hostId: string) => "tenon:last-runtime:" + hostId;
@@ -456,6 +490,7 @@ async function loadSessions(c: ProtocolClient): Promise<void> {
 
 /** 读取会话和项目还没有的上传头像，去掉不再使用的。没读到时先显示默认头像，下次读列表时再读。 */
 async function loadAvatars(c: ProtocolClient): Promise<void> {
+  if (c.relayTier === "ordinary") return;
   const { hosts, sessions } = useApp.getState();
   const used = new Map<string, ReadAvatar | ReadProjectAvatar>();
   for (const { hostId, session } of Object.values(sessions)) {
@@ -493,6 +528,13 @@ async function refresh({ client: c, projects, sessions }: Connection): Promise<v
 export function selectSession(id: string | null, requestId?: string): void {
   const slice = id ? useApp.getState().sessions[id] : undefined;
   if (id && !slice) return toastError(t("error.noClient"));
+  const { selectedId, sessions, hosts } = useApp.getState();
+  const previous = selectedId && sessions[selectedId];
+  if (previous && previous.id !== id && hosts[previous.hostId]?.relayTier === "ordinary" &&
+      !previous.sending && !previous.pendingRequests.length) {
+    sessionClient(previous.id).unsubscribe(previous.id);
+  }
+  if (slice && hosts[slice.hostId]?.relayTier === "ordinary") follow(slice.id);
   // 有提问卡在等时，打开就定位到它。
   const batch = id && askedBatch(useApp.getState(), id);
   const reveal = id && batch ? { sessionId: id, find: (item: SessionItem) => item.id === batch } : undefined;

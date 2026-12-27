@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { deriveRowStatus, rowFacts } from "../lib/row-status";
 import { FIXTURE_NAMES, fixture } from "../lib/mock/fixtures";
 import { snapshotOf } from "../lib/mock/mock-daemon";
-import { activeAt, contextOf, currentPeer, emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+import { activeAt, contextOf, currentPeer, emptySlice, hasBackgroundWork, prependHistory, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 
 // 与协议客户端一致：先解码校验，再交给 reducer。
 const decoded = (name: string) => fixture(name).map((event) => decodeEvent(event) as SessionEvent);
@@ -25,6 +25,21 @@ const view = ({
 });
 
 describe("reduceSession", () => {
+  it("往前翻页保留关联条目和并发更新，不把旧内容盖在新审批上", () => {
+    const note = (id: string, text = id) => ({ type: "notice", status: "completed", id, text } as const);
+    const frame = { type: "Snapshot", sessionId: "s", cursor: 20, entities: [] } as const;
+    const first = sliceFromSnapshot({ ...frame, entities: [], before: "last", items: [note("last")],
+      outsideItems: [note("old")], truncatedItems: ["old"] });
+    expect(first.truncatedItems).toEqual(["old"]);
+    const newer = reduceSession(first, { type: "ItemUpdated", sessionId: "s", seq: 21, item: note("old", "updated") });
+    const past = prependHistory(newer, { ...frame, entities: [], items: [note("old"), note("middle")], outsideItems: [note("parent")] });
+    expect(past.items.map(i => i.id)).toEqual(["parent", "old", "middle", "last"]);
+    expect(past.items[past.index.old!]).toEqual(note("old", "updated"));
+    expect(past.truncatedItems).toEqual([]);
+    expect(past.before).toBeUndefined();
+    expect(past.cursor).toBe(21);
+  });
+
   it("上下文占用沿用同一 Run 上次的上报，换 Run 后没有新数据就不显示", () => {
     const at = { sessionId: "s", seq: 1 };
     const turn = (id: string, runId: string): SessionEvent =>

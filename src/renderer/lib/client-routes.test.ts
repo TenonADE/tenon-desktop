@@ -65,12 +65,19 @@ function setup(features = {}) {
   const requests = (attempt: Attempt, type: Request["command"]["type"]) =>
     attempt.sent.filter((message): message is Request => message.type === "Request" && message.command.type === type);
   const subscribe = () => client.subscribe(session.id, { onEvent: (event) => events.push(event), onSnapshot() {} });
-  return { daemon, session, client, attempts, statuses, pushed, last, count, events, say, requests, subscribe };
+  const openRelay = async () => {
+    expect(count("relay")).toBe(0);
+    last("direct").fail(new OpenError("打洞失败", "unreachable"));
+    await settle();
+    await last("relay").open();
+    client.retry();
+  };
+  return { daemon, session, client, openRelay, attempts, statuses, pushed, last, count, events, say, requests, subscribe };
 }
 
-it("先连上 relay 时先用，直连成功后切过去，会话从处理到的位置接上，旧连接用完再关", async () => {
-  const { client, daemon, last, events, say, requests, subscribe, statuses, session } = setup();
-  await last("relay").open();
+it("打洞失败后再连 relay，直连恢复后切过去，会话从处理到的位置接上，旧连接用完再关", async () => {
+  const { client, openRelay, daemon, last, events, say, requests, subscribe, statuses, session } = setup();
+  await openRelay();
   const relay = last("relay");
   expect(client.route).toBe("relay");
   expect(relay.heartbeat).toBe(1);
@@ -82,7 +89,7 @@ it("先连上 relay 时先用，直连成功后切过去，会话从处理到的
   await last("direct").open();
   expect(client.route).toBe("direct");
   // 对上层一直是连着的。
-  expect(statuses.map(([status]) => status)).toEqual(["connecting", "open", "open"]);
+  expect(statuses.map(([status]) => status)).toEqual(["connecting", "connecting", "open", "open"]);
   say("b");
   say("c");
   await settle();
@@ -100,8 +107,8 @@ it("先连上 relay 时先用，直连成功后切过去，会话从处理到的
 });
 
 it("旧连接断开时，插件动作等重复执行会有影响的命令不重发，报连接断开", async () => {
-  const { client, last, requests } = setup({ plugins: true, builtinPlugins: true, projectRemoval: true });
-  await last("relay").open();
+  const { client, openRelay, last, requests } = setup({ plugins: true, builtinPlugins: true, projectRemoval: true });
+  await openRelay();
   const relay = last("relay");
   relay.held = [];
   const lost = [
@@ -124,22 +131,22 @@ it("旧连接断开时，插件动作等重复执行会有影响的命令不重�
 
 it("旧连接没有在途请求时立即关闭；直连先连上就放弃 relay", async () => {
   const first = setup();
-  await first.last("relay").open();
+  await first.openRelay();
   await first.last("direct").open();
   expect(first.last("relay").closed).toBe(true);
   first.client.stop();
 
   const second = setup();
   await second.last("direct").open();
-  await second.last("relay").open();
+  expect(second.count("relay")).toBe(0);
   expect(second.client.route).toBe("direct");
-  expect(second.last("relay")).toMatchObject({ closed: true, sent: [] });
+
   await vi.advanceTimersByTimeAsync(600_000);
-  expect(second.attempts).toHaveLength(2);
+  expect(second.attempts).toHaveLength(1);
   second.client.stop();
 });
 
-it("直连断开后两条都重拨，回到 relay，期间的内容补齐；之后隔一段再试直连", async () => {
+it("断线重连仍先直连，打洞失败再回到 relay，期间的内容补齐；之后隔一段再试直连", async () => {
   const { client, last, count, events, say, subscribe, statuses } = setup();
   await last("direct").open();
   subscribe();
@@ -149,8 +156,9 @@ it("直连断开后两条都重拨，回到 relay，期间的内容补齐；之�
   say("b");
   expect(statuses.at(-1)).toEqual(["reconnecting", "断开"]);
   await vi.advanceTimersByTimeAsync(1000);
-  expect([count("direct"), count("relay")]).toEqual([2, 2]);
+  expect([count("direct"), count("relay")]).toEqual([2, 0]);
   last("direct").fail(new OpenError("连不上", "unreachable"));
+  await settle();
   await last("relay").open();
   expect(client.route).toBe("relay");
   expect(events.map((event) => event.seq)).toEqual([1, 2, 3]);
@@ -169,6 +177,7 @@ it("直连断开后两条都重拨，回到 relay，期间的内容补齐；之�
 it("收到新地址后交给上层保存，force 立即重拨更优的途径", async () => {
   const { client, daemon, last, count, pushed } = setup();
   last("direct").fail(new OpenError("没有", "unavailable"));
+  await settle();
   await last("relay").open();
   await vi.advanceTimersByTimeAsync(600_000);
   expect(count("direct")).toBe(1);
@@ -188,8 +197,9 @@ it("收到新地址后交给上层保存，force 立即重拨更优的途径", a
 
 it("连不上时以 relay 的原因为准，限流隔 1 分钟，版本不支持不再重试", async () => {
   const { client, last, count, statuses } = setup();
-  last("relay").fail(new OpenError("太频繁", "relayLimited"));
   last("direct").fail(new OpenError("连不上", "unreachable"));
+  await settle();
+  last("relay").fail(new OpenError("太频繁", "relayLimited"));
   await settle();
   expect(statuses.at(-1)).toEqual(["connecting", "太频繁"]);
   client.retry();
@@ -207,6 +217,8 @@ it("连不上时以 relay 的原因为准，限流隔 1 分钟，版本不支持
 
 it("对方明确拒绝时全部停下，重新配对后再连；已有连接在用时不受影响", async () => {
   const { client, last, attempts, statuses } = setup();
+  last("direct").fail(new OpenError("打洞失败", "unreachable"));
+  await settle();
   last("relay").fail(new OpenError("不再信任", "rejected"));
   await vi.advanceTimersByTimeAsync(600_000);
   expect(statuses.at(-1)).toEqual(["rejected", "不再信任"]);
@@ -216,8 +228,11 @@ it("对方明确拒绝时全部停下，重新配对后再连；已有连接在�
   expect(attempts).toHaveLength(2);
   client.retry(true);
   expect(client.revoked).toBe(false);
-  expect(attempts).toHaveLength(4);
+  expect(attempts).toHaveLength(3);
+  last("direct").fail(new OpenError("打洞失败", "unreachable"));
+  await settle();
   await last("relay").open();
+  client.retry();
   last("direct").fail(new OpenError("不再信任", "rejected"));
   await settle();
   expect(statuses.at(-1)).toEqual(["open", undefined]);
@@ -227,6 +242,7 @@ it("对方明确拒绝时全部停下，重新配对后再连；已有连接在�
 it("版本不兼容时隔较长时间再试，窗口获得焦点时立即试，更新后恢复", async () => {
   const { client, last, count, statuses } = setup();
   last("direct").fail(new OpenError("版本不兼容", "incompatible"));
+  await settle();
   last("relay").fail(new OpenError("不在线", "offline"));
   await settle();
   // 直连已经问到了原因，不被 relay 的盖掉。
@@ -248,7 +264,6 @@ it("版本不兼容时隔较长时间再试，窗口获得焦点时立即试，�
 
 it("业务握手被拒绝也按版本不兼容重试", async () => {
   const { client, last, count, statuses } = setup();
-  last("relay").fail(new OpenError("没有", "unavailable"));
   last("direct").held = [];
   await last("direct").open();
   last("direct").receive({ type: "Reject", versions: { min: 98, max: 99 }, reason: "no-common-version" });
@@ -273,7 +288,6 @@ it("对方只支持更新的协议时提示更新这台的 App，两条途径都
 
 it("连上后 10 秒没有完成协商就换下一次", async () => {
   const { client, last, count, statuses } = setup();
-  last("relay").fail(new OpenError("没有", "unavailable"));
   last("direct").held = [];
   await last("direct").open();
   await vi.advanceTimersByTimeAsync(10_000);
@@ -285,8 +299,8 @@ it("连上后 10 秒没有完成协商就换下一次", async () => {
 });
 
 it("打开着的面板留在原来的连接上，那条断开时通知重新打开", async () => {
-  const { client, last } = setup();
-  await last("relay").open();
+  const { client, last, openRelay } = setup();
+  await openRelay();
   const relay = last("relay");
   relay.held = [];
   const onMessage = vi.fn<(payload: unknown) => void>();

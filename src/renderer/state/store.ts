@@ -78,6 +78,7 @@ export interface HostState extends HostInfo {
   connection: { status: ConnectionStatus; detail?: string; revoked?: boolean; failed?: boolean };
   /** 当前走的途径，只用来显示，功能不得按它区分。 */
   route?: Route;
+  relayTier?: Welcome["relayTier"];
   /** 只在连着时有，断开后对方可能已换版本。旧 daemon 不提供。 */
   daemon?: Welcome["daemon"];
   features: Required<PeerFeatures>;
