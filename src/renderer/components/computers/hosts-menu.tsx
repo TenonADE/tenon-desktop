@@ -19,13 +19,14 @@ function HostStatus({ hostId, needs }: { hostId: string; needs: number }) {
   const connection = useApp((state) => state.hosts[hostId]?.connection.status);
   const notStarted = useApp((state) => hostId === LOCAL_HOST && !!state.hosts[hostId]?.connection.failed);
   const route = useApp((state) => state.hosts[hostId]?.route);
+  const tier = useApp((state) => state.hosts[hostId]?.relayTier);
   const ids = useApp(useShallow((state) => state.sessionOrder.filter((id) => state.sessions[id]?.hostId === hostId)));
   const working = useRowStatuses(ids).filter((status) => WORKING.includes(status)).length;
   const [text, dot] = connection !== "open" ? [t(notStarted ? "hosts.notStarted" : connection === "connecting" ? "peer.state.connecting" : "peer.state.offline")]
     : needs ? [t("needs.count", { count: needs }), "bg-status-waiting"]
       : working ? [t("hosts.working", { count: working }), "bg-status-running"]
         : hostId === LOCAL_HOST ? []
-          : [route && t(`host.via.${route}`), "bg-status-success"];
+          : [route && t(tier ? `relay.tier.${tier}` : `host.via.${route}`), "bg-status-success"];
   return (
     <span className={cn("ml-auto flex shrink-0 items-center gap-1.5 pl-3 text-meta", needs && connection === "open" ? "text-status-waiting" : "text-fg-subtle")}>
       {dot && <span aria-hidden className={cn("size-1.5 rounded-full", dot)} />}{text}

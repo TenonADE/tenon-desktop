@@ -38,7 +38,7 @@ vi.mock("../lib/port-transport", () => ({
   },
 }));
 
-function machine(name: string, harness: string, commands: CommandHandlers = {}, features: PeerFeatures = {}) {
+function machine(name: string, harness: string, commands: CommandHandlers = {}, features: PeerFeatures = {}, ordinary = false) {
   const project: Project = {
     type: "Project", id: "p", deviceId: name, name, path: "/" + name,
     repository: { id: "repo", root: "/" + name, branch: name + "-main", worktree: false },
@@ -52,6 +52,7 @@ function machine(name: string, harness: string, commands: CommandHandlers = {}, 
     },
   };
   return new MockDaemon({
+    relayTier: ordinary ? "ordinary" : undefined,
     projects: [project], runtimes: [runtime], device: { type: "Device", id: name, name },
     features: {
       sessionManagement: true, sessionCollaboration: true, projectDirectories: true, assistSettings: true, plugins: true, attachments: true, inputSuggestions: true,
@@ -97,6 +98,32 @@ beforeEach(async () => {
 afterEach(() => {
   stopClients();
   vi.unstubAllGlobals();
+});
+
+it("普通中转不加载所有历史，切走的活动对话和从没打开的对话仍能提示审批", async () => {
+  stopClients();
+  remote = machine("B", "codex", {}, { sessionActivity: true, snapshotPaging: true, relayService: true }, true);
+  const open = remote.createSession("p", "r", { title: "已打开" }).id;
+  const other = remote.createSession("p", "r", { title: "未打开" }).id;
+  const idle = remote.createSession("p", "r", { title: "空闲" }).id;
+  for (const id of [open, other, idle]) remote.startRun(id);
+  startClients(true);
+  await vi.waitFor(() => expect(state().sessions[idle]?.session?.title).toBe("空闲"));
+  expect(requests(remote, "GetSnapshot")).toEqual([]);
+  openSession(open);
+  await vi.waitFor(() => expect(state().sessions[open]?.stream).toBe("live"));
+  const a = remote.startTurn(open, "已打开").turn.id;
+  await vi.waitFor(() => expect(state().sessions[open]?.activeTurnId).toBe(a));
+  openSession(first);
+  const b = remote.startTurn(other, "未打开").turn.id;
+  await vi.waitFor(() => expect(selectRowStatus(state(), other)).toBe("running"));
+  for (const [id, turnId] of [[open, a], [other, b]] as const) {
+    remote.append(id, { type: "ItemAdded", item: { type: "approval", id: "ask", turnId, parentItemId: "tool",
+      prompt: "审批", status: "pending", options: ["allowOnce", "deny"] } });
+    await vi.waitFor(() => expect(state().sessions[id]?.pendingRequests).toEqual(["ask"]));
+    expect(selectRowStatus(state(), id)).toBe("waiting");
+  }
+  expect(requests(remote, "GetSnapshot")).toMatchObject([{ sessionId: open, limit: 50 }, { sessionId: other, limit: 50 }]);
 });
 
 it("通知只发实时结果，重连补齐的历史、前台对话和子任务完成都不发", async () => {
@@ -571,7 +598,8 @@ it("关联途中从 relay 换到直连，不算断线，仍按这次邀请恢复
   stopClients();
   const direct = Promise.withResolvers<void>();
   const reply = Promise.withResolvers<void>();
-  dialing = { direct: direct.promise };
+  dialing = { direct: Promise.reject(new Error("打洞失败")) };
+  void dialing.direct!.catch(() => {});
   const target: PeerTarget = { type: "PeerTarget", peerId: B, deviceId: "B", name: "B", state: "disabled", outboundEnabled: false };
   local = machine("A", "claude", {
     RegisterPeerTarget: () => target,
@@ -588,6 +616,7 @@ it("关联途中从 relay 换到直连，不算断线，仍按这次邀请恢复
   await pairHost("invite");
   await vi.waitFor(() => expect(requests(remote, "BindDelegationPeer")).toHaveLength(1));
   expect(state().hosts[B]?.route).toBe("relay");
+  dialing.direct = direct.promise;
   const routes = { type: "HostRoutes" as const, addresses: ["10.0.0.1:1"] };
   remote.broadcast(routes);
   await vi.waitFor(() => expect(bridge.saveRoutes).toHaveBeenCalledWith(B, routes, false));

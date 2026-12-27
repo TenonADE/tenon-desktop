@@ -143,6 +143,7 @@ function HostRow({ hostId, name, open, online, nodes }: { hostId: string; name: 
   const mock = useApp((state) => state.mock);
   const connecting = useApp((state) => state.hosts[hostId]?.connection.status === "connecting");
   const route = useApp((state) => state.hosts[hostId]?.route);
+  const tier = useApp((state) => state.hosts[hostId]?.relayTier);
   const canAdd = useApp((state) => canAddProject(state, hostId));
   const remote = hostId !== LOCAL_HOST;
   return (
@@ -151,7 +152,7 @@ function HostRow({ hostId, name, open, online, nodes }: { hostId: string; name: 
         level="host" heading="h2" x={X0} open={open} onToggle={() => toggleFolded(groupKey(hostId, ""))}
         icon={<HostIcon hostId={hostId} />} name={name} title={name} note={localNote(hostId)} after={<LocalMark hostId={hostId} className="ml-1.5" />}
         end={<>
-          {remote && t(route ? `host.via.${route}` : connecting ? "peer.state.connecting" : "peer.state.offline")}
+          {remote && t(route ? tier ? `relay.tier.${tier}` : `host.via.${route}` : connecting ? "peer.state.connecting" : "peer.state.offline")}
           <Urgent open={open} nodes={nodes} />
         </>}
         actions={canAdd && (

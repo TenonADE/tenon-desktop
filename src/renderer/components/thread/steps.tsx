@@ -69,8 +69,11 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
   const kind = kindOf(step);
   const { sessionId } = useContext(ThreadContext);
   const images = useApp(state => sessionHost(state, sessionId)?.features.sessionImages);
+  const ordinary = useApp(state => sessionHost(state, sessionId)?.relayTier === "ordinary");
+  const hasInput = ordinary && step.type === "tool" && step.rawInput !== null;
+  const input = open && hasInput ? JSON.stringify(step.rawInput, null, 2) : "";
   const sections = step.type === "tool" ? toolSections(step, images) : [];
-  const canOpen = step.type === "tool" ? sections.length > 0 : step.text !== "";
+  const canOpen = step.type === "tool" ? hasInput || sections.length > 0 : step.text !== "";
   const [verb, detail] = stepParts(step, root, waiting);
   const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
   // 改动过的文件看 diff，其余看文件本身。
@@ -112,6 +115,8 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
       </RowTrigger>
       <Fold>
         <div className="mt-0.5 mb-2 ml-after-chip space-y-1 rounded-md bg-code-surface px-3 py-2">
+          {input && <Section label={t("relay.input")} copy={input}><pre className={preClass}>{input}</pre></Section>}
+          {step.type === "tool" && step.outputTruncated && <p className="text-meta text-fg-subtle">{t("relay.clipped")}</p>}
           {step.type === "tool"
             ? <ToolSections sections={sections} path={(path) => link({ path })} />
             : <Section label={t("steps.content")} copy={step.text}><pre className={cn(preClass, "font-sans")}>{step.text}</pre></Section>}

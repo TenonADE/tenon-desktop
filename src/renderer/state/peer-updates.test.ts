@@ -210,11 +210,13 @@ async function launchRoutes() {
   // muteOn：relay 从发出这个命令起丢掉所有回应。
   const relay = { muteOn: "", muted: false, drop: () => {} };
   const reject = { on: false };
+  let failed = false;
   ports.open = async (handlers, route) => {
     if (reject.on) return {
       send: () => queueMicrotask(() => handlers.onLine(JSON.stringify({ type: "Reject", versions: { min: 98, max: 99 }, reason: "new" }))), close() {},
     };
     if (route === "direct") {
+      if (!failed) { failed = true; throw new Error("打洞失败"); }
       await direct.promise;
       return a.daemon.open(handlers, route);
     }
@@ -265,7 +267,7 @@ it.each(["GetUpdateStatus", "StartUpdate"] as const)("更新中从 relay 切到�
 });
 
 it("更新后协议不兼容，提示更新这台的 App，恢复后接着查到结果", async () => {
-  const { reject, host } = await launchRoutes();
+  const { reject, host, direct } = await launchRoutes();
   app.startUpdate("a", "daemon", V2);
   await vi.waitFor(() => expect(updates().daemon?.record?.phase).toBe("downloading"));
   reject.on = true;
@@ -273,6 +275,7 @@ it("更新后协议不兼容，提示更新这台的 App，恢复后接着查到
   await vi.waitFor(() => expect(host()?.connection).toMatchObject({ status: "rejected", detail: "后台服务的版本较新，请更新这台电脑上的 Tenon App" }), { timeout: 3000 });
   a.step({ result: "succeeded" });
   reject.on = false;
+  direct.resolve();
   // 用户回到窗口时立即重试。
   await vi.waitFor(() => {
     app.retryClients();

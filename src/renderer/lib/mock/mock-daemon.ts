@@ -154,6 +154,7 @@ interface Connection {
 
 export interface MockDaemonOptions {
   device?: Device;
+  relayTier?: Welcome["relayTier"];
   /** Welcome 里返回的跨机能力；省略时模拟不支持跨机的旧 daemon。 */
   features?: PeerFeatures;
   /** 省略时模拟不提供版本的旧 daemon。 */
@@ -992,6 +993,7 @@ export class MockDaemon {
         type: "Welcome",
         versions: PROTOCOL_VERSIONS,
         version: PROTOCOL_VERSIONS.max,
+        relayTier: this.options.relayTier,
         ...(this.device ? { device: this.device } : {}),
         ...(this.options.daemon ? { daemon: this.options.daemon } : {}),
         ...(this.options.features ? { features: this.options.features } : {}),
@@ -1145,17 +1147,20 @@ export class MockDaemon {
       case "GetRelayStatus":
         return this.relay;
       case "SetRelay": {
-        const { enabled, url = this.relay.url, accessToken } = command;
+        const { enabled, url = this.relay.url, accessToken, full = this.relay.full } = command;
         if (!url) throw commandError("RelayNotConfigured", "Relay not configured");
         if (!/^wss?:\/\/[^/]+$/.test(url) || (accessToken !== undefined && accessToken.length < 32)) throw commandError("InvalidArguments", "Invalid relay address or token");
-        if (accessToken === undefined && (url !== this.relay.url || !this.relayToken)) throw commandError("RelayTokenRequired", "Relay token required");
-        this.relayToken = accessToken ?? this.relayToken;
-        const connecting: RelayStatus = { type: "RelayStatus", enabled, url, ...(enabled && { state: "connecting" as const }) };
+        if (full !== false && accessToken === undefined && (url !== this.relay.url || !this.relayToken)) throw commandError("RelayTokenRequired", "Relay token required");
+        this.relayToken = full === false ? "" : accessToken ?? this.relayToken;
+        const connecting: RelayStatus = { type: "RelayStatus", enabled, url, full, ...(enabled && { state: "connecting" as const }) };
         this.relay = connecting;
         // 令牌以 wrong 开头时停下，用来演示令牌错误。
         if (enabled) setTimeout(() => {
           if (this.relay !== connecting) return;
-          this.relay = this.relayToken.startsWith("wrong") ? { ...connecting, state: "stopped", reason: "unauthorized" } : { ...connecting, state: "online" };
+          this.relay = full !== undefined ? { ...connecting, state: "online",
+            tier: full && !this.relayToken.startsWith("wrong") ? "full" : "ordinary",
+            keyStatus: full ? this.relayToken.startsWith("wrong") ? "invalid" : "valid" : undefined }
+            : this.relayToken.startsWith("wrong") ? { ...connecting, state: "stopped", reason: "unauthorized" } : { ...connecting, state: "online" };
         }, 800);
         return connecting;
       }

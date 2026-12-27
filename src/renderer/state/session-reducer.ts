@@ -24,6 +24,9 @@ export interface SessionSlice {
   stream?: "listed" | "live" | "failed";
   loadError?: string;
   cursor: number;
+  before?: string;
+  loadingHistory?: boolean;
+  truncatedItems?: string[];
   /** 按条目首次出现的顺序排列，每个条目 ID 只占一个位置。 */
   items: SessionItem[];
   /** item.id → items 中的下标。 */
@@ -121,7 +124,8 @@ function put(slice: SessionSlice, item: SessionItem): SessionSlice {
   }
   const decidedAt = item.type === "approval" && item.endedAt !== undefined
     ? { ...slice.decidedAt, [item.parentItemId]: item.endedAt } : slice.decidedAt;
-  return { ...slice, items, index, pendingRequests, openBatch, decidedAt };
+  const truncatedItems = slice.truncatedItems?.filter(id => id !== item.id);
+  return { ...slice, items, index, pendingRequests, openBatch, decidedAt, truncatedItems };
 }
 
 /** Run 失败时补一条错误。它的最后一轮已经写明失败时不再重复。 */
@@ -245,7 +249,10 @@ function startTurn(slice: SessionSlice, turn: Turn, live: boolean): SessionSlice
 /** 用快照重建会话：条目直接装入，实体给出会话、Run 和轮次状态，cursor 取快照的 cursor。previous 里同一轮的开始时间沿用。 */
 export function sliceFromSnapshot(snapshot: Snapshot, previous?: SessionSlice): SessionSlice {
   let slice = emptySlice(snapshot.sessionId, previous?.hostId);
+  for (const item of snapshot.outsideItems ?? []) slice = put(slice, item);
   for (const item of snapshot.items) slice = put(slice, item);
+  slice.before = snapshot.before;
+  slice.truncatedItems = snapshot.truncatedItems;
   const natives = new Map<string, string>();
   let lastRun: Run | undefined;
   for (const entity of snapshot.entities) {
@@ -289,4 +296,20 @@ const BUSY_DELEGATION: DelegationState[] = ["queued", "accepted", "running", "aw
 /** 原生后台命令或本会话派出的委派仍在运行。 */
 export function hasBackgroundWork(slice: SessionSlice): boolean {
   return !!slice.session?.background || slice.items.some((item) => item.type === "delegation" && BUSY_DELEGATION.includes(item.delegation.state));
+}
+
+/** 加载更早的记录时，新事件继续留在现有时间线，窗口外条目移动到实际位置。 */
+export function prependHistory(slice: SessionSlice, page: Snapshot): SessionSlice {
+  const older = sliceFromSnapshot(page);
+  const entries = [...page.outsideItems ?? [], ...page.items];
+  const visible = new Set(entries.map(item => item.id));
+  const items = [
+    ...entries.map(item => slice.items[slice.index[item.id]!] ?? item),
+    ...slice.items.filter(item => !visible.has(item.id)),
+  ];
+  return { ...slice, items, before: page.before, loadingHistory: false,
+    index: Object.fromEntries(items.map((item, index) => [item.id, index])),
+    turnTimes: { ...older.turnTimes, ...slice.turnTimes }, turnEnds: { ...older.turnEnds, ...slice.turnEnds },
+    runPeers: { ...older.runPeers, ...slice.runPeers }, pluginTurns: { ...older.pluginTurns, ...slice.pluginTurns },
+    decidedAt: { ...older.decidedAt, ...slice.decidedAt } };
 }

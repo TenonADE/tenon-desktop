@@ -181,15 +181,15 @@ export class HostDirectory {
     const trustedHost = { deviceId: host.deviceId, publicKey: Buffer.from(host.publicKey, "base64url") };
     if (route === "relay") {
       if (!host.relay) return;
-      return (await openRemote({ addresses: [], relay: host.relay }, this.identity(), { trustedHost }, signal).catch(explain)).link;
+      return (await openRemote({ addresses: [], relay: host.relay }, this.identity(), { trustedHost }, signal, "relay").catch(explain)).link;
     }
     const found = advertisedHosts(this.browser.services)
       .filter((h) => h.deviceId === host.deviceId && h.publicKey === host.publicKey);
     const addresses = [...knownAddresses(host), ...found.flatMap((h) => h.addresses)];
-    if (!addresses.length) return;
+    if (!addresses.length && !host.relay) return;
     let connection;
     try {
-      connection = await openRemote({ addresses }, this.identity(), { trustedHost }, signal).catch(explain);
+      connection = await openRemote({ addresses, relay: host.relay }, this.identity(), { trustedHost }, signal, "direct").catch(explain);
     } catch (error) {
       // bonjour-service 对仅 A 记录变化的服务会保留旧地址。重试前重新查询。
       if (!signal.aborted) {
@@ -200,7 +200,7 @@ export class HostDirectory {
     }
     const { address, link } = connection;
     const current = this.hosts.find(item => item.publicKey === id);
-    if (current && !signal.aborted && address !== knownAddresses(current)[0]) {
+    if (current && address && !signal.aborted && address !== knownAddresses(current)[0]) {
       try {
         // 仅采纳通过固定公钥握手的实际地址。
         this.move(current, { lastAddress: address });
@@ -229,10 +229,10 @@ export class HostDirectory {
     if (!host || (!addresses.length && !relay)) return false;
     const before = knownAddresses(host);
     // 正在用的地址电脑不一定知道，例如经过端口转发。直连成功时它已排在最前。
-    const next = [...new Set(direct ? [before[0]!, ...addresses] : addresses)];
+    const next = [...new Set(direct && before.length ? [before[0]!, ...addresses] : addresses)];
     const change = { addresses: next, relay, lastAddress: next.find(address => address === host.lastAddress) };
     const changed = next.length !== before.length || next.some(address => !before.includes(address)) ||
-      relay?.url !== host.relay?.url || relay?.routeId !== host.relay?.routeId;
+      relay?.url !== host.relay?.url || relay?.routeId !== host.relay?.routeId || relay?.stunAddress !== (host.relay as HostRoutes["relay"])?.stunAddress;
     if (changed) this.move(host, change);
     return changed;
   }

@@ -42,17 +42,22 @@ export function toolSections(item: ToolItem, images = false): ToolSection[] {
     return [{ type: "memory", id: input.id, text: input.content, ...(typeof input.projectId === "string" && { projectId: input.projectId }) }];
   }
   const sections: ToolSection[] = [];
+  function preview(text: string) {
+    if (!item.outputTruncated) return text;
+    const chars = Array.from(text);
+    return chars.length === 1024 ? chars.slice(0, 512).join("") + "\n…\n" + chars.slice(512).join("") : text;
+  }
   if (item.kind === "execute") {
     if (item.command) sections.push({ type: "command", text: item.command, ...(item.cwd ? { cwd: item.cwd } : {}) });
     if (item.output || item.exitCode !== undefined) {
       sections.push({
-        type: "output", text: (item.output ?? "").replace(/\n$/, ""),
+        type: "output", text: preview(item.output ?? "").replace(/\n$/, ""),
         ...(item.exitCode !== undefined ? { exitCode: item.exitCode } : {}),
       });
     }
   }
   for (const [index, content] of item.content.entries()) {
-    if (content.type === "markdown") sections.push({ type: "output", text: content.text });
+    if (content.type === "markdown") sections.push({ type: "output", text: preview(content.text) });
     else if (content.type === "diff") sections.push({ type: "diff", diff: content });
     else if (content.uri.startsWith("tenon-image:")) {
       if (images && item.status === "completed") sections.push({ type: "image", itemId: item.id, name: content.title, contentIndex: index });

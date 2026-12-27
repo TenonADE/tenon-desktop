@@ -1,4 +1,5 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
+import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
@@ -183,7 +184,12 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onListChanged: (list) => void connection[list]().catch((error) => {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
-    onActivity: ({ sessionId, text }) => {
+    onActivity: (activity) => {
+      const { sessionId, text, waitingCount } = activity;
+      if (c.relayTier === "ordinary") {
+        updateHost(hostId, host => ({ relayActivities: { ...host.relayActivities, [sessionId]: activity } }));
+        if (waitingCount && useApp.getState().sessions[sessionId]?.hostId === hostId) follow(sessionId);
+      }
       // 每个会话的状态变化都会推送，只有 Domo 带文字。
       const texts = useApp.getState().hosts[hostId]!.agentTexts;
       if (texts[sessionId] === text) return;
@@ -198,7 +204,17 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onStatus: (status, detail) => {
       // 只是换了途径时没有断线，请求和关联照常进行，只有按连接订阅的列表要重新读取。
       const switched = status === "open" && useApp.getState().hosts[hostId]?.connection.status === "open";
-      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features }) });
+      const ordinary = c.relayTier === "ordinary";
+      const changed = ordinary !== (useApp.getState().hosts[hostId]?.relayTier === "ordinary");
+      if (status === "open" && changed) {
+        // 旧档位的游标不能恢复省略内容。保留侧栏、草稿和本机发送队列，重新取可见历史。
+        const sessions = { ...useApp.getState().sessions };
+        for (const slice of Object.values(sessions)) {
+          if (slice.hostId === hostId) sessions[slice.id] = { ...emptySlice(slice.id, hostId), session: slice.session, stream: "listed" };
+        }
+        useApp.setState({ sessions });
+      }
+      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
       if (status !== "open") {
         const sessions = { ...useApp.getState().sessions };
         for (const slice of Object.values(sessions)) {
@@ -207,7 +223,11 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         useApp.setState({ sessions });
         return;
       }
-      if (!switched) resumeUploads(hostId);
+      if (changed) {
+        const { selectedId, sessions } = useApp.getState();
+        if (selectedId && sessions[selectedId]?.hostId === hostId) follow(selectedId);
+      }
+      if ((!switched || changed) && c.features.attachments) resumeUploads(hostId);
       if (hostId !== LOCAL_HOST) void syncUpdates(hostId);
       void refresh(connection);
       if (hostId === LOCAL_HOST) {
@@ -331,7 +351,10 @@ function follow(id: string, again = false): void {
         const batch = isLive && event.type === "ItemUpdated" && event.item.type === "questionBatch" ? event.item : undefined;
         if (batch) settleAnswers(id, before?.items[before.index[batch.id]!]);
         const confirmed = !!before?.pendingRequests.length && !useApp.getState().sessions[id]!.pendingRequests.length;
-        if (event.type === "TurnEnded" || confirmed || batch) pump(id);
+        if (event.type === "TurnEnded" || confirmed || batch) {
+          pump(id);
+          unfollowIdle(id);
+        }
       },
       onSnapshot: (snapshot) => {
         const before = useApp.getState().sessions[id]?.session;
@@ -347,6 +370,22 @@ function follow(id: string, again = false): void {
     },
     useApp.getState().sessions[id]?.cursor ?? 0,
   );
+}
+
+export async function loadEarlier(id: string) {
+  const slice = useApp.getState().sessions[id];
+  const before = slice?.before;
+  if (!before || slice.loadingHistory) return;
+  const client = sessionClient(id);
+  updateSlice(id, current => ({ ...current, loadingHistory: true }));
+  try {
+    const page = await client.request({ type: "GetSnapshot", sessionId: id, limit: 50, before });
+    if (active(client)) updateSlice(id, current => current.before === before ? prependHistory(current, page) : current);
+  } catch (error) {
+    if (!active(client)) return;
+    updateSlice(id, current => ({ ...current, loadingHistory: false }));
+    toastError(t("error.listSessions"), errorText(error));
+  }
 }
 
 /** 历史没读到时重新读取。 */
@@ -383,7 +422,11 @@ function saveSessions(hostId: string, list: Session[], mode: "list" | "add" | "a
     sessionOrder.splice(at < 0 ? sessionOrder.length : at, 0, ...ids);
     return { sessions, sessionOrder };
   });
-  if (mode !== "archived") for (const session of list) follow(session.id);
+  const { hosts, selectedId } = useApp.getState();
+  if (mode !== "archived") for (const session of list) {
+    if (hosts[hostId]?.relayTier !== "ordinary" || mode === "add" || session.id === selectedId ||
+        hosts[hostId]?.outbox[session.id]?.items.length) follow(session.id);
+  }
 }
 
 const lastRuntimeKey = (hostId: string) => "tenon:last-runtime:" + hostId;
@@ -449,13 +492,22 @@ async function loadSessions(c: ProtocolClient): Promise<void> {
   const { sessions, activities = [] } = await c.request({ type: "ListSessions", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
   if (!active(c)) return;
   saveSessions(c.hostId, sessions, "list");
-  updateHost(c.hostId, { agentTexts: Object.fromEntries(activities.flatMap(({ sessionId, text }) => text === undefined ? [] : [[sessionId, text]])) });
+  updateHost(c.hostId, {
+    agentTexts: Object.fromEntries(activities.flatMap(({ sessionId, text }) => text === undefined ? [] : [[sessionId, text]])),
+    relayActivities: c.relayTier === "ordinary" ? Object.fromEntries(activities.map(a => [a.sessionId, a])) : undefined,
+  });
+  if (c.relayTier === "ordinary") {
+    for (const { sessionId, waitingCount } of activities) {
+      if (waitingCount && useApp.getState().sessions[sessionId]?.hostId === c.hostId) follow(sessionId);
+    }
+  }
   alignGroups("sessions");
   void loadAvatars(c);
 }
 
 /** 读取会话和项目还没有的上传头像，去掉不再使用的。没读到时先显示默认头像，下次读列表时再读。 */
 async function loadAvatars(c: ProtocolClient): Promise<void> {
+  if (c.relayTier === "ordinary") return;
   const { hosts, sessions } = useApp.getState();
   const used = new Map<string, ReadAvatar | ReadProjectAvatar>();
   for (const { hostId, session } of Object.values(sessions)) {
@@ -490,13 +542,27 @@ async function refresh({ client: c, projects, sessions }: Connection): Promise<v
   }
 }
 
+/** 活动轮次和排队中的消息仍需接收审批、结束事件及回执。 */
+function unfollowIdle(id: string) {
+  const { hosts, sessions, selectedId } = useApp.getState();
+  const slice = sessions[id];
+  if (!slice || selectedId === id || slice.activeTurnId || slice.sending || slice.pendingRequests.length || slice.openBatch) return;
+  const host = hosts[slice.hostId];
+  if (host?.relayTier !== "ordinary" || host.outbox[id]?.items.length) return;
+  sessionClient(id).unsubscribe(id);
+  updateSlice(id, current => ({ ...current, stream: "listed" }));
+}
+
 export function selectSession(id: string | null, requestId?: string): void {
   const slice = id ? useApp.getState().sessions[id] : undefined;
   if (id && !slice) return toastError(t("error.noClient"));
+  const { selectedId, hosts } = useApp.getState();
+  if (slice && hosts[slice.hostId]?.relayTier === "ordinary") follow(slice.id);
   // 有提问卡在等时，打开就定位到它。
   const batch = id && askedBatch(useApp.getState(), id);
   const reveal = id && batch ? { sessionId: id, find: (item: SessionItem) => item.id === batch } : undefined;
   useApp.setState({ selectedId: id, requestId, page: undefined, reveal });
+  if (selectedId && selectedId !== id) unfollowIdle(selectedId);
 }
 
 /** 跳到指定会话。 */
@@ -1259,7 +1325,7 @@ function inputHeld(state: AppState, key: string, { text, attachments }: Input): 
     return true;
   }
   if (!attachments?.length) return false;
-  if (!canAttach(state, key)) toastError(t("client.upgrade"));
+  if (!canAttach(state, key)) toastError(t(inputHost(state, key)?.relayTier === "ordinary" ? "attach.ordinary" : "client.upgrade"));
   else if (attachments.length > MAX_ATTACHMENTS) toastError(t("file.count"));
   else return attachments.some(({ id }) => uploads.getState()[id]);
   return true;
@@ -1357,6 +1423,12 @@ function commandFor(id: string, { text, mentions, attachments, answers }: Input,
 
 /** 先记下要发的命令再发出，中途退出或断线后可以接着确认。 */
 function post(id: string, item: Queued, mode: "send" | "steer"): void {
+  if (item.attachments?.length && sessionHost(useApp.getState(), id)?.relayTier === "ordinary") {
+    // 创建对话的请求返回时也可能刚好降档。附件随原消息一起保留。
+    updateOutbox(id, box => ({ ...box, items: placeSent(box.items, item), paused: true }));
+    toastError(t("attach.ordinary"));
+    return;
+  }
   const sent = commandFor(id, item, mode);
   // 旧版本排队的长文字也不发，退回输入框让用户转成附件。
   if (isLongText(item.text)) return refused(id, item, sent, new RequestError({ type: "CommandError", code: "TooLarge", message: t("long.hint") }));
@@ -1454,10 +1526,14 @@ function pump(id: string): void {
   if (!box || !slice) return;
   if (slice.stream !== "live") return;
   const { inFlight } = sessionConnection(id);
-  for (const item of box.items) if (item.sent && !inFlight.has(item.id)) void deliver(id, item, item.sent);
+  const ordinary = sessionHost(state, id)?.relayTier === "ordinary";
+  // 降档时保留原请求和附件，等完整连接恢复再用同一个 ID 核对，不能改为只发文字。
+  for (const item of box.items) {
+    if (item.sent && !inFlight.has(item.id) && !(ordinary && item.sent.attachments)) void deliver(id, item, item.sent);
+  }
   if (box.paused || isBusy(slice) || box.items.some((item) => item.sent)) return;
   const next = nextQueued(box, slice);
-  if (!next || (slice.pendingRequests.length && !next.answers)) return;
+  if (!next || (ordinary && next.attachments?.length) || (slice.pendingRequests.length && !next.answers)) return;
   if (slice.lastTurn?.status === "completed") post(id, next, "send");
   else updateOutbox(id, (current) => ({ ...current, paused: true }));
 }

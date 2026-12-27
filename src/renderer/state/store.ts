@@ -1,6 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
+  ActivitySummary,
   AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
@@ -78,6 +79,7 @@ export interface HostState extends HostInfo {
   connection: { status: ConnectionStatus; detail?: string; revoked?: boolean; failed?: boolean };
   /** 当前走的途径，只用来显示，功能不得按它区分。 */
   route?: Route;
+  relayTier?: Welcome["relayTier"];
   /** 只在连着时有，断开后对方可能已换版本。旧 daemon 不提供。 */
   daemon?: Welcome["daemon"];
   features: Required<PeerFeatures>;
@@ -110,6 +112,8 @@ export interface HostState extends HostInfo {
   updates: PeerUpdates;
   /** Domo 的会话 ID → 那一行显示的短文字，来自活动摘要。 */
   agentTexts: Record<string, string>;
+  /** 普通中转未订阅的对话只收目录摘要。 */
+  relayActivities?: Record<string, ActivitySummary>;
   /** 上传的头像，图片 ID → data URL。 */
   avatars: Record<string, string>;
   readSeq: Record<string, number>;
@@ -451,6 +455,14 @@ function selectForeground(state: AppState, id: string): RowStatus {
   const slice = state.sessions[id];
   if (!slice) return "starting";
   const host = state.hosts[slice.hostId];
+  const activity = host?.relayTier === "ordinary" && slice.stream !== "live" && host.relayActivities?.[id];
+  if (activity && host?.connection.status === "open") {
+    if (activity.waitingCount) return "waiting";
+    if (activity.status === "running") return "running";
+    if (activity.status === "failed") return "error";
+    if (activity.status === "cancelled") return "interrupted";
+    if (!slice.runStarted) return reminderOf(state, id) === "due" ? "unread" : "idle";
+  }
   const status = deriveRowStatus({ ...rowFacts(slice, host?.readSeq[id] ?? 0, false, host?.outbox[id]), due: reminderOf(state, id) === "due" });
   if (!sessionLive(state, id) && (status === "running" || status === "starting")) return "stale";
   return status;

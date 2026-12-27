@@ -19,6 +19,7 @@ export function useAttach() {
   const reason = useApp((state) => {
     if (state.selectedId && state.sessions[state.selectedId]?.session?.readOnly) return t("composer.placeholderReadOnly");
     if (composerHost(state).connection.status !== "open") return t("attach.offline");
+    if (composerHost(state).relayTier === "ordinary") return t("attach.ordinary");
     return canAttach(state, key) ? undefined : t("attach.unsupported");
   });
   return {

@@ -1,4 +1,5 @@
 // 电脑与连接：固定管本机。本机接入（名称、局域网、Relay、配对邀请）、合并后的电脑列表与单台电脑详情页、能访问本机的设备。
+import { DEFAULT_RELAY_URL } from "@tenonade/protocol/connection";
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
 import { CheckIcon, CopyIcon, LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useState } from "react";
@@ -109,6 +110,7 @@ function LocalAccess() {
   const [busy, setBusy] = useState(false);
   const [offer, setOffer] = useState<{ ticket: PairingOfferResult; before: TrustedClient[] }>();
   const [consumed, setConsumed] = useState(false);
+  const newRelay = useApp(state => state.hosts.local.features.relayService && !state.hosts.local.relayStatus?.url);
   const firstAccess = enabled === false && (!relayControl || relayEnabled === false);
 
   // 手机配对不会发送电脑间的委派事件。仅在展示邀请期间刷新本机受信设备。
@@ -156,7 +158,10 @@ function LocalAccess() {
   }
   const toggle = (next: boolean) => run(() => setLanEnabled(next)).catch((error) => toastError(t("network.changeFailed"), errorText(error)));
   const generate = () => run(async () => {
-    if (firstAccess) await setLanEnabled(true);
+    if (firstAccess) {
+      if (relayControl && newRelay) await setRelay({ enabled: true, url: DEFAULT_RELAY_URL, full: false });
+      await setLanEnabled(true);
+    }
     const before = await listTrustedClients();
     return { before, ticket: await createPairingOffer() };
   }).then(setOffer, (error) => toastError(t("host.offerFailed"), errorText(error)));
@@ -182,7 +187,7 @@ function LocalAccess() {
         {(firstAccess || enabled || relayEnabled) && (
           <div className="border-t border-line-subtle py-3">
             <div className="flex flex-wrap items-start gap-3">
-              <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t(firstAccess ? "network.openInviteNote" : "network.offerDesc")}</p>
+              <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t(firstAccess ? relayControl && newRelay ? "relay.firstInvite" : "network.openInviteNote" : "network.offerDesc")}</p>
               <Button size="sm" disabled={busy} onClick={() => void generate()}>
                 <LinkSimpleIcon />{t(firstAccess ? "network.openInvite" : offer ? "network.regenerate" : "network.generate")}
               </Button>
@@ -284,7 +289,7 @@ function ComputerListRow({
   if (host && !online && host.connection.detail) {
     parts.push(host.connection.detail);
   } else {
-    if (host?.route) parts.push(t(`host.via.${host.route}`));
+    if (host?.route) parts.push(t(host.relayTier ? `relay.tier.${host.relayTier}` : `host.via.${host.route}`));
     if (problem) parts.push(problem);
     if (grant) parts.push(grant.enabled ? t("network.sourceAllowed", { access: accessLabel(grant.access) }) : t("network.sourceDenied"));
   }
@@ -367,7 +372,7 @@ export function ComputerDetail({
             <div className="flex flex-wrap items-center gap-2">
               <h4 title={name} className="truncate text-title font-semibold text-fg">{name}</h4>
               {statusPill}
-              {host?.route && <span className="text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
+              {host?.route && <span className="text-meta text-fg-subtle">{t(host.relayTier ? `relay.tier.${host.relayTier}` : `host.via.${host.route}`)}</span>}
             </div>
           </div>
           {host?.connection.revoked && <PairAgain id={id} name={name} />}
@@ -380,7 +385,7 @@ export function ComputerDetail({
           <>
             <SettingsRow label={t("network.connectionStatus")} hint={(!online && host.connection.detail) || (host.peerNeedsUpgrade ? t("host.peerUpgradeDetail") : undefined)}>
               <div className="flex items-center gap-2">
-                {host.route && <span className="text-meta text-fg-subtle">{t(`host.via.${host.route}`)}</span>}
+                {host.route && <span className="text-meta text-fg-subtle">{t(host.relayTier ? `relay.tier.${host.relayTier}` : `host.via.${host.route}`)}</span>}
                 <span className={cn("text-meta font-medium", online ? "text-status-success" : host.connection.revoked ? "text-status-error" : "text-fg-muted")}>
                   {t(online ? "peer.state.online" : host.connection.revoked ? "network.revokedBadge" : "peer.state.offline")}
                 </span>
