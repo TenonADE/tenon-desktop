@@ -4,7 +4,7 @@ import { useContext, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { assignerOf, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
+import { assignerOf, sentAt, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { firstLine } from "@/lib/steps";
 import { formatTokens } from "@/lib/runtime-status";
@@ -179,7 +179,7 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const followUp = !!origin?.remote && origin.sessionId === session?.delegatedFrom?.sessionId;
   const assigner = assignerOf(session, !!first || followUp);
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
-  const at = useSlice(sessionId, (slice) => item.startedAt ?? (item.turnId ? slice.turnTimes[item.turnId]?.startedAt : undefined));
+  const at = useSlice(sessionId, (slice) => sentAt(item, slice.items, slice.turnTimes));
   const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
   const body = (variant: "bubble" | "card") => <MessageBody item={item} text={text} hostId={hostId} at={at} variant={variant} />;

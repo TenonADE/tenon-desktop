@@ -12,7 +12,8 @@ const NineDots = () => (
   <span aria-hidden className="tn-nine">{Array.from({ length: 9 }, (_, at) => <i key={at} style={{ animationDelay: `${((at % 3) + Math.floor(at / 3)) * 120}ms` }} />)}</span>
 );
 
-const pillClass = "glass mt-2 flex h-button w-fit max-w-full min-w-0 items-center gap-2 rounded-full px-3 text-ui text-fg-subtle";
+// 和 TurnEnd 的操作行保持相同的上间距和高度，回复完成时正文才不会跳动。
+const pillClass = "glass mt-1 flex min-h-6 w-fit max-w-full min-w-0 items-center gap-2 rounded-full px-3 text-ui text-fg-subtle";
 
 /** 消息流末尾的状态。等你确认时由确认区说明，结束后操作和用时由 TurnEnd 显示。 */
 export function TurnStatus({ sessionId }: { sessionId: string }) {
