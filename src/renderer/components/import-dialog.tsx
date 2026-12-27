@@ -1,9 +1,10 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import type { ImportableSession, ListImportableSessionsResult } from "@tenonade/protocol";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pill } from "@/components/ui/pill";
 import { SearchDialog, SearchEmpty, SearchField, SearchHints, SearchNote, searchItem, searchList } from "@/components/ui/search-dialog";
+import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { joinList, useT } from "@/i18n";
@@ -20,7 +21,9 @@ export function ImportDialog() {
   const target = useShell((state) => state.importing);
   const runtimes = useApp((state) => target && state.hosts[target.hostId]?.runtimes);
   const [listing, setListing] = useState<ListImportableSessionsResult | null>();
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const [runtimeId, setRuntimeId] = useState("");
   const [busy, setBusy] = useState<ImportableSession>();
 
   useEffect(() => {
@@ -37,6 +40,7 @@ export function ImportDialog() {
     useShell.setState({ importing: undefined });
     setListing(undefined);
     setQuery("");
+    setRuntimeId("");
     setBusy(undefined);
   }
 
@@ -56,8 +60,19 @@ export function ImportDialog() {
     }
   }
 
-  const rows = listing?.sessions.filter((row) => matches(query, row.title)) ?? [];
+  const sessions = listing?.sessions ?? [];
+  const rows = sessions.filter((row) => (!runtimeId || row.runtimeId === runtimeId) && matches(query, row.title));
   const agent = (id: string) => runtimeLabel(runtimes ?? [], id);
+  const ids = [...new Set(sessions.map((row) => row.runtimeId))];
+  const assistants = ids.map((value) => {
+    const name = agent(value);
+    const account = runtimes?.find((runtime) => runtime.id === value)?.accountId;
+    const label = ids.some((id) => id !== value && agent(id) === name) ? `${name} · ${account ?? value}` : name;
+    return {
+      value, label,
+      render: <><HarnessMark name={name} className="size-icon shrink-0" /><span className="truncate">{label}</span></>,
+    };
+  });
   const missing = [...new Set(listing?.failedRuntimeIds.map(agent))];
   const hint = listing === undefined ? t("import.loading") : !listing ? t("import.loadFailed")
     : listing.sessions.length === 0 ? t("import.empty") : undefined;
@@ -72,7 +87,15 @@ export function ImportDialog() {
       >
         <h2 className="px-4 pt-3.5 text-title font-semibold">{t("import.title")}</h2>
         <p className="px-4 pt-1 text-meta text-fg-muted">{t("import.reminder")}</p>
-        <SearchField label={t("import.search")} placeholder={t("import.search")} busy={listing === undefined} />
+        <SearchField ref={input} label={t("import.search")} placeholder={t("import.search")} busy={listing === undefined}>
+          {assistants.length > 1 && (
+            <Select
+              label={t("import.filter")} value={runtimeId} onChange={setRuntimeId} disabled={!!busy}
+              options={[{ value: "", label: t("import.all") }, ...assistants]}
+              className="max-w-56" finalFocus={input}
+            />
+          )}
+        </SearchField>
         <SearchEmpty show={!rows.length} hint={hint} />
         <Autocomplete.List className={searchList}>
           {(row: ImportableSession) => (

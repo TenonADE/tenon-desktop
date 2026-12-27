@@ -2,7 +2,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { MagnifyingGlassIcon, PlugsIcon, type Icon as IconType } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { joinList, useT } from "@/i18n";
 import { useApp } from "@/state/store";
@@ -14,17 +14,20 @@ export const searchItem =
   "flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-fg-body outline-none data-highlighted:bg-hover data-highlighted:text-fg";
 
 /** busy 时放大镜换成转圈，不占地方。 */
-export function SearchField({ label, placeholder, busy }: { label: string; placeholder: string; busy?: boolean }) {
+export function SearchField({ label, placeholder, busy, ref, children }: {
+  label: string; placeholder: string; busy?: boolean; ref?: Ref<HTMLInputElement>; children?: ReactNode;
+}) {
   return (
     <div className="flex h-12 items-center gap-2.5 border-b border-line-subtle px-4.5">
       <span className="grid size-icon-toolbar shrink-0 place-items-center text-fg-muted">
         {busy ? <Spinner /> : <MagnifyingGlassIcon aria-hidden className="size-icon-toolbar" />}
       </span>
       <Autocomplete.Input
-        autoFocus
+        ref={ref} autoFocus
         aria-label={label} placeholder={placeholder}
         className="min-w-0 flex-1 bg-transparent text-title font-normal text-fg outline-none placeholder:text-fg-subtle"
       />
+      {children}
     </div>
   );
 }
