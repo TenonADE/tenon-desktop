@@ -15,7 +15,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { LocalMark } from "@/components/ui/place-icons";
 import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { splitMentions } from "@/lib/text";
+import { removeMention, splitMentions } from "@/lib/text";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
@@ -321,7 +321,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
           </span> : <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
             aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>}
           <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
-            onClick={() => change(text.replace("@" + title, ""), mentions.filter((m) => m.id !== id))}><XIcon /></Button>
+            onClick={() => change(removeMention(text, mentions.map((m) => m.title), title), mentions.filter((m) => m.id !== id))}><XIcon /></Button>
         </span>;
       })}
     </div>
