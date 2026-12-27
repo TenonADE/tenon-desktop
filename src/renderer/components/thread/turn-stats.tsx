@@ -18,7 +18,7 @@ export function TurnStats({ sessionId, turnId }: { sessionId: string; turnId: st
   const parts = [duration !== undefined && elapsedText(duration), output !== undefined && t("turnStats.output", { tokens: compact(output) })].filter(Boolean);
   if (parts.length === 0) return null;
   return (
-    <span data-turn-stats className="ml-auto min-w-0 truncate pl-3 text-meta tabular-nums">
+    <span data-turn-stats className="min-w-0 truncate text-meta tabular-nums">
       {parts.join(" · ")}
       {speed !== undefined && <> · <Tooltip content={t("turnStats.speedHint")}><span>{t("turnStats.speed", { speed: speed < 10 ? speed.toFixed(1) : Math.round(speed) })}</span></Tooltip></>}
     </span>

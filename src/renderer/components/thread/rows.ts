@@ -28,10 +28,11 @@ export function useRows(sessionId: string, history?: ForkPoint) {
 
     let day: number | undefined;
     const bare = (item: ThreadItem | undefined) =>
-      !item || item.type === "handoffTo" || item.type === "fork" || (item.type === "userMessage" && !isWake(item));
+      !item || item.type === "handoffTo" || item.type === "fork" || (item.type === "userMessage" && !isWake(item)) ||
+      (item.type === "turnEnd" && item.end?.status !== "failed");
     const starts = cardStarts(items, sessionId, isWake);
     const days = items.map((item) => {
-      const started = item.type === "userMessage" && item.turnId ? turnTimes[item.turnId]?.startedAt : undefined;
+      const started = item.type === "userMessage" ? item.startedAt ?? (item.turnId ? turnTimes[item.turnId]?.startedAt : undefined) : undefined;
       const now = started === undefined ? day : new Date(started).setHours(0, 0, 0, 0);
       const changed = now !== day;
       day = now;

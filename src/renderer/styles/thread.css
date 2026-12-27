@@ -23,6 +23,16 @@
   max-width: 70%;
 }
 
+.tn-message-meta {
+  @apply flex min-h-6 w-fit max-w-full items-center gap-1 text-meta text-fg-muted tabular-nums select-none;
+}
+.tn-message-meta:empty {
+  display: none;
+}
+[data-wall="image"] .tn-message-meta {
+  @apply rounded-full bg-glass px-2;
+}
+
 .bg-mine .text-link {
   color: var(--mine-link, var(--tn-accent-link));
 }

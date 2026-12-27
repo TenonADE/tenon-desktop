@@ -30,6 +30,7 @@ test("模拟 daemon · 步骤和每轮用时：进行中每秒走，做完固定
     await shot(page, "step-time-running-light");
     await expect(time(page)).toHaveText("3 秒");
     await expect(page.locator("[data-turn-stats]")).toHaveText(/^\d 秒/);
+    await expect(page.locator(".tn-card [data-turn-stats]")).toHaveCount(0);
     await expect(time(page)).toHaveText(/^\d 秒$/);
 
     // 没有回复就被停止：步骤没有结束时间，不写；这一轮写在状态里。

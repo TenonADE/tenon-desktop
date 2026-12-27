@@ -14,7 +14,7 @@ const NineDots = () => (
 
 const pillClass = "glass mt-2 flex h-button w-fit max-w-full min-w-0 items-center gap-2 rounded-full px-3 text-ui text-fg-subtle";
 
-/** 消息流末尾的一行：正在做什么、用了多久。等你确认时由确认区说明，这里不显示。结束后换成卡片里的末行，见 TurnEnd；后台还有工作时说明还没完。 */
+/** 消息流末尾的状态。等你确认时由确认区说明，结束后操作和用时由 TurnEnd 显示。 */
 export function TurnStatus({ sessionId }: { sessionId: string }) {
   const t = useT();
   const root = useProjectRoot(sessionId);
