@@ -4,7 +4,7 @@ import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
   ImportableSession,
-  Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
+  Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
@@ -179,6 +179,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       }));
       checkDraft(hostId);
     },
+    onPartners: (partners) => updateHost(hostId, { partners }),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
     onPlugins: (update) => updateHost(hostId, (host) => ({ plugins: applyPlugins(host.plugins, update) })),
     onPluginView: (change) => void loadPluginView(hostId, change),
@@ -241,6 +242,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         void loadPlugins(hostId);
         for (const { ref } of connection.views.values()) void loadPluginView(hostId, ref, true);
       }
+      if (c.features.partners) void loadPartners(hostId);
       if (c.features.remoteRun) void loadRemoteRuntimes(hostId);
       if (hostId === LOCAL_HOST) {
         for (const remote of connections.values()) void remote.syncPeer();
@@ -323,6 +325,19 @@ export async function setInstructionSettings(hostId: string, change: Omit<SetIns
   const instructionSettings = await clientFor(hostId).request({ type: "SetInstructionSettings", ...change });
   updateHost(hostId, { instructionSettings });
 }
+
+/** 搭档的列表都经 onPartners 按收帧顺序写入。 */
+async function loadPartners(hostId: string): Promise<void> {
+  const c = clientFor(hostId);
+  try {
+    await c.request({ type: "ListPartners" });
+  } catch (error) {
+    if (active(c)) toastError(t("partner.readFailed"), errorText(error));
+  }
+}
+
+export const savePartner = (hostId: string, partner: Partner) => clientFor(hostId).request({ type: "SavePartner", partner });
+export const removePartner = (hostId: string, partnerId: string) => clientFor(hostId).request({ type: "RemovePartner", partnerId });
 
 export function simulateDisconnect(hostId: string = LOCAL_HOST): void {
   connections.get(hostId)?.demo?.dropConnections();

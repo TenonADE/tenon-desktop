@@ -2,7 +2,7 @@
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
   ActivitySummary,
-  AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
+  AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useEffect, useMemo } from "react";
@@ -108,6 +108,8 @@ export interface HostState extends HostInfo {
   /** 总管自动整理对话的阈值，100 为关闭。 */
   autoRefreshPercent?: number;
   instructionSettings?: InstructionSettings;
+  /** 没读到时省略。 */
+  partners?: Partner[];
   /** 这台电脑的更新，见 peer-updates。 */
   updates: PeerUpdates;
   /** Domo 的会话 ID → 那一行显示的短文字，来自活动摘要。 */
@@ -421,6 +423,14 @@ export function delegationRuntimeLabel(state: AppState, delegation: Delegation) 
   return runtimeLabel(host?.runtimes ?? [], delegation.runtimeId);
 }
 
+/** 创建更高权限的任务时，请用户授权的说明。 */
+export function grantText(state: AppState, delegation: Delegation): string {
+  const { partner, permissionRequest } = delegation;
+  const { parentMode, requestedMode } = permissionRequest!;
+  const modes = { from: modeLabel(parentMode), to: modeLabel(requestedMode), harness: delegationRuntimeLabel(state, delegation) };
+  return partner ? t("delegation.partnerPermission", { ...modes, name: partner.name }) : t("delegation.morePermission", modes);
+}
+
 /** 插件列出的一项工作在哪台电脑、哪个项目，由哪个 Agent 做，查不到的部分省略。 */
 export function workPlace(state: AppState, hostId: string, { peerId, projectId, runtimeId }: PluginItemPlace) {
   const placeId = peerId ? peerHostId(state, peerId) : hostId;
@@ -522,12 +532,7 @@ export function needText(state: AppState, id: string): string {
   }
   if (item?.type === "question") return line(item.prompt);
   if (item?.type === "questionBatch") return line(item.questions[0].question);
-  if (item?.type === "delegation") {
-    const { parentMode, requestedMode } = item.delegation.permissionRequest!;
-    return t("delegation.morePermission", {
-      from: modeLabel(parentMode), harness: delegationRuntimeLabel(state, item.delegation), to: modeLabel(requestedMode),
-    });
-  }
+  if (item?.type === "delegation") return grantText(state, item.delegation);
   const { lastTurn } = slice;
   return lastTurn ? line(failureText(lastTurn, remotePlace(host, lastTurn.remote?.runtimeId, lastTurn.remote?.peerId))) : "";
 }

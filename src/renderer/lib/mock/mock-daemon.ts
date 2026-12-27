@@ -32,6 +32,8 @@ import {
   type Message,
   type MessageMatches,
   type OpenTopic,
+  type Partner,
+  type PartnerList,
   type PeerFeatures,
   type PluginInfo,
   type PluginManifest,
@@ -232,6 +234,7 @@ export class MockDaemon {
   globalDelegationTools = true;
   agentApproval = { sessions: false, superAgent: true };
   autoRefreshPercent = 65;
+  partners: Partner[] = [];
   private baseInstructions = true;
   private questionCards = false;
   online = true;
@@ -346,6 +349,12 @@ export class MockDaemon {
     for (const connection of this.connections) {
       if (connection.lists.has(list)) this.deliver(connection, { type: "ListChanged", list });
     }
+  }
+
+  private setPartners(partners: Partner[]): PartnerList {
+    this.partners = partners;
+    this.broadcast({ type: "PartnersUpdated", partners });
+    return { type: "PartnerList", partners };
   }
 
   private addProject(project: Project): Project {
@@ -1212,6 +1221,19 @@ export class MockDaemon {
         }
         return { type: "InstructionSettings", base: this.baseInstructions,
           ...(this.options.features?.questionCards && { questionCards: this.questionCards }) };
+      case "ListPartners":
+        return { type: "PartnerList", partners: this.partners };
+      case "SavePartner": {
+        const { partner } = command;
+        if (this.partners.some(({ id, name }) => id !== partner.id && name.toLowerCase() === partner.name.toLowerCase())) {
+          throw commandError("InvalidArguments", "Another partner already uses this name");
+        }
+        return this.setPartners(this.partners.some(({ id }) => id === partner.id)
+          ? this.partners.map((item) => item.id === partner.id ? partner : item) : [...this.partners, partner]);
+      }
+      case "RemovePartner":
+        if (!this.partners.some(({ id }) => id === command.partnerId)) throw commandError("NotFound", "Unknown partner");
+        return this.setPartners(this.partners.filter(({ id }) => id !== command.partnerId));
       case "SuggestInput": {
         const { session, log, activeTurn } = this.must(command.sessionId);
         const last = log.findLast((event) => event.type === "TurnEnded");

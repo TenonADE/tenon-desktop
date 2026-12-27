@@ -13,13 +13,15 @@ export const RAIL = 60;
 /** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
 export const MAIN_SPACE = 428;
 
-export type SettingsSection = "general" | "appearance" | "shortcuts" | "updates" | "computers" | "assistant" | "delegation" | "logs";
+export type SettingsSection = "general" | "appearance" | "shortcuts" | "updates" | "computers" | "assistant" | "partners" | "delegation" | "logs";
 
 /** 设置页里的二级详情页定位。 */
 export type SettingsDetail =
   | { section: "assistant"; kind: "runtime"; runtimeId: string }
   | { section: "assistant"; kind: "naming" }
   | { section: "assistant"; kind: "suggestion" }
+  /** 省略 partnerId 时是新建。 */
+  | { section: "partners"; kind: "partner"; partnerId?: string }
   | { section: "computers"; kind: "computer"; id: string };
 
 /** 把 hostId 上的几个项目移到 group，null 是移出；或者解散一个项目分组。 */

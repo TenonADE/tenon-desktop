@@ -79,6 +79,10 @@ export function optionLabel(option: ModelOptionDescriptor): string {
   return hasMessage(key) ? t(key) : option.label;
 }
 
+/** 模型的思考深度选项。没有可选的深度时为 undefined。 */
+export const effortOf = (model: RuntimeModel | undefined) =>
+  model?.optionDescriptors.find((option) => option.type === "select" && EFFORT.includes(option.id));
+
 export function choiceLabel(option: ModelOptionDescriptor, choice: { id: string; label: string }): string {
   return EFFORT.includes(option.id) ? choice.label.charAt(0).toUpperCase() + choice.label.slice(1) : choice.label;
 }

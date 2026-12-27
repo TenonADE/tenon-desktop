@@ -9,12 +9,11 @@ import { Kbd } from "@/components/ui/kbd";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { modeLabel } from "@/lib/session-config";
 import { relativePath } from "@/lib/steps";
 import { tenonTool } from "@/lib/tenon-tools";
 import type { SessionSlice } from "@/state/session-reducer";
 import { decideApproval, decideDelegation } from "@/state/actions";
-import { delegationRuntimeLabel, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
+import { grantText, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -226,16 +225,13 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
 export function DelegationRequest({ item, ...rest }: RequestProps & { item: DelegationItem }) {
   const t = useT();
   const { delegation } = item;
-  const runtime = useApp((state) => delegationRuntimeLabel(state, delegation));
+  const ask = useApp((state) => grantText(state, delegation));
   const supported = useApp((state) => sessionHost(state, rest.sessionId)?.features.sessionCollaboration);
-  const ask = delegation.permissionRequest!;
   const incomplete = useSlice(rest.sessionId, slice => slice.truncatedItems?.includes(item.id));
   return (
     <>
       <div className="mt-2 mb-3 min-h-0 space-y-1 overflow-y-auto">
-        <p className="text-fg">{t("delegation.morePermission", {
-          from: modeLabel(ask.parentMode), harness: runtime, to: modeLabel(ask.requestedMode),
-        })}</p>
+        <p className="text-fg">{ask}</p>
         <p className="selectable text-ui whitespace-pre-wrap text-fg-muted">{item.task}</p>
       </div>
       {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}

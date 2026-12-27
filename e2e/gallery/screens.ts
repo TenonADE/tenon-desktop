@@ -77,7 +77,7 @@ mock("pages", async (page) => {
   await both(page, "plugins");
   await page.keyboard.press("ControlOrMeta+,");
   const sections = page.getByRole("group", { name: "设置分类" }).getByRole("button");
-  for (const [id, name] of [["general", "通用"], ["appearance", "外观"], ["assistant", "Agent"], ["computers", "电脑与连接"], ["domo", "Domo 与交办"], ["updates", "更新"], ["logs", "日志"]] as const) {
+  for (const [id, name] of [["general", "通用"], ["appearance", "外观"], ["assistant", "Agent"], ["partners", "搭档"], ["computers", "电脑与连接"], ["domo", "Domo 与交办"], ["updates", "更新"], ["logs", "日志"]] as const) {
     await sections.filter({ hasText: name }).first().click();
     await expect(page.getByRole("region", { name: "设置" }).getByRole("heading", { name, level: 3 })).toBeVisible();
     await both(page, "settings-" + id);

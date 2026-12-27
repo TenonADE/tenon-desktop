@@ -17,6 +17,7 @@ import {
   type ListRuntimesResult,
   type OpenPluginPanel,
   type Message,
+  type Partner,
   type PeerFeatures,
   type PeerTarget,
   type PluginContext,
@@ -55,7 +56,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -71,6 +72,8 @@ const PLUGIN_COMMANDS = new Set<Command["type"]>([
 
 const CONTEXT_COMMANDS = new Set<Command["type"]>(["RefreshContext", "GetContextStatus", "GetContextSettings", "SetContextSettings"]);
 
+const PARTNER_COMMANDS = new Set<Command["type"]>(["ListPartners", "SavePartner", "RemovePartner"]);
+
 const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPanel", "PluginPanelMessage", "ClosePluginPanel"]);
 
 /**
@@ -85,12 +88,12 @@ const RESENDABLE = new Set<Command["type"]>([
   "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "CancelSession",
   "DecideApproval", "AnswerQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
   "SetGlobalDelegationTools", "SetAgentApproval", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
-  "SetInstructionSettings", "RefreshContext", "UpdateRuntime",
+  "SetInstructionSettings", "SavePartner", "RemovePartner", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
   "ListProjects", "ListSessions", "ListImportableSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
   "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadSessionImage", "ReadAvatar", "ReadProjectAvatar",
   "GetSnapshot", "PreviewHandoff", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAgentApproval", "GetAssistSettings",
-  "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetLogStatus", "GetPluginView", "GetPluginAsset",
+  "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "ListPartners", "GetLogStatus", "GetPluginView", "GetPluginAsset",
   "GetUpdateStatus", "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
   // 没有回执，但重复执行结果相同：附件分段按位置去重，已有的项目和绑定原样返回，其余写入固定的值或清空。
   // StartUpdate 按 updateId 去重，参数相同就返回已有记录，不再执行，见 `../protocol/docs/v4.md` 的“更新电脑”。
@@ -143,6 +146,8 @@ export interface ClientOptions {
   onDevice?(device: Device): void;
   /** 按收帧顺序交付目录和更新（含刷新命令返回的完整 Runtime），避免慢请求结束后旧目录覆盖新状态。 */
   onRuntimes?(update: ListRuntimesResult | RuntimeUpdated): void;
+  /** 这台电脑的全部搭档，按收帧顺序交付（含命令返回的列表）。 */
+  onPartners?(partners: Partner[]): void;
   /** 已订阅 ListPeers 时，对端状态和授权摘要的变化。 */
   onPeer?(peer: PeerTarget): void;
   /** 插件列表和单项更新，按收帧顺序交付（含命令返回的 PluginInfo）。 */
@@ -331,6 +336,7 @@ export class ProtocolClient {
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.remoteReferences) ||
         ((command.type === "CreateSession" || command.type === "SetSessionPlugins") && command.plugins?.some((p) => p.remoteProjects)))) ||
       (!this.features.contextRefresh && CONTEXT_COMMANDS.has(command.type)) ||
+      (!this.features.partners && PARTNER_COMMANDS.has(command.type)) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.upgrade"),
@@ -719,6 +725,7 @@ export class ProtocolClient {
         if (!request) return;
         if (message.result.type === request.expected) {
           if (message.result.type === "Device") options.onDevice?.(message.result);
+          if (message.result.type === "PartnerList") options.onPartners?.(message.result.partners);
           if (message.result.type === "ListRuntimesResult") options.onRuntimes?.(message.result);
           if (message.result.type === "Runtime") options.onRuntimes?.({ type: "RuntimeUpdated", runtime: message.result });
           if (message.result.type === "PluginList") options.onPlugins?.(message.result);
@@ -738,6 +745,8 @@ export class ProtocolClient {
       }
       case "DeviceUpdated":
         return options.onDevice?.(message.device);
+      case "PartnersUpdated":
+        return options.onPartners?.(message.partners);
       case "HostRoutes":
         return options.onRoutes?.(message);
       case "RuntimeUpdated":

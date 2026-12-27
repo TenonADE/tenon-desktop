@@ -3,6 +3,7 @@ import { messages } from "../define";
 export const thread = messages({
   "delegation.authorize": "等待授权",
   "delegation.morePermission": "当前对话为「{from}」。创建 {harness} 任务需要「{to}」。",
+  "delegation.partnerPermission": "当前对话为「{from}」。交给搭档「{name}」（{harness}）需要「{to}」。",
   "delegation.allowOnce": "授权一次",
   "delegation.allowSession": "允许本对话",
   "delegation.deny": "拒绝",
@@ -145,6 +146,7 @@ export const thread = messages({
   "delegation.notSentBack": "结果不会自动交回",
   "delegation.name": "交给 {runtime}",
   "delegation.nameTarget": "交给 {runtime} · {target}",
+  "delegation.partner": "交给搭档「{name}」",
   "delegation.openTitle": "切换到 {target} 打开交办的任务",
   "delegation.permission": "权限：{mode}",
   "delegation.access": "授权：{access}",
@@ -193,6 +195,7 @@ export const thread = messages({
 }, {
   "delegation.authorize": "Authorization required",
   "delegation.morePermission": "This chat uses “{from}”. Creating a {harness} task requires “{to}”.",
+  "delegation.partnerPermission": "This chat uses “{from}”. Delegating to partner “{name}” ({harness}) requires “{to}”.",
   "delegation.allowOnce": "Allow once",
   "delegation.allowSession": "Allow for this chat",
   "delegation.deny": "Deny",
@@ -335,6 +338,7 @@ export const thread = messages({
   "delegation.notSentBack": "Result isn't sent back automatically",
   "delegation.name": "Delegated to {runtime}",
   "delegation.nameTarget": "Delegated to {runtime} · {target}",
+  "delegation.partner": "Delegated to partner “{name}”",
   "delegation.openTitle": "Switch to {target} to open the delegated task",
   "delegation.permission": "Permission: {mode}",
   "delegation.access": "Access: {access}",

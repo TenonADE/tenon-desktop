@@ -10,6 +10,7 @@ import type {
   InputCommand,
   JsonValue,
   ListCommands,
+  Partner,
   PluginActivityItem,
   PluginInfo,
   PluginManifest,
@@ -129,6 +130,14 @@ function demoRuntimes(now: number): Runtime[] {
     }),
   ];
 }
+
+const partners: Partner[] = [
+  { id: "pt-review", name: "代码审查", runtimeId: "rt-codex", config: { modelId: "gpt-6.3-astra", options: { effort: "high" }, permissionMode: "approval-required" },
+    description: "只读审查改动，找出会出错的地方", instructions: "只看不改，按严重程度列出问题，每条写明在哪个文件、怎么触发。" },
+  { id: "pt-ui", name: "界面开发", runtimeId: "rt-claude", config: { modelId: "opus", options: { effort: "medium" } },
+    description: "写桌面端界面，改完附上深浅两张截图", instructions: "只用语义颜色，文案同时写中文和英文。" },
+  { id: "pt-lookup", name: "查资料", runtimeId: "rt-claude", config: { modelId: "haiku" } },
+];
 
 // 其他电脑：MacBook 给本机完全档，三个 Agent 依次是支持远程执行且已开启、支持但没开启、不支持；实验机只给只读档。
 export const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -708,7 +717,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, sessionImport: true, builtinPlugins: true,
       lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true },
+      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true, partners: true },
     files: demoFiles,
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
@@ -793,6 +802,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       },
     },
   });
+  d.partners = partners;
   // 第二个账号的首次探测较慢，结束后推送更新。
   setTimeout(() => {
     const work = d.runtime("rt-claude-work");
@@ -905,6 +915,27 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       },
       task,
       notification: "after_turn",
+    },
+  });
+  // 同一轮派给搭档的活，已经做完。
+  const { id: partnerId, name: partnerName, config: partnerConfig, runtimeId: partnerRuntime, instructions } = partners[0]!;
+  const reviewTask = "审查基准脚本的改动，确认统计口径没变。";
+  const reviewed = d.createSession("p-tenon", partnerRuntime, {
+    title: "审查基准脚本", config: partnerConfig, partner: { id: partnerId, name: partnerName, instructions },
+    delegatedFrom: { sessionId: f, delegationId: "dl-review" },
+  }).id;
+  d.startRun(reviewed);
+  void seed(reviewed, reviewTask, [{ say: "没有发现问题，统计口径和改动前一致。" }]);
+  d.append(f, {
+    type: "ItemAdded",
+    item: {
+      type: "delegation", id: d.id("work"), turnId: turn.id, status: "completed", task: reviewTask, notification: "after_turn",
+      delegation: {
+        type: "Delegation", id: "dl-review", rootSessionId: f, parentSessionId: f, childSessionId: reviewed, depth: 1,
+        deviceId: device.id, runtimeId: partnerRuntime, projectId: "p-tenon", state: "completed", permissionMode: "approval-required", revision: 1,
+        partner: { id: partnerId, name: partnerName },
+      },
+      receipt: { turnId: turn.id, revision: 1, status: "completed", text: "没有发现问题，统计口径和改动前一致。", deliveredToTurnId: "t2" },
     },
   });
   d.append(f, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId: turn.id, status: "completed", text: "已委派，跑完会回报。" } });

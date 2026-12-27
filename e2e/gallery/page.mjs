@@ -40,6 +40,7 @@ const groups = [
     ["settings-general", "通用", ""],
     ["settings-appearance", "外观", ""],
     ["settings-assistant", "Agent", ""],
+    ["settings-partners", "搭档", ""],
     ["settings-computers", "电脑与连接", ""],
     ["settings-domo", "Domo 与交办", ""],
     ["settings-updates", "更新", ""],

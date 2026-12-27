@@ -1,13 +1,13 @@
 // 任务概览的内容，由几段组成，没有内容的段不显示。卡片和弹层共用。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { DelegationItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
-import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, HandshakeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@phosphor-icons/react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { Bar, percent, Ring, tone, useUsage } from "@/components/composer/usage";
 import { NativeView } from "@/components/panels/native-view";
 import { FilePath } from "@/components/thread/changes-card";
-import { delegationStatus } from "@/components/thread/delegation-entries";
+import { delegationName, delegationStatus } from "@/components/thread/delegation-entries";
 import { PlanSteps, usePlan } from "@/components/thread/plan-steps";
 import { feed, Fold, useAwaiting, useProjectRoot } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
@@ -122,6 +122,7 @@ function Info({ sessionId }: { sessionId: string }) {
         value={findModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? defaultModelName(runtime)}>
         {assistant}
       </Row>
+      {session?.partner && <Row icon={<HandshakeIcon />} label={t("pages.settings.partners")} title={t("pages.settings.partners")}>{session.partner.name}</Row>}
       {context && full !== undefined && (
         <Row icon={<Ring ratio={full} />} title={`${context.used} / ${context.limit}`} value={<span className={cn(tone(full))}>{percent(full)}</span>}>
           {t("usage.context")}
@@ -190,7 +191,7 @@ function DelegationRow({ item }: { item: DelegationItem }) {
   return (
     <Row
       icon={target ? <HostIcon hostId={targetHost} /> : <PaperPlaneTiltIcon />} value={<span className={color}>{text}</span>}
-      title={[target ? t("delegation.nameTarget", { runtime, target }) : t("delegation.name", { runtime }), item.reason].filter(Boolean).join("\n")}
+      title={[delegationName(delegation, runtime, target, t), item.reason].filter(Boolean).join("\n")}
       onClick={delegation.childSessionId ? () => {
         leave();
         openDelegation(item);

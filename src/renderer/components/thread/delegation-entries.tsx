@@ -1,6 +1,6 @@
 // 委派卡片和受托会话的来源。委派卡片随回执原位更新，点击进入受托会话；
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
-import type { DelegatedFrom as DelegationOrigin, DelegationItem, DelegationReceipt, DelegationState, ResultSummary } from "@tenonade/protocol";
+import type { DelegatedFrom as DelegationOrigin, Delegation, DelegationItem, DelegationReceipt, DelegationState, ResultSummary } from "@tenonade/protocol";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { ArrowBendUpLeftIcon, CaretDownIcon, CaretRightIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,12 @@ export function delegationStatus(item: DelegationItem, t: ReturnType<typeof useT
   const { state } = delegation;
   if (needsGrant(item)) return { text: t("delegation.authorize"), tone: "text-status-waiting" };
   return { text: t(delegation.cancelPending ? "delegation.cancelPending" : `delegation.${state}`), tone: STATE_TONE[state] };
+}
+
+/** 交给了谁：搭档带上它的 Agent，其他电脑上的带上电脑名。 */
+export function delegationName({ partner }: Delegation, runtime: string, target: string | undefined, t: ReturnType<typeof useT>): string {
+  if (partner) return `${t("delegation.partner", { name: partner.name })} · ${runtime}`;
+  return target ? t("delegation.nameTarget", { runtime, target }) : t("delegation.name", { runtime });
 }
 
 /** 派出的任务交回的结论。没有提交时是从最后的回复截取的，全文展开再看。 */
@@ -86,7 +92,9 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const unknown = delegation.state === "unknown";
   const failure = delegation.state === "failed" ? item.reason || receipt?.reason : undefined;
   const summary = receipt ? firstLine(receipt.text) || (failure ? undefined : receipt.reason || t("delegation.noReply")) : unknown ? undefined : item.reason;
-  const name = view.target ? t("delegation.nameTarget", { runtime, target: view.target }) : t("delegation.name", { runtime });
+  const { partner } = delegation;
+  const assignee = partner ? t("delegation.partner", { name: partner.name }) : t("delegation.name", { runtime });
+  const name = delegationName(delegation, runtime, view.target, t);
   const projectName = !view.remote && project && !isScratch(project) ? project.name : undefined;
   const place = projectName ?? view.target ?? computer;
   const title = firstLine(item.task);
@@ -127,7 +135,8 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
               <span className={cn("max-w-1/2 shrink-0 wrap-break-word text-right text-meta font-medium", status.tone ?? "text-fg-muted")}>{status.text}</span>
             </span>
             <Note parts={[
-              t("delegation.name", { runtime }),
+              assignee,
+              partner && runtime,
               place && <span key="place" className="flex items-center gap-1">
                 <span className="truncate" title={place}>{place}</span>{!projectName && <LocalMark hostId={targetHost} />}
               </span>,

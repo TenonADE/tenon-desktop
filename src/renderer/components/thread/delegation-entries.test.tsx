@@ -1,6 +1,7 @@
 import type { DelegationItem, DelegationReceipt } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { grantText, useApp } from "@/state/store";
 import { DelegationCard } from "./delegation-entries";
 
 const work: DelegationItem["delegation"] = {
@@ -57,4 +58,15 @@ it("没有提交结论时，有回复、只有原因、什么都没有用同一�
     expect(html).toContain(">Agent 没有提交结论</p>");
     expect(html).toContain(below);
   }
+});
+
+it("由搭档做时写搭档的名字，旁边仍注明 Agent，授权说明也写明是谁", () => {
+  const partner = { id: "p", name: "代码审查" };
+  const html = card({}, { delegation: { ...work, runtimeId: "dev:codex:a", partner } });
+  expect(html).toContain('aria-label="交给搭档「代码审查」 · Codex"');
+  expect(html.replace(/<[^>]*>/g, "|")).toMatch(/\|交给搭档「代码审查」\|+Codex\|/);
+  expect(card({}, { delegation: { ...work, runtimeId: "dev:codex:a" } })).toContain('aria-label="交给 Codex"');
+  expect(grantText(useApp.getState(), { ...work, runtimeId: "dev:codex:a", partner,
+    permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access" } }))
+    .toBe("当前对话为「让 Agent 自己判断」。交给搭档「代码审查」（Codex）需要「完全放手」。");
 });

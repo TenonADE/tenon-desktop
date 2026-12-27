@@ -8,7 +8,7 @@ import type { TransportHandlers } from "../lib/transport";
 import {
   addProject, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, loadRemoteRuntimes, newDraft,
   openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
-  setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
+  removePartner, savePartner, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
 import { useShell } from "./shell";
 import { viewKey } from "./connections";
@@ -882,6 +882,26 @@ it("每台电脑的建议设置和标题独立修改，也可以一起改", asyn
   expect(await setAssistSettings(LOCAL_HOST, { title, suggestion })).toMatchObject({ title, suggestion });
   await expect(setAssistSettings(LOCAL_HOST, {})).rejects.toThrow(TypeError);
   expect(requests(local, "SetAssistSettings")).toHaveLength(1);
+});
+
+it("搭档每台电脑各一份，连上就读取，别处的修改推送过来，重名时列表不变", async () => {
+  stopClients();
+  local = machine("A", "claude", {}, { partners: true });
+  remote = machine("B", "codex", {}, { partners: true });
+  const partner = { id: "a", name: "Review", runtimeId: "r", config: { modelId: "m" } };
+  remote.partners = [partner];
+  startClients(true);
+  await vi.waitFor(() => expect(state().hosts[B]?.partners).toEqual([partner]));
+  expect(state().hosts.local.partners).toEqual([]);
+  await expect(savePartner(B, { ...partner, id: "b", name: "review" })).rejects.toThrow("Another partner already uses this name");
+  expect(state().hosts[B]?.partners).toEqual([partner]);
+  const phone = await other(remote);
+  const renamed = { ...partner, name: "审查" };
+  await phone.request({ type: "SavePartner", partner: renamed });
+  await vi.waitFor(() => expect(state().hosts[B]?.partners).toEqual([renamed]));
+  await removePartner(B, "a");
+  expect(state().hosts[B]?.partners).toEqual([]);
+  phone.stop();
 });
 
 const other = (daemon: MockDaemon) => new Promise<ProtocolClient>((resolve) => {

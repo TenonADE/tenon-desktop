@@ -8,7 +8,7 @@ const sidebar = "sidebar sidebar-feedback activity views rail tasks display shel
 const domo = "domo super-agent topics board avatar collaboration delegation";
 const remote = "lan relay peers remote remote-projects computers usage-hosts links first-run";
 const panels = "panels plugins usage links";
-const system = "updates first-run daemon dev menu notifications logging language appearance pages";
+const system = "updates first-run daemon dev menu notifications logging language appearance pages partners";
 
 export const rules = [
   [/^src\/renderer\/components\/import-dialog/, "import"],
