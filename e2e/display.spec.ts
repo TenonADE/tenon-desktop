@@ -18,6 +18,14 @@ async function edit(page: Page, name: string, kind: "computer" | "project") {
   await expect(dialog(page)).toBeVisible();
 }
 
+/** 只有本机一台时，从设置里改它的名称和图标。 */
+async function editLocal(page: Page) {
+  await page.keyboard.press("ControlOrMeta+,");
+  await page.getByRole("group", { name: "设置分类" }).getByRole("button", { name: "电脑与连接", exact: true }).click();
+  await page.getByRole("region", { name: "设置" }).getByRole("button", { name: /^改 .+ 的名称和图标$/ }).click();
+  await expect(dialog(page)).toBeVisible();
+}
+
 async function save(page: Page, name?: string, icon?: string) {
   if (name !== undefined) await dialog(page).getByLabel("名称", { exact: true }).fill(name);
   if (icon) {
@@ -215,7 +223,12 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
     let app: Awaited<ReturnType<typeof open>> | undefined;
     try {
       const host = await start();
-      await expect(project(host, computerName, "site")).toBeVisible();
+      // 被连接的那台上只有自己，侧栏写“项目”，不显示电脑名，也没有电脑的菜单，仍能添加项目。
+      await expect(project(host, "项目", "site")).toBeVisible();
+      await expect(computer(host, computerName)).toHaveCount(0);
+      await expect(host.getByRole("button", { name: `${computerName} 的更多操作` })).toHaveCount(0);
+      await computer(host, "项目").getByRole("button", { name: "项目", exact: true }).hover();
+      await expect(host.getByRole("button", { name: "添加项目", exact: true })).toBeVisible();
       app = await open();
       let page = await app.firstWindow();
       const invite = new URL(tenon(home, "pair").link);
@@ -232,16 +245,17 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
       await edit(page, "site", "project");
       await expect(dialog(page).getByText(site)).toBeVisible();
       await save(page, "官网", "🚀");
-      for (const at of [page, host]) {
-        await expect(project(at, "工作站", "官网")).toBeVisible();
-        await expect(project(at, "工作站", "官网")).toHaveText("🚀官网");
+      for (const [at, name] of [[page, "工作站"], [host, "项目"]] as const) {
+        await expect(project(at, name, "官网")).toBeVisible();
+        await expect(project(at, name, "官网")).toHaveText("🚀官网");
       }
       expect(tenon(home, "project", "list").projects).toMatchObject([{ name: "官网", path: site, icon: { type: "emoji", emoji: "🚀" } }]);
 
       // 本机改，远端更新。弹窗开着时，没改过的项跟着更新。
       await edit(page, "工作站", "computer");
-      await edit(host, "工作站", "computer");
+      await editLocal(host);
       await save(host, "机房");
+      await host.keyboard.press("Escape");
       await expect(dialog(page).getByLabel("名称", { exact: true })).toHaveValue("机房");
       await dialog(page).getByRole("button", { name: "取消" }).click();
       await expect(computer(page, "机房")).toBeVisible();
@@ -269,8 +283,9 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
       await expect(dialog(page).getByRole("status")).toContainText("这台电脑离线");
       await expect(dialog(page).getByRole("button", { name: "保存" })).toBeDisabled();
       await dialog(page).getByRole("button", { name: "取消" }).click();
-      await edit(host, "机房", "computer");
+      await editLocal(host);
       await save(host, "新机房");
+      await host.keyboard.press("Escape");
       await expect(computer(page, "机房")).toBeVisible();
       await app.close();
       app = await open();
@@ -285,9 +300,9 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
         await dialog(page).getByRole("button", { name: kind === "computer" ? "恢复默认" : "恢复默认头像" }).click();
         await save(page, kind === "project" ? "" : undefined);
       }
-      for (const at of [page, host]) {
-        await expect(project(at, computerName, "site")).toBeVisible();
-        await expect(project(at, computerName, "site")).toHaveText("site");
+      for (const [at, name] of [[page, computerName], [host, "项目"]] as const) {
+        await expect(project(at, name, "site")).toBeVisible();
+        await expect(project(at, name, "site")).toHaveText("site");
       }
       expect(tenon(home, "project", "list").projects[0]).not.toHaveProperty("icon");
     } finally {
