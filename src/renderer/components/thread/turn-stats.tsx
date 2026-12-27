@@ -1,3 +1,4 @@
+import { ChartBarIcon } from "@phosphor-icons/react";
 import { useMemo } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { intlLocale, useT } from "@/i18n";
@@ -18,7 +19,8 @@ export function useTurnCost(sessionId: string, turnId: string | undefined) {
     const harness = slice.session && sessionRuntime(state, slice.session)?.harness;
     const scope = costLabel(harness, slice.items);
     const key = scope === "usage.costRun" ? "turnStats.runTotal"
-      : harness && scope === "usage.cost" ? "turnStats.sessionTotal" : "turnStats.total";
+      : scope === "usage.costSince" ? "turnStats.afterRefresh"
+      : harness && !slice.before ? "turnStats.sessionTotal" : "turnStats.total";
     return t(key, { amount: formatCost(cost) });
   });
 }
@@ -32,8 +34,8 @@ export function TurnStats({ sessionId, turnId }: { sessionId: string; turnId: st
   const usage = useMemo(() => items && time && turnUsage(records, items, turnId, time), [records, items, turnId, time]);
   const cost = useTurnCost(sessionId, turnId);
   const at = time?.endedAt;
-  if (at === undefined && !cost) return null;
   const { duration, output, speed } = usage ?? {};
+  if (at === undefined && !cost && output === undefined) return null;
   const stats = [
     duration !== undefined && duration >= 0 && t("turnStats.elapsed", { time: elapsedText(duration) }),
     cost,
@@ -46,12 +48,13 @@ export function TurnStats({ sessionId, turnId }: { sessionId: string; turnId: st
     <span data-turn-stats className="min-w-0 truncate text-meta tabular-nums">
       {at !== undefined && <time dateTime={new Date(at).toISOString()}>{hourMinute(at)}</time>}
       {at !== undefined && stats && " · "}{stats}
+      {at === undefined && !cost && <ChartBarIcon aria-label={details} className="size-icon-sm" />}
     </span>
   );
-  if (at === undefined) return line;
+  if (at === undefined && !details) return line;
   return (
     <Tooltip content={<>
-      <div>{new Date(at).toLocaleString(intlLocale())}</div>
+      {at !== undefined && <div>{new Date(at).toLocaleString(intlLocale())}</div>}
       {details && <div>{details}</div>}
       {speed !== undefined && <div>{t("turnStats.speedHint")}</div>}
     </>}>{line}</Tooltip>

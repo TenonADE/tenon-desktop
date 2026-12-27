@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { useApp } from "@/state/store";
+import * as usageState from "@/state/usage";
 import { hourMinute } from "@/lib/ago";
 import { ThreadContext } from "./scope";
 import { StepTime } from "./steps";
@@ -39,8 +40,23 @@ describe("每轮用时", () => {
     const label = hourMinute(endedAt) + " · 用时 3 分 23 秒";
     expect(stats("old")).toBe(label);
     expect(stats("t")).toBe(label + " · 累计 $1.46");
+    show({ turnTimes: { t: time }, usage, items: [
+      { type: "contextRefresh", id: "c", status: "completed", trigger: "manual", estimatedTokens: 1, sections: [] },
+    ] });
+    expect(stats("t")).toBe(label + " · 整理后累计 $1.46");
     show({ turnTimes: { t: { endedAt } }, usage: { ...usage, runId: "other" } });
     expect(stats("t")).toBe(hourMinute(endedAt));
+  });
+
+  it("缺少结束时间时不补时刻，仍能查看该轮已经报告的输出", () => {
+    show({ turnTimes: { t: { startedAt: NOW } } });
+    const records = vi.spyOn(usageState, "useRecords").mockReturnValue([{
+      sessionId: "s", runtimeId: "a", runId: "r", turnId: "t", request: { at: NOW, inputTokens: 7, outputTokens: 20 },
+    }]);
+    const html = renderToStaticMarkup(<TurnStats sessionId="s" turnId="t" />);
+    records.mockRestore();
+    expect(html).not.toContain("<time");
+    expect(html).toContain('aria-label="输出 20 token"');
   });
 
   it("正在回复沿用九点动画，显示已用时间，不提前写完成时间", () => {

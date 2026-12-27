@@ -31,9 +31,10 @@ test("模拟 daemon · 用量明细按助手报告的数据显示，缺的不写
     await expect(page.locator("[data-turn-stats]").first()).toHaveText(/^\d\d:\d\d · 用时 1 分 35 秒$/);
     // 主行只显示时间和累计费用。悬停仍可查扣除 12 秒命令时间后的输出速度。
     await stats(page).hover();
-    await expect(page.getByRole("tooltip")).toContainText("输出 3.5K token · 98 token/秒");
+    const output = page.getByText("输出 3.5K token · 98 token/秒", { exact: true });
+    await expect(output).toBeVisible();
     await page.mouse.move(0, 0);
-    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await expect(output).toBeHidden();
     await shot(page, "turn-end");
     let popup = await details(page, /^上下文 37%/);
     for (const text of ["Messages", "后过期", "本轮", "整个对话", "缓存命中率", "$1.28", "有些请求没有报告输出"]) await expect(popup).toContainText(text);
