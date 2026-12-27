@@ -135,7 +135,7 @@ test("模拟 daemon · 英文深色和窄窗口", async () => {
     });
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(760);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("button", { name: "Assistants", exact: true }).click();
+    await page.getByRole("button", { name: "Agents", exact: true }).click();
     const group = page.getByRole("region", { name: "Instructions & questions" });
     await expect(group.getByRole("checkbox", { name: "Add basic instructions" })).toBeChecked();
     await group.scrollIntoViewIfNeeded();

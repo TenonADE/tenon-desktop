@@ -271,8 +271,8 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
     await section(page, "Appearance").click();
     await expect(view.getByRole("heading", { name: "Appearance", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-appearance-en-dark");
-    await section(page, "Assistants").click();
-    await expect(view.getByRole("heading", { name: "Assistants", level: 3 })).toBeVisible();
+    await section(page, "Agents").click();
+    await expect(view.getByRole("heading", { name: "Agents", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-assistant-en-dark");
     await section(page, "Domo & delegation").click();
     await expect(view.getByRole("heading", { name: "Domo & delegation", level: 3 })).toBeVisible();
