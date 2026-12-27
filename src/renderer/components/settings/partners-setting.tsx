@@ -11,6 +11,7 @@ import { fieldClass, inputClass } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { RequestError } from "@/lib/client";
 import { discoveryHint } from "@/lib/runtime-status";
 import { effortOf, findModel, mergeConfig, modesOf, optionValue, withOption } from "@/lib/session-config";
 import { errorCode, errorText, removePartner, savePartner } from "@/state/actions";
@@ -114,6 +115,10 @@ function RemoveButton({ name, disabled, onRemove }: { name: string; disabled: bo
   );
 }
 
+/** 选好的模型、选项或放行方式，Agent 已经不提供。 */
+const configGone = (error: unknown) =>
+  errorCode(error) === "InvalidSessionConfig" || (error instanceof RequestError && error.error.type === "UnsupportedCapability");
+
 /** 二级页：省略 partner 时是新建。打开后别处的修改不覆盖正在填的内容。 */
 export function PartnerDetail({ host, partner, onBack }: { host: HostState; partner?: Partner | undefined; onBack(): void }) {
   const t = useT();
@@ -148,7 +153,7 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
       await action();
       onBack();
     } catch (failure) {
-      setError(t(failed, { reason: errorCode(failure) === "InvalidSessionConfig" ? t("partner.configGone") : errorText(failure) }));
+      setError(t(failed, { reason: configGone(failure) ? t("partner.configGone") : errorText(failure) }));
       setBusy(false);
     }
   };
