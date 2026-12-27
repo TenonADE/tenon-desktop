@@ -277,6 +277,8 @@ export function answeredElsewhere(state: AppState, device: AnswerDevice | undefi
   if (device?.deviceId && device.deviceId === state.hosts.local.peerIdentity?.deviceId) return;
   return device?.name;
 }
+/** 这个 App 里只有一台电脑，离线和没勾选的也算。 */
+export const oneComputer = (state: AppState) => Object.keys(state.hosts).length === 1;
 export const composerHost = (state: AppState) => state.selectedId ? sessionHost(state, state.selectedId)! : draftHost(state);
 
 /** 不能改这台电脑和它的项目的名称、图标的原因，能改时为 undefined。 */

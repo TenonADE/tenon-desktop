@@ -8,7 +8,7 @@ import { folderOf, pinOf } from "@/lib/sidebar-groups";
 import { snoozeChoices, whenText } from "@/lib/snooze";
 import { archiveSessions, renameSession, setChatGroup, setPin, snooze, snoozeWithUndo } from "@/state/actions";
 import { useShell } from "@/state/shell";
-import { agentBehind, isScratch, isSuperAgent, joinableGroups, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
+import { agentBehind, isScratch, isSuperAgent, joinableGroups, oneComputer, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { rowAction, rowActions } from "./row";
 import { previewHandle } from "./task-preview";
 
@@ -50,9 +50,12 @@ function PinMenu({ id }: { id: string }) {
     const own = sessionProject(state, id);
     return own && !isScratch(own) ? folderOf(sessionHost(state, id)!.projects, own).name : undefined;
   });
+  const alone = useApp(oneComputer);
+  // 只有一台电脑时不提机器置顶，已经选了的仍列出，才能取消。
+  const offered = { global: true, device: !alone || scope === "device", project: project !== undefined };
   return (
     <Submenu icon={<PushPinIcon className="size-icon" />} label={t("task.pin")}>
-      {(["global", "device", "project"] as const).map((item) => (item !== "project" || project !== undefined) && (
+      {(["global", "device", "project"] as const).map((item) => offered[item] && (
         <MenuCheckboxItem key={item} checked={scope === item} closeOnClick onCheckedChange={(on) => void setPin([id], on ? item : null)}>
           <span className="max-w-56 truncate">{t(PIN_LABELS[item], { name: (item === "device" ? host : project) ?? "" })}</span>
         </MenuCheckboxItem>
