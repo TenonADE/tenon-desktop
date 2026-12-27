@@ -5,9 +5,9 @@ test("模拟 daemon · 从项目菜单搜索并导入工作树里的对话", asy
   await withDesktop("mock", async (start) => {
     const page = await start();
     const nav = page.getByRole("navigation").first();
-    const open = async () => {
-      await nav.getByRole("button", { name: "项目 tenon", exact: true }).hover();
-      await nav.getByRole("button", { name: "“tenon”项目的更多操作" }).click();
+    const open = async (project = "tenon") => {
+      await nav.getByRole("button", { name: `项目 ${project}`, exact: true }).hover();
+      await nav.getByRole("button", { name: `“${project}”项目的更多操作` }).click();
       await page.getByRole("menuitem", { name: "导入对话…" }).click();
     };
 
@@ -60,5 +60,16 @@ test("模拟 daemon · 从项目菜单搜索并导入工作树里的对话", asy
     await open();
     await expect(rows).toHaveCount(2);
     await expect(filter).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await open("website");
+    await expect(rows.getByRole("img", { name: "Cursor" }).locator('svg[data-mark="cursor"]')).toBeVisible();
+    await filter.click();
+    const cursor = page.getByRole("option", { name: "Cursor", exact: true });
+    await expect(cursor.locator('svg[data-mark="cursor"]')).toBeVisible();
+    await shot(page, "import-cursor");
+    await cursor.click();
+    await expect(rows).toHaveText([/修复深色主题/]);
   });
 });

@@ -14,7 +14,7 @@ try {
 }
 
 // 不清掉的话，用量页会读到真实的助手记录。
-for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME"]) delete process.env[name];
+for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME", "CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR"]) delete process.env[name];
 const cwd = resolve(import.meta.dirname, "..");
 // 使用短路径以免超出 macOS 的 Unix socket 长度限制。每次只读取本轮新图。
 const shots = mkdtempSync("/tmp/tenon-gallery-");

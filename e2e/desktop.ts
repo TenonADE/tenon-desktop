@@ -37,7 +37,7 @@ export async function startDaemon(home: string, user = home, builtins = false) {
   const env = { ...process.env, TENON_HOME: home, HOME: user } as NodeJS.ProcessEnv;
   if (builtins) {
     env.TENON_E2E_BUILTINS = resolve("../daemon/dist/builtins");
-    for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME"]) delete env[name];
+    for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME", "CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR"]) delete env[name];
   }
   const child = fork(resolve("e2e/lan-daemon.mjs"), [], {
     env,

@@ -5,7 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { intlLocale, useT } from "@/i18n";
-import { discoveryHint, discoveryLabel, discoveryOf, isUsable } from "@/lib/runtime-status";
+import { cursorGuide, discoveryHint, discoveryLabel, discoveryOf, isUsable } from "@/lib/runtime-status";
 import { errorText, refreshRuntime } from "@/state/actions";
 import { capitalize, draftHost, LOCAL_HOST, useApp } from "@/state/store";
 import { AssistantPicker } from "./assistant-picker";
@@ -16,6 +16,7 @@ const GUIDES: Record<string, { install: string; login: string; then?: string }> 
   codex: { install: "https://developers.openai.com/codex/cli/", login: "codex login" },
   agy: { install: "https://antigravity.google/docs/cli/install", login: "agy" },
   grok: { install: "https://docs.x.ai/build/overview", login: "grok" },
+  cursor: cursorGuide,
   pi: { install: "https://pi.dev/docs/latest/quickstart", login: "pi", then: "/login" },
 };
 

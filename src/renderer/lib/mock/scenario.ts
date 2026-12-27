@@ -122,6 +122,11 @@ function demoRuntimes(now: number): Runtime[] {
       discoveryStatus: "not-installed", capabilities: { ...bare, permissionModes: ["full-access"], defaultPermissionMode: "full-access" },
     }),
     runtime("rt-grok", "grok", { discoveryStatus: "failed", cliVersion: "1.0.116", models: [{ id: "grok-5", label: "Grok 5", optionDescriptors: [] }], discoveryError: "启动超时：10 秒内没有完成 ACP 握手" }),
+    runtime("rt-cursor", "cursor", {
+      discoveryStatus: "ready", models: [{ id: "auto", label: "Auto", optionDescriptors: [] }],
+      capabilities: { ...capabilities, quotaReport: true },
+      quota: { windows: [{ id: "monthly", label: "每月", usedRatio: 0.75, resetsAt: now + 72 * HOUR, source: "response", updatedAt: now }] },
+    }),
   ];
 }
 
@@ -697,6 +702,8 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       { runtimeId: "rt-claude", nativeSessionId: "cache", title: "优化图片缓存", updatedAt: now - 5 * 60_000, cwd: "/Users/demo/Developer/tenon", worktree: false },
       { runtimeId: "rt-codex", nativeSessionId: "sidebar", title: "调整侧栏间距", updatedAt: now - HOUR, cwd: "/Users/demo/Developer/tenon-ui", worktree: true, branch: "feat/ui" },
       { runtimeId: "rt-claude", nativeSessionId: "retry", title: "补上断线重连测试", updatedAt: now - 3 * HOUR, cwd: "/Users/demo/Developer/tenon", worktree: false },
+      { runtimeId: "rt-claude", nativeSessionId: "home", title: "调整首页布局", updatedAt: now - HOUR, cwd: "~/Developer/website", worktree: false },
+      { runtimeId: "rt-cursor", nativeSessionId: "theme", title: "修复深色主题", updatedAt: now - 2 * HOUR, cwd: "~/Developer/website", worktree: false },
     ],
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, sessionImport: true, builtinPlugins: true,

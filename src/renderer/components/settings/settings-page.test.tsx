@@ -89,6 +89,24 @@ describe("3 档额度颜色（对话用量 + 助手页共用）", () => {
 });
 
 describe("助手一级列表与二级详情", () => {
+  it("Cursor 详情显示品牌图标、安装和登录指引以及已上报的额度", () => {
+    const render = (discoveryStatus: Runtime["discoveryStatus"]) => {
+      const runtime = makeRuntime({
+        harness: "cursor", discoveryStatus,
+        quota: { windows: [{ id: "monthly", label: "每月", usedRatio: 0.75, source: "response", updatedAt: 1 }] },
+      });
+      const host = { ...initialApp.hosts.local, runtimes: [runtime] };
+      return renderToStaticMarkup(<RuntimeDetail host={host} runtime={runtime} onBack={() => {}} />);
+    };
+    expect(render("not-installed")).toContain("https://cursor.com/cli");
+    expect(render("not-logged-in")).toContain("cursor-agent login");
+    const ready = render("ready");
+    expect(ready).toContain('data-mark="cursor"');
+    expect(ready).toContain(">Cursor<");
+    expect(ready).toContain("每月");
+    expect(ready).toContain("已用 75%");
+  });
+
   it("按状态排序、易读命名，列表静默呈现正常状态，异常各带对应标识", () => {
     const runtimes: Runtime[] = [
       makeRuntime({ id: "r-uninstalled", harness: "grok", accountId: "default", discoveryStatus: "not-installed", models: [] }),
