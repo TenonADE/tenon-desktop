@@ -284,7 +284,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await expect(page.getByText("已总是允许")).toBeVisible();
 
     // MCP 表单：先在本地校验，再提交 mcpContent。
-    await page.getByRole("button", { name: "提交" }).click();
+    await page.getByRole("button", { name: "允许", exact: true }).click();
     await expect(page.getByText("必填")).toHaveCount(2);
     await page.getByRole("spinbutton", { name: "份数" }).fill("9");
     await expect(page.getByText("不能大于 5")).toBeVisible();
@@ -293,7 +293,7 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await page.getByRole("group", { name: "格式" }).getByRole("button", { name: "PDF" }).click();
     await page.getByRole("group", { name: "内容" }).getByRole("button", { name: "摘要" }).click();
     await shot(page, "v4-mcp-form");
-    await page.getByRole("button", { name: "提交" }).click();
+    await page.getByRole("button", { name: "允许", exact: true }).click();
     await expect(page.getByText("已提交：份数：2；分享：否；格式：PDF；内容：摘要")).toBeVisible();
 
     // 网址只在用户确认后打开。
