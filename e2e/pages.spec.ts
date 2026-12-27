@@ -29,6 +29,8 @@ test("模拟 daemon · 设置、插件和用量共用页标题样式，与各自
     const measure = async (heading: Locator, body: Locator) => {
       await expect(heading).toBeVisible();
       await expect(body).toBeVisible();
+      // 直接检查整窗背景，外观设置里的预览块也使用相同的渐变。
+      await expect(page.getByRole("main").locator("..")).toHaveCSS("background-image", /radial-gradient/);
       const title = (await heading.boundingBox())!;
       const content = (await body.boundingBox())!;
       expect(Math.abs(title.x - content.x)).toBeLessThanOrEqual(2);

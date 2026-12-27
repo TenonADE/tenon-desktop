@@ -8,7 +8,7 @@ export type Appearance = "system" | Mode;
 export type Tone = "graphite" | "navy";
 /** 字号，行高和图标一起换档。 */
 export type TextSize = "small" | "standard" | "large";
-/** 首页和任务页的背景。 */
+/** 整窗背景。 */
 export type Background = "theme" | "plain" | "image";
 export type BuiltinTheme = keyof typeof builtinThemes;
 export type TokenName = keyof typeof themeTokens;

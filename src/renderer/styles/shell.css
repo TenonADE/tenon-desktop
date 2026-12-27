@@ -1,6 +1,6 @@
 /* 外壳：背景、玻璃底、侧栏的滑动高亮、进行中的小点和滚动条。 */
 
-/* 首页和任务页露出的背景。用自己的图片时 theme.ts 写入 --wall-image。 */
+/* 窗口和外观预览共用的背景。用自己的图片时 theme.ts 写入 --wall-image。 */
 .wall {
   background: var(
     --wall-image,
@@ -8,6 +8,12 @@
     radial-gradient(80% 85% at 100% 0, var(--tn-wall-top-right), transparent 74%),
     radial-gradient(85% 85% at 100% 100%, var(--tn-wall-bottom-right), transparent 72%), var(--tn-wall-base)
   );
+}
+
+/* 整页的分组标题和说明在卡片外，图片背景上给内容区垫一层玻璃。 */
+[data-wall="image"] .wall-page {
+  background: var(--tn-surface-glass);
+  backdrop-filter: blur(22px);
 }
 
 /* 浮在背景上的胶囊和圆按钮。 */
