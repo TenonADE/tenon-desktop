@@ -1238,7 +1238,7 @@ export class MockDaemon {
       case "SavePartner": {
         const { partner } = command;
         if (this.partners.some(({ id, name }) => id !== partner.id && name.toLowerCase() === partner.name.toLowerCase())) {
-          throw commandError("InvalidArguments", "Another partner already uses this name");
+          throw commandError("PartnerNameTaken", "Another partner already uses this name");
         }
         return this.setPartners(this.partners.some(({ id }) => id === partner.id)
           ? this.partners.map((item) => item.id === partner.id ? partner : item) : [...this.partners, partner]);

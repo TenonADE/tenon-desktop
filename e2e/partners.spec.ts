@@ -48,7 +48,7 @@ test("模拟 daemon · 新建搭档：必须选定模型，重名当场提示，
       };
     });
     await save.click();
-    await expect(view.getByRole("alert")).toContainText("Another partner already uses this name");
+    await expect(view.getByRole("alert")).toContainText("没能保存，你写的内容还在：已有同名的搭档");
     await expect(view.getByRole("textbox", { name: "提示词" })).toHaveValue("只列问题。");
     await expect(view.getByRole("textbox", { name: "适合做什么" })).toHaveValue("核对文案");
 
