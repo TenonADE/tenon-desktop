@@ -359,7 +359,7 @@ for (const blocked of [false, true]) {
         await shot(page, blocked ? "relay-service-ordinary" : "relay-service-direct");
         expect(network.paths.filter(path => path === "/signal").length).toBeGreaterThanOrEqual(2);
         if (blocked) {
-          await expect(page.getByRole("button", { name: "添加图片或文件" })).toHaveAccessibleDescription(/普通中转不传附件/);
+          await expect(page.getByRole("button", { name: "添加图片或文件" })).toHaveAccessibleDescription(/普通中转不支持附件/);
           await page.getByRole("button", { name: "对话设置", exact: true }).click();
           const settings = page.getByRole("dialog", { name: "对话设置" });
           await expect(settings.getByRole("checkbox", { name: "自动放行" })).toBeDisabled();

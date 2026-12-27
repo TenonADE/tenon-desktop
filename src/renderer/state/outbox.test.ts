@@ -904,7 +904,7 @@ describe("附件", () => {
     const host = state().hosts.local;
     updateHost(host.id, { relayTier: "ordinary", features: { ...host.features, attachments: false } });
     await sendInput(id);
-    expect(toastError).toHaveBeenCalledWith(expect.stringContaining("普通中转不传附件"));
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining("普通中转不支持附件"));
     expect(files()).toEqual([attachment]);
     expect(said()).toEqual(["第一句"]);
     updateHost(host.id, { relayTier: "full", features: host.features });

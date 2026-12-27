@@ -76,7 +76,7 @@ export const composer = messages({
   "attach.drop": "松开即可添加到消息",
   "attach.blocked": "现在不能添加附件",
   "attach.unsupported": "这台电脑上的 Tenon 版本较旧，更新后才能添加附件",
-  "attach.ordinary": "普通中转不传附件。请直连，或在被连接的电脑上启用完整中继。",
+  "attach.ordinary": "普通中转不支持附件。请直连，或在被连接的电脑上启用完整中继。",
   "attach.offline": "连接已断开，恢复后才能添加附件",
   "attach.noImages": "{name} 不能直接看图，会按文件路径去读取。仍然可以发送。",
   "attach.count": "{count} 个附件",
