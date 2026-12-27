@@ -132,7 +132,7 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
   const t = useT();
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
   const branch = useApp((state) => worktreeBranch(state, id));
-  // 活动视图里子对话先收成“+n”，点开再列。
+  // 状态视图里子对话先收成“+n”，点开再列。
   const activity = useShell((state) => state.activity);
   const open = useShell((state) => activity ? !!state.expanded[id] : !state.folded[id]);
   const folded = useContext(Folded);

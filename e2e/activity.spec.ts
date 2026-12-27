@@ -9,7 +9,7 @@ const task = (scope: ReturnType<typeof nav>, title: string) => scope.locator("[d
 const foot = (page: Page, name: string) => nav(page).getByRole("button", { name, exact: true });
 const headings = (page: Page) => nav(page).getByRole("heading", { level: 3 });
 
-/** 8 月 5 日 15:30 打开活动视图。演示对话的活动时间从这时往前推。 */
+/** 8 月 5 日 15:30 打开状态视图。演示对话的活动时间从这时往前推。 */
 async function open(start: () => Promise<Page>, time = new Date(2026, 7, 5, 15, 30)) {
   const page = await start();
   await page.clock.install({ time });
@@ -43,15 +43,15 @@ async function read(page: Page, ...titles: string[]) {
 async function setRange(page: Page, name: string) {
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByRole("button", { name: "外观", exact: true }).click();
-  const range = page.getByRole("radiogroup", { name: "活动视图的最近范围" });
+  const range = page.getByRole("radiogroup", { name: "“按状态”的最近范围" });
   await range.getByRole("radio", { name, exact: true }).click();
   await expect(range.getByRole("radio", { name, exact: true })).toBeChecked();
 }
 
-test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分区按顺序排，每个对话只出现一次", async () => {
+test("模拟 daemon · 状态视图：开关默认关闭、重启后保留，分区按顺序排，每个对话只出现一次", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
-    const toggle = page.getByRole("button", { name: "活动", exact: true });
+    const toggle = page.getByRole("button", { name: "按状态", exact: true });
     await expect(headings(page)).toHaveText(["需要你9", "待查看", "今天"]);
     await expect(foot(page, "更早")).toHaveText("更早1");
     // 没有重复的行，Domo 也只在自己那行。
@@ -63,12 +63,12 @@ test("模拟 daemon · 活动视图：开关默认关闭、重启后保留，分
     await expect(task(review, "调整侧栏间距")).toContainText(/\d\d:\d\dtenon·feat\/ui·本机/);
     await expect(task(review, "检查移动端构建")).toContainText(/\d\d:\d\dmobile·ci\/mobile·MacBook/);
 
-    await page.getByRole("button", { name: "按文件夹", exact: true }).click();
+    await page.getByRole("button", { name: "按项目", exact: true }).click();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(nav(page).getByRole("button", { name: "项目 tenon", exact: true })).toBeVisible();
     await toggle.click();
     const reopened = await start();
-    await expect(reopened.getByRole("button", { name: "活动", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(reopened.getByRole("button", { name: "按状态", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(section(reopened, "待查看")).toBeVisible();
   });
 });
@@ -175,7 +175,7 @@ test("模拟 daemon · 运行中：超过 5 条时收起其余，正打开的始
   });
 });
 
-test("模拟 daemon · 更早：悬停可以归档，收起时留下正打开的，切回按文件夹时收起；最近范围改了立即生效，跨零点自动更新", async () => {
+test("模拟 daemon · 更早：悬停可以归档，收起时留下正打开的，切回按项目时收起；最近范围改了立即生效，跨零点自动更新", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start, new Date(2026, 7, 5, 23, 50));
     const earlier = section(page, "更早");
@@ -215,7 +215,7 @@ test("模拟 daemon · 更早：悬停可以归档，收起时留下正打开的
   });
 });
 
-test("模拟 daemon · 活动视图：离线电脑的对话仍列出并置灰", async () => {
+test("模拟 daemon · 状态视图：离线电脑的对话仍列出并置灰", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     await showActivity(page, false);
@@ -226,7 +226,7 @@ test("模拟 daemon · 活动视图：离线电脑的对话仍列出并置灰", 
   });
 });
 
-test("模拟 daemon · 活动视图的深色、浅色和最窄宽度都不溢出，看得到标题开头", async () => {
+test("模拟 daemon · 状态视图的深色、浅色和最窄宽度都不溢出，看得到标题开头", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     await choose(page, task(section(page, "待查看"), "整理发布检查表（交接）"), "全局", "置顶");

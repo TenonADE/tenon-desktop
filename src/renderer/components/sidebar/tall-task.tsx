@@ -1,4 +1,4 @@
-// 两行的对话：活动视图、“需要你”、稍后提醒和更早用，首页的“接着做”用它的文字部分。
+// 两行的对话：状态视图、“需要你”、稍后提醒和更早用，首页的“接着做”用它的文字部分。
 import { PushPinIcon } from "@phosphor-icons/react";
 import { useContext, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";

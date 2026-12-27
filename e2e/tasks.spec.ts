@@ -110,7 +110,7 @@ test("模拟 daemon · 任务菜单：改名、置顶、归档和撤销、已归
     await expect(row(page, "登录页改版")).toBeVisible();
     await expect(group(page, "项目 tenon").getByRole("button", { name: "登录页改版" })).toHaveCount(0);
 
-    // 活动视图用同一个菜单，置顶也在前面。
+    // 状态视图用同一个菜单，置顶也在前面。
     await showActivity(page);
     await expect(group(page, "置顶").getByRole("button", { name: /^登录页改版/ })).toBeVisible();
     await choose(page, "登录页改版", "改名");

@@ -1,4 +1,4 @@
-// 外观：预览、深浅、字号、主题、强调色、背景、主题文件和活动视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
+// 外观：预览、深浅、字号、主题、强调色、背景、主题文件和状态视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
 import { PaletteIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useRef, useState, type CSSProperties } from "react";
 import type { Appearance, Background, BuiltinTheme, TextSize, Tone } from "../../../shared/theme";

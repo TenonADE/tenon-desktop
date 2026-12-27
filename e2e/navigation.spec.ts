@@ -160,7 +160,7 @@ test("模拟 daemon · Agent 的品牌图标都能显示，英文界面有对应
       await expect(page.getByRole("menu").locator(`svg[data-mark="${mark}"]`).first()).toBeVisible();
     }
     await page.keyboard.press("Escape");
-    for (const name of ["Collapse sidebar", "Go back", "Go forward", "Search", "Activity", "History"]) {
+    for (const name of ["Collapse sidebar", "Go back", "Go forward", "Search", "By status", "History"]) {
       await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     }
   });

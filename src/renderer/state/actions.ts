@@ -651,7 +651,7 @@ export async function setPin(ids: string[], scope: PinScope | null): Promise<voi
   noteInActivity(t("pin.done", { name: scope === "device" ? host.name : folderOf(host.projects, sessionProject(state, ids[0]!)!).name }), true);
 }
 
-/** 活动视图里不显示分组、机器置顶和项目置顶，改完用提示说明结果，elsewhere 时补一句去哪里看。 */
+/** 状态视图里不显示分组、机器置顶和项目置顶，改完用提示说明结果，elsewhere 时补一句去哪里看。 */
 function noteInActivity(title: string, elsewhere = false): void {
   if (useShell.getState().activity) toastManager.add({ title, ...(elsewhere && { description: t("activity.seeFolders") }) });
 }

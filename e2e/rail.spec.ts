@@ -173,7 +173,7 @@ test("模拟 daemon · 远程连接：勾选决定显示哪些电脑，至少一
     await expect(remotes(page)).toHaveAccessibleDescription(/没显示的电脑上有 \d+ 件需要你/);
     await expect(computer(page, "MacBook")).toHaveCount(0);
 
-    // 新任务不能选它，搜索、活动视图和浏览记录里也没有。
+    // 新任务不能选它，搜索、状态视图和浏览记录里也没有。
     await expect(page.getByRole("main").getByRole("button", { name: "电脑：本机" })).toHaveCount(0);
     const palette = page.getByRole("dialog", { name: "搜索对话、消息、项目和操作" });
     await page.keyboard.press("ControlOrMeta+k");

@@ -144,7 +144,7 @@ export interface AppState {
   now: number;
   /** null 表示新会话草稿。 */
   selectedId: string | null;
-  /** 正在看的对话，打开时或看着时有了新结果。切走前仍留在活动视图的“待查看”。 */
+  /** 正在看的对话，打开时或看着时有了新结果。切走前仍留在状态视图的“待查看”。 */
   reviewing?: string;
   /** 面板指定的待办。null 表示在输入框答复，不能用快捷键审批其他项。 */
   requestId?: string | null;

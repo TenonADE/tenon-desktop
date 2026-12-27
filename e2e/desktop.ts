@@ -237,9 +237,9 @@ export async function openFromSearch(page: Page, title: string) {
   await expect(palette).toHaveCount(0);
 }
 
-/** 换到活动视图，或换回按文件夹。 */
+/** 换到状态视图，或换回按项目。 */
 export async function showActivity(page: Page, on = true) {
-  const button = page.getByRole("button", { name: on ? "活动" : "按文件夹", exact: true });
+  const button = page.getByRole("button", { name: on ? "按状态" : "按项目", exact: true });
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }

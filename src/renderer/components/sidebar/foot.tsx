@@ -46,7 +46,7 @@ function FootList({ item, name, nodes, row: Row }: { item: Item; name: string; n
   );
 }
 
-/** earlier 只在活动视图里有。没有内容的不显示。 */
+/** earlier 只在状态视图里有。没有内容的不显示。 */
 export function Foot({ later, earlier = [] }: { later: TaskNode[]; earlier?: TaskNode[] }) {
   const t = useT();
   return (
