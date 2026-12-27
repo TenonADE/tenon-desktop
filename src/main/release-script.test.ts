@@ -88,6 +88,26 @@ function fixture() {
   return { root, desktop, calls, commits, source, output, verify, run };
 }
 
+it("主进程图片拦截表的三个私网段可打包，具体地址、错配前缀及其他文件仍被拦截", () => {
+  const { desktop } = fixture();
+  mkdirSync(join(desktop, "out/main"));
+  mkdirSync(join(desktop, "dist/daemon"), { recursive: true });
+  const main = join(desktop, "out/main/index.js");
+  const scan = () => spawnSync(process.execPath, ["--input-type=module", "-e",
+    'import { scanRelease } from "./scripts/scan-release.mjs"; scanRelease("package.json")'],
+    { cwd: desktop, encoding: "utf8" });
+  const table = '\t["10.0.0.0", 8],\n\t["172.16.0.0", 12],\n\t["192.168.0.0", 16],';
+  writeFileSync(main, table);
+  expect(scan().status).toBe(0);
+  for (const line of ['["10.0.0.1", 8],', '["172.16.0.0", 16],', 'const host = "192.168.0.0"', table + ' "10.2.3.4"']) {
+    writeFileSync(main, line);
+    expect(scan().stderr).toContain("产物含内网地址");
+  }
+  writeFileSync(main, table);
+  writeFileSync(join(desktop, "dist/daemon/index.js"), table);
+  expect(scan().stderr).toContain("产物含内网地址");
+}, 30000);
+
 it("按原 tag 晋级，使用原插件名单和提交；签名通过后才推 tag 并创建对应级别的 Release", () => {
   const { root, desktop, calls, commits, source, run } = fixture();
   const dry = run("beta", source, "--dry-run");
