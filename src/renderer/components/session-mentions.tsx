@@ -23,6 +23,8 @@ import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatc
 import { joinList, useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
+/** 候选列表不盖住顶栏，顶栏高 64 px。 */
+const belowTopBar = { top: 64, right: 8, bottom: 8, left: 8 };
 
 export function mentionAt(text: string, caret: number) {
   const prefix = text.slice(0, caret);
@@ -291,7 +293,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   // 焦点一直留在输入框里，弹层只负责定位：上方放不下时翻到下面。
   const popup = (
     <Popover open={open} onOpenChange={(next) => !next && setLookup(undefined)}>
-      <PopoverPopup anchor={box} initialFocus={false} finalFocus={false} aria-label={label} className="flex w-(--anchor-width) flex-col p-1.5">
+      <PopoverPopup anchor={box} collisionPadding={belowTopBar} initialFocus={false} finalFocus={false} aria-label={label} className="flex w-(--anchor-width) flex-col p-1.5">
         {/* 弹层已经按剩余高度封顶，列表跟着收，提示一直看得见。 */}
         <div role="listbox" id="lookup" aria-label={label} className="max-h-64 min-h-0 overflow-auto">
           {[...new Map(options.map((option) => [option.group, option.peerId]))].map(([group, peerId]) => (

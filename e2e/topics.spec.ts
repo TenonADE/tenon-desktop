@@ -61,6 +61,16 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的 Agent
     await expect(entries(page).getByRole("button", { name: "对话", exact: true })).toHaveAttribute("aria-current", /.+/);
     await expect(entries(page).getByRole("button", { name: "新对话", exact: true })).not.toHaveAttribute("aria-current");
     await shots(page, "new");
+    // 窗口矮时候选列表也不盖住标题栏。
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await input(page).pressSequentially("@");
+    const list = page.getByRole("dialog", { name: "@ 搭档、对话或文件" });
+    await expect(list.getByRole("option").first()).toBeVisible();
+    const bar = (await header(page).boundingBox())!;
+    await expect.poll(async () => (await list.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    await page.keyboard.press("Escape");
+    await input(page).fill("");
+    await page.setViewportSize({ width: 1280, height: 820 });
     // 没发就离开，不会留下空话题。
     await header(page).getByRole("button", { name: AGENT }).click();
     await expect(row(page, AGENT)).toContainText("5 个话题");
