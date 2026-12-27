@@ -47,9 +47,10 @@ function Preview() {
         </div>
         <div className="mt-2 rounded-lg bg-raised px-4 py-2 text-fg-body shadow-1">
           <p className="flex h-row min-w-0 items-center gap-2 text-ui">
-            <ToolIcon kind="edit" /><span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
-            <span className="truncate text-fg-muted">{t("theme.previewFile")}</span>
+            <span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
+            <span className="min-w-0 flex-1 truncate text-fg-muted">{t("theme.previewFile")}</span>
             <span className="font-mono text-code"><DiffCount additions={2} deletions={1} /></span>
+            <ToolIcon kind="edit" />
           </p>
           <p className="mt-1">{t("theme.previewReply")}</p>
         </div>

@@ -91,7 +91,14 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
 
     // 步骤：摘要不展开也看得到失败，展开后逐条列出，再展开看命令和输出。
     const steps = page.getByRole("button", { name: /^运行了 3 条命令/ });
-    await expect(steps).toHaveText(/编辑了 code-login\.ts、session\.ts 及另外 3 个文件\+79 −6·1 项失败$/);
+    await expect(steps).toHaveText(/编辑了 code-login\.ts、session\.ts 及另外 3 个文件\+79 −6·1 项失败\+6$/);
+    await expect(steps).toHaveAccessibleName(/\+6$/);
+    const icons = steps.locator("[data-tool]");
+    await expect(icons).toHaveCount(3);
+    const [first, next, count, row] = await Promise.all([icons.first(), icons.nth(1), steps.getByText("+6", { exact: true }), steps].map(node => node.boundingBox()));
+    expect(next!.x).toBeGreaterThan(first!.x);
+    expect(next!.x).toBeLessThan(first!.x + first!.width);
+    expect(row!.x + row!.width - count!.x - count!.width).toBeLessThan(8);
     await steps.click();
     await expect(steps).toBeInViewport();
     const failed = page.getByRole("button", { name: /^运行了 pnpm vitest run code-login 失败$/ });
