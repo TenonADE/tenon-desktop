@@ -198,7 +198,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         </span>
       </>,
       pick() {
-        const title = s.title?.replace(/\s+/g, " ").trim() || s.id;
+        const title = titleOf(s).replace(/\s+/g, " ").trim();
         fill("@" + title, [...mentions, { id: s.id, title, ...(peerId && { peerId }) }]);
       },
     });

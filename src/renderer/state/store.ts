@@ -308,7 +308,9 @@ export function canHandOff(state: AppState, id: string): boolean {
 }
 
 /** 还没有名字的话题叫“新话题”，其他任务叫“未命名”。 */
-export const titleOf = (session: Session | undefined) => session?.title || t(session?.topicOf ? "topic.new" : "common.unnamedSession");
+export const titleOf = (session: Session | undefined) =>
+  // 旧版存下的标题可能带着 Tenon 附加的内容，结尾还可能被截断。
+  session?.title?.replace(/\s*(\[Attached:|<\/?tenon-event\b).*/is, "") || t(session?.topicOf ? "topic.new" : "common.unnamedSession");
 
 /** 任务归在哪里：项目，或话题所属的总管。总管自己不属于项目。 */
 export function belongsTo(state: AppState, id: string): string {
