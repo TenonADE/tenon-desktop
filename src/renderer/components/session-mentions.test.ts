@@ -8,7 +8,7 @@ it("@ 后可以带词间空格，紧跟空格或写完一句就不再查找", ()
   expect(query("看看 @登录 重构")).toBe("登录 重构");
   expect(query("看看 @src/app.ts")).toBe("src/app.ts");
   expect(query("@")).toBe("");
-  for (const text of ["看看 @ 登录", "@登录。", "@登录！然后", "@login? yes", "@login. Then", "@登录\n", "me@example"]) expect(query(text)).toBeUndefined();
+  for (const text of ["看看 @ 登录", "@登录。", "@登录！然后", "@login? yes", "@login. Then", "@README.", "@登录\n", "me@example"]) expect(query(text)).toBeUndefined();
 });
 
 it("候选去掉子代理和没说过话的，当前项目在前，再按最近活动排", () => {

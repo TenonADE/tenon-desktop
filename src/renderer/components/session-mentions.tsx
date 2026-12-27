@@ -26,8 +26,8 @@ export function mentionAt(text: string, caret: number) {
   const start = prefix.lastIndexOf("@");
   if (start < 0 || (start && /[a-zA-Z0-9_.+-]/.test(prefix[start - 1]!))) return;
   const query = prefix.slice(start + 1);
-  // 紧跟空格或写完一句就是正文。标题里可以有空格，文件名里的点后面不会是空格。
-  if (!/^\s|[\r\n。！？!?]|\.\s/.test(query) && query.length <= 120) return { start, caret, query };
+  // 紧跟空格或写完一句就是正文。标题里可以有空格，点后面接着写的是文件名。
+  if (!/^\s|[\r\n。！？!?]|\.(\s|$)/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
 /** 能引用的对话：不含助手自己的子代理和还没说过话的（开口后才有标题），当前项目的在前，再按最近活动排。 */
