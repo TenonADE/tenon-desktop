@@ -7,6 +7,8 @@ export const KEPT_REQUESTS = 2_000;
 
 export const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
+export const formatCost = (usd: number) => "$" + usd.toFixed(usd < 1 ? 3 : 2);
+
 export interface UsageTotal {
   requests: number;
   /** 不含缓存命中的输入，包括写入缓存的部分。 */

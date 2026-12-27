@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { useApp } from "@/state/store";
+import { hourMinute } from "@/lib/ago";
 import { ThreadContext } from "./scope";
 import { StepTime } from "./steps";
 import type { TurnEndItem } from "@/lib/group-timeline";
@@ -27,6 +28,27 @@ describe("每轮用时", () => {
     expect(renderToStaticMarkup(<TurnStats sessionId="s" turnId="t" />)).toContain("1 分 35 秒");
     show({ items: [reply], turnTimes: { t: { startedAt: NOW - 95_000 } } });
     expect(renderToStaticMarkup(<TurnStats sessionId="s" turnId="t" />)).toBe("");
+  });
+
+  it("完成时刻取本轮结束时间，累计费用只在匹配的最新轮显示", () => {
+    const endedAt = NOW - 180_000;
+    const time = { startedAt: endedAt - 203_000, endedAt };
+    const usage = { runId: "r", inputTokens: 1, outputTokens: 4, costUsd: 1.46 };
+    const stats = (id: string) => renderToStaticMarkup(<TurnStats sessionId="s" turnId={id} />).replace(/<[^>]*>/g, "");
+    show({ turnTimes: { old: time, t: time }, usage });
+    const label = hourMinute(endedAt) + " · 用时 3 分 23 秒";
+    expect(stats("old")).toBe(label);
+    expect(stats("t")).toBe(label + " · 累计 $1.46");
+    show({ turnTimes: { t: { endedAt } }, usage: { ...usage, runId: "other" } });
+    expect(stats("t")).toBe(hourMinute(endedAt));
+  });
+
+  it("正在回复沿用九点动画，显示已用时间，不提前写完成时间", () => {
+    show({ activeTurnId: "t", items: [{ ...reply, status: "running" } as SessionItem], turnTimes: { t: { startedAt: NOW - 9_420_000 } } });
+    const html = renderToStaticMarkup(<TurnStatus sessionId="s" />);
+    expect(html).toContain("tn-nine");
+    expect(html.replace(/<[^>]*>/g, "")).toBe("2 小时 37 分 · 处理中");
+    expect(html).not.toContain("<time");
   });
 
   it("重新打开应用后，进行中的一轮从真正开始时算起", () => {

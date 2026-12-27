@@ -1,4 +1,4 @@
-// 一轮的末行。失败详情留在卡片中，操作、用时和用量放到卡片下方。
+// 一轮的末行。失败详情留在卡片中，操作、结束时间、用时和累计费用放到卡片下方。
 import { ArrowsSplitIcon, CaretRightIcon, ChatsIcon, ProhibitIcon, WarningIcon } from "@phosphor-icons/react";
 import type { AgentMessageItem, ErrorItem } from "@tenonade/protocol";
 import { useState, type ReactNode } from "react";
