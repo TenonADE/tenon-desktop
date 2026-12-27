@@ -260,3 +260,32 @@ test("模拟 daemon · 重启时草稿的项目和助手已移除，输入框保
     await expect(reopened.getByText("草稿原来的助手已不存在，请核对助手和权限")).toBeVisible({ timeout: 4000 });
   });
 });
+
+test("模拟 daemon · @ 没有相符的就收起，按 Esc 后接着写不再弹出", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const menu = page.getByRole("listbox", { name: "引用" });
+    const input = box(page);
+    await input.pressSequentially("参考 @核对开发");
+    await expect(page.getByRole("option", { name: /核对开发流程/ })).toBeVisible();
+    await shot(page, "composer-mention");
+    await expect(page.getByRole("option", { name: /子 agent：/ })).toHaveCount(0);
+    await input.press("Escape");
+    await expect(menu).toBeHidden();
+    await input.pressSequentially("流程");
+    await expect(menu).toBeHidden();
+
+    // 重新打一个 @ 又能查找，没有相符的自动收起，Enter 照常发送。
+    await input.fill("");
+    await input.pressSequentially("@核对");
+    await expect(menu).toBeVisible();
+    await input.pressSequentially("没有这个名字");
+    await expect(menu).toBeHidden();
+    // 列表空了之后还在查文件，查完才收起。
+    await expect(page.getByText("正在查找…")).toBeHidden();
+    await expect(page.getByText("没有相符的", { exact: false })).toHaveCount(0);
+    await shot(page, "composer-mention-none");
+    await input.press("Enter");
+    await expect(page.getByText("收到：「@核对没有这个名字」")).toBeVisible();
+  });
+});
