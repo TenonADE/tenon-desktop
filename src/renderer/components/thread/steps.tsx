@@ -156,10 +156,10 @@ export function StepsRow({ item }: { item: StepsItem }) {
             </span>
           )}
         </span>
-        <span aria-hidden className="flex shrink-0 items-center">
+        <span className="flex shrink-0 items-center">
           {icons.map((kind, at) => <ToolIcon key={at} kind={kind} className={cn(at > 0 && "-ml-1.25 ring-[1.5px] ring-raised")} />)}
           {item.steps.length > icons.length && (
-            <span className="ml-1 rounded-full bg-field px-1.5 text-meta tabular-nums text-fg-muted">+{item.steps.length - icons.length}</span>
+            <span className="ml-1 rounded-full bg-field px-1.5 text-meta tabular-nums text-fg-muted">{`+${item.steps.length - icons.length}`}</span>
           )}
         </span>
       </Collapsible.Trigger>
