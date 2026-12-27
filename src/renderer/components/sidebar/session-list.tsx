@@ -211,7 +211,7 @@ function HostGroups({ hostId, tasks }: { hostId: string; tasks: HostTasks }) {
   );
 }
 
-/** 按文件夹：“需要你”和全局置顶接在 Domo 下面，然后是跨电脑的项目分组和勾选显示的电脑，本机在最上。 */
+/** 按项目：“需要你”和全局置顶接在 Domo 下面，然后是跨电脑的项目分组和勾选显示的电脑，本机在最上。 */
 export function SessionList({ tasks, needs }: { tasks: SidebarTasks; needs: string[] }) {
   const { agents, pinned } = tasks;
   const { shared, hosts } = useFolderTasks(tasks);

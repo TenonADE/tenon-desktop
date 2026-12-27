@@ -10,7 +10,7 @@ const section = (page: Page, name: string) => nav(page).getByRole("region", { na
 /** 任务自己的一行，不含子任务。 */
 const row = (scope: ReturnType<typeof section>, title: string) => scope.getByRole("button", { name: new RegExp("^" + title) }).first();
 
-test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标分支，离线置灰仍可看", async () => {
+test("模拟 daemon · 按项目：两台电脑分组，工作树合并并标分支，离线置灰仍可看", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const local = computer(page, "本机");
@@ -57,7 +57,7 @@ test("模拟 daemon · 按文件夹：两台电脑分组，工作树合并并标
   });
 });
 
-test("模拟 daemon · 需要你：按文件夹时是一行，不列 Domo，它派出的标明由谁派出，出错的看过、等你的处理完就少一件", async () => {
+test("模拟 daemon · 需要你：按项目时是一行，不列 Domo，它派出的标明由谁派出，出错的看过、等你的处理完就少一件", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const needs = section(page, "需要你");

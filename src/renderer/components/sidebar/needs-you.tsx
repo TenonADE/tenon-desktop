@@ -60,7 +60,7 @@ export function useNeeds() {
   return { boards, rows, count: rows.reduce((sum, row) => sum + row.count, 0), elsewhere };
 }
 
-/** 按文件夹时只占一行，点开列出。没有时不显示。ids 不含总管，它们标在自己那一行。 */
+/** 按项目时只占一行，点开列出。没有时不显示。ids 不含总管，它们标在自己那一行。 */
 export function NeedsYou({ ids }: { ids: string[] }) {
   const t = useT();
   const open = useShell((state) => !!state.expanded.needs);

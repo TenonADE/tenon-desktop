@@ -27,7 +27,7 @@ function sort(list: Session[], { snoozed = [], needs = [], times = {} }: { snooz
   });
 }
 
-/** 按文件夹排列，places 是各任务所在的电脑，没写的在 A。 */
+/** 按项目排列，places 是各任务所在的电脑，没写的在 A。 */
 function arrange(computers: Record<string, Project[]>, list: Session[], { places = {}, ...options }: Parameters<typeof sort>[1] & { places?: Record<string, string> } = {}) {
   const folders = Object.fromEntries(list.map(({ id, projectId }) => {
     const hostId = places[id] ?? "A";
