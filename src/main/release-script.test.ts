@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -77,8 +77,6 @@ function fixture() {
   mkdirSync(join(desktop, "out"));
   for (const id of ["sample", "other"]) mkdirSync(join(root, "daemon/dist/builtins", id), { recursive: true });
   const verify = () => {
-    mkdirSync(join(output, "gallery"), { recursive: true });
-    writeFileSync(join(output, "gallery/index.html"), "shots");
     const manifestSha256 = createHash("sha256").update(read(join(output, "manifest.json"))).digest("hex");
     writeFileSync(join(output, "verified.json"), JSON.stringify({ manifestSha256 }));
   };
@@ -172,20 +170,20 @@ it("插件脏、远端缺 tag、tag 不在 main 或目标 tag 冲突均中止", 
 
 it("内测版只打包一次，中断后复用清单并跳过已推的 tag", () => {
   const { root, calls, output, verify, run } = fixture();
+  const wrong = join(root, "wrong-version");
+  writeFileSync(wrong, "");
+  expect(run("pack", "alpha", "0.2.0", root, join(root, "wrong-output")).stderr).toContain("启动并核对 App 版本失败");
+  rmSync(wrong);
   expect(run("pack", "alpha", "0.2.0", root, output).status).toBe(0);
   expect(existsSync(calls)).toBe(false);
   expect(existsSync(join(output, "Tenon.app"))).toBe(true);
   verify();
   // 发布和重试均不能再打包。
   writeFileSync(join(root, "fail-sign"), "");
-  const gallery = join(root, "gallery");
-  mkdirSync(gallery);
-  writeFileSync(join(gallery, "0.2.0-alpha.9.html"), "old");
   const fail = join(root, "fail-push");
   writeFileSync(fail, "");
   expect(run("publish", output).stderr).toContain("推送 desktop v0.2.0-alpha.10失败");
   expect(read(calls)).not.toContain("release create");
-  expect(readdirSync(gallery)).toEqual(["0.2.0-alpha.9.html"]);
   rmSync(fail);
   git(join(root, "desktop.git"), "tag", "v0.2.0-alpha.10");
   const manifest = join(output, "manifest.json");
@@ -198,8 +196,6 @@ it("内测版只打包一次，中断后复用清单并跳过已推的 tag", () 
   expect(run("publish", output).status).toBe(0);
   expect(read(calls).match(/desktop push/g)).toHaveLength(1);
   expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*--prerelease.*manifest.json Tenon-arm64.zip daemon-arm64.tgz/);
-  expect(readdirSync(gallery)).toEqual(["0.2.0-alpha.10.html"]);
-  expect(read(join(gallery, "0.2.0-alpha.10.html"))).toBe("shots");
 }, 30000);
 
 it("拒绝旧入口、缺验收记录、清单或压缩包被改和未合入 main 的提交", () => {
@@ -213,9 +209,6 @@ it("拒绝旧入口、缺验收记录、清单或压缩包被改和未合入 mai
   };
   expect(run("alpha", "0.2.0", output).status).toBe(1);
   expect(run("pack", "alpha", "0.2.0", root, output).status).toBe(0);
-  reject("缺少界面截图");
-  verify();
-  rmSync(join(output, "verified.json"));
   reject("verified.json");
   verify();
   const manifest = join(output, "manifest.json");
@@ -229,9 +222,6 @@ it("拒绝旧入口、缺验收记录、清单或压缩包被改和未合入 mai
     reject(name);
     writeFileSync(path, original);
   }
-  rmSync(join(output, "gallery"), { recursive: true });
-  reject("缺少界面截图");
-  verify();
   git(join(root, "plugins/other.git"), "update-ref", "refs/heads/main", "HEAD~");
   reject("origin/main");
 }, 30000);
