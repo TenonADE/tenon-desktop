@@ -143,8 +143,8 @@ export function DelegationTools({ sessionId, injections, blocked, onChanged }: {
   return (
     <Toggle
       label={t("session.toolsLabel")}
-      description={!allowed ? t("session.toolsNoGrant") : blocked
-        ?? t(injections?.globalDelegationTools === false ? "session.toolsGlobalOff" : "session.toolsDesc")}
+      description={(allowed && blocked) || t(injections?.partnerToolsEnabled ? "session.toolsPartners" : !allowed ? "session.toolsNoGrant"
+        : injections?.globalDelegationTools === false ? "session.toolsGlobalOff" : "session.toolsDesc")}
       checked={injections?.sessionDelegationTools ?? injections?.delegationToolsEnabled}
       disabled={busy || !allowed || !!blocked}
       onChange={(enabled) => void toggle(enabled)}

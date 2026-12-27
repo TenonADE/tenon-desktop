@@ -96,3 +96,67 @@ test("模拟 daemon · 删除搭档先确认，全部删掉后是空状态，不
     await expect(page.getByRole("region", { name: "对话信息" })).toContainText("代码审查");
   });
 });
+
+test("模拟 daemon · @ 搭档：和对话一起查找，选中后随消息发出，对方不支持时不列出", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    const input = page.getByRole("textbox", { name: "消息" });
+    const menu = page.getByRole("listbox", { name: "@ 搭档、对话或文件" });
+    const group = menu.getByRole("group", { name: "搭档", exact: true });
+    // 选中后下一帧才放好光标，等过这一帧再接着打字。
+    const type = async (text: string) => {
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await input.pressSequentially(text);
+    };
+    const picked = page.getByRole("button", { name: "移除引用 代码审查" });
+    await expect(input).toBeFocused();
+    await input.pressSequentially("改完让 @");
+    await expect(menu.getByRole("group").first()).toHaveAccessibleName("搭档");
+    await expect(menu.getByRole("group", { name: "对话", exact: true })).toBeVisible();
+    await expect(group.getByRole("option")).toHaveText([/代码审查只读审查改动，找出会出错的地方GPT 6\.3 Astra · High/, /界面开发.*Opus 5\.6 · Medium/, /查资料Haiku 5\.5/]);
+    await input.pressSequentially("代码");
+    await expect(group.getByRole("option")).toHaveCount(1);
+    await input.press("Enter");
+    await expect(input).toHaveValue("改完让 @代码审查 ");
+    await expect(menu).toBeHidden();
+    await expect(picked).toBeVisible();
+
+    // 选过的不再列出。名字删掉一个字就不再带上。
+    await type("和 @");
+    await expect(group.getByRole("option")).toHaveCount(2);
+    await input.fill("改完让 @代码审 ");
+    await expect(picked).toHaveCount(0);
+
+    await input.fill("改完让 @代码");
+    await input.press("Enter");
+    await expect(input).toHaveValue("改完让 @代码审查 ");
+    await type("看一遍");
+    await input.press("Enter");
+    await expect(page.locator("[data-partner]")).toHaveText("@代码审查");
+    await expect(page.getByRole("main")).toContainText("改完让 @代码审查 看一遍");
+
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
+    await page.getByRole("button", { name: "电脑：本机" }).click();
+    await page.getByRole("menuitemradio", { name: /MacBook/ }).click();
+    await input.fill("@");
+    await expect(menu.getByRole("group", { name: "对话", exact: true })).toBeVisible();
+    await expect(group).toHaveCount(0);
+  });
+});
+
+test("模拟 daemon · 话题派给搭档的任务列在 Domo 的概览里，写明来自哪个话题", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("navigation").locator("[data-session-id]").filter({ hasText: "Domo：官网改版" }).first().click();
+    await page.locator("header").getByRole("button", { name: "对话概览" }).click();
+    const tasks = page.getByRole("region", { name: "一起做的任务" });
+    const topic = tasks.getByRole("group", { name: "来自话题“截图放哪些”" });
+    await expect(topic.getByRole("button", { name: /^看五个同类产品的首页/ })).toContainText("已完成");
+    await expect(topic.getByRole("button", { name: /^查首屏图片多大/ })).toContainText("已完成");
+    await topic.getByRole("button", { name: "来自话题“截图放哪些”" }).click();
+    await expect(page.locator("header").getByRole("heading", { name: "截图放哪些" })).toBeVisible();
+    await expect(page.locator("[data-partner]")).toHaveText("@查资料");
+    await page.locator("header").getByRole("button", { name: "对话设置" }).click();
+    await expect(page.getByRole("dialog", { name: "对话设置" })).toContainText("目前只能交办给你在这个对话里 @ 过的搭档。");
+  });
+});

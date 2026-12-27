@@ -4,6 +4,7 @@ import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import type { ThreadItem } from "@/lib/group-timeline";
+import { escapeRegExp } from "@/lib/text";
 import { Button } from "@/components/ui/button";
 import { loadEarlier, revealed } from "@/state/actions";
 import { askedBatch } from "@/state/outbox";
@@ -69,7 +70,7 @@ function rangeOf(root: Element, text: string): Range | undefined {
     nodes.push([walker.currentNode, all.length]);
     all += walker.currentNode.nodeValue!;
   }
-  const hit = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu").exec(all);
+  const hit = new RegExp(escapeRegExp(text), "iu").exec(all);
   if (!hit) return;
   const range = document.createRange();
   const at = (offset: number) => nodes.findLast(([, start]) => start <= offset)!;

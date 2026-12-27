@@ -536,7 +536,7 @@ export class MockDaemon {
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
   startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
     attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string,
-    answersTo?: UserMessageItem["answersTo"]): { turn: Turn; signal: AbortSignal } {
+    answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
@@ -551,7 +551,7 @@ export class MockDaemon {
       runId: s.run!.id,
       text,
       config: config ?? s.session.config,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(replyFrom && { replyFrom }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(replyFrom && { replyFrom }),
       status: "running",
       // 预先写好的历史瞬间播完，不记时间。
       ...(autoplay && { startedAt: Date.now() }),
@@ -559,7 +559,7 @@ export class MockDaemon {
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
       type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
     } });
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
@@ -611,20 +611,31 @@ export class MockDaemon {
     }
   }
 
+  /** 用户 @ 的搭档，名字以保存的为准。 */
+  private mentioned(partners: Turn["partners"]): Turn["partners"] {
+    return partners?.map(({ id }) => {
+      const partner = this.partners.find((item) => item.id === id);
+      if (!partner) throw commandError("NotFound", "Unknown partner");
+      return { id, name: partner.name };
+    }) as Turn["partners"];
+  }
+
   private injections(sessionId: string): SessionInjections {
     const s = this.must(sessionId);
     const enabled = !s.session.readOnly && s.session.canDelegate && this.globalDelegationTools && s.delegationTools;
+    const mentioned = !enabled && !s.session.readOnly && itemsOf(s.log).some((item) => item.type === "userMessage" && item.partners);
     const plugins = [...this.plugins.values()].flatMap((plugin) => plugin.enabled &&
       (plugin.autoBind || s.session.plugins?.some((p) => p.pluginId === plugin.manifest.id)) ? pluginInjections(plugin.manifest) : []);
     const role = s.session.superAgentSettings?.roleInstructions;
     const agent = s.session.plugins?.find(({ pluginId }) => this.plugins.get(pluginId)?.enabled && this.coordinates([{ pluginId }]));
-    const items = [...(enabled ? DELEGATION_TOOLS : []), ...plugins, ...(agent && role ? [{
+    const items = [...(enabled || mentioned ? DELEGATION_TOOLS : []), ...plugins, ...(agent && role ? [{
       source: `plugin:${agent.pluginId}`, name: "roleInstructions", kind: "prompt" as const, estimatedTokens: Math.ceil([...role].length / 4),
     }] : [])];
     return {
       type: "SessionInjections",
       sessionId,
       delegationToolsEnabled: enabled,
+      ...(mentioned && { partnerToolsEnabled: true }),
       sessionDelegationTools: s.delegationTools,
       globalDelegationTools: this.globalDelegationTools,
       estimated: true,
@@ -693,6 +704,7 @@ export class MockDaemon {
     if (previous && this.busy(previous.id)) throw commandError("SessionBusy", "旧话题还在进行中");
     const forkedFrom = at && this.forkPoint(main, at);
     const attachments = this.attached({ ...main.session, remote }, message?.attachments);
+    const partners = this.mentioned(message?.partners);
     const failure = topic && this.topicFailures.get(topic.title);
     if (failure) {
       this.topicFailures.delete(topic.title);
@@ -714,7 +726,7 @@ export class MockDaemon {
       this.append(sessionId, { type: "ItemUpdated", item: { ...card, topics } });
       this.startTurn(session.id, topic.message, undefined, true, undefined, undefined, undefined, sessionId);
     } else if (message) {
-      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences);
+      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences, undefined, undefined, partners);
     }
     return this.must(session.id).session;
   }
@@ -1449,10 +1461,11 @@ export class MockDaemon {
         const s = this.must(command.sessionId);
         if (s.session.readOnly) throw new Error("只读会话不能发送消息");
         if (s.activeTurn) throw commandError("TurnBusy", "会话正在运行");
+        const partners = this.mentioned(command.partners);
         const attachments = this.attached(s.session, command.attachments);
         const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers);
         if (command.config || s.session.snoozedUntil) this.update(command.sessionId, { ...s.session, ...(command.config ? { config: command.config } : {}), snoozedUntil: undefined });
-        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo).turn;
+        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo, partners).turn;
       }
       case "DecideDelegation": {
         const { sessionId, delegationId, decision } = command;
@@ -1482,11 +1495,12 @@ export class MockDaemon {
       case "SteerTurn": {
         const { sessionId, turnId, references, remoteReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
+        const partners = this.mentioned(command.partners);
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
         const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers);
         this.append(sessionId, { type: "ItemAdded", item: {
           type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
-          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
+          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
         } });
         return { type: "Ok" };
       }

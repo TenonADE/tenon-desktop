@@ -336,7 +336,8 @@ export class ProtocolClient {
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.remoteReferences) ||
         ((command.type === "CreateSession" || command.type === "SetSessionPlugins") && command.plugins?.some((p) => p.remoteProjects)))) ||
       (!this.features.contextRefresh && CONTEXT_COMMANDS.has(command.type)) ||
-      (!this.features.partners && PARTNER_COMMANDS.has(command.type)) ||
+      (!this.features.partners && (PARTNER_COMMANDS.has(command.type) ||
+        ((command.type === "SendTurn" || command.type === "SteerTurn") && command.partners))) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.upgrade"),

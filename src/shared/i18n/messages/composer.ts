@@ -1,7 +1,7 @@
 import { messages } from "../define";
 
 export const composer = messages({
-  "composer.mention": "引用对话或文件",
+  "composer.mention": "@ 搭档、对话或文件",
   "composer.mentionTasks": "对话",
   "composer.mentionCreated": "{time} 建立",
   "composer.mentionFiles": "文件",
@@ -36,6 +36,7 @@ export const composer = messages({
   "composer.managed": "负责项目",
   "composer.projectCount": "{name} 等 {count} 个项目",
   "composer.sessionLink": "查看对话 {title}",
+  "composer.partnerMention": "这个对话可以派活给搭档“{name}”",
   "composer.probeFailed": "探测失败：{hint}",
   "composer.messageLabel": "消息",
   "composer.placeholderReadOnly": "子 Agent 对话只读，不能发送消息",
@@ -101,7 +102,7 @@ export const composer = messages({
   "suggest.accept": "填入",
   "suggest.hint": "建议：{text}。按 Tab 填入输入框。",
 }, {
-  "composer.mention": "Mention a chat or file",
+  "composer.mention": "Mention a partner, chat or file",
   "composer.mentionTasks": "Chats",
   "composer.mentionCreated": "Created {time}",
   "composer.mentionFiles": "Files",
@@ -136,6 +137,7 @@ export const composer = messages({
   "composer.managed": "Managed projects",
   "composer.projectCount": "{name} · {count} projects",
   "composer.sessionLink": "Open chat {title}",
+  "composer.partnerMention": "This chat can delegate to partner “{name}”",
   "composer.probeFailed": "Detection failed: {hint}",
   "composer.messageLabel": "Message",
   "composer.placeholderReadOnly": "Subagent chats are read-only; you can't send messages",

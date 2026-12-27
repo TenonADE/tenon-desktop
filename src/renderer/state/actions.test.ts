@@ -288,6 +288,20 @@ describe("新话题", () => {
     expect(isSuperAgent(useApp.getState(), selectedId!)).toBe(false);
   });
 
+  it("新话题和新任务的第一句都带上 @ 的搭档", async () => {
+    const partner = { id: "pt-review", name: "代码审查" };
+    for (const open of [() => newTopic(main()), () => { newDraft(); setDraft({ projectId: "p-site", runtimeId: "rt-codex" }); }]) {
+      open();
+      const key = inputKey(useApp.getState());
+      setInput(key, { text: "让 @代码审查 看看", mentions: [{ id: partner.id, title: partner.name, partner: true }] });
+      await sendInput(key);
+      const id = useApp.getState().selectedId!;
+      const first = () => useApp.getState().sessions[id]?.items.find((item) => item.type === "userMessage");
+      await until(() => !!first());
+      expect(first()).toMatchObject({ text: "让 @代码审查 看看", partners: [partner] });
+    }
+  });
+
   it("第一句带着附件和引用发出", async () => {
     const { client } = connections.get("local")!;
     const [reference] = useApp.getState().sessionOrder;

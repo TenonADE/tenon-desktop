@@ -3,6 +3,7 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import type { DelegationItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
 import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, HandshakeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@phosphor-icons/react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { HarnessMark } from "@/components/harness-mark";
 import { Bar, percent, Ring, tone, useUsage } from "@/components/composer/usage";
 import { NativeView } from "@/components/panels/native-view";
@@ -23,7 +24,7 @@ import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } fro
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
-import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, managedNames, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, managedNames, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useSlice } from "@/state/store";
 
 const PREVIEW = 5;
 const NO_ITEMS: never[] = [];
@@ -206,12 +207,33 @@ const SUBAGENT_TONE: Partial<Record<SubagentItem["status"], string>> = {
   running: "text-link", completed: "text-status-success", failed: "text-status-error",
 };
 
+/** 一个话题派出的任务，标题写明是哪个话题，点击打开它。 */
+function TopicTasks({ topicId, items }: { topicId: string; items: DelegationItem[] }) {
+  const t = useT();
+  const label = t("topic.from", { title: useApp((state) => titleOf(state.sessions[topicId]?.session)) });
+  return (
+    <div role="group" aria-label={label}>
+      <button type="button" title={label} onClick={() => { leave(); openSession(topicId); }}
+        className="block w-full truncate rounded-md px-2 pt-2 pb-1 text-left text-meta text-fg-subtle outline-none hover:text-fg hover:underline focus-visible:ring-2 focus-visible:ring-focus">
+        {label}
+      </button>
+      {items.map((item) => <DelegationRow key={item.id} item={item} />)}
+    </div>
+  );
+}
+
 function Tasks({ sessionId }: { sessionId: string }) {
   const t = useT();
   const tasks = useItems(sessionId, isTask);
-  if (tasks.length === 0) return null;
+  // 话题派出的任务只记在话题里，Domo 的概览也要列出。
+  const fromTopics = useApp(useShallow((state) => state.sessionOrder.flatMap((id) => {
+    const { session, items } = state.sessions[id]!;
+    return session?.topicOf === sessionId ? items.filter((item) => item.type === "delegation") : [];
+  })));
+  const count = tasks.length + fromTopics.length;
+  if (count === 0) return null;
   return (
-    <Section id="tasks" title={t("overview.tasks")} value={tasks.length}>
+    <Section id="tasks" title={t("overview.tasks")} value={count}>
       {tasks.map((item) => item.type === "delegation" ? <DelegationRow key={item.id} item={item} /> : (
         <Row key={item.id} icon={<RobotIcon />} value={<span className={SUBAGENT_TONE[item.status]}>{t(`item.${item.status}`)}</span>} onClick={() => {
           leave();
@@ -220,6 +242,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
           {subagentSummary(item) || t("common.unnamedSession")}
         </Row>
       ))}
+      {[...Map.groupBy(fromTopics, (item) => item.delegation.parentSessionId)].map(([id, items]) => <TopicTasks key={id} topicId={id} items={items} />)}
     </Section>
   );
 }

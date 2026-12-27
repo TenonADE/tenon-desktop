@@ -1,4 +1,4 @@
-import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, PartnerRef, UserMessageItem } from "@tenonade/protocol";
 import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { useContext, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { assignerOf, sentAt, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { firstLine } from "@/lib/steps";
+import { splitMentions } from "@/lib/text";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { openDelegatedFrom, openPeerSession, openSession } from "@/state/actions";
@@ -135,6 +136,18 @@ function ChatInput({ origin, sessionId, hostId, children }: {
   return <InfoRow icon={<GitBranchIcon />} title={title}>{children}</InfoRow>;
 }
 
+/** 正文，@ 的搭档标成标签。 */
+function MessageText({ text, partners = [] }: { text: string; partners?: PartnerRef[] | undefined }) {
+  const t = useT();
+  return (
+    <span>
+      {splitMentions(text, partners.map(({ name }) => name)).map((part, at) => at % 2
+        ? <span key={at} data-partner title={t("pages.settings.partners")} className="rounded-sm bg-hover box-decoration-clone px-1 text-link">@{part}</span>
+        : part)}
+    </span>
+  );
+}
+
 /** 消息内容：气泡和来源卡共用，保留附件、本机和远端引用、发送时间与定位标记。 */
 function MessageBody({ item, text, hostId, at, variant }: {
   item: UserMessageItem; text: string; hostId?: string; at?: number; variant: "bubble" | "card";
@@ -154,7 +167,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
           )}>
             {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
             {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
-            {text && <span>{text}</span>}
+            {text && <MessageText text={text} partners={item.partners} />}
             {card && at !== undefined && (
               <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-subtle tabular-nums select-none">
                 {hourMinute(at)}

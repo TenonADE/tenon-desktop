@@ -1434,11 +1434,13 @@ function commandFor(id: string, { text, mentions, attachments, answers }: Input,
   const state = useApp.getState();
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
-  const [first, ...rest] = mentions.filter((mention) => !mention.peerId).map((mention) => mention.id);
+  const [first, ...rest] = mentions.filter((mention) => !mention.peerId && !mention.partner).map((mention) => mention.id);
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
+  const [partner, ...partners] = mentions.flatMap(({ id: partnerId, title: name, partner: picked }) => picked ? [{ id: partnerId, name }] : []);
   const message = {
     sessionId: id, text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
+    ...(partner && { partners: [partner, ...partners] as NonNullable<SendTurn["partners"]> }),
     ...(answers && { answers: { itemId: answers.itemId, results: resultsOf(answers.picks) } }),
   };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
@@ -1487,10 +1489,17 @@ async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Pr
   pump(id);
 }
 
+/** @ 了搭档的消息没送达时，要用户处理的原因。 */
+function partnerProblem(error: unknown): string | undefined {
+  if (errorCode(error) === "NotFound") return t("error.partnerGone");
+  if (error instanceof RequestError && error.error.type === "UnsupportedCapability" && error.error.capability === "sessionMcp") return t("error.partnerUnsupported");
+}
+
 /** 只有明确没收下的插话才能转为排队。送达不明时让用户核对后决定。 */
 function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: unknown): void {
   const code = errorCode(error);
-  const reason = errorText(error, sessionPlace(useApp.getState(), id));
+  const reason = (sent.partners && partnerProblem(error)) ?? (sent.type === "SteerTurn" && code === "TurnBusy" ? t("queue.steerBusy")
+    : errorText(error, sessionPlace(useApp.getState(), id)));
   const busy = sent.type === "SendTurn" && (code === "TurnBusy" || code === "SessionBusy");
   const uncertain = sent.type === "SteerTurn" &&
     (!(error instanceof RequestError) || code === "SteerUnconfirmed" || code === "InternalError");

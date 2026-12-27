@@ -264,7 +264,7 @@ test("模拟 daemon · 重启时草稿的项目和 Agent 已移除，输入框�
 test("模拟 daemon · @ 没有相符的就收起，按 Esc 后接着写不再弹出", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    const menu = page.getByRole("listbox", { name: "引用" });
+    const menu = page.getByRole("listbox", { name: "@ 搭档、对话或文件" });
     const input = box(page);
     await input.pressSequentially("参考 @核对开发");
     await expect(page.getByRole("option", { name: /核对开发流程/ })).toBeVisible();

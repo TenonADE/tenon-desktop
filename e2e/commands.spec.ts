@@ -5,7 +5,7 @@ import { openFromSearch, collaboration, send, shot, tenon, withDesktop } from ".
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const menu = (page: Page) => page.getByRole("listbox", { name: "命令" });
-const lookup = (page: Page) => page.getByRole("listbox", { name: "引用对话或文件" });
+const lookup = (page: Page) => page.getByRole("listbox", { name: "@ 搭档、对话或文件" });
 const nav = (page: Page) => page.getByRole("navigation").first();
 const project = (page: Page, computer: string, name: string) =>
   nav(page).getByRole("group", { name: computer, exact: true }).getByRole("heading", { name: `项目 ${name}` });

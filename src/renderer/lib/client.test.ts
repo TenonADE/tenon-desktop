@@ -643,11 +643,12 @@ it("插话带引用和基础说明设置要对端支持，不支持时不发出"
   next.client.stop();
 });
 
-it("搭档的列表和推送按收帧顺序交付，对端不支持时三个命令都不发出", async () => {
+it("搭档的列表和推送按收帧顺序交付，对端不支持时三个命令和 @ 都不发出", async () => {
   const partner: Partner = { id: "a", name: "审查", runtimeId: "r", config: { modelId: "m" } };
   const old = new MockDaemon();
   const refused = await connect(old);
-  for (const command of [{ type: "ListPartners" }, { type: "SavePartner", partner }, { type: "RemovePartner", partnerId: "a" }] as const) {
+  for (const command of [{ type: "ListPartners" }, { type: "SavePartner", partner }, { type: "RemovePartner", partnerId: "a" },
+    { type: "SendTurn", sessionId: "s", text: "@审查", partners: [partner] }, { type: "SteerTurn", sessionId: "s", turnId: "t", text: "@审查", partners: [partner] }] satisfies Command[]) {
     await expect(refused.client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
   }
   expect(old.received.filter((message) => message.type === "Request")).toEqual([]);

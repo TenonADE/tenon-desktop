@@ -1132,7 +1132,7 @@ export function createDemoHosts() {
   const review = [...local.sessions.values()].find((s) => s.session.title === "受托：运行迁移（上级判断中）")!.session.id;
   const decided = seedBoard(local, "root", review, { peerId: MACBOOK, sessionId: child.id });
   seedRelease(local, device.id, { peerId: MACBOOK, sessionId: child.id });
-  seedTopics(local);
+  seedTopics(local, device.id);
   seedDomos(local);
   void macbook.request(child.id, {
     type: "approval", id: "ap-device", turnId: turn.id, parentItemId: "tool-device", status: "pending",

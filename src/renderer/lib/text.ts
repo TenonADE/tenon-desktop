@@ -5,6 +5,12 @@ export const MAX_TEXT = 150 * 1024;
 export const exceedsBytes = (text: string, max: number) => text.length * 3 > max && new TextEncoder().encode(text).length > max;
 export const isLongText = (text: string) => exceedsBytes(text, MAX_TEXT);
 
+export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 在正文里的 @名字 处拆开，奇数位是名字。一个名字是另一个的开头时按长的算。 */
+export const splitMentions = (text: string, names: string[]): string[] =>
+  names.length ? text.split(new RegExp(`@(${names.toSorted((a, b) => b.length - a.length).map(escapeRegExp).join("|")})`)) : [text];
+
 /** 回复摘要：去掉代码块和常见 Markdown 标记，压成一段。 */
 export const excerpt = (markdown: string) =>
   markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
