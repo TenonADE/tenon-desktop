@@ -104,6 +104,17 @@ describe("强调色", () => {
     }
   });
 
+  it.each(Object.keys(builtinThemes) as BuiltinTheme[])("浅色 %s 的本人气泡与背景分开，引用链接保持可读", (themeId) => {
+    const theme = builtinThemes[themeId].light;
+    const mine = theme["surface.mine"];
+    expect(contrast(mine, theme["wall.base"])).toBeGreaterThanOrEqual(1.15);
+    expect(contrast(mine, themeTokens["text.primary"].light)).toBeGreaterThanOrEqual(4.5);
+    const css = themeCss({ ...DEFAULT_THEME, themeId }).split("prefers-color-scheme: dark")[0]!;
+    expect(css).toContain("--tn-accent-link:" + theme["accent.link"] + ";");
+    const link = css.match(/--mine-link:(#[a-f0-9]+);/i)?.[1] ?? theme["accent.link"];
+    expect(contrast(mine, link)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(Object.keys(builtinThemes) as BuiltinTheme[])("内置主题 %s 的强调色文字看得清", (id) => {
     for (const mode of ["light", "dark"] as const) {
       const theme = builtinThemes[id][mode];

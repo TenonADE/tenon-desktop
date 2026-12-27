@@ -5,7 +5,7 @@
   --tn-accent-vivid: #229aef;
   --tn-accent-text: #ffffff;
   --tn-surface-selected: #e2f0fc;
-  --tn-surface-mine: #d9edff;
+  --tn-surface-mine: #c1ddf6;
   --tn-surface-app: #f1f1f3; /** 页面底色，卡片之间露出的部分 */
   --tn-surface-sidebar: #ffffff; /** 侧栏面板、手机整片列表 */
   --tn-surface-sunken: #f6f6f8; /** 图标栏 */
@@ -88,6 +88,7 @@
   --tn-status-waiting-surface: #fdeedd;
   --tn-shadow-1: 0px 1px 2px 0px #1020301a;
   --tn-shadow-2: 0px 2px 14px 0px #1020301f;
+  --tn-shadow-mine: 0px 2px 7px 0px #11121426;
   --tn-accent-focus: var(--tn-accent-link);
   --tn-surface-popover: var(--tn-surface-raised);
   --tn-border-default: var(--tn-border-subtle);
@@ -221,6 +222,7 @@
     --tn-status-waiting-surface: #3b2a18;
     --tn-shadow-1: 0px 1px 2px 0px #00000055;
     --tn-shadow-2: 0px 2px 14px 0px #00000077;
+    --tn-shadow-mine: 0px 0px 0px 0px #00000000;
     --tn-accent-focus: var(--tn-accent-link);
     --tn-surface-popover: var(--tn-surface-raised);
     --tn-border-default: var(--tn-border-subtle);

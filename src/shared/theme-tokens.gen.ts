@@ -33,7 +33,7 @@ export const themeTokens = {
   },
   "surface.mine": {
     "type": "color",
-    "light": "#d9edff",
+    "light": "#c1ddf6",
     "dark": "#214f78"
   },
   "surface.app": {
@@ -424,6 +424,11 @@ export const fixedTokens = {
     "type": "shadow",
     "light": "0px 2px 14px 0px #1020301f",
     "dark": "0px 2px 14px 0px #00000077"
+  },
+  "shadow.mine": {
+    "type": "shadow",
+    "light": "0px 2px 7px 0px #11121426",
+    "dark": "0px 0px 0px 0px #00000000"
   }
 } as const;
 
@@ -462,7 +467,7 @@ export const builtinThemes = {
       "accent.link": "#116ab6",
       "accent.vivid": "#229aef",
       "surface.selected": "#e2f0fc",
-      "surface.mine": "#d9edff",
+      "surface.mine": "#c1ddf6",
       "wall.base": "#e7eef5",
       "wall.top-left": "#f5f7fa",
       "wall.top-right": "#d2e4f3",
@@ -492,7 +497,7 @@ export const builtinThemes = {
       "accent.link": "#137a56",
       "accent.vivid": "#1fa876",
       "surface.selected": "#dcf3e9",
-      "surface.mine": "#d8f3e4",
+      "surface.mine": "#c0e4d3",
       "wall.base": "#e8f1ec",
       "wall.top-left": "#f6f8ee",
       "wall.top-right": "#cfe7dc",
@@ -522,7 +527,7 @@ export const builtinThemes = {
       "accent.link": "#8d5c0c",
       "accent.vivid": "#c0820f",
       "surface.selected": "#f9edd3",
-      "surface.mine": "#fbeecb",
+      "surface.mine": "#eedcb4",
       "wall.base": "#f4eee3",
       "wall.top-left": "#faf6ec",
       "wall.top-right": "#f3dfc0",
@@ -552,7 +557,7 @@ export const builtinThemes = {
       "accent.link": "#6652bc",
       "accent.vivid": "#8a73e4",
       "surface.selected": "#ebe7fb",
-      "surface.mine": "#e6e0fd",
+      "surface.mine": "#d7cff6",
       "wall.base": "#ebe8f4",
       "wall.top-left": "#f7f3fa",
       "wall.top-right": "#dad5f2",
@@ -582,7 +587,7 @@ export const builtinThemes = {
       "accent.link": "#b23767",
       "accent.vivid": "#dc5589",
       "surface.selected": "#fbe4ed",
-      "surface.mine": "#fde0ea",
+      "surface.mine": "#f4ccda",
       "wall.base": "#f4eaee",
       "wall.top-left": "#fbf4f1",
       "wall.top-right": "#f1d5e0",
@@ -612,7 +617,7 @@ export const builtinThemes = {
       "accent.link": "#46515e",
       "accent.vivid": "#66727f",
       "surface.selected": "#e6e9ec",
-      "surface.mine": "#e1e6eb",
+      "surface.mine": "#ced4da",
       "wall.base": "#ededf0",
       "wall.top-left": "#ededf0",
       "wall.top-right": "#ededf0",
