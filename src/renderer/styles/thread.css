@@ -43,6 +43,11 @@
   isolation: isolate;
   background: var(--tn-surface-raised);
 }
+/* 单独成卡的正文按文字收窄。代码块、表格、图片和交互内容仍用整栏。 */
+.tn-reply-only:not(:has(.prose-tn > :not(p), button, img)) {
+  width: fit-content;
+  max-width: 100%;
+}
 .tn-card::before {
   --top: var(--tn-space-8);
   --bottom: var(--tn-space-8);

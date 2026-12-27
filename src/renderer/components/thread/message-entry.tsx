@@ -1,4 +1,4 @@
-import type { UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
 import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
 import { useContext, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
@@ -21,11 +21,15 @@ import { InfoRow, WallNote } from "./row";
 import { CopyButton } from "./sections";
 import { ThreadContext } from "./scope";
 
-/** 助手的一条回复。复制、分叉和用时整轮只有一条，见 TurnEnd。 */
-export function ReplyEntry({ item: { message } }: { item: ReplyItem }) {
+function ReplyText({ message }: { message: AgentMessageItem }) {
   const text = useSmoothText(message.text, message.status === "running");
   const live = useContext(ThreadContext).liveTurns.includes(message.turnId);
   return <LiveContext value={live}><div data-reveal={message.id}><Markdown id={message.id} text={text} images /></div></LiveContext>;
+}
+
+/** 各段保留自己的 Markdown 和搜索定位。操作只在整轮结束后显示一次。 */
+export function ReplyEntry({ item: { messages } }: { item: ReplyItem }) {
+  return <div className="space-y-3">{messages.map(message => <ReplyText key={message.id} message={message} />)}</div>;
 }
 
 /** 插件唤醒轮的输入不是用户说的话，显示来源而不画成用户气泡。本轮 token 为本轮前后同一 Run 累计用量之差。 */

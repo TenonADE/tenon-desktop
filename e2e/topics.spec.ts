@@ -197,6 +197,13 @@ test("模拟 daemon · 交回：两边互相跳到对应的一次，旧的标为
     await expect(handed.first()).toContainText("已有更新");
     await expect(handed.last()).toContainText("第 2 次交回");
     await expect(handed.last()).not.toContainText("已有更新");
+    // 第一轮只有文字，第二轮另有可展开的交回内容。
+    const plain = page.locator(".tn-card").filter({ hasText: "建议分开发，官网可以随时撤回" });
+    const full = page.locator(".tn-card").filter({ hasText: "第 1 次交回" });
+    await expect(plain).toBeVisible();
+    const a = (await plain.boundingBox())!, b = (await full.boundingBox())!;
+    expect(a.x).toBeCloseTo(b.x, 0);
+    expect(a.width).toBeLessThan(b.width);
     // 展开时标题留在原位，结论直接可见。放不下的遗留问题可以往下滚动查看。
     const card = handed.last();
     const top = (await card.boundingBox())!.y;
