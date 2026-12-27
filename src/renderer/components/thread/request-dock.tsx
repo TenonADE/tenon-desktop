@@ -58,8 +58,7 @@ function acceptsKey(event: KeyboardEvent, { frame, composer, sentAt }: KeyScope)
   }
   // 刚按回车发出一句话，输入框已经空了，紧接着的回车多半是连按。
   if (performance.now() - sentAt.current < KEY_DELAY_MS) return false;
-  // 焦点在空输入框里按数字多半是要打字，不当成选择。
-  return target === document.body || (target === field && !/^\d$/.test(event.key));
+  return target === document.body || target === field;
 }
 
 interface Decision {
@@ -69,7 +68,9 @@ interface Decision {
   run(): Promise<void>;
 }
 
-/** 选项按钮和快捷键：回车是“允许一次”，Esc 是“拒绝”，数字是第几个选项。 */
+/** 选项按钮和快捷键：回车是“本次允许”，Esc 是“拒绝”。 */
+const KEYS: Record<string, string> = { allowOnce: "↵", deny: "Esc" };
+
 function Decisions({ options, active, keys, disabled }: { options: Decision[]; active: boolean; keys?: KeyScope; disabled: boolean }) {
   const [busy, setBusy] = useState(false);
   const run = async (option: Decision) => {
@@ -85,8 +86,7 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
     latest.current = (event) => {
       if (disabled || busy || !keys || !acceptsKey(event, keys)) return;
       const option = event.key === "Enter" ? options.find(({ id }) => id === "allowOnce")
-        : event.key === "Escape" ? options.find(({ id }) => id === "deny")
-          : /^[1-9]$/.test(event.key) ? options[Number(event.key) - 1] : undefined;
+        : event.key === "Escape" ? options.find(({ id }) => id === "deny") : undefined;
       if (!option) return;
       event.preventDefault();
       event.stopPropagation();
@@ -106,13 +106,13 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      {options.map((option, at) => (
+      {options.map((option) => (
         <Button
           key={option.id} title={option.title} disabled={disabled || busy} onClick={() => void run(option)}
           variant={option.id === "allowOnce" ? "primary" : "secondary"}
         >
           {option.label}
-          {keys && <Kbd aria-hidden>{option.id === "allowOnce" ? "↵" : option.id === "deny" ? "Esc" : at + 1}</Kbd>}
+          {keys && KEYS[option.id] && <Kbd aria-hidden>{KEYS[option.id]}</Kbd>}
         </Button>
       ))}
     </div>
@@ -236,7 +236,7 @@ export function DelegationRequest({ item, ...rest }: RequestProps & { item: Dele
       </div>
       {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}
       <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).filter(id => !incomplete || id === "deny").map((id) => ({
-        id, label: t(`delegation.${id}`), run: () => decideDelegation(rest.sessionId, delegation.id, id),
+        id, label: t(`approval.${id}`), run: () => decideDelegation(rest.sessionId, delegation.id, id),
         ...(id === "allowSession" ? { title: t("delegation.sessionHint") } : {}),
       }))} />
     </>

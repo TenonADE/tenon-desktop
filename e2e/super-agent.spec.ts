@@ -50,7 +50,7 @@ test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、
     await expect(selected).toHaveText("跟随全局（现在关闭）");
     await expect(tool).toHaveCount(0);
     expect(own()).toBeUndefined();
-    await expect(page.getByRole("region", { name: "权限" })).toContainText("由你选择授权一次或允许本对话");
+    await expect(page.getByRole("region", { name: "权限" })).toContainText("由你选“本次允许”或“本对话允许”");
 
     // 命令行改了，页面跟着变。
     tenon(home, "session", "super-agent", sessions(home)[0]!.id, "--agent-approval", "on");

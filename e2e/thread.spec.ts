@@ -212,8 +212,11 @@ test("任务过程 · 流式时保留展开状态，往上翻不被拽回，键�
     await page.getByRole("complementary", { name: "右侧边栏" }).getByRole("button", { name: /^运行数据库迁移/ }).click();
     await expect(dock).toBeFocused();
     await page.waitForTimeout(400);
+    // 数字不对应选项，回车才是“本次允许”。
+    await expect(dock.locator("kbd")).toHaveText(["↵", "Esc"]);
     await page.keyboard.press("2");
-    await expect(page.getByText(/^已允许（本/)).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("已允许（本次）")).toBeVisible();
   });
 });
 
