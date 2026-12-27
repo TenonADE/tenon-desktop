@@ -18,10 +18,10 @@ const STUDIO = "D".repeat(42) + "A";
 const SERVER = "E".repeat(42) + "A";
 const SELF = "C".repeat(42) + "A";
 const INVITE = `tenon://pair?v=1&id=studio&pk=${STUDIO}&secret=AAECAwQFBgcICQoLDA0ODw&addr=127.0.0.1%3A43127`;
-const RELAY = "wss://relay.example.com";
+export const RELAY = "wss://relay.example.com";
 const TOKEN = "demo-token-".repeat(3);
 
-const reveal = (node: Element) => node.scrollIntoView({ block: "center" });
+export const reveal = (node: Element) => node.scrollIntoView({ block: "center" });
 
 /** 之后开始的、正好 from 毫秒的等待改成 to 毫秒。 */
 function hurry(from: number, to: number): void {
@@ -32,36 +32,18 @@ function hurry(from: number, to: number): void {
 // —— 接入 ——
 
 /** 已经开机自启，不再出现那条建议。 */
-const AUTOSTART: MainReply = { call: "backgroundGet", result: { keepRunning: true, autostart: true, tool: { installed: false, path: "~/.local/bin/tenon" } } };
+export const AUTOSTART: MainReply = { call: "backgroundGet", result: { keepRunning: true, autostart: true, tool: { installed: false, path: "~/.local/bin/tenon" } } };
 
-function relay({ local }: Stage, change: Partial<RelayStatus> = {}): void {
+export function relay({ local }: Stage, change: Partial<RelayStatus> = {}): void {
   local["relay"] = { type: "RelayStatus", enabled: true, url: RELAY, state: "online", ...change };
   local["relayToken"] = TOKEN;
 }
-
-const relayStopped = (id: string, title: string, look: string, reason: NonNullable<RelayStatus["reason"]>): DesignState => ({
-  id, title, look, main: [AUTOSTART],
-  setup: (stage) => relay(stage, { state: "stopped", reason }),
-  async open({ settings, see }) {
-    settings("computers");
-    await see(t(`relay.reason.${reason}`));
-  },
-});
 
 /** 生成邀请，滚到二维码。 */
 async function showOffer({ settings, click, find }: Stage): Promise<void> {
   settings("computers");
   await click("button", t("network.generate"));
   reveal(await find("img", t("host.qrLabel")));
-}
-
-/** 打开 relay 的表单，填好后保存。 */
-async function saveRelay({ settings, click, fill }: Stage, open: "checkbox" | "button", url: string, token: string): Promise<void> {
-  settings("computers");
-  await click(open, t(open === "checkbox" ? "relay.allow" : "relay.edit"));
-  await fill(t("relay.url"), url);
-  if (token) await fill(t("relay.token"), token);
-  await click("button", t("relay.save"));
 }
 
 // —— 电脑之间的交办 ——
@@ -270,10 +252,19 @@ export default [
     title: "设置 · 电脑与连接",
     states: [
       {
-        id: "settings-lan-off", title: "没有开启接入", look: "局域网和 relay 两个开关都关着，没有生成邀请的地方",
+        id: "settings-lan-off", title: "第一次邀请", look: "两个开关都关着，说明开启后会发生什么，按钮是“开启并生成邀请”",
+        async open({ settings, find, see }) {
+          settings("computers");
+          await find("button", t("network.openInvite"));
+          await see(t("relay.firstInvite"));
+        },
+      },
+      {
+        id: "settings-invite-saved-relay", title: "设过中继后再邀请", look: "两个开关都关着但中继设过，说明只讲开启本机接入",
+        setup: (stage) => relay(stage, { enabled: false, state: undefined }),
         async open({ settings, see }) {
           settings("computers");
-          await see(t("relay.allow"));
+          await see(t("network.openInviteNote"));
         },
       },
       {
@@ -318,13 +309,13 @@ export default [
         open: showOffer,
       },
       {
-        id: "settings-offer-qr-relay", title: "邀请二维码（relay）", look: "说明写经 relay 连接，多一行旧版要先升级",
+        id: "settings-offer-qr-relay", title: "邀请二维码（中继）", look: "说明写经中继连接，多一行旧版要先升级",
         main: [AUTOSTART],
         setup: relay,
         open: showOffer,
       },
       {
-        id: "settings-offer-qr-both", title: "邀请二维码（两种都开）", look: "说明写能直连就直连，否则经 relay",
+        id: "settings-offer-qr-both", title: "邀请二维码（两种都开）", look: "说明写能直连就直连，否则经中继",
         main: [AUTOSTART],
         setup(stage) {
           stage.local["lanEnabled"] = true;
@@ -344,6 +335,18 @@ export default [
           await showOffer(stage);
           await stage.click("button", t("host.copyLink"));
           await stage.see(t("host.copied"));
+        },
+      },
+      {
+        id: "settings-offer-consumed", title: "邀请已被使用", look: "二维码收起，写着这份邀请已用过，下一台要重新生成",
+        main: [AUTOSTART],
+        setup: ({ local }) => { local["lanEnabled"] = true; },
+        async open(stage) {
+          await showOffer(stage);
+          const [client] = stage.local["trustedClients"];
+          stage.local["trustedClients"] = [client!, { ...client!, clientId: "new-phone", name: "Demo phone", pairedAt: Date.now() }];
+          await stage.see(t("network.offerConsumed"));
+          reveal(await stage.find("button", t("network.generate")));
         },
       },
       {
@@ -373,106 +376,6 @@ export default [
         },
       },
       {
-        id: "settings-relay-form", title: "第一次填写 relay", look: "开关下面展开地址和令牌两个输入框，没填时不能保存",
-        async open({ settings, click, see }) {
-          settings("computers");
-          await click("checkbox", t("relay.allow"));
-          await see(t("relay.tokenNew"));
-        },
-      },
-      {
-        id: "settings-relay-form-saved", title: "更换 relay 设置", look: "地址已填好，令牌留空，说明写着“已保存”",
-        main: [AUTOSTART],
-        setup: relay,
-        async open({ settings, click, see }) {
-          settings("computers");
-          await click("button", t("relay.edit"));
-          await see(t("relay.tokenSaved"));
-        },
-      },
-      {
-        id: "settings-relay-form-changed", title: "改了 relay 地址", look: "地址一改，说明就换成要重新填写令牌",
-        main: [AUTOSTART],
-        setup: relay,
-        async open({ settings, click, fill, see }) {
-          settings("computers");
-          await click("button", t("relay.edit"));
-          await fill(t("relay.url"), "wss://relay-2.example.com");
-          await see(t("relay.tokenChanged"));
-        },
-      },
-      {
-        id: "settings-relay-invalid", title: "relay 地址或令牌不对", look: "表单里红字说明地址和令牌的格式",
-        async open(stage) {
-          await saveRelay(stage, "checkbox", "http://relay.example.com", "123456");
-          await stage.see(t("relay.invalid"));
-        },
-      },
-      {
-        id: "settings-relay-token-required", title: "换地址没填令牌", look: "表单里红字提示需要填写访问令牌",
-        main: [AUTOSTART],
-        setup: relay,
-        async open(stage) {
-          await saveRelay(stage, "button", "wss://relay-2.example.com", "");
-          await stage.see(t("error.relayToken"));
-        },
-      },
-      {
-        id: "settings-relay-connecting", title: "relay 正在连接", look: "地址旁有灰色的“正在连接”标签",
-        main: [AUTOSTART],
-        setup: (stage) => relay(stage, { state: "connecting" }),
-        async open({ settings, see }) {
-          // 停在 10 秒之内的样子。
-          hurry(10_000, 3_600_000);
-          settings("computers");
-          await see(t("relay.state.connecting"));
-        },
-      },
-      {
-        id: "settings-relay-unreachable", title: "relay 一直连不上", look: "连了 10 秒还不行，下面出现红字让用户检查服务器",
-        main: [AUTOSTART],
-        setup: (stage) => relay(stage, { state: "connecting" }),
-        async open({ settings, see }) {
-          hurry(10_000, 0);
-          settings("computers");
-          await see(t("relay.unreachable"));
-        },
-      },
-      {
-        id: "settings-relay-online", title: "relay 已连接", look: "地址旁有绿色的“已连接”标签",
-        main: [AUTOSTART],
-        setup: relay,
-        async open({ settings, see }) {
-          settings("computers");
-          await see(t("relay.state.online"));
-        },
-      },
-      relayStopped("settings-relay-stopped", "relay 停下：令牌不对", "红色“已停下”，说明要重新填令牌，有“重试”按钮", "unauthorized"),
-      relayStopped("settings-relay-stopped-denied", "relay 停下：被拒绝", "红色“已停下”，说明去看服务器日志", "routeDenied"),
-      relayStopped("settings-relay-stopped-version", "relay 停下：版本不合", "红色“已停下”，说明两边都要更新", "unsupportedVersion"),
-      relayStopped("settings-relay-stopped-replaced", "relay 停下：被顶替", "红色“已停下”，说明另一份 Tenon 用了同样的身份", "replaced"),
-      {
-        id: "settings-relay-failed", title: "修改 relay 失败", look: "右下角提示没改成，开关保持原样",
-        main: [AUTOSTART],
-        setup(stage) {
-          relay(stage);
-          stage.on("SetRelay", { fail: "Internal", message: "磁盘空间不足，没能保存" });
-        },
-        async open({ settings, click, see }) {
-          settings("computers");
-          await click("checkbox", t("relay.allow"));
-          await see(t("relay.changeFailed"));
-        },
-      },
-      {
-        id: "settings-relay-failed-status", title: "查询 relay 失败", look: "右下角提示查不到状态，relay 开关不能点",
-        setup: ({ on }) => on("GetRelayStatus", { fail: "Internal", message: "读取 relay 设置时出错" }),
-        async open({ settings, see }) {
-          settings("computers");
-          await see(t("relay.statusFailed"));
-        },
-      },
-      {
         id: "settings-computers-online", title: "电脑在线", look: "列表里一台电脑，写着“直连”和绿色“在线”",
         async open({ settings, find }) {
           settings("computers");
@@ -488,11 +391,13 @@ export default [
         },
       },
       {
-        id: "settings-computers-route", title: "直连和经 relay", look: "三台电脑，名称下面分别写着直连或经 relay", mode: "many",
-        async open({ settings, see }) {
-          updateHost("studio", { route: "relay" });
+        id: "settings-computers-route", title: "直连和两种中转", look: "三台电脑，名称下面分别写直连、普通中转、完整中转", mode: "many",
+        async open({ settings, see, find }) {
+          updateHost("studio", { route: "relay", relayTier: "ordinary" });
+          updateHost("build-server", { route: "relay", relayTier: "full" });
           settings("computers");
-          await see(t("host.via.relay"));
+          await see(t("relay.tier.full"));
+          reveal(await find("list", t("network.connected")));
         },
       },
       {

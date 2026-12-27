@@ -198,7 +198,7 @@ function fresh(): Host[] {
   daemon.runtimes.splice(daemon.runtimes.findIndex(({ id }) => id === "rt-claude-work"), 1);
   for (const [at, runtime] of daemon.runtimes.entries()) {
     if (runtime.id === "rt-claude" || runtime.id === "rt-codex") continue;
-    const { cliVersion: _v, discoveryError: _e, ...rest } = runtime;
+    const { cliVersion: _v, discoveryError: _e, quota: _q, defaultModelId: _m, ...rest } = runtime;
     daemon.runtimes[at] = { ...rest, models: [], discoveryStatus: "not-installed" };
   }
   return [{ id: LOCAL_HOST, name: "本机", daemon }];

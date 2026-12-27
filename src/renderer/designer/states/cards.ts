@@ -8,6 +8,7 @@ import { commandError, itemsOf, type MockDaemon } from "../../lib/mock/mock-daem
 import { MACBOOK } from "../../lib/mock/scenario";
 import { exportQuestions } from "../../lib/mock/topics-demo";
 import { newTopic, pickHandoff } from "../../state/actions";
+import { togglePanels } from "../../state/layout";
 import { useApp } from "../../state/store";
 import { peers } from "./computers";
 import { pressOn } from "./kit/dom";
@@ -114,7 +115,10 @@ const proposed = (firstMessageStatus: "failed" | "unconfirmed", key: "topic.firs
 const returned = (revision: number): DesignState["open"] => async ({ local, chat, sleep }) => {
   await chat(SITE);
   await sleep(500);
-  useApp.setState({ reveal: { sessionId: idOf(local, SITE), find: (item) => item.type === "topicResult" && item.revision === revision } });
+  const main = idOf(local, SITE);
+  const card = itemsOf(local.sessions.get(main)!.log).find((item) => item.type === "topicResult" && item.revision === revision)!;
+  setExpanded(main, card.id, true);
+  useApp.setState({ reveal: { sessionId: main, find: (item) => item.id === card.id } });
   await sleep(1200);
 };
 
@@ -127,7 +131,8 @@ const concluded = (conclusion: string, openIssues: [string, string], delivered: 
     const { projectId, runtimeId } = local.sessions.get(main.id)!.session;
     const topic = new Talk(local, local.createSession(projectId, runtimeId, { topicOf: main.id, canDelegate: false, title: "安装包先放给多少人" }).id);
     topic.ask("安装包要不要一次全放出去？", ago(120));
-    local.submitTopic(topic.id, topic.turnId, { conclusion, noEvidenceReason: "演示", openIssues }, delivered);
+    const card = local.submitTopic(topic.id, topic.turnId, { conclusion, noEvidenceReason: "演示", openIssues }, delivered);
+    setExpanded(main.id, card.id, true);
     topic.end();
   },
   open: ({ chat }) => chat(CHIEF),
@@ -175,13 +180,14 @@ const opened = (title: string, see?: string): DesignState["open"] => async (stag
 
 // —— Domo 派出的任务 ——
 
-/** Domo 派出几件事，每件停在 tasks 里写的地方。 */
-const dispatched = (tasks: Record<string, (it: Talk) => void>, see: (t: Stage["t"]) => string): Pick<DesignState, "setup" | "open"> => ({
+/** Domo 派出几件事，每件停在 run 写的地方，任务面板上写着要你决定的 need。 */
+const dispatched = (tasks: Record<string, { need: string; state?: DelegationState; run: (it: Talk) => void }>, see: (t: Stage["t"]) => string): Pick<DesignState, "setup" | "open"> => ({
   setup({ local }) {
     const main = chief(local);
     main.say("分成几件派出去了，要你点头的会放在下面。");
-    for (const [task, run] of Object.entries(tasks)) hand(main, task, "awaiting_input", { run });
+    for (const [task, { state = "awaiting_input", need, run }] of Object.entries(tasks)) hand(main, task, state, { run, ...(state === "failed" && { reason: need }) });
     main.end();
+    board(local, main.id, { needs: Object.entries(tasks).map(([detail, { need: title }]) => ({ title, detail, ...HERE, ...minutes(1) })) });
   },
   async open(stage) {
     await stage.chat(CHIEF);
@@ -206,7 +212,7 @@ function board(local: MockDaemon, sessionId: string, groups: Partial<Record<"nee
     type: "list", items, groups: items.length ? ["needs", "tasks", "finished"].map((id) => ({ id, title: id })) : undefined, ...(needs.length && { badge: String(needs.length) }),
   }, sessionId);
 }
-/** 打开 Domo，右侧是它的任务面板。show 为假时面板不打开。 */
+/** 打开 Domo，右侧是它的任务面板。show 为假时把面板收起来。 */
 const boarded = (groups: Parameters<typeof board>[2], see: (t: Stage["t"]) => string, { link = true, show = true } = {}): Pick<DesignState, "setup" | "open"> => ({
   setup({ local }) {
     const main = chief(local);
@@ -217,6 +223,7 @@ const boarded = (groups: Parameters<typeof board>[2], see: (t: Stage["t"]) => st
   async open(stage) {
     await stage.chat(CHIEF);
     if (show) await stage.panel("super-agent");
+    else togglePanels();
     await stage.see(see(stage.t));
   },
 });
@@ -247,7 +254,7 @@ const environment = asking("先发到哪个环境？", ENVIRONMENTS);
 /** 停在外接服务发来的表单或网址上。 */
 const eliciting = (prompt: string, elicitation: QuestionItem["elicitation"], more?: Shown) => shown("导出十二月的报告", (it) => {
   it.say("数据已经整理好，导出前要你确认。");
-  it.question(prompt, [{ id: "accept", label: "提交" }, { id: "decline", label: "拒绝" }, { id: "cancel", label: "取消" }], { allowFreeText: false, elicitation });
+  it.question(prompt, [{ id: "accept", label: "提交" }, { id: "decline", label: "拒绝" }], { allowFreeText: false, elicitation });
 }, more);
 const REPORT: McpForm = {
   type: "form", serverName: "reports", fields: {
@@ -314,8 +321,8 @@ export default [
         ...approving("把用户表迁到新结构", "pnpm migrate --env production", {}, { then: (stage) => pressText(stage, stage.t("approval.details")) }),
       },
       {
-        id: "thread-approval-pending-all", title: "审批：五个按钮", look: "本次、本对话、总是允许、拒绝和取消都在",
-        ...approving("升级命令行工具", "brew upgrade codex", { prompt: "会改动这台电脑上装的工具", options: ["allowOnce", "allowSession", "allowAlways", "deny", "cancel"] }, { projectId: "p-scratch-demo" }),
+        id: "thread-approval-pending-all", title: "审批：四个按钮", look: "本次、本对话、总是允许和拒绝都在",
+        ...approving("升级命令行工具", "brew upgrade codex", { prompt: "会改动这台电脑上装的工具", options: ["allowOnce", "allowSession", "allowAlways", "deny"] }, { projectId: "p-scratch-demo" }),
       },
       {
         id: "thread-approval-diff-grant", title: "审批改文件", look: "卡片里能看到每个文件的改动，写明以后不再询问什么",
@@ -441,7 +448,7 @@ export default [
           await fill("份数", "9");
           await fill("缩放", "0.1");
           for (const part of ["摘要", "明细", "图表"]) await click("button", part);
-          await click("button", t("common.submit"));
+          await click("button", t("elicitation.accept"));
           await see(t("form.required"));
         } }),
       },
@@ -520,10 +527,11 @@ export default [
     title: "对话 · 交办卡片",
     states: [
       {
-        id: "thread-dlg-running", title: "交办进行中", look: "卡片写着任务、交给谁和权限，可以取消交办",
+        id: "thread-dlg-running", title: "交办进行中", look: "三张卡分别交给 Agent、另一台电脑和搭档，都可以取消",
         ...handing((it) => {
           hand(it, "跑一遍基准测试，汇总各用例的耗时", "running");
           hand(it, "在真机上安装并跑一遍冒烟测试", "running", { delegation: away });
+          hand(it, "审查重试逻辑的改动", "running", { delegation: { permissionMode: "approval-required", partner: { id: "pt-review", name: "代码审查" } } });
         }),
       },
       {
@@ -531,7 +539,7 @@ export default [
         ...handing((it) => {
           hand(it, "核对官网下载页的链接", "queued");
           hand(it, "跑一遍基准测试，汇总各用例的耗时", "accepted");
-          hand(it, "整理更新日志", "reported");
+          hand(it, "整理更新日志", "reported", { receipt: receipt("按版本合并了 14 条，还在核对最后两个版本。") });
         }),
       },
       {
@@ -610,7 +618,7 @@ export default [
       },
       {
         id: "thread-dlg-not-sent-back", title: "结果不会自动交回", look: "展开任务详情，写着结果不会自动交回",
-        ...handing((it) => unfolded(it, hand(it, "清掉旧的构建缓存", "completed", { notification: "none" })), { see: (t) => t("delegation.notSentBack") }),
+        ...handing((it) => unfolded(it, hand(it, "清掉旧的构建缓存", "completed", { notification: "none", delegation: { revision: 1 } })), { see: (t) => t("delegation.notSentBack") }),
       },
       {
         id: "thread-dlg-base-access", title: "跨电脑交办的起点", look: "卡上写着授权，详情里是项目副本的位置和从哪个提交开始",
@@ -798,7 +806,11 @@ export default [
         open: opened("补导出功能的测试"),
       },
       { id: "thread-overview-info-scratch", title: "没有项目的对话信息", look: "项目一行写着无项目", size: WIDE, open: opened("检查 codex CLI 更新") },
-      { id: "thread-overview-info-domo", title: "Domo 的对话信息", look: "项目一行写着它负责的几个项目", size: WIDE, open: opened(SITE, "website") },
+      { id: "thread-overview-info-domo", title: "Domo 的对话信息", look: "项目一行写着它负责的几个项目", size: WIDE, async open(stage) {
+        await stage.chat(SITE);
+        togglePanels();
+        await stage.find("complementary", stage.t("overview.title"));
+      } },
       { id: "thread-overview-info-remote", title: "另一台电脑的对话信息", look: "文件夹一行只显示路径，点不开", size: WIDE, open: opened("检查移动端构建") },
       {
         id: "thread-overview-open-failed", title: "打不开文件夹", look: "点文件夹后，右上提示打不开和路径", size: WIDE,
@@ -823,7 +835,11 @@ export default [
           it.tool({ command: "pnpm test e2e", status: "failed", exitCode: 1, output: "1 failed\n", ...took(9) });
           it.tool({ command: "pnpm build", status: "running", startedAt: Date.now() - 12_000 });
           it.approve({ tool: { command: "git push origin main" } });
-        }, { see: (t) => t("overview.moreCommands", { count: 4 }) }),
+        }, {
+          see: (t) => t("overview.moreCommands", { count: 4 }),
+          // 屏幕不够高时放不下全部分区，停在最下面。
+          then: async (stage) => (await stage.until(() => [...document.querySelectorAll("button")].find((node) => node.textContent!.includes(stage.t("overview.moreCommands", { count: 4 }))), "收起的命令")).scrollIntoView({ block: "end" }),
+        }),
       },
       {
         id: "thread-overview-narrow", title: "窄窗口概览收成按钮", look: "右侧卡片消失，点标题栏按钮弹出来", size: [900, 640],
@@ -840,17 +856,23 @@ export default [
       {
         id: "thread-dispatch-dock", title: "派出的任务等你批准", look: "输入框上方的卡片写着哪个任务、要运行什么，可以前后翻",
         ...dispatched({
-          把用户表迁到新结构: (it) => it.approve({ tool: { command: "pnpm migrate --env production" }, prompt: "这一步会改动线上的数据", options: ["allowOnce", "allowSession", "deny"] }),
-          给安装包签名: (it) => it.approve({ tool: { command: "pnpm sign --release" } }),
+          把用户表迁到新结构: {
+            need: "是否批准：运行 pnpm migrate --env production",
+            run: (it) => it.approve({ tool: { command: "pnpm migrate --env production" }, prompt: "这一步会改动线上的数据", options: ["allowOnce", "allowSession", "deny"] }),
+          },
+          给安装包签名: { need: "是否批准：运行 pnpm sign --release", run: (it) => it.approve({ tool: { command: "pnpm sign --release" } }) },
         }, (t) => t("domo.askApproval")),
       },
       {
         id: "thread-dispatch-dock-answer", title: "派出的任务在提问", look: "写着等你回答和问题，点去处理打开那个任务",
-        ...dispatched({ 发布更新日志: (it) => it.question("更新日志先发内测群，还是直接放到官网？", [{ id: "beta", label: "内测群" }, { id: "site", label: "官网" }]) }, (t) => t("domo.askAnswer")),
+        ...dispatched({ 发布更新日志: {
+          need: "更新日志先发内测群，还是直接放到官网？",
+          run: (it) => it.question("更新日志先发内测群，还是直接放到官网？", [{ id: "beta", label: "内测群" }, { id: "site", label: "官网" }]),
+        } }, (t) => t("domo.askAnswer")),
       },
       {
         id: "thread-dispatch-dock-error", title: "派出的任务出错了", look: "红字写着任务出错了和原因，点去处理打开那个任务",
-        ...dispatched({ 给安装包签名并公证: (it) => it.end("failed", "钥匙串里找不到签名证书") }, (t) => t("domo.askError")),
+        ...dispatched({ 给安装包签名并公证: { need: "钥匙串里找不到签名证书", state: "failed", run: (it) => it.end("failed", "钥匙串里找不到签名证书") } }, (t) => t("domo.askError")),
       },
       {
         id: "thread-dispatch-dock-far", title: "没连上的电脑有事等你", look: "只有任务名、要决定什么和去处理",

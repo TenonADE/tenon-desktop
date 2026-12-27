@@ -24,7 +24,7 @@ const bridge: DesignBridge = {
     return () => ipcRenderer.removeListener(DesignChannels.openFeedback, receive);
   },
   prepare: (state) => ipcRenderer.invoke(DesignChannels.prepare, state) as Promise<void>,
-  hover: (x, y) => ipcRenderer.invoke(DesignChannels.hover, x, y) as Promise<void>,
+  hover: (x, y, click) => ipcRenderer.invoke(DesignChannels.hover, x, y, click) as Promise<void>,
   inPanel: (code) => ipcRenderer.invoke(DesignChannels.inPanel, code) as Promise<unknown>,
   onStep: (listener) => {
     const receive = (_event: Electron.IpcRendererEvent, by: number) => listener(by);

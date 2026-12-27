@@ -22,6 +22,7 @@ const MODELS: { harness: string; model: string | null; weight: number }[] = [
   { harness: "claude", model: "claude-opus-5-6", weight: 34 }, { harness: "claude", model: "claude-sonnet-5-6", weight: 20 }, { harness: "claude", model: "claude-haiku-5-5", weight: 8 },
   { harness: "codex", model: "gpt-6.3-astra", weight: 18 }, { harness: "codex", model: "gpt-6.2-sol", weight: 7 }, { harness: "pi", model: "local-coder-30b", weight: 5 },
   { harness: "pi", model: "deepseek-v4-pro", weight: 3 }, { harness: "agy", model: "gemini-3.1-pro-preview", weight: 3 }, { harness: "grok", model: "grok-4.7", weight: 2 },
+  { harness: "cursor", model: "claude-sonnet-5-6", weight: 9 },
 ];
 
 /** 同一个种子每次给出同样的数。 */
@@ -50,7 +51,8 @@ function rowsOf(daemon: MockDaemon): Row[] {
     const weekend = [0, 6].includes(new Date(today - day * DAY).getDay());
     const count = Math.round(perDay * (weekend ? 0.25 : 0.6 + next() * 0.8));
     for (let i = 0; i < count; i++) {
-      const at = today - day * DAY + (9 + next() ** 1.3 * 13) * 3_600_000;
+      // 今天的记录铺在已经过去的时间里，什么时候打开都有数。
+      const at = day ? today - day * DAY + (9 + next() ** 1.3 * 13) * 3_600_000 : today + Math.round((Date.now() - today) * i / count);
       let pick = next() * sum;
       const { harness, model } = models.find(({ weight }) => (pick -= weight) < 0)!;
       const session = `${name}-${day}-${Math.floor(i / 9)}-${harness}`;
@@ -60,7 +62,6 @@ function rowsOf(daemon: MockDaemon): Row[] {
       const claude = harness === "claude";
       const values = { input: claude ? 6 + Math.round(next() * 40) : fresh, cacheRead: cached, cacheWrite: claude ? fresh : 0, output: 120 + Math.round(next() ** 2 * 5_000) };
       const project = projects[Math.floor(next() ** 1.6 * projects.length)] ?? null;
-      if (at > Date.now()) continue;
       rows.push({ key: `${session}-${i}`, harness, session, root: null, at, model, project, ...values, cacheWriteLong: 0, calls: 1, cost: null, native: 1, tenon: Number(day < 90 && project !== projects.at(-1) && session.length % 3 !== 0 || mode === "started") });
     }
   }

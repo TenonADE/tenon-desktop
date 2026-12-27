@@ -129,8 +129,8 @@ export interface DesignBridge {
   onOpenFeedback(listener: () => void): () => void;
   /** 换上这个状态要的主进程回应和窗口大小，演示的更新、后台服务和日志恢复初始。 */
   prepare(state: StatePreparation): Promise<void>;
-  /** 把鼠标移到窗口里的这个位置，悬停样式和真的一样。 */
-  hover(x: number, y: number): Promise<void>;
+  /** 把鼠标移到窗口里的这个位置，悬停样式和真的一样。click 为真时在那里点一下，用于脚本进不去的网页。 */
+  hover(x: number, y: number, click?: boolean): Promise<void>;
   /** 在显示着的面板网页里逐个运行一段脚本，返回第一个真值。 */
   inPanel(code: string): Promise<unknown>;
   onStep(listener: (by: number) => void): () => void;

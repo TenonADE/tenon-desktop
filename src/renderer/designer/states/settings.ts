@@ -124,7 +124,7 @@ export default [
       {
         id: "settings-background-failed", title: "后台设置修改失败", look: "右下角提示失败，开关保持原样",
         main: [{ call: "backgroundSet", fail: "没有权限修改登录项" }],
-        async open({ settings, click, see, t }) {
+        async open({ settings, click, see }) {
           settings("general");
           await click("checkbox", t("background.autostart"));
           await see(t("background.failed"));
@@ -348,7 +348,7 @@ export default [
         async open(stage) {
           const { runtime, click, see } = stage;
           await updateFailed(stage);
-          for (const id of ["rt-claude", "rt-codex", "rt-claude-work"]) runtime(id, { discoveryStatus: "not-logged-in", models: [], defaultModelId: undefined, quota: undefined });
+          for (const id of ["rt-claude", "rt-codex", "rt-claude-work", "rt-cursor"]) runtime(id, { discoveryStatus: "not-logged-in", models: [], defaultModelId: undefined, quota: undefined });
           await click("button", t("runtime.handToAgent"));
           await see(t("runtime.noRuntime"));
         },
@@ -674,7 +674,7 @@ export default [
         },
       },
       {
-        id: "settings-theme-fixed-mode", title: "主题只有浅色", look: "外观模式不能点，下面写着原因",
+        id: "settings-theme-fixed-mode", title: "主题只有浅色", look: "外观模式不能点，下面写着原因", appearance: "light",
         main: [themed({ themeId: DAWN.id, themes: [DAWN], theme: DAWN })],
         async open({ settings, see }) {
           settings("appearance");

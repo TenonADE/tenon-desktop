@@ -1,4 +1,5 @@
 // 右侧边栏的文件、改动、终端、请求面板和用量页。假后端在 ../panels/，这里按需改它的数据。
+import { useShell } from "../../state/shell";
 import type { PullRequest, Snapshot } from "../../../../../plugins/git/src/messages";
 import { newDraft } from "../../state/actions";
 import { currentPlace, openTarget, updateTab, usePanels } from "../../state/panels";
@@ -99,6 +100,41 @@ const DOC = `# 验证码登录
 export const RESEND_AFTER = 60;
 \`\`\`
 `;
+
+/** 演示截图：一块标题栏加几行内容。 */
+const shot = (color: string, name: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400"><rect width="640" height="400" fill="#f4f1ea"/><rect width="640" height="72" fill="${color}"/><text x="32" y="47" font-size="28" fill="#fff" font-family="sans-serif">${name}</text><g fill="#d9d3c7"><rect x="32" y="112" width="420" height="24" rx="8"/><rect x="32" y="156" width="560" height="24" rx="8"/><rect x="32" y="200" width="320" height="24" rx="8"/></g><rect x="32" y="300" width="180" height="56" rx="14" fill="${color}"/></svg>\n`;
+
+/** 放一个带图集的网页和它引用的图片。 */
+const page = (extra = ""): DesignState["setup"] => (stage) => {
+  const { work } = folder(stage);
+  const shots = [["home", "#5b7fd6", "首页"], ["login", "#c9704f", "登录页"], ["download", "#4f9a7c", "下载页"]] as const;
+  for (const [slug, color, name] of shots) work.set(`docs/shots/${slug}.svg`, shot(color, name));
+  work.set("docs/gallery.html", `<!doctype html>
+<html lang="zh">
+<head>
+<style>
+body { margin: 0; padding: 24px; font: 14px/1.6 system-ui; color: #2b2925; }
+h1 { margin: 0 0 16px; font-size: 22px; }
+main { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+button { padding: 0; border: 1px solid #ddd6c8; border-radius: 10px; overflow: hidden; background: none; cursor: zoom-in; }
+main img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<h1>发布截图</h1>
+<main>
+${shots.map(([slug, , name]) => `<button><img src="shots/${slug}.svg" alt="${name}"></button>`).join("\n")}
+${extra}
+</main>
+</body>
+</html>
+`);
+};
+async function html(stage: Stage): Promise<void> {
+  await file(stage, "docs/gallery.html", "gallery.html");
+  await stage.inPanel.run(`!!document.querySelector(".html-preview, .body .note")`);
+  await stage.sleep(500);
+}
 
 const files: DesignState[] = [
   {
@@ -217,6 +253,54 @@ const files: DesignState[] = [
   viewing("panel-files-special-failed-read", "文件读取失败", "预览区写着“读取失败”", "docs/notes.txt", "读取失败",
     (stage) => void folder(stage).work.set("docs/notes.txt", { kind: "denied", size: 0, reason: "failed" })),
   {
+    id: "panel-files-html", title: "网页预览", look: "静态排版的网页，里面的图片排成图集", setup: page(),
+    open: (stage) => html(stage),
+  },
+  {
+    id: "panel-files-html-gallery", title: "图集放大看图", look: "点图集里的图片后弹出大图", setup: page(),
+    async open(stage) {
+      await html(stage);
+      // 预览页隔离着，脚本点不进去，按坐标点第一张图。
+      const inner = await stage.until(() => window.tenonDesign!.inPanel(`(() => { const box = document.querySelector(".html-preview")?.getBoundingClientRect(); return box && [box.x, box.y]; })()`), "预览位置") as [number, number];
+      const outer = [...document.querySelectorAll("iframe")].find((node) => node.getBoundingClientRect().width > 0)!.getBoundingClientRect();
+      await stage.sleep(400);
+      await window.tenonDesign!.hover(outer.x + inner[0] + 120, outer.y + inner[1] + 160, true);
+      await stage.sleep(300);
+    },
+  },
+  {
+    id: "panel-files-html-source", title: "网页源码", look: "网页切到“源码”", setup: page(),
+    async open(stage) {
+      await html(stage);
+      await stage.inPanel.click("button", "源码");
+      await stage.inPanel.see("<!doctype html>");
+    },
+  },
+  {
+    id: "panel-files-html-loading", title: "网页图片读取中", look: "图片读完之前预览区是空白的",
+    setup(stage) {
+      page()!(stage);
+      stall(stage, ({ type }) => type === "image");
+    },
+    open: (stage) => html(stage),
+  },
+  {
+    id: "panel-files-html-broken", title: "网页里图片读不到", look: "缺的图片位置显示替代文字",
+    setup: page('<img src="shots/missing.png" alt="支付页（缺图）" width="320" height="200">'),
+    open: (stage) => html(stage),
+  },
+  {
+    id: "panel-files-html-update", title: "网页有更新可刷新", look: "预览上方出现“文件已更新，刷新预览”", setup: page(),
+    async open(stage) {
+      await html(stage);
+      await stage.sleep(400);
+      const project = folder(stage);
+      project.work.set("docs/gallery.html", String(project.work.get("docs/gallery.html")).replace("发布截图", "发布截图（第二版）"));
+      project.changed();
+      await stage.inPanel.see("刷新预览");
+    },
+  },
+  {
     id: "panel-files-copied", title: "复制成功", look: "复制按钮变成对勾",
     async open(stage) {
       await file(stage, "src/auth/session.ts", "session.ts");
@@ -246,8 +330,8 @@ const patchSnapshot = (change: (snapshot: Snapshot) => Partial<Snapshot>): Desig
     return { ...snapshot, ...change(snapshot) };
   };
 };
-const failing = (code: ConstructorParameters<typeof GitFailure>[0]["code"], detail = "") => (): never => {
-  throw new GitFailure({ code, detail });
+const failing = (code: ConstructorParameters<typeof GitFailure>[0]["code"], note = "") => (): never => {
+  throw new GitFailure({ code, detail: note });
 };
 
 /** 直接放一个操作进行到某一步。 */
@@ -637,7 +721,7 @@ const shell: DesignState[] = [
 
 // —— 请求面板 ——
 
-async function requests(stage: Stage, chat = "核对开发流程", see = "输入", wide = false): Promise<void> {
+async function requests(stage: Stage, chat = CHAT, see = "输入", wide = false): Promise<void> {
   await open(stage, "requests", { chat, wide });
   await stage.inPanel.see(see);
 }
@@ -825,11 +909,14 @@ async function usage(stage: Stage, see = HOME_SEE): Promise<void> {
   stage.page("plugin:local/usage/usage");
   await stage.inPanel.see(see);
 }
+/** 扫描结束，图表出来了。 */
+const settled = (stage: Stage) => stage.inPanel.run(`!document.querySelector(".scanline") && !!document.querySelector(".dashboard")`);
+const other = (stage: Stage, see: string) => usage(stage, see).then(() => settled(stage));
 /** 两台电脑都扫完了。 */
 const loaded = async (stage: Stage) => {
   await usage(stage);
   await stage.inPanel.see("个文件没能读取");
-  await stage.inPanel.run(`!document.querySelector(".scanline")`);
+  await stage.inPanel.run(`!document.querySelector(".scanline") && /2\\/2 台|3\\/4 台/.test(document.body.innerText)`);
 };
 const act = (name: string, value?: string | number) => `[data-act="${name}"]` + (value === undefined ? "" : `[data-value="${value}"]`);
 const clicks = (id: string, title: string, look: string, see: string, selectors: string[], more: Partial<DesignState> = {}): DesignState => ({
@@ -919,12 +1006,12 @@ const usagePage: DesignState[] = [
   },
   {
     id: "panel-usage-host-offline", title: "某台电脑离线", look: "一行“电脑名 离线”，顶栏写已汇总几台", switches: { offline: true },
-    open: (stage) => usage(stage, "离线"),
+    open: (stage) => other(stage, "离线"),
   },
   {
     id: "panel-usage-host-outdated", title: "电脑插件版本旧", look: "那台电脑一行“插件版本过旧”",
     setup: ({ host }) => void (host()["options"].features!.pluginPanels = false),
-    open: (stage) => usage(stage, "版本过旧"),
+    open: (stage) => other(stage, "版本过旧"),
   },
   {
     id: "panel-usage-host-disabled", title: "电脑插件停用", look: "那台电脑一行写着未启用用量插件",
@@ -938,12 +1025,12 @@ const usagePage: DesignState[] = [
   {
     id: "panel-usage-host-opening", title: "正在连接电脑", look: "那台电脑一行“正在连接”",
     setup: ({ on, host }) => on("OpenPluginPanel", { hang: true }, { pluginId: "usage" }, host()),
-    open: (stage) => usage(stage, "正在连接"),
+    open: (stage) => other(stage, "正在连接"),
   },
   {
     id: "panel-usage-host-failed", title: "电脑读取失败", look: "那台电脑一行“读取失败”",
     setup: ({ on, host }) => on("OpenPluginPanel", { fail: "Internal" }, { pluginId: "usage" }, host()),
-    open: (stage) => usage(stage, "读取失败"),
+    open: (stage) => other(stage, "读取失败"),
   },
   {
     id: "panel-usage-host-failed-stale", title: "读取失败留旧数据", look: "那台电脑一行“读取失败，显示上次结果”",
@@ -952,12 +1039,15 @@ const usagePage: DesignState[] = [
       cut(stage, ({ type }) => type === "query", stage.host());
       await tap(stage, act("refresh"));
       await stage.inPanel.see("显示上次结果");
+      await stage.inPanel.run(`!document.querySelector(".scanline")`);
     },
   },
   {
-    id: "panel-usage-refresh-disabled", title: "刷新按钮禁用", look: "所有电脑都读不到，刷新按钮置灰",
-    setup: ({ on }) => on("OpenPluginPanel", { fail: "Internal" }, { pluginId: "usage" }),
-    open: (stage) => usage(stage, "读取失败"),
+    id: "panel-usage-refresh-disabled", title: "刷新按钮禁用", look: "本机没勾选、别的电脑离线，刷新置灰", switches: { offline: true },
+    async open(stage) {
+      useShell.setState({ hiddenHosts: ["local"] });
+      await usage(stage, "离线");
+    },
   },
   {
     id: "panel-usage-price-states", title: "价格更新中", look: "页脚“正在更新”按钮不可点",
@@ -1014,8 +1104,9 @@ const usagePage: DesignState[] = [
     },
   },
   clicks("panel-usage-filtered", "已筛选用量", "工具栏下有筛选标签，筛选按钮高亮", "local-coder", [act("menu", "filters"), act("menu", "model"), act("pick-model", "local-coder-30b")]),
-  clicks("panel-usage-filtered-multi", "多个筛选标签", "多个标签和“清除筛选”", "清除筛选", [`.legend${act("pick-harness", "codex")}`, act("menu", "origin"), act("origin", "tenon")]),
+  clicks("panel-usage-filtered-multi", "多个筛选标签", "多个标签和“清除筛选”", "清除筛选", [`.legend${act("pick-harness", "codex")}`, act("group", "model"), `button${act("pick-model")}`]),
   clicks("panel-usage-drilled", "下钻到某一天", "日期变成所选那天，顶栏左侧有返回箭头", "个小时有用量", [`.columns ${act("bucket", 5)}`]),
+  clicks("panel-usage-cursor", "只看 Cursor 的用量", "筛选标签和图例带 Cursor 图标", "Agent · Cursor", [`.legend${act("pick-harness", "cursor")}`]),
   clicks("panel-usage-rest", "其他项合并", "分布卡只列前 4 项加“其他 N 项”", "其他", [act("group", "project")], { size: [1280, 1100] }),
   {
     id: "panel-usage-unknown-project", title: "缺项目的用量", look: "分组里有一项“没有项目”",
@@ -1043,30 +1134,33 @@ const usagePage: DesignState[] = [
   clicks("panel-usage-menu-filters", "筛选用量菜单", "带二级项的筛选菜单", "日期范围", [act("menu", "filters")]),
   clicks("panel-usage-menu-info", "统计说明", "说明数据来源、公式和费用估算", "订阅不按这个金额扣费", [act("menu", "info")]),
   clicks("panel-usage-calendar", "自选日期日历", "快捷范围、两个月、应用和取消", "应用", [`.calendar-btn`]),
-  clicks("panel-usage-calendar-picking", "日历选了起始日", "只选了开始那天，等选结束日", "应用", [`.calendar-btn`, `.month:last-child .dates button:not(:disabled)`]),
-  clicks("panel-usage-calendar-single", "窄窗口单月日历", "日历只显示一个月", "应用", [`.calendar-btn`], { size: [760, 800] }),
+  clicks("panel-usage-calendar-picking", "日历选了起始日", "只选了开始那天，等选结束日", "应用", [`.calendar-btn`, `.month .dates button:not(:disabled)`]),
   clicks("panel-usage-cache-popover", "缓存命中率浮层", "近 7 天折线、按天切换和公式", "近 7 天整体", [".cache-head .head-text"]),
   {
     id: "panel-usage-cache-nodata", title: "缓存命中缺几天", look: "没数据的日子折线断开", mode: "started",
-    open: (stage) => usage(stage),
+    open: (stage) => other(stage, HOME_SEE),
   },
   {
     id: "panel-usage-cache-nodata-empty", title: "缓存命中暂无数据", look: "浮层里是“—”，查看当日按钮禁用", mode: "fresh",
     async open(stage) {
       await usage(stage);
+      await stage.inPanel.see("这段时间没有用量");
       await tap(stage, ".cache-head .head-text");
       await stage.inPanel.see("当天没有可统计的输入");
     },
   },
   clicks("panel-usage-range-variants", "按小时的趋势", "今天按小时画柱", "每小时用量", [act("range", "today")]),
   clicks("panel-usage-range-variants-week", "按周的趋势", "范围很长时按周画柱", "每周用量", [act("range", "1y")], { mode: "many" }),
-  clicks("panel-usage-period-popover", "某小时的浮层", "这一小时各 Agent 用量，可前后翻", "Token ·", [act("range", "today"), `.columns ${act("bucket", 10)}`]),
-  clicks("panel-usage-period-popover-empty", "没用量的时段", "浮层写着没有用量，前一段箭头禁用", "这段时间没有用量", [act("range", "today"), `.columns ${act("bucket", 0)}`]),
+  clicks("panel-usage-period-popover", "某小时的浮层", "这一小时各 Agent 用量，可前后翻", "Token ·", [`.columns ${act("bucket", 5)}`, `.columns ${act("bucket", 10)}`]),
+  clicks("panel-usage-period-popover-empty", "没用量的时段", "浮层写着没有用量，前一段箭头禁用", "这段时间没有用量", [`.columns ${act("bucket", 5)}`, `.columns ${act("bucket", 0)}`]),
   {
     id: "panel-usage-tooltip", title: "图表悬停提示", look: "柱子上方弹出各 Agent 用量小卡",
     async open(stage) {
       await loaded(stage);
-      await stage.inPanel.run(`(() => { const bar = document.querySelectorAll(".columns .bar")[3]; bar.scrollIntoView({ block: "center" }); const box = bar.getBoundingClientRect(); bar.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: box.x + 4, clientY: box.y + 4 })); return !document.querySelector("#hint").hidden; })()`);
+      // 先滚到位再悬停，滚动事件会收起提示。
+      await stage.inPanel.run(`(() => { const bar = document.querySelectorAll(".columns .bar")[3]; bar.scrollIntoView({ block: "center" }); return true; })()`);
+      await stage.sleep(400);
+      await stage.inPanel.run(`(() => { const bar = document.querySelectorAll(".columns .bar")[3]; const box = bar.getBoundingClientRect(); bar.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: box.x + 4, clientY: box.y + 4 })); return !document.querySelector("#hint").hidden; })()`);
     },
   },
   {

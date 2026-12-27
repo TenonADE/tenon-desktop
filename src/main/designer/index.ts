@@ -340,9 +340,17 @@ if (!app.requestSingleInstanceLock()) {
       resize(window, state.size);
       nativeTheme.themeSource = state.appearance ?? effectiveAppearance(themes.state());
     });
-    handle(DesignChannels.hover, ({ webContents }, x: number, y: number) => {
+    handle(DesignChannels.hover, async ({ webContents }, x: number, y: number, click?: boolean) => {
       const zoom = webContents.getZoomFactor();
-      webContents.sendInputEvent({ type: "mouseMove", x: Math.round(x * zoom), y: Math.round(y * zoom) });
+      const at = { x: Math.round(x * zoom), y: Math.round(y * zoom) };
+      webContents.sendInputEvent({ type: "mouseMove", ...at });
+      if (!click) return;
+      // 点击走调试协议，隔离进程里的网页也能收到。
+      const tool = webContents.debugger;
+      const attached = tool.isAttached();
+      if (!attached) tool.attach();
+      for (const type of ["mousePressed", "mouseReleased"]) await tool.sendCommand("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+      if (!attached) tool.detach();
     });
     handle(DesignChannels.inPanel, async ({ webContents }, code: string) => {
       const frames = webContents.mainFrame.frames.filter(({ url }) => url.startsWith(PANEL_SCHEME + ":"));

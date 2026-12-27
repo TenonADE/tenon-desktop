@@ -63,7 +63,7 @@ async function handoffMenu(s: Stage): Promise<void> {
 async function handoffToCodex(s: Stage): Promise<void> {
   await domo(s);
   await handoffMenu(s);
-  await s.click("menuitemradio", /^Codex/);
+  await s.click("menuitemradio", /codex\/personal/, { nth: 0 });
 }
 
 // —— 头像 ——
@@ -140,6 +140,11 @@ const ACTIONS: PluginAction[] = [
 ];
 const releasePlugin = ({ local }: Stage) => addPlugin(local, "release", "Release", { actions: ACTIONS });
 
+/** MacBook 上的 Domo 插件默认停用，打开后页面顶部才没有多余的提示。 */
+function enableOnMac({ host }: Stage): void {
+  const mac = host();
+  mac.setPlugin("super-agent", { ...mac.plugin("super-agent"), enabled: true, status: "running" });
+}
 /** 打开 MacBook 上“Domo：移动端”的设置。 */
 const oldDomo = (s: Stage) => domo(s, "Domo：移动端");
 
@@ -184,7 +189,7 @@ export default [
         id: "settings-newagent-picking-enable", title: "选远程 Agent 要先开启", look: "“模型”页里选了另一台电脑上的 Agent，出现开启确认",
         async open(s) {
           await pickingPage(s);
-          await s.click("menuitemradio", "Grok", { nth: 1 });
+          await s.click("menuitemradio", /MacBook · grok/);
           await s.find("button", t("remote.enable"));
         },
       },
@@ -192,12 +197,12 @@ export default [
         id: "settings-newagent-no-projects", title: "没有项目可负责", look: "项目下拉里写着这台电脑上还没有项目", mode: "fresh",
         async open(s) {
           const root = await newAgent(s);
-          await s.click("button", t("common.unselected"), { in: root });
+          await s.click("button", t("common.unselected"), { in: root, nth: 0 });
           await s.see(t("agent.noProjects"));
         },
       },
       {
-        id: "input-agent-computer-disabled", title: "哪些电脑不能选", look: "电脑菜单里不可用的灰掉，右侧写离线、没有插件或启用 Domo", mode: "many",
+        id: "input-agent-computer-disabled", title: "哪些电脑不能选", look: "电脑菜单里不可用的灰掉，右侧写离线、需要更新或没有插件", mode: "many",
         setup({ host, link }) {
           link(host("studio"), "unreachable");
           const server = host("build-server");
@@ -303,7 +308,7 @@ export default [
         async open(s) {
           await domo(s);
           await writeRole(s, ROLE);
-          s.link(s.local, "unreachable");
+          s.link(s.local, "connecting");
           await s.see(t("agent.roleOffline"));
           await showRole(s);
         },
@@ -329,7 +334,7 @@ export default [
         ] } }),
         async open(s) {
           await domo(s);
-          reveal(await s.find("checkbox", "render"), "end");
+          reveal(await s.find("checkbox", "render"));
         },
       },
       {
@@ -377,6 +382,7 @@ export default [
       },
       {
         id: "settings-domo-outdated", title: "那台电脑版本旧", look: "名称下写不能换头像，角色说明处写版本较旧、输入灰掉",
+        setup: enableOnMac,
         async open(s) {
           await oldDomo(s);
           await s.see(t("agent.outdated"));
@@ -384,6 +390,10 @@ export default [
       },
       {
         id: "settings-domo-offline", title: "电脑离线", look: "名称下写离线原因，名称、模型、权限整体灰掉",
+        setup(s) {
+          enableOnMac(s);
+          Object.assign(s.host()["options"].features!, { superAgentSettings: true, topics: true });
+        },
         async open(s) {
           await oldDomo(s);
           s.link(s.host(), "unreachable");
@@ -408,7 +418,7 @@ export default [
         async open(s) {
           await domo(s);
           await handoffMenu(s);
-          await s.click("menuitemradio", /grok.*MacBook|MacBook.*grok/i);
+          await s.click("menuitemradio", /MacBook · grok/);
           reveal(await s.find("button", t("remote.enable")));
         },
       },
@@ -467,7 +477,7 @@ export default [
         id: "settings-avatar-locked-open", title: "打开后断线", look: "弹窗顶部黄条，里面全部灰掉",
         async open(s) {
           await avatar(s);
-          s.link(s.local, "unreachable");
+          s.link(s.local, "connecting");
           await s.find("button", t("display.save"));
           await s.until(() => document.querySelector('[role="dialog"] [role="status"]'), "黄条");
         },
@@ -490,7 +500,7 @@ export default [
       {
         id: "settings-injections-list", title: "对话设置与附加内容", look: "开关下面写约多少 tokens 和每项来源",
         async open(s) {
-          const root = await dialog(s, "整理发布说明", { plugins: [{ pluginId: "super-agent" }] });
+          const root = await dialog(s, "整理发布说明");
           await s.until(() => root.querySelector("li"), "附加内容明细");
         },
       },
@@ -513,7 +523,11 @@ export default [
       },
       {
         id: "settings-session-readonly", title: "只读子对话", look: "自动放行写跟随所属对话且灰掉，插件不能改",
-        async open(s) { await dialog(s, "子任务：检查测试命令", { readOnly: true, canDelegate: false }); },
+        async open(s) {
+          await s.chat("子 agent：检查测试命令");
+          await s.click("button", t("session.title"));
+          await s.find("dialog", t("session.title"));
+        },
       },
       {
         id: "settings-session-global-off", title: "交办总开关已关闭", look: "交办工具下面写全局总开关已关闭",
