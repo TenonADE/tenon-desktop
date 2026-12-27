@@ -13,10 +13,10 @@ test("模拟 daemon · 从项目菜单搜索并导入工作树里的对话", asy
 
     const dialog = page.getByRole("dialog", { name: "导入对话" });
     const search = dialog.getByRole("combobox", { name: "搜索对话标题" });
-    const filter = dialog.getByRole("combobox", { name: "按助手筛选" });
+    const filter = dialog.getByRole("combobox", { name: "按 Agent 筛选" });
     const rows = dialog.getByRole("option");
     await open();
-    await expect(filter).toHaveText("全部助手");
+    await expect(filter).toHaveText("全部 Agent");
     await expect(rows).toHaveText([/优化图片缓存/, /调整侧栏间距.*tenon-ui · feat\/ui/, /补上断线重连测试/]);
     await expect(rows.first().getByRole("img", { name: "Claude" })).toBeVisible();
     await expect(rows.nth(1).getByRole("img", { name: "Codex" })).toBeVisible();
@@ -47,7 +47,7 @@ test("模拟 daemon · 从项目菜单搜索并导入工作树里的对话", asy
     await expect(dialog).toBeHidden();
 
     await open();
-    await expect(filter).toHaveText("全部助手");
+    await expect(filter).toHaveText("全部 Agent");
     await expect(search).toHaveValue("");
     await expect(rows).toHaveCount(3);
     await search.fill("侧栏");

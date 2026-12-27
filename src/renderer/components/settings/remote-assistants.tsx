@@ -1,4 +1,4 @@
-// 其他电脑上的助手能不能处理这台电脑上的项目，按电脑和助手逐个开启，默认关闭。
+// 其他电脑上的 Agent 能不能处理这台电脑上的项目，按电脑和 Agent 逐个开启，默认关闭。
 import type { RemoteRuntime } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";

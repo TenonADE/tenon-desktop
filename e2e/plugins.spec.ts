@@ -17,7 +17,7 @@ test("模拟 daemon · 插件：安装预览、启停、视图和动作、会话
     const superAgent = plugins.getByRole("listitem", { name: "插件 Domo" });
     const checks = plugins.getByRole("listitem", { name: "插件 Checks" });
     await expect(superAgent).toContainText("运行中");
-    await expect(superAgent).toContainText("拆任务、派给助手");
+    await expect(superAgent).toContainText("拆任务、派给 Agent");
     await expect(checks).toContainText("失败");
     await shot(page, "plugins-page");
 
@@ -65,7 +65,7 @@ test("模拟 daemon · 插件：安装预览、启停、视图和动作、会话
     await plugins.getByRole("button", { name: "从目录安装…" }).click();
     const preview = page.getByRole("dialog", { name: "安装 Probe？" });
     await expect(preview).toContainText("/Users/demo/plugins/probe");
-    await expect(preview).toContainText("给助手的工具 probe_echo");
+    await expect(preview).toContainText("给 Agent 的工具 probe_echo");
     await expect(preview).toContainText("动作「回显」");
     await expect(preview).toContainText("面板「最近消息」");
     await expect(preview).toContainText(/每次约多占 \d+ tokens（估算）/);

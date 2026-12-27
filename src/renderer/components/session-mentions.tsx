@@ -1,18 +1,21 @@
-import type { Session } from "@tenonade/protocol";
-import { AtIcon, XIcon } from "@phosphor-icons/react";
+import type { Partner, Session } from "@tenonade/protocol";
+import { AtIcon, HandshakeIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useAssistantSummary } from "@/components/composer/assistant-picker";
 import { Popover, PopoverPopup } from "@/components/composer/popover";
 import { useComputers } from "@/components/computers/use-computers";
 import { commandAt, rankCommand, useCommands, useFiles, type TenonCommand } from "@/components/composer/lookup";
 import { useTarget } from "@/components/composer/target";
 import { ToolButton } from "@/components/composer/tool-button";
+import { HarnessMark } from "@/components/harness-mark";
 import { TaskMark } from "@/components/project-avatar";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { LocalMark } from "@/components/ui/place-icons";
 import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
+import { removeMention, splitMentions } from "@/lib/text";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
@@ -30,7 +33,7 @@ export function mentionAt(text: string, caret: number) {
   if (!/^\s|[\r\n。！？!?]|\.(\s|$)/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
-/** 能引用的对话：不含助手自己的子代理和还没说过话的（开口后才有标题），当前项目的在前，再按最近活动排。 */
+/** 能引用的对话：不含 Agent 自己的子代理和还没说过话的（开口后才有标题），当前项目的在前，再按最近活动排。 */
 export function mentionable(sessions: Session[], projectId?: string | null): Session[] {
   const active = (session: Session) => session.updatedAt ?? session.createdAt ?? 0;
   const here = (session: Session) => Number(!!projectId && session.projectId === projectId);
@@ -46,6 +49,21 @@ function whereIs(state: AppState, id: string): string {
   return [belongsTo(state, id), more].filter(Boolean).join(" · ");
 }
 
+/** 搭档的一行，模型的写法和设置页相同。 */
+function PartnerLine({ partner: { runtimeId, config, name, description } }: { partner: Partner }) {
+  const host = useApp(composerHost);
+  const runtime = host.runtimes.find(({ id }) => id === runtimeId);
+  const model = useAssistantSummary({ hostId: host.id, picked: { runtimeId }, runtime, config, fixed: true }).name;
+  return (
+    <>
+      <HarnessMark name={runtime?.harness ?? ""} className="shrink-0" />
+      <span className="max-w-1/2 shrink-0 truncate">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-meta text-fg-muted">{description}</span>
+      <span className="max-w-1/3 shrink-0 truncate text-meta text-fg-subtle">{model}</span>
+    </>
+  );
+}
+
 const sourceOrder = ["tenon", "plugin", "runtime", "skill"] as const;
 
 interface Option {
@@ -59,7 +77,7 @@ interface Option {
   pick(): void;
 }
 
-/** 一段草稿的编辑：文字、开头的 / 命令、@ 查找和按键。文本里的 @ 只负责查找，选中任务后附上 ID，选中文件后换成相对路径。
+/** 一段草稿的编辑：文字、开头的 / 命令、@ 查找和按键。文本里的 @ 只负责查找，选中任务或搭档后附上 ID，选中文件后换成相对路径。
  *  onEnter 收到是否按着 ⌘，onTab 只在有建议时传入，onCommand 执行 Tenon 自己的命令。 */
 export function useMessageInput(key: string, { onEnter, onCycle, onTab, onCommand }: {
   onEnter(meta: boolean): void; onCycle: (() => void) | undefined; onTab: (() => void) | undefined;
@@ -67,7 +85,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
 }) {
   const t = useT();
   const { sessionCollaboration, fileSearch, inputCommands, remoteProjects } = useApp((state) => composerHost(state).features);
-  const enabled = sessionCollaboration || fileSearch;
+  const partners = useApp((state) => composerHost(state).features.partners ? composerHost(state).partners : undefined);
+  const enabled = sessionCollaboration || fileSearch || !!partners?.length;
   const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
   const [chosen, setChosen] = useState<string>();
@@ -111,7 +130,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   useEffect(() => { if (kind === "mention") void refreshReferences(); }, [kind]);
 
   const change = (value: string, selected = mentions) => {
-    setInput(key, { text: value, mentions: selected.filter((m) => value.includes("@" + m.title)), ...(attachments && { attachments }) });
+    const named = splitMentions(value, selected.map((m) => m.title)).filter((_, at) => at % 2);
+    setInput(key, { text: value, mentions: selected.filter((m) => named.includes(m.title)), ...(attachments && { attachments }) });
   };
   function search(value: string, caret: number) {
     checked.current = caret;
@@ -203,6 +223,11 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       },
     });
     return [
+      ...(partners ?? []).filter(({ id, name }) => name.toLowerCase().includes(needle) && !mentions.some((m) => m.id === id)).map((partner): Option => ({
+        key: partner.id, group: t("pages.settings.partners"), title: [partner.name, partner.description].filter(Boolean).join("\n"),
+        content: () => <PartnerLine partner={partner} />,
+        pick: () => fill("@" + partner.name, [...mentions, { id: partner.id, title: partner.name, partner: true }]),
+      })),
       ...local.map((s) => task(s, t("composer.mentionTasks"))),
       ...remote.flatMap(({ host, list }) => list.map((s) => task(s, t("composer.mentionRemote", { name: host.name }), hostPeerId(state, host.id)))),
       ...files.map((path): Option => {
@@ -288,13 +313,15 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   );
   const links = mentions.length > 0 && (
     <div className="flex flex-wrap gap-1 px-1 pb-2">
-      {mentions.map(({ id, title, peerId }) => {
+      {mentions.map(({ id, title, peerId, partner }) => {
         const computer = peerId && peerHostName(useApp.getState(), peerId);
         return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
-          <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
-            aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>
+          {partner ? <span title={t("composer.partnerMention", { name: title })} className="flex min-w-0 items-center gap-1">
+            <HandshakeIcon aria-hidden className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
+          </span> : <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
+            aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>}
           <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
-            onClick={() => change(text.replace("@" + title, ""), mentions.filter((m) => m.id !== id))}><XIcon /></Button>
+            onClick={() => change(removeMention(text, mentions.map((m) => m.title), title), mentions.filter((m) => m.id !== id))}><XIcon /></Button>
         </span>;
       })}
     </div>

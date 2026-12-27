@@ -113,7 +113,7 @@ export interface MessageSource {
   delegatedFrom?: DelegatedFrom;
 }
 
-/** 这条消息由派出这个对话的助手写，返回来源对话。派出的任务里只有第一句是；子助手对话里都是。 */
+/** 这条消息由派出这个对话的 Agent 写，返回来源对话。派出的任务里只有第一句是；子 Agent 对话里都是。 */
 export function assignerOf(session: Session | undefined, isFirstUserMessage: boolean): MessageSource | undefined {
   if (!session) return undefined;
   if (session.parentSessionId) return { sessionId: session.parentSessionId, remote: false };
@@ -140,7 +140,7 @@ export function hasDelegationCard<T>(
   return !!first && !!(spokenText(first) || first.attachments?.length) && !first.origin && !first.replyFrom && !wakeOf(items, pluginTurns, first);
 }
 
-/** 不是用户在这个对话里说的话：插件唤醒、其他对话发来或回复，以及助手代写的第一句。 */
+/** 不是用户在这个对话里说的话：插件唤醒、其他对话发来或回复，以及 Agent 代写的第一句。 */
 export const isIncoming = <T>(
   session: Session | undefined,
   items: readonly SessionItem[],

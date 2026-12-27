@@ -45,7 +45,7 @@ async function openTopic(page: Page, title: string) {
   await expect(header(page).getByRole("heading", { name: title })).toBeVisible();
 }
 
-test("模拟 daemon · 开话题：先是新话题页，沿用主对话的助手，发出第一句才创建，标题栏能回主对话", async () => {
+test("模拟 daemon · 开话题：先是新话题页，沿用主对话的 Agent，发出第一句才创建，标题栏能回主对话", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     // 按钮在总管设置左边。
@@ -151,7 +151,7 @@ test("模拟 daemon · 侧栏：默认收起，先列 3 个，收起时看得到
   });
 });
 
-test("模拟 daemon · Domo 提议：选助手，单项失败不影响其他项，重试后都能打开", async () => {
+test("模拟 daemon · Domo 提议：选 Agent，单项失败不影响其他项，重试后都能打开", async () => {
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const first = item(page, "定价页怎么写");
@@ -159,14 +159,14 @@ test("模拟 daemon · Domo 提议：选助手，单项失败不影响其他项�
     await expect(nav(page).getByText("定价页怎么写")).toHaveCount(0);
     await shots(page, "proposal");
 
-    await first.getByRole("button", { name: "“定价页怎么写”的助手：Claude · Opus" }).click();
+    await first.getByRole("button", { name: "“定价页怎么写”的 Agent：Claude · Opus" }).click();
     const blocked = page.getByRole("menuitemradio", { name: /^pi/i });
     await expect(blocked).toHaveAttribute("aria-disabled", "true");
     await expect(blocked).toContainText("权限高于主对话，不能选");
     await shots(page, "assistant");
     await page.getByRole("menuitemradio", { name: /^codex/i }).first().click();
     await page.keyboard.press("Escape");
-    await expect(first.getByRole("button", { name: /的助手：Codex/ })).toBeVisible();
+    await expect(first.getByRole("button", { name: /的 Agent：Codex/ })).toBeVisible();
 
     await page.getByRole("button", { name: "全部开始" }).click();
     await expect(item(page, "旧内容去留").getByRole("alert")).toHaveText("没能开始：Claude 没有启动成功");

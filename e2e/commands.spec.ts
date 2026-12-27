@@ -5,7 +5,7 @@ import { openFromSearch, collaboration, send, shot, tenon, withDesktop } from ".
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const menu = (page: Page) => page.getByRole("listbox", { name: "命令" });
-const lookup = (page: Page) => page.getByRole("listbox", { name: "引用对话或文件" });
+const lookup = (page: Page) => page.getByRole("listbox", { name: "@ 搭档、对话或文件" });
 const nav = (page: Page) => page.getByRole("navigation").first();
 const project = (page: Page, computer: string, name: string) =>
   nav(page).getByRole("group", { name: computer, exact: true }).getByRole("heading", { name: `项目 ${name}` });
@@ -18,7 +18,7 @@ async function removeFrom(page: Page, computer: string, name: string) {
 test("模拟 daemon · / 命令：新任务和任务里都能列出，过滤、键盘选择、填入、收起，Tenon 命令直接执行", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    // 新任务还没有会话，也能列出助手的命令。
+    // 新任务还没有会话，也能列出 Agent 的命令。
     await box(page).fill("/");
     await expect(menu(page).getByRole("group", { name: "Claude 自带" }).getByRole("option")).toHaveCount(2);
     await expect(menu(page).getByRole("group", { name: "技能" }).getByRole("option", { name: /release-notes/ })).toContainText("<version>");
@@ -61,7 +61,7 @@ test("模拟 daemon · / 命令：新任务和任务里都能列出，过滤、�
     // 光标在下一帧才放到末尾，马上换文字会接在后面。
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-    // 换助手打开输入框的助手选择器，新任务回首页，都不发消息。
+    // 换 Agent 打开输入框的 Agent 选择器，新任务回首页，都不发消息。
     await box(page).fill("/");
     await expect(menu(page).getByRole("group", { name: "Tenon" }).getByRole("option")).toHaveText([/^\/new/, /^\/handoff/]);
     await shot(page, "commands-task");
@@ -154,7 +154,7 @@ test("模拟 daemon · 查找没返回时回车不发送，Esc 后或查完没�
     await box(page).fill("/tidy");
     await box(page).press("Enter");
     await expect(box(page)).toHaveValue("/tidy");
-    await expect(page.getByText("正在读取助手的命令…")).toBeVisible();
+    await expect(page.getByText("正在读取 Agent 的命令…")).toBeVisible();
     await page.clock.resume();
     await expect(menu(page).getByRole("option")).toHaveCount(1);
     await box(page).press("Enter");

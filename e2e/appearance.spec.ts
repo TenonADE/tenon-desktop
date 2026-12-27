@@ -12,7 +12,7 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await page.getByRole("button", { name: "外观" }).click();
     const preview = page.getByRole("region", { name: "效果预览" });
     const mine = preview.locator(".bg-mine");
-    await expect(preview).toContainText("这里是助手的回复");
+    await expect(preview).toContainText("这里是 Agent 的回复");
     await expect(mine).toHaveCSS("max-width", "70%");
     const reply = preview.locator(".wall > .bg-raised");
     await expect(reply).toHaveCSS("max-width", "none");

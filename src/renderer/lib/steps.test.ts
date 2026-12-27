@@ -64,7 +64,7 @@ describe("步骤摘要", () => {
 describe("Tenon 自己的工具", () => {
   const tenon = (name: string, extra: Partial<ToolItem> = {}) => tool("other", { title: `mcp__tenon__${name}`, ...extra });
 
-  it("各助手的写法都认得，按 op 区分；用户装的 MCP 工具照原名", () => {
+  it("各 Agent 的写法都认得，按 op 区分；用户装的 MCP 工具照原名", () => {
     for (const title of ["mcp__tenon__delegate", "tenon__delegate", "tenon / delegate"]) expect(stepText(tool("other", { title }))).toBe("派出任务");
     expect(stepText(tenon("task", { rawInput: { op: "list" } }))).toBe("查看任务");
     expect(stepText(tenon("task", { rawInput: { op: "close" } }))).toBe("结束任务");

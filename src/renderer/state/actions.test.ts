@@ -74,10 +74,10 @@ describe("远端 Run 的界面动作", () => {
     await stopTurn(id);
   });
 
-  it("Domo 换助手留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
+  it("Domo 换 Agent 留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
     const { sessions } = useApp.getState();
     const id = Object.values(sessions).find((slice) => slice.session?.title === "Domo 协调（唤醒 token）")!.id;
-    // 给原助手选的模型不带过去，只沿用放行方式。
+    // 给原 Agent 选的模型不带过去，只沿用放行方式。
     useApp.setState({ nextConfig: { [id]: { modelId: "claude-only", permissionMode: "auto" } } });
     expect(await handoff(id, "MacBook:claude:personal", onMacbook)).toBe(true);
     await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "MacBook:claude:personal");
@@ -89,7 +89,7 @@ describe("远端 Run 的界面动作", () => {
     expect(currentPeer(useApp.getState().sessions[id]!)).toBeUndefined();
   });
 
-  it("普通对话选了其他电脑上的助手，发送后在新对话里用它运行，原对话不变", async () => {
+  it("普通对话选了其他电脑上的 Agent，发送后在新对话里用它运行，原对话不变", async () => {
     const id = Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "总结这个项目")!.id;
     const before = useApp.getState().sessions[id]!.session!;
     selectSession(id);
@@ -106,7 +106,7 @@ describe("远端 Run 的界面动作", () => {
   });
 });
 
-describe("用其他电脑上的助手", () => {
+describe("用其他电脑上的 Agent", () => {
   const grok = "MacBook:grok:personal";
   const remote = { peerId: MACBOOK };
   const enabled = () => useApp.getState().hosts.local.remoteRuntimes.find((item) => item.runtime.id === grok)?.remoteExecutionEnabled;
@@ -136,7 +136,7 @@ describe("用其他电脑上的助手", () => {
     expect(enabled()).toBe(false);
     const toast = vi.spyOn(toastManager, "add");
     expect(await setRemoteExecution("local", MACBOOK, "MacBook:agy:personal", true)).toBe(false);
-    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining("不再提供这个助手") }));
+    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining("不再提供这个 Agent") }));
     toast.mockRestore();
   });
 });
@@ -267,7 +267,7 @@ it("模拟配对和移除不经过真实桌面端的连接通道", async () => {
 describe("新话题", () => {
   const main = () => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "Domo：官网改版")!.id;
 
-  it("先沿用主对话的助手和配置，发出第一句才创建；离开后恢复原来的新任务草稿", async () => {
+  it("先沿用主对话的 Agent 和配置，发出第一句才创建；离开后恢复原来的新任务草稿", async () => {
     newDraft();
     setDraft({ projectId: "p-site", runtimeId: "rt-codex" });
     const before = useApp.getState().draft;
@@ -286,6 +286,20 @@ describe("新话题", () => {
     expect(sessionOrder).toHaveLength(count + 1);
     expect(draft.topic).toBeUndefined();
     expect(isSuperAgent(useApp.getState(), selectedId!)).toBe(false);
+  });
+
+  it("新话题和新任务的第一句都带上 @ 的搭档", async () => {
+    const partner = { id: "pt-review", name: "代码审查" };
+    for (const open of [() => newTopic(main()), () => { newDraft(); setDraft({ projectId: "p-site", runtimeId: "rt-codex" }); }]) {
+      open();
+      const key = inputKey(useApp.getState());
+      setInput(key, { text: "让 @代码审查 看看", mentions: [{ id: partner.id, title: partner.name, partner: true }] });
+      await sendInput(key);
+      const id = useApp.getState().selectedId!;
+      const first = () => useApp.getState().sessions[id]?.items.find((item) => item.type === "userMessage");
+      await until(() => !!first());
+      expect(first()).toMatchObject({ text: "让 @代码审查 看看", partners: [partner] });
+    }
   });
 
   it("第一句带着附件和引用发出", async () => {

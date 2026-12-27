@@ -61,7 +61,7 @@ export function AgentMark({ id, size }: { id: string; size: string }) {
   return <DomoAvatar {...avatar} id={id} mood={mood} size={size} />;
 }
 
-/** 一个 Domo 占两行，下面是它的话题和原生子助手，默认收起。它派出的任务在它的右侧边栏里。 */
+/** 一个 Domo 占两行，下面是它的话题和原生子 Agent，默认收起。它派出的任务在它的右侧边栏里。 */
 function AgentItem({ node: { id, children }, topics = NONE, note }: { node: TaskNode; topics?: TaskNode[]; note?: string }) {
   const t = useT();
   const session = useApp((state) => state.sessions[id]?.session);

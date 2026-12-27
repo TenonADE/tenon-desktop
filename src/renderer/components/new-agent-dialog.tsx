@@ -28,7 +28,7 @@ import { useShell, useShownHosts } from "@/state/shell";
 import { hostRuntime, remotePlace, supportsAvatar, useApp, type Draft, type HostState } from "@/state/store";
 import { agentPlugin } from "./use-super-agent";
 
-/** 换电脑后要重选的几项。没选助手时用那台电脑的第一个。 */
+/** 换电脑后要重选的几项。没选 Agent 时用那台电脑的第一个。 */
 interface Choices extends Pick<Draft, "runtimeId" | "remote"> {
   config: SessionConfig;
   projectIds: string[];

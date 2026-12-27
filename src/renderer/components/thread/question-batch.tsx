@@ -12,7 +12,7 @@ import { cardClass, WaitDot } from "./row";
 
 type Props = { item: QuestionBatchItem; sessionId: string };
 
-/** 助手一次提的几个问题。等待时可以逐题选，处理后只留问题和回答。 */
+/** Agent 一次提的几个问题。等待时可以逐题选，处理后只留问题和回答。 */
 export function QuestionBatchCard(props: Props) {
   return <div data-reveal={props.item.id} className="@container">{props.item.status === "pending" ? <Waiting {...props} /> : <Settled {...props} />}</div>;
 }

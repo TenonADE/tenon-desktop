@@ -9,7 +9,7 @@ const runtime = (id: string, permissionModes: PermissionMode[], defaultPermissio
 } as unknown as Runtime);
 
 describe("话题的配置", () => {
-  it("换助手时只带放行方式，不支持就用它的默认", () => {
+  it("换 Agent 时只带放行方式，不支持就用它的默认", () => {
     expect(carryMode(runtime("r", ["approval-required", "auto"]), "auto")).toEqual({ permissionMode: "auto" });
     expect(carryMode(runtime("r", ["approval-required"]), "auto")).toEqual({});
   });
@@ -41,7 +41,7 @@ function setup() {
 }
 
 describe("模拟 daemon 的话题", () => {
-  it("重复开始同一项只开一个话题，换了助手也返回原来的", () => {
+  it("重复开始同一项只开一个话题，换了 Agent 也返回原来的", () => {
     const { daemon, main, open, proposed } = setup();
     const { id } = open("one");
     expect(open("one", { runtimeId: "full", config: { permissionMode: "full-access" } }).id).toBe(id);

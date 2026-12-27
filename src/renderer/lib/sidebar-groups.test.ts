@@ -80,7 +80,7 @@ describe("sortTasks", () => {
     expect([result.later, result.pinned, result.tasks].map(text)).toEqual(["l2 l1", "p2 p1 old", "t2 t1"]);
   });
 
-  it("同一项目里派出的留在父任务下，派到其他项目的单独列出，原生子助手始终跟着父任务", () => {
+  it("同一项目里派出的留在父任务下，派到其他项目的单独列出，原生子 Agent 始终跟着父任务", () => {
     expect(outline([project("a"), project("b")], [
       boss("boss", "a"), session("helper", "a", { kind: "subagent", parentSessionId: "boss" }),
       session("worker", "a"), session("deep", "a", from("worker")), session("away", "b", from("worker")),

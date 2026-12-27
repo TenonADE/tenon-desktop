@@ -2,7 +2,7 @@
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
   ActivitySummary,
-  AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
+  AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useEffect, useMemo } from "react";
@@ -61,9 +61,9 @@ export interface Draft {
   /** null 是不放在任何项目里，没有值时项目列表还没读到。 */
   projectId?: string | null;
   runtimeId?: string;
-  /** 仍用默认助手时才跟随探测结果，不覆盖手选或恢复的助手。 */
+  /** 仍用默认 Agent 时才跟随探测结果，不覆盖手选或恢复的 Agent。 */
   autoRuntime?: boolean;
-  /** 助手在 remote.peerId 那台电脑上运行，项目和会话仍归 hostId。 */
+  /** Agent 在 remote.peerId 那台电脑上运行，项目和会话仍归 hostId。 */
   remote?: RemoteTarget;
   plugins?: SessionPlugin[];
   config?: SessionConfig;
@@ -108,6 +108,8 @@ export interface HostState extends HostInfo {
   /** 总管自动整理对话的阈值，100 为关闭。 */
   autoRefreshPercent?: number;
   instructionSettings?: InstructionSettings;
+  /** 没读到时省略。 */
+  partners?: Partner[];
   /** 这台电脑的更新，见 peer-updates。 */
   updates: PeerUpdates;
   /** Domo 的会话 ID → 那一行显示的短文字，来自活动摘要。 */
@@ -122,7 +124,7 @@ export interface HostState extends HostInfo {
   outbox: Record<string, Outbox>;
 }
 
-/** 在输入框选好了接着做的助手，等发送时才交接。 */
+/** 在输入框选好了接着做的 Agent，等发送时才交接。 */
 export interface PendingHandoff {
   runtimeId: string;
   remote?: RemoteTarget | undefined;
@@ -301,7 +303,7 @@ export function isSuperAgent(state: AppState, id: string): boolean {
   return !session?.topicOf && !!superAgent(session?.plugins, sessionHost(state, id)?.plugins ?? []);
 }
 
-/** 换助手要交接到新对话：说过话的普通对话。Domo 和话题在设置里换，留在原对话。 */
+/** 换 Agent 要交接到新对话：说过话的普通对话。Domo 和话题在设置里换，留在原对话。 */
 export function canHandOff(state: AppState, id: string): boolean {
   const { session, items } = state.sessions[id] ?? {};
   return !!session && !session.readOnly && !session.topicOf && !isSuperAgent(state, id) && items!.some((item) => item.type === "userMessage");
@@ -363,7 +365,7 @@ export function dispatchedBy(state: AppState, id: string, from: string): string 
   return computer ? t("sidebar.dispatchedFrom", { computer, name }) : t("sidebar.dispatchedBy", { name });
 }
 
-/** 任务是哪个 Domo 派出的，隔着几层、从话题里派出的也算。Domo 自己的话题和子助手不算派出。Domo 归档后任务回到普通列表。 */
+/** 任务是哪个 Domo 派出的，隔着几层、从话题里派出的也算。Domo 自己的话题和子 Agent 不算派出。Domo 归档后任务回到普通列表。 */
 export function agentBehind(state: AppState, id: string): string | undefined {
   let sent = false;
   for (let session = state.sessions[id]?.session; session;) {
@@ -421,7 +423,15 @@ export function delegationRuntimeLabel(state: AppState, delegation: Delegation) 
   return runtimeLabel(host?.runtimes ?? [], delegation.runtimeId);
 }
 
-/** 插件列出的一项工作在哪台电脑、哪个项目，由哪个助手做，查不到的部分省略。 */
+/** 创建更高权限的任务时，请用户授权的说明。 */
+export function grantText(state: AppState, delegation: Delegation): string {
+  const { partner, permissionRequest } = delegation;
+  const { parentMode, requestedMode } = permissionRequest!;
+  const modes = { from: modeLabel(parentMode), to: modeLabel(requestedMode), harness: delegationRuntimeLabel(state, delegation) };
+  return partner ? t("delegation.partnerPermission", { ...modes, name: partner.name }) : t("delegation.morePermission", modes);
+}
+
+/** 插件列出的一项工作在哪台电脑、哪个项目，由哪个 Agent 做，查不到的部分省略。 */
 export function workPlace(state: AppState, hostId: string, { peerId, projectId, runtimeId }: PluginItemPlace) {
   const placeId = peerId ? peerHostId(state, peerId) : hostId;
   const host = state.hosts[placeId];
@@ -431,7 +441,7 @@ export function workPlace(state: AppState, hostId: string, { peerId, projectId, 
   return { hostId: placeId, computer, project, harness: runtimeId && runtimeLabel(host?.runtimes ?? [], runtimeId) };
 }
 
-/** 同上，写成电脑的 ID、名称，以及后面的“ · 项目 · 助手”。 */
+/** 同上，写成电脑的 ID、名称，以及后面的“ · 项目 · Agent”。 */
 export function placeOf(state: AppState, hostId: string, place: PluginItemPlace): [string | undefined, string | undefined, string] {
   const { hostId: where, computer, project, harness } = workPlace(state, hostId, place);
   const rest = [project && (isScratch(project) ? t("sessions.noProject") : project.name), harness];
@@ -494,7 +504,7 @@ export function useRowStatuses(ids: string[]): RowStatus[] {
 
 export const useRowStatus = (id: string) => useRowStatuses([id])[0]!;
 
-/** 任务为什么需要用户。子助手出错由上级处理。 */
+/** 任务为什么需要用户。子 Agent 出错由上级处理。 */
 export function selectNeed(state: AppState, id: string) {
   const slice = state.sessions[id];
   const host = sessionHost(state, id);
@@ -502,7 +512,7 @@ export function selectNeed(state: AppState, id: string) {
   return need === "error" && slice?.session?.parentSessionId ? undefined : need;
 }
 
-/** 等用户处理的一件：审批、委派授权、提问或提问卡。上级助手正在判断的审批不算。 */
+/** 等用户处理的一件：审批、委派授权、提问或提问卡。上级 Agent 正在判断的审批不算。 */
 export function pendingItem(slice: SessionSlice): SessionItem | undefined {
   const itemOf = (itemId: string) => slice.items[slice.index[itemId]!];
   return slice.pendingRequests.map(itemOf).find((request) => request?.type !== "approval" || !request.reviewingSession)
@@ -522,12 +532,7 @@ export function needText(state: AppState, id: string): string {
   }
   if (item?.type === "question") return line(item.prompt);
   if (item?.type === "questionBatch") return line(item.questions[0].question);
-  if (item?.type === "delegation") {
-    const { parentMode, requestedMode } = item.delegation.permissionRequest!;
-    return t("delegation.morePermission", {
-      from: modeLabel(parentMode), harness: delegationRuntimeLabel(state, item.delegation), to: modeLabel(requestedMode),
-    });
-  }
+  if (item?.type === "delegation") return grantText(state, item.delegation);
   const { lastTurn } = slice;
   return lastTurn ? line(failureText(lastTurn, remotePlace(host, lastTurn.remote?.runtimeId, lastTurn.remote?.peerId))) : "";
 }
@@ -553,7 +558,7 @@ export function hostRuntime(host: HostState, runtimeId: string, peerId?: string)
     : host.runtimes.find((item) => item.id === runtimeId);
 }
 
-/** 助手在其他电脑上时，提示里要写的电脑和助手。在本机时为 undefined。 */
+/** Agent 在其他电脑上时，提示里要写的电脑和 Agent。在本机时为 undefined。 */
 export function remotePlace(host: HostState | undefined, runtimeId: string | undefined, peerId: string | undefined): RemotePlace | undefined {
   if (!host || !runtimeId || !peerId) return;
   const runtime = hostRuntime(host, runtimeId, peerId);

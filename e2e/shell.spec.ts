@@ -89,7 +89,7 @@ test("模拟 daemon · 侧栏再显示 N 个、子任务、项目内新建和预
 
     // 子任务缩进在父任务下，可以折叠。
     const parent = tenon.getByRole("listitem").filter({ hasText: "并行跑基准" });
-    await expect(parent.getByRole("listitem")).toContainText("受托：跑基准");
+    await expect(parent.getByRole("listitem")).toContainText(["审查基准脚本", "受托：跑基准"]);
     await parent.getByText("并行跑基准").hover();
     await parent.getByRole("button", { name: t("sidebar.subtasks", { name: "并行跑基准" }) }).click();
     await expect(parent.getByText("受托：跑基准")).toBeHidden();

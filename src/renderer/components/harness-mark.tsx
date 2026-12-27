@@ -1,4 +1,4 @@
-// 助手的品牌图标。路径和配色的来源与许可证见仓库根目录的 NOTICE，商标归各自所有者。
+// Agent 的品牌图标。路径和配色的来源与许可证见仓库根目录的 NOTICE，商标归各自所有者。
 import { RobotIcon } from "@phosphor-icons/react";
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -48,7 +48,7 @@ const marks: Record<string, (id: string) => ReactNode> = {
   cursor: () => <path style={{ fill: tone("#1b1b1d", "#ececee") }} d="M22.106 5.68L12.5.135a.998.998 0 00-.998 0L1.893 5.68a.84.84 0 00-.419.726v11.186c0 .3.16.577.42.727l9.607 5.547a.999.999 0 00.998 0l9.608-5.547a.84.84 0 00.42-.727V6.407a.84.84 0 00-.42-.726zm-.603 1.176L12.228 22.92c-.063.108-.228.064-.228-.061V12.34a.59.59 0 00-.295-.51l-9.11-5.26c-.107-.062-.063-.228.062-.228h18.55c.264 0 .428.286.296.514z" />,
 };
 
-/** 助手图标。name 是 harness 名，大小写不限，不认识的用通用图标。 */
+/** Agent 图标。name 是 harness 名，大小写不限，不认识的用通用图标。 */
 export function HarnessMark({ name, className }: { name: string; className?: string }) {
   const id = useId();
   const mark = marks[name.toLowerCase()];

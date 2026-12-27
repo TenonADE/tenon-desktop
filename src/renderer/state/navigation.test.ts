@@ -128,7 +128,7 @@ describe("后退、前进和浏览记录", () => {
     expect(can(-1)).toBe(false);
   });
 
-  it("新话题换过助手和放行方式后，从记录重开仍是选过的；没动过的跟随主对话", () => {
+  it("新话题换过 Agent 和放行方式后，从记录重开仍是选过的；没动过的跟随主对话", () => {
     const main = useApp.getState().sessionOrder.find((id) => isSuperAgent(useApp.getState(), id))!;
     const { runtimeId } = useApp.getState().sessions[main]!.session!;
     const other = useApp.getState().hosts.local.runtimes.find(({ id }) => id !== runtimeId)!.id;
@@ -141,7 +141,7 @@ describe("后退、前进和浏览记录", () => {
     newDraft();
     goBack();
     expect(useApp.getState().draft).toMatchObject({ runtimeId: other, config: { permissionMode: "full-access" }, topic: { mainId: main } });
-    // 选过的助手已经没有了，就回到主对话用的。
+    // 选过的 Agent 已经没有了，就回到主对话用的。
     newDraft();
     const { hosts } = useApp.getState();
     useApp.setState({ hosts: { ...hosts, local: { ...hosts.local, runtimes: hosts.local.runtimes.filter(({ id }) => id !== other) } } });

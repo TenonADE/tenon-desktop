@@ -10,6 +10,8 @@ export interface Mention {
   title: string;
   /** 在另一台电脑上的任务，只能读取。 */
   peerId?: string;
+  /** 是搭档，id 和 title 是它的 ID 和名字。 */
+  partner?: true;
 }
 export interface Input {
   text: string;

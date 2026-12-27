@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 const groups = [
   ["成品 App", "打好的安装包加真实后台，打开先前留下的对话。", [
-    ["packaged-home", "打开后的首页", "以前的对话还在，助手能选"],
+    ["packaged-home", "打开后的首页", "以前的对话还在，Agent 能选"],
     ["packaged-chat", "以前的对话", "内容、文件改动和链接都在"],
     ["packaged-updates", "更新", "版本号对得上"],
   ]],
@@ -23,7 +23,7 @@ const groups = [
     ["chat-edit-approval", "等你批准修改文件", ""],
     ["chat-question", "等你回答问题", ""],
     ["chat-error", "额度用完", ""],
-    ["chat-remote", "用其他电脑上的助手，插件出错", ""],
+    ["chat-remote", "用其他电脑上的 Agent，插件出错", ""],
     ["offline", "对方电脑断线", ""],
   ]],
   ["Domo 和派活", "模拟数据。", [
@@ -39,7 +39,8 @@ const groups = [
   ["设置", "模拟数据。", [
     ["settings-general", "通用", ""],
     ["settings-appearance", "外观", ""],
-    ["settings-assistant", "助手", ""],
+    ["settings-assistant", "Agent", ""],
+    ["settings-partners", "搭档", ""],
     ["settings-computers", "电脑与连接", ""],
     ["settings-domo", "Domo 与交办", ""],
     ["settings-updates", "更新", ""],

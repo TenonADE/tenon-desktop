@@ -178,7 +178,7 @@ describe("reduceSession", () => {
     expect(fold(decoded("delegation-child")).session?.delegatedFrom).toEqual({ sessionId: "s-root", delegationId: "d1" });
   });
 
-  it("交接后原对话不换助手，留下去向，之后还能接着聊", () => {
+  it("交接后原对话不换 Agent，留下去向，之后还能接着聊", () => {
     const slice = fold(decoded("handoff"));
     expect(slice.session?.runtimeId).toBe("r1");
     expect(slice.items.map((item) => item.type)).toEqual(["userMessage", "agentMessage", "handoffTo", "userMessage", "agentMessage"]);

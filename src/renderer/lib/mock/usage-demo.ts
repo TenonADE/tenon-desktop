@@ -1,4 +1,4 @@
-// 用量和整理对话的演示任务：五种助手报告的数据各不相同，另有一个上下文快满的总管。
+// 用量和整理对话的演示任务：五种 Agent 报告的数据各不相同，另有一个上下文快满的总管。
 import type { ContextSection, SessionItem, UsageRequest, UsageUpdated } from "@tenonade/protocol";
 import type { MockDaemon } from "./mock-daemon";
 
@@ -55,7 +55,7 @@ export function seedUsage(d: MockDaemon): void {
   const first = { text: "给导出功能补测试", reply: "补了 6 个用例，全部通过。", ago: 40 * MINUTE, duration: 95_000, tool: 31_000 };
   const second = { text: "再补一个断网重试的用例", reply: "加好了，断网 3 次后会停下并提示。", ago: 6 * MINUTE, duration: 48_000, tool: 12_000 };
 
-  // Claude：占用分类、费用、缓存时长都有，子助手不报告输出。
+  // Claude：占用分类、费用、缓存时长都有，子 Agent 不报告输出。
   const claude = task("rt-claude", "补导出功能的测试（Claude 用量）");
   playTurn(d, claude, { ...first, requests: [
     { model: "claude-opus-5-6", inputTokens: 12, cacheWriteTokens: 18_400, cacheReadTokens: 0, outputTokens: 640 },

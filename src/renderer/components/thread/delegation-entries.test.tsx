@@ -1,6 +1,7 @@
 import type { DelegationItem, DelegationReceipt } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { grantText, useApp } from "@/state/store";
 import { DelegationCard } from "./delegation-entries";
 
 const work: DelegationItem["delegation"] = {
@@ -40,7 +41,7 @@ it("待授权的档位、失败原因和需用户决定的事项无需展开详�
     permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access" },
   } });
   expect(waiting).toContain("等待授权");
-  expect(waiting).toContain("让助手自己判断 → 完全放手");
+  expect(waiting).toContain("让 Agent 自己判断 → 完全放手");
 
   const failed = card({
     reason: "测试运行失败",
@@ -54,7 +55,18 @@ it("待授权的档位、失败原因和需用户决定的事项无需展开详�
 it("没有提交结论时，有回复、只有原因、什么都没有用同一句说明", () => {
   for (const [receipt, below] of [[{ text: "全文" }, "全文"], [{ text: "", reason: "Runtime exited" }, "Runtime exited"], [{ text: "" }, "（无回复）"]] as const) {
     const html = card({ ...receipt, summary: { submitted: false, text: receipt.text } });
-    expect(html).toContain(">助手没有提交结论</p>");
+    expect(html).toContain(">Agent 没有提交结论</p>");
     expect(html).toContain(below);
   }
+});
+
+it("由搭档做时写搭档的名字，旁边仍注明 Agent，授权说明也写明是谁", () => {
+  const partner = { id: "p", name: "代码审查" };
+  const html = card({}, { delegation: { ...work, runtimeId: "dev:codex:a", partner } });
+  expect(html).toContain('aria-label="交给搭档「代码审查」 · Codex"');
+  expect(html.replace(/<[^>]*>/g, "|")).toMatch(/\|交给搭档「代码审查」\|+Codex\|/);
+  expect(card({}, { delegation: { ...work, runtimeId: "dev:codex:a" } })).toContain('aria-label="交给 Codex"');
+  expect(grantText(useApp.getState(), { ...work, runtimeId: "dev:codex:a", partner,
+    permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access" } }))
+    .toBe("当前对话为「让 Agent 自己判断」。交给搭档「代码审查」（Codex）需要「完全放手」。");
 });

@@ -166,7 +166,7 @@ test("模拟 daemon · 输入建议：Tab 填入但不发送，开始写就消�
   });
 });
 
-test("模拟 daemon · 附件：助手工作时，附件没传完或失败仍能停止，传完才变成发送", async () => {
+test("模拟 daemon · 附件：Agent 工作时，附件没传完或失败仍能停止，传完才变成发送", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const stop = page.getByRole("button", { name: "停止", exact: true });
@@ -279,7 +279,7 @@ test("模拟 daemon · 长文字：粘贴时变成附件并保留已写的话，
 
     const text = "第二份日志 " + limit;
     await box(page).fill(text);
-    await expect(page.getByText("文字太长，不能直接发送。转成附件后，助手会按需读取。")).toBeVisible();
+    await expect(page.getByText("文字太长，不能直接发送。转成附件后，Agent 会按需读取。")).toBeVisible();
     await expect(sendButton(page)).toBeDisabled();
     await box(page).press("Enter");
     await expect(box(page)).toHaveValue(text);

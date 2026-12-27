@@ -23,7 +23,7 @@ describe("输入框的 / 命令", () => {
     expect(rank("release", "deploy")).toBeUndefined();
   });
 
-  it("只换助手自带的常用命令的说明，不认得的和同名技能保留原文", () => {
+  it("只换 Agent 自带的常用命令的说明，不认得的和同名技能保留原文", () => {
     const text = (source: "runtime" | "skill", name: string) => describeCommand({ source, name, description: "Original" }).description;
     expect(text("runtime", "compact")).toBe("压缩前面的对话，腾出上下文");
     expect(text("runtime", "review")).toBe("Original");

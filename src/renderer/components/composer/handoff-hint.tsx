@@ -33,7 +33,7 @@ function Preview({ id }: { id: string }) {
   );
 }
 
-/** 选了别的助手、还没发送时叠在输入框上方的说明。 */
+/** 选了别的 Agent、还没发送时叠在输入框上方的说明。 */
 export function HandoffHint({ id, busy }: { id: string; busy: boolean }) {
   const t = useT();
   const handoff = useApp((state) => state.handoffs[id]);

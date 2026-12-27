@@ -1,5 +1,5 @@
 // 发送、插话和排队：连一个可控的模拟 daemon，重点是断线、抢跑和重启时不丢字、不重发。
-import type { Runtime, SendTurn, SteerTurn } from "@tenonade/protocol";
+import type { Partner, Runtime, SendTurn, SteerTurn } from "@tenonade/protocol";
 import { MAX_LINE_BYTES } from "../../shared/bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -8,7 +8,7 @@ import { MAX_TEXT } from "../lib/text";
 import { attachFiles, attachInput, attachText, attachmentBlob, canAttach, removeAttachment, retryAttachment, saveAttachment } from "./attachments";
 import { clientFor } from "./connections";
 import type { Pick } from "../lib/question-batch";
-import { commandError, itemsOf, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
+import { commandError, itemsOf, MockDaemon, MockError, type CommandHandlers } from "../lib/mock/mock-daemon";
 import { cancelHandoff, changeConfig, decideDelegation, editQueued, openSession, pickHandoff, resumeQueue, selectSession, sendHandoff, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
 import { acceptSuggestion, watchSuggestion } from "./suggestions";
 import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
@@ -46,13 +46,20 @@ const say = (text: string, queued = false) => {
   setInput(id, { text, mentions: [] });
   return sendInput(id, queued);
 };
+const reviewer: Partner = { id: "a", name: "审查", runtimeId: "r", config: { modelId: "m" } };
+/** 说一句 @ 了 reviewer 的话。 */
+const sayTo = (text: string) => {
+  setInput(id, { text, mentions: [{ id: "a", title: "审查", partner: true }] });
+  void sendInput(id);
+};
+const lastMessage = () => itemsOf(daemon.sessions.get(id)!.log).findLast((item) => item.type === "userMessage");
 const connect = async () => {
   startClients(true);
   await until(() => state().sessions[id]?.session !== undefined);
 };
 
 async function setup(steer = true, commands?: CommandHandlers, steerReferences = true, questionBatches = true) {
-  daemon = new MockDaemon({ commands, features: { steerReferences, questionBatches, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer), runtime("b", steer)] });
+  daemon = new MockDaemon({ commands, features: { steerReferences, questionBatches, partners: true, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer), runtime("b", steer)] });
   id = daemon.createSession("p", "r").id;
   daemon.startRun(id);
   await connect();
@@ -134,6 +141,43 @@ describe("进行中说话", () => {
     await until(() => !state().hosts.local.outbox[id]?.items[0]?.sent);
     expect(queue()).toEqual(["参考 @旧任务"]);
     expect(state().hosts.local.outbox[id]!.items[0]!.mentions).toEqual([{ id: other, title: "旧任务" }]);
+  });
+
+  it("@ 搭档随这句话发出；这一轮不能派活时排到下一轮，仍然带着，只发一次", async () => {
+    const commands: CommandHandlers = {};
+    await setup(true, commands);
+    daemon.partners = [reviewer];
+    sayTo("让 @审查 看看");
+    await until(() => said().length === 2);
+    expect(lastMessage()).toMatchObject({ turnId: activeTurn(), partners: [{ id: "a", name: "审查" }] });
+    expect(lastMessage()).not.toHaveProperty("references");
+
+    commands.SteerTurn = () => { throw commandError("TurnBusy", "This turn cannot delegate to partners"); };
+    sayTo("再让 @审查 看一遍");
+    await until(() => queue().length === 1 && !state().hosts.local.outbox[id]!.items[0]!.sent);
+    expect(toastError).toHaveBeenLastCalledWith("没能插话，已改为排队", "这一轮结束后自动发送。");
+    finish();
+    await until(() => said().length === 3 && queue().length === 0);
+    expect(said()).toEqual(["第一句", "让 @审查 看看", "再让 @审查 看一遍"]);
+    expect(lastMessage()).toMatchObject({ turnId: activeTurn(), partners: [{ id: "a", name: "审查" }] });
+  });
+
+  it.each([
+    ["搭档刚被删掉", () => commandError("NotFound", "Unknown partner"), "@ 的搭档已被删除，去掉后再发"],
+    ["Agent 不支持", () => new MockError({ type: "UnsupportedCapability", runtimeId: "r", capability: "sessionMcp" }), "这个 Agent 不能派活给搭档，去掉 @ 再发"],
+  ])("%s时说明原因，文字和 @ 都放回输入框并存进草稿", async (_, refuse, reason) => {
+    const commands: CommandHandlers = {};
+    await setup(true, commands);
+    finish();
+    await until(() => !slice().activeTurnId);
+    commands.SendTurn = () => { throw refuse(); };
+    sayTo("让 @审查 看看");
+    const input = { text: "让 @审查 看看", mentions: [{ id: "a", title: "审查", partner: true }] };
+    await until(() => !!state().hosts.local.inputs[id]);
+    expect(toastError).toHaveBeenLastCalledWith("发送失败", reason);
+    expect(state().hosts.local.inputs[id]).toEqual(input);
+    expect(Object.values(JSON.parse(saved.get("tenon:inputs:local")!))).toContainEqual(input);
+    expect(said()).toEqual(["第一句"]);
   });
 
   it("对方不支持插话带引用时排队，引用照样带上", async () => {
@@ -556,7 +600,7 @@ describe("提问卡", () => {
     void sendInput(id);
     await until(() => said().length === 2 && !slice().openBatch);
     expect(input()).toBeUndefined();
-    // 助手没收到输入，daemon 把卡恢复为等待。
+    // Agent 没收到输入，daemon 把卡恢复为等待。
     const { results: _, ...item } = batchOf(itemId);
     daemon.append(id, { type: "ItemUpdated", item: { ...item, status: "pending" } });
     finish("failed");
@@ -623,7 +667,7 @@ describe("交接到新对话", () => {
     setInput(id, { text: "接着做", mentions: [] });
   };
 
-  it("选了不切换；取消或选回原来的助手就恢复", async () => {
+  it("选了不切换；取消或选回原来的 Agent 就恢复", async () => {
     await ready();
     expect(state().handoffs[id]).toMatchObject({ runtimeId: "b" });
     expect(slice().session?.runtimeId).toBe("r");

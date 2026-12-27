@@ -170,7 +170,7 @@ test("真实 daemon · 本机派出的子任务直接出现在侧栏，添加项
     const daemon = fork(resolve("e2e/delegation-daemon.mjs"), [], { env: { ...process.env, TENON_HOME: home } });
     try {
       await once(daemon, "message", { signal: AbortSignal.timeout(10_000) });
-      // 释放模拟助手的首次探测，否则委派一直等着它。
+      // 释放模拟 Agent 的首次探测，否则委派一直等着它。
       daemon.send("fail-discovery");
       const { runtimes }: ListRuntimesResult = tenon(home, "runtime", "list");
       const worker = runtimes.find((runtime) => runtime.harness === "worker")!.id;

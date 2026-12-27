@@ -91,7 +91,7 @@ describe("needOf", () => {
     expect(needOf({ ...failed, lastTurn: { status: "completed", seq: 10 } }, 0)).toBeUndefined();
   });
 
-  it("上级助手正在判断的审批不算，交还后才算", () => {
+  it("上级 Agent 正在判断的审批不算，交还后才算", () => {
     const item = { type: "approval" as const, id: "a", turnId: "t", parentItemId: "p", status: "pending" as const, prompt: "", options: ["allowOnce"] as ["allowOnce"] };
     const waiting = { ...emptySlice("s"), pendingRequests: ["a"], index: { a: 0 } };
     expect(needOf({ ...waiting, items: [{ ...item, reviewingSession: "root" }] }, 0)).toBeUndefined();

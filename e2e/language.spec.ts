@@ -30,7 +30,7 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await page.getByRole("option", { name: "English", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
     await page.getByRole("button", { name: "Domo & delegation" }).click();
-    await expect(page.getByText("Let assistants delegate tasks")).toBeVisible();
+    await expect(page.getByText("Let agents delegate tasks")).toBeVisible();
     await page.getByRole("button", { name: "General" }).click();
     await expect(page.getByRole("heading", { name: "General", level: 3 })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Language" })).toHaveAttribute("data-value", "en");

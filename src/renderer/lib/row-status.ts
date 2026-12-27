@@ -79,7 +79,7 @@ export function waitsForUser(slice: SessionSlice, id: string): boolean {
   return slice.openBatch === id || (slice.pendingRequests.includes(id) && !reviewing(slice, id));
 }
 
-/** 任务为什么需要用户：有待答的请求（上级助手正在判断的审批不算）或提问卡，或最近一轮失败而用户还没看过。看过的失败只在行上保留出错标记。 */
+/** 任务为什么需要用户：有待答的请求（上级 Agent 正在判断的审批不算）或提问卡，或最近一轮失败而用户还没看过。看过的失败只在行上保留出错标记。 */
 export function needOf(slice: SessionSlice, readSeq: number, box?: Outbox): "waiting" | "error" | undefined {
   if (pendingBatch(slice, box) || slice.pendingRequests.some((id) => !reviewing(slice, id))) return "waiting";
   const { activeTurnId, lastTurn } = slice;

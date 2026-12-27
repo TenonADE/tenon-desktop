@@ -9,7 +9,7 @@
   --tn-surface-app: #f1f1f3; /** 页面底色，卡片之间露出的部分 */
   --tn-surface-sidebar: #ffffff; /** 侧栏面板、手机整片列表 */
   --tn-surface-sunken: #f6f6f8; /** 图标栏 */
-  --tn-surface-raised: #ffffff; /** 卡片、助手回复、输入区 */
+  --tn-surface-raised: #ffffff; /** 卡片、Agent 回复、输入区 */
   --tn-surface-field: #f0f1f3; /** 搜索框、胶囊、次要按钮 */
   --tn-surface-code: #f4f5f7; /** 代码块、改动列表 */
   --tn-surface-glass: #ffffffd9; /** 悬浮在背景上的顶栏、底栏，带模糊 */

@@ -32,8 +32,10 @@ export function PermissionMenu() {
 }
 
 /** 选放行方式。常驻显示当前这一档，完全放手标红。 */
-export function PermissionField({ runtime, config, cycle, note, onChange }: {
+export function PermissionField({ runtime, config, unset, cycle, note, onChange }: {
   runtime: Runtime; config: SessionConfig;
+  /** 没选时不跟随 Agent 的默认档，改按这里写明的规则。 */
+  unset?: { label: string; hint: string };
   /** 能用 ⇧Tab 切换。 */
   cycle?: boolean;
   note?: string; onChange(change: SessionConfig): void;
@@ -42,7 +44,8 @@ export function PermissionField({ runtime, config, cycle, note, onChange }: {
   const [confirming, setConfirming] = useState(false);
   const modes = modesOf(runtime);
   if (modes.length === 0) return null;
-  const mode = modeOf(config, runtime);
+  const mode = unset ? chosen(config) || undefined : modeOf(config, runtime);
+  const label = unset && !mode ? unset.label : modeLabel(mode);
   const Icon = mode ? icons[mode] : SlidersHorizontalIcon;
   const fallback = runtime.capabilities.defaultPermissionMode;
 
@@ -73,10 +76,10 @@ export function PermissionField({ runtime, config, cycle, note, onChange }: {
   return (
     <>
       <Menu>
-        <Tooltip content={`${t("mode.title")} · ${modeLabel(mode)}`} shortcut={cycle ? "⇧Tab" : undefined}>
-          <MenuTrigger render={<ToolButton aria-label={modeLabel(mode)} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
+        <Tooltip content={`${t("mode.title")} · ${label}`} shortcut={cycle ? "⇧Tab" : undefined}>
+          <MenuTrigger render={<ToolButton aria-label={label} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
             <Icon />
-            <span className="truncate @max-[480px]:hidden">{modeLabel(mode)}</span>
+            <span className="truncate @max-[480px]:hidden">{label}</span>
           </MenuTrigger>
         </Tooltip>
         <MenuPopup>
@@ -84,8 +87,8 @@ export function PermissionField({ runtime, config, cycle, note, onChange }: {
             <span>{t("mode.title")}</span>{cycle && <span>{t("mode.shortcut")}</span>}
           </div>
           <MenuRadioGroup value={chosen(config)} onValueChange={pick}>
-            {item("", SlidersHorizontalIcon, t(fallback ? "mode.default" : "mode.native"),
-              fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint"))}
+            {item("", SlidersHorizontalIcon, unset?.label ?? t(fallback ? "mode.default" : "mode.native"),
+              unset?.hint ?? (fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint")))}
             {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
           </MenuRadioGroup>
           {note && <p className="border-t border-line-subtle px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{note}</p>}

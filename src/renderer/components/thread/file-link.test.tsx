@@ -53,7 +53,7 @@ it("Domo 目录的改动卡不跳 Git，已确认仓库的文件另有 Git 入�
   expect(links([plugin], undefined, true)).toEqual([...docs, "在 Git 中查看 src/a.ts"]);
 });
 
-it("没有能打开的面板时只有网址是链接；助手在其他电脑上运行时照常", () => {
+it("没有能打开的面板时只有网址是链接；Agent 在其他电脑上运行时照常", () => {
   expect(links([])).toEqual(["https://example.com"]);
   expect(links([{ ...plugin, enabled: false }])).toEqual(["https://example.com"]);
   expect(links([plugin], { peerId: "peer" })).toEqual(links([plugin]));

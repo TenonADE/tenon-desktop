@@ -9,7 +9,7 @@ const open = (page: Page, title: string) => nav(page).getByText(title, { exact: 
 const showOlder = (page: Page) => nav(page).getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
 const heading = (page: Page, title: string) => page.getByRole("heading", { level: 1, name: title });
 
-test("模拟 daemon · 自己的长消息靠右，最宽为助手卡片的七成", async () => {
+test("模拟 daemon · 自己的长消息靠右，最宽为 Agent 卡片的七成", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "新对话", exact: true }).click();

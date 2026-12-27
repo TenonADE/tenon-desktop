@@ -113,7 +113,7 @@ test("模拟 daemon · 待查看：看过的切走后才离开，看着时跑完
     await expect(task(section(page, "今天"), "调整侧栏间距")).toBeVisible();
 
     // 自己有新回复、子任务还在跑的，先算待查看。
-        await expect(task(review, "并行跑基准")).toContainText("+1");
+        await expect(task(review, "并行跑基准")).toContainText("+2");
     await expect(task(review, "受托：跑基准")).toBeHidden();
     await review.getByRole("button", { name: "“并行跑基准”的子对话" }).click();
     await task(review, "受托：跑基准").click();

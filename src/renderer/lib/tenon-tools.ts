@@ -1,4 +1,4 @@
-// Tenon 自己的工具在界面上的说法。各助手给工具起的名字不同，用户自己装的 MCP 工具不在这里，照原名显示。
+// Tenon 自己的工具在界面上的说法。各 Agent 给工具起的名字不同，用户自己装的 MCP 工具不在这里，照原名显示。
 import type { ToolItem } from "@tenonade/protocol";
 import { hasMessage, t } from "../i18n";
 

@@ -66,7 +66,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await expect(nav.getByRole("group", { name: "b-host" }).getByText("登录重构")).toBeVisible();
       await expect.poll(() => tenon(home, "peer", "list").peers).toMatchObject([{ state: "online" }]);
 
-      // @ 菜单标明在哪台电脑、只能读取，助手按需读到原话。
+      // @ 菜单标明在哪台电脑、只能读取，Agent 按需读到原话。
       const main = page.getByRole("main");
       await main.getByRole("button", { name: "电脑：b-host" }).or(main.getByRole("button", { name: "电脑：a-host" })).click();
       await page.getByRole("menuitemradio", { name: "a-host" }).click();
@@ -168,7 +168,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       }
 
       await page.getByRole("button", { name: "设置", exact: true }).click();
-      await page.getByRole("button", { name: "助手", exact: true }).click();
+      await page.getByRole("button", { name: "Agent", exact: true }).click();
       const instructions = page.getByRole("region", { name: "基础说明与提问" });
       const base = instructions.getByRole("checkbox", { name: "附上基础说明" });
       const computer = page.getByRole("combobox", { name: "设置哪台电脑" });

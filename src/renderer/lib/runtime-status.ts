@@ -12,7 +12,7 @@ export const discoveryOf = (runtime: Runtime): DiscoveryStatus => runtime.discov
 
 export const discoveryLabel = (status: DiscoveryStatus) => t(`discovery.${status}`);
 
-/** 未安装、未登录只给一句提示，不替用户安装或登录。助手在其他电脑上时传 place，写明去哪台处理。 */
+/** 未安装、未登录只给一句提示，不替用户安装或登录。Agent 在其他电脑上时传 place，写明去哪台处理。 */
 export function discoveryHint(runtime: Runtime, place?: RemotePlace): string | undefined {
   const cursor = runtime.harness === "cursor";
   const harness = cursor ? "Cursor" : runtime.harness;
@@ -30,7 +30,7 @@ export function discoveryHint(runtime: Runtime, place?: RemotePlace): string | u
   }
 }
 
-/** 助手列表显示状态，探测失败时带原因。 */
+/** Agent 列表显示状态，探测失败时带原因。 */
 export function runtimeStatusText(runtime: Runtime): string {
   const status = discoveryOf(runtime);
   return status === "failed" && runtime.discoveryError ? t("discovery.failedWith", { error: runtime.discoveryError }) : discoveryLabel(status);

@@ -23,7 +23,7 @@ import { stripClass, ToolButton } from "./tool-button";
 /** 上次换走时把话带走、只留下附件的电脑。换回去时话还和这些附件放在一起。 */
 let parted: string | undefined;
 
-/** 换一台电脑做新任务：项目和助手跟着换，已经写好的话和“无项目”带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。
+/** 换一台电脑做新任务：项目和 Agent 跟着换，已经写好的话和“无项目”带过去，引用的任务和附件只在原来的电脑上有效，不带。附件留在原来的草稿里。
  *  那台电脑上已经写着别的话或放了附件时，用它自己的草稿。 */
 export function moveDraft(hostId: string) {
   const state = useApp.getState();

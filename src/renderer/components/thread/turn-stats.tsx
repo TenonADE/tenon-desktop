@@ -8,7 +8,7 @@ import { compact, costLabel, formatCost, turnUsage } from "@/lib/usage";
 import { sessionRuntime, useApp, useSlice } from "@/state/store";
 import { useRecords } from "@/state/usage";
 
-/** 助手上报的是累计金额。只跟随同一次运行的最新一轮，不回填历史回复。 */
+/** Agent 上报的是累计金额。只跟随同一次运行的最新一轮，不回填历史回复。 */
 export function useTurnCost(sessionId: string, turnId: string | undefined) {
   const t = useT();
   return useApp((state) => {
