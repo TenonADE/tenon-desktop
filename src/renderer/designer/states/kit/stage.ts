@@ -188,7 +188,11 @@ export function createStage(hosts: { id: string; name: string; daemon: MockDaemo
   /** 把鼠标移上去，悬停样式和提示都会出来。真的鼠标一动就消失。 */
   async function hover(role: string, name?: Name, options?: FindOptions): Promise<void> {
     const node = await find(role, name, options);
-    node.scrollIntoView({ block: "nearest" });
+    // 刚连上时列表还在插入内容，等它停住再移过去。
+    for (let last = NaN; last !== node.getBoundingClientRect().y; await sleep(300)) {
+      node.scrollIntoView({ block: "nearest" });
+      last = node.getBoundingClientRect().y;
+    }
     const { x, y, width, height } = node.getBoundingClientRect();
     await window.tenonDesign!.hover(x + width / 2, y + height / 2);
   }
