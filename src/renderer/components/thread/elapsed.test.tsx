@@ -48,6 +48,15 @@ describe("每轮用时", () => {
     expect(stats("t")).toBe(hourMinute(endedAt));
   });
 
+  it("一轮达到一小时后只显示小时和分钟，秒不进位", () => {
+    const endedAt = new Date(2026, 11, 27, 16, 47).getTime();
+    for (const [seconds, label] of [[3599, "59 分 59 秒"], [3600, "1 小时 0 分"], [7665, "2 小时 7 分"]] as const) {
+      show({ turnTimes: { t: { startedAt: endedAt - seconds * 1000, endedAt } } });
+      const html = renderToStaticMarkup(<TurnStats sessionId="s" turnId="t" />);
+      expect(html.replace(/<[^>]*>/g, "")).toBe("16:47 · 用时 " + label);
+    }
+  });
+
   it("缺少结束时间时不补时刻，仍能查看该轮已经报告的输出", () => {
     show({ turnTimes: { t: { startedAt: NOW } } });
     const records = vi.spyOn(usageState, "useRecords").mockReturnValue([{
