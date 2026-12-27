@@ -38,7 +38,7 @@ function Preview() {
   const t = useT();
   return (
     <SettingsGroup title={t("theme.preview")} bodyClassName="p-4">
-      <div className="wall flex flex-col gap-2 rounded-md p-4 text-body">
+      <div className="wall flex flex-col gap-3 rounded-md p-4 text-body">
         <div className="tn-mine-width self-end rounded-lg bg-mine px-3 py-2 text-fg shadow-mine">{t("theme.previewAsk")}</div>
         <div className="rounded-lg bg-raised px-4 py-2 text-fg-body shadow-1">
           <p className="flex h-row min-w-0 items-center gap-2 text-ui">

@@ -73,7 +73,7 @@ export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, la
   const Entry = entryRegistry[item.type] as ComponentType<{ item: ThreadItem; sessionId: string }>;
   const entry = <Entry item={item} sessionId={sessionId} />;
   return (
-    <div className={cn("tn-lane", !previous && "pt-2")}>
+    <div className={cn("tn-lane", !previous && "pt-3")}>
       {day !== undefined && <div className="pb-2"><WallNote>{dayText(day)}</WallNote></div>}
       {bare ? entry : (
         <div data-first={!previous || undefined} data-last={last || undefined} className={cn("tn-card px-4", previous ? gapClass(item.type, previous) : BLOCK.has(item.type) ? "pt-4" : "pt-3", last && (BLOCK.has(item.type) ? "pb-4" : "pb-3"))}>{entry}</div>
