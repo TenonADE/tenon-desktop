@@ -71,6 +71,7 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
     // 复制、分叉整轮只有一条，排在改动卡下面。
     const copy = page.getByRole("button", { name: "复制回复" }).last();
     expect(await top(copy)).toBeGreaterThan(await top(changes) + (await changes.boundingBox())!.height);
+    expect(await copy.evaluate(el => el.closest(".tn-card") === null)).toBe(true);
     await more.click();
     await expect(files).toHaveCount(5);
     await files.nth(2).click();

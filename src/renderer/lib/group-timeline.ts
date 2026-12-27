@@ -1,6 +1,6 @@
 // 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件和末行。
 import type { AgentMessageItem, DelegatedFrom, ForkPoint, ReasoningItem, Session, SessionItem, SubagentItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
-import type { TurnEnd } from "./usage";
+import type { TurnEnd, TurnTime } from "./usage";
 
 export type StepItem = ToolItem | ReasoningItem;
 export type StepsItem = { type: "steps"; id: string; steps: StepItem[] };
@@ -27,6 +27,13 @@ export const hasChanges = (item: SessionItem): item is ToolItem =>
 
 /** 用户自己写的话。回答提问卡的内容显示在卡上，这里只取另写的。 */
 export const spokenText = ({ text, answersTo }: UserMessageItem) => (answersTo ? answersTo.text ?? "" : text);
+
+/** 旧记录可能只保留开轮时间，不能把这一轮的插话也标成同一时刻。 */
+export function sentAt(item: UserMessageItem, items: readonly SessionItem[], times: Record<string, TurnTime>) {
+  if (item.startedAt !== undefined) return item.startedAt;
+  const start = times[item.turnId]?.startedAt;
+  return start !== undefined && items.find(entry => entry.turnId === item.turnId)?.id === item.id ? start : undefined;
+}
 
 /** 到分叉处为止的条目，找不到分叉处时为空。 */
 export const throughPoint = (items: readonly SessionItem[], at: ForkPoint): readonly SessionItem[] =>

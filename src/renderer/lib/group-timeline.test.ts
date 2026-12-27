@@ -1,6 +1,6 @@
 import type { SessionItem, ToolItem } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { cardStarts, groupTimeline, sameRow, throughPoint, wakeOf } from "./group-timeline";
+import { cardStarts, groupTimeline, sameRow, sentAt, throughPoint, wakeOf } from "./group-timeline";
 
 const tool = (id: string, extra: Partial<ToolItem> = {}): ToolItem => ({
   type: "tool", id, turnId: "t1", status: "completed", kind: "read", title: id, rawInput: null, locations: [], content: [], ...extra,
@@ -15,6 +15,16 @@ const approval: SessionItem = {
   type: "approval", id: "ap", turnId: "t1", parentItemId: "b", status: "pending", prompt: "run", options: ["allowOnce", "deny"],
 };
 const types = (items: SessionItem[], active?: string) => groupTimeline(items, active).map((item) => item.type);
+
+it("只给旧记录的第一条消息补开轮时间，插话用自己的发送时间", () => {
+  const first = { type: "userMessage", id: "u1", turnId: "t1", status: "completed", text: "开头" } as const;
+  const second = { ...first, id: "u2" };
+  const entries = [first, say("m"), second];
+  const times = { t1: { startedAt: 2000 } };
+  expect(sentAt(first, entries, times)).toBe(2000);
+  expect(sentAt(second, entries, times)).toBeUndefined();
+  expect(sentAt({ ...second, startedAt: 3100 }, entries, times)).toBe(3100);
+});
 
 it("同轮连续补录的已完成子助手收成一行，保留结果、顺序和回复末行", () => {
   const done = (id: string, turnId = "t1") => ({

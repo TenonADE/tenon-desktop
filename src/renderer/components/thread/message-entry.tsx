@@ -4,7 +4,7 @@ import { useContext, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { assignerOf, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
+import { assignerOf, sentAt, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { firstLine } from "@/lib/steps";
 import { formatTokens } from "@/lib/runtime-status";
@@ -18,6 +18,7 @@ import { useDelegatedTitle } from "./delegation-entries";
 import { Markdown } from "./markdown";
 import { MessageAttachments } from "./message-attachments";
 import { InfoRow, WallNote } from "./row";
+import { CopyButton } from "./sections";
 import { ThreadContext } from "./scope";
 
 /** 助手的一条回复。复制、分叉和用时整轮只有一条，见 TurnEnd。 */
@@ -150,16 +151,18 @@ function MessageBody({ item, text, hostId, at, variant }: {
             {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
             {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
             {text && <span>{text}</span>}
-            {/* 靠右下，最后一行放得下就接在后面。 */}
-            {at !== undefined && (
-              <time
-                dateTime={new Date(at).toISOString()}
-                className={cn("float-right mt-1.5 -mb-0.5 ml-3 text-micro tabular-nums select-none", card ? "text-fg-subtle" : "text-fg-body")}
-              >
+            {card && at !== undefined && (
+              <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-subtle tabular-nums select-none">
                 {hourMinute(at)}
               </time>
             )}
           </div>
+        </div>
+      )}
+      {!card && (text || at !== undefined) && (
+        <div className="tn-message-meta tn-mine-meta -mt-1 ml-auto">
+          {at !== undefined && <time dateTime={new Date(at).toISOString()}>{hourMinute(at)}</time>}
+          {text && <CopyButton text={text} className="rounded-full" />}
         </div>
       )}
     </div>
@@ -176,7 +179,7 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const followUp = !!origin?.remote && origin.sessionId === session?.delegatedFrom?.sessionId;
   const assigner = assignerOf(session, !!first || followUp);
   const place = useSlice(sessionId, (slice) => (item.turnId ? slice.placeChanges[item.turnId] : undefined));
-  const at = useSlice(sessionId, (slice) => (item.turnId ? slice.turnTimes[item.turnId]?.startedAt : undefined));
+  const at = useSlice(sessionId, (slice) => sentAt(item, slice.items, slice.turnTimes));
   const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
   const body = (variant: "bubble" | "card") => <MessageBody item={item} text={text} hostId={hostId} at={at} variant={variant} />;
