@@ -18,6 +18,7 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await expect(reply).toHaveCSS("max-width", "none");
     const [questionBox, replyBox] = await Promise.all([mine.boundingBox(), reply.boundingBox()]);
     expect(Math.abs(questionBox!.x + questionBox!.width - replyBox!.x - replyBox!.width)).toBeLessThan(1);
+    expect(replyBox!.y - questionBox!.y - questionBox!.height).toBeCloseTo(12, 1);
     await choose("深色");
     await expect.poll(() => color("--tn-surface-app")).toBe("#131517");
     await expect(mine).not.toHaveCSS("box-shadow", /2px 7px/);

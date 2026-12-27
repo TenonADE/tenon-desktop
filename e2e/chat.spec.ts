@@ -15,13 +15,14 @@ test("模拟 daemon · 自己的长消息靠右，最宽为助手卡片的七成
     await page.getByRole("button", { name: "新对话", exact: true }).click();
     await send(page, "整理一下这次的改动，分别列出已完成的工作和还要确认的内容。".repeat(4));
     const mine = feed(page).locator(".bg-mine").last();
-    const reply = feed(page).locator(".tn-card").last();
+    const reply = feed(page).locator(".tn-card[data-first]").first();
     await expect(reply).toBeVisible();
     for (const width of [1280, 760]) {
       await page.setViewportSize({ width, height: 820 });
       const [bubble, card] = await Promise.all([mine.boundingBox(), reply.boundingBox()]);
       expect(Math.abs(bubble!.width - card!.width * 0.7)).toBeLessThan(1);
       expect(Math.abs(bubble!.x + bubble!.width - card!.x - card!.width)).toBeLessThan(1);
+      await expect(reply.locator("..")).toHaveCSS("padding-top", "12px");
     }
   });
 });
@@ -76,6 +77,8 @@ test("模拟 daemon · 切换对话后回到上次看到的地方，原来在末
     // 每行的绘制边界要留出阴影，不能靠加高消息来补间距。
     const bubbleRow = feed(page).locator(".tn-lane").filter({ hasText: "第 80 个包" }).locator("..");
     await expect(bubbleRow).toHaveCSS("overflow-clip-margin", "8px");
+    await expect(bubbleRow.locator(".tn-lane")).toHaveCSS("padding-top", "12px");
+    await expect(feed(page).locator(".tn-card:not([data-first])").first().locator("..")).toHaveCSS("padding-top", "0px");
     await expect(bubbleRow.locator(".bg-mine")).toHaveCSS("box-shadow", /0\.15\) 0px 2px 7px/);
     await feed(page).hover();
     for (const by of [-2600, -1900]) {
