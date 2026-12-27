@@ -73,15 +73,13 @@ export interface SummaryPart {
 export interface StepsSummary {
   parts: SummaryPart[];
   failed: number;
-  /** 出现过的步骤类型，最多 3 个，不重复。 */
+  /** 最近三步的图标，按实际调用顺序，重复调用也计入。 */
   icons: ToolKind[];
   /** 最近一个还没结束的步骤。 */
   current?: StepItem;
 }
 
 const FILE_KINDS = ["edit", "delete", "move"] as const;
-/** 图标放不下时先留改动和命令。 */
-const ICON_ORDER: ToolKind[] = ["edit", "execute", "delete", "move", "read", "search", "fetch", "other", "switch_mode", "think"];
 
 export function summarizeSteps(steps: readonly StepItem[]): StepsSummary {
   const tools = steps.filter((step): step is ToolItem => step.type === "tool" && !stepRunning(step));
@@ -124,7 +122,7 @@ export function summarizeSteps(steps: readonly StepItem[]): StepsSummary {
   const current = steps.findLast(stepRunning);
   const failed = steps.filter((step) => step.status === "failed").length;
   if (parts.length === 0 && failed === 0 && !current) parts.push({ text: t("steps.thought") });
-  return { parts, failed, icons: ICON_ORDER.filter((kind) => steps.some((step) => kindOf(step) === kind)).slice(0, 3), ...(current ? { current } : {}) };
+  return { parts, failed, icons: steps.slice(-3).map(kindOf), ...(current ? { current } : {}) };
 }
 
 /** 当前这一轮正在做什么，取最后一个还没结束的条目。 */
