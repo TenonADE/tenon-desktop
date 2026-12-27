@@ -60,6 +60,7 @@ test("模拟 daemon · 附件：粘贴和移除，只有附件也能发送，历
     await sendButton(page).click();
     const sent = page.getByRole("group", { name: "附件" });
     await expect(sent.getByRole("button")).toHaveCount(2);
+    await expect(sent).toHaveCSS("max-width", "70%");
     await expect(list(page)).toHaveCount(0);
     await expect(page.locator(".selectable", { hasText: /^$/ }).filter({ visible: true }).and(page.locator("div"))).toHaveCount(0);
 

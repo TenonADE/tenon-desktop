@@ -142,7 +142,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
         <MessageAttachments hostId={hostId} attachments={item.attachments} align={card ? "start" : "end"} />
       )}
       {(hasBody || (card && at !== undefined)) && (
-        <div data-reveal={item.id} className={card ? "w-full" : "max-w-[76%]"}>
+        <div data-reveal={item.id} className={card ? "w-full" : "tn-mine-width"}>
           <div className={cn(
             "selectable flow-root break-words whitespace-pre-wrap",
             card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg bg-mine px-3 py-2 text-fg shadow-mine",

@@ -19,6 +19,10 @@
   }
 }
 
+.tn-mine-width {
+  max-width: 70%;
+}
+
 .bg-mine .text-link {
   color: var(--mine-link, var(--tn-accent-link));
 }

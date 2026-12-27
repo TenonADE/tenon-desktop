@@ -13,6 +13,11 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     const preview = page.getByRole("region", { name: "效果预览" });
     const mine = preview.locator(".bg-mine");
     await expect(preview).toContainText("这里是助手的回复");
+    await expect(mine).toHaveCSS("max-width", "70%");
+    const reply = preview.locator(".wall > .bg-raised");
+    await expect(reply).toHaveCSS("max-width", "none");
+    const [questionBox, replyBox] = await Promise.all([mine.boundingBox(), reply.boundingBox()]);
+    expect(Math.abs(questionBox!.x + questionBox!.width - replyBox!.x - replyBox!.width)).toBeLessThan(1);
     await choose("深色");
     await expect.poll(() => color("--tn-surface-app")).toBe("#131517");
     await expect(mine).not.toHaveCSS("box-shadow", /2px 7px/);
@@ -23,7 +28,7 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await expect(page.getByRole("radio", { name: "深蓝" })).toBeHidden();
     await expect.poll(() => color("--tn-surface-app")).toBe("#f1f1f3");
     await expect(mine).toHaveCSS("box-shadow", /0\.15\) 0px 2px 7px/);
-    await expect(preview.locator(".wall > .bg-raised")).not.toHaveCSS("box-shadow", /2px 7px/);
+    await expect(reply).not.toHaveCSS("box-shadow", /2px 7px/);
     await choose("薄荷");
     await expect.poll(() => color("--tn-accent-default")).not.toBe("#116ab6");
     await choose("紫");
