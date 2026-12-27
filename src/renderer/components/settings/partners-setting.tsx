@@ -140,14 +140,20 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
 
   // 从哪里离开都留下没保存的内容，并提示回去。
   const unsaved = useRef<PartnerDraft>(undefined);
-  useEffect(() => { unsaved.current = changed ? draft : undefined; }, [changed, draft]);
+  const forget = useRef<() => void>(undefined);
+  useEffect(() => {
+    unsaved.current = changed ? draft : undefined;
+    setPartnerDraft(key, unsaved.current);
+  }, [key, changed, draft]);
   useEffect(() => () => {
     setPartnerDraft(key, unsaved.current);
+    forget.current = () => setPartnerDraft(key);
     if (!unsaved.current) return;
     const toast = toastManager.add({
       title: translate("partner.left"), description: translate("partner.leftHint"),
       actionProps: { children: translate("agent.roleBack"), onClick: () => { toastManager.close(toast); openPartner(host.id, partner?.id); } },
     });
+    forget.current = () => { setPartnerDraft(key); toastManager.close(toast); };
   }, [key, host.id, partner?.id]);
 
   const online = host.connection.status === "open";
@@ -169,7 +175,9 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
     try {
       await action();
       unsaved.current = undefined;
-      onBack();
+      // 没等到结果就离开的，清掉留下的内容，不再带用户换页。
+      if (forget.current) forget.current();
+      else onBack();
     } catch (failure) {
       setError(t(failed, { reason: configGone(failure) ? t("partner.configGone") : errorText(failure) }));
       setBusy(false);
