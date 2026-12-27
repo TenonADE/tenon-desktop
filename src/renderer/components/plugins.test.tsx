@@ -76,7 +76,7 @@ it.each(["cancelled", "completed"] as const)("中断后末条回复为 %s，只�
   seed({ ...online, sessions: { s: slice({ items: [message], latestTurn: { id: "t", runId: "r" },
     turnEnds: { t: { status: "cancelled" } }, turnTimes: { t: { startedAt: 1000, endedAt: 4000 } } }) } });
   const html = renderToStaticMarkup(<>
-    <ReplyEntry item={{ type: "reply", id: "m", message }} />
+    <ReplyEntry item={{ type: "reply", id: "m", messages: [message] }} />
     <TurnEnd sessionId="s" item={{ type: "turnEnd", id: "end:t", turnId: "t", reply: message, end: { status: "cancelled" } }} />
     <TurnStatus sessionId="s" />
   </>);

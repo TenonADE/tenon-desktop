@@ -210,7 +210,11 @@ export function Thread({ sessionId }: { sessionId: string }) {
     return jump(row.id, `[data-step="${CSS.escape(stepId)}"]`);
   }, [jump, sessionId]);
   // 打开会话时要定位的卡片，等它载入后再滚过去。
-  const jumpToCard = useCallback((id: string, text?: string) => jump(id, revealSelector(id), text), [jump]);
+  const jumpToCard = useCallback((id: string, text?: string) => {
+    // 连续正文共用第一条的行号，搜索仍定位到命中的那一段。
+    const row = latest.current.items.find(item => item.type === "reply" && item.messages.some(message => message.id === id));
+    return jump(row?.id ?? id, revealSelector(id), text);
+  }, [jump]);
   const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
   // 贴底收到一批长问题时，从第一题开始读。翻看历史或恢复旧位置时不抢滚动。
   const previousBatch = useRef(batchId);

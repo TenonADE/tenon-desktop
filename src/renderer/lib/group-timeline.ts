@@ -4,7 +4,7 @@ import type { TurnEnd, TurnTime } from "./usage";
 
 export type StepItem = ToolItem | ReasoningItem;
 export type StepsItem = { type: "steps"; id: string; steps: StepItem[] };
-export type ReplyItem = { type: "reply"; id: string; message: AgentMessageItem };
+export type ReplyItem = { type: "reply"; id: string; messages: AgentMessageItem[] };
 /** 一轮改动的文件。 */
 export type ChangesItem = { type: "changes"; id: string; edits: ToolItem[] };
 /** 一轮的最后一行：失败原因或“已中断”、复制和分叉、用时。 */
@@ -84,7 +84,10 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
       // 刚开始、还没有文字的回复不占行，也不打断步骤。
       if (!item.text) continue;
       turn!.reply = item;
-      out.push({ type: "reply", id: item.id, message: item });
+      // 同轮相邻的正文一起布局，短回复按最宽的一段收窄。
+      const last = out.at(-1);
+      if (last?.type === "reply" && last.messages[0]!.turnId === item.turnId) last.messages.push(item);
+      else out.push({ type: "reply", id: item.id, messages: [item] });
     } else if (item.type !== "userMessage" || spokenText(item) || item.attachments) out.push(item);
     else continue;
     // 不属于任何一轮的条目紧接在后面时，也算在这张卡里。
@@ -102,7 +105,7 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
 }
 
 const turnOf = (item: ThreadItem) =>
-  item.type === "steps" ? item.steps[0]!.turnId : item.type === "reply" ? item.message.turnId : item.type === "changes" ? item.edits[0]!.turnId : item.turnId;
+  item.type === "steps" ? item.steps[0]!.turnId : item.type === "reply" ? item.messages[0]!.turnId : item.type === "changes" ? item.edits[0]!.turnId : item.turnId;
 
 export interface MessageSource {
   sessionId: string;

@@ -16,6 +16,19 @@ const approval: SessionItem = {
 };
 const types = (items: SessionItem[], active?: string) => groupTimeline(items, active).map((item) => item.type);
 
+it("同轮的连续正文共用一张卡片的宽度，复制和分叉仍取最后一条", () => {
+  const items = [say("a"), say("b"), say("c", "t2")];
+  const rows = groupTimeline(items);
+  expect(rows).toMatchObject([
+    { type: "reply", id: "a", messages: [{ id: "a" }, { id: "b" }] },
+    { type: "turnEnd", reply: { id: "b" } },
+    { type: "reply", id: "c", messages: [{ id: "c" }] },
+    { type: "turnEnd", reply: { id: "c" } },
+  ]);
+  expect(sameRow(rows[0]!, groupTimeline(items)[0]!)).toBe(true);
+  expect(sameRow(rows[0]!, groupTimeline([items[0]!, say("b", "t1", "补充")])[0]!)).toBe(false);
+});
+
 it("只给旧记录的第一条消息补开轮时间，插话用自己的发送时间", () => {
   const first = { type: "userMessage", id: "u1", turnId: "t1", status: "completed", text: "开头" } as const;
   const second = { ...first, id: "u2" };

@@ -70,7 +70,11 @@ export interface RowPlace {
 export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, last, bare, day }: RowPlace & { item: ThreadItem; sessionId: string }) {
   useT();
   const card = (body: ReactNode) => (
-    <div data-first={!previous || undefined} data-last={last || undefined} className={cn("tn-card px-4", previous ? gapClass(item.type, previous) : BLOCK.has(item.type) ? "pt-4" : "pt-3", last && (BLOCK.has(item.type) ? "pb-4" : "pb-3"))}>{body}</div>
+    <div data-first={!previous || undefined} data-last={last || undefined} className={cn(
+      "tn-card px-4", item.type === "reply" && !previous && last && "tn-reply-only",
+      previous ? gapClass(item.type, previous) : BLOCK.has(item.type) ? "pt-4" : "pt-3",
+      last && (BLOCK.has(item.type) ? "pb-4" : "pb-3"),
+    )}>{body}</div>
   );
   // 失败说明仍是卡片的最后一段。操作和用量紧跟卡片，在同一虚拟行里绘制。
   if (item.type === "turnEnd") return (
