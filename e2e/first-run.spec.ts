@@ -54,6 +54,7 @@ test("模拟 daemon · 没有能用的助手时，输入框的位置写明装什
     await expect(setup).toBeVisible();
     await expect(box(page)).toBeHidden();
     await expect(setup.getByRole("link", { name: "怎么安装 Codex" })).toHaveAttribute("href", "https://developers.openai.com/codex/cli/");
+    await expect(setup.getByRole("link", { name: "怎么安装 Cursor" })).toHaveAttribute("href", "https://cursor.com/cli");
     await expect(setup.getByText("未登录，在终端运行 agy 登录")).toBeVisible();
     // 同一个助手的两个账号分得清。
     await expect(setup.getByRole("listitem").filter({ hasText: "Claude" })).toContainText(["Claude · personal", "Claude · work"]);

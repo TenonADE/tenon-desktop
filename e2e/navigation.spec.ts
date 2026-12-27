@@ -151,12 +151,12 @@ test("模拟 daemon · 浏览记录：新对话回到原来那台电脑和项目
   });
 });
 
-test("模拟 daemon · 五个助手的品牌图标都能显示，英文界面有对应文案", async () => {
+test("模拟 daemon · 助手的品牌图标都能显示，英文界面有对应文案", async () => {
   await withDesktop("mock", async (start, home) => {
     seedLanguage(join(home, "profile"), "en");
     const page = await start();
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
-    for (const mark of ["claude", "codex", "pi", "agy", "grok"]) {
+    for (const mark of ["claude", "codex", "pi", "agy", "grok", "cursor"]) {
       await expect(page.getByRole("menu").locator(`svg[data-mark="${mark}"]`).first()).toBeVisible();
     }
     await page.keyboard.press("Escape");

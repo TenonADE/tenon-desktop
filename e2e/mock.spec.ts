@@ -213,6 +213,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(row("agy/personal")).toContainText("请在终端完成登录");
     await expect(row("pi/personal")).toContainText("未安装");
     await expect(row("grok/personal")).toContainText("启动超时：10 秒内没有完成 ACP 握手");
+    await expect(row("cursor/personal")).toContainText("75%");
     await expect(row("codex/personal")).toContainText("暂无数据");
     await shot(page, "v4-runtimes");
 
