@@ -87,6 +87,9 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
         </span>
         {!posted && (
           <>
+            <Button variant="primary" disabled={!online || uploading || count === 0} onClick={() => void sendInput(sessionId)}>
+              {count && left ? t("batch.send", { count }) : t("composer.send")}
+            </Button>
             {left > 0 && (
               <Button variant="raised" disabled={!online || uploading || !host?.features.questionBatches} onClick={() => {
                 save(picks.map((pick, index) => (answered[index] ? pick : { ...pick, choice: 0 })));
@@ -95,9 +98,6 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
                 {t(count ? "batch.rest" : "batch.all")}
               </Button>
             )}
-            <Button variant="primary" disabled={!online || uploading || count === 0} onClick={() => void sendInput(sessionId)}>
-              {count && left ? t("batch.send", { count }) : t("composer.send")}
-            </Button>
           </>
         )}
       </div>

@@ -4,7 +4,8 @@ import { mockOnline, send, withDesktop } from "./desktop";
 
 const nav = (page: Page) => page.getByRole("navigation").first();
 const feed = (page: Page) => page.locator(".tn-feed > *");
-const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+/** 离底部几像素。高度取整会差出零点几像素，不足 1 算到底。 */
+const fromEnd = (page: Page) => feed(page).evaluate((el) => Math.floor(el.scrollHeight - el.scrollTop - el.clientHeight));
 const open = (page: Page, title: string) => nav(page).getByText(title, { exact: true }).first().click();
 const showOlder = (page: Page) => nav(page).getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
 const heading = (page: Page, title: string) => page.getByRole("heading", { level: 1, name: title });

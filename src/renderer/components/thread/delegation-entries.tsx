@@ -103,7 +103,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const delivered = !takenOverBy && receipt && !receipt.partial && receipt.deliveredToTurnId;
   const noDelivery = !takenOverBy && !receipt && item.notification === "none" && ENDED.includes(delegation.state);
   const details = [
-    ask?.decision && t("delegation.decision", { decision: t(`delegation.${ask.decision}`) }),
+    ask?.decision && t("delegation.decision", { decision: t(`approval.${ask.decision}`) }),
     delegation.workspace && `${t("delegation.workspace")} · ${delegation.workspace.path}`,
     view.base && `${t("delegation.base")} · ${view.base}`,
     delivered && t("delegation.delivered"),
