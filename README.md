@@ -65,21 +65,19 @@ pnpm dist   # 产物 dist/Tenon-<版本>-arm64.dmg，不发布
 
 #### 内测版
 
-先在检出目录中安装依赖、检查类型、构建 protocol、全部内置插件、daemon 和 desktop。daemon 用 `pnpm build:bundled` 一并构建所有内置插件。打包和截图使用同一批构建结果。
+先在检出目录中安装依赖、检查类型、构建 protocol、全部内置插件、daemon 和 desktop。daemon 用 `pnpm build:bundled` 一并构建所有内置插件。
 
 ```sh
 root="$(cd .. && pwd)"
 out="$PWD/dist/alpha-candidate"  # 每次打包用新目录
 pnpm release pack alpha 0.2.0 "$root" "$out"
-pnpm gallery "$out/Tenon.app" "$out"
-# 用检查脚本验收这个包，全部通过后由它写入 "$out/verified.json"
-# 用户看完 "$out/gallery/index.html" 的全部截图并同意后，才能发布
+# 用检查脚本验收这个包，全部通过后由它写入 "$out/verified.json"，用户同意后才能发布
 pnpm release publish "$out"
 ```
 
-1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅主进程外链图片拦截表的三条 RFC 1918 网段常量按完整行匹配，具体主机地址仍会阻止打包。输出 `Tenon.app`、`Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单包含版本、各仓提交、两个压缩包的文件名、大小和 SHA-256。daemon 版本另带内容摘要。
-2. `gallery` 需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
-3. `publish` 要求 `verified.json` 内容为 `{"manifestSha256":"<manifest.json 的 SHA-256>"}`，按文件原始字节计算。先核对清单和两个压缩包，再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单和两个压缩包，不重新构建，不上传截图和验收记录。输出目录缺 `gallery/index.html` 时拒绝发布。发布成功后把截图网页复制到根目录的 `gallery/<版本>.html`，再删掉上一版的，只留最近发布的一份。
+1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅主进程外链图片拦截表的三条 RFC 1918 网段常量按完整行匹配，具体主机地址仍会阻止打包。输出 `Tenon.app`、`Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单包含版本、各仓提交、两个压缩包的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
+2. `gallery` 只在用户要求截图时运行：`pnpm gallery "$out/Tenon.app" "$out"`。需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
+3. `publish` 要求 `verified.json` 内容为 `{"manifestSha256":"<manifest.json 的 SHA-256>"}`，按文件原始字节计算。先核对清单和两个压缩包，再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单和两个压缩包，不重新构建，不上传截图和验收记录。
 
 #### 测试版和正式版
 
@@ -443,7 +441,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 | `pnpm lint` | Oxlint |
 | `pnpm test` | Vitest：任务条目 reducer（按 protocol 样例逐条折叠并与快照比对）、行状态、步骤分组与摘要、任务概览的汇总、平滑输出、工具输出、Markdown 分块、代码高亮、协议客户端（cursor 补推、去重、背压、快照、版本拒绝、幂等重发）、v4 的 Agent 推送、自动放行、分出新任务、无项目任务、交办开关、额度和错误分类文案、MCP 表单校验、命令面板搜索、后退前进和浏览记录、侧栏的归类、分组、置顶、稍后提醒和活动视图的分区、显示哪些电脑、放行方式和模型选项、草稿与待发队列、主题校验、界面文案字典等 |
 | `pnpm gen` / `pnpm gen:check` | 由 `../design/` 生成 / 检查 `tokens.gen.css`、`theme-tokens.gen.ts` 和 `assets/domo/`，需要并排检出 `design/` 并在那里运行过 `pnpm install` |
-| `pnpm gallery <Tenon.app 路径> <输出目录>` | 拍摄深浅色界面，生成单文件截图网页 |
+| `pnpm gallery <Tenon.app 路径> <输出目录>` | 按需拍摄深浅色界面，生成单文件截图网页 |
 | `pnpm release` | 内测版分 pack 和 publish 两步，beta 和 stable 从 tag 晋级，见手动发版 |
 | `pnpm dist` | 构建并用 electron-builder 打包（`electron-builder.yml`） |
 
