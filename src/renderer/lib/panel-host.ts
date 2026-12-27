@@ -36,8 +36,8 @@ const names = [
 export function panelEnvironment(locale: "zh" | "en", embedded: boolean): PanelEnvironment {
   const style = getComputedStyle(document.documentElement);
   const theme = Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name).trim()]));
-  // 外层跟随所在面板，终端和文件代码区仍可使用原来的纯色底。
-  theme["--tn-surface-panel"] = theme[embedded ? "--tn-surface-sidebar" : "--tn-surface-app"]!;
+  // 整页透出宿主窗口的背景，插件拿不到本机背景图片。嵌入面板仍沿用侧栏底色。
+  theme["--tn-surface-panel"] = embedded ? theme["--tn-surface-sidebar"]! : "transparent";
   return {
     locale,
     appearance: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
