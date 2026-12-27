@@ -152,7 +152,7 @@ test("真实 daemon · 还没有项目时，侧栏直接给出添加按钮", asy
     await expect(hint).toBeVisible();
     await shot(page, "tasks-no-project");
     await pickFolder(electron(), folder);
-    await nav(page).getByRole("button", { name: "添加项目", exact: true }).click();
+    await nav(page).getByText("添加项目", { exact: true }).click();
     await expect(hint).toBeHidden();
     await expect(group(page, "项目 first")).toBeVisible();
     await expect(page.getByRole("main").getByRole("button", { name: "first", exact: true })).toBeVisible();
@@ -188,7 +188,7 @@ test("真实 daemon · 本机派出的子任务直接出现在侧栏，添加项
       await shot(page, "tasks-real-delegated");
 
       await pickFolder(electron(), extra);
-      await page.getByRole("button", { name: "在 本机 上添加项目" }).click();
+      await nav(page).getByRole("button", { name: "添加项目", exact: true }).click();
       await expect(page.getByRole("main").getByRole("button", { name: "extra", exact: true })).toBeVisible();
       await expect(group(page, "项目 extra")).toBeVisible();
 
