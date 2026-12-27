@@ -60,6 +60,62 @@ test("模拟 daemon · 新建搭档：必须选定模型，重名当场提示，
   });
 });
 
+test("模拟 daemon · 没保存就离开会提示，点回去或重新打开内容都在，可以放弃", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await openPartners(page);
+    const view = settings(page);
+    const prompt = view.getByRole("textbox", { name: "提示词" });
+    const notice = page.getByText("搭档还没保存");
+    // 没改过就离开，不提示。
+    await partners(page).first().getByRole("button").click();
+    const saved = await prompt.inputValue();
+    await page.keyboard.press("Escape");
+    await expect(partners(page)).toHaveCount(3);
+    await expect(notice).toHaveCount(0);
+
+    // 改到一半换到别的设置，点“回去”接着改。
+    await partners(page).first().getByRole("button").click();
+    await prompt.fill("写到一半");
+    await page.getByRole("group", { name: "设置分类" }).getByRole("button", { name: "通用", exact: true }).click();
+    await expect(notice).toBeVisible();
+    await page.getByRole("button", { name: "回去", exact: true }).click();
+    await expect(prompt).toHaveValue("写到一半");
+    await view.getByRole("button", { name: "放弃修改" }).click();
+    await expect(prompt).toHaveValue(saved);
+
+    // 新建的同样留着，保存后不再提示。
+    await page.keyboard.press("Escape");
+    await view.getByRole("button", { name: "新建", exact: true }).click();
+    await view.getByRole("textbox", { name: "名称" }).fill("没填完");
+    await page.keyboard.press("Escape");
+    await expect(notice).toBeVisible();
+    await view.getByRole("button", { name: "新建", exact: true }).click();
+    await expect(view.getByRole("textbox", { name: "名称" })).toHaveValue("没填完");
+
+    // 重新启动后仍在。
+    await page.reload();
+    await openPartners(page);
+    await view.getByRole("button", { name: "新建", exact: true }).click();
+    await expect(view.getByRole("textbox", { name: "名称" })).toHaveValue("没填完");
+    await view.getByRole("button", { name: "放弃修改" }).click();
+    await page.keyboard.press("Escape");
+
+    // 点了保存没等结果就离开：保存成功后不再留草稿，也不再提示。
+    await partners(page).first().getByRole("button").click();
+    await prompt.fill("改好了");
+    await view.getByRole("button", { name: "保存" }).evaluate((save: HTMLElement) => {
+      save.click();
+      [...document.querySelectorAll<HTMLElement>('[role="group"][aria-label="设置分类"] button')].find((item) => item.textContent === "通用")!.click();
+    });
+    await expect(notice).toHaveCount(0);
+    await page.getByRole("group", { name: "设置分类" }).getByRole("button", { name: "搭档", exact: true }).click();
+    await partners(page).first().getByRole("button").click();
+    await expect(prompt).toHaveValue("改好了");
+    await expect(view.getByRole("button", { name: "放弃修改" })).toHaveCount(0);
+  });
+});
+
 test("模拟 daemon · 删除搭档先确认，全部删掉后是空状态，不支持的电脑说明要更新", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
