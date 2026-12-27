@@ -37,7 +37,7 @@ function readConfig() {
 /** 设计版只有演示数据，除了正式版的规则，也不能带邮箱、真实 daemon 和正式更新的代码。 */
 function scanDesign(appKey) {
   // 许可证里的作者邮箱、示例域名和 .local 的 SSH 示例地址除外，ex-ample.com 出自 Markdown 解析库的注释。
-  const email = /^(?!.*\bCopyright\b).*[\w+-]@(?!(?:example\.(?:com|org)|ex-ample\.com)\b)(?:[\w-]+\.)+(?!local\b)[a-z]{2,}\b/i;
+  const email = /^(?!.*\bCopyright\b).*[\w+-]@(?!(?:(?:[\w-]+\.)*example\.(?:com|org)|ex-ample\.com)\b)(?:[\w-]+\.)+(?!local\b)[a-z]{2,}\b/i;
   const rules = [...checks, ["邮箱", email]];
   const mainRules = [...rules, ["真实 daemon 或正式更新的代码", /\.tenon\/|daemon start|tenon-releases/]];
   const root = join(desktop, "out-design");
