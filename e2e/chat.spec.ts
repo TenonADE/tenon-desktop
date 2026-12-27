@@ -9,6 +9,23 @@ const open = (page: Page, title: string) => nav(page).getByText(title, { exact: 
 const showOlder = (page: Page) => nav(page).getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
 const heading = (page: Page, title: string) => page.getByRole("heading", { level: 1, name: title });
 
+test("模拟 daemon · 自己的长消息靠右，最宽为助手卡片的七成", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
+    await send(page, "整理一下这次的改动，分别列出已完成的工作和还要确认的内容。".repeat(4));
+    const mine = feed(page).locator(".bg-mine").last();
+    const reply = feed(page).locator(".tn-card").last();
+    await expect(reply).toBeVisible();
+    for (const width of [1280, 760]) {
+      await page.setViewportSize({ width, height: 820 });
+      const [bubble, card] = await Promise.all([mine.boundingBox(), reply.boundingBox()]);
+      expect(Math.abs(bubble!.width - card!.width * 0.7)).toBeLessThan(1);
+      expect(Math.abs(bubble!.x + bubble!.width - card!.x - card!.width)).toBeLessThan(1);
+    }
+  });
+});
+
 test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开，其他电脑上的也能打开，找不到的只显示标题", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();

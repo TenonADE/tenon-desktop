@@ -27,7 +27,7 @@ function ImageTile({ hostId, image, single, onOpen }: { hostId: string; image: I
     <button
       ref={ref} type="button" aria-label={t("attach.view", { name: image.name })} title={error ?? image.name} onClick={onOpen}
       className={cn(
-        "grid shrink-0 place-items-center overflow-hidden rounded-lg bg-sunken shadow-1 text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus",
+        "grid max-w-full shrink-0 place-items-center overflow-hidden rounded-lg bg-sunken shadow-1 text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus",
         single ? "h-40 w-56" : "size-28",
       )}
     >
@@ -68,9 +68,9 @@ export function MessageAttachments({ hostId, attachments, align = "end" }: {
   const files = attachments.filter((item) => !isImage(item));
   const end = align === "end";
   return (
-    <div role="group" aria-label={t("attach.list")} className={cn("flex flex-col gap-2", end ? "max-w-[80%] items-end" : "max-w-full items-start")}>
+    <div role="group" aria-label={t("attach.list")} className={cn("flex flex-col gap-2", end ? "tn-mine-width items-end" : "max-w-full items-start")}>
       {images.length > 0 && (
-        <div className={cn("flex flex-wrap gap-2", end && "justify-end")}>
+        <div className={cn("flex max-w-full flex-wrap gap-2", end && "justify-end")}>
           {images.map((image, index) => (
             <ImageTile key={image.id} hostId={hostId} image={image} single={images.length === 1} onOpen={() => openImage(hostId, images, index)} />
           ))}
