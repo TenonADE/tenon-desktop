@@ -1,7 +1,7 @@
 // 搭档：在某个 Agent 上预设好的分工，由所选电脑保存，供派活时使用。一级页是列表，新建和编辑共用二级页。
 import type { Partner, SessionConfig } from "@tenonade/protocol";
 import { PlusIcon } from "@phosphor-icons/react";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { AssistantField, useAssistantSummary } from "@/components/composer/assistant-picker";
 import { PermissionField } from "@/components/composer/permission-menu";
 import { HarnessMark } from "@/components/harness-mark";
@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { fieldClass, inputClass } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
-import { useT } from "@/i18n";
+import { toastManager } from "@/components/ui/toast";
+import { t as translate, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { RequestError } from "@/lib/client";
 import { discoveryHint } from "@/lib/runtime-status";
 import { effortOf, findModel, mergeConfig, modesOf, optionValue, withOption } from "@/lib/session-config";
 import { errorCode, errorText, removePartner, savePartner } from "@/state/actions";
+import { openPartner, partnerKey, setPartnerDraft, usePartnerDrafts, type PartnerDraft } from "@/state/partner-drafts";
 import { ROLE_LIMIT, roleValue } from "@/state/role-drafts";
 import type { HostState } from "@/state/store";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
@@ -119,19 +121,34 @@ function RemoveButton({ name, disabled, onRemove }: { name: string; disabled: bo
 const configGone = (error: unknown) =>
   errorCode(error) === "InvalidSessionConfig" || (error instanceof RequestError && error.error.type === "UnsupportedCapability");
 
+const contentOf = ({ name, runtimeId, config, description = "", instructions = "" }: PartnerDraft) =>
+  JSON.stringify([name, runtimeId, config, description, instructions]);
+
 /** 二级页：省略 partner 时是新建。打开后别处的修改不覆盖正在填的内容。 */
 export function PartnerDetail({ host, partner, onBack }: { host: HostState; partner?: Partner | undefined; onBack(): void }) {
   const t = useT();
+  const key = partnerKey(host.id, partner?.id);
   // 保存失败后重试仍是同一个，不会多建。
-  const [id] = useState(() => partner?.id ?? crypto.randomUUID());
+  const [original] = useState<PartnerDraft>(() => partner ?? { id: crypto.randomUUID(), name: "", runtimeId: host.runtimes[0]?.id, config: {} });
+  const [draft, setDraft] = useState(() => usePartnerDrafts.getState()[key] ?? original);
+  const { id, name, runtimeId, config, description = "", instructions = "" } = draft;
+  const edit = (change: Partial<PartnerDraft>) => setDraft((now) => ({ ...now, ...change }));
+  const changed = contentOf(draft) !== contentOf(original);
   const nameId = useId();
-  const [name, setName] = useState(partner?.name ?? "");
-  const [runtimeId, setRuntimeId] = useState(partner?.runtimeId ?? host.runtimes[0]?.id);
-  const [config, setConfig] = useState<SessionConfig>(partner?.config ?? {});
-  const [description, setDescription] = useState(partner?.description ?? "");
-  const [instructions, setInstructions] = useState(partner?.instructions ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+
+  // 从哪里离开都留下没保存的内容，并提示回去。
+  const unsaved = useRef<PartnerDraft>(undefined);
+  useEffect(() => { unsaved.current = changed ? draft : undefined; }, [changed, draft]);
+  useEffect(() => () => {
+    setPartnerDraft(key, unsaved.current);
+    if (!unsaved.current) return;
+    const toast = toastManager.add({
+      title: translate("partner.left"), description: translate("partner.leftHint"),
+      actionProps: { children: translate("agent.roleBack"), onClick: () => { toastManager.close(toast); openPartner(host.id, partner?.id); } },
+    });
+  }, [key, host.id, partner?.id]);
 
   const online = host.connection.status === "open";
   const runtime = host.runtimes.find((item) => item.id === runtimeId);
@@ -144,13 +161,14 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
   const nameError = extra > 0 ? t("agent.roleOver", { count: extra })
     : host.partners?.some((other) => other.id !== id && other.name.toLowerCase() === trimmed.toLowerCase()) ? t("partner.sameName") : undefined;
   const ready = online && trimmed && !nameError && runtimeId && !missing && lengthOf(description) <= DESCRIPTION_LIMIT && lengthOf(instructions) <= ROLE_LIMIT;
-  const changeConfig = (change: SessionConfig) => setConfig(mergeConfig(config, change));
+  const changeConfig = (change: SessionConfig) => edit({ config: mergeConfig(config, change) });
 
   const run = async (action: () => Promise<unknown>, failed: "agent.roleFailed" | "partner.removeFailed") => {
     setBusy(true);
     setError(undefined);
     try {
       await action();
+      unsaved.current = undefined;
       onBack();
     } catch (failure) {
       setError(t(failed, { reason: configGone(failure) ? t("partner.configGone") : errorText(failure) }));
@@ -182,7 +200,7 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
             <div className="w-64">
               <input
                 aria-label={t("agent.name")} aria-describedby={nameId} aria-invalid={!!nameError} autoFocus={!partner} placeholder={t("agent.namePlaceholder")} value={name}
-                onChange={(event) => setName(event.target.value)} className={cn(inputClass, "w-full")}
+                onChange={(event) => edit({ name: event.target.value })} className={cn(inputClass, "w-full")}
               />
               {nameError && <p id={nameId} role="status" className="mt-1 text-meta text-status-error">{nameError}</p>}
             </div>
@@ -190,7 +208,7 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
           <SettingsRow label={t("agent.model")} hint={(runtime && discoveryHint(runtime)) ?? (missing && <span className="text-status-waiting">{missing}</span>)}>
             <AssistantField
               hostId={host.id} picked={{ runtimeId }} runtime={runtime} config={config} fixed remotes={false}
-              onPick={(choice) => { setRuntimeId(choice.runtimeId); setConfig({}); }} onChange={changeConfig}
+              onPick={(choice) => edit({ runtimeId: choice.runtimeId, config: {} })} onChange={changeConfig}
             />
           </SettingsRow>
           <SettingsRow label={t("mode.title")} hint={t("partner.modeHint")}>
@@ -200,15 +218,19 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
           </SettingsRow>
           <TextField
             label={t("partner.description")} hint={t("partner.descriptionHint")} placeholder={t("partner.descriptionPlaceholder")}
-            limit={DESCRIPTION_LIMIT} className="min-h-14" value={description} onChange={setDescription}
+            limit={DESCRIPTION_LIMIT} className="min-h-14" value={description} onChange={(text) => edit({ description: text })}
           />
           <TextField
             label={t("partner.instructions")} hint={t("partner.instructionsHint")} placeholder={t("partner.instructionsPlaceholder")}
-            limit={ROLE_LIMIT} className="min-h-28" value={instructions} onChange={setInstructions}
+            limit={ROLE_LIMIT} className="min-h-28" value={instructions} onChange={(text) => edit({ instructions: text })}
           />
         </SettingsGroup>
         {error && <p role="alert" className="selectable mb-3 px-1 text-meta wrap-break-word text-status-error">{error}</p>}
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-2">
+          {changed && <>
+            <span role="status" className="mr-auto px-1 text-meta text-fg-muted">{t("agent.roleUnsaved")}</span>
+            <Button variant="ghost" onClick={() => { setDraft(original); setError(undefined); }}>{t("agent.roleDiscard")}</Button>
+          </>}
           <Button type="submit" variant="primary" disabled={!ready}>{busy && <Spinner />}{t("display.save")}</Button>
         </div>
       </fieldset>
