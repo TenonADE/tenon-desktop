@@ -100,6 +100,11 @@
   scrollbar-color: var(--tn-border-strong) transparent;
 }
 
+/* 虚拟列表逐行裁切绘制内容。把裁切边界扩到行间留白，保留气泡和回复卡片的阴影。 */
+.tn-feed :has(> .tn-lane) {
+  overflow-clip-margin: var(--tn-space-8);
+}
+
 /* 跳到某一步时直接展开，不等动画，位置才算得准。 */
 .tn-feed[data-jump] * {
   transition: none !important;

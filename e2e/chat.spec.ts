@@ -56,6 +56,9 @@ test("模拟 daemon · 切换对话后回到上次看到的地方，原来在末
     const bottom = page.getByRole("button", { name: /^回到底部/ });
     await open(page, long);
     await expect.poll(() => fromEnd(page)).toBe(0);
+    // 每行的绘制边界要留出阴影，不能靠加高消息来补间距。
+    const bubbleRow = feed(page).locator(".tn-lane").filter({ hasText: "第 80 个包" }).locator("..");
+    await expect(bubbleRow).toHaveCSS("overflow-clip-margin", "8px");
     await feed(page).hover();
     for (const by of [-2600, -1900]) {
       await page.mouse.wheel(0, by);
