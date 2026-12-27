@@ -46,6 +46,11 @@ export function pendingBatch(slice: SessionSlice, box?: Outbox) {
   return openBatch && !box?.items.some((item) => item.answers?.itemId === openBatch) ? openBatch : undefined;
 }
 
+// 导入的历史在每台电脑上都算已读，续聊会另起一个 Run。
+function importedTurn({ latestTurn, session }: SessionSlice) {
+  return !!session?.importedRunId && latestTurn?.runId === session.importedRunId;
+}
+
 /** 从会话状态取出 deriveRowStatus 需要的事实。readSeq 是用户上次看过这个会话时的 cursor。后台工作要遍历历史条目，可以先不查。 */
 export function rowFacts(slice: SessionSlice, readSeq: number, background = hasBackgroundWork(slice), box?: Outbox): RowFacts {
   const running = slice.activeTurnId !== undefined;
@@ -57,7 +62,7 @@ export function rowFacts(slice: SessionSlice, readSeq: number, background = hasB
     interrupted: ended?.status === "cancelled",
     background,
     starting: !slice.runStarted || slice.sending,
-    unread: ended?.status === "completed" && ended.seq > readSeq,
+    unread: ended?.status === "completed" && ended.seq > readSeq && !importedTurn(slice),
   };
 }
 
@@ -78,5 +83,5 @@ export function waitsForUser(slice: SessionSlice, id: string): boolean {
 export function needOf(slice: SessionSlice, readSeq: number, box?: Outbox): "waiting" | "error" | undefined {
   if (pendingBatch(slice, box) || slice.pendingRequests.some((id) => !reviewing(slice, id))) return "waiting";
   const { activeTurnId, lastTurn } = slice;
-  return activeTurnId === undefined && lastTurn?.status === "failed" && lastTurn.seq > readSeq ? "error" : undefined;
+  return activeTurnId === undefined && lastTurn?.status === "failed" && lastTurn.seq > readSeq && !importedTurn(slice) ? "error" : undefined;
 }

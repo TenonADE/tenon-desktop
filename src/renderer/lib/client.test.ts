@@ -361,7 +361,7 @@ describe("跨机能力协商", () => {
     expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
-      remoteRun: false, agentApproval: false, sessionCollaboration: false,
+      remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
       attachments: false, sessionImages: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
@@ -374,6 +374,7 @@ describe("跨机能力协商", () => {
     for (const command of [{ type: "ListUsageRequests" }, { type: "GetContextSettings" }, { type: "ListRemoteProjects" },
       { type: "GetUpdateStatus" }, { type: "StartUpdate", updateId: "u", component: "daemon", targetVersion: "0.2.0" }, { type: "GetLogStatus" }, { type: "ClearLogs" }, { type: "SetTestLogging", enabled: true },
       { type: "UpdateDevice", name: "a" }, { type: "UpdateProject", projectId: "p", icon: null },
+      { type: "ListImportableSessions", projectId: "p" }, { type: "ImportSession", projectId: "p", runtimeId: "r", nativeSessionId: "s" },
       { type: "SearchMessages", query: "a", limit: 1 }, { type: "SetSuperAgentSettings", sessionId: "s", agentApproval: null }] as const) {
       await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
     }
@@ -387,7 +388,7 @@ describe("跨机能力协商", () => {
     await settle();
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
-      remoteRun: false, agentApproval: false, sessionCollaboration: false,
+      remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
       attachments: false, sessionImages: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,

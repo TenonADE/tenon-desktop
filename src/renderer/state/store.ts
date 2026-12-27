@@ -444,6 +444,9 @@ export function canAddProject(state: AppState, hostId: string = LOCAL_HOST): boo
     (hostId === LOCAL_HOST || host.features.projectDirectories);
 }
 
+export const canImportSession = (host: HostState, project?: Project) =>
+  !!project && !isScratch(project) && host.connection.status === "open" && host.features.sessionImport;
+
 /** 本机的插件都能启停。其他电脑只能启停内置插件，且双方都要支持。 */
 export const canTogglePlugin = (host: HostState, plugin: PluginInfo) =>
   host.id === LOCAL_HOST || (!!plugin.builtin && host.features.builtinPlugins);

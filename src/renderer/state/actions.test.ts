@@ -2,14 +2,17 @@
 import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  importSession, listImportableSessions,
   archiveSessions, createPairingOffer, createSuperAgent, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setAgentApproval, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { toastManager } from "../components/ui/toast";
 import { isResult } from "../lib/topics";
 import { connections } from "./connections";
 import { setInput } from "./outbox";
-import { currentPeer } from "./session-reducer";
-import { isSuperAgent, useApp } from "./store";
+import { snapshotOf } from "../lib/mock/mock-daemon";
+import { needOf, rowFacts } from "../lib/row-status";
+import { currentPeer, sliceFromSnapshot } from "./session-reducer";
+import { canImportSession, isSuperAgent, selectRowStatus, useApp } from "./store";
 
 const MACBOOK = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 const onMacbook = { peerId: MACBOOK };
@@ -29,6 +32,35 @@ beforeAll(async () => {
   await until(() => useApp.getState().hosts.local.remoteRuntimes.length > 0 && useApp.getState().sessionOrder.length > 0);
 });
 afterAll(() => { stopClients(); vi.unstubAllGlobals(); });
+
+it("只有在线且支持导入的电脑才在已添加的项目上显示入口", () => {
+  const { local } = useApp.getState().hosts;
+  const project = local.projects.find(({ id }) => id === "p-tenon")!;
+  expect(canImportSession(local, project)).toBe(true);
+  expect(canImportSession(local, { ...project, kind: "scratch" })).toBe(false);
+  expect(canImportSession(local, undefined)).toBe(false);
+  expect(canImportSession({ ...local, connection: { status: "closed" } }, project)).toBe(false);
+  expect(canImportSession({ ...local, features: { ...local.features, sessionImport: false } }, project)).toBe(false);
+});
+
+it("导入工作树的历史，回放和快照都算已读，续聊另算", async () => {
+  const list = () => listImportableSessions("local", "p-tenon", new AbortController().signal);
+  const row = (await list()).sessions.find((entry) => entry.worktree)!;
+  const { id, projectId } = await importSession("local", "p-tenon", row);
+  expect(projectId).toBe("p-tenon-ui");
+  await until(() => useApp.getState().sessions[id]?.stream === "live");
+  const daemon = connections.get("local")!.demo!;
+  const log = daemon.sessions.get(id)!.log;
+  for (const slice of [useApp.getState().sessions[id]!, sliceFromSnapshot(snapshotOf(id, log))]) {
+    expect(slice.lastTurn?.status).toBe("completed");
+    expect(rowFacts(slice, 0).unread).toBe(false);
+    expect(needOf({ ...slice, lastTurn: { status: "failed", seq: slice.cursor } }, 0)).toBeUndefined();
+  }
+  expect((await list()).sessions).not.toContainEqual(row);
+  const { turn } = daemon.startTurn(id, "继续", undefined, false);
+  daemon.endTurn(id, turn.id, "completed");
+  await until(() => selectRowStatus(useApp.getState(), id) === "unread");
+});
 
 describe("远端 Run 的界面动作", () => {
   it("选中其他电脑上的 Runtime 后，新会话带 remote 并在那台电脑上运行", async () => {

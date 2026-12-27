@@ -18,6 +18,7 @@ import { AddHostDialog, RemoveHostDialog, RemoveProjectDialog } from "./computer
 import { DirectoryDialog } from "./computers/directory-dialog";
 import { ConnectHostDialog } from "./connect-host-dialog";
 import { HistoryDialog } from "./history-dialog";
+import { ImportDialog } from "./import-dialog";
 import { Home } from "./home";
 import { Lightbox } from "./lightbox";
 import { RemotePill } from "./remote-pill";
@@ -227,6 +228,7 @@ export function AppShell() {
       <NewAgentDialog />
       <CommandPalette />
       <HistoryDialog />
+      <ImportDialog />
       <Lightbox />
     </Frame>
   );
