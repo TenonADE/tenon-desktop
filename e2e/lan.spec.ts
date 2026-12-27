@@ -59,7 +59,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const mdns = await mdnsSees(port);
       console.log("LAN", ip, "mDNS", mdns ? "available" : "unavailable, using pairing address");
       // 即使远端正在广播，侧栏不列出未配对的电脑。
-      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["本机"]);
+      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["项目"]);
       await openAddComputer(page);
       const input = page.getByLabel("配对链接", { exact: true });
       await input.fill("invalid");
@@ -77,8 +77,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await page.keyboard.insertText(url.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
       await expect(nav.getByText("tenon-remote")).toBeVisible();
-      await expect(nav.getByText("tenon-local")).toBeVisible();
-      await expect(nav.getByRole("group", { name: computerName })).toContainText("tenon-remote");
+      await expect(nav.getByRole("group", { name: "本机", exact: true }).getByText("tenon-local")).toBeVisible();
+      await expect(nav.getByRole("group", { name: computerName, exact: true })).toContainText("tenon-remote");
       await page.getByRole("button", { name: `${computerName} 的更多操作` }).click();
       await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
       await shot(page, "lan-hosts");
@@ -124,8 +124,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await stop(daemon, "SIGKILL");
       const banner = page.getByRole("status").filter({ hasText: "正在重连" });
       await expect(banner).toContainText(computerName);
-      await expect(nav.getByText("tenon-local")).toBeVisible();
-      await expect(nav.getByText(title)).toBeVisible();
+      await expect(nav.getByRole("group", { name: "本机", exact: true }).getByText("tenon-local")).toBeVisible();
+      await expect(nav.getByRole("group", { name: computerName, exact: true }).getByText(title)).toBeVisible();
       expect(tenon(home, "session", "list").sessions).toHaveLength(0);
       await shot(page, "lan-disconnected");
       // 组播可用时换端口，旧地址必然失败，必须用 mDNS 找到新地址并用原密钥重连。
@@ -196,7 +196,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
         await window.tenon!.removeHost(host!.id);
       });
       expect(await reopened.evaluate(() => window.tenon!.listHosts())).toEqual([]);
-      await expect(reopened.getByRole("navigation").getByText("tenon-local")).toBeVisible();
+      await expect(reopened.getByRole("navigation").getByRole("group", { name: "项目", exact: true }).getByText("tenon-local")).toBeVisible();
       await expect(reopened.getByRole("navigation").getByText(title)).toHaveCount(0);
       console.log("LAN ports", port, "→", restartPort, "· allow · cursor", before.length, "→", after.length,
         "· reopen · revoke · remove OK");
