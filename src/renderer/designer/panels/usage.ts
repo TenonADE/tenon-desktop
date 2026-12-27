@@ -67,6 +67,9 @@ function rowsOf(daemon: MockDaemon): Row[] {
   return rows;
 }
 
+/** 状态页用：扫描停在一半（有或没有总数）、价格一直在更新、有记录缺项目和模型。 */
+export const usageDemo = new WeakMap<MockDaemon, "scanning" | "counting" | "updating" | "blank">();
+
 interface Machine { rows: Row[]; scan: Scan; timer?: ReturnType<typeof setInterval> }
 const machines = new WeakMap<MockDaemon, Machine>();
 let prices = { updating: false, at: Date.parse(pricing.at), failed: false };
@@ -78,7 +81,11 @@ async function pack(rows: Row[]): Promise<string> {
 
 export const openUsage: OpenProcess = ({ daemon }, push) => {
   let machine = machines.get(daemon);
-  if (!machine) machines.set(daemon, machine = { rows: rowsOf(daemon), scan: { running: false, done: 0, total: 0, failed: 0 } });
+  if (!machine) {
+    const rows = rowsOf(daemon);
+    if (usageDemo.get(daemon) === "blank") rows.forEach((row, i) => { if (i % 3 === 0) Object.assign(row, { project: null, model: null }); });
+    machines.set(daemon, machine = { rows, scan: { running: false, done: 0, total: 0, failed: 0 } });
+  }
   const own = machine;
   let current = 0;
   let closed = false;
@@ -104,7 +111,10 @@ export const openUsage: OpenProcess = ({ daemon }, push) => {
     const total = own.rows.length ? Math.max(12, Math.round(own.rows.length / 9)) : 0;
     const slow = daemon["device"]!.name === "MacBook";
     own.scan = { running: true, done: 0, total, failed: 0, at: own.scan.at };
+    const held = usageDemo.get(daemon);
+    if (held === "scanning" || held === "counting") own.scan = { ...own.scan, done: Math.round(total * 0.4), total: held === "counting" ? 0 : total };
     void status();
+    if (held === "scanning" || held === "counting") return;
     let step = 0;
     own.timer = setInterval(() => {
       if (++step < (slow ? 24 : 12)) {
@@ -133,6 +143,7 @@ export const openUsage: OpenProcess = ({ daemon }, push) => {
         case "updatePrices":
           prices = { ...prices, updating: true, failed: false };
           void priceStatus();
+          if (usageDemo.get(daemon) === "updating") return;
           setTimeout(() => {
             const { failing } = useDemo.getState();
             prices = { updating: false, failed: failing, at: failing ? prices.at : Date.now() };

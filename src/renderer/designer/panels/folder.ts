@@ -3,7 +3,7 @@ import type { Entry } from "../../../../../plugins/files/src/messages";
 import type { Repo } from "./repo";
 
 /** 文字直接存，其余只存种类和大小。图片的 data 是 Base64。 */
-export type Content = string | { kind: "image" | "binary" | "large" | "denied"; size: number; data?: string };
+export type Content = string | { kind: "image" | "binary" | "large" | "denied"; size: number; data?: string; reason?: "special" | "failed" };
 export type Tree = ReadonlyMap<string, Content>;
 
 export const HOME = "/Users/demo";

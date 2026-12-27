@@ -110,6 +110,8 @@ export interface StatePreparation {
   replies: MainReply[];
   /** 窗口内容的宽高，省略时恢复原来的大小。 */
   size?: [width: number, height: number];
+  /** 临时换成深色或浅色，省略时用设计师自己的。 */
+  appearance?: "light" | "dark";
 }
 
 export interface DesignBridge {

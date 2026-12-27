@@ -52,7 +52,7 @@ export const openFiles: OpenProcess = ({ folder: opened }, post) => {
     const content = folder.work.get(path);
     if (type === "open") preview = { path, content };
     if (content === undefined) return failed(folder.list(path) ? "directory" : "missing", path);
-    if (typeof content !== "string" && content.kind === "denied") return failed("denied", path);
+    if (typeof content !== "string" && content.kind === "denied") return failed(content.reason ?? "denied", path);
     const bytes = bytesOf(content);
     const kind = typeof content === "string" ? extension(path) in IMAGE_TYPES ? "image" : "text" : content.kind as "image" | "binary" | "large";
     push({ type: "file", id, path, kind, size: typeof content === "string" ? bytes.length : content.size });

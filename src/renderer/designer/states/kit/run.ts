@@ -33,8 +33,8 @@ export const clearSeen = () => ownStorage().removeItem(SEEN_KEY);
 // —— 换状态 ——
 
 export async function enterState(id: string): Promise<void> {
-  const { main = [], size } = allStates().find((state) => state.id === id)!;
-  await window.tenonDesign!.prepare({ replies: main, size });
+  const { main = [], size, appearance } = allStates().find((state) => state.id === id)!;
+  await window.tenonDesign!.prepare({ replies: main, size, appearance });
   sessionStorage.setItem(STATE_KEY, id);
   location.reload();
 }

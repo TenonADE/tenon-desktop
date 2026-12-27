@@ -172,6 +172,11 @@ class Shell {
       this.exit = { code: Number(args[0] ?? 0) };
       return this.state();
     }
+    // 演示“被信号结束”。
+    if (name === "kill") {
+      this.exit = { code: 137, signal: 9 };
+      return this.state();
+    }
     const result = this.run(name, args);
     if (typeof result === "object") return this.start(result);
     if (result) this.write(result.endsWith("\n") || result.endsWith("J") ? result : result + "\n");

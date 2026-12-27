@@ -14,6 +14,8 @@ export interface DesignState {
   switches?: Partial<Omit<DemoSettings, "mode">>;
   /** 窗口内容的宽高，只在窄窗口等情况下才出现的状态用。 */
   size?: [width: number, height: number];
+  /** 只在深色下才出现的状态用，离开后恢复。 */
+  appearance?: "dark";
   /** 替主进程回应 window.tenon 的调用。 */
   main?: MainReply[];
   /** 连接前改数据。界面还没有，不能找元素。 */

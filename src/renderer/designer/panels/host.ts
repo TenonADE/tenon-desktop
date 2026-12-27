@@ -133,11 +133,11 @@ function drop(streamId: string, reason: "closed" | "detached"): boolean {
 }
 
 /** 停用或移除插件时，开着的面板一起结束。 */
-function stop(daemon: MockDaemon, pluginId: string): void {
+export function stopPanels(daemon: MockDaemon, pluginId: string, why = "Plugin stopped"): void {
   for (const [streamId, stream] of streams) {
     if (stream.daemon !== daemon || stream.pluginId !== pluginId) continue;
     drop(streamId, "detached");
-    daemon["deliver"](stream.connection, { type: "StreamEnd", streamId, reason: "Plugin stopped" });
+    daemon["deliver"](stream.connection, { type: "StreamEnd", streamId, reason: why });
   }
 }
 
@@ -195,8 +195,8 @@ export function handlePanel(daemon: MockDaemon, local: boolean, connection: Conn
       if (!drop(command.streamId, "closed")) throw commandError("StreamNotFound", "Unknown stream");
       return { type: "Ok" };
     case "Unsubscribe": return drop(command.streamId, "detached") ? { type: "Ok" } : undefined;
-    case "SetPluginEnabled": if (!command.enabled) stop(daemon, command.pluginId); return;
-    case "RemovePlugin": stop(daemon, command.pluginId); return;
+    case "SetPluginEnabled": if (!command.enabled) stopPanels(daemon, command.pluginId); return;
+    case "RemovePlugin": stopPanels(daemon, command.pluginId); return;
     case "SearchFiles": {
       const { cwd } = contextOf(daemon, local, command);
       if (!cwd) return;

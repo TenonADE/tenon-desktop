@@ -50,14 +50,14 @@ export class Talk {
   tool(tool: Partial<ToolItem> = {}): string {
     const { command = tool.kind && tool.kind !== "execute" ? undefined : "pnpm test" } = tool;
     return this.add({
-      type: "tool", kind: "execute", title: command ?? "工具", rawInput: command ? { command } : {}, locations: [], content: [], output: "", ...(command && { command }), ...tool,
+      type: "tool", kind: "execute", title: command ?? "工具", rawInput: command ? { command } : {}, locations: [], content: [], ...(command && { command, output: "" }), ...tool,
     });
   }
 
   /** 停在等用户批准。tool 是要批准的步骤。 */
   approve({ tool, ...item }: Partial<ApprovalItem> & { tool?: Partial<ToolItem> } = {}): void {
-    const command = tool?.command ?? "pnpm test";
-    const parentItemId = this.tool({ command, ...tool, status: "pending" });
+    const command = tool?.command ?? (tool?.kind && tool.kind !== "execute" ? undefined : "pnpm test");
+    const parentItemId = this.tool({ ...tool, ...(command && { command }), status: "pending" });
     this.wait({ type: "approval", id: this.daemon.id("ask"), turnId: this.turnId, parentItemId, status: "pending", prompt: `运行 \`${command}\``, options: ["allowOnce", "deny"], ...item });
   }
 
@@ -80,11 +80,11 @@ export class Talk {
     this.daemon.endTurn(this.id, this.turnId, status, reason, error);
   }
 
-  /** 一个能打开的附件。.png 会画一张图，其余的内容是 content。 */
-  file(name: string, content = "演示内容\n"): Attachment {
-    let bytes = new TextEncoder().encode(content);
+  /** 一个能打开的附件。.png 会画一张图，其余的内容是 content。content 也可以是图片的字节，见 ../../pictures.ts。 */
+  file(name: string, content: string | Uint8Array<ArrayBuffer> = "演示内容\n"): Attachment {
+    let bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
     const image = name.endsWith(".png");
-    if (image) {
+    if (image && typeof content === "string") {
       const canvas = Object.assign(document.createElement("canvas"), { width: 960, height: 600 });
       const context = canvas.getContext("2d")!;
       const fill = context.createLinearGradient(0, 0, 960, 600);

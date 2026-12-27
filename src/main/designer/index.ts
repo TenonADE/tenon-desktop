@@ -12,6 +12,7 @@ import { effectiveAppearance, exportTheme, type ImportThemeResult, type ThemeSta
 import { initLanguage, languageState, setLanguage, t } from "../language";
 import { blockPanelNetwork, registerPanelScheme, servePanels } from "../panels";
 import { ThemeStore } from "../themes";
+import downloads from "./downloads.jpg?inline";
 import { flushFeedback, pendingFeedback, sendFeedback } from "./feedback";
 import { checkUpdate, cleanStages, confirmUpdate, installUpdate } from "./update";
 
@@ -320,8 +321,12 @@ if (!app.requestSingleInstanceLock()) {
       return demo.logs;
     });
     handle(Channels.hostsList, () => []);
+    // 演示时配对不经过这里，状态里用它演示正在配对和配对失败。
+    handle(Channels.hostsPair, () => {});
     handle(Channels.dialogPickDirectory, () => demo.directories[demo.picked++ % demo.directories.length]);
     handle(Channels.shellOpenDirectory, () => true);
+    // 外链图片不联网，都换成同一张演示图片。
+    handle(Channels.loadExternalImage, () => Buffer.from(downloads.slice(downloads.indexOf(",") + 1), "base64"));
 
     handle(DesignChannels.info, (): DesignInfo => ({ build: __DESIGN_BUILD__, commit: __DESIGN_COMMIT__ }));
     handle(DesignChannels.capture, async (window) => (await window.webContents.capturePage()).toPNG());
@@ -333,6 +338,7 @@ if (!app.requestSingleInstanceLock()) {
       ({ replies } = state);
       demo = initialDemo();
       resize(window, state.size);
+      nativeTheme.themeSource = state.appearance ?? effectiveAppearance(themes.state());
     });
     handle(DesignChannels.hover, ({ webContents }, x: number, y: number) => {
       const zoom = webContents.getZoomFactor();

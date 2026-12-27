@@ -11,6 +11,7 @@ import { useShell } from "../state/shell";
 import { updateHost } from "../state/store";
 import { useDemo, useDesignUpdate } from "./demo";
 import { addCredit, applyEdits, handlePanel, installPlugins, isPanelCommand } from "./panels/host";
+import { keepUnknownFields, readSessionImage } from "./session-images";
 import { beginState, intercept, runState } from "./states/kit/run";
 
 const MINUTE = 60_000;
@@ -64,6 +65,7 @@ let patched = false;
 function patch(): void {
   if (patched) return;
   patched = true;
+  keepUnknownFields();
   const proto = MockDaemon.prototype;
   const { setRuntime } = proto;
   const handle = proto["handle"];
@@ -92,12 +94,17 @@ function patch(): void {
     if (useDemo.getState().failing && !READS.test(command.type) && !isPanelCommand(command.type)) throw commandError("DemoFailure", "演示：操作失败");
     const panel = handlePanel(this, this === local, connection, command);
     if (panel) return panel;
+    // 协议补上 ReadSessionImage 后并进下面的 switch。
+    if ((command.type as string) === "ReadSessionImage") return readSessionImage(this, command);
     switch (command.type) {
       case "GetLogStatus":
       case "SetTestLogging":
       case "ClearLogs": {
         const status: LogStatus = { ...(logs.get(this) ?? { type: "LogStatus", testEnabled: false, sizeBytes: 3_400_000, writeStopped: false }) };
-        if (command.type === "SetTestLogging") status.testEnabled = command.enabled;
+        if (command.type === "SetTestLogging") {
+          status.testEnabled = command.enabled;
+          status.testExpiresAt = command.enabled ? Date.now() + 2 * 60 * MINUTE : undefined;
+        }
         if (command.type === "ClearLogs") status.sizeBytes = 0;
         logs.set(this, status);
         return status;
@@ -115,6 +122,8 @@ function patch(): void {
     if (message.type === "Hello") {
       const features = this["options"].features;
       if (features) features.logManagement = true;
+      // 其他电脑是旧版，图片显示成文字。
+      if (features && this === local) Object.assign(features, { sessionImages: true });
       receive.call(this, connection, message);
       if (!daemons.has(this)) join(this);
     } else if (message.type === "Credit") {
@@ -242,9 +251,20 @@ const titleOf = (i: number) =>
   // 中文和英文之间留空格。
   `${VERBS[i % VERBS.length]!}${OBJECTS[(i * 7) % OBJECTS.length]!}${TAILS[(i * 3) % TAILS.length]!}`.replace(/([一-龥])(?=[A-Za-z])/g, "$1 ");
 
+/** 日常使用：正式的演示数据，另外让一条回复带上图片。 */
+function daily(): Host[] {
+  const hosts = createDemoHosts();
+  const d = hosts[0]!.daemon;
+  const { session: { id }, log } = [...d.sessions.values()].find(({ session }) => session.title === "核对发布截图")!;
+  const reply = itemsOf(log).findLast((item) => item.type === "agentMessage")!;
+  d.append(id, { type: "ItemUpdated", item: { ...reply, text: "截图都是最新的，检查表已经补齐。首页和下载页是今天重新截的：\n\n![首页](docs/screens/首页.png) ![下载页](docs/screens/下载页.png)\n\n"
+    + "下载量用的是官网上的图：\n\n![下载量](https://example.com/images/downloads.png)" } });
+  return hosts;
+}
+
 /** 数据很多：在日常使用上加项目、对话、归档和另外两台电脑。 */
 function many(): Host[] {
-  const hosts = createDemoHosts();
+  const hosts = daily();
   const d = hosts[0]!.daemon;
   const now = Date.now();
   const ids = PROJECT_NAMES.map((name, i) => {
@@ -320,7 +340,7 @@ export function designHosts(): Host[] {
   if (!beginState()) checkOnStart();
   daemons.clear();
   signedOut.clear();
-  const hosts = { fresh, started, daily: createDemoHosts, many }[useDemo.getState().mode]();
+  const hosts = { fresh, started, daily, many }[useDemo.getState().mode]();
   local = hosts[0]!.daemon;
   for (const { daemon } of hosts) join(daemon);
   // 启动时就离线的，连接前就不可用。

@@ -190,6 +190,7 @@ function sourcesOf(daemon: MockDaemon, sessionId: string, folder: Folder | undef
     const broken = session.title?.includes("进程退出");
     if (broken) source.lines.push(`{"type":"assistant","content":"测试配置里`);
     source.row.files = [{ name: `${key.split(":")[1]}.jsonl`, size: source.lines.reduce((sum, line) => sum + line.length + 1, 0), lines: source.lines.length, bad: broken ? 1 : 0 }];
+    if (session.title?.includes("认不出")) source.requests = [];
     // 临时对话的记录已经被助手自己清理掉。
     if (session.projectId?.startsWith("p-scratch")) Object.assign(source, { requests: [], lines: [], row: { ...source.row, files: [] } });
   }
@@ -221,7 +222,9 @@ export const openRequests: OpenProcess = ({ daemon, context, folder }, push) => 
   let failOnce = daemon.sessions.get(sessionId)!.session.title?.includes("进程退出");
 
   const list = () => {
-    if (!daemon.sessions.has(sessionId)) return;
+    // 状态页用标题演示一直读不完和认不出的记录。
+    const title = daemon.sessions.get(sessionId)?.session.title;
+    if (!daemon.sessions.has(sessionId) || title?.includes("记录读取中")) return;
     const result = sourcesOf(daemon, sessionId, folder);
     sources = result.sources;
     const rows = sources.flatMap(({ requests }) => requests.map(({ row }) => row)).toSorted((a, b) => a.at! - b.at!);

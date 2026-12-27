@@ -209,7 +209,7 @@ export function createStage(hosts: { id: string; name: string; daemon: MockDaemo
 
   /** 收起的面板宽度是 0，不在里面运行。 */
   async function runInPanel(code: string, what: string): Promise<void> {
-    await until(() => window.tenonDesign!.inPanel(`innerWidth > 0 && ${code}`), `面板里的 ${what}`);
+    await until(() => window.tenonDesign!.inPanel(`!!document.body && innerWidth > 0 && ${code}`), `面板里的 ${what}`);
   }
   const actInPanel = (role: string, name: Name | undefined, nth: number, act: string) => runInPanel(
     `(() => { const node = (${locate})(document, ${JSON.stringify(role)}, ${name instanceof RegExp ? name : JSON.stringify(name)})[${nth}]; if (!node) return false; ${act}; return true; })()`,
@@ -217,6 +217,8 @@ export function createStage(hosts: { id: string; name: string; daemon: MockDaemo
   );
   /** 面板的网页是隔开的，在里面找和操作用这组。文案不在 t 里，按中文写。 */
   const inPanel = {
+    /** 按钮名称说不清时直接在面板里运行一段代码，返回真值算完成。 */
+    run: (code: string) => runInPanel(code, code),
     see: (text: string) => runInPanel(`document.body.innerText.includes(${JSON.stringify(text)})`, `文字 ${text}`),
     click: (role: string, name?: Name, nth = 0) => actInPanel(role, name, nth, `(${pressOn})(node, 0)`),
     fill: (name: Name, text: string, nth = 0) => actInPanel("textbox", name, nth, `(${typeIn})(node, ${JSON.stringify(text)})`),
