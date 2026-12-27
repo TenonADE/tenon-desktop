@@ -188,7 +188,7 @@ test("模拟 daemon · relay：预填域名，普通中转免密钥，完整中�
     await expect(token).toHaveValue("");
     await token.fill("wrong".padEnd(32, "x"));
     await save.click();
-    await expect(settings.getByText(/密钥无效，正在使用普通中转/)).toBeVisible();
+    await expect(settings.getByText(/密钥无效，当前使用普通中转/)).toBeVisible();
     await edit.click();
     await expect(token).toHaveValue("");
     await token.scrollIntoViewIfNeeded();
