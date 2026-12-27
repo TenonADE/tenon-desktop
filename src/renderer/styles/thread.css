@@ -19,6 +19,10 @@
   }
 }
 
+.bg-mine .text-link {
+  color: var(--mine-link, var(--tn-accent-link));
+}
+
 /* 一轮的卡片由几行拼成。每行只画自己这一段阴影：相接的一边先把阴影往外延长，再沿行的边缘裁掉，接缝处才不会变淡或重叠。 */
 .tn-card {
   position: relative;

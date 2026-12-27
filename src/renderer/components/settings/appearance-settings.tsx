@@ -39,7 +39,7 @@ function Preview() {
   return (
     <SettingsGroup title={t("theme.preview")} bodyClassName="p-4">
       <div className="wall flex flex-col gap-2 rounded-md p-4 text-body">
-        <div className="max-w-[76%] self-end rounded-lg bg-mine px-3 py-2 text-fg shadow-1">{t("theme.previewAsk")}</div>
+        <div className="max-w-[76%] self-end rounded-lg bg-mine px-3 py-2 text-fg shadow-mine">{t("theme.previewAsk")}</div>
         <div className="max-w-[88%] self-start rounded-lg bg-raised px-4 py-2 text-fg-body shadow-1">
           <p className="flex h-row min-w-0 items-center gap-2 text-ui">
             <ToolIcon kind="edit" /><span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
