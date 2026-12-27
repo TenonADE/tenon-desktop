@@ -58,6 +58,8 @@ export function errorText(error: unknown, place?: RemotePlace): string {
     if (code === "PermissionDenied") return t("error.permission", { message: message ?? t("error.outOfScope") });
     if (code === "LanListenFailed") return t("error.lanListen", { port: useApp.getState().hosts.local.lanStatus?.port ?? "" });
     if (code === "LanConfigFailed") return t("error.lanConfig");
+    if (code === "PartnerNameTaken") return t("partner.sameName");
+    if (code === "PartnerLimitReached") return t("partner.limit");
     if (code === "RelayTokenRequired") return t("error.relayToken");
     const hint = peerErrorHint(code);
     if (hint) return hint;

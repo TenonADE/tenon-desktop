@@ -13,7 +13,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { discoveryHint } from "@/lib/runtime-status";
 import { effortOf, findModel, mergeConfig, modesOf, optionValue, withOption } from "@/lib/session-config";
-import { errorText, removePartner, savePartner } from "@/state/actions";
+import { errorCode, errorText, removePartner, savePartner } from "@/state/actions";
 import { ROLE_LIMIT, roleValue } from "@/state/role-drafts";
 import type { HostState } from "@/state/store";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
@@ -148,7 +148,7 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
       await action();
       onBack();
     } catch (failure) {
-      setError(t(failed, { reason: errorText(failure) }));
+      setError(t(failed, { reason: errorCode(failure) === "InvalidSessionConfig" ? t("partner.configGone") : errorText(failure) }));
       setBusy(false);
     }
   };
