@@ -1243,7 +1243,7 @@ export async function setRemoteExecution(hostId: string, peerId: string, runtime
 /** 自己和 Agent 聊的普通对话。只有在这里选的才记成上次用的。 */
 function isPlain(state: AppState, id: string): boolean {
   const session = state.sessions[id]?.session;
-  return !!session && session.kind !== "subagent" && !session.topicOf && !isSuperAgent(state, id);
+  return !!session && session.kind !== "subagent" && !session.topicOf && !session.delegatedFrom && !isSuperAgent(state, id);
 }
 
 /** 换 Agent 后的配置：用新 Agent 上次用的。放行方式没记过就沿用原来的，Domo 和话题始终沿用。 */
@@ -1308,7 +1308,7 @@ export async function sendHandoff(id: string): Promise<void> {
   try {
     const session = await c.request({ type: "Handoff", sessionId: id, toRuntimeId: runtimeId, ...(remote && { remote }), config }, requestId);
     if (!active(c)) return;
-    rememberChoice(c.hostId, { runtimeId, remote }, config);
+    if (isPlain(state, id)) rememberChoice(c.hostId, { runtimeId, remote }, config);
     cancelHandoff(id);
     sendFirst(c.hostId, session, id, input, { id: crypto.randomUUID(), text, mentions, ...(attachments && { attachments }) });
     const now = useApp.getState();

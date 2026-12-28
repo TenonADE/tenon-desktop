@@ -1151,6 +1151,19 @@ it("发出消息才记住整套选择，按 Agent 所在的电脑分开；已有
   expect(draftConfig(state())).toEqual(picked);
 });
 
+it("在委派出来的对话里改模型再发，不算上次用的", async () => {
+  const id = local.createSession("p", "r", { delegatedFrom: { sessionId: first, delegationId: "work" } }).id;
+  local.startRun(id);
+  await vi.waitFor(() => expect(state().sessions[id]).toBeDefined());
+  selectSession(id);
+  changeConfig({ modelId: "one" });
+  setInput(id, { text: "换个模型", mentions: [] });
+  await sendInput(id);
+  await vi.waitFor(() => expect(local.received.some((message) => message.type === "Request" && message.command.type === "SendTurn")).toBe(true));
+  await vi.waitFor(() => expect(state().hosts.local.inputs[id]?.text ?? "").toBe(""));
+  expect(useLastChoices.getState().configs).toEqual({});
+});
+
 it("上次用的是其他电脑上的 Agent，新任务仍用它；它不在时用本机的", async () => {
   let online = true;
   const { capabilities } = local.runtimes[0]!;
