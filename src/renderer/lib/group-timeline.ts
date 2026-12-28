@@ -1,5 +1,5 @@
 // 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件和末行。
-import type { AgentMessageItem, DelegatedFrom, ForkPoint, ReasoningItem, Session, SessionItem, SubagentItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, DelegatedFrom, ForkPoint, ReasoningItem, Session, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
 import type { TurnEnd, TurnTime } from "./usage";
 
 export type StepItem = ToolItem | ReasoningItem;
@@ -19,8 +19,7 @@ export type TurnEndItem = {
 };
 /** 这个对话从别的对话分出的地方。inHistory 表示它在展开的前文里，不再往上展开。 */
 export type ForkItem = { type: "fork"; id: string; inHistory: boolean; turnId?: undefined };
-export type SubagentsItem = { type: "subagents"; id: string; turnId: string; agents: SubagentItem[] };
-export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem | TurnEndItem | ForkItem | SubagentsItem;
+export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem | TurnEndItem | ForkItem;
 
 export const hasChanges = (item: SessionItem): item is ToolItem =>
   item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
@@ -77,12 +76,6 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
       const last = out.at(-1);
       if (last?.type === "steps" && last.steps[0]!.turnId === item.turnId) last.steps.push(item);
       else out.push({ type: "steps", id: `steps:${item.id}`, steps: [item] });
-    } else if (item.type === "subagent" && item.status === "completed") {
-      const last = out.at(-1);
-      if (last?.type === "subagents" && last.turnId === item.turnId) last.agents.push(item);
-      else if (last?.type === "subagent" && last.status === "completed" && last.turnId === item.turnId) {
-        out[out.length - 1] = { type: "subagents", id: last.id, turnId: last.turnId, agents: [last, item] };
-      } else out.push(item);
     } else if (item.type === "agentMessage") {
       // 刚开始、还没有文字的回复不占行，也不打断步骤。
       if (!item.text) continue;
@@ -170,6 +163,6 @@ const same = (a: unknown, b: unknown) =>
 /** 每次整理都会产生新的行对象，用内容判断一行有没有变，没变的行不重新渲染。 */
 export function sameRow(a: ThreadItem, b: ThreadItem): boolean {
   if (a === b) return true;
-  if (a.type !== b.type || !["steps", "subagents", "reply", "changes", "turnEnd"].includes(a.type)) return false;
+  if (a.type !== b.type || !["steps", "reply", "changes", "turnEnd"].includes(a.type)) return false;
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => same(a[key as keyof ThreadItem], b[key as keyof ThreadItem]));
 }

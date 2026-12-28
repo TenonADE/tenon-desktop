@@ -736,7 +736,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
           d.startRun(child.id);
           const task = "检查 " + name;
           const work = d.startTurn(child.id, task, undefined, false);
-          const item = { type: "subagent" as const, id, turnId: turn.id, childSessionId: child.id, task, agentName: name };
+          const item = { type: "subagent" as const, id, turnId: turn.id, childSessionId: child.id, task, agentName: name, startedAt: Date.now(), toolCount: 1 };
           d.append(sessionId, { type: "ItemAdded", item: { ...item, status: "running" } });
           await play(d, child.id, work.turn.id, [
             { tool: "execute", title: "检查目录", command: "ls " + name, approval: task, output: "ok", ms: 0 },

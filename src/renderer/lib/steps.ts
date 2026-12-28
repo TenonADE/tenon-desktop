@@ -6,7 +6,7 @@ import { mainCommand, unwrapShell } from "./shell";
 import { tenonTool } from "./tenon-tools";
 import { excerpt, lineCount } from "./text";
 
-const labelOf = (step: StepItem) => (step.type === "tool" ? tenonTool(step) : undefined);
+const labelOf = (step: StepItem) => (step.type === "tool" ? step.title === "wait_agent" ? t("steps.waitAgent") : tenonTool(step) : undefined);
 
 export const kindOf = (step: StepItem): ToolKind => (step.type === "reasoning" ? "think" : labelOf(step) ? "other" : step.kind);
 

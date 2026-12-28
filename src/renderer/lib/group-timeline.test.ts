@@ -39,15 +39,15 @@ it("只给旧记录的第一条消息补开轮时间，插话用自己的发送�
   expect(sentAt({ ...second, startedAt: 3100 }, entries, times)).toBe(3100);
 });
 
-it("同轮连续补录的已完成子 Agent 收成一行，保留结果、顺序和回复末行", () => {
+it("子 Agent 完成后各自占一行，保留结果、顺序和回复末行", () => {
   const done = (id: string, turnId = "t1") => ({
     type: "subagent" as const, id, turnId, childSessionId: id, status: "completed" as const,
     task: "", result: "完成 " + id, reason: "Original subtask text unavailable in native history",
   });
   const batch = Array.from({ length: 7 }, (_, at) => done(String(at)));
   const rows = groupTimeline([say("reply"), ...batch]);
-  expect(rows.map(row => row.type)).toEqual(["reply", "subagents", "turnEnd"]);
-  expect(rows[1]).toMatchObject({ agents: batch });
+  expect(rows.map(row => row.type)).toEqual(["reply", ...batch.map(() => "subagent"), "turnEnd"]);
+  expect(rows.slice(1, -1)).toEqual(batch);
   expect(sameRow(rows[1]!, groupTimeline(batch)[0]!)).toBe(true);
   expect(sameRow(rows[1]!, groupTimeline(batch.slice(1))[0]!)).toBe(false);
   const running = { ...done("r"), status: "running" as const, task: "还在执行" };
