@@ -110,7 +110,7 @@ test("Domo 自己的文件夹点文件名展开本轮补丁，普通项目仍可
       await expect(web(page).locator('[data-path="main.ts"]')).toBeVisible();
       await newAgent(page, "桌面界面", ["notes"], "启用 Domo");
       await send(page, "改一下入口");
-      await card.getByText("main.ts", { exact: true }).click();
+      await card.getByText("src/main.ts", { exact: true }).click();
       await expect(card).toContainText('const name = "Tenon";');
       await expect(card.getByRole("link")).toHaveCount(0);
       await expect(sidebar(page).getByRole("tab", { name: "Git" })).toHaveCount(0);
@@ -153,7 +153,7 @@ test("点文件打开文件面板并定位，Git 图标打开 Git 面板，用�
       await expect(web(page).locator('[data-path="src/main.ts"] [aria-expanded="true"]')).toBeVisible();
       const row = card.getByRole("button", { name: "src/main.ts" });
       await expect(row).toHaveAttribute("aria-expanded", "false");
-      await card.getByText("main.ts", { exact: true }).click();
+      await card.getByText("src/main.ts", { exact: true }).click();
       await expect(row).toHaveAttribute("aria-expanded", "true");
       await expect(card).toContainText('const name = "Tenon";');
       await shot(page, "diff");
