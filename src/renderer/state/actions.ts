@@ -1422,7 +1422,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
     if (now.draft === draft && topic) leaveTopic();
     else if (now.draft === draft) setDraft({ config: undefined, unattended: undefined, group: undefined, autoRuntime: true });
-    // 等它建好时又点了“新对话”，这个开关已经用掉，不留给下一个。
+    // 等它建好时又点了“新对话”，自动批准已经用掉，不留给下一个。
     else if (!topic && !now.draft.topic && now.draft.hostId === draft.hostId) setDraft({ unattended: undefined });
   } catch (error) {
     if (active(c)) toastError(t("error.send"), errorText(error, remotePlace(useApp.getState().hosts[c.hostId], runtimeId, remote?.peerId)));
