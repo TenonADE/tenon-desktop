@@ -38,18 +38,13 @@ try {
 
   # Verify the reverse direction on an isolated test pipe owned by the temporary user.
   $fixture = "tenon-ci-" + [guid]::NewGuid().ToString("N")
+  # CreateProcessWithLogonW limits the entire command line to 1024 characters.
   $server = @"
-`$ErrorActionPreference = 'Stop'
-`$stream = [IO.Pipes.NamedPipeServerStream]::new('$fixture', 'InOut')
-try {
-  `$stream.WaitForConnection()
-  try {
-    if (`$stream.ReadByte() -ne -1) { exit 3 }
-  } catch [IO.IOException] {
-    # The client closed without writing. Windows reports EOF or ERROR_BROKEN_PIPE.
-    if ((`$_.Exception.HResult -band 65535) -notin 109,232,233) { exit 4 }
-  }
-} finally { `$stream.Dispose() }
+`$ErrorActionPreference='Stop'
+`$s=[IO.Pipes.NamedPipeServerStream]::new('$fixture','InOut')
+`$s.WaitForConnection()
+try { if (`$s.ReadByte() -ne -1) { exit 3 } }
+catch [IO.IOException] { if ((`$_.Exception.HResult -band 65535) -notin 109,232,233) { exit 4 } }
 exit 0
 "@
   $command = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($server))

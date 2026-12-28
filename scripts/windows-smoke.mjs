@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { join, dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron } from "@playwright/test";
@@ -57,8 +58,13 @@ async function launch(firstOpen = false) {
     assert.ok(status.running && status.version.startsWith(version + "+"), "No matching local daemon");
     assert.ok(existsSync(join(home, "data/tenon.db")));
     console.log("Installed Tenon", version, "daemon", status.version, "pid", status.pid);
-    if (firstOpen) await onboarding(page);
-    else assert.equal(await page.evaluate(() => window.tenon.getOnboarded()), true);
+    if (firstOpen) {
+      await onboarding(page);
+      const client = await page.evaluate(() => window.tenon.feedbackClient());
+      assert.equal(client.platform, "windows");
+      assert.equal(client.version, version);
+      assert.ok(await page.evaluate(async () => (await window.tenon.feedbackLogs(true)).daemon?.length > 0));
+    } else assert.equal(await page.evaluate(() => window.tenon.getOnboarded()), true);
     return status;
   } finally {
     await closeWindow(app);
@@ -99,6 +105,13 @@ try {
   env.npm_config_offline = "true";
   env.npm_config_prefix = join(home, "npm-output");
   const first = await launch(true);
+  const { Client } = await import(pathToFileURL(join(daemon, "dist/api/client.js")).href);
+  const local = await Client.connect(windowsPipe(home));
+  try {
+    const logs = await local.request({ type: "ReadLogs" }, undefined, AbortSignal.timeout(20000));
+    assert.ok(gunzipSync(Buffer.from(logs.data, "base64")).length > 0, "Missing daemon feedback logs");
+    console.log("Windows feedback metadata and local log export verified without submitting");
+  } finally { local.close(); }
   assert.equal(cli("daemon", "stop", "--force", "--expected-pid", String(first.pid + 1)).pid, first.pid);
   console.log("Refused to stop a different daemon");
   const project = join(home, "中文项目");
