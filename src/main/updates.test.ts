@@ -15,11 +15,11 @@ import type { Logs } from "./logging";
 import { cleanStages, replace, showWhenActive, ssh, updateDaemon, updates } from "./updates";
 
 const electron = vi.hoisted(() => ({ active: true, activated: [] as (() => void)[] }));
-const updateFetch = vi.hoisted(() => vi.fn(globalThis.fetch));
+const updateFetch = vi.hoisted(() => vi.fn<typeof fetch>(globalThis.fetch));
 vi.mock("electron", () => ({
   session: {
     fromPartition: (name: string) => {
-      expect(name).toBe("tenon-updates");
+      if (name !== "tenon-updates") throw new Error("Unexpected partition: " + name);
       return { fetch: updateFetch };
     },
   },
