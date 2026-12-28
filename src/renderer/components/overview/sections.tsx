@@ -1,7 +1,7 @@
 // 任务概览的内容，由几段组成，没有内容的段不显示。卡片和弹层共用。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { DelegationItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
-import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, HandshakeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@/components/ui/icons.gen";
+import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, GitBranchIcon, HandshakeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@/components/ui/icons.gen";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HarnessMark } from "@/components/harness-mark";
@@ -20,7 +20,7 @@ import { hasChanges } from "@/lib/group-timeline";
 import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands, subagentSummary } from "@/lib/overview";
 import { quotaText } from "@/lib/runtime-status";
 import { defaultModelName, findModel } from "@/lib/session-config";
-import { fileChanges, firstLine, relativePath, stepDetail, type FileChange } from "@/lib/steps";
+import { changePath, fileChanges, firstLine, stepDetail, type FileChange } from "@/lib/steps";
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
@@ -102,21 +102,24 @@ function Info({ sessionId }: { sessionId: string }) {
   const openFolder = async (path: string) => {
     if (!await window.tenon?.openDirectory(path)) toastError(t("overview.openFolderFailed"), path);
   };
+  const workspace = session?.workspace ?? project?.repository;
+  const directory = session?.workspace?.path ?? project?.path;
   const scratch = isScratch(project);
   const managed = useApp((state) => managedNames(state)?.join(t("common.listSep"))) || undefined;
   return (
     <Section id="info" title={t("overview.info")}>
-      {project && (
-        <>
-          <Row icon={<ProjectIcon project={project} className="size-icon" />} label={t(managed ? "composer.managed" : "overview.project")}>{managed ?? (scratch ? t("sessions.noProject") : project.name)}</Row>
-          <Row
-            icon={<ProjectIcon open className="size-icon" />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
-            onClick={local ? () => void openFolder(project.path) : undefined}
-            value={local && <ArrowSquareOutIcon aria-hidden className="size-icon-sm opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
-          >
-            <FilePath path={project.path} />
-          </Row>
-        </>
+      {project && directory && (
+        <Row
+          icon={<ProjectIcon project={project} className="size-icon" />}
+          label={t(local ? "overview.openFolder" : managed ? "composer.managed" : "overview.project")} title={directory}
+          onClick={local ? () => void openFolder(directory) : undefined}
+          value={local && <ArrowSquareOutIcon aria-hidden className="size-icon-sm" />}
+        >
+          {managed ?? (scratch ? t("sessions.noProject") : project.name)}
+        </Row>
+      )}
+      {workspace?.worktree && workspace.branch && (
+        <Row icon={<GitBranchIcon />} title={workspace.branch}>{workspace.branch}</Row>
       )}
       <Row icon={<HostIcon hostId={hostId} className="size-icon" />} label={t("overview.computer")}><span className="truncate">{computer}</span><LocalMark hostId={hostId} className="ml-1.5" /></Row>
       <Row icon={<HarnessMark name={assistant} />} label={t("overview.assistant")}
@@ -170,7 +173,7 @@ function Files({ sessionId }: { sessionId: string }) {
       leave();
       if (!openTarget({ type: "diff", path: file.path })) feed.reveal?.(lastEdit(edits, file.path)!.id);
     }}>
-      <FilePath path={relativePath(file.path, root)} />
+      <FilePath path={changePath(file.path, root)} />
     </Row>
   );
   return (

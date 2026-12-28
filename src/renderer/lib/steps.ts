@@ -14,6 +14,20 @@ export const kindOf = (step: StepItem): ToolKind => (step.type === "reasoning" ?
 export const relativePath = (path: string, root: string | undefined) =>
   root && path.startsWith(root + "/") ? path.slice(root.length + 1) : path;
 
+/** 只缩短改动列表的显示文字，文件定位仍使用原路径。 */
+export function changePath(path: string, root: string | undefined): string {
+  const relative = relativePath(path, root);
+  if (!relative.startsWith("/") && !relative.startsWith("~/")) return relative;
+  // 同级的 <项目>-tasks/<任务>/ 下各仓并排放置。
+  if (root && path.startsWith(root + "-tasks/")) {
+    const task = path.slice(root.length + "-tasks/".length);
+    const slash = task.indexOf("/");
+    if (slash > 0 && slash < task.length - 1) return task.slice(slash + 1);
+  }
+  const tail = path.replace(/^(?:\/(?:Users|home)\/[^/]+|~)?\//, "");
+  return "…/" + tail.split("/").slice(-3).join("/");
+}
+
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
 const diffsOf = (tool: ToolItem) => tool.content.filter((content): content is DiffContent => content.type === "diff");
 export const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
