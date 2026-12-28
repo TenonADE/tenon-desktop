@@ -68,9 +68,6 @@ try {
     console.log("Windows CLI found:", name, text.trim());
   }
   const first = await launch();
-  const pipe = windowsPipe(home);
-  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File",
-    resolve("scripts/windows-acl.ps1"), pipe.slice(pipe.lastIndexOf("\\") + 1), home], { stdio: "inherit", timeout: 45000 });
   const project = join(home, "中文项目");
   mkdirSync(project);
   // Windows TEMP 可能使用 8.3 短路径。daemon 保存的是 realpathSync.native 解析后的路径。
@@ -82,6 +79,10 @@ try {
   console.log("Chinese project round-trip verified");
   const second = await launch();
   assert.equal(first.pid, second.pid);
+  console.log("Reopened the desktop with the existing daemon");
+  const pipe = windowsPipe(home);
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File",
+    resolve("scripts/windows-acl.ps1"), pipe.slice(pipe.lastIndexOf("\\") + 1), home], { stdio: "inherit", timeout: 45000 });
   assert.equal(cli("daemon", "stop", "--if-idle").running, false);
   assert.equal(cli("daemon", "status").running, false);
   console.log("Real daemon IPC, project, restart and shutdown verified");
