@@ -257,7 +257,7 @@ body {
   padding: 1.5px 5px;
   border-radius: var(--tn-radius-sm);
   color: color-mix(in srgb, var(--tn-accent-link) 75%, var(--tn-text-primary));
-  background: color-mix(in srgb, var(--tn-accent-link) 12%, transparent);
+  background: light-dark(color-mix(in srgb, var(--tn-accent-link) 12%, transparent), color-mix(in srgb, var(--tn-accent-link) 18%, transparent));
   word-break: break-word;
 }
 .prose-tn a code {
