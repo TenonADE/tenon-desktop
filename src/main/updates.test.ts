@@ -15,7 +15,14 @@ import type { Logs } from "./logging";
 import { cleanStages, replace, showWhenActive, ssh, updateDaemon, updates } from "./updates";
 
 const electron = vi.hoisted(() => ({ active: true, activated: [] as (() => void)[] }));
+const updateFetch = vi.hoisted(() => vi.fn<typeof fetch>(globalThis.fetch));
 vi.mock("electron", () => ({
+  session: {
+    fromPartition: (name: string) => {
+      if (name !== "tenon-updates") throw new Error("Unexpected partition: " + name);
+      return { fetch: updateFetch };
+    },
+  },
   app: {
     getPath: () => dir, getVersion: () => installedVersion, isActive: () => electron.active,
     once: (event: string, listener: () => void) => { if (event === "did-become-active") electron.activated.push(listener); },
@@ -86,7 +93,7 @@ afterEach(() => {
   server.close();
   rmSync(dir, { recursive: true, force: true });
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
+  updateFetch.mockReset();
 });
 
 async function localRelease() {
@@ -117,7 +124,7 @@ function github(versions: string[]) {
       daemon: { version: v + "+123456789abc", name: "daemon-arm64.tgz", sha256: hash(daemon) },
     });
   });
-  vi.stubGlobal("fetch", fetch);
+  updateFetch.mockImplementation(url => fetch(String(url)));
   return fetch;
 }
 
@@ -169,6 +176,14 @@ it("更新其他电脑不受这台电脑正在进行的操作影响", async () =
   expect((await run({ action: "daemon", id: "a", target: "me@a", version: "9.9.9" })).error).not.toBe("正在更新…");
   expect(save).toHaveBeenCalledTimes(2);
   expect((await checking).latest).toBe(tagVersion);
+});
+
+it("版本列表、清单和安装包都走跟随系统代理的独立 Electron 会话", async () => {
+  const next = await localRelease();
+  await downloadApp(next.app, join(dir, "app.zip"), vi.fn());
+  expect(updateFetch.mock.calls.map(([url]) => url)).toEqual([
+    base + "?per_page=100&page=1", base + "/download/v" + tagVersion + "/manifest.json", next.app.url,
+  ]);
 });
 
 it("持续收到数据时，下载总时长可以超过停顿时限，按清单大小报告进度", async () => {
