@@ -360,7 +360,7 @@ for (const blocked of [false, true]) {
         expect(network.paths.filter(path => path === "/signal").length).toBeGreaterThanOrEqual(2);
         if (blocked) {
           await expect(page.getByRole("button", { name: "添加图片或文件" })).toHaveAccessibleDescription(/普通中转不支持附件/);
-          await page.getByRole("main").getByRole("button", { name: "编辑前询问", exact: true }).click();
+          await page.getByRole("main").getByRole("button", { name: "跟随 Agent", exact: true }).click();
           await expect(page.getByRole("menuitemcheckbox", { name: /^自动放行/ })).toBeDisabled();
           await shot(page, "relay-service-approval");
           await page.keyboard.press("Escape");

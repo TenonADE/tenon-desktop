@@ -167,7 +167,7 @@ test("模拟 daemon · 移除项目：说明不删文件，进行中的拒绝，
     const page = await start();
     // 同一仓库的两个工作树各自修改和移除；主工作树里有任务在等。
     await removeFrom(page, "本机", "tenon");
-    await expect(page.getByRole("menuitem")).toHaveText(["编辑 tenon", "编辑 tenon-ui", "导入对话…", "项目分组", "移除 tenon", "移除 tenon-ui"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["tenon 的设置", "tenon-ui 的设置", "导入对话…", "项目分组", "移除 tenon", "移除 tenon-ui"]);
     await page.getByRole("menuitem", { name: "移除 tenon", exact: true }).click();
     const busy = page.getByRole("dialog", { name: "移除项目“tenon”？" });
     await expect(busy).toContainText("不会删除文件夹里的任何文件");
