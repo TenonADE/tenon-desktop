@@ -108,8 +108,10 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       expect(received(parent.id)).toEqual([...before, "原对话接着聊"]);
       expect(received(next.id)).toHaveLength(2);
       await page.getByRole("button", { name: "新对话", exact: true }).click();
-      await picker.click();
+      // 换过 Agent 后，新对话沿用换到的那个。
+      await page.getByRole("main").locator("button[data-harness]").click();
       await expect(target).toHaveText("Workere2e可用");
+      await expect(target).toHaveAttribute("aria-checked", "true");
     } finally {
       if (daemon.exitCode === null && daemon.signalCode === null) {
         const exited = once(daemon, "exit");
