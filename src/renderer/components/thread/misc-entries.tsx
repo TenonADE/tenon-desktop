@@ -1,11 +1,10 @@
 import type {
   CompactionItem, NoticeItem, PlanItem, PluginActivityItem, SubagentItem,
 } from "@tenonade/protocol";
-import { Collapsible } from "@base-ui/react/collapsible";
+import { Spinner } from "@/components/ui/spinner";
 import { ArrowsInSimpleIcon, CaretRightIcon, CheckIcon, InfoIcon, ListChecksIcon, PuzzlePieceIcon, XCircleIcon } from "@/components/ui/icons.gen";
 import { HarnessMark } from "@/components/harness-mark";
 import { cn } from "@/lib/cn";
-import type { SubagentsItem } from "@/lib/group-timeline";
 import { subagentSummary } from "@/lib/overview";
 import { elapsedText } from "@/lib/steps";
 import { openSession } from "@/state/actions";
@@ -14,7 +13,7 @@ import { useT } from "@/i18n";
 import { Markdown } from "./markdown";
 import { PlanSteps } from "./plan-steps";
 import { cardClass, InfoRow } from "./row";
-import { Fold, useExpanded } from "./scope";
+import { Elapsed } from "./elapsed";
 
 export function NoticeRow({ item }: { item: NoticeItem }) {
   return <InfoRow icon={<InfoIcon />} title={<span className="selectable min-w-0 py-1 whitespace-pre-wrap">{item.text}</span>} />;
@@ -44,56 +43,39 @@ export function PlanBlock({ item, sessionId }: { item: PlanItem; sessionId: stri
   );
 }
 
-const agentButton = "flex w-full min-w-0 items-center gap-2 rounded-md px-3 py-2 text-left text-ui outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus";
+const agentButton = "flex w-full min-w-0 items-center gap-2 rounded-md px-3 py-3 text-left text-ui outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus";
 
-export function SubagentRow({ item, sessionId, grouped }: { item: SubagentItem; sessionId: string; grouped?: boolean }) {
+export function SubagentRow({ item, sessionId }: { item: SubagentItem; sessionId: string }) {
   const t = useT();
   const hostId = useSlice(sessionId, slice => slice.hostId);
   const agent = useApp(state => sessionRuntimeLabel(state, sessionId));
   const summary = subagentSummary(item);
   const name = item.agentName || summary || t("usage.subagent");
   const label = t("subagent.title", { status: t(`item.${item.status}`), summary: name });
+  const running = item.status === "running" || item.status === "pending";
+  const duration = item.durationMs ?? (item.startedAt != null && item.endedAt != null ? Math.max(0, item.endedAt - item.startedAt) : undefined);
   const facts = [
     item.toolCount !== undefined && t("subagent.tools", { count: item.toolCount }),
-    item.durationMs !== undefined && elapsedText(item.durationMs),
-    item.status !== "completed" && t(`item.${item.status}`),
+    !running && duration !== undefined && elapsedText(duration),
+    !running && item.status !== "completed" && t(`item.${item.status}`),
   ].filter(Boolean).join(" · ");
 
   return (
-    <button type="button" data-subagent className={cn(cardClass, agentButton, "@container")}
+    <button type="button" data-subagent={item.status} className={cn(cardClass, agentButton, "@container")}
       title={summary || name} aria-label={[label, facts].filter(Boolean).join(" · ")} onClick={() => openSession(item.childSessionId, hostId)}>
       <HarnessMark name={agent} className="size-icon-toolbar shrink-0" />
       <span className="flex min-w-0 flex-1 items-center gap-3 @max-[340px]:flex-col @max-[340px]:items-stretch @max-[340px]:gap-0.5">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium text-fg">{name}</span>
-          {grouped && item.agentName && summary && summary !== name && <span className="block truncate text-meta text-fg-muted">{summary}</span>}
+        <span className="min-w-0 flex-1 truncate font-medium text-fg">{name}</span>
+        <span className="shrink-0 text-meta tabular-nums text-fg-muted">
+          {facts}
+          {running && item.startedAt != null && <>{facts && " · "}<Elapsed since={item.startedAt} /></>}
         </span>
-        {facts && <span className="shrink-0 text-meta tabular-nums text-fg-muted">{facts}</span>}
       </span>
+      {running && <Spinner className="size-icon shrink-0 text-fg-muted" />}
       {item.status === "completed" && <CheckIcon aria-hidden className="size-icon shrink-0 text-status-success" />}
       {item.status === "failed" && <XCircleIcon aria-hidden className="size-icon shrink-0 text-status-error" />}
       <CaretRightIcon aria-hidden className="size-icon-sm shrink-0 text-fg-subtle" />
     </button>
-  );
-}
-
-export function SubagentsRow({ item, sessionId }: { item: SubagentsItem; sessionId: string }) {
-  const t = useT();
-  const [open, setOpen] = useExpanded(item.id);
-  const harness = useApp(state => sessionRuntimeLabel(state, sessionId));
-  return (
-    <Collapsible.Root open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className={cn(cardClass, agentButton, "group")}>
-        <HarnessMark name={harness} className="size-icon-toolbar shrink-0" />
-        <span className="min-w-0 flex-1 truncate font-medium">{t("subagent.completed", { count: item.agents.length })}</span>
-        <CaretRightIcon aria-hidden className="size-icon-sm shrink-0 text-fg-subtle transition-transform group-data-[panel-open]:rotate-90" />
-      </Collapsible.Trigger>
-      <Fold>
-        <div className="flex flex-col gap-1.5 pt-1.5">
-          {item.agents.map(agent => <SubagentRow key={agent.id} item={agent} sessionId={sessionId} grouped />)}
-        </div>
-      </Fold>
-    </Collapsible.Root>
   );
 }
 

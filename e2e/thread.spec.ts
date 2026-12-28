@@ -7,23 +7,16 @@ const top = async (target: Locator) => Math.round((await target.boundingBox())!.
 const open = (page: Page, title: string) => page.getByRole("navigation").getByText(title, { exact: true }).click();
 /** 侧栏每个项目先显示 5 条，较早的任务要展开才点得到。 */
 const showOlder = (page: Page) => page.getByRole("navigation").getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
-test("任务过程 · 连续补录的子 Agent 收起显示，展开按结果进入子对话", async () => {
+test("任务过程 · 子 Agent 完成后独立保留，按名称进入子对话", async () => {
   await withDesktop("mock", async start => {
     const page = await start();
     await send(page, "核对各项界面改动");
-    const group = feed(page).getByRole("button", { name: "7 个子 Agent 已完成" });
     const result = feed(page).getByRole("button", { name: /panels/ });
-    await expect(group).toHaveAttribute("aria-expanded", "false");
-    await expect(result).toHaveCount(0);
-    await shot(page, "subagents-folded");
-    await group.click();
     await expect(result).toBeVisible();
-    await expect(result).toContainText("左右侧栏底色已对齐");
     await expect(result).toContainText("24 个工具 · 5 分 26 秒");
     await expect(feed(page).locator("[data-subagent]")).toHaveCount(7);
     await expect(feed(page).getByRole("button", { name: /终端保留阅读底色/ })).not.toContainText("个工具");
     await expect(feed(page)).not.toContainText("Original subtask");
-    await shot(page, "subagents-expanded");
     await result.click();
     await expect(page.getByRole("heading", { name: "panels", exact: true })).toBeVisible();
     await expect(feed(page).getByText("左右侧栏底色已对齐", { exact: true })).toBeVisible();
@@ -31,7 +24,6 @@ test("任务过程 · 连续补录的子 Agent 收起显示，展开按结果进
     await expect(nav.getByText("左右侧栏底色已对齐")).toHaveCount(0);
     await expect(nav.locator('[aria-current="true"]')).toContainText("核对各项界面改动");
     await page.getByRole("button", { name: "返回上级对话" }).click();
-    await expect(group).toHaveAttribute("aria-expanded", "true");
     await expect(result).toBeVisible();
   });
 });
@@ -44,6 +36,9 @@ test("原生子 Agent 的审批共用所属对话一行，处理时仍送到实�
     await send(page, title);
     const dock = page.getByRole("group", { name: "等你确认" });
     await expect(dock).toContainText("第 1 件，共 2 件");
+    const cards = feed(page).locator("[data-subagent]");
+    await expect(feed(page).locator('[data-subagent="running"]')).toHaveCount(2);
+    const order = await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("title")));
     await showActivity(page);
     const needs = nav.getByRole("region", { name: "需要你", exact: true });
     const row = needs.locator("[data-session-id]").filter({ hasText: title });
@@ -60,10 +55,13 @@ test("原生子 Agent 的审批共用所属对话一行，处理时仍送到实�
     await dock.getByRole("button", { name: "下一件" }).click();
     await dock.getByRole("button", { name: "本次允许" }).click();
     await expect(request).toHaveText(first);
+    await expect(feed(page).locator('[data-subagent="completed"]')).toHaveCount(1);
+    await expect(feed(page).locator('[data-subagent="running"]')).toHaveCount(1);
     await expect(row).toHaveCount(1);
     await dock.getByRole("button", { name: "拒绝", exact: true }).click();
     await expect(row).toHaveCount(0);
-    await expect(feed(page).getByRole("button", { name: "2 个子 Agent 已完成" })).toBeVisible();
+    await expect(feed(page).locator('[data-subagent="completed"]')).toHaveCount(2);
+    expect(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("title")))).toEqual(order);
   });
 });
 

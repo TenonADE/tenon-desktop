@@ -29,7 +29,7 @@ export const isTask = (item: SessionItem): item is DelegationItem | SubagentItem
 
 /** 有些 Agent 回放时只给结果，缺失任务原文的诊断不作为已完成任务的标题。 */
 export const subagentSummary = (item: SubagentItem) =>
-  firstLine(item.task) || (item.status === "completed" ? firstLine(item.result ?? "").replace(/^[#*\s]+|\*+$/g, "") : item.reason);
+  item.taskPending ? undefined : firstLine(item.task) || (item.status === "completed" ? firstLine(item.result ?? "").replace(/^[#*\s]+|\*+$/g, "") : item.reason);
 
 export const isCommand = (item: SessionItem): item is ToolItem => item.type === "tool" && item.kind === "execute";
 

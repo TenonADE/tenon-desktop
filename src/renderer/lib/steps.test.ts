@@ -153,3 +153,7 @@ describe("改动文件", () => {
 it("计时文字", () => {
   expect([900, 42_000, 68_000, 3_720_000].map(elapsedText)).toEqual(["0 秒", "42 秒", "1 分 08 秒", "1 小时 2 分"]);
 });
+
+it("Codex 等待子 Agent 的工具显示动作", () => {
+  expect(stepText(tool("other", { title: "wait_agent", status: "running" }))).toBe("等待子 Agent");
+});
