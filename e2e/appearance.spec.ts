@@ -50,17 +50,25 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await expect(frame).toHaveCSS("background-image", /radial-gradient/);
     await expect(page.getByRole("main")).toHaveCSS("background-image", /svg/);
     await expect(column).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    const relief = page.getByRole("checkbox", { name: "背景浮雕" });
+    await expect(relief).toBeChecked();
+    await relief.uncheck();
+    await expect(page.getByRole("main")).toHaveCSS("background-image", "none");
+    await expect(preview.locator(".wall-joint")).toHaveCSS("background-image", "none");
+    await expect(frame).toHaveCSS("background-image", /radial-gradient/);
     const picture = join(home, "wall.png");
     writeFileSync(picture, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
     await page.getByLabel("背景图片", { exact: true }).setInputFiles(picture);
     await expect(page.getByRole("radio", { name: "换一张图…" })).toBeChecked();
     await expect(page.getByRole("slider", { name: "图片淡化" })).toBeVisible();
+    await expect(relief).toHaveCount(0);
     await expect(frame).toHaveCSS("background-image", /blob:/);
     await expect.poll(() => color("--wall-image")).toContain("blob:");
     // 图片上没有压印，侧栏单独垫底，文字才看得清。
     await expect(page.getByRole("main")).toHaveCSS("background-image", "none");
     await expect(column).toHaveCSS("background-color", /rgba\(255, 255, 255, 0\.9/);
     await choose("纯色");
+    await expect(relief).toHaveCount(0);
     await expect(page.getByRole("slider", { name: "图片淡化" })).toBeHidden();
     await expect.poll(() => color("--tn-wall-base")).toBe("#e3ebe7");
     await expect(frame).not.toHaveCSS("background-image", /blob:/);
@@ -73,6 +81,7 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await choose("纯色");
     await expect(page.getByRole("radio", { name: "我的图片" })).not.toBeChecked();
 
+    await page.getByRole("radiogroup", { name: "背景", exact: true }).getByRole("radio", { name: "跟随主题" }).click();
     const file = join(home, "forest.json");
     const pick = () => electron().evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
@@ -93,8 +102,14 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
 
     const reopened = await start();
     await expect.poll(() => reopened.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tn-surface-app"))).toBe("#101a14");
+    await expect(reopened.getByRole("main")).toHaveCSS("background-image", /radial-gradient/);
+    await expect(reopened.getByRole("main")).not.toHaveCSS("background-image", /svg/);
     await reopened.getByRole("button", { name: "设置", exact: true }).click();
     await reopened.getByRole("button", { name: "外观" }).click();
+    const saved = reopened.getByRole("checkbox", { name: "背景浮雕" });
+    await expect(saved).not.toBeChecked();
+    await saved.check();
+    await expect(reopened.getByRole("region", { name: "效果预览" }).locator(".wall-joint")).toHaveCSS("background-image", /svg/);
     await expect(reopened.getByRole("radio", { name: "森林" })).toBeChecked();
     await expect(reopened.getByRole("radio", { name: "灰色" })).toBeChecked();
     await reopened.getByRole("radio", { name: "晴空" }).click();

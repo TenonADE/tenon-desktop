@@ -157,6 +157,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     const view = await agentSettings(page);
     await expect(nav.getByText("Domo：跟进导出功能")).toBeVisible();
     await expect(conversation(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "后退", exact: true })).toHaveCount(0);
     for (const name of ["基本", "负责项目", "权限", "记忆与插件"]) await expect(view.getByRole("region", { name })).toBeVisible();
     await expect(view.getByRole("checkbox", { name: "tenon", exact: true })).toBeChecked();
     await expect(view.getByRole("checkbox", { name: "tenon", exact: true })).toBeEnabled();
@@ -196,7 +197,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     // 跳到全局的自动整理，后退回到设置页。
     await view.getByRole("button", { name: "去设置" }).click();
     await expect(page.getByRole("region", { name: "Domo 自动整理对话" })).toBeInViewport();
-    await page.getByRole("button", { name: "后退", exact: true }).first().click();
+    await page.keyboard.press("ControlOrMeta+[");
     await expect(view).toBeVisible();
 
     // 立即整理用现有功能，整理后仍在设置页。

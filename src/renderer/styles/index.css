@@ -41,6 +41,7 @@
   --spacing-chip: calc(var(--tn-size-icon) + 6px);
   --spacing-after-chip: calc(var(--tn-size-icon) + 14px);
   --spacing-after-icon: calc(var(--tn-size-icon) + 8px);
+  --spacing-icon-host: calc(var(--tn-size-icon) + 6px);
   --spacing-icon-toolbar: var(--tn-size-icon-toolbar);
   --spacing-icon-nav: var(--tn-size-icon-nav);
   --spacing-indent: var(--tn-size-indent);
@@ -89,6 +90,7 @@
   --color-tool-edit: var(--tn-tool-edit);
   --color-tool-exec: var(--tn-tool-exec);
   --color-tool-think: var(--tn-tool-think);
+  --color-tool-other: var(--tn-tool-other);
   --color-tool-fail: var(--tn-tool-fail);
 
   --color-status-waiting: var(--tn-status-waiting);

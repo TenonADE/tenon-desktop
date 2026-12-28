@@ -4,13 +4,13 @@ import { useContext, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { DomoAvatar } from "@/components/domo-avatar";
 import { TaskAvatar } from "@/components/project-avatar";
-import { HostIcon, LocalMark } from "@/components/ui/place-icons";
+import { HostIcon } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { agentBehind, childRequestKey, dispatchedBy, needSource, needText, pendingCount, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
+import { agentBehind, childRequestKey, dispatchedBy, LOCAL_HOST, needSource, needText, pendingCount, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
 import { selectedChat } from "@/state/subagents";
 import { Fold, Folded } from "./fold";
 import { rowEnd, TALL_X, X0, yieldToActions } from "./row";
@@ -25,23 +25,6 @@ export const Dot = () => <span aria-hidden className="shrink-0 px-1">·</span>;
 /** 项目、分支、电脑名和电脑的 ID。 */
 export const usePlaceOf = (id: string) => useApp(useShallow((state) =>
   [folderName(state, id), sessionBranch(state, id), sessionHost(state, id)?.name, state.sessions[id]?.hostId] as const));
-
-/** 项目、分支、电脑。放不下时先缩短分支，再截项目和电脑名。 */
-function Place({ id, children }: { id: string; children?: ReactNode }) {
-  const [project, branch, host, hostId] = usePlaceOf(id);
-  return (
-    <span title={[project, branch, host].filter(Boolean).join(" · ")} className="flex min-w-0 items-center">
-      {children ?? (
-        <>
-          <span className="min-w-8 truncate">{project}</span>
-          {branch && <><Dot /><span className="min-w-6 shrink-[9999] truncate">{branch}</span></>}
-        </>
-      )}
-      <Dot /><HostIcon hostId={hostId} className="mr-1 size-icon-sm text-meta" /><span className="min-w-6 truncate">{host}</span>
-      <LocalMark hostId={hostId} className="ml-1" />
-    </span>
-  );
-}
 
 /** 由哪个 Domo 派出：它的小头像和名字。 */
 function SentBy({ id, task }: { id: string; task: string }) {
@@ -70,27 +53,32 @@ export function TaskLines({ id, status, when, end, pin = false }: {
   const need = useApp((state) => selectNeed(state, source));
   const text = useApp((state) => need && needText(state, source));
   const count = useApp((state) => need === "waiting" ? pendingCount(state, id) : 0);
-  const project = useApp((state) => need && folderName(state, id));
+  const [project, branch, host, hostId] = usePlaceOf(id);
+  const place = [project, branch, host].filter(Boolean).join(" · ");
   const agentId = useApp((state) => need && agentBehind(state, id));
   const due = useApp((state) => reminderOf(state, id) === "due");
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-px">
       <span className="flex items-center group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12">
-        <span className="min-w-12 truncate font-semibold text-fg">{title}</span>
+        <span className={cn("min-w-12 truncate text-fg", need || status === "unread" ? "font-semibold" : "font-normal")}>{title}</span>
         {agentId && <SentBy id={agentId} task={id} />}
-        {project && !agentId && <span title={project} className="ml-1.5 min-w-8 shrink-[99] truncate text-meta text-fg-subtle">{project}</span>}
+        {need && !agentId && <span title={project} className="ml-1.5 min-w-8 shrink-[99] truncate text-meta text-fg-subtle">{project}</span>}
         <span className={cn(rowEnd, yieldToActions, "ml-auto pl-2")}>{end}{when ?? <Time id={id} clock />}</span>
       </span>
-      <span className="flex h-(--tn-type-meta-line) items-center text-meta text-fg-subtle">
+      <span title={text ? text + "\n" + place : place} className="flex h-(--tn-type-meta-line) items-center text-meta text-fg-subtle">
+        {hostId !== LOCAL_HOST && host && (
+          <span role="img" aria-label={host} className="mr-1 shrink-0"><HostIcon hostId={hostId} className="size-icon-sm text-meta" /></span>
+        )}
         {need ? (
-          <Place id={id}>
+          <>
             {count > 1 && <span className="mr-1 shrink-0 text-status-waiting">{t("needs.pending", { count })}</span>}
-            <span title={text} className={cn("min-w-12 truncate", need === "error" ? "text-status-error" : "text-status-waiting")}>{text}</span>
-          </Place>
+            <span className={cn("min-w-12 truncate", need === "error" ? "text-status-error" : "text-status-waiting")}>{text}</span>
+          </>
         ) : (
           <>
             {due && <><span className="shrink-0 text-link">{t("activity.due")}</span><Dot /></>}
-            <Place id={id} />
+            <span className="min-w-8 truncate">{project}</span>
+            {branch && <><Dot /><span className="min-w-6 shrink-[9999] truncate">{branch}</span></>}
           </>
         )}
         <span className="ml-auto flex shrink-0 pl-2 empty:hidden">

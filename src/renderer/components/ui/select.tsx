@@ -54,8 +54,8 @@ export function Select<T extends string>({
           className,
         )}
       >
-        <span className="flex min-w-0 flex-1 items-center gap-2 truncate">
-          {trigger ?? (current ? (current.render ?? current.label) : <span className="text-fg-subtle">{placeholder ?? ""}</span>)}
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          {trigger ?? current?.render ?? <span className={cn("truncate", !current && "text-fg-subtle")}>{current?.label ?? placeholder}</span>}
         </span>
         <BaseSelect.Icon className="flex shrink-0 text-fg-muted">
           <CaretUpDownIcon aria-hidden className="size-icon" />
@@ -63,7 +63,7 @@ export function Select<T extends string>({
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner align={align} alignItemWithTrigger={false} sideOffset={4} className="z-50 outline-none">
-          <BaseSelect.Popup finalFocus={finalFocus} className="max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:duration-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <BaseSelect.Popup finalFocus={finalFocus} className="max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:duration-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <BaseSelect.List>
               {options.map((option) => (
                 <BaseSelect.Item
@@ -77,8 +77,8 @@ export function Select<T extends string>({
                       <CheckIcon aria-hidden className="size-icon text-link" />
                     </BaseSelect.ItemIndicator>
                   </span>
-                  <BaseSelect.ItemText className="flex min-w-0 flex-1 items-center gap-2 truncate">
-                    {option.render ?? option.label}
+                  <BaseSelect.ItemText className="flex min-w-0 flex-1 items-center gap-2">
+                    {option.render ?? <span className="truncate">{option.label}</span>}
                   </BaseSelect.ItemText>
                 </BaseSelect.Item>
               ))}

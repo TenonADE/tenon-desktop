@@ -58,10 +58,17 @@ test("模拟 daemon · 状态视图：开关默认关闭、重启后保留，分
     const ids = await nav(page).locator("[data-session-id]:visible").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-session-id")));
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
 
-    // 第一行是名字和时间，第二行是项目、分支和电脑。
+    // 仅远端在项目名前标电脑图标，完整位置留在悬停提示里。
     const review = section(page, "待查看");
-    await expect(task(review, "调整侧栏间距")).toContainText(/\d\d:\d\dtenon·feat\/ui·本机/);
-    await expect(task(review, "检查移动端构建")).toContainText(/\d\d:\d\dmobile·ci\/mobile·MacBook/);
+    const local = task(review, "调整侧栏间距");
+    const remote = task(review, "检查移动端构建");
+    await expect(local).toContainText(/\d\d:\d\dtenon·feat\/ui$/);
+    await expect(local.getByTitle("tenon · feat/ui · 本机")).toBeVisible();
+    await expect(local.getByRole("img", { name: "本机" })).toHaveCount(0);
+    await expect(remote).toContainText(/\d\d:\d\dmobile·ci\/mobile$/);
+    const place = remote.getByTitle("mobile · ci/mobile · MacBook");
+    await expect(place.getByRole("img", { name: "MacBook" })).toBeVisible();
+    await expect(remote.getByText("检查移动端构建")).toHaveCSS("font-weight", "600");
 
     await page.getByRole("button", { name: "按项目", exact: true }).click();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -78,9 +85,11 @@ test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独
     const page = await open(start);
     const needs = section(page, "需要你");
     for (const [title, text] of [
-      ["设计 token 明暗主题", "是否批准：pnpm test"], ["受托：真机安装测试", "是否批准：pnpm device:install"], ["准备报告", "需要哪些内容？·本机"],
+      ["设计 token 明暗主题", "是否批准：pnpm test"], ["受托：真机安装测试", "是否批准：pnpm device:install"], ["准备报告", "需要哪些内容？"],
       ["读取测试配置（进程退出）", "原生进程已退出"],
     ] as const) await expect(task(needs, title)).toContainText(text);
+    await expect(task(needs, "受托：真机安装测试").getByRole("img", { name: "MacBook", exact: true })).toBeVisible();
+    await expect(task(needs, "准备报告")).not.toContainText("本机");
     // Domo 要你决定的事只写在它自己那行。
     await expect(task(needs, "Domo：")).toHaveCount(0);
     await expect(task(needs, "受托：真机安装测试").getByRole("img", { name: "由 本机 上的 Domo 协调（唤醒） 派出" })).toBeVisible();
@@ -132,10 +141,11 @@ test("模拟 daemon · 置顶、提醒和分组：提醒到期写明，对话分
 
     await read(page, "写新版安装说明", "调整侧栏间距", "总结这个项目");
     await expect(task(section(page, "更早"), "写新版安装说明")).toContainText("handbook");
-    await expect(task(review, "改发布页首屏文案")).toContainText("landing·MacBook");
+    await expect(task(review, "改发布页首屏文案")).toContainText("landing");
     await expect(nav(page).getByText("1.0 发布说明")).toHaveCount(0);
 
     const row = task(section(page, "今天"), "调整侧栏间距");
+    await expect(row.getByText("调整侧栏间距")).toHaveCSS("font-weight", "400");
     await choose(page, row, /^1 小时后/, "稍后提醒");
     await expect(task(section(page, "稍后提醒"), "调整侧栏间距")).toBeHidden();
     await foot(page, "稍后提醒").click();

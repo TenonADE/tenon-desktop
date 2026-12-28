@@ -36,7 +36,7 @@ describe("主题存储", () => {
     new ThemeStore(dir).set({ appearance: "dark", accent: "#7c66d9" });
     setLanguage("zh");
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      language: "zh", theme: { appearance: "dark", tone: "soft", size: "standard", toolIcons: "color", accent: "#7c66d9", themeId: "sky", background: "theme", veil: 25 },
+      language: "zh", theme: { appearance: "dark", tone: "soft", size: "standard", toolIcons: "color", accent: "#7c66d9", themeId: "sky", background: "theme", relief: true, veil: 25 },
     });
   });
 
@@ -44,8 +44,9 @@ describe("主题存储", () => {
     writeFileSync(join(dir, "settings.json"), JSON.stringify({ language: "zh", theme: { appearance: "light", tone, themeId: "rose" } }));
     const store = new ThemeStore(dir);
     expect(store.state()).toEqual({ ...DEFAULT_THEME, appearance: "light", tone: expected, themeId: "rose" });
-    store.set({ size: "large" });
-    expect(new ThemeStore(dir).state()).toMatchObject({ tone: expected, size: "large" });
+    expect(store.state().relief).toBe(true);
+    store.set({ size: "large", relief: false });
+    expect(new ThemeStore(dir).state()).toMatchObject({ tone: expected, size: "large", relief: false });
   });
 
   it("背景图片只收 WebP，换成别的背景时留着，切回来还是那张", () => {

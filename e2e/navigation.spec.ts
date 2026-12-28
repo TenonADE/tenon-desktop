@@ -22,7 +22,8 @@ test("模拟 daemon · 后退和前进：按钮、快捷键，去新位置清掉
     await button(page, "app.settings").click();
     await expect(settings).toBeVisible();
 
-    await button(page, "history.back").click();
+    await expect(button(page, "history.back")).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+[");
     await expect(settings).toHaveCount(0);
     await expect(header).toContainText("准备报告");
     await page.keyboard.press("ControlOrMeta+[");
@@ -92,7 +93,9 @@ test("模拟 daemon · 浏览记录：排列、搜索、键盘选择和点击跳
     await page.keyboard.press("ControlOrMeta+Shift+h");
     await rows.filter({ hasText: "设置" }).first().click();
     await expect(page.getByRole("region", { name: t("settings.title") })).toBeVisible();
-    await expect(button(page, "history.forward")).toBeDisabled();
+    await expect(button(page, "history.forward")).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+]");
+    await expect(page.getByRole("region", { name: t("settings.title") })).toBeVisible();
 
     // 还没建的话题按类型写，点它回到那个话题的新建页。
     await page.keyboard.press("ControlOrMeta+[");

@@ -39,7 +39,7 @@ export class ThemeStore {
 
   /** 只取有效的字段，其余保持原值。 */
   private merge(change: unknown): ThemePreference {
-    const { appearance, tone, size, toolIcons, accent, themeId, background, veil } = (change ?? {}) as Partial<Record<keyof ThemePreference, unknown>>;
+    const { appearance, tone, size, toolIcons, accent, themeId, background, relief, veil } = (change ?? {}) as Partial<Record<keyof ThemePreference, unknown>>;
     return {
       appearance: isAppearance(appearance) ? appearance : this.preference.appearance,
       tone: isTone(tone) ? tone : this.preference.tone,
@@ -48,6 +48,7 @@ export class ThemeStore {
       accent: accent === null || isAccent(accent) ? accent : this.preference.accent,
       themeId: isBuiltin(themeId) || (typeof themeId === "string" && this.themes.has(themeId)) ? themeId : this.preference.themeId,
       background: isBackground(background) && (background !== "image" || existsSync(this.imageFile)) ? background : this.preference.background,
+      relief: typeof relief === "boolean" ? relief : this.preference.relief,
       veil: isVeil(veil) ? veil : this.preference.veil,
     };
   }

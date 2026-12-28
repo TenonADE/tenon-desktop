@@ -5,10 +5,10 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
-import { toggleSidebar, useLeftOpen, useSidebarOpen } from "@/state/layout";
+import { toggleSidebar, useSidebarOpen } from "@/state/layout";
 import { goBack, goForward, neighbor, useNavigation } from "@/state/navigation";
 import { showActivity, useShell, useShownHosts } from "@/state/shell";
-import { isFullPage, useApp } from "@/state/store";
+import { useApp } from "@/state/store";
 
 function Tool({ icon: Icon, label, keys, expanded, disabled, onClick }: {
   icon: IconType; label: string; keys: string; expanded?: boolean; disabled?: boolean; onClick(): void;
@@ -22,19 +22,17 @@ function Tool({ icon: Icon, label, keys, expanded, disabled, onClick }: {
   );
 }
 
-/** 折叠、后退、前进。图标栏比 macOS 的窗口按钮窄，这一组接在窗口按钮右边；左侧面板只剩图标栏时浮在主区上。整页不带侧栏，不能折叠。 */
+/** 折叠、后退、前进。图标栏比 macOS 的窗口按钮窄，这一组接在窗口按钮右边；左侧面板只剩图标栏时浮在主区上。 */
 export function WindowTools() {
   const t = useT();
   const open = useSidebarOpen();
-  const inside = useLeftOpen();
-  const full = useApp(isFullPage);
   const navigation = useNavigation();
   const shown = useShownHosts();
   const canGoBack = useApp((state) => neighbor(navigation, state, shown, -1) !== undefined);
   const canGoForward = useApp((state) => neighbor(navigation, state, shown, 1) !== undefined);
   return (
-    <div className={cn("absolute top-4 z-20 flex rounded-full", isMac ? "left-23" : "left-17", !inside && "bg-raised shadow-card")}>
-      <Tool icon={SidebarSimpleIcon} label={t(open ? "sidebar.collapse" : "sidebar.expand")} keys="B" expanded={open} disabled={full} onClick={toggleSidebar} />
+    <div className={cn("absolute top-4 z-20 flex rounded-full", isMac ? "left-23" : "left-17", !open && "bg-raised shadow-card")}>
+      <Tool icon={SidebarSimpleIcon} label={t(open ? "sidebar.collapse" : "sidebar.expand")} keys="B" expanded={open} onClick={toggleSidebar} />
       <Tool icon={ArrowLeftIcon} label={t("history.back")} keys="[" disabled={!canGoBack} onClick={goBack} />
       <Tool icon={ArrowRightIcon} label={t("history.forward")} keys="]" disabled={!canGoForward} onClick={goForward} />
     </div>

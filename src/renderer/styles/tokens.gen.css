@@ -42,8 +42,9 @@
   --tn-tool-read: #3c9ce8; /** 读取 */
   --tn-tool-search: #8774e1; /** 搜索 */
   --tn-tool-edit: #f0922b; /** 编辑 */
-  --tn-tool-exec: #5f6b7a; /** 运行 */
-  --tn-tool-think: #9a9fa7; /** 思考 */
+  --tn-tool-exec: #1f9d8a; /** 运行 */
+  --tn-tool-think: #b5860f; /** 思考 */
+  --tn-tool-other: #c75f9b; /** 其他、切换模式 */
   --tn-tool-fail: #e5534b; /** 失败 */
   --tn-avatar-blue-from: #52a4e3;
   --tn-avatar-blue-to: #2c7cc8;

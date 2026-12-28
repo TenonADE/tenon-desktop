@@ -19,6 +19,11 @@ test("模拟 daemon · 按项目：两台电脑分组，工作树合并并标分
     await expect(macbook.getByText("直连", { exact: true })).toBeVisible();
     await expect(local.getByText("直连", { exact: true })).toHaveCount(0);
 
+    const host = local.getByRole("button", { name: "本机", exact: true });
+    const folder = local.getByRole("button", { name: "项目 tenon", exact: true });
+    await expect(host.locator("img")).toHaveCSS("width", "22px");
+    await expect(folder.locator("img")).toHaveCSS("width", "16px");
+    expect((await host.getByText("本机", { exact: true }).boundingBox())!.x).toBe((await folder.getByText("tenon", { exact: true }).boundingBox())!.x);
     // 附加工作树不单独成文件夹，任务行标出分支；两台电脑相同的仓库 ID 不混在一起。
     await expect(local.getByRole("heading", { level: 3 })).toHaveText(["tenon", "website", "无项目"]);
     await expect(macbook.getByRole("heading", { level: 3 })).toHaveText(["mobile"]);

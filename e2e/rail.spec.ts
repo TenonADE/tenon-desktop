@@ -17,12 +17,19 @@ test("模拟 daemon · 图标栏：每个图标的首次点击和再次点击，
     await box(page).fill("还没写完的话");
 
     // 整页隐藏侧栏，不能展开；再点一次回到没发出的草稿。
+    let backX: number | undefined;
     for (const name of ["用量", "插件", "设置"]) {
       await entry(page, name).click();
       await expect(entry(page, name)).toHaveAttribute("aria-current", "true");
       await expect(entries(page).locator("[aria-current]")).toHaveCount(1);
       await expect(nav(page)).toBeHidden();
-      await expect(page.getByRole("button", { name: "展开侧栏" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: /^(展开侧栏|收起侧栏|后退|前进)$/ })).toHaveCount(0);
+      if (name !== "用量") {
+        const back = page.getByRole("button", { name: "返回", exact: true });
+        await expect(back).toBeVisible();
+        if (name === "插件") backX = (await back.boundingBox())!.x;
+        else await expect.poll(async () => (await back.boundingBox())!.x).toBe(backX);
+      }
       await page.keyboard.press("ControlOrMeta+b");
       await expect(nav(page)).toBeHidden();
       await entry(page, name).click();

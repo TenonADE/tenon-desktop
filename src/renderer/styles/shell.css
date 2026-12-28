@@ -21,6 +21,9 @@
       --joint: url("../assets/wall/joint-strong-dark.svg");
     }
   }
+  &[data-relief="false"] {
+    --joint: none;
+  }
   .wall-joint {
     background: var(--joint) 0 0 / 560px;
   }

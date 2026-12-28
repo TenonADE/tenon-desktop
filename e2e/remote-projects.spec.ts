@@ -179,7 +179,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await expect.poll(() => tenon(home, "peer", "list").peers[0].state).not.toBe("online");
       await expect(computer).toHaveAttribute("data-value", peerId);
       await expect(base).toBeDisabled();
-      await page.getByRole("button", { name: "后退", exact: true }).first().click();
+      await page.keyboard.press("ControlOrMeta+[");
       await nav.getByRole("button", { name: /^两边的发布/ }).first().click();
       const far = (await agentSettings(page)).getByRole("group", { name: "b-host" });
       await expect(far).toContainText("离线");

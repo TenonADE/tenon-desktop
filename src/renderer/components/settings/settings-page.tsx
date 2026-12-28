@@ -4,7 +4,7 @@ import {
   type Icon as IconType,
 } from "@/components/ui/icons.gen";
 import { useEffect, useRef } from "react";
-import { PageHeading, TopBar, pageColumn } from "@/components/top-bar";
+import { PageHeading, TopBar, pageColumn, pageInset } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Toggle } from "@/components/ui/toggle";
@@ -142,8 +142,8 @@ export function SettingsNav() {
 
   return (
     <div className="flex w-[calc(var(--side)-53px)] shrink-0 flex-col">
-      <div className="drag flex h-12 shrink-0 items-center justify-end pr-2">
-        <Button variant="ghost" className="no-drag h-8 rounded-full" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
+      <div className={cn("drag flex h-12 shrink-0 items-center", pageInset)}>
+        <Button variant="ghost" size="sm" className="no-drag -ml-2" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
       </div>
       <h2 className="shrink-0 truncate px-3 pb-2 text-page">{t("settings.title")}</h2>
       <div role="group" aria-label={t("pages.settings.nav")} className="quiet-scroll flex min-h-0 flex-1 flex-col gap-1 px-1 pb-4">
