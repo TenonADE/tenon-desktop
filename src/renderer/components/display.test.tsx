@@ -29,6 +29,12 @@ it("不认识的图标显示默认图标，文字头像显示文件夹", () => {
   expect(renderToStaticMarkup(<ProjectIcon project={{ icon: { type: "emoji", emoji: "🦊" }, avatar: { type: "text", text: "天" } }} />)).toBe(folder);
 });
 
+it("头像里不认识的图标和没选过一样显示字母", () => {
+  const face = (icon?: DisplayIcon) => renderToStaticMarkup(<AvatarFace name="tenon" color="teal" icon={icon} size="40px" />);
+  expect(face()).toContain("Te");
+  expect(face({ type: "builtin", name: "spaceship" })).toBe(face());
+});
+
 it("旧版电脑在线也不能改", () => {
   const { local } = useApp.getInitialState().hosts;
   expect(displayLocked({ ...local, connection: { status: "open" } })).toBe("display.unsupported");

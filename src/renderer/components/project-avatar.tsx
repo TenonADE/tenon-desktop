@@ -11,7 +11,7 @@ import { isScratch, isSuperAgent, sessionHost, sessionProject, sessionRuntimeLab
 import { DomoAvatar } from "./domo-avatar";
 import { HarnessMark } from "./harness-mark";
 
-/** 头像本身。图片没读到时显示字母。 */
+/** 头像本身。图片没读到、图标不认识时显示字母。 */
 export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
   /** 项目名，省略时是没有项目的对话。 */
   name?: string;
@@ -24,7 +24,7 @@ export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
   // 两个都有时用 avatar。
   const shown = avatar ? undefined : icon;
   const emoji = shown?.type === "emoji" ? shown.emoji : undefined;
-  const object = shown?.type === "builtin" ? objectImage(shown.name) ?? objectImage("folder") : undefined;
+  const object = shown?.type === "builtin" ? objectImage(shown.name) : undefined;
   const content: ReactNode = avatar?.type === "image" && image ? <img src={image} alt="" draggable={false} className="size-full object-cover" />
     : name === undefined ? <ChatCircleIcon weight="fill" className="size-1/2" />
       : object ? <img src={object} alt="" draggable={false} className="size-[62%] object-contain" />
