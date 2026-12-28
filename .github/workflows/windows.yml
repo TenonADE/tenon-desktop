@@ -1,0 +1,94 @@
+name: Windows x64 preview
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，例如 0.2.0-alpha.17"
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  installer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      TENON_VERSION: ${{ inputs.version }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: desktop
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check out Tenon main branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          checkout() {
+            git -c core.autocrlf=false clone --quiet --depth=1 --no-tags --branch main "https://github.com/TenonADE/$1.git" "$2"
+          }
+          checkout tenon-protocol protocol
+          checkout tenon-daemon daemon
+          for id in files git memory requests super-agent terminal usage; do
+            checkout "plugin-$id" "plugins/$id"
+          done
+          {
+            echo '| Repository | Commit |'
+            echo '| --- | --- |'
+            for dir in desktop protocol daemon plugins/*; do
+              echo "| $dir | $(git -C "$dir" rev-parse HEAD) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install pinned dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global pnpm@12.23.0 --no-audit --no-fund
+          pnpm --version
+          (cd protocol && pnpm install --frozen-lockfile && pnpm build)
+          for dir in plugins/* daemon desktop; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
+      - name: Build the Windows installer
+        working-directory: desktop
+        shell: pwsh
+        run: ./scripts/windows-build.ps1 -Version $env:TENON_VERSION
+      - name: Prepare local CLI probes outside the installer
+        shell: pwsh
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP/tenon-cli" --no-audit --no-fund --ignore-scripts @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358
+          if ($LASTEXITCODE) { throw 'CLI download failed' }
+      - name: Install the NSIS package
+        timeout-minutes: 3
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Resolve-Path "dist/Tenon-$env:TENON_VERSION-windows-x64.exe"
+          $install = Join-Path $env:RUNNER_TEMP 'TenonTestInstall'
+          $p = Start-Process -FilePath $installer -ArgumentList "/S /D=$install" -PassThru
+          if (!$p.WaitForExit(90000)) { throw "NSIS installation timed out" }
+          if ($p.ExitCode -ne 0) { throw "Installation failed ($($p.ExitCode))" }
+          Get-Item "$install/Tenon.exe"
+      - name: Check installed Windows app and IPC
+        working-directory: desktop
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          node scripts/windows-smoke.mjs "$env:RUNNER_TEMP/TenonTestInstall/Tenon.exe" $env:TENON_VERSION
+          if ($LASTEXITCODE) { throw 'Installed app smoke check failed' }
+      - name: Keep the installer from this build
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tenon-${{ env.TENON_VERSION }}-windows-x64
+          path: |
+            desktop/dist/Tenon-*-windows-x64.exe
+            desktop/dist/Tenon-*-windows-x64.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

@@ -60,6 +60,10 @@ const agents: Record<string, Agent> = {
   },
 };
 
+const windows = process.platform === "win32";
+const system32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+const powershell = join(system32, "WindowsPowerShell", "v1.0", "powershell.exe");
+
 const SHELL_TIMEOUT_MS = 10_000;
 const INSTALL_TIMEOUT_MS = 20 * 60_000;
 const KILL_DELAY_MS = 2000;
@@ -69,16 +73,30 @@ export type ResolveProxy = (url: string) => Promise<string>;
 
 function find(harness: unknown): Agent {
   if (typeof harness !== "string" || !Object.hasOwn(agents, harness)) throw new Error("Invalid agent");
-  return agents[harness]!;
+  const agent = agents[harness]!;
+  if (!windows) return agent;
+  // 仅使用官方提供的 Windows 命令。其他 Agent 在引导中显示官方说明。
+  const commands: Agent["commands"] = {};
+  if (harness === "codex" || harness === "claude") {
+    commands.script = harness === "codex" ? "irm https://chatgpt.com/codex/install.ps1 | iex" : "irm https://claude.ai/install.ps1 | iex";
+    commands.npm = agent.commands.npm!.replace(/^npm /, "npm.cmd ");
+  }
+  return { ...agent, commands };
 }
 
 /** 在独立进程组里运行，没有终端，要密码的命令会直接失败。中止时结束整个进程组。 */
 async function run(file: string, args: string[], env: NodeJS.ProcessEnv, signal: AbortSignal) {
-  const child = spawn(file, args, { cwd: homedir(), env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(file, args, { cwd: homedir(), env, detached: !windows, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   for (const stream of [child.stdout, child.stderr]) stream.setEncoding("utf8").on("data", (chunk: string) => { output += chunk; });
   const kill = (name: NodeJS.Signals) => {
-    try { process.kill(-child.pid!, name); } catch { /* 已退出 */ }
+    if (!child.pid) return;
+    if (windows) {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      execFile(join(system32, "taskkill.exe"), ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true, timeout: 3000 });
+      return;
+    }
+    try { process.kill(-child.pid, name); } catch { /* 已退出 */ }
   };
   let force: NodeJS.Timeout | undefined;
   const stop = () => {
@@ -108,6 +126,7 @@ const skipped = /^(?:PWD|OLDPWD|SHLVL|_|SUDO_ASKPASS|ELECTRON_.*|TENON_.*)$/;
 
 /** 从访达打开的 App 没有终端里的 PATH 和代理，每次从登录 shell 取。取不到时用现有环境加 Homebrew 的目录。 */
 async function loginEnv(): Promise<NodeJS.ProcessEnv> {
+  if (windows) return Object.fromEntries(Object.entries(process.env).filter(([name]) => !skipped.test(name)));
   const shell = process.env.SHELL || userInfo().shell || "/bin/sh";
   const command = `printf '%s' '${mark}'; /usr/bin/env -0; printf '%s' '${mark}'`;
   const result = await run(shell, ["-ilc", command], process.env, AbortSignal.timeout(SHELL_TIMEOUT_MS)).catch(() => undefined);
@@ -161,7 +180,10 @@ async function install(command: string, guide: string, cancel: AbortSignal, reso
   if (cancel.aborted) return { ok: false, reason: "cancelled" };
   const timeout = AbortSignal.timeout(INSTALL_TIMEOUT_MS);
   // pipefail：curl 下载失败时 `| sh` 仍以 0 退出，不能当成装好了。
-  const { code, output } = await run("/bin/bash", ["-o", "pipefail", "-c", command], env, AbortSignal.any([cancel, timeout]));
+  const signal = AbortSignal.any([cancel, timeout]);
+  const { code, output } = windows
+    ? await run(powershell, ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; ${command}; if ($LASTEXITCODE) { exit $LASTEXITCODE }`], env, signal)
+    : await run("/bin/bash", ["-o", "pipefail", "-c", command], env, signal);
   if (code === 0) return { ok: true };
   if (cancel.aborted) return { ok: false, reason: "cancelled" };
   return failure(timeout.aborted ? `${output}\n${t("main.installTimeout")}` : output);
@@ -171,10 +193,12 @@ const installs = new Map<string, { cancel: AbortController; result: Promise<Inst
 
 export async function agentSetup(harness: unknown): Promise<AgentSetup> {
   const { commands, guide } = find(harness);
-  const { PATH = "" } = await loginEnv();
+  const env = await loginEnv();
+  const PATH = env.PATH ?? env.Path ?? "";
   const found = (name: string) => PATH.split(delimiter).some((directory) => {
     try {
-      accessSync(join(directory, name), constants.X_OK);
+      if (!directory) return false;
+      accessSync(join(directory, windows ? name + ".cmd" : name), constants.X_OK);
       return true;
     } catch {
       return false;
@@ -224,6 +248,16 @@ export function loginScript(command: string, proxy: Record<string, string>): str
 /** 用“终端”打开脚本文件，不需要自动化权限。脚本运行时先删掉自己。 */
 export async function loginAgent(harness: unknown, resolveProxy: ResolveProxy, directory: string): Promise<void> {
   const { login, guide } = find(harness);
+  if (windows) {
+    const env = await loginEnv();
+    Object.assign(env, await proxyEnv(env, guide, resolveProxy));
+    // 固定的登录命令在独立的交互终端运行。代理仅通过子进程环境传递。
+    const command = `Start-Process -FilePath $env:ComSpec -ArgumentList '/d /k ${login}'`;
+    await promisify(execFile)(powershell, ["-NoProfile", "-NonInteractive", "-Command", command], {
+      cwd: homedir(), windowsHide: true, env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" },
+    });
+    return;
+  }
   const file = join(directory, `tenon-login-${harness as string}.command`);
   writeFileSync(file, loginScript(login, await proxyEnv(await loginEnv(), guide, resolveProxy)), { mode: 0o700 });
   await promisify(execFile)("/usr/bin/open", ["-b", "com.apple.Terminal", file]);

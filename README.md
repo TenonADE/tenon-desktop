@@ -41,6 +41,14 @@ pnpm dev
 
 设置了其他 `TENON_HOME` 时照设置的来，桌面端设置改用安装版那一份。要用开发版打开原来的数据，先退出安装版，再运行 `TENON_HOME=~/.tenon pnpm dev`。此时用的是正式数据，之后打开安装版会把源码启动的 daemon 换成包里的。`pnpm dev:mock` 不连接 daemon，仍用原来的 userData。
 
+## Windows x64 预览包
+
+在 Windows x64 上安装 Node.js 24 和 pnpm 12，并排检出 protocol、daemon、desktop 和 daemon 指定的全部内置插件。构建 protocol 后在其余各仓安装锁定依赖。用 PowerShell 在 desktop 目录运行 `./scripts/windows-build.ps1 -Version 0.2.0-alpha.16`，生成按用户安装的 NSIS 安装程序及其 SHA-256 文件。
+
+在本仓库的 GitHub Actions 中选 **Windows x64 preview → Run workflow**，选择 `main` 并输入版本号。也可以在终端运行 `gh workflow run windows.yml -R TenonADE/tenon-desktop --ref main -f version=0.2.0-alpha.17`。构建从各公开子仓的 `main` 取代码，各仓提交号见运行摘要。通过安装和启动检查后，安装程序及 SHA-256 校验文件上传到这次运行的 Artifacts，保留一天。下载的文件没有使用期限。构建不会创建标签或发布 Release。
+
+Windows 使用独立的 Electron 运行时副本，首次启动自动启动本机 daemon。首次打开可在引导里选择用官方 PowerShell 脚本或已有的 npm 安装 Codex 和 Claude Code，点击登录后在独立的 Windows 终端完成授权。其他 Agent 提供官方安装说明。升级用户可在“设置 → 通用”重新打开引导。预览包未签名，升级请运行新安装包，暂不提供开机启动和安装命令行快捷方式。
+
 ## 打包成 Tenon.app
 
 ```sh

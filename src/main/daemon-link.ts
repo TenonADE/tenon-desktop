@@ -3,7 +3,9 @@
 // 连接生命周期跟随页面（导航、渲染进程退出、销毁时断开）的做法改编自 Paseo 的
 // packages/desktop/src/daemon/local-transport.ts：
 // Copyright (c) 2025-present Mohamed Boudra，Apache License 2.0。
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { windowsPipe } from "@tenonade/protocol/connection";
 import { connect, type Socket } from "node:net";
 import { MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
 import { failureOf, type HostDirectory } from "./hosts";
@@ -16,10 +18,19 @@ const CONNECT_RETRIES = 10;
 const CONNECT_RETRY_DELAY_MS = 200;
 
 export function socketPath(): string {
+  if (process.platform === "win32") return windowsPipe(resolve(tenonHome()));
   return join(tenonHome(), "run", "daemon.sock");
 }
 
-function connectOnce(path: string): Promise<Socket> {
+async function connectOnce(path: string): Promise<Socket> {
+  if (process.platform === "win32") {
+    // 与 CLI 共用安装包里的校验入口，绝不从连接对端取路径。
+    const entry = process.versions.electron && !process.defaultApp
+      ? pathToFileURL(join(process.resourcesPath, "daemon/dist/windows.js"))
+      : new URL("../../../daemon/dist/windows.js", import.meta.url);
+    const { connectWindowsPipe } = await import(/* @vite-ignore */ entry.href);
+    return connectWindowsPipe(path);
+  }
   return new Promise((resolvePromise, reject) => {
     const socket = connect(path);
     socket.once("connect", () => {

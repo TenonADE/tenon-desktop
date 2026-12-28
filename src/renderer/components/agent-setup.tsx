@@ -63,7 +63,11 @@ function InstallDialog({ harness, failed, onClose }: { harness: string; /** æ¢ç
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogPopup title={t("setup.installName", { name: agentName(harness) })}>
-        {!setup || !option ? <p role="status" className="flex items-center gap-2 py-3 text-ui text-fg-muted"><Spinner />{t("setup.loadingMethods")}</p> : (
+        {!setup ? <p role="status" className="flex items-center gap-2 py-3 text-ui text-fg-muted"><Spinner />{t("setup.loadingMethods")}</p> : !option ? (
+          <a href={setup.guide} target="_blank" rel="noreferrer" className="flex items-center gap-1 py-3 text-ui text-link">
+            {t("setup.guide")}<ArrowUpRightIcon aria-hidden className="size-icon-sm" />
+          </a>
+        ) : (
           <>
             <div role="radiogroup" aria-label={t("setup.method")} className="flex flex-col gap-0.5">
               {setup.options.map(({ method, available }) => (

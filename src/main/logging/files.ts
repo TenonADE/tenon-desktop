@@ -17,6 +17,7 @@ export async function freeBytes(dir: string) {
 
 export async function prepare(dir: string) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
+  if (process.platform === "win32") return checkDirectory(await lstat(dir));
   const handle = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try {
     checkDirectory(await handle.stat());
@@ -27,11 +28,11 @@ export async function prepare(dir: string) {
 }
 
 function checkDirectory(stat: Stats) {
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.()) throw new Error("Unsafe log directory");
+  if (!stat.isDirectory() || (process.platform !== "win32" && stat.uid !== process.getuid?.())) throw new Error("Unsafe log directory");
 }
 
 function fileInfo(path: string, time: string, stat: Stats) {
-  if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.()) throw new Error("Unsafe log file");
+  if (!stat.isFile() || stat.nlink !== 1 || (process.platform !== "win32" && stat.uid !== process.getuid?.())) throw new Error("Unsafe log file");
   return { path, size: stat.size, time: Math.min(Number(time), stat.mtimeMs) };
 }
 
@@ -55,7 +56,7 @@ export class LogFiles {
       const path = join(this.dir, name);
       const stat = await lstat(path);
       found.push(fileInfo(path, time, stat));
-      if (stat.mode & 0o077) {
+      if (process.platform !== "win32" && (stat.mode & 0o077)) {
         const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
         try { await handle.chmod(0o600); } finally { await handle.close(); }
       }
@@ -69,7 +70,7 @@ export class LogFiles {
   crash(line: string) {
     const dir = lstatSync(this.dir);
     checkDirectory(dir);
-    if (dir.mode & 0o077) return;
+    if (process.platform !== "win32" && (dir.mode & 0o077)) return;
     const { bavail, bsize } = statfsSync(this.dir);
     if (bavail * bsize < minFree) return;
     const files: File[] = [];

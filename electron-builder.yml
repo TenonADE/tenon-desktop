@@ -13,6 +13,15 @@ extraResources:
     to: daemon
   - from: dist/daemon/node_modules
     to: daemon/node_modules
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: Tenon-${version}-windows-${arch}.${ext}
+nsis:
+  perMachine: false
+  runAfterFinish: false
 mac:
   # 没有签名证书，用 ad-hoc 签名，不公证。补签名的步骤见 README。
   identity: "-"
