@@ -1,7 +1,7 @@
 // 在一次性 Windows runner 实际安装后验证。只用临时数据，不访问模型账号。
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { join, dirname, resolve } from "node:path";
@@ -21,12 +21,33 @@ function cli(...args) {
   console.log("Calling", args.slice(0, 2).join(" "));
   return JSON.parse(execFileSync(exe, [entry, ...args], node));
 }
-async function launch() {
+async function onboarding(page) {
+  const steps = page.getByRole("list", { name: /^(引导步骤|Setup steps)$/ });
+  await steps.waitFor({ timeout: 30000 });
+  assert.equal(await steps.getByRole("listitem").count(), 3);
+  for (const name of ["codex", "claude"]) {
+    const setup = await page.evaluate(agent => window.tenon.agentSetup(agent), name);
+    assert.deepEqual(setup.options.map(item => item.method), ["script", "npm"]);
+    assert.match(setup.options[0].command, /install\.ps1/);
+    assert.equal(setup.options[1].available, true);
+  }
+  // 临时 npm.cmd 只记录参数。安装入口从桌面进程实际经由 PowerShell 调用它。
+  const request = await page.evaluate(() => window.tenon.installAgent("codex", "npm", false));
+  assert.ok(request.ok, JSON.stringify(request));
+  assert.equal(readFileSync(join(home, "requested.txt"), "utf8").trim(), "install -g @openai/codex");
+  await page.locator("section:visible footer button:enabled").last().click({ timeout: 20000 });
+  await page.getByRole("button", { name: /^(下一步|Next)$/ }).click({ timeout: 30000 });
+  await page.getByRole("button", { name: /^(进入 Tenon|Enter Tenon)$/ }).click({ timeout: 30000 });
+  await steps.waitFor({ state: "hidden", timeout: 10000 });
+  await page.waitForFunction(() => window.tenon.getOnboarded(), undefined, { timeout: 10000 });
+  console.log("Three-step onboarding and Windows agent install command verified");
+}
+async function launch(firstOpen = false) {
   console.log("Starting installed desktop");
   const app = await _electron.launch({ executablePath: exe, args: ["--user-data-dir=" + join(home, "profile")], env, timeout: 60000 });
   try {
     const page = await app.firstWindow({ timeout: 45000 });
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), version);
+    assert.equal(await app.evaluate(({ app: electronApp }) => electronApp.getVersion()), version);
     await page.locator("body").waitFor();
     await page.waitForFunction(() => !!window.tenon && document.querySelectorAll("button").length > 2, undefined, { timeout: 30000 });
     console.log("Window and preload ready");
@@ -36,22 +57,27 @@ async function launch() {
     assert.ok(status.running && status.version.startsWith(version + "+"), "No matching local daemon");
     assert.ok(existsSync(join(home, "data/tenon.db")));
     console.log("Installed Tenon", version, "daemon", status.version, "pid", status.pid);
+    if (firstOpen) await onboarding(page);
+    else assert.equal(await page.evaluate(() => window.tenon.getOnboarded()), true);
     return status;
   } finally {
-    console.log("Closing window");
-    const pid = await app.evaluate(() => process.pid);
-    const closing = app.close();
-    const result = await Promise.race([closing.then(() => true), delay(15000, false, { ref: false })]);
-    if (!result) {
-      try {
-        process.kill(pid, 0);
-        throw new Error("Window did not exit");
-      } catch (error) {
-        if (error.code !== "ESRCH") throw error;
-      }
-    }
-    console.log("Window closed");
+    await closeWindow(app);
   }
+}
+async function closeWindow(app) {
+  console.log("Closing window");
+  const pid = await app.evaluate(() => process.pid);
+  const closing = app.close();
+  const result = await Promise.race([closing.then(() => true), delay(15000, false, { ref: false })]);
+  if (!result) {
+    try {
+      process.kill(pid, 0);
+      throw new Error("Window did not exit");
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  }
+  console.log("Window closed");
 }
 try {
   console.log("Checking bundled plugins and native WebRTC");
@@ -67,7 +93,12 @@ try {
     assert.match(text, /\d+\.\d+\.\d+/);
     console.log("Windows CLI found:", name, text.trim());
   }
-  const first = await launch();
+  writeFileSync(join(home, "npm.cmd"), '@echo %* > "%~dp0requested.txt"\r\n@exit /b 0\r\n');
+  for (const key of Object.keys(env)) if (key.toUpperCase() === "PATH") delete env[key];
+  env.PATH = home + ";" + process.env.PATH;
+  env.npm_config_offline = "true";
+  env.npm_config_prefix = join(home, "npm-output");
+  const first = await launch(true);
   const project = join(home, "中文项目");
   mkdirSync(project);
   // Windows TEMP 可能使用 8.3 短路径。daemon 保存的是 realpathSync.native 解析后的路径。

@@ -20,6 +20,15 @@ import { loadExternalImage } from "./remote-image";
 import { readSettings, saveSettings } from "./settings";
 import { ThemeStore } from "./themes";
 
+// Windows 安装器修改的用户 PATH 不会传回正在运行的 App。提前补上目录，后台服务也能立即重新检测。
+if (process.platform === "win32") {
+  const { PATH, LOCALAPPDATA, APPDATA, CODEX_INSTALL_DIR } = process.env;
+  process.env.PATH = [
+    PATH, CODEX_INSTALL_DIR, LOCALAPPDATA && join(LOCALAPPDATA, "Programs/OpenAI/Codex/bin"),
+    join(homedir(), ".local/bin"), APPDATA && join(APPDATA, "npm"),
+  ].filter(Boolean).join(";");
+}
+
 const background = process.argv.includes("--background");
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
 

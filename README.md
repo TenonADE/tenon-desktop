@@ -43,9 +43,9 @@ pnpm dev
 
 ## Windows x64 预览包
 
-在 Windows x64 上安装 Node.js 24 和 pnpm 12，并排检出 protocol、daemon、desktop 和 daemon 指定的全部内置插件。构建 protocol 后在其余各仓安装锁定依赖。用 PowerShell 在 desktop 目录运行 `./scripts/windows-build.ps1 -Version 0.2.0-alpha.15`，生成按用户安装的 NSIS 安装程序及其 SHA-256 文件。
+在 Windows x64 上安装 Node.js 24 和 pnpm 12，并排检出 protocol、daemon、desktop 和 daemon 指定的全部内置插件。构建 protocol 后在其余各仓安装锁定依赖。用 PowerShell 在 desktop 目录运行 `./scripts/windows-build.ps1 -Version 0.2.0-alpha.16`，生成按用户安装的 NSIS 安装程序及其 SHA-256 文件。
 
-GitHub Actions 的 Windows 构建按提交号检出各个公开子仓。产物仅上传到本次运行，保留一天。Windows 使用独立的 Electron 运行时副本，首次启动自动启动本机 daemon。Codex、Claude 需要用户在 Windows 上另行安装和登录。预览包未签名，升级请运行新安装包，暂不提供开机启动和安装命令行快捷方式。
+GitHub Actions 的 Windows 构建按提交号检出各个公开子仓。产物仅上传到本次运行，保留一天。Windows 使用独立的 Electron 运行时副本，首次启动自动启动本机 daemon。首次打开可在引导里选择用官方 PowerShell 脚本或已有的 npm 安装 Codex 和 Claude Code，点击登录后在独立的 Windows 终端完成授权。其他 Agent 提供官方安装说明。升级用户可在“设置 → 通用”重新打开引导。预览包未签名，升级请运行新安装包，暂不提供开机启动和安装命令行快捷方式。
 
 ## 打包成 Tenon.app
 
