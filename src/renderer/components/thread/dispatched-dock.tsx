@@ -9,7 +9,7 @@ import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { openSession } from "@/state/actions";
 import { boardOf, listContent, openTarget } from "@/state/panels";
-import { agentBehind, needText, pendingItem, selectNeed, sessionOnline, titleOf, useApp, type AppState } from "@/state/store";
+import { agentBehind, needText, pendingItem, selectNeed, sessionOnline, sessionTitle, useApp, type AppState } from "@/state/store";
 import { ApprovalRequest, DelegationRequest, Where } from "./request-dock";
 import { WaitDot } from "./row";
 
@@ -60,7 +60,7 @@ export function DispatchedDock({ agentId }: { agentId: string }) {
   const at = Math.min(position, all.length - 1);
   const current = all[at];
   const id = typeof current === "string" ? current : undefined;
-  const name = useApp((state) => id && titleOf(state.sessions[id]?.session));
+  const name = useApp((state) => id && sessionTitle(state, id));
   const item = useApp((state) => id ? pendingItem(state.sessions[id]!) : undefined);
   if (!current) return null;
   const title = name ?? (typeof current === "string" || current.detail === undefined ? "" : localized(current.detail));

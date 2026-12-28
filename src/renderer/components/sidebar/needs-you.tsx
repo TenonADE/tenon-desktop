@@ -3,9 +3,10 @@ import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { localized, useT } from "@/i18n";
 import { watchPluginView } from "@/state/actions";
-import { needsYou, type BoardItem } from "@/lib/sidebar-groups";
+import { chatNeeds, needsYou, type BoardItem } from "@/lib/sidebar-groups";
 import { boardOf, listContent } from "@/state/panels";
 import { toggleExpanded, useShell } from "@/state/shell";
+import { chatOf } from "@/state/subagents";
 import { selectNeed, useApp } from "@/state/store";
 import { HeadRow, X0 } from "./row";
 import { TallTask } from "./tall-task";
@@ -31,6 +32,7 @@ export function useNeeds() {
   // 分开算：没勾选的电脑上的事即使由显示着的总管派出，也算在那台电脑上。
   const tasks = useTree(shown);
   const hidden = useTree(useMemo(() => order.filter((id) => !shown.includes(id)), [order, shown]));
+  const chats = useApp(useShallow((state) => order.map((id) => chatOf(state, id))));
   const needs = useApp(useShallow((state) => order.map((id) => selectNeed(state, id))));
   const boards = useApp(useShallow((state) => order.filter((id) => boardOf(state, id))));
   const contents = useApp(useShallow((state) => boards.map((id) => {
@@ -47,8 +49,9 @@ export function useNeeds() {
         .map(({ title, link }) => ({ text: localized(title), ...(link?.type === "session" && { sessionId: link.sessionId, itemId: link.itemId }) }))]] : [];
     }));
     const itemsOf = (id: string) => items.get(id);
-    return [needsYou(tasks, needOf, itemsOf), needsYou(hidden, needOf, itemsOf)];
-  }, [tasks, hidden, order, needs, boards, contents]);
+    const owners = new Map(order.map((id, index) => [id, chats[index]!]));
+    return [chatNeeds(needsYou(tasks, needOf, itemsOf), owners), chatNeeds(needsYou(hidden, needOf, itemsOf), owners)];
+  }, [tasks, hidden, order, chats, needs, boards, contents]);
   const elsewhere = useApp(useShallow((state) => {
     const counts: Record<string, number> = {};
     for (const { id, count } of others) {
@@ -60,7 +63,7 @@ export function useNeeds() {
   return { boards, rows, count: rows.reduce((sum, row) => sum + row.count, 0), elsewhere };
 }
 
-/** 按项目时只占一行，点开列出。没有时不显示。ids 不含总管，它们标在自己那一行。 */
+/** 按项目时只占一行，点开列出。没有时不显示。总管自身的请求只标在它那一行。 */
 export function NeedsYou({ ids }: { ids: string[] }) {
   const t = useT();
   const open = useShell((state) => !!state.expanded.needs);

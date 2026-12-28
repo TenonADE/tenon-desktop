@@ -121,5 +121,13 @@ function move(step: -1 | 1): void {
   if (index !== undefined) visitAt(index);
 }
 
+/** 从卡片进入时沿原路返回，保留前进记录。也可能是从搜索或通知直接打开的详情。 */
+export function returnToParent(id: string, hostId?: string): void {
+  const { visits, index } = useNavigation.getState();
+  const last = visits[index - 1];
+  if (last?.sessionId === id && !last.page) visitAt(index - 1);
+  else openSession(id, hostId);
+}
+
 export const goBack = () => move(-1);
 export const goForward = () => move(1);

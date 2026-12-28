@@ -10,7 +10,7 @@ import { TooltipProvider } from "./components/ui/tooltip";
 function DockBadge() {
   const { rows } = useNeeds();
   const { agents } = useSidebarTasks();
-  const count = rows.filter(row => !agents.some(agent => agent.id === row.id)).length;
+  const count = rows.filter(row => row.native || !agents.some(agent => agent.id === row.id)).length;
   useEffect(() => {
     window.tenon?.setBadge(count);
   }, [count]);

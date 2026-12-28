@@ -12,6 +12,7 @@ import {
 import { newDraft, setMockOnline } from "@/state/actions";
 import { groupKey, toggleExpanded, toggleFolded, useShell } from "@/state/shell";
 import { canAddProject, canImportSession, LOCAL_HOST, oneComputer, savedGroups, sessionOnline, useApp, useRowStatuses } from "@/state/store";
+import { selectedChat } from "@/state/subagents";
 import { ChatGroup, GroupItems, Urgent } from "./chat-group";
 import { startMove } from "./dialogs";
 import { Fold } from "./fold";
@@ -81,7 +82,7 @@ function Folder({ folder, x, outside = false }: { folder: TaskFolder; x: string;
   const open = useShell((state) => !state.folded[key]);
   const all = useShell((state) => state.expanded[key]);
   const ids = idsOf(tasks);
-  const selectedId = useApp((state) => state.selectedId);
+  const selectedId = useApp(selectedChat);
   const statuses = useRowStatuses(ids);
   const { visible, hidden } = foldTasks(tasks, new Set(ids.filter((id, index) => id === selectedId || BUSY.includes(statuses[index]!))));
   const name = project?.name ?? t(folder.id === SCRATCH ? "sessions.noProject" : "sessions.other");

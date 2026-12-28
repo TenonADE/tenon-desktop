@@ -10,7 +10,8 @@ import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { agentBehind, dispatchedBy, needText, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
+import { agentBehind, dispatchedBy, needSource, needText, pendingCount, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
+import { selectedChat } from "@/state/subagents";
 import { Fold, Folded } from "./fold";
 import { rowEnd, TALL_X, X0, yieldToActions } from "./row";
 import { StatusSlot } from "./status-slot";
@@ -65,8 +66,10 @@ export function TaskLines({ id, status, when, end, pin = false }: {
 }) {
   const t = useT();
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
-  const need = useApp((state) => selectNeed(state, id));
-  const text = useApp((state) => need && needText(state, id));
+  const source = useApp((state) => needSource(state, id));
+  const need = useApp((state) => selectNeed(state, source));
+  const text = useApp((state) => need && needText(state, source));
+  const count = useApp((state) => need === "waiting" ? pendingCount(state, id) : 0);
   const project = useApp((state) => need && folderName(state, id));
   const agentId = useApp((state) => need && agentBehind(state, id));
   const due = useApp((state) => reminderOf(state, id) === "due");
@@ -81,6 +84,7 @@ export function TaskLines({ id, status, when, end, pin = false }: {
       <span className="flex h-(--tn-type-meta-line) items-center text-meta text-fg-subtle">
         {need ? (
           <Place id={id}>
+            {count > 1 && <span className="mr-1 shrink-0 text-status-waiting">{t("needs.pending", { count })}</span>}
             <span title={text} className={cn("min-w-12 truncate", need === "error" ? "text-status-error" : "text-status-waiting")}>{text}</span>
           </Place>
         ) : (
@@ -105,7 +109,7 @@ export function TallTask({ node: { id, children }, when, busy = false, organize 
 }) {
   const t = useT();
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
-  const selected = useApp((state) => state.selectedId === id);
+  const selected = useApp((state) => selectedChat(state) === id);
   const offline = useApp((state) => !sessionOnline(state, id));
   const open = useShell((state) => !!state.expanded[id]);
   const own = useRowStatus(id);

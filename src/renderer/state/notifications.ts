@@ -4,13 +4,14 @@ import { waitsForUser } from "../lib/row-status";
 import { excerpt } from "../lib/text";
 import type { SessionSlice } from "./session-reducer";
 import { useShell } from "./shell";
+import { chatOf } from "./subagents";
 import { needText, reminderOf, selectNeed, selectRowStatus, titleOf, useApp } from "./store";
 
 const checking = new Set<string>();
 
 function viewing(id: string) {
-  const { selectedId, page } = useApp.getState();
-  return selectedId === id && !page && document.hasFocus();
+  const state = useApp.getState();
+  return (state.selectedId === id || state.selectedId === chatOf(state, id)) && !state.page && document.hasFocus();
 }
 
 /** 订阅已经按水位排除了历史和重复帧。只看这一帧新产生的待办或轮次结果。 */
@@ -20,7 +21,7 @@ export function notifyLive(before: SessionSlice, event: SessionEvent) {
   const state = useApp.getState();
   const slice = state.sessions[id]!;
   const { session } = slice;
-  const show = (body: string) => window.tenon?.notify({ hostId, sessionId: id, title: titleOf(session), body });
+  const show = (body: string) => window.tenon?.notify({ hostId, sessionId: id, title: titleOf(state.sessions[chatOf(state, id)]?.session), body });
   if (event.type === "TurnEnded") {
     if (viewing(id)) return;
     if (selectNeed(state, id) === "error") show(needText(state, id));

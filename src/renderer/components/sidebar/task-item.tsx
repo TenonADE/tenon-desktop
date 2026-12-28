@@ -5,10 +5,10 @@ import { useT } from "@/i18n";
 import { clock, shortAgo } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { folderOf, type TaskNode } from "@/lib/sidebar-groups";
-import { activeAt } from "@/state/session-reducer";
+import { chatActiveAt, selectedChat } from "@/state/subagents";
 import { toggleExpanded, toggleFolded, useShell } from "@/state/shell";
 import {
-  belongsTo, dispatchedBy, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, titleOf, useApp, useRowStatus, useSlice, type AppState,
+  belongsTo, dispatchedBy, dispatcherOf, isScratch, isSuperAgent, LOCAL_HOST, sessionBranch, sessionHost, sessionProject, titleOf, useApp, useRowStatus, type AppState,
 } from "@/state/store";
 import { Fold, Folded } from "./fold";
 import { Chevron, iconSlot, indent, rowEnd, yieldToActions } from "./row";
@@ -45,7 +45,7 @@ export const placeText = (state: AppState, id: string, branch?: string): string 
 
 /** 最近活动时间，clock 是写时刻，否则写多久前。 */
 export function Time({ id, clock: exact = false }: { id: string; clock?: boolean }) {
-  const at = useSlice(id, activeAt);
+  const at = useApp(state => state.sessions[id] && chatActiveAt(state, id));
   const now = useApp((state) => state.now);
   return at ? <time dateTime={new Date(at).toISOString()}>{(exact ? clock : shortAgo)(at, now)}</time> : null;
 }
@@ -92,7 +92,7 @@ function TaskRow({ id, x, note, end, time = true, organize = false, dim = false,
 }) {
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
   const agent = useTaskAgent(id);
-  const selected = useApp((state) => state.selectedId === id);
+  const selected = useApp((state) => selectedChat(state) === id);
   const status = useRowStatus(id);
   const dimIcon = useCacheDimmed(id, status);
   return (
@@ -138,7 +138,7 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
   const activity = useShell((state) => state.activity);
   const open = useShell((state) => activity ? !!state.expanded[id] : !state.folded[id]);
   const folded = useContext(Folded);
-  const selected = useApp((state) => state.selectedId === id);
+  const selected = useApp((state) => selectedChat(state) === id);
   if (folded && selected) return null;
   return (
     <li className="relative">

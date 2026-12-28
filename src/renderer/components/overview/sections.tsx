@@ -239,7 +239,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
           leave();
           openSession(item.childSessionId);
         }}>
-          {subagentSummary(item) || t("common.unnamedSession")}
+          {item.agentName || subagentSummary(item) || t("usage.subagent")}
         </Row>
       ))}
       {[...Map.groupBy(fromTopics, (item) => item.delegation.parentSessionId)].map(([id, items]) => <TopicTasks key={id} topicId={id} items={items} />)}

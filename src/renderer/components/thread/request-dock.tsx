@@ -2,7 +2,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ApprovalGrant, ApprovalItem, DelegationItem, QuestionItem, ToolItem } from "@tenonade/protocol";
 import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -12,7 +12,8 @@ import { cn } from "@/lib/cn";
 import { relativePath } from "@/lib/steps";
 import { tenonTool } from "@/lib/tenon-tools";
 import type { SessionSlice } from "@/state/session-reducer";
-import { decideApproval, decideDelegation } from "@/state/actions";
+import { subagentsOf, subagentName } from "@/state/subagents";
+import { decideApproval, decideDelegation, openSession } from "@/state/actions";
 import { grantText, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
@@ -24,7 +25,6 @@ import { DiffCount, DiffView, preClass, Section } from "./sections";
 
 type Request = ApprovalItem | DelegationItem | QuestionItem;
 
-const NONE: Request[] = [];
 /** 面板给的可以是条目 ID，也可以是委派 ID。 */
 const matches = (request: Request, id: string) => request.id === id || (request.type === "delegation" && request.delegation.id === id);
 const isQuestion = (request: Request) => request.type === "question";
@@ -269,28 +269,35 @@ function RequestTitle({ item }: { item: Request }) {
 
 export function RequestDock({ sessionId, composer }: { sessionId: string; composer: RefObject<HTMLElement | null> }) {
   const t = useT();
-  const online = useApp((state) => sessionOnline(state, sessionId));
-  const pending = useApp(useShallow((state) => {
-    const slice = state.sessions[sessionId];
-    return slice ? pendingOf(slice) : NONE;
-  }));
+  // 原生子 Agent 可能还没有父卡片，直接用会话归属找到它发出的审批和提问。
+  const sources = useApp(useShallow((state) => [sessionId, ...subagentsOf(state, sessionId)].flatMap(id => {
+    const slice = state.sessions[id];
+    return slice?.pendingRequests.length ? [slice] : [];
+  })));
+  const pending = useMemo(() => sources.flatMap(slice => pendingOf(slice).map(item => ({
+    item, source: slice.id, key: slice.id + "/" + item.id,
+  }))), [sources]);
   // 全部处理完后，收起动画期间仍显示最后的内容。
   const [shown, setShown] = useState(pending);
   if (pending.length > 0 && pending !== shown) setShown(pending);
   const open = pending.length > 0;
 
   const selected = useApp((state) => state.requestId);
-  const found = selected ? shown.findIndex((item) => matches(item, selected)) : -1;
+  const found = selected ? shown.findIndex(({ item, key }) => key === selected || matches(item, selected)) : -1;
   const located = found >= 0;
   const at = Math.max(0, found);
-  const current = shown[at];
+  const entry = shown[at];
+  const current = entry?.item;
+  const source = entry?.source ?? sessionId;
+  const online = useApp((state) => sessionOnline(state, source));
+  const name = useApp((state) => source !== sessionId && subagentName(state, source));
   const frame = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   const paging = useRef(false);
   const sentAt = useRef(-Infinity);
 
   // 打开任务时聚焦待确认的卡片，按键即可处理。之后新出现的只在没有其他焦点时聚焦，不抢正在用的控件。
-  const focusId = open && current && !isQuestion(current) ? current.id : undefined;
+  const focusId = open && current && !isQuestion(current) ? entry.key : undefined;
   useEffect(() => {
     const active = document.activeElement;
     const idle = active === document.body || (!opened.current && !active?.matches("input, textarea"));
@@ -304,7 +311,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
   if (!current) return null;
   const step = (by: number) => {
     paging.current = true;
-    useApp.setState({ requestId: shown[(at + by + shown.length) % shown.length]!.id });
+    useApp.setState({ requestId: shown[(at + by + shown.length) % shown.length]!.key });
   };
   return (
     <Collapsible.Root open={open} className="tn-col shrink-0">
@@ -317,6 +324,8 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
             <div className="flex shrink-0 items-start gap-2">
               <WaitDot className="mt-[calc((1lh-8px)/2)]" />
               <RequestTitle item={current} />
+              {name && <button type="button" className="max-w-2/5 truncate text-meta text-link hover:underline"
+                title={name} onClick={() => openSession(source, undefined, current.id)}>{name}</button>}
               {shown.length > 1 && (
                 <div className="-my-1 flex shrink-0 items-center gap-0.5 text-meta text-fg-muted">
                   <span className="mr-1 tabular-nums">{t("steps.requestPosition", { index: at + 1, count: shown.length })}</span>
@@ -326,9 +335,9 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
               )}
             </div>
             {/* 切换时不卸载，填了一半的表单还在。 */}
-            {shown.map((item) => (
-              <div key={item.id} hidden={item !== current} className={isQuestion(item) ? "overflow-y-auto" : "flex min-h-0 flex-col"}>
-                <RequestBody item={item} sessionId={sessionId} active={open && item === current && (selected === undefined || located)} keys={{ frame, composer, sentAt }} disabled={!online} />
+            {shown.map(({ item, source: owner, key }) => (
+              <div key={key} hidden={item !== current} className={isQuestion(item) ? "overflow-y-auto" : "flex min-h-0 flex-col"}>
+                <RequestBody item={item} sessionId={owner} active={open && item === current && (selected === undefined || located)} keys={{ frame, composer, sentAt }} disabled={!online} />
               </div>
             ))}
           </div>

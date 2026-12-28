@@ -1,7 +1,7 @@
 // 位置记录跟着 useApp 走，任务来自模拟 daemon。
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDraft, newTopic, openSuperAgentSettings, selectSession, setDraft, setPage, startClients } from "./actions";
-import { goBack, goForward, neighbor, reachable, useNavigation, visitAt } from "./navigation";
+import { goBack, goForward, neighbor, reachable, returnToParent, useNavigation, visitAt } from "./navigation";
 import { shownHostIds, useShell } from "./shell";
 import { flushInputs, setInput } from "./outbox";
 import { isSuperAgent, LOCAL_HOST, pageId, useApp } from "./store";
@@ -42,6 +42,19 @@ function without(id: string, run: () => void) {
 }
 
 describe("后退、前进和浏览记录", () => {
+  it("从原生卡片返回保留前进记录，从其他页面直达详情也能回到正确父对话", () => {
+    selectSession(a);
+    selectSession(b);
+    returnToParent(a);
+    expect(here()).toBe(a);
+    goForward();
+    expect(here()).toBe(b);
+    selectSession(c);
+    selectSession(b);
+    returnToParent(a);
+    expect(here()).toBe(a);
+  });
+
   it("记下任务、首页、插件页和设置页，可以来回走", () => {
     selectSession(a);
     setPage("plugins");

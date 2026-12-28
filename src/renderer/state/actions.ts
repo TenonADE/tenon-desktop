@@ -781,7 +781,7 @@ export async function listArchived(): Promise<Session[]> {
       if (!active(c)) return [];
       const archived = sessions.filter((session) => session.archived);
       saveSessions(c.hostId, archived, "archived");
-      return archived;
+      return archived.filter(session => session.kind !== "subagent");
     } catch (error) {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
       return [];
