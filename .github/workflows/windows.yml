@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 25
     env:
-      TENON_VERSION: 0.2.0-alpha.15
+      TENON_VERSION: 0.2.0-alpha.16
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@v7
@@ -31,8 +31,8 @@ jobs:
             git -C "$2" -c core.autocrlf=false checkout -q --detach FETCH_HEAD
             test "$(git -C "$2" rev-parse HEAD)" = "$3"
           }
-          checkout tenon-protocol protocol bf616e6a1e11df986b37daa4b3a4c1648f4febf3
-          checkout tenon-daemon daemon d32ed75b0c9af6317a18dce04a7f74805e95e192
+          checkout tenon-protocol protocol ce547c665534c71483ae715d64fa54ee216fba14
+          checkout tenon-daemon daemon 3d800e031b26bb5282a7db74721727baa6ea86be
           checkout plugin-files plugins/files d4d5f3bc0e0202a994aed2d2ee74a9710eb20bd0
           checkout plugin-git plugins/git 8e77ff8e7f1e3e1946ca48cb1d906dee5e345974
           checkout plugin-memory plugins/memory 32225cac2030b62a6d8a10a470193cbc2f2280be
