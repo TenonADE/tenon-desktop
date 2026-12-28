@@ -32,9 +32,9 @@ export async function freePort() {
   return address.port;
 }
 
-/** 启动只有模拟 Agent 的真实 daemon。user 是这台电脑的用户主目录，浏览文件夹从这里开始。 */
-export async function startDaemon(home: string, user = home, builtins = false) {
-  const env = { ...process.env, TENON_HOME: home, HOME: user } as NodeJS.ProcessEnv;
+/** 启动只有模拟 Agent 的真实 daemon。user 是这台电脑的用户主目录，浏览文件夹从这里开始。models 给模拟 Agent 一个模型，并能用来建 Domo。 */
+export async function startDaemon(home: string, user = home, builtins = false, models = false) {
+  const env = { ...process.env, TENON_HOME: home, HOME: user, ...(models && { TENON_E2E_MODELS: "1" }) } as NodeJS.ProcessEnv;
   if (builtins) {
     env.TENON_E2E_BUILTINS = resolve("../daemon/dist/builtins");
     for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME", "CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR"]) delete env[name];
@@ -74,11 +74,11 @@ export async function stop(child: ChildProcess, signal: NodeJS.Signals) {
   await done;
 }
 
-/** 把界面语言和浅色外观写进 profile 的 settings.json。已有设置时保留，重启沿用上次的选择；默认中文，不受本机系统影响。 */
+/** 把界面语言、浅色外观和走过引导写进 profile 的 settings.json。已有设置时保留，重启沿用上次的选择；默认中文，不受本机系统影响。 */
 export function seedLanguage(profile: string, language: "zh" | "en" | "system" = "zh") {
   mkdirSync(profile, { recursive: true });
   const file = join(profile, "settings.json");
-  if (!existsSync(file)) writeFileSync(file, JSON.stringify({ language, theme: { appearance: "light" } }));
+  if (!existsSync(file)) writeFileSync(file, JSON.stringify({ language, theme: { appearance: "light" }, onboarded: true }));
 }
 
 export async function shot(page: Page, name: string) {
@@ -302,6 +302,55 @@ export const showAll = (page: Page) => page.getByRole("navigation").getByRole("b
 export async function mockOnline(page: Page, name: string, online: boolean) {
   await page.getByRole("button", { name: `${name} 的更多操作` }).click();
   await page.getByRole("menuitem", { name: online ? "恢复在线" : "模拟离线" }).click();
+}
+
+declare global {
+  interface Window {
+    agents: Record<string, string>;
+  }
+}
+
+/** 让模拟 daemon 上能用的 Agent 都变成没安装，agents 另外指定各 Agent 的状态。改 window.agents 后，重新检测得到新状态。window.ready 设为真后恢复原样。 */
+export async function withoutAssistants(page: Page, agents: Record<string, string> = {}) {
+  await page.addInitScript((initial) => {
+    window.agents = initial;
+    const parse = JSON.parse;
+    JSON.parse = (text: string, ...rest) => {
+      const message = parse(text, ...rest);
+      if ("ready" in window || typeof message !== "object") return message;
+      for (const runtime of message?.result?.runtimes ?? [message?.runtime, message?.result]) {
+        if (!runtime?.discoveryStatus) continue;
+        const { discoveryStatus: status, harness } = runtime;
+        runtime.discoveryStatus = window.agents[harness] ?? (["ready", "discovering"].includes(status) ? "not-installed" : status);
+        if (runtime.discoveryStatus !== "failed") delete runtime.discoveryError;
+        if (runtime.discoveryStatus === "ready") continue;
+        runtime.models = [];
+        delete runtime.defaultModelId;
+        delete runtime.cliVersion;
+        delete runtime.quota;
+      }
+      return message;
+    };
+  }, agents);
+  await page.reload();
+}
+
+/**
+ * 换掉主进程取环境变量用的登录 shell，只给出假的 curl 和 brew，没有 npm，安装不会碰到真的程序。
+ * curl 记下收到的代理，等 release 之后按 curl 文件的内容运行。返回它们所在的目录。
+ */
+export async function fakeInstaller(app: ElectronApplication, home: string) {
+  const bin = join(home, "installer");
+  mkdirSync(bin);
+  const script = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o700 });
+  script("shell", `unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy; export PATH='${bin}:/usr/bin:/bin'; exec /bin/sh -c "$2"`);
+  script("curl", `echo "[$HTTPS_PROXY]" >> ${bin}/proxies; while [ ! -e ${bin}/release ]; do sleep 0.1; done; . ${bin}/outcome`);
+  script("brew", "exit 0");
+  await app.evaluate(({ session }, shell) => {
+    process.env.SHELL = shell;
+    session.defaultSession.resolveProxy = async () => "PROXY 127.0.0.1:7890";
+  }, join(bin, "shell"));
+  return bin;
 }
 
 export async function send(page: Page, text: string) {

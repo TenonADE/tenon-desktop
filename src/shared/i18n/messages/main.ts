@@ -67,6 +67,7 @@ export const main = messages({
   "main.quitCancel": "取消",
   "main.quitNow": "停止并退出",
   "main.toolExists": "{path} 已经存在，没有覆盖。移走它后再试。",
+  "main.installTimeout": "安装超过 20 分钟，已停止",
 }, {
   "menu.about": "About {app}",
   "menu.services": "Services",
@@ -133,4 +134,5 @@ export const main = messages({
   "main.quitCancel": "Cancel",
   "main.quitNow": "Stop and Quit",
   "main.toolExists": "{path} already exists and was left unchanged. Move it away and try again.",
+  "main.installTimeout": "The installation took more than 20 minutes and was stopped",
 });

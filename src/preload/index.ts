@@ -2,11 +2,13 @@ import { contextBridge, ipcRenderer } from "electron";
 import {
   Channels,
   TRANSPORT_PORT_MESSAGE,
+  type AgentSetup,
   type BackgroundState,
   type UpdateState,
   type DesktopBridge,
   type HostResult,
   type HostInfo,
+  type InstallResult,
   type PendingPeer,
   type TransportOpenResult,
 } from "../shared/bridge";
@@ -65,6 +67,12 @@ const bridge: DesktopBridge = {
   getBackground: () => ipcRenderer.invoke(Channels.backgroundGet) as Promise<BackgroundState | null>,
   setBackground: (change) => ipcRenderer.invoke(Channels.backgroundSet, change) as Promise<BackgroundState | null>,
   installTool: () => ipcRenderer.invoke(Channels.backgroundInstallTool) as Promise<BackgroundState | null>,
+  agentSetup: (harness) => ipcRenderer.invoke(Channels.agentSetup, harness) as Promise<AgentSetup>,
+  installAgent: (harness, method, systemProxy) => ipcRenderer.invoke(Channels.agentInstall, harness, method, systemProxy) as Promise<InstallResult>,
+  cancelInstall: (harness) => ipcRenderer.invoke(Channels.agentCancelInstall, harness) as Promise<void>,
+  loginAgent: (harness, systemProxy) => ipcRenderer.invoke(Channels.agentLogin, harness, systemProxy) as Promise<void>,
+  getOnboarded: () => ipcRenderer.invoke(Channels.onboardedGet) as Promise<boolean | undefined>,
+  setOnboarded: (value) => ipcRenderer.invoke(Channels.onboardedSet, value) as Promise<void>,
   servePanels: (load) => {
     ipcRenderer.on(Channels.panelAsset, (_event, requestId: number, mount: string, path: string) => {
       void load(mount, path).catch(() => null).then((data) => ipcRenderer.send(Channels.panelAsset, requestId, data));

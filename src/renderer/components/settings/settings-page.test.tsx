@@ -241,4 +241,18 @@ describe("设置导航、电脑选择器、二级返回与 tidyHost", () => {
     expect(html).toContain("“MacBook”当前离线，以下设置暂不可修改。");
     expect(html).toMatch(/aria-label="附上基础说明"[^>]*disabled=""/);
   });
+
+  it("系统代理开关只在协商后显示，读到取值前不能点", () => {
+    const { local } = initialApp.hosts;
+    const render = (patch: Partial<HostState>) => {
+      seedHosts({ local: { ...local, connection: { status: "open" }, ...patch } });
+      seedShell({ settings: "assistant", settingsHost: LOCAL_HOST });
+      return renderToStaticMarkup(<SettingsPage />);
+    };
+    const features = { ...local.features, proxySettings: true };
+    expect(render({})).not.toContain("使用系统代理");
+    expect(render({ features })).toMatch(/aria-label="使用系统代理"[^>]*disabled=""/);
+    expect(render({ features, systemProxy: true })).toMatch(/aria-label="使用系统代理"[^>]*checked=""/);
+    expect(render({ features, systemProxy: false })).not.toMatch(/aria-label="使用系统代理"[^>]*(checked|disabled)=""/);
+  });
 });

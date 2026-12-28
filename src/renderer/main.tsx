@@ -6,6 +6,7 @@ import { loadLanguage, t } from "./i18n";
 import { toastError } from "./components/ui/toast";
 import { desktopLogs, logException } from "./lib/logging";
 import { useApp, type AppState } from "./state/store";
+import { loadOnboarding } from "./state/onboarding";
 import { useShell } from "./state/shell";
 import { loadPanelFile } from "./lib/panel-host";
 import { openSession, retryClients, startClients } from "./state/actions";
@@ -17,6 +18,8 @@ import "./styles/index.css";
 
 // ?mock=1（TENON_MOCK=1 或开发菜单）或不在桌面端内运行时，用模拟 daemon。
 const mock = new URLSearchParams(window.location.search).get("mock") === "1" || !window.tenon;
+// 界面状态一有变化就会写入，赶在那之前看以前有没有用过。
+const usedBefore = localStorage.getItem("tenon:shell") !== null;
 
 window.addEventListener("error", event => logException(event.error ?? event.message, false));
 window.addEventListener("unhandledrejection", event => logException(event.reason, true));
@@ -53,8 +56,9 @@ useShell.subscribe((next, prev) => {
   }
 });
 
-// 先取到界面语言和外观再渲染，避免先闪一下另一种。
-void Promise.all([loadLanguage(), loadTheme()]).then(() => {
+// 先取到界面语言、外观和要不要显示引导再渲染，避免先闪一下另一种。读不到时直接进主界面。
+const onboarding = mock ? undefined : loadOnboarding(window.tenon!, usedBefore).catch((error) => logException(error, true));
+void Promise.all([loadLanguage(), loadTheme(), onboarding]).then(() => {
   // 先挂载提示组件，避免启动时恢复草稿的提示早于订阅。
   const root = createRoot(document.getElementById("root")!);
   flushSync(() => root.render(
