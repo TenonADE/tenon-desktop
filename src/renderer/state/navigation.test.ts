@@ -4,7 +4,7 @@ import { newDraft, newTopic, openSuperAgentSettings, selectSession, setDraft, se
 import { goBack, goForward, neighbor, reachable, returnToParent, useNavigation, visitAt } from "./navigation";
 import { shownHostIds, useShell } from "./shell";
 import { flushInputs, setInput } from "./outbox";
-import { isSuperAgent, LOCAL_HOST, pageId, useApp } from "./store";
+import { isSuperAgent, LOCAL_HOST, pageId, updateSlice, useApp } from "./store";
 
 let a: string, b: string, c: string;
 
@@ -53,6 +53,26 @@ describe("后退、前进和浏览记录", () => {
     selectSession(b);
     returnToParent(a);
     expect(here()).toBe(a);
+  });
+
+  it("从子 Agent 返回保留父对话阅读位置，点侧栏仍定位到待答的提问卡", () => {
+    const parent = "s-parent";
+    selectSession(parent);
+    updateSlice(parent, slice => ({ ...slice, openBatch: "questions" }));
+    try {
+      selectSession("s-child");
+      returnToParent(parent);
+      expect(here()).toBe(parent);
+      expect(useApp.getState().reveal).toBeUndefined();
+      goForward();
+      expect(here()).toBe("s-child");
+      goBack();
+      expect(useApp.getState().reveal).toBeUndefined();
+      selectSession(parent);
+      expect(useApp.getState().reveal?.sessionId).toBe(parent);
+    } finally {
+      updateSlice(parent, slice => ({ ...slice, openBatch: undefined }));
+    }
   });
 
   it("记下任务、首页、插件页和设置页，可以来回走", () => {
