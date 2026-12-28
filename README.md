@@ -383,7 +383,7 @@ TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CL
 
 ## 安装和登录 Agent
 
-- 命令固定写在 `src/main/agent-setup.ts`，只列各家官方文档写明的方式。渲染层只传 Agent 和安装方式，主进程校验。官方改了命令时改这里。
+- 命令固定写在 `src/main/agent-setup.ts`，只用官方提供的安装方式。渲染层只传 Agent 和安装方式，主进程校验。官方改了命令时改这里。
 - 每次从用户的登录 shell 取环境变量，据此检测 `brew`、`npm` 并运行安装。登录 shell 里没有代理变量时，把系统代理写进 `HTTP_PROXY`、`HTTPS_PROXY`（SOCKS 写 `ALL_PROXY`，大小写都写）。
 - 安装在独立进程组里运行，没有终端，要输入密码的直接失败，最长 20 分钟。取消和退出 App 时结束整个进程组。失败时返回末尾 15 行输出，日志只记 Agent、方式和结果。
 - 登录时生成一个临时 `.command` 文件，用系统“终端”打开，运行时先删掉自己，不需要自动化权限。

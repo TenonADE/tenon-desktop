@@ -10,7 +10,7 @@ import { languageState, t } from "./language";
 interface Agent {
   guide: string;
   login: string;
-  /** 只列官方文档写明的方式，推荐的在前。 */
+  /** 只用官方提供的安装方式，推荐的在前。 */
   commands: Partial<Record<InstallMethod, string>>;
 }
 
@@ -39,16 +39,16 @@ const agents: Record<string, Agent> = {
     login: "agy login",
     commands: { script: "curl -fsSL https://antigravity.google/cli/install.sh | bash" },
   },
-  // Cursor 官方已改名 Grok Build，两者给出的是同一个安装脚本。
+  // Cursor 和 Grok 用各自的脚本。官网现在给的合并版（x.ai/cli/unified）还没和 Tenon 验证过，装 Cursor 时还会换掉已有的 grok。
   cursor: {
     guide: "https://cursor.com/cli",
     login: "cursor-agent login",
-    commands: { script: "curl -fsSL https://x.ai/cli/unified/install.sh | bash" },
+    commands: { script: "curl -fsSL https://cursor.com/install | bash" },
   },
   grok: {
     guide: "https://docs.x.ai/build/overview",
     login: "grok login",
-    commands: { script: "curl -fsSL https://x.ai/cli/unified/install.sh | bash" },
+    commands: { script: "curl -fsSL https://x.ai/cli/install.sh | bash" },
   },
   pi: {
     guide: "https://pi.dev/docs/latest/quickstart",
@@ -140,17 +140,17 @@ export async function proxyEnv(env: NodeJS.ProcessEnv, url: string, resolveProxy
 
 const networkErrors = new RegExp([
   // curl 的退出码：代理或域名解析失败、拒绝连接、超时、TLS、连接中断。
-  String.raw`curl: \((?:5|6|7|28|35|52|56|60|97)\)`,
+  String.raw`curl: \((?:5|6|7|18|28|35|52|56|60|92|97)\)`,
   // npm 和其他 Node 程序。
   "ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|ERR_SOCKET_TIMEOUT",
   "UNABLE_TO_GET_ISSUER_CERT|UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED_CERT|CERT_HAS_EXPIRED",
-  // agy 的脚本不显示 curl 的报错。
-  "Could not connect to the release server",
+  // agy 和 Grok 的脚本查询版本时不显示 curl 的报错。
+  "Could not connect to the release server|failed to fetch latest version from",
 ].join("|"));
 
-/** 失败时按末尾几行输出分类，去掉地址里的账号密码。 */
+/** 失败时按末尾几行输出分类。进度条只留最后一次，去掉地址里的账号密码。 */
 export function failure(output: string): InstallResult {
-  const detail = stripVTControlCharacters(output).split(/[\r\n]+/).filter((line) => line.trim()).slice(-15).join("\n")
+  const detail = stripVTControlCharacters(output).split("\n").map((line) => line.trimEnd().split("\r").at(-1)!).filter(Boolean).slice(-15).join("\n")
     .replace(/:\/\/[^/@\s]+@/g, "://");
   return { ok: false, reason: networkErrors.test(detail) ? "network" : "failed", detail };
 }

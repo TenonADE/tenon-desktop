@@ -111,12 +111,16 @@ it("按末尾输出区分网络问题和其他失败", () => {
   for (const output of [
     "curl: (7) Failed to connect", "curl: (28) Connection timed out", "curl: (35) TLS connect error", "curl: (60) SSL certificate problem",
     "npm error code ENOTFOUND\nnpm error network request failed", "npm error code SELF_SIGNED_CERT_IN_CHAIN",
+    // Cursor 的脚本下载时有进度条，Grok 的脚本查询版本时不显示 curl 的报错。
+    `${"\r####  10.0%".repeat(30)}\ncurl: (56) Recv failure: Connection reset by peer\nError: Download failed. Please check your internet connection and try again.`,
+    "Error: failed to fetch latest version from https://x.ai/cli/stable and https://storage.googleapis.com/grok-build-public-artifacts/cli/stable",
   ]) expect(reason(output)).toBe("network");
   for (const output of ["", "curl: (22) The requested URL returned error: 403", "npm error code EACCES", "Checksum verification failed"]) {
     expect(reason(output)).toBe("failed");
   }
   // 前面重试过、最后因为别的原因失败的不算。
   expect(reason(`curl: (28) timed out\n${"step\n".repeat(20)}npm error code EACCES`)).toBe("failed");
+  expect(failure("\r# 1.0%\r## 2.0%\ncurl: (22) 404\r\n")).toMatchObject({ detail: "## 2.0%\ncurl: (22) 404" });
   expect(failure("\u001b[31mbad\u001b[0m proxy http://user:secret@host:1\r\n\n")).toMatchObject({ detail: "bad proxy http://host:1" });
 });
 
