@@ -69,7 +69,7 @@ export function DispatchedDock({ agentId }: { agentId: string }) {
   return (
     <div className="tn-col shrink-0">
       <div className="tn-lane pt-1 pb-2">
-        <div role="group" aria-label={t("domo.asks")} className="flex max-h-[44vh] flex-col overflow-hidden rounded-lg bg-raised p-4 pt-3 text-ui text-fg-body shadow-1">
+        <div role="group" aria-label={t("domo.asks")} className="flex max-h-[44vh] flex-col overflow-hidden rounded-lg bg-raised p-4 pt-3 text-ui text-fg-body shadow-card">
           <div className="flex shrink-0 items-center gap-2">
             {id ? <TaskAvatar id={id} size="var(--tn-size-avatar-medium)" /> : <WaitDot className="mx-1" />}
             <div className="flex min-w-0 flex-1 flex-col">

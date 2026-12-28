@@ -44,7 +44,7 @@ function ContinueRow({ id }: { id: string }) {
   );
 }
 
-const cardClass = "mx-auto mt-5 w-[min(660px,calc(100%-56px))] rounded-lg bg-raised p-1 shadow-1 transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]";
+const cardClass = "mx-auto mt-5 w-[min(660px,calc(100%-56px))] rounded-lg bg-raised p-1 shadow-card transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]";
 const fadedClass = "-translate-y-1.5 opacity-0";
 
 /** 接着做。开始打字就淡出，位置留着，免得页面跳动。 */

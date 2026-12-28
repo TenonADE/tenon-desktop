@@ -64,10 +64,10 @@ export function WaitDot({ className }: { className?: string }) {
   return <span aria-hidden className={cn("size-2 shrink-0 rounded-full bg-status-waiting-dot", className)} />;
 }
 
-/** 直接放在背景上的一句话：日期和换电脑，居中的玻璃胶囊。 */
+/** 直接放在背景上的一句话：日期和换电脑，居中的胶囊。 */
 export function WallNote({ icon, children }: { icon?: ReactNode; children: string }) {
   return (
-    <div className="glass mx-auto flex h-button-sm w-fit max-w-full items-center gap-1.5 rounded-full px-3 text-meta font-medium text-fg-muted [&_svg]:size-icon [&_svg]:shrink-0">
+    <div className="bg-raised shadow-card mx-auto flex h-button-sm w-fit max-w-full items-center gap-1.5 rounded-full px-3 text-meta font-medium text-fg-muted [&_svg]:size-icon [&_svg]:shrink-0">
       {icon}<span className="min-w-0 truncate" title={children}>{children}</span>
     </div>
   );

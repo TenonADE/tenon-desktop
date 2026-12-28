@@ -48,7 +48,7 @@ export function HostsMenu() {
       <Tooltip content={label} side="right">
         <MenuTrigger aria-label={label} aria-description={waiting ? t("hosts.hiddenNeeds", { count: waiting }) : undefined} className={railButton}>
           <DevicesIcon />
-          {waiting > 0 && <span aria-hidden data-dot className="absolute top-1 right-1 size-2 rounded-full bg-status-waiting-dot ring-2 ring-sunken" />}
+          {waiting > 0 && <span aria-hidden data-dot className="absolute top-1 right-1 size-2 rounded-full bg-status-waiting-dot ring-2 ring-app" />}
         </MenuTrigger>
       </Tooltip>
       <MenuPopup side="right" align="end">

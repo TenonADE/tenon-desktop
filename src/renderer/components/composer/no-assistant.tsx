@@ -48,7 +48,7 @@ export function NoAssistant() {
     }
   };
   return (
-    <section aria-label={t("setup.title")} className="rounded-xl bg-raised p-4 shadow-1">
+    <section aria-label={t("setup.title")} className="rounded-lg bg-raised p-4 shadow-edge">
       <div className="flex items-center gap-4">
         <h3 className="min-w-0 flex-1 text-title font-semibold">{host.id === LOCAL_HOST ? t("setup.title") : t("setup.titleOn", { name: host.name })}</h3>
         {/* 放在上面，窗口矮、列表长时也看得见。 */}

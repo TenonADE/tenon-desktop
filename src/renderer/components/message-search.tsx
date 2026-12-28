@@ -77,7 +77,7 @@ export function MessageResult({ item }: { item: MessageRow }) {
         </span>
         <span className="line-clamp-2 break-words text-fg-muted">
           <span className="text-fg-subtle">{t(item.role === "user" ? "palette.you" : "palette.assistant")}</span>
-          {before}<mark className="rounded-sm bg-selected font-medium text-link">{hit}</mark>{after}
+          {before}<mark className="rounded-sm bg-tint font-medium text-link">{hit}</mark>{after}
         </span>
       </span>
     </>

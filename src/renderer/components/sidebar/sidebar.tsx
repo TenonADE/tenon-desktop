@@ -98,7 +98,7 @@ export function Sidebar() {
   const open = useSidebarOpen();
   const sliding = useShell((state) => state.sliding && !state.dragging);
   return (
-    <aside className={cn("flex w-[calc(var(--side)-60px)] shrink-0 flex-col", sliding && "transition-[visibility] duration-slow", !open && "invisible")}>
+    <aside className={cn("flex w-[calc(var(--side)-53px)] shrink-0 flex-col", sliding && "transition-[visibility] duration-slow", !open && "invisible")}>
       <SidebarTools />
       <Tasks />
       {mock && <div className="shrink-0 border-t border-line-subtle px-2 py-1"><MockFooter /></div>}

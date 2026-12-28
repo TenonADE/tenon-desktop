@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { useShell } from "@/state/shell";
 import { useApp, type HostState } from "@/state/store";
 
-/** 设置页里带外置分组标题的一张卡片，卡片本体无描边。 */
+/** 设置页里带外置分组标题的一张卡片。 */
 export function SettingsGroup({
   ref,
   title,
@@ -39,7 +39,7 @@ export function SettingsGroup({
       )}
       {description && <p className="mb-2 px-1 text-meta text-fg-muted">{description}</p>}
       {children !== null && children !== undefined && (
-        <div className={cn("overflow-hidden rounded-lg bg-raised", !flush && "px-4 py-1", bodyClassName)}>
+        <div className={cn("overflow-hidden rounded-lg bg-raised shadow-card", !flush && "px-4 py-1", bodyClassName)}>
           {children}
         </div>
       )}

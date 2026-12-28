@@ -22,7 +22,7 @@ function SubagentBar({ id, parent }: { id: string; parent: string }) {
   return (
     <div className="tn-col shrink-0">
       <div className="tn-lane pt-1 pb-4">
-        <div className="flex items-center gap-2 rounded-lg bg-raised px-3 py-2 text-ui text-fg-muted shadow-1">
+        <div className="flex items-center gap-2 rounded-lg bg-raised px-3 py-2 text-ui text-fg-muted shadow-card">
           <HarnessMark name={agent} className="size-icon shrink-0" />
           <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
           <Button variant="secondary" size="sm" aria-label={t("subagent.return")} onClick={() => returnToParent(parent, hostId)}>

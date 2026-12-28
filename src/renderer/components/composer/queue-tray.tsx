@@ -56,7 +56,7 @@ export function QueueTray({ id }: { id: string }) {
   const items = box?.items.filter((item) => !item.direct || !online) ?? [];
   if (items.length === 0) return null;
   return (
-    <div className="mb-2 animate-[composer-rise_var(--tn-duration-slow)_cubic-bezier(0.22,1,0.36,1)] rounded-lg bg-raised px-1 text-meta shadow-1">
+    <div className="mb-2 animate-[composer-rise_var(--tn-duration-slow)_cubic-bezier(0.22,1,0.36,1)] rounded-lg bg-raised px-1 text-meta shadow-card">
       {box?.paused && (
         <div className="flex h-8.5 items-center gap-2 border-b border-line-subtle pr-1 pl-3 text-status-waiting">
           <span className="min-w-0 flex-1 truncate">{t("queue.paused")}</span>

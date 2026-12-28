@@ -90,10 +90,10 @@ test("模拟 daemon · 切换对话后回到上次看到的地方，原来在末
     await expect.poll(() => fromEnd(page)).toBe(0);
     // 每行的绘制边界要留出阴影，不能靠加高消息来补间距。
     const bubbleRow = feed(page).locator(".tn-lane").filter({ hasText: "第 80 个包" }).locator("..");
-    await expect(bubbleRow).toHaveCSS("overflow-clip-margin", "8px");
+    await expect(bubbleRow).toHaveCSS("overflow-clip-margin", "24px");
     await expect(bubbleRow.locator(".tn-lane")).toHaveCSS("padding-top", "8px");
     await expect(feed(page).locator(".tn-card:not([data-first])").first().locator("..")).toHaveCSS("padding-top", "0px");
-    await expect(bubbleRow.locator(".bg-mine")).toHaveCSS("box-shadow", /0\.15\) 0px 2px 7px/);
+    await expect(bubbleRow.locator(".bg-mine")).toHaveCSS("box-shadow", /0px 6px 20px -8px/);
     await feed(page).hover();
     for (const by of [-2600, -1900]) {
       await page.mouse.wheel(0, by);

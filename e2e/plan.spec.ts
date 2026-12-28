@@ -26,7 +26,7 @@ const row = (page: Page) => header(page).locator("h1").evaluate((title) => {
     cut: title.scrollWidth > title.clientWidth,
     plan: !button ? "hidden" : button.lastElementChild!.getBoundingClientRect().width ? "full" : "count",
     tidy: boxes[0]!.left === line.left && boxes.every((box, at) => at === 0 || box.left >= boxes[at - 1]!.right)
-      && boxes.at(-1)!.right <= title.closest(".glass")!.getBoundingClientRect().right,
+      && boxes.at(-1)!.right <= title.closest("[data-head]")!.getBoundingClientRect().right,
   };
 });
 
@@ -52,7 +52,7 @@ test("模拟 daemon · 计划：随步骤更新、位置不动，键盘开合，
     await expect(steps(page)).toHaveCount(5);
     // 从胶囊下面展开，不盖住副标题。开着时变窄，计划隐藏了弹层也不跳走。
     const layer = async () => (await page.getByRole("dialog", { name: "计划" }).boundingBox())!;
-    const capsule = async () => (await header(page).locator(".glass").first().boundingBox())!;
+    const capsule = async () => (await header(page).locator("[data-head]").locator("..").boundingBox())!;
     await expect(page.getByRole("dialog", { name: "计划" })).toHaveCSS("opacity", "1");
     expect((await layer()).y).toBeGreaterThanOrEqual((await capsule()).y + (await capsule()).height);
     await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(900, 820));

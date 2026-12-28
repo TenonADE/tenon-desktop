@@ -49,7 +49,7 @@ function AssistantHint() {
     : failed && place ? t("composer.remoteNotReady", { ...place, status: discoveryLabel("failed") }) : runtime && discoveryHint(runtime, place);
   if (!hint) return null;
   return (
-    <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-raised px-4 py-2 shadow-1 text-meta text-fg-muted">
+    <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-raised px-4 py-2 shadow-card text-meta text-fg-muted">
       <span className="min-w-0 flex-1">{failed && !place ? t("composer.probeFailed", { hint }) : hint}</span>
       {runtime && !place && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
     </div>
@@ -159,10 +159,10 @@ export function Composer() {
         {id && <TopicHint key={`topic:${id}`} id={id} />}
         {id && <QueueTray id={id} />}
         {id && <HandoffHint key={`handoff:${id}`} id={id} busy={held} />}
-        <div ref={input.box}>
+        <div ref={input.box} className="rounded-xl bg-tray p-1 shadow-card">
           {input.popup}
           {missing && <NoAssistant />}
-          <div className={cn("rounded-xl bg-raised p-3 shadow-1", missing && "hidden")}>
+          <div className={cn("rounded-lg bg-raised p-3 shadow-edge", missing && "hidden")}>
             {input.links}
             {attachments.length > 0 && <AttachmentList inputKey={key} attachments={attachments} onStatus={onStatus} onRemoved={input.focus} />}
             {/* 一直留着这个节点，建议出现时读屏才会念出来。 */}
@@ -227,7 +227,7 @@ export function Composer() {
               </button>
             </div>
           </div>
-          <div className="mt-2 flex items-center gap-2 text-meta">
+          <div className="mt-1 flex items-center gap-0.5 px-1.5 text-meta">
             <Computer />
             {id || topic ? <TaskProject /> : <><ProjectPicker /><PluginPicker /></>}
             <span className="flex-1" />

@@ -42,7 +42,7 @@ test("模拟 daemon · 侧栏拖宽、复位、收起与 ⌘B，重启后保留�
     // 拖到不足最小值的一半就收起，图标栏保留，宽度不变。
     await dragTo(page, 100);
     await expect(nav(page)).toBeHidden();
-    await expect.poll(() => edge(page)).toBe(60);
+    await expect.poll(() => edge(page)).toBe(52);
     await expect(page.getByRole("button", { name: t("app.settings"), exact: true })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+b");
     await expect(nav(page)).toBeVisible();

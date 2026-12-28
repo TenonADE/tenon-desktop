@@ -45,7 +45,7 @@ function Choice({ label, on, onPick, children }: { label: string; on: boolean; o
   return (
     <button
       type="button" aria-label={label} title={label} aria-pressed={on} onClick={onPick}
-      className="grid aspect-square place-items-center rounded-md text-title text-fg-muted outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:text-link aria-pressed:inset-ring-2 aria-pressed:inset-ring-link"
+      className="grid aspect-square place-items-center rounded-md text-title text-fg-muted outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:inset-ring-2 aria-pressed:inset-ring-link"
     >
       {children}
     </button>
