@@ -36,6 +36,7 @@ export interface ThemePreference {
   /** 内置主题的名字，或导入的主题的 ID。 */
   themeId: string;
   background: Background;
+  relief: boolean;
   /** 背景图片淡化多少，0–80。 */
   veil: number;
 }
@@ -51,7 +52,7 @@ export interface ThemeState extends ThemePreference {
 
 export type ImportThemeResult = { ok: true; state: ThemeState; ignored: string[] } | { ok: false; error: string };
 
-export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "soft", size: "standard", toolIcons: "color", accent: null, themeId: "sky", background: "theme", veil: 25 };
+export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "soft", size: "standard", toolIcons: "color", accent: null, themeId: "sky", background: "theme", relief: true, veil: 25 };
 export const DEFAULT_THEME: ThemeState = { ...DEFAULT_PREFERENCE, themes: [], theme: null, hasImage: false };
 
 export const isAppearance = (value: unknown): value is Appearance => value === "system" || value === "light" || value === "dark";

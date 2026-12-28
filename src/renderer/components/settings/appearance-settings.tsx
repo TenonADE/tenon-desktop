@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { CopyButton, DiffCount } from "@/components/thread/sections";
 import { Segmented } from "@/components/ui/segmented";
 import { toastError, toastManager } from "@/components/ui/toast";
+import { Toggle } from "@/components/ui/toggle";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { RECENT_RANGES } from "@/lib/sidebar-groups";
@@ -147,7 +148,7 @@ function Accents() {
 function Wall() {
   const t = useT();
   const files = useRef<HTMLInputElement>(null);
-  const { background, veil, hasImage } = useTheme();
+  const { background, relief, veil, hasImage } = useTheme();
   // 存着图片时，第一次点切回那张，已经在用时再点才是换图。
   const label = (value: Background) => t(value !== "image" || !hasImage ? `theme.wall.${value}` : background === "image" ? "theme.wall.change" : "theme.wall.saved");
   return (
@@ -166,6 +167,9 @@ function Wall() {
           }}
         />
       </SettingsRow>
+      {background === "theme" && (
+        <Toggle label={t("theme.relief")} checked={relief} onChange={(value) => run(changeTheme({ relief: value }), t)} />
+      )}
       {background === "image" && (
         <SettingsRow label={t("theme.veil")} hint={t("theme.veilHint")}>
           <input

@@ -2,10 +2,9 @@ import type { ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { rowFacts } from "@/lib/row-status";
 import { byActivity, foldTasks, recentSince, type SidebarTasks, type TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { reminderOf, useApp, useRowStatuses } from "@/state/store";
+import { hasUnreadReply, reminderOf, useApp, useRowStatuses } from "@/state/store";
 import { TALL_X } from "./row";
 import { TallTask } from "./tall-task";
 import { MoreRow } from "./task-item";
@@ -43,9 +42,10 @@ export function useActivity(tasks: SidebarTasks, needs: string[]) {
   const sending = useApp(useShallow((state) => order.map((id) => state.sessions[id]!.sending)));
   const due = useApp(useShallow((state) => order.filter((id) => reminderOf(state, id) === "due")));
   const ended = useApp(useShallow((state) => order.filter((id) => {
+    if (state.reviewing !== id) return hasUnreadReply(state, id);
+    // 看过的留到切走，再次发送时立即移出。
     const slice = state.sessions[id]!;
-    // 又开始跑了就不算跑完。
-    return slice.activeTurnId === undefined && !slice.sending && (state.reviewing === id || rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false).unread);
+    return slice.activeTurnId === undefined && !slice.sending;
   })));
   const times = useApp(useShallow((state) => order.map((id) => chatActiveAt(state, id))));
   const range = useShell((state) => state.recentRange);

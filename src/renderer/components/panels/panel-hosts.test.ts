@@ -1,6 +1,7 @@
 import type { PluginInfo } from "@tenonade/protocol";
 import type { PanelHost, PanelToPage } from "@tenonade/protocol/panel";
 import { expect, it, vi } from "vitest";
+import { panelShortcuts } from "@/components/use-shortcuts";
 import { type PanelStream } from "@/lib/client";
 import { clientFor } from "@/state/connections";
 import { createHost } from "@/state/store";
@@ -18,6 +19,9 @@ it("混用新旧内置插件，离线、未启用和旧版分别标记，第三�
   const host = createHost({ id: "b", name: "B" });
   host.features.pluginPanels = true;
   const status = (p: PluginInfo) => availability({ ...host, plugins: [p] }, "demo", "stats");
+  // 插件整页转发后退和前进，嵌入面板把 Ctrl+[ 留给终端。
+  expect(panelShortcuts(false)).toEqual(["\\", "k", "b", "[", "]"]);
+  expect(panelShortcuts(true)).toEqual(["\\", "k", "b"]);
   const current = plugin("ui/multi-host.html");
   expect(status(current)).toBe("offline");
   host.connection = { status: "open" };

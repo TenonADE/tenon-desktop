@@ -262,13 +262,18 @@ export const fixedTokens = {
   },
   "tool.exec": {
     "type": "color",
-    "light": "#5f6b7a",
-    "dark": "#5f6b7a"
+    "light": "#1f9d8a",
+    "dark": "#1f9d8a"
   },
   "tool.think": {
     "type": "color",
-    "light": "#9a9fa7",
-    "dark": "#9a9fa7"
+    "light": "#b5860f",
+    "dark": "#b5860f"
+  },
+  "tool.other": {
+    "type": "color",
+    "light": "#c75f9b",
+    "dark": "#c75f9b"
   },
   "tool.fail": {
     "type": "color",

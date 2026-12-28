@@ -17,8 +17,10 @@ const actions: Record<string, () => void> = {
   "\\": togglePanels,
 };
 
-/** 面板网页只拦下协议约定的这几个键转给桌面端，其余都归网页。 */
-export const PANEL_SHORTCUTS = ["\\", "k", "b"];
+const PANEL_SHORTCUTS = ["\\", "k", "b"];
+
+/** 只有插件整页转发后退和前进，侧边面板里的终端要用 Ctrl+[ 发送 Esc。 */
+export const panelShortcuts = (embedded: boolean) => embedded ? PANEL_SHORTCUTS : [...PANEL_SHORTCUTS, "[", "]"];
 
 /** 返回 false 表示不是全局快捷键。有对话框时只认再按一次 ⌘K 关闭命令面板。 */
 export function runShortcut(key: string): boolean {

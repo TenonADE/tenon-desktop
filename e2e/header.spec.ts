@@ -31,6 +31,7 @@ test("模拟 daemon · 标题栏：变窄时从后往前整项隐藏，名字和
     for (const [name, title, project] of [["chat", "受托：真机安装测试", "mobile"], ["remote", "在 MacBook 上修复登录页暗色样式", "tenon"], ["domo", "Domo：准备 1.0 发布", "Domo"]] as const) {
       await openFromSearch(page, title);
       await expect(header(page).getByRole("heading")).toHaveText(title);
+      await expect(header(page).getByRole("button", { name: "对话概览" }).locator("svg")).toHaveCSS("width", "20px");
       // Domo 的右侧边栏默认打开，先关上。
       if (name === "domo") await page.keyboard.press("ControlOrMeta+\\");
       for (const panel of [false, true]) {

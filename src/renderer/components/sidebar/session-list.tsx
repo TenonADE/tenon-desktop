@@ -157,7 +157,7 @@ function HostRow({ hostId, name, alone, open, online, nodes }: { hostId: string;
       <HeadRow
         level="host" heading="h2" x={X0} open={open} onToggle={() => toggleFolded(groupKey(hostId, ""))}
         {...alone ? { name: t("sidebar.projects") }
-          : { icon: <HostIcon hostId={hostId} />, name, title: name, note: localNote(hostId), after: <LocalMark hostId={hostId} className="ml-1.5" /> }}
+          : { icon: <HostIcon hostId={hostId} className="size-icon-host max-w-none" />, name, title: name, note: localNote(hostId), after: <LocalMark hostId={hostId} className="ml-1.5" /> }}
         end={<>
           {remote && t(route ? tier ? `relay.tier.${tier}` : `host.via.${route}` : connecting ? "peer.state.connecting" : "peer.state.offline")}
           <Urgent open={open} nodes={nodes} />

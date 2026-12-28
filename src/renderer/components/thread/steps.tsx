@@ -37,7 +37,7 @@ const ICONS: Record<ToolKind, IconType> = {
 /** 图标圆底的颜色。外观里选了灰色时由 thread.css 换掉。 */
 const TONES: Record<ToolKind, string> = {
   read: "bg-tool-read", fetch: "bg-tool-read", search: "bg-tool-search", edit: "bg-tool-edit", delete: "bg-tool-edit", move: "bg-tool-edit",
-  execute: "bg-tool-exec", think: "bg-tool-think", switch_mode: "bg-tool-think", other: "bg-tool-think",
+  execute: "bg-tool-exec", think: "bg-tool-think", switch_mode: "bg-tool-other", other: "bg-tool-other",
 };
 
 export function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; failed?: boolean; className?: string }) {

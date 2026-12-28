@@ -125,7 +125,7 @@ function Header() {
             </div>
           </div>
         )}
-        <div className="no-drag flex shrink-0 items-center gap-0.5 empty:hidden [&_button]:h-8 [&_button]:min-w-8">
+        <div className="no-drag flex shrink-0 items-center gap-0.5 empty:hidden [&_button]:h-8 [&_button]:min-w-8 [&_button>svg]:size-icon-nav">
           {selectedId && canOpen && (
             <Button variant="ghost" size="sm" aria-label={t("topic.open")} title={t("topic.open")} onClick={() => newTopic(selectedId)}>
               <ChatsIcon /><span className="hidden @min-[680px]:inline">{t("topic.open")}</span>
@@ -216,6 +216,7 @@ function Frame({ children }: { children: ReactNode }) {
 
 export function AppShell() {
   useShortcuts();
+  const chat = useApp((state) => !state.page);
   return (
     <Frame>
       <div className="drag absolute inset-x-0 top-0 h-2" />
@@ -223,7 +224,7 @@ export function AppShell() {
       <Main />
       <SidePanel />
       {/* 可点的区域要排在拖动窗口的区域之后，否则点击会被当成拖窗口。 */}
-      <WindowTools />
+      {chat && <WindowTools />}
       <ResizeHandle />
       <ConnectHostDialog />
       <AddHostDialog />
