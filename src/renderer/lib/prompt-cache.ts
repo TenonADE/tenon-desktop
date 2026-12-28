@@ -1,0 +1,35 @@
+import type { Runtime } from "@tenonade/protocol";
+import type { SessionSlice } from "../state/session-reducer";
+
+export type PromptCache = "none" | "unknown" | { expiresAt: number; estimated: boolean };
+
+/** 仅供侧栏估算。没有服务商信息的模型不猜保留时长。 */
+function retentionSeconds(harness: string, model: string): number | undefined {
+  if (harness === "pi") {
+    const [provider, name] = model.split("/");
+    if (!name) return;
+    if (provider === "anthropic") return 300;
+    if (provider === "openai" || provider === "openai-codex") return retentionSeconds("codex", name);
+    if (provider?.startsWith("google") && name.startsWith("gemini-")) return 3600;
+  }
+  if (harness === "claude" || (harness === "agy" && model.startsWith("claude-"))) return 300;
+  if (harness === "agy" && model.startsWith("gemini-")) return 3600;
+  if (harness !== "codex") return;
+  const version = /^gpt-(\d+)(?:\.(\d+))?/i.exec(model);
+  if (!version) return;
+  const major = Number(version[1]);
+  return major > 5 || (major === 5 && Number(version[2]) >= 5) ? 1800 : 300;
+}
+
+export function promptCache(slice: SessionSlice, runtime?: Pick<Runtime, "harness" | "defaultModelId">): PromptCache {
+  const { session, usage, latestTurn } = slice;
+  if (!session || slice.stream !== "live") return "unknown";
+  // 原生分叉在自己开始对话前沿用截点的时间，回放与新话题没有这份记录。
+  const inherited = !latestTurn ? session.forkedFrom?.cache : undefined;
+  const timing = usage?.lastRequestAt !== undefined ? usage : inherited;
+  if (timing?.lastRequestAt === undefined) return "none";
+  const model = session.config.modelId ?? usage?.requestModel ?? runtime?.defaultModelId ?? "";
+  const ttl = timing.cacheTtlSeconds ?? retentionSeconds(runtime?.harness ?? "", model.toLowerCase());
+  if (ttl === undefined) return "unknown";
+  return { expiresAt: timing.lastRequestAt + ttl * 1000, estimated: timing === inherited || timing.cacheTtlSeconds === undefined };
+}

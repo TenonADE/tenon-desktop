@@ -6,6 +6,7 @@ import { HostIcon, HostPlace } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { excerpt } from "@/lib/text";
 import { belongsTo, sessionHost, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useRowStatus, useSlice } from "@/state/store";
+import { CacheInfo } from "./task-cache";
 import { StatusMark, statusLabels } from "./status-slot";
 
 export const previewHandle = PreviewCard.createHandle<string>();
@@ -43,6 +44,7 @@ function Preview({ id }: { id: string }) {
         <HarnessMark name={agent} className="size-icon-toolbar shrink-0" />
         <span className="truncate">{agent}{model && ` · ${model}`}</span>
       </div>
+      <div className="mt-1 text-fg-subtle tabular-nums"><CacheInfo key={id} id={id} /></div>
       <div className="mt-2.5 border-t border-line pt-2">
         <div className="flex items-center gap-1.5 text-fg-muted [&>svg]:size-icon"><Status id={id} /></div>
         {reply && <p className="mt-1 line-clamp-3 break-words text-fg-subtle">{reply}</p>}

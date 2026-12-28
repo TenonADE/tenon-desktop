@@ -45,7 +45,7 @@ export interface SessionSlice {
   /** 等用户处理的提问卡，最多一张。它不挡归档、忙碌判断和审批，所以不算待回答的请求。 */
   openBatch?: string;
   /** 当前原生会话最近一次报告的用量。 */
-  usage?: Omit<UsageUpdated, "type" | "sessionId" | "seq" | "request">;
+  usage?: Omit<UsageUpdated, "type" | "sessionId" | "seq" | "request"> & { requestModel?: string };
   /** 当前或最近一次 Run 的原生会话。 */
   nativeSessionId?: string;
   /** 每一轮的开始和结束时间，旧数据没有。 */
@@ -192,8 +192,8 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
     case "UsageUpdated": {
       // 不是每次上报都带上下文占用，同一 Run 内沿用上次的。
       const previous = slice.usage?.runId === event.runId ? slice.usage : undefined;
-      const { type: _type, sessionId: _session, seq: _seq, request: _request, ...reported } = event;
-      const usage = { ...previous, ...reported };
+      const { type: _type, sessionId: _session, seq: _seq, request, ...reported } = event;
+      const usage = { ...previous, ...reported, ...(request && !request.subagent && { requestModel: request.model }) };
       const id = slice.latestTurn?.id;
       const wake = id ? slice.pluginTurns[id] : undefined;
       if (!id || !wake?.base || wake.runId !== event.runId) return { ...slice, usage };

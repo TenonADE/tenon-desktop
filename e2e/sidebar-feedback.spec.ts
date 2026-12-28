@@ -133,3 +133,26 @@ test("模拟 daemon · 右键菜单在点击的位置弹出，按钮和键盘打
     expect(box.y).toBeGreaterThanOrEqual(row.y);
   });
 });
+
+test("模拟 daemon · 对话已读后图标仍亮，缓存到期才变暗，悬停区分估算和上报", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.clock.install();
+    await page.reload();
+    await ready(page);
+    await openFromSearch(page, "Codex 用量");
+    const row = task(nav(page), "Codex 用量");
+    const mark = row.locator('[data-mark="codex"]');
+    await expect(row.getByRole("img", { name: "有未读回复" })).toHaveCount(0);
+    await expect(mark).toHaveCSS("opacity", "1");
+    await row.hover();
+    await expect(page.getByText(/^缓存预计剩余/)).toBeVisible();
+    await page.clock.fastForward("25:00");
+    await expect(mark).toHaveCSS("opacity", "0.5");
+    await expect(page.getByText("缓存可能已过期", { exact: true })).toBeVisible();
+    await page.mouse.move(800, 600);
+    await openFromSearch(page, "Claude 用量");
+    await task(nav(page), "Claude 用量").hover();
+    await expect(page.getByText(/^缓存剩余/)).toBeVisible();
+  });
+});
