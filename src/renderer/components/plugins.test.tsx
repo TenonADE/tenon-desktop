@@ -6,10 +6,8 @@ import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { viewKey } from "@/state/connections";
 import { useShell } from "@/state/shell";
 import { pageId, useApp, type AppState, type HostState } from "@/state/store";
-import { Composer } from "./composer";
 import { Agents } from "./sidebar/agents";
 import { pluginPages, PluginPageView } from "./panels/plugin-page";
-import { SessionPlugins, usePluginBindings } from "./settings/session-controls";
 import { Contributions } from "./plugins/contributions";
 import { PluginDetail } from "./plugins/detail";
 import { PluginsPage } from "./plugins/list";
@@ -17,6 +15,7 @@ import { ApprovalRow } from "./thread/approval-card";
 import { TurnEnd } from "@/components/thread/turn-end";
 import { TurnStatus } from "./thread/turn-status";
 import { MessageEntry, ReplyEntry } from "./thread/message-entry";
+import { ProjectPlugins } from "./computers/project-dialog";
 import { PluginActivityRow } from "./thread/misc-entries";
 import { QuestionCard } from "./thread/question-card";
 import { DispatchedDock } from "./thread/dispatched-dock";
@@ -26,8 +25,6 @@ import { RequestDock } from "./thread/request-dock";
 vi.mock("@/theme", () => ({}));
 // 标题栏按窗口宽度决定侧栏放不放得下。
 vi.stubGlobal("window", { innerWidth: 1280 });
-
-const Bindings = () => <SessionPlugins sessionId="s" bindings={usePluginBindings("s", () => {})} />;
 
 const initial = { ...useApp.getInitialState(), requestId: undefined };
 const seed = ({ sessions, selectedId, draft, ...host }: Partial<HostState> & Partial<Pick<AppState, "sessions" | "selectedId" | "draft">>) => {
@@ -59,7 +56,7 @@ const superAgent: PluginManifest = {
 const installed: PluginInfo = { type: "PluginInfo", manifest: superAgent, enabled: true, status: "running" };
 const memory: PluginInfo = {
   type: "PluginInfo", builtin: true, autoBind: false, enabled: true, status: "running",
-  manifest: { ...superAgent, id: "memory", name: "Memory", contributes: {} },
+  manifest: { ...superAgent, id: "memory", name: { zh: "记忆", en: "Memory" }, contributes: {} },
 };
 const session: Session = {
   type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {},
@@ -127,15 +124,6 @@ describe("安装预览", () => {
     for (const text of ["协调其他任务", "给对话发消息", "给 Agent 的工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "出错退出后不会自动重启"]) {
       expect(html).toContain(text);
     }
-  });
-});
-
-describe("插件入口", () => {
-  it("未协商 plugins 时新会话不显示插件选择，协商后显示", () => {
-    seed({ plugins: [memory], features: { ...initial.hosts.local.features, plugins: false } });
-    expect(renderToStaticMarkup(<Composer />)).not.toContain(">插件<");
-    seed({ features: { ...initial.hosts.local.features, plugins: true } });
-    expect(renderToStaticMarkup(<Composer />)).toContain(">插件<");
   });
 });
 
@@ -220,31 +208,21 @@ describe("内置插件开关", () => {
     expect(detail(installed, "b-host")).not.toContain('aria-label="启用"');
   });
 
-  it("对话设置里，记忆可以单独打开；对所有对话生效时只说明", () => {
-    const plugins = [{ pluginId: "super-agent" }, { pluginId: "memory" }];
-    seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins } }) } });
-    expect(renderToStaticMarkup(<Bindings />)).toMatch(/aria-label="使用 Memory"[^>]*checked/);
-    seed({ plugins: [installed, { ...memory, autoBind: true }] });
-    const html = renderToStaticMarkup(<Bindings />);
-    expect(html).not.toContain("使用 Memory");
-    expect(html).toContain("Memory 已对所有对话生效");
-  });
-});
-
-describe("会话绑定", () => {
-  it("轮次进行中不能修改绑定", () => {
-    seed({ ...online, plugins: [memory], sessions: { s: slice({ activeTurnId: "t1", session: { ...session, plugins: [] } }) } });
-    const html = renderToStaticMarkup(<Bindings />);
-    expect(html).toContain("这一轮结束后才能修改");
-    expect(html).toMatch(/aria-label="使用 Memory"[^>]*disabled/);
-  });
-
-  it("绑定只有开关，没有代批选项；总管只能新建，不在这里绑定", () => {
-    seed({ ...online, plugins: [installed, memory], sessions: { s: slice({ session: { ...session, plugins: [{ pluginId: "memory" }] } }) } });
-    const html = renderToStaticMarkup(<Bindings />);
-    expect(html).toMatch(/aria-label="使用 Memory"[^>]*checked/);
-    expect(html).not.toContain("代批");
-    expect(html).not.toContain("使用 Domo");
+  it("项目设置里，记忆可以给项目打开；对所有对话生效时只说明，其他电脑上没启用的第三方插件不能打开", () => {
+    const features = { ...initial.hosts.local.features, plugins: true, projectPlugins: true };
+    const show = (patch: Partial<HostState>, value: string[] = []) => {
+      seed({ ...online, features, plugins: [installed, memory], ...patch });
+      return renderToStaticMarkup(<ProjectPlugins host={host("local")} value={value} onChange={() => {}} />);
+    };
+    expect(show({})).toMatch(/aria-label="记忆"/);
+    expect(show({})).not.toMatch(/checked|aria-label="Domo"/);
+    expect(show({}, ["memory"])).toMatch(/aria-label="记忆"[^>]*checked/);
+    expect(show({ plugins: [{ ...memory, autoBind: true }] })).toMatch(/已对所有对话生效.*disabled/);
+    expect(show({ features: { ...features, projectPlugins: false } })).toBe("");
+    const probe: PluginInfo = { ...memory, builtin: undefined, autoBind: undefined, enabled: false, manifest: { ...memory.manifest, id: "probe", name: "Probe" } };
+    expect(show({ plugins: [probe] })).not.toContain("disabled");
+    seed({ ...online, features, plugins: [probe] });
+    expect(renderToStaticMarkup(<ProjectPlugins host={{ ...host("local"), id: "b-host" }} value={[]} onChange={() => {}} />)).toContain("要到那台电脑上启用");
   });
 });
 

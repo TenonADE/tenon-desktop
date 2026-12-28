@@ -558,7 +558,7 @@ const checks: PluginManifest = {
 };
 
 const memory: PluginManifest = {
-  id: "memory", name: "Memory", api: 1, entry: "dist/main.mjs", version: "0.1.0",
+  id: "memory", name: { zh: "记忆", en: "Memory" }, api: 1, entry: "dist/main.mjs", version: "0.1.0",
   contributes: { session: { tools: [
     pluginTool("memory_list", "List all memory IDs and contents.", {}, []),
     pluginTool("memory_search", "Grep memory.", { keyword: nonEmpty }, ["keyword"]),
@@ -717,7 +717,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, sessionImport: true, builtinPlugins: true,
       lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true, partners: true, favoriteModels: true },
+      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true },
     files: demoFiles,
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。

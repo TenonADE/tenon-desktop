@@ -255,11 +255,6 @@ test("真实 daemon · 开启后普通对话和 Domo 主对话用同一种提问
     await expect(card(page)).toBeVisible();
     await expect(needs).toHaveText("1 件需要你");
     expect(total()).toBe(before + 260);
-    await page.locator("header").getByRole("button", { name: "对话设置" }).click();
-    const dialog = page.getByRole("dialog", { name: "对话设置" });
-    await expect(dialog.getByRole("listitem").filter({ hasText: "· ask_questions" })).toContainText("220");
-    await expect(dialog.getByRole("listitem").filter({ hasText: "· questionCards" })).toContainText("40");
-    await page.keyboard.press("Escape");
     await button(page, "全部按推荐").click();
     await expect(main(page).getByText(/^完成：收到 .*沿用现在的.*周末/)).toBeVisible();
     await expect(needs).toHaveCount(0);

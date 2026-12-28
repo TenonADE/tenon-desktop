@@ -88,8 +88,8 @@ it("名称和其他搭档相同或超过 40 字时在名称下标出并不能保
 it("放行方式留空时写“按交办规则”，不显示 Agent 的默认档", () => {
   const unset = detail(partner);
   expect(unset).toContain('aria-label="按交办规则"');
-  expect(unset).not.toContain("让 Agent 自己判断");
-  expect(detail({ ...partner, config: { ...partner.config, permissionMode: "full-access" } })).toContain('aria-label="完全放手"');
+  expect(unset).not.toContain('aria-label="自动"');
+  expect(detail({ ...partner, config: { ...partner.config, permissionMode: "full-access" } })).toContain('aria-label="完全访问"');
 });
 
 it("提示词和描述超出上限时标出并不能保存", () => {

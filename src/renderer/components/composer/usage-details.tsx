@@ -10,6 +10,7 @@ import { elapsedText } from "@/lib/steps";
 import { compact, costLabel, formatCost, freshInput, KEPT_REQUESTS, totalOf } from "@/lib/usage";
 import { capitalize, useApp, useSlice } from "@/state/store";
 import { canRefreshContext, refreshBlocked, refreshContext, useRecords, useUsageState } from "@/state/usage";
+import { Injected } from "./injected";
 import { Bar, percent, useUsage } from "./usage";
 
 /** 图里最多画这么多次请求。 */
@@ -202,6 +203,7 @@ export function UsageDetails({ id }: { id: string }) {
   return (
     <>
       <Context id={id} />
+      <Injected id={id} className="mt-2.5" />
       <Tokens id={id} records={records} />
       <Requests records={records} />
       {!!windows?.length && (

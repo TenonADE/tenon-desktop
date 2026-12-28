@@ -42,7 +42,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       expect(delegation).toMatchObject({ type: "Delegation", parentSessionId: parent.id, childSessionId: expect.any(String) });
       const card = page.getByRole("button", { name: "交给 Worker" });
       await expect(card).toContainText("已完成");
-      await expect(card).toContainText("权限：让 Agent 自己判断");
+      await expect(card).toContainText("权限：自动");
       await expect(card).toContainText("结果：完成：核对 README 中的测试命令。");
       const details = page.getByRole("button", { name: "任务详情" });
       await expect(details).toHaveAttribute("aria-expanded", "false");

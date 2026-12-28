@@ -357,8 +357,8 @@ test("局域网 · 启动时端口被占用则显示关闭，再打开说明原�
       await shot(page, "lan-port-busy");
       // 窗口刚打开、还没连上后台服务就进了设置，连上后照样读到，不误报失败。
       await expect(page.getByText("读取交办工具设置失败")).toHaveCount(0);
-      await page.getByRole("button", { name: "Domo 与交办" }).click();
-      await expect(page.getByRole("checkbox", { name: "允许 Agent 交办任务" })).toBeEnabled();
+      await page.getByRole("button", { name: "Domo 与协作" }).click();
+      await expect(page.getByRole("checkbox", { name: "与其他 Agent 协作" })).toBeEnabled();
     } finally {
       blocker.close();
       await once(blocker, "close");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { agentSettings, entries, newAgent, openNewAgent, send, shot, withDesktop } from "./desktop";
+import { agentMore, agentSettings, entries, newAgent, openNewAgent, projectSettings, send, shot, withDesktop } from "./desktop";
 
 test("模拟 daemon · 插件：安装预览、启停、视图和动作、会话绑定、审批卡、唤醒轮", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
@@ -96,26 +96,31 @@ test("模拟 daemon · 插件：安装预览、启停、视图和动作、会话
     await shot(page, "plugins-wake");
     const session = await agentSettings(page);
     // 总管只能新建，插件列表里没有它自己的开关。
-    await expect(session.getByRole("checkbox", { name: "使用 Domo" })).toHaveCount(0);
-    await expect(session).toContainText("plugin:super-agent · task");
-    await session.getByRole("checkbox", { name: "使用 Probe" }).click();
-    await expect(session).toContainText("plugin:probe · probe_echo");
+    const more = await agentMore(session);
+    await expect(more.getByRole("checkbox", { name: "Domo" })).toHaveCount(0);
+    await expect(more.getByRole("listitem").filter({ hasText: "Domo" })).toHaveCount(1);
+    await expect(more.getByRole("listitem").filter({ hasText: "Probe" })).toHaveCount(0);
+    await more.getByRole("checkbox", { name: "Probe" }).click();
+    await expect(more.getByRole("listitem").filter({ hasText: "Probe" })).toHaveCount(1);
     await shot(page, "plugins-session-settings");
     await page.keyboard.press("Escape");
 
-    // 新任务可选插件，但不能变成总管。
-    await page.getByRole("button", { name: "新对话", exact: true }).click();
-    await page.getByRole("main").getByRole("button", { name: "插件", exact: true }).click();
-    await expect(page.getByRole("menuitemcheckbox", { name: "Probe" })).toBeVisible();
-    await expect(page.getByRole("menuitemcheckbox", { name: "Domo" })).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    // 项目可选插件，但不能变成总管。
+    const project = await projectSettings(page, "tenon");
+    await project.getByRole("checkbox", { name: "Probe" }).click();
+    await expect(project.getByRole("checkbox", { name: "Domo" })).toHaveCount(0);
+    await project.getByRole("button", { name: "保存" }).click();
+    await expect(project).toHaveCount(0);
+    await projectSettings(page, "tenon");
+    await expect(project.getByRole("checkbox", { name: "Probe" })).toBeChecked();
+    await project.getByRole("button", { name: "取消" }).click();
     // 新建总管时自动打开记忆。
     await newAgent(page, "发布检查");
     await send(page, "协调发布前检查");
     await expect(page.getByRole("main").getByText(/收到：「协调发布前检查」/)).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
-    await agentSettings(page);
-    await expect(session.getByRole("checkbox", { name: "使用 Memory" })).toBeChecked();
+    await agentMore(await agentSettings(page));
+    await expect(more.getByRole("checkbox", { name: "记忆" })).toBeChecked();
   });
 });
 
@@ -125,7 +130,7 @@ test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
     const plugins = page.getByRole("region", { name: "插件" });
     await entries(page).getByRole("button", { name: "插件", exact: true }).click();
-    await plugins.getByRole("button", { name: "查看 Memory 的详情" }).click();
+    await plugins.getByRole("button", { name: "查看 记忆 的详情" }).click();
     const everywhere = plugins.getByRole("checkbox", { name: "对所有对话生效" });
     await expect(everywhere).toBeDisabled();
     await plugins.getByRole("checkbox", { name: "启用" }).click();
@@ -146,7 +151,7 @@ test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台
     await page.getByRole("menuitemradio", { name: "MacBook" }).click();
     await expect(plugins.getByRole("note")).toContainText("可以在这里启用或停用 MacBook 的内置插件");
     await expect(plugins.getByRole("button", { name: "从目录安装…" })).toHaveCount(0);
-    const memory = plugins.getByRole("listitem", { name: "插件 Memory" });
+    const memory = plugins.getByRole("listitem", { name: "插件 记忆" });
     await memory.getByRole("checkbox", { name: "启用" }).click();
     await expect(memory).toContainText("运行中");
     await shot(page, "plugins-other-computer");

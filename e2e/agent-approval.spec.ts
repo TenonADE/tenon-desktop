@@ -9,7 +9,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
 
     // 设置：委派区的两个开关，普通会话默认关、super agent 默认开，改完重新打开仍保留。
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "Domo 与交办" }).click();
+    await page.getByRole("button", { name: "Domo 与协作" }).click();
     const settings = page.getByRole("region", { name: "设置" });
     const sessions = settings.getByRole("checkbox", { name: "普通对话的 Agent 审批" });
     const superAgent = settings.getByRole("checkbox", { name: "Domo 审批" });
@@ -40,7 +40,7 @@ test("模拟 daemon · agent 审批：设置开关、上级判断中、上级已
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByRole("button", { name: "通用", exact: true }).click();
     await chooseOption(page, page.getByRole("combobox", { name: "语言" }), "English");
-    await page.getByRole("button", { name: "Domo & delegation" }).click();
+    await page.getByRole("button", { name: "Domo & collaboration" }).click();
     await expect(page.getByRole("checkbox", { name: "Agent approval for regular chats" })).toBeChecked();
     await shot(page, "agent-approval-settings-en");
     await page.getByRole("button", { name: "Back", exact: true }).click();

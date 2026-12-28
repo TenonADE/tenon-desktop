@@ -1,9 +1,9 @@
-// 总管角色说明里还没保存的修改，存在本机。离开设置页或退出后仍在，回来可以接着改。
+// Domo 长期要求里还没保存的修改，存在本机。离开设置页或退出后仍在，回来可以接着改。
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useApp } from "./store";
 
-/** 角色说明最多这么多个 Unicode 码点。 */
+/** 长期要求最多这么多个 Unicode 码点。 */
 export const ROLE_LIMIT = 4000;
 
 /** 键为总管的任务 ID，没有修改时不留。 */

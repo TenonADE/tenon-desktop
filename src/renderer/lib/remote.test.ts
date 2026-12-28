@@ -1,6 +1,6 @@
-import { decodeMessage, type RemoteRuntime, type RemoteRuntimes, type Runtime, type Session } from "@tenonade/protocol";
+import { decodeMessage, type RemoteRuntime, type RemoteRuntimes, type Runtime } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { choiceKey, handoffChoices, peerName, remoteErrorHint, runtimeChoices } from "./remote";
+import { choiceKey, peerName, remoteErrorHint, runtimeChoices } from "./remote";
 
 // protocol 客户端样例里的目录：两台机器上有同名 Runtime r，都支持远程执行，第一台给了完全档并已开启，第二台只给只读档。
 const catalog = (() => {
@@ -28,9 +28,6 @@ const catalog = (() => {
 })();
 const [lab, other] = catalog.map((item) => item.peerId) as [string, string];
 const local: Runtime = { ...catalog[0]!.runtime, id: "local-claude", deviceId: "a", harness: "claude" };
-const session: Session = {
-  type: "Session", id: "s", projectId: "p", runtimeId: "local-claude", kind: "main", readOnly: false, canDelegate: true, config: {},
-};
 
 describe("其他电脑上的 Runtime", () => {
   it("未协商 remoteRun 时只有本机选项", () => {
@@ -52,16 +49,6 @@ describe("其他电脑上的 Runtime", () => {
     expect(peerName(lab, [peer], catalog)).toBe("实验机");
     expect(peerName(other, [], catalog)).toBe("书房电脑");
     expect(peerName("XXXXXXXXXXXX", [], catalog)).toBe("XXXXXXXX");
-  });
-
-  it("交接目标去掉当前所在的 Runtime：本机时去掉本机这一个，远端时去掉同一 peer 上的这一个", () => {
-    const fromLocal = handoffChoices(session, [local], catalog, [], true);
-    expect(fromLocal.local).toEqual([]);
-    expect(fromLocal.remote).toHaveLength(2);
-    const fromRemote = handoffChoices({ ...session, runtimeId: "r", remote: { peerId: lab } }, [local], catalog, [], true);
-    expect(fromRemote.local.map((choice) => choice.runtimeId)).toEqual(["local-claude"]);
-    expect(fromRemote.remote.map((choice) => choice.name)).toEqual(["书房电脑 · codex/default"]);
-    expect(handoffChoices({ ...session, runtimeId: "r" }, [local], catalog, [], false)).toMatchObject({ remote: [] });
   });
 
   it("只列支持远程执行的，按开关和权限决定能不能直接选", () => {

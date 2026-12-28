@@ -89,7 +89,7 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     const boxes = await grid.getByRole("listitem").evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
     expect(boxes[0]).toBe(boxes[1]);
     expect(boxes[2]).toBeGreaterThan(boxes[0]!);
-    const memory = list.getByRole("listitem", { name: "插件 Memory" });
+    const memory = list.getByRole("listitem", { name: "插件 记忆" });
     await expect(memory).toContainText("内置");
     await expect(memory).toContainText("v0.1.0");
     await expect(memory).toContainText("已停用");
@@ -100,7 +100,7 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     // 其他插件没有用途一行。
     await expect(list.getByRole("listitem", { name: "插件 Checks" })).not.toContainText("用途");
 
-    // 启停：Memory 从停用到运行，再停用。
+    // 启停：记忆 从停用到运行，再停用。
     const toggle = memory.getByRole("checkbox", { name: "启用" });
     await expect(toggle).not.toBeChecked();
     await toggle.click();
@@ -138,7 +138,6 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     const nav = page.getByRole("navigation");
     const header = page.locator("header");
     await nav.getByText("查看测试配置").click();
-    await expect(header.getByRole("button", { name: "对话设置" })).toBeVisible();
     await expect(header.getByRole("button", { name: "对话概览" })).toBeVisible();
 
     // ⌘, 打开设置，⌘⇧O 随任务视图卸载失效，标题栏不再有任务按钮。
@@ -146,14 +145,13 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     const view = settings(page);
     await expect(view).toBeVisible();
     await expect(page.getByRole("heading", { name: "设置", level: 2 })).toBeVisible();
-    await expect(page.getByRole("button", { name: "对话设置" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "对话概览" })).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Shift+o");
     await expect(page.getByRole("complementary", { name: "对话概览" })).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "对话概览" })).toHaveCount(0);
 
     // 各分类可切换。
-    await expect(sections(page)).toHaveText(["通用", "外观", "快捷键", "更新", "电脑与连接", "Agent", "搭档", "Domo 与交办", "日志"]);
+    await expect(sections(page)).toHaveText(["通用", "外观", "快捷键", "更新", "电脑与连接", "Agent", "搭档", "Domo 与协作", "日志"]);
     await expect(view.getByRole("heading", { name: "通用", level: 3 })).toBeVisible();
     await expect(view.getByRole("combobox", { name: "语言" })).toBeVisible();
     // 图标放大后仍在可视范围，只有名字会被省略。
@@ -177,9 +175,9 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(view.getByRole("button", { name: "Agent" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(claude).toBeVisible();
-    await section(page, "Domo 与交办").click();
-    await expect(view.getByRole("heading", { name: "Domo 与交办", level: 3 })).toBeVisible();
-    await expect(view.getByRole("checkbox", { name: "允许 Agent 交办任务" })).toBeChecked();
+    await section(page, "Domo 与协作").click();
+    await expect(view.getByRole("heading", { name: "Domo 与协作", level: 3 })).toBeVisible();
+    await expect(view.getByRole("checkbox", { name: "与其他 Agent 协作" })).toBeChecked();
     await expect(view.getByRole("checkbox", { name: "Domo 审批" })).toBeChecked();
     await shot(page, "pages-settings-delegation-zh");
     await section(page, "更新").click();
@@ -199,7 +197,6 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await page.keyboard.press("Escape");
     await expect(view).toHaveCount(0);
     await expect(header.getByText("查看测试配置", { exact: true })).toBeVisible();
-    await expect(page.locator("header").getByRole("button", { name: "对话设置" })).toBeVisible();
 
     // 命令面板：「插件」和「设置」；打开对话时有「对话概览」，首页没有。
     const palette = page.getByRole("dialog", { name: "搜索对话、消息、项目和操作" });
@@ -280,9 +277,9 @@ test("模拟 daemon · 英文深色与窄窗口 760 宽：插件页和设置页�
     await section(page, "Agents").click();
     await expect(view.getByRole("heading", { name: "Agents", level: 3 })).toBeVisible();
     await shot(page, "pages-settings-assistant-en-dark");
-    await section(page, "Domo & delegation").click();
-    await expect(view.getByRole("heading", { name: "Domo & delegation", level: 3 })).toBeVisible();
-    await expect(view.getByRole("checkbox", { name: "Let agents delegate tasks" })).toBeChecked();
+    await section(page, "Domo & collaboration").click();
+    await expect(view.getByRole("heading", { name: "Domo & collaboration", level: 3 })).toBeVisible();
+    await expect(view.getByRole("checkbox", { name: "Work with other agents" })).toBeChecked();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await noOverflow(page);
     await shot(page, "pages-settings-760");

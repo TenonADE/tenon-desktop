@@ -3,7 +3,7 @@ import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
   ActivitySummary,
   AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
-  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionPlugin, TrustedClient, UpdateGroup, Welcome,
+  RemoteTarget, Runtime, Session, SessionConfig, SessionItem, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -67,7 +67,6 @@ export interface Draft {
   autoRuntime?: boolean;
   /** Agent 在 remote.peerId 那台电脑上运行，项目和会话仍归 hostId。 */
   remote?: RemoteTarget;
-  plugins?: SessionPlugin[];
   config?: SessionConfig;
   /** 建好后加入的对话分组。 */
   group?: Group;
@@ -307,7 +306,7 @@ export function isSuperAgent(state: AppState, id: string): boolean {
   return !session?.topicOf && !!superAgent(session?.plugins, sessionHost(state, id)?.plugins ?? []);
 }
 
-/** 换 Agent 要交接到新对话：说过话的普通对话。Domo 和话题在设置里换，留在原对话。 */
+/** 换 Agent 要交接到新对话：说过话的普通对话。Domo 和话题直接换，留在原对话。 */
 export function canHandOff(state: AppState, id: string): boolean {
   const { session, items } = state.sessions[id] ?? {};
   return !!session && !session.readOnly && !session.topicOf && !isSuperAgent(state, id) && items!.some((item) => item.type === "userMessage");

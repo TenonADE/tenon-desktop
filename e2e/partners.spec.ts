@@ -210,7 +210,5 @@ test("模拟 daemon · 话题派给搭档的任务列在 Domo 的概览里，写
     await topic.getByRole("button", { name: "来自话题“截图放哪些”" }).click();
     await expect(page.locator("header").getByRole("heading", { name: "截图放哪些" })).toBeVisible();
     await expect(page.locator("[data-partner]")).toHaveText("@查资料");
-    await page.locator("header").getByRole("button", { name: "对话设置" }).click();
-    await expect(page.getByRole("dialog", { name: "对话设置" })).toContainText("目前只能交办给你在这个对话里 @ 过的搭档。");
   });
 });

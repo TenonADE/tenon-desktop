@@ -97,7 +97,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await nav.getByText("并行跑基准").click();
     const running = page.getByRole("button", { name: "交给 Codex" });
     await expect(running).toContainText("进行中");
-    await expect(running).toContainText("权限：完全放手");
+    await expect(running).toContainText("权限：完全访问");
     await running.click();
     const runningSource = page.getByRole("button", { name: "来自「并行跑基准」的交办" });
     await expect(runningSource).toHaveCount(1);
@@ -107,7 +107,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await nav.getByText("跨机委派（卡片状态）").click();
     const remote = page.getByRole("button", { name: "交给 Codex · b-host" });
     await expect(remote).toHaveCount(4);
-    for (const text of ["等待输入", "权限：让 Agent 自己判断", "授权：协作", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
+    for (const text of ["等待输入", "权限：自动", "授权：协作", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
       await expect(remote.nth(0)).toContainText(text);
     }
     const details = page.getByRole("button", { name: "任务详情" }).first();
@@ -223,8 +223,8 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(row("codex/personal")).toContainText("暂无数据");
     await shot(page, "v4-runtimes");
 
-    await page.getByRole("button", { name: "Domo 与交办" }).click();
-    const global = page.getByRole("checkbox", { name: "允许 Agent 交办任务" });
+    await page.getByRole("button", { name: "Domo 与协作" }).click();
+    const global = page.getByRole("checkbox", { name: "与其他 Agent 协作" });
     await expect(global).toBeChecked();
     await global.click();
     await expect(global).not.toBeChecked();
@@ -285,7 +285,8 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
 
     // 无人值守已开：临时许可自动通过并留痕，“总是允许”由用户处理，表单仍等用户。
     await nav.getByText("导出报告（MCP 表单与网址）").click();
-    await expect(header.getByText("自动放行")).toBeVisible();
+    const mode = page.getByRole("main").getByRole("button", { name: /^跟随 Agent/ });
+    await expect(mode).toHaveAccessibleName("跟随 Agent · 自动放行");
     await expect(page.getByText("已自动放行")).toHaveCount(1);
     await expect(page.getByText("已总是允许")).toBeVisible();
 
@@ -328,11 +329,10 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     // 第一次开启无人值守先看说明；开启后待处理的审批自动通过。
     await nav.getByText("查看测试配置").click();
     await expect(page.getByText("等待你审批")).toBeVisible();
-    await header.getByRole("button", { name: "对话设置" }).click();
-    const settings = page.getByRole("dialog", { name: "对话设置" });
-    await expect(settings).toContainText("能否继续交办可以");
-    await expect(settings).toContainText("当前附加内容约 520 tokens（估算）");
-    const unattended = settings.getByRole("checkbox", { name: "自动放行" });
+    const unattended = page.getByRole("menuitemcheckbox", { name: /^自动放行/ });
+    await expect(mode).toHaveAccessibleName("跟随 Agent");
+    await mode.click();
+    await expect(unattended).not.toBeChecked();
     await unattended.click();
     const intro = page.getByRole("dialog", { name: "开启自动放行？" });
     await expect(intro).toContainText("Agent 照常请求批准，由 Tenon 自动同意，不分轻重");
@@ -340,23 +340,25 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await expect(intro).toContainText("只能选“总是允许”的请求");
     await shot(page, "v4-unattended-intro");
     await intro.getByRole("button", { name: "开启" }).click();
-    await expect(unattended).toBeChecked();
-    await unattended.click();
-    await expect(unattended).not.toBeChecked();
-    // 说明已看过，再次开启不再弹出。
-    await unattended.click();
-    await expect(unattended).toBeChecked();
-    await expect(intro).toHaveCount(0);
-    // 轮次结束后才能改委派工具注入，改后注入量随之更新。
+    await expect(mode).toHaveAccessibleName("跟随 Agent · 自动放行");
     await expect(page.getByText("已自动放行")).toBeVisible();
-    await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
-    const tools = settings.getByRole("checkbox", { name: "允许 Agent 交办任务" });
-    await tools.click();
-    await expect(tools).not.toBeChecked();
-    await expect(settings).toContainText("当前附加内容约 0 tokens（估算）");
-    await shot(page, "v4-session-settings");
+    await mode.click();
+    await unattended.click();
+    await expect(mode).toHaveAccessibleName("跟随 Agent");
+    // 说明已看过，再次开启不再弹出。
+    await mode.click();
+    await unattended.click();
+    await expect(mode).toHaveAccessibleName("跟随 Agent · 自动放行");
+    await expect(intro).toHaveCount(0);
+    // 选了完全访问也能开着，两样都显示。
+    await mode.click();
+    await page.getByRole("menuitemradio", { name: /^完全访问/ }).click();
+    await page.getByRole("dialog", { name: "改成“完全访问”？" }).getByRole("button", { name: "完全访问" }).click();
+    const full = page.getByRole("main").getByRole("button", { name: "完全访问 · 自动放行", exact: true });
+    await expect(full).toBeVisible();
+    await full.click();
+    await expect(unattended).toBeChecked();
     await page.keyboard.press("Escape");
-    await expect(header.getByText("自动放行")).toBeVisible();
     await shot(page, "v4-unattended");
 
     // 分叉点，点标题回到原会话；从回复处再分叉一次，打开新会话。

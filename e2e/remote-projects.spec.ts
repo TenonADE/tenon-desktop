@@ -167,12 +167,14 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await expect(base).toBeDisabled();
       await page.keyboard.press("ControlOrMeta+[");
       await nav.getByRole("button", { name: /^两边的发布/ }).first().click();
-      const far = (await agentSettings(page)).getByRole("group", { name: "b-host" });
+      const view = await agentSettings(page);
+      await view.getByRole("button", { name: "添加项目" }).click();
+      const far = page.getByRole("group", { name: "b-host" });
       await expect(far).toContainText("离线");
-      await expect(far.getByRole("checkbox", { name: "mobile" })).toBeChecked();
-      await far.scrollIntoViewIfNeeded();
+      await expect(far.getByRole("menuitemcheckbox", { name: "mobile" })).toBeChecked();
       await shot(page, "remote-projects-offline");
-      await far.getByRole("checkbox", { name: "mobile" }).click();
+      await page.keyboard.press("Escape");
+      await view.getByRole("button", { name: "不再负责 mobile" }).click();
       await expect.poll(() => sessions(home).find((s) => s.id === boss.id)!.plugins!.some((p) => p.remoteProjects)).toBe(false);
       await page.keyboard.press("Escape");
       await box.fill("看看 @登录");
@@ -184,7 +186,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
   });
 });
 
-test("真实 daemon · 另一台电脑离线后重读项目时，设置页保留原来的列表，重开弹窗不显示旧列表", async () => {
+test("真实 daemon · 另一台电脑离线后重读项目时，设置页的菜单保留原来的列表，重开弹窗不显示旧列表", async () => {
   await withDesktop("remote-projects-reload", async (start, home) => {
     const homeB = join(home, "b");
     const mobile = join(homeB, "mobile");
@@ -216,8 +218,9 @@ test("真实 daemon · 另一台电脑离线后重读项目时，设置页保留
       await page.keyboard.press("Escape");
       await createAgent(page, dialog, "移动端");
 
-      const far = (await agentSettings(page)).getByRole("group", { name: "b-host" });
-      const project = far.getByRole("checkbox", { name: "mobile" });
+      await (await agentSettings(page)).getByRole("button", { name: "添加项目" }).click();
+      const far = page.getByRole("group", { name: "b-host" });
+      const project = far.getByRole("menuitemcheckbox", { name: "mobile" });
       await expect(project).toBeChecked();
       await page.evaluate(() => { delete document.documentElement.dataset.held; });
       const releaseReload = await hold(page, "ListRemoteProjects");

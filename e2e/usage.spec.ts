@@ -119,7 +119,7 @@ test("模拟 daemon · 自动整理的阈值按电脑分别设置", async () => 
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: "Domo 与交办" }).click();
+    await page.getByRole("button", { name: "Domo 与协作" }).click();
     const group = page.getByRole("region", { name: "Domo 自动整理对话" });
     const percent = group.getByRole("combobox", { name: "用到多少时整理" });
     const computer = page.getByRole("combobox", { name: "设置哪台电脑" });

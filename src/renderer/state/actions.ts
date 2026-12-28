@@ -1398,7 +1398,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const { draft } = state;
   const c = clientFor(draft.hostId);
   const group = draftGroup(state);
-  const { projectId, runtimeId, remote, plugins, topic } = draft;
+  const { projectId, runtimeId, remote, topic } = draft;
   const config = draftConfig(state);
   try {
     if ((projectId === undefined && !topic) || !runtimeId) throw new Error(t("error.pickFirst"));
@@ -1410,7 +1410,6 @@ async function createTask(key: string, item: Queued): Promise<void> {
       type: "CreateSession", runtimeId,
       ...(projectId ? { projectId } : {}),
       ...(remote ? { remote } : {}),
-      ...(plugins?.length ? { plugins } : {}),
       ...(Object.keys(config).length ? { config } : {}),
     });
     if (!active(c)) return;
@@ -1421,7 +1420,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
     if (now.draft === draft && topic) leaveTopic();
-    else if (now.draft === draft) setDraft({ plugins: [], config: undefined, group: undefined, autoRuntime: true });
+    else if (now.draft === draft) setDraft({ config: undefined, group: undefined, autoRuntime: true });
   } catch (error) {
     if (active(c)) toastError(t("error.send"), errorText(error, remotePlace(useApp.getState().hosts[c.hostId], runtimeId, remote?.peerId)));
   }
@@ -1671,10 +1670,6 @@ export function getSessionInjections(sessionId: string) {
   return sessionClient(sessionId).request({ type: "GetSessionInjections", sessionId });
 }
 
-export function setDelegationTools(sessionId: string, enabled: boolean) {
-  return sessionClient(sessionId).request({ type: "SetDelegationTools", sessionId, enabled });
-}
-
 /** 只传要改的项，null 恢复默认。失败由调用方提示。 */
 export async function setSuperAgentSettings(sessionId: string, change: Omit<SetSuperAgentSettings, "type" | "sessionId">): Promise<void> {
   const c = sessionClient(sessionId);
@@ -1689,7 +1684,7 @@ function keepImage(hostId: string, sent: AvatarUpdate | ProjectAvatarUpdate | nu
   updateHost(hostId, ({ avatars }) => ({ avatars: { ...avatars, [saved.id]: imageUrl(sent.data) } }));
 }
 
-/** 建好 Domo 并进入它的空对话，不发消息。没建成时抛出；建好后头像和角色说明没存上只提示，角色说明留在设置页里待保存。 */
+/** 建好 Domo 并进入它的空对话，不发消息。没建成时抛出；建好后头像和长期要求没存上只提示，长期要求留在设置页里待保存。 */
 export async function createSuperAgent(
   hostId: string, session: Omit<CreateSession, "type">, settings: Pick<SetSuperAgentSettings, "avatar" | "roleInstructions">,
 ): Promise<void> {

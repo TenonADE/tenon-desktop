@@ -348,7 +348,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
 
       // 父卡片显示目标机、实际权限、授权档和待办数量，基线短号在任务详情里。
       const card = page.getByRole("button", { name: "交给 Worker · b-host" });
-      for (const text of ["等待输入", "权限：让 Agent 自己判断", "授权：协作", "待审批 1", "到 b-host 上处理"]) {
+      for (const text of ["等待输入", "权限：自动", "授权：协作", "待审批 1", "到 b-host 上处理"]) {
         await expect(card).toContainText(text);
       }
       const details = page.getByRole("button", { name: "任务详情" });

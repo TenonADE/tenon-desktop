@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { CheckIcon, EyeIcon, PencilSimpleIcon, ShieldCheckIcon, ShieldIcon, ShieldWarningIcon, SlidersHorizontalIcon } from "@/components/ui/icons.gen";
+import { CheckIcon, EyeIcon, PencilSimpleIcon, ShieldCheckIcon, ShieldIcon, ShieldWarningIcon, SkipForwardIcon, SlidersHorizontalIcon } from "@/components/ui/icons.gen";
 import type { Runtime, SessionConfig } from "@tenonade/protocol";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { changeConfig } from "@/state/actions";
 import { useApp } from "@/state/store";
 import { useTarget } from "./target";
 import { ToolButton } from "./tool-button";
+import { UnattendedItem, useUnattended, type Unattended } from "./unattended";
 
 const icons = {
   "approval-required": ShieldIcon, "auto-accept-edits": PencilSimpleIcon, auto: ShieldCheckIcon, "full-access": ShieldWarningIcon, plan: EyeIcon,
@@ -20,32 +21,39 @@ const icons = {
 
 const chosen = (config: SessionConfig): Mode | "" => config.planMode ? "plan" : config.permissionMode ?? "";
 
-/** “完全放手”确认过一次就不再问，记在客户端本地。 */
+/** “完全访问”确认过一次就不再问，记在客户端本地。 */
 const CONFIRMED_KEY = "tenon:full-access-confirmed";
 
-/** 输入框当前对着的任务的放行方式。 */
+/** 输入框当前对着的任务的放行方式，已有对话还能在这里开关自动放行。 */
 export function PermissionMenu() {
   const t = useT();
   const { runtime, config } = useTarget();
-  const inTask = useApp((state) => state.selectedId !== null);
-  return runtime && <PermissionField runtime={runtime} config={config} cycle note={inTask ? t("mode.next") : undefined} onChange={changeConfig} />;
+  const id = useApp((state) => state.selectedId);
+  const { value: unattended, intro } = useUnattended(id);
+  return runtime && (
+    <>
+      <PermissionField runtime={runtime} config={config} cycle note={id ? t("mode.next") : undefined} unattended={unattended} onChange={changeConfig} />
+      {intro}
+    </>
+  );
 }
 
-/** 选放行方式。常驻显示当前这一档，完全放手标红。 */
-export function PermissionField({ runtime, config, unset, cycle, note, onChange }: {
+/** 选放行方式。常驻显示当前这一档，完全访问标红。开着自动放行时写在这一档后面，两样都看得到。 */
+export function PermissionField({ runtime, config, unset, cycle, note, unattended, onChange }: {
   runtime: Runtime; config: SessionConfig;
   /** 没选时不跟随 Agent 的默认档，改按这里写明的规则。 */
   unset?: { label: string; hint: string };
   /** 能用 ⇧Tab 切换。 */
   cycle?: boolean;
-  note?: string; onChange(change: SessionConfig): void;
+  note?: string; unattended?: Unattended | undefined; onChange(change: SessionConfig): void;
 }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
   const modes = modesOf(runtime);
-  if (modes.length === 0) return null;
+  if (modes.length === 0 && !unattended) return null;
   const mode = unset ? chosen(config) || undefined : modeOf(config, runtime);
   const label = unset && !mode ? unset.label : modeLabel(mode);
+  const full = unattended?.on ? `${label} · ${t("session.unattended")}` : label;
   const Icon = mode ? icons[mode] : SlidersHorizontalIcon;
   const fallback = runtime.capabilities.defaultPermissionMode;
 
@@ -76,10 +84,16 @@ export function PermissionField({ runtime, config, unset, cycle, note, onChange 
   return (
     <>
       <Menu>
-        <Tooltip content={`${t("mode.title")} · ${label}`} shortcut={cycle ? "⇧Tab" : undefined}>
-          <MenuTrigger render={<ToolButton aria-label={label} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
+        <Tooltip content={`${t("mode.title")} · ${full}`} shortcut={cycle ? "⇧Tab" : undefined}>
+          <MenuTrigger render={<ToolButton aria-label={full} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
             <Icon />
-            <span className="truncate @max-[480px]:hidden">{label}</span>
+            <span className="min-w-0 truncate @max-[480px]:hidden">{label}</span>
+            {/* 窄窗口只剩图标，自动放行另有一个。 */}
+            {unattended?.on && (
+              <span className="shrink-0 text-status-waiting">
+                <SkipForwardIcon className="@min-[480px]:hidden" /><span className="@max-[480px]:hidden">· {t("session.unattended")}</span>
+              </span>
+            )}
           </MenuTrigger>
         </Tooltip>
         <MenuPopup>
@@ -91,7 +105,8 @@ export function PermissionField({ runtime, config, unset, cycle, note, onChange 
               unset?.hint ?? (fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint")))}
             {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
           </MenuRadioGroup>
-          {note && <p className="border-t border-line-subtle px-2 pt-1.5 pb-1 text-meta text-fg-subtle">{note}</p>}
+          {note && <p className="px-2 pt-0.5 pb-1 text-meta text-fg-subtle">{note}</p>}
+          {unattended && <div className="mt-1 border-t border-line-subtle pt-1"><UnattendedItem {...unattended} /></div>}
         </MenuPopup>
       </Menu>
       <Dialog open={confirming} onOpenChange={setConfirming}>

@@ -33,7 +33,7 @@ const row = (page: Page) => header(page).locator("h1").evaluate((title) => {
 test("模拟 daemon · 计划：随步骤更新、位置不动，键盘开合，做完这一轮就收起", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
-    await open(page, "调整侧栏间距");
+    await open(page, "补导出功能的测试（Codex 用量）");
     await expect(plan(page)).toHaveCount(0);
     await send(page, "按计划做");
     await expect(plan(page)).toHaveAccessibleName("计划，已完成 0/5，进行中 · 核对现有用例");

@@ -18,7 +18,7 @@ export const modeOf = (config: SessionConfig, runtime: Runtime): Mode | undefine
 export const withMode = (mode: Mode | undefined): SessionConfig =>
   mode === "plan" ? { planMode: true } : { planMode: undefined, permissionMode: mode };
 
-/** ⇧Tab 的下一档。完全放手只能点选。 */
+/** ⇧Tab 的下一档。完全访问只能点选。 */
 export function nextMode(modes: Mode[], current: Mode | undefined): Mode | undefined {
   const safe = modes.filter((mode) => mode !== "full-access");
   return safe[(safe.findIndex((mode) => mode === current) + 1) % safe.length];
