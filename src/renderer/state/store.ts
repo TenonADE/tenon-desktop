@@ -68,7 +68,7 @@ export interface Draft {
   /** Agent 在 remote.peerId 那台电脑上运行，项目和会话仍归 hostId。 */
   remote?: RemoteTarget;
   config?: SessionConfig;
-  /** 建好的对话开着自动放行。只管这一次，不记成上次的选择。 */
+  /** 建好的对话开着自动批准。只管这一次，不记成上次的选择。 */
   unattended?: boolean;
   /** 建好后加入的对话分组。 */
   group?: Group;
@@ -117,7 +117,7 @@ export interface HostState extends HostInfo {
   updates: PeerUpdates;
   /** Domo 的会话 ID → 那一行显示的短文字，来自活动摘要。 */
   agentTexts: Record<string, string>;
-  /** 普通中转未订阅的对话只收目录摘要。 */
+  /** 基础中继未订阅的对话只收目录摘要。 */
   relayActivities?: Record<string, ActivitySummary>;
   /** 上传的头像，图片 ID → data URL。 */
   avatars: Record<string, string>;
@@ -650,7 +650,7 @@ export function draftConfig(state: AppState): SessionConfig {
   return config ? completeConfig(runtime, config) : lastConfig(runtime);
 }
 
-/** 新任务建好后是否开着自动放行。普通中转看不全要批准的内容，不能开。 */
+/** 新任务建好后是否开着自动批准。基础中继看不全要批准的内容，不能开。 */
 export const draftUnattended = (state: AppState): boolean => !!state.draft.unattended && draftHost(state).relayTier !== "ordinary";
 
 export const sessionConfig = (state: AppState, id: string): SessionConfig =>

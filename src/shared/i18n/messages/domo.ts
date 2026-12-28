@@ -1,6 +1,6 @@
 import { messages } from "../define";
 
-/** Domo 派出的任务：右侧边栏和主对话里的卡片。 */
+/** Domo 委派的任务：右侧边栏和主对话里的卡片。 */
 export const domo = messages({
   "domo.needs": "等你决定",
   "domo.tasks": "进行中",
@@ -10,9 +10,9 @@ export const domo = messages({
   "domo.waiting": "{count} 个等你",
   "domo.sep": "，",
   "domo.quiet": "没有进行中的任务",
-  "domo.empty": "还没有派出任务",
-  "domo.emptyHint": "把一件事交给它，它会派给合适的 Agent。进展和结果都列在这里。",
-  "domo.asks": "派出的任务等你处理",
+  "domo.empty": "还没有委派任务",
+  "domo.emptyHint": "把一件事交给它，它会委派给合适的 Agent。进展和结果都列在这里。",
+  "domo.asks": "委派的任务等你处理",
   "domo.askApproval": "等你批准",
   "domo.askAnswer": "等你回答",
   "domo.askError": "任务出错了",

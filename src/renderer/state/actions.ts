@@ -1167,13 +1167,13 @@ export function setDraft(change: Partial<Draft>): void {
   if (switched) checkDraft(host.id);
 }
 
-/** 用户在新话题页选过的 Agent、模型和放行方式。 */
+/** 用户在新话题页选过的 Agent、模型和权限。 */
 export type TopicChoice = Pick<Draft, "runtimeId" | "remote" | "config">;
 
 /** 离开新话题页时，换回原来的新任务草稿。 */
 export const leaveTopic = () => useApp.setState(({ draft }) => draft.topic ? { draft: draft.topic.before } : {});
 
-/** 打开新话题页，Agent、模型和放行方式先沿用主对话。picked 是之前在这一页选过的，还能用就保留。 */
+/** 打开新话题页，Agent、模型和权限先沿用主对话。picked 是之前在这一页选过的，还能用就保留。 */
 export function newTopic(mainId: string, picked?: TopicChoice): void {
   const state = useApp.getState();
   const { hostId, session } = state.sessions[mainId]!;
@@ -1246,7 +1246,7 @@ function isPlain(state: AppState, id: string): boolean {
   return !!session && session.kind !== "subagent" && !session.topicOf && !session.delegatedFrom && !isSuperAgent(state, id);
 }
 
-/** 换 Agent 后的配置：用新 Agent 上次用的。放行方式没记过就沿用原来的，Domo 和话题始终沿用。 */
+/** 换 Agent 后的配置：用新 Agent 上次用的。权限没记过就沿用原来的，Domo 和话题始终沿用。 */
 function handoffConfig(id: string, runtimeId: string, remote?: RemoteTarget): SessionConfig {
   const state = useApp.getState();
   const runtime = hostRuntime(sessionHost(state, id)!, runtimeId, remote?.peerId);
@@ -1601,7 +1601,7 @@ export function editQueued(id: string, item: Queued): void {
   restoreInput(id, item);
 }
 
-/** 改当前任务的模型、选项或放行方式。新任务和等着交接的直接改选好的配置，已有任务随下一轮发出。 */
+/** 改当前任务的模型、选项或权限。新任务和等着交接的直接改选好的配置，已有任务随下一轮发出。 */
 export function changeConfig(change: SessionConfig): void {
   const state = useApp.getState();
   const { selectedId: id, handoffs } = state;

@@ -1,4 +1,4 @@
-// 搭档设置：列表、空状态、对方不支持和离线，以及详情页里模型、思考深度和放行方式的显示。增删改的流程见 e2e/partners.spec.ts。
+// 搭档设置：列表、空状态、对方不支持和离线，以及详情页里模型、思考深度和权限的显示。增删改的流程见 e2e/partners.spec.ts。
 import type { Partner, Runtime } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it } from "vitest";
@@ -55,7 +55,7 @@ it("没有搭档时说明用途并提供新建，离线时不能新建", () => {
 
 it("对方不支持时只说明要更新", () => {
   const html = list(seedHost({ partners: undefined }, false));
-  expect(html).toContain("请先更新那台电脑上的 Tenon");
+  expect(html).toContain("请先更新它");
   expect(html).not.toContain("<button");
 });
 
@@ -85,9 +85,9 @@ it("名称和其他搭档相同或超过 40 字时在名称下标出并不能保
   expect(canSave(long)).toBe(false);
 });
 
-it("放行方式留空时写“按交办规则”，不显示 Agent 的默认档", () => {
+it("权限留空时写“按委派规则”，不显示 Agent 的默认档", () => {
   const unset = detail(partner);
-  expect(unset).toContain('aria-label="按交办规则"');
+  expect(unset).toContain('aria-label="按委派规则"');
   expect(unset).not.toContain('aria-label="自动"');
   expect(detail({ ...partner, config: { ...partner.config, permissionMode: "full-access" } })).toContain('aria-label="完全访问"');
 });

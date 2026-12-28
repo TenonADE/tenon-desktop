@@ -28,7 +28,7 @@ test("模拟 daemon · 新建搭档：一开始就选好具体模型，重名当
     await expect(picker.getByRole("option", { selected: true })).toHaveText("Opus 5.6");
     await page.keyboard.press("Escape");
     await expect(view.getByRole("button", { name: "Opus 5.6 · Medium" })).toBeVisible();
-    await expect(view.getByRole("button", { name: "按交办规则" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "按委派规则" })).toBeVisible();
     await view.getByRole("textbox", { name: "适合做什么" }).fill("核对文案");
     await view.getByRole("textbox", { name: "提示词" }).fill("只列问题。");
     await expect(view.getByText("已有同名的搭档")).toBeVisible();
@@ -122,7 +122,7 @@ test("模拟 daemon · 删除搭档先确认，全部删掉后是空状态，不
     const confirm = page.getByRole("dialog", { name: /^删除搭档/ });
     await partners(page).first().getByRole("button").click();
     await view.getByRole("button", { name: "删除" }).click();
-    await expect(confirm).toContainText("已经派出的活不受影响。");
+    await expect(confirm).toContainText("已经委派的任务不受影响。");
     await confirm.getByRole("button", { name: "取消" }).click();
     await expect(view.getByRole("textbox", { name: "名称" })).toHaveValue("代码审查");
     await page.keyboard.press("Escape");
@@ -142,7 +142,7 @@ test("模拟 daemon · 删除搭档先确认，全部删掉后是空状态，不
     // 已经派出的活仍写着原来的名字。
     await page.keyboard.press("Escape");
     await openFromSearch(page, "并行跑基准");
-    const card = page.getByRole("button", { name: "交给搭档「代码审查」 · Codex" });
+    const card = page.getByRole("button", { name: "委派给搭档“代码审查” · Codex" });
     await expect(card).toContainText("审查基准脚本的改动");
     await card.click();
     await expect(page.locator("header").getByText("审查基准脚本")).toBeVisible();

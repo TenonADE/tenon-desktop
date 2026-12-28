@@ -263,7 +263,7 @@ test("模拟 daemon · 快满提醒：可以接着开新话题并归档当前，
   await withDesktop("mock", async (start) => {
     const page = await open(start);
     const title = "官网首页要不要保留现在的长页面结构";
-    const hint = page.getByRole("note").filter({ hasText: "这个话题快满了" });
+    const hint = page.getByRole("note").filter({ hasText: "这个话题的上下文快满了" });
     await openTopic(page, "图标风格");
     await expect(hint).toHaveCount(0);
     await openTopic(page, title);

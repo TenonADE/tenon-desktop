@@ -52,13 +52,13 @@ test("用量 · 两个 daemon 合计、取消勾选、重新勾选和离线", as
       const oldTotal = await total.innerText();
       await delayCommand(page, "PluginPanelMessage", 2200);
       await panel.getByRole("button", { name: "全部", exact: true }).click();
-      await expect(panel.locator("#progress")).toContainText("正在读取「全部」，下方仍显示「7 天」的用量");
+      await expect(panel.locator("#progress")).toContainText("正在读取“全部”，下方仍显示“7 天”的用量");
       await expect(total).toHaveText(oldTotal);
       await expect(panel.locator(".chart")).toBeVisible();
       await toggleComputers(page, "工作站");
       await expect(summary).toContainText("已汇总 1/1 台");
       await expect(total).toHaveText("12");
-      await expect(panel.locator("#progress")).toContainText("下方仍显示「7 天」的用量");
+      await expect(panel.locator("#progress")).toContainText("下方仍显示“7 天”的用量");
       await toggleComputers(page, "工作站");
       await expect(total).toHaveText("55,360");
       await expect(panel.locator("#progress")).not.toContainText("下方仍显示");

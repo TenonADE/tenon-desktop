@@ -37,7 +37,7 @@ export function notifyLive(before: SessionSlice, event: SessionEvent) {
   const item = event.item;
   if (!waitsForUser(slice, item.id) || waitsForUser(before, item.id) || viewing(id)) return;
   if (item.type === "approval") {
-    // daemon 紧接着可能把审批交给上级，或自动放行。等这批更新到齐再确认。
+    // daemon 紧接着可能把审批交给上级，或自动批准。等这批更新到齐再确认。
     const key = JSON.stringify([id, item.id]);
     if (checking.has(key)) return;
     checking.add(key);

@@ -48,7 +48,7 @@ test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开
     await send(page, "演示对话链接");
     const reply = page.locator(".prose-tn").filter({ hasText: "五件事都派出去了" });
     const link = (title: string) => reply.getByRole("button", { name: title });
-    await expect(link("核对测试命令")).toHaveText("核对测试命令在跑");
+    await expect(link("核对测试命令")).toHaveText("核对测试命令运行中");
     await expect(link("运行数据库迁移")).toHaveText("运行数据库迁移等你");
     await expect(link("核对安装步骤")).toHaveText("核对安装步骤完成");
     await expect(link("构建安装包")).toHaveText(/出错$/);
@@ -67,12 +67,12 @@ test("模拟 daemon · 回复里的对话链接：带实时状态，点击打开
   });
 });
 
-test("模拟 daemon · 回复结束后后台还在跑，末尾写明，跑完后消失", async () => {
+test("模拟 daemon · 回复结束后后台还在运行，末尾写明，跑完后消失", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "新对话", exact: true }).click();
     await send(page, "演示后台命令");
-    const note = page.locator(".tn-feed").getByText("后台还在跑", { exact: true });
+    const note = page.locator(".tn-feed").getByText("后台还在运行", { exact: true });
     await expect(note).toBeInViewport();
     await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
     await expect(note).toHaveCount(0, { timeout: 10_000 });

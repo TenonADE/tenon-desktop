@@ -76,7 +76,7 @@ it("单台电脑详情页清晰区分本机连接它与移除连接，且无 bg-
   expect(html).not.toContain("bg-sunken");
 });
 
-it("仅来源电脑（无 host、有 grant、outboundRegistered=false）不显示向此电脑交办开关和移除连接，改为提供添加电脑入口", () => {
+it("仅来源电脑（无 host、有 grant、outboundRegistered=false）不显示向此电脑委派任务开关和移除连接，改为提供添加电脑入口", () => {
   const { local } = initial;
   useApp.getInitialState().hosts = {
     local: { ...local, connection: { status: "open" }, projects: [] },
@@ -91,19 +91,19 @@ it("仅来源电脑（无 host、有 grant、outboundRegistered=false）不显�
   const html = renderToStaticMarkup(
     <ComputerDetail id="peer-source" peer={peer} grant={grant} onGrantChange={() => {}} onBack={() => {}} />,
   );
-  expect(html).toContain("仅来源");
+  expect(html).toContain("仅对方连本机");
   expect(html).toContain("本机未连接这台电脑");
   expect(html).toContain("添加电脑");
-  expect(html).toContain("它向本机交办（它 → 我）");
-  expect(html).not.toContain("向此电脑交办");
+  expect(html).toContain("它向本机委派任务（它 → 我）");
+  expect(html).not.toContain("向此电脑委派任务");
   expect(html).not.toContain("移除连接");
 });
 
 it("每种停下的原因都说明怎么处理", () => {
-  const hints = { unauthorized: "重新填写", routeDenied: "日志", unsupportedVersion: "更新到最新版", replaced: "退出其中一个" } as const;
+  const hints = { unauthorized: "重新填写", routeDenied: "重试", unsupportedVersion: "更新到最新版", replaced: "退出其中一个" } as const;
   for (const reason of ["unauthorized", "routeDenied", "unsupportedVersion", "replaced"] as const) {
     const html = renderToStaticMarkup(<RelayState status={{ type: "RelayStatus", enabled: true, url, state: "stopped", reason }} />);
-    expect(html).toContain("已停下");
+    expect(html).toContain("已停止");
     expect(html).toContain(hints[reason]);
   }
 });
@@ -115,8 +115,8 @@ it("邀请带二维码，按链接说明能怎么连，过期后都不显示", (
   expect(lan).toContain("配对二维码");
   expect(lan).toContain("同一网络或 VPN 里的手机和电脑");
   expect(lan).not.toContain("旧版 Tenon");
-  expect(offer(RELAY)).toMatch(/不必在同一网络.*失败后才通过中继.*旧版 Tenon/);
-  expect(offer(ADDR + RELAY)).toMatch(/可以跨网配对.*失败后才通过中继.*旧版 Tenon/);
+  expect(offer(RELAY)).toMatch(/不必在同一网络.*连不上才通过中继.*旧版 Tenon/);
+  expect(offer(ADDR + RELAY)).toMatch(/可以跨网配对.*连不上才通过中继.*旧版 Tenon/);
   const expired = offer(ADDR, Date.now() - 1);
   expect(expired).toContain("链接已过期");
   expect(expired).not.toMatch(/svg|tenon:/);

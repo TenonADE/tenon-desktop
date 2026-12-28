@@ -242,7 +242,7 @@ test("模拟 daemon · 英文界面：图标栏、Domo 组和远程连接的文�
     const page = await start();
     await expect(nav(page).getByRole("region", { name: "Domo", exact: true })).toBeVisible();
     await nav(page).getByRole("button", { name: /^Needs you: \d+$/ }).click();
-    await expect(nav(page).getByRole("img", { name: /^Dispatched by / }).first()).toBeVisible();
+    await expect(nav(page).getByRole("img", { name: /^Delegated by / }).first()).toBeVisible();
     const add = agents(page).getByRole("button", { name: "New Domo" });
     await add.hover();
     await expect(page.getByText("New Domo", { exact: true })).toBeVisible();

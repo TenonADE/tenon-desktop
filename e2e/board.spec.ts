@@ -73,7 +73,7 @@ test("模拟 daemon · Domo 的右侧边栏：默认打开，三段各写什么�
     await expect(side(page)).toBeHidden();
     const reopened = await start();
     await openTask(reopened, "Domo：核对安装包");
-    const empty = side(reopened).getByText("还没有派出任务", { exact: true });
+    const empty = side(reopened).getByText("还没有委派任务", { exact: true });
     await expect(empty).toBeVisible();
     await expect(empty.locator("..")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await openTask(reopened, "Domo 协调（唤醒）");
@@ -81,11 +81,11 @@ test("模拟 daemon · Domo 的右侧边栏：默认打开，三段各写什么�
   });
 });
 
-test("模拟 daemon · 派出的任务等你处理时，Domo 对话里有卡片，在任一处处理后两处一起消失", async () => {
+test("模拟 daemon · 委派的任务等你处理时，Domo 对话里有卡片，在任一处处理后两处一起消失", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await openTask(page, "Domo 协调（唤醒）");
-    const card = page.getByRole("group", { name: "派出的任务等你处理" });
+    const card = page.getByRole("group", { name: "委派的任务等你处理" });
     await expect(card).toContainText("受托：真机安装测试");
     await expect(card).toContainText("等你批准");
     await expect(card).toContainText("在 MacBook 上的 mobile 里执行");
@@ -203,18 +203,18 @@ test("真实 daemon · Domo 派出的任务结束后，卡片和任务面板自�
       await observe(page);
       await openTask(page, "Domo 甲");
       await send(page, "准备派活");
-      await expect(side(page)).toContainText("还没有派出任务");
+      await expect(side(page)).toContainText("还没有委派任务");
       tenon(home, "delegate", "--from", boss, "--runtime", lead, "--project", projectId, "--task", "核对 README 中的测试命令。");
       // 没有记账的委派，做完就归到已结束。
       const finished = group(page, "已结束");
       await expect(finished.getByRole("listitem")).toHaveText([/核对 README 中的测试命令。.*完成.*sample·本机/]);
       await expect(page.getByRole("main").getByText("Agent 没有提交结论")).toBeVisible();
       await openTask(page, "Domo 乙");
-      await expect(side(page)).toContainText("还没有派出任务");
+      await expect(side(page)).toContainText("还没有委派任务");
       await expect(side(page)).not.toContainText("核对 README");
       await openTask(page, "Domo 甲");
       await finished.getByRole("listitem").getByRole("button").first().click();
-      await expect(page.getByRole("button", { name: "来自「Domo 甲」的交办" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "来自“Domo 甲”的委派" })).toBeVisible();
 
       await openTask(page, "Domo 乙");
       await send(page, "检查两份配置");

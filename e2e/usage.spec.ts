@@ -27,7 +27,7 @@ test("模拟 daemon · 用量明细按 Agent 报告的数据显示，缺的不�
   await withDesktop("mock", async (start) => {
     const page = await start();
     await open(page, "Claude 用量");
-    await expect(stats(page)).toHaveText(/^\d\d:\d\d · 用时 48 秒 · 会话累计 \$1\.28$/);
+    await expect(stats(page)).toHaveText(/^\d\d:\d\d · 用时 48 秒 · 本对话累计 \$1\.28$/);
     await expect(page.locator("[data-turn-stats]").first()).toHaveText(/^\d\d:\d\d · 用时 1 分 35 秒$/);
     // 主行只显示时间和累计费用。悬停仍可查扣除 12 秒命令时间后的输出速度。
     await stats(page).hover();
@@ -88,17 +88,17 @@ test("模拟 daemon · Domo 快满时提示，整理后仍是同一个对话", a
     const hint = page.getByRole("note").filter({ hasText: "上下文快满了" });
     await expect(hint).toBeVisible();
     await shot(page, "hint-80");
-    await expect(page.getByText("整理对话没有成功，接着用原来的对话")).toBeVisible();
+    await expect(page.getByText("上下文整理没有成功，接着用原来的")).toBeVisible();
     await expect(page.getByText("Runtime start failed")).toBeVisible();
     const popup = await details(page, /^上下文 82%/);
-    await expect(popup.getByRole("button", { name: "整理对话" })).toBeEnabled();
+    await expect(popup.getByRole("button", { name: "整理上下文" })).toBeEnabled();
     await expect(popup).toContainText("费用（上次整理或换 Agent 后）");
     await shot(page, "details-super-agent");
     await page.keyboard.press("Escape");
 
-    await hint.getByRole("button", { name: "整理对话" }).click();
+    await hint.getByRole("button", { name: "整理上下文" }).click();
     await expect(hint).toHaveCount(0);
-    const rows = page.getByRole("region", { name: /^较早的对话已整理/ });
+    const rows = page.getByRole("region", { name: /^较早的上下文已整理/ });
     await expect(rows).toHaveCount(2);
     await expect(page.getByText("盯着导出功能，周五前别发布").first()).toBeVisible();
     await rows.last().getByRole("button", { name: "查看内容" }).click();
@@ -111,7 +111,7 @@ test("模拟 daemon · Domo 快满时提示，整理后仍是同一个对话", a
 
     // 普通任务没有整理入口。
     await open(page, "Claude 用量");
-    await expect((await details(page, /^上下文/)).getByRole("button", { name: "整理对话" })).toHaveCount(0);
+    await expect((await details(page, /^上下文/)).getByRole("button", { name: "整理上下文" })).toHaveCount(0);
   });
 });
 
@@ -120,7 +120,7 @@ test("模拟 daemon · 自动整理的阈值按电脑分别设置", async () => 
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByRole("button", { name: "Domo 与协作" }).click();
-    const group = page.getByRole("region", { name: "Domo 自动整理对话" });
+    const group = page.getByRole("region", { name: "Domo 自动整理上下文" });
     const percent = group.getByRole("combobox", { name: "用到多少时整理" });
     const computer = page.getByRole("combobox", { name: "设置哪台电脑" });
     await expect(percent).toHaveAttribute("data-value", "65");
@@ -142,7 +142,7 @@ test("模拟 daemon · 英文、深色和最小窗口", async () => {
     seedLanguage(join(home, "profile"), "en");
     const page = await start();
     await open(page, "Claude 用量");
-    await expect(stats(page)).toHaveText(/^\d\d:\d\d · Took 48s · Session total \$1\.28$/);
+    await expect(stats(page)).toHaveText(/^\d\d:\d\d · Took 48s · Chat total \$1\.28$/);
     await details(page, /^Context 37%/);
     await shot(page, "details-en");
     await page.keyboard.press("Escape");
@@ -164,7 +164,7 @@ test("模拟 daemon · 英文、深色和最小窗口", async () => {
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const busy = await details(page, /^Context/);
     await expect(busy).toContainText("Available when this reply finishes");
-    await expect(busy.getByRole("button", { name: "Tidy up" })).toBeDisabled();
+    await expect(busy.getByRole("button", { name: "Tidy up context" })).toBeDisabled();
     await shot(page, "narrow-dark-en-blocked");
     await page.keyboard.press("Escape");
     await electron().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 860));

@@ -1,4 +1,4 @@
-// 自动放行：Agent 要批准时由 Tenon 自动同意。开关在“怎么放行”菜单的末尾，首次开启前先说明。
+// 自动批准：Agent 要批准时由 Tenon 自动同意。开关在“权限”菜单的末尾，首次开启前先说明。
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { ShieldChecksIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
@@ -18,7 +18,7 @@ export interface Unattended {
 }
 
 /**
- * 输入框当前对着的对话的自动放行。新对话记在草稿里，建好时一起带上。
+ * 输入框当前对着的对话的自动批准。新对话记在草稿里，建好时一起带上。
  * 等着交给别的 Agent 的对话不沿用，话题要建好后才能开，这两种没有。说明只在本机看过一次，记在客户端本地。
  */
 export function useUnattended(id: string | null) {

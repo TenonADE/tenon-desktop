@@ -185,7 +185,7 @@ it("旧文件直接可用，推送的地址整体替换，补上 relay，关掉�
   expect(saved().addresses).toEqual(["10.0.0.2:1", "10.0.0.3:1"]);
   expect(directory.takePendingPeer("a", false)).toMatchObject({ addresses: ["10.0.0.2:1", "10.0.0.3:1"], pairedClientId: "desktop-a", restoreOutbound: false });
 
-  // 经 relay 连着时旧地址不再保留，也不再优先。
+  // 经中继连着时旧地址不再保留，也不再优先。
   expect(push(["10.0.0.4:1"], false, relay)).toBe(true);
   expect(saved()).toMatchObject({ addresses: ["10.0.0.4:1"], relay });
   expect(saved().lastAddress).toBeUndefined();

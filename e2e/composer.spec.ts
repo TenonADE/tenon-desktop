@@ -59,7 +59,7 @@ test("模拟 daemon · 草稿按任务分开保存，切换和重启后还在，
   });
 });
 
-test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全访问；弹层选模型和深度，新任务和下一轮都生效", async () => {
+test("模拟 daemon · ⇧Tab 切换权限并跳过完全访问；弹层选模型和深度，新任务和下一轮都生效", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const mode = (name: string) => page.getByRole("button", { name, exact: true });
@@ -75,7 +75,7 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全访问；弹层�
     const full = page.getByRole("menuitemradio", { name: /^完全访问/ });
     const confirm = page.getByRole("dialog", { name: "改成“完全访问”？" });
     await full.click();
-    await expect(confirm).toContainText("想连这些也自动同意，再打开同一个菜单里的“自动放行”");
+    await expect(confirm).toContainText("想连这些也自动同意，再打开同一个菜单里的“自动批准”");
     await confirm.getByRole("button", { name: "取消" }).click();
     await expect(confirm).toBeHidden();
     await mode("编辑前询问").click();
@@ -164,7 +164,7 @@ test("模拟 daemon · 进行中插话和排队：马上说、修改、移除、
     await expect(box(page)).toHaveAttribute("placeholder", /^插一句话/);
     await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
 
-    // 有事等确认时 ⇧Tab 仍只切换放行方式。
+    // 有事等确认时 ⇧Tab 仍只切换权限。
     await box(page).press("Shift+Tab");
     await expect(page.getByRole("button", { name: "编辑前询问", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();

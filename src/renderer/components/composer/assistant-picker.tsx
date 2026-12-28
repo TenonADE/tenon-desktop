@@ -285,7 +285,7 @@ export function AssistantPicker(popover: PopoverState) {
     if (taskId) return pickHandoff(taskId, { runtimeId, remote });
     const { sessions } = useApp.getState();
     const next = composerHost(useApp.getState()).runtimes.find(({ id }) => id === runtimeId);
-    // 不写配置就是用这个 Agent 上次的。话题的放行方式仍沿用主对话的。
+    // 不写配置就是用这个 Agent 上次的。话题的权限仍沿用主对话的。
     const carried = draft.topic && next && { ...lastModel(next), ...carryMode(next, sessions[draft.topic.mainId]?.session?.config.permissionMode) };
     setDraft({ runtimeId, remote, config: carried });
   };

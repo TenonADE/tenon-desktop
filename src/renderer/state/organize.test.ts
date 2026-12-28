@@ -253,8 +253,8 @@ it("其他电脑派来的写明电脑和对话，公钥对不上时不认", asyn
   const add = (sessionId: string, peerId?: string) => local.createSession("p", "r", { delegatedFrom: { sessionId, delegationId: "d", ...(peerId && { peerId, deviceId: crypto.randomUUID() }) } }).id;
   const [same, across, wrong] = [add(near!), add(far!, B), add(near!, B)];
   await vi.waitFor(() => expect(sessionOf(wrong)).toBeDefined());
-  expect(dispatchedBy(state(), same, dispatcherOf(state(), same)!.id)).toBe("由 本机的对话 派出");
-  expect(dispatchedBy(state(), across, dispatcherOf(state(), across)!.id)).toBe("由 B 上的 整理发布 派出");
+  expect(dispatchedBy(state(), same, dispatcherOf(state(), same)!.id)).toBe("由 本机的对话 委派");
+  expect(dispatchedBy(state(), across, dispatcherOf(state(), across)!.id)).toBe("由 B 上的 整理发布 委派");
   expect(dispatcherOf(state(), wrong)).toBeUndefined();
 });
 

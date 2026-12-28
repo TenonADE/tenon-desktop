@@ -24,7 +24,7 @@ function retentionSeconds(harness: string, model: string): number | undefined {
 export function promptCache(slice: SessionSlice, runtime?: Pick<Runtime, "harness" | "defaultModelId">, activityAt?: number): PromptCache {
   const { session, usage, latestTurn } = slice;
   if (!session) return "unknown";
-  // 普通中转切走后只订阅活动摘要。其他设备续聊后，旧时间不能再用。
+  // 基础中继切走后只订阅活动摘要。其他设备续聊后，旧时间不能再用。
   if (slice.stream !== "live") {
     const syncedAt = latestTurn ? slice.turnTimes[latestTurn.id]?.endedAt : session.createdAt;
     if (slice.stream !== "listed" || !slice.runStarted || (activityAt ?? session.updatedAt ?? 0) > (syncedAt ?? 0)) return "unknown";

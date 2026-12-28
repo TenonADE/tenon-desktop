@@ -57,7 +57,7 @@ test("模拟 daemon · 其他电脑上的 Agent、会话标题、按机器分段
     await page.keyboard.press("Escape");
     await expect(header.getByText("在 MacBook 上运行", { exact: true })).toBeVisible();
     await send(page, "在本机接着改");
-    await expect(page.getByRole("region", { name: "接着「在 MacBook 上修复登录页暗色样式」继续" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "接着“在 MacBook 上修复登录页暗色样式”继续" })).toBeVisible();
     await expect(header.getByText("在 MacBook 上运行", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "停止" }).click();
 
@@ -143,7 +143,7 @@ test("模拟 daemon · 其他电脑上的 Agent：设置里开启、新建对话
     await page.getByRole("menuitemradio", { name: /^MacBook · claude\/personal/ }).click();
     await page.keyboard.press("Escape");
     await send(page, "接着做");
-    await expect(page.getByRole("region", { name: "接着「总结这个项目」继续" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "接着“总结这个项目”继续" })).toBeVisible();
     await expect(header.getByText("在 MacBook 上运行", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "停止" }).click();
 

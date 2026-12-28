@@ -14,7 +14,7 @@ const runtime = (extra: Partial<Runtime>): Runtime => ({
 describe("Runtime 状态", () => {
   it("五种状态各有说明，失败带原因，省略状态按可用", () => {
     expect(runtimeDetail(runtime({ cliVersion: "2.1.0" }))).toBe("可用 · v2.1.0");
-    expect(runtimeDetail(runtime({ discoveryStatus: "discovering" }))).toBe("探测中");
+    expect(runtimeDetail(runtime({ discoveryStatus: "discovering" }))).toBe("检测中");
     expect(runtimeDetail(runtime({ discoveryStatus: "not-installed" }))).toBe("未安装");
     expect(runtimeDetail(runtime({ discoveryStatus: "not-logged-in", cliVersion: "2.0.0" }))).toBe("未登录 · v2.0.0");
     expect(runtimeDetail(runtime({ discoveryStatus: "failed", discoveryError: "timeout" }))).toBe("失败：timeout");

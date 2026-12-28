@@ -31,7 +31,7 @@ function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: 
   const runtime = choice?.runtimeId ? runtimes.find(({ id }) => id === choice.runtimeId) : mainRuntime;
   const chosen = choice?.config ?? main.config ?? NONE;
   const config = runtime ? completeConfig(runtime, chosen) : chosen;
-  // 放行方式的上限是主对话的档位。
+  // 权限的上限是主对话的档位。
   const limit = main.config.permissionMode ?? (main.remote ? undefined : mainRuntime?.capabilities.defaultPermissionMode) ?? "runtime-default";
   const harness = runtime ? capitalize(runtime.harness) : runtimeLabel(runtimes, runtimeId);
   const model = activeModel(runtime, config)?.label;

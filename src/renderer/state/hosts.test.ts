@@ -129,7 +129,7 @@ it("多层子 Agent 只给最近的独立委派显示后台和待办，卡片还
   expect(pendingCount(state(), worker)).toBe(0);
 });
 
-it("普通中转不加载所有历史，切走的活动对话和从没打开的对话仍能提示审批", async () => {
+it("基础中继不加载所有历史，切走的活动对话和从没打开的对话仍能提示审批", async () => {
   stopClients();
   remote = machine("B", "codex", {}, { sessionActivity: true, snapshotPaging: true, relayService: true }, true);
   const open = remote.createSession("p", "r", { title: "已打开" }).id;
@@ -702,7 +702,7 @@ it("旧 daemon 上只有 relay 的电脑不关联、不登记，只提示一次�
   old.dropConnections();
   await vi.waitFor(() => expect(bridge.takePendingPeer.mock.calls.length).toBeGreaterThan(taken), 3000);
   await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("open"));
-  expect(notify.mock.calls.filter(([toast]) => toast.title === "暂时不能向 B 交办")).toHaveLength(1);
+  expect(notify.mock.calls.filter(([toast]) => toast.title === "暂时不能向 B 委派任务")).toHaveLength(1);
   expect(requests(remote, "BindDelegationPeer")).toHaveLength(0);
   expect(requests(old, "RegisterPeerTarget")).toHaveLength(0);
   expect(bridge.finishPeer).not.toHaveBeenCalled();
@@ -1008,7 +1008,7 @@ it("重启恢复最后编辑的电脑和目标，切回本机仍用本机草稿�
   expect(requests(local, "CreateSession")).toHaveLength(0);
 });
 
-it("新对话首页开的自动放行随草稿保存，只用一次，普通中转时不带", async () => {
+it("新对话首页开的自动批准随草稿保存，只用一次，基础中继时不带", async () => {
   setDraft({ unattended: true });
   setInput("$draft", { text: "第一句", mentions: [] });
   flushInputs();

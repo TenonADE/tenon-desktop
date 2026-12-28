@@ -1,7 +1,7 @@
 // 总管话题的纯函数：开话题时带哪些配置，一次交回是不是最新的。
 import { higherPermission, type DelegationPermissionMode, type PermissionMode, type Runtime, type SessionConfig, type SessionItem, type TopicResultItem } from "@tenonade/protocol";
 
-/** 换 Agent 时只带放行方式，新 Agent 没有这一档就用它的默认。 */
+/** 换 Agent 时只带权限，新 Agent 没有这一档就用它的默认。 */
 export const carryMode = ({ capabilities }: Runtime, permissionMode: PermissionMode | undefined): SessionConfig =>
   permissionMode && capabilities.permissionModes.includes(permissionMode) ? { permissionMode } : {};
 
