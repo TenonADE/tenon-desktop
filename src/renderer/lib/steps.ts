@@ -18,12 +18,9 @@ export const relativePath = (path: string, root: string | undefined) =>
 export function changePath(path: string, root: string | undefined): string {
   const relative = relativePath(path, root);
   if (!relative.startsWith("/") && !relative.startsWith("~/")) return relative;
-  // 同级的 <项目>-tasks/<任务>/ 下各仓并排放置。
-  if (root && path.startsWith(root + "-tasks/")) {
-    const task = path.slice(root.length + "-tasks/".length);
-    const slash = task.indexOf("/");
-    if (slash > 0 && slash < task.length - 1) return task.slice(slash + 1);
-  }
+  // 既可从项目根，也可从任务内任一仓库查看并排的工作树。
+  const task = /^(.*-tasks\/[^/]+)\/(.+)$/.exec(path);
+  if (task && root && (root.startsWith(task[1] + "/") || path.startsWith(root + "-tasks/"))) return task[2]!;
   const tail = path.replace(/^(?:\/(?:Users|home)\/[^/]+|~)?\//, "");
   return "…/" + tail.split("/").slice(-3).join("/");
 }

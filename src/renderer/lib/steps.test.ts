@@ -132,6 +132,11 @@ describe("改动文件", () => {
     expect(changePath(root + "/src/a.ts", root)).toBe("src/a.ts");
     expect(changePath(root + "-tasks/feature/desktop/src/main/a.ts", root)).toBe("desktop/src/main/a.ts");
     expect(changePath(root + "-tasks/feature/desktop/e2e/a.ts", root)).toBe("desktop/e2e/a.ts");
+    const task = root + "-tasks/feature";
+    for (const repo of ["files", "requests"]) {
+      const file = "plugins/" + repo + "/src/ui/panel.ts";
+      expect(changePath(task + "/" + file, task + "/root")).toBe(file);
+    }
     expect(changePath("/wt/daemon/src/a.ts", "/wt")).toBe("daemon/src/a.ts");
     expect(changePath("src/a.ts", undefined)).toBe("src/a.ts");
     expect(changePath("/Users/me/other/lib/a.ts", root)).toBe("…/other/lib/a.ts");
