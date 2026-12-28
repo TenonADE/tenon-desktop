@@ -94,7 +94,7 @@ function LogCard({ host }: { host: HostState }) {
       <div className="flex flex-wrap items-center gap-3 py-3">
         <div className="min-w-0 flex-1 basis-40">
           <div className="flex min-w-0 items-center gap-2 text-ui">
-            <HostIcon hostId={id} className="text-fg-muted" />
+            <HostIcon hostId={id} />
             <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
             <LocalMark hostId={id} />
           </div>

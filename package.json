@@ -18,13 +18,12 @@
     "lint": "oxlint",
     "test": "vitest run",
     "e2e": "pnpm build && playwright test -c e2e",
-    "gen": "node ../design/build.mjs css=src/renderer/styles/tokens.gen.css theme=src/shared/theme-tokens.gen.ts domo=src/renderer/assets/domo",
+    "gen": "node ../design/build.mjs css=src/renderer/styles/tokens.gen.css theme=src/shared/theme-tokens.gen.ts icons=src/renderer/components/ui/icons.gen.tsx objects=src/renderer/assets/objects domo=src/renderer/assets/domo",
     "gen:check": "pnpm gen --check"
   },
   "devDependencies": {
     "@base-ui/react": "1.10.0",
     "@legendapp/list": "3.10.0",
-    "@phosphor-icons/react": "2.1.10",
     "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@tenonade/protocol": "link:../protocol/ts",

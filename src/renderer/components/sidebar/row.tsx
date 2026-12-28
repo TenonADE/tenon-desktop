@@ -1,5 +1,5 @@
 // 侧栏的行：层级的缩进、标题行，以及悬停时换成按钮的行尾。
-import { CaretRightIcon, DotsThreeIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, DotsThreeIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { Menu, MenuPopup, MenuTrigger, useContextMenu } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";

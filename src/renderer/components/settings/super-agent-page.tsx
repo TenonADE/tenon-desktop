@@ -1,6 +1,6 @@
 // 总管设置页：盖在它的对话上面，侧栏照常显示。Esc 或返回回到对话。
 import type { AvatarUpdate, SetSuperAgentSettings } from "@tenonade/protocol";
-import { ArrowLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, CaretRightIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState } from "react";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { AssistantPicker } from "@/components/composer/assistant-picker";

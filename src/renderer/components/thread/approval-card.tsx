@@ -1,5 +1,5 @@
 import type { ApprovalDecision, ApprovalItem } from "@tenonade/protocol";
-import { CheckIcon, XIcon } from "@phosphor-icons/react";
+import { CheckIcon, XIcon } from "@/components/ui/icons.gen";
 import type { MessageKey } from "../../../shared/i18n";
 import { stepDetail } from "@/lib/steps";
 import { openSession } from "@/state/actions";

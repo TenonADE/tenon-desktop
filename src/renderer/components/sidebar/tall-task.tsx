@@ -1,5 +1,5 @@
 // 两行的对话：状态视图、“需要你”、稍后提醒和更早用，首页的“接着做”用它的文字部分。
-import { PushPinIcon } from "@phosphor-icons/react";
+import { PushPinIcon } from "@/components/ui/icons.gen";
 import { useContext, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { DomoAvatar } from "@/components/domo-avatar";
@@ -94,7 +94,7 @@ export function TaskLines({ id, status, when, end, pin = false }: {
           </>
         )}
         <span className="ml-auto flex shrink-0 pl-2 empty:hidden">
-          {status !== "idle" ? <StatusSlot status={status} /> : pin && <PushPinIcon aria-hidden weight="fill" className="mx-0.5 size-icon-sm" />}
+          {status !== "idle" ? <StatusSlot status={status} /> : pin && <PushPinIcon aria-hidden className="mx-0.5 size-icon-sm fill-current" />}
         </span>
       </span>
     </span>

@@ -1,5 +1,5 @@
 import type { AgentMessageItem, PartnerRef, UserMessageItem } from "@tenonade/protocol";
-import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
+import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { useContext, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
@@ -64,7 +64,7 @@ function PlaceChange({ peerId, sessionId }: { peerId: string | null; sessionId: 
     return peerId && host ? peerName(peerId, host.peers, host.remoteRuntimes) : undefined;
   });
   const hostId = useApp((state) => peerId ? peerHostId(state, peerId) : state.sessions[sessionId]?.hostId);
-  return <WallNote icon={<><HostIcon hostId={hostId} />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</WallNote>;
+  return <WallNote icon={<><HostIcon hostId={hostId} className="size-icon" />{name && <LocalMark hostId={hostId} />}</>}>{name ? t("message.placeRemote", { name }) : t("message.placeLocal")}</WallNote>;
 }
 
 function SessionLink({ id, hostId }: { id: string; hostId?: string }) {

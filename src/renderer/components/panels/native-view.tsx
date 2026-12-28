@@ -1,6 +1,6 @@
 // 原生视图：列表、详情和表单。内容由插件给出，桌面端用自己的组件显示，不执行插件代码。
 import type { PluginAction, PluginInfo, PluginLink, PluginViewContent, PluginViewGroup, PluginViewItem } from "@tenonade/protocol";
-import { CaretRightIcon } from "@phosphor-icons/react";
+import { CaretRightIcon } from "@/components/ui/icons.gen";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ActionButton, ActionForm } from "@/components/plugins/action-form";

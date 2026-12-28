@@ -1,6 +1,6 @@
 // 分组的标题行、菜单和收起时的状态。
 import type { Group } from "@tenonade/protocol";
-import { ArchiveIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, SelectionSlashIcon } from "@phosphor-icons/react";
+import { ArchiveIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, SelectionSlashIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";

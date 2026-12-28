@@ -1,9 +1,9 @@
 // 两行列表和任务页顶栏的圆形头像，规则见 ../design/SPEC.md 的“项目头像”。
 import type { DisplayIcon, Project, ProjectAvatar } from "@tenonade/protocol";
-import { ChatCircleIcon, FolderIcon } from "@phosphor-icons/react";
-import { createElement, type CSSProperties, type ReactNode } from "react";
+import { ChatCircleIcon } from "@/components/ui/icons.gen";
+import type { CSSProperties, ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { builtinIcon } from "@/components/ui/place-icons";
+import { objectImage } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { folderOf } from "@/lib/sidebar-groups";
 import { avatarColor, initials, type AvatarColor } from "@/lib/project-avatar";
@@ -24,16 +24,17 @@ export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
   // 两个都有时用 avatar。
   const shown = avatar ? undefined : icon;
   const emoji = shown?.type === "emoji" ? shown.emoji : undefined;
+  const object = shown?.type === "builtin" ? objectImage(shown.name) ?? objectImage("folder") : undefined;
   const content: ReactNode = avatar?.type === "image" && image ? <img src={image} alt="" draggable={false} className="size-full object-cover" />
     : name === undefined ? <ChatCircleIcon weight="fill" className="size-1/2" />
-      : emoji ?? (shown?.type === "builtin" ? createElement(builtinIcon(shown.name) ?? FolderIcon, { weight: "fill", className: "size-1/2" })
-        : avatar?.type === "text" ? avatar.text : initials(name));
+      : object ? <img src={object} alt="" draggable={false} className="size-[62%] object-contain" />
+        : emoji ?? (avatar?.type === "text" ? avatar.text : initials(name));
   return (
     <span
       aria-hidden data-color={color} className="flex shrink-0 items-center justify-center overflow-hidden rounded-full leading-none font-semibold whitespace-nowrap text-white"
       style={{
         width: size, height: size, fontSize: `calc(${size} * ${emoji ? 0.55 : 0.38})`,
-        background: emoji ? `var(--tn-avatar-${color}-tint)` : `linear-gradient(var(--tn-avatar-${color}-from), var(--tn-avatar-${color}-to))`, ...style,
+        background: object ? "var(--tn-surface-field)" : emoji ? `var(--tn-avatar-${color}-tint)` : `linear-gradient(var(--tn-avatar-${color}-from), var(--tn-avatar-${color}-to))`, ...style,
       }}
     >
       {content}
@@ -48,7 +49,7 @@ export function ProjectMark({ project, image, harness = "", size, dimAgent }: { 
   return (
     <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size }}>
       <AvatarFace
-        name={own?.name} color={own ? avatarColor(own) : "slate"} icon={own?.icon} avatar={own?.avatar} image={image} size={size}
+        name={own?.name} color={own ? avatarColor(own.path) : "slate"} icon={own?.icon} avatar={own?.avatar} image={image} size={size}
         style={harness ? { maskImage: `radial-gradient(circle at ${center}, transparent calc(${size} * 0.22), black calc(${size} * 0.22 + 0.5px))` } : undefined}
       />
       {harness && (

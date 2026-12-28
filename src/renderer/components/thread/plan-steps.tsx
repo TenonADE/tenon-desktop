@@ -1,6 +1,6 @@
 // 计划的步骤和状态，标题栏、概览和消息流共用，三处显示一致。
 import type { ItemStatus, PlanItem } from "@tenonade/protocol";
-import { CheckCircleIcon, CircleIcon, ClockCounterClockwiseIcon, ProhibitIcon, RadioButtonIcon, XCircleIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, CircleIcon, ClockCounterClockwiseIcon, ProhibitIcon, RadioButtonIcon, XCircleIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";

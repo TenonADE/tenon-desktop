@@ -1,6 +1,6 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolItem } from "@tenonade/protocol";
-import { CaretDownIcon, FileTextIcon, GitBranchIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, FileTextIcon, GitBranchIcon } from "@/components/ui/icons.gen";
 import { useContext, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { projectPath } from "@/lib/file-refs";

@@ -2,10 +2,10 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolKind, ToolLocation } from "@tenonade/protocol";
 import {
-  ArrowsLeftRightIcon, BrainIcon, CaretUpIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
+  ArrowsLeftRightIcon, LightbulbIcon, CaretUpIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
   PencilSimpleIcon, TerminalWindowIcon, WrenchIcon,
   type Icon as IconType,
-} from "@phosphor-icons/react";
+} from "@/components/ui/icons.gen";
 import { Fragment, useContext } from "react";
 import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
@@ -29,7 +29,7 @@ const ICONS: Record<ToolKind, IconType> = {
   move: FolderOpenIcon,
   search: MagnifyingGlassIcon,
   execute: TerminalWindowIcon,
-  think: BrainIcon,
+  think: LightbulbIcon,
   fetch: GlobeIcon,
   switch_mode: ArrowsLeftRightIcon,
   other: WrenchIcon,

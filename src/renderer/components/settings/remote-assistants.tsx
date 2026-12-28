@@ -46,7 +46,7 @@ export function RemoteAssistants({ host }: { host: HostState }) {
         return (
           <div key={peerId} role="group" aria-label={computer} className="border-line-subtle py-2 not-first:border-t">
             <div className="flex min-h-row items-center gap-2 text-ui font-semibold text-fg">
-              <HostIcon hostId={hostId} className="text-fg-muted" />
+              <HostIcon hostId={hostId} />
               <span className="min-w-0 truncate">{computer}</span>
               <LocalMark hostId={hostId} />
             </div>

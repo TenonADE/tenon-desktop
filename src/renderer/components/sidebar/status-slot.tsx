@@ -1,4 +1,4 @@
-import { ClockCounterClockwiseIcon, HourglassMediumIcon, WarningIcon } from "@phosphor-icons/react";
+import { ClockCounterClockwiseIcon, HourglassMediumIcon, WarningIcon } from "@/components/ui/icons.gen";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/cn";

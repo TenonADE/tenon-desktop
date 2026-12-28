@@ -1,4 +1,4 @@
-import { ArrowLeftIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon } from "@/components/ui/icons.gen";
 import { useRef } from "react";
 import { useT } from "@/i18n";
 import { returnToParent } from "@/state/navigation";

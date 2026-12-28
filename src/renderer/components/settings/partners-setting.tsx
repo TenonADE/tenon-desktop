@@ -1,6 +1,6 @@
 // 搭档：在某个 Agent 上预设好的分工，由所选电脑保存，供派活时使用。一级页是列表，新建和编辑共用二级页。
 import type { Partner, SessionConfig } from "@tenonade/protocol";
-import { PlusIcon } from "@phosphor-icons/react";
+import { PlusIcon } from "@/components/ui/icons.gen";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { AssistantField, useAssistantSummary } from "@/components/composer/assistant-picker";
 import { PermissionField } from "@/components/composer/permission-menu";

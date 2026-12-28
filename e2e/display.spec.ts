@@ -49,7 +49,7 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
     const main = page.getByRole("main");
     await edit(page, "MacBook", "computer");
     await dialog(page).getByRole("button", { name: "台式机" }).click();
-    await dialog(page).getByRole("button", { name: "蓝色" }).click();
+    await expect(dialog(page).getByRole("group", { name: "颜色" })).toHaveCount(0);
     await shot(page, "display-computer-light");
     await save(page, "书房电脑");
     await expect(computer(page, "书房电脑")).toBeVisible();
@@ -66,7 +66,7 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
 
     // 新任务的电脑和项目选择、远程连接、插件整页、设置。
     await main.getByRole("button", { name: "电脑：本机" }).click();
-    await expect(page.getByRole("menuitemradio", { name: "书房电脑" }).locator("svg").last()).toHaveClass(/text-status-running/);
+    await expect(page.getByRole("menuitemradio", { name: "书房电脑" }).locator("img")).toHaveAttribute("src", /desktop/);
     await page.keyboard.press("Escape");
     await main.getByRole("button", { name: "tenon", exact: true }).click();
     await page.getByRole("option", { name: /^官网/ }).click();
@@ -130,7 +130,7 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
   });
 });
 
-test("模拟 daemon · 编辑项目：文字、图标、表情、图片和背景色，旧版本只给图标和表情，恢复默认", async () => {
+test("模拟 daemon · 编辑项目：文字、图标、表情和图片，旧版本只给图标和表情，恢复默认", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const row = (name: string) => nav(page).getByRole("button", { name: `项目 ${name}`, exact: true });
@@ -144,25 +144,25 @@ test("模拟 daemon · 编辑项目：文字、图标、表情、图片和背景
     const text = dialog(page).getByLabel("头像文字");
     await text.fill("官网站点");
     await expect(text).toHaveValue("官网");
-    await dialog(page).getByRole("button", { name: "青", exact: true }).click();
-    await expect(face(dialog(page))).toHaveAttribute("data-color", "teal");
     await shot(page, "project-text-light");
     await save(page);
     // 单行列表里不放字母，仍是文件夹。
-    await expect(row("website").locator("svg").first()).toBeVisible();
+    await expect(row("website").locator("img")).toHaveAttribute("src", /folder/);
 
-    // 换种类时颜色不变。
+    // 图标按类别分组，不能选颜色，头像里直接显示。
     await edit(page, "website", "project");
     await expect(text).toHaveValue("官网");
     await kind("图标");
-    await dialog(page).getByRole("button", { name: "火箭" }).click();
-    await expect(face(dialog(page))).toHaveAttribute("data-color", "teal");
+    await dialog(page).getByRole("group", { name: "出行" }).getByRole("button", { name: "火箭" }).click();
+    await expect(face(dialog(page)).locator("img")).toHaveAttribute("src", /rocket/);
+    await expect(dialog(page).getByRole("group", { name: "背景" })).toHaveCount(0);
     await shot(page, "project-icon-light");
     await save(page);
+    await expect(row("website").locator("img")).toHaveAttribute("src", /rocket/);
     await edit(page, "website", "project");
     await expect(dialog(page).getByRole("button", { name: "火箭" })).toHaveAttribute("aria-pressed", "true");
 
-    // 图片：没选时不能保存，选了显示压缩后的大小，背景色不可选。
+    // 图片：没选时不能保存，选了显示压缩后的大小。
     await kind("图片");
     await expect(dialog(page).getByRole("button", { name: "保存" })).toBeDisabled();
     const files = dialog(page).locator("input[type=file]");
@@ -181,7 +181,6 @@ test("模拟 daemon · 编辑项目：文字、图标、表情、图片和背景
     });
     await files.setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
     await expect(dialog(page).getByText(/^压缩后 256×256，\d+ KB$/)).toBeVisible();
-    await expect(dialog(page).getByRole("button", { name: "青", exact: true })).toBeDisabled();
     await expect(face(dialog(page)).locator("img")).toBeVisible();
     await dark(page, true);
     await shot(page, "project-image-dark");
@@ -194,13 +193,12 @@ test("模拟 daemon · 编辑项目：文字、图标、表情、图片和背景
     await expect(face(dialog(page))).toHaveText("We");
     await expect(face(dialog(page))).toHaveAttribute("data-color", "slate");
     await save(page);
-    await expect(row("website").locator("img")).toHaveCount(0);
+    await expect(row("website").locator("img")).toHaveAttribute("src", /folder/);
 
     // 另一台不支持 projectAvatars。
     await edit(page, "mobile", "project");
     await expect(dialog(page).getByRole("note")).toContainText("只能改名称、图标和表情");
     await expect(dialog(page).getByRole("radio")).toHaveText(["图标", "表情"]);
-    await expect(dialog(page).getByRole("group", { name: "背景" })).toHaveCount(0);
     await shot(page, "project-outdated-light");
     await save(page, undefined, "🚀");
     await expect(row("mobile")).toContainText("🚀");

@@ -1,6 +1,6 @@
 // 看大图。放在消息流之外：列表滚动或更新时，打开的大图不会跟着消失。
 import { Dialog } from "@base-ui/react/dialog";
-import { CaretLeftIcon, CaretRightIcon, DownloadSimpleIcon, ImageBrokenIcon, XIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, CaretRightIcon, DownloadSimpleIcon, ImageBrokenIcon, XIcon } from "@/components/ui/icons.gen";
 import type { KeyboardEvent } from "react";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";

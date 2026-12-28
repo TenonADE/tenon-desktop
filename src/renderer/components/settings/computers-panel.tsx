@@ -1,7 +1,7 @@
 // 电脑与连接：固定管本机。本机接入（名称、局域网、Relay、配对邀请）、合并后的电脑列表与单台电脑详情页、能访问本机的设备。
 import { DEFAULT_RELAY_URL } from "@tenonade/protocol/connection";
 import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
-import { CheckIcon, CopyIcon, LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@phosphor-icons/react";
+import { CheckIcon, CopyIcon, LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@/components/ui/icons.gen";
 import { memo, useEffect, useState } from "react";
 import { encode } from "uqr";
 import { useShallow } from "zustand/react/shallow";
@@ -170,7 +170,7 @@ function LocalAccess() {
     <>
       <SettingsGroup title={t("network.access")}>
         <div className="flex min-h-row-tall min-w-0 items-center gap-2 py-3">
-          <HostIcon hostId={LOCAL_HOST} className="text-fg-muted" />
+          <HostIcon hostId={LOCAL_HOST} />
           <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
           <LocalMark hostId={LOCAL_HOST} />
           <EditButton hostId={LOCAL_HOST} name={name} className="ml-auto" />
@@ -297,7 +297,7 @@ function ComputerListRow({
   return (
     <li aria-label={name} className="border-line-subtle not-first:border-t">
       <SettingsNavRow
-        icon={<HostIcon hostId={id} className="text-fg-muted" />}
+        icon={<HostIcon hostId={id} />}
         title={<span title={name} className="truncate">{name}</span>}
         subtitle={parts.length > 0 ? parts.join(" · ") : undefined}
         value={<span className={cn("text-meta font-medium", badge.tone)}>{badge.text}</span>}
@@ -367,7 +367,7 @@ export function ComputerDetail({
       <SettingsDetailHeader backLabel={t("pages.settings.computers")} onBack={onBack} />
       <SettingsGroup bodyClassName="p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <HostIcon hostId={id} className="size-6 shrink-0 text-fg-muted" />
+          <HostIcon hostId={id} className="size-6" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h4 title={name} className="truncate text-title font-semibold text-fg">{name}</h4>

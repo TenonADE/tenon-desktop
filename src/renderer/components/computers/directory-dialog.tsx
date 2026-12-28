@@ -1,6 +1,6 @@
 // 在其他电脑上逐级选一个文件夹，添加为项目。
 import type { ListDirectoryResult } from "@tenonade/protocol";
-import { ArrowBendLeftUpIcon, CaretRightIcon, FolderIcon } from "@phosphor-icons/react";
+import { ArrowBendLeftUpIcon, CaretRightIcon, FolderIcon } from "@/components/ui/icons.gen";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";

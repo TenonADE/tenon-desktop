@@ -1,5 +1,5 @@
 // 右侧边栏：标签、开合、宽度和最大化。内容全部来自插件。
-import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, FolderIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, FolderIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";

@@ -1,5 +1,5 @@
 // 侧栏底部固定的几项，不随列表滚动。
-import { AlarmIcon, ClockIcon, type Icon as IconType } from "@phosphor-icons/react";
+import { AlarmIcon, ClockIcon, type Icon as IconType } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import type { TaskNode } from "@/lib/sidebar-groups";

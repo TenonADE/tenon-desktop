@@ -1,7 +1,7 @@
 // 提问：待回答时是输入框上方的表单，回答后在消息流里收成一行，点开看原问题。
 import { Collapsible } from "@base-ui/react/collapsible";
 import { canRespondToItem, type QuestionItem } from "@tenonade/protocol";
-import { CheckCircleIcon, CheckIcon, ClockIcon, XCircleIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, CheckIcon, ClockIcon, XCircleIcon } from "@/components/ui/icons.gen";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cardFieldClass, inputClass } from "@/components/ui/field";

@@ -1,6 +1,6 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import type { SessionItem } from "@tenonade/protocol";
-import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretUpIcon, ChatTextIcon } from "@/components/ui/icons.gen";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import type { ThreadItem } from "@/lib/group-timeline";

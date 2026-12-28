@@ -1,4 +1,4 @@
-import { ArrowBendDownRightIcon, PushPinIcon, TreeStructureIcon } from "@phosphor-icons/react";
+import { ArrowBendDownRightIcon, PushPinIcon, TreeStructureIcon } from "@/components/ui/icons.gen";
 import { useContext, type CSSProperties, type ReactNode } from "react";
 import { HarnessMark } from "@/components/harness-mark";
 import { useT } from "@/i18n";
@@ -148,7 +148,7 @@ export function TaskItem({ node: { id, children }, x, note, pin = false, organiz
         end={<>
           {!open && children.length > 0 && <span title={t("sidebar.childCount", { count: children.length })}>+{children.length}</span>}
           {!line && !activity && <Dispatcher id={id} />}
-          {pin && <PushPinIcon aria-hidden weight="fill" className="mx-0.5 size-icon-sm" />}
+          {pin && <PushPinIcon aria-hidden className="mx-0.5 size-icon-sm fill-current" />}
         </>}
         fold={children.length ? { open, label: t("sidebar.subtasks", { name: title }), toggle: () => (activity ? toggleExpanded : toggleFolded)(id) } : undefined}
       />

@@ -1,7 +1,7 @@
 // MCP 服务发起的表单和网址确认。表单按字段渲染并在本地先校验，网址只在用户点确认后打开，
 // 推送、回放、重连都不会自动打开。密文表单的输入只留在组件状态里，提交后清空。
 import { canRespondToItem, type McpForm, type McpFormField, type McpUrl, type QuestionAnswer, type QuestionItem } from "@tenonade/protocol";
-import { CheckIcon } from "@phosphor-icons/react";
+import { CheckIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";

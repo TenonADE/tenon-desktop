@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { CheckIcon, EyeIcon, PencilSimpleIcon, ShieldCheckIcon, ShieldIcon, ShieldWarningIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
+import { CheckIcon, EyeIcon, PencilSimpleIcon, ShieldCheckIcon, ShieldIcon, ShieldWarningIcon, SlidersHorizontalIcon } from "@/components/ui/icons.gen";
 import type { Runtime, SessionConfig } from "@tenonade/protocol";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";

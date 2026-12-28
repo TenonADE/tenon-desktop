@@ -1,6 +1,6 @@
 // 浏览记录：和后退、前进共用一份位置记录，不是任务列表。
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { ChatsIcon, GearSixIcon, NotePencilIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
+import { ChatsIcon, GearSixIcon, NotePencilIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { Pill } from "@/components/ui/pill";
 import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";

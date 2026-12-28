@@ -1,11 +1,12 @@
 // 改电脑的名称和图标，或编辑项目，侧栏和设置里的入口都打开这一个弹窗。
 import type { DisplayIcon } from "@tenonade/protocol";
-import { createElement, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import manifest from "@/assets/objects/manifest.json";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { inputClass } from "@/components/ui/field";
-import { BUILTIN_ICONS, defaultComputer, ICON_COLORS } from "@/components/ui/place-icons";
-import { useT } from "@/i18n";
+import { defaultComputer, objectImage } from "@/components/ui/place-icons";
+import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { firstEmoji } from "@/lib/text";
 import { errorText, updateDisplay } from "@/state/actions";
@@ -14,8 +15,6 @@ import { displayLocked, useApp, type HostState } from "@/state/store";
 import { EditProject } from "./project-dialog";
 
 const EMOJI = ["📊", "📝", "📚", "💰", "🛒", "📷", "🎨", "🎮", "🎵", "🌐", "📱", "🤖", "🧪", "🔧", "🚀", "🏠", "🔒", "🌱", "💡", "⭐"];
-const BUILTIN = ["laptop", "desktop", "mini-pc", "server", "code", "terminal", "globe", "book", "phone"] as const satisfies readonly (keyof typeof BUILTIN_ICONS)[];
-const COLORS = Object.keys(ICON_COLORS) as (keyof typeof ICON_COLORS)[];
 
 function Choice({ label, on, onPick, children }: { label: string; on: boolean; onPick(): void; children: ReactNode }) {
   return (
@@ -52,7 +51,6 @@ function EditComputer({ host, onDone }: { host: HostState; onDone(): void }) {
   const locked = displayLocked(host);
   const disabled = !!locked || busy;
   const icon = edits.icon === undefined ? host.icon : edits.icon;
-  const builtin = icon?.type === "builtin" ? icon : undefined;
   const pick = (next: DisplayIcon | null, text = "") => {
     setEdits({ ...edits, icon: next });
     setTyped(text);
@@ -92,33 +90,17 @@ function EditComputer({ host, onDone }: { host: HostState; onDone(): void }) {
             <span className="text-meta text-fg-muted">{t("display.icon")}</span>
             <div className="grid grid-cols-10 gap-0.5">
               <Choice label={t("display.iconDefault")} on={!icon} onPick={() => pick(null)}>
-                {createElement(defaultComputer(host.id), { weight: icon ? "regular" : "fill", className: "size-icon-toolbar" })}
+                <img src={objectImage(defaultComputer(host.id))} alt="" draggable={false} className="size-icon-nav" />
               </Choice>
-              {BUILTIN.map((name) => {
-                const Icon = BUILTIN_ICONS[name];
-                const on = builtin?.name === name;
-                return (
-                  <Choice key={name} label={t(`display.icon.${name}`)} on={on} onPick={() => pick({ ...builtin, type: "builtin", name })}>
-                    <Icon weight={on ? "fill" : "regular"} className="size-icon-toolbar" />
-                  </Choice>
-                );
-              })}
+              {manifest.computers.map(({ name, ...label }) => (
+                <Choice key={name} label={localized(label)} on={icon?.type === "builtin" && icon.name === name} onPick={() => pick({ type: "builtin", name })}>
+                  <img src={objectImage(name)} alt="" draggable={false} className="size-icon-nav" />
+                </Choice>
+              ))}
               {EMOJI.map((emoji) => (
                 <Choice key={emoji} label={emoji} on={icon?.type === "emoji" && icon.emoji === emoji} onPick={() => pick({ type: "emoji", emoji })}>{emoji}</Choice>
               ))}
             </div>
-            {builtin && (
-              <div role="group" aria-label={t("display.color")} className="grid grid-cols-10 gap-0.5">
-                <Choice label={t("display.colorDefault")} on={!builtin.color} onPick={() => pick({ type: "builtin", name: builtin.name })}>
-                  <span className="size-icon rounded-full bg-current" />
-                </Choice>
-                {COLORS.map((color) => (
-                  <Choice key={color} label={t(`display.color.${color}`)} on={builtin.color === color} onPick={() => pick({ ...builtin, color })}>
-                    <span className={cn("size-icon rounded-full bg-current", ICON_COLORS[color])} />
-                  </Choice>
-                ))}
-              </div>
-            )}
             <input
               value={typed} aria-label={t("display.emoji")} placeholder={t("display.emoji")} className={cn(inputClass, "w-full")}
               onChange={(event) => {

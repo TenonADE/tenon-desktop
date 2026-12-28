@@ -1,6 +1,6 @@
 // ⌘K 里的“消息内容”：每台电脑各搜各的，先到先显示。
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ArrowElbowDownRightIcon } from "@phosphor-icons/react";
+import { ArrowElbowDownRightIcon } from "@/components/ui/icons.gen";
 import type { MessageMatches } from "@tenonade/protocol";
 import { Pill } from "@/components/ui/pill";
 import { HostPlace } from "@/components/ui/place-icons";

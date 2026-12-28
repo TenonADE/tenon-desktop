@@ -2,16 +2,29 @@ import type { DisplayIcon } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { displayLocked, useApp } from "@/state/store";
-import { ProjectIcon } from "./ui/place-icons";
+import manifest from "@/assets/objects/manifest.json";
+import { AvatarFace } from "./project-avatar";
+import { objectImage, ProjectIcon } from "./ui/place-icons";
 
 const html = (icon?: DisplayIcon) => renderToStaticMarkup(<ProjectIcon project={icon && { icon }} />);
 
-it("不认识的内置图标显示默认图标，图标自带的颜色不用，文字头像显示文件夹", () => {
+it("以前能选的图标都还能显示，存过颜色的照常显示，可选的图标都有图片", () => {
+  const old = ["code", "terminal", "globe", "phone", "desktop", "server", "database", "cube", "cloud", "chart", "shield", "wrench", "book", "document",
+    "palette", "camera", "music", "game", "shop", "flask", "lightbulb", "rocket", "heart", "house", "laptop", "mini-pc"];
+  const listed = [...manifest.computers, ...manifest.projects.flatMap(({ items }) => items)].map(({ name }) => name);
+  expect([manifest.computers.length, listed.length, new Set(listed).size]).toEqual([23, 113, 113]);
+  expect(listed).toEqual(expect.arrayContaining(old));
+  for (const name of listed) {
+    expect(html({ type: "builtin", name, color: "blue" })).toContain(`src="${objectImage(name)!}"`);
+    expect(renderToStaticMarkup(<AvatarFace name="官网" color="teal" icon={{ type: "builtin", name, color: "blue" }} size="40px" />)).toContain(objectImage(name)!);
+  }
+});
+
+it("不认识的图标显示默认图标，文字头像显示文件夹", () => {
   const folder = renderToStaticMarkup(<ProjectIcon />);
   expect(html()).toBe(folder);
   for (const name of ["spaceship", "constructor"]) expect(html({ type: "builtin", name })).toBe(folder);
   expect(html({ type: "builtin", name: "code" })).not.toBe(folder);
-  expect(html({ type: "builtin", name: "code", color: "blue" })).toBe(html({ type: "builtin", name: "code" }));
   expect(html({ type: "emoji", emoji: "🦊" })).toContain("🦊");
   expect(renderToStaticMarkup(<ProjectIcon project={{ icon: { type: "emoji", emoji: "🦊" }, avatar: { type: "text", text: "天" } }} />)).toBe(folder);
 });

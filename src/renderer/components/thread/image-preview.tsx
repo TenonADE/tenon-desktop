@@ -1,4 +1,4 @@
-import { ImageBrokenIcon, ImageSquareIcon } from "@phosphor-icons/react";
+import { ImageBrokenIcon, ImageSquareIcon } from "@/components/ui/icons.gen";
 import { useContext, useEffect, useRef, useState } from "react";
 import { openImage } from "@/components/lightbox";
 import { Spinner } from "@/components/ui/spinner";

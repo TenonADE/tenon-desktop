@@ -1,5 +1,5 @@
 import { Collapsible } from "@base-ui/react/collapsible";
-import { CaretUpIcon } from "@phosphor-icons/react";
+import { CaretUpIcon } from "@/components/ui/icons.gen";
 import { createContext, memo, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ThemedToken } from "shiki/core";
 import { buttonVariants } from "@/components/ui/button";

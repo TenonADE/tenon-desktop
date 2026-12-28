@@ -1,6 +1,6 @@
 // 从本地目录安装前的预览：先看它能做什么、大约多占多少附加内容，确认后才安装。
 import type { PluginPreview } from "@tenonade/protocol";
-import { ShieldWarningIcon } from "@phosphor-icons/react";
+import { ShieldWarningIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";

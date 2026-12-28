@@ -1,5 +1,5 @@
 // 侧栏顶部。折叠、后退、前进固定在窗口左上角，收起侧栏后仍在；其余随侧栏收起。
-import { ArrowLeftIcon, ArrowRightIcon, ClockCounterClockwiseIcon, MagnifyingGlassIcon, SidebarSimpleIcon, type Icon as IconType } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowRightIcon, ClockCounterClockwiseIcon, MagnifyingGlassIcon, SidebarSimpleIcon, type Icon as IconType } from "@/components/ui/icons.gen";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";

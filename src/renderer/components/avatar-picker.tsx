@@ -1,7 +1,7 @@
 // 选 Domo 的头像：内置形象、底色，或上传图片。Domo 设置和新建弹窗共用，先在弹窗里预览，点“保存”才交给 onPick。
 import { Tabs } from "@base-ui/react/tabs";
 import type { Avatar, AvatarUpdate, BuiltinIcon } from "@tenonade/protocol";
-import { PencilSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { PencilSimpleIcon, UploadSimpleIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import manifest from "@/assets/domo/manifest.json";
 import { Button } from "@/components/ui/button";

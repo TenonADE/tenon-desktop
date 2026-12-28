@@ -1,4 +1,4 @@
-import { DevicesIcon, PlusIcon, StackIcon } from "@phosphor-icons/react";
+import { DevicesIcon, PlusIcon, StackIcon } from "@/components/ui/icons.gen";
 import { useShallow } from "zustand/react/shallow";
 import { railButton } from "@/components/rail-button";
 import { useNeeds } from "@/components/sidebar/needs-you";
@@ -65,7 +65,7 @@ export function HostsMenu() {
                 key={host.id} closeOnClick={false} checked={on} disabled={on && shown.length === 1} className="pr-2"
                 onCheckedChange={(checked) => showHost(host.id, checked)}
               >
-                <HostIcon hostId={host.id} className="text-fg-muted" />
+                <HostIcon hostId={host.id} />
                 <span title={host.name} className="min-w-0 truncate">{host.name}</span>
                 <LocalMark hostId={host.id} />
                 <HostStatus hostId={host.id} needs={elsewhere[host.id] ?? 0} />

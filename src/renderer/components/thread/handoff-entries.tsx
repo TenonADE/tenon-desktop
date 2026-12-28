@@ -1,6 +1,6 @@
 // 交接：新对话开头带来的内容，原对话末尾的去向，和任务卡上由谁接手。
 import type { HandoffItem, HandoffToItem } from "@tenonade/protocol";
-import { ArrowsLeftRightIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowsLeftRightIcon, CaretRightIcon } from "@/components/ui/icons.gen";
 import { useEffect, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";

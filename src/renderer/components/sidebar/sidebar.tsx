@@ -1,4 +1,4 @@
-import { FolderPlusIcon, PlugsIcon } from "@phosphor-icons/react";
+import { FolderPlusIcon, PlugsIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";

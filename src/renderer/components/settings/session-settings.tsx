@@ -1,5 +1,5 @@
 // 任务设置弹窗：自动放行、委派授权（只读）、交办工具、话题换 Agent、插件绑定和附加内容明细。总管改用它自己的设置页。
-import { SlidersIcon } from "@phosphor-icons/react";
+import { SlidersIcon } from "@/components/ui/icons.gen";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";

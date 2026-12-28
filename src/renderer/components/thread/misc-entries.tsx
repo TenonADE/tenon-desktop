@@ -2,7 +2,7 @@ import type {
   CompactionItem, NoticeItem, PlanItem, PluginActivityItem, SubagentItem,
 } from "@tenonade/protocol";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { ArrowsInSimpleIcon, CaretRightIcon, CheckIcon, InfoIcon, ListChecksIcon, PuzzlePieceIcon, XCircleIcon } from "@phosphor-icons/react";
+import { ArrowsInSimpleIcon, CaretRightIcon, CheckIcon, InfoIcon, ListChecksIcon, PuzzlePieceIcon, XCircleIcon } from "@/components/ui/icons.gen";
 import { HarnessMark } from "@/components/harness-mark";
 import { cn } from "@/lib/cn";
 import type { SubagentsItem } from "@/lib/group-timeline";
@@ -70,7 +70,7 @@ export function SubagentRow({ item, sessionId, grouped }: { item: SubagentItem; 
         </span>
         {facts && <span className="shrink-0 text-meta tabular-nums text-fg-muted">{facts}</span>}
       </span>
-      {item.status === "completed" && <CheckIcon aria-hidden weight="bold" className="size-icon shrink-0 text-status-success" />}
+      {item.status === "completed" && <CheckIcon aria-hidden className="size-icon shrink-0 text-status-success" />}
       {item.status === "failed" && <XCircleIcon aria-hidden className="size-icon shrink-0 text-status-error" />}
       <CaretRightIcon aria-hidden className="size-icon-sm shrink-0 text-fg-subtle" />
     </button>

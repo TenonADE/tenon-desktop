@@ -1,5 +1,5 @@
 import { Toast } from "@base-ui/react/toast";
-import { CaretRightIcon, XIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, XIcon } from "@/components/ui/icons.gen";
 import { useState, type ReactNode } from "react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";

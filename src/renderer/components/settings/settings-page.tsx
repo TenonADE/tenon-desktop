@@ -2,7 +2,7 @@
 import {
   ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, FileTextIcon, HandshakeIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
   type Icon as IconType,
-} from "@phosphor-icons/react";
+} from "@/components/ui/icons.gen";
 import { useEffect, useRef } from "react";
 import { PageHeading, TopBar, pageColumn } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";

@@ -1,5 +1,5 @@
 import type { Group } from "@tenonade/protocol";
-import { AlarmIcon, ArchiveIcon, DotsThreeIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
+import { AlarmIcon, ArchiveIcon, DotsThreeIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, PushPinSlashIcon } from "@/components/ui/icons.gen";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, Submenu, useContextMenu } from "@/components/ui/menu";
 import { useT } from "@/i18n";

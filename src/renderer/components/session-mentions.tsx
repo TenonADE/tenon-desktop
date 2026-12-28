@@ -1,5 +1,5 @@
 import type { Partner, Session } from "@tenonade/protocol";
-import { AtIcon, HandshakeIcon, XIcon } from "@phosphor-icons/react";
+import { AtIcon, HandshakeIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useAssistantSummary } from "@/components/composer/assistant-picker";

@@ -1,5 +1,5 @@
 import type { QuestionBatchItem } from "@tenonade/protocol";
-import { SkipForwardIcon } from "@phosphor-icons/react";
+import { SkipForwardIcon } from "@/components/ui/icons.gen";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { cardFieldClass, fieldClass } from "@/components/ui/field";
