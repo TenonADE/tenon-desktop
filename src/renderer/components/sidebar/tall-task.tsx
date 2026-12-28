@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { agentBehind, childRequestKey, dispatchedBy, LOCAL_HOST, needSource, needText, pendingCount, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
+import { agentBehind, childRequestKey, dispatchedBy, hasUnreadReply, isSuperAgent, LOCAL_HOST, needSource, needText, pendingCount, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
 import { selectedChat } from "@/state/subagents";
 import { Fold, Folded } from "./fold";
 import { rowEnd, TALL_X, X0, yieldToActions } from "./row";
@@ -56,11 +56,12 @@ export function TaskLines({ id, status, when, end, pin = false }: {
   const [project, branch, host, hostId] = usePlaceOf(id);
   const place = [project, branch, host].filter(Boolean).join(" · ");
   const agentId = useApp((state) => need && agentBehind(state, id));
+  const emphasized = useApp((state) => isSuperAgent(state, id) || hasUnreadReply(state, id));
   const due = useApp((state) => reminderOf(state, id) === "due");
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-px">
       <span className="flex items-center group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12">
-        <span className={cn("min-w-12 truncate text-fg", need || status === "unread" ? "font-semibold" : "font-normal")}>{title}</span>
+        <span className={cn("min-w-12 truncate text-fg", need || due || emphasized ? "font-semibold" : "font-normal")}>{title}</span>
         {agentId && <SentBy id={agentId} task={id} />}
         {need && !agentId && <span title={project} className="ml-1.5 min-w-8 shrink-[99] truncate text-meta text-fg-subtle">{project}</span>}
         <span className={cn(rowEnd, yieldToActions, "ml-auto pl-2")}>{end}{when ?? <Time id={id} clock />}</span>

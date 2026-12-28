@@ -1,7 +1,7 @@
 // web 面板：插件自带的网页在沙箱里运行，只能经 MessagePort 和自己的插件进程通信。
 import { PANEL_PORT_MESSAGE, PANEL_STATE_BYTES, type JsonValue, type PanelFromPage, type PanelToPage, type PanelUpdate, type PluginLink } from "@tenonade/protocol/panel";
 import { useEffect, useRef, useState } from "react";
-import { PANEL_SHORTCUTS, runShortcut } from "@/components/use-shortcuts";
+import { panelShortcuts, runShortcut } from "@/components/use-shortcuts";
 import { useLanguage } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { PanelStream } from "@/lib/client";
@@ -66,7 +66,8 @@ export function WebPanel(props: WebPanelProps) {
   const post = useRef<(message: PanelToPage) => void>(undefined);
 
   useEffect(() => {
-    const mount = mountPanel({ multiHost, hostId, pluginId, entry, shortcuts: PANEL_SHORTCUTS, environment: () => panelEnvironment(latest.current.locale, embedded) });
+    const shortcuts = panelShortcuts(embedded);
+    const mount = mountPanel({ multiHost, hostId, pluginId, entry, shortcuts, environment: () => panelEnvironment(latest.current.locale, embedded) });
     let stream: PanelStream | undefined;
     let extra: PanelHosts | undefined;
     let port: MessagePort | undefined;
@@ -128,7 +129,7 @@ export function WebPanel(props: WebPanelProps) {
             if (validLink(data.link, !latest.current.hidden && document.activeElement === frame.current)) openTarget(data.link, hostId);
             return;
           case "shortcut":
-            if (PANEL_SHORTCUTS.includes(data.key)) runShortcut(data.key);
+            if (shortcuts.includes(data.key)) runShortcut(data.key);
         }
       };
     }

@@ -509,6 +509,12 @@ const selectQuiet = (state: AppState, id: string) =>
 const backgroundStatus = (slice: SessionSlice | undefined): RowStatus | undefined =>
   slice && hasBackgroundWork(slice) ? slice.stream === "live" ? "background" : "stale" : undefined;
 
+/** 后台工作可能占用行尾图标，回复是否未读要单独判断。 */
+export function hasUnreadReply(state: AppState, id: string): boolean {
+  const slice = state.sessions[id];
+  return !!slice && !slice.sending && rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false).unread;
+}
+
 export function selectRowStatus(state: AppState, id: string): RowStatus {
   return backgroundStatus(selectQuiet(state, id)) ?? selectForeground(state, id);
 }
