@@ -22,6 +22,7 @@ window.addEventListener("error", event => logException(event.error ?? event.mess
 window.addEventListener("unhandledrejection", event => logException(event.reason, true));
 window.addEventListener("pagehide", flushInputs);
 window.addEventListener("focus", retryClients);
+window.addEventListener("online", retryClients);
 window.tenon?.servePanels(loadPanelFile);
 window.tenon?.onNotificationClick((id, hostId) => {
   if (connections.has(hostId)) return openSession(id, hostId);

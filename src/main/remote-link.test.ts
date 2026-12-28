@@ -84,7 +84,7 @@ it("已知地址能配对时不拨 relay", async () => {
   await expect(open({ addresses: [direct.address] }, { pairingLink: offer.link })).rejects.toEqual(new ConnectionRejected("pairing_used"));
 });
 
-it("已知地址超时才尝试中转，多个已知地址间按打开顺序握手", async () => {
+it("auto 模式等已知地址超时后再试中继，多个已知地址按打开顺序握手", async () => {
   const never = new Promise<void>(() => {});
   const mac = computer();
   const fast = await serve(mac.accept);

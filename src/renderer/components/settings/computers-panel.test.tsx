@@ -115,8 +115,8 @@ it("邀请带二维码，按链接说明能怎么连，过期后都不显示", (
   expect(lan).toContain("配对二维码");
   expect(lan).toContain("同一网络或 VPN 里的手机和电脑");
   expect(lan).not.toContain("旧版 Tenon");
-  expect(offer(RELAY)).toMatch(/不必在同一网络.*连不上才通过中继.*旧版 Tenon/);
-  expect(offer(ADDR + RELAY)).toMatch(/可以跨网配对.*连不上才通过中继.*旧版 Tenon/);
+  expect(offer(RELAY)).toMatch(/不必在同一网络.*重连时同时尝试直连和中继.*自动切换.*旧版 Tenon/);
+  expect(offer(ADDR + RELAY)).toMatch(/可以跨网配对.*重连时同时尝试直连和中继.*自动切换.*旧版 Tenon/);
   const expired = offer(ADDR, Date.now() - 1);
   expect(expired).toContain("链接已过期");
   expect(expired).not.toMatch(/svg|tenon:/);

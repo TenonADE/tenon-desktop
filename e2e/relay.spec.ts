@@ -275,7 +275,7 @@ test("relay · 只经中继配对后交办，交办途中切到直连不重跑�
   });
 });
 
-// 只在回环地址中转测试进程的 WebSocket。可以单独让信令不可达，模拟不能打洞的网络。
+// 只在回环地址转发测试进程的 WebSocket。可以单独让信令不可达，模拟不能打洞的网络。
 async function relayNetwork(port: number) {
   const paths: string[] = [];
   const server = createServer();
@@ -313,7 +313,7 @@ async function relayNetwork(port: number) {
 }
 
 for (const blocked of [false, true]) {
-  test("新中继 · " + (blocked ? "信令不通只走基础中继，配对后文字收发和审批可用" : "无已知地址也能先打洞，首次配对与电脑重连不打开业务中转"), async () => {
+  test("新中继 · " + (blocked ? "信令不通只走基础中继，配对后文字收发和审批可用" : "无已知地址时先用信令配对，重连同时拨中继，打通后用直连"), async () => {
     test.skip(!existsSync(relayMain), "需要并排构建中继");
     await withDesktop("relay-service", async (start, home) => {
       const remote = join(home, "host");
@@ -340,7 +340,10 @@ for (const blocked of [false, true]) {
         await page.getByRole("button", { name: "配对并连接" }).click();
         const computer = page.getByRole("navigation").getByRole("group", { name: computerName, exact: true }).last();
         await expect(computer).toContainText("tenon-remote", { timeout: 35_000 });
-        await expect(computer.getByText(blocked ? "基础中继" : "直连", { exact: true })).toBeVisible();
+        await expect(computer.getByText(blocked ? "基础中继" : "直连", { exact: true })).toBeVisible({ timeout: 35_000 });
+        // 邀请先走信令。保存配对后，即使能打洞，桌面端也会同时拨中继。
+        await expect.poll(() => network.paths).toContain("/client");
+        expect(network.paths.find(path => path === "/signal" || path === "/client")).toBe("/signal");
         await expect.poll(() => tenon(home, "peer", "list").peers).toMatchObject([{ state: "online" }]);
         await page.getByRole("button", { name: computerName + " 的更多操作" }).last().click();
         await page.getByRole("menuitem", { name: "在这台电脑上新建对话" }).click();
@@ -364,9 +367,6 @@ for (const blocked of [false, true]) {
           await expect(page.getByRole("menuitemcheckbox", { name: /^自动批准/ })).toBeDisabled();
           await shot(page, "relay-service-approval");
           await page.keyboard.press("Escape");
-          expect(network.paths.indexOf("/client")).toBeGreaterThan(network.paths.indexOf("/signal"));
-        } else {
-          expect(network.paths).not.toContain("/client");
         }
       } finally {
         await stop(daemon, "SIGTERM");
