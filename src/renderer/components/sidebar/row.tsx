@@ -18,7 +18,7 @@ export const iconSlot = "mr-[calc(var(--tn-size-indent)-var(--tn-size-icon))] fl
 export const rowEnd = "ml-2 flex shrink-0 items-center gap-1.5 text-meta font-normal text-fg-subtle tabular-nums";
 export const yieldToActions = "group-data-actions/row:group-hover/row:hidden group-data-actions/row:group-has-focus-visible/row:hidden group-data-open/row:hidden";
 export const rowActions = "absolute top-1/2 right-1.5 flex -translate-y-1/2 gap-0.5 opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 group-data-open/row:opacity-100";
-export const rowAction = "flex size-5 items-center justify-center rounded-sm text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover [&_svg]:size-icon";
+export const rowAction = "flex size-5.5 items-center justify-center rounded-sm text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover [&_svg]:size-icon";
 
 export const Chevron = ({ open, className }: { open: boolean; className?: string }) =>
   <CaretRightIcon aria-hidden className={cn("size-icon-sm shrink-0 text-fg-subtle transition-[transform,opacity]", open && "rotate-90", className)} />;

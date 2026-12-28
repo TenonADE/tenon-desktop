@@ -124,10 +124,10 @@
   --tn-size-row-medium: 46px;
   --tn-size-avatar: 36px;
   --tn-size-avatar-medium: 30px;
-  --tn-size-icon: 14px;
-  --tn-size-icon-toolbar: 16px;
-  --tn-size-icon-nav: 18px;
-  --tn-size-indent: 22px;
+  --tn-size-icon: 16px;
+  --tn-size-icon-toolbar: 18px;
+  --tn-size-icon-nav: 20px;
+  --tn-size-indent: 24px;
   --tn-size-button: 32px;
 }
 
@@ -144,10 +144,10 @@
   --tn-size-row-medium: 42px;
   --tn-size-avatar: 34px;
   --tn-size-avatar-medium: 28px;
-  --tn-size-icon: 14px;
-  --tn-size-icon-toolbar: 16px;
-  --tn-size-icon-nav: 18px;
-  --tn-size-indent: 22px;
+  --tn-size-icon: 16px;
+  --tn-size-icon-toolbar: 18px;
+  --tn-size-icon-nav: 20px;
+  --tn-size-indent: 24px;
   --tn-size-button: 30px;
 }
 
@@ -164,10 +164,10 @@
   --tn-size-row-medium: 52px;
   --tn-size-avatar: 40px;
   --tn-size-avatar-medium: 34px;
-  --tn-size-icon: 16px;
-  --tn-size-icon-toolbar: 18px;
-  --tn-size-icon-nav: 20px;
-  --tn-size-indent: 25px;
+  --tn-size-icon: 18px;
+  --tn-size-icon-toolbar: 20px;
+  --tn-size-icon-nav: 22px;
+  --tn-size-indent: 27px;
   --tn-size-button: 36px;
 }
 

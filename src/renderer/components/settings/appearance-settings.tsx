@@ -120,7 +120,7 @@ function Accents() {
         onClick={() => run(changeTheme({ accent: null }), t)} style={themeSample(theme, theme.themeId) as CSSProperties}
         className={cn(swatchClass, "bg-accent", !accent && "outline-2")}
       >
-        <PaletteIcon aria-hidden className="size-3.5" />
+        <PaletteIcon aria-hidden className="size-4" />
       </button>
       {ACCENTS.map(([color, label]) => (
         <button
@@ -132,7 +132,7 @@ function Accents() {
         title={t("theme.accentCustom")} className={cn(swatchClass, "relative overflow-hidden", custom && "outline-2")}
         style={{ background: custom ? accent : "conic-gradient(#e5534b, #f0a02b, #4bb36b, #2a8df0, #8774e1, #e5534b)" }}
       >
-        <PlusIcon aria-hidden className="size-3.5" />
+        <PlusIcon aria-hidden className="size-4" />
         <input
           type="color" aria-label={t("theme.accentCustom")} value={accent ?? ACCENTS[0][0]} className="absolute inset-0 size-full opacity-0"
           onChange={(event) => run(changeTheme({ accent: event.target.value }), t)}
