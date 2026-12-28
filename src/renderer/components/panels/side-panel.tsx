@@ -1,10 +1,11 @@
 // 右侧边栏：标签、开合、宽度和最大化。内容全部来自插件。
-import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, FolderIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
+import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+import { ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -128,12 +129,13 @@ function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PanelTab; onS
   const managed = useApp(useShallow((state) => managedProjects(state) ?? []));
   const own = place.sessionId !== undefined;
   if (!place.agent || panelOf(plugin, tab.viewId)?.requires !== "project" || managed.length + Number(own) < 2) return null;
-  const name = tab.projectId ? host?.projects.find(({ id }) => id === tab.projectId)?.name ?? tab.projectId : t("panels.ownFolder");
+  const project = host?.projects.find(({ id }) => id === tab.projectId);
+  const name = tab.projectId ? project?.name ?? tab.projectId : t("panels.ownFolder");
   return (
     <div className="flex h-9 shrink-0 items-center border-b border-line-subtle px-2">
       <Menu>
         <MenuTrigger render={<Button size="sm" variant="ghost" className="min-w-0 shrink" title={name} aria-label={t("panels.project", { name })} />}>
-          <FolderIcon /><span className="truncate">{name}</span><CaretDownIcon className="size-icon-sm!" />
+          <ProjectIcon project={project} className="size-icon" /><span className="truncate">{name}</span><CaretDownIcon className="size-icon-sm!" />
         </MenuTrigger>
         <MenuPopup>
           <MenuRadioGroup value={tab.projectId ?? ""} onValueChange={(id: string) => onSwitch(id || undefined)}>
