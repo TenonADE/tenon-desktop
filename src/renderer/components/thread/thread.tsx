@@ -311,7 +311,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
             )}
           >
             <CaretDownIcon className="size-icon-toolbar" />
-            {hasNew && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-field" />}
+            {hasNew && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-status-unread ring-2 ring-field" />}
           </button>
         </div>
         {batchId && questions > 0 && edges.asked && (

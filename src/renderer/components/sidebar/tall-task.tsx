@@ -77,7 +77,7 @@ export function TaskLines({ id, status, when, end, pin = false }: {
           </>
         ) : (
           <>
-            {due && <><span className="shrink-0 text-link">{t("activity.due")}</span><Dot /></>}
+            {due && <><span className="shrink-0 font-medium text-fg-muted">{t("activity.due")}</span><Dot /></>}
             <span className="min-w-8 truncate">{project}</span>
             {branch && <><Dot /><span className="min-w-6 shrink-[9999] truncate">{branch}</span></>}
           </>

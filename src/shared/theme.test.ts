@@ -107,6 +107,7 @@ describe("叠加顺序", () => {
     const only = (accent: string) => dark({ theme: { name: "森林", dark: { "accent.default": accent } } });
     expect(only("#137a56")).not.toContain(builtinThemes.sky.soft.dark["accent.link"]);
     expect(only("#137a56")).toContain("--tn-accent-default:#137a56;");
+    expect(only("#137a56")).not.toContain(`--tn-surface-mine:${builtinThemes.sky.soft.dark["surface.mine"]};`);
   });
 });
 
@@ -125,11 +126,18 @@ describe("强调色", () => {
       for (const surface of [tokens["accent.tint"]!, own["surface.raised"], own["surface.sidebar"], own["surface.app"]]) {
         expect(contrast(tokens["accent.link"]!, surface)).toBeGreaterThanOrEqual(4.5);
       }
-      for (const mine of [tokens["surface.mine"]!, tokens["surface.mine-top"]!]) {
-        expect(contrast(mine, own["text.primary"])).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(mine, own["text.mine-secondary"])).toBeGreaterThanOrEqual(4.5);
-      }
     }
+  });
+
+  it("自选强调色不改我的消息的底，只改里面的链接", () => {
+    const css = (accent: string | null) => themeCss({ ...DEFAULT_THEME, themeId: "amber", accent }).split("prefers-color-scheme: dark")[0]!;
+    const value = (text: string, name: string) => text.match(new RegExp(`--${name}:(#[a-f0-9]+);`, "i"))![1]!;
+    const [own, picked] = [css(null), css("#6a55c4")];
+    const theme = builtinThemes.amber.soft.light;
+    expect(value(picked, "tn-surface-mine")).toBe(theme["surface.mine"]);
+    expect(value(picked, "tn-surface-mine-top")).toBe(theme["surface.mine-top"]);
+    expect(value(picked, "mine-link")).not.toBe(value(own, "mine-link"));
+    expect(contrast(theme["surface.mine"], value(picked, "mine-link"))).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(looks)("$id $tone $mode 的本人气泡里，链接保持可读", ({ id, tone, mode }) => {

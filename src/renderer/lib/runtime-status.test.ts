@@ -30,8 +30,8 @@ describe("Runtime 状态", () => {
   });
 
   it("额度 3 档颜色按 ≤70%、>70% 且 ≤95%、>95% 划分", () => {
-    expect(quotaTone(0)).toBe("text-link");
-    expect(quotaTone(0.7)).toBe("text-link");
+    expect(quotaTone(0)).toBe("text-status-normal");
+    expect(quotaTone(0.7)).toBe("text-status-normal");
     expect(quotaTone(0.701)).toBe("text-status-caution");
     expect(quotaTone(0.95)).toBe("text-status-caution");
     expect(quotaTone(0.951)).toBe("text-status-error");

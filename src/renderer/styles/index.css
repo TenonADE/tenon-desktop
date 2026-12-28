@@ -102,6 +102,7 @@
   /* 危险按钮的底，上面放白字。 */
   --color-status-error-solid: var(--tn-status-error-solid);
   --color-status-error-surface: var(--tn-status-error-surface);
+  --color-status-normal: var(--tn-status-normal);
   --color-status-running: var(--tn-status-running);
   --color-status-success: var(--tn-status-success);
   --color-status-success-surface: var(--tn-status-success-surface);
@@ -255,8 +256,8 @@ body {
   line-height: 1.5;
   padding: 1.5px 5px;
   border-radius: var(--tn-radius-sm);
-  color: var(--tn-text-primary);
-  background: var(--tn-surface-code);
+  color: color-mix(in srgb, var(--tn-accent-link) 75%, var(--tn-text-primary));
+  background: color-mix(in srgb, var(--tn-accent-link) 12%, transparent);
   word-break: break-word;
 }
 .prose-tn a code {

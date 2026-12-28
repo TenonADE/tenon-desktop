@@ -30,7 +30,7 @@ const STATUS_ORDER: Record<DiscoveryStatus, number> = {
 };
 
 const PILL_TONE: Record<DiscoveryStatus, string> = {
-  discovering: "text-link",
+  discovering: "",
   ready: "text-status-success",
   "not-installed": "text-fg-subtle",
   "not-logged-in": "text-status-waiting",

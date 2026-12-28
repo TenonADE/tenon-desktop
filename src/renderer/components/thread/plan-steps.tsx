@@ -9,7 +9,7 @@ import { sessionLive, useApp, useSlice } from "@/state/store";
 
 const STEP_ICON: Record<ItemStatus, ReactNode> = {
   pending: <CircleIcon className="text-fg-disabled" />,
-  running: <RadioButtonIcon className="text-link" />,
+  running: <RadioButtonIcon className="text-status-running" />,
   completed: <CheckCircleIcon className="text-status-success" />,
   failed: <XCircleIcon className="text-status-error" />,
   cancelled: <ProhibitIcon className="text-fg-subtle" />,

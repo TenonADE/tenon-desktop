@@ -66,7 +66,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
             <label key={label} className={cn(optionClass, "clear-both")}>
               <input {...radio(at, index)} />
               <span className="min-w-0 break-words text-fg">
-                <span className="font-semibold">{label}</span>{index === 0 && <span className="ml-2 text-meta whitespace-nowrap text-link">{t("batch.recommended")}</span>}
+                <span className="font-semibold">{label}</span>{index === 0 && <span className="ml-2 text-meta font-medium whitespace-nowrap text-fg-muted">{t("batch.recommended")}</span>}
                 <span className="mt-1 block text-fg-muted leading-(--tn-type-body-line)">{description}</span>
               </span>
             </label>

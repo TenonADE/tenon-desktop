@@ -150,15 +150,16 @@ function shift(color: string, to: string, done: (color: string) => boolean): str
   return color;
 }
 
-/** 用户只选一个颜色，按钮底、文字、悬浮按钮、淡底和我的消息都由它算出。own 是当前主题的其他取值。 */
+const isDark = (own: Record<TokenName, string>) => contrast(own["surface.raised"], "#ffffff") > contrast(own["surface.raised"], "#000000");
+
+/** 用户只选一个颜色，按钮底、文字、悬浮按钮和淡底都由它算出。own 是当前主题的其他取值。 */
 export function accentTokens(accent: string, own: Record<TokenName, string>): TokenValues {
   const [raised, sidebar] = [own["surface.raised"], own["surface.sidebar"]];
-  const dark = contrast(raised, "#ffffff") > contrast(raised, "#000000");
+  const dark = isDark(own);
   const base = shift(accent, "#000000", (color) => contrast(color, "#ffffff") >= 4.6);
   const tint = mix(base, sidebar, dark ? 0.62 : 0.87);
   const surfaces = [tint, raised, sidebar, own["surface.app"], own["surface.field"]];
   const link = shift(base, dark ? "#ffffff" : "#000000", (color) => surfaces.every((surface) => contrast(color, surface) >= 4.6));
-  const mine = mix(base, sidebar, dark ? 0.45 : 0.74);
   return {
     "accent.default": base,
     "accent.link": link,
@@ -166,9 +167,13 @@ export function accentTokens(accent: string, own: Record<TokenName, string>): To
     "accent.vivid": shift(mix(base, "#ffffff", 0.15), "#000000", (color) => contrast(color, "#ffffff") >= 3.1),
     "accent.text": "#ffffff",
     "accent.tint": tint,
-    "surface.mine-top": mix(mine, "#ffffff", 0.1),
-    "surface.mine": mine,
   };
+}
+
+/** 主题文件没写我的消息时，由它的按钮底算出。用户自选的强调色不改我的消息。 */
+function mineTokens(accent: string, own: Record<TokenName, string>): TokenValues {
+  const mine = mix(accent, own["surface.sidebar"], isDark(own) ? 0.45 : 0.74);
+  return { "surface.mine-top": mix(mine, "#ffffff", 0.1), "surface.mine": mine };
 }
 
 type ThemeLayers = Pick<ThemeState, "tone" | "themeId" | "theme" | "accent" | "background">;
@@ -194,9 +199,10 @@ function overlay({ tone: picked, themeId, theme, accent, background }: ThemeLaye
   const values: Record<string, string> = { ...builtinThemes[isBuiltin(themeId) ? themeId : "sky"][tone][mode], ...file };
   // 主题文件只写了按钮底时，其余几种照自选强调色的办法算。
   const own = file["accent.default"];
-  const derive = (color: string) => accentTokens(color, { ...defaults(mode), ...values });
+  const all = { ...defaults(mode), ...values };
+  const derived = own && accentTokens(own, all);
   const plain = background === "plain" ? Object.fromEntries(WALL.map((token) => [token, values["surface.app"]!])) : {};
-  return { ...values, ...(own && { ...derive(own), ...file }), ...plain, ...(accent && derive(accent)) };
+  return { ...values, ...(derived && { ...derived, ...mineTokens(derived["accent.default"]!, all), ...file }), ...plain, ...(accent && accentTokens(accent, all)) };
 }
 
 const defaults = (mode: Mode) => Object.fromEntries(Object.entries(themeTokens).map(([token, entry]) => [token, entry[mode]])) as Record<TokenName, string>;

@@ -14,7 +14,7 @@ import { TallTask } from "./tall-task";
 type Item = Parameters<typeof toggleFoot>[0];
 
 export const footButton =
-  "flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 whitespace-nowrap outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-expanded:text-link [&_svg]:size-icon [&_svg]:shrink-0";
+  "flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 whitespace-nowrap outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-expanded:text-fg [&_svg]:size-icon [&_svg]:shrink-0";
 
 function FootButton({ item, icon: Icon, name, count }: { item: Item; icon: IconType; name: string; count: number }) {
   const open = useShell((state) => state.foot === item);
