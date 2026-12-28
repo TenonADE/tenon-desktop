@@ -51,6 +51,53 @@ test("任务过程 · 展开记忆更新能查看写入的正文和所属项目"
   });
 });
 
+test("任务过程 · 贴底展开再收起整组工具时，摘要逐帧留在原位", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await showOlder(page);
+    await open(page, "整理依赖版本（长任务）");
+    await expect(feed(page).getByText("p80 改完了，测试通过。")).toBeInViewport();
+    await expect.poll(() => fromEnd(page)).toBe(0);
+    const group = feed(page).getByRole("button", { name: /运行了 1 条命令/ }).last();
+    await expect(group).toBeInViewport();
+    // 也覆盖略微上翻的情况，收起后不能把这段距离吸到底。
+    for (const gap of [0, 24]) {
+      if (gap) await wheel(page, -gap);
+      await expect.poll(() => fromEnd(page)).toBe(gap);
+      const before = await top(group);
+      for (const expanded of [true, false]) {
+        // 等到恢复贴底后再点下一次，只比较动画前后会漏掉中途的回弹。
+        const tops = await group.evaluate(async (button: HTMLButtonElement) => {
+          const samples: number[] = [];
+          button.click();
+          const until = performance.now() + 550;
+          do {
+            await new Promise(requestAnimationFrame);
+            samples.push(button.getBoundingClientRect().top);
+          } while (performance.now() < until);
+          return samples;
+        });
+        await expect(group).toHaveAttribute("aria-expanded", String(expanded));
+        expect(Math.max(...tops.map(y => Math.abs(y - before)))).toBeLessThanOrEqual(1);
+        if (expanded) expect(await fromEnd(page)).toBeGreaterThan(40);
+        else expect(await fromEnd(page)).toBe(gap);
+      }
+    }
+    // 已主动滚回底部时收起，动画末尾回复继续长高也要跟上。
+    await group.click();
+    await page.waitForTimeout(550);
+    await page.getByRole("button", { name: /^回到底部/ }).click();
+    await expect.poll(() => fromEnd(page)).toBe(0);
+    await page.waitForTimeout(300);
+    await group.click();
+    await page.waitForTimeout(360);
+    const reply = feed(page).getByText("p80 改完了，测试通过。");
+    await reply.evaluate(el => el.append(document.createElement("br"), "补充一行测试结果。"));
+    await page.waitForTimeout(300);
+    expect(await fromEnd(page)).toBe(0);
+  });
+});
+
 test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻度、回到底部", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
     const page = await start();
