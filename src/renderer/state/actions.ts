@@ -39,7 +39,7 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, titleOf,
+  LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, titleOf,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
@@ -479,7 +479,7 @@ function checkDraft(hostId: string): void {
   } else if (ready && !draft.remote && (!draft.runtimeId || !hostRuntime(host, draft.runtimeId))) {
     // 其他电脑上的 Agent 暂时不在时保留选择，由输入框说明并拦住发送，免得误发给别的 Agent。
     if (draft.runtimeId && host.inputs[DRAFT]) toastError(t("composer.draftAssistantGone"));
-    Object.assign(change, { remote: undefined, ...lastAssistant(host), autoRuntime: true, config: undefined });
+    Object.assign(change, { remote: undefined, ...lastAssistant(host), autoRuntime: true, config: undefined, unattended: undefined });
   }
   if (Object.keys(change).length) setDraft(change);
 }
@@ -1411,6 +1411,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
       ...(projectId ? { projectId } : {}),
       ...(remote ? { remote } : {}),
       ...(Object.keys(config).length ? { config } : {}),
+      ...(draftUnattended(state) ? { unattended: true } : {}),
     });
     if (!active(c)) return;
     if (!topic) rememberChoice(c.hostId, { runtimeId, remote }, config);
@@ -1420,7 +1421,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
     if (now.draft === draft && topic) leaveTopic();
-    else if (now.draft === draft) setDraft({ config: undefined, group: undefined, autoRuntime: true });
+    else if (now.draft === draft) setDraft({ config: undefined, unattended: undefined, group: undefined, autoRuntime: true });
   } catch (error) {
     if (active(c)) toastError(t("error.send"), errorText(error, remotePlace(useApp.getState().hosts[c.hostId], runtimeId, remote?.peerId)));
   }

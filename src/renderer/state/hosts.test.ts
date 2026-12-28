@@ -16,7 +16,7 @@ import { useShell } from "./shell";
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
 import { attachFiles, attachmentBlob, canAttach, removeAttachment } from "./attachments";
-import { canAddProject, displayLocked, draftConfig, LOCAL_HOST, needSource, pendingCount, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
+import { canAddProject, displayLocked, draftConfig, LOCAL_HOST, needSource, pendingCount, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, updateHost, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -1008,16 +1008,37 @@ it("重启恢复最后编辑的电脑和目标，切回本机仍用本机草稿�
   expect(requests(local, "CreateSession")).toHaveLength(0);
 });
 
+it("新对话首页开的自动放行随草稿保存，只用一次，普通中转时不带", async () => {
+  setDraft({ unattended: true });
+  setInput("$draft", { text: "第一句", mentions: [] });
+  flushInputs();
+  startClients(true);
+  await ready();
+  expect(state().draft.unattended).toBe(true);
+  await sendInput("$draft");
+  expect(requests(local, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r", unattended: true }]);
+  expect(state().sessions[state().selectedId!]?.session?.unattended).toBe(true);
+
+  newDraft();
+  expect(state().draft.unattended).toBeUndefined();
+  setDraft({ unattended: true });
+  updateHost(LOCAL_HOST, { relayTier: "ordinary" });
+  setInput("$draft", { text: "第二句", mentions: [] });
+  await sendInput("$draft");
+  expect(requests(local, "CreateSession").at(-1)).toEqual({ type: "CreateSession", projectId: "p", runtimeId: "r" });
+});
+
 it("草稿项目和 Agent 都已移除时保留内容，提示回到默认并清除原权限", async () => {
   const notify = vi.spyOn(toastManager, "add");
   onTestFinished(() => notify.mockRestore());
-  setDraft({ projectId: "gone", runtimeId: "gone", config: { permissionMode: "full-access" } });
+  setDraft({ projectId: "gone", runtimeId: "gone", config: { permissionMode: "full-access" }, unattended: true });
   setInput("$draft", { text: "别丢", mentions: [] });
   startClients(true);
   await ready();
   expect(state().hosts.local.inputs.$draft?.text).toBe("别丢");
   expect(state().draft).toMatchObject({ projectId: "p", runtimeId: "r" });
   expect(state().draft.config).toBeUndefined();
+  expect(state().draft.unattended).toBeUndefined();
   expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的项目已不存在，请核对发送位置" }));
   expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "草稿原来的 Agent 已不存在，请核对 Agent 和权限" }));
 });
