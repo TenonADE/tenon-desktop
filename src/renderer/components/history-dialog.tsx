@@ -10,7 +10,7 @@ import { ago } from "@/lib/ago";
 import { matches } from "@/lib/palette";
 import { reachable, useNavigation, visitAt, type Visit } from "@/state/navigation";
 import { shownHostIds, useShell } from "@/state/shell";
-import { belongsTo, parsePage, sessionHost, sessionRuntimeLabel, titleOf, useApp, type AppState } from "@/state/store";
+import { belongsTo, parsePage, sessionHost, sessionRuntimeLabel, sessionTitle, titleOf, useApp, type AppState } from "@/state/store";
 import { HarnessMark } from "./harness-mark";
 import { pageTitle } from "./panels/plugin-page";
 
@@ -48,7 +48,7 @@ function rowsOf(state: AppState): Row[] {
     const host = sessionHost(state, sessionId);
     return {
       ...row,
-      title: [titleOf(slice?.session), page && t("agent.title")].filter(Boolean).join(" · "),
+      title: [sessionTitle(state, sessionId), page && t("agent.title")].filter(Boolean).join(" · "),
       agent: slice ? sessionRuntimeLabel(state, sessionId) : "",
       place: host && { hostId: host.id, name: host.name, rest: ` / ${belongsTo(state, sessionId)}` },
     };

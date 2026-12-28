@@ -181,7 +181,7 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     const tasks = section(card(page), "一起做的任务");
     await open(page, "请子 agent 核对测试命令");
     await tasks.getByRole("button", { name: /^只读检查 README\.md/ }).click();
-    await expect(page.locator("header").getByText("子 agent：检查测试命令")).toBeVisible();
+    await expect(page.locator("header").getByText("只读检查 README.md 中的测试命令。")).toBeVisible();
     await open(page, "并行跑基准");
     await tasks.getByRole("button", { name: /进行中$/ }).click();
     await expect(page.locator("header").getByText("受托：跑基准")).toBeVisible();

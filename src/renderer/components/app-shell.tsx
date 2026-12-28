@@ -8,9 +8,10 @@ import { cn } from "@/lib/cn";
 import { isMac } from "@/lib/shortcuts";
 import { newTopic, openSession, setPage } from "@/state/actions";
 import { useLayout, useLeftOpen } from "@/state/layout";
+import { returnToParent } from "@/state/navigation";
 import { boardOf } from "@/state/panels";
 import { MAIN_SPACE, SIDEBAR, useShell } from "@/state/shell";
-import { composerHost, isSuperAgent, sessionRuntimeLabel, titleOf, useApp } from "@/state/store";
+import { composerHost, isSuperAgent, sessionRuntimeLabel, sessionTitle, useApp } from "@/state/store";
 import { DropArea } from "./composer/attachments";
 import { CommandPalette } from "./command-palette";
 import { DisplayDialog } from "./computers/display-dialog";
@@ -45,19 +46,19 @@ import { TaskView } from "./task-view";
 import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
 
-/** 话题标题前面的总管名，点击回到主对话。 */
-function MainLink({ id }: { id: string }) {
-  const name = useApp((state) => titleOf(state.sessions[id]?.session));
+/** 话题或原生子 Agent 所属的上级对话。 */
+function MainLink({ id, detail }: { id: string; detail?: boolean }) {
+  const name = useApp((state) => sessionTitle(state, id));
   const hostId = useApp((state) => composerHost(state).id);
   return (
     <>
       <button
-        type="button" title={name} onClick={() => openSession(id, hostId)}
-        className="no-drag max-w-2/5 min-w-12 shrink-[99] truncate @max-[420px]:hidden rounded-sm text-ui text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+        type="button" title={name} onClick={() => detail ? returnToParent(id, hostId) : openSession(id, hostId)}
+        className={cn("no-drag max-w-2/5 min-w-12 shrink-[99] truncate rounded-sm text-ui text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus", !detail && "@max-[420px]:hidden")}
       >
         {name}
       </button>
-      <CaretRightIcon aria-hidden className="-mx-1 size-icon shrink-0 text-fg-subtle @max-[420px]:hidden" />
+      <CaretRightIcon aria-hidden className={cn("-mx-1 size-icon shrink-0 text-fg-subtle", !detail && "@max-[420px]:hidden")} />
     </>
   );
 }
@@ -83,7 +84,8 @@ function Where({ id }: { id: string }) {
 function Header() {
   const t = useT();
   const selectedId = useApp((state) => state.selectedId);
-  const title = useApp((state) => (selectedId ? titleOf(state.sessions[selectedId]?.session) : undefined));
+  const title = useApp((state) => (selectedId ? sessionTitle(state, selectedId) : undefined));
+  const parent = useApp((state) => selectedId && state.sessions[selectedId]?.session?.parentSessionId);
   const agent = useApp((state) => !!selectedId && isSuperAgent(state, selectedId));
   const topicOf = useApp((state) => selectedId ? state.sessions[selectedId]?.session?.topicOf : state.draft.topic?.mainId);
   const canOpen = useApp((state) => agent && composerHost(state).connection.status === "open" && composerHost(state).features.topics);
@@ -102,6 +104,7 @@ function Header() {
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-2">
               {topicOf && <MainLink id={topicOf} />}
+              {parent && <MainLink id={parent} detail />}
               <h1 title={title} className="min-w-0 truncate text-title leading-[max(1.25em,20px)] font-semibold">{heading}</h1>
               {unattended && (
                 <Pill title={t("app.unattended")} className="shrink-0 border-status-waiting text-status-waiting">
@@ -126,7 +129,7 @@ function Header() {
             <ChatsIcon /><span className="hidden @min-[680px]:inline">{t("topic.open")}</span>
           </Button>
         )}
-        {selectedId && <SessionSettings key={selectedId} sessionId={selectedId} />}
+        {selectedId && !parent && <SessionSettings key={selectedId} sessionId={selectedId} />}
         {selectedId && <OverviewButton sessionId={selectedId} />}
         {/* 最窄时右侧边栏一定开着，它自己有收起按钮。 */}
         {selectedId && <span className="contents @max-[320px]:hidden"><BoardButton sessionId={selectedId} /></span>}

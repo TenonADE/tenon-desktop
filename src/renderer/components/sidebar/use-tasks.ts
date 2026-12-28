@@ -2,9 +2,9 @@ import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { mostUrgent } from "@/lib/row-status";
 import { agentsIn, chatPlace, groupTasks, idsOf, sortTasks, taskTree, type SidebarTasks, type TaskNode } from "@/lib/sidebar-groups";
-import { activeAt } from "@/state/session-reducer";
+import { chatActiveAt } from "@/state/subagents";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, isSuperAgent, reminderOf, selectNeed, useApp, useRowStatuses } from "@/state/store";
+import { agentBehind, isSuperAgent, needSource, reminderOf, selectNeed, useApp, useRowStatuses } from "@/state/store";
 
 /** 勾选显示的电脑上的任务。 */
 export function useShownOrder(): string[] {
@@ -54,8 +54,8 @@ export function useSidebarTasks() {
   const agents = useApp(useShallow((state) => order.filter((id) => isSuperAgent(state, id))));
   const dispatched = useApp(useShallow((state) => order.filter((id) => agentBehind(state, id))));
   const snoozed = useApp(useShallow((state) => order.filter((id) => reminderOf(state, id) === "later")));
-  const needs = useApp(useShallow((state) => order.filter((id) => selectNeed(state, id))));
-  const times = useApp(useShallow((state) => order.map((id) => activeAt(state.sessions[id]!))));
+  const needs = useApp(useShallow((state) => order.filter((id) => selectNeed(state, needSource(state, id)))));
+  const times = useApp(useShallow((state) => order.map((id) => chatActiveAt(state, id))));
   return useMemo(() => {
     const at = new Map(order.map((id, index) => [id, times[index]!]));
     return sortTasks(order, sessions, {

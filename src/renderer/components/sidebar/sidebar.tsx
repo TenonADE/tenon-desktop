@@ -48,7 +48,7 @@ function FirstProject() {
 
 interface ViewProps {
   tasks: SidebarTasks;
-  /** 需要用户处理的，不含 Domo。 */
+  /** 需要用户处理的，Domo 自身的请求除外。 */
   needs: string[];
   /** 各 Domo 的任务面板里要用户决定的事。 */
   notes: Map<string, string | undefined>;
@@ -81,7 +81,7 @@ function Tasks() {
   const tasks = useSidebarTasks();
   const { boards, rows } = useNeeds();
   const agents = new Set(tasks.agents.map(({ id }) => id));
-  const needs = rows.filter(({ id }) => !agents.has(id)).map(({ id }) => id);
+  const needs = rows.filter(({ id, native }) => native || !agents.has(id)).map(({ id }) => id);
   const notes = new Map(rows.map(({ id, note }) => [id, note]));
   return (
     <>

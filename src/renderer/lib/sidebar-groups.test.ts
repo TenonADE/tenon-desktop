@@ -1,7 +1,7 @@
 import type { Project, Session, SessionPin } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import {
-  agentsIn, byActivity, byRecent, canJoin, chatPlace, foldTasks, folderOf, groupNames, groupTasks, inHost, inProjectGroup, leavingChats, needsYou, OTHER,
+  agentsIn, byActivity, byRecent, canJoin, chatNeeds, chatPlace, foldTasks, folderOf, groupNames, groupTasks, inHost, inProjectGroup, leavingChats, needsYou, OTHER,
   recentSince, SCRATCH, sortTasks, taskTree, withinTask, type BoardItem, type ChatGroup, type FolderTasks, type ProjectGroup, type TaskFolder, type TaskNode,
 } from "./sidebar-groups";
 
@@ -80,12 +80,15 @@ describe("sortTasks", () => {
     expect([result.later, result.pinned, result.tasks].map(text)).toEqual(["l2 l1", "p2 p1 old", "t2 t1"]);
   });
 
-  it("同一项目里派出的留在父任务下，派到其他项目的单独列出，原生子 Agent 始终跟着父任务", () => {
+  it("同项目委派留在父对话下，跨项目单列，原生子 Agent 不进侧栏", () => {
     expect(outline([project("a"), project("b")], [
       boss("boss", "a"), session("helper", "a", { kind: "subagent", parentSessionId: "boss" }),
       session("worker", "a"), session("deep", "a", from("worker")), session("away", "b", from("worker")),
+      session("local", "a", { kind: "subagent", parentSessionId: "worker" }),
+      session("nested", "a", { kind: "subagent", parentSessionId: "local" }),
+      session("orphan", "a", { kind: "subagent", parentSessionId: "unknown" }),
       session("sub", "b", { kind: "subagent", parentSessionId: "away" }),
-    ])).toEqual(["a: worker(deep)", "b: away(sub)"]);
+    ])).toEqual(["a: worker(deep)", "b: away"]);
   });
 
   it("父任务不在列表里时按普通任务显示，例如父任务在另一台电脑上", () => {
@@ -315,8 +318,8 @@ describe("byActivity", () => {
       session("idle", "a"), session("child", "a", from("idle")),
     ];
     const times = { root: 1, sub: 1, other: 1, kid: 1, idle: 1, child: SINCE };
-    expect(places(list, { needs: ["kid"], busy: ["kid"], times })).toEqual({ needs: "kid(sub)", running: "root(other)", recent: "idle(child)" });
-    expect(places(list, { needs: ["root", "kid"], times })).toMatchObject({ needs: "root(other) kid(sub)" });
+    expect(places(list, { needs: ["kid"], busy: ["kid"], times })).toEqual({ needs: "kid", running: "root(other)", recent: "idle(child)" });
+    expect(places(list, { needs: ["root", "kid"], times })).toMatchObject({ needs: "root(other) kid" });
   });
 
   it("总管派出的不列出，全局置顶的例外；需要处理时和总管、话题一样进需要你", () => {
@@ -369,6 +372,13 @@ describe("needsYou", () => {
       [session("root", "a")], [session("kid", "a", { parentSessionId: "root" }), "waiting"], [session("ask", "a"), "waiting"],
     ])).toEqual(["kid", "ask", "bad"]);
     expect(rows([[session("run", "a")]])).toEqual([]);
+  });
+
+  it("同一对话多个原生子 Agent 的审批合为一行，独立委派仍然单列", () => {
+    const entries = [{ id: "sub", count: 1 }, { id: "worker", count: 1 }, { id: "sub2", count: 1 }, { id: "root", count: 1, note: "决定" }];
+    expect(chatNeeds(entries, new Map([["sub", "root"], ["sub2", "root"]]))).toEqual([
+      { id: "root", count: 3, note: "决定", native: true }, { id: "worker", count: 1 },
+    ]);
   });
 
   it("面板列出的审批仍由各任务单独列出，其余的决定归总管", () => {

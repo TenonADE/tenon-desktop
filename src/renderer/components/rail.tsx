@@ -100,7 +100,7 @@ function TasksButton() {
     // 在新建页：回到刚才看的任务，还没看过时打开第一个。上次的可能已经归档。
     const { sessionOrder, sessions, hosts } = useApp.getState();
     const shown = shownHostIds(hosts);
-    const id = sessionOrder.find((item) => item === last.current) ?? sessionOrder.find((item) => shown.includes(sessions[item]?.hostId ?? ""));
+    const id = sessionOrder.find((item) => item === last.current) ?? sessionOrder.find((item) => sessions[item]?.session?.kind !== "subagent" && shown.includes(sessions[item]?.hostId ?? ""));
     if (id) selectSession(id);
     else toggleSidebar();
   }

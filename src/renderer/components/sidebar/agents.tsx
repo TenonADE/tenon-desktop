@@ -9,6 +9,7 @@ import { mostUrgent } from "@/lib/row-status";
 import { idsOf, type TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { LOCAL_HOST, selectNeed, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useRowStatuses, useSessionAvatar } from "@/state/store";
+import { selectedChat } from "@/state/subagents";
 import { Fold } from "./fold";
 import { useNeeds } from "./needs-you";
 import { indent, rowEnd, TALL_X, X0, yieldToActions } from "./row";
@@ -27,7 +28,7 @@ const TOPICS = 3;
 function Topics({ id, topics }: { id: string; topics: TaskNode[] }) {
   const key = `topics:${id}/all`;
   const all = useShell((state) => state.expanded[key]);
-  const selectedId = useApp((state) => state.selectedId);
+  const selectedId = useApp(selectedChat);
   const statuses = useRowStatuses(topics.map((topic) => topic.id));
   const visible = topics.filter((topic, index) => index < TOPICS || topic.id === selectedId || !["idle", "unread", "interrupted"].includes(statuses[index]!));
   const hidden = topics.length - visible.length;
@@ -61,23 +62,22 @@ export function AgentMark({ id, size }: { id: string; size: string }) {
   return <DomoAvatar {...avatar} id={id} mood={mood} size={size} />;
 }
 
-/** 一个 Domo 占两行，下面是它的话题和原生子 Agent，默认收起。它派出的任务在它的右侧边栏里。 */
-function AgentItem({ node: { id, children }, topics = NONE, note }: { node: TaskNode; topics?: TaskNode[]; note?: string }) {
+/** 一个 Domo 占两行，下面是它的话题，默认收起。它派出的任务在它的右侧边栏里。 */
+function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topics?: TaskNode[]; note?: string }) {
   const t = useT();
   const session = useApp((state) => state.sessions[id]?.session);
   const title = titleOf(session);
   const hostId = useApp((state) => state.sessions[id]?.hostId);
   const host = useApp((state) => sessionHost(state, id)?.name);
   const offline = useApp((state) => !sessionOnline(state, id));
-  const selected = useApp((state) => state.selectedId === id);
+  const selected = useApp((state) => selectedChat(state) === id);
   const summary = useApp((state) => sessionHost(state, id)?.agentTexts[id]);
   const avatar = useSessionAvatar(id);
   const key = `topics:${id}`;
   const open = useShell((state) => !!state.expanded[key]);
-  const nodes = [...children, ...topics];
-  const { status, inside, mood } = useAgentStatus(id, note, open ? NONE : nodes);
+  const { status, inside, mood } = useAgentStatus(id, note, open ? NONE : topics);
   const statusText = status !== "idle" && t(statusLabels[status]);
-  const selectedTopic = useApp((state) => !!state.selectedId && idsOf(topics).includes(state.selectedId));
+  const selectedTopic = useApp((state) => idsOf(topics).includes(selectedChat(state) ?? ""));
   // 打开一个话题时让它在侧栏里看得见，之后仍可收起。
   useEffect(() => {
     if (selectedTopic) useShell.setState(({ expanded }) => ({ expanded: { ...expanded, [key]: true } }));
@@ -99,7 +99,7 @@ function AgentItem({ node: { id, children }, topics = NONE, note }: { node: Task
             >
               <span className="min-w-12 truncate font-semibold">{title}</span>
               {/* 折叠箭头不能放在这个按钮里面，这里给它留位置，箭头跟着它走。 */}
-              {nodes.length > 0 && <span aria-hidden className="fold-slot ml-0.5 size-4 shrink-0" />}
+              {topics.length > 0 && <span aria-hidden className="fold-slot ml-0.5 size-4 shrink-0" />}
               <span className="flex-1" />
               {hostId !== LOCAL_HOST && <span title={host} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{host}</span>}
               <span className={cn(rowEnd, yieldToActions, hostId !== LOCAL_HOST && "ml-1.5")}>
@@ -117,16 +117,11 @@ function AgentItem({ node: { id, children }, topics = NONE, note }: { node: Task
             )}
           </span>
         </TaskTrigger>
-        {nodes.length > 0 && <FoldArrow open={open} label={t(topics.length ? "topic.list" : "sidebar.subtasks", { name: title })} toggle={() => toggleExpanded(key)} className="at-fold-slot size-4" />}
+        {topics.length > 0 && <FoldArrow open={open} label={t("topic.list", { name: title })} toggle={() => toggleExpanded(key)} className="at-fold-slot size-4" />}
       </TaskActions>
-      {nodes.length > 0 && (
-        <Fold open={open} nodes={nodes} renderKept={(node) => <TaskItem node={node} x={X} organize={false} />}>
-          <ul>
-            {children.map((child, index) => (
-              <TaskItem key={child.id} node={child} x={X} organize={false} line={index < children.length - 1 ? "more" : "last"} lineX={`calc(${X0} + var(--tn-size-avatar) / 2)`} />
-            ))}
-            <Topics id={id} topics={topics} />
-          </ul>
+      {topics.length > 0 && (
+        <Fold open={open} nodes={topics} renderKept={(node) => <TaskItem node={node} x={X} organize={false} />}>
+          <ul><Topics id={id} topics={topics} /></ul>
         </Fold>
       )}
     </li>

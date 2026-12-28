@@ -10,7 +10,7 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { LOCAL_HOST, type HostInfo, type Route } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
-import { belowBackground, deriveRowStatus, needOf, rowFacts, type RowStatus } from "../lib/row-status";
+import { belowBackground, deriveRowStatus, needOf, pendingBatch, rowFacts, waitsForUser, type RowStatus } from "../lib/row-status";
 import { superAgent } from "../lib/plugins";
 import { peerName, type RemotePlace } from "../lib/remote";
 import { failureText } from "../lib/runtime-status";
@@ -20,6 +20,7 @@ import type { Input, Outbox } from "./outbox";
 import type { PeerUpdates } from "./peer-updates";
 import { currentPeer, hasBackgroundWork, type SessionSlice } from "./session-reducer";
 import { localized, t } from "../i18n";
+import { subagentsOf, subagentName } from "./subagents";
 
 export { LOCAL_HOST };
 
@@ -316,6 +317,11 @@ export const titleOf = (session: Session | undefined) =>
   // 旧版存下的标题可能带着 Tenon 附加的内容，结尾还可能被截断。
   session?.title?.replace(/\s*(\[Attached:|<\/?tenon-event\b).*/is, "") || t(session?.topicOf ? "topic.new" : "common.unnamedSession");
 
+export function sessionTitle(state: AppState, id: string): string {
+  const session = state.sessions[id]?.session;
+  return session?.kind === "subagent" ? subagentName(state, id) : titleOf(session);
+}
+
 /** 任务归在哪里：项目，或话题所属的总管。总管自己不属于项目。 */
 export function belongsTo(state: AppState, id: string): string {
   const topicOf = state.sessions[id]?.session?.topicOf;
@@ -468,7 +474,7 @@ export const isScratch = (project: Project | undefined) => project?.kind === "sc
 /** 断线和重连补推期间，轮次信息只是最后一次看到的状态。 */
 export const sessionLive = (state: AppState, id: string) => sessionOnline(state, id) && state.sessions[id]?.stream === "live";
 
-function selectForeground(state: AppState, id: string): RowStatus {
+function ownForeground(state: AppState, id: string): RowStatus {
   const slice = state.sessions[id];
   if (!slice) return "starting";
   const host = state.hosts[slice.hostId];
@@ -482,6 +488,17 @@ function selectForeground(state: AppState, id: string): RowStatus {
   }
   const status = deriveRowStatus({ ...rowFacts(slice, host?.readSeq[id] ?? 0, false, host?.outbox[id]), due: reminderOf(state, id) === "due" });
   if (!sessionLive(state, id) && (status === "running" || status === "starting")) return "stale";
+  return status;
+}
+
+/** 原生子 Agent 的待答和后台执行归所属对话，完成和失败由父 Agent 消化。 */
+function selectForeground(state: AppState, id: string): RowStatus {
+  let status = ownForeground(state, id);
+  for (const child of subagentsOf(state, id)) {
+    const sub = ownForeground(state, child);
+    if (sub === "waiting") return "waiting";
+    if ((sub === "running" || state.sessions[child]?.session?.background) && belowBackground(status)) status = "background";
+  }
   return status;
 }
 
@@ -512,6 +529,35 @@ export function selectNeed(state: AppState, id: string) {
   const host = sessionHost(state, id);
   const need = slice && needOf(slice, host?.readSeq[id] ?? 0, host?.outbox[id]);
   return need === "error" && slice?.session?.parentSessionId ? undefined : need;
+}
+
+/** “需要你”按所属对话归并，Domo 自己的请求只留在它自己的行上。 */
+function needSources(state: AppState, id: string): string[] {
+  const children = subagentsOf(state, id);
+  return isSuperAgent(state, id) ? children : [id, ...children];
+}
+
+export function needSource(state: AppState, id: string): string {
+  return needSources(state, id).find(key => selectNeed(state, key) === "waiting") ?? id;
+}
+
+/** 不同子 Agent 的条目 ID 可以相同。 */
+export const requestKey = (sessionId: string, itemId: string) => sessionId + "/" + itemId;
+
+export function childRequestKey(state: AppState, id: string): string | undefined {
+  const source = needSource(state, id);
+  const item = source !== id && pendingItem(state.sessions[source]!);
+  return item ? requestKey(source, item.id) : undefined;
+}
+
+/** “需要你”只占一行，角标写明这条对话里实际有几件待答。 */
+export function pendingCount(state: AppState, id: string): number {
+  return needSources(state, id).reduce((count, key) => {
+    const slice = state.sessions[key];
+    if (!slice) return count;
+    const batch = pendingBatch(slice, state.hosts[slice.hostId]?.outbox[key]);
+    return count + (batch ? 1 : 0) + slice.pendingRequests.filter(item => waitsForUser(slice, item)).length;
+  }, 0);
 }
 
 /** 等用户处理的一件：审批、委派授权、提问或提问卡。上级 Agent 正在判断的审批不算。 */

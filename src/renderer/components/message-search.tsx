@@ -8,7 +8,7 @@ import { intlLocale, useT } from "@/i18n";
 import { ago } from "@/lib/ago";
 import { addMatches, hitParts, hostsLeft, MESSAGE_STEP, newSearch, type MessageRow, type MessageSearch } from "@/lib/palette";
 import { searchMessages } from "@/state/actions";
-import { belongsTo, isScratch, titleOf, useApp, type AppState } from "@/state/store";
+import { belongsTo, isScratch, sessionTitle, useApp, type AppState } from "@/state/store";
 import { TaskMark } from "./project-avatar";
 
 /** 停下输入这么久才去搜。 */
@@ -49,7 +49,7 @@ export function useMessageSearch(hostIds: string[], query: string, sessionId?: s
 /** 对话名。没读到过的已归档对话用结果里带的。 */
 export const messageTitle = (state: AppState, { sessionId, title }: MessageRow) => {
   const session = state.sessions[sessionId]?.session;
-  return session || !title ? titleOf(session) : title;
+  return session || !title ? sessionTitle(state, sessionId) : title;
 };
 
 export function MessageResult({ item }: { item: MessageRow }) {

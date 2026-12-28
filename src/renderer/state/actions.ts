@@ -571,13 +571,13 @@ function unfollowIdle(id: string) {
   updateSlice(id, current => ({ ...current, stream: "listed" }));
 }
 
-export function selectSession(id: string | null, requestId?: string): void {
+export function selectSession(id: string | null, requestId?: string, keepPosition = false): void {
   const slice = id ? useApp.getState().sessions[id] : undefined;
   if (id && !slice) return toastError(t("error.noClient"));
   const { selectedId, hosts } = useApp.getState();
   if (slice && hosts[slice.hostId]?.relayTier === "ordinary") follow(slice.id);
-  // 有提问卡在等时，打开就定位到它。
-  const batch = id && askedBatch(useApp.getState(), id);
+  // 从详情返回时让消息流恢复离开前的位置。直接点侧栏仍定位到待答的提问卡。
+  const batch = id && !keepPosition && askedBatch(useApp.getState(), id);
   const reveal = id && batch ? { sessionId: id, find: (item: SessionItem) => item.id === batch } : undefined;
   useApp.setState({ selectedId: id, requestId, page: undefined, reveal });
   if (selectedId && selectedId !== id) unfollowIdle(selectedId);
@@ -585,7 +585,10 @@ export function selectSession(id: string | null, requestId?: string): void {
 
 /** 跳到指定会话。 */
 export function openSession(id: string, hostId?: string, itemId?: string): void {
-  if (loadSession(id, hostId)) selectSession(id, itemId);
+  if (!loadSession(id, hostId)) return;
+  const { sessions, selectedId } = useApp.getState();
+  const returning = !itemId && !!selectedId && sessions[selectedId]?.session?.parentSessionId === id;
+  selectSession(id, itemId, returning);
 }
 
 /** 订阅一个对话，不打开它。不在列表里的（例如已归档的）先建一份空的。读不了时提示并返回 false。 */
@@ -781,7 +784,7 @@ export async function listArchived(): Promise<Session[]> {
       if (!active(c)) return [];
       const archived = sessions.filter((session) => session.archived);
       saveSessions(c.hostId, archived, "archived");
-      return archived;
+      return archived.filter(session => session.kind !== "subagent");
     } catch (error) {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
       return [];

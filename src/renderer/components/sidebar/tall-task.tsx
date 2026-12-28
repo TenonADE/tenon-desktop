@@ -10,7 +10,8 @@ import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { agentBehind, dispatchedBy, needText, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
+import { agentBehind, childRequestKey, dispatchedBy, needSource, needText, pendingCount, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
+import { selectedChat } from "@/state/subagents";
 import { Fold, Folded } from "./fold";
 import { rowEnd, TALL_X, X0, yieldToActions } from "./row";
 import { StatusSlot } from "./status-slot";
@@ -65,8 +66,10 @@ export function TaskLines({ id, status, when, end, pin = false }: {
 }) {
   const t = useT();
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
-  const need = useApp((state) => selectNeed(state, id));
-  const text = useApp((state) => need && needText(state, id));
+  const source = useApp((state) => needSource(state, id));
+  const need = useApp((state) => selectNeed(state, source));
+  const text = useApp((state) => need && needText(state, source));
+  const count = useApp((state) => need === "waiting" ? pendingCount(state, id) : 0);
   const project = useApp((state) => need && folderName(state, id));
   const agentId = useApp((state) => need && agentBehind(state, id));
   const due = useApp((state) => reminderOf(state, id) === "due");
@@ -81,6 +84,7 @@ export function TaskLines({ id, status, when, end, pin = false }: {
       <span className="flex h-(--tn-type-meta-line) items-center text-meta text-fg-subtle">
         {need ? (
           <Place id={id}>
+            {count > 1 && <span className="mr-1 shrink-0 text-status-waiting">{t("needs.pending", { count })}</span>}
             <span title={text} className={cn("min-w-12 truncate", need === "error" ? "text-status-error" : "text-status-waiting")}>{text}</span>
           </Place>
         ) : (
@@ -105,18 +109,19 @@ export function TallTask({ node: { id, children }, when, busy = false, organize 
 }) {
   const t = useT();
   const title = useApp((state) => titleOf(state.sessions[id]?.session));
-  const selected = useApp((state) => state.selectedId === id);
+  const selected = useApp((state) => selectedChat(state) === id);
   const offline = useApp((state) => !sessionOnline(state, id));
   const open = useShell((state) => !!state.expanded[id]);
   const own = useRowStatus(id);
   const dimAgent = useCacheDimmed(id, own);
+  const requestId = useApp(state => own === "waiting" ? childRequestKey(state, id) : undefined);
   const folded = useContext(Folded);
   const status = busy && (own === "idle" || own === "unread") ? "background" : own;
   if (folded && selected) return null;
   return (
     <li>
       <TaskActions id={id} x={TALL_X} organize={organize} top="30%" className={cn(offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
-        <TaskTrigger id={id} selected={selected} className="h-row-medium w-full items-center gap-2.5 pr-2" style={{ paddingLeft: X0 }}>
+        <TaskTrigger id={id} selected={selected} requestId={requestId} className="h-row-medium w-full items-center gap-2.5 pr-2" style={{ paddingLeft: X0 }}>
           {/* 比 Domo 的头像小，在同样宽的一列里居中，名字左缘和 Domo 对齐。 */}
           <span className="flex w-avatar shrink-0 justify-center"><TaskAvatar id={id} dimAgent={dimAgent} size="var(--tn-size-avatar-medium)" /></span>
           <TaskLines

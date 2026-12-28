@@ -727,6 +727,25 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       reportUsage(sessionId, turn.runId);
       const { session } = d.sessions.get(sessionId)!;
       const { topicOf } = session;
+      if (turn.text === "并行检查两个目录") {
+        const workItems = ["desktop", "mobile"].map(async (name) => {
+          const id = d.id("child");
+          const child = d.createSession(session.projectId, session.runtimeId, {
+            kind: "subagent", readOnly: true, canDelegate: false, parentSessionId: sessionId, parentItemId: id,
+          });
+          d.startRun(child.id);
+          const task = "检查 " + name;
+          const work = d.startTurn(child.id, task, undefined, false);
+          const item = { type: "subagent" as const, id, turnId: turn.id, childSessionId: child.id, task, agentName: name };
+          d.append(sessionId, { type: "ItemAdded", item: { ...item, status: "running" } });
+          await play(d, child.id, work.turn.id, [
+            { tool: "execute", title: "检查目录", command: "ls " + name, approval: task, output: "ok", ms: 0 },
+          ], { instant: true });
+          d.append(sessionId, { type: "ItemUpdated", item: { ...item, status: "completed", result: "检查结束" } });
+        });
+        void Promise.all(workItems).then(() => d.endTurn(sessionId, turn.id, "completed"));
+        return;
+      }
       if (turn.text === "核对各项界面改动") {
         d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("reply"), turnId: turn.id, status: "completed", text: "界面改动已核对。" } });
         for (const [result, agentName, toolCount, durationMs] of [

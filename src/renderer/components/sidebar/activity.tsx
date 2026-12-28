@@ -4,12 +4,12 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { rowFacts } from "@/lib/row-status";
 import { byActivity, foldTasks, recentSince, type SidebarTasks, type TaskNode } from "@/lib/sidebar-groups";
-import { activeAt } from "@/state/session-reducer";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { reminderOf, useApp, useRowStatuses } from "@/state/store";
 import { TALL_X } from "./row";
 import { TallTask } from "./tall-task";
 import { MoreRow } from "./task-item";
+import { chatActiveAt, selectedChat } from "@/state/subagents";
 import { useShownOrder } from "./use-tasks";
 
 function Section({ name, count, waiting = false, children }: { name: string; count?: number; waiting?: boolean; children: ReactNode }) {
@@ -25,7 +25,7 @@ function Section({ name, count, waiting = false, children }: { name: string; cou
 
 /** 只先列几条，正打开的始终显示。 */
 function Running({ tasks }: { tasks: TaskNode[] }) {
-  const selectedId = useApp((state) => state.selectedId);
+  const selectedId = useApp(selectedChat);
   const all = useShell((state) => !!state.expanded.running);
   const { visible, hidden } = foldTasks(tasks, new Set(selectedId ? [selectedId] : []));
   return (
@@ -47,7 +47,7 @@ export function useActivity(tasks: SidebarTasks, needs: string[]) {
     // 又开始跑了就不算跑完。
     return slice.activeTurnId === undefined && !slice.sending && (state.reviewing === id || rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false).unread);
   })));
-  const times = useApp(useShallow((state) => order.map((id) => activeAt(state.sessions[id]!))));
+  const times = useApp(useShallow((state) => order.map((id) => chatActiveAt(state, id))));
   const range = useShell((state) => state.recentRange);
   const since = useApp((state) => recentSince(range, state.now));
   const at = new Map(order.map((id, index) => [id, times[index]!]));

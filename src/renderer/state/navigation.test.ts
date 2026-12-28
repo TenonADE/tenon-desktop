@@ -1,10 +1,11 @@
 // 位置记录跟着 useApp 走，任务来自模拟 daemon。
+import type { QuestionItem } from "@tenonade/protocol";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDraft, newTopic, openSuperAgentSettings, selectSession, setDraft, setPage, startClients } from "./actions";
-import { goBack, goForward, neighbor, reachable, useNavigation, visitAt } from "./navigation";
+import { goBack, goForward, neighbor, reachable, returnToParent, useNavigation, visitAt } from "./navigation";
 import { shownHostIds, useShell } from "./shell";
 import { flushInputs, setInput } from "./outbox";
-import { isSuperAgent, LOCAL_HOST, pageId, useApp } from "./store";
+import { childRequestKey, isSuperAgent, LOCAL_HOST, needSource, pageId, pendingCount, updateSlice, useApp } from "./store";
 
 let a: string, b: string, c: string;
 
@@ -42,6 +43,59 @@ function without(id: string, run: () => void) {
 }
 
 describe("后退、前进和浏览记录", () => {
+  it("从原生卡片返回保留前进记录，从其他页面直达详情也能回到正确父对话", () => {
+    selectSession(a);
+    selectSession(b);
+    returnToParent(a);
+    expect(here()).toBe(a);
+    goForward();
+    expect(here()).toBe(b);
+    selectSession(c);
+    selectSession(b);
+    returnToParent(a);
+    expect(here()).toBe(a);
+  });
+
+  it("从子 Agent 返回保留父对话阅读位置，点侧栏仍定位到待答的提问卡", () => {
+    const parent = "s-parent";
+    selectSession(parent);
+    updateSlice(parent, slice => ({ ...slice, openBatch: "questions" }));
+    try {
+      selectSession("s-child");
+      returnToParent(parent);
+      expect(here()).toBe(parent);
+      expect(useApp.getState().reveal).toBeUndefined();
+      goForward();
+      expect(here()).toBe("s-child");
+      goBack();
+      expect(useApp.getState().reveal).toBeUndefined();
+      selectSession(parent);
+      expect(useApp.getState().reveal?.sessionId).toBe(parent);
+    } finally {
+      updateSlice(parent, slice => ({ ...slice, openBatch: undefined }));
+    }
+  });
+
+  it("Domo 自己和子 Agent 同时待答时，需要你只显示子 Agent 的待办", () => {
+    const app = useApp.getState();
+    const main = app.sessionOrder.find(id => app.sessions[id]?.hostId === LOCAL_HOST && isSuperAgent(app, id))!;
+    const child = app.sessions["s-child"]!;
+    const item: QuestionItem = {
+      type: "question", id: "confirm", turnId: "t", parentItemId: "tool", status: "pending", prompt: "确认继续？",
+      options: [], multiSelect: false, allowFreeText: true, secret: false,
+    };
+    const state = {
+      ...app, sessionOrder: [main, "s-child"],
+      sessions: {
+        [main]: { ...app.sessions[main]!, openBatch: "main-questions" },
+        "s-child": { ...child, session: { ...child.session!, parentSessionId: main }, items: [item], index: { confirm: 0 }, pendingRequests: [item.id] },
+      },
+    };
+    expect(needSource(state, main)).toBe("s-child");
+    expect(childRequestKey(state, main)).toBe("s-child/confirm");
+    expect(pendingCount(state, main)).toBe(1);
+  });
+
   it("记下任务、首页、插件页和设置页，可以来回走", () => {
     selectSession(a);
     setPage("plugins");

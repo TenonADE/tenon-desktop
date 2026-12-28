@@ -63,11 +63,14 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
 
     // harness 子 agent 的会话只读。较早的任务先展开才看得到。
     await nav.getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
-    await nav.getByText("子 agent：检查测试命令").click();
+    await expect(nav.getByText("子 agent：检查测试命令")).toHaveCount(0);
+    const parent = nav.getByRole("button", { name: /^请子 agent 核对测试命令/ });
+    await parent.click();
+    await page.getByRole("button", { name: /子 Agent · 已完成 · 只读检查 README.md 中的测试命令。/ }).click();
+    await expect(parent).toHaveAttribute("aria-current", "true");
     await expect(page.getByText(/第 11 行的测试命令为/)).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "消息" })).toBeDisabled();
-    await nav.getByText("请子 agent 核对测试命令").click();
-    await expect(page.getByRole("button", { name: /子 Agent · 已完成 · 只读检查 README.md 中的测试命令。/ })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "消息" })).toHaveCount(0);
+    await page.getByRole("button", { name: "返回上级对话" }).click();
     await expect(page.getByRole("textbox", { name: "消息" })).toBeEnabled();
     await shot(page, "mock-subagent");
 

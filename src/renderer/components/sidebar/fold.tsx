@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { idsOf, type TaskNode } from "@/lib/sidebar-groups";
 import { useApp } from "@/state/store";
+import { selectedChat } from "@/state/subagents";
 
 /** 是否在收起的内容里。 */
 export const Folded = createContext(false);
@@ -11,7 +12,8 @@ export function Fold({ open, nodes, renderKept, children }: {
   open: boolean; nodes: TaskNode[]; renderKept(node: TaskNode, top: boolean): ReactNode; children: ReactNode;
 }) {
   const folded = useContext(Folded);
-  const kept = useApp((state) => !open && state.selectedId && idsOf(nodes).includes(state.selectedId) ? state.selectedId : undefined);
+  const selected = useApp(selectedChat);
+  const kept = !open && selected && idsOf(nodes).includes(selected) ? selected : undefined;
   return (
     <>
       <div className={cn("grid transition-[grid-template-rows,visibility]", open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]")}>

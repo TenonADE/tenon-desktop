@@ -45,9 +45,9 @@ type Found = PaletteTask | ArchivedTask | PaletteProject | Action;
 type EarlierRow = { id: string; title: string; earlier: true };
 type Item = Found | MoreRow | MessageRow | InsideRow | EarlierRow;
 
-const tasksOf = (state: AppState, shown: string[]): PaletteTask[] => state.sessionOrder.filter((id) => shown.includes(state.sessions[id]?.hostId ?? "")).map((id) => {
-  return { id, title: titleOf(state.sessions[id]?.session), status: selectRowStatus(state, id), project: belongsTo(state, id) };
-});
+const tasksOf = (state: AppState, shown: string[]): PaletteTask[] => state.sessionOrder
+  .filter((id) => state.sessions[id]?.session?.kind !== "subagent" && shown.includes(state.sessions[id]?.hostId ?? ""))
+  .map((id) => ({ id, title: titleOf(state.sessions[id]?.session), status: selectRowStatus(state, id), project: belongsTo(state, id) }));
 
 function useActions(): Action[] {
   const agent = useSuperAgent();

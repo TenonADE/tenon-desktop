@@ -10,11 +10,12 @@ import {
   openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
   removePartner, savePartner, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
+import { selectedChat } from "./subagents";
 import { useShell } from "./shell";
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
 import { attachFiles, attachmentBlob, canAttach, removeAttachment } from "./attachments";
-import { canAddProject, displayLocked, LOCAL_HOST, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
+import { canAddProject, displayLocked, LOCAL_HOST, needSource, pendingCount, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -98,6 +99,32 @@ beforeEach(async () => {
 afterEach(() => {
   stopClients();
   vi.unstubAllGlobals();
+});
+
+it("多层子 Agent 只给最近的独立委派显示后台和待办，卡片还没到也可以处理，结束不增加未读", async () => {
+  const worker = local.createSession("p", "r", { delegatedFrom: { sessionId: first, delegationId: "work" } }).id;
+  local.startRun(worker);
+  const spawn = (parentSessionId: string) => local.createSession("p", "r", {
+    kind: "subagent", readOnly: true, canDelegate: false, parentSessionId, parentItemId: "card",
+  }).id;
+  const child = spawn(worker);
+  const nested = spawn(child);
+  const { turn } = local.startTurn(nested, "核对结果", undefined, false);
+  await vi.waitFor(() => expect(selectRowStatus(state(), worker)).toBe("background"));
+  openSession(nested);
+  expect(selectedChat(state())).toBe(worker);
+  expect(state().selectedId).toBe(nested);
+  expect(selectRowStatus(state(), first)).toBe("idle");
+  local.append(nested, { type: "ItemAdded", item: {
+    type: "question", id: "confirm", turnId: turn.id, parentItemId: "tool", status: "pending", prompt: "继续吗？",
+    options: [], multiSelect: false, allowFreeText: true, secret: false,
+  } });
+  await vi.waitFor(() => expect(needSource(state(), worker)).toBe(nested));
+  expect(pendingCount(state(), worker)).toBe(1);
+  expect(selectRowStatus(state(), worker)).toBe("waiting");
+  local.endTurn(nested, turn.id, "completed");
+  await vi.waitFor(() => expect(selectRowStatus(state(), worker)).toBe("idle"));
+  expect(pendingCount(state(), worker)).toBe(0);
 });
 
 it("普通中转不加载所有历史，切走的活动对话和从没打开的对话仍能提示审批", async () => {

@@ -169,7 +169,7 @@ export const inProjectGroup = ({ chats, folders }: ProjectGroup): TaskNode[] => 
 export const inHost = ({ pins, groups, folders }: HostTasks): TaskNode[] => [...pins, ...groups.flatMap(inProjectGroup), ...folders.flatMap(inFolder)];
 
 /**
- * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子 Agent，以及同一个文件夹里派出的子任务归到父任务下；
+ * 把任务分到总管、话题、稍后提醒、全局置顶和其余。原生子 Agent 只在正文里显示，同项目委派挂在父对话下；
  * 其他项目派出的在自己的项目里单独列出，总管派出的只列用户置顶的。需要用户处理的不进稍后提醒。
  */
 export function sortTasks(order: string[], sessions: Sessions, { agents, dispatched, folders, snoozed, needs, activeAt }: {
@@ -182,8 +182,9 @@ export function sortTasks(order: string[], sessions: Sessions, { agents, dispatc
   needs: ReadonlySet<string>;
   activeAt(id: string): number;
 }): SidebarTasks {
-  const top = taskTree(order, sessions, (session, parentId) =>
-    agents.has(session.id) || (!session.parentSessionId && (agents.has(parentId) || folders[session.id] !== folders[parentId])));
+  const chats = order.filter(id => sessions[id]?.kind !== "subagent");
+  const top = taskTree(chats, sessions, (session, parentId) =>
+    agents.has(session.id) || agents.has(parentId) || folders[session.id] !== folders[parentId]);
   const result: SidebarTasks = { agents: [], topics: {}, later: [], pinned: [], tasks: [], dispatched: [] };
   // 总管和话题保持原顺序。
   const others = top.filter((node) => {
@@ -355,6 +356,22 @@ export interface Need {
   /** 总管任务面板里要用户决定什么，不含在各任务里等着的审批和提问。 */
   note?: string;
   count: number;
+  /** Domo 自己的待办只标在 Domo 行上，原生子 Agent 的待办仍要能从“需要你”进入。 */
+  native?: boolean;
+}
+
+/** 先按实际会话去掉任务面板里重复的待办，再把原生子 Agent 的待办归到所属对话。 */
+export function chatNeeds(rows: Need[], owners: Map<string, string>): Need[] {
+  const chats = new Map<string, Need>();
+  for (const row of rows) {
+    const id = owners.get(row.id) ?? row.id;
+    const chat = chats.get(id) ?? { id, count: 0 };
+    if (id !== row.id) chat.native = true;
+    chat.count += row.count;
+    chat.note ??= row.note;
+    chats.set(id, chat);
+  }
+  return [...chats.values()];
 }
 
 /** 总管任务面板里等你决定的一件事：写的是什么，在哪个任务里。审批和提问带 itemId。 */
