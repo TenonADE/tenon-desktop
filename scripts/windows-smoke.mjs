@@ -99,6 +99,8 @@ try {
   env.npm_config_offline = "true";
   env.npm_config_prefix = join(home, "npm-output");
   const first = await launch(true);
+  assert.equal(cli("daemon", "stop", "--force", "--expected-pid", String(first.pid + 1)).pid, first.pid);
+  console.log("Refused to stop a different daemon");
   const project = join(home, "中文项目");
   mkdirSync(project);
   // Windows TEMP 可能使用 8.3 短路径。daemon 保存的是 realpathSync.native 解析后的路径。
@@ -113,7 +115,11 @@ try {
   console.log("Reopened the desktop with the existing daemon");
   const pipe = windowsPipe(home);
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File",
-    resolve("scripts/windows-acl.ps1"), pipe.slice(pipe.lastIndexOf("\\") + 1), home], { stdio: "inherit", timeout: 45000 });
+    resolve("scripts/windows-acl.ps1"), pipe.slice(pipe.lastIndexOf("\\") + 1), home, join(daemon, "dist/windows.js")], { stdio: "inherit", timeout: 45000 });
+  assert.equal(cli("daemon", "stop", "--force", "--expected-pid", String(first.pid)).running, false);
+  assert.equal(cli("daemon", "status").running, false);
+  assert.ok(!existsSync(join(home, "run/daemon.pid")), "Graceful stop must clean up the PID");
+  assert.ok(cli("daemon", "start", "--detach").running);
   assert.equal(cli("daemon", "stop", "--if-idle").running, false);
   assert.equal(cli("daemon", "status").running, false);
   console.log("Real daemon IPC, project, restart and shutdown verified");

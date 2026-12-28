@@ -150,10 +150,12 @@ async function replaceDaemon(cli: Cli, version: string): Promise<boolean> {
   const status = await daemonStatus(cli);
   if (status.running && status.version !== version) {
     if (status.version && newerThan(status.version, version)) return false;
-    const { running } = await tenon(cli, "daemon", "stop", "--if-idle") as Status;
-    if (running) {
+    const stopping = await tenon(cli, "daemon", "stop", "--if-idle") as Status;
+    if (stopping.running) {
       if (!await confirmInterrupt("main.replaceTitle", "main.replaceDetail", "main.replaceLater", "main.replaceNow")) return false;
-      await tenon(cli, "daemon", "stop", "--force");
+      const target = windows ? ["--expected-pid", String(stopping.pid)] : [];
+      const stopped = await tenon(cli, "daemon", "stop", "--force", ...target) as Status;
+      if (windows && stopped.running) return false;
     }
   }
   await ensureRunning(cli);
@@ -244,10 +246,12 @@ export const stopsOnQuit = () => app.isPackaged && !keepRunning() && prepared !=
 export async function stopOnQuit(unattended = false): Promise<boolean> {
   const cli = await prepareDaemon();
   // 查不到状态时按有任务处理。
-  const busy = !unattended && (await daemonStatus(cli).catch(() => ({ busy: true }))).busy;
+  const status = unattended ? undefined : await daemonStatus(cli).catch(() => undefined);
+  const busy = !unattended && (status?.busy ?? true);
   if (busy && !await confirmInterrupt("main.quitTitle", "main.quitDetail", "main.quitCancel", "main.quitNow")) return false;
   // 由独立进程停止，不拖住 App 退出。没问过用户时，daemon 这时才发现有任务就不停。
-  spawn(cli.command, [cli.entry, "daemon", "stop", busy ? "--force" : "--if-idle"], { cwd: homedir(), env: cli.env, windowsHide: true, detached: true, stdio: "ignore" }).unref();
+  const target = windows && busy && status?.pid ? ["--expected-pid", String(status.pid)] : [];
+  spawn(cli.command, [cli.entry, "daemon", "stop", busy ? "--force" : "--if-idle", ...target], { cwd: homedir(), env: cli.env, windowsHide: true, detached: true, stdio: "ignore" }).unref();
   return true;
 }
 

@@ -1,4 +1,4 @@
-param([string]$Pipe, [string]$TenonHome)
+param([string]$Pipe, [string]$TenonHome, [string]$PipeClient)
 $ErrorActionPreference = 'Stop'
 # The runner uses pwsh. Windows PowerShell must load its own inbox modules.
 $env:PSModulePath = Join-Path $PSHOME 'Modules'
@@ -35,4 +35,41 @@ try {
   $probe = Start-Process "$PSHOME\powershell.exe" -Credential $identity -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $command" -WorkingDirectory "$env:WINDIR" -Wait -PassThru
   if ($probe.ExitCode -ne 0) { throw "Unexpected cross-account result $($probe.ExitCode)" }
   Write-Host "Current user allowed; second local user was denied."
+
+  # Verify the reverse direction on an isolated test pipe owned by the temporary user.
+  $fixture = "tenon-ci-" + [guid]::NewGuid().ToString("N")
+  $server = @"
+`$ErrorActionPreference = 'Stop'
+`$stream = [IO.Pipes.NamedPipeServerStream]::new('$fixture', 'InOut')
+try {
+  `$stream.WaitForConnection()
+  if (`$stream.ReadByte() -ne -1) { exit 1 }
+} finally { `$stream.Dispose() }
+"@
+  $command = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($server))
+  $hostProcess = Start-Process "$PSHOME\powershell.exe" -Credential $identity -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $command" -WorkingDirectory "$env:WINDIR" -PassThru
+  try {
+    @'
+import { pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+const { connectWindowsPipe } = await import(pathToFileURL(process.argv[2]).href);
+for (let i = 0; i < 80; i++) {
+  try {
+    const socket = await connectWindowsPipe("\\\\.\\pipe\\" + process.argv[3]);
+    socket.destroy();
+    throw new Error("Accepted a server owned by a different user");
+  } catch (error) {
+    if (error.message === "Untrusted local daemon") break;
+    if (error.code !== "ENOENT" || i === 79) throw error;
+    await delay(100);
+  }
+}
+'@ | node --input-type=module - $PipeClient $fixture
+    if ($LASTEXITCODE -ne 0 -or !$hostProcess.WaitForExit(5000) -or $hostProcess.ExitCode -ne 0) {
+      throw "Unexpected pipe server verification result"
+    }
+    Write-Host "Rejected a different pipe owner before sending any data."
+  } finally {
+    if (!$hostProcess.HasExited) { $hostProcess.Kill() }
+  }
 } finally { Remove-LocalUser -Name $name }

@@ -4,6 +4,7 @@
 // packages/desktop/src/daemon/local-transport.ts：
 // Copyright (c) 2025-present Mohamed Boudra，Apache License 2.0。
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { windowsPipe } from "@tenonade/protocol/connection";
 import { connect, type Socket } from "node:net";
 import { MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
@@ -21,7 +22,15 @@ export function socketPath(): string {
   return join(tenonHome(), "run", "daemon.sock");
 }
 
-function connectOnce(path: string): Promise<Socket> {
+async function connectOnce(path: string): Promise<Socket> {
+  if (process.platform === "win32") {
+    // 与 CLI 共用安装包里的校验入口，绝不从连接对端取路径。
+    const entry = process.versions.electron && !process.defaultApp
+      ? pathToFileURL(join(process.resourcesPath, "daemon/dist/windows.js"))
+      : new URL("../../../daemon/dist/windows.js", import.meta.url);
+    const { connectWindowsPipe } = await import(/* @vite-ignore */ entry.href);
+    return connectWindowsPipe(path);
+  }
   return new Promise((resolvePromise, reject) => {
     const socket = connect(path);
     socket.once("connect", () => {
