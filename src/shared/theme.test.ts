@@ -97,6 +97,12 @@ describe("叠加顺序", () => {
     expect(themeSample(state, "rose")["--tn-wall-base"]).toBe(`light-dark(${builtinThemes.rose.soft.light["wall.base"]}, ${builtinThemes.rose.soft.dark["wall.base"]})`);
   });
 
+  it("导入带按钮底和渐变的主题后，纯色背景仍盖过渐变", () => {
+    const { theme } = parseTheme(exportTheme({ ...DEFAULT_THEME, themeId: "rose" }, "蔷薇"), t);
+    const app = builtinThemes.rose.soft.dark["surface.app"];
+    expect(dark({ theme, background: "plain" })).toContain(`--tn-wall-top-left:${app};`);
+  });
+
   it("主题文件只写了按钮底时，文字和选中底跟着它算", () => {
     const only = (accent: string) => dark({ theme: { name: "森林", dark: { "accent.default": accent } } });
     expect(only("#137a56")).not.toContain(builtinThemes.sky.soft.dark["accent.link"]);

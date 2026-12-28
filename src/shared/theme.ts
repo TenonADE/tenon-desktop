@@ -191,11 +191,11 @@ function overlay({ tone: picked, themeId, theme, accent, background }: ThemeLaye
   const tone = effectiveTone({ tone: picked, theme });
   const file = theme ? fileValues(theme, tone, mode) : {};
   const values: Record<string, string> = { ...builtinThemes[isBuiltin(themeId) ? themeId : "sky"][tone][mode], ...file };
-  if (background === "plain") for (const token of WALL) values[token] = values["surface.app"]!;
   // 主题文件只写了按钮底时，其余几种照自选强调色的办法算。
   const own = file["accent.default"];
   const derive = (color: string) => accentTokens(color, { ...defaults(mode), ...values });
-  return { ...values, ...(own && { ...derive(own), ...file }), ...(accent && derive(accent)) };
+  const plain = background === "plain" ? Object.fromEntries(WALL.map((token) => [token, values["surface.app"]!])) : {};
+  return { ...values, ...(own && { ...derive(own), ...file }), ...plain, ...(accent && derive(accent)) };
 }
 
 const defaults = (mode: Mode) => Object.fromEntries(Object.entries(themeTokens).map(([token, entry]) => [token, entry[mode]])) as Record<TokenName, string>;
