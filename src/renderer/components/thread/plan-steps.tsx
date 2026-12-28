@@ -1,6 +1,6 @@
 // 计划的步骤和状态，标题栏、概览和消息流共用，三处显示一致。
 import type { ItemStatus, PlanItem } from "@tenonade/protocol";
-import { CheckCircleIcon, CircleIcon, ClockCounterClockwiseIcon, ProhibitIcon, RadioButtonIcon, XCircleIcon } from "@/components/ui/icons.gen";
+import { CheckCircleIcon, CircleIcon, CloudSlashIcon, ProhibitIcon, RadioButtonIcon, XCircleIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -24,7 +24,7 @@ export function usePlan(sessionId: string, plan: PlanItem | undefined) {
 }
 
 export const StepIcon = ({ status, stale }: { status: ItemStatus; stale: boolean }) =>
-  stale && status === "running" ? <ClockCounterClockwiseIcon className="text-fg-muted" /> : STEP_ICON[status];
+  stale && status === "running" ? <CloudSlashIcon className="text-fg-muted" /> : STEP_ICON[status];
 
 /** 每步默认占一行，放不下时截断。wrap 用在消息流里，长的步骤折行。 */
 export function PlanSteps({ sessionId, plan, wrap }: { sessionId: string; plan: PlanItem; wrap?: boolean }) {

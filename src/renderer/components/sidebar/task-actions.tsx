@@ -1,5 +1,5 @@
 import type { Group } from "@tenonade/protocol";
-import { AlarmIcon, ArchiveIcon, DotsThreeIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, PushPinSlashIcon } from "@/components/ui/icons.gen";
+import { AlarmIcon, AlarmSlashIcon, ArchiveIcon, DotsThreeIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, PushPinSlashIcon } from "@/components/ui/icons.gen";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, Submenu, useContextMenu } from "@/components/ui/menu";
 import { useT } from "@/i18n";
@@ -144,7 +144,7 @@ function Organize({ id }: { id: string }) {
       {(!sent || pinned) && (
         <>
           {later
-            ? <MenuItem onClick={() => void snooze([id], null)}><AlarmIcon className="size-icon" />{t("snooze.cancel")}</MenuItem>
+            ? <MenuItem onClick={() => void snooze([id], null)}><AlarmSlashIcon className="size-icon" />{t("snooze.cancel")}</MenuItem>
             : <SnoozeMenu ids={[id]} label={t("snooze.title")} />}
           <ChatGroupMenu id={id} />
         </>

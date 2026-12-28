@@ -1,4 +1,4 @@
-import { ClockCounterClockwiseIcon, HourglassMediumIcon, WarningIcon } from "@/components/ui/icons.gen";
+import { CloudSlashIcon, HourglassMediumIcon, WarningIcon } from "@/components/ui/icons.gen";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/cn";
@@ -24,7 +24,7 @@ export function StatusMark({ status }: { status: Exclude<RowStatus, "idle"> }) {
   switch (status) {
     case "waiting": return <StatusDot tone="waiting" className="animate-none" />;
     case "error": return <WarningIcon aria-hidden className="size-icon text-status-error" />;
-    case "stale": return <ClockCounterClockwiseIcon aria-hidden className="size-icon text-fg-muted" />;
+    case "stale": return <CloudSlashIcon aria-hidden className="size-icon text-fg-muted" />;
     case "running": return <Hop className="text-status-running" />;
     // 不动，和正在回复的跳动点区分开。
     case "background": return <HourglassMediumIcon aria-hidden className="size-icon text-status-background" />;
