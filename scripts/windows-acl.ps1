@@ -43,12 +43,20 @@ try {
 `$stream = [IO.Pipes.NamedPipeServerStream]::new('$fixture', 'InOut')
 try {
   `$stream.WaitForConnection()
-  if (`$stream.ReadByte() -ne -1) { exit 1 }
+  try {
+    if (`$stream.ReadByte() -ne -1) { exit 3 }
+  } catch [IO.IOException] {
+    # The client closed without writing. Windows reports EOF or ERROR_BROKEN_PIPE.
+    if ((`$_.Exception.HResult -band 65535) -notin 109,232,233) { exit 4 }
+  }
 } finally { `$stream.Dispose() }
+exit 0
 "@
   $command = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($server))
   $hostProcess = Start-Process "$PSHOME\powershell.exe" -Credential $identity -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $command" -WorkingDirectory "$env:WINDIR" -PassThru
   try {
+    # Hold the process handle until its exit code has been collected.
+    $null = $hostProcess.Handle
     @'
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -59,15 +67,18 @@ for (let i = 0; i < 80; i++) {
     socket.destroy();
     throw new Error("Accepted a server owned by a different user");
   } catch (error) {
-    if (error.message === "Untrusted local daemon") break;
+    if (error.message === "Untrusted local daemon") {
+      console.log("The installed client rejected the test server.");
+      break;
+    }
     if (error.code !== "ENOENT" || i === 79) throw error;
     await delay(100);
   }
 }
 '@ | node --input-type=module - $PipeClient $fixture
-    if ($LASTEXITCODE -ne 0 -or !$hostProcess.WaitForExit(5000) -or $hostProcess.ExitCode -ne 0) {
-      throw "Unexpected pipe server verification result"
-    }
+    if ($LASTEXITCODE -ne 0) { throw "Unexpected pipe client result: $LASTEXITCODE" }
+    if (!$hostProcess.WaitForExit(5000)) { throw "Pipe server did not finish" }
+    if ($hostProcess.ExitCode -ne 0) { throw "Pipe server status: $($hostProcess.ExitCode)" }
     Write-Host "Rejected a different pipe owner before sending any data."
   } finally {
     if (!$hostProcess.HasExited) { $hostProcess.Kill() }
