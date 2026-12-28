@@ -1026,6 +1026,15 @@ it("新对话首页开的自动放行随草稿保存，只用一次，普通中�
   setInput("$draft", { text: "第二句", mentions: [] });
   await sendInput("$draft");
   expect(requests(local, "CreateSession").at(-1)).toEqual({ type: "CreateSession", projectId: "p", runtimeId: "r" });
+
+  updateHost(LOCAL_HOST, { relayTier: undefined });
+  setDraft({ unattended: true });
+  setInput("$draft", { text: "第三句", mentions: [] });
+  const sending = sendInput("$draft");
+  newDraft();
+  await sending;
+  expect(requests(local, "CreateSession").at(-1)).toMatchObject({ unattended: true });
+  expect(state().draft.unattended).toBeUndefined();
 });
 
 it("草稿项目和 Agent 都已移除时保留内容，提示回到默认并清除原权限", async () => {
