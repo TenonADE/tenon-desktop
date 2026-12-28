@@ -1,16 +1,20 @@
 name: Windows x64 preview
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/windows-package]
+    inputs:
+      version:
+        description: "版本号，例如 0.2.0-alpha.17"
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
   installer:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     timeout-minutes: 25
     env:
-      TENON_VERSION: 0.2.0-alpha.16
+      TENON_VERSION: ${{ inputs.version }}
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@v7
@@ -21,25 +25,25 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check out matching Tenon sources
+      - name: Check out Tenon main branches
         shell: bash
         run: |
           set -euo pipefail
           checkout() {
-            git init -q "$2"
-            git -C "$2" -c core.autocrlf=false fetch -q --depth=1 "https://github.com/TenonADE/$1.git" "$3"
-            git -C "$2" -c core.autocrlf=false checkout -q --detach FETCH_HEAD
-            test "$(git -C "$2" rev-parse HEAD)" = "$3"
+            git -c core.autocrlf=false clone --quiet --depth=1 --no-tags --branch main "https://github.com/TenonADE/$1.git" "$2"
           }
-          checkout tenon-protocol protocol ce547c665534c71483ae715d64fa54ee216fba14
-          checkout tenon-daemon daemon 3d800e031b26bb5282a7db74721727baa6ea86be
-          checkout plugin-files plugins/files d4d5f3bc0e0202a994aed2d2ee74a9710eb20bd0
-          checkout plugin-git plugins/git 8e77ff8e7f1e3e1946ca48cb1d906dee5e345974
-          checkout plugin-memory plugins/memory 32225cac2030b62a6d8a10a470193cbc2f2280be
-          checkout plugin-requests plugins/requests 0c9daa45356a60d1bc18ad6b465be84b50c1d316
-          checkout plugin-super-agent plugins/super-agent 79ccda544d4838e940bd4545439d096ef8fbb395
-          checkout plugin-terminal plugins/terminal 51b119253455b09aa0f202c557f6bf5e83c89c17
-          checkout plugin-usage plugins/usage ba5c9024659bde91af9ad0f0d1fccf2b7f0c075f
+          checkout tenon-protocol protocol
+          checkout tenon-daemon daemon
+          for id in files git memory requests super-agent terminal usage; do
+            checkout "plugin-$id" "plugins/$id"
+          done
+          {
+            echo '| Repository | Commit |'
+            echo '| --- | --- |'
+            for dir in desktop protocol daemon plugins/*; do
+              echo "| $dir | $(git -C "$dir" rev-parse HEAD) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Install pinned dependencies
         shell: bash
         run: |
@@ -51,7 +55,6 @@ jobs:
             (cd "$dir" && pnpm install --frozen-lockfile)
           done
       - name: Build the Windows installer
-        id: package
         working-directory: desktop
         shell: pwsh
         run: ./scripts/windows-build.ps1 -Version $env:TENON_VERSION
@@ -80,7 +83,6 @@ jobs:
           node scripts/windows-smoke.mjs "$env:RUNNER_TEMP/TenonTestInstall/Tenon.exe" $env:TENON_VERSION
           if ($LASTEXITCODE) { throw 'Installed app smoke check failed' }
       - name: Keep the installer from this build
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: Tenon-${{ env.TENON_VERSION }}-windows-x64
