@@ -24,7 +24,7 @@ const chosen = (config: SessionConfig): Mode | "" => config.planMode ? "plan" : 
 /** “完全访问”确认过一次就不再问，记在客户端本地。 */
 const CONFIRMED_KEY = "tenon:full-access-confirmed";
 
-/** 输入框当前对着的任务的放行方式，已有对话还能在这里开关自动放行。 */
+/** 输入框当前对着的任务的放行方式和自动放行。 */
 export function PermissionMenu() {
   const t = useT();
   const { runtime, config } = useTarget();

@@ -68,6 +68,8 @@ export interface Draft {
   /** Agent 在 remote.peerId 那台电脑上运行，项目和会话仍归 hostId。 */
   remote?: RemoteTarget;
   config?: SessionConfig;
+  /** 建好的对话开着自动放行。只管这一次，不记成上次的选择。 */
+  unattended?: boolean;
   /** 建好后加入的对话分组。 */
   group?: Group;
   /** 正在给哪个总管开新话题。before 是在这之前的新任务草稿，离开时恢复。 */
@@ -647,6 +649,9 @@ export function draftConfig(state: AppState): SessionConfig {
   if (!runtime) return config ?? {};
   return config ? completeConfig(runtime, config) : lastConfig(runtime);
 }
+
+/** 新任务建好后是否开着自动放行。普通中转看不全要批准的内容，不能开。 */
+export const draftUnattended = (state: AppState): boolean => !!state.draft.unattended && draftHost(state).relayTier !== "ordinary";
 
 export const sessionConfig = (state: AppState, id: string): SessionConfig =>
   mergeConfig(state.sessions[id]?.session?.config ?? {}, state.nextConfig[id] ?? {});

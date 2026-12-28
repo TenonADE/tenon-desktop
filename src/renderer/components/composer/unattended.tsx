@@ -5,8 +5,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
-import { setUnattended } from "@/state/actions";
-import { sessionHost, useApp } from "@/state/store";
+import { setDraft, setUnattended } from "@/state/actions";
+import { draftHost, draftUnattended, sessionHost, useApp } from "@/state/store";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
 
@@ -17,27 +17,38 @@ export interface Unattended {
   onChange(on: boolean): void;
 }
 
-/** 已有对话的自动放行。等着交给别的 Agent 时会新开对话，不沿用，这时没有。说明只在本机看过一次，记在客户端本地。 */
+/**
+ * 输入框当前对着的对话的自动放行。新对话记在草稿里，建好时一起带上。
+ * 等着交给别的 Agent 的对话不沿用，话题要建好后才能开，这两种没有。说明只在本机看过一次，记在客户端本地。
+ */
 export function useUnattended(id: string | null) {
   const t = useT();
-  const session = useApp((state) => id && !state.handoffs[id] ? state.sessions[id]?.session : undefined);
-  const restricted = useApp((state) => !!id && sessionHost(state, id)?.relayTier === "ordinary") && !session?.unattended;
+  const on = useApp((state) => {
+    if (!id) return state.draft.topic ? undefined : draftUnattended(state);
+    const session = state.handoffs[id] ? undefined : state.sessions[id]?.session;
+    return session && (session.unattended ?? false);
+  });
+  const restricted = useApp((state) => (id ? sessionHost(state, id) : draftHost(state))?.relayTier === "ordinary") && !on;
   const [asking, setAsking] = useState(false);
-  const value: Unattended | undefined = session && {
-    on: session.unattended ?? false,
+  const change = (next: boolean) => {
+    if (id) void setUnattended(id, next);
+    else setDraft({ unattended: next });
+  };
+  const value: Unattended | undefined = on === undefined ? undefined : {
+    on,
     locked: restricted ? t("session.unattendedRelay") : undefined,
-    onChange: (on) => {
-      if (on && !localStorage.getItem(INTRO_KEY)) setAsking(true);
-      else void setUnattended(session.id, on);
+    onChange: (next) => {
+      if (next && !localStorage.getItem(INTRO_KEY)) setAsking(true);
+      else change(next);
     },
   };
   const confirm = () => {
     localStorage.setItem(INTRO_KEY, "1");
     setAsking(false);
-    void setUnattended(id!, true);
+    change(true);
   };
   const intro = (
-    <Dialog open={asking && !!session && !restricted} onOpenChange={setAsking}>
+    <Dialog open={asking && !!value && !restricted} onOpenChange={setAsking}>
       <DialogPopup title={t("session.introTitle")}>
         <ul className="list-disc space-y-1 pl-5 text-ui">
           <li>{t("session.introAll")}</li>

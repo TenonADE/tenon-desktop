@@ -361,6 +361,20 @@ test("模拟 daemon · v4：无人值守、MCP 表单与网址、错误分类、
     await page.keyboard.press("Escape");
     await shot(page, "v4-unattended");
 
+    // 新对话首页也能先开好，建好的对话开着，下一个新对话又是关的。
+    const fresh = page.getByRole("button", { name: "新对话", exact: true });
+    await fresh.click();
+    const home = page.getByRole("main").getByRole("button", { name: /^(跟随|编辑前询问|接受编辑|自动|仅计划|完全访问)/ });
+    await expect(home).not.toHaveAccessibleName(/自动放行/);
+    await home.click();
+    await unattended.click();
+    await expect(home).toHaveAccessibleName(/ · 自动放行$/);
+    await send(page, "首页开着自动放行");
+    await expect(header.getByText("首页开着自动放行")).toBeVisible();
+    await expect(home).toHaveAccessibleName(/ · 自动放行$/);
+    await fresh.click();
+    await expect(home).not.toHaveAccessibleName(/自动放行/);
+
     // 分叉点，点标题回到原会话；从回复处再分叉一次，打开新会话。
     await nav.getByText("总结这个项目（分叉）").click();
     const source = page.getByRole("button", { name: /^来自「总结这个项目」$/ });
