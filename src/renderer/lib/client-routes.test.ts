@@ -106,7 +106,7 @@ it("打洞失败后再连 relay，直连恢复后切过去，会话从处理到�
   client.stop();
 });
 
-it("普通中转升级直连时等发送中的请求结清，不主动中断，也不重复发送", async () => {
+it("基础中继升级直连时等发送中的请求结清，不主动中断，也不重复发送", async () => {
   const { client, openRelay, last, session, requests } = setup({ relayService: true });
   await openRelay();
   const relay = last("relay");

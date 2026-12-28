@@ -1,10 +1,10 @@
-// 任务配置的纯函数：放行方式、模型和模型选项。界面和发送动作共用。
+// 任务配置的纯函数：权限、模型和模型选项。界面和发送动作共用。
 import type { DelegationPermissionMode, ModelOptionDescriptor, PermissionMode, Runtime, RuntimeModel, SessionConfig } from "@tenonade/protocol";
 import { hasMessage, t } from "../i18n";
 
 type SelectOption = Extract<ModelOptionDescriptor, { type: "select" }>;
 
-/** 放行方式：协议的四档权限，加上计划模式。 */
+/** 权限：协议的四档权限，加上计划模式。 */
 export type Mode = PermissionMode | "plan";
 
 export const modesOf = ({ capabilities }: Runtime): Mode[] =>

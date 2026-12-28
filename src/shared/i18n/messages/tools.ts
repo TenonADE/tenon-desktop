@@ -2,13 +2,13 @@ import { messages } from "../define";
 
 /** Tenon 自己的工具，键是工具名，能做几件事的再加上 op。 */
 export const tools = messages({
-  "tenonTool.delegate": "派出任务",
+  "tenonTool.delegate": "委派任务",
   "tenonTool.list_runtimes": "查看可用的 Agent",
   "tenonTool.list_sessions": "查看对话列表",
   "tenonTool.read_session": "查看对话内容",
   "tenonTool.send_message": "给对话发消息",
   "tenonTool.cancel": "取消任务",
-  "tenonTool.get_delegation_tree": "查看派出的任务",
+  "tenonTool.get_delegation_tree": "查看委派的任务",
   "tenonTool.approve": "批准任务的请求",
   "tenonTool.escalate": "把请求转给你",
   "tenonTool.list_projects": "查看项目",
@@ -28,13 +28,13 @@ export const tools = messages({
   "tenonTool.memory_item.update": "更新记忆",
   "tenonTool.memory_item.delete": "删除记忆",
 }, {
-  "tenonTool.delegate": "Hand off a task",
+  "tenonTool.delegate": "Delegate a task",
   "tenonTool.list_runtimes": "Check available agents",
   "tenonTool.list_sessions": "List chats",
   "tenonTool.read_session": "Read a chat",
   "tenonTool.send_message": "Send a message to a chat",
   "tenonTool.cancel": "Cancel a task",
-  "tenonTool.get_delegation_tree": "Check handed-off tasks",
+  "tenonTool.get_delegation_tree": "Check delegated tasks",
   "tenonTool.approve": "Approve a task's request",
   "tenonTool.escalate": "Pass a request to you",
   "tenonTool.list_projects": "List projects",

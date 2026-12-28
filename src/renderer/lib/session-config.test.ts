@@ -13,7 +13,7 @@ const runtime = {
   ],
 } as unknown as Runtime;
 
-describe("放行方式", () => {
+describe("权限", () => {
   it("⇧Tab 依次切换，任何时候都不会切到完全访问", () => {
     const modes = modesOf(runtime);
     const seen = [modeOf({}, runtime)];
@@ -41,7 +41,7 @@ describe("模型和选项", () => {
     expect(withModel(known, {}, "small")).toEqual({ modelId: "small", options: { effort: "high" } });
   });
 
-  it("新对话沿用上次的整套；模型下架、放行方式不支持时用默认的", () => {
+  it("新对话沿用上次的整套；模型下架、权限不支持时用默认的", () => {
     const saved: SessionConfig = { ...config, permissionMode: "full-access", planMode: true };
     expect(startConfig(runtime, saved)).toEqual(saved);
     expect(startConfig(runtime, { ...saved, modelId: "gone" })).toEqual(saved);

@@ -224,7 +224,7 @@ it("HTTP 下载要核对清单摘要，签名不完整的 App 不得替换", asy
   const next = await localRelease();
   const stage = mkdtempSync(join(dir, "stage-"));
   app = Buffer.from("corrupt");
-  await expect(stageApp(next, stage, vi.fn())).rejects.toThrow("SHA-256");
+  await expect(stageApp(next, stage, vi.fn())).rejects.toThrow("完整性检查");
   expect(existsSync(join(stage, "Tenon.app"))).toBe(false);
   app = readFileSync(zip);
   await expect(stageApp(next, stage, vi.fn())).rejects.toThrow("签名");

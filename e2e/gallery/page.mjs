@@ -26,7 +26,7 @@ const groups = [
     ["chat-remote", "用其他电脑上的 Agent，插件出错", ""],
     ["offline", "对方电脑断线", ""],
   ]],
-  ["Domo 和派活", "模拟数据。", [
+  ["Domo 和委派", "模拟数据。", [
     ["domo", "Domo 对话和任务面板", ""],
     ["domo-topics", "Domo 的话题列表", ""],
     ["delegation", "派给别的电脑的任务", ""],
@@ -42,7 +42,7 @@ const groups = [
     ["settings-assistant", "Agent", ""],
     ["settings-partners", "搭档", ""],
     ["settings-computers", "电脑与连接", ""],
-    ["settings-domo", "Domo 与交办", ""],
+    ["settings-domo", "Domo 与协作", ""],
     ["settings-updates", "更新", ""],
     ["settings-logs", "日志", ""],
   ]],

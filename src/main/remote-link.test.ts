@@ -114,7 +114,7 @@ it.each([
 it("连不上、被限流和被拒绝分别给出原因，中止后立即结束", async () => {
   const closed = await closedAddress();
   await expect(open({ addresses: [closed] })).rejects.toEqual(new DialError("unreachable"));
-  await expect(open({ addresses: [closed], relay: relayAt(closed) })).rejects.toThrow("连不上 relay");
+  await expect(open({ addresses: [closed], relay: relayAt(closed) })).rejects.toThrow("连不上中继");
   const limited = createServer();
   limited.on("upgrade", (_request, socket) => socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"));
   await expect(open({ addresses: [], relay: relayAt(await listen(limited)) })).rejects.toThrow("要隔 1 分钟再试");

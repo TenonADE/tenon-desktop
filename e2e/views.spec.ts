@@ -77,7 +77,7 @@ test("模拟 daemon · 需要你：按项目时是一行，不列 Domo，它派�
 
     // Domo 要你决定的事只写在它自己那行，它派出的由那个任务单独列，标明由谁派出。
     await expect(row(needs, "Domo：准备 1.0 发布")).toHaveCount(0);
-    await expect(row(needs, "受托：真机安装测试").getByRole("img", { name: "由 本机 上的 Domo 协调（唤醒） 派出" })).toBeVisible();
+    await expect(row(needs, "受托：真机安装测试").getByRole("img", { name: "由 本机 上的 Domo 协调（唤醒） 委派" })).toBeVisible();
     const agent = row(section(page, "Domo"), "Domo：准备 1.0 发布");
     await expect(agent).toContainText("先发内测版，还是直接发正式版？");
     await expect(agent.getByRole("img", { name: t("status.waiting") })).toBeVisible();

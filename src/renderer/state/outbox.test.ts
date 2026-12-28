@@ -77,7 +77,7 @@ beforeEach(() => {
 afterEach(() => { stopClients(); vi.unstubAllGlobals(); });
 
 describe("进行中说话", () => {
-  it("普通中转切走会话后仍收到当前轮结束，队列里的文字只发一次", async () => {
+  it("基础中继切走会话后仍收到当前轮结束，队列里的文字只发一次", async () => {
     await setup(false);
     updateHost("local", { relayTier: "ordinary" });
     selectSession(id);
@@ -164,7 +164,7 @@ describe("进行中说话", () => {
 
   it.each([
     ["搭档刚被删掉", () => commandError("NotFound", "Unknown partner"), "@ 的搭档已被删除，去掉后再发"],
-    ["Agent 不支持", () => new MockError({ type: "UnsupportedCapability", runtimeId: "r", capability: "sessionMcp" }), "这个 Agent 不能派活给搭档，去掉 @ 再发"],
+    ["Agent 不支持", () => new MockError({ type: "UnsupportedCapability", runtimeId: "r", capability: "sessionMcp" }), "这个 Agent 不能委派给搭档，去掉 @ 再发"],
   ])("%s时说明原因，文字和 @ 都放回输入框并存进草稿", async (_, refuse, reason) => {
     const commands: CommandHandlers = {};
     await setup(true, commands);
@@ -942,13 +942,13 @@ describe("附件", () => {
     expect(said()[1]).toBe("一起发\n新草稿");
   });
 
-  it("退回普通中转时保存附件草稿，恢复完整中转后原样发送", async () => {
+  it("退回基础中继时保存附件草稿，恢复完整中继后原样发送", async () => {
     await setup();
     const attachment = await attach("one");
     const host = state().hosts.local;
     updateHost(host.id, { relayTier: "ordinary", features: { ...host.features, attachments: false } });
     await sendInput(id);
-    expect(toastError).toHaveBeenCalledWith(expect.stringContaining("普通中转不支持附件"));
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining("基础中继不支持附件"));
     expect(files()).toEqual([attachment]);
     expect(said()).toEqual(["第一句"]);
     updateHost(host.id, { relayTier: "full", features: host.features });

@@ -152,7 +152,7 @@ async function nativeDirect(): Promise<DialDirect | undefined> {
   try {
     return (await import(/* @vite-ignore */ entry.href)).dialDirect;
   } catch {
-    // 未装原生模块的开发环境仍可以用普通中转。
+    // 未装原生模块的开发环境仍可以用基础中继。
     return;
   }
 }

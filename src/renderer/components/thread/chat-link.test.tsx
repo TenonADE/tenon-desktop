@@ -37,7 +37,7 @@ const words = (html: string) => html.replace(/<[^>]*>/g, "");
 
 it("派出的任务显示标题和状态", () => {
   const link = "[跑测试](tenon://delegation/d1)";
-  expect(words(show(link, [card("running")]))).toBe("跑测试在跑");
+  expect(words(show(link, [card("running")]))).toBe("跑测试运行中");
   expect(words(show(link, [card("awaiting_input")]))).toBe("跑测试等你");
   expect(words(show(link, [card("running", {}, { pending: [{}] })]))).toBe("跑测试等你");
   expect(words(show(link, [card("completed")]))).toBe("跑测试完成");
@@ -56,7 +56,7 @@ it("还没建好对话的不能点", () => {
 });
 
 it("其他对话按它自己的状态显示", () => {
-  expect(words(show("[日志](tenon://session/other)", [], { activeTurnId: "t" }))).toBe("日志在跑");
+  expect(words(show("[日志](tenon://session/other)", [], { activeTurnId: "t" }))).toBe("日志运行中");
   expect(words(show("[日志](tenon://session/other)", [], { activeTurnId: "t", stream: undefined }))).toBe("日志未同步");
   expect(words(show("[日志](tenon://session/other)", [], { lastTurn: { status: "completed", seq: 1 } }))).toBe("日志完成");
 });
@@ -75,9 +75,9 @@ it("别人交回的原文里，任务链接不按当前对话查，对话链接�
   const receipt = { turnId: "t1", revision: 1, status: "completed", text, summary: { submitted: true, outcome: "done", text } };
   const result = { type: "topicResult", id: "r", status: "completed", topicSessionId: "topic", mainSessionId: "s", revision: 1, conclusion: text, recordPath: "/r", noEvidenceReason: "无" } as const;
   const render = (node: ReactNode, sessionId = "s") => words(renderToStaticMarkup(<ThreadContext value={{ sessionId, liveTurns: [], hold() {} }}>{node}</ThreadContext>));
-  expect(render(<DelegationCard sessionId="s" item={card("completed", {}, { receipt })} />)).toContain("核对，日志在跑");
-  expect(render(<TopicResult sessionId="s" item={result} />)).toContain("核对，日志在跑");
+  expect(render(<DelegationCard sessionId="s" item={card("completed", {}, { receipt })} />)).toContain("核对，日志运行中");
+  expect(render(<TopicResult sessionId="s" item={result} />)).toContain("核对，日志运行中");
   // 话题自己的结论在话题里照常查。
   useApp.getInitialState().sessions.topic = { ...emptySlice("topic"), session: session("topic"), items: [card("completed")] };
-  expect(render(<TopicResult sessionId="topic" item={result} />, "topic")).toContain("核对完成，日志在跑");
+  expect(render(<TopicResult sessionId="topic" item={result} />, "topic")).toContain("核对完成，日志运行中");
 });

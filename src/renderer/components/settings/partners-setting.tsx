@@ -118,7 +118,7 @@ function RemoveButton({ name, disabled, onRemove }: { name: string; disabled: bo
   );
 }
 
-/** 选好的模型、选项或放行方式，Agent 已经不提供。 */
+/** 选好的模型、选项或权限，Agent 已经不提供。 */
 const configGone = (error: unknown) =>
   errorCode(error) === "InvalidSessionConfig" || (error instanceof RequestError && error.error.type === "UnsupportedCapability");
 

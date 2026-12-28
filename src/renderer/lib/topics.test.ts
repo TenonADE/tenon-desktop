@@ -9,7 +9,7 @@ const runtime = (id: string, permissionModes: PermissionMode[], defaultPermissio
 } as unknown as Runtime);
 
 describe("话题的配置", () => {
-  it("换 Agent 时只带放行方式，不支持就用它的默认", () => {
+  it("换 Agent 时只带权限，不支持就用它的默认", () => {
     expect(carryMode(runtime("r", ["approval-required", "auto"]), "auto")).toEqual({ permissionMode: "auto" });
     expect(carryMode(runtime("r", ["approval-required"]), "auto")).toEqual({});
   });

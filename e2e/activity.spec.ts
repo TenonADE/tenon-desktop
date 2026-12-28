@@ -92,7 +92,7 @@ test("模拟 daemon · 需要你：第二行写要决定什么，子任务单独
     await expect(task(needs, "准备报告")).not.toContainText("本机");
     // Domo 要你决定的事只写在它自己那行。
     await expect(task(needs, "Domo：")).toHaveCount(0);
-    await expect(task(needs, "受托：真机安装测试").getByRole("img", { name: "由 本机 上的 Domo 协调（唤醒） 派出" })).toBeVisible();
+    await expect(task(needs, "受托：真机安装测试").getByRole("img", { name: "由 本机 上的 Domo 协调（唤醒） 委派" })).toBeVisible();
     await expect(task(section(page, "Domo"), "Domo：准备 1.0 发布")).toContainText("先发内测版，还是直接发正式版？");
     // 上级在判断的不用你处理，和其他派出的一样不列。
     await expect(task(nav(page), "受托：运行迁移（上级判断中）")).toHaveCount(0);

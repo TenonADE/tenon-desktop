@@ -77,7 +77,7 @@ describe("远端 Run 的界面动作", () => {
   it("Domo 换 Agent 留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
     const { sessions } = useApp.getState();
     const id = Object.values(sessions).find((slice) => slice.session?.title === "Domo 协调（唤醒 token）")!.id;
-    // 给原 Agent 选的模型不带过去，用新 Agent 自己的，放行方式沿用。
+    // 给原 Agent 选的模型不带过去，用新 Agent 自己的，权限沿用。
     useApp.setState({ nextConfig: { [id]: { modelId: "claude-only", permissionMode: "auto" } } });
     expect(await handoff(id, "MacBook:claude:personal", onMacbook)).toBe(true);
     await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "MacBook:claude:personal");

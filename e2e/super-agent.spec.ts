@@ -153,7 +153,7 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     // 跳到全局的自动整理，后退回到设置页。
     await agentMore(view);
     await view.getByRole("button", { name: "去设置" }).click();
-    await expect(page.getByRole("region", { name: "Domo 自动整理对话" })).toBeInViewport();
+    await expect(page.getByRole("region", { name: "Domo 自动整理上下文" })).toBeInViewport();
     await page.keyboard.press("ControlOrMeta+[");
     await expect(view).toBeVisible();
 
@@ -163,11 +163,11 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await expect(view.getByText("已保存，从下一条消息起生效")).toBeVisible();
     await role(page).fill("周四不发版");
     await save(page).click();
-    await expect(view.getByText("整理对话后按新的来")).toBeVisible();
+    await expect(view.getByText("整理上下文后按新的来")).toBeVisible();
     await view.getByRole("button", { name: "立即整理" }).click();
     await expect(view.getByRole("button", { name: "立即整理" })).toBeEnabled();
     await page.keyboard.press("Escape");
-    await expect(page.getByText("较早的对话已整理").last()).toBeVisible();
+    await expect(page.getByText("较早的上下文已整理").last()).toBeVisible();
 
     // 一轮进行中：能改的照常改，不能改的说明原因。
     await send(page, "再看一眼");
@@ -378,9 +378,9 @@ test("模拟 daemon · 旧版电脑上的 Domo：负责项目和长期要求提�
     await expect(page.locator("header").getByRole("button", { name: "Domo 设置" })).toBeVisible();
     await expect(page.locator("header").getByRole("button", { name: "开话题" })).toHaveCount(0);
     const view = await agentSettings(page);
-    await expect(view.getByText("这台电脑上的 Tenon 版本较旧，还不支持这项设置")).toHaveCount(1);
+    await expect(view.getByText("那台电脑上的 Tenon 版本较旧，还不支持这项设置")).toHaveCount(1);
     await expect(role(page)).toBeDisabled();
-    await expect(role(page)).toHaveAttribute("placeholder", /^这台电脑上的 Tenon 版本较旧，还不支持这项设置/);
+    await expect(role(page)).toHaveAttribute("placeholder", /^那台电脑上的 Tenon 版本较旧，还不支持这项设置/);
     await expect(localMark(view)).toHaveCount(0);
     await view.getByRole("textbox", { name: "名称" }).fill("移动端 Domo");
     await view.getByRole("textbox", { name: "名称" }).press("Enter");

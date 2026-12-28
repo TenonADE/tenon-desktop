@@ -7,7 +7,7 @@ test("模拟 daemon · 分叉点写明出处，能展开前文，发消息后留
     await expect(page.getByRole("navigation").getByText("Domo：官网改版")).toBeVisible();
     await openFromSearch(page, "总结这个项目（分叉）");
     const mark = page.getByRole("region", { name: "从这里分叉" });
-    await expect(mark.getByRole("button", { name: "来自「总结这个项目」" })).toBeVisible();
+    await expect(mark.getByRole("button", { name: "来自“总结这个项目”" })).toBeVisible();
     await expect(mark).toContainText("接在这条回复之后：Tenon 管理跨设备会话");
     await expect(mark.getByTitle(/^接在这条回复之后：Tenon 管理跨设备会话/)).toBeVisible();
     const reply = page.locator(".tn-feed .tn-card").getByText("Tenon 管理跨设备会话。");

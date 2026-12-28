@@ -1,4 +1,4 @@
-// 上次发消息时用的 Agent，以及每个 Agent 上次用的模型、深度、速度和放行方式。只记在这台设备上，发出消息才记。
+// 上次发消息时用的 Agent，以及每个 Agent 上次用的模型、深度、速度和权限。只记在这台设备上，发出消息才记。
 import type { RemoteTarget, Runtime, SessionConfig } from "@tenonade/protocol";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -37,7 +37,7 @@ export function lastAssistant(host: HostState, remotes = host.features.remoteRun
 /** 这个 Agent 上次用的整套配置。没记过时用它的默认模型。 */
 export const lastConfig = (runtime: Runtime): SessionConfig => startConfig(runtime, useLastChoices.getState().configs[runtime.id]);
 
-/** 只取上次的模型和选项。放行方式另有规则的地方用。 */
+/** 只取上次的模型和选项。权限另有规则的地方用。 */
 export function lastModel(runtime: Runtime): SessionConfig {
   const { permissionMode: _, planMode: _plan, ...model } = lastConfig(runtime);
   return model;

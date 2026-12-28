@@ -148,7 +148,7 @@ test("模拟 daemon · 输入建议：Tab 填入但不发送，开始写就消�
     const suggestion = (await hint.locator("span").first().textContent())!;
     await shot(page, "suggestion");
 
-    // ⇧Tab 仍然只切换放行方式。
+    // ⇧Tab 仍然只切换权限。
     await box(page).press("Shift+Tab");
     await expect(page.getByRole("button", { name: "编辑前询问", exact: true })).toBeVisible();
     await expect(box(page)).toHaveValue("");

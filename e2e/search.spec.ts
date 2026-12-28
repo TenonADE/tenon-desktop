@@ -54,7 +54,7 @@ test("模拟 daemon · 搜消息内容：只用键盘跳到很早的消息，折
     await sourceHit.click();
     await expect(palette(page)).toHaveCount(0);
     await expect(feed(page).getByText("跑一遍 pnpm bench，汇总各用例的耗时。")).toBeInViewport();
-    await expect(feed(page).getByRole("button", { name: "来自「并行跑基准」的交办" })).toHaveCount(1);
+    await expect(feed(page).getByRole("button", { name: "来自“并行跑基准”的委派" })).toHaveCount(1);
     expect(await page.evaluate(() => [...CSS.highlights.get("found") ?? []].join())).toBe("pnpm bench");
   });
 });

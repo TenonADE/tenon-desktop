@@ -92,14 +92,14 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
     const allow = settings.getByRole("checkbox", { name: "允许其他设备通过局域网连接这台" });
     await expect(allow).not.toBeChecked();
     await expect(settings.getByRole("img", { name: "配对二维码" })).toHaveCount(0);
-    const away = settings.getByRole("region", { name: "外出连接" });
+    const away = settings.getByRole("region", { name: "跨网连接" });
     const assist = away.getByRole("checkbox", { name: "官方辅助直连" });
     await expect(assist).not.toBeChecked();
     await assist.click();
     await expect(assist).toBeChecked();
     await expect(away.getByText(/还没有支持此方式的已配对设备/)).toBeVisible();
     await expect(allow).not.toBeChecked();
-    await expect(away.getByRole("checkbox", { name: /通过 relay/ })).not.toBeChecked();
+    await expect(away.getByRole("checkbox", { name: /通过中继/ })).not.toBeChecked();
     await shot(page, "computers-assist");
     await assist.click();
     await expect(assist).not.toBeChecked();
@@ -156,11 +156,11 @@ test("模拟 daemon · 电脑与连接：开关、邀请、撤销访问，添加
   });
 });
 
-test("模拟 daemon · relay：预填域名，普通中转免密钥，完整中继验密钥，切换域名清除凭据", async () => {
+test("模拟 daemon · relay：预填域名，基础中继免密钥，完整中继验密钥，切换域名清除凭据", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const settings = await openSettings(page, "电脑与连接");
-    const relay = settings.getByRole("checkbox", { name: "允许其他设备通过 relay 连接这台" });
+    const relay = settings.getByRole("checkbox", { name: "允许其他设备通过中继连接这台" });
     const full = settings.getByRole("checkbox", { name: "启用完整中继" });
     const url = settings.getByLabel("中继域名");
     const token = settings.getByLabel("中继密钥", { exact: true });
@@ -173,7 +173,7 @@ test("模拟 daemon · relay：预填域名，普通中转免密钥，完整中�
     await url.fill("relay.example.com");
     await save.click();
     await expect(relay).toBeChecked();
-    await expect(settings.getByText("普通中转", { exact: true })).toBeVisible();
+    await expect(settings.getByText("基础中继", { exact: true })).toBeVisible();
     await expect(settings.getByText("wss://relay.example.com")).toBeVisible();
     await shot(page, "computers-ordinary");
 
@@ -188,14 +188,14 @@ test("模拟 daemon · relay：预填域名，普通中转免密钥，完整中�
     await expect(token).toHaveValue("");
     await token.fill("wrong".padEnd(32, "x"));
     await save.click();
-    await expect(settings.getByText(/密钥无效，当前使用普通中转/)).toBeVisible();
+    await expect(settings.getByText(/密钥无效，当前使用基础中继/)).toBeVisible();
     await edit.click();
     await expect(token).toHaveValue("");
     await token.scrollIntoViewIfNeeded();
     await shot(page, "computers-full-key");
     await token.fill("x".repeat(32));
     await save.click();
-    await expect(settings.getByText("完整中转", { exact: true })).toBeVisible();
+    await expect(settings.getByText("完整中继", { exact: true })).toBeVisible();
     const qr = settings.getByRole("img", { name: "配对二维码" });
     const generate = settings.getByRole("button", { name: "生成邀请", exact: true });
     await generate.click();
@@ -212,7 +212,7 @@ test("模拟 daemon · relay：预填域名，普通中转免密钥，完整中�
     await full.click();
     await save.click();
     await expect(qr).toHaveCount(0);
-    await expect(settings.getByText("普通中转", { exact: true })).toBeVisible();
+    await expect(settings.getByText("基础中继", { exact: true })).toBeVisible();
     await relay.click();
     await expect(relay).not.toBeChecked();
     await relay.click();

@@ -121,7 +121,7 @@ describe("插件整页", () => {
 describe("安装预览", () => {
   it("列出清单的全部贡献", () => {
     const html = renderToStaticMarkup(<Contributions manifest={superAgent} />);
-    for (const text of ["协调其他任务", "给对话发消息", "给 Agent 的工具 approve", "代用户允许一次该审批。", "面板「注意力队列」", "出错退出后不会自动重启"]) {
+    for (const text of ["协调其他任务", "给对话发消息", "给 Agent 的工具 approve", "代用户允许一次该审批。", "面板“注意力队列”", "出错退出后不会自动重启"]) {
       expect(html).toContain(text);
     }
   });
@@ -142,7 +142,7 @@ describe("插件页", () => {
     const detail = renderToStaticMarkup(<PluginDetail plugin={checks} host={host("local")} onBack={() => {}} />);
     for (const text of ["重试", "移除", 'aria-label="启用"', "进程退出"]) expect(detail).toContain(text);
     // Domo 和 Memory 各有一句用途，其他插件不显示这一行。
-    expect(renderToStaticMarkup(<PluginDetail plugin={installed} host={host("local")} onBack={() => {}} />)).toContain("拆任务、派给 Agent");
+    expect(renderToStaticMarkup(<PluginDetail plugin={installed} host={host("local")} onBack={() => {}} />)).toContain("拆任务、委派给 Agent");
     expect(detail).not.toContain("用途");
   });
 
@@ -276,8 +276,8 @@ describe("审批", () => {
     const options: ApprovalItem["options"] = ["allowOnce", "allowAlways", "deny"];
     const rules = [{ type: "commandPrefix" as const, value: "npm test" }, { type: "host" as const, value: "a.dev" }];
     const html = dock({ ...approval, options, grant: { decision: "allowAlways", scope: "project", rules } });
-    expect(html).toContain("选“总是允许”后不再询问：以「npm test」开头的命令、访问 a.dev。</p><p>对这个项目的所有对话有效。</p>");
-    expect(dock({ ...approval, options, grant: { decision: "allowAlways", rules: [rules[0]!] } })).toMatch(/以「npm test」开头的命令。<\/p><\/div>/);
+    expect(html).toContain("选“总是允许”后不再询问：以“npm test”开头的命令、访问 a.dev。</p><p>对这个项目的所有对话有效。</p>");
+    expect(dock({ ...approval, options, grant: { decision: "allowAlways", rules: [rules[0]!] } })).toMatch(/以“npm test”开头的命令。<\/p><\/div>/);
     expect(dock({ ...approval, options: ["allowOnce", "allowSession"], grant: { decision: "allowSession", scope: "session", rules: [],
       acceptEdits: true, directories: ["/data"] } })).toContain("选“本对话允许”后不再询问：修改文件、访问文件夹 /data。</p><p>只在这个对话里有效。</p>");
     expect(dock({ ...approval, options })).not.toContain("不再询问");
@@ -386,7 +386,7 @@ describe("插件唤醒轮", () => {
   });
 });
 
-describe("Domo 派出的任务等你处理", () => {
+describe("Domo 委派的任务等你处理", () => {
   const boss: Session = { ...session, id: "boss", title: "Domo", plugins: [{ pluginId: "super-agent" }] };
   const from = (sessionId: string) => ({ delegatedFrom: { sessionId, delegationId: "d" } });
   const question: QuestionItem = {

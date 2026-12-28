@@ -690,7 +690,7 @@ export class ProtocolClient {
     this.relayTier = welcome.relayTier;
     if (changed) {
       for (const id of this.subscriptions.keys()) this.unsubscribe(id);
-      // 普通中转升级直连时，旧连接仍要等在途写请求返回，避免主动取消已经开始的轮次。
+      // 基础中继升级直连时，旧连接仍要等在途写请求返回，避免主动取消已经开始的轮次。
       if (old && this.relayTier === "ordinary") this.drop(old, t("client.closed"));
     }
     if (this.features.heartbeat) next.transport!.heartbeat?.();
@@ -700,7 +700,7 @@ export class ProtocolClient {
     this.setStatus("open");
     for (const sub of retained) {
       if (!sub.active || sub.resyncing) continue;
-      // 普通中转逐连接核对已展示的审批材料。重连先恢复首屏和未决请求。
+      // 基础中继逐连接核对已展示的审批材料。重连先恢复首屏和未决请求。
       if (this.relayTier === "ordinary" && this.features.snapshotPaging) void this.resync(sub);
       else void this.openStream(next, sub);
     }

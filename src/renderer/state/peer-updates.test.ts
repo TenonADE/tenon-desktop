@@ -237,7 +237,7 @@ async function launchRoutes() {
   return { direct, relay, reject, host };
 }
 
-/** 命令经 relay 发出后没收到回应，这时切到直连，旧连接随后断开。 */
+/** 命令经中继发出后没收到回应，这时切到直连，旧连接随后断开。 */
 async function switchRoute({ direct, relay, host }: Awaited<ReturnType<typeof launchRoutes>>, pending: "GetUpdateStatus" | "StartUpdate", act = () => {}) {
   relay.muteOn = pending;
   const before = sent(pending);

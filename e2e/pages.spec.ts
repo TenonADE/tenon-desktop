@@ -96,7 +96,7 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await expect(memory).toContainText("让 Agent 记住你的偏好和项目约定");
     const superAgent = list.getByRole("listitem", { name: "插件 Domo" });
     await expect(superAgent).toContainText("运行中");
-    await expect(superAgent).toContainText("拆任务、派给 Agent");
+    await expect(superAgent).toContainText("拆任务、委派给 Agent");
     // 其他插件没有用途一行。
     await expect(list.getByRole("listitem", { name: "插件 Checks" })).not.toContainText("用途");
 
@@ -114,7 +114,7 @@ test("模拟 daemon · 插件页：列表 → 详情 → 返回，启停开关",
     await superAgent.getByRole("button", { name: "查看 Domo 的详情" }).click();
     await expect(list.getByRole("heading", { name: "Domo", level: 2 })).toBeVisible();
     await expect(list.getByRole("heading", { name: "用途" })).toBeVisible();
-    await expect(list.getByText("面板「任务面板」")).toBeVisible();
+    await expect(list.getByText("面板“任务面板”")).toBeVisible();
     await expect(list.getByRole("form", { name: "动作 更新策略" })).toBeVisible();
     await shot(page, "pages-plugin-detail-zh");
     await list.getByRole("button", { name: "返回" }).click();
@@ -190,7 +190,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await shot(page, "pages-settings-shortcuts-zh");
     const shortcuts = view.getByRole("list", { name: "快捷键" });
     await expect(shortcuts.getByRole("listitem")).toHaveText([
-      "新对话⌘N", "搜索对话、消息、项目和操作⌘K", "显示或隐藏侧栏⌘B", "后退⌘[", "前进⌘]", "浏览记录⌘⇧H", "对话概览⌘⇧O", "右侧边栏⌘\\", "设置⌘,", "切换放行方式⇧Tab",
+      "新对话⌘N", "搜索对话、消息、项目和操作⌘K", "显示或隐藏侧栏⌘B", "后退⌘[", "前进⌘]", "浏览记录⌘⇧H", "对话概览⌘⇧O", "右侧边栏⌘\\", "设置⌘,", "切换权限⇧Tab",
     ]);
 
     // Esc 回到刚才的任务。

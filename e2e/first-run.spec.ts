@@ -119,7 +119,7 @@ test("真实 daemon · 从侧栏空状态创建第一个 Domo，切换视图后�
     await expect(section.getByRole("heading", { name: "Domo" })).toBeVisible();
     await expect(add).toBeVisible();
     await expect(first.locator("[data-avatar]")).toBeVisible();
-    await expect(first).toContainText("派活给其他 Agent");
+    await expect(first).toContainText("把任务委派给其他 Agent");
     await expect(page.getByRole("main").getByRole("region", { name: "Domo" })).toHaveCount(0);
     await first.click();
     await createAgent(page, page.getByRole("dialog", { name: "新建 Domo" }), "发布");

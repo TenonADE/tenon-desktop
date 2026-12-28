@@ -181,7 +181,7 @@ test("远程执行 · 选另一台电脑的 Agent 时原地开启，随后能在
       tenon(homeB, "session", "create", "--runtime", runtimeId, "--title", "Domo", "--plugin", "super-agent", "--managed-project", projectId);
       await page.getByRole("navigation").getByRole("region", { name: "Domo", exact: true }).getByRole("listitem").getByRole("button", { name: /^Domo/ }).click();
       const side = page.getByRole("complementary", { name: "右侧边栏" });
-      await expect(side.getByText("还没有派出任务")).toBeVisible();
+      await expect(side.getByText("还没有委派任务")).toBeVisible();
     } finally {
       await Promise.all(daemons.map((daemon) => stop(daemon, "SIGTERM")));
     }
@@ -236,7 +236,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(dialog).toBeHidden();
       const rowB = settings.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "b-host" });
       await rowB.getByRole("button").click();
-      const outbound = settings.getByRole("checkbox", { name: "向此电脑交办" });
+      const outbound = settings.getByRole("checkbox", { name: "向此电脑委派任务" });
       await expect(outbound).toBeChecked();
       await outbound.click();
       await expect(outbound).not.toBeChecked();
@@ -260,7 +260,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
         env: { ...process.env, TENON_HOME: homeB }, input: reverse.toString(), encoding: "utf8", timeout: 20_000,
       });
-      await expect(settings.getByRole("region", { name: "它向本机交办（它 → 我）" })).toBeVisible();
+      await expect(settings.getByRole("region", { name: "它向本机委派任务（它 → 我）" })).toBeVisible();
       await settings.getByRole("button", { name: "移除 b-host" }).click();
       await page.getByRole("dialog", { name: "移除 b-host" }).getByRole("button", { name: "移除电脑" }).click();
       await expect(settings.getByText("本机未连接这台电脑")).toBeVisible();
@@ -286,16 +286,16 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         // 只登记过、桌面端没有连接的电脑，移除前也要确认。
         await settingsB.getByRole("button", { name: "移除 a-host" }).click();
         const forget = pageB.getByRole("dialog", { name: "移除 a-host" });
-        await expect(forget).toContainText("如果它也能向这台交办，权限会一起取消");
+        await expect(forget).toContainText("如果它也能向这台委派任务，权限会一起取消");
         await shot(pageB, "peers-b-forget");
         await forget.getByRole("button", { name: "取消" }).click();
         await expect(forget).toBeHidden();
-        const inboundB = settingsB.getByRole("region", { name: "它向本机交办（它 → 我）" });
-        const allow = inboundB.getByRole("checkbox", { name: "允许 a-host 向本机交办" });
+        const inboundB = settingsB.getByRole("region", { name: "它向本机委派任务（它 → 我）" });
+        const allow = inboundB.getByRole("checkbox", { name: "允许 a-host 向本机委派任务" });
         await expect(allow).toBeEnabled();
         if (await allow.isChecked()) await allow.click();
         await expect(allow).not.toBeChecked();
-        await expect(settings.getByRole("alert")).toContainText("那台电脑还没允许这台交办");
+        await expect(settings.getByRole("alert")).toContainText("那台电脑还没允许这台委派任务");
         await allow.click();
         await expect(allow).toBeChecked();
         await expect(inboundB.getByRole("radio", { name: "完全" })).toBeChecked();
@@ -347,7 +347,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         "--project", projectB.id, "--task", "需要审批：核对 B 机测试命令");
 
       // 父卡片显示目标机、实际权限、授权档和待办数量，基线短号在任务详情里。
-      const card = page.getByRole("button", { name: "交给 Worker · b-host" });
+      const card = page.getByRole("button", { name: "委派给 Worker · b-host" });
       for (const text of ["等待输入", "权限：自动", "授权：协作", "待审批 1", "到 b-host 上处理"]) {
         await expect(card).toContainText(text);
       }
@@ -365,7 +365,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(page.getByRole("dialog", { name: "连接 b-host" })).toHaveCount(0);
       await expect(nav.getByText("请 B 机核对测试命令")).toBeVisible();
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toBeVisible();
-      const back = page.getByRole("button", { name: "来自 a-host 上「请 B 机核对测试命令」的交办" });
+      const back = page.getByRole("button", { name: "来自 a-host 上“请 B 机核对测试命令”的委派" });
       await expect(back).toBeVisible();
       await shot(page, "peers-child-approval");
       await page.getByRole("button", { name: /^本次允许/ }).click();
@@ -415,7 +415,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(card).toContainText("还不知道结果");
       await expect(card).toContainText("那台电脑离线");
       await shot(page, "peers-card-unknown");
-      await page.getByRole("button", { name: "取消交办" }).click();
+      await page.getByRole("button", { name: "取消委派" }).click();
       await expect(card).toContainText("已请求取消");
       await shot(page, "peers-card-cancel-pending");
 
@@ -428,7 +428,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       // 桌面端重启后卡片从 daemon 恢复。
       const reopened = await start();
       await reopened.getByRole("navigation").getByText("请 B 机核对测试命令").click();
-      await expect(reopened.getByRole("button", { name: "交给 Worker · b-host" })).toContainText("结果：");
+      await expect(reopened.getByRole("button", { name: "委派给 Worker · b-host" })).toContainText("结果：");
       expect(contains(home, SECRET, [homeB, join(home, "profile")])).toBe(false);
     } finally {
       await stop(b, "SIGTERM");

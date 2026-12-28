@@ -145,7 +145,7 @@ describe("Agent 一级列表与二级详情", () => {
     expect(html).toContain("暂无数据");
     expect(html).toContain("bg-status-waiting-dot");
     expect(html).toContain("未登录");
-    expect(html).toContain("探测失败");
+    expect(html).toContain("检测失败");
     expect(html).toContain("未安装");
     // 列表上不贴“可用”胶囊。
     expect(html).not.toContain(">可用<");
@@ -222,7 +222,7 @@ describe("设置导航、电脑选择器、二级返回与 tidyHost", () => {
     const navHtml = renderToStaticMarkup(<SettingsNav />);
     const pageHtml = renderToStaticMarkup(<SettingsPage />);
     expect(navHtml).toContain('data-value="macbook"');
-    expect(pageHtml).toContain("Domo 自动整理对话");
+    expect(pageHtml).toContain("Domo 自动整理上下文");
     expect(pageHtml).toContain('data-value="80"');
   });
 

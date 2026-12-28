@@ -99,7 +99,7 @@ function EditButton({ hostId, name, className }: { hostId: string; name: string;
   );
 }
 
-/** 管理本机邀请和外出连接。切换接入方式时同时作废旧邀请。 */
+/** 管理本机邀请和跨网连接。切换接入方式时同时作废旧邀请。 */
 function LocalAccess() {
   const t = useT();
   const name = useApp((state) => state.hosts.local.name);

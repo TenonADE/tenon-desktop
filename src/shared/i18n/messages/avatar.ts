@@ -32,7 +32,7 @@ export const avatar = messages({
   "avatar.notImage": "这个文件不是图片。请选择 PNG、JPEG 或 WebP 图片。",
   "avatar.unreadable": "读不出这张图片。请换一张，或先另存为 PNG 或 JPEG 再试。",
   "avatar.offline": "电脑离线，连上后才能换头像。",
-  "avatar.outdated": "这台电脑上的 Tenon 版本较旧，还不能换头像。请先更新那台电脑上的 Tenon。",
+  "avatar.outdated": "那台电脑上的 Tenon 版本较旧，还不能换头像。请先更新它。",
   "avatar.saveFailed": "没能换头像，已恢复原来的",
   "avatar.createFailed": "Domo 已建好，但头像没设置上，可以在 Domo 设置里再选",
 }, {
@@ -66,7 +66,7 @@ export const avatar = messages({
   "avatar.notImage": "This file isn't an image. Choose a PNG, JPEG or WebP image.",
   "avatar.unreadable": "Couldn't read this image. Try another one, or save it as PNG or JPEG first.",
   "avatar.offline": "This computer is offline. Connect to it to change the avatar.",
-  "avatar.outdated": "Tenon on this computer is too old to change the avatar. Update Tenon there first.",
+  "avatar.outdated": "Tenon on that computer is too old to change the avatar. Update it there first.",
   "avatar.saveFailed": "Couldn't change the avatar. The previous one is back",
   "avatar.createFailed": "Domo was created, but its avatar wasn't set. Choose one in Domo settings",
 });

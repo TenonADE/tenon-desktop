@@ -167,7 +167,7 @@ export async function withDesktop(
   try {
     owner.listen(join(home, "owner.sock"));
     await once(owner, "listening");
-    // 本机的原生设置可能自动放行写入，审批就不会出现。只为本次真实进程指定需要审批的模式。
+    // 本机的原生设置可能自动批准写入，审批就不会出现。只为本次真实进程指定需要审批的模式。
     const strict: Record<string, string> = {
       codex: `codex -c 'sandbox_mode="read-only"' -c 'approval_policy="on-request"'`,
       claude: "claude --permission-mode default",

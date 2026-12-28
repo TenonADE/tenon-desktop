@@ -43,13 +43,13 @@ it("新对话开头写明来源，内容默认收起；原对话已删除时没�
   const sections: ContextSection[] = [{ kind: "recentMessages", count: 1, omitted: 0, estimatedTokens: 5, text: "原文" }];
   const card = (fromSessionId: string) =>
     words(<HandoffCard sessionId="next" item={{ type: "handoff", id: "h", status: "completed", fromSessionId, sections, estimatedTokens: 1_200 }} />);
-  expect(card("s")).toBe("接着「旧对话」继续带上了之前的对话约 1.2K token打开原对话");
+  expect(card("s")).toBe("接着“旧对话”继续带上了之前的对话约 1.2K token打开原对话");
   expect(card("gone")).toBe("接着另一个对话继续，它已经打不开了带上了之前的对话约 1.2K token");
 });
 
 it("原对话末尾和任务卡写明去向，目标已删除时不能点", () => {
   const to = (toSessionId: string) => renderToStaticMarkup(<HandoffTo sessionId="s" item={{ type: "handoffTo", id: "t", status: "completed", toSessionId }} />);
-  expect(to("next")).toContain("已交给「新对话」接着做");
+  expect(to("next")).toContain("已交给“新对话”接着做");
   expect(to("next")).not.toContain("disabled=");
   expect(to("gone")).toContain("已交给另一个对话接着做，它已经打不开了");
   expect(to("gone")).toContain("disabled=");
@@ -57,5 +57,5 @@ it("原对话末尾和任务卡写明去向，目标已删除时不能点", () =
     type: "delegation", id: "work", turnId: "t", status: "running", task: "跑测试", notification: "after_turn", takenOverBy: "next",
     delegation: { type: "Delegation", id: "d1", parentSessionId: "s", childSessionId: "child", state: "running" },
   } as unknown as DelegationItem;
-  expect(words(<DelegationCard sessionId="s" item={item} />)).toContain("现在由「新对话」接手");
+  expect(words(<DelegationCard sessionId="s" item={item} />)).toContain("现在由“新对话”接手");
 });

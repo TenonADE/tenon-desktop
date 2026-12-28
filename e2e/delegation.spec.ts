@@ -27,7 +27,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       const picker = page.getByRole("button", { name: "Lead", exact: true });
       await picker.click();
       const target = page.getByRole("menuitemradio", { name: /^worker\/e2e/ });
-      await expect(target).toContainText("探测中");
+      await expect(target).toContainText("检测中");
       daemon.send("fail-discovery");
       await expect(target).toContainText("失败：worker offline");
       await page.keyboard.press("Escape");
@@ -40,7 +40,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       // CLI 发起委派，发起会话里的卡片随回执更新。
       const delegation = tenon(home, "delegate", "--from", parent.id, "--runtime", worker, "--task", "核对 README 中的测试命令。");
       expect(delegation).toMatchObject({ type: "Delegation", parentSessionId: parent.id, childSessionId: expect.any(String) });
-      const card = page.getByRole("button", { name: "交给 Worker" });
+      const card = page.getByRole("button", { name: "委派给 Worker" });
       await expect(card).toContainText("已完成");
       await expect(card).toContainText("权限：自动");
       await expect(card).toContainText("结果：完成：核对 README 中的测试命令。");
@@ -53,7 +53,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
 
       // 受托会话是连上之后才建的，点卡片后补进侧栏并显示来源。
       await card.click();
-      const source = page.locator(".tn-feed").getByRole("button", { name: "来自「请同事核对测试命令」的交办" });
+      const source = page.locator(".tn-feed").getByRole("button", { name: "来自“请同事核对测试命令”的委派" });
       await expect(source).toHaveCount(1);
       await expect(source).toBeVisible();
       await expect(page.getByText("完成：核对 README 中的测试命令。", { exact: true })).toBeVisible();
@@ -74,17 +74,17 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       await page.keyboard.press("Escape");
       await send(page, "接着核对构建命令");
       await expect(page.getByText("完成：接着核对构建命令", { exact: true })).toBeVisible();
-      await page.getByRole("region", { name: "接着「请同事核对测试命令」继续" }).getByRole("button", { name: "打开原对话" }).click();
+      await page.getByRole("region", { name: "接着“请同事核对测试命令”继续" }).getByRole("button", { name: "打开原对话" }).click();
       await expect(page.locator("header").getByText("Lead")).toBeVisible();
-      const carried = page.getByRole("region", { name: "接着「请同事核对测试命令」继续" });
-      await page.getByRole("button", { name: "已交给「接着核对构建命令」接着做" }).click();
+      const carried = page.getByRole("region", { name: "接着“请同事核对测试命令”继续" });
+      await page.getByRole("button", { name: "已交给“接着核对构建命令”接着做" }).click();
       await expect(carried).toBeVisible();
       await expect(page.locator("header").getByText("Worker")).toBeVisible();
       await shot(page, "delegation-handoff");
 
       // 只有没回来的任务由新对话接手，从任务卡能跳过去。
       await carried.getByRole("button", { name: "打开原对话" }).click();
-      const taken = page.getByRole("button", { name: "现在由「接着核对构建命令」接手" });
+      const taken = page.getByRole("button", { name: "现在由“接着核对构建命令”接手" });
       await expect(taken).toHaveCount(1);
       await expect(card.last()).toContainText("进行中");
       await shot(page, "delegation-taken-over");

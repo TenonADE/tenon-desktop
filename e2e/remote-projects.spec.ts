@@ -103,7 +103,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       await createAgent(page, dialog, "两边的发布");
       await send(page, "交给另一台电脑");
       await expect(page.getByRole("main").getByText("完成：已交给另一台电脑", { exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "交给 Lead · b-host" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "委派给 Lead · b-host" })).toBeVisible();
       await expect.poll(() => sessions(homeB).some((s) => s.delegatedFrom?.delegationId === "far" && s.projectId === project.id)).toBe(true);
       expect(existsSync(join(home, "plugin-data", "memory"))).toBe(true);
       expect(existsSync(join(homeB, "plugin-data", "memory"))).toBe(false);

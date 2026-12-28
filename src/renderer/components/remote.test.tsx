@@ -45,7 +45,7 @@ const slice = (patch: Partial<SessionSlice>): SessionSlice => ({ ...emptySlice("
 const online = { connection: { status: "open" as const }, runtimes: [local], remoteRuntimes };
 const message: UserMessageItem = { type: "userMessage", id: "u", turnId: "t2", status: "completed", text: "补测试" };
 
-it("放行按钮同时写明这一档和自动放行，不能选档的 Agent 也能开关自动放行", () => {
+it("权限按钮同时写明这一档和自动批准，不能选档的 Agent 也能开关自动批准", () => {
   const capabilities = { ...local.capabilities, permissionModes: ["approval-required" as const, "full-access" as const] };
   const show = (patch: Partial<Session>, runtimes = [{ ...local, capabilities }]) => {
     seed({ ...online, runtimes, selectedId: "s", sessions: { s: slice({ session: { ...session, remote: undefined, runtimeId: local.id, ...patch } }) } });
@@ -53,8 +53,8 @@ it("放行按钮同时写明这一档和自动放行，不能选档的 Agent 也
   };
   const config = { permissionMode: "full-access" as const };
   expect(show({ config })).toContain('aria-label="完全访问"');
-  expect(show({ config, unattended: true })).toContain('aria-label="完全访问 · 自动放行"');
-  expect(show({ unattended: true }, [{ ...local, capabilities: { ...capabilities, permissionModes: [] } }])).toContain('aria-label="跟随 Agent · 自动放行"');
+  expect(show({ config, unattended: true })).toContain('aria-label="完全访问 · 自动批准"');
+  expect(show({ unattended: true }, [{ ...local, capabilities: { ...capabilities, permissionModes: [] } }])).toContain('aria-label="跟随 Agent · 自动批准"');
 });
 
 describe("在其他电脑上运行的会话", () => {
@@ -168,7 +168,7 @@ describe("唤醒轮", () => {
     expect(render()).toContain("bg-mine");
     for (const [origin, label] of [
       [{ kind: "plugin", pluginId: "probe" }, "插件 probe"],
-      [{ kind: "delegation", delegationId: "d" }, "派出的任务请求批准"],
+      [{ kind: "delegation", delegationId: "d" }, "委派的任务请求批准"],
       [{ kind: "session", sessionId: "parent" }, "来自其他对话"],
       [{ kind: "session", sessionId: "s" }, "来自“未命名对话”"],
     ] as const) {
@@ -193,7 +193,7 @@ describe("唤醒轮", () => {
     });
     expect(renderToStaticMarkup(<DelegatedFrom sessionId="s" />)).toBe("");
     const delegatedFirst = renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />);
-    expect(delegatedFirst).toContain("来自「并行跑基准」的交办");
+    expect(delegatedFirst).toContain("来自“并行跑基准”的委派");
     expect(delegatedFirst).toContain("跑一遍基准");
     expect(delegatedFirst).not.toContain("bg-mine");
     const userFollowUp = renderToStaticMarkup(<MessageEntry item={second} sessionId="s" />);
@@ -207,7 +207,7 @@ describe("唤醒轮", () => {
         s: slice({ session: { ...session, delegatedFrom: { sessionId: "p", delegationId: "d1" } }, items: [] }),
       },
     });
-    expect(renderToStaticMarkup(<DelegatedFrom sessionId="s" />)).toContain("来自「并行跑基准」的交办");
+    expect(renderToStaticMarkup(<DelegatedFrom sessionId="s" />)).toContain("来自“并行跑基准”的委派");
 
     // 跨电脑 delegatedFrom 写明发起电脑并保留点击回到发起对话的提示。
     seed({
@@ -215,7 +215,7 @@ describe("唤醒轮", () => {
         s: slice({ session: { ...session, delegatedFrom: { sessionId: "remote-parent", delegationId: "d2", peerId: PEER, deviceId: "a-host" } }, items: [first] }),
       },
     });
-    expect(renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />)).toContain("来自 a-host 的交办，点击回到发起的对话");
+    expect(renderToStaticMarkup(<MessageEntry item={first} sessionId="s" />)).toContain("来自 a-host 的委派，点击回到发起的对话");
 
     // 已知那台电脑上的对话时写明电脑和标题，后来补的话也一样；别的电脑上 ID 相同的不算。
     const from = { sessionId: "remote-parent", delegationId: "d2", peerId: PEER, deviceId: "a-host" };
@@ -230,8 +230,8 @@ describe("唤醒轮", () => {
       useApp.getInitialState().hosts[PEER] = createHost({ id: PEER, name: "MacBook" });
       return [first, more].map((item) => renderToStaticMarkup(<MessageEntry item={item} sessionId="s" />));
     };
-    for (const html of render(PEER)) expect(html).toContain("来自 MacBook 上「并行跑基准」的交办");
-    for (const html of render("other")) expect(html).toContain("来自 MacBook 的交办，点击回到发起的对话");
+    for (const html of render(PEER)) expect(html).toContain("来自 MacBook 上“并行跑基准”的委派");
+    for (const html of render("other")) expect(html).toContain("来自 MacBook 的委派，点击回到发起的对话");
 
     // replyFrom（如话题首句或代回复）画成来源卡。
     const replied: UserMessageItem = { ...first, replyFrom: "p" };
@@ -289,7 +289,7 @@ describe("唤醒轮", () => {
     });
     useApp.getInitialState().hosts[PEER] = createHost({ id: PEER, name: "MacBook" });
     const delegatedHtml = renderToStaticMarkup(<MessageEntry item={rich} sessionId="s" />);
-    expect(delegatedHtml).toContain("来自「并行跑基准」的交办");
+    expect(delegatedHtml).toContain("来自“并行跑基准”的委派");
     assertRich(delegatedHtml);
 
     const injected: UserMessageItem = { ...rich, origin: { kind: "session", sessionId: "p" } };

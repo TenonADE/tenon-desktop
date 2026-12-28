@@ -24,7 +24,7 @@ const chosen = (config: SessionConfig): Mode | "" => config.planMode ? "plan" : 
 /** “完全访问”确认过一次就不再问，记在客户端本地。 */
 const CONFIRMED_KEY = "tenon:full-access-confirmed";
 
-/** 输入框当前对着的任务的放行方式和自动放行。 */
+/** 输入框当前对着的任务的权限和自动批准。 */
 export function PermissionMenu() {
   const t = useT();
   const { runtime, config } = useTarget();
@@ -38,7 +38,7 @@ export function PermissionMenu() {
   );
 }
 
-/** 选放行方式。常驻显示当前这一档，完全访问标红。开着自动放行时后面多一个图标，完全访问时一起标红，其他档是绿色。提示和读屏名称里写明。 */
+/** 选权限。常驻显示当前这一档，完全访问标红。开着自动批准时后面多一个图标，完全访问时一起标红，其他档是绿色。提示和读屏名称里写明。 */
 export function PermissionField({ runtime, config, unset, cycle, note, unattended, onChange }: {
   runtime: Runtime; config: SessionConfig;
   /** 没选时不跟随 Agent 的默认档，改按这里写明的规则。 */
