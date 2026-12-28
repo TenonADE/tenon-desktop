@@ -1,8 +1,9 @@
 // 在一次性 Windows runner 实际安装后验证。只用临时数据，不访问模型账号。
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { join, dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron } from "@playwright/test";
@@ -18,12 +19,14 @@ const entry = join(daemon, "dist/cli.js");
 const node = { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8", timeout: 70000, windowsHide: true };
 function cli(...args) { return JSON.parse(execFileSync(exe, [entry, ...args], node)); }
 async function launch() {
+  console.log("Starting installed desktop");
   const app = await _electron.launch({ executablePath: exe, args: ["--user-data-dir=" + join(home, "profile")], env, timeout: 60000 });
   try {
     const page = await app.firstWindow({ timeout: 45000 });
     assert.equal(await app.evaluate(({ app }) => app.getVersion()), version);
     await page.locator("body").waitFor();
-    await page.waitForFunction(() => !!window.tenon && document.querySelectorAll("button").length > 2);
+    await page.waitForFunction(() => !!window.tenon && document.querySelectorAll("button").length > 2, undefined, { timeout: 30000 });
+    console.log("Window and preload ready");
     for (let i = 0; i < 90 && !existsSync(join(home, "runtime/current")); i++) await delay(1000);
     assert.ok(existsSync(join(home, "runtime/current")), "Packaged daemon did not start");
     const status = cli("daemon", "status");
@@ -31,12 +34,25 @@ async function launch() {
     assert.ok(existsSync(join(home, "data/tenon.db")));
     console.log("Installed Tenon", version, "daemon", status.version, "pid", status.pid);
     return status;
-  } finally { await app.close(); }
+  } finally {
+    console.log("Closing window");
+    await app.close();
+  }
 }
 try {
+  console.log("Checking bundled plugins and native WebRTC");
   assert.equal(readdirSync(join(daemon, "dist/builtins")).length, 7);
   assert.ok(!existsSync(join(daemon, "node_modules/@anthropic-ai/claude-agent-sdk")));
   execFileSync(exe, ["-e", 'require("node-datachannel")'], { ...node, cwd: daemon });
+  const { executable } = await import(pathToFileURL(join(daemon, "dist/runtime/stdio.js")).href);
+  const cliRoot = join(process.env.RUNNER_TEMP, "tenon-cli");
+  for (const name of ["codex", "claude"]) {
+    const binary = executable(name, cliRoot);
+    assert.ok(binary, `Missing Windows executable for ${name}`);
+    const text = execFileSync(binary, ["--version"], { encoding: "utf8", timeout: 30000 });
+    assert.match(text, /\d+\.\d+\.\d+/);
+    console.log("Windows CLI found:", name, text.trim());
+  }
   const first = await launch();
   const project = join(home, "中文项目");
   mkdirSync(project);
@@ -51,7 +67,8 @@ try {
   assert.equal(cli("daemon", "status").running, false);
   console.log("Real daemon IPC, project, restart and shutdown verified");
 } catch (error) {
-  // 宿主机只有本次冒烟的临时目录，打印启动失败的固定错误，不上传日志或账户文件。
+  console.error(error.message);
+  // 在临时目录重试 CLI 以显示启动错误。
   try {
     const status = cli("daemon", "status");
     console.error("Daemon running:", status.running);

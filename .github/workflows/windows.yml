@@ -54,16 +54,29 @@ jobs:
         working-directory: desktop
         shell: pwsh
         run: ./scripts/windows-build.ps1 -Version $env:TENON_VERSION
-      - name: Install and verify using an isolated profile
+      - name: Prepare local CLI probes outside the installer
+        shell: pwsh
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP/tenon-cli" --no-audit --no-fund --ignore-scripts @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358
+          if ($LASTEXITCODE) { throw 'CLI download failed' }
+      - name: Install the NSIS package
+        timeout-minutes: 3
         working-directory: desktop
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $installer = Resolve-Path "dist/Tenon-$env:TENON_VERSION-windows-x64.exe"
           $install = Join-Path $env:RUNNER_TEMP 'TenonTestInstall'
-          $p = Start-Process -FilePath $installer -ArgumentList "/S /D=$install" -PassThru -Wait
+          $p = Start-Process -FilePath $installer -ArgumentList "/S /D=$install" -PassThru
+          if (!$p.WaitForExit(90000)) { throw "NSIS installation timed out" }
           if ($p.ExitCode -ne 0) { throw "Installation failed ($($p.ExitCode))" }
-          node scripts/windows-smoke.mjs "$install/Tenon.exe" $env:TENON_VERSION
+          Get-Item "$install/Tenon.exe"
+      - name: Check installed Windows app and IPC
+        working-directory: desktop
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          node scripts/windows-smoke.mjs "$env:RUNNER_TEMP/TenonTestInstall/Tenon.exe" $env:TENON_VERSION
           if ($LASTEXITCODE) { throw 'Installed app smoke check failed' }
       - name: Upload verified installer
         uses: actions/upload-artifact@v7
