@@ -55,8 +55,11 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
   const out: ThreadItem[] = [];
   const turns = new Map<string, TurnRows>();
   let turn: TurnRows | undefined;
+  // 提问由回答卡片显示，不再列出对应的工具。MCP 表单的上级是实际调用的工具，照常列出。
+  const asking = new Set(items.flatMap((item) => (item.type === "question" && !item.elicitation ? [item.parentItemId] : [])));
 
   for (const item of items) {
+    if (asking.has(item.id)) continue;
     if (item.turnId !== undefined) {
       turn = turns.get(item.turnId);
       if (!turn) {

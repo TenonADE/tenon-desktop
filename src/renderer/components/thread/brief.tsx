@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { lineCount } from "@/lib/text";
 import { compact } from "@/lib/usage";
 import { pluginName, sessionHost, useApp } from "@/state/store";
 import { Markdown } from "./markdown";
@@ -93,9 +94,6 @@ export function ContextSections({ sections, sessionId }: { sections: readonly Co
   );
 }
 
-/** 按卡片最宽时每行约 48 个汉字估算行数，外文字母算半个。 */
-const lineCount = (text: string) => text.split("\n").reduce((sum, line) =>
-  sum + (line.trim() ? Math.ceil([...line].reduce((width, char) => width + (char.charCodeAt(0) > 0x2e7f ? 1 : 0.5), 0) / 48) : 0), 0);
 /** 超过这么多行就先收起，收起后露出 6 行，见 .tn-clamp。 */
 const LONG = 9;
 

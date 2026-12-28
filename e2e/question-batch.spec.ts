@@ -12,6 +12,8 @@ const input = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const card = (page: Page) => main(page).getByRole("region", { name: /个问题等你回答$/ });
 const question = (page: Page, name: string) => card(page).getByRole("group", { name });
 const button = (page: Page, name: string) => card(page).getByRole("button", { name, exact: true });
+/** 回答后收成的一行，name 是没展开时看到的字。 */
+const answered = (page: Page, name: string) => main(page).getByRole("button", { name, exact: true });
 const hint = (page: Page) => main(page).getByRole("button", { name: /个问题等你回答$/ });
 
 async function say(page: Page, text: string) {
@@ -94,7 +96,8 @@ test("提问卡 · 逐题选、再点取消、自己输入，只答一部分也�
     await expect(who.getByRole("textbox")).toHaveValue("管理员，加上财务两个人");
 
     await button(page, "发送 2 个回答").click();
-    await expect(main(page).getByText("回答了 2 题，跳过 1 题")).toBeVisible();
+    await answered(page, "回答了 2 题，跳过 1 题：CSV；管理员，加上财务两个人").click();
+    await expect(main(page).getByRole("term").first()).toHaveText("首版支持哪种格式？");
     await expect(main(page).getByRole("definition")).toHaveText(["CSV", "跳过", "管理员，加上财务两个人"]);
     await expect(main(page).getByText(/^Q: /)).toHaveCount(0);
     await expect(card(page)).toHaveAccessibleName("2 个问题等你回答");
@@ -105,7 +108,7 @@ test("提问卡 · 逐题选、再点取消、自己输入，只答一部分也�
     await shot(page, "question-batch-next-dark");
 
     await button(page, "全部按推荐").click();
-    await expect(main(page).getByText("已回答", { exact: true })).toBeVisible();
+    await answered(page, "已回答：7 天；遮住").click();
     await expect(main(page).getByRole("definition")).toHaveText(["CSV", "跳过", "管理员，加上财务两个人", "7 天", "遮住"]);
     await expect(main(page).getByText("都定了，我整理一下就交给主对话。")).toBeVisible();
     await expect(input(page)).toHaveAttribute("placeholder", /聊清楚/);
@@ -118,6 +121,7 @@ test("提问卡 · 其余按推荐保留已选的并直接发出，另写的话�
     await question(page, "2. 数据很多时怎么导出？").getByText("当场下载").click();
     await input(page).fill("先做最简单的版本。");
     await button(page, "其余按推荐").click();
+    await answered(page, "已回答：CSV；当场下载；只限管理员").click();
     await expect(main(page).getByRole("definition")).toHaveText(["CSV", "当场下载", "只限管理员"]);
     await expect(main(page).getByText("先做最简单的版本。", { exact: true })).toBeVisible();
     await expect(input(page)).toHaveValue("");
@@ -126,7 +130,7 @@ test("提问卡 · 其余按推荐保留已选的并直接发出，另写的话�
     // 从输入框发送也带上已选的。
     await question(page, "1. 导出的文件保留多久？").getByText("30 天").click();
     await say(page, "月底要对账。");
-    await expect(main(page).getByText("回答了 1 题，跳过 1 题")).toBeVisible();
+    await expect(answered(page, "回答了 1 题，跳过 1 题：30 天")).toBeVisible();
     await expect(main(page).getByText("月底要对账。", { exact: true })).toBeVisible();
   });
 });
@@ -196,7 +200,7 @@ test("提问卡 · 窄窗口：取舍换行，记录单列", async () => {
     }
     await shot(page, "question-batch-narrow");
     await button(page, "发送 1 个回答").click();
-    await expect(main(page).getByText("回答了 1 题，跳过 2 题")).toBeVisible();
+    await answered(page, "回答了 1 题，跳过 2 题：CSV").click();
     await expect(card(page)).toBeInViewport();
     await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
     await shot(page, "question-batch-narrow-record");
@@ -304,7 +308,7 @@ test("真实 daemon · 提问卡：经 MCP 提问，回答和另写的话一起�
       // 选一题，在输入框另写一句，一起发出。
       await question(page, "1. 域名用哪个？").getByText("换新的").click();
       await say(page, "旧域名保留一年。");
-      await expect(main(page).getByText("回答了 1 题，跳过 1 题")).toBeVisible();
+      await answered(page, "回答了 1 题，跳过 1 题：换新的").click();
       await expect(main(page).getByRole("definition")).toHaveText(["换新的", "跳过"]);
       await expect(main(page).getByText("旧域名保留一年。", { exact: true })).toBeVisible();
       const received = "Q: 域名用哪个？\nA: 换新的\nQ: 什么时候切换？\nA: (no answer)\n\n旧域名保留一年。";
@@ -322,7 +326,7 @@ test("真实 daemon · 提问卡：经 MCP 提问，回答和另写的话一起�
       await expect(button(page, "全部按推荐")).toBeEnabled();
       await expect(needs).toHaveText("1 件需要你");
       await button(page, "全部按推荐").click();
-      await expect(main(page).getByText("已回答", { exact: true })).toBeVisible();
+      await answered(page, "已回答：沿用现在的；周末").click();
       await expect(main(page).getByRole("definition")).toHaveText(["换新的", "跳过", "沿用现在的", "周末"]);
       await expect(main(page).getByText("完成：收到 " + JSON.stringify("Q: 域名用哪个？\nA: 沿用现在的\nQ: 什么时候切换？\nA: 周末"), { exact: true })).toBeVisible();
       await expect(card(page)).toHaveCount(0);

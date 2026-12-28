@@ -2,7 +2,9 @@
 import type { DiffContent, SessionItem, ToolItem, ToolKind, ToolLocation } from "@tenonade/protocol";
 import { joinList, t } from "../i18n";
 import type { StepItem } from "./group-timeline";
+import { mainCommand, unwrapShell } from "./shell";
 import { tenonTool } from "./tenon-tools";
+import { excerpt, lineCount } from "./text";
 
 const labelOf = (step: StepItem) => (step.type === "tool" ? tenonTool(step) : undefined);
 
@@ -34,12 +36,21 @@ export function stepFiles(step: StepItem): ToolLocation[] {
   return pathsOf(step).map((path) => step.locations.find((location) => location.path === path) ?? { path });
 }
 
+/** 思考分成标题和点开后的正文。整行加粗或带 # 的首行是标题，正文不再重复它。只有一句短话时没有正文。 */
+export function thoughtParts(text: string): { title: string; body: string } {
+  const full = text.trim();
+  const line = firstLine(full);
+  const rest = full.slice(line.length).trim();
+  const heading = /^(?:#{1,6}\s.*|\*\*[^*]+\*\*)$/.test(line.trim());
+  return { title: excerpt(line), body: heading ? rest : rest || lineCount(line) > 1 ? full : "" };
+}
+
 /** 这一步的对象：命令、文件、查询词、Tenon 工具的说法或标题。 */
 export function stepDetail(step: StepItem, root?: string): string {
-  if (step.type === "reasoning") return firstLine(step.text).replace(/^[#*\s]+|\*+$/g, "");
+  if (step.type === "reasoning") return thoughtParts(step.text).title;
   const label = labelOf(step);
   if (label) return label;
-  if (step.kind === "execute") return firstLine(step.command ?? step.title);
+  if (step.kind === "execute") return firstLine(step.command ? mainCommand(unwrapShell(step.command)) : step.title);
   if (step.kind === "search" || step.kind === "fetch") return inputText(step) ?? step.title;
   return joinList(stepFiles(step).map(({ path }) => relativePath(path, root))) || step.title;
 }
@@ -72,8 +83,7 @@ export interface SummaryPart {
 
 export interface StepsSummary {
   parts: SummaryPart[];
-  failed: number;
-  /** 最近三步的图标，按实际调用顺序，重复调用也计入。 */
+  /** 最多三种，不重复，按首次出现的顺序。思考不算，除非只有思考。 */
   icons: ToolKind[];
   /** 最近一个还没结束的步骤。 */
   current?: StepItem;
@@ -119,10 +129,29 @@ export function summarizeSteps(steps: readonly StepItem[]): StepsSummary {
   if (others.length === 1) parts.push({ text: t("steps.otherOne", { title: stepDetail(others[0]!) }) });
   if (others.length > 1) parts.push({ text: t("steps.others", { count: others.length }) });
 
-  const current = steps.findLast(stepRunning);
   const failed = steps.filter((step) => step.status === "failed").length;
-  if (parts.length === 0 && failed === 0 && !current) parts.push({ text: t("steps.thought") });
-  return { parts, failed, icons: steps.slice(-3).map(kindOf), ...(current ? { current } : {}) };
+  if (failed > 0) parts.push({ text: t("steps.failed", { count: failed }) });
+  const current = steps.findLast(stepRunning);
+  if (parts.length === 0 && !current) {
+    const title = steps.length === 1 && stepDetail(steps[0]!);
+    parts.push(...(title ? [{ text: t("steps.did.think") }, { text: title }] : [{ text: t("steps.thought") }]));
+  }
+  const kinds = [...new Set(steps.map(kindOf))].filter((kind) => kind !== "think").slice(0, 3);
+  return { parts, icons: kinds.length > 0 ? kinds : ["think"], ...(current ? { current } : {}) };
+}
+
+/** 一段步骤从什么时候算起：第一步开始的时刻，往后推掉等用户批准的时间。同时在等的几步只算一次。 */
+export function stepsSince(steps: readonly StepItem[], decidedAt: Readonly<Record<string, number>>): number | undefined {
+  const first = steps[0]!.startedAt;
+  if (first === undefined) return undefined;
+  let since = first;
+  let counted = first;
+  for (const { id, startedAt = Infinity } of steps) {
+    const decided = decidedAt[id] ?? 0;
+    since += Math.max(0, decided - Math.max(startedAt, counted));
+    if (decided > startedAt) counted = Math.max(counted, decided);
+  }
+  return since;
 }
 
 /** 当前这一轮正在做什么，取最后一个还没结束的条目。 */

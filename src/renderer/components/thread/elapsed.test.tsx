@@ -95,9 +95,12 @@ describe("每轮用时", () => {
 });
 
 describe("步骤用时", () => {
+  const text = (...steps: unknown[]) => renderToStaticMarkup(
+    <ThreadContext value={{ sessionId: "s", hold: () => {}, liveTurns: [] }}><StepTime steps={steps as never} /></ThreadContext>).replace(/<[^>]*>/g, "");
+  beforeEach(() => show({}));
   const time = (times: { startedAt?: number; endedAt?: number }, status = "completed") => {
     const step = { type: "tool", id: "x", turnId: "t", status, kind: "execute", title: "跑", command: "pnpm test", rawInput: null, locations: [], content: [], ...times };
-    return renderToStaticMarkup(<StepTime step={step as never} />).replace(/<[^>]*>/g, "");
+    return text(step);
   };
   it("满一秒才写，进行中从开始时算起", () => {
     expect(time({ startedAt: NOW - 31_000, endedAt: NOW })).toBe("31 秒");
@@ -108,10 +111,18 @@ describe("步骤用时", () => {
   it("等过批准的从批准时算起", () => {
     show({ decidedAt: { x: NOW - 3_000 } });
     const step = { type: "tool", id: "x", turnId: "t", status: "running", kind: "execute", title: "跑", rawInput: null, locations: [], content: [], startedAt: NOW - 60_000 };
-    const text = (node: unknown) => renderToStaticMarkup(
-      <ThreadContext value={{ sessionId: "s", hold: () => {}, liveTurns: [] }}><StepTime step={node as never} /></ThreadContext>).replace(/<[^>]*>/g, "");
     expect(text(step)).toBe("3 秒");
     expect(text({ ...step, status: "completed", endedAt: NOW })).toBe("3 秒");
+    // 一段里先跑了 10 秒，再等 57 秒批准，跑 3 秒。
+    const before = { ...step, id: "w", status: "completed", startedAt: NOW - 70_000, endedAt: NOW - 60_000 };
+    expect(text(before, step)).toBe("13 秒");
+    expect(text(before, { ...step, status: "completed", endedAt: NOW })).toBe("13 秒");
+  });
+  it("一段的总用时从第一步开始到最后一步结束，最后一步没有结束时间时不写", () => {
+    const step = (startedAt: number, endedAt?: number) => ({ type: "reasoning", id: String(startedAt), turnId: "t", status: "completed", text: "", startedAt, endedAt });
+    expect(text(step(NOW - 80_000, NOW - 20_000), step(NOW - 70_000, NOW - 60_000))).toBe("1 分 00 秒");
+    expect(text(step(NOW - 900, NOW - 500), step(NOW - 400, NOW))).toBe("");
+    expect(text(step(NOW - 9_000, NOW - 5_000), step(NOW - 5_000))).toBe("");
   });
   it("已结束却没有结束时间，或没有开始时间时不写", () => {
     expect(time({ startedAt: NOW - 5_000 }, "cancelled")).toBe("");

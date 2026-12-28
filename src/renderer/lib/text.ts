@@ -23,6 +23,10 @@ export const excerpt = (markdown: string) =>
   markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/^\s*(#+|>|[-*]|\d+\.)\s+/gm, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*`]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
 
+/** 按卡片最宽时每行约 48 个汉字估算行数，外文字母算半个。 */
+export const lineCount = (text: string) => text.split("\n").reduce((sum, line) =>
+  sum + (line.trim() ? Math.ceil([...line].reduce((width, char) => width + (char.charCodeAt(0) > 0x2e7f ? 1 : 0.5), 0) / 48) : 0), 0);
+
 // 和协议的 emoji 格式一致，其他写法 daemon 不收。
 const EMOJI = new RegExp("^(?:\\p{RGI_Emoji}|[\\p{Extended_Pictographic}&&\\p{Emoji}])$", "v");
 

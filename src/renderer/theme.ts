@@ -1,4 +1,4 @@
-// 渲染层的外观状态。深浅由主进程的 nativeTheme 控制，这里把主题写成 CSS 变量，把字号写在 <html data-size>。
+// 渲染层的外观状态。深浅由主进程的 nativeTheme 控制，这里把主题写成 CSS 变量，把字号和工具图标写在 <html data-size data-tool-icons>。
 import { create } from "zustand";
 import { DEFAULT_THEME, themeCss, type ImportThemeResult, type ThemePreference, type ThemeState } from "../shared/theme";
 
@@ -26,6 +26,7 @@ function applyTheme(state: ThemeState): void {
   dataset.wall = state.background;
   if (state.size === "standard") delete dataset.size;
   else dataset.size = state.size;
+  dataset.toolIcons = state.toolIcons;
   useTheme.setState(state);
 }
 

@@ -1,7 +1,7 @@
 import type { ToolItem, ToolKind } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import type { StepItem } from "./group-timeline";
-import { currentActivity, elapsedText, fileChanges, relativePath, stepText, summarizeSteps } from "./steps";
+import { currentActivity, elapsedText, fileChanges, relativePath, stepText, summarizeSteps, thoughtParts } from "./steps";
 
 let next = 0;
 const tool = (kind: ToolKind, extra: Partial<ToolItem> = {}): ToolItem => ({
@@ -23,21 +23,29 @@ describe("步骤摘要", () => {
     expect(summary.parts).toEqual([
       { text: "运行了 2 条命令" },
       { text: "编辑了 a.ts、b.ts 及另外 2 个文件", additions: 19, deletions: 4 },
+      { text: "1 项失败" },
     ]);
-    expect(summary.failed).toBe(1);
-    expect(summary.icons).toEqual(["edit", "edit", "edit"]);
+    expect(summary.icons).toEqual(["execute", "edit"]);
   });
 
-  it("摘要按发生顺序保留最近三步，重复调用和思考各占一个图标", () => {
-    expect(summarizeSteps([run("ls")]).icons).toEqual(["execute"]);
-    expect(summarizeSteps([think("想"), run("ls"), run("pwd")]).icons).toEqual(["think", "execute", "execute"]);
-    expect(summarizeSteps([run("ls"), think("想"), tool("read"), tool("search"), run("pwd", { status: "running" })]).icons)
-      .toEqual(["read", "search", "execute"]);
+  it("图标每种一个，按首次出现的顺序最多三个，思考不算，除非只有思考", () => {
+    const icons = (...steps: StepItem[]) => summarizeSteps(steps).icons;
+    expect(icons(think("想"), run("ls"), run("pwd"))).toEqual(["execute"]);
+    expect(icons(tool("search"), run("ls"), tool("search"), tool("read"), tool("edit"))).toEqual(["search", "execute", "read"]);
+    expect(icons(think("想"), run("pwd", { status: "running" }))).toEqual(["execute"]);
+    expect(icons(think("想"), think("再想"))).toEqual(["think"]);
+  });
+
+  it("只有一步思考时直接写内容，多步或没有内容时不写", () => {
+    expect(texts([think("**核对测试改动**\n\n先看用例。")])).toEqual(["思考", "核对测试改动"]);
+    expect(texts([think("a"), think("b")])).toEqual(["思考了一下"]);
+    expect(texts([think("")])).toEqual(["思考了一下"]);
+    expect(texts([think("想", "running")])).toEqual([]);
   });
 
   it("失败的编辑只计入失败，不算改过文件", () => {
     const summary = summarizeSteps([edit("a.ts", 1, 1, { status: "failed" })]);
-    expect(summary).toMatchObject({ parts: [], failed: 1 });
+    expect(summary.parts).toEqual([{ text: "1 项失败" }]);
   });
 
   it("读取按文件去重，搜索和网页按次数", () => {
@@ -50,7 +58,6 @@ describe("步骤摘要", () => {
     expect(texts([tool("other", { title: "TodoWrite" })])).toEqual(["调用了 TodoWrite"]);
     expect(texts([tool("other"), tool("switch_mode")])).toEqual(["调用了 2 次其他工具"]);
     expect(summarizeSteps([tool("edit")]).parts).toEqual([{ text: "编辑了 1 个文件" }]);
-    expect(texts([think("a")])).toEqual(["思考了一下"]);
   });
 
   it("还没结束的步骤单独给出，不计入已完成", () => {
@@ -85,6 +92,20 @@ describe("Tenon 自己的工具", () => {
 });
 
 describe("单个步骤的说法", () => {
+  it("命令去掉外壳和准备语句，解析不了时原样显示", () => {
+    expect(stepText(run("/opt/homebrew/bin/zsh -lc 'set -e\nexport A=1\npnpm test'"))).toBe("运行了 pnpm test");
+    expect(stepText(run("zsh -lc 'set -e"))).toBe("运行了 zsh -lc 'set -e");
+  });
+
+  it("思考的标题不带 Markdown 记号，正文不重复标题，只有一句时没有正文", () => {
+    expect(thoughtParts("**Fitting the `time` label**")).toEqual({ title: "Fitting the time label", body: "" });
+    expect(thoughtParts("## 看用例\n\n先看 **失败** 的。")).toEqual({ title: "看用例", body: "先看 **失败** 的。" });
+    expect(thoughtParts("先看用例")).toEqual({ title: "先看用例", body: "" });
+    expect(thoughtParts("先看用例\n再改").body).toBe("先看用例\n再改");
+    // 一行放不下的长段落要能点开看全。
+    expect(thoughtParts("长".repeat(60)).body).toBe("长".repeat(60));
+  });
+
   it("命令、文件、查询词各取对应内容，项目内用相对路径", () => {
     expect(stepText(run("pnpm test\nsecond", { status: "running" }))).toBe("正在运行 pnpm test");
     expect(stepText(tool("read", { locations: [{ path: "/repo/src/a.ts" }] }), "/repo")).toBe("读取了 src/a.ts");

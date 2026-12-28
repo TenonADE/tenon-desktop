@@ -38,6 +38,11 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await expect.poll(() => color("--tn-accent-default")).not.toBe("#116ab6");
     await choose("紫");
     await expect.poll(() => color("--tn-accent-default")).toBe("#6a55c4");
+    const icon = preview.locator("[data-tool]");
+    const colored = await icon.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await choose("灰色");
+    await expect(page.locator("html")).toHaveAttribute("data-tool-icons", "gray");
+    expect(await icon.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(colored);
     await choose("大");
     await expect(page.locator("html")).toHaveAttribute("data-size", "large");
     await shot(page, "appearance-light-purple");
@@ -84,6 +89,7 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await reopened.getByRole("button", { name: "设置", exact: true }).click();
     await reopened.getByRole("button", { name: "外观" }).click();
     await expect(reopened.getByRole("radio", { name: "森林" })).toBeChecked();
+    await expect(reopened.getByRole("radio", { name: "灰色" })).toBeChecked();
     await reopened.getByRole("radio", { name: "晴空" }).click();
     await expect(reopened.getByRole("radio", { name: "浅色" })).toBeChecked();
     await reopened.getByRole("button", { name: "移除主题“森林”" }).click();

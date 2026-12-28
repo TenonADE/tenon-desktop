@@ -1,7 +1,8 @@
-// 提问：待回答时是输入框上方的表单，回答后在消息流里留一张卡，保留问题和答案。
+// 提问：待回答时是输入框上方的表单，回答后在消息流里收成一行，点开看原问题。
+import { Collapsible } from "@base-ui/react/collapsible";
 import { canRespondToItem, type QuestionItem } from "@tenonade/protocol";
 import { CheckCircleIcon, CheckIcon, ClockIcon, XCircleIcon } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cardFieldClass, inputClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
@@ -9,7 +10,8 @@ import { answerQuestion } from "@/state/actions";
 import { answeredElsewhere, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { elicitationAnswer } from "./elicitation-card";
-import { cardClass, WaitingRow } from "./row";
+import { cardClass, IconChip, OpenCaret, openRowClass, WaitingRow } from "./row";
+import { Fold, useExpanded } from "./scope";
 import type { Translate } from "../../../shared/i18n";
 
 function answerText(item: QuestionItem, t: Translate): string {
@@ -20,20 +22,45 @@ function answerText(item: QuestionItem, t: Translate): string {
   return [...labels, answer.text].filter(Boolean).join(t("common.sep"));
 }
 
+/** 已经回答的提问：一行写回答，点开后回答不再截断，下面是原问题。 */
+export function AnsweredRow({ id, label, answer, children }: { id: string; label: string; answer: string; children: ReactNode }) {
+  const t = useT();
+  const [open, setOpen] = useExpanded(id);
+  return (
+    <Collapsible.Root open={open} onOpenChange={setOpen} className="text-ui text-fg-muted">
+      <Collapsible.Trigger className={cn(openRowClass, "transition-colors hover:text-fg")}>
+        <IconChip><CheckCircleIcon className="text-status-success" /></IconChip>
+        <span className="min-w-0 truncate group-data-[panel-open]:py-1 group-data-[panel-open]:break-words group-data-[panel-open]:whitespace-pre-wrap">
+          {answer ? t("question.answer", { label, answer }) : label}
+        </span>
+        <OpenCaret />
+      </Collapsible.Trigger>
+      <Fold><div className="selectable ml-after-chip pb-1">{children}</div></Fold>
+    </Collapsible.Root>
+  );
+}
+
 export function QuestionCard({ item }: { item: QuestionItem }) {
   const t = useT();
   const device = useApp((state) => answeredElsewhere(state, item.answeredOn));
   if (item.status === "pending" && !item.submission) return <WaitingRow />;
   const expired = item.status === "expired";
   const answer = answerText(item, t);
+  const from = item.elicitation && t("mcp.from", { name: item.elicitation.serverName });
+  if (!item.submission && !expired) {
+    return (
+      <AnsweredRow id={item.id} label={device ? t("question.answeredOn", { name: device }) : t("question.answered")} answer={answer}>
+        {from && <p className="text-fg-subtle">{from}</p>}
+        <p className="whitespace-pre-wrap">{item.prompt}</p>
+      </AnsweredRow>
+    );
+  }
   return (
     <div className={cn(cardClass, "selectable p-3")}>
       <div className="flex items-center gap-2 font-medium text-fg [&_svg]:size-icon [&_svg]:shrink-0">
-        {item.submission ? <ClockIcon className="text-fg-subtle" /> : expired ? <XCircleIcon className="text-fg-subtle" /> : <CheckCircleIcon className="text-status-success" />}
-        <span>{item.submission ? t(expired ? "question.unconfirmed" : "question.sending") : expired ? t("common.expired") : device ? t("question.answeredOn", { name: device }) : t("question.answered")}</span>
-        {item.elicitation && (
-          <span className="min-w-0 truncate font-normal text-fg-subtle">{t("mcp.from", { name: item.elicitation.serverName })}</span>
-        )}
+        {item.submission ? <ClockIcon className="text-fg-subtle" /> : <XCircleIcon className="text-fg-subtle" />}
+        <span>{item.submission ? t(expired ? "question.unconfirmed" : "question.sending") : t("common.expired")}</span>
+        {from && <span className="min-w-0 truncate font-normal text-fg-subtle">{from}</span>}
       </div>
       <div className="pt-1 pl-after-icon">
         <div className="text-ui whitespace-pre-wrap text-fg-subtle">{item.prompt}</div>

@@ -1,11 +1,12 @@
-// 工具条目展开后的内容：命令、输出、改动和引用分段，每段可单独复制。
+// 工具条目展开后的内容：命令和输出合成一段，改动、图片和引用各一段。
 import type { DiffContent, RefContent, ToolItem } from "@tenonade/protocol";
+import { unwrapShell } from "./shell";
 import { tenonToolName } from "./tenon-tools";
 
 export type ToolSection =
   | { type: "memory"; id: string; text: string; projectId?: string }
-  | { type: "command"; text: string; cwd?: string }
-  | { type: "output"; text: string; exitCode?: number }
+  /** 命令去掉了 shell 外壳，退出码只在不为 0 时给出。没有命令的工具只有输出。 */
+  | { type: "run"; command?: string; cwd?: string; output: string; exitCode?: number }
   | { type: "diff"; diff: DiffContent }
   | { type: "image"; name: string; itemId: string; contentIndex?: number }
   | { type: "link"; link: RefContent };
@@ -47,18 +48,19 @@ export function toolSections(item: ToolItem, images = false): ToolSection[] {
     const chars = Array.from(text);
     return chars.length === 1024 ? chars.slice(0, 512).join("") + "\n…\n" + chars.slice(512).join("") : text;
   }
+  const { command, cwd, exitCode } = item;
   if (item.kind === "execute") {
-    if (item.command) sections.push({ type: "command", text: item.command, ...(item.cwd ? { cwd: item.cwd } : {}) });
-    if (item.output || item.exitCode !== undefined) {
-      sections.push({
-        type: "output", text: preview(item.output ?? "").replace(/\n$/, ""),
-        ...(item.exitCode !== undefined ? { exitCode: item.exitCode } : {}),
-      });
+    // 命令之外的说明（例如被拒绝的原因）接在输出后面。
+    const output = [item.output ?? "", ...item.content.map((content) => (content.type === "markdown" ? content.text : ""))]
+      .filter(Boolean).map((text) => preview(text).replace(/\n$/, "")).join("\n\n");
+    if (command || output || exitCode) {
+      sections.push({ type: "run", ...(command && { command: unwrapShell(command) }), ...(command && cwd && { cwd }), output, ...(exitCode && { exitCode }) });
     }
   }
   for (const [index, content] of item.content.entries()) {
-    if (content.type === "markdown") sections.push({ type: "output", text: preview(content.text) });
-    else if (content.type === "diff") sections.push({ type: "diff", diff: content });
+    if (content.type === "markdown") {
+      if (item.kind !== "execute" && content.text) sections.push({ type: "run", output: preview(content.text) });
+    } else if (content.type === "diff") sections.push({ type: "diff", diff: content });
     else if (content.uri.startsWith("tenon-image:")) {
       if (images && item.status === "completed") sections.push({ type: "image", itemId: item.id, name: content.title, contentIndex: index });
     } else sections.push({ type: "link", link: content });

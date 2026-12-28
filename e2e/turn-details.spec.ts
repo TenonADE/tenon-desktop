@@ -6,7 +6,8 @@ import { chooseOption, seedLanguage, send, withDesktop } from "./desktop";
 const shots = "/tmp/tn-w3-small";
 mkdirSync(shots, { recursive: true });
 const shot = (page: Page, name: string) => page.screenshot({ path: join(shots, name + ".png"), animations: "disabled" });
-const time = (page: Page) => page.locator("[data-step-time]").filter({ hasText: /\d/ });
+/** 展开后各步的用时。 */
+const time = (page: Page) => page.locator(".tn-step [data-step-time]").filter({ hasText: /\d/ });
 
 async function open(page: Page, title: string) {
   await page.getByRole("button", { name: /^(搜索|Search)$/ }).click();
@@ -41,6 +42,52 @@ test("模拟 daemon · 步骤和每轮用时：进行中每秒走，做完固定
     await expect(page.getByText("已中断", { exact: true })).toBeVisible();
     await expect(page.locator("[data-turn-stats]").last()).toHaveText(/^\d\d:\d\d · 用时 \d 秒/);
     await shot(page, "turn-interrupted-light");
+  });
+});
+
+test("模拟 daemon · 过程行：总用时、思考直接写内容、长命令先收起、一块只有一个复制按钮", async () => {
+  await withDesktop("mock", async (start, _home, electron) => {
+    const page = await start();
+    await send(page, "演示过程行");
+    const feed = page.locator(".tn-feed");
+    // 只有一步思考，没有更多正文，不能点开。
+    const thought = feed.getByRole("button", { name: "思考 核对测试改动 4 秒" });
+    await expect(thought).toBeDisabled();
+    const group = feed.getByRole("button", { name: /^运行了 2 条命令/ });
+    await expect(group.locator("[data-step-time]")).toHaveText("57 秒");
+    await group.click();
+    const steps = page.locator(".tn-step");
+    await expect(steps).toHaveCount(4);
+    await expect(steps.first().getByRole("button")).toBeDisabled();
+
+    // 标题是第一条真正执行的命令，超过 4 行的完整命令先收起，复制到的是去掉外壳的全文。
+    await steps.nth(1).getByRole("button", { name: /^运行了 for d in/ }).click();
+    await expect(steps.nth(1)).toContainText("目录 /tmp/tasks");
+    await expect(steps.nth(1)).toContainText("~/tasks/feat-steps");
+    await expect(steps.nth(1)).not.toContainText("退出码");
+    await expect(steps.nth(1)).not.toContainText("pipefail");
+    const copy = steps.nth(1).getByRole("button", { name: "复制命令和输出" });
+    await expect(copy).toHaveCSS("opacity", "0");
+    await steps.nth(1).getByText("~/tasks/feat-steps").hover();
+    await expect(copy).toHaveCSS("opacity", "1");
+    await copy.click();
+    await expect.poll(() => electron().evaluate((app) => app.clipboard.readText())).toMatch(/^set -e -o pipefail\n[^]*new\n\n\$ tsc[^]*feat-steps$/);
+    await steps.nth(1).getByRole("button", { name: "完整命令 · 5 行" }).click();
+    await expect(steps.nth(1)).toContainText("pipefail");
+
+    // 思考的正文按 Markdown 显示，失败的一步用红色图标并写出退出码。
+    await steps.nth(2).getByRole("button").click();
+    await expect(steps.nth(2).getByText("时间", { exact: true })).toBeVisible();
+    await expect(steps.nth(2)).not.toContainText("**");
+    await expect(steps.nth(3).locator("[data-tool=failed]")).toBeVisible();
+    await steps.nth(3).getByRole("button").click();
+    await expect(steps.nth(3)).toContainText("退出码 1");
+    await page.waitForTimeout(400);
+    await shot(page, "step-rows-light");
+    await page.evaluate(() => window.tenon!.setTheme({ appearance: "dark" }));
+    await page.evaluate(() => { document.documentElement.dataset.toolIcons = "gray"; });
+    await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(true);
+    await shot(page, "step-rows-dark-gray");
   });
 });
 

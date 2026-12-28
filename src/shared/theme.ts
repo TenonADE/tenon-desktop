@@ -8,6 +8,8 @@ export type Appearance = "system" | Mode;
 export type Tone = "graphite" | "navy";
 /** 字号，行高和图标一起换档。 */
 export type TextSize = "small" | "standard" | "large";
+/** 步骤图标的圆底：按工具种类着色，或统一用灰色。 */
+export type ToolIcons = "color" | "gray";
 /** 整窗背景。 */
 export type Background = "theme" | "plain" | "image";
 export type BuiltinTheme = keyof typeof builtinThemes;
@@ -28,6 +30,7 @@ export interface ThemePreference {
   appearance: Appearance;
   tone: Tone;
   size: TextSize;
+  toolIcons: ToolIcons;
   /** `#rrggbb`，null 表示用主题自己的强调色。 */
   accent: string | null;
   /** 内置主题的名字，或导入的主题的 ID。 */
@@ -48,12 +51,13 @@ export interface ThemeState extends ThemePreference {
 
 export type ImportThemeResult = { ok: true; state: ThemeState; ignored: string[] } | { ok: false; error: string };
 
-export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "graphite", size: "standard", accent: null, themeId: "sky", background: "theme", veil: 25 };
+export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "graphite", size: "standard", toolIcons: "color", accent: null, themeId: "sky", background: "theme", veil: 25 };
 export const DEFAULT_THEME: ThemeState = { ...DEFAULT_PREFERENCE, themes: [], theme: null, hasImage: false };
 
 export const isAppearance = (value: unknown): value is Appearance => value === "system" || value === "light" || value === "dark";
 export const isTone = (value: unknown): value is Tone => value === "graphite" || value === "navy";
 export const isTextSize = (value: unknown): value is TextSize => value === "small" || value === "standard" || value === "large";
+export const isToolIcons = (value: unknown): value is ToolIcons => value === "color" || value === "gray";
 export const isBackground = (value: unknown): value is Background => value === "theme" || value === "plain" || value === "image";
 export const isVeil = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 80;
 export const isBuiltin = (value: unknown): value is BuiltinTheme => typeof value === "string" && Object.hasOwn(builtinThemes, value);

@@ -80,7 +80,7 @@ const actionLabel = (id: string, t: Translate) => t(id === "accept" ? "elicitati
 function answerSummary(item: QuestionItem, t: Translate, form?: McpForm): string {
   const action = item.answer?.selected[0];
   if (!item.answer || item.secret) return "";
-  if (action !== "accept") return action ? actionLabel(action, t) : t("question.answered");
+  if (action !== "accept") return action ? actionLabel(action, t) : "";
   if (!form) return t("elicitation.confirmed");
   const content = item.answer.mcpContent ?? {};
   const parts = Object.entries(content).map(([key, value]) => {
