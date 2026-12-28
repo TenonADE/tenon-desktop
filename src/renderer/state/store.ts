@@ -111,6 +111,8 @@ export interface HostState extends HostInfo {
   /** 总管自动整理对话的阈值，100 为关闭。 */
   autoRefreshPercent?: number;
   instructionSettings?: InstructionSettings;
+  /** 启动 Agent 时是否带上系统代理。 */
+  systemProxy?: boolean;
   /** 没读到时省略。 */
   partners?: Partner[];
   /** 这台电脑的更新，见 peer-updates。 */

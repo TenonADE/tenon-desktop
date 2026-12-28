@@ -220,6 +220,23 @@ test("模拟 daemon · relay：预填域名，基础中继免密钥，完整中�
   });
 });
 
+test("模拟 daemon · 系统代理按电脑分别开关，默认打开", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await expect(computer(page, "MacBook")).toBeVisible();
+    const settings = await openSettings(page, "Agent");
+    const which = page.getByRole("combobox", { name: "设置哪台电脑" });
+    const proxy = settings.getByRole("checkbox", { name: "使用系统代理" });
+    await expect(proxy).toBeChecked();
+    await proxy.click();
+    await expect(proxy).not.toBeChecked();
+    await chooseOption(page, which, /^MacBook/);
+    await expect(proxy).toBeChecked();
+    await chooseOption(page, which, /^本机/);
+    await expect(proxy).not.toBeChecked();
+  });
+});
+
 test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
