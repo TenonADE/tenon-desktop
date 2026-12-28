@@ -1,4 +1,4 @@
-import { CaretDownIcon, CaretUpIcon, GitBranchIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretUpIcon, GitBranchIcon } from "@/components/ui/icons.gen";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";

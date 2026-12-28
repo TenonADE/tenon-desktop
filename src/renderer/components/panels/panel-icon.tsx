@@ -5,7 +5,7 @@ import {
   HardDrivesIcon, ImageIcon, KeyIcon, LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, MonitorIcon, NetworkIcon, PackageIcon, PlayIcon,
   PlusMinusIcon, PulseIcon, RobotIcon, ShieldIcon, SparkleIcon, StackIcon, TableIcon, TagIcon, TerminalWindowIcon, TrashIcon, TrayIcon,
   TreeStructureIcon, UserIcon, WarningIcon, WrenchIcon, type Icon as IconType, type IconWeight,
-} from "@phosphor-icons/react";
+} from "@/components/ui/icons.gen";
 
 const ICONS: Record<PluginIcon, IconType> = {
   activity: PulseIcon, alert: WarningIcon, book: BookOpenIcon, bot: RobotIcon, box: CubeIcon, bug: BugIcon, calendar: CalendarIcon,

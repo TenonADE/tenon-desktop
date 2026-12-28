@@ -1,7 +1,7 @@
 // 固定在输入框上方的确认区：审批、委派授权、提问、MCP 表单和网址。多件待处理时一次显示一件，可以前后切换。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ApprovalGrant, ApprovalItem, DelegationItem, QuestionItem, ToolItem } from "@tenonade/protocol";
-import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@/components/ui/icons.gen";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button, buttonVariants } from "@/components/ui/button";

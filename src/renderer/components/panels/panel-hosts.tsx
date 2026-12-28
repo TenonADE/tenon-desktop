@@ -103,8 +103,17 @@ export class PanelHosts {
   }
 }
 
-// 直接取 HostIcon 和 LocalMark 的绘制结果，保留自定义颜色和表情，不向网页传 HTML。
+// 直接取 HostIcon 和 LocalMark 的绘制结果，不向网页传 HTML。网页读不到这里的文件，图片要转成 data URL。
 function iconURL(element: Element) {
+  if (element instanceof HTMLImageElement) {
+    // 还没加载完，加载后会重新同步。
+    if (!element.naturalWidth) return "";
+    const canvas = document.createElement("canvas");
+    canvas.width = element.naturalWidth;
+    canvas.height = element.naturalHeight;
+    canvas.getContext("2d")!.drawImage(element, 0, 0);
+    return canvas.toDataURL();
+  }
   const color = getComputedStyle(element).color;
   const svg = element instanceof SVGElement ? element.outerHTML.replace(' xmlns="http://www.w3.org/2000/svg"', "") :
     `<svg viewBox="0 0 16 16"><text x="8" y="13" text-anchor="middle" font-size="14">${element.innerHTML}</text></svg>`;
@@ -125,10 +134,13 @@ export function HostChannels({ channels, pluginId, viewId }: { channels: PanelHo
       return { id, name: host.name, icon: iconURL(row.firstElementChild!), localMark, status: availability(host, pluginId, viewId) };
     }), pluginId, viewId, locale);
     sync();
+    const row = icons.current!;
+    row.addEventListener("load", sync, true);
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
     dark.addEventListener("change", sync);
     const unwatch = useTheme.subscribe(sync);
     return () => {
+      row.removeEventListener("load", sync, true);
       dark.removeEventListener("change", sync);
       unwatch();
     };

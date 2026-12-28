@@ -1,4 +1,4 @@
-import { ClockIcon, LightningIcon, PaperclipIcon, PencilSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { ClockIcon, LightningIcon, PaperclipIcon, PencilSimpleIcon, XIcon } from "@/components/ui/icons.gen";
 import { attachmentLabel } from "@/components/attachment";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";

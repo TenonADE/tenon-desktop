@@ -1,5 +1,5 @@
 import { Collapsible } from "@base-ui/react/collapsible";
-import { CaretRightIcon } from "@phosphor-icons/react";
+import { CaretRightIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useT } from "@/i18n";

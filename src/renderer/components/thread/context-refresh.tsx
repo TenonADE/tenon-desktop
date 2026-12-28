@@ -1,5 +1,5 @@
 import type { ContextRefreshItem } from "@tenonade/protocol";
-import { StackIcon } from "@phosphor-icons/react";
+import { StackIcon } from "@/components/ui/icons.gen";
 import { useT } from "@/i18n";
 import { compact } from "@/lib/usage";
 import { BriefCard, ContextSections, Note } from "./brief";

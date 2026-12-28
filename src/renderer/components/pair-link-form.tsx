@@ -1,5 +1,5 @@
 // 粘贴一次性邀请的表单。邀请只留在组件状态里，提交后清空，不写日志。
-import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
+import { EyeIcon, EyeSlashIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";

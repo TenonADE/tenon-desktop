@@ -1,6 +1,6 @@
 // 插件页：两列卡片列出已安装的插件，点卡片进入详情；本机可从目录安装。
 import type { PluginInfo, PluginPreview } from "@tenonade/protocol";
-import { ArrowLeftIcon, FolderOpenIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, FolderOpenIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { HostPicker } from "@/components/computers/host-picker";
 import { Button } from "@/components/ui/button";

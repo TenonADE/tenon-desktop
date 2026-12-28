@@ -1,6 +1,6 @@
 // 指针在任务行上停留后出现的预览卡。整个列表共用一张，换行时只换内容。
 import { PreviewCard } from "@base-ui/react/preview-card";
-import { CheckCircleIcon, CircleDashedIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, CircleDashedIcon } from "@/components/ui/icons.gen";
 import { HarnessMark } from "@/components/harness-mark";
 import { HostIcon, HostPlace } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
@@ -36,7 +36,7 @@ function Preview({ id }: { id: string }) {
   return (
     <>
       <div className="flex min-w-0 items-center gap-1.5 text-fg-subtle [&_svg]:size-icon [&_svg]:shrink-0">
-        <HostIcon hostId={hostId} />
+        <HostIcon hostId={hostId} className="size-icon" />
         <HostPlace hostId={hostId} name={computer ?? ""} rest={` · ${place}`} />
       </div>
       <div className="my-1 line-clamp-2 text-ui font-medium text-fg">{titleOf(session)}</div>

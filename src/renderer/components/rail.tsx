@@ -1,5 +1,5 @@
 import type { PluginIcon } from "@tenonade/protocol";
-import { CaretDownIcon, GearSixIcon, ListChecksIcon, NotePencilIcon, PuzzlePieceIcon, TreeStructureIcon, type Icon as IconType } from "@phosphor-icons/react";
+import { CaretDownIcon, ChatsIcon, GearSixIcon, NotePencilIcon, PuzzlePieceIcon, TreeStructureIcon, type Icon as IconType } from "@/components/ui/icons.gen";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Kbd } from "@/components/ui/kbd";
@@ -106,7 +106,7 @@ function TasksButton() {
   }
   return (
     <RailButton
-      icon={ListChecksIcon} label={t("sidebar.tasks")} description={badge ? t("needs.count", { count: badge }) : undefined}
+      icon={ChatsIcon} label={t("sidebar.tasks")} description={badge ? t("needs.count", { count: badge }) : undefined}
       active={!full && (!!selectedId || topic)} onClick={openTasks}
     >
       {badge > 0 && (

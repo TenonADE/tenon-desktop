@@ -1,6 +1,6 @@
 // 自定义下拉选择器，替换原生 <select>，保持键盘导航与无障碍角色。
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { CaretUpDownIcon, CheckIcon } from "@phosphor-icons/react";
+import { CaretUpDownIcon, CheckIcon } from "@/components/ui/icons.gen";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 

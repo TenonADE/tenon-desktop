@@ -1,4 +1,4 @@
-import { ArticleIcon } from "@phosphor-icons/react";
+import { ArticleIcon } from "@/components/ui/icons.gen";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/composer/popover";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";

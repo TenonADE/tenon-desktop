@@ -1,5 +1,5 @@
 // Agent 的品牌图标。路径和配色的来源与许可证见仓库根目录的 NOTICE，商标归各自所有者。
-import { RobotIcon } from "@phosphor-icons/react";
+import { RobotIcon } from "@/components/ui/icons.gen";
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 

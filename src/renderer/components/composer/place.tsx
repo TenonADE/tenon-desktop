@@ -1,5 +1,5 @@
 import type { ManagedRemoteProject, Project } from "@tenonade/protocol";
-import { CaretDownIcon, ChatCircleIcon, FolderPlusIcon, PuzzlePieceIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, ChatCircleIcon, FolderPlusIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
@@ -54,7 +54,7 @@ function ComputerPicker() {
   return (
     <Menu>
       <MenuTrigger disabled={creating} render={<ToolButton strip />} aria-label={t("input.computer", { name })} aria-description={localNote(current)} title={t("input.computer", { name })}>
-        <HostIcon hostId={current} />
+        <HostIcon hostId={current} className="size-icon" />
         <span className="max-w-32 truncate @max-[480px]:hidden">{name}</span>
         <LocalMark hostId={current} />
         <CaretDownIcon className="size-icon-sm!" />
@@ -66,7 +66,7 @@ function ComputerPicker() {
             const online = host.connection.status === "open";
             return (
               <MenuRadioItem key={host.id} value={host.id} disabled={!online} closeOnClick className="data-disabled:opacity-45">
-                <HostIcon hostId={host.id} className="text-fg-muted" />
+                <HostIcon hostId={host.id} />
                 <span className="max-w-56 min-w-0 truncate">{host.name}</span>
                 <LocalMark hostId={host.id} />
                 {!online && <span className="ml-auto text-meta text-fg-subtle">{t("peer.state.offline")}</span>}
@@ -91,7 +91,7 @@ export function Computer() {
     <span className={stripClass}>
       <Tooltip content={t("input.computer", { name })}>
         <span aria-label={t("input.computer", { name })} role="img" className="flex max-w-40 items-center gap-1.5">
-          <HostIcon hostId={host?.id} />
+          <HostIcon hostId={host?.id} className="size-icon" />
           <span className="truncate @max-[480px]:hidden">{name}</span>
         </span>
       </Tooltip>
@@ -112,7 +112,7 @@ export function TaskProject() {
     if (!managed.length) return null;
     return (
       <span aria-label={t("composer.managed")} role="group" title={managed.join(t("common.listSep"))} className={stripClass}>
-        <ProjectIcon />
+        <ProjectIcon className="size-icon" />
         <span className="truncate">{managedLabel(managed)}</span>
       </span>
     );
@@ -121,7 +121,7 @@ export function TaskProject() {
   const scratch = isScratch(project);
   return (
     <span title={project.path} className={stripClass}>
-      <ProjectIcon project={project} />
+      <ProjectIcon project={project} className="size-icon" />
       <span className="truncate">{scratch ? t("sessions.noProject") : project.name}</span>
     </span>
   );
@@ -130,7 +130,7 @@ export function TaskProject() {
 function ProjectButton({ label, project, none }: { label: string; project?: Project; none?: boolean }) {
   return (
     <>
-      {none ? <ChatCircleIcon /> : <ProjectIcon project={project} />}
+      {none ? <ChatCircleIcon /> : <ProjectIcon project={project} className="size-icon" />}
       <span className="max-w-48 truncate">{label}</span>
       <CaretDownIcon className="size-icon-sm!" />
     </>

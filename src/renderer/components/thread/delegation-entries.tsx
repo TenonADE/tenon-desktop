@@ -2,7 +2,7 @@
 // 跨机委派直接打开目标会话，A 上只显示待办数量，审批和回答都到目标机上处理。
 import type { DelegatedFrom as DelegationOrigin, Delegation, DelegationItem, DelegationReceipt, DelegationState, ResultSummary } from "@tenonade/protocol";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { ArrowBendUpLeftIcon, CaretDownIcon, CaretRightIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { ArrowBendUpLeftIcon, CaretDownIcon, CaretRightIcon, PaperPlaneTiltIcon, WarningCircleIcon } from "@/components/ui/icons.gen";
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";

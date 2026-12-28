@@ -1,7 +1,7 @@
 // 步骤展开后的内容：命令和输出合成一块，改动、记忆各一块，每块一个复制按钮。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { DiffContent } from "@tenonade/protocol";
-import { CaretRightIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, CheckIcon, CopyIcon } from "@/components/ui/icons.gen";
 import { useEffect, useState, type ReactNode } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastError } from "@/components/ui/toast";

@@ -1,7 +1,7 @@
 // 任务概览的内容，由几段组成，没有内容的段不显示。卡片和弹层共用。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { DelegationItem, SessionItem, SubagentItem, ToolItem } from "@tenonade/protocol";
-import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, HandshakeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, FileTextIcon, GaugeIcon, HandshakeIcon, PaperPlaneTiltIcon, RobotIcon, TerminalWindowIcon } from "@/components/ui/icons.gen";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HarnessMark } from "@/components/harness-mark";
@@ -56,7 +56,7 @@ function Section({ id, title, value, children }: { id: string; title: string; va
   );
 }
 
-/** 一行：左边单色图标，中间内容，右边数值。给了 onClick 才能点。 */
+/** 一行：左边图标，中间内容，右边数值。给了 onClick 才能点。 */
 function Row({ icon, label, title, value, onClick, children }: {
   icon: ReactNode; label?: string; title?: string; value?: ReactNode; onClick?: (() => void) | undefined; children: ReactNode;
 }) {
@@ -108,9 +108,9 @@ function Info({ sessionId }: { sessionId: string }) {
     <Section id="info" title={t("overview.info")}>
       {project && (
         <>
-          <Row icon={<ProjectIcon project={project} />} label={t(managed ? "composer.managed" : "overview.project")}>{managed ?? (scratch ? t("sessions.noProject") : project.name)}</Row>
+          <Row icon={<ProjectIcon project={project} className="size-icon" />} label={t(managed ? "composer.managed" : "overview.project")}>{managed ?? (scratch ? t("sessions.noProject") : project.name)}</Row>
           <Row
-            icon={<ProjectIcon open />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
+            icon={<ProjectIcon open className="size-icon" />} label={t(local ? "overview.openFolder" : "overview.path")} title={project.path}
             onClick={local ? () => void openFolder(project.path) : undefined}
             value={local && <ArrowSquareOutIcon aria-hidden className="size-icon-sm opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
           >
@@ -118,7 +118,7 @@ function Info({ sessionId }: { sessionId: string }) {
           </Row>
         </>
       )}
-      <Row icon={<HostIcon hostId={hostId} />} label={t("overview.computer")}><span className="truncate">{computer}</span><LocalMark hostId={hostId} className="ml-1.5" /></Row>
+      <Row icon={<HostIcon hostId={hostId} className="size-icon" />} label={t("overview.computer")}><span className="truncate">{computer}</span><LocalMark hostId={hostId} className="ml-1.5" /></Row>
       <Row icon={<HarnessMark name={assistant} />} label={t("overview.assistant")}
         value={findModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? defaultModelName(runtime)}>
         {assistant}
@@ -191,7 +191,7 @@ function DelegationRow({ item }: { item: DelegationItem }) {
   const { text, tone: color } = delegationStatus(item, t);
   return (
     <Row
-      icon={target ? <HostIcon hostId={targetHost} /> : <PaperPlaneTiltIcon />} value={<span className={color}>{text}</span>}
+      icon={target ? <HostIcon hostId={targetHost} className="size-icon" /> : <PaperPlaneTiltIcon />} value={<span className={color}>{text}</span>}
       title={[delegationName(delegation, runtime, target, t), item.reason].filter(Boolean).join("\n")}
       onClick={delegation.childSessionId ? () => {
         leave();

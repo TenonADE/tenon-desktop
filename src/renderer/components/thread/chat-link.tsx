@@ -1,5 +1,5 @@
 // 回复里指向其他对话的链接，写作 tenon://delegation/<ID> 或 tenon://session/<ID>。
-import { CheckIcon } from "@phosphor-icons/react";
+import { CheckIcon } from "@/components/ui/icons.gen";
 import { createContext, useContext, type ReactNode } from "react";
 import { StatusMark } from "@/components/sidebar/status-slot";
 import { useT } from "@/i18n";

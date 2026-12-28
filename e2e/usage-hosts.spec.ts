@@ -75,6 +75,9 @@ test("用量 · 两个 daemon 合计、取消勾选、重新勾选和离线", as
       await expect(panel.getByRole("row", { name: /工作站/ })).toContainText("55,348");
       const localRow = panel.getByRole("row", { name: /笔记本/ });
       await expect(localRow).toContainText("12");
+      const computerIcon = localRow.locator(".computer img").first();
+      await expect(computerIcon).toHaveAttribute("src", /^data:image\/png;base64,/);
+      expect(await computerIcon.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(96);
       const mark = localRow.getByRole("img", { name: "本机" });
       await expect(mark).toHaveAttribute("title", "本机");
       await expect(panel.getByRole("table").getByRole("img", { name: "本机" })).toHaveCount(1);

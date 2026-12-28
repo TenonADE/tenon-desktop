@@ -1,6 +1,6 @@
 // 设置里的 Agent 列表与二级详情页：探测状态与刷新、3 档额度展示、CLI 检查更新和更新、可用模型列表。
 import type { QuotaWindow, Runtime, RuntimeUpdateInfo } from "@tenonade/protocol";
-import { ArrowsClockwiseIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CaretRightIcon } from "@/components/ui/icons.gen";
 import { useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Bar, percent } from "@/components/composer/usage";

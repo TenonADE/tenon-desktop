@@ -1,5 +1,5 @@
 import type { HandoffPreview } from "@tenonade/protocol";
-import { ArrowsLeftRightIcon } from "@phosphor-icons/react";
+import { ArrowsLeftRightIcon } from "@/components/ui/icons.gen";
 import { useEffect, useState } from "react";
 import { ContextSections } from "@/components/thread/brief";
 import { Button } from "@/components/ui/button";

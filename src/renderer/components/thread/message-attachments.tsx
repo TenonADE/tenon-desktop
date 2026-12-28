@@ -1,4 +1,4 @@
-import { DownloadSimpleIcon, ImageBrokenIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, ImageBrokenIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState } from "react";
 import { FileIcon, formatSize, isImage } from "@/components/attachment";
 import { openImage, save } from "@/components/lightbox";

@@ -1,5 +1,5 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { WarningCircleIcon } from "@phosphor-icons/react";
+import { WarningCircleIcon } from "@/components/ui/icons.gen";
 import type { ImportableSession, ListImportableSessionsResult } from "@tenonade/protocol";
 import { useEffect, useRef, useState } from "react";
 import { Pill } from "@/components/ui/pill";

@@ -1,4 +1,4 @@
-import { CaretDownIcon } from "@phosphor-icons/react";
+import { CaretDownIcon } from "@/components/ui/icons.gen";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
@@ -15,7 +15,7 @@ export function HostPicker({ ids, value, onChange }: { ids: string[]; value: str
   return (
     <Menu>
       <MenuTrigger render={<Button variant="ghost" size="sm" className="no-drag ml-auto shrink-0" />} aria-label={t("input.computer", { name })} aria-description={localNote(value)}>
-        <HostIcon hostId={value} /><span className="max-w-48 truncate">{name}</span><LocalMark hostId={value} /><CaretDownIcon className="size-icon-sm!" />
+        <HostIcon hostId={value} className="size-icon" /><span className="max-w-48 truncate">{name}</span><LocalMark hostId={value} /><CaretDownIcon className="size-icon-sm!" />
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuRadioGroup value={value} onValueChange={onChange}>
@@ -23,7 +23,7 @@ export function HostPicker({ ids, value, onChange }: { ids: string[]; value: str
             const host = hosts[id]!;
             return (
               <MenuRadioItem key={id} value={id} closeOnClick>
-                <HostIcon hostId={id} className="text-fg-muted" />
+                <HostIcon hostId={id} />
                 <span className="max-w-56 min-w-0 truncate">{host.name}</span>
                 <LocalMark hostId={id} />
                 {host.connection.status !== "open" && <span className="ml-auto text-meta text-fg-subtle">{t("peer.state.offline")}</span>}

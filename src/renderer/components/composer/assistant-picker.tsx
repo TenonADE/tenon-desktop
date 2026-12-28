@@ -1,5 +1,5 @@
 import type { ModelOptionDescriptor, Runtime, SessionConfig } from "@tenonade/protocol";
-import { ArrowsClockwiseIcon, CaretDownIcon, LightningIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CaretDownIcon, LightningIcon } from "@/components/ui/icons.gen";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { HarnessMark } from "@/components/harness-mark";

@@ -1,4 +1,4 @@
-import { ArrowUpIcon, InfoIcon, StopIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, InfoIcon, StopIcon } from "@/components/ui/icons.gen";
 import { useCallback, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { isImage } from "@/components/attachment";
@@ -223,7 +223,7 @@ export function Composer() {
                     : "bg-accent text-accent-fg hover:opacity-90 disabled:bg-field disabled:text-fg-subtle",
                 )}
               >
-                {locked ? <Spinner /> : stop ? <StopIcon weight="fill" className="size-icon-sm" /> : <ArrowUpIcon weight="fill" className="size-icon-toolbar" />}
+                {locked ? <Spinner /> : stop ? <StopIcon className="size-icon-sm fill-current" /> : <ArrowUpIcon className="size-icon-toolbar" />}
               </button>
             </div>
           </div>

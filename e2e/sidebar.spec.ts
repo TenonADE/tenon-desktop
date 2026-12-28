@@ -383,12 +383,13 @@ test("模拟 daemon · 层级对齐：每层缩进一致，行尾落在同一条
     await showAll(page);
     const side = (await nav(page).boundingBox())!.x;
     /** 行里图标左缘到侧栏内容左缘的距离。 */
-    const icon = async (scope: ReturnType<typeof nav>) => Math.round((await scope.locator("svg").first().boundingBox())!.x - side - 4);
+    const icon = async (scope: ReturnType<typeof nav>) => Math.round((await scope.locator("svg, img").first().boundingBox())!.x - side - 4);
     const local = computer(page, "本机");
     const project = local.getByRole("button", { name: "项目 tenon", exact: true });
-    expect(await icon(project)).toBe(8);
-    expect(await icon(task(local, "并行跑基准"))).toBe(30);
-    expect(await icon(task(local, "受托：跑基准"))).toBe(52);
+    // 彩色图标放大一圈，左缘多出 1 px。
+    expect(await icon(project)).toBe(7);
+    expect(await icon(task(local, "并行跑基准"))).toBe(32);
+    expect(await icon(task(local, "受托：跑基准"))).toBe(56);
     const heights = await Promise.all([local.getByRole("button", { name: "本机", exact: true }), project, task(local, "并行跑基准")].map(async (item) => (await item.boundingBox())!.height));
     expect(heights).toEqual([34, 30, 30]);
 

@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { XIcon } from "@phosphor-icons/react";
+import { XIcon } from "@/components/ui/icons.gen";
 import type { ComponentProps, ReactNode, RefObject } from "react";
 import { cn } from "@/lib/cn";
 import { Button } from "./button";

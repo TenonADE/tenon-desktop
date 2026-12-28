@@ -1,4 +1,4 @@
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from "@/components/ui/icons.gen";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toastError } from "@/components/ui/toast";

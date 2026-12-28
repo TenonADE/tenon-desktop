@@ -30,7 +30,7 @@ function Computer({ host: { id, name }, children }: { host: HostState; children:
   return (
     <div role="group" aria-label={name} className="border-line-subtle py-3 not-first:border-t">
       <div className="flex min-w-0 items-center gap-2 text-ui">
-        <HostIcon hostId={id} className="text-fg-muted" />
+        <HostIcon hostId={id} />
         <span title={name} className="min-w-0 truncate font-semibold text-fg">{name}</span>
         <LocalMark hostId={id} />
       </div>

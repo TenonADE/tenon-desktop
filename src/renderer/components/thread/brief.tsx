@@ -1,7 +1,7 @@
 // 话题、交办、交接这几种卡片共用的部分：圆图标加标题和一行说明，带过来的内容默认收起，长文先收起，遗留问题单独一块。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ContextSection } from "@tenonade/protocol";
-import { CaretDownIcon, ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, ClockIcon, WarningCircleIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";

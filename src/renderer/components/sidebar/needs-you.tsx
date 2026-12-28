@@ -1,4 +1,4 @@
-import { WarningCircleIcon } from "@phosphor-icons/react";
+import { WarningCircleIcon } from "@/components/ui/icons.gen";
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { localized, useT } from "@/i18n";

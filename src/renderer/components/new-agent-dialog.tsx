@@ -1,6 +1,6 @@
 // 新建 Domo 的弹窗：先建好，再进入它的空对话。取消则什么都不建。
 import type { AvatarUpdate, ManagedRemoteProject, SessionConfig } from "@tenonade/protocol";
-import { ArrowLeftIcon, CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, CaretDownIcon, CaretRightIcon } from "@/components/ui/icons.gen";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { AssistantOptions, useAssistantSummary } from "@/components/composer/assistant-picker";
@@ -94,7 +94,7 @@ function ComputerMenu({ host, onChange }: { host: HostState; onChange(hostId: st
             const note = !online ? "peer.state.offline" : !plugin ? item.features.topics ? "composer.noAgent" : "remoteProject.unsupported" : plugin.enabled ? undefined : "app.enableAgent";
             return (
               <MenuRadioItem key={id} value={id} disabled={!online || !plugin} closeOnClick className="data-disabled:opacity-45">
-                <HostIcon hostId={id} className="text-fg-muted" />
+                <HostIcon hostId={id} />
                 <span className="max-w-56 min-w-0 truncate">{item.name}</span>
                 <LocalMark hostId={id} />
                 {note && <span className="ml-auto text-meta text-fg-subtle">{t(note)}</span>}

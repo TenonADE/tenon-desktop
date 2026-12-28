@@ -3,7 +3,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import {
   ArrowLeftIcon, CaretDownIcon, CircleHalfIcon, FolderPlusIcon, GearSixIcon, InfoIcon, ListDashesIcon, NotePencilIcon, PuzzlePieceIcon, SidebarSimpleIcon, TreeStructureIcon,
   type Icon as IconType,
-} from "@phosphor-icons/react";
+} from "@/components/ui/icons.gen";
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
@@ -96,7 +96,7 @@ function ProjectRow({ item }: { item: PaletteProject }) {
   const several = useShownHosts().length > 1;
   return (
     <>
-      <ProjectIcon project={project} className="size-icon-toolbar shrink-0 text-fg-muted" />
+      <ProjectIcon project={project} className="size-icon-toolbar" />
       <span className="max-w-1/2 shrink-0 truncate">{item.title}</span>
       <span className="min-w-0 flex-1 truncate text-meta text-fg-subtle">{item.path}</span>
       {several && <Pill className="max-w-40 shrink-0"><HostPlace hostId={item.hostId} name={host} rest="" /></Pill>}

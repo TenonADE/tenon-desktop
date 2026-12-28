@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, CheckIcon } from "@/components/ui/icons.gen";
 import { useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 

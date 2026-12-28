@@ -1,25 +1,22 @@
-// 编辑项目：名称和头像。头像有文字、图标、表情、图片四种，背景色单独保存，规则见 ../design/SPEC.md 的“项目头像”。
+// 编辑项目：名称和头像。头像有文字、图标、表情、图片四种，规则见 ../design/SPEC.md 的“项目头像”。
 import type { Project, UpdateProject } from "@tenonade/protocol";
-import { ImageIcon } from "@phosphor-icons/react";
+import { ImageIcon } from "@/components/ui/icons.gen";
 import { useEffect, useState, type ReactNode } from "react";
+import manifest from "@/assets/objects/manifest.json";
 import { CropArea, useImagePicker, ZoomSlider } from "@/components/crop";
 import { AvatarFace } from "@/components/project-avatar";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogPopup } from "@/components/ui/dialog";
-import { BUILTIN_ICONS } from "@/components/ui/place-icons";
+import { objectImage } from "@/components/ui/place-icons";
 import { Segmented } from "@/components/ui/segmented";
-import { useT } from "@/i18n";
+import { localized, useT } from "@/i18n";
 import { centerOf, encodeAvatar, imageUrl, type CropView } from "@/lib/avatar-image";
-import { cn } from "@/lib/cn";
-import { AVATAR_COLORS, avatarColor, folderName, initials, type AvatarColor } from "@/lib/project-avatar";
+import { avatarColor, folderName, initials } from "@/lib/project-avatar";
 import { firstEmoji, graphemes } from "@/lib/text";
 import { errorText, updateDisplay } from "@/state/actions";
 import { displayLocked, type HostState } from "@/state/store";
 
 const EMOJI = [..."📊📝📚💰🛒📷🎨🎮🎵🌐📱🤖🧪🔧🚀🏠🔒🌱💡⭐🐳🍀🔥🎯"];
-type IconName = keyof typeof BUILTIN_ICONS;
-/** 电脑专用的两个不列。 */
-const ICONS = (Object.keys(BUILTIN_ICONS) as IconName[]).filter((name): name is Exclude<IconName, "laptop" | "mini-pc"> => name !== "laptop" && name !== "mini-pc");
 const KINDS = ["text", "icon", "emoji", "image"] as const;
 
 /** 四种头像各自选了什么，切换种类时都留着。 */
@@ -36,7 +33,7 @@ function lookOf({ avatar, icon }: Project): Look {
   return {
     kind: avatar?.type ?? (!icon ? "text" : builtin ? "icon" : "emoji"),
     text: avatar?.type === "text" ? avatar.text : "",
-    icon: builtin ? icon.name : ICONS[0]!,
+    icon: builtin ? icon.name : manifest.projects[0]!.items[0]!.name,
     emoji: icon?.type === "emoji" ? icon.emoji : EMOJI[0]!,
   };
 }
@@ -55,34 +52,10 @@ function Choice({ label, on, onPick, children }: { label: string; on: boolean; o
   );
 }
 
-function Colors({ value, disabled, onPick }: { value: AvatarColor | undefined; disabled: boolean; onPick(color: AvatarColor | null): void }) {
-  const t = useT();
-  return (
-    <fieldset disabled={disabled} aria-label={t("project.background")} className={cn(disabled && "opacity-40")}>
-      <p aria-hidden className="mb-2 text-meta font-semibold text-fg-subtle">{t("project.background")}</p>
-      <div className="flex items-center gap-3">
-        <button
-          type="button" aria-pressed={!value} onClick={() => onPick(null)}
-          className="h-7 rounded-full bg-field px-3.5 font-medium text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-link"
-        >
-          {t("project.backgroundAuto")}
-        </button>
-        {AVATAR_COLORS.map((color) => (
-          <button
-            key={color} type="button" aria-label={t(`project.color.${color}`)} title={t(`project.color.${color}`)} aria-pressed={value === color} onClick={() => onPick(color)}
-            style={{ background: `linear-gradient(var(--tn-avatar-${color}-from), var(--tn-avatar-${color}-to))`, outlineColor: `var(--tn-avatar-${color}-to)` }}
-            className="size-6.5 rounded-full outline-offset-2 focus-visible:outline-2 aria-pressed:outline-2"
-          />
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
 export function EditProject({ host, project, onDone }: { host: HostState; project: Project; onDone(): void }) {
   const t = useT();
   // 只记改过的项，没改的随其他端的修改更新。
-  const [edits, setEdits] = useState<{ name?: string; look?: Look; color?: AvatarColor | null }>({});
+  const [edits, setEdits] = useState<{ name?: string; look?: Look }>({});
   const [photo, setPhoto] = useState<{ image: ImageBitmap; view: CropView }>();
   const [result, setResult] = useState<Awaited<ReturnType<typeof encodeAvatar>>>();
   const [typed, setTyped] = useState("");
@@ -90,13 +63,12 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
   const [failed, setFailed] = useState<string>();
   const locked = displayLocked(host);
   const disabled = !!locked || busy;
-  // 旧版本会忽略 avatar 和 color 却回答成功，不能发。
+  // 旧版本会忽略 avatar 却回答成功，不能发。
   const rich = !!host.features.projectAvatars;
 
   const look = edits.look ?? lookOf(project);
   const change = (next: Partial<Look>) => setEdits((before) => ({ ...before, look: { ...before.look ?? lookOf(project), ...next } }));
   const saved = project.avatar?.type === "image" ? host.avatars[project.avatar.id] : undefined;
-  const picked = edits.color === undefined ? AVATAR_COLORS.find((color) => color === project.color) : edits.color ?? undefined;
   const name = edits.name ?? project.name;
   const shownName = name.trim() || folderName(project.path);
   // 对方不支持文字头像时，没选图标就是默认头像，仍列出图标供选择。
@@ -133,7 +105,6 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
       const update = {
         ...(edits.name !== undefined && name.trim() !== project.name && { name: name.trim() || null }),
         ...await avatarChange(),
-        ...(rich && edits.color !== undefined && { color: edits.color }),
       };
       if (Object.keys(update).length) await updateDisplay(host.id, project.id, update);
       onDone();
@@ -155,7 +126,7 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
           <fieldset disabled={disabled} className="min-w-0">
             <div className="mb-4 flex items-center gap-4.5">
               <AvatarFace
-                name={shownName} color={avatarColor({ path: project.path, ...(picked && { color: picked }) })} size="80px"
+                name={shownName} color={avatarColor(project.path)} size="80px"
                 {...look.kind === "icon" ? { icon: { type: "builtin", name: look.icon } } as const
                   : look.kind === "emoji" ? { icon: { type: "emoji", emoji: look.emoji } } as const
                     : look.kind === "image" ? { avatar: { type: "image", id: "" }, image: encoded ? imageUrl(encoded.data) : saved } as const
@@ -177,7 +148,7 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
               options={KINDS.filter((kind) => rich || kind === "icon" || kind === "emoji").map((kind) => ({ value: kind, label: t(`project.kind.${kind}`) }))}
               onChange={(kind) => change({ kind })}
             />
-            <div className="h-35 pt-3">
+            <div className="mb-3 h-52 pt-3">
               {panel === "text" && (
                 <>
                   <label className={fieldRow}>
@@ -192,16 +163,19 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
                 </>
               )}
               {panel === "icon" && (
-                <div role="group" aria-label={t("project.kind.icon")} className="grid grid-cols-12 gap-0.5">
-                  {ICONS.map((icon) => {
-                    const Icon = BUILTIN_ICONS[icon];
-                    const on = look.kind === "icon" && look.icon === icon;
-                    return (
-                      <Choice key={icon} label={t(`display.icon.${icon}`)} on={on} onPick={() => change({ kind: "icon", icon })}>
-                        <Icon aria-hidden weight={on ? "fill" : "regular"} className="size-5" />
-                      </Choice>
-                    );
-                  })}
+                <div className="quiet-scroll -mr-3 flex h-full flex-col gap-3 overflow-y-auto pr-3">
+                  {manifest.projects.map(({ items, ...group }) => (
+                    <div key={group.en} role="group" aria-label={localized(group)}>
+                      <p aria-hidden className="mb-1 text-meta font-semibold text-fg-subtle">{localized(group)}</p>
+                      <div className="grid grid-cols-12 gap-0.5">
+                        {items.map(({ name: icon, ...label }) => (
+                          <Choice key={icon} label={localized(label)} on={look.kind === "icon" && look.icon === icon} onPick={() => change({ kind: "icon", icon })}>
+                            <img src={objectImage(icon)} alt="" draggable={false} className="size-6" />
+                          </Choice>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
               {panel === "emoji" && (
@@ -252,14 +226,13 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
             </div>
             {picker.input}
             {picker.error && <p role="alert" className="mb-2 text-meta text-status-error">{picker.error}</p>}
-            {rich ? <Colors value={picked} disabled={look.kind === "image"} onPick={(color) => setEdits({ ...edits, color })} />
-              : !locked && <p role="note" className="text-meta text-fg-muted">{t("project.outdated")}</p>}
+            {!rich && !locked && <p role="note" className="text-meta text-fg-muted">{t("project.outdated")}</p>}
           </fieldset>
           {failed && <p role="alert" className="mt-3 text-meta text-status-error">{failed}</p>}
           <div className="mt-5 flex items-center gap-2">
             <Button
               variant="ghost" className="-ml-3" disabled={disabled}
-              onClick={() => { setPhoto(undefined); setTyped(""); picker.clearError(); setEdits({ ...edits, look: { ...lookOf(project), kind: "text", text: "" }, color: null }); }}
+              onClick={() => { setPhoto(undefined); setTyped(""); picker.clearError(); setEdits({ ...edits, look: { ...lookOf(project), kind: "text", text: "" } }); }}
             >
               {t("project.resetAvatar")}
             </Button>

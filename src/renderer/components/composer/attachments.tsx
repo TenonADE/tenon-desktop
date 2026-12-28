@@ -1,5 +1,5 @@
 // 输入框的附件：添加按钮、拖放落点和文字上方的列表。
-import { ArrowClockwiseIcon, PaperclipIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, PaperclipIcon, XIcon } from "@/components/ui/icons.gen";
 import { useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { FileIcon, formatSize, isImage } from "@/components/attachment";
 import { Spinner } from "@/components/ui/spinner";

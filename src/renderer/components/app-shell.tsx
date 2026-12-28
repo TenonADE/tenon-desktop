@@ -1,4 +1,4 @@
-import { CaretRightIcon, ChatsIcon, ShieldCheckIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, ChatsIcon, ShieldCheckIcon } from "@/components/ui/icons.gen";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";

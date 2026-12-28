@@ -1,5 +1,5 @@
 // 外观：预览、深浅、字号、主题、强调色、背景、主题文件和状态视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
-import { PaletteIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { PaletteIcon, PlusIcon, TrashIcon } from "@/components/ui/icons.gen";
 import { useRef, useState, type CSSProperties } from "react";
 import type { Appearance, Background, BuiltinTheme, TextSize, Tone, ToolIcons } from "../../../shared/theme";
 import { themeSample } from "../../../shared/theme";
@@ -120,7 +120,7 @@ function Accents() {
         onClick={() => run(changeTheme({ accent: null }), t)} style={themeSample(theme, theme.themeId) as CSSProperties}
         className={cn(swatchClass, "bg-accent", !accent && "outline-2")}
       >
-        <PaletteIcon aria-hidden className="size-3.5" />
+        <PaletteIcon aria-hidden className="size-4" />
       </button>
       {ACCENTS.map(([color, label]) => (
         <button
@@ -132,7 +132,7 @@ function Accents() {
         title={t("theme.accentCustom")} className={cn(swatchClass, "relative overflow-hidden", custom && "outline-2")}
         style={{ background: custom ? accent : "conic-gradient(#e5534b, #f0a02b, #4bb36b, #2a8df0, #8774e1, #e5534b)" }}
       >
-        <PlusIcon aria-hidden weight="bold" className="size-3.5" />
+        <PlusIcon aria-hidden className="size-4" />
         <input
           type="color" aria-label={t("theme.accentCustom")} value={accent ?? ACCENTS[0][0]} className="absolute inset-0 size-full opacity-0"
           onChange={(event) => run(changeTheme({ accent: event.target.value }), t)}

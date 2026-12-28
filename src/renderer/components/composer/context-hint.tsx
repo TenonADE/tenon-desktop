@@ -1,4 +1,4 @@
-import { WarningIcon, XIcon } from "@phosphor-icons/react";
+import { WarningIcon, XIcon } from "@/components/ui/icons.gen";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";

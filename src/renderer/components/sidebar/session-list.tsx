@@ -1,4 +1,4 @@
-import { DownloadSimpleIcon, FolderPlusIcon, FoldersIcon, NotePencilIcon, PencilSimpleIcon, PlugsIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, FolderPlusIcon, FoldersIcon, NotePencilIcon, PencilSimpleIcon, PlugsIcon, PlusIcon, TrashIcon } from "@/components/ui/icons.gen";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";

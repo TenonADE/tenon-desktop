@@ -1,6 +1,6 @@
 // Domo 派出的任务需要用户处理时，在它的主对话里显示的卡片。跟随实时状态，不写进对话历史；在别处处理后一起消失。
 import type { PluginViewItem, SessionItem } from "@tenonade/protocol";
-import { ArrowUpRightIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, CaretLeftIcon, CaretRightIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { TaskAvatar } from "@/components/project-avatar";

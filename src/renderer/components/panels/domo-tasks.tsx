@@ -1,6 +1,6 @@
 // Domo 的右侧边栏：上面是它自己，下面是它派出的任务。内容来自协调插件的列表，按固定的三个分组显示。
 import type { PluginViewContent, PluginViewItem } from "@tenonade/protocol";
-import { PaperPlaneTiltIcon } from "@phosphor-icons/react";
+import { PaperPlaneTiltIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ProjectMark } from "@/components/project-avatar";

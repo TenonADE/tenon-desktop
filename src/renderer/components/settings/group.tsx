@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, CaretRightIcon } from "@/components/ui/icons.gen";
 import { useEffect, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
@@ -160,7 +160,7 @@ export function ComputerSelect({ hosts, value, onChange }: { hosts: HostState[];
         onChange={onChange}
         trigger={
           <>
-            <HostIcon hostId={current.id} className="text-fg-muted" />
+            <HostIcon hostId={current.id} />
             <span className="min-w-0 flex-1 truncate">{current.name}</span>
             <LocalMark hostId={current.id} />
             {current.connection.status !== "open" && <span className="shrink-0 text-meta text-fg-subtle">{t("peer.state.offline")}</span>}
@@ -171,7 +171,7 @@ export function ComputerSelect({ hosts, value, onChange }: { hosts: HostState[];
           label: item.connection.status !== "open" ? `${item.name} · ${t("peer.state.offline")}` : item.name,
           render: (
             <>
-              <HostIcon hostId={item.id} className="text-fg-muted" />
+              <HostIcon hostId={item.id} />
               <span className="min-w-0 flex-1 truncate">{item.name}</span>
               <LocalMark hostId={item.id} />
               {item.connection.status !== "open" && <span className="ml-auto shrink-0 text-meta text-fg-subtle">{t("peer.state.offline")}</span>}

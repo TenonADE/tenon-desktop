@@ -1,6 +1,6 @@
 // 总管提议的话题，以及话题交回主对话的结论。
 import type { ProposedTopic, SessionConfig, TopicProposalItem, TopicResultItem } from "@tenonade/protocol";
-import { CaretDownIcon, CaretRightIcon, ChatTextIcon, CheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, ChatTextIcon, CheckIcon, WarningCircleIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { Assistants, Models } from "@/components/composer/assistant-picker";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/composer/popover";

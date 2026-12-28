@@ -1,5 +1,5 @@
 // 输入框、待发队列和历史消息共用的附件显示。
-import { FileCodeIcon, FileIcon as GenericFileIcon, FileImageIcon, FileTextIcon, FileXlsIcon, FileZipIcon } from "@phosphor-icons/react";
+import { FileCodeIcon, FileIcon as GenericFileIcon, FileImageIcon, FileTextIcon, FileXlsIcon, FileZipIcon } from "@/components/ui/icons.gen";
 import { t } from "@/i18n";
 import type { InputAttachment } from "@/state/attachments";
 

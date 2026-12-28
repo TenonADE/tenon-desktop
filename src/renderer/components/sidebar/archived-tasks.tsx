@@ -1,5 +1,5 @@
 import { useShallow } from "zustand/react/shallow";
-import { ArchiveIcon } from "@phosphor-icons/react";
+import { ArchiveIcon } from "@/components/ui/icons.gen";
 import { useEffect, useState } from "react";
 import type { Session } from "@tenonade/protocol";
 import { Button } from "@/components/ui/button";

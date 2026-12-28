@@ -1,4 +1,4 @@
-import { ChartBarIcon } from "@phosphor-icons/react";
+import { ChartBarIcon } from "@/components/ui/icons.gen";
 import { useMemo } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { intlLocale, useT } from "@/i18n";
