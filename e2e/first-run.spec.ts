@@ -1,30 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { collaboration, createAgent, newAgent, shot, showActivity, withDesktop } from "./desktop";
+import { collaboration, createAgent, newAgent, shot, showActivity, withDesktop, withoutAssistants } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const sendButton = (page: Page) => page.getByRole("button", { name: "发送", exact: true });
-
-/** 让模拟 daemon 上能用的 Agent 都变成没安装。window.ready 设为真后，重新检查会恢复原样。 */
-async function withoutAssistants(page: Page) {
-  await page.addInitScript(() => {
-    const parse = JSON.parse;
-    JSON.parse = (text: string, ...rest) => {
-      const message = parse(text, ...rest);
-      if ("ready" in window || typeof message !== "object") return message;
-      for (const runtime of message?.result?.runtimes ?? [message?.runtime, message?.result]) {
-        if (!["ready", "discovering"].includes(runtime?.discoveryStatus)) continue;
-        Object.assign(runtime, { discoveryStatus: "not-installed", models: [] });
-        delete runtime.defaultModelId;
-        delete runtime.cliVersion;
-        delete runtime.quota;
-      }
-      return message;
-    };
-  });
-  await page.reload();
-}
 
 test("模拟 daemon · 新对话可以选无项目，建好后归在“无项目”里，下次仍记得", async () => {
   await withDesktop("mock", async (start) => {
@@ -45,7 +25,7 @@ test("模拟 daemon · 新对话可以选无项目，建好后归在“无项目
   });
 });
 
-test("模拟 daemon · 没有能用的 Agent 时，输入框的位置写明装什么、怎么登录，重新检查后恢复", async () => {
+test("模拟 daemon · 没有能用的 Agent 时，输入框的位置可以直接安装和登录，重新检测后恢复", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await box(page).fill("先写好的话");
@@ -53,16 +33,25 @@ test("模拟 daemon · 没有能用的 Agent 时，输入框的位置写明装�
     const setup = page.getByRole("region", { name: "这台电脑上还没有能用的 Agent" });
     await expect(setup).toBeVisible();
     await expect(box(page)).toBeHidden();
-    await expect(setup.getByRole("link", { name: "怎么安装 Codex" })).toHaveAttribute("href", "https://developers.openai.com/codex/cli/");
-    await expect(setup.getByRole("link", { name: "怎么安装 Cursor" })).toHaveAttribute("href", "https://cursor.com/cli");
-    await expect(setup.getByText("未登录，在终端运行 agy 登录")).toBeVisible();
+    await expect(setup.getByRole("button", { name: "安装 Codex", exact: true })).toBeVisible();
+    await expect(setup.getByRole("button", { name: "登录 Antigravity", exact: true })).toBeVisible();
+    await expect(setup.getByText("启动超时：10 秒内没有完成 ACP 握手")).toBeVisible();
+    await expect(setup.getByRole("button", { name: "更多：Cursor、Pi" })).toBeVisible();
     // 同一个 Agent 的两个账号分得清。
-    await expect(setup.getByRole("listitem").filter({ hasText: "Claude" })).toContainText(["Claude · personal", "Claude · work"]);
+    await expect(setup.getByRole("listitem").filter({ hasText: "未安装 · 使用 Claude 账号" })).toContainText(["Claude Code · personal", "Claude Code · work"]);
     await shot(page, "first-run-no-assistant");
+    // 不能替其他电脑安装，只给说明和链接。
+    await page.getByRole("main").getByRole("button", { name: "电脑：本机" }).click();
+    await page.getByRole("menuitemradio", { name: /^MacBook/ }).click();
+    await expect(setup.getByRole("heading", { name: "MacBook 上还没有能用的 Agent" })).toBeVisible();
+    await expect(setup.getByRole("link", { name: "怎么安装 Codex" })).toHaveAttribute("href", "https://developers.openai.com/codex/cli/");
+    await expect(setup.getByRole("button", { name: /^(安装|登录) / })).toHaveCount(0);
+    await page.getByRole("main").getByRole("button", { name: "电脑：MacBook" }).click();
+    await page.getByRole("menuitemradio", { name: /^本机/ }).click();
     // 检查期间引导不消失。
     await page.evaluate(() => Object.assign(window, { ready: true }));
-    await setup.getByRole("button", { name: "重新检查" }).click();
-    await expect(setup.getByRole("button", { name: "正在检查" })).toBeVisible();
+    await setup.getByRole("button", { name: "重新检测" }).click();
+    await expect(setup.getByRole("button", { name: "正在检测" })).toBeVisible();
     await expect(box(page)).toHaveValue("先写好的话");
     await expect(setup).toBeHidden();
     await expect(sendButton(page)).toBeEnabled();

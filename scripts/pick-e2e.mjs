@@ -5,13 +5,14 @@ const chat = "chat thread turn-details read-state fork plan header overview";
 const composer = "composer attachments commands question-batch";
 const approve = "approval agent-approval question-batch mock thread";
 const sidebar = "sidebar sidebar-feedback activity views rail tasks display shell navigation";
-const domo = "domo super-agent topics board avatar collaboration delegation";
+const domo = "domo super-agent topics board avatar collaboration delegation onboarding";
 const remote = "lan relay peers remote remote-projects computers usage-hosts links first-run";
 const panels = "panels plugins usage links";
-const system = "updates first-run daemon dev menu notifications logging language appearance pages partners";
+const system = "updates first-run daemon dev menu notifications logging language appearance pages partners onboarding";
 
 export const rules = [
   [/^src\/renderer\/components\/import-dialog/, "import"],
+  [/^src\/renderer\/(components\/onboarding\/|state\/onboarding)/, "onboarding dev"],
   [/^src\/renderer\/(components\/thread\/(approval|question|elicitation|request)|lib\/(question-batch|mcp-form))/, approve],
   [/^src\/renderer\/(components\/(thread\/topic|new-agent|avatar-picker|domo-avatar|crop|use-super-agent|settings\/super-agent)|lib\/(topics|avatar)|state\/role-drafts|assets\/domo\/)/, domo],
   [/^src\/renderer\/(components\/(thread\/|overview\/|task-view|top-bar)|styles\/thread|lib\/(steps|group-timeline|smooth-stream|use-smooth-text|tenon-tools|markdown|highlight|overview|file-refs|tool-output))/, chat],
