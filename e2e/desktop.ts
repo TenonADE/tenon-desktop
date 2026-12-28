@@ -32,9 +32,9 @@ export async function freePort() {
   return address.port;
 }
 
-/** 启动只有模拟 Agent 的真实 daemon。user 是这台电脑的用户主目录，浏览文件夹从这里开始。 */
-export async function startDaemon(home: string, user = home, builtins = false) {
-  const env = { ...process.env, TENON_HOME: home, HOME: user } as NodeJS.ProcessEnv;
+/** 启动只有模拟 Agent 的真实 daemon。user 是这台电脑的用户主目录，浏览文件夹从这里开始。models 给模拟 Agent 一个模型，并能用来建 Domo。 */
+export async function startDaemon(home: string, user = home, builtins = false, models = false) {
+  const env = { ...process.env, TENON_HOME: home, HOME: user, ...(models && { TENON_E2E_MODELS: "1" }) } as NodeJS.ProcessEnv;
   if (builtins) {
     env.TENON_E2E_BUILTINS = resolve("../daemon/dist/builtins");
     for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ANTIGRAVITY_HOME", "GROK_HOME", "CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR"]) delete env[name];
@@ -74,11 +74,11 @@ export async function stop(child: ChildProcess, signal: NodeJS.Signals) {
   await done;
 }
 
-/** 把界面语言和浅色外观写进 profile 的 settings.json。已有设置时保留，重启沿用上次的选择；默认中文，不受本机系统影响。 */
+/** 把界面语言、浅色外观和走过引导写进 profile 的 settings.json。已有设置时保留，重启沿用上次的选择；默认中文，不受本机系统影响。 */
 export function seedLanguage(profile: string, language: "zh" | "en" | "system" = "zh") {
   mkdirSync(profile, { recursive: true });
   const file = join(profile, "settings.json");
-  if (!existsSync(file)) writeFileSync(file, JSON.stringify({ language, theme: { appearance: "light" } }));
+  if (!existsSync(file)) writeFileSync(file, JSON.stringify({ language, theme: { appearance: "light" }, onboarded: true }));
 }
 
 export async function shot(page: Page, name: string) {
@@ -302,6 +302,26 @@ export const showAll = (page: Page) => page.getByRole("navigation").getByRole("b
 export async function mockOnline(page: Page, name: string, online: boolean) {
   await page.getByRole("button", { name: `${name} 的更多操作` }).click();
   await page.getByRole("menuitem", { name: online ? "恢复在线" : "模拟离线" }).click();
+}
+
+/** 让模拟 daemon 上能用的 Agent 都变成没安装。window.ready 设为真后，重新检查会恢复原样。 */
+export async function withoutAssistants(page: Page) {
+  await page.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = (text: string, ...rest) => {
+      const message = parse(text, ...rest);
+      if ("ready" in window || typeof message !== "object") return message;
+      for (const runtime of message?.result?.runtimes ?? [message?.runtime, message?.result]) {
+        if (!["ready", "discovering"].includes(runtime?.discoveryStatus)) continue;
+        Object.assign(runtime, { discoveryStatus: "not-installed", models: [] });
+        delete runtime.defaultModelId;
+        delete runtime.cliVersion;
+        delete runtime.quota;
+      }
+      return message;
+    };
+  });
+  await page.reload();
 }
 
 export async function send(page: Page, text: string) {

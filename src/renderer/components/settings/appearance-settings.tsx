@@ -1,7 +1,7 @@
 // 外观：预览、深浅、字号、主题、强调色、背景、主题文件和状态视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
 import { PaletteIcon, PlusIcon, TrashIcon } from "@/components/ui/icons.gen";
 import { useRef, useState, type CSSProperties } from "react";
-import type { Appearance, Background, BuiltinTheme, TextSize, Tone, ToolIcons } from "../../../shared/theme";
+import type { Appearance, Background, BuiltinTheme, TextSize, ThemeState, Tone, ToolIcons } from "../../../shared/theme";
 import { effectiveTone, themeSample } from "../../../shared/theme";
 import { builtinThemes } from "../../../shared/theme-tokens.gen";
 import { ToolIcon } from "@/components/thread/steps";
@@ -184,11 +184,33 @@ function Wall() {
 
 const run = (action: Promise<unknown>, t: ReturnType<typeof useT>) => void action.catch((error) => toastError(t("theme.failed"), errorText(error)));
 
+/** 导入的主题只有一种深浅时，固定用它。 */
+export const fixedMode = ({ theme }: ThemeState) => theme && !(theme.light && theme.dark) ? (theme.light ? "light" : "dark") : undefined;
+
+/** 跟随系统、浅色或深色。 */
+export function ModeChoice({ wide }: { wide?: boolean }) {
+  const t = useT();
+  const appearance = useTheme((state) => state.appearance);
+  const fixed = useTheme(fixedMode);
+  return (
+    <Segmented
+      label={t("theme.mode")} options={MODES.map((mode) => ({ value: mode, label: t(`theme.${mode}`) }))} value={fixed ?? appearance} disabled={!!fixed} wide={wide}
+      onChange={(mode) => run(changeTheme({ appearance: mode }), t)}
+    />
+  );
+}
+
+export function BuiltinThemes() {
+  const t = useT();
+  const themeId = useTheme((state) => state.themeId);
+  return (Object.keys(builtinThemes) as BuiltinTheme[]).map((id) => <ThemeTile key={id} id={id} name={t(`theme.${id}`)} selected={themeId === id} />);
+}
+
 export function AppearanceSettings() {
   const t = useT();
-  const { appearance, tone: picked, size, toolIcons, themeId, themes, theme } = useTheme();
+  const { tone: picked, size, toolIcons, themeId, themes, theme } = useTheme();
   const range = useShell((state) => state.recentRange);
-  const fixed = theme && !(theme.light && theme.dark) ? (theme.light ? "light" : "dark") : undefined;
+  const fixed = useTheme(fixedMode);
   const oneTone = !!theme && !theme.strong;
 
   async function pickFile() {
@@ -206,10 +228,7 @@ export function AppearanceSettings() {
       <Preview />
       <SettingsGroup title={t("theme.display")}>
         <SettingsRow label={t("theme.mode")} hint={fixed && t("theme.modeFixed")}>
-          <Segmented
-            label={t("theme.mode")} options={MODES.map((mode) => ({ value: mode, label: t(`theme.${mode}`) }))} value={fixed ?? appearance} disabled={!!fixed}
-            onChange={(mode) => run(changeTheme({ appearance: mode }), t)}
-          />
+          <ModeChoice />
         </SettingsRow>
         <SettingsRow label={t("theme.tone")} hint={oneTone && t("theme.toneFixed")}>
           <Segmented
@@ -232,7 +251,7 @@ export function AppearanceSettings() {
       </SettingsGroup>
       <SettingsGroup title={t("theme.theme")} bodyClassName="p-4">
         <div role="radiogroup" aria-label={t("theme.theme")} className="grid grid-cols-3 gap-3 @min-[640px]:grid-cols-6">
-          {(Object.keys(builtinThemes) as BuiltinTheme[]).map((id) => <ThemeTile key={id} id={id} name={t(`theme.${id}`)} selected={themeId === id} />)}
+          <BuiltinThemes />
           {themes.map(({ id, name }) => <ThemeTile key={id} id={id} name={name} selected={themeId === id} />)}
         </div>
       </SettingsGroup>

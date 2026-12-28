@@ -37,11 +37,12 @@ const daemon = await startDaemon({ builtins: process.env.TENON_E2E_BUILTINS, dri
   // 说明走系统提示，不混进要复述的消息。
   systemInstructions: true,
   capabilities: {
-    resume: true, steer: false, sessionMcp: false, disableBuiltinTools: false,
+    resume: true, steer: false, sessionMcp: !!process.env.TENON_E2E_MODELS, disableBuiltinTools: false,
     nativeRemoteExec: false, permissionRequest: true, subSessions: false, usageReport: false,
     reasoning: false, plan: false, planMode: false, subagents: false, fork: false,
     contextCompaction: false, imageInput: false, permissionModes: ["approval-required"],
   },
+  ...(process.env.TENON_E2E_MODELS && { discover: async () => ({ models: [{ id: "small", label: "Small", optionDescriptors: [] }] }) }),
   async startSession() { return session(); },
   async resumeSession(_, id) { return session(id); },
 }] });

@@ -23,7 +23,7 @@ import type { HostState } from "@/state/store";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
 
 const NAME_LIMIT = 40;
-const DESCRIPTION_LIMIT = 300;
+export const DESCRIPTION_LIMIT = 300;
 
 function PartnerRow({ host, partner, onOpen }: { host: HostState; partner: Partner; onOpen(): void }) {
   const { runtimeId, config } = partner;
@@ -75,9 +75,9 @@ export function PartnersSetting({ host, onOpen }: { host: HostState; onOpen(part
 
 const lengthOf = (text: string) => [...text].length;
 
-/** 选填的一段文字，写明已用和最多多少字。 */
-function TextField({ label, hint, placeholder, limit, className, value, onChange }: {
-  label: string; hint: string; placeholder: string; limit: number; className: string; value: string; onChange(value: string): void;
+/** 选填的一段文字，写明已用和最多多少字。hint 省略时只写名称。 */
+export function PartnerText({ label, hint, placeholder, limit, className, value, onChange }: {
+  label: string; hint?: string; placeholder: string; limit: number; className: string; value: string; onChange(value: string): void;
 }) {
   const t = useT();
   const countId = useId();
@@ -86,9 +86,9 @@ function TextField({ label, hint, placeholder, limit, className, value, onChange
   return (
     <div className="border-t border-line-subtle py-3 text-ui">
       <div className="flex items-baseline gap-2">
-        <span className="text-fg">{label}</span><span className="text-meta text-fg-subtle">{t("agent.optional")}</span>
+        <span className="text-fg">{label}</span>{hint && <span className="text-meta text-fg-subtle">{t("agent.optional")}</span>}
       </div>
-      <p className="text-meta text-fg-muted">{hint}</p>
+      {hint && <p className="text-meta text-fg-muted">{hint}</p>}
       <textarea
         aria-label={label} aria-describedby={countId} aria-invalid={over} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)}
         className={cn(fieldClass, "selectable quiet-scroll mt-2 block max-h-80 w-full resize-y py-1.5 [field-sizing:content]", className)}
@@ -122,6 +122,29 @@ function RemoveButton({ name, disabled, onRemove }: { name: string; disabled: bo
 const configGone = (error: unknown) =>
   errorCode(error) === "InvalidSessionConfig" || (error instanceof RequestError && error.error.type === "UnsupportedCapability");
 
+export const partnerErrorText = (error: unknown): string => configGone(error) ? translate("partner.configGone") : errorText(error);
+
+export const newPartner = (): PartnerDraft => ({ id: crypto.randomUUID(), name: "", config: {} });
+
+/** 检查填的内容，设置页和新手引导共用。partner 是要保存的，还不能保存时没有。 */
+export function usePartnerCheck(host: HostState, { id, name, runtimeId, description = "", instructions = "", ...draft }: PartnerDraft) {
+  const t = useT();
+  const runtime = host.runtimes.find((item) => item.id === runtimeId);
+  const config = withLastModel(runtime, draft.config);
+  const missing = !config.modelId && t("partner.needModel");
+  // 和 daemon 判断重名的规则一致：去掉首尾空格，不分大小写。
+  const trimmed = name.trim();
+  const extra = lengthOf(trimmed) - NAME_LIMIT;
+  const nameError = extra > 0 ? t("agent.roleOver", { count: extra })
+    : host.partners?.some((other) => other.id !== id && other.name.toLowerCase() === trimmed.toLowerCase()) ? t("partner.sameName") : undefined;
+  const ready = host.connection.status === "open" && trimmed && !nameError && !missing && lengthOf(description) <= DESCRIPTION_LIMIT && lengthOf(instructions) <= ROLE_LIMIT;
+  const about = roleValue(description);
+  const prompt = roleValue(instructions);
+  const partner: Partner | undefined = ready && runtimeId
+    ? { id, name: trimmed, runtimeId, config, ...(about && { description: about }), ...(prompt && { instructions: prompt }) } : undefined;
+  return { runtime, config, missing, nameError, partner };
+}
+
 const contentOf = ({ name, runtimeId, config, description = "", instructions = "" }: PartnerDraft) =>
   JSON.stringify([name, runtimeId, config, description, instructions]);
 
@@ -130,7 +153,7 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
   const t = useT();
   const key = partnerKey(host.id, partner?.id);
   // 保存失败后重试仍是同一个，不会多建。
-  const [original] = useState<PartnerDraft>(() => partner ?? { id: crypto.randomUUID(), name: "", runtimeId: lastAssistant(host, false).runtimeId, config: {} });
+  const [original] = useState<PartnerDraft>(() => partner ?? { ...newPartner(), runtimeId: lastAssistant(host, false).runtimeId });
   const [draft, setDraft] = useState(() => usePartnerDrafts.getState()[key] ?? original);
   const { id, name, runtimeId, description = "", instructions = "" } = draft;
   const edit = (change: Partial<PartnerDraft>) => setDraft((now) => ({ ...now, ...change }));
@@ -158,15 +181,7 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
   }, [key, host.id, partner?.id]);
 
   const online = host.connection.status === "open";
-  const runtime = host.runtimes.find((item) => item.id === runtimeId);
-  const config = withLastModel(runtime, draft.config);
-  const missing = !config.modelId && t("partner.needModel");
-  // 和 daemon 判断重名的规则一致：去掉首尾空格，不分大小写。
-  const trimmed = name.trim();
-  const extra = lengthOf(trimmed) - NAME_LIMIT;
-  const nameError = extra > 0 ? t("agent.roleOver", { count: extra })
-    : host.partners?.some((other) => other.id !== id && other.name.toLowerCase() === trimmed.toLowerCase()) ? t("partner.sameName") : undefined;
-  const ready = online && trimmed && !nameError && runtimeId && !missing && lengthOf(description) <= DESCRIPTION_LIMIT && lengthOf(instructions) <= ROLE_LIMIT;
+  const { runtime, config, missing, nameError, partner: ready } = usePartnerCheck(host, draft);
   const changeConfig = (change: SessionConfig) => edit({ config: mergeConfig(config, change) });
 
   const run = async (action: () => Promise<unknown>, failed: "agent.roleFailed" | "partner.removeFailed") => {
@@ -179,19 +194,14 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
       if (forget.current) forget.current();
       else onBack();
     } catch (failure) {
-      setError(t(failed, { reason: configGone(failure) ? t("partner.configGone") : errorText(failure) }));
+      setError(t(failed, { reason: partnerErrorText(failure) }));
       setBusy(false);
     }
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!ready || busy) return;
-    const about = roleValue(description);
-    const prompt = roleValue(instructions);
-    void run(() => savePartner(host.id, {
-      id, name: trimmed, runtimeId, config,
-      ...(about && { description: about }), ...(prompt && { instructions: prompt }),
-    }), "agent.roleFailed");
+    void run(() => savePartner(host.id, ready), "agent.roleFailed");
   };
 
   return (
@@ -222,11 +232,11 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
               ? <PermissionField runtime={runtime} config={config} unset={{ label: t("partner.unset"), hint: t("partner.unsetHint") }} onChange={changeConfig} />
               : <span className="text-fg-muted">{t("partner.unset")}</span>}
           </SettingsRow>
-          <TextField
+          <PartnerText
             label={t("partner.description")} hint={t("partner.descriptionHint")} placeholder={t("partner.descriptionPlaceholder")}
             limit={DESCRIPTION_LIMIT} className="min-h-14" value={description} onChange={(text) => edit({ description: text })}
           />
-          <TextField
+          <PartnerText
             label={t("partner.instructions")} hint={t("partner.instructionsHint")} placeholder={t("partner.instructionsPlaceholder")}
             limit={ROLE_LIMIT} className="min-h-28" value={instructions} onChange={(text) => edit({ instructions: text })}
           />

@@ -1085,7 +1085,7 @@ export async function forgetPeer(peerId: string): Promise<void> {
 
 // —— 插件：安装和移除只限本机，协商到 builtinPlugins 时可启停其他电脑的内置插件，其余随连接的主机 ——
 
-async function loadPlugins(hostId: string): Promise<void> {
+export async function loadPlugins(hostId: string): Promise<void> {
   const c = clientFor(hostId);
   try {
     // 列表经 onPlugins 按收帧顺序写入。
@@ -1687,9 +1687,9 @@ function keepImage(hostId: string, sent: AvatarUpdate | ProjectAvatarUpdate | nu
   updateHost(hostId, ({ avatars }) => ({ avatars: { ...avatars, [saved.id]: imageUrl(sent.data) } }));
 }
 
-/** 建好 Domo 并进入它的空对话，不发消息。没建成时抛出；建好后头像和长期要求没存上只提示，长期要求留在设置页里待保存。 */
+/** 建好 Domo 并进入它的空对话，不发消息。open 为 false 时只建好，不进入。没建成时抛出；建好后头像和长期要求没存上只提示，长期要求留在设置页里待保存。 */
 export async function createSuperAgent(
-  hostId: string, session: Omit<CreateSession, "type">, settings: Pick<SetSuperAgentSettings, "avatar" | "roleInstructions">,
+  hostId: string, session: Omit<CreateSession, "type">, settings: Pick<SetSuperAgentSettings, "avatar" | "roleInstructions">, open = true,
 ): Promise<void> {
   const c = clientFor(hostId);
   const created = await c.request({ type: "CreateSession", ...session });
@@ -1704,6 +1704,7 @@ export async function createSuperAgent(
       toastError(t(settings.roleInstructions ? "agent.createPartial" : "avatar.createFailed"), errorText(error));
     }
   }
+  if (!open) return;
   selectSession(id);
   useApp.setState((state) => ({ focusInput: state.focusInput + 1 }));
 }

@@ -1,30 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { collaboration, createAgent, newAgent, shot, showActivity, withDesktop } from "./desktop";
+import { collaboration, createAgent, newAgent, shot, showActivity, withDesktop, withoutAssistants } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const sendButton = (page: Page) => page.getByRole("button", { name: "发送", exact: true });
-
-/** 让模拟 daemon 上能用的 Agent 都变成没安装。window.ready 设为真后，重新检查会恢复原样。 */
-async function withoutAssistants(page: Page) {
-  await page.addInitScript(() => {
-    const parse = JSON.parse;
-    JSON.parse = (text: string, ...rest) => {
-      const message = parse(text, ...rest);
-      if ("ready" in window || typeof message !== "object") return message;
-      for (const runtime of message?.result?.runtimes ?? [message?.runtime, message?.result]) {
-        if (!["ready", "discovering"].includes(runtime?.discoveryStatus)) continue;
-        Object.assign(runtime, { discoveryStatus: "not-installed", models: [] });
-        delete runtime.defaultModelId;
-        delete runtime.cliVersion;
-        delete runtime.quota;
-      }
-      return message;
-    };
-  });
-  await page.reload();
-}
 
 test("模拟 daemon · 新对话可以选无项目，建好后归在“无项目”里，下次仍记得", async () => {
   await withDesktop("mock", async (start) => {

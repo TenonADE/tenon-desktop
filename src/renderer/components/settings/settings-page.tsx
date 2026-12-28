@@ -13,6 +13,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { loadAgentApproval, loadGlobalDelegationTools, setGlobalDelegationTools, setPage } from "@/state/actions";
+import { reopenOnboarding } from "@/state/onboarding";
 import { useShell, type SettingsDetail, type SettingsSection } from "@/state/shell";
 import { LOCAL_HOST, type HostState } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
@@ -21,7 +22,7 @@ import { AppearanceSettings } from "./appearance-settings";
 import { BackgroundSetting } from "./background-setting";
 import { ComputersPanel } from "./computers-panel";
 import { ContextSetting } from "./context-setting";
-import { ComputerSelect, OfflineBanner, SettingsGroup, useSettingComputer } from "./group";
+import { ComputerSelect, OfflineBanner, SettingsGroup, SettingsRow, useSettingComputer } from "./group";
 import { InstructionSetting } from "./instruction-setting";
 import { LanguageRow } from "./language-setting";
 import { LogSetting } from "./log-setting";
@@ -226,6 +227,11 @@ export function SettingsPage() {
           />
         </SettingsGroup>
         <BackgroundSetting />
+        <SettingsGroup title={t("onboarding.help")}>
+          <SettingsRow label={t("onboarding.reopen.title")} hint={t("onboarding.reopen.desc")}>
+            <Button onClick={reopenOnboarding}>{t("onboarding.reopen")}</Button>
+          </SettingsRow>
+        </SettingsGroup>
       </>
     );
   } else if (section === "appearance") {

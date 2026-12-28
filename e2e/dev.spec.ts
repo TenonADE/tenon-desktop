@@ -18,6 +18,8 @@ test("开发版 · 独立的 userData 和 ~/.tenon-dev，窗口标题带 Dev", a
   const app = await _electron.launch({ args: [process.cwd(), "--background"], env, timeout: 20_000 });
   try {
     const page = await app.firstWindow();
+    // 全新的数据目录会先显示新手引导。
+    await page.getByRole("button", { name: /退出引导|Exit setup/ }).click();
     await expect(page.getByRole("textbox", { name: /消息|Message/ })).toBeVisible();
     expect(await app.evaluate(({ app: main }) => main.getName())).toBe("Tenon Dev");
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getTitle())).toBe("Tenon Dev");
