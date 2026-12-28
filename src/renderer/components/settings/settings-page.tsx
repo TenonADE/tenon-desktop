@@ -28,6 +28,7 @@ import { LanguageRow } from "./language-setting";
 import { LogSetting } from "./log-setting";
 import { AssistDetail, NamingSetting } from "./naming-setting";
 import { PartnerDetail, PartnersSetting } from "./partners-setting";
+import { ProxySetting } from "./proxy-setting";
 import { RemoteAssistants } from "./remote-assistants";
 import { RuntimeDetail, RuntimePanel } from "./runtime-panel";
 import { UpdateSetting } from "./update-setting";
@@ -176,7 +177,7 @@ export function SettingsPage() {
   const section = useShell((state) => state.settings);
   const detail = useShell((state) => state.settingsDetail);
   const { host } = useSettingComputer();
-  const { instructionSettings, contextRefresh } = host.features;
+  const { instructionSettings, proxySettings, contextRefresh } = host.features;
   const online = host.connection.status === "open";
   const contentRef = useRef<HTMLDivElement>(null);
   const lastTrigger = useRef<string>(undefined);
@@ -262,6 +263,7 @@ export function SettingsPage() {
             <RemoteAssistants key={host.id} host={host} />
             <NamingSetting host={host} onOpen={(kind) => openDetail({ section: "assistant", kind })} />
             {instructionSettings && <InstructionSetting host={host} />}
+            {proxySettings && <ProxySetting host={host} />}
           </>
         )}
       </>
