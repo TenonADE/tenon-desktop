@@ -55,6 +55,9 @@ test("原生子 Agent 的审批共用所属对话一行，处理时仍送到实�
     const first = await request.innerText();
     await dock.getByRole("button", { name: "下一件" }).click();
     await expect(request).not.toHaveText(first);
+    await row.click();
+    await expect(request).toHaveText(first);
+    await dock.getByRole("button", { name: "下一件" }).click();
     await dock.getByRole("button", { name: "本次允许" }).click();
     await expect(request).toHaveText(first);
     await expect(row).toHaveCount(1);

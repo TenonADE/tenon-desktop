@@ -14,7 +14,7 @@ import { tenonTool } from "@/lib/tenon-tools";
 import type { SessionSlice } from "@/state/session-reducer";
 import { subagentsOf, subagentName } from "@/state/subagents";
 import { decideApproval, decideDelegation, openSession } from "@/state/actions";
-import { grantText, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
+import { grantText, requestKey, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -275,7 +275,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
     return slice?.pendingRequests.length ? [slice] : [];
   })));
   const pending = useMemo(() => sources.flatMap(slice => pendingOf(slice).map(item => ({
-    item, source: slice.id, key: slice.id + "/" + item.id,
+    item, source: slice.id, key: requestKey(slice.id, item.id),
   }))), [sources]);
   // 全部处理完后，收起动画期间仍显示最后的内容。
   const [shown, setShown] = useState(pending);

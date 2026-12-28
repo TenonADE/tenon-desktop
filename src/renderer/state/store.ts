@@ -531,15 +531,28 @@ export function selectNeed(state: AppState, id: string) {
   return need === "error" && slice?.session?.parentSessionId ? undefined : need;
 }
 
-/** 先展示对话自己的待办，再看原生子 Agent 的待办。请求仍归各自的会话。 */
+/** “需要你”按所属对话归并，Domo 自己的请求只留在它自己的行上。 */
+function needSources(state: AppState, id: string): string[] {
+  const children = subagentsOf(state, id);
+  return isSuperAgent(state, id) ? children : [id, ...children];
+}
+
 export function needSource(state: AppState, id: string): string {
-  if (selectNeed(state, id) === "waiting") return id;
-  return subagentsOf(state, id).find(child => selectNeed(state, child) === "waiting") ?? id;
+  return needSources(state, id).find(key => selectNeed(state, key) === "waiting") ?? id;
+}
+
+/** 不同子 Agent 的条目 ID 可以相同。 */
+export const requestKey = (sessionId: string, itemId: string) => sessionId + "/" + itemId;
+
+export function childRequestKey(state: AppState, id: string): string | undefined {
+  const source = needSource(state, id);
+  const item = source !== id && pendingItem(state.sessions[source]!);
+  return item ? requestKey(source, item.id) : undefined;
 }
 
 /** “需要你”只占一行，角标写明这条对话里实际有几件待答。 */
 export function pendingCount(state: AppState, id: string): number {
-  return [id, ...subagentsOf(state, id)].reduce((count, key) => {
+  return needSources(state, id).reduce((count, key) => {
     const slice = state.sessions[key];
     if (!slice) return count;
     const batch = pendingBatch(slice, state.hosts[slice.hostId]?.outbox[key]);

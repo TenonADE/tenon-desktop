@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import type { RowStatus } from "@/lib/row-status";
 import type { TaskNode } from "@/lib/sidebar-groups";
 import { toggleExpanded, useShell } from "@/state/shell";
-import { agentBehind, dispatchedBy, needSource, needText, pendingCount, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
+import { agentBehind, childRequestKey, dispatchedBy, needSource, needText, pendingCount, reminderOf, selectNeed, sessionBranch, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useSessionAvatar } from "@/state/store";
 import { selectedChat } from "@/state/subagents";
 import { Fold, Folded } from "./fold";
 import { rowEnd, TALL_X, X0, yieldToActions } from "./row";
@@ -114,13 +114,14 @@ export function TallTask({ node: { id, children }, when, busy = false, organize 
   const open = useShell((state) => !!state.expanded[id]);
   const own = useRowStatus(id);
   const dimAgent = useCacheDimmed(id, own);
+  const requestId = useApp(state => own === "waiting" ? childRequestKey(state, id) : undefined);
   const folded = useContext(Folded);
   const status = busy && (own === "idle" || own === "unread") ? "background" : own;
   if (folded && selected) return null;
   return (
     <li>
       <TaskActions id={id} x={TALL_X} organize={organize} top="30%" className={cn(offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
-        <TaskTrigger id={id} selected={selected} className="h-row-medium w-full items-center gap-2.5 pr-2" style={{ paddingLeft: X0 }}>
+        <TaskTrigger id={id} selected={selected} requestId={requestId} className="h-row-medium w-full items-center gap-2.5 pr-2" style={{ paddingLeft: X0 }}>
           {/* 比 Domo 的头像小，在同样宽的一列里居中，名字左缘和 Domo 对齐。 */}
           <span className="flex w-avatar shrink-0 justify-center"><TaskAvatar id={id} dimAgent={dimAgent} size="var(--tn-size-avatar-medium)" /></span>
           <TaskLines
