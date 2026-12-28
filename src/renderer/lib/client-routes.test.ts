@@ -66,16 +66,13 @@ function setup(features = {}) {
     attempt.sent.filter((message): message is Request => message.type === "Request" && message.command.type === type);
   const subscribe = () => client.subscribe(session.id, { onEvent: (event) => events.push(event), onSnapshot() {} });
   const openRelay = async () => {
-    expect(count("relay")).toBe(0);
-    last("direct").fail(new OpenError("打洞失败", "unreachable"));
-    await settle();
+    expect(attempts.map(({ route }) => route)).toEqual(["direct", "relay"]);
     await last("relay").open();
-    client.retry();
   };
   return { daemon, session, client, openRelay, attempts, statuses, pushed, last, count, events, say, requests, subscribe };
 }
 
-it("打洞失败后再连 relay，直连恢复后切过去，会话从处理到的位置接上，旧连接用完再关", async () => {
+it("已知地址不通、打洞还没结果时立即用中继，打通后切过去，会话从处理到的位置接上，旧连接用完再关", async () => {
   const { client, openRelay, daemon, last, events, say, requests, subscribe, statuses, session } = setup();
   await openRelay();
   const relay = last("relay");
@@ -89,7 +86,7 @@ it("打洞失败后再连 relay，直连恢复后切过去，会话从处理到�
   await last("direct").open();
   expect(client.route).toBe("direct");
   // 对上层一直是连着的。
-  expect(statuses.map(([status]) => status)).toEqual(["connecting", "connecting", "open", "open"]);
+  expect(statuses.map(([status]) => status)).toEqual(["connecting", "open", "open"]);
   say("b");
   say("c");
   await settle();
@@ -150,7 +147,7 @@ it("旧连接断开时，插件动作等重复执行会有影响的命令不重�
   client.stop();
 });
 
-it("旧连接没有在途请求时立即关闭；直连先连上就放弃 relay", async () => {
+it("旧连接没有在途请求时立即关闭；直连先连上就放弃中继，迟到的中继不参与协商", async () => {
   const first = setup();
   await first.openRelay();
   await first.last("direct").open();
@@ -159,15 +156,18 @@ it("旧连接没有在途请求时立即关闭；直连先连上就放弃 relay"
 
   const second = setup();
   await second.last("direct").open();
-  expect(second.count("relay")).toBe(0);
+  const late = second.last("relay");
+  await late.open();
+  expect(late.closed).toBe(true);
+  expect(late.sent).toEqual([]);
   expect(second.client.route).toBe("direct");
 
   await vi.advanceTimersByTimeAsync(600_000);
-  expect(second.attempts).toHaveLength(1);
+  expect(second.attempts).toHaveLength(2);
   second.client.stop();
 });
 
-it("断线重连仍先直连，打洞失败再回到 relay，期间的内容补齐；之后隔一段再试直连", async () => {
+it("断线后直连和中继各按间隔重拨，中继接上后补齐内容，后台继续尝试直连", async () => {
   const { client, last, count, events, say, subscribe, statuses } = setup();
   await last("direct").open();
   subscribe();
@@ -176,10 +176,10 @@ it("断线重连仍先直连，打洞失败再回到 relay，期间的内容补�
   last("direct").drop();
   say("b");
   expect(statuses.at(-1)).toEqual(["reconnecting", "断开"]);
-  await vi.advanceTimersByTimeAsync(1000);
-  expect([count("direct"), count("relay")]).toEqual([2, 0]);
-  last("direct").fail(new OpenError("连不上", "unreachable"));
-  await settle();
+  await vi.advanceTimersByTimeAsync(250);
+  expect([count("direct"), count("relay")]).toEqual([2, 1]);
+  await vi.advanceTimersByTimeAsync(750);
+  expect([count("direct"), count("relay")]).toEqual([2, 2]);
   await last("relay").open();
   expect(client.route).toBe("relay");
   expect(events.map((event) => event.seq)).toEqual([1, 2, 3]);
@@ -192,6 +192,78 @@ it("断线重连仍先直连，打洞失败再回到 relay，期间的内容补�
   expect(count("direct")).toBe(before + 1);
   await last("direct").open();
   expect(client.route).toBe("direct");
+  client.stop();
+});
+
+it("直连已握手但尚未协商好时可以先用中继，原直连协商好后接替", async () => {
+  const { client, last, count } = setup();
+  const direct = last("direct");
+  direct.held = [];
+  await direct.open();
+  await last("relay").open();
+  expect(client.route).toBe("relay");
+  expect(direct.closed).toBe(false);
+  direct.receive({ type: "Welcome", versions: { min: 4, max: 4 }, version: 4 });
+  expect(client.route).toBe("direct");
+  expect(count("direct")).toBe(1);
+  client.stop();
+});
+
+it("未连上时反复回到窗口，中继立即重试，打洞继续，旧定时器不重复拨号", async () => {
+  const { client, last, count } = setup();
+  for (let i = 1; i <= 3; i++) {
+    last("relay").fail(new OpenError("连不上中继", "relayUnreachable"));
+    await settle();
+    client.retry();
+    expect(count("relay")).toBe(i + 1);
+  }
+  await last("relay").open();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([client.route, count("direct"), count("relay")]).toEqual(["relay", 1, 4]);
+  await last("direct").open();
+  expect(client.route).toBe("direct");
+  client.stop();
+});
+
+it.each(["unavailable", "relayUnreachable", "relayLimited", "relayUnsupported"] as const)(
+  "中继返回 %s 时，进行中的打洞仍能连上，之后不再拨中继", async (failure) => {
+    const { client, last, count, statuses } = setup();
+    last("relay").fail(new OpenError("中继不可用", failure));
+    await settle();
+    await last("direct").open();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([client.route, count("relay")]).toEqual(["direct", 1]);
+    expect(statuses.at(-1)).toEqual(["open", undefined]);
+    client.stop();
+  },
+);
+
+it("限流后强制重试和短暂接通直连都不提前重拨中继", async () => {
+  const { client, last, count } = setup();
+  last("relay").fail(new OpenError("太频繁", "relayLimited"));
+  await settle();
+  client.retry(true);
+  expect(count("relay")).toBe(1);
+  await last("direct").open();
+  last("direct").drop();
+  await vi.advanceTimersByTimeAsync(59_999);
+  expect(count("relay")).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(count("relay")).toBe(2);
+  client.stop();
+});
+
+it("信令限流后中继可用，地址更新和中继断线都不提前重试信令", async () => {
+  const { client, last, count } = setup();
+  last("direct").fail(new OpenError("太频繁", "relayLimited"));
+  await settle();
+  await last("relay").open();
+  client.retry(true);
+  last("relay").drop();
+  await vi.advanceTimersByTimeAsync(59_999);
+  expect(count("direct")).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(count("direct")).toBe(2);
   client.stop();
 });
 
@@ -216,7 +288,17 @@ it("收到新地址后交给上层保存，force 立即重拨更优的途径", a
   client.stop();
 });
 
-it("连不上时以 relay 的原因为准，限流隔 1 分钟，版本不支持不再重试", async () => {
+it("中继先确认电脑离线时，之后的直连失败不覆盖原因", async () => {
+  const { client, last, statuses } = setup();
+  last("relay").fail(new OpenError("不在线", "offline"));
+  await settle();
+  last("direct").fail(new OpenError("连不上", "unreachable"));
+  await settle();
+  expect(statuses.at(-1)).toEqual(["connecting", "不在线"]);
+  client.stop();
+});
+
+it("连不上时以中继的原因为准，限流隔 1 分钟，版本不支持不再重试", async () => {
   const { client, last, count, statuses } = setup();
   last("direct").fail(new OpenError("连不上", "unreachable"));
   await settle();
@@ -249,7 +331,7 @@ it("对方明确拒绝时全部停下，重新配对后再连；已有连接在�
   expect(attempts).toHaveLength(2);
   client.retry(true);
   expect(client.revoked).toBe(false);
-  expect(attempts).toHaveLength(3);
+  expect(attempts.map(({ route }) => route)).toEqual([...ROUTES, ...ROUTES]);
   last("direct").fail(new OpenError("打洞失败", "unreachable"));
   await settle();
   await last("relay").open();

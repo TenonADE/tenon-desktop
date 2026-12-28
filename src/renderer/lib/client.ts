@@ -1,6 +1,6 @@
 // 协议客户端：握手、按 requestId 关联请求、带 cursor 订阅会话事件、用 Credit 控制背压、
 // 断线后按 cursor 重连补推、收到 SnapshotRequired 时拉快照。消息类型和解码都来自 @tenonade/protocol。
-// 先试已知地址和 WebRTC，失败后才拨业务中转。中转时继续尝试恢复直连。
+// 已配对的电脑同时试直连和中继，先用中继时继续尝试直连。
 import {
   commandResultTypes,
   decodeMessage,
@@ -212,6 +212,11 @@ interface Dialer {
   failure?: OpenError;
 }
 
+/** 限流计时独立于当前连接，换线和断线都不能提前重拨。 */
+function limited(dialer: Dialer): boolean {
+  return !!dialer.timer && dialer.failure?.failure === "relayLimited";
+}
+
 /** 等结果时连接断开。写操作可能已经执行。 */
 class LinkLost extends Error {}
 
@@ -256,12 +261,12 @@ export class ProtocolClient {
     return [...this.dialers.values()].every(({ failure }) => failure && failure.failure !== "handshake" && failure.failure !== "updating");
   }
 
-  /** 直连失败后才安排下一条途径。 */
+  /** 各条途径一起拨，谁先连上先用谁。更优的后连上时再换过去，见 adopt。 */
   start(): void {
     this.stopped = false;
     this.revoked = false;
     this.setStatus(this.everOpened ? "reconnecting" : "connecting");
-    void this.dial(this.routes[0]!);
+    for (const route of this.routes) void this.dial(route);
   }
 
   stop(): void {
@@ -275,12 +280,9 @@ export class ProtocolClient {
     if (force && this.stopped) return this.start();
     for (const [route, dialer] of this.dialers) {
       if (this.link && this.rank(route) >= this.rank(this.link.route)) return;
-      if (force) {
-        if (!this.link && route !== this.routes[0]) this.reset(dialer);
-        dialer.attempt = 0;
-      }
-      else if (!dialer.timer || dialer.failure?.failure === "relayLimited") continue;
-      if (route === this.routes[0] || !force && !this.dialers.get(this.routes[0]!)?.link) void this.dial(route);
+      if (limited(dialer) || (!force && !dialer.timer)) continue;
+      if (force) dialer.attempt = 0;
+      void this.dial(route);
     }
   }
 
@@ -557,6 +559,7 @@ export class ProtocolClient {
   /** 用一条途径拨号，放弃它上一次的尝试。 */
   private async dial(route: Route): Promise<void> {
     const dialer = this.dialers.get(route)!;
+    if (this.link && this.rank(route) >= this.rank(this.link.route)) return this.reset(dialer);
     this.cancel(dialer);
     const link: Link = { route, ready: false, pending: new Map(), streams: new Map(), panels: new Map() };
     dialer.link = link;
@@ -585,11 +588,6 @@ export class ProtocolClient {
     dialer.link = undefined;
     this.drop(link, error.message);
     dialer.available = error.failure !== "unavailable";
-    const fallback = this.routes[this.rank(link.route) + 1];
-    if (fallback && !this.link && error.failure !== "rejected" && error.failure !== "relayLimited") {
-      const next = this.dialers.get(fallback)!;
-      if (!next.link && !next.timer && !next.failure && next.available) void this.dial(fallback);
-    }
     if (!dialer.available) return;
     if (error.failure === "rejected" && !this.link) {
       this.halt(error.message);
@@ -663,8 +661,11 @@ export class ProtocolClient {
     this.link = undefined;
     this.detach();
     this.drop(link, reason);
-    for (const dialer of this.dialers.values()) this.reset(dialer);
-    this.retryLater(this.routes[0]!);
+    for (const [route, dialer] of this.dialers) {
+      if (limited(dialer)) continue;
+      this.reset(dialer);
+      this.retryLater(route);
+    }
     this.setWaiting(reason);
   }
 
@@ -678,6 +679,7 @@ export class ProtocolClient {
     this.link = next;
     this.dialers.get(next.route)!.link = undefined;
     for (const [route, dialer] of this.dialers) {
+      if (limited(dialer)) continue;
       if (this.rank(route) >= this.rank(next.route)) this.reset(dialer);
       // 更优的还在拨，之后按连上后的间隔重试。
       else dialer.attempt = 0;

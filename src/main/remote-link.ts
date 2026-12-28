@@ -160,7 +160,7 @@ async function nativeDirect(): Promise<DialDirect | undefined> {
 type Routes = { addresses: string[]; relay?: PairingRelay };
 type Connected = { host: HostPeer; link: DaemonLink; address?: string };
 
-/** 首次配对完整走一遍。重连由渲染层在直连和打洞都失败后才发起 relay 拨号。 */
+/** 首次配对依次走一遍，邀请只能用一次。重连由渲染层把直连（含打洞）和 relay 一起拨。 */
 export async function openRemote(
   { addresses, relay }: Routes, secretKey: Uint8Array, target: Target, signal: AbortSignal,
   route: "auto" | "direct" | "relay" = "auto",
@@ -217,7 +217,7 @@ export async function openRemote(
   }
 }
 
-/** 多个已知地址并发打开，串行握手。数据中转始终单独拨号。 */
+/** 多个已知地址并发打开，串行握手。中继始终单独拨号。 */
 async function openSockets({ addresses, relay }: Routes, secretKey: Uint8Array, target: Target, signal: AbortSignal) {
   signal.throwIfAborted();
   const candidates = [
