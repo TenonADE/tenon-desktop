@@ -8,6 +8,7 @@ import { Channels, type BackgroundChange, type HostResult, type Route, type Sess
 import { isLanguagePreference } from "../shared/i18n";
 import { effectiveAppearance, exportTheme, type ImportThemeResult, type ThemeState } from "../shared/theme";
 import { parseVersion } from "../shared/version";
+import { agentSetup, cancelInstall, installAgent, loginAgent, stopInstalls } from "./agent-setup";
 import { closeLinks, openTransport, pairHost } from "./daemon-link";
 import { HostDirectory } from "./hosts";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
@@ -16,6 +17,7 @@ import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
 import { cleanStages, isInstalled, showWhenActive, updates } from "./updates";
 import { Logs } from "./logging";
 import { loadExternalImage } from "./remote-image";
+import { readSettings, saveSettings } from "./settings";
 import { ThemeStore } from "./themes";
 
 const background = process.argv.includes("--background");
@@ -205,7 +207,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", showWindow);
 
   void app.whenReady().then(async () => {
-    initLanguage(join(app.getPath("userData"), "settings.json"), app.getPreferredSystemLanguages());
+    const settingsFile = join(app.getPath("userData"), "settings.json");
+    initLanguage(settingsFile, app.getPreferredSystemLanguages());
     const themes = new ThemeStore(app.getPath("userData"));
     // 深浅由 themeSource 统一控制，样式里的 prefers-color-scheme、原生菜单和窗口都跟着走。
     const applyTheme = (state: ThemeState) => {
@@ -381,6 +384,36 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       return installTool();
     });
+    const resolveProxy = (url: string) => session.defaultSession.resolveProxy(url);
+    ipcMain.handle(Channels.agentSetup, (event, harness: unknown) => {
+      checkSender(event);
+      return agentSetup(harness);
+    });
+    ipcMain.handle(Channels.agentInstall, async (event, harness: unknown, method: unknown) => {
+      checkSender(event);
+      const result = await installAgent(harness, method, resolveProxy);
+      logs.dailyEvent("Agent install", { harness, method, result: result.ok ? "success" : result.reason });
+      return result;
+    });
+    ipcMain.handle(Channels.agentCancelInstall, (event, harness: unknown) => {
+      checkSender(event);
+      return cancelInstall(harness);
+    });
+    ipcMain.handle(Channels.agentLogin, (event, harness: unknown) => {
+      checkSender(event);
+      logs.dailyEvent("Action", { action: "loginAgent" });
+      return loginAgent(harness, resolveProxy, app.getPath("temp"));
+    });
+    ipcMain.handle(Channels.onboardedGet, (event) => {
+      checkSender(event);
+      const { onboarded } = readSettings(settingsFile);
+      return typeof onboarded === "boolean" ? onboarded : undefined;
+    });
+    ipcMain.handle(Channels.onboardedSet, (event, value: unknown) => {
+      checkSender(event);
+      if (typeof value !== "boolean") throw new Error("Invalid onboarded value");
+      saveSettings(settingsFile, { onboarded: value });
+    });
     ipcMain.handle(Channels.transportOpen, (event, id: string, requestId: string, route: Route) => {
       checkSender(event);
       return openTransport(event.sender, hosts, id, requestId, route);
@@ -407,6 +440,7 @@ if (!app.requestSingleInstanceLock()) {
     quitting ??= (async () => {
       if (stopsOnQuit() && !await stopOnQuit(signalled)) return;
       closeLinks(t("main.appQuit"));
+      await stopInstalls();
       directory?.close();
       logs.dailyEvent("Desktop stopped");
       await logs.close();

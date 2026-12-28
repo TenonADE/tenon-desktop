@@ -45,6 +45,12 @@ export const Channels = {
   backgroundGet: "desktop:background:get",
   backgroundSet: "desktop:background:set",
   backgroundInstallTool: "desktop:background:install-tool",
+  agentSetup: "desktop:agent:setup",
+  agentInstall: "desktop:agent:install",
+  agentCancelInstall: "desktop:agent:cancel-install",
+  agentLogin: "desktop:agent:login",
+  onboardedGet: "desktop:onboarded:get",
+  onboardedSet: "desktop:onboarded:set",
   /** 主进程向渲染层要面板网页的一个文件，渲染层用同一通道送回。 */
   panelAsset: "desktop:panel:asset",
 } as const;
@@ -154,6 +160,23 @@ export interface UpdateState {
   outcome?: UpdateOutcome;
 }
 
+export type InstallMethod = "script" | "brew" | "npm";
+
+export interface InstallOption {
+  method: InstallMethod;
+  command: string;
+  /** 这台电脑上有没有这种安装方式要用的程序。 */
+  available: boolean;
+}
+
+export interface AgentSetup {
+  options: InstallOption[];
+  guide: string;
+}
+
+/** network 表示连不上下载地址，detail 是末尾几行输出。 */
+export type InstallResult = { ok: true } | { ok: false; reason: "cancelled" | "network" | "failed"; detail?: string };
+
 export interface SessionNotification {
   hostId: string;
   sessionId: string;
@@ -202,6 +225,16 @@ export interface DesktopBridge {
   getBackground(): Promise<BackgroundState | null>;
   setBackground(change: BackgroundChange): Promise<BackgroundState | null>;
   installTool(): Promise<BackgroundState | null>;
+  /** 这个 Agent 有哪些安装方式，以及官方说明的地址。 */
+  agentSetup(harness: string): Promise<AgentSetup>;
+  /** 在后台安装，装完才返回。同一个 Agent 正在安装时返回同一次的结果。 */
+  installAgent(harness: string, method: InstallMethod): Promise<InstallResult>;
+  cancelInstall(harness: string): Promise<void>;
+  /** 打开系统终端并运行这个 Agent 的登录命令。 */
+  loginAgent(harness: string): Promise<void>;
+  /** 引导是否走过，没有记录时为 undefined。存在 settings.json 的 onboarded。 */
+  getOnboarded(): Promise<boolean | undefined>;
+  setOnboarded(value: boolean): Promise<void>;
   /** 主进程加载面板网页时，由 load 取文件内容。远端插件的文件也经同一条加密连接读取。 */
   servePanels(load: (mount: string, path: string) => Promise<Uint8Array<ArrayBuffer>>): void;
 }
