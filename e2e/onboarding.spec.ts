@@ -168,7 +168,7 @@ test("真实 daemon · 后台服务连不上时可以跳过第 2 步，也说明
     forget(home);
     const page = await start();
     await expect(page.getByRole("status").filter({ hasText: "后台服务没能启动" })).toBeVisible();
-    await button(page, "下一步").click();
+    await button(page, "跳过").click();
     await expect(page.getByText("连上后台服务后可以选择功能")).toBeVisible();
     await button(page, "跳过").click();
     const domo = page.getByRole("tabpanel", { name: "新建 Domo" });
@@ -221,8 +221,10 @@ test("模拟 daemon · 没有能用的 Agent 时说明原因，不能创建，�
     const page = await start();
     await withoutAssistants(page);
     await expect(page.getByRole("region", { name: "这台电脑上还没有能用的 Agent" })).toBeVisible();
-    await openSettings(page);
-    await button(page, "下一步").click();
+    await page.keyboard.press("ControlOrMeta+,");
+    await button(page, "重新打开").click();
+    await expect(heading(page, "登录你的 Agent")).toBeFocused();
+    await button(page, "跳过").click();
     await button(page, "下一步").click();
     for (const [tab, create] of [["新建 Domo", "创建 Domo"], ["新建搭档", "创建搭档"]] as const) {
       await page.getByRole("tab", { name: tab }).click();

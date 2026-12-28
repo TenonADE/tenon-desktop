@@ -14,6 +14,9 @@ export const onboarding = messages({
 
   "onboarding.agent.title": "这台电脑上的 Agent",
   "onboarding.agent.lead": "已安装的 Agent 直接沿用现有登录。",
+  "onboarding.agent.installTitle": "先安装一个 Agent",
+  "onboarding.agent.loginTitle": "登录你的 Agent",
+  "onboarding.agent.installing": "正在安装，跳过后会继续",
 
   "onboarding.features.title": "选择外观和功能",
   "onboarding.features.lead": "之后可以随时修改。",
@@ -86,6 +89,9 @@ export const onboarding = messages({
 
   "onboarding.agent.title": "Agents on this computer",
   "onboarding.agent.lead": "Agents you already installed keep their current sign-in.",
+  "onboarding.agent.installTitle": "Install an agent to start",
+  "onboarding.agent.loginTitle": "Sign in to your agent",
+  "onboarding.agent.installing": "Installing. It continues if you skip.",
 
   "onboarding.features.title": "Choose a look and features",
   "onboarding.features.lead": "You can change these at any time.",

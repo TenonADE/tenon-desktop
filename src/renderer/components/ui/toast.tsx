@@ -12,7 +12,8 @@ export function toastError(title: string, description?: string, detail?: string)
   toastManager.add({ title, description, type: "error", ...(detail && { data: { detail } }) });
 }
 
-function ToastDetail({ text }: { text: string }) {
+/** 默认收起的原始输出。 */
+export function Details({ text }: { text: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
@@ -47,7 +48,7 @@ function ToastList() {
         <div className="min-w-0 flex-1">
           <Toast.Title className="text-ui font-medium" />
           <Toast.Description className="mt-0.5 text-meta break-words text-fg-muted" />
-          {detail && <ToastDetail text={detail} />}
+          {detail && <Details text={detail} />}
         </div>
         <Toast.Action className="shrink-0 self-center rounded-md px-2 py-1 text-meta font-medium text-link hover:bg-hover" />
         <Toast.Close className="rounded p-0.5 text-fg-subtle hover:bg-hover" aria-label={t("common.close")}>

@@ -227,11 +227,11 @@ export interface DesktopBridge {
   installTool(): Promise<BackgroundState | null>;
   /** 这个 Agent 有哪些安装方式，以及官方说明的地址。 */
   agentSetup(harness: string): Promise<AgentSetup>;
-  /** 在后台安装，装完才返回。同一个 Agent 正在安装时返回同一次的结果。 */
-  installAgent(harness: string, method: InstallMethod): Promise<InstallResult>;
+  /** 在后台安装，装完才返回。同一个 Agent 正在安装时返回同一次的结果。systemProxy 是“使用系统代理”的当前取值。 */
+  installAgent(harness: string, method: InstallMethod, systemProxy: boolean): Promise<InstallResult>;
   cancelInstall(harness: string): Promise<void>;
   /** 打开系统终端并运行这个 Agent 的登录命令。 */
-  loginAgent(harness: string): Promise<void>;
+  loginAgent(harness: string, systemProxy: boolean): Promise<void>;
   /** 引导是否走过，没有记录时为 undefined。存在 settings.json 的 onboarded。 */
   getOnboarded(): Promise<boolean | undefined>;
   setOnboarded(value: boolean): Promise<void>;

@@ -384,14 +384,16 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       return installTool();
     });
-    const resolveProxy = (url: string) => session.defaultSession.resolveProxy(url);
+    // “使用系统代理”存在 daemon，由渲染层传来。
+    const proxyResolver = (systemProxy: unknown) => async (url: string) =>
+      systemProxy === false ? "DIRECT" : session.defaultSession.resolveProxy(url);
     ipcMain.handle(Channels.agentSetup, (event, harness: unknown) => {
       checkSender(event);
       return agentSetup(harness);
     });
-    ipcMain.handle(Channels.agentInstall, async (event, harness: unknown, method: unknown) => {
+    ipcMain.handle(Channels.agentInstall, async (event, harness: unknown, method: unknown, systemProxy: unknown) => {
       checkSender(event);
-      const result = await installAgent(harness, method, resolveProxy);
+      const result = await installAgent(harness, method, proxyResolver(systemProxy));
       logs.dailyEvent("Agent install", { harness, method, result: result.ok ? "success" : result.reason });
       return result;
     });
@@ -399,10 +401,10 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       return cancelInstall(harness);
     });
-    ipcMain.handle(Channels.agentLogin, (event, harness: unknown) => {
+    ipcMain.handle(Channels.agentLogin, (event, harness: unknown, systemProxy: unknown) => {
       checkSender(event);
       logs.dailyEvent("Action", { action: "loginAgent" });
-      return loginAgent(harness, resolveProxy, app.getPath("temp"));
+      return loginAgent(harness, proxyResolver(systemProxy), app.getPath("temp"));
     });
     ipcMain.handle(Channels.onboardedGet, (event) => {
       checkSender(event);
