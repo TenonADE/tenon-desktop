@@ -38,7 +38,7 @@ export function PermissionMenu() {
   );
 }
 
-/** 选放行方式。常驻显示当前这一档，完全访问标红。开着自动放行时后面多一个绿色图标，提示和读屏名称里写明。 */
+/** 选放行方式。常驻显示当前这一档，完全访问标红。开着自动放行时后面多一个图标，完全访问时一起标红，其他档是绿色。提示和读屏名称里写明。 */
 export function PermissionField({ runtime, config, unset, cycle, note, unattended, onChange }: {
   runtime: Runtime; config: SessionConfig;
   /** 没选时不跟随 Agent 的默认档，改按这里写明的规则。 */
@@ -88,7 +88,7 @@ export function PermissionField({ runtime, config, unset, cycle, note, unattende
           <MenuTrigger render={<ToolButton aria-label={full} className={cn(mode === "full-access" && "text-status-error hover:text-status-error data-[popup-open]:text-status-error")} />}>
             <Icon />
             <span className="min-w-0 truncate @max-[480px]:hidden">{label}</span>
-            {unattended?.on && <ShieldChecksIcon className="shrink-0 text-status-success" />}
+            {unattended?.on && <ShieldChecksIcon className={cn("shrink-0", mode !== "full-access" && "text-status-success")} />}
           </MenuTrigger>
         </Tooltip>
         <MenuPopup>

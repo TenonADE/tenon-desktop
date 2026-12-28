@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
-import { cn } from "@/lib/cn";
 import { setUnattended } from "@/state/actions";
 import { sessionHost, useApp } from "@/state/store";
 
@@ -65,7 +64,7 @@ export function UnattendedItem({ on, locked, onChange }: Unattended) {
       checked={on} disabled={!!locked} closeOnClick onCheckedChange={onChange}
       className="flex min-h-11 cursor-default items-center gap-2.5 rounded-md px-2 py-1 outline-none data-[highlighted]:bg-hover"
     >
-      <ShieldChecksIcon className={cn("size-icon-toolbar shrink-0", on ? "text-status-success" : "text-fg-muted")} />
+      <ShieldChecksIcon className="size-icon-toolbar shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1">
         <span className="block">{t("session.unattended")}</span>
         {/* 说明再长也不撑宽菜单。 */}
