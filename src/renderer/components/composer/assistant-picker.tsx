@@ -15,10 +15,12 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/remote";
 import { discoveryHint, discoveryLabel, discoveryOf, runtimeStatusText } from "@/lib/runtime-status";
-import { activeModel, choiceLabel, findModel, fixedModels, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
+import { activeModel, choiceLabel, isEffort, listedModels, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { carryMode } from "@/lib/topics";
 import { changeConfig, errorText, loadRemoteRuntimes, pickHandoff, refreshRuntime, setDraft } from "@/state/actions";
+import { lastModel } from "@/state/last-choice";
 import { canHandOff, composerHost, capitalize, isSuperAgent, peerHostId, remotePlace, runtimeLabel, sessionRuntimeLabel, useApp, type Draft } from "@/state/store";
+import { EffortSlider } from "./effort-slider";
 import { EnableRemote } from "./enable-remote";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -62,7 +64,7 @@ export function Assistants({ hostId, picked: { runtimeId, remote }, remotes = fa
   remotes?: boolean;
   enabling?: RuntimeChoice;
   /** 不能选的原因。 */
-  blocked?(runtime: Runtime): string | undefined;
+  blocked?: ((runtime: Runtime) => string | undefined) | undefined;
   onPick(choice: RuntimeChoice): void;
   onEnabling?(choice?: RuntimeChoice): void;
 }) {
@@ -155,34 +157,31 @@ function ShortChoices({ label, options, value, onChange }: ComponentProps<typeof
 }
 
 function Option({ option, config, onChange }: { option: ModelOptionDescriptor; config: SessionConfig; onChange(change: SessionConfig): void }) {
-  const t = useT();
   const label = optionLabel(option);
   const value = optionValue(config, option);
-  const set = (next: string | boolean | undefined) => onChange(withOption(config, option.id, next));
+  const set = (next: string | boolean) => onChange(withOption(config, option.id, next));
   if (option.type === "boolean") return <Toggle label={label} checked={value === true} onChange={set} />;
-  const options = option.options.map((item) => ({ value: item.id, label: choiceLabel(option, item) }));
-  // Agent 没说默认是哪一档时，才需要一个“默认”。
-  if (option.defaultValue === undefined) options.unshift({ value: "", label: t("option.default") });
-  const props = { label, options, value: typeof value === "string" ? value : "", onChange: (next: string) => set(next || undefined) };
+  const chosen = typeof value === "string" ? value : "";
+  if (isEffort(option)) return <EffortSlider option={option} value={chosen} onChange={set} />;
+  const props = { label, options: option.options.map((item) => ({ value: item.id, label: choiceLabel(option, item) })), value: chosen, onChange: set };
   return (
     <div className="space-y-1">
       <div className="text-meta text-fg-muted">{label}</div>
-      {options.length <= 4 ? <ShortChoices {...props} /> : <Select {...props} className="w-full" align="start" />}
+      {option.options.length <= 4 ? <ShortChoices {...props} /> : <Select {...props} className="w-full" align="start" />}
     </div>
   );
 }
 
 /** 右列：选中 Agent 的模型清单和模型选项。 */
-export function Models({ hostId, peerId, runtime, config, fixed, note, onChange }: {
+export function Models({ hostId, peerId, runtime, config, modelOnly, note, onChange }: {
   hostId: string;
   /** Agent 在其他电脑上时是哪一台。 */
   peerId?: string | undefined;
-  runtime: Runtime; config: SessionConfig; fixed?: boolean | undefined; note?: string | undefined; onChange(change: SessionConfig): void;
+  runtime: Runtime; config: SessionConfig; modelOnly?: boolean | undefined; note?: string | undefined; onChange(change: SessionConfig): void;
 }) {
   const t = useT();
   const status = discoveryOf(runtime);
-  const model = findModel(runtime, config);
-  const fallback = activeModel(runtime, {});
+  const options = modelOnly ? [] : activeModel(runtime, config)?.optionDescriptors ?? [];
   const local = useApp((state) => state.hosts[hostId]!.runtimes.includes(runtime));
   const place = useApp(useShallow((state) => remotePlace(state.hosts[hostId]!, runtime.id, peerId)));
   let body: ReactNode;
@@ -196,19 +195,20 @@ export function Models({ hostId, peerId, runtime, config, fixed, note, onChange 
   } else if (runtime.models.length === 0) {
     body = <p className="flex-1 border-t border-line-subtle p-3 text-meta text-fg-muted">{t("assistant.noModels")}</p>;
   } else {
-    const models = fixedModels(runtime, config);
+    const models = listedModels(runtime, config);
+    const favorites = runtime.favoriteModelIds ?? [];
+    const picky = models.some(({ id }) => favorites.includes(id));
+    const items = models.map(({ id, label }) => ({
+      id, name: label, searchId: id,
+      detail: models.some((other) => other.id !== id && other.label === label) ? id : undefined,
+      // 勾过常用的，其余收起来。正在用的始终看得到。
+      folded: picky && !favorites.includes(id) && id !== config.modelId,
+    }));
     body = (
       <SearchList
         key={`${peerId ?? ""}/${runtime.id}`} label={t("assistant.models")} placeholder={t("assistant.searchModel")} empty={t("assistant.noModelMatches")}
-        value={config.modelId ?? ""} onPick={(id) => onChange(withModel(runtime, config, id || undefined))}
-        items={[
-          ...(fixed ? [] : [{ id: "", name: t("mode.default"), detail: fallback ? t("assistant.defaultModelNow", { model: fallback.label }) : t("assistant.defaultModelHint") }]),
-          ...models.map(({ id, label }) => ({
-            id, name: label, searchId: id,
-            detail: models.some((other) => other.id !== id && other.label === label) ? id : undefined,
-            group: t("assistant.fixedModels"),
-          })),
-        ]}
+        foldLabel={t("assistant.otherModels", { count: items.filter((item) => item.folded).length })}
+        value={config.modelId} onPick={(id) => onChange(withModel(runtime, config, id))} items={items}
       />
     );
   }
@@ -219,9 +219,9 @@ export function Models({ hostId, peerId, runtime, config, fixed, note, onChange 
         {runtime.accountId !== "default" && <span className="truncate text-fg-subtle">{runtime.accountId}</span>}
       </div>
       {body}
-      {!!model?.optionDescriptors.length && (
+      {options.length > 0 && (
         <div className="max-h-2/5 shrink-0 space-y-2 overflow-y-auto border-t border-line-subtle px-3 py-2.5">
-          {model.optionDescriptors.map((option) => <Option key={option.id} option={option} config={config} onChange={onChange} />)}
+          {options.map((option) => <Option key={option.id} option={option} config={config} onChange={onChange} />)}
         </div>
       )}
       {note && <p className="shrink-0 border-t border-line-subtle px-3 py-2 text-meta text-fg-subtle">{note}</p>}
@@ -236,14 +236,14 @@ interface Choice {
   picked: Pick<Draft, "runtimeId" | "remote">;
   runtime: Runtime | undefined;
   config: SessionConfig;
-  /** 必须选定一个模型，不能跟随 Agent 的默认。 */
-  fixed?: boolean;
+  /** 只选模型，不选深度和速度。 */
+  modelOnly?: boolean;
 }
 
-/** 按钮上的名字：显示实际会用的模型，Agent 没说明默认模型，或必须选定却还没选时显示 Agent。新任务选了其他电脑时带上电脑名。 */
-function useLabel({ hostId, taskId, picked: { runtimeId, remote }, runtime, config, fixed }: Choice): string {
+/** 按钮上的名字：显示实际会用的模型，不知道是哪个时显示 Agent。新任务选了其他电脑时带上电脑名。 */
+function useLabel({ hostId, taskId, picked: { runtimeId, remote }, runtime, config }: Choice): string {
   const t = useT();
-  const model = fixed ? findModel(runtime, config)?.label ?? config.modelId : activeModel(runtime, config)?.label;
+  const model = activeModel(runtime, config)?.label ?? config.modelId;
   return useApp((state) => {
     if (taskId) return model ?? sessionRuntimeLabel(state, taskId);
     const host = state.hosts[hostId]!;
@@ -276,8 +276,8 @@ export function AssistantPicker(popover: PopoverState) {
     if (taskId) return pickHandoff(taskId, { runtimeId, remote });
     const { sessions } = useApp.getState();
     const next = composerHost(useApp.getState()).runtimes.find(({ id }) => id === runtimeId);
-    // 话题换 Agent 时，放行方式仍沿用主对话的。
-    const carried = draft.topic && next && carryMode(next, sessions[draft.topic.mainId]?.session?.config.permissionMode);
+    // 不写配置就是用这个 Agent 上次的。话题的放行方式仍沿用主对话的。
+    const carried = draft.topic && next && { ...lastModel(next), ...carryMode(next, sessions[draft.topic.mainId]?.session?.config.permissionMode) };
     setDraft({ runtimeId, remote, config: carried });
   };
   return (
@@ -292,6 +292,8 @@ export function AssistantPicker(popover: PopoverState) {
 type AssistantOptionsProps = Choice & {
   /** 列出其他电脑上的 Agent。 */
   remotes: boolean;
+  /** 不能选的原因。 */
+  blocked?(runtime: Runtime): string | undefined;
   note?: string | undefined;
   /** 省略时不能换 Agent，只能改模型和选项。 */
   onPick: ((choice: RuntimeChoice) => void) | undefined;
@@ -299,7 +301,7 @@ type AssistantOptionsProps = Choice & {
 };
 
 /** 浮层和新建 Domo 的二级页共用这两列。 */
-export function AssistantOptions({ hostId, picked, runtime, config, fixed, remotes, note, onPick, onChange }: AssistantOptionsProps) {
+export function AssistantOptions({ hostId, picked, runtime, config, modelOnly, remotes, blocked, note, onPick, onChange }: AssistantOptionsProps) {
   const t = useT();
   const [enabling, setEnabling] = useState<RuntimeChoice>();
   const showRemotes = remotes && !!onPick;
@@ -309,9 +311,9 @@ export function AssistantOptions({ hostId, picked, runtime, config, fixed, remot
 
   return (
     <>
-      {onPick && <Assistants hostId={hostId} picked={picked} remotes={remotes} enabling={enabling} onPick={onPick} onEnabling={setEnabling} />}
+      {onPick && <Assistants hostId={hostId} picked={picked} remotes={remotes} enabling={enabling} blocked={blocked} onPick={onPick} onEnabling={setEnabling} />}
       {enabling && onPick ? <EnableRemote hostId={hostId} choice={enabling} className="min-w-0 flex-1 overflow-y-auto p-3" onEnabled={() => { onPick(enabling); setEnabling(undefined); }} />
-        : runtime ? <Models hostId={hostId} peerId={picked.remote?.peerId} runtime={runtime} config={config} fixed={fixed} note={note} onChange={onChange} />
+        : runtime ? <Models hostId={hostId} peerId={picked.remote?.peerId} runtime={runtime} config={config} modelOnly={modelOnly} note={note} onChange={onChange} />
         : <p className="p-3 text-meta text-fg-muted">{t("common.unselected")}</p>}
     </>
   );
@@ -319,9 +321,9 @@ export function AssistantOptions({ hostId, picked, runtime, config, fixed, remot
 
 export function useAssistantSummary(current: Choice) {
   const t = useT();
-  const { runtime, config, fixed } = current;
+  const { runtime, config, modelOnly } = current;
   const label = useLabel(current);
-  const options = (fixed ? findModel : activeModel)(runtime, config)?.optionDescriptors ?? [];
+  const options = modelOnly ? [] : activeModel(runtime, config)?.optionDescriptors ?? [];
   const [depth] = options.flatMap((option) => {
     if (option.type !== "select") return [];
     const chosen = option.options.find((item) => item.id === optionValue(config, option));

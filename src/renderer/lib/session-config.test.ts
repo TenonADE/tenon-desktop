@@ -1,7 +1,7 @@
 import type { Runtime, SessionConfig } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import {
-  choiceLabel, defaultModelName, fixedModels, mergeConfig, modeOf, modesOf, nextMode, optionLabel, sameConfig, withMode, withModel, withOption,
+  choiceLabel, completeConfig, listedModels, mergeConfig, modeOf, modesOf, nextMode, optionLabel, sameConfig, startConfig, withMode, withModel, withOption,
 } from "./session-config";
 
 const effort = (...ids: string[]) => ({ type: "select" as const, id: "effort", label: "Reasoning effort", options: ids.map((id) => ({ id, label: id })) as [{ id: string; label: string }] });
@@ -34,15 +34,30 @@ describe("放行方式", () => {
 describe("模型和选项", () => {
   const config: SessionConfig = { modelId: "big", options: { effort: "high", fast: true } };
 
-  it("换模型时保留新模型也有的选项和取值", () => {
+  it("换模型时保留新模型也有的选项和取值，深度不支持就换成默认的一档", () => {
     expect(withModel(runtime, config, "small")).toEqual({ modelId: "small", options: { effort: "high" } });
-    expect(withModel(runtime, { modelId: "big", options: { effort: "max" } }, "small")).toEqual({ modelId: "small", options: undefined });
-    expect(mergeConfig(config, withModel(runtime, config, undefined))).toEqual({});
+    expect(withModel(runtime, { modelId: "big", options: { effort: "max" } }, "small")).toEqual({ modelId: "small", options: { effort: "low" } });
+    const known = { ...runtime, defaultModelId: "big", models: [{ ...runtime.models[0]!, optionDescriptors: [{ ...effort("low", "high"), defaultValue: "high" }] }, runtime.models[1]!] };
+    expect(withModel(known, {}, "small")).toEqual({ modelId: "small", options: { effort: "high" } });
   });
 
-  it("选项恢复默认后不再带空对象", () => {
-    expect(withOption(config, "fast", undefined)).toEqual({ options: { effort: "high" } });
-    expect(withOption({ modelId: "big", options: { fast: true } }, "fast", undefined)).toEqual({ options: undefined });
+  it("新对话沿用上次的整套；模型下架、放行方式不支持时用默认的", () => {
+    const saved: SessionConfig = { ...config, permissionMode: "full-access", planMode: true };
+    expect(startConfig(runtime, saved)).toEqual(saved);
+    expect(startConfig(runtime, { ...saved, modelId: "gone" })).toEqual(saved);
+    expect(startConfig({ ...runtime, defaultModelId: "small" }, { modelId: "gone" })).toEqual({ modelId: "small", options: { effort: "low" } });
+    const limited = { ...runtime, capabilities: { ...runtime.capabilities, permissionModes: ["auto" as const], planMode: false } };
+    expect(startConfig(limited, saved)).toEqual(config);
+  });
+
+  it("已有对话补全实际会用的模型和深度，不知道默认模型时不猜", () => {
+    expect(completeConfig(runtime, { permissionMode: "auto" })).toEqual({ permissionMode: "auto" });
+    expect(completeConfig({ ...runtime, defaultModelId: "small" }, { permissionMode: "auto" })).toEqual({ permissionMode: "auto", modelId: "small", options: { effort: "low" } });
+    expect(completeConfig(runtime, { modelId: "gone" })).toEqual({ modelId: "gone" });
+  });
+
+  it("改一个选项时连同模型一起写明", () => {
+    expect(withOption(config, "fast", false)).toEqual({ modelId: "big", options: { effort: "high", fast: false } });
   });
 
   it("比较配置时不看键的顺序，planMode 为 false 等于没设", () => {
@@ -59,19 +74,10 @@ describe("模型和选项", () => {
   });
 });
 
-it("知道默认模型时不再列出 default 别名，已经选了它的除外", () => {
+it("知道默认模型时不列出 default 别名，已经选了它的除外", () => {
   const models = ["default", "opus", "sonnet"].map((id) => ({ id, label: id, optionDescriptors: [] }));
-  const ids = (defaultModelId?: string, modelId?: string) => fixedModels({ models, defaultModelId } as unknown as Runtime, { modelId }).map(({ id }) => id);
+  const ids = (defaultModelId?: string, modelId?: string) => listedModels({ models, defaultModelId } as unknown as Runtime, { modelId }).map(({ id }) => id);
   expect(ids("opus")).toEqual(["opus", "sonnet"]);
   expect(ids("opus", "default")).toEqual(["default", "opus", "sonnet"]);
   expect(ids()).toEqual(["default", "opus", "sonnet"]);
-});
-
-it("默认项写出实际会用的模型，Agent 没说明或清单里没有时只写默认模型", () => {
-  const models = [{ id: "opus", label: "Opus 5.6", optionDescriptors: [] }];
-  const named = (defaultModelId?: string) => defaultModelName({ models, defaultModelId } as unknown as Runtime);
-  expect(named("opus")).toBe("默认（Opus 5.6）");
-  expect(named("gone")).toBe("默认模型");
-  expect(named()).toBe("默认模型");
-  expect(defaultModelName(undefined)).toBe("默认模型");
 });

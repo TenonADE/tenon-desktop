@@ -297,7 +297,7 @@ test("模拟 daemon · 新建 Domo：Agent 和模型在同一弹窗选择，返�
     await expect(form).toBeHidden();
     const search = picker.getByRole("combobox", { name: "找模型" });
     await expect(search).toBeFocused();
-    await expect(picker.getByRole("option", { name: /跟随默认/ })).toHaveText(/^跟随默认\s*现在用 Opus 5.6$/);
+    await expect(picker.getByRole("option", { selected: true })).toHaveText("Opus 5.6");
     await picker.getByRole("menuitemradio", { name: "codex/personal", exact: true }).click();
     await search.fill("gpt-6.3-astra");
     await expect(picker.getByRole("option")).toHaveCount(1);
@@ -307,9 +307,8 @@ test("模拟 daemon · 新建 Domo：Agent 和模型在同一弹窗选择，返�
     const selected = models.getByRole("option", { name: "GPT 6.3 Astra", exact: true, selected: true });
     await models.getByRole("option", { name: "GPT 6.2 Sol", exact: true }).hover();
     await expect(selected).toBeInViewport({ ratio: 1 });
-    await expect(models.getByRole("option", { name: /跟随默认/ })).toBeInViewport({ ratio: 1 });
     await expect(selected).toHaveClass(/bg-selected/);
-    await chooseOption(page, picker.getByRole("combobox", { name: "思考深度" }), "Persistent");
+    await picker.getByRole("button", { name: "不设上限" }).click();
     const speed = picker.getByRole("radiogroup", { name: "速度" });
     await expect(speed).toBeVisible();
     await shot(page, "new-agent-picker-light");

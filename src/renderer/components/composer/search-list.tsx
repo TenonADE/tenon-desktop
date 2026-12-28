@@ -1,5 +1,5 @@
-import { CheckIcon, MagnifyingGlassIcon } from "@/components/ui/icons.gen";
-import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { CaretRightIcon, CheckIcon, MagnifyingGlassIcon } from "@/components/ui/icons.gen";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/cn";
 
 export interface SearchItem {
@@ -8,23 +8,31 @@ export interface SearchItem {
   detail?: string;
   /** 平时只显示名称，完整标识仍可以搜索和查看。 */
   searchId?: string;
-  /** 同一组的相邻项上方显示一次组名。 */
-  group?: string;
+  /** 平时收起，搜索时照常出现。 */
+  folded?: boolean;
 }
 
+const FOLD = "\n";
+
 /** 可搜索的单选列表：焦点留在搜索框，上下键移动，回车选中。 */
-export function SearchList({ items, value, label, placeholder, empty, onPick }: {
+export function SearchList({ items, value, label, placeholder, empty, foldLabel, onPick }: {
   items: SearchItem[];
   value: string | undefined;
   label: string;
   placeholder: string;
   empty: string;
+  /** 展开收起项的那一行。 */
+  foldLabel?: string;
   onPick(id: string): void;
 }) {
   const listId = useId();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const shown = items.filter((item) => [item.name, item.detail, item.searchId].join("\n").toLowerCase().includes(needle));
+  const [expanded, setExpanded] = useState(false);
+  const matched = items.filter((item) => [item.name, item.detail, item.searchId].join("\n").toLowerCase().includes(needle));
+  const folded = needle ? [] : matched.filter((item) => item.folded);
+  const shown = folded.length ? [...matched.filter((item) => !item.folded), { id: FOLD, name: foldLabel! }, ...(expanded ? folded : [])] : matched;
+  const pick = (id: string) => id === FOLD ? setExpanded(!expanded) : onPick(id);
   const [index, setIndex] = useState<number>();
   const current = Math.min(index ?? Math.max(0, shown.findIndex((item) => item.id === value)), shown.length - 1);
   const currentId = shown[current]?.id;
@@ -49,7 +57,7 @@ export function SearchList({ items, value, label, placeholder, empty, onPick }: 
       setIndex((current + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      onPick(shown[current]!.id);
+      pick(shown[current]!.id);
     }
   };
 
@@ -70,12 +78,10 @@ export function SearchList({ items, value, label, placeholder, empty, onPick }: 
       </div>
       <div ref={list} id={listId} role="listbox" aria-label={label} className="min-h-0 flex-1 overflow-y-auto p-1">
         {shown.map((item, at) => (
-          <Fragment key={item.id}>
-            {item.group && item.group !== shown[at - 1]?.group && <div role="presentation" className="px-2 pt-2.5 pb-1 text-meta text-fg-subtle">{item.group}</div>}
             <button
-              id={`${listId}-${at}`} type="button" role="option" tabIndex={-1} aria-selected={item.id === value}
+              key={item.id} id={`${listId}-${at}`} type="button" role="option" tabIndex={-1} aria-selected={item.id === value}
               title={item.searchId && `${item.name} · ${item.searchId}`}
-              onMouseDown={(event) => event.preventDefault()} onClick={() => { setIndex(undefined); onPick(item.id); }}
+              onMouseDown={(event) => event.preventDefault()} onClick={() => { setIndex(undefined); pick(item.id); }}
               className={cn(
                 "flex min-h-button w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-hover",
                 item.id === value && "bg-selected text-fg hover:bg-selected",
@@ -83,12 +89,12 @@ export function SearchList({ items, value, label, placeholder, empty, onPick }: 
               )}
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{item.name}</span>
+                <span className={cn("block truncate", item.id === FOLD && "text-fg-muted")}>{item.name}</span>
                 {item.detail && <span className="block wrap-break-word text-meta text-fg-muted">{item.detail}</span>}
               </span>
               {item.id === value && <CheckIcon className="size-icon shrink-0 text-link" />}
+              {item.id === FOLD && <CaretRightIcon className={cn("size-icon shrink-0 text-fg-subtle transition-transform", expanded && "rotate-90")} />}
             </button>
-          </Fragment>
         ))}
         {shown.length === 0 && <p className="p-2 text-meta text-fg-muted">{empty}</p>}
       </div>

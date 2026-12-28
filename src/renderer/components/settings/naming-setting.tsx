@@ -1,11 +1,13 @@
 // 自动命名和输入建议：每台电脑各存一份。一级页展示两行摘要，点击钻入二级配置页。
 import type { AssistModel, Runtime } from "@tenonade/protocol";
 import { useEffect, useState } from "react";
-import { Select } from "@/components/ui/select";
+import { AssistantField } from "@/components/composer/assistant-picker";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
+import { discoveryHint } from "@/lib/runtime-status";
 import { errorText, getAssistSettings, setAssistSettings } from "@/state/actions";
-import { capitalize, useApp, type HostState } from "@/state/store";
+import { lastModel } from "@/state/last-choice";
+import { useApp, type HostState } from "@/state/store";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow } from "./group";
 
 export type AssistKind = "naming" | "suggestion";
@@ -29,9 +31,9 @@ export function AssistChoice({ hostId, kind, online = true }: { hostId: string; 
   const current: AssistModel | undefined = settings && (kind === "naming" ? settings.title : settings.suggestion ?? { mode: "auto" });
   const runtimes = useApp((state) => state.hosts[hostId]?.runtimes) ?? [];
   const [saving, setSaving] = useState(false);
-  const usable = runtimes.filter((runtime) => runtime.models.length > 0 && !OWN_ONLY.includes(runtime.harness));
-  const runtime = usable.find((item) => item.id === current?.runtimeId);
-  const model = runtime?.models.find((item) => item.id === current?.model);
+  const blocked = (runtime: Runtime) => OWN_ONLY.includes(runtime.harness) ? t("assist.ownOnly")
+    : runtime.models.length ? undefined : discoveryHint(runtime) ?? t("assist.noModels");
+  const usable = runtimes.filter((runtime) => !blocked(runtime));
 
   async function save(next: AssistModel) {
     setSaving(true);
@@ -43,20 +45,8 @@ export function AssistChoice({ hostId, kind, online = true }: { hostId: string; 
       setSaving(false);
     }
   }
-  const choose = (runtimeId: string) => {
-    const next = usable.find((item) => item.id === runtimeId)!;
-    void save({ mode: "model", runtimeId, model: next.models[0]!.id });
-  };
-
+  const choose = (runtime: Runtime) => void save({ mode: "model", runtimeId: runtime.id, model: lastModel(runtime).modelId! });
   const disabled = !online || saving || !current;
-  const runtimeOptions = [
-    ...(!runtime && current?.mode === "model" && current.runtimeId ? [{ value: current.runtimeId, label: current.runtimeId }] : []),
-    ...usable.map((item) => ({ value: item.id, label: `${capitalize(item.harness)} / ${item.accountId}` })),
-  ];
-  const modelOptions = [
-    ...(!model && current?.mode === "model" && current.model ? [{ value: current.model, label: current.model }] : []),
-    ...(runtime?.models.map((item) => ({ value: item.id, label: item.label })) ?? []),
-  ];
 
   return (
     <fieldset disabled={disabled} className="flex flex-col gap-3 py-3">
@@ -67,7 +57,7 @@ export function AssistChoice({ hostId, kind, online = true }: { hostId: string; 
             <input
               type="radio" name={kind} className="mt-1 accent-link" aria-label={t(`assist.${mode}`)}
               checked={current?.mode === mode} disabled={disabled || (mode === "model" && usable.length === 0)}
-              onChange={() => (mode === "model" ? choose(usable[0]!.id) : void save({ mode }))}
+              onChange={() => (mode === "model" ? choose(usable[0]!) : void save({ mode }))}
             />
             <span>
               <span className="block text-ui text-fg">{t(`assist.${mode}`)}</span>
@@ -75,24 +65,12 @@ export function AssistChoice({ hostId, kind, online = true }: { hostId: string; 
             </span>
           </label>
           {mode === "model" && current?.mode === mode && (
-            <div className="mt-2 ml-6 flex flex-wrap gap-2">
-              <Select
-                label={t(`${kind}.runtime`)}
-                value={current.runtimeId}
-                disabled={disabled}
-                align="start"
-                options={runtimeOptions}
-                onChange={choose}
-              />
-              <Select
-                label={t(`${kind}.modelName`)}
-                value={current.model}
-                disabled={disabled || !runtime}
-                align="start"
-                options={modelOptions}
-                onChange={(nextModel) => {
-                  if (current.runtimeId) void save({ mode: "model", runtimeId: current.runtimeId, model: nextModel });
-                }}
+            <div className="mt-2 ml-6 flex">
+              <AssistantField
+                hostId={hostId} picked={{ runtimeId: current.runtimeId! }} runtime={runtimes.find((item) => item.id === current.runtimeId)}
+                config={{ modelId: current.model! }} modelOnly remotes={false} blocked={blocked}
+                onPick={({ runtime }) => choose(runtime)}
+                onChange={({ modelId }) => void save({ mode: "model", runtimeId: current.runtimeId!, model: modelId! })}
               />
             </div>
           )}

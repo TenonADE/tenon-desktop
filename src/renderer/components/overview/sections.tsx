@@ -19,7 +19,7 @@ import { cn } from "@/lib/cn";
 import { hasChanges } from "@/lib/group-timeline";
 import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands, subagentSummary } from "@/lib/overview";
 import { quotaText } from "@/lib/runtime-status";
-import { defaultModelName, findModel } from "@/lib/session-config";
+import { activeModel } from "@/lib/session-config";
 import { changePath, fileChanges, firstLine, stepDetail, type FileChange } from "@/lib/steps";
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
@@ -123,7 +123,7 @@ function Info({ sessionId }: { sessionId: string }) {
       )}
       <Row icon={<HostIcon hostId={hostId} className="size-icon" />} label={t("overview.computer")}><span className="truncate">{computer}</span><LocalMark hostId={hostId} className="ml-1.5" /></Row>
       <Row icon={<HarnessMark name={assistant} />} label={t("overview.assistant")}
-        value={findModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? defaultModelName(runtime)}>
+        value={activeModel(runtime, session?.config ?? {})?.label ?? session?.config.modelId ?? t("assistant.defaultModel")}>
         {assistant}
       </Row>
       {session?.partner && <Row icon={<HandshakeIcon />} label={t("pages.settings.partners")} title={t("pages.settings.partners")}>{session.partner.name}</Row>}

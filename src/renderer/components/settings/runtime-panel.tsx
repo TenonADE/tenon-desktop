@@ -7,6 +7,7 @@ import { Bar, percent } from "@/components/composer/usage";
 import { HarnessMark } from "@/components/harness-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
+import { inputClass } from "@/components/ui/field";
 import { Pill } from "@/components/ui/pill";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
@@ -15,8 +16,9 @@ import { cn } from "@/lib/cn";
 import {
   discoveryHint, discoveryLabel, discoveryOf, formatTime, isUsable, quotaText, quotaTone, urgentWindow, type DiscoveryStatus,
 } from "@/lib/runtime-status";
+import { listedModels } from "@/lib/session-config";
 import {
-  checkRuntimeUpdate, errorText, handUpdateFailureToAgent, refreshQuota, refreshRuntime, updateRuntime,
+  checkRuntimeUpdate, errorText, handUpdateFailureToAgent, refreshQuota, refreshRuntime, setFavoriteModels, updateRuntime,
 } from "@/state/actions";
 import { capitalize, useApp, type HostState } from "@/state/store";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow } from "./group";
@@ -363,6 +365,49 @@ function CliUpdateCard({ hostId, runtime, online }: { hostId: string; runtime: R
   );
 }
 
+/** 模型多到要翻找时才给搜索框。 */
+const SEARCH_FROM = 9;
+
+/** 可用模型，勾选常用的。勾选存在这台电脑上，手机也用同一份。 */
+function ModelList({ host, runtime, online }: { host: HostState; runtime: Runtime; online: boolean }) {
+  const t = useT();
+  const [busy, run] = useBusy();
+  const [query, setQuery] = useState("");
+  const models = listedModels(runtime);
+  const favorites = runtime.favoriteModelIds ?? [];
+  const needle = query.trim().toLowerCase();
+  const editable = host.features.favoriteModels;
+  const set = (id: string, on: boolean) => void run(id, () => setFavoriteModels(host.id, runtime.id,
+    // 顺便去掉已经下架的。
+    models.flatMap((model) => (model.id === id ? on : favorites.includes(model.id)) ? [model.id] : [])));
+  return (
+    <SettingsGroup title={`${t("runtime.models")} (${models.length})`} description={editable ? t("runtime.favoritesHint") : undefined}>
+      {models.length >= SEARCH_FROM && (
+        <input type="search" aria-label={t("assistant.searchModel")} placeholder={t("assistant.searchModel")} value={query} onChange={(event) => setQuery(event.target.value)} className={cn(inputClass, "my-2 w-full")} />
+      )}
+      <ul aria-label={t("runtime.models")}>
+        {models.filter(({ id, label }) => `${label}\n${id}`.toLowerCase().includes(needle)).map(({ id, label }) => (
+          <li key={id} className="border-line-subtle text-ui not-first:border-t">
+            <label className="flex min-h-row items-center gap-3 py-2">
+              <span className="min-w-0 flex-1 wrap-break-word">
+                <span className="text-fg">{label}</span>
+                {label !== id && <span className="ml-2 font-mono text-code text-fg-subtle">{id}</span>}
+              </span>
+              {id === runtime.defaultModelId && <Pill className="shrink-0">{t("runtime.defaultModel")}</Pill>}
+              {editable && (
+                <input
+                  type="checkbox" aria-label={t("runtime.favorite", { model: label })} className="switch" checked={favorites.includes(id)}
+                  disabled={!online || !!busy} onChange={(event) => set(id, event.target.checked)}
+                />
+              )}
+            </label>
+          </li>
+        ))}
+      </ul>
+    </SettingsGroup>
+  );
+}
+
 /** Agent 二级详情页：身份头、异常提示、额度、程序更新、可用模型。 */
 export function RuntimeDetail({ host, runtime, onBack }: { host: HostState; runtime: Runtime; onBack(): void }) {
   const t = useT();
@@ -418,21 +463,7 @@ export function RuntimeDetail({ host, runtime, onBack }: { host: HostState; runt
       {status === "ready" && <QuotaCard hostId={host.id} runtime={runtime} online={online} />}
       {status !== "not-installed" && status !== "discovering" && <CliUpdateCard hostId={host.id} runtime={runtime} online={online} />}
 
-      {runtime.models.length > 0 && (
-        <SettingsGroup title={t("runtime.models")}>
-          <ul aria-label={t("runtime.models")}>
-            {runtime.models.map((model) => (
-              <li key={model.id} className="flex min-h-row items-center justify-between gap-3 border-line-subtle py-2 text-ui not-first:border-t">
-                <div className="min-w-0 flex-1">
-                  <span className="text-fg">{model.label}</span>
-                  {model.label !== model.id && <span className="ml-2 font-mono text-code text-fg-subtle">{model.id}</span>}
-                </div>
-                {model.id === runtime.defaultModelId && <Pill className="shrink-0">{t("runtime.defaultModel")}</Pill>}
-              </li>
-            ))}
-          </ul>
-        </SettingsGroup>
-      )}
+      {runtime.models.length > 0 && <ModelList host={host} runtime={runtime} online={online} />}
     </div>
   );
 }

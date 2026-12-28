@@ -17,7 +17,7 @@ import { peerErrorHint } from "../lib/peers";
 import { choiceKey, remoteErrorHint, type RemotePlace } from "../lib/remote";
 import { applyPlugins } from "../lib/plugins";
 import { answeredCount, picksOf, resultsOf } from "../lib/question-batch";
-import { isUsable } from "../lib/runtime-status";
+
 import { mergeConfig, sameConfig } from "../lib/session-config";
 import { chatPlace, folderOf, leavingChats, withinTask } from "../lib/sidebar-groups";
 import { whenText } from "../lib/snooze";
@@ -30,6 +30,7 @@ import { openPortTransport } from "../lib/port-transport";
 import {
   DRAFT, DRAFT_HOST, askedBatch, flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, updateOutbox, type Input, type Outbox, type Queued,
 } from "./outbox";
+import { lastAssistant, lastConfig, lastModel, rememberChoice } from "./last-choice";
 import { setRoleDraft } from "./role-drafts";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentError, canAttach, clearAttachments, resumeUploads } from "./attachments";
@@ -38,7 +39,7 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, titleOf,
+  LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, groupedChats, hostRuntime, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, titleOf,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
@@ -447,14 +448,6 @@ function saveSessions(hostId: string, list: Session[], mode: "list" | "add" | "a
   }
 }
 
-const lastRuntimeKey = (hostId: string) => "tenon:last-runtime:" + hostId;
-
-function defaultRuntime(host: HostState) {
-  const last = localStorage.getItem(lastRuntimeKey(host.id));
-  return (host.runtimes.find((runtime) => runtime.id === last && isUsable(runtime))
-    ?? host.runtimes.find(isUsable) ?? host.runtimes[0])?.id;
-}
-
 /** 新对话默认放在第一个项目里，一个都没有时不放进项目。 */
 const firstProject = (host: HostState) => host.projects.find((project) => !isScratch(project))?.id ?? (host.projectsLoaded ? null : undefined);
 
@@ -462,7 +455,7 @@ function defaultDraft(host: HostState): Draft {
   return {
     hostId: host.id,
     projectId: firstProject(host),
-    runtimeId: defaultRuntime(host),
+    ...lastAssistant(host),
     autoRuntime: !host.inputs[DRAFT]?.target?.runtimeId,
     ...host.inputs[DRAFT]?.target,
   };
@@ -481,18 +474,12 @@ function checkDraft(hostId: string): void {
   }
   const ready = host.runtimesLoaded && (!draft.remote || !host.features.remoteRun || host.remoteRuntimesLoaded);
   if (ready && draft.autoRuntime) {
-    const runtimeId = defaultRuntime(host);
-    if (runtimeId !== draft.runtimeId) {
-      change.runtimeId = runtimeId;
-      change.autoRuntime = true;
-    }
+    const { runtimeId, remote } = lastAssistant(host);
+    if (runtimeId !== draft.runtimeId || remote?.peerId !== draft.remote?.peerId) Object.assign(change, { runtimeId, remote, autoRuntime: true });
   } else if (ready && !draft.remote && (!draft.runtimeId || !hostRuntime(host, draft.runtimeId))) {
     // 其他电脑上的 Agent 暂时不在时保留选择，由输入框说明并拦住发送，免得误发给别的 Agent。
     if (draft.runtimeId && host.inputs[DRAFT]) toastError(t("composer.draftAssistantGone"));
-    change.runtimeId = defaultRuntime(host);
-    change.autoRuntime = true;
-    change.remote = undefined;
-    change.config = undefined;
+    Object.assign(change, { remote: undefined, ...lastAssistant(host), autoRuntime: true, config: undefined });
   }
   if (Object.keys(change).length) setDraft(change);
 }
@@ -1208,6 +1195,8 @@ export function newDraft(options: { hostId?: string; projectId?: string | null; 
   const state = useApp.getState();
   const { hostId = startHostId(state), projectId, group } = options;
   setDraft({ hostId, ...(projectId !== undefined && { projectId }), group });
+  // 上次用的 Agent 可能刚在已有对话里变过。
+  checkDraft(hostId);
   selectSession(null);
   useApp.setState({ focusInput: state.focusInput + 1 });
 }
@@ -1251,11 +1240,19 @@ export async function setRemoteExecution(hostId: string, peerId: string, runtime
   }
 }
 
-/** 换 Agent 后的配置：放行方式先沿用原来的，其余用新 Agent 的默认。 */
+/** 自己和 Agent 聊的普通对话。只有在这里选的才记成上次用的。 */
+function isPlain(state: AppState, id: string): boolean {
+  const session = state.sessions[id]?.session;
+  return !!session && session.kind !== "subagent" && !session.topicOf && !session.delegatedFrom && !isSuperAgent(state, id);
+}
+
+/** 换 Agent 后的配置：用新 Agent 上次用的。放行方式没记过就沿用原来的，Domo 和话题始终沿用。 */
 function handoffConfig(id: string, runtimeId: string, remote?: RemoteTarget): SessionConfig {
   const state = useApp.getState();
   const runtime = hostRuntime(sessionHost(state, id)!, runtimeId, remote?.peerId);
-  return runtime ? carryMode(runtime, sessionConfig(state, id).permissionMode) : {};
+  if (!runtime) return {};
+  const mode = carryMode(runtime, sessionConfig(state, id).permissionMode);
+  return isPlain(state, id) ? { ...mode, ...lastConfig(runtime) } : { ...lastModel(runtime), ...mode };
 }
 
 /** 给 Domo 或话题换 Agent，留在原对话。省略 remote 时在会话所属电脑上运行。 */
@@ -1311,6 +1308,7 @@ export async function sendHandoff(id: string): Promise<void> {
   try {
     const session = await c.request({ type: "Handoff", sessionId: id, toRuntimeId: runtimeId, ...(remote && { remote }), config }, requestId);
     if (!active(c)) return;
+    if (isPlain(state, id)) rememberChoice(c.hostId, { runtimeId, remote }, config);
     cancelHandoff(id);
     sendFirst(c.hostId, session, id, input, { id: crypto.randomUUID(), text, mentions, ...(attachments && { attachments }) });
     const now = useApp.getState();
@@ -1401,7 +1399,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const c = clientFor(draft.hostId);
   const group = draftGroup(state);
   const { projectId, runtimeId, remote, plugins, topic } = draft;
-  const config = mergeConfig(draft.config ?? {}, {});
+  const config = draftConfig(state);
   try {
     if ((projectId === undefined && !topic) || !runtimeId) throw new Error(t("error.pickFirst"));
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
@@ -1416,14 +1414,14 @@ async function createTask(key: string, item: Queued): Promise<void> {
       ...(Object.keys(config).length ? { config } : {}),
     });
     if (!active(c)) return;
-    if (!topic && !remote) localStorage.setItem(lastRuntimeKey(c.hostId), runtimeId);
+    if (!topic) rememberChoice(c.hostId, { runtimeId, remote }, config);
     sendFirst(c.hostId, session, key, draftHost(state).inputs[key]!, item);
     if (group) void setChatGroup(session.id, group);
     const now = useApp.getState();
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
     if (now.draft === draft && topic) leaveTopic();
-    else if (now.draft === draft) setDraft({ plugins: [], config: undefined, group: undefined });
+    else if (now.draft === draft) setDraft({ plugins: [], config: undefined, group: undefined, autoRuntime: true });
   } catch (error) {
     if (active(c)) toastError(t("error.send"), errorText(error, remotePlace(useApp.getState().hosts[c.hostId], runtimeId, remote?.peerId)));
   }
@@ -1472,6 +1470,8 @@ async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Pr
     const result = await c.request(sent, item.id);
     if (!active(c)) return;
     removeQueued(id, item.id);
+    const state = useApp.getState();
+    if (sent.type === "SendTurn" && sent.config && isPlain(state, id)) rememberChoice(c.hostId, state.sessions[id]!.session!, sent.config);
     // 重发时这一轮可能早已开始甚至结束，已看到它的条目就不再算发送中。
     if (result.type === "Turn") {
       updateSlice(id, (slice) => ({ ...slice, sending: !slice.items.some((entry) => entry.turnId === result.id) }));
@@ -1603,12 +1603,13 @@ export function editQueued(id: string, item: Queued): void {
 
 /** 改当前任务的模型、选项或放行方式。新任务和等着交接的直接改选好的配置，已有任务随下一轮发出。 */
 export function changeConfig(change: SessionConfig): void {
-  const { selectedId: id, draft, handoffs } = useApp.getState();
-  if (!id) return setDraft({ config: mergeConfig(draft.config ?? {}, change) });
+  const state = useApp.getState();
+  const { selectedId: id, handoffs } = state;
+  if (!id) return setDraft({ config: mergeConfig(draftConfig(state), change) });
   const pending = handoffs[id];
   if (pending?.sending) return;
   if (pending) return setHandoff(id, { ...pending, config: mergeConfig(pending.config, change) });
-  useApp.setState((state) => ({ nextConfig: { ...state.nextConfig, [id]: { ...state.nextConfig[id], ...change } } }));
+  useApp.setState({ nextConfig: { ...state.nextConfig, [id]: { ...state.nextConfig[id], ...change } } });
   settleConfig(id);
 }
 
@@ -1777,6 +1778,7 @@ export function retryLocal(): void {
 }
 
 export const refreshRuntime = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "RefreshRuntime", runtimeId });
+export const setFavoriteModels = (hostId: string, runtimeId: string, modelIds: string[]) => clientFor(hostId).request({ type: "SetFavoriteModels", runtimeId, modelIds });
 export const refreshQuota = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "RefreshQuota", runtimeId });
 export const checkRuntimeUpdate = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "CheckRuntimeUpdate", runtimeId });
 export const updateRuntime = (hostId: string, runtimeId: string) => clientFor(hostId).request({ type: "UpdateRuntime", runtimeId });

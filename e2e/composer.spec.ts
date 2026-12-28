@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chooseOption, send, shot, withDesktop } from "./desktop";
+import { send, shot, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const queue = (page: Page) => page.getByRole("list", { name: "排队的内容" });
@@ -100,7 +100,7 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
     await search.fill("sonnet");
     await expect(page.getByRole("option")).toHaveCount(1);
     await page.keyboard.press("Enter");
-    await page.getByRole("radio", { name: "High", exact: true }).click();
+    await page.getByRole("slider", { name: "思考深度" }).fill("2");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Sonnet 5.6 · High" })).toBeVisible();
     await waiting(page, "换个模型试试");
@@ -120,6 +120,40 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
     await expect(page.getByText("收到：「再来一轮」")).toBeVisible();
     // 发出后没有退回旧模型。
     await expect(page.getByRole("button", { name: "Opus 5.6 · High" })).toBeVisible();
+  });
+});
+
+test("模拟 daemon · 勾选常用模型后其余收进其他模型；重启后新对话仍是上次的整套选择", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("group", { name: "设置分类" }).getByRole("button", { name: "Agent", exact: true }).click();
+    const settings = page.getByRole("region", { name: "设置", exact: true });
+    await settings.getByRole("button", { name: /^Claude · personal/ }).click();
+    await settings.getByRole("checkbox", { name: "常用：Sonnet 5.6" }).check();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+
+    // 没勾选但正在用的仍在外面。
+    await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
+    const options = page.getByRole("option");
+    await expect(options).toHaveText(["Opus 5.6", "Sonnet 5.6", "其他模型（1）"]);
+    await options.last().click();
+    await expect(options).toHaveText(["Opus 5.6", "Sonnet 5.6", "其他模型（1）", "Haiku 5.5"]);
+    await page.getByRole("combobox", { name: "找模型" }).fill("haiku");
+    await expect(options).toHaveText(["Haiku 5.5"]);
+    await page.getByRole("combobox", { name: "找模型" }).fill("");
+    await options.getByText("Sonnet 5.6").click();
+    await page.getByRole("slider", { name: "思考深度" }).fill("0");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "跟随 Agent" }).click();
+    await page.getByRole("menuitemradio", { name: /^只看不改/ }).click();
+    await waiting(page, "记住这一套");
+
+    await page.reload();
+    await page.getByRole("button", { name: "新对话", exact: true }).first().click();
+    await expect(page.getByRole("button", { name: "Sonnet 5.6 · Low", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "只看不改", exact: true })).toBeVisible();
   });
 });
 
@@ -226,7 +260,7 @@ test("模拟 daemon · 最小窗口：文字逐级收起，按钮仍有名字，
     await expect(page.getByRole("combobox", { name: "找模型" })).toBeVisible();
     await inside("dialog");
     await page.getByRole("option", { name: /^Opus/ }).click();
-    await chooseOption(page, page.getByRole("combobox", { name: "思考深度" }), "Max");
+    await page.getByRole("slider", { name: "思考深度" }).fill("4");
     await shot(page, "composer-min-model");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);

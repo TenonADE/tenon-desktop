@@ -128,7 +128,7 @@ test("模拟 daemon · 其他电脑上的 Agent：设置里开启、新建对话
     await expect(grok).toHaveAttribute("aria-checked", "true");
     await shot(page, "remote-picker");
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Grok · MacBook", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Grok 5 · MacBook", exact: true })).toBeVisible();
     await send(page, "看一下登录页");
     await expect(header.getByText("在 MacBook 上运行", { exact: true })).toBeVisible();
     await expect(page.getByText(/收到：「看一下登录页」/)).toBeVisible();
