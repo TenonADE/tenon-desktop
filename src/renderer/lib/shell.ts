@@ -1,6 +1,6 @@
-// 命令的显示形式：去掉 `zsh -lc '…'` 外壳，标题跳过准备语句。认不全的写法原样返回，不猜。
+// 命令的显示形式：去掉 `zsh -lc '…'` 外壳，标题跳过准备语句。只认 -l、-i、-c，其他参数会改变执行方式；认不全的写法原样返回，不猜。
 
-const SHELL = /^(?:\S*\/)?(?:zsh|bash|sh)(?:\s+-[a-z]+)*?\s+-[a-z]*c\s+/;
+const SHELL = /^(?:\S*\/)?(?:zsh|bash|sh)\s+(?:-[li]+\s+)*-[li]*c\s+/;
 
 /** 还原整段只有一个词的 shell 参数。会展开变量，或后面还有别的内容时返回 undefined。 */
 function unquote(word: string): string | undefined {

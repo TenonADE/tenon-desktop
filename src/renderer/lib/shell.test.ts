@@ -16,6 +16,7 @@ describe("去掉 shell 外壳", () => {
     for (const command of [
       "pnpm test", "bash build.sh -c 'x'", "zsh -lc 'pnpm test", "zsh -lc 'echo $0' name", "zsh -lc 'a' && b",
       'bash -c "echo $HOME"', 'bash -c "echo `date`"', "bash -c ''", "bash -c $CMD",
+      "bash -n -c 'pnpm test'", "bash -ec 'pnpm test'", "bash -x -c 'pnpm test'",
     ]) expect(unwrapShell(command)).toBe(command);
   });
 });
