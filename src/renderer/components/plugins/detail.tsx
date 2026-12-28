@@ -13,7 +13,7 @@ import { Toggle } from "@/components/ui/toggle";
 import { PanelIcon } from "@/components/panels/panel-icon";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { pluginPurpose } from "@/lib/plugins";
+import { isBuiltinCoordinator, pluginPurpose } from "@/lib/plugins";
 import { errorText, removePlugin, setPage, setPluginEnabled } from "@/state/actions";
 import { openPanel, usePanelOptions, usePlace } from "@/state/panels";
 import { canTogglePlugin, LOCAL_HOST, type HostState } from "@/state/store";
@@ -79,7 +79,7 @@ export function PluginDetail({ plugin, host, computer, onBack }: {
             </SettingsGroup>
           )}
 
-          {canToggle && (
+          {canToggle && !isBuiltinCoordinator(plugin) && (
             <SettingsGroup>
               <Toggle
                 label={t("plugin.enable")}

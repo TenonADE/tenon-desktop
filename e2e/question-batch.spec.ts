@@ -264,7 +264,7 @@ test("真实 daemon · 开启后普通对话和 Domo 主对话用同一种提问
     await expect(main(page).getByText(/^完成：收到 .*沿用现在的.*周末/)).toBeVisible();
     await expect(needs).toHaveCount(0);
 
-    await newAgent(page, "发布", ["sample"], "启用 Domo");
+    await newAgent(page, "发布", ["sample"]);
     await say(page, "发布前问我几件事");
     await expect(card(page)).toBeVisible();
     // Domo 自己的待答项标在它那一行，图标栏计数，侧栏不重复列出。

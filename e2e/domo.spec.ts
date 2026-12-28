@@ -88,7 +88,7 @@ test("模拟 daemon · Domo 在两种视图里的位置和缩进相同，话题�
     }));
     const folders = await boxes();
     expect(folders.length).toBeGreaterThan(18);
-    await expect(nav(page).getByRole("heading", { name: "Domo", exact: true })).toHaveCount(0);
+    await expect(nav(page).getByRole("heading", { name: "Domo", exact: true })).toBeVisible();
     for (const on of [true, false]) {
       await showActivity(page, on);
       expect(await boxes()).toEqual(folders);

@@ -6,7 +6,7 @@ import { setComputerName } from "./computer-name.mjs";
 import { taskText } from "./task-text.mjs";
 
 const role = process.argv[2];
-// 带上内置插件，供启用 Domo 的用例使用。
+// 带上内置插件，供新建 Domo 的用例使用。
 const builtins = process.argv.includes("--builtins") ? resolve("../daemon/dist/builtins") : undefined;
 if (!process.send || !process.env.TENON_HOME || !process.env.E2E_DEVICE || !["lead", "worker"].includes(role)) {
   throw new Error("Expected an isolated test daemon");

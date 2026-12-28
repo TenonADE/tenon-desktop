@@ -93,7 +93,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
 
       // 总管在本机，另选 b-host 上的项目。
       await nav.getByRole("button", { name: /^看看/ }).first().click();
-      let dialog = await openNewAgent(page, "启用 Domo");
+      let dialog = await openNewAgent(page);
       await dialog.getByRole("button", { name: "未选择" }).click();
       await page.getByRole("menuitemcheckbox", { name: "sample", exact: true }).click();
       await page.getByRole("group", { name: "b-host" }).getByRole("menuitemcheckbox", { name: "mobile" }).click();
@@ -110,25 +110,11 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       const boss = sessions(home).find((s) => s.plugins?.some((p) => p.remoteProjects))!;
       expect(boss.plugins!.find((p) => p.remoteProjects)!.remoteProjects).toEqual([{ peerId, projectId: project.id, name: "mobile", computer: "b-host" }]);
 
-      // 总管也可以放在 b-host 上，没启用时在选项上标明，选中即启用。
-      dialog = await openNewAgent(page);
-      const choose = () => dialog.getByRole("button", { name: "电脑：a-host" }).click();
-      await choose();
-      const there = page.getByRole("menuitemradio", { name: /b-host/ });
-      await expect(there).toContainText("启用 Domo");
-      const releaseEnable = await hold(page, "SetPluginEnabled");
-      await there.click();
-      // 等待期间关掉弹窗，不会再打开。
-      await dialog.getByRole("button", { name: "取消" }).click();
-      await releaseEnable();
-      await expect.poll(() => tenon(homeB, "plugin", "list").plugins.find((p: { manifest: { id: string } }) =>
-        p.manifest.id === "super-agent")?.enabled).toBe(true);
-      await expect(dialog).toHaveCount(0);
+      // 总管也可以放在 b-host 上。
       dialog = await openNewAgent(page);
       await dialog.getByRole("textbox", { name: "名称" }).fill("b 上的发布");
-      await choose();
-      await expect(there).not.toContainText("启用 Domo");
-      await there.click();
+      await dialog.getByRole("button", { name: "电脑：a-host" }).click();
+      await page.getByRole("menuitemradio", { name: /b-host/ }).click();
       // 换电脑后重选项目，名字留着。
       await expect(dialog.getByRole("textbox", { name: "名称" })).toHaveValue("b 上的发布");
       await pickManaged(page, dialog, "mobile");
@@ -215,7 +201,7 @@ test("真实 daemon · 另一台电脑离线后重读项目时，设置页保留
         env: { ...process.env, TENON_HOME: home }, input: link.toString(), timeout: 20_000,
       });
       const page = await start();
-      const dialog = await openNewAgent(page, "启用 Domo");
+      const dialog = await openNewAgent(page);
       const listed = page.getByRole("group", { name: "b-host" });
       await dialog.getByRole("button", { name: "未选择" }).click();
       await expect(listed).toBeVisible();

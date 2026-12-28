@@ -1114,12 +1114,6 @@ export const installPlugin = (path: string, digest: string) => clientFor(LOCAL_H
 export const setPluginEnabled = (hostId: string, pluginId: string, enabled: boolean, change: Pick<SetPluginEnabled, "autoBind"> = {}) =>
   clientFor(hostId).request({ type: "SetPluginEnabled", pluginId, enabled, ...change });
 
-/** 启用后要接着用插件的地方调用，没启动成功也算失败。 */
-export async function startPlugin(hostId: string, pluginId: string): Promise<void> {
-  const plugin = await setPluginEnabled(hostId, pluginId, true);
-  if (plugin.status === "failed") throw new Error(plugin.error);
-}
-
 export async function removePlugin(pluginId: string): Promise<void> {
   const c = clientFor(LOCAL_HOST);
   await c.request({ type: "RemovePlugin", pluginId });

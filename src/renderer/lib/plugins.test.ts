@@ -126,12 +126,13 @@ describe("协调角色", () => {
   });
   const bindings = [{ pluginId: "boss" }, { pluginId: "second" }, { pluginId: "plain" }];
 
-  it("插件名不是 super-agent 也能识别协调插件，多个时取第一个已启用的，都没启用取第一个", () => {
+  it("新建 Domo 只用正在运行的协调插件，插件名不限", () => {
     const off = plugin("boss", true, false);
     const on = plugin("second", true, true);
     const plain = plugin("plain", false, true);
     expect(coordinatorPlugin([plain, off, on])).toBe(on);
-    expect(coordinatorPlugin([plain, off])).toBe(off);
+    expect(coordinatorPlugin([plain, off])).toBeUndefined();
+    expect(coordinatorPlugin([{ ...on, status: "failed" }])).toBeUndefined();
     expect(coordinatorPlugin([plain])).toBeUndefined();
   });
 

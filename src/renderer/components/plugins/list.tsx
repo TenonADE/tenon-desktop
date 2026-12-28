@@ -12,7 +12,7 @@ import { PageHeading, TopBar, pageColumn } from "@/components/top-bar";
 import { useEscape } from "@/components/use-escape";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { pluginPurpose } from "@/lib/plugins";
+import { isBuiltinCoordinator, pluginPurpose } from "@/lib/plugins";
 import { errorText, inspectPlugin, setPage, setPluginEnabled } from "@/state/actions";
 import { chooseHost, pickPageHost, useShell, useShownHosts } from "@/state/shell";
 import { canTogglePlugin, LOCAL_HOST, useApp, type HostState } from "@/state/store";
@@ -52,9 +52,11 @@ function PluginCard({ host, plugin, onOpen }: { host: HostState; plugin: PluginI
         {purpose && <span className="wrap-anywhere text-meta text-fg-muted">{purpose}</span>}
         <PluginStatus status={plugin.status} />
       </button>
-      {canTogglePlugin(host, plugin) && (
+      {canTogglePlugin(host, plugin) && (isBuiltinCoordinator(plugin) ? (
+        plugin.status === "failed" && <Button size="sm" disabled={busy} onClick={() => void toggle(true)}>{t("common.retry")}</Button>
+      ) : (
         <Toggle label={t("plugin.enable")} checked={plugin.enabled} disabled={busy} onChange={(enabled) => void toggle(enabled)} />
-      )}
+      ))}
     </li>
   );
 }
