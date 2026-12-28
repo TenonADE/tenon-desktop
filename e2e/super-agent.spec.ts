@@ -378,9 +378,9 @@ test("模拟 daemon · 旧版电脑上的 Domo：负责项目和长期要求提�
     await expect(page.locator("header").getByRole("button", { name: "Domo 设置" })).toBeVisible();
     await expect(page.locator("header").getByRole("button", { name: "开话题" })).toHaveCount(0);
     const view = await agentSettings(page);
-    await expect(view.getByText("这台电脑上的 Tenon 版本较旧，还不支持这项设置")).toHaveCount(1);
+    await expect(view.getByText("那台电脑上的 Tenon 版本较旧，还不支持这项设置")).toHaveCount(1);
     await expect(role(page)).toBeDisabled();
-    await expect(role(page)).toHaveAttribute("placeholder", /^这台电脑上的 Tenon 版本较旧，还不支持这项设置/);
+    await expect(role(page)).toHaveAttribute("placeholder", /^那台电脑上的 Tenon 版本较旧，还不支持这项设置/);
     await expect(localMark(view)).toHaveCount(0);
     await view.getByRole("textbox", { name: "名称" }).fill("移动端 Domo");
     await view.getByRole("textbox", { name: "名称" }).press("Enter");
