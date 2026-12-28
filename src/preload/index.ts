@@ -1,14 +1,18 @@
-import { contextBridge, ipcRenderer } from "electron";
+import type { FeedbackClient } from "@tenonade/protocol/feedback";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   Channels,
   TRANSPORT_PORT_MESSAGE,
   type AgentSetup,
   type BackgroundState,
+  type CompressResult,
+  type FeedbackResult,
   type UpdateState,
   type DesktopBridge,
   type HostResult,
   type HostInfo,
   type InstallResult,
+  type LocalLogs,
   type PendingPeer,
   type TransportOpenResult,
 } from "../shared/bridge";
@@ -20,6 +24,17 @@ ipcRenderer.on(Channels.transportPort, (event, requestId: string) => {
   const [port] = event.ports;
   if (port) window.postMessage({ type: TRANSPORT_PORT_MESSAGE, requestId }, "*", [port]);
 });
+
+/** 调用期间接收这个附件的进度。 */
+async function withProgress<T>(fileId: string, progress: (percent: number) => void, run: () => Promise<T>): Promise<T> {
+  const receive = (_event: Electron.IpcRendererEvent, id: string, percent: number) => { if (id === fileId) progress(percent); };
+  ipcRenderer.on(Channels.feedbackProgress, receive);
+  try {
+    return await run();
+  } finally {
+    ipcRenderer.removeListener(Channels.feedbackProgress, receive);
+  }
+}
 
 const bridge: DesktopBridge = {
   platform: process.platform,
@@ -73,6 +88,14 @@ const bridge: DesktopBridge = {
   loginAgent: (harness, systemProxy) => ipcRenderer.invoke(Channels.agentLogin, harness, systemProxy) as Promise<void>,
   getOnboarded: () => ipcRenderer.invoke(Channels.onboardedGet) as Promise<boolean | undefined>,
   setOnboarded: (value) => ipcRenderer.invoke(Channels.onboardedSet, value) as Promise<void>,
+  feedbackClient: () => ipcRenderer.invoke(Channels.feedbackClient) as Promise<FeedbackClient>,
+  feedbackLogs: (daemon) => ipcRenderer.invoke(Channels.feedbackLogs, daemon) as Promise<LocalLogs>,
+  compressVideo: (id, file, progress) => withProgress(id, progress, () =>
+    ipcRenderer.invoke(Channels.feedbackCompress, id, webUtils.getPathForFile(file)) as Promise<CompressResult>),
+  cancelCompress: (id) => ipcRenderer.invoke(Channels.feedbackCancelCompress, id) as Promise<void>,
+  sendFeedback: (id, submission) => ipcRenderer.invoke(Channels.feedbackSend, id, submission) as Promise<FeedbackResult>,
+  sendFeedbackFile: (id, fileId, data, progress) => withProgress(fileId, progress, () =>
+    ipcRenderer.invoke(Channels.feedbackSendFile, id, fileId, data) as Promise<FeedbackResult>),
   servePanels: (load) => {
     ipcRenderer.on(Channels.panelAsset, (_event, requestId: number, mount: string, path: string) => {
       void load(mount, path).catch(() => null).then((data) => ipcRenderer.send(Channels.panelAsset, requestId, data));

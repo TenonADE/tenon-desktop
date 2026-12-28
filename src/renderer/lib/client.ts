@@ -31,7 +31,7 @@ import {
   type Subscribed,
   type Welcome,
 } from "@tenonade/protocol";
-import { LOCAL_HOST, MAX_LINE_BYTES, type Route } from "../../shared/bridge";
+import { LOCAL_HOST, MAX_LINE_BYTES, type OpenFailure, type Route } from "../../shared/bridge";
 import { t } from "../i18n";
 import { logProtocol } from "./logging";
 import { exceedsBytes } from "./text";
@@ -56,7 +56,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true,
+  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -261,6 +261,13 @@ export class ProtocolClient {
     return [...this.dialers.values()].every(({ failure }) => failure && failure.failure !== "handshake" && failure.failure !== "updating");
   }
 
+  /** 没连上的原因，和显示的说明取自同一条途径。 */
+  get failure(): OpenFailure | undefined {
+    if (this.revoked) return "rejected";
+    const failures = [...this.dialers.values()].filter(({ available }) => available).map(({ failure }) => failure?.failure);
+    return failures.find((failure) => failure === "incompatible") ?? failures.findLast(Boolean);
+  }
+
   /** 各条途径一起拨，谁先连上先用谁。更优的后连上时再换过去，见 adopt。 */
   start(): void {
     this.stopped = false;
@@ -310,6 +317,7 @@ export class ProtocolClient {
     }
     if ((!this.features.inputCommands && command.type === "ListCommands") ||
       (!this.features.logManagement && (command.type === "GetLogStatus" || command.type === "SetTestLogging" || command.type === "ClearLogs")) ||
+      (!this.features.logExport && command.type === "ReadLogs") ||
       (!this.features.superAgentSettings && command.type === "SetSuperAgentSettings") ||
       (!this.features.fileSearch && command.type === "SearchFiles") ||
       (!this.features.messageSearch && command.type === "SearchMessages") ||

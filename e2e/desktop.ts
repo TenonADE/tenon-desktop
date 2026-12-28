@@ -125,6 +125,8 @@ export async function launchDesktop(home: string, owner: string, env: Record<str
   const desktop = await _electron.launch({
     args: ["--user-data-dir=" + join(home, "profile"), process.cwd(), "--background", ...args],
     env: { ...process.env, TENON_HOME: home, TENON_DAEMON_ENTRY: resolve("e2e/daemon-entry.mjs"),
+      // 反馈只能发到用例自己的假服务，不碰官方地址。
+      TENON_FEEDBACK_URL: process.env.TENON_FEEDBACK_URL ?? "http://127.0.0.1:1",
       TENON_E2E_OWNER: path, TENON_MOCK: "0", ...env } as Record<string, string>,
     // 深浅由应用自己的外观设置决定，不用 Playwright 的模拟值。
     colorScheme: null,

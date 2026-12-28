@@ -365,14 +365,14 @@ describe("跨机能力协商", () => {
       attachments: false, sessionImages: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
-      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, superAgentSettings: false,
+      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, logExport: false, superAgentSettings: false,
       topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false, favoriteModels: false, projectPlugins: false, proxySettings: false,
     });
     await expect(client.request({ type: "PairPeer", link: "tenon://pair?x" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
     });
     for (const command of [{ type: "ListUsageRequests" }, { type: "GetContextSettings" }, { type: "ListRemoteProjects" },
-      { type: "GetUpdateStatus" }, { type: "StartUpdate", updateId: "u", component: "daemon", targetVersion: "0.2.0" }, { type: "GetLogStatus" }, { type: "ClearLogs" }, { type: "SetTestLogging", enabled: true },
+      { type: "GetUpdateStatus" }, { type: "StartUpdate", updateId: "u", component: "daemon", targetVersion: "0.2.0" }, { type: "GetLogStatus" }, { type: "ClearLogs" }, { type: "ReadLogs" }, { type: "SetTestLogging", enabled: true },
       { type: "UpdateDevice", name: "a" }, { type: "UpdateProject", projectId: "p", icon: null }, { type: "UpdateProject", projectId: "p", pluginIds: ["memory"] as string[] },
       { type: "ListImportableSessions", projectId: "p" }, { type: "ImportSession", projectId: "p", runtimeId: "r", nativeSessionId: "s" },
       { type: "GetProxySettings" }, { type: "SetProxySettings", system: false },
@@ -393,7 +393,7 @@ describe("跨机能力协商", () => {
       attachments: false, sessionImages: false, sessionManagement: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
-      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, superAgentSettings: false,
+      usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, logExport: false, superAgentSettings: false,
       topics: false, questionBatches: false, remoteMessages: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false, favoriteModels: false, projectPlugins: false, proxySettings: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };

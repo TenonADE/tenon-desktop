@@ -146,14 +146,16 @@ export function useSettingComputer() {
 }
 
 /** 侧栏“后台服务”内的电脑选择器。只有一台电脑时不显示，允许选中离线电脑。 */
-export function ComputerSelect({ hosts, value, onChange }: { hosts: HostState[]; value: string; onChange(id: string): void }) {
+export function ComputerSelect({ hosts, value, label, className, onChange }: {
+  hosts: HostState[]; value: string; label?: string; className?: string; onChange(id: string): void;
+}) {
   const t = useT();
   if (hosts.length < 2) return null;
   const current = hosts.find((item) => item.id === value) ?? hosts[0]!;
   return (
-    <div className="px-1 py-2">
+    <div className={cn("px-1 py-2", className)}>
       <Select
-        label={t("assist.computer")}
+        label={label ?? t("assist.computer")}
         value={current.id}
         align="start"
         className="w-full"

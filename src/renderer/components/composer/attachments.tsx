@@ -9,7 +9,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { inputKey } from "@/state/actions";
 import { attachFiles, canAttach, removeAttachment, retryAttachment, useAttachmentUrl, useUpload, type InputAttachment } from "@/state/attachments";
-import { composerHost, useApp } from "@/state/store";
+import { composerHost, useApp, type Upload } from "@/state/store";
 import { ToolButton } from "./tool-button";
 
 /** 给当前输入框加附件。不能加时 reason 是原因，add 会提示它。 */
@@ -101,6 +101,51 @@ export function DropArea({ children }: { children: ReactNode }) {
 
 export type UploadStatus = "uploading" | "failed" | undefined;
 
+/** 一个附件。没有缩略图、named 或失败时写出名字和大小，处理时底部显示进度。反馈表单也用它。 */
+export function AttachmentTile({ file, preview, named, upload, busyLabel, onRemove, onRetry }: {
+  file: InputAttachment; preview?: ReactNode; named?: boolean; upload?: Upload["status"]; busyLabel: string; onRemove(): void; onRetry?(): void;
+}) {
+  const t = useT();
+  const failed = !!upload?.error;
+  return (
+    <li className={cn("relative flex h-13 items-center rounded-md bg-field", failed && "inset-ring inset-ring-status-error")} title={file.name}>
+      <span className="grid size-12.5 shrink-0 place-items-center overflow-hidden rounded-[7px] text-fg-muted">
+        {preview ?? <FileIcon file={file} className="size-icon-nav" />}
+      </span>
+      {(!preview || named || failed) && (
+        <span className={cn("w-36 min-w-0 pr-3 text-meta", preview && "pl-2")}>
+          <span className="block truncate text-fg">{file.name}</span>
+          <span className={cn("block truncate", failed ? "text-status-error" : "text-fg-subtle")} title={upload?.error}>
+            {upload?.error ?? formatSize(file.size)}
+          </span>
+        </span>
+      )}
+      {failed && (
+        <button
+          type="button" aria-label={t("attach.retryOf", { name: file.name })} onClick={onRetry}
+          className="mr-3 flex h-button-sm shrink-0 items-center gap-1 rounded-md px-1.5 text-meta text-fg-body outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <ArrowClockwiseIcon className="size-icon-sm" />{t("attach.retry")}
+        </button>
+      )}
+      {upload && !failed && (
+        <span
+          role="progressbar" aria-label={busyLabel} aria-valuenow={Math.round(upload.progress * 100)}
+          className="absolute inset-x-1.5 bottom-1 h-1 overflow-hidden rounded-full bg-field"
+        >
+          <span className="block h-full rounded-full bg-accent transition-[width]" style={{ width: `${upload.progress * 100}%` }} />
+        </span>
+      )}
+      <button
+        type="button" aria-label={t("attach.remove", { name: file.name })} onClick={onRemove}
+        className="absolute -top-1.5 -right-1.5 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        <XIcon className="size-icon-sm" />
+      </button>
+    </li>
+  );
+}
+
 function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
   item: InputAttachment; hostId: string; onStatus(id: string, status: UploadStatus): void; onRemove(): void; onRetry(): void;
 }) {
@@ -115,46 +160,10 @@ function Attachment({ item, hostId, onStatus, onRemove, onRetry }: {
   const image = isImage(item);
   const { url } = useAttachmentUrl(hostId, item, image && !upload);
   const [broken, setBroken] = useState(false);
-  const thumbnail = image && !broken;
-  return (
-    <li className={cn("relative flex h-13 items-center rounded-md bg-field", status === "failed" && "inset-ring inset-ring-status-error")} title={item.name}>
-      <span className="grid size-12.5 shrink-0 place-items-center overflow-hidden rounded-[7px] text-fg-muted">
-        {!thumbnail ? <FileIcon file={item} className="size-icon-nav" />
-          : url ? <img src={url} alt={item.name} draggable={false} onError={() => setBroken(true)} className="size-full object-cover" />
-          : status === "failed" ? <FileIcon file={item} className="size-icon-nav" /> : <Spinner />}
-      </span>
-      {(!thumbnail || status === "failed") && (
-        <span className="w-36 min-w-0 pr-3 text-meta">
-          <span className="block truncate text-fg">{item.name}</span>
-          <span className={cn("block truncate", status === "failed" ? "text-status-error" : "text-fg-subtle")} title={upload?.error}>
-            {upload?.error ?? formatSize(item.size)}
-          </span>
-        </span>
-      )}
-      {status === "failed" && (
-        <button
-          type="button" aria-label={t("attach.retryOf", { name: item.name })} onClick={onRetry}
-          className="mr-3 flex h-button-sm shrink-0 items-center gap-1 rounded-md px-1.5 text-meta text-fg-body outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
-        >
-          <ArrowClockwiseIcon className="size-icon-sm" />{t("attach.retry")}
-        </button>
-      )}
-      {status === "uploading" && (
-        <span
-          role="progressbar" aria-label={t("attach.uploading", { name: item.name })} aria-valuenow={Math.round(upload!.progress * 100)}
-          className="absolute inset-x-1.5 bottom-1 h-1 overflow-hidden rounded-full bg-field"
-        >
-          <span className="block h-full rounded-full bg-accent transition-[width]" style={{ width: `${upload!.progress * 100}%` }} />
-        </span>
-      )}
-      <button
-        type="button" aria-label={t("attach.remove", { name: item.name })} onClick={onRemove}
-        className="absolute -top-1.5 -right-1.5 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <XIcon className="size-icon-sm" />
-      </button>
-    </li>
-  );
+  const preview = !image || broken ? undefined
+    : url ? <img src={url} alt={item.name} draggable={false} onError={() => setBroken(true)} className="size-full object-cover" />
+    : status === "failed" ? undefined : <Spinner />;
+  return <AttachmentTile file={item} preview={preview} upload={upload} busyLabel={t("attach.uploading", { name: item.name })} onRemove={onRemove} onRetry={onRetry} />;
 }
 
 export function AttachmentList({ inputKey: key, attachments, onStatus, onRemoved }: {

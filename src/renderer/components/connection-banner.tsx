@@ -4,6 +4,7 @@ import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { retryLocal } from "@/state/actions";
+import { openFeedback } from "@/state/feedback";
 import { composerHost, LOCAL_HOST, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 
@@ -47,6 +48,11 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
       {!failed && <Spinner />}
       <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
       {notStarted && <Button variant="ghost" size="sm" onClick={retryLocal}>{t("connection.retry")}</Button>}
+      {(failed || host.connection.failed) && (
+        <Button variant="ghost" size="sm" onClick={() => openFeedback({ hostId: host.id, code: notStarted ? "notStarted" : host.connection.failure ?? status })}>
+          {t("feedback.title")}
+        </Button>
+      )}
       {detail && (
         <Dialog>
           <DialogTrigger render={<Button variant="ghost" size="sm" />}>{t(notStarted ? "connection.why" : "connection.details")}</DialogTrigger>

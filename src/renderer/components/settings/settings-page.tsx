@@ -1,6 +1,6 @@
 // 设置页：左侧两段导航（此客户端 / 后台服务 + 电脑选择器），右侧一级列表与二级详情。⌘, 打开，Esc 先退回一级列表，再退出设置页。
 import {
-  ArrowLeftIcon, ArrowsClockwiseIcon, DevicesIcon, FileTextIcon, HandshakeIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
+  ArrowLeftIcon, ArrowsClockwiseIcon, ChatTextIcon, DevicesIcon, FileTextIcon, HandshakeIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
   type Icon as IconType,
 } from "@/components/ui/icons.gen";
 import { useEffect, useRef } from "react";
@@ -13,6 +13,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { loadAgentApproval, loadGlobalDelegationTools, setGlobalDelegationTools, setPage } from "@/state/actions";
+import { openFeedback } from "@/state/feedback";
 import { reopenOnboarding } from "@/state/onboarding";
 import { useShell, type SettingsDetail, type SettingsSection } from "@/state/shell";
 import { LOCAL_HOST, type HostState } from "@/state/store";
@@ -33,10 +34,13 @@ import { RemoteAssistants } from "./remote-assistants";
 import { RuntimeDetail, RuntimePanel } from "./runtime-panel";
 import { UpdateSetting } from "./update-setting";
 
-interface SectionItem {
-  id: SettingsSection;
+interface NavItem {
   icon: IconType;
   label: MessageKey;
+}
+
+interface SectionItem extends NavItem {
+  id: SettingsSection;
 }
 
 const CLIENT_SECTIONS: SectionItem[] = [
@@ -45,6 +49,9 @@ const CLIENT_SECTIONS: SectionItem[] = [
   { id: "shortcuts", icon: KeyboardIcon, label: "pages.settings.shortcuts" },
   { id: "updates", icon: ArrowsClockwiseIcon, label: "pages.settings.updates" },
 ];
+
+/** 打开反馈表单，不是一个分类。 */
+const FEEDBACK: NavItem = { icon: ChatTextIcon, label: "feedback.title" };
 
 const LOCAL_SERVICE_SECTION: SectionItem = {
   id: "computers", icon: DevicesIcon, label: "pages.settings.computers",
@@ -119,14 +126,14 @@ function Delegation({ host }: { host: HostState }) {
   );
 }
 
-function NavButton({ item, active, onSelect }: { item: SectionItem; active: boolean; onSelect(id: SettingsSection): void }) {
+function NavButton({ item, active, onSelect }: { item: NavItem; active: boolean; onSelect(): void }) {
   const t = useT();
   const Icon = item.icon;
   return (
     <button
       type="button"
       aria-current={active ? "page" : undefined}
-      onClick={() => onSelect(item.id)}
+      onClick={onSelect}
       className="flex h-row shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui text-fg-body outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-[current]:bg-selected aria-[current]:text-fg"
     >
       <Icon aria-hidden weight={active ? "fill" : "regular"} className={cn("size-icon shrink-0", active ? "text-fg" : "text-fg-muted")} />
@@ -151,14 +158,15 @@ export function SettingsNav() {
       <div role="group" aria-label={t("pages.settings.nav")} className="quiet-scroll flex min-h-0 flex-1 flex-col gap-1 px-1 pb-4">
         <div className="px-2 pt-2 pb-1 text-meta font-medium text-fg-subtle">{t("pages.settings.groupClient")}</div>
         {CLIENT_SECTIONS.map((item) => (
-          <NavButton key={item.id} item={item} active={item.id === section} onSelect={select} />
+          <NavButton key={item.id} item={item} active={item.id === section} onSelect={() => select(item.id)} />
         ))}
+        <NavButton item={FEEDBACK} active={false} onSelect={() => openFeedback()} />
         <div role="separator" className="mx-2 my-2 h-px bg-line-subtle" />
         <div className="px-2 pt-1 pb-1 text-meta font-medium text-fg-subtle">{t("pages.settings.groupService")}</div>
-        <NavButton item={LOCAL_SERVICE_SECTION} active={section === LOCAL_SERVICE_SECTION.id} onSelect={select} />
+        <NavButton item={LOCAL_SERVICE_SECTION} active={section === LOCAL_SERVICE_SECTION.id} onSelect={() => select(LOCAL_SERVICE_SECTION.id)} />
         <ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} />
         {HOST_SECTIONS.map((item) => (
-          <NavButton key={item.id} item={item} active={item.id === section} onSelect={select} />
+          <NavButton key={item.id} item={item} active={item.id === section} onSelect={() => select(item.id)} />
         ))}
       </div>
     </div>
