@@ -237,6 +237,7 @@ export class MockDaemon {
   partners: Partner[] = [];
   private baseInstructions = true;
   private questionCards = false;
+  private systemProxy = true;
   online = true;
   private lanEnabled = false;
   private directAssist = false;
@@ -1234,6 +1235,11 @@ export class MockDaemon {
         }
         return { type: "InstructionSettings", base: this.baseInstructions,
           ...(this.options.features?.questionCards && { questionCards: this.questionCards }) };
+      case "GetProxySettings":
+        return { type: "ProxySettings", system: this.systemProxy };
+      case "SetProxySettings":
+        this.systemProxy = command.system;
+        return { type: "ProxySettings", system: this.systemProxy };
       case "ListPartners":
         return { type: "PartnerList", partners: this.partners };
       case "SetFavoriteModels":

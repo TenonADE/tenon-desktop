@@ -56,7 +56,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -88,12 +88,12 @@ const RESENDABLE = new Set<Command["type"]>([
   "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "CancelSession",
   "DecideApproval", "AnswerQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
   "SetGlobalDelegationTools", "SetAgentApproval", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
-  "SetInstructionSettings", "SavePartner", "RemovePartner", "SetFavoriteModels", "RefreshContext", "UpdateRuntime",
+  "SetInstructionSettings", "SetProxySettings", "SavePartner", "RemovePartner", "SetFavoriteModels", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
   "ListProjects", "ListSessions", "ListImportableSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
   "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadSessionImage", "ReadAvatar", "ReadProjectAvatar",
   "GetSnapshot", "PreviewHandoff", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAgentApproval", "GetAssistSettings",
-  "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "ListPartners", "GetLogStatus", "GetPluginView", "GetPluginAsset",
+  "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetProxySettings", "ListPartners", "GetLogStatus", "GetPluginView", "GetPluginAsset",
   "GetUpdateStatus", "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
   // 没有回执，但重复执行结果相同：附件分段按位置去重，已有的项目和绑定原样返回，其余写入固定的值或清空。
   // StartUpdate 按 updateId 去重，参数相同就返回已有记录，不再执行，见 `../protocol/docs/v4.md` 的“更新电脑”。
@@ -334,6 +334,7 @@ export class ProtocolClient {
       (!this.features.displaySettings && (command.type === "UpdateDevice" || command.type === "UpdateProject")) ||
       (!this.features.questionCards && command.type === "SetInstructionSettings" && command.questionCards !== undefined) ||
       (!this.features.instructionSettings && (command.type === "GetInstructionSettings" || command.type === "SetInstructionSettings")) ||
+      (!this.features.proxySettings && (command.type === "GetProxySettings" || command.type === "SetProxySettings")) ||
       (!this.features.remoteProjects && (command.type === "ListRemoteProjects" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.remoteReferences) ||
         ((command.type === "CreateSession" || command.type === "SetSessionPlugins") && command.plugins?.some((p) => p.remoteProjects)))) ||

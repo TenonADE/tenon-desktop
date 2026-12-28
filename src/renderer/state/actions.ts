@@ -329,6 +329,16 @@ export async function setInstructionSettings(hostId: string, change: Omit<SetIns
   updateHost(hostId, { instructionSettings });
 }
 
+export async function getProxySettings(hostId: string): Promise<void> {
+  const { system } = await clientFor(hostId).request({ type: "GetProxySettings" });
+  updateHost(hostId, { systemProxy: system });
+}
+
+export async function setProxySettings(hostId: string, enabled: boolean): Promise<void> {
+  const { system } = await clientFor(hostId).request({ type: "SetProxySettings", system: enabled });
+  updateHost(hostId, { systemProxy: system });
+}
+
 /** 搭档的列表都经 onPartners 按收帧顺序写入。 */
 async function loadPartners(hostId: string): Promise<void> {
   const c = clientFor(hostId);
