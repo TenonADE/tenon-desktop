@@ -1,7 +1,7 @@
 // ⌘K 命令面板：找对话、项目、已归档的对话和说过的话，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import {
-  ArrowLeftIcon, CaretDownIcon, CircleHalfIcon, FolderPlusIcon, GearSixIcon, InfoIcon, ListDashesIcon, NotePencilIcon, PuzzlePieceIcon, SidebarSimpleIcon, TreeStructureIcon,
+  ArrowLeftIcon, CaretDownIcon, ChatTextIcon, CircleHalfIcon, FolderPlusIcon, GearSixIcon, InfoIcon, ListDashesIcon, NotePencilIcon, PuzzlePieceIcon, SidebarSimpleIcon, TreeStructureIcon,
   type Icon as IconType,
 } from "@/components/ui/icons.gen";
 import { useEffect, useMemo, useState } from "react";
@@ -19,6 +19,7 @@ import {
 } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
 import { listArchived, pickProject, newDraft, openMessage, openSession, selectSession, setPage } from "@/state/actions";
+import { openFeedback } from "@/state/feedback";
 import { togglePanels, toggleSidebar } from "@/state/layout";
 import { shownHostIds, toggleOverview, useShell, useShownHosts } from "@/state/shell";
 import { belongsTo, composerHost, canAddProject, isFullPage, isScratch, LOCAL_HOST, selectRowStatus, titleOf, useApp, type AppState } from "@/state/store";
@@ -74,6 +75,7 @@ function useActions(): Action[] {
     }] : []),
     ...(plugins ? [{ id: "plugins", title: t("pages.plugins"), icon: PuzzlePieceIcon, run: () => setPage("plugins") }] : []),
     { id: "settings", title: t("app.settings"), icon: GearSixIcon, keys: shortcut(","), run: () => setPage("settings") },
+    { id: "feedback", title: t("feedback.title"), icon: ChatTextIcon, run: () => openFeedback() },
   ];
 }
 

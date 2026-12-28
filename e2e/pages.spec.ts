@@ -151,7 +151,7 @@ test("模拟 daemon · 设置页：分类切换、Esc 返回原任务、命令�
     await expect(page.getByRole("dialog", { name: "对话概览" })).toHaveCount(0);
 
     // 各分类可切换。
-    await expect(sections(page)).toHaveText(["通用", "外观", "快捷键", "更新", "电脑与连接", "Agent", "搭档", "Domo 与协作", "日志"]);
+    await expect(sections(page)).toHaveText(["通用", "外观", "快捷键", "更新", "反馈", "电脑与连接", "Agent", "搭档", "Domo 与协作", "日志"]);
     await expect(view.getByRole("heading", { name: "通用", level: 3 })).toBeVisible();
     await expect(view.getByRole("combobox", { name: "语言" })).toBeVisible();
     // 图标放大后仍在可视范围，只有名字会被省略。

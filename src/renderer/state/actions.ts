@@ -219,7 +219,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         }
         useApp.setState({ sessions });
       }
-      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
+      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
       if (status !== "open") {
         const sessions = { ...useApp.getState().sessions };
         for (const slice of Object.values(sessions)) {

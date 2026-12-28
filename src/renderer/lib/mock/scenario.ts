@@ -35,6 +35,7 @@ import type {
 import { decodeCommand, delegationItemStatus, tenonCommands } from "@tenonade/protocol";
 import { LOCAL_HOST } from "../../../shared/bridge";
 import { t } from "../../i18n";
+import { encodeBytes } from "../attachments";
 import { fixture } from "./fixtures";
 import { seedBoard, seedRelease } from "./board-demo";
 import { playChatDemo } from "./chat-demo";
@@ -1202,11 +1203,16 @@ export function demoRemote(name: string) {
     // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization、messageSearch 和 proxySettings，只有全局置顶，搜不了消息内容，不显示系统代理开关。都没有 sessionActivity，Domo 那一行没有文字。
     features: { plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, builtinPlugins: true,
       projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, remoteUpdate: !old, sessionOrganization: name !== "studio", proxySettings: name !== "studio" },
+      inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, logExport: name !== "studio", remoteUpdate: !old, sessionOrganization: name !== "studio", proxySettings: name !== "studio" },
     commands: {
       ...updates.commands,
       // 启动 Agent 才能列出，比本机慢一些。
       ListCommands: async (command) => { await sleep(300); return listCommands(remote, command); },
+      ReadLogs: async () => {
+        const line = JSON.stringify({ time: Date.now(), msg: "Daemon started", version: "0.2.0" }) + "\n";
+        const data = await new Response(new Blob([line]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+        return { type: "LogData", data: encodeBytes(new Uint8Array(data)), truncated: false };
+      },
       // 任务在自己的 worktree 里，比登记的目录多一个文件。
       SearchFiles: ({ sessionId, query }) => ({ type: "FileMatches",
         paths: [...demoFiles, ...(sessionId ? ["ci/mobile.yml"] : [])].filter((path) => path.includes(query.toLowerCase())) }),

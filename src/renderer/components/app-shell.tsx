@@ -18,6 +18,7 @@ import { DisplayDialog } from "./computers/display-dialog";
 import { AddHostDialog, RemoveHostDialog, RemoveProjectDialog } from "./computers/host-dialogs";
 import { DirectoryDialog } from "./computers/directory-dialog";
 import { ConnectHostDialog } from "./connect-host-dialog";
+import { FeedbackDialog } from "./feedback-dialog";
 import { HistoryDialog } from "./history-dialog";
 import { ImportDialog } from "./import-dialog";
 import { Home } from "./home";
@@ -234,6 +235,7 @@ export function AppShell() {
       <CommandPalette />
       <HistoryDialog />
       <ImportDialog />
+      <FeedbackDialog />
       <Lightbox />
     </Frame>
   );
