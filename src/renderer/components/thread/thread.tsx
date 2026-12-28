@@ -22,8 +22,9 @@ import { TurnTicks } from "./turn-ticks";
 
 /** 离底部超过这么多才算离开底部。 */
 const AWAY = 40;
-/** 展开动画（340ms）结束后再恢复贴底。 */
+/** 展开、收起动画（340ms）结束后再恢复贴底。 */
 const HOLD_MS = 420;
+type HoldReason = "expand" | "collapse" | "jump";
 /** 跳到某一轮或某一步时，它离顶边的距离。 */
 const JUMP_MARGIN = 32;
 /** 提问卡露出来不到这么多，就算滚出了画面。 */
@@ -151,10 +152,10 @@ export function Thread({ sessionId }: { sessionId: string }) {
   useEffect(() => list.current?.getState().listen("totalSize", () => requestAnimationFrame(measure)), [measure]);
   useEffect(measure, [measure, turns.length, batchId]);
 
-  const [holding, setHolding] = useState<"expand" | "jump">();
+  const [holding, setHolding] = useState<HoldReason>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const hold = useCallback((reason: "expand" | "jump" = "expand") => {
+  const hold = useCallback((reason: HoldReason) => {
     clearTimeout(timer.current);
     setHolding(reason);
     // 刚打开时列表还在守着“初始停在底部”，主动滚到原位让它放手。位置取自 DOM，列表记的值可能慢一拍。
@@ -162,8 +163,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
     if (now) void list.current?.scrollToOffset({ offset: now.scrollTop, animated: false });
     timer.current = setTimeout(() => {
       const state = list.current?.getState();
-      // 展开的内容长出去了就算离开底部，不再跟随；没长出去就接着贴底。
-      if (state && state.distanceFromEnd <= AWAY) void list.current?.scrollToEnd({ animated: false });
+      // 收起时只在已到底时恢复跟随，避免把还差几十像素的内容拉到底。
+      if (state && state.distanceFromEnd <= (reason === "collapse" ? 1 : AWAY)) void list.current?.scrollToEnd({ animated: false });
       setHolding(undefined);
       measure();
     }, HOLD_MS);

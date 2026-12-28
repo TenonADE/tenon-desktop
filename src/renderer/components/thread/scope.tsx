@@ -1,4 +1,4 @@
-// 一个任务的消息流里各行共用的东西：任务 ID、项目目录、展开状态和展开时稳住滚动位置。
+// 一个任务的消息流里各行共用的东西：任务 ID、项目目录、展开状态和展开收起时稳住滚动位置。
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolItem } from "@tenonade/protocol";
 import { createContext, useContext, type ReactNode } from "react";
@@ -9,8 +9,8 @@ import { sessionProject, useApp, useSlice } from "@/state/store";
 
 interface ThreadScope {
   sessionId: string;
-  /** 行内展开之前调用：停止贴底，展开的内容往下长，点的那一行不动。 */
-  hold(): void;
+  /** 展开、收起时暂停贴底，避免动画中途滚走点的那一行。 */
+  hold(reason: "expand" | "collapse"): void;
   /** 打开对话后进行过的轮次，它们的长代码不折叠。 */
   liveTurns: readonly string[];
 }
@@ -28,7 +28,7 @@ export function useExpanded(id: string, initial = false) {
   const { sessionId, hold } = useContext(ThreadContext);
   const open = useOpenedRow(sessionId, id, initial);
   const change = (next: boolean) => {
-    if (next) hold();
+    hold(next ? "expand" : "collapse");
     setExpanded(sessionId, id, next);
   };
   return [open, change] as const;
