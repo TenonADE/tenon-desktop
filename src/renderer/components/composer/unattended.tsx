@@ -1,10 +1,11 @@
 // 自动放行：Agent 要批准时由 Tenon 自动同意。开关在“怎么放行”菜单的末尾，首次开启前先说明。
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { SkipForwardIcon } from "@/components/ui/icons.gen";
+import { ShieldChecksIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
+import { cn } from "@/lib/cn";
 import { setUnattended } from "@/state/actions";
 import { sessionHost, useApp } from "@/state/store";
 
@@ -64,7 +65,7 @@ export function UnattendedItem({ on, locked, onChange }: Unattended) {
       checked={on} disabled={!!locked} closeOnClick onCheckedChange={onChange}
       className="flex min-h-11 cursor-default items-center gap-2.5 rounded-md px-2 py-1 outline-none data-[highlighted]:bg-hover"
     >
-      <SkipForwardIcon className="size-icon-toolbar shrink-0" />
+      <ShieldChecksIcon className={cn("size-icon-toolbar shrink-0", on ? "text-status-success" : "text-fg-muted")} />
       <span className="min-w-0 flex-1">
         <span className="block">{t("session.unattended")}</span>
         {/* 说明再长也不撑宽菜单。 */}
