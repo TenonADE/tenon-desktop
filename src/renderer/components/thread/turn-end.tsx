@@ -10,13 +10,16 @@ import { cn } from "@/lib/cn";
 import type { TurnEndItem } from "@/lib/group-timeline";
 import { turnErrorText } from "@/lib/runtime-status";
 import { forkSession, openTopicFrom } from "@/state/actions";
+import { openFeedback } from "@/state/feedback";
 import { isSuperAgent, remotePlace, sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
 import { blockClass } from "./row";
 import { CopyButton } from "./sections";
 import { TurnStats } from "./turn-stats";
 
 /** 出错的说明，detail 是正文说明，raw 是可展开查看的报错原文。 */
-function Failure({ title, detail, raw, role }: { title: string; detail?: string | undefined; raw?: string | undefined; role?: "alert" | undefined }) {
+function Failure({ title, detail, raw, role, sessionId, code }: {
+  title: string; detail?: string | undefined; raw?: string | undefined; role?: "alert" | undefined; sessionId: string; code: string;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
@@ -42,11 +45,17 @@ function Failure({ title, detail, raw, role }: { title: string; detail?: string 
           </div>
         )}
       </div>
+      <button
+        type="button" onClick={() => openFeedback({ sessionId, code })}
+        className="shrink-0 self-start rounded-sm text-meta leading-[inherit] text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {t("feedback.title")}
+      </button>
     </div>
   );
 }
 
-export const ErrorCard = ({ item }: { item: ErrorItem }) => <Failure title={item.message} />;
+export const ErrorCard = ({ item, sessionId }: { item: ErrorItem; sessionId: string }) => <Failure title={item.message} sessionId={sessionId} code="error" />;
 
 /** 复制最后一条回复；可写、空闲、已连接的会话还可以从已完成的回复处分叉。总管忙时也能从这里开话题，话题不能再分。 */
 function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessionId: string }) {
@@ -86,8 +95,8 @@ export function TurnEnd({ item: { turnId, reply, end }, sessionId, wrapFailure =
     <>
       {end?.status === "failed" && wrapFailure(
         end.error?.kind === "plugin"
-          ? <Failure title={turnErrorText(end.error)} detail={t("turnError.pluginDesc")} raw={end.reason} role={latest ? "alert" : undefined} />
-          : <Failure title={end.error ? turnErrorText(end.error, undefined, place) : t("turnError.other")} detail={end.reason} role={latest ? "alert" : undefined} />
+          ? <Failure title={turnErrorText(end.error)} detail={t("turnError.pluginDesc")} raw={end.reason} role={latest ? "alert" : undefined} sessionId={sessionId} code={end.error.kind} />
+          : <Failure title={end.error ? turnErrorText(end.error, undefined, place) : t("turnError.other")} detail={end.reason} role={latest ? "alert" : undefined} sessionId={sessionId} code={end.error?.kind ?? "other"} />
       )}
       <div className="tn-message-meta mt-1">
         {end?.status === "cancelled" && (

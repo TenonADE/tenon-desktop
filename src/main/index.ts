@@ -10,6 +10,8 @@ import { effectiveAppearance, exportTheme, type ImportThemeResult, type ThemeSta
 import { parseVersion } from "../shared/version";
 import { agentSetup, cancelInstall, installAgent, loginAgent, stopInstalls } from "./agent-setup";
 import { closeLinks, openTransport, pairHost } from "./daemon-link";
+import { cancelCompress, compressVideo, feedbackClient, sendFeedback, sendFeedbackFile, stopCompress } from "./feedback";
+import { localLogs } from "./feedback-logs";
 import { HostDirectory } from "./hosts";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
@@ -425,6 +427,37 @@ if (!app.requestSingleInstanceLock()) {
       if (typeof value !== "boolean") throw new Error("Invalid onboarded value");
       saveSettings(settingsFile, { onboarded: value });
     });
+    ipcMain.handle(Channels.feedbackClient, (event) => {
+      checkSender(event);
+      return feedbackClient();
+    });
+    ipcMain.handle(Channels.feedbackLogs, async (event, daemon: boolean) => {
+      checkSender(event);
+      // 等排队的记录写完再读。
+      await logs.status();
+      return localLogs(app.getPath("userData"), daemon);
+    });
+    const feedbackProgress = (event: IpcMainInvokeEvent, fileId: string) => (percent: number) => {
+      if (!event.sender.isDestroyed()) event.sender.send(Channels.feedbackProgress, fileId, percent);
+    };
+    ipcMain.handle(Channels.feedbackCompress, (event, id: string, path: string) => {
+      checkSender(event);
+      return compressVideo(id, path, feedbackProgress(event, id));
+    });
+    ipcMain.handle(Channels.feedbackCancelCompress, (event, id: string) => {
+      checkSender(event);
+      cancelCompress(id);
+    });
+    ipcMain.handle(Channels.feedbackSend, async (event, id: string, submission: unknown) => {
+      checkSender(event);
+      const result = await sendFeedback(id, submission);
+      logs.dailyEvent("Feedback", { result: result.ok ? "success" : result.reason });
+      return result;
+    });
+    ipcMain.handle(Channels.feedbackSendFile, (event, id: string, fileId: string, data: Uint8Array) => {
+      checkSender(event);
+      return sendFeedbackFile(id, fileId, data, feedbackProgress(event, fileId));
+    });
     ipcMain.handle(Channels.transportOpen, (event, id: string, requestId: string, route: Route) => {
       checkSender(event);
       return openTransport(event.sender, hosts, id, requestId, route);
@@ -452,6 +485,7 @@ if (!app.requestSingleInstanceLock()) {
       if (stopsOnQuit() && !await stopOnQuit(signalled)) return;
       closeLinks(t("main.appQuit"));
       await stopInstalls();
+      await stopCompress();
       directory?.close();
       logs.dailyEvent("Desktop stopped");
       await logs.close();

@@ -12,6 +12,7 @@ const system = "updates first-run daemon dev menu notifications logging language
 
 export const rules = [
   [/^src\/renderer\/components\/import-dialog/, "import"],
+  [/^src\/(renderer\/(components\/feedback-dialog|state\/feedback)|main\/feedback)/, "feedback"],
   [/^src\/renderer\/(components\/onboarding\/|state\/onboarding)/, "onboarding dev"],
   [/^src\/renderer\/(components\/thread\/(approval|question|elicitation|request)|lib\/(question-batch|mcp-form))/, approve],
   [/^src\/renderer\/(components\/(thread\/topic|new-agent|avatar-picker|domo-avatar|crop|use-super-agent|settings\/super-agent)|lib\/(topics|avatar)|state\/role-drafts|assets\/domo\/)/, domo],

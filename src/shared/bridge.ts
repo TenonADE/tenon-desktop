@@ -1,4 +1,5 @@
 import type { HostRoutes, LogStatus } from "@tenonade/protocol";
+import type { FeedbackClient, FeedbackSubmission } from "@tenonade/protocol/feedback";
 import type { RendererLog } from "./logging";
 import type { UpdateChannel } from "./version";
 import type { LanguagePreference, LanguageState } from "./i18n";
@@ -51,6 +52,14 @@ export const Channels = {
   agentLogin: "desktop:agent:login",
   onboardedGet: "desktop:onboarded:get",
   onboardedSet: "desktop:onboarded:set",
+  feedbackClient: "desktop:feedback:client",
+  feedbackLogs: "desktop:feedback:logs",
+  feedbackCompress: "desktop:feedback:compress",
+  feedbackCancelCompress: "desktop:feedback:cancel-compress",
+  feedbackSend: "desktop:feedback:send",
+  feedbackSendFile: "desktop:feedback:send-file",
+  /** 主进程报告某个附件压缩或上传到了百分之几。 */
+  feedbackProgress: "desktop:feedback:progress",
   /** 主进程向渲染层要面板网页的一个文件，渲染层用同一通道送回。 */
   panelAsset: "desktop:panel:asset",
 } as const;
@@ -177,6 +186,19 @@ export interface AgentSetup {
 /** network 表示连不上下载地址，detail 是末尾几行输出。 */
 export type InstallResult = { ok: true } | { ok: false; reason: "cancelled" | "network" | "failed"; detail?: string };
 
+/** 最近 24 小时的本机日志，gzip 压缩的 JSONL。没有内容时省略。 */
+export interface LocalLogs {
+  desktop?: Uint8Array | undefined;
+  daemon?: Uint8Array | undefined;
+}
+
+/** network 没连上；busy 提交得太频繁；full 服务端暂时存不下附件。 */
+export type FeedbackFailure = "network" | "busy" | "full" | "failed";
+export type FeedbackResult = { ok: true } | { ok: false; reason: FeedbackFailure };
+
+/** 压缩后的录屏。large 表示压完仍然超过上限。 */
+export type CompressResult = Uint8Array | "large" | "failed";
+
 export interface SessionNotification {
   hostId: string;
   sessionId: string;
@@ -235,6 +257,16 @@ export interface DesktopBridge {
   /** 引导是否走过，没有记录时为 undefined。存在 settings.json 的 onboarded。 */
   getOnboarded(): Promise<boolean | undefined>;
   setOnboarded(value: boolean): Promise<void>;
+  /** 反馈里附带的 App 版本和系统。 */
+  feedbackClient(): Promise<FeedbackClient>;
+  /** 桌面端的日志总是读取，daemon 表示要不要本机后台服务的。 */
+  feedbackLogs(daemon: boolean): Promise<LocalLogs>;
+  /** 压缩录屏，id 是附件的 ID。只在 macOS 上可用。 */
+  compressVideo(id: string, file: File, progress: (percent: number) => void): Promise<CompressResult>;
+  cancelCompress(id: string): Promise<void>;
+  /** 提交反馈的文字和附件清单。id 不变时重复提交不会多出一条。 */
+  sendFeedback(id: string, submission: FeedbackSubmission): Promise<FeedbackResult>;
+  sendFeedbackFile(id: string, fileId: string, data: Uint8Array, progress: (percent: number) => void): Promise<FeedbackResult>;
   /** 主进程加载面板网页时，由 load 取文件内容。远端插件的文件也经同一条加密连接读取。 */
   servePanels(load: (mount: string, path: string) => Promise<Uint8Array<ArrayBuffer>>): void;
 }

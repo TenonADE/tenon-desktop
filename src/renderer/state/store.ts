@@ -8,7 +8,7 @@ import type {
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
-import { LOCAL_HOST, type HostInfo, type Route } from "../../shared/bridge";
+import { LOCAL_HOST, type HostInfo, type OpenFailure, type Route } from "../../shared/bridge";
 import type { ConnectionStatus } from "../lib/client";
 import { belowBackground, deriveRowStatus, needOf, pendingBatch, rowFacts, waitsForUser, type RowStatus } from "../lib/row-status";
 import { superAgent } from "../lib/plugins";
@@ -79,7 +79,7 @@ export interface Draft {
 export interface HostState extends HostInfo {
   icon?: DisplayIcon;
   /** revoked 表示对方不再信任这台电脑，要重新配对。failed 表示没拨通，在等下一次重试，本机就是后台服务没能启动。 */
-  connection: { status: ConnectionStatus; detail?: string; revoked?: boolean; failed?: boolean };
+  connection: { status: ConnectionStatus; detail?: string; revoked?: boolean; failed?: boolean; failure?: OpenFailure };
   /** 当前走的途径，只用来显示，功能不得按它区分。 */
   route?: Route;
   relayTier?: Welcome["relayTier"];
