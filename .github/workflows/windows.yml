@@ -1,0 +1,77 @@
+name: Windows x64 preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/windows-package]
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      TENON_VERSION: 0.2.0-alpha.15
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: desktop
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check out matching Tenon sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          checkout() {
+            git init -q "$2"
+            git -C "$2" -c core.autocrlf=false fetch -q --depth=1 "https://github.com/TenonADE/$1.git" "$3"
+            git -C "$2" -c core.autocrlf=false checkout -q --detach FETCH_HEAD
+            test "$(git -C "$2" rev-parse HEAD)" = "$3"
+          }
+          checkout tenon-protocol protocol bf616e6a1e11df986b37daa4b3a4c1648f4febf3
+          checkout tenon-daemon daemon 493f917aa46b5e808f7ff2e7ec6cc866a71ecb56
+          checkout plugin-files plugins/files d4d5f3bc0e0202a994aed2d2ee74a9710eb20bd0
+          checkout plugin-git plugins/git 8e77ff8e7f1e3e1946ca48cb1d906dee5e345974
+          checkout plugin-memory plugins/memory 32225cac2030b62a6d8a10a470193cbc2f2280be
+          checkout plugin-requests plugins/requests 0c9daa45356a60d1bc18ad6b465be84b50c1d316
+          checkout plugin-super-agent plugins/super-agent 79ccda544d4838e940bd4545439d096ef8fbb395
+          checkout plugin-terminal plugins/terminal 51b119253455b09aa0f202c557f6bf5e83c89c17
+          checkout plugin-usage plugins/usage ba5c9024659bde91af9ad0f0d1fccf2b7f0c075f
+      - name: Install pinned dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global pnpm@12.23.0 --no-audit --no-fund
+          pnpm --version
+          (cd protocol && pnpm install --frozen-lockfile && pnpm build)
+          for dir in plugins/* daemon desktop; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
+      - name: Build the Windows installer
+        working-directory: desktop
+        shell: pwsh
+        run: ./scripts/windows-build.ps1 -Version $env:TENON_VERSION
+      - name: Install and verify using an isolated profile
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Resolve-Path "dist/Tenon-$env:TENON_VERSION-windows-x64.exe"
+          $install = Join-Path $env:RUNNER_TEMP 'TenonTestInstall'
+          $p = Start-Process -FilePath $installer -ArgumentList "/S /D=$install" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Installation failed ($($p.ExitCode))" }
+          node scripts/windows-smoke.mjs "$install/Tenon.exe" $env:TENON_VERSION
+          if ($LASTEXITCODE) { throw 'Installed app smoke check failed' }
+      - name: Upload verified installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tenon-${{ env.TENON_VERSION }}-windows-x64
+          path: |
+            desktop/dist/Tenon-*-windows-x64.exe
+            desktop/dist/Tenon-*-windows-x64.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

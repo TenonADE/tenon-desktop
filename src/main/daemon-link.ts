@@ -3,7 +3,8 @@
 // 连接生命周期跟随页面（导航、渲染进程退出、销毁时断开）的做法改编自 Paseo 的
 // packages/desktop/src/daemon/local-transport.ts：
 // Copyright (c) 2025-present Mohamed Boudra，Apache License 2.0。
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { windowsPipe } from "@tenonade/protocol/connection";
 import { connect, type Socket } from "node:net";
 import { MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
 import { failureOf, type HostDirectory } from "./hosts";
@@ -16,6 +17,7 @@ const CONNECT_RETRIES = 10;
 const CONNECT_RETRY_DELAY_MS = 200;
 
 export function socketPath(): string {
+  if (process.platform === "win32") return windowsPipe(resolve(tenonHome()));
   return join(tenonHome(), "run", "daemon.sock");
 }
 

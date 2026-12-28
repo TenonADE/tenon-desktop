@@ -4,7 +4,8 @@
 // TENON_HOME/runtime/<版本>，daemon、登录项和命令行工具都从那里运行，App 被移动、替换、
 // 推出安装盘或被系统放到随机路径时都不受影响。开发时直接用 desktop 仓库旁边的 daemon 构建产物。
 import { spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { cp } from "node:fs/promises";
+import { writeFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { app, BrowserWindow, dialog, type MessageBoxOptions } from "electron";
@@ -14,7 +15,8 @@ import { newerThan } from "../shared/version";
 import { t } from "./language";
 import { readSettings, saveSettings } from "./settings";
 
-const COMMAND_TIMEOUT_MS = 20_000;
+const windows = process.platform === "win32";
+const COMMAND_TIMEOUT_MS = windows ? 60_000 : 20_000;
 
 export function tenonHome(): string {
   return process.env.TENON_HOME ?? join(homedir(), ".tenon");
@@ -32,7 +34,7 @@ interface Status { running: boolean; pid?: number; version?: string; busy?: bool
 function run(command: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(command, args, {
-      cwd: app.isPackaged ? homedir() : undefined, env, stdio: ["ignore", "pipe", "pipe"],
+      cwd: app.isPackaged ? homedir() : undefined, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
     let stderr = "";
@@ -59,23 +61,35 @@ export async function installRuntime(contents: string, root: string, version: st
   if (!lstatSync(target, { throwIfNoEntry: false })) {
     const temporary = `${target}.tmp`;
     rmSync(temporary, { recursive: true, force: true });
-    mkdirSync(join(temporary, "Contents/Resources"), { recursive: true });
-    const copy = async (from: string[], to: string) => {
-      const { code, stderr } = await run("/bin/cp", ["-RX", ...from.map((name) => join(contents, name)), join(temporary, to)], process.env, 60_000);
-      if (code !== 0) throw new Error(stderr.trim());
-    };
-    await copy(["Info.plist", "MacOS", "Frameworks"], "Contents");
-    await copy(["Resources/daemon"], "Contents/Resources");
+    if (windows) {
+      // 保留独立运行所需的 Electron 文件。App 本身、卸载器和安装器不进运行时。
+      mkdirSync(join(temporary, "resources"), { recursive: true });
+      for (const name of readdirSync(contents)) {
+        if (name === basename(process.execPath) || /\.(dll|bin|dat|pak)$/i.test(name) || name === "locales") {
+          await cp(join(contents, name), join(temporary, name), { recursive: true });
+        }
+      }
+      await cp(join(contents, "resources/daemon"), join(temporary, "resources/daemon"), { recursive: true });
+    } else {
+      mkdirSync(join(temporary, "Contents/Resources"), { recursive: true });
+      const copy = async (from: string[], to: string) => {
+        const { code, stderr } = await run("/bin/cp", ["-RX", ...from.map((name) => join(contents, name)), join(temporary, to)], process.env, 60_000);
+        if (code !== 0) throw new Error(stderr.trim());
+      };
+      await copy(["Info.plist", "MacOS", "Frameworks"], "Contents");
+      await copy(["Resources/daemon"], "Contents/Resources");
+    }
     renameSync(temporary, target);
   }
-  return join(target, "Contents");
+  return windows ? target : join(target, "Contents");
 }
 
 /** `current` 指向最近一次成功启动的版本。 */
 function useRuntime(root: string, version: string): void {
   const link = join(root, "current.tmp");
   rmSync(link, { force: true });
-  symlinkSync(version, link);
+  if (windows) writeFileSync(link, version, { flag: "wx" });
+  else symlinkSync(version, link);
   renameSync(link, join(root, "current"));
 }
 
@@ -111,13 +125,14 @@ async function confirmInterrupt(message: MessageKey, detail: MessageKey, cancel:
 }
 
 const runtimeCli = (contents: string): Cli => ({
-  command: join(contents, "MacOS", basename(process.execPath)),
-  entry: join(contents, "Resources/daemon/dist/cli.js"),
+  command: join(contents, windows ? "" : "MacOS", basename(process.execPath)),
+  entry: join(contents, windows ? "resources" : "Resources", "daemon/dist/cli.js"),
   env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
 });
 
 /** 已安装的某个版本。单独安装的后台服务没有 Contents，用它自己的命令运行。 */
 function installedCli(root: string, version: string): Cli {
+  if (windows) return runtimeCli(join(root, version));
   const contents = join(root, version, "Contents");
   return existsSync(contents) ? runtimeCli(contents) : { command: "/bin/sh", entry: join(tenonHome(), "bin/tenon"), env: process.env };
 }
@@ -127,7 +142,7 @@ const daemonStatus = (cli: Cli) => tenon(cli, "daemon", "status") as Promise<Sta
 /** 从访达打开的安装版没有终端里的环境变量，由 daemon 自己从登录 shell 读取。 */
 async function ensureRunning(cli: Cli): Promise<void> {
   if (app.isPackaged && (await daemonStatus(cli)).running) return;
-  await tenon(cli, "daemon", "start", "--detach", ...(app.isPackaged ? ["--shell-env"] : []));
+  await tenon(cli, "daemon", "start", "--detach", ...(app.isPackaged && !windows ? ["--shell-env"] : []));
 }
 
 /** 让当前版本的 daemon 运行起来并确认能握手。正在运行的更新，或用户选择以后再换时返回 false。 */
@@ -156,7 +171,9 @@ async function prepareCli(): Promise<Cli> {
   const root = join(tenonHome(), "runtime");
   mkdirSync(tenonHome(), { recursive: true, mode: 0o700 });
   const current = join(root, "current");
-  const previous = lstatSync(current, { throwIfNoEntry: false }) && readlinkSync(current);
+  const previous = lstatSync(current, { throwIfNoEntry: false }) &&
+    (windows ? readFileSync(current, "utf8") : readlinkSync(current));
+  if (windows && previous && !/^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta)\.[0-9]+)?\+[a-f0-9]{12}$/.test(previous)) throw new Error("Invalid runtime version");
   if (previous && newerThan(previous, version)) {
     const newer = installedCli(root, previous);
     await ensureRunning(newer);
@@ -171,7 +188,7 @@ async function prepareCli(): Promise<Cli> {
     }
   } catch (error) {
     if (!previous || previous === version) throw error;
-    const old = runtimeCli(join(root, previous, "Contents"));
+    const old = installedCli(root, previous);
     await ensureRunning(old).catch(() => { throw error; });
     // 不等用户关掉提示，界面先连上旧版。没有父窗口的提示会在 macOS 上卡住主线程，所以挂到主窗口；窗口已关就不提示。
     const [window] = BrowserWindow.getAllWindows();
@@ -181,7 +198,7 @@ async function prepareCli(): Promise<Cli> {
     return old;
   }
   useRuntime(root, version);
-  if (await autostart(cli)) await tenon(cli, "service", "install", "--next-login");
+  if (!windows && await autostart(cli)) await tenon(cli, "service", "install", "--next-login");
   pruneRuntimes(root, version, previous);
   return cli;
 }
@@ -230,7 +247,7 @@ export async function stopOnQuit(unattended = false): Promise<boolean> {
   const busy = !unattended && (await daemonStatus(cli).catch(() => ({ busy: true }))).busy;
   if (busy && !await confirmInterrupt("main.quitTitle", "main.quitDetail", "main.quitCancel", "main.quitNow")) return false;
   // 由独立进程停止，不拖住 App 退出。没问过用户时，daemon 这时才发现有任务就不停。
-  spawn(cli.command, [cli.entry, "daemon", "stop", busy ? "--force" : "--if-idle"], { cwd: homedir(), env: cli.env, detached: true, stdio: "ignore" }).unref();
+  spawn(cli.command, [cli.entry, "daemon", "stop", busy ? "--force" : "--if-idle"], { cwd: homedir(), env: cli.env, windowsHide: true, detached: true, stdio: "ignore" }).unref();
   return true;
 }
 
@@ -246,7 +263,7 @@ function toolInstalled(): boolean {
 
 /** 开发时返回 null，设置页不显示这一段。 */
 export async function backgroundState(): Promise<BackgroundState | null> {
-  if (!app.isPackaged) return null;
+  if (!app.isPackaged || windows) return null;
   return {
     keepRunning: keepRunning(),
     autostart: await autostart(await prepareDaemon()),
@@ -255,6 +272,7 @@ export async function backgroundState(): Promise<BackgroundState | null> {
 }
 
 export async function changeBackground(change: BackgroundChange): Promise<BackgroundState | null> {
+  if (windows) return null;
   if (change.keepRunning !== undefined) saveSettings(settingsFile(), { keepDaemonRunning: change.keepRunning });
   if (change.autostart !== undefined) {
     await tenon(await prepareDaemon(), "service", change.autostart ? "install" : "uninstall", "--next-login");
@@ -264,6 +282,7 @@ export async function changeBackground(change: BackgroundChange): Promise<Backgr
 
 /** 用户点按钮时才创建链接，已有同名文件时不覆盖。 */
 export async function installTool(): Promise<BackgroundState | null> {
+  if (windows) return null;
   await prepareDaemon();
   const link = toolLink();
   if (!toolInstalled()) {

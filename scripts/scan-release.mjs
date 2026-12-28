@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 // 扫描实际打包的桌面端、daemon、内置插件和协议。报错只给位置和类别，不回显命中内容。
 const checks = [
@@ -31,9 +31,9 @@ export function scanRelease(manifest, cwd = ".") {
     for (const file of readdirSync(join(cwd, root), { recursive: true, withFileTypes: true })) {
       if (!file.isFile()) continue;
       // 终端插件直接从 node-pty 复制的第三方预构建二进制。
-      if (file.parentPath.includes("/builtins/terminal/prebuilds/")) continue;
+      if (file.parentPath.split(sep).join("/").includes("/builtins/terminal/prebuilds/")) continue;
       const path = join(file.parentPath, file.name);
-      if (path.includes("/node_modules/") && !path.startsWith(join(cwd, "dist/daemon/node_modules/@tenonade/protocol/"))) continue;
+      if (path.includes(`${sep}node_modules${sep}`) && !path.startsWith(join(cwd, "dist/daemon/node_modules/@tenonade/protocol/"))) continue;
       scan(path, path === join(cwd, "out/main/index.js"));
     }
   }

@@ -1,0 +1,65 @@
+// 在一次性 Windows runner 实际安装后验证。只用临时数据，不访问模型账号。
+import { strict as assert } from "node:assert";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { _electron } from "@playwright/test";
+import { windowsPipe } from "@tenonade/protocol/connection";
+
+const [exe, version] = process.argv.slice(2);
+assert.equal(process.platform, "win32");
+assert.ok(existsSync(exe));
+const home = mkdtempSync(join(tmpdir(), "Tenon Windows 验证 "));
+const env = { ...process.env, TENON_HOME: home, TENON_MOCK: "0" };
+const daemon = join(dirname(exe), "resources/daemon");
+const entry = join(daemon, "dist/cli.js");
+const node = { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8", timeout: 70000, windowsHide: true };
+function cli(...args) { return JSON.parse(execFileSync(exe, [entry, ...args], node)); }
+async function launch() {
+  const app = await _electron.launch({ executablePath: exe, args: ["--user-data-dir=" + join(home, "profile")], env, timeout: 60000 });
+  try {
+    const page = await app.firstWindow({ timeout: 45000 });
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), version);
+    await page.locator("body").waitFor();
+    await page.waitForFunction(() => !!window.tenon && document.querySelectorAll("button").length > 2);
+    for (let i = 0; i < 90 && !existsSync(join(home, "runtime/current")); i++) await delay(1000);
+    assert.ok(existsSync(join(home, "runtime/current")), "Packaged daemon did not start");
+    const status = cli("daemon", "status");
+    assert.ok(status.running && status.version.startsWith(version + "+"), "No matching local daemon");
+    assert.ok(existsSync(join(home, "data/tenon.db")));
+    console.log("Installed Tenon", version, "daemon", status.version, "pid", status.pid);
+    return status;
+  } finally { await app.close(); }
+}
+try {
+  assert.equal(readdirSync(join(daemon, "dist/builtins")).length, 7);
+  assert.ok(!existsSync(join(daemon, "node_modules/@anthropic-ai/claude-agent-sdk")));
+  execFileSync(exe, ["-e", 'require("node-datachannel")'], { ...node, cwd: daemon });
+  const first = await launch();
+  const project = join(home, "中文项目");
+  mkdirSync(project);
+  cli("project", "add", project);
+  assert.ok(cli("project", "list").projects.some(item => item.path === project));
+  const second = await launch();
+  assert.equal(first.pid, second.pid);
+  const pipe = windowsPipe(home);
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File",
+    resolve("scripts/windows-acl.ps1"), pipe.slice(pipe.lastIndexOf("\\") + 1), home], { stdio: "inherit", timeout: 45000 });
+  assert.equal(cli("daemon", "stop", "--if-idle").running, false);
+  assert.equal(cli("daemon", "status").running, false);
+  console.log("Real daemon IPC, project, restart and shutdown verified");
+} catch (error) {
+  // 宿主机只有本次冒烟的临时目录，打印启动失败的固定错误，不上传日志或账户文件。
+  try {
+    const status = cli("daemon", "status");
+    console.error("Daemon running:", status.running);
+    if (!status.running) cli("daemon", "start", "--detach");
+  } catch (e) { console.error(e.message); }
+  throw error;
+} finally {
+  try { if (cli("daemon", "status").running) cli("daemon", "stop", "--if-idle"); } finally {
+    rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+  }
+}

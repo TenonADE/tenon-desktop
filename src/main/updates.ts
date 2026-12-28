@@ -22,7 +22,7 @@ const version = () => app.isPackaged
   : app.getVersion();
 const exec = promisify(execFile);
 const installedApp = "/Applications/Tenon.app";
-export const isInstalled = () => app.isPackaged && process.execPath === join(installedApp, "Contents/MacOS/Tenon");
+export const isInstalled = () => process.platform === "darwin" && app.isPackaged && process.execPath === join(installedApp, "Contents/MacOS/Tenon");
 let release: Release | undefined;
 let updating = false;
 
@@ -30,7 +30,7 @@ let updating = false;
 const remove = (dir: string) => exec("/bin/rm", ["-rf", dir]);
 
 // 每个更新目录对应一个 launchd 任务，标签取目录名末尾的随机串，与 replace-app.sh 一致。
-const jobDomain = `gui/${process.getuid!()}`;
+const jobDomain = () => `gui/${process.getuid!()}`;
 const jobLabel = (dir: string) => `ade.tenon.desktop.update.${dir.slice(-6)}`;
 const jobPlist = (dir: string, args: string[]) => `<plist version="1.0"><dict>
   <key>Label</key><string>${jobLabel(dir)}</string>
@@ -56,7 +56,7 @@ export async function replace(next: Release, installed: string, progress: (perce
     await writeFile(plist, jobPlist(dir, ["/bin/bash", script, String(process.pid), installed]));
     await stop();
     // 子进程可能在 App 退出后被 macOS 一起结束，所以交给 launchd。
-    await exec("/bin/launchctl", ["bootstrap", jobDomain, plist]);
+    await exec("/bin/launchctl", ["bootstrap", jobDomain(), plist]);
     handedOff = true;
     return true;
   } finally {
@@ -83,7 +83,7 @@ export async function cleanStages(installed = installedApp) {
     const info = await lstat(dir);
     if (!info.isDirectory() || info.uid !== process.getuid!()) continue;
     if (!(await readdir(dir)).every((file) => stageFiles.includes(file))) continue;
-    const job = `${jobDomain}/${jobLabel(dir)}`;
+    const job = `${jobDomain()}/${jobLabel(dir)}`;
     const { stdout } = await exec("/bin/launchctl", ["print", job]).catch(() => ({ stdout: "" }));
     if (stdout && !/\bstate = not running\b/.test(stdout)) continue;
     await remove(dir);
@@ -203,6 +203,7 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
       channel = request.channel;
       release = undefined;
     } else if (request.action === "check") {
+      if (process.platform === "win32") return { ...state(), message: t("update.windowsManual") };
       release = undefined;
       release = await latest(channel);
       record(state().newer ? "available" : "current");
