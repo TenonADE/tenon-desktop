@@ -1,7 +1,7 @@
 // 在一次性 Windows runner 实际安装后验证。只用临时数据，不访问模型账号。
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { join, dirname, resolve } from "node:path";
@@ -68,15 +68,20 @@ try {
     console.log("Windows CLI found:", name, text.trim());
   }
   const first = await launch();
-  const project = join(home, "中文项目");
-  mkdirSync(project);
-  cli("project", "add", project);
-  assert.ok(cli("project", "list").projects.some(item => item.path === project));
-  const second = await launch();
-  assert.equal(first.pid, second.pid);
   const pipe = windowsPipe(home);
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File",
     resolve("scripts/windows-acl.ps1"), pipe.slice(pipe.lastIndexOf("\\") + 1), home], { stdio: "inherit", timeout: 45000 });
+  const project = join(home, "中文项目");
+  mkdirSync(project);
+  // Windows TEMP 可能使用 8.3 短路径。daemon 保存的是 realpathSync.native 解析后的路径。
+  const added = cli("project", "add", project);
+  assert.equal(added.path, realpathSync.native(project));
+  const saved = cli("project", "list").projects.find(item => item.id === added.id);
+  assert.equal(saved?.path, added.path);
+  assert.equal(saved?.name, "中文项目");
+  console.log("Chinese project round-trip verified");
+  const second = await launch();
+  assert.equal(first.pid, second.pid);
   assert.equal(cli("daemon", "stop", "--if-idle").running, false);
   assert.equal(cli("daemon", "status").running, false);
   console.log("Real daemon IPC, project, restart and shutdown verified");
