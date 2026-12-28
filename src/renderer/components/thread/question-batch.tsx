@@ -1,5 +1,5 @@
 import type { QuestionBatchItem } from "@tenonade/protocol";
-import { CheckIcon, SkipForwardIcon } from "@phosphor-icons/react";
+import { SkipForwardIcon } from "@phosphor-icons/react";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { cardFieldClass, fieldClass } from "@/components/ui/field";
@@ -8,11 +8,12 @@ import { isAnswered, resultOf, type Pick } from "@/lib/question-batch";
 import { sendInput } from "@/state/actions";
 import { setAnswers } from "@/state/outbox";
 import { sessionHost, sessionOnline, uploads, useApp } from "@/state/store";
+import { AnsweredRow } from "./question-card";
 import { cardClass, WaitDot } from "./row";
 
 type Props = { item: QuestionBatchItem; sessionId: string };
 
-/** Agent 一次提的几个问题。等待时可以逐题选，处理后只留问题和回答。 */
+/** Agent 一次提的几个问题。等待时可以逐题选，回答后收成一行，跳过的只留问题。 */
 export function QuestionBatchCard(props: Props) {
   return <div data-reveal={props.item.id} className="@container">{props.item.status === "pending" ? <Waiting {...props} /> : <Settled {...props} />}</div>;
 }
@@ -105,33 +106,31 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
   );
 }
 
-function Settled({ item: { questions, results } }: Props) {
+function Settled({ item: { id, questions, results } }: Props) {
   const t = useT();
-  const skipped = questions.length - (results?.filter(isAnswered).length ?? 0);
-  const Icon = results ? CheckIcon : SkipForwardIcon;
-  return (
-    <section className={cn(cardClass, "selectable p-3")}>
-      <p className="flex items-center gap-2 font-medium text-fg">
-        <Icon aria-hidden className="size-icon shrink-0 text-fg-subtle" />
-        {!results ? t("batch.skipped", { count: skipped })
-          : skipped ? t("batch.partial", { answered: questions.length - skipped, skipped }) : t("batch.answered")}
-      </p>
-      {results ? (
-        <dl className="mt-2 ml-after-icon grid grid-cols-[fit-content(40%)_1fr] gap-x-4 gap-y-1 @max-[560px]:grid-cols-1 @max-[560px]:gap-y-0">
-          {questions.map(({ question, title, options }, index) => {
-            const { option, text } = results[index]!;
-            const answer = option === undefined ? text : options[option]!.label;
-            return (
-              <div key={question} className="contents">
-                <dt title={question} className="min-w-0 break-words text-fg-muted">{title}</dt>
-                <dd className={cn("min-w-0 break-words @max-[560px]:mb-2", answer === undefined ? "text-fg-subtle" : "text-fg")}>{answer ?? t("batch.skip")}</dd>
-              </div>
-            );
-          })}
-        </dl>
-      ) : (
+  if (!results) {
+    return (
+      <section className={cn(cardClass, "selectable p-3")}>
+        <p className="flex items-center gap-2 font-medium text-fg">
+          <SkipForwardIcon aria-hidden className="size-icon shrink-0 text-fg-subtle" />{t("batch.skipped", { count: questions.length })}
+        </p>
         <ul className="mt-2 ml-after-icon space-y-1 text-fg-muted">{questions.map(({ question }) => <li key={question} className="break-words">{question}</li>)}</ul>
-      )}
-    </section>
+      </section>
+    );
+  }
+  const answers = results.map(({ option, text }, index) => (option === undefined ? text : questions[index]!.options[option]!.label));
+  const given = answers.filter((answer) => answer !== undefined);
+  const skipped = questions.length - given.length;
+  return (
+    <AnsweredRow id={id} label={skipped ? t("batch.partial", { answered: given.length, skipped }) : t("question.answered")} answer={given.join(t("common.sep"))}>
+      <dl className="grid grid-cols-[fit-content(60%)_1fr] gap-x-4 gap-y-1 @max-[560px]:grid-cols-1 @max-[560px]:gap-y-0">
+        {questions.map(({ question }, index) => (
+          <div key={question} className="contents">
+            <dt className="min-w-0 break-words">{question}</dt>
+            <dd className={cn("min-w-0 break-words @max-[560px]:mb-2", answers[index] === undefined ? "text-fg-subtle" : "text-fg")}>{answers[index] ?? t("batch.skip")}</dd>
+          </div>
+        ))}
+      </dl>
+    </AnsweredRow>
   );
 }

@@ -1,4 +1,5 @@
 import { Collapsible } from "@base-ui/react/collapsible";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useT } from "@/i18n";
@@ -17,6 +18,16 @@ export function InfoRow({ icon, title, children, className }: {
     </div>
   );
 }
+
+/** 能展开的一行：底色比文字左右各宽 8，放进 Fold 时给它加 foldRowsClass 才不会裁掉。 */
+export const openRowClass =
+  "group -mx-2 flex min-h-row w-[calc(100%+16px)] min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none enabled:hover:bg-hover has-[button:enabled]:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus";
+export const foldRowsClass = "-mx-2 px-2";
+
+/** 跟在文字后面的展开箭头，悬停、键盘聚焦或已展开时才出现。放在带 openRowClass 的一行里。 */
+export const OpenCaret = () => (
+  <CaretRightIcon aria-hidden className="size-icon-sm shrink-0 text-fg-subtle opacity-0 transition-[transform,opacity] group-hover:opacity-100 group-focus-visible:opacity-100 group-has-focus-visible:opacity-100 group-data-[panel-open]:rotate-90 group-data-[panel-open]:opacity-100" />
+);
 
 /**
  * 点一下展开的一行。label 有值表示行里另有可点的文件名：按钮里不能再放链接，

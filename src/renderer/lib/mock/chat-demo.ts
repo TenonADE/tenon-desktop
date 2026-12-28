@@ -1,5 +1,5 @@
 // 对话页的演示，在任意对话里发出对应的话就能看到。
-import { delegationItemStatus, type Delegation, type DelegationItem, type Session, type Turn } from "@tenonade/protocol";
+import { delegationItemStatus, type Delegation, type DelegationItem, type ReasoningItem, type Session, type ToolItem, type Turn } from "@tenonade/protocol";
 import type { MockDaemon } from "./mock-daemon";
 
 /** 回复里的对话链接：派出的任务各是一种状态，其中一件在另一台电脑上，一件过一会儿做完。 */
@@ -71,7 +71,30 @@ function blankDemo(d: MockDaemon, sessionId: string, turn: Turn): void {
   d.endTurn(sessionId, turn.id, "completed");
 }
 
-const DEMOS = { 演示对话链接: linkDemo, 演示后台命令: backgroundDemo, 演示空白对话: blankDemo };
+/** 过程行：带 shell 外壳的长命令、有标题和正文的思考、一条失败的命令，最后是单独一步思考。 */
+function stepsDemo(d: MockDaemon, sessionId: string, { id: turnId }: Turn): void {
+  let at = Date.now() - 90_000;
+  const add = (seconds: number, item: Omit<ToolItem, "id" | "turnId"> | Omit<ReasoningItem, "id" | "turnId">) => {
+    d.append(sessionId, { type: "ItemAdded", item: { ...item, id: d.id("step"), turnId, startedAt: at, endedAt: at += seconds * 1000 } });
+  };
+  const think = (seconds: number, text: string) => add(seconds, { type: "reasoning", status: "completed", text });
+  const run = (seconds: number, command: string, output: string, exitCode = 0, cwd?: string) => add(seconds, {
+    type: "tool", kind: "execute", title: command, command, output, exitCode, status: exitCode ? "failed" : "completed",
+    rawInput: null, locations: [], content: [], ...(cwd && { cwd }),
+  });
+  const say = (text: string) => d.append(sessionId, { type: "ItemAdded", item: { type: "agentMessage", id: d.id("msg"), turnId, status: "completed", text } });
+  think(3, "**Managing local branch integration**");
+  run(7, "/opt/homebrew/bin/zsh -lc 'set -e -o pipefail\nexport PATH=\"$HOME/bin:$PATH\"\nT=$HOME/tasks\nfor d in . desktop; do git -C \"$d\" status --short; done\n\"$T/task.sh\" new'",
+    "$ tsc -p ts/tsconfig.json\n~/tasks/feat-steps\n", 0, "/tmp/tasks");
+  think(6, "**Fitting the time label**\n\n时间和名称挤在同一行，放不下时把**时间**换到下一行。");
+  run(41, "flutter test", "00:38 +11 -1: Some tests failed.\n", 1);
+  say("窄屏菜单已经改好。");
+  think(4, "**核对测试改动**");
+  say("两处都核对过了。");
+  d.endTurn(sessionId, turnId, "completed");
+}
+
+const DEMOS = { 演示对话链接: linkDemo, 演示后台命令: backgroundDemo, 演示空白对话: blankDemo, 演示过程行: stepsDemo };
 
 /** 这句话对应一段演示时播放它，返回 true。新建的对话要先等 Agent 启动。 */
 export function playChatDemo(d: MockDaemon, sessionId: string, turn: Turn, macbook: MockDaemon, peerId: string): boolean {

@@ -68,6 +68,14 @@ describe("步骤分组", () => {
     expect(types([tool("a"), say("m", "t1", ""), tool("b")], "t1")).toEqual(["steps"]);
   });
 
+  it("有回答卡片的提问不再列出工具，MCP 表单所在的工具照常列出", () => {
+    const question = { type: "question", id: "q", turnId: "t1", parentItemId: "b", status: "answered", prompt: "?", options: [], multiSelect: false, allowFreeText: true, secret: false } as SessionItem;
+    expect(groupTimeline([tool("a"), tool("b"), question, tool("c")], "t1")).toMatchObject([{ steps: [{ id: "a" }] }, { id: "q" }, { steps: [{ id: "c" }] }]);
+    expect(types([tool("b"), question], "t1")).toEqual(["question"]);
+    const form = { ...question, elicitation: { type: "form", serverName: "s", fields: {} } } as unknown as SessionItem;
+    expect(types([tool("b"), form], "t1")).toEqual(["steps", "question"]);
+  });
+
   it("追加步骤时行 ID 不变，展开状态才能保留", () => {
     const [first] = groupTimeline([tool("a")], "t1");
     const [second] = groupTimeline([tool("a"), tool("b")], "t1");

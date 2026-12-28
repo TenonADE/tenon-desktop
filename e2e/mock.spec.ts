@@ -44,8 +44,11 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await answer.fill("补一个断线重连用例");
     await shot(page, "mock-question");
     await answer.press("Enter");
-    await expect(page.getByText("已回答", { exact: true })).toBeVisible();
-    await expect(page.getByText("补一个断线重连用例", { exact: true })).toBeVisible();
+    const answered = page.getByRole("button", { name: "已回答：补一个断线重连用例", exact: true });
+    await expect(answered).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("向你确认")).toHaveCount(0);
+    await answered.click();
+    await expect(answered).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByText(/好的：补一个断线重连用例。/)).toBeVisible();
     await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
     await expect(page.getByText(/收到：「检查断线补推」/)).toHaveCount(1);

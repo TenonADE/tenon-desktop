@@ -1,7 +1,7 @@
 // 外观：预览、深浅、字号、主题、强调色、背景、主题文件和状态视图的最近范围。偏好、导入的主题和背景图片保存在主进程，最近范围存在 tenon:shell，选择后立即生效。
 import { PaletteIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useRef, useState, type CSSProperties } from "react";
-import type { Appearance, Background, BuiltinTheme, TextSize, Tone } from "../../../shared/theme";
+import type { Appearance, Background, BuiltinTheme, TextSize, Tone, ToolIcons } from "../../../shared/theme";
 import { themeSample } from "../../../shared/theme";
 import { builtinThemes } from "../../../shared/theme-tokens.gen";
 import { ToolIcon } from "@/components/thread/steps";
@@ -22,6 +22,7 @@ import { SettingsGroup, SettingsRow } from "./group";
 const MODES = ["system", "light", "dark"] as const satisfies readonly Appearance[];
 const TONES = ["graphite", "navy"] as const satisfies readonly Tone[];
 const SIZES = ["small", "standard", "large"] as const satisfies readonly TextSize[];
+const TOOL_ICONS = ["color", "gray"] as const satisfies readonly ToolIcons[];
 const BACKGROUNDS = ["theme", "plain", "image"] as const satisfies readonly Background[];
 
 const ACCENTS = [
@@ -47,10 +48,10 @@ function Preview() {
         </div>
         <div className="mt-2 rounded-lg bg-raised px-4 py-2 text-fg-body shadow-1">
           <p className="flex h-row min-w-0 items-center gap-2 text-ui">
-            <span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
-            <span className="min-w-0 flex-1 truncate text-fg-muted">{t("theme.previewFile")}</span>
-            <span className="font-mono text-code"><DiffCount additions={2} deletions={1} /></span>
             <ToolIcon kind="edit" />
+            <span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
+            <span className="min-w-0 truncate text-fg-muted">{t("theme.previewFile")}</span>
+            <span className="font-mono text-code"><DiffCount additions={2} deletions={1} /></span>
           </p>
           <p className="mt-1">{t("theme.previewReply")}</p>
         </div>
@@ -179,7 +180,7 @@ const run = (action: Promise<unknown>, t: ReturnType<typeof useT>) => void actio
 
 export function AppearanceSettings() {
   const t = useT();
-  const { appearance, tone, size, themeId, themes, theme } = useTheme();
+  const { appearance, tone, size, toolIcons, themeId, themes, theme } = useTheme();
   const range = useShell((state) => state.recentRange);
   const fixed = theme && !(theme.light && theme.dark) ? (theme.light ? "light" : "dark") : undefined;
 
@@ -213,6 +214,12 @@ export function AppearanceSettings() {
           <Segmented
             label={t("theme.size")} options={SIZES.map((value) => ({ value, label: t(`theme.size.${value}`) }))} value={size}
             onChange={(value) => run(changeTheme({ size: value }), t)}
+          />
+        </SettingsRow>
+        <SettingsRow label={t("theme.toolIcons")}>
+          <Segmented
+            label={t("theme.toolIcons")} options={TOOL_ICONS.map((value) => ({ value, label: t(`theme.toolIcons.${value}`) }))} value={toolIcons}
+            onChange={(value) => run(changeTheme({ toolIcons: value }), t)}
           />
         </SettingsRow>
       </SettingsGroup>

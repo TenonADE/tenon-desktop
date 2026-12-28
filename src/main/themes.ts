@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  DEFAULT_PREFERENCE, isAccent, isAppearance, isBackground, isBuiltin, isTextSize, isTone, isVeil, parseTheme, THEME_VERSION, type Theme, type ThemePreference, type ThemeState,
+  DEFAULT_PREFERENCE, isAccent, isAppearance, isBackground, isBuiltin, isTextSize, isTone, isToolIcons, isVeil, parseTheme, THEME_VERSION, type Theme, type ThemePreference, type ThemeState,
 } from "../shared/theme";
 import { t } from "./language";
 import { readSettings, saveSettings } from "./settings";
@@ -35,11 +35,12 @@ export class ThemeStore {
 
   /** 只取有效的字段，其余保持原值。 */
   private merge(change: unknown): ThemePreference {
-    const { appearance, tone, size, accent, themeId, background, veil } = (change ?? {}) as Partial<Record<keyof ThemePreference, unknown>>;
+    const { appearance, tone, size, toolIcons, accent, themeId, background, veil } = (change ?? {}) as Partial<Record<keyof ThemePreference, unknown>>;
     return {
       appearance: isAppearance(appearance) ? appearance : this.preference.appearance,
       tone: isTone(tone) ? tone : this.preference.tone,
       size: isTextSize(size) ? size : this.preference.size,
+      toolIcons: isToolIcons(toolIcons) ? toolIcons : this.preference.toolIcons,
       accent: accent === null || isAccent(accent) ? accent : this.preference.accent,
       themeId: isBuiltin(themeId) || (typeof themeId === "string" && this.themes.has(themeId)) ? themeId : this.preference.themeId,
       background: isBackground(background) && (background !== "image" || existsSync(this.imageFile)) ? background : this.preference.background,

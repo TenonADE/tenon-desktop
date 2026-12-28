@@ -176,22 +176,33 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
 
     // 步骤：摘要不展开也看得到失败，展开后逐条列出，再展开看命令和输出。
     const steps = page.getByRole("button", { name: /^运行了 3 条命令/ });
-    await expect(steps).toHaveText(/编辑了 code-login\.ts、session\.ts 及另外 3 个文件\+79 −6·1 项失败\+6$/);
-    await expect(steps).toHaveAccessibleName(/\+6$/);
+    await expect(steps).toHaveText(/编辑了 code-login\.ts、session\.ts 及另外 3 个文件\+79 −6·1 项失败$/);
+    // 图标在文字左边，每种一个，互相重叠；箭头跟在文字后面，悬停才出现。
     const icons = steps.locator("[data-tool]");
-    await expect(icons).toHaveCount(3);
-    const [first, next, count, row] = await Promise.all([icons.first(), icons.nth(1), steps.getByText("+6", { exact: true }), steps].map(node => node.boundingBox()));
+    const kinds = await icons.evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.tool));
+    expect(kinds).not.toContain("think");
+    expect(new Set(kinds).size).toBe(kinds.length);
+    const text = steps.getByText("1 项失败", { exact: true });
+    const caret = steps.locator("> svg");
+    const [first, next, label, arrow] = await Promise.all([icons.first(), icons.nth(1), text, caret].map(node => node.boundingBox()));
     expect(next!.x).toBeGreaterThan(first!.x);
     expect(next!.x).toBeLessThan(first!.x + first!.width);
-    expect(row!.x + row!.width - count!.x - count!.width).toBeLessThan(8);
+    expect(label!.x).toBeGreaterThan(next!.x + next!.width);
+    expect(arrow!.x - label!.x - label!.width).toBeCloseTo(8, 0);
+    expect(await text.evaluate((el) => getComputedStyle(el).color)).toBe(await steps.evaluate((el) => getComputedStyle(el).color));
+    await expect(caret).toHaveCSS("opacity", "0");
+    await steps.hover();
+    await expect(caret).toHaveCSS("opacity", "1");
     await steps.click();
     await expect(steps).toBeInViewport();
     const failed = page.getByRole("button", { name: /^运行了 pnpm vitest run code-login 失败$/ });
     await failed.click();
     await expect(page.getByText("expected 'expired' to be 'resend'")).toBeVisible();
-    await expect(page.getByText("输出 · 退出码 1")).toBeVisible();
-    await page.locator(".tn-step", { hasText: "code-login失败" }).getByRole("button", { name: "复制" }).first().click();
-    await expect.poll(clipboard).toBe("pnpm vitest run code-login");
+    await expect(page.getByText("退出码 1", { exact: true })).toBeVisible();
+    const copyRun = page.locator(".tn-step", { hasText: "code-login失败" }).getByRole("button", { name: "复制命令和输出" });
+    await expect(copyRun).toHaveCount(1);
+    await copyRun.click();
+    await expect.poll(clipboard).toMatch(/^pnpm vitest run code-login\n\n[^]*expected 'expired' to be 'resend'/);
 
     // 轮次刻度：悬停列出每次说的话，点一下跳过去；切走再回来位置和展开状态都还在。
     const ticks = page.getByRole("navigation", { name: "跳到某次说的话" });
