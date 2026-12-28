@@ -13,7 +13,7 @@ test("模拟 daemon · 图标栏：每个图标的首次点击和再次点击，
   await withDesktop("mock", async (start) => {
     const page = await start();
     await expect(nav(page).getByText("查看测试配置")).toBeVisible();
-    await expect(entries(page).getByRole("button")).toHaveCount(7);
+    await expect(entries(page).getByRole("button")).toHaveCount(6);
     await box(page).fill("还没写完的话");
 
     // 整页隐藏侧栏，不能展开；再点一次回到没发出的草稿。
@@ -232,6 +232,7 @@ test("模拟 daemon · 取消勾选时，打开的对话留着，草稿搬到还
     await expect(box(page)).toHaveText("换台电脑做");
     await expect(computer(page, "本机")).toHaveCount(0);
     await expect(agents(page).getByRole("listitem")).toHaveText([/Domo：移动端/]);
+    await expect(agents(page).getByRole("button", { name: "新建 Domo" })).toHaveCount(0);
   });
 });
 
@@ -242,9 +243,9 @@ test("模拟 daemon · 英文界面：图标栏、Domo 组和远程连接的文�
     await expect(nav(page).getByRole("region", { name: "Domo", exact: true })).toBeVisible();
     await nav(page).getByRole("button", { name: /^Needs you: \d+$/ }).click();
     await expect(nav(page).getByRole("img", { name: /^Dispatched by / }).first()).toBeVisible();
-    await page.getByRole("button", { name: "More ways to start" }).click();
-    await expect(page.getByRole("menuitem", { name: "New Domo" })).toBeVisible();
-    await page.keyboard.press("Escape");
+    const add = agents(page).getByRole("button", { name: "New Domo" });
+    await add.hover();
+    await expect(page.getByText("New Domo", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Remote connections 2/2" }).click();
     await expect(page.getByRole("menuitemcheckbox", { name: /^All computers/ })).toBeChecked();
     await expect(page.getByRole("menuitem", { name: "Add computer" })).toBeVisible();

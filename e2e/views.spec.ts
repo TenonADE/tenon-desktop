@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { translate, type MessageKey } from "../src/shared/i18n";
-import { chooseOption, mockOnline, shot, showActivity, withDesktop } from "./desktop";
+import { chooseOption, mockOnline, shot, showActivity, toggleComputers, withDesktop } from "./desktop";
 
 const t = (key: MessageKey, params?: Record<string, string | number>) => translate("zh", key, params);
 
@@ -15,7 +15,7 @@ test("模拟 daemon · 按项目：两台电脑分组，工作树合并并标分
     const page = await start();
     const local = computer(page, "本机");
     const macbook = computer(page, "MacBook");
-    await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook直连"]);
+    await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["Domo", "本机", "MacBook直连"]);
     await expect(macbook.getByText("直连", { exact: true })).toBeVisible();
     await expect(local.getByText("直连", { exact: true })).toHaveCount(0);
 
@@ -98,12 +98,10 @@ test("模拟 daemon · 需要你：按项目时是一行，不列 Domo，它派�
   });
 });
 
-test("模拟 daemon · Domo 停用后需要你保留子任务入口", async () => {
+test("模拟 daemon · 只显示旧版电脑时仍能从需要你打开 Domo 派出的任务", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
-    await page.getByRole("button", { name: "插件", exact: true }).first().click();
-    await page.getByRole("listitem", { name: /插件 Domo/i }).getByRole("checkbox", { name: "启用" }).click();
-    await page.keyboard.press("Escape");
+    await toggleComputers(page, "本机");
     const needs = section(page, "需要你");
     await needs.getByRole("button", { name: /件需要你$/ }).click();
     await row(needs, "受托：真机安装测试").click();
@@ -129,10 +127,10 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
       // 每一行都不超出侧栏。
       expect(await nav(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
     };
-    await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["本机", "MacBook直连"]);
+    await expect(nav(page).getByRole("heading", { level: 2 })).toHaveText(["Domo", "本机", "MacBook直连"]);
     await fits();
     await showActivity(page);
-    await expect(nav(page).getByRole("heading").first()).toHaveText(/^需要你\d+$/);
+    await expect(nav(page).getByRole("heading").nth(1)).toHaveText(/^需要你\d+$/);
     await fits();
     // 四个按钮从左到右依次排开，都在侧栏里。
     const boxes = await Promise.all((["sidebar.collapse", "history.back", "history.forward", "history.title"] as const)
@@ -141,7 +139,7 @@ test("模拟 daemon · 侧栏最窄时，工具栏不重叠，两种视图的中
     await page.getByRole("button", { name: t("app.settings"), exact: true }).click();
     await chooseOption(page, page.getByRole("combobox", { name: "语言" }), "English");
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(nav(page).getByRole("heading").first()).toHaveText(/^Needs you\d+$/);
+    await expect(nav(page).getByRole("heading").nth(1)).toHaveText(/^Needs you\d+$/);
     await fits();
     await shot(page, "views-narrow-en");
   });

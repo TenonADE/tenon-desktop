@@ -111,7 +111,7 @@ test("远程执行 · 授权升降档时刷新已打开的 Agent 设置和新对
   });
 });
 
-test("远程执行 · 选另一台电脑的 Agent 时原地开启，随后能在那台电脑上跑，也能启用那台的 Domo", async () => {
+test("远程执行 · 选另一台电脑的 Agent 时原地开启，随后能在那台电脑上跑，也能新建那台的 Domo", async () => {
   await withDesktop("remote", async (start, home) => {
     const homeB = join(home, "b");
     const repo = join(home, "work");
@@ -168,28 +168,20 @@ test("远程执行 · 选另一台电脑的 Agent 时原地开启，随后能在
       await page.getByRole("button", { name: "新对话", exact: true }).click();
       await page.getByRole("button", { name: "电脑：a-host" }).click();
       await page.getByRole("menuitemradio", { name: "b-host" }).click();
-      const dialog = await openNewAgent(page, "启用 Domo");
+      const dialog = await openNewAgent(page);
       const plugin = (at: string, id: string) => (tenon(at, "plugin", "list") as PluginList).plugins.find((item) => item.manifest.id === id);
       await expect(dialog.getByRole("button", { name: "电脑：b-host" })).toBeVisible();
       await dialog.getByRole("button", { name: "取消" }).click();
       expect(plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });
-      expect(plugin(home, "super-agent")).toMatchObject({ enabled: false });
+      expect(plugin(home, "super-agent")).toMatchObject({ enabled: true, status: "running" });
 
-      // 任务面板读那台电脑上的总管。别处开关内置插件时，打开着的面板马上跟着变，也能从这里重新启用。
+      // 任务面板读那台电脑上的 Domo。
       const { id: projectId } = tenon(homeB, "project", "add", repo);
       const runtimeId = (tenon(homeB, "runtime", "list") as ListRuntimesResult).runtimes[0]!.id;
       tenon(homeB, "session", "create", "--runtime", runtimeId, "--title", "Domo", "--plugin", "super-agent", "--managed-project", projectId);
       await page.getByRole("navigation").getByRole("region", { name: "Domo", exact: true }).getByRole("listitem").getByRole("button", { name: /^Domo/ }).click();
       const side = page.getByRole("complementary", { name: "右侧边栏" });
       await expect(side.getByText("还没有派出任务")).toBeVisible();
-      tenon(homeB, "plugin", "disable", "super-agent");
-      await expect(side.getByText("“Domo”已停用")).toBeVisible();
-      tenon(homeB, "plugin", "enable", "super-agent");
-      await expect(side.getByText("还没有派出任务")).toBeVisible();
-      tenon(homeB, "plugin", "disable", "super-agent");
-      await side.getByRole("button", { name: "去插件页" }).click();
-      await page.getByRole("listitem", { name: /Domo/ }).getByRole("checkbox").click();
-      await expect.poll(() => plugin(homeB, "super-agent")).toMatchObject({ enabled: true, status: "running" });
     } finally {
       await Promise.all(daemons.map((daemon) => stop(daemon, "SIGTERM")));
     }

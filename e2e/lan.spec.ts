@@ -59,7 +59,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const mdns = await mdnsSees(port);
       console.log("LAN", ip, "mDNS", mdns ? "available" : "unavailable, using pairing address");
       // 即使远端正在广播，侧栏不列出未配对的电脑。
-      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["项目"]);
+      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["Domo", "项目"]);
       await openAddComputer(page);
       const input = page.getByLabel("配对链接", { exact: true });
       await input.fill("invalid");

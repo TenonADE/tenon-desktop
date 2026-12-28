@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { agentSettings, entries, newAgent, send, shot, withDesktop } from "./desktop";
+import { agentSettings, entries, newAgent, openNewAgent, send, shot, withDesktop } from "./desktop";
 
 test("模拟 daemon · 插件：安装预览、启停、视图和动作、会话绑定、审批卡、唤醒轮", async () => {
   await withDesktop("mock", async (start, _home, electron) => {
@@ -17,12 +17,16 @@ test("模拟 daemon · 插件：安装预览、启停、视图和动作、会话
     const superAgent = plugins.getByRole("listitem", { name: "插件 Domo" });
     const checks = plugins.getByRole("listitem", { name: "插件 Checks" });
     await expect(superAgent).toContainText("运行中");
+    await expect(superAgent).toContainText("内置");
+    await expect(superAgent.getByRole("checkbox")).toHaveCount(0);
     await expect(superAgent).toContainText("拆任务、派给 Agent");
     await expect(checks).toContainText("失败");
     await shot(page, "plugins-page");
 
     await superAgent.getByRole("button", { name: "查看 Domo 的详情" }).click();
     await expect(plugins.getByRole("heading", { name: "Domo" })).toBeVisible();
+    await expect(plugins.getByText("内置", { exact: true })).toBeVisible();
+    await expect(plugins.getByRole("checkbox", { name: "启用" })).toHaveCount(0);
     await expect(plugins.getByRole("heading", { name: "用途" })).toBeVisible();
     await shot(page, "plugins-view");
 
@@ -146,11 +150,12 @@ test("模拟 daemon · 内置插件：记忆对所有任务生效，给另一台
     await memory.getByRole("checkbox", { name: "启用" }).click();
     await expect(memory).toContainText("运行中");
     await shot(page, "plugins-other-computer");
-    // 新任务换到 MacBook，那台电脑的 Tenon 还不支持总管的新目录，没有新建总管的入口。
+    // 草稿在旧版 MacBook 上时，新建 Domo 自动选仍在显示的本机。
     await entries(page).getByRole("button", { name: "插件", exact: true }).click();
     await page.getByRole("main").getByRole("button", { name: "电脑：本机" }).click();
     await page.getByRole("menuitemradio", { name: "MacBook" }).click();
     await expect(page.getByRole("main").getByRole("button", { name: "电脑：MacBook" })).toBeVisible();
-    await expect(entries(page).getByRole("button", { name: "更多新建方式" })).toHaveCount(0);
+    const dialog = await openNewAgent(page);
+    await expect(dialog.getByRole("button", { name: "电脑：本机" })).toBeVisible();
   });
 });

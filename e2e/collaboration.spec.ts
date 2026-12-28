@@ -71,7 +71,7 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
     await expect(settings.getByRole("checkbox", { name: "使用 Memory" })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    await newAgent(page, "发布", [], "启用 Domo");
+    await newAgent(page, "发布");
     await send(page, "读取构建命令");
     await expect(page.getByRole("main").getByText("完成：没有记忆")).toBeVisible();
     await openMemory(page);
@@ -83,7 +83,7 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
 
 test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增减负责项目时保留", async () => {
   await collaboration(async (page, home) => {
-    const form = await openNewAgent(page, "启用 Domo");
+    const form = await openNewAgent(page);
     await pickManaged(page, form, "sample", "website");
     await expect(form.getByRole("button", { name: "sample 等 2 个项目" })).toBeVisible();
     await shot(page, "collaboration-managed");
@@ -191,7 +191,7 @@ test("真实 daemon · 图标栏的“任务”：回到上次的位置，包括
     await expect(nav).toBeVisible();
 
     // 刚建好、还没说话的 Domo 也是上次的位置，没发出的话还在。
-    await newAgent(page, "发布", ["sample"], "启用 Domo");
+    await newAgent(page, "发布", ["sample"]);
     await box.fill("列出负责项目");
     await plugins.click();
     await tasks.click();

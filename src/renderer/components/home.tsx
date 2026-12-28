@@ -3,20 +3,15 @@ import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
 import { inputKey, openSession } from "@/state/actions";
 import { chooseHost, useShownHosts } from "@/state/shell";
-import { agentBehind, draftGroup, draftHost, isSuperAgent, selectNeed, selectRowStatus, useApp, type AppState } from "@/state/store";
+import { agentBehind, draftGroup, draftHost, selectNeed, selectRowStatus, useApp, type AppState } from "@/state/store";
 import { useT } from "@/i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { ConnectionBanner } from "./connection-banner";
 import { Composer } from "./composer";
 import { useDraftCreating } from "./composer/creating";
-import { useNoAssistant } from "./composer/no-assistant";
 import { moveDraft } from "./composer/place";
-import { DomoAvatar } from "./domo-avatar";
 import { TaskAvatar } from "./project-avatar";
 import { TaskLines } from "./sidebar/tall-task";
-import { Button } from "./ui/button";
-import { Spinner } from "./ui/spinner";
-import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
 function greeting(hour: number): MessageKey {
   if (hour < 5) return "greeting.night";
@@ -64,31 +59,6 @@ function Continue({ hidden }: { hidden: boolean }) {
   );
 }
 
-/** 显示的电脑上还没有 Domo 时，说明它做什么，可以直接启用或新建。有了就不再出现。 */
-function MeetDomo({ hidden }: { hidden: boolean }) {
-  const t = useT();
-  const shown = useShownHosts();
-  const agent = useSuperAgent();
-  const has = useApp((state) => state.sessionOrder.some((id) => shown.includes(state.sessions[id]!.hostId) && isSuperAgent(state, id)));
-  const [busy, setBusy] = useState(false);
-  if (!agent || has) return null;
-  const open = async () => {
-    setBusy(true);
-    await openSuperAgent(agent);
-    setBusy(false);
-  };
-  return (
-    <section aria-label={t("app.superAgent")} inert={hidden} className={cn(cardClass, "flex items-center gap-3 px-3 py-2.5", hidden && fadedClass)}>
-      <DomoAvatar id="meet" mood="idle" size="var(--tn-size-avatar)" />
-      <div className="min-w-0 flex-1">
-        <h3 className="font-semibold">{t("app.meetAgent")}</h3>
-        <p className="text-meta text-fg-muted">{t("app.agentHint")}</p>
-      </div>
-      <Button size="sm" disabled={busy || agent.status === "starting"} onClick={() => void open()}>{busy && <Spinner />}{superAgentLabel(agent)}</Button>
-    </section>
-  );
-}
-
 /** 首页：没有打开任务时显示，用来开始一个新任务。 */
 export function Home() {
   const t = useT();
@@ -104,7 +74,6 @@ export function Home() {
   const [creating] = useDraftCreating();
   const target = useApp((state) => creating || shown.includes(state.draft.hostId) ? undefined : chooseHost(state.hosts, shown, undefined));
   useEffect(() => { if (target) moveDraft(target); }, [target]);
-  const missing = useNoAssistant();
   const [hello] = useState(() => greeting(new Date().getHours()));
   return (
     <>
@@ -117,7 +86,6 @@ export function Home() {
         </div>
         <Composer key={key} />
         {!topic && <Continue hidden={typing} />}
-        {!topic && !missing && <MeetDomo hidden={typing} />}
       </div>
     </>
   );

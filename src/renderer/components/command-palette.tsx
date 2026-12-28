@@ -26,7 +26,7 @@ import { changeTheme, useTheme } from "@/theme";
 import { MessageResult, messageTitle, SearchInside, useMessageSearch } from "./message-search";
 import { TaskMark } from "./project-avatar";
 import { StatusSlot } from "./sidebar/status-slot";
-import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
+import { useNewAgent } from "./use-super-agent";
 
 interface Action {
   id: string;
@@ -50,7 +50,7 @@ const tasksOf = (state: AppState, shown: string[]): PaletteTask[] => state.sessi
   .map((id) => ({ id, title: titleOf(state.sessions[id]?.session), status: selectRowStatus(state, id), project: belongsTo(state, id) }));
 
 function useActions(): Action[] {
-  const agent = useSuperAgent();
+  const newAgent = useNewAgent();
   const shown = useShownHosts();
   const theme = useTheme((state) => state.theme);
   const hasTask = useApp((state) => state.selectedId !== null && !state.page);
@@ -63,7 +63,7 @@ function useActions(): Action[] {
   return [
     { id: "new", title: t("app.newSession"), icon: NotePencilIcon, keys: shortcut("N"), run: () => newDraft() },
     ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlusIcon, run: () => void pickProject() }] : []),
-    ...(agent && agent.status !== "starting" ? [{ id: "agent", title: superAgentLabel(agent), icon: TreeStructureIcon, run: () => void openSuperAgent(agent) }] : []),
+    ...(newAgent ? [{ id: "agent", title: t("app.newSuperAgent"), icon: TreeStructureIcon, run: newAgent }] : []),
     ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: ListDashesIcon, keys: shortcut("⇧O"), run: toggleOverview }] : []),
     ...(full ? [] : [{ id: "sidebar", title: t("palette.toggleSidebar"), icon: SidebarSimpleIcon, keys: shortcut("B"), run: toggleSidebar }]),
     ...(panels && !onPage ? [{ id: "panels", title: t("panels.title"), icon: SidebarSimpleIcon, keys: shortcut("\\"), run: togglePanels }] : []),

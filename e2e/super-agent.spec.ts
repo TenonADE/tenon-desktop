@@ -24,7 +24,7 @@ async function setGlobal(page: Page, on: boolean) {
 
 test("真实 daemon · 单个 Domo 的子任务审批：全局开时单独关、全局关时单独开、恢复跟随", async () => {
   await collaboration(async (page, home) => {
-    await newAgent(page, "发布", ["sample"], "启用 Domo");
+    await newAgent(page, "发布", ["sample"]);
     await send(page, "列出负责项目");
     await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
     const own = () => sessions(home)[0]!.superAgentSettings?.agentApproval;
@@ -62,7 +62,7 @@ test("真实 daemon · 角色说明：未保存离开不丢，原文保存，重
   test.setTimeout(120_000);
   await collaboration(async (first, home, start) => {
     let page = first;
-    await newAgent(page, "发布", ["sample"], "启用 Domo");
+    await newAgent(page, "发布", ["sample"]);
     await send(page, "列出负责项目");
     await expect(page.getByRole("main").getByText("完成：sample")).toBeVisible();
     const saved = () => sessions(home)[0]!.superAgentSettings?.roleInstructions;
@@ -372,7 +372,7 @@ test("真实 daemon · 新建 Domo：建好不发消息，名字不变，角色�
         post.call(this, line, {});
       };
     }, [`"type":"${type}"`, from.source, to]);
-    let dialog = await openNewAgent(page, "启用 Domo");
+    let dialog = await openNewAgent(page);
     const fill = async (name: string, text: string) => {
       await dialog.getByRole("textbox", { name: "名称" }).fill(name);
       await dialog.getByRole("button", { name: /^角色说明/ }).click();
