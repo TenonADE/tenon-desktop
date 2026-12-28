@@ -14,6 +14,7 @@ import { Fold, Folded } from "./fold";
 import { Chevron, iconSlot, indent, rowEnd, yieldToActions } from "./row";
 import { StatusSlot } from "./status-slot";
 import { TaskActions } from "./task-actions";
+import { useCacheDimmed } from "./task-cache";
 import { TaskTrigger, useTaskAgent } from "./task-trigger";
 
 /** 子对话的连线，从父对话图标正下方拐到子对话图标前。 */
@@ -93,6 +94,7 @@ function TaskRow({ id, x, note, end, time = true, organize = false, dim = false,
   const agent = useTaskAgent(id);
   const selected = useApp((state) => state.selectedId === id);
   const status = useRowStatus(id);
+  const dimIcon = useCacheDimmed(id, status);
   return (
     <TaskActions id={id} x={indent(x)} organize={organize} className={cn(dim && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
       <TaskTrigger
@@ -103,7 +105,7 @@ function TaskRow({ id, x, note, end, time = true, organize = false, dim = false,
         )}
       >
         <span className={cn(iconSlot, "text-fg-subtle")}>
-          <HarnessMark name={agent} className={cn("size-icon", (status === "idle" || status === "interrupted") && "opacity-50 grayscale")} />
+          <HarnessMark name={agent} className={cn("size-icon", dimIcon && "opacity-50 grayscale")} />
         </span>
         <span className="min-w-12 flex-1 truncate">{title}</span>
         {note && <span title={note} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{note}</span>}

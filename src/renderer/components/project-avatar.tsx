@@ -4,6 +4,7 @@ import { ChatCircleIcon, FolderIcon } from "@phosphor-icons/react";
 import { createElement, type CSSProperties, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { builtinIcon } from "@/components/ui/place-icons";
+import { cn } from "@/lib/cn";
 import { folderOf } from "@/lib/sidebar-groups";
 import { avatarColor, initials, type AvatarColor } from "@/lib/project-avatar";
 import { isScratch, isSuperAgent, sessionHost, sessionProject, sessionRuntimeLabel, useApp, useSessionAvatar } from "@/state/store";
@@ -41,7 +42,7 @@ export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
 }
 
 /** 项目的头像，右下角嵌 Agent 图标，图标外面挖掉一圈露出底色。 */
-export function ProjectMark({ project, image, harness = "", size }: { project?: Project; image?: string; harness?: string; size: string }) {
+export function ProjectMark({ project, image, harness = "", size, dimAgent }: { project?: Project; image?: string; harness?: string; size: string; dimAgent?: boolean }) {
   const own = isScratch(project) ? undefined : project;
   const center = `calc(${size} * 0.78 + 3px) calc(${size} * 0.78 + 2px)`;
   return (
@@ -52,7 +53,7 @@ export function ProjectMark({ project, image, harness = "", size }: { project?: 
       />
       {harness && (
         <span className="absolute -right-[3px] -bottom-0.5 flex items-center justify-center" style={{ width: `calc(${size} * 0.44)`, height: `calc(${size} * 0.44)` }}>
-          <HarnessMark name={harness} className="size-3/4" />
+          <HarnessMark name={harness} className={cn("size-3/4", dimAgent && "opacity-50 grayscale")} />
         </span>
       )}
     </span>
@@ -60,7 +61,7 @@ export function ProjectMark({ project, image, harness = "", size }: { project?: 
 }
 
 /** 对话的头像：所在项目和 Agent。总管和它的话题用总管自己的头像。 */
-export function TaskAvatar({ id, size = "var(--tn-size-avatar)" }: { id: string; size?: string }) {
+export function TaskAvatar({ id, size = "var(--tn-size-avatar)", dimAgent }: { id: string; size?: string; dimAgent?: boolean }) {
   const agentId = useApp((state) => state.sessions[id]?.session?.topicOf ?? (isSuperAgent(state, id) ? id : undefined));
   const domo = useSessionAvatar(agentId ?? id);
   const [project, image] = useApp(useShallow((state) => {
@@ -72,7 +73,7 @@ export function TaskAvatar({ id, size = "var(--tn-size-avatar)" }: { id: string;
   }));
   const harness = useApp((state) => sessionRuntimeLabel(state, id));
   if (agentId) return <DomoAvatar {...domo} id={agentId} mood="idle" size={size} />;
-  return <ProjectMark project={project} image={image} harness={harness} size={size} />;
+  return <ProjectMark project={project} image={image} harness={harness} size={size} dimAgent={dimAgent} />;
 }
 
 /** 单行列表里的对话图标：总管和它的话题用总管的头像，其他用 Agent 图标。 */
