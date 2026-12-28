@@ -53,7 +53,9 @@ function PluginCard({ host, plugin, onOpen }: { host: HostState; plugin: PluginI
         <PluginStatus status={plugin.status} />
       </button>
       {canTogglePlugin(host, plugin) && (isBuiltinCoordinator(plugin) ? (
-        plugin.status === "failed" && <Button size="sm" disabled={busy} onClick={() => void toggle(true)}>{t("common.retry")}</Button>
+        (!plugin.enabled || plugin.status === "failed") && (
+          <Button size="sm" disabled={busy} onClick={() => void toggle(true)}>{t(plugin.enabled ? "common.retry" : "plugin.enable")}</Button>
+        )
       ) : (
         <Toggle label={t("plugin.enable")} checked={plugin.enabled} disabled={busy} onChange={(enabled) => void toggle(enabled)} />
       ))}

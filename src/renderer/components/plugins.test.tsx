@@ -180,13 +180,21 @@ describe("内置插件开关", () => {
     expect(renderToStaticMarkup(<Agents agents={[]} topics={{}} notes={new Map()} />)).toBe("");
   });
 
-  it("内置协调插件在列表和详情里都没有开关，启动失败可以重试，独立安装的仍能关闭", () => {
+  it("内置协调插件在列表和详情没有开关，旧版可启用，失败可重试，独立安装的仍能关闭", () => {
     const failed: PluginInfo = { ...installed, builtin: true, status: "failed", error: "进程退出" };
     seed({ ...online, features: builtinPlugins, plugins: [failed] });
     for (const html of [renderToStaticMarkup(<PluginsPage />), detail(failed)]) {
       expect(html).toContain("内置");
       expect(html).toContain("重试");
       expect(html).not.toContain('aria-label="启用"');
+    }
+    const disabled: PluginInfo = { ...installed, builtin: true, enabled: false, status: "disabled" };
+    seed({ ...online, draft: { hostId: "b-host" }, features: builtinPlugins, plugins: [disabled] });
+    pickPluginsHost("b-host");
+    for (const html of [renderToStaticMarkup(<PluginsPage />), detail(disabled, "b-host")]) {
+      expect(html).toContain(">启用</button>");
+      expect(html).not.toContain('aria-label="启用"');
+      expect(html).not.toContain("重试");
     }
     expect(detail(installed)).toContain('aria-label="启用"');
   });

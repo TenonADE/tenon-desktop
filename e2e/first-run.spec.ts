@@ -90,6 +90,9 @@ test("真实 daemon · 后台服务没能启动时写明，能看原因，重试
     await retry.click();
     await expect(banner).toBeHidden();
     await expect(box(page)).toBeEditable();
+    const nav = page.getByRole("navigation");
+    await expect(nav.getByText("新建你的第一个 Domo").or(nav.getByText("添加项目", { exact: true })))
+      .toHaveText(["新建你的第一个 Domo", "添加项目"]);
   });
 });
 

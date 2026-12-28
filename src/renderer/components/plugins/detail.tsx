@@ -30,6 +30,7 @@ export function PluginDetail({ plugin, host, computer, onBack }: {
   const hostId = host.id;
   const local = hostId === LOCAL_HOST;
   const canToggle = canTogglePlugin(host, plugin);
+  const coordinator = isBuiltinCoordinator(plugin);
   const canAutoBind = host.features.builtinPlugins && plugin.autoBind !== undefined;
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,8 +65,10 @@ export function PluginDetail({ plugin, host, computer, onBack }: {
             <PluginStatus status={plugin.status} className="bg-raised" />
             {canToggle && (
               <span className="ml-auto flex gap-2 empty:hidden">
-                {plugin.status === "failed" && (
-                  <Button size="sm" className="bg-raised" disabled={busy} onClick={() => void enable(true)}>{t("common.retry")}</Button>
+                {(plugin.status === "failed" || (coordinator && !plugin.enabled)) && (
+                  <Button size="sm" className="bg-raised" disabled={busy} onClick={() => void enable(true)}>
+                    {t(plugin.enabled ? "common.retry" : "plugin.enable")}
+                  </Button>
                 )}
                 {local && !plugin.builtin && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(true)}>{t("common.remove")}</Button>}
               </span>
@@ -79,7 +82,7 @@ export function PluginDetail({ plugin, host, computer, onBack }: {
             </SettingsGroup>
           )}
 
-          {canToggle && !isBuiltinCoordinator(plugin) && (
+          {canToggle && !coordinator && (
             <SettingsGroup>
               <Toggle
                 label={t("plugin.enable")}
