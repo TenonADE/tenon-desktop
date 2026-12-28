@@ -90,6 +90,7 @@
   --tn-status-waiting: #984200; /** 需要你处理：文字 */
   --tn-status-waiting-dot: #f0862a; /** 需要你处理：圆点 */
   --tn-status-caution: #8c6500; /** 额度偏高提醒（>70%） */
+  --tn-status-normal: #2062a4; /** 额度正常（≤70%） */
   --tn-status-running: #2f7ff0; /** 正在跑、未读 */
   --tn-status-background: #8069dc; /** 后台工作 */
   --tn-status-error: #b82c26; /** 失败、删除 */
@@ -234,6 +235,7 @@
     --tn-status-waiting: #ffa04d;
     --tn-status-waiting-dot: #ff9438;
     --tn-status-caution: #e5b83b;
+    --tn-status-normal: #93c2f7;
     --tn-status-running: #5b9dff;
     --tn-status-background: #a897f5;
     --tn-status-error: #ff8d85;

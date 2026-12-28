@@ -207,7 +207,7 @@ function DelegationRow({ item }: { item: DelegationItem }) {
 }
 
 const SUBAGENT_TONE: Partial<Record<SubagentItem["status"], string>> = {
-  running: "text-link", completed: "text-status-success", failed: "text-status-error",
+  completed: "text-status-success", failed: "text-status-error",
 };
 
 /** 一个话题派出的任务，标题写明是哪个话题，点击打开它。 */
@@ -250,7 +250,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
   );
 }
 
-const COMMAND_TONE: Partial<Record<ToolItem["status"], string>> = { running: "text-link", failed: "text-status-error" };
+const COMMAND_TONE: Partial<Record<ToolItem["status"], string>> = { failed: "text-status-error" };
 
 function Commands({ sessionId }: { sessionId: string }) {
   const t = useT();

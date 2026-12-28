@@ -7,6 +7,7 @@ import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, search
 import { HostPlace } from "@/components/ui/place-icons";
 import { t, useT } from "@/i18n";
 import { ago } from "@/lib/ago";
+import { cn } from "@/lib/cn";
 import { matches } from "@/lib/palette";
 import { reachable, useNavigation, visitAt, type Visit } from "@/state/navigation";
 import { shownHostIds, useShell } from "@/state/shell";
@@ -89,7 +90,7 @@ function History({ close }: { close(): void }) {
             <Mark row={row} />
             <span className="min-w-0 flex-1 truncate">{row.title}</span>
             {row.place && <Pill className="max-w-56 shrink-0"><HostPlace {...row.place} /></Pill>}
-            <span className={row.current ? "w-20 shrink-0 text-right text-meta text-link" : "w-20 shrink-0 text-right text-meta text-fg-subtle"}>
+            <span className={cn("w-20 shrink-0 text-right text-meta", row.current ? "font-medium text-fg-muted" : "text-fg-subtle")}>
               {row.current ? t("history.current") : row.time}
             </span>
           </Autocomplete.Item>

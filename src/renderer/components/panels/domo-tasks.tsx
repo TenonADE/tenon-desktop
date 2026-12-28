@@ -24,8 +24,8 @@ const GROUPS: Group[] = ["needs", "tasks", "finished"];
 /** 列表有这三个分组才能这样显示，否则按普通列表。什么都没有时显示空状态。 */
 export const isTaskBoard = ({ items, groups }: ListContent) => (!items.length && !groups?.length) || GROUPS.every((id) => groups?.some((group) => group.id === id));
 
-const TONE: Record<NonNullable<PluginViewItem["tone"]>, string> = {
-  waiting: "text-status-waiting", running: "text-link", success: "text-status-success", error: "text-status-error",
+const TONE: Partial<Record<NonNullable<PluginViewItem["tone"]>, string>> = {
+  waiting: "text-status-waiting", success: "text-status-success", error: "text-status-error",
 };
 
 /** 行里文字的左缘：左边距 8、头像、间距 10。 */

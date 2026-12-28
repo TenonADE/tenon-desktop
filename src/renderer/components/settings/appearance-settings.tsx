@@ -76,7 +76,7 @@ function ThemeTile({ id, name, selected }: { id: string; name: string; selected:
     <div className="group relative">
       <button
         type="button" role="radio" aria-checked={selected} aria-label={name} onClick={() => run(changeTheme({ themeId: id }), t)}
-        className={cn("grid w-full justify-items-center gap-2 text-meta outline-none", selected ? "font-semibold text-link" : "text-fg-muted hover:text-fg")}
+        className={cn("grid w-full justify-items-center gap-2 text-meta outline-none", selected ? "font-semibold text-fg" : "text-fg-muted hover:text-fg")}
       >
         <span
           style={{ ...themeSample(theme, id), "--wall-image": "initial" } as CSSProperties}
@@ -237,7 +237,7 @@ export function AppearanceSettings() {
         </div>
       </SettingsGroup>
       <SettingsGroup title={t("theme.custom")}>
-        <SettingsRow label={t("theme.accent")}><Accents /></SettingsRow>
+        <SettingsRow label={t("theme.accent")} hint={t("theme.accentHint")}><Accents /></SettingsRow>
         <Wall />
       </SettingsGroup>
       <SettingsGroup title={t("theme.file")}>

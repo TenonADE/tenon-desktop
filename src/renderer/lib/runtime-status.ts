@@ -59,11 +59,11 @@ export function quotaText(window: QuotaWindow, now = Date.now()): string {
   return parts.join(" · ");
 }
 
-/** 额度 3 档颜色：≤70% 正常（主题强调色），>70% 且 ≤95% 偏黄，>95% 红色。 */
-export function quotaTone(ratio: number): "text-link" | "text-status-caution" | "text-status-error" {
+/** 额度 3 档颜色：≤70% 正常（固定的蓝色），>70% 且 ≤95% 偏黄，>95% 红色。 */
+export function quotaTone(ratio: number): "text-status-normal" | "text-status-caution" | "text-status-error" {
   if (ratio > 0.95) return "text-status-error";
   if (ratio > 0.7) return "text-status-caution";
-  return "text-link";
+  return "text-status-normal";
 }
 
 /** 从多个额度窗口里挑出最紧迫的一条：优先已用比例最高，没有比例时取第一条带剩余量的。 */

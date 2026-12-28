@@ -29,7 +29,7 @@ export function Note({ parts, className }: { parts: ReactNode[]; className?: str
 
 /** 说明里还没送到的一段。 */
 export const PendingTag = ({ children }: { children: string }) => (
-  <span className="flex items-center gap-1 rounded-full bg-tint px-2 font-medium text-link"><ClockIcon aria-hidden className="size-icon-sm" />{children}</span>
+  <span className="flex items-center gap-1 rounded-full bg-field px-2 font-medium text-fg-muted"><ClockIcon aria-hidden className="size-icon-sm" />{children}</span>
 );
 
 /** 卡片的开头，children 是右侧的动作，放不下时换到下一行靠右。muted 用在已经被新的一次取代的卡片上。 */

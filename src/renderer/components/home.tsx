@@ -53,7 +53,7 @@ function Continue({ hidden }: { hidden: boolean }) {
       aria-label={t("home.continue")} inert={hidden}
       className={cn(cardClass, "pb-1.5", hidden && fadedClass)}
     >
-      <h3 className="flex h-7 items-center px-3 text-meta font-semibold text-link">{t("home.continue")}</h3>
+      <h3 className="flex h-7 items-center px-3 text-meta font-semibold text-fg-muted">{t("home.continue")}</h3>
       {ids.map((id) => <ContinueRow key={id} id={id} />)}
     </section>
   );

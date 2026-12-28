@@ -50,8 +50,8 @@ function seedShell(patch: Partial<ReturnType<typeof useShell.getState>>) {
 
 describe("3 档额度颜色（对话用量 + Agent 页共用）", () => {
   it("Bar 与 tone 在 70% / 95% 边界按 3 档着色", () => {
-    expect(renderToStaticMarkup(<Bar ratio={0.5} />)).toContain("text-link");
-    expect(renderToStaticMarkup(<Bar ratio={0.7} />)).toContain("text-link");
+    expect(renderToStaticMarkup(<Bar ratio={0.5} />)).toContain("text-status-normal");
+    expect(renderToStaticMarkup(<Bar ratio={0.7} />)).toContain("text-status-normal");
     expect(renderToStaticMarkup(<Bar ratio={0.71} />)).toContain("text-status-caution");
     expect(renderToStaticMarkup(<Bar ratio={0.95} />)).toContain("text-status-caution");
     expect(renderToStaticMarkup(<Bar ratio={0.96} />)).toContain("text-status-error");
@@ -64,7 +64,7 @@ describe("3 档额度颜色（对话用量 + Agent 页共用）", () => {
 
   it("Agent 列表与详情页对 60% / 75% / 98% 的进度条和数值均按 3 档着色", () => {
     const cases = [
-      { ratio: 0.6, pct: "60%", used: "已用 60%", cls: "text-link" },
+      { ratio: 0.6, pct: "60%", used: "已用 60%", cls: "text-status-normal" },
       { ratio: 0.75, pct: "75%", used: "已用 75%", cls: "text-status-caution" },
       { ratio: 0.98, pct: "98%", used: "已用 98%", cls: "text-status-error" },
     ] as const;

@@ -14,7 +14,7 @@ import { useShownOrder } from "./use-tasks";
 function Section({ name, count, waiting = false, children }: { name: string; count?: number; waiting?: boolean; children: ReactNode }) {
   return (
     <section aria-label={name}>
-      <h3 className={cn("flex h-7 items-center gap-1 px-2 text-meta font-semibold", waiting ? "text-status-waiting" : "text-link")}>
+      <h3 className={cn("flex h-7 items-center gap-1 px-2 text-meta font-semibold", waiting ? "text-status-waiting" : "text-fg-muted")}>
         {name}{count !== undefined && <span className="tabular-nums">{count}</span>}
       </h3>
       {children}

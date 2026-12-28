@@ -174,7 +174,7 @@
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: var(--tn-accent-link);
+  background: var(--tn-status-running);
   animation: tn-nine 1.2s infinite;
 }
 @keyframes tn-nine {

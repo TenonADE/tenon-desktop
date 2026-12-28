@@ -21,8 +21,6 @@ import { blockClass } from "./row";
 import { Fold, useExpanded } from "./scope";
 
 const STATE_TONE: Partial<Record<DelegationState, string>> = {
-  running: "text-link",
-  reported: "text-link",
   awaiting_input: "text-status-waiting",
   completed: "text-status-success",
   failed: "text-status-error",
