@@ -1,11 +1,10 @@
-// @ 过搭档之后的显示：用户消息里的标签、Domo 概览里话题派出的任务，和对话设置里的说明。
-import type { DelegationItem, Session, SessionInjections, UserMessageItem } from "@tenonade/protocol";
+// @ 过搭档之后的显示：用户消息里的标签、和 Domo 概览里话题派出的任务。
+import type { DelegationItem, Session, UserMessageItem } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { emptySlice } from "@/state/session-reducer";
 import { useApp } from "@/state/store";
 import { OverviewSections } from "./overview/sections";
-import { DelegationTools } from "./settings/session-controls";
 import { MessageEntry } from "./thread/message-entry";
 
 vi.mock("@/theme", () => ({}));
@@ -43,14 +42,4 @@ it("Domo 的概览列出话题派出的任务，写明是哪个话题，不列�
   expect(html).toMatch(/一起做的任务2.*直接派的.*来自话题“定价”.*查竞品/);
   expect(html).not.toContain("无关的");
   expect(words(renderToStaticMarkup(<OverviewSections sessionId="定价" />))).not.toContain("来自话题");
-});
-
-it("只能交办给 @ 过的搭档时，不说成没有交办工具", () => {
-  seed([session("s", { canDelegate: false })]);
-  const show = (partnerToolsEnabled?: true) => words(renderToStaticMarkup(<DelegationTools sessionId="s" onChanged={() => {}} injections={{
-    delegationToolsEnabled: false, sessionDelegationTools: true, globalDelegationTools: true, ...(partnerToolsEnabled && { partnerToolsEnabled }),
-  } as SessionInjections} />));
-  expect(show()).toContain("不提供交办工具");
-  expect(show(true)).toContain("目前只能交办给你在这个对话里 @ 过的搭档。");
-  expect(show(true)).not.toContain("不提供");
 });

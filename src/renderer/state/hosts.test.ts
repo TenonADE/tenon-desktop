@@ -288,11 +288,10 @@ it("一台离线时列表和事件水位保留，另一台继续收发，恢复�
 
 it("按电脑隔离新任务输入、配置和待发队列，重启恢复后仍只发给选中的电脑", async () => {
   setInput("$draft", { text: "本机文本", mentions: [] });
-  setDraft({ config: { modelId: "a" }, plugins: [{ pluginId: "local-only" }] });
+  setDraft({ config: { modelId: "a" } });
   newDraft({ hostId: B, projectId: "p" });
   expect(state().draft).toMatchObject({ hostId: B, projectId: "p", runtimeId: "r" });
   expect(state().draft.config).toBeUndefined();
-  expect(state().draft.plugins).toBeUndefined();
   setInput("$draft", { text: "远端文本", mentions: [] });
   flushInputs();
   startClients(true);

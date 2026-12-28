@@ -3,7 +3,7 @@ import { leaveRoleDraft, roleChanged, roleValue, setRoleDraft, useRoleDrafts } f
 
 afterEach(() => setRoleDraft("s"));
 
-describe("角色说明的本机修改", () => {
+describe("长期要求的本机修改", () => {
   it("原文保存，不裁剪首尾空白；纯空白按清空处理", () => {
     expect(roleValue("  你负责发布\n")).toBe("  你负责发布\n");
     expect(roleValue(" \n\t")).toBeNull();

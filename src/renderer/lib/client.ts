@@ -56,7 +56,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true,
+  displaySettings: true, logManagement: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -339,6 +339,7 @@ export class ProtocolClient {
       (!this.features.partners && (PARTNER_COMMANDS.has(command.type) ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.partners))) ||
       (!this.features.favoriteModels && command.type === "SetFavoriteModels") ||
+      (!this.features.projectPlugins && command.type === "UpdateProject" && command.pluginIds) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({
         type: "CommandError", code: "PeerUnsupported", message: t("client.upgrade"),

@@ -9,7 +9,7 @@ const alias = (prefix: string, value?: string) => typeof value === "string"
 const id = (value?: string) => typeof value === "string" && uuid.test(value) ? value : alias("id", value);
 const number = (value?: number) => Number.isSafeInteger(value) ? value : undefined;
 const results = new Set(Object.values(commandResultTypes));
-const actions = ["navigate", "selectSession", "selectProject", "toggleSidebar", "activity", "palette", "history", "addingHost", "editing", "taskSettings", "overview"];
+const actions = ["navigate", "selectSession", "selectProject", "toggleSidebar", "activity", "palette", "history", "addingHost", "editing", "overview"];
 const pages = ["settings", "superAgent", "plugins", "plugin", "session", "draft"];
 const state = (value: unknown) => typeof value === "boolean" || (typeof value === "string" && pages.includes(value)) ? value : undefined;
 

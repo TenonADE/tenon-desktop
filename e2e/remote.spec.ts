@@ -68,7 +68,7 @@ test("模拟 daemon · 其他电脑上的 Agent、会话标题、按机器分段
   });
 });
 
-test("模拟 daemon · 英文深色：Domo 换 Agent 时原地开启其他电脑上的 Agent 并换过去", async () => {
+test("模拟 daemon · 英文深色：Domo 在 Agent 选择器里原地开启其他电脑上的 Agent 并换过去", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await page.getByRole("button", { name: "设置", exact: true }).click();
@@ -80,14 +80,16 @@ test("模拟 daemon · 英文深色：Domo 换 Agent 时原地开启其他电脑
     await page.getByRole("navigation").getByText("Domo 协调（唤醒 token）").click();
     await page.locator("header").getByRole("button", { name: "Domo settings" }).click();
     const settings = page.getByRole("region", { name: "Domo settings" });
-    await settings.getByRole("button", { name: "Choose target" }).click();
+    await settings.locator("button[data-harness]").click();
     await page.getByRole("menuitemradio", { name: /^MacBook · grok\/personal/ }).click();
-    const enable = settings.getByRole("group", { name: "Turn on Grok on MacBook first" });
+    const enable = page.getByRole("group", { name: "Turn on Grok on MacBook first" });
     await shot(page, "remote-handoff-enable-en-dark");
     await enable.getByRole("button", { name: "Turn on and use" }).click();
     await expect(enable).toHaveCount(0);
-    await expect(settings).toContainText("running on MacBook");
     await page.keyboard.press("Escape");
+    await expect(settings).toContainText("Running on MacBook");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("header")).toContainText("Domo 协调（唤醒 token）");
 
     await page.getByRole("button", { name: "Plugins", exact: true }).click();
     const plugins = page.getByRole("region", { name: "Plugins" });

@@ -8,7 +8,6 @@ import { Composer } from "./composer";
 import { RemotePill } from "./remote-pill";
 import { RemoteAssistants } from "./settings/remote-assistants";
 import { Where } from "./thread/request-dock";
-import { SessionHandoff } from "./settings/session-controls";
 import { DelegatedFrom } from "./thread/delegation-entries";
 import { TopicProposal, TopicResult } from "./thread/topic-entries";
 import { MessageEntry } from "./thread/message-entry";
@@ -46,6 +45,18 @@ const slice = (patch: Partial<SessionSlice>): SessionSlice => ({ ...emptySlice("
 const online = { connection: { status: "open" as const }, runtimes: [local], remoteRuntimes };
 const message: UserMessageItem = { type: "userMessage", id: "u", turnId: "t2", status: "completed", text: "补测试" };
 
+it("放行按钮同时写明这一档和自动放行，不能选档的 Agent 也能开关自动放行", () => {
+  const capabilities = { ...local.capabilities, permissionModes: ["approval-required" as const, "full-access" as const] };
+  const show = (patch: Partial<Session>, runtimes = [{ ...local, capabilities }]) => {
+    seed({ ...online, runtimes, selectedId: "s", sessions: { s: slice({ session: { ...session, remote: undefined, runtimeId: local.id, ...patch } }) } });
+    return renderToStaticMarkup(<Composer />);
+  };
+  const config = { permissionMode: "full-access" as const };
+  expect(show({ config })).toContain('aria-label="完全访问"');
+  expect(show({ config, unattended: true })).toContain('aria-label="完全访问 · 自动放行"');
+  expect(show({ unattended: true }, [{ ...local, capabilities: { ...capabilities, permissionModes: [] } }])).toContain('aria-label="跟随 Agent · 自动放行"');
+});
+
 describe("在其他电脑上运行的会话", () => {
   it("标题处标明在哪台电脑上运行，Runtime 按远端目录取名", () => {
     seed({ ...online, selectedId: "s", sessions: { s: slice({ runStarted: true, runPeers: { run: { peerId: PEER, runtimeId: runtime.id } } }) } });
@@ -66,15 +77,6 @@ describe("在其他电脑上运行的会话", () => {
     expect(renderToStaticMarkup(<MessageEntry item={{ ...message, origin: { kind: "session", sessionId: "s" } }} sessionId="s" />)).toContain("以下在 MacBook 上运行");
     expect(renderToStaticMarkup(<MessageEntry item={{ ...message, turnId: "t3" }} sessionId="s" />)).toContain("以下回到本机运行");
     expect(renderToStaticMarkup(<MessageEntry item={{ ...message, turnId: "t4" }} sessionId="s" />)).not.toContain("以下");
-  });
-
-  it("交接显示当前所在；轮次进行中不能交接", () => {
-    seed({ ...online, features: { ...initial.hosts.local.features, remoteRun: true }, sessions: { s: slice({ runStarted: true, runPeers: { run: { peerId: PEER, runtimeId: runtime.id } } }) } });
-    const html = renderToStaticMarkup(<SessionHandoff sessionId="s" />);
-    expect(html).toContain("当前 Codex · 在 MacBook 上运行");
-    expect(html).toContain("选择目标");
-    seed({ sessions: { s: slice({ activeTurnId: "t" }) } });
-    expect(renderToStaticMarkup(<SessionHandoff sessionId="s" />)).toContain("这一轮结束后才能换 Agent 继续");
   });
 });
 

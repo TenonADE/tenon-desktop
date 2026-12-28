@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { ListRuntimesResult } from "@tenonade/protocol";
-import { agentSettings, collaboration, createAgent, entries, newAgent, openNewAgent, pickManaged, send, sessions, shot, tenon } from "./desktop";
+import { agentMore, agentSettings, collaboration, createAgent, entries, newAgent, openNewAgent, pickManaged, projectSettings, send, sessions, shot, tenon } from "./desktop";
 
 test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话、回复并跳回来源", async () => {
   await collaboration(async (page, home) => {
@@ -39,7 +39,7 @@ test("真实 daemon · 关闭委派和记忆后，按标题和 ID 引用原话�
 
 async function openMemory(page: Page) {
   await entries(page).getByRole("button", { name: "插件", exact: true }).click();
-  await page.getByRole("button", { name: "查看 Memory 的详情" }).click();
+  await page.getByRole("button", { name: "查看 记忆 的详情" }).click();
   const plugins = page.getByRole("region", { name: "插件" });
   return { plugins, enabled: plugins.getByRole("checkbox", { name: "启用" }), everywhere: plugins.getByRole("checkbox", { name: "对所有对话生效" }) };
 }
@@ -65,11 +65,11 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
     await expect(page.getByRole("main").getByText("完成：pnpm build")).toBeVisible();
     expect(sessions(home).every((s) => !s.plugins?.length)).toBe(true);
     expect(readdirSync(join(home, "sample"))).toEqual([]);
-    await page.locator("header").getByRole("button", { name: "对话设置" }).click();
-    const settings = page.getByRole("dialog", { name: "对话设置" });
-    await expect(settings).toContainText("Memory 已对所有对话生效");
-    await expect(settings.getByRole("checkbox", { name: "使用 Memory" })).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    const settings = await projectSettings(page, "sample");
+    await expect(settings).toContainText("已对所有对话生效");
+    await expect(settings.getByRole("checkbox", { name: "记忆" })).toBeChecked();
+    await expect(settings.getByRole("checkbox", { name: "记忆" })).toBeDisabled();
+    await settings.getByRole("button", { name: "取消" }).click();
 
     await newAgent(page, "发布");
     await send(page, "读取构建命令");
@@ -81,8 +81,27 @@ test("真实 daemon · 记忆对所有任务生效：不用单独打开，Domo �
   });
 });
 
-test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增减负责项目时保留", async () => {
+test("真实 daemon · 记忆按项目打开：已有对话也能用，别的项目不受影响；Domo 自动打开，增减负责项目时保留", async () => {
   await collaboration(async (page, home) => {
+    // 在项目设置里打开，没启用的插件一并启用，之前就有的对话从下一轮起可用。
+    await send(page, "先看看项目");
+    await expect(page.getByRole("main").getByText("完成：先看看项目")).toBeVisible();
+    let dialog = await projectSettings(page, "sample");
+    const memory = () => dialog.getByRole("checkbox", { name: "记忆" });
+    await expect(memory()).not.toBeChecked();
+    await memory().click();
+    await dialog.getByRole("button", { name: "保存" }).click();
+    await expect(dialog).toHaveCount(0);
+    await send(page, "记录构建命令");
+    await expect(page.getByRole("main").getByText("完成：已记录")).toBeVisible();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
+    await send(page, "读取构建命令");
+    await expect(page.getByRole("main").getByText("完成：pnpm build")).toBeVisible();
+    expect(sessions(home).every((s) => !s.plugins?.length)).toBe(true);
+    dialog = await projectSettings(page, "website");
+    await expect(memory()).not.toBeChecked();
+    await dialog.getByRole("button", { name: "取消" }).click();
+
     const form = await openNewAgent(page);
     await pickManaged(page, form, "sample", "website");
     await expect(form.getByRole("button", { name: "sample 等 2 个项目" })).toBeVisible();
@@ -91,16 +110,15 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     await send(page, "列出负责项目");
     await expect(page.getByRole("main").getByText("完成：sample、website")).toBeVisible();
     const settings = await agentSettings(page);
-    const bound = settings.getByRole("checkbox", { name: "使用 Memory" });
+    const bound = (await agentMore(settings)).getByRole("checkbox", { name: "记忆" });
     await expect(bound).toBeChecked();
-    await expect(settings.getByRole("checkbox", { name: "sample" })).toBeChecked();
-    const website = settings.getByRole("checkbox", { name: "website" });
-    await expect(website).toBeChecked();
-    await website.click();
-    await expect(website).not.toBeChecked();
+    const managed = settings.getByRole("list", { name: "负责项目" }).getByRole("listitem");
+    await expect(managed).toHaveText(["sample", "website"]);
+    await settings.getByRole("button", { name: "不再负责 website" }).click();
+    await expect(managed).toHaveText(["sample"]);
     await expect(bound).toBeChecked();
     await page.keyboard.press("Escape");
-    const [agent] = sessions(home);
+    const agent = sessions(home).find((s) => s.title === "发布");
     expect(agent!.plugins!.map((p) => p.pluginId)).toEqual(["super-agent", "memory"]);
     expect(agent!.plugins![0]!.projectIds).toHaveLength(1);
 
@@ -109,44 +127,18 @@ test("真实 daemon · 记忆只给单个任务打开：Domo 自动打开，增�
     await send(page, "读取构建命令");
     await expect(page.getByRole("main").getByText("完成：没有记忆")).toBeVisible();
 
-    // 总管启用了记忆，但没有改成对所有任务生效。
+    // 没有改成对所有对话生效。
     const { enabled, everywhere } = await openMemory(page);
     await expect(enabled).toBeChecked();
     await expect(everywhere).not.toBeChecked();
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-
-    // 新任务里单独打开。
-    await page.getByRole("button", { name: "新对话", exact: true }).click();
-    await page.getByRole("main").getByRole("button", { name: "插件", exact: true }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Memory" }).click();
-    await page.keyboard.press("Escape");
-    await send(page, "记录构建命令");
-    await expect(page.getByRole("main").getByText("完成：已记录")).toBeVisible();
-
-    // 没打开的任务用不了，在任务设置里打开后可用。
-    await page.getByRole("button", { name: "新对话", exact: true }).click();
-    await send(page, "先看看项目");
-    await expect(page.getByRole("main").getByText("完成：先看看项目")).toBeVisible();
-    await page.locator("header").getByRole("button", { name: "对话设置" }).click();
-    const dialog = page.getByRole("dialog", { name: "对话设置" });
-    const memory = dialog.getByRole("checkbox", { name: "使用 Memory" });
-    await expect(memory).not.toBeChecked();
-    await expect(dialog).not.toContainText("plugin:memory");
-    await memory.click();
-    await expect(memory).toBeChecked();
-    await expect(dialog).toContainText("plugin:memory");
-    await page.keyboard.press("Escape");
-    await send(page, "读取构建命令");
-    await expect(page.getByRole("main").getByText("完成：pnpm build")).toBeVisible();
   });
 });
 
 test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () => {
   await collaboration(async (page, home) => {
     const runtime = (tenon(home, "runtime", "list") as ListRuntimesResult).runtimes.find((r) => r.harness === "pi")!;
-    await page.getByRole("button", { name: "让 Agent 自己判断", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: /^让 Agent 自己判断/ }).click();
+    await page.getByRole("button", { name: "自动", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: /^自动/ }).click();
     await send(page, "核对项目");
     await expect(page.getByRole("main").getByText("完成：核对项目")).toBeVisible();
     const parent = sessions(home)[0]!;
@@ -155,7 +147,7 @@ test("真实 daemon · auto 派 Pi 的三种选择和本会话许可", async () 
     const action = (name: string) => page.getByRole("button", { name, exact: true });
     expect(delegate("拒绝任务").state).toBe("queued");
     await expect(action("本对话允许")).toBeInViewport();
-    await expect(page.getByText("当前对话为「让 Agent 自己判断」。创建 Pi 任务需要「完全放手」。")).toBeVisible();
+    await expect(page.getByText("当前对话为「自动」。创建 Pi 任务需要「完全访问」。")).toBeVisible();
     await shot(page, "collaboration-permission");
     await action("拒绝").click();
     await expect(action("拒绝")).toHaveCount(0);

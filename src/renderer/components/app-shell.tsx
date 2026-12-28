@@ -1,12 +1,12 @@
-import { CaretRightIcon, ChatsIcon, ShieldCheckIcon } from "@/components/ui/icons.gen";
+import { CaretRightIcon, ChatsIcon, SlidersIcon } from "@/components/ui/icons.gen";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Pill } from "@/components/ui/pill";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac } from "@/lib/shortcuts";
-import { newTopic, openSession, setPage } from "@/state/actions";
+import { newTopic, openSession, openSuperAgentSettings, setPage } from "@/state/actions";
 import { useLayout, useLeftOpen } from "@/state/layout";
 import { returnToParent } from "@/state/navigation";
 import { boardOf } from "@/state/panels";
@@ -33,7 +33,6 @@ import { SidePanel } from "./panels/side-panel";
 import { PluginsPage } from "./plugins/list";
 import { TaskAvatar } from "./project-avatar";
 import { Rail } from "./rail";
-import { SessionSettings } from "./settings/session-settings";
 import { SettingsNav, SettingsPage } from "./settings/settings-page";
 import { SuperAgentPage } from "./settings/super-agent-page";
 import { ResizeHandle } from "./sidebar/resize-handle";
@@ -91,7 +90,6 @@ function Header() {
   const canOpen = useApp((state) => agent && composerHost(state).connection.status === "open" && composerHost(state).features.topics);
   // Domo 的右侧边栏由任务面板的按钮开合。
   const panels = useApp((state) => composerHost(state).features.plugins && !(selectedId && boardOf(state, selectedId)));
-  const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
   const blank = !selectedId && !topicOf;
   const heading = title ?? t(topicOf ? "topic.new" : "app.newSession");
   return (
@@ -108,11 +106,6 @@ function Header() {
                 {topicOf && <MainLink id={topicOf} />}
                 {parent && <MainLink id={parent} detail />}
                 <h1 title={title} className="min-w-0 truncate text-title leading-[max(1.25em,20px)] font-semibold">{heading}</h1>
-                {unattended && (
-                  <Pill title={t("app.unattended")} className="shrink-0 border-status-waiting text-status-waiting">
-                    <ShieldCheckIcon /><span className="@max-[420px]:sr-only">{t("app.unattended")}</span>
-                  </Pill>
-                )}
                 {/* 名字占完后剩下的宽度，先给计划。放不下的整个折到下一行藏起来，before 占住第一行。 */}
                 {selectedId && (
                   <div className="@container -ml-2 flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden text-meta before:h-5 before:content-['']">
@@ -131,7 +124,11 @@ function Header() {
               <ChatsIcon /><span className="hidden @min-[680px]:inline">{t("topic.open")}</span>
             </Button>
           )}
-          {selectedId && !parent && <SessionSettings key={selectedId} sessionId={selectedId} />}
+          {selectedId && agent && (
+            <Tooltip content={t("agent.title")} side="bottom">
+              <Button variant="ghost" size="icon" aria-label={t("agent.title")} onClick={() => openSuperAgentSettings(selectedId)}><SlidersIcon /></Button>
+            </Tooltip>
+          )}
           {selectedId && <OverviewButton sessionId={selectedId} />}
           {/* 最窄时右侧边栏一定开着，它自己有收起按钮。 */}
           {selectedId && <span className="contents @max-[320px]:hidden"><BoardButton sessionId={selectedId} /></span>}

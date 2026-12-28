@@ -70,8 +70,6 @@ interface ShellState {
   archiving?: string[];
   /** 正在给哪些对话自选提醒时间。 */
   snoozing?: string[];
-  /** 打开当前任务的设置：普通任务是弹窗，总管转到它的设置页。 */
-  taskSettings: boolean;
   /** 设置页选中的分类，离开后再打开仍是它，只在本次运行里有效。 */
   settings: SettingsSection;
   /** 设置页“后台服务”区域选中的电脑，只在本次运行里有效。 */
@@ -94,7 +92,7 @@ interface ShellState {
 
 export const useShell = create<ShellState>()(persist((): ShellState => ({
   width: SIDEBAR.initial, open: true, activity: false, notifications: false, recentRange: "today", folded: {}, hiddenHosts: [], expanded: {}, pageHosts: {}, dragging: false, sliding: false,
-  palette: false, history: false, addingHost: false, taskSettings: false, settings: "general", settingsHost: LOCAL_HOST, quietTopics: {},
+  palette: false, history: false, addingHost: false, settings: "general", settingsHost: LOCAL_HOST, quietTopics: {},
   overview: true, overviewPopup: false,
 }), {
   name: "tenon:shell",

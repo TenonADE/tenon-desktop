@@ -59,39 +59,39 @@ test("模拟 daemon · 草稿按任务分开保存，切换和重启后还在，
   });
 });
 
-test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层选模型和深度，新任务和下一轮都生效", async () => {
+test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全访问；弹层选模型和深度，新任务和下一轮都生效", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const mode = (name: string) => page.getByRole("button", { name, exact: true });
     await expect(mode("跟随 Agent")).toBeVisible();
     await box(page).focus();
-    for (const name of ["每一步都问我", "改文件不用问", "让 Agent 自己判断", "只看不改", "每一步都问我"]) {
+    for (const name of ["编辑前询问", "接受编辑", "自动", "仅计划", "编辑前询问"]) {
       await page.keyboard.press("Shift+Tab");
       await expect(mode(name)).toBeVisible();
     }
     await expect(box(page)).toBeFocused();
-    // 完全放手只能点选。
-    await mode("每一步都问我").click();
-    const full = page.getByRole("menuitemradio", { name: /^完全放手/ });
-    const confirm = page.getByRole("dialog", { name: "改成“完全放手”？" });
+    // 完全访问只能点选。
+    await mode("编辑前询问").click();
+    const full = page.getByRole("menuitemradio", { name: /^完全访问/ });
+    const confirm = page.getByRole("dialog", { name: "改成“完全访问”？" });
     await full.click();
-    await expect(confirm).toContainText("自动放行时 Agent 照常请求批准，由 Tenon 自动同意");
+    await expect(confirm).toContainText("想连这些也自动同意，再打开同一个菜单里的“自动放行”");
     await confirm.getByRole("button", { name: "取消" }).click();
     await expect(confirm).toBeHidden();
-    await mode("每一步都问我").click();
+    await mode("编辑前询问").click();
     await full.click();
-    await confirm.getByRole("button", { name: "完全放手" }).click();
+    await confirm.getByRole("button", { name: "完全访问" }).click();
     await expect(confirm).toBeHidden();
-    await expect(mode("完全放手")).toBeVisible();
+    await expect(mode("完全访问")).toBeVisible();
     await shot(page, "composer-full-access");
     // 确认过一次就不再问。
-    await mode("完全放手").click();
-    await page.getByRole("menuitemradio", { name: /^改文件不用问/ }).click();
-    await mode("改文件不用问").click();
+    await mode("完全访问").click();
+    await page.getByRole("menuitemradio", { name: /^接受编辑/ }).click();
+    await mode("接受编辑").click();
     await full.click();
-    await expect(mode("完全放手")).toBeVisible();
+    await expect(mode("完全访问")).toBeVisible();
     await box(page).press("Shift+Tab");
-    await expect(mode("每一步都问我")).toBeVisible();
+    await expect(mode("编辑前询问")).toBeVisible();
 
     // 搜索并用键盘选模型，再选深度。
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
@@ -105,7 +105,7 @@ test("模拟 daemon · ⇧Tab 切换放行方式并跳过完全放手；弹层�
     await expect(page.getByRole("button", { name: "Sonnet 5.6 · High" })).toBeVisible();
     await waiting(page, "换个模型试试");
     await expect(page.getByRole("button", { name: "Sonnet 5.6 · High" })).toBeVisible();
-    await expect(mode("每一步都问我")).toBeVisible();
+    await expect(mode("编辑前询问")).toBeVisible();
 
     // 已有任务里没换 Agent 时，改动从下一轮生效：这一轮结束后配置仍是新选的。
     await page.getByRole("button", { name: "Sonnet 5.6 · High" }).click();
@@ -147,13 +147,13 @@ test("模拟 daemon · 勾选常用模型后其余收进其他模型；重启后
     await page.getByRole("slider", { name: "思考深度" }).fill("0");
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "跟随 Agent" }).click();
-    await page.getByRole("menuitemradio", { name: /^只看不改/ }).click();
+    await page.getByRole("menuitemradio", { name: /^仅计划/ }).click();
     await waiting(page, "记住这一套");
 
     await page.reload();
     await page.getByRole("button", { name: "新对话", exact: true }).first().click();
     await expect(page.getByRole("button", { name: "Sonnet 5.6 · Low", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "只看不改", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "仅计划", exact: true })).toBeVisible();
   });
 });
 
@@ -166,7 +166,7 @@ test("模拟 daemon · 进行中插话和排队：马上说、修改、移除、
 
     // 有事等确认时 ⇧Tab 仍只切换放行方式。
     await box(page).press("Shift+Tab");
-    await expect(page.getByRole("button", { name: "每一步都问我", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "编辑前询问", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^拒绝/ })).toBeVisible();
 
     // 回车插话：进当前这一轮，不另开一轮。
@@ -269,7 +269,7 @@ test("模拟 daemon · 最小窗口：文字逐级收起，按钮仍有名字，
     await expect(model.getByText("Max")).toBeHidden();
     await expect(model.getByText("Opus 5.6")).toBeVisible();
     await page.getByRole("button", { name: "跟随 Agent" }).click();
-    await expect(page.getByRole("menu").getByText("完全放手")).toBeVisible();
+    await expect(page.getByRole("menu").getByText("完全访问")).toBeVisible();
     await inside("menu");
     await page.keyboard.press("Escape");
     await shot(page, "composer-min-home");

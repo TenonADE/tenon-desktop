@@ -8,15 +8,18 @@ const computer = (page: Page, name: string) => nav(page).getByRole("group", { na
 const project = (page: Page, host: string, name: string) => computer(page, host).getByRole("heading", { name: `项目 ${name}`, exact: true });
 /** 这个 App 所在电脑的标识。 */
 const localMark = (at: Locator) => at.getByRole("img", { name: "本机", exact: true });
-const dialog = (page: Page) => page.getByRole("dialog", { name: /的名称和图标$|^编辑项目$/ });
+const dialog = (page: Page) => page.getByRole("dialog", { name: /的名称和图标$|^项目设置$/ });
 
 /** 从侧栏的菜单打开。 */
 async function edit(page: Page, name: string, kind: "computer" | "project") {
   const row = nav(page).getByRole("button", { name: kind === "computer" ? name : `项目 ${name}`, exact: true });
   await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: kind === "computer" ? "改名和图标" : "编辑项目" }).click();
+  await page.getByRole("menuitem", { name: kind === "computer" ? "改名和图标" : "项目设置" }).click();
   await expect(dialog(page)).toBeVisible();
 }
+
+/** 项目设置里点头像才展开选择。 */
+const chooseAvatar = (page: Page) => dialog(page).getByRole("button", { name: "换头像" }).click();
 
 /** 只有本机一台时，从设置里改它的名称和图标。 */
 async function editLocal(page: Page) {
@@ -29,7 +32,9 @@ async function editLocal(page: Page) {
 async function save(page: Page, name?: string, icon?: string) {
   if (name !== undefined) await dialog(page).getByLabel("名称", { exact: true }).fill(name);
   if (icon) {
-    // 项目的图标和表情分在两页。
+    // 项目的头像点开才能换，图标和表情分在两页。
+    const avatar = dialog(page).getByRole("button", { name: "换头像" });
+    if (await avatar.isVisible() && await avatar.getAttribute("aria-expanded") === "false") await avatar.click();
     const kind = dialog(page).getByRole("radio", { name: /^\p{Emoji}/u.test(icon) ? "表情" : "图标" });
     if (await kind.isVisible()) await kind.click();
     await dialog(page).getByRole("button", { name: icon, exact: true }).click();
@@ -57,6 +62,7 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
 
     await edit(page, "website", "project");
     await expect(dialog(page).getByText("~/Developer/website")).toBeVisible();
+    await chooseAvatar(page);
     await dialog(page).getByRole("radio", { name: "表情" }).click();
     await dialog(page).getByRole("textbox", { name: "其他表情" }).fill("网站 🦊");
     await shot(page, "display-project-light");
@@ -130,7 +136,7 @@ test("模拟 daemon · 改电脑和项目的名称、图标，各处同步，离
   });
 });
 
-test("模拟 daemon · 编辑项目：文字、图标、表情和图片，旧版本只给图标和表情，恢复默认", async () => {
+test("模拟 daemon · 项目设置：点头像展开，文字、图标、表情和图片，旧版本只给图标和表情，恢复默认", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const row = (name: string) => nav(page).getByRole("button", { name: `项目 ${name}`, exact: true });
@@ -142,6 +148,8 @@ test("模拟 daemon · 编辑项目：文字、图标、表情和图片，旧版
     await expect(face(dialog(page))).toHaveText("We");
     await expect(face(dialog(page))).toHaveAttribute("data-color", "slate");
     const text = dialog(page).getByLabel("头像文字");
+    await expect(text).toHaveCount(0);
+    await chooseAvatar(page);
     await text.fill("官网站点");
     await expect(text).toHaveValue("官网");
     await shot(page, "project-text-light");
@@ -151,6 +159,7 @@ test("模拟 daemon · 编辑项目：文字、图标、表情和图片，旧版
 
     // 图标按类别分组，不能选颜色，头像里直接显示。
     await edit(page, "website", "project");
+    await chooseAvatar(page);
     await expect(text).toHaveValue("官网");
     await kind("图标");
     await dialog(page).getByRole("group", { name: "出行" }).getByRole("button", { name: "火箭" }).click();
@@ -160,6 +169,7 @@ test("模拟 daemon · 编辑项目：文字、图标、表情和图片，旧版
     await save(page);
     await expect(row("website").locator("img")).toHaveAttribute("src", /rocket/);
     await edit(page, "website", "project");
+    await chooseAvatar(page);
     await expect(dialog(page).getByRole("button", { name: "火箭" })).toHaveAttribute("aria-pressed", "true");
 
     // 图片：没选时不能保存，选了显示压缩后的大小。
@@ -189,6 +199,7 @@ test("模拟 daemon · 编辑项目：文字、图标、表情和图片，旧版
     await expect(row("website").locator("img")).toHaveAttribute("src", /^data:image\/webp;base64,/);
 
     await edit(page, "website", "project");
+    await chooseAvatar(page);
     await dialog(page).getByRole("button", { name: "恢复默认头像" }).click();
     await expect(face(dialog(page))).toHaveText("We");
     await expect(face(dialog(page))).toHaveAttribute("data-color", "slate");
@@ -197,6 +208,7 @@ test("模拟 daemon · 编辑项目：文字、图标、表情和图片，旧版
 
     // 另一台不支持 projectAvatars。
     await edit(page, "mobile", "project");
+    await chooseAvatar(page);
     await expect(dialog(page).getByRole("note")).toContainText("只能改名称、图标和表情");
     await expect(dialog(page).getByRole("radio")).toHaveText(["图标", "表情"]);
     await shot(page, "project-outdated-light");
@@ -295,6 +307,7 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
       // 恢复默认：主机名、文件夹名和默认图标。
       for (const [name, kind] of [["新机房", "computer"], ["官网", "project"]] as const) {
         await edit(page, name, kind);
+        if (kind === "project") await chooseAvatar(page);
         await dialog(page).getByRole("button", { name: kind === "computer" ? "恢复默认" : "恢复默认头像" }).click();
         await save(page, kind === "project" ? "" : undefined);
       }

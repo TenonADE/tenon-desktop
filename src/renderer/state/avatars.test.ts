@@ -133,7 +133,7 @@ async function create(settings: Parameters<typeof createSuperAgent>[2]) {
 }
 const session = (id: string) => useApp.getState().sessions[id]!.session!;
 
-it("新建 Domo：名字随创建带上，头像和角色说明一次存好再进入对话，不发消息", async () => {
+it("新建 Domo：名字随创建带上，头像和长期要求一次存好再进入对话，不发消息", async () => {
   const { boss } = await start(undefined, ORGANIZED);
   const id = await create({ avatar: { type: "image", data: PNG }, roleInstructions: "你负责发布" });
   expect(id).not.toBe(boss);
@@ -146,12 +146,12 @@ it("新建 Domo：名字随创建带上，头像和角色说明一次存好再�
   expect(sets()).toHaveLength(1);
 });
 
-it("Domo 已建好但设置没存上：照常进入对话并提示一次，角色说明留作没保存的草稿", async () => {
+it("Domo 已建好但设置没存上：照常进入对话并提示一次，长期要求留作没保存的草稿", async () => {
   await start(undefined, ORGANIZED);
   const id = await create({ avatar: { type: "image", data: btoa("text") }, roleInstructions: "你负责发布" });
   expect(session(id).superAgentSettings).toBeUndefined();
   expect(useRoleDrafts.getState()[id]).toBe("你负责发布");
-  expect(vi.mocked(toastError).mock.calls.map(([title]) => title)).toEqual([expect.stringContaining("角色说明留在 Domo 设置里")]);
+  expect(vi.mocked(toastError).mock.calls.map(([title]) => title)).toEqual([expect.stringContaining("长期要求留在 Domo 设置里")]);
   await create({ avatar: { type: "image", data: btoa("text") } });
   expect(vi.mocked(toastError).mock.calls[1]![0]).toContain("头像没设置上");
 });

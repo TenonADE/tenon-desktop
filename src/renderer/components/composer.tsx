@@ -15,16 +15,15 @@ import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { attachInput, attachText } from "@/state/attachments";
 import { askedBatch } from "@/state/outbox";
-import { canHandOff, capitalize, composerHost, isSuperAgent, remotePlace, useApp } from "@/state/store";
+import { capitalize, composerHost, isSuperAgent, remotePlace, useApp } from "@/state/store";
 import { isBlank } from "@/state/session-reducer";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
-import { useShell } from "@/state/shell";
 import { useT } from "@/i18n";
 import { AssistantPicker, RefreshButton } from "./composer/assistant-picker";
 import { AttachButton, AttachmentList, pastedFiles, useAttach, type UploadStatus } from "./composer/attachments";
 import { useDraftCreating } from "./composer/creating";
 import { PermissionMenu } from "./composer/permission-menu";
-import { Computer, PluginPicker, ProjectPicker, TaskProject } from "./composer/place";
+import { Computer, ProjectPicker, TaskProject } from "./composer/place";
 import { QueueTray } from "./composer/queue-tray";
 import { NoAssistant, useNoAssistant } from "./composer/no-assistant";
 import { useTarget } from "./composer/target";
@@ -33,7 +32,6 @@ import { HandoffHint } from "./composer/handoff-hint";
 import { Usage } from "./composer/usage-button";
 import { useMessageInput } from "./session-mentions";
 
-export { Picker } from "./composer/picker";
 
 const NOTHING = { text: "", mentions: [] };
 
@@ -123,8 +121,7 @@ export function Composer() {
     onCommand: (name) => {
       if (name === "new") newDraft();
       else if (name === "stop") void stopTurn(id!);
-      else if (canHandOff(useApp.getState(), id!)) setPicking(true);
-      else useShell.setState({ taskSettings: true });
+      else setPicking(true);
     },
   });
   const mode = useApp((state) => id && !handoff ? sendModeOf(state, id, input) : "send");
@@ -229,7 +226,7 @@ export function Composer() {
           </div>
           <div className="mt-1 flex items-center gap-0.5 px-1.5 text-meta">
             <Computer />
-            {id || topic ? <TaskProject /> : <><ProjectPicker /><PluginPicker /></>}
+            {id || topic ? <TaskProject /> : <ProjectPicker />}
             <span className="flex-1" />
             {id && <Usage id={id} />}
           </div>

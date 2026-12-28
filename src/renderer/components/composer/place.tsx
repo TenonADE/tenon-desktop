@@ -1,6 +1,6 @@
 import type { ManagedRemoteProject, Project } from "@tenonade/protocol";
-import { CaretDownIcon, ChatCircleIcon, FolderPlusIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
-import { useState } from "react";
+import { CaretDownIcon, ChatCircleIcon, FolderPlusIcon } from "@/components/ui/icons.gen";
+import { useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { useComputers } from "@/components/computers/use-computers";
@@ -8,8 +8,7 @@ import { Menu, MenuCheckboxItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadio
 import { HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastManager } from "@/components/ui/toast";
-import { t as translate, localized, useT } from "@/i18n";
-import { isBindable, isCoordinator, pluginStatusLabel, toggleBinding } from "@/lib/plugins";
+import { t as translate, useT } from "@/i18n";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { inputKey, newDraft, setDraft } from "@/state/actions";
 import { DRAFT, setInput } from "@/state/outbox";
@@ -176,24 +175,41 @@ export function ProjectPicker() {
   );
 }
 
-/** 选 Domo 负责的项目，可以选几个，也可以不选。 */
-export function ManagedProjectPicker({ hostId, projectIds, remoteProjects, onChange }: {
-  hostId: string; projectIds: string[]; remoteProjects: ManagedRemoteProject[]; onChange(projectIds: string[], remoteProjects: ManagedRemoteProject[]): void;
+interface Managed {
+  hostId: string; projectIds: string[]; remoteProjects: ManagedRemoteProject[];
+  onChange(projectIds: string[], remoteProjects: ManagedRemoteProject[]): void;
+}
+
+/** 新建 Domo 时选它负责的项目，可以选几个，也可以不选。 */
+export function ManagedProjectPicker(props: Managed) {
+  const t = useT();
+  const { hostId, projectIds, remoteProjects } = props;
+  const projects = useApp((state) => state.hosts[hostId]!.projects).filter(({ id }) => projectIds.includes(id));
+  const names = [...projects.map(({ name }) => name), ...remoteProjects.map(({ name, projectId }) => name ?? projectId)];
+  return (
+    <ManagedProjectMenu {...props} align="end">
+      <MenuTrigger render={<ToolButton />} aria-description={t("composer.managed")} title={names.join(t("common.listSep")) || undefined}>
+        <ProjectButton label={managedLabel(names) ?? t("common.unselected")} />
+      </MenuTrigger>
+    </ManagedProjectMenu>
+  );
+}
+
+/** 勾选负责的项目，children 是打开它的按钮。sessionId 是已有的 Domo，带上时还列出已选但现在不可用的项目。 */
+export function ManagedProjectMenu({ hostId, sessionId, projectIds, remoteProjects, disabled = false, align = "start", children, onChange }: Managed & {
+  sessionId?: string; disabled?: boolean; align?: "start" | "end"; children: ReactNode;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const projects = useApp((state) => state.hosts[hostId]!.projects).filter((project) => !isScratch(project));
-  const computers = useComputers(hostId, open);
-  const names = [...projects.filter(({ id }) => projectIds.includes(id)).map(({ name }) => name), ...remoteProjects.map(({ name, projectId }) => name ?? projectId)];
+  const computers = useComputers(hostId, open, sessionId);
   return (
     <Menu open={open} onOpenChange={setOpen}>
-      <MenuTrigger render={<ToolButton />} aria-description={t("composer.managed")} title={names.join(t("common.listSep")) || undefined}>
-        <ProjectButton label={managedLabel(names) ?? t("common.unselected")} />
-      </MenuTrigger>
-      <MenuPopup align="end">
+      {children}
+      <MenuPopup align={align}>
         <MenuLabel>{t("composer.managed")}</MenuLabel>
         {projects.map((project) => (
-          <MenuCheckboxItem key={project.id} title={project.path} checked={projectIds.includes(project.id)} closeOnClick={false}
+          <MenuCheckboxItem key={project.id} title={project.path} checked={projectIds.includes(project.id)} closeOnClick={false} disabled={disabled}
             onCheckedChange={(checked) => onChange(checked ? [...projectIds, project.id] : projectIds.filter((id) => id !== project.id), remoteProjects)}>
             {project.name}
           </MenuCheckboxItem>
@@ -208,7 +224,7 @@ export function ManagedProjectPicker({ hostId, projectIds, remoteProjects, onCha
               {computer.projects.map((project) => {
                 const checked = managesRemote(remoteProjects, peerId, project.id);
                 return (
-                  <MenuCheckboxItem key={project.id} title={project.id} checked={checked} closeOnClick={false} disabled={!checked && !!project.unavailable}
+                  <MenuCheckboxItem key={project.id} title={project.id} checked={checked} closeOnClick={false} disabled={disabled || (!checked && !!project.unavailable)}
                     onCheckedChange={(on) => onChange(projectIds, toggleRemote(remoteProjects, { peerId, projectId: project.id, name: project.name, computer: name }, on))}>
                     {project.name}
                     {!note && project.unavailable && <span className="text-meta text-fg-subtle">{projectNote(project)}</span>}
@@ -218,40 +234,6 @@ export function ManagedProjectPicker({ hostId, projectIds, remoteProjects, onCha
             </div>
           );
         })}
-      </MenuPopup>
-    </Menu>
-  );
-}
-
-/** 新任务可选绑定的插件，默认不绑定。 */
-export function PluginPicker() {
-  const t = useT();
-  const supported = useApp((state) => composerHost(state).features.plugins);
-  const installed = useApp((state) => composerHost(state).plugins);
-  // 总管只能从“新建总管”建，普通任务不能变成总管。
-  const plugins = installed.filter((plugin) => isBindable(plugin) && !isCoordinator(plugin));
-  const bound = useApp((state) => state.draft.plugins) ?? [];
-  const on = new Set(bound.map((item) => item.pluginId).filter((id) => plugins.some(({ manifest }) => manifest.id === id)));
-  if (!supported || plugins.length === 0) return null;
-  return (
-    <Menu>
-      <MenuTrigger render={<ToolButton strip />}>
-        <PuzzlePieceIcon />
-        <span>{on.size ? t("composer.pluginsBound", { count: on.size }) : t("composer.plugins")}</span>
-        <CaretDownIcon className="size-icon-sm!" />
-      </MenuTrigger>
-      <MenuPopup>
-        <MenuLabel>{t("composer.bindPlugins")}</MenuLabel>
-        {plugins.map(({ manifest, enabled }) => (
-          <MenuCheckboxItem
-            key={manifest.id}
-            checked={on.has(manifest.id)}
-            onCheckedChange={(checked) => setDraft({ plugins: toggleBinding(bound, manifest.id, checked) })}
-          >
-            {localized(manifest.name)}
-            {!enabled && <span className="text-meta text-fg-subtle">{pluginStatusLabel("disabled")}</span>}
-          </MenuCheckboxItem>
-        ))}
       </MenuPopup>
     </Menu>
   );

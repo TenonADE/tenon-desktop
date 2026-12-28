@@ -362,3 +362,20 @@ export async function agentSettings(page: Page) {
   await expect(view).toBeVisible();
   return view;
 }
+
+/** 展开 Domo 设置页的“更多”和里面的附加内容明细，返回这一段。 */
+export async function agentMore(view: Locator) {
+  await view.getByRole("button", { name: "更多", exact: true }).click();
+  const more = view.getByRole("region", { name: "更多", exact: true });
+  await more.getByRole("button", { name: "Tenon 附加的内容" }).click();
+  return more;
+}
+
+/** 从侧栏打开一个项目的设置。同一仓库有几个工作树时，菜单里写明是哪个。 */
+export async function projectSettings(page: Page, name: string) {
+  await page.getByRole("navigation").getByRole("button", { name: `项目 ${name}`, exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: new RegExp(`^(项目设置|${name} 的设置)$`) }).click();
+  const dialog = page.getByRole("dialog", { name: "项目设置" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}

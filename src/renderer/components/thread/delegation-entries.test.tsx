@@ -41,7 +41,7 @@ it("待授权的档位、失败原因和需用户决定的事项无需展开详�
     permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access" },
   } });
   expect(waiting).toContain("等待授权");
-  expect(waiting).toContain("让 Agent 自己判断 → 完全放手");
+  expect(waiting).toContain("自动 → 完全访问");
 
   const failed = card({
     reason: "测试运行失败",
@@ -68,5 +68,5 @@ it("由搭档做时写搭档的名字，旁边仍注明 Agent，授权说明也�
   expect(card({}, { delegation: { ...work, runtimeId: "dev:codex:a" } })).toContain('aria-label="交给 Codex"');
   expect(grantText(useApp.getState(), { ...work, runtimeId: "dev:codex:a", partner,
     permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access" } }))
-    .toBe("当前对话为「让 Agent 自己判断」。交给搭档「代码审查」（Codex）需要「完全放手」。");
+    .toBe("当前对话为「自动」。交给搭档「代码审查」（Codex）需要「完全访问」。");
 });

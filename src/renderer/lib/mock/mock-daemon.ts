@@ -625,7 +625,8 @@ export class MockDaemon {
     const enabled = !s.session.readOnly && s.session.canDelegate && this.globalDelegationTools && s.delegationTools;
     const mentioned = !enabled && !s.session.readOnly && itemsOf(s.log).some((item) => item.type === "userMessage" && item.partners);
     const plugins = [...this.plugins.values()].flatMap((plugin) => plugin.enabled &&
-      (plugin.autoBind || s.session.plugins?.some((p) => p.pluginId === plugin.manifest.id)) ? pluginInjections(plugin.manifest) : []);
+      (plugin.autoBind || s.session.plugins?.some((p) => p.pluginId === plugin.manifest.id) ||
+        this.projects.find(({ id }) => id === s.session.projectId)?.pluginIds?.includes(plugin.manifest.id)) ? pluginInjections(plugin.manifest) : []);
     const role = s.session.superAgentSettings?.roleInstructions;
     const agent = s.session.plugins?.find(({ pluginId }) => this.plugins.get(pluginId)?.enabled && this.coordinates([{ pluginId }]));
     const items = [...(enabled || mentioned ? DELEGATION_TOOLS : []), ...plugins, ...(agent && role ? [{
@@ -966,7 +967,7 @@ export class MockDaemon {
   updateProject(change: Omit<UpdateProject, "type">): Project {
     const at = this.projects.findIndex((project) => project.id === change.projectId);
     const project = this.projects[at]!;
-    const { group, icon, avatar, color } = change;
+    const { group, icon, avatar, color, pluginIds } = change;
     // 旧版本不认识这两项，回答成功但不保存。
     const look: Partial<Project> = {};
     if (this.options.features?.projectAvatars) {
@@ -975,7 +976,7 @@ export class MockDaemon {
       if (avatar) look.icon = undefined;
       if (color !== undefined) look.color = color ?? undefined;
     }
-    this.projects[at] = { ...display(project, project.path.split("/").pop()!, change), ...look, ...(group === undefined ? {} : { group: group ? this.projects.find((item) => item.group?.id === group.id)?.group ?? { ...group, updatedAt: Date.now() } : undefined }) };
+    this.projects[at] = { ...display(project, project.path.split("/").pop()!, change), ...look, ...(pluginIds && { pluginIds: pluginIds.length ? pluginIds : undefined }), ...(group === undefined ? {} : { group: group ? this.projects.find((item) => item.group?.id === group.id)?.group ?? { ...group, updatedAt: Date.now() } : undefined }) };
     this.listChanged("projects");
     return this.projects[at];
   }

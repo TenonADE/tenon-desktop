@@ -1,5 +1,5 @@
 // 远端 Run 的显示规则：其他电脑上的 Runtime 选项、机器名和交接目标。纯函数，不依赖 React。
-import type { PeerAccess, PeerTarget, RemoteRuntime, RemoteTarget, Runtime, Session } from "@tenonade/protocol";
+import type { PeerAccess, PeerTarget, RemoteRuntime, RemoteTarget, Runtime } from "@tenonade/protocol";
 import { t } from "../i18n";
 import type { MessageKey } from "../../shared/i18n";
 import { runtimeDetail } from "./runtime-status";
@@ -65,16 +65,6 @@ export interface RuntimeChoices {
 /** 新会话可选的 Runtime。没协商到 remoteRun 时只有本机的。 */
 export function runtimeChoices(runtimes: Runtime[], remotes: RemoteRuntime[], peers: PeerTarget[], remoteRun: boolean): RuntimeChoices {
   return { local: runtimes.map(localChoice), remote: remoteChoices(remoteRun ? remotes : [], peers) };
-}
-
-/** 交接目标：同 runtimeChoices，去掉会话当前所在的那一个。 */
-export function handoffChoices(
-  session: Session, runtimes: Runtime[], remotes: RemoteRuntime[], peers: PeerTarget[], remoteRun: boolean,
-): RuntimeChoices {
-  const { local, remote } = runtimeChoices(runtimes, remotes, peers, remoteRun);
-  const current = choiceKey(session.runtimeId, session.remote);
-  const others = (choices: RuntimeChoice[]) => choices.filter((choice) => choice.id !== current);
-  return { local: others(local), remote: others(remote) };
 }
 
 /** 远程执行的两台电脑和所用的 Agent。 */

@@ -373,7 +373,7 @@ test("模拟 daemon · 旧版电脑只有全局置顶，没有其他整理入口
     await choose(page, task(nav(page), title).first(), "取消置顶");
     await expect(task(studio, title)).toBeVisible();
     await studio.getByRole("button", { name: "项目 mobile", exact: true }).click({ button: "right" });
-    await expect(page.getByRole("menuitem")).toHaveText(["编辑项目", "移除项目"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["项目设置", "移除项目"]);
   });
 });
 

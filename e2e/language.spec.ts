@@ -26,11 +26,11 @@ test("模拟 daemon · 界面语言：默认中文，设置里切到 English 立
     await expect(page.getByRole("option")).toHaveText(["跟随系统", "中文", "English"]);
     await shot(page, "i18n-settings-zh");
 
-    // 切到 English：设置页不关闭，文案立即变化。Domo 与交办分类里有全局开关。
+    // 切到 English：设置页不关闭，文案立即变化。Domo 与协作分类里有全局开关。
     await page.getByRole("option", { name: "English", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
-    await page.getByRole("button", { name: "Domo & delegation" }).click();
-    await expect(page.getByText("Let agents delegate tasks")).toBeVisible();
+    await page.getByRole("button", { name: "Domo & collaboration" }).click();
+    await expect(page.getByText("Work with other agents")).toBeVisible();
     await page.getByRole("button", { name: "General" }).click();
     await expect(page.getByRole("heading", { name: "General", level: 3 })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Language" })).toHaveAttribute("data-value", "en");

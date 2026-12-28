@@ -14,7 +14,7 @@ const runtime = {
 } as unknown as Runtime;
 
 describe("放行方式", () => {
-  it("⇧Tab 依次切换，任何时候都不会切到完全放手", () => {
+  it("⇧Tab 依次切换，任何时候都不会切到完全访问", () => {
     const modes = modesOf(runtime);
     const seen = [modeOf({}, runtime)];
     for (let i = 0; i < 6; i++) seen.push(nextMode(modes, seen.at(-1)));
