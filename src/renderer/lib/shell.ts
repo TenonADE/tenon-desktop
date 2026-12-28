@@ -58,7 +58,7 @@ function skip(text: string, at: number): number {
 const ENDS = /[\n;&|]/;
 const ASSIGNMENT = /[A-Za-z_]\w*\+?=/y;
 
-/** 从第一条真正执行的命令开始，跳过开头的 set、export、变量赋值和注释。 */
+/** 从第一条真正执行的命令开始，跳过开头的 set、export、cd、变量赋值和注释。只有这些时原样返回。 */
 export function mainCommand(command: string): string {
   const until = (from: number, stop: RegExp) => {
     while (from < command.length && !stop.test(command[from]!)) from = skip(command, from);
@@ -72,7 +72,7 @@ export function mainCommand(command: string): string {
     while (/[\s;]/.test(command[at] ?? "")) at++;
     if (at >= command.length) return command;
     let end = at;
-    if (/^(?:set|export)(?![^\s;&|])/.test(command.slice(at, at + 7))) end = until(at, ENDS);
+    if (/^(?:set|export|cd)(?![^\s;&|])/.test(command.slice(at, at + 7))) end = until(at, ENDS);
     else {
       while (assigns(end)) {
         end = until(end, /[\s;&|]/);

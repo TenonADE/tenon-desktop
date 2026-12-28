@@ -29,14 +29,21 @@ describe("标题跳过准备语句", () => {
   });
 
   it("命令前的赋值、名字相近的命令和管道里的语句不跳过", () => {
-    for (const command of ["CI=1 pnpm test", "setup.sh && a", "exports", "export -p | grep PATH", "cd app && pnpm test"]) {
+    for (const command of ["CI=1 pnpm test", "setup.sh && a", "exports", "export -p | grep PATH", "cdk deploy && a"]) {
       expect(mainCommand(command)).toBe(command);
     }
     expect(mainCommand("set -e\nCI=1 pnpm test")).toBe("CI=1 pnpm test");
   });
 
+  it("跳过 cd，整条命令只有 cd 时照常显示", () => {
+    expect(mainCommand("cd a && make")).toBe("make");
+    expect(mainCommand("cd a; b")).toBe("b");
+    expect(mainCommand('set -e\ncd "/Users/me/a b" && cd c\npnpm test && cd ..')).toBe("pnpm test && cd ..");
+    for (const command of ["cd a", "cd", "cd a && cd b"]) expect(mainCommand(command)).toBe(command);
+  });
+
   it("只有准备语句或解析不了时原样返回", () => {
-    for (const command of ["export A=1", "A=`date; pwd`\nls", "A=$(cat <<EOF\nx\nEOF\n)\nls", "A='x\nls", "A=$(date\nls", "A=$'it\\'s; x'\nls"]) {
+    for (const command of ["export A=1", "cd `pwd; x` && ls", "A=`date; pwd`\nls", "A=$(cat <<EOF\nx\nEOF\n)\nls", "A='x\nls", "A=$(date\nls", "A=$'it\\'s; x'\nls"]) {
       expect(mainCommand(command)).toBe(command);
     }
   });

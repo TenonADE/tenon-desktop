@@ -94,6 +94,7 @@ describe("Tenon 自己的工具", () => {
 describe("单个步骤的说法", () => {
   it("命令去掉外壳和准备语句，解析不了时原样显示", () => {
     expect(stepText(run("/opt/homebrew/bin/zsh -lc 'set -e\nexport A=1\npnpm test'"))).toBe("运行了 pnpm test");
+    expect(stepText(run("zsh -lc 'cd /very/long/path && pnpm test'"))).toBe("运行了 pnpm test");
     expect(stepText(run("zsh -lc 'set -e"))).toBe("运行了 zsh -lc 'set -e");
   });
 
