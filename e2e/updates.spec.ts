@@ -6,8 +6,8 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { chooseOption, entry, freePort, shot, stop, tenon, withDesktop } from "./desktop";
 
 // 只拦截测试 App 主进程的网络请求，仍走设置、IPC、版本筛选和清单校验。
-const mockRelease = (electron: ElectronApplication) => electron.evaluate(() => {
-  globalThis.fetch = async url => {
+const mockRelease = (electron: ElectronApplication) => electron.evaluate(({ session }) => {
+  session.fromPartition("tenon-updates", { cache: false }).fetch = async url => {
     const version = "0.2.0-alpha.10";
     if (String(url).startsWith("https://api.github.com/repos/TenonADE/tenon-releases/releases?")) {
       return Response.json([{ tag_name: "v" + version, draft: false, prerelease: true }]);

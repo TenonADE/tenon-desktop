@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
+import { session } from "electron";
 import { channels, newerThan, parseVersion, type UpdateChannel } from "../shared/version";
 import { t } from "./language";
 
@@ -17,7 +18,9 @@ interface ManifestAsset { name: string; sha256: string; size: number }
 export interface Release { version: string; app: Asset & { size: number }; daemon: Asset & { version: string } }
 
 async function download(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal }).catch(() => { throw new Error(t("update.download")); });
+  // 默认会话为隔离插件禁用了联网。更新使用跟随系统代理的独立内存会话。
+  const updates = session.fromPartition("tenon-updates", { cache: false });
+  const response = await updates.fetch(url, { signal, credentials: "omit" }).catch(() => { throw new Error(t("update.download")); });
   if (!response.ok) throw new Error(t("update.download"));
   return response;
 }
