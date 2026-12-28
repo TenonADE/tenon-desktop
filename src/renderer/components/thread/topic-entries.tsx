@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { findModel } from "@/lib/session-config";
+import { activeModel, completeConfig, mergeConfig } from "@/lib/session-config";
 import { latestRevision, proposalConfig } from "@/lib/topics";
 import { openSession, openTopicResult, proposalKey, setProposal, startProposal, useProposals } from "@/state/actions";
+import { lastModel } from "@/state/last-choice";
 import { capitalize, runtimeLabel, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
 import { BriefCard, BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
 import { Quoted } from "./chat-link";
@@ -28,11 +29,12 @@ function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: 
   const choice = useProposals((state) => state[choiceKey]);
   const runtimeId = choice?.runtimeId ?? main.runtimeId;
   const runtime = choice?.runtimeId ? runtimes.find(({ id }) => id === choice.runtimeId) : mainRuntime;
-  const config = choice?.config ?? main.config ?? NONE;
+  const chosen = choice?.config ?? main.config ?? NONE;
+  const config = runtime ? completeConfig(runtime, chosen) : chosen;
   // 放行方式的上限是主对话的档位。
   const limit = main.config.permissionMode ?? (main.remote ? undefined : mainRuntime?.capabilities.defaultPermissionMode) ?? "runtime-default";
   const harness = runtime ? capitalize(runtime.harness) : runtimeLabel(runtimes, runtimeId);
-  const model = findModel(runtime, config)?.label;
+  const model = activeModel(runtime, config)?.label;
   const name = model ? `${harness} · ${model}` : harness;
   return (
     <Popover>
@@ -44,10 +46,10 @@ function TopicAssistant({ sessionId, choiceKey, title, disabled }: { sessionId: 
           hostId={hostId}
           picked={{ runtimeId, ...(!choice?.runtimeId && main.remote && { remote: main.remote }) }}
           blocked={(item) => (item.id !== main.runtimeId || main.remote) && !proposalConfig(item, limit) ? t("topic.permission") : undefined}
-          onPick={({ runtimeId: next }) => setProposal(choiceKey, next === main.runtimeId && !main.remote ? { runtimeId: undefined, config: undefined }
-            : { runtimeId: next, config: proposalConfig(runtimes.find(({ id }) => id === next)!, limit) })}
+          onPick={({ runtimeId: next, runtime: picked }) => setProposal(choiceKey, next === main.runtimeId && !main.remote ? { runtimeId: undefined, config: undefined }
+            : { runtimeId: next, config: { ...lastModel(picked), ...proposalConfig(picked, limit) } })}
         />
-        {runtime && <Models hostId={hostId} peerId={choice?.runtimeId ? undefined : main.remote?.peerId} runtime={runtime} config={config} onChange={(next) => setProposal(choiceKey, { config: next })} />}
+        {runtime && <Models hostId={hostId} peerId={choice?.runtimeId ? undefined : main.remote?.peerId} runtime={runtime} config={config} onChange={(next) => setProposal(choiceKey, { config: mergeConfig(config, next) })} />}
       </PopoverPopup>
     </Popover>
   );

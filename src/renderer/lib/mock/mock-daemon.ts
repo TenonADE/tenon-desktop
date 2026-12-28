@@ -1235,6 +1235,8 @@ export class MockDaemon {
           ...(this.options.features?.questionCards && { questionCards: this.questionCards }) };
       case "ListPartners":
         return { type: "PartnerList", partners: this.partners };
+      case "SetFavoriteModels":
+        return this.setRuntime({ ...this.runtime(command.runtimeId), favoriteModelIds: command.modelIds });
       case "SavePartner": {
         const { partner } = command;
         if (this.partners.some(({ id, name }) => id !== partner.id && name.toLowerCase() === partner.name.toLowerCase())) {

@@ -22,12 +22,13 @@ import { manageProjects } from "@/lib/plugins";
 import { discoveryHint } from "@/lib/runtime-status";
 import { mergeConfig, modesOf } from "@/lib/session-config";
 import { createSuperAgent, errorText } from "@/state/actions";
+import { lastAssistant, withLastModel } from "@/state/last-choice";
 import { ROLE_LIMIT, roleValue } from "@/state/role-drafts";
 import { useShell, useShownHosts } from "@/state/shell";
 import { hostRuntime, remotePlace, supportsAvatar, useApp, type Draft, type HostState } from "@/state/store";
 import { agentPlugin } from "./use-super-agent";
 
-/** 换电脑后要重选的几项。没选 Agent 时用那台电脑的第一个。 */
+/** 换电脑后要重选的几项。没选 Agent 时用那台电脑上次用的。 */
 interface Choices extends Pick<Draft, "runtimeId" | "remote"> {
   config: SessionConfig;
   projectIds: string[];
@@ -118,8 +119,9 @@ function NewAgent({ host, busy, setBusy, close, picking, setPicking }: {
     }
   }, [picking]);
 
-  const { config, projectIds, remoteProjects, remote, runtimeId = host.runtimes[0]?.id } = choices;
+  const { projectIds, remoteProjects, remote, runtimeId } = choices.runtimeId ? choices : { ...choices, ...lastAssistant(host) };
   const runtime = runtimeId ? hostRuntime(host, runtimeId, remote?.peerId) : undefined;
+  const config = withLastModel(runtime, choices.config);
   const place = remotePlace(host, runtimeId, remote?.peerId);
   const plugin = agentPlugin(host);
   const count = [...role].length;

@@ -11,7 +11,7 @@ async function openPartners(page: Page) {
   await expect(settings(page).getByRole("heading", { name: "搭档", level: 3 })).toBeVisible();
 }
 
-test("模拟 daemon · 新建搭档：必须选定模型，重名当场提示，别处抢先存了同名的则保留输入", async () => {
+test("模拟 daemon · 新建搭档：一开始就选好具体模型，重名当场提示，别处抢先存了同名的则保留输入", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await openPartners(page);
@@ -21,13 +21,11 @@ test("模拟 daemon · 新建搭档：必须选定模型，重名当场提示，
     const save = view.getByRole("button", { name: "保存" });
     await view.getByRole("button", { name: "新建", exact: true }).click();
     await view.getByRole("textbox", { name: "名称" }).fill("代码审查");
-    await expect(view.getByText("选定一个模型后才能保存")).toBeVisible();
     await expect(save).toBeDisabled();
 
-    await view.getByRole("button", { name: "Claude", exact: true }).click();
+    await view.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "Agent、模型和深度" });
-    await expect(picker.getByRole("option", { name: /跟随默认/ })).toHaveCount(0);
-    await picker.getByRole("option", { name: /Opus 5\.6/ }).click();
+    await expect(picker.getByRole("option", { selected: true })).toHaveText("Opus 5.6");
     await page.keyboard.press("Escape");
     await expect(view.getByRole("button", { name: "Opus 5.6 · Medium" })).toBeVisible();
     await expect(view.getByRole("button", { name: "按交办规则" })).toBeVisible();

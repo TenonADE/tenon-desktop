@@ -125,16 +125,16 @@ test("模拟 daemon · Agent 自带的提问：选项的说明直接写出来", 
   });
 });
 
-test("模拟 daemon · 默认项写出实际模型；Agent 运行中 @ 任务直接插话", async () => {
+test("模拟 daemon · 始终选中具体模型；Agent 运行中 @ 任务直接插话", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     const box = page.getByRole("textbox", { name: "消息" });
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
-    await expect(page.getByRole("option")).toHaveText([/^跟随默认现在用 Opus 5.6/, /^Opus 5.6/, /^Sonnet 5.6/, /^Haiku 5.5/]);
+    await expect(page.getByRole("option")).toHaveText(["Opus 5.6", "Sonnet 5.6", "Haiku 5.5"]);
     await shot(page, "default-model-light");
-    // 没有说明默认模型的 Agent 保持原样。
+    // 没有说明默认模型的 Agent 选中第一个。
     await page.getByRole("menuitemradio", { name: /codex/i }).first().click();
-    await expect(page.getByRole("option", { name: /^跟随默认 由 Agent 自己决定/ })).toBeVisible();
+    await expect(page.getByRole("option", { selected: true })).toHaveText("GPT 6.3 Astra");
     await page.getByRole("menuitemradio", { name: /claude/i }).first().click();
     await page.keyboard.press("Escape");
 
@@ -189,7 +189,7 @@ test("模拟 daemon · 英文深色和窄窗口", async () => {
     await shot(page, "instructions-en-dark");
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Opus 5.6 · Medium", exact: true }).click();
-    await expect(page.getByRole("option", { name: /^Use the default Currently Opus 5.6/ })).toBeVisible();
+    await expect(page.getByRole("option", { selected: true })).toHaveText("Opus 5.6");
     await shot(page, "default-model-en-dark");
     await page.keyboard.press("Escape");
     await open(page, "Claude 用量");

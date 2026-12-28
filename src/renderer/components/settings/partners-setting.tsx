@@ -14,8 +14,9 @@ import { t as translate, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { RequestError } from "@/lib/client";
 import { discoveryHint } from "@/lib/runtime-status";
-import { effortOf, findModel, mergeConfig, modesOf, optionValue, withOption } from "@/lib/session-config";
+import { mergeConfig, modesOf } from "@/lib/session-config";
 import { errorCode, errorText, removePartner, savePartner } from "@/state/actions";
+import { lastAssistant, withLastModel } from "@/state/last-choice";
 import { openPartner, partnerKey, setPartnerDraft, usePartnerDrafts, type PartnerDraft } from "@/state/partner-drafts";
 import { ROLE_LIMIT, roleValue } from "@/state/role-drafts";
 import type { HostState } from "@/state/store";
@@ -27,7 +28,7 @@ const DESCRIPTION_LIMIT = 300;
 function PartnerRow({ host, partner, onOpen }: { host: HostState; partner: Partner; onOpen(): void }) {
   const { runtimeId, config } = partner;
   const runtime = host.runtimes.find(({ id }) => id === runtimeId);
-  const summary = useAssistantSummary({ hostId: host.id, picked: { runtimeId }, runtime, config, fixed: true });
+  const summary = useAssistantSummary({ hostId: host.id, picked: { runtimeId }, runtime, config });
   return (
     <li className="border-line-subtle not-first:border-t">
       <SettingsNavRow
@@ -129,9 +130,9 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
   const t = useT();
   const key = partnerKey(host.id, partner?.id);
   // 保存失败后重试仍是同一个，不会多建。
-  const [original] = useState<PartnerDraft>(() => partner ?? { id: crypto.randomUUID(), name: "", runtimeId: host.runtimes[0]?.id, config: {} });
+  const [original] = useState<PartnerDraft>(() => partner ?? { id: crypto.randomUUID(), name: "", runtimeId: lastAssistant(host, false).runtimeId, config: {} });
   const [draft, setDraft] = useState(() => usePartnerDrafts.getState()[key] ?? original);
-  const { id, name, runtimeId, config, description = "", instructions = "" } = draft;
+  const { id, name, runtimeId, description = "", instructions = "" } = draft;
   const edit = (change: Partial<PartnerDraft>) => setDraft((now) => ({ ...now, ...change }));
   const changed = contentOf(draft) !== contentOf(original);
   const nameId = useId();
@@ -158,9 +159,8 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
 
   const online = host.connection.status === "open";
   const runtime = host.runtimes.find((item) => item.id === runtimeId);
-  const effort = effortOf(findModel(runtime, config));
-  const depth = effort && optionValue(config, effort);
-  const missing = !config.modelId ? t("partner.needModel") : effort && !depth ? t("partner.needEffort") : undefined;
+  const config = withLastModel(runtime, draft.config);
+  const missing = !config.modelId && t("partner.needModel");
   // 和 daemon 判断重名的规则一致：去掉首尾空格，不分大小写。
   const trimmed = name.trim();
   const extra = lengthOf(trimmed) - NAME_LIMIT;
@@ -189,9 +189,7 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
     const about = roleValue(description);
     const prompt = roleValue(instructions);
     void run(() => savePartner(host.id, {
-      id, name: trimmed, runtimeId,
-      // 深度写成当前生效的那一档，Agent 以后改了默认也不变。
-      config: effort ? mergeConfig(config, withOption(config, effort.id, depth)) : config,
+      id, name: trimmed, runtimeId, config,
       ...(about && { description: about }), ...(prompt && { instructions: prompt }),
     }), "agent.roleFailed");
   };
@@ -215,7 +213,7 @@ export function PartnerDetail({ host, partner, onBack }: { host: HostState; part
           </SettingsRow>
           <SettingsRow label={t("agent.model")} hint={(runtime && discoveryHint(runtime)) ?? (missing && <span className="text-status-waiting">{missing}</span>)}>
             <AssistantField
-              hostId={host.id} picked={{ runtimeId }} runtime={runtime} config={config} fixed remotes={false}
+              hostId={host.id} picked={{ runtimeId }} runtime={runtime} config={config} remotes={false}
               onPick={(choice) => edit({ runtimeId: choice.runtimeId, config: {} })} onChange={changeConfig}
             />
           </SettingsRow>

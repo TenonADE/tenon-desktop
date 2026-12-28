@@ -55,7 +55,7 @@ function whereIs(state: AppState, id: string): string {
 function PartnerLine({ partner: { runtimeId, config, name, description } }: { partner: Partner }) {
   const host = useApp(composerHost);
   const runtime = host.runtimes.find(({ id }) => id === runtimeId);
-  const model = useAssistantSummary({ hostId: host.id, picked: { runtimeId }, runtime, config, fixed: true }).name;
+  const model = useAssistantSummary({ hostId: host.id, picked: { runtimeId }, runtime, config }).name;
   return (
     <>
       <HarnessMark name={runtime?.harness ?? ""} className="shrink-0" />

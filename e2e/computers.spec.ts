@@ -52,7 +52,7 @@ test("模拟 daemon · 新任务换电脑，项目和 Agent 跟着换，写好�
     await main.getByRole("button", { name: "电脑：本机" }).click();
     await page.getByRole("menuitemradio", { name: "MacBook" }).click();
     await expect(main.getByRole("button", { name: "mobile", exact: true })).toBeVisible();
-    await expect(main.getByRole("button", { name: "Codex", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "GPT 6.3 Astra · Medium", exact: true })).toBeVisible();
     await expect(box).toHaveText("跑一遍真机测试");
     await shot(page, "computers-composer");
     await page.getByRole("button", { name: "发送", exact: true }).click();
@@ -235,12 +235,14 @@ test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async 
     await expect(settings.getByText("选了其他 Agent 时，首条消息的一段会发给它。")).toBeVisible();
     await mode("指定 Agent 和模型").click();
     // Grok 有模型，但不能被指定来命名。
-    const runtimeSelect = settings.getByRole("combobox", { name: "命名用的 Agent" });
-    await runtimeSelect.click();
-    await expect(page.getByRole("option")).toHaveText(["Claude / personal", "Codex / personal"]);
-    await page.getByRole("option", { name: "Codex / personal", exact: true }).click();
-    await chooseOption(page, settings.getByRole("combobox", { name: "命名用的模型" }), "GPT 6.2 Sol");
-    await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveAttribute("data-value", "gpt-6.2-sol");
+    const chosen = naming.getByRole("button", { name: "GPT 6.2 Sol", exact: true });
+    await naming.getByRole("button", { name: "Opus 5.6", exact: true }).click();
+    await expect(page.getByRole("menuitemradio", { name: "grok/personal" })).toBeDisabled();
+    await page.getByRole("menuitemradio", { name: "codex/personal" }).click();
+    await page.getByRole("option", { name: "GPT 6.2 Sol" }).click();
+    await expect(page.getByRole("slider")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(chosen).toBeVisible();
     await shot(page, "computers-naming");
 
     // 切换电脑后自动退回一级列表。
@@ -252,7 +254,7 @@ test("模拟 daemon · 自动命名和输入建议按电脑分别设置", async 
     await chooseOption(page, which, /^本机/);
     await settings.getByRole("button", { name: /^自动命名/ }).click();
     await expect(mode("指定 Agent 和模型")).toBeChecked();
-    await expect(settings.getByRole("combobox", { name: "命名用的模型" })).toHaveAttribute("data-value", "gpt-6.2-sol");
+    await expect(chosen).toBeVisible();
 
     // 两项各自保存，互不影响。
     await page.keyboard.press("Escape");

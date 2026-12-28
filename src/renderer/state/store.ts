@@ -14,8 +14,9 @@ import { belowBackground, deriveRowStatus, needOf, pendingBatch, rowFacts, waits
 import { superAgent } from "../lib/plugins";
 import { peerName, type RemotePlace } from "../lib/remote";
 import { failureText } from "../lib/runtime-status";
-import { mergeConfig, modeLabel } from "../lib/session-config";
+import { completeConfig, mergeConfig, modeLabel } from "../lib/session-config";
 import { canJoin, chatPlace, groupNames, type ChatPlace, type GroupName } from "../lib/sidebar-groups";
+import { lastConfig } from "./last-choice";
 import type { Input, Outbox } from "./outbox";
 import type { PeerUpdates } from "./peer-updates";
 import { currentPeer, hasBackgroundWork, type SessionSlice } from "./session-reducer";
@@ -638,6 +639,14 @@ export function sessionRuntimeLabel(state: AppState, id: string): string {
   const runtimeId = slice?.session?.runtimeId;
   const runtime = host && slice && runtimeId ? hostRuntime(host, runtimeId, currentPeer(slice)) : undefined;
   return runtime ? capitalize(runtime.harness) : runtimeLabel([], runtimeId);
+}
+
+/** 新任务或新话题会用的配置。没动过时是这个 Agent 上次用的。 */
+export function draftConfig(state: AppState): SessionConfig {
+  const { runtimeId, remote, config } = state.draft;
+  const runtime = runtimeId ? hostRuntime(draftHost(state), runtimeId, remote?.peerId) : undefined;
+  if (!runtime) return config ?? {};
+  return config ? completeConfig(runtime, config) : lastConfig(runtime);
 }
 
 export const sessionConfig = (state: AppState, id: string): SessionConfig =>

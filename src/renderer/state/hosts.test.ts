@@ -5,17 +5,18 @@ import { toastManager } from "../components/ui/toast";
 import { ProtocolClient } from "../lib/client";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
+import { rememberChoice, useLastChoices } from "./last-choice";
 import {
-  addProject, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, loadRemoteRuntimes, newDraft,
+  addProject, changeConfig, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, loadRemoteRuntimes, newDraft,
   openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
-  removePartner, savePartner, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
+  removePartner, savePartner, selectSession, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
 import { selectedChat } from "./subagents";
 import { useShell } from "./shell";
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
 import { attachFiles, attachmentBlob, canAttach, removeAttachment } from "./attachments";
-import { canAddProject, displayLocked, LOCAL_HOST, needSource, pendingCount, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
+import { canAddProject, displayLocked, draftConfig, LOCAL_HOST, needSource, pendingCount, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -80,6 +81,7 @@ async function ready() {
 }
 
 beforeEach(async () => {
+  useLastChoices.setState(useLastChoices.getInitialState(), true);
   dialing = {};
   saved.clear();
   vi.stubGlobal("localStorage", {
@@ -1102,6 +1104,68 @@ it("按电脑记住上次成功创建任务的 Agent，失去登录后用第一�
   await vi.waitFor(() => expect(state().hosts.local.runtimes[1]?.discoveryStatus).toBe("not-logged-in"));
   newDraft({ hostId: LOCAL_HOST });
   expect(state().draft.runtimeId).toBe("r");
+});
+
+it("发出消息才记住整套选择，按 Agent 所在的电脑分开；已有对话里改了也算", async () => {
+  const options = [{ id: "low", label: "low" }, { id: "high", label: "high" }] as [{ id: string; label: string }, { id: string; label: string }];
+  const models = ["one", "two"].map((modelId) => ({ id: modelId, label: modelId, optionDescriptors: [{ type: "select" as const, id: "effort", label: "Effort", options, defaultValue: "low" }] }));
+  const capabilities = { ...local.runtimes[0]!.capabilities, permissionModes: ["auto" as const, "full-access" as const], planMode: true };
+  local.setRuntime({ ...local.runtimes[0]!, models, capabilities, defaultModelId: "one" });
+  remote.setRuntime({ ...remote.runtimes[0]!, id: "s", models, capabilities, defaultModelId: "one" });
+  await vi.waitFor(() => expect(state().hosts[B]!.runtimes).toHaveLength(2));
+  newDraft({ hostId: LOCAL_HOST });
+  setDraft({ runtimeId: "r" });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
+  changeConfig({ modelId: "two", options: { effort: "high" }, permissionMode: "full-access", planMode: true });
+  // 选了还没发，换个 Agent 再回来就不算。
+  setDraft({ config: undefined });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
+
+  const picked = { modelId: "two", options: { effort: "high" }, permissionMode: "full-access" as const, planMode: true };
+  changeConfig(picked);
+  setInput("$draft", { text: "记住这套", mentions: [] });
+  await sendInput("$draft");
+  const id = state().selectedId!;
+  expect(state().sessions[id]!.session!.config).toEqual(picked);
+  newDraft();
+  expect(state().draft).toMatchObject({ runtimeId: "r", autoRuntime: true });
+  expect(draftConfig(state())).toEqual(picked);
+  newDraft({ hostId: B });
+  setDraft({ runtimeId: "s" });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
+
+  await vi.waitFor(() => expect(state().sessions[id]!.activeTurnId).toBeDefined());
+  local.endTurn(id, state().sessions[id]!.activeTurnId!, "completed");
+  await vi.waitFor(() => expect(state().sessions[id]!.activeTurnId).toBeUndefined());
+  selectSession(id);
+  changeConfig({ modelId: "one", options: { effort: "high" } });
+  expect(useLastChoices.getState().configs.r).toEqual(picked);
+  setInput(id, { text: "换个模型", mentions: [] });
+  await sendInput(id);
+  await vi.waitFor(() => expect(useLastChoices.getState().configs.r).toEqual({ ...picked, modelId: "one" }));
+
+  // 模型下架后用默认的，其余照旧。
+  local.setRuntime({ ...local.runtimes[0]!, models: [models[1]!], defaultModelId: "two" });
+  await vi.waitFor(() => expect(state().hosts.local.runtimes[0]!.models).toHaveLength(1));
+  newDraft({ hostId: LOCAL_HOST });
+  expect(draftConfig(state())).toEqual(picked);
+});
+
+it("上次用的是其他电脑上的 Agent，新任务仍用它；它不在时用本机的", async () => {
+  let online = true;
+  const { capabilities } = local.runtimes[0]!;
+  local = machine("A", "claude", { ListRemoteRuntimes: () => ({ type: "RemoteRuntimes", runtimes: online
+    ? [{ peerId: B, name: "MacBook", runtime: { ...local.runtimes[0]!, id: "far", capabilities }, access: "full", remoteExecution: true, remoteExecutionEnabled: true }] : [] }) }, { remoteRun: true });
+  first = local.createSession("p", "r").id;
+  local.startRun(first);
+  rememberChoice(LOCAL_HOST, { runtimeId: "far", remote: { peerId: B } }, {});
+  startClients(true);
+  await ready();
+  await vi.waitFor(() => expect(state().draft).toMatchObject({ runtimeId: "far", remote: { peerId: B } }));
+  online = false;
+  await loadRemoteRuntimes(LOCAL_HOST);
+  expect(state().draft.runtimeId).toBe("r");
+  expect(state().draft.remote).toBeUndefined();
 });
 
 it("新建和发送时其他电脑上的 Agent 没登录，提示去那台电脑登录；本机的提示不变", async () => {

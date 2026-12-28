@@ -59,17 +59,16 @@ it("对方不支持时只说明要更新", () => {
   expect(html).not.toContain("<button");
 });
 
-it("没选定模型时不显示默认模型，也不能保存；深度没有默认值时同样要选", () => {
+it("没选过模型和深度时填好默认的，直接能保存；Agent 没有模型可选时不能", () => {
   const unset = detail({ ...partner, config: {} });
-  expect(unset).toContain("选定一个模型后才能保存");
-  expect(unset).not.toContain("Opus 5.6");
-  expect(canSave(unset)).toBe(false);
+  expect(unset).toContain('aria-label="Opus 5.6 · High"');
+  expect(canSave(unset)).toBe(true);
+  expect(detail({ ...partner, config: { modelId: "sonnet" } })).toContain('aria-label="Sonnet 5.6 · High"');
+  expect(detail({ ...partner, config: { modelId: "haiku" } })).toContain('aria-label="Haiku 5.5"');
 
-  const shallow = detail({ ...partner, config: { modelId: "sonnet" } });
-  expect(shallow).toContain("选定思考深度后才能保存");
-  expect(canSave(shallow)).toBe(false);
-  expect(canSave(detail({ ...partner, config: { modelId: "opus" } }))).toBe(true);
-  expect(canSave(detail({ ...partner, config: { modelId: "haiku" } }))).toBe(true);
+  const none = detail({ ...partner, config: {} }, { runtimes: [{ ...runtime, models: [] }] });
+  expect(none).toContain("选定一个模型后才能保存");
+  expect(canSave(none)).toBe(false);
 });
 
 it("名称和其他搭档相同或超过 40 字时在名称下标出并不能保存，自己的名字不算", () => {
