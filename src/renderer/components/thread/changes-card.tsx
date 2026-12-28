@@ -4,7 +4,7 @@ import { CaretDownIcon, FileTextIcon, GitBranchIcon } from "@/components/ui/icon
 import { useContext, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { projectPath } from "@/lib/file-refs";
-import { fileChanges, relativePath, type FileChange } from "@/lib/steps";
+import { changePath, fileChanges, type FileChange } from "@/lib/steps";
 import { useT } from "@/i18n";
 import { FileLink, useCanOpen } from "./file-link";
 import { cardClass } from "./row";
@@ -15,13 +15,17 @@ const PREVIEW = 3;
 const rowClass =
   "group/file flex h-row w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-icon [&_svg]:shrink-0";
 
-/** 太长时先截目录的开头，文件名始终完整。 */
+/** 太长时先截中间目录，尽量保留仓库名和文件名。 */
 export function FilePath({ path }: { path: string }) {
   const slash = path.lastIndexOf("/") + 1;
+  const split = path.indexOf("/", path.startsWith("plugins/") ? "plugins/".length : 0) + 1;
+  const prefix = split < slash ? split : 0;
   return (
     <span className="flex min-w-0 flex-1 font-mono text-code">
-      <span dir="rtl" className="truncate text-fg-subtle"><bdi dir="ltr">{path.slice(0, slash)}</bdi></span>
-      <span className="max-w-full shrink-0 truncate">{path.slice(slash)}</span>
+      {prefix > 0 && <span className="max-w-[50%] shrink-0 truncate text-fg-subtle">{path.slice(0, prefix)}</span>}
+      <span dir="rtl" className="min-w-0 truncate">
+        <bdi dir="ltr"><span className="text-fg-subtle">{path.slice(prefix, slash)}</span>{path.slice(slash)}</bdi>
+      </span>
     </span>
   );
 }
@@ -30,7 +34,7 @@ function FileRow({ id, file, root }: { id: string; file: FileChange; root: strin
   const t = useT();
   const [open, setOpen] = useExpanded(`${id}/file:${file.path}`);
   const linked = useCanOpen("diff") && !!projectPath(file.path, root);
-  const path = relativePath(file.path, root);
+  const path = changePath(file.path, root);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <div className="flex items-center">

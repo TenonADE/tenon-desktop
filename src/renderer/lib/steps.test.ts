@@ -1,7 +1,7 @@
 import type { ToolItem, ToolKind } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import type { StepItem } from "./group-timeline";
-import { currentActivity, elapsedText, fileChanges, relativePath, stepText, summarizeSteps, thoughtParts } from "./steps";
+import { changePath, currentActivity, elapsedText, fileChanges, relativePath, stepText, summarizeSteps, thoughtParts } from "./steps";
 
 let next = 0;
 const tool = (kind: ToolKind, extra: Partial<ToolItem> = {}): ToolItem => ({
@@ -127,6 +127,22 @@ describe("单个步骤的说法", () => {
 });
 
 describe("改动文件", () => {
+  it("改动列表隐藏工作树上级目录，同时保留多仓前缀和文件名", () => {
+    const root = "/Users/me/Developer/app";
+    expect(changePath(root + "/src/a.ts", root)).toBe("src/a.ts");
+    expect(changePath(root + "-tasks/feature/desktop/src/main/a.ts", root)).toBe("desktop/src/main/a.ts");
+    expect(changePath(root + "-tasks/feature/desktop/e2e/a.ts", root)).toBe("desktop/e2e/a.ts");
+    const task = root + "-tasks/feature";
+    for (const repo of ["files", "requests"]) {
+      const file = "plugins/" + repo + "/src/ui/panel.ts";
+      expect(changePath(task + "/" + file, task + "/root")).toBe(file);
+    }
+    expect(changePath("/wt/daemon/src/a.ts", "/wt")).toBe("daemon/src/a.ts");
+    expect(changePath("src/a.ts", undefined)).toBe("src/a.ts");
+    expect(changePath("/Users/me/other/lib/a.ts", root)).toBe("…/other/lib/a.ts");
+    expect(changePath("/Users/me/a.ts", undefined)).toBe("…/a.ts");
+  });
+
   it("同一文件合并，按改动行数从多到少", () => {
     const files = fileChanges([edit("a", 1, 1), edit("b", 9, 0), edit("a", 20, 3)]);
     expect(files.map(({ path, additions, deletions, diffs }) => [path, additions, deletions, diffs.length]))

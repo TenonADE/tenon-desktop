@@ -143,7 +143,8 @@ test("任务概览 · 各段内容，点文件和命令跳到消息流里的位�
     await open(page, "登录改成验证码方式");
     const info = section(card(page), "对话信息");
     await expect(info).toContainText("tenon");
-    await expect(info).toContainText("~/Developer/tenon");
+    await expect(info).not.toContainText("~/Developer/tenon");
+    await expect(info.getByRole("button", { name: /打开文件夹.*tenon/ })).toHaveAttribute("title", "~/Developer/tenon");
     await expect(info).toContainText("本机");
     await expect(info).toContainText("Claude默认（Opus 5.6）");
     await expect(info).toContainText("额度 · 5 小时40%");
