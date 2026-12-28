@@ -21,9 +21,14 @@ function retentionSeconds(harness: string, model: string): number | undefined {
   return major > 5 || (major === 5 && Number(version[2]) >= 5) ? 1800 : 300;
 }
 
-export function promptCache(slice: SessionSlice, runtime?: Pick<Runtime, "harness" | "defaultModelId">): PromptCache {
+export function promptCache(slice: SessionSlice, runtime?: Pick<Runtime, "harness" | "defaultModelId">, activityAt?: number): PromptCache {
   const { session, usage, latestTurn } = slice;
-  if (!session || slice.stream !== "live") return "unknown";
+  if (!session) return "unknown";
+  // 普通中转切走后只订阅活动摘要。其他设备续聊后，旧时间不能再用。
+  if (slice.stream !== "live") {
+    const syncedAt = latestTurn ? slice.turnTimes[latestTurn.id]?.endedAt : session.createdAt;
+    if (slice.stream !== "listed" || !slice.runStarted || (activityAt ?? session.updatedAt ?? 0) > (syncedAt ?? 0)) return "unknown";
+  }
   // 原生分叉在自己开始对话前沿用截点的时间，回放与新话题没有这份记录。
   const inherited = !latestTurn ? session.forkedFrom?.cache : undefined;
   const timing = usage?.lastRequestAt !== undefined ? usage : inherited;

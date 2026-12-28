@@ -94,7 +94,7 @@ function TaskRow({ id, x, note, end, time = true, organize = false, dim = false,
   const agent = useTaskAgent(id);
   const selected = useApp((state) => state.selectedId === id);
   const status = useRowStatus(id);
-  const dimIcon = useCacheDimmed(id) && status !== "running" && status !== "starting" && status !== "waiting";
+  const dimIcon = useCacheDimmed(id, status);
   return (
     <TaskActions id={id} x={indent(x)} organize={organize} className={cn(dim && "opacity-50", selected && "bg-selected data-open:bg-selected")}>
       <TaskTrigger

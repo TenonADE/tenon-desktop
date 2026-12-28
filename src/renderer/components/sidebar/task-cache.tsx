@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/i18n";
 import { promptCache } from "@/lib/prompt-cache";
+import type { RowStatus } from "@/lib/row-status";
 import { elapsedText } from "@/lib/steps";
 import { sessionRuntime, useApp } from "@/state/store";
 
@@ -9,7 +10,9 @@ import { sessionRuntime, useApp } from "@/state/store";
 function useCache(id: string, preview = false) {
   const cache = useApp(useShallow((state) => {
     const slice = state.sessions[id];
-    return slice?.session ? promptCache(slice, sessionRuntime(state, slice.session)) : "unknown";
+    if (!slice?.session) return "unknown";
+    const activity = state.hosts[slice.hostId]?.relayActivities?.[id];
+    return promptCache(slice, sessionRuntime(state, slice.session), activity?.updatedAt);
   }));
   const [now, setNow] = useState(() => Date.now());
   const expiresAt = typeof cache === "object" ? cache.expiresAt : undefined;
@@ -25,8 +28,9 @@ function useCache(id: string, preview = false) {
   return { cache, left };
 }
 
-export function useCacheDimmed(id: string) {
+export function useCacheDimmed(id: string, status: RowStatus) {
   const { cache, left } = useCache(id);
+  if (status === "running" || status === "starting" || status === "waiting") return false;
   return cache === "none" || (typeof cache === "object" && left <= 0);
 }
 

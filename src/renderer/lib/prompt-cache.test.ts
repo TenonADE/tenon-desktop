@@ -34,3 +34,11 @@ it("原生分叉只在首轮前借用截点时间，子 Agent 不改变主线模
   const child = reduceSession(main, { ...event, seq: 4, request: { ...event.request, model: "gpt-5", subagent: true } });
   expect(promptCache(child, { harness: "codex" })).toEqual({ expiresAt: 1801000, estimated: true });
 });
+
+it("中转切走后保留已同步的时间，远端有新活动才失效", () => {
+  const listed = { ...slice, stream: "listed" as const, runStarted: true, usage,
+    latestTurn: { id: "t", runId: "r" }, turnTimes: { t: { endedAt: 2000 } } };
+  const claude = { harness: "claude" };
+  expect(promptCache(listed, claude, 2000)).toEqual({ expiresAt: 301000, estimated: true });
+  expect(promptCache(listed, claude, 2001)).toBe("unknown");
+});

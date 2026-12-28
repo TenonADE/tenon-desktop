@@ -154,5 +154,9 @@ test("模拟 daemon · 对话已读后图标仍亮，缓存到期才变暗，悬
     await openFromSearch(page, "Claude 用量");
     await task(nav(page), "Claude 用量").hover();
     await expect(page.getByText(/^缓存剩余/)).toBeVisible();
+    await page.mouse.move(800, 600);
+    await showActivity(page);
+    await expect(mark).toHaveCSS("opacity", "0.5");
+    await expect(task(nav(page), "Claude 用量").locator('[data-mark="claude"]')).toHaveCSS("opacity", "1");
   });
 });
