@@ -29,7 +29,7 @@ export function Note({ parts, className }: { parts: ReactNode[]; className?: str
 
 /** 说明里还没送到的一段。 */
 export const PendingTag = ({ children }: { children: string }) => (
-  <span className="flex items-center gap-1 rounded-full bg-selected px-2 font-medium text-link"><ClockIcon aria-hidden className="size-icon-sm" />{children}</span>
+  <span className="flex items-center gap-1 rounded-full bg-tint px-2 font-medium text-link"><ClockIcon aria-hidden className="size-icon-sm" />{children}</span>
 );
 
 /** 卡片的开头，children 是右侧的动作，放不下时换到下一行靠右。muted 用在已经被新的一次取代的卡片上。 */
@@ -38,7 +38,7 @@ export function BriefHead({ icon, title, note, muted = false, children }: {
 }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <span aria-hidden className={cn("grid size-button shrink-0 place-items-center rounded-full [&_svg]:size-icon-toolbar", muted ? "bg-field text-fg-subtle" : "bg-selected text-link")}>{icon}</span>
+      <span aria-hidden className={cn("grid size-button shrink-0 place-items-center rounded-full [&_svg]:size-icon-toolbar", muted ? "bg-field text-fg-subtle" : "bg-tint text-link")}>{icon}</span>
       <span className="min-w-0 flex-1 basis-36">
         <span className={cn("block truncate text-title", muted ? "text-fg-muted" : "text-fg")} title={title}>{title}</span>
         {note}

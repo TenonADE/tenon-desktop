@@ -115,7 +115,7 @@ export function DomoTasks({ content: { items }, hostId, sessionId }: { content: 
       </div>
       {!items.length && (
         <div className="flex flex-col items-center gap-1 px-6 py-6 text-center">
-          <span aria-hidden className="mb-2 flex size-10 items-center justify-center rounded-full bg-selected text-link"><PaperPlaneTiltIcon className="size-icon-nav" /></span>
+          <span aria-hidden className="mb-2 flex size-10 items-center justify-center rounded-full bg-tint text-link"><PaperPlaneTiltIcon className="size-icon-nav" /></span>
           <p className="font-semibold text-fg">{t("domo.empty")}</p>
           <p className="max-w-64 text-meta text-fg-muted">{t("domo.emptyHint")}</p>
         </div>

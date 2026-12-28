@@ -8,6 +8,9 @@ import {
 import { t } from "./language";
 import { readSettings, saveSettings } from "./settings";
 
+/** 旧版存的是深色底调：石墨转成淡，深蓝转成浓。 */
+const OLD_TONES: Record<string, unknown> = { graphite: "soft", navy: "strong" };
+
 const MAX_BYTES = 256 * 1024;
 const MAX_IMAGE = 16 * 1024 * 1024;
 
@@ -30,7 +33,8 @@ export class ThemeStore {
         console.warn("主题文件无效，已跳过", file, error);
       }
     }
-    this.preference = this.merge(readSettings(this.settingsFile).theme);
+    const saved = readSettings(this.settingsFile).theme as { tone?: string } | undefined;
+    this.preference = this.merge({ ...saved, tone: OLD_TONES[saved?.tone ?? ""] ?? saved?.tone });
   }
 
   /** 只取有效的字段，其余保持原值。 */

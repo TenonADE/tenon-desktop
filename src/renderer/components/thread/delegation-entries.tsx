@@ -115,7 +115,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const canExpandReply = !!result && !!receipt?.text;
 
   return (
-    <Collapsible.Root open={detailsOpen} onOpenChange={setDetailsOpen} className={cn("tn-sub rounded-md bg-app text-ui text-fg-body", view.unreachable && "opacity-60")}>
+    <Collapsible.Root open={detailsOpen} onOpenChange={setDetailsOpen} className={cn("tn-sub rounded-md bg-code-surface text-ui text-fg-body", view.unreachable && "opacity-60")}>
       <button
         type="button"
         disabled={!child}
@@ -126,7 +126,7 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
         className="group block w-full space-y-2 rounded-md p-3 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span className="flex min-w-0 items-center gap-3">
-          <span aria-hidden className="grid size-button shrink-0 place-items-center rounded-full bg-selected text-link [&_svg]:size-icon-toolbar">
+          <span aria-hidden className="grid size-button shrink-0 place-items-center rounded-full bg-tint text-link [&_svg]:size-icon-toolbar">
             {view.remote ? <HostIcon hostId={targetHost} /> : <PaperPlaneTiltIcon />}
           </span>
           <span className="min-w-0 flex-1">
@@ -220,7 +220,7 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
     <button
       type="button"
       onClick={() => openDelegatedFrom(from, hostId)}
-      className="glass mx-auto flex h-button-sm max-w-full items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+      className="bg-raised shadow-card mx-auto flex h-button-sm max-w-full items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
     >
       <ArrowBendUpLeftIcon className="size-icon shrink-0" />
       <LocalMark peerId={from.peerId} />

@@ -319,7 +319,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
         <fieldset disabled={!online || !open} className="tn-lane pt-1 pb-2">
           <div
             ref={frame} role="group" aria-label={t("steps.waiting")} tabIndex={-1}
-            className="flex max-h-[56vh] flex-col overflow-hidden rounded-lg bg-raised p-4 pt-3 text-ui text-fg-body shadow-1 outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="flex max-h-[56vh] flex-col overflow-hidden rounded-lg bg-raised p-4 pt-3 text-ui text-fg-body shadow-card outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <div className="flex shrink-0 items-start gap-2">
               <WaitDot className="mt-[calc((1lh-8px)/2)]" />

@@ -127,7 +127,7 @@ function NavButton({ item, active, onSelect }: { item: SectionItem; active: bool
       onClick={() => onSelect(item.id)}
       className="flex h-row shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui text-fg-body outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-[current]:bg-selected aria-[current]:text-fg"
     >
-      <Icon aria-hidden weight={active ? "fill" : "regular"} className={cn("size-icon shrink-0", active ? "text-link" : "text-fg-muted")} />
+      <Icon aria-hidden weight={active ? "fill" : "regular"} className={cn("size-icon shrink-0", active ? "text-fg" : "text-fg-muted")} />
       <span className="truncate">{t(item.label)}</span>
     </button>
   );
@@ -141,7 +141,7 @@ export function SettingsNav() {
   const select = (id: SettingsSection) => useShell.setState({ settings: id, settingsDetail: undefined });
 
   return (
-    <div className="flex w-[calc(var(--side)-60px)] shrink-0 flex-col">
+    <div className="flex w-[calc(var(--side)-53px)] shrink-0 flex-col">
       <div className="drag flex h-12 shrink-0 items-center justify-end pr-2">
         <Button variant="ghost" className="no-drag h-8 rounded-full" onClick={() => setPage(undefined)}><ArrowLeftIcon />{t("pages.back")}</Button>
       </div>

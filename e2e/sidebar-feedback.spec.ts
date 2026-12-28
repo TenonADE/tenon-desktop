@@ -148,7 +148,7 @@ test("模拟 daemon · 对话已读后图标仍亮，缓存到期才变暗，悬
     await row.hover();
     await expect(page.getByText(/^缓存预计剩余/)).toBeVisible();
     await page.clock.fastForward("25:00");
-    await expect(mark).toHaveCSS("opacity", "0.5");
+    await expect(mark).toHaveCSS("opacity", "0.6");
     await expect(page.getByText("缓存可能已过期", { exact: true })).toBeVisible();
     await page.mouse.move(800, 600);
     await openFromSearch(page, "Claude 用量");
@@ -156,7 +156,7 @@ test("模拟 daemon · 对话已读后图标仍亮，缓存到期才变暗，悬
     await expect(page.getByText(/^缓存剩余/)).toBeVisible();
     await page.mouse.move(800, 600);
     await showActivity(page);
-    await expect(mark).toHaveCSS("opacity", "0.5");
+    await expect(mark).toHaveCSS("opacity", "0.6");
     await expect(task(nav(page), "Claude 用量").locator('[data-mark="claude"]')).toHaveCSS("opacity", "1");
   });
 });

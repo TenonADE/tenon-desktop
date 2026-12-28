@@ -1,11 +1,11 @@
-// 外观：深浅、强调色、背景和自定义主题文件。主题文件只是一份 token 取值，不含 CSS。主进程校验，渲染层套用。
+// 外观：深浅、浓淡、强调色、背景和自定义主题文件。主题文件只是一份 token 取值，不含 CSS。主进程校验，渲染层套用。
 import type { Translate } from "./i18n";
-import { builtinThemes, navyTokens, themeTokens } from "./theme-tokens.gen";
+import { builtinThemes, themeTokens } from "./theme-tokens.gen";
 
 export type Mode = "light" | "dark";
 export type Appearance = "system" | Mode;
-/** 深色底调。 */
-export type Tone = "graphite" | "navy";
+/** 浓淡：淡、浓。 */
+export type Tone = "soft" | "strong";
 /** 字号，行高和图标一起换档。 */
 export type TextSize = "small" | "standard" | "large";
 /** 步骤图标的圆底：按工具种类着色，或统一用灰色。 */
@@ -20,10 +20,10 @@ export type TokenValues = Partial<Record<TokenName, string>>;
 export const THEME_VERSION = 1;
 
 /** 深浅可以只写一套，此时启用主题会固定成那一种；没写的 token 用默认值。 */
-export interface Theme {
+export interface Theme extends Partial<Record<Mode, TokenValues>> {
   name: string;
-  light?: TokenValues;
-  dark?: TokenValues;
+  /** 浓的一档，只写和淡不同的值。没有时浓淡固定成淡。 */
+  strong?: Partial<Record<Mode, TokenValues>>;
 }
 
 export interface ThemePreference {
@@ -51,11 +51,11 @@ export interface ThemeState extends ThemePreference {
 
 export type ImportThemeResult = { ok: true; state: ThemeState; ignored: string[] } | { ok: false; error: string };
 
-export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "graphite", size: "standard", toolIcons: "color", accent: null, themeId: "sky", background: "theme", veil: 25 };
+export const DEFAULT_PREFERENCE: ThemePreference = { appearance: "system", tone: "soft", size: "standard", toolIcons: "color", accent: null, themeId: "sky", background: "theme", veil: 25 };
 export const DEFAULT_THEME: ThemeState = { ...DEFAULT_PREFERENCE, themes: [], theme: null, hasImage: false };
 
 export const isAppearance = (value: unknown): value is Appearance => value === "system" || value === "light" || value === "dark";
-export const isTone = (value: unknown): value is Tone => value === "graphite" || value === "navy";
+export const isTone = (value: unknown): value is Tone => value === "soft" || value === "strong";
 export const isTextSize = (value: unknown): value is TextSize => value === "small" || value === "standard" || value === "large";
 export const isToolIcons = (value: unknown): value is ToolIcons => value === "color" || value === "gray";
 export const isBackground = (value: unknown): value is Background => value === "theme" || value === "plain" || value === "image";
@@ -66,6 +66,9 @@ export const isAccent = (value: unknown): value is string => typeof value === "s
 /** 主题只写了一套时固定成那一种，否则按用户的选择。 */
 export const effectiveAppearance = ({ appearance, theme }: ThemeState): Appearance =>
   !theme || (theme.light && theme.dark) ? appearance : theme.light ? "light" : "dark";
+
+/** 主题没有浓的一档时固定成淡，否则按用户的选择。 */
+export const effectiveTone = ({ tone, theme }: Pick<ThemeState, "tone" | "theme">): Tone => !theme || theme.strong ? tone : "soft";
 
 const valid = {
   color: /^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i,
@@ -87,25 +90,33 @@ export function parseTheme(text: string, t: Translate): { theme: Theme; ignored:
   if (!isRecord(data) || data.tenonTheme !== THEME_VERSION) throw new Error(t("theme.wrongVersion", { version: THEME_VERSION }));
   const name = typeof data.name === "string" ? data.name.trim() : "";
   if (!name || name.length > 40) throw new Error(t("theme.badName"));
-  const theme: Theme = { name };
   const ignored = new Set<string>();
-  for (const mode of ["light", "dark"] as const) {
-    const source = data[mode];
-    if (source === undefined) continue;
-    if (!isRecord(source)) throw new Error(t("theme.badValue", { token: mode }));
-    const values: TokenValues = {};
-    for (const [token, value] of Object.entries(source)) {
-      if (!Object.hasOwn(themeTokens, token)) {
-        ignored.add(token);
-        continue;
+  const readModes = (section: Record<string, unknown>, path: string) => {
+    const modes: Partial<Record<Mode, TokenValues>> = {};
+    for (const mode of ["light", "dark"] as const) {
+      const source = section[mode];
+      if (source === undefined) continue;
+      if (!isRecord(source)) throw new Error(t("theme.badValue", { token: path + mode }));
+      const values: TokenValues = {};
+      for (const [token, value] of Object.entries(source)) {
+        if (!Object.hasOwn(themeTokens, token)) {
+          ignored.add(token);
+          continue;
+        }
+        const known = token as TokenName;
+        if (typeof value !== "string" || !valid[themeTokens[known].type].test(value)) {
+          throw new Error(t("theme.badValue", { token: `${path}${mode} · ${token}` }));
+        }
+        values[known] = value;
       }
-      const known = token as TokenName;
-      if (typeof value !== "string" || !valid[themeTokens[known].type].test(value)) {
-        throw new Error(t("theme.badValue", { token: `${mode} · ${token}` }));
-      }
-      values[known] = value;
+      modes[mode] = values;
     }
-    theme[mode] = values;
+    return modes;
+  };
+  const theme: Theme = { name, ...readModes(data, "") };
+  if (data.strong !== undefined) {
+    if (!isRecord(data.strong)) throw new Error(t("theme.badValue", { token: "strong" }));
+    theme.strong = readModes(data.strong, "strong · ");
   }
   if (!theme.light && !theme.dark) throw new Error(t("theme.empty"));
   return { theme, ignored: [...ignored] };
@@ -138,22 +149,24 @@ function shift(color: string, to: string, done: (color: string) => boolean): str
   return color;
 }
 
-/** 用户只选一个颜色，按钮底、文字、悬浮按钮、选中底和我的消息都由它算出。own 是当前主题的其他取值。 */
+/** 用户只选一个颜色，按钮底、文字、悬浮按钮、淡底和我的消息都由它算出。own 是当前主题的其他取值。 */
 export function accentTokens(accent: string, own: Record<TokenName, string>): TokenValues {
   const [raised, sidebar] = [own["surface.raised"], own["surface.sidebar"]];
   const dark = contrast(raised, "#ffffff") > contrast(raised, "#000000");
   const base = shift(accent, "#000000", (color) => contrast(color, "#ffffff") >= 4.6);
-  const selected = mix(base, sidebar, dark ? 0.62 : 0.87);
-  const surfaces = [selected, raised, sidebar, own["surface.app"], own["surface.field"]];
+  const tint = mix(base, sidebar, dark ? 0.62 : 0.87);
+  const surfaces = [tint, raised, sidebar, own["surface.app"], own["surface.field"]];
   const link = shift(base, dark ? "#ffffff" : "#000000", (color) => surfaces.every((surface) => contrast(color, surface) >= 4.6));
+  const mine = mix(base, sidebar, dark ? 0.45 : 0.74);
   return {
     "accent.default": base,
     "accent.link": link,
     "accent.focus": link,
     "accent.vivid": shift(mix(base, "#ffffff", 0.15), "#000000", (color) => contrast(color, "#ffffff") >= 3.1),
     "accent.text": "#ffffff",
-    "surface.selected": selected,
-    "surface.mine": mix(base, sidebar, dark ? 0.45 : 0.74),
+    "accent.tint": tint,
+    "surface.mine-top": mix(mine, "#ffffff", 0.1),
+    "surface.mine": mine,
   };
 }
 
@@ -161,33 +174,49 @@ type ThemeLayers = Pick<ThemeState, "tone" | "themeId" | "theme" | "accent" | "b
 
 const WALL = ["wall.base", "wall.top-left", "wall.top-right", "wall.bottom-right"] as const satisfies readonly TokenName[];
 
-/** 盖在默认 token 上的取值，后面的盖住前面的：深蓝底调、内置主题、导入的主题、纯色背景、自选强调色。 */
-function overlay({ tone, themeId, theme, accent, background }: ThemeLayers, mode: Mode): Record<string, string> {
-  const navy = mode === "dark" && tone === "navy";
-  const builtin = builtinThemes[isBuiltin(themeId) ? themeId : "sky"];
-  const values = { ...(navy && navyTokens), ...builtin[mode], ...(navy && builtin.navy), ...theme?.[mode] };
-  if (background === "plain") for (const token of WALL) values[token] = values["surface.app"] ?? themeTokens["surface.app"][mode];
+/** 主题文件只写了后一个时，前一个跟着它，不留着晴空的颜色。 */
+const FOLLOW = [
+  ["surface.mine-top", "surface.mine"], ["surface.popover", "surface.raised"], ["surface.tray", "surface.sidebar"], ["wall.glow", "wall.base"],
+] as const satisfies readonly (readonly [TokenName, TokenName])[];
+
+/** 主题文件在一种浓淡、一种深浅下的取值。 */
+function fileValues(theme: Theme, tone: Tone, mode: Mode): TokenValues {
+  const values = { ...theme[mode], ...(tone === "strong" && theme.strong?.[mode]) };
+  for (const [token, source] of FOLLOW) values[token] ??= values[source];
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value));
+}
+
+/** 盖在默认 token 上的取值，后面的盖住前面的：内置主题、导入的主题、纯色背景、自选强调色。 */
+function overlay({ tone: picked, themeId, theme, accent, background }: ThemeLayers, mode: Mode): Record<string, string> {
+  const tone = effectiveTone({ tone: picked, theme });
+  const file = theme ? fileValues(theme, tone, mode) : {};
+  const values: Record<string, string> = { ...builtinThemes[isBuiltin(themeId) ? themeId : "sky"][tone][mode], ...file };
+  if (background === "plain") for (const token of WALL) values[token] = values["surface.app"]!;
   // 主题文件只写了按钮底时，其余几种照自选强调色的办法算。
-  const own = theme?.[mode]?.["accent.default"];
+  const own = file["accent.default"];
   const derive = (color: string) => accentTokens(color, { ...defaults(mode), ...values });
-  return { ...values, ...(own && { ...derive(own), ...theme[mode] }), ...(accent && derive(accent)) };
+  return { ...values, ...(own && { ...derive(own), ...file }), ...(accent && derive(accent)) };
 }
 
 const defaults = (mode: Mode) => Object.fromEntries(Object.entries(themeTokens).map(([token, entry]) => [token, entry[mode]])) as Record<TokenName, string>;
 
 /** 默认跟着别的 token 走的几个，没单独改过就不写进主题文件。 */
-const LINKED = ["accent.focus", "surface.popover", "border.default"];
+const LINKED = ["accent.focus", "border.default"];
 
-/** 把当前的外观写成主题文件，只有一套的主题只写那一套。 */
+/** 把当前的外观写成主题文件，只有一套深浅或只有淡的主题照样只写那些。 */
 export function exportTheme(state: ThemeLayers, name: string): string {
-  const values = (mode: Mode) => {
-    if (state.theme && !state.theme[mode]) return undefined;
-    const own = overlay(state, mode);
+  const { theme } = state;
+  const values = (tone: Tone, mode: Mode): Record<string, string> | undefined => {
+    if (theme && !theme[mode]) return undefined;
+    const own = overlay({ ...state, tone }, mode);
     const all = { ...defaults(mode), ...own };
     const tokens = (Object.keys(themeTokens) as TokenName[]).filter((token) => own[token] || !LINKED.includes(token));
-    return Object.fromEntries(tokens.map((token) => [token, all[token]]));
+    return Object.fromEntries(tokens.map((token) => [token, all[token]!]));
   };
-  return JSON.stringify({ tenonTheme: THEME_VERSION, name, light: values("light"), dark: values("dark") }, null, 2) + "\n";
+  const [light, dark] = [values("soft", "light"), values("soft", "dark")];
+  const changed = (mode: Mode, soft: typeof light) => soft && Object.fromEntries(Object.entries(values("strong", mode)!).filter(([token, value]) => soft[token] !== value));
+  const strong = theme && !theme.strong ? undefined : { light: changed("light", light), dark: changed("dark", dark) };
+  return JSON.stringify({ tenonTheme: THEME_VERSION, name, light, dark, strong }, null, 2) + "\n";
 }
 
 /** 覆盖默认 token 的样式表。 */
@@ -195,10 +224,9 @@ export function themeCss(state: ThemeLayers): string {
   const block = (mode: Mode) => {
     const values = overlay(state, mode);
     const lines = Object.entries(values).map(([token, value]) => `--tn-${token.replaceAll(".", "-")}:${value};`).join("");
-    // 只调整浅色本人气泡里的引用，不改变其余页面的链接。
-    const mineLink = mode === "light"
-      ? shift(values["accent.link"]!, "#000000", (color) => contrast(color, values["surface.mine"]!) >= 4.5)
-      : values["accent.link"];
+    // 我的消息里的链接单独调到看得清，不改变其余页面的链接。
+    const mineLink = shift(values["accent.link"]!, mode === "light" ? "#000000" : "#ffffff",
+      (color) => contrast(color, values["surface.mine"]!) >= 4.5 && contrast(color, values["surface.mine-top"]!) >= 4.5);
     return `@media (prefers-color-scheme: ${mode}){:root{${lines}--mine-link:${mineLink};}}`;
   };
   return block("light") + block("dark");

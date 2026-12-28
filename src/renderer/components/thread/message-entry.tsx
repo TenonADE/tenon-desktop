@@ -163,7 +163,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
         <div data-reveal={item.id} className={card ? "w-full" : "tn-mine-width"}>
           <div className={cn(
             "selectable flow-root break-words whitespace-pre-wrap",
-            card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg bg-mine px-3 py-2 text-fg shadow-mine",
+            card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg rounded-br-sm bg-mine bg-linear-to-b from-mine-top to-mine px-3.5 py-2 text-fg shadow-mine",
           )}>
             {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
             {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}

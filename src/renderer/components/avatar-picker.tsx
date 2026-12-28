@@ -132,7 +132,7 @@ function Choices({ error, onUpload, onPick, ...value }: Value & { error?: string
         <div className="flex items-center gap-1.5">
           <button
             type="button" aria-pressed={!uploaded && !color} onClick={() => pick({ name: current.name })}
-            className="h-button-sm rounded-full bg-field px-3 text-meta font-medium text-fg-muted outline-none enabled:hover:text-fg focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:text-link"
+            className="h-button-sm rounded-full bg-field px-3 text-meta font-medium text-fg-muted outline-none enabled:hover:text-fg focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:text-fg"
           >
             {t("avatar.backgroundDefault")}
           </button>

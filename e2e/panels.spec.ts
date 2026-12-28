@@ -166,14 +166,12 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
 
       // 语言和深浅即时生效，网页不重新加载。
       const root = web(page).locator("html");
-      const leftBackground = () => page.getByRole("navigation").first().evaluate((node) => getComputedStyle(node.closest(".bg-sidebar")!).backgroundColor);
-      const light = await leftBackground();
-      await expect(side).toHaveCSS("background-color", light);
+      const panelBackground = () => side.evaluate((node) => getComputedStyle(node).backgroundColor);
+      const light = await panelBackground();
       await expect(root).toHaveCSS("background-color", light);
       await page.evaluate(() => window.tenon!.setTheme({ appearance: "dark" }));
-      await expect.poll(leftBackground).not.toBe(light);
-      const dark = await leftBackground();
-      await expect(side).toHaveCSS("background-color", dark);
+      await expect.poll(panelBackground).not.toBe(light);
+      const dark = await panelBackground();
       await expect(root).toHaveCSS("background-color", dark);
       await expect(root).toHaveAttribute("data-appearance", "dark");
       await shot(page, "panels-web-dark");

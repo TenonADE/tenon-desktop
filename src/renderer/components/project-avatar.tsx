@@ -54,7 +54,7 @@ export function ProjectMark({ project, image, harness = "", size, dimAgent }: { 
       />
       {harness && (
         <span className="absolute -right-[3px] -bottom-0.5 flex items-center justify-center" style={{ width: `calc(${size} * 0.44)`, height: `calc(${size} * 0.44)` }}>
-          <HarnessMark name={harness} className={cn("size-3/4", dimAgent && "opacity-50 grayscale")} />
+          <HarnessMark name={harness} className={cn("size-3/4", dimAgent && "opacity-60 grayscale")} />
         </span>
       )}
     </span>

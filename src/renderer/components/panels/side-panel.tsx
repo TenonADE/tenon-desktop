@@ -178,7 +178,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
     <aside
       aria-label={t("panels.title")} hidden={hidden} style={full ? { left: `calc(${sidebar ? "var(--side)" : `${RAIL}px`} + ${MARGIN}px)` } : { width }}
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl bg-sidebar shadow-2",
+        "flex flex-col overflow-hidden rounded-xl bg-raised shadow-card",
         // 占满时盖住对话，标题栏还在上面。
         full ? "absolute top-16 right-2 bottom-2 z-10" : "relative my-2 mr-2 shrink-0",
         hidden && "hidden",
@@ -187,7 +187,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
       {!full && <Handle place={place} width={width} max={max} />}
       <div className="drag flex h-12 shrink-0 items-center gap-1 px-3">
         {full && (
-          <Button variant="ghost" size="sm" className="no-drag mr-1 shrink-0 bg-selected font-semibold text-link hover:bg-selected hover:text-link" onClick={backToChat}>
+          <Button variant="ghost" size="sm" className="no-drag mr-1 shrink-0 bg-selected font-semibold text-fg hover:bg-selected" onClick={backToChat}>
             <ArrowLeftIcon />{t("panels.back")}
           </Button>
         )}

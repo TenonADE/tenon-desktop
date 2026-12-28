@@ -33,7 +33,7 @@ export function WindowTools() {
   const canGoBack = useApp((state) => neighbor(navigation, state, shown, -1) !== undefined);
   const canGoForward = useApp((state) => neighbor(navigation, state, shown, 1) !== undefined);
   return (
-    <div className={cn("absolute top-4 z-20 flex rounded-full", isMac ? "left-23" : "left-17", !inside && "glass")}>
+    <div className={cn("absolute top-4 z-20 flex rounded-full", isMac ? "left-23" : "left-17", !inside && "bg-raised shadow-card")}>
       <Tool icon={SidebarSimpleIcon} label={t(open ? "sidebar.collapse" : "sidebar.expand")} keys="B" expanded={open} disabled={full} onClick={toggleSidebar} />
       <Tool icon={ArrowLeftIcon} label={t("history.back")} keys="[" disabled={!canGoBack} onClick={goBack} />
       <Tool icon={ArrowRightIcon} label={t("history.forward")} keys="]" disabled={!canGoForward} onClick={goForward} />
@@ -57,7 +57,7 @@ export function SidebarTools() {
         {views.map(([on, label]) => (
           <button
             key={label} type="button" aria-pressed={activity === on} onClick={() => showActivity(on)}
-            className="h-7 shrink-0 rounded-full bg-field px-2 text-ui @min-[240px]:px-3 font-medium text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-link"
+            className="h-7 shrink-0 rounded-full px-2 text-ui @min-[240px]:px-3 font-medium text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-fg"
           >
             {t(label)}
           </button>

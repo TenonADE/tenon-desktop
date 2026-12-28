@@ -88,7 +88,7 @@ export function DropArea({ children }: { children: ReactNode }) {
         <div className="pointer-events-none absolute inset-0 z-30 bg-app p-3">
           <div className={cn(
             "flex h-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-8 text-center text-title",
-            reason ? "border-line-strong text-fg-muted" : "border-link bg-selected text-fg",
+            reason ? "border-line-strong text-fg-muted" : "border-link bg-tint text-fg",
           )}>
             <PaperclipIcon aria-hidden className={cn("size-6", !reason && "text-link")} />
             {reason ?? t("attach.drop")}

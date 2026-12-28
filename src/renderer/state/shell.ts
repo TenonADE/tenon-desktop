@@ -6,10 +6,10 @@ import { useShallow } from "zustand/react/shallow";
 import type { RecentRange } from "../lib/sidebar-groups";
 import { composerHost, LOCAL_HOST, useApp, type AppState } from "./store";
 
-/** 左侧面板的右边缘，含窗口边距 8 和 52 的图标栏。 */
+/** 左侧栏的右边缘，含 52 的图标栏。 */
 export const SIDEBAR = { min: 308, max: 544, initial: 308 };
 /** 收起侧栏后只剩图标栏时的右边缘。 */
-export const RAIL = 60;
+export const RAIL = 52;
 /** 主区至少留 420，加上右侧面板的间距 8。与 app-shell 里 --side 的上限一致。 */
 export const MAIN_SPACE = 428;
 

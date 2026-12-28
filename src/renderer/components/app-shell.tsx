@@ -92,48 +92,51 @@ function Header() {
   // Domo 的右侧边栏由任务面板的按钮开合。
   const panels = useApp((state) => composerHost(state).features.plugins && !(selectedId && boardOf(state, selectedId)));
   const unattended = useApp((state) => (selectedId ? state.sessions[selectedId]?.session?.unattended === true : false));
+  const blank = !selectedId && !topicOf;
   const heading = title ?? t(topicOf ? "topic.new" : "app.newSession");
   return (
     <TopBar>
-      {!selectedId && !topicOf ? <><h1 className="sr-only">{heading}</h1><span className="flex-1" /></> : (
-        <div className="glass -ml-2 flex h-11.5 min-w-0 flex-1 items-center gap-2.5 rounded-full pr-4 pl-1.5 @max-[320px]:pl-4">
-          {/* 右侧边栏并排、侧栏收起时最窄，头像让位给标题。 */}
-          <span className="flex shrink-0 @max-[320px]:hidden">
-            {selectedId ? agent ? <AgentMark id={selectedId} size="34px" /> : <TaskAvatar id={selectedId} size="34px" /> : <TaskAvatar id={topicOf!} size="34px" />}
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex min-w-0 items-center gap-2">
-              {topicOf && <MainLink id={topicOf} />}
-              {parent && <MainLink id={parent} detail />}
-              <h1 title={title} className="min-w-0 truncate text-title leading-[max(1.25em,20px)] font-semibold">{heading}</h1>
-              {unattended && (
-                <Pill title={t("app.unattended")} className="shrink-0 border-status-waiting text-status-waiting">
-                  <ShieldCheckIcon /><span className="@max-[420px]:sr-only">{t("app.unattended")}</span>
-                </Pill>
-              )}
-              {/* 名字占完后剩下的宽度，先给计划。放不下的整个折到下一行藏起来，before 占住第一行。 */}
-              {selectedId && (
-                <div className="@container -ml-2 flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden text-meta before:h-5 before:content-['']">
-                  <PlanButton key={selectedId} sessionId={selectedId} />
-                  <RemotePill sessionId={selectedId} />
-                </div>
-              )}
+      <div className={cn("flex min-w-0 flex-1 items-center gap-2", !blank && "-ml-2 h-12 rounded-lg bg-raised pr-2 pl-1.75 shadow-card")}>
+        {blank ? <><h1 className="sr-only">{heading}</h1><span className="flex-1" /></> : (
+          <div data-head className="flex min-w-0 flex-1 items-center gap-2.5 @max-[320px]:pl-2.5">
+            {/* 右侧边栏并排、侧栏收起时最窄，头像让位给标题。 */}
+            <span className="flex shrink-0 @max-[320px]:hidden">
+              {selectedId ? agent ? <AgentMark id={selectedId} size="34px" /> : <TaskAvatar id={selectedId} size="34px" /> : <TaskAvatar id={topicOf!} size="34px" />}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex min-w-0 items-center gap-2">
+                {topicOf && <MainLink id={topicOf} />}
+                {parent && <MainLink id={parent} detail />}
+                <h1 title={title} className="min-w-0 truncate text-title leading-[max(1.25em,20px)] font-semibold">{heading}</h1>
+                {unattended && (
+                  <Pill title={t("app.unattended")} className="shrink-0 border-status-waiting text-status-waiting">
+                    <ShieldCheckIcon /><span className="@max-[420px]:sr-only">{t("app.unattended")}</span>
+                  </Pill>
+                )}
+                {/* 名字占完后剩下的宽度，先给计划。放不下的整个折到下一行藏起来，before 占住第一行。 */}
+                {selectedId && (
+                  <div className="@container -ml-2 flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden text-meta before:h-5 before:content-['']">
+                    <PlanButton key={selectedId} sessionId={selectedId} />
+                    <RemotePill sessionId={selectedId} />
+                  </div>
+                )}
+              </div>
+              {selectedId && <Where id={selectedId} />}
             </div>
-            {selectedId && <Where id={selectedId} />}
           </div>
-        </div>
-      )}
-      <div className={cn("glass no-drag flex shrink-0 items-center gap-0.5 rounded-full empty:hidden [&_button]:h-8 [&_button]:min-w-8", selectedId && "h-11.5 px-1.75")}>
-        {selectedId && canOpen && (
-          <Button variant="ghost" size="sm" aria-label={t("topic.open")} title={t("topic.open")} onClick={() => newTopic(selectedId)}>
-            <ChatsIcon /><span className="hidden @min-[680px]:inline">{t("topic.open")}</span>
-          </Button>
         )}
-        {selectedId && !parent && <SessionSettings key={selectedId} sessionId={selectedId} />}
-        {selectedId && <OverviewButton sessionId={selectedId} />}
-        {/* 最窄时右侧边栏一定开着，它自己有收起按钮。 */}
-        {selectedId && <span className="contents @max-[320px]:hidden"><BoardButton sessionId={selectedId} /></span>}
-        {panels && <span className="contents @max-[320px]:hidden"><PanelButton /></span>}
+        <div className="no-drag flex shrink-0 items-center gap-0.5 empty:hidden [&_button]:h-8 [&_button]:min-w-8">
+          {selectedId && canOpen && (
+            <Button variant="ghost" size="sm" aria-label={t("topic.open")} title={t("topic.open")} onClick={() => newTopic(selectedId)}>
+              <ChatsIcon /><span className="hidden @min-[680px]:inline">{t("topic.open")}</span>
+            </Button>
+          )}
+          {selectedId && !parent && <SessionSettings key={selectedId} sessionId={selectedId} />}
+          {selectedId && <OverviewButton sessionId={selectedId} />}
+          {/* 最窄时右侧边栏一定开着，它自己有收起按钮。 */}
+          {selectedId && <span className="contents @max-[320px]:hidden"><BoardButton sessionId={selectedId} /></span>}
+          {panels && <span className="contents @max-[320px]:hidden"><PanelButton /></span>}
+        </div>
       </div>
     </TopBar>
   );
@@ -169,14 +172,15 @@ function Task() {
 
 function Main() {
   const page = useApp((state) => state.page);
+  const home = useApp((state) => !state.page && !state.selectedId);
   return (
-    <main className={cn("flex min-w-0 flex-1 flex-col", page && "wall-page")}>
+    <main className={cn("wall-joint flex min-w-0 flex-1 flex-col", home && "wall-home", page && "wall-page")}>
       {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page && page !== "superAgent" ? <PluginPageView key={page} page={page} /> : <Task />}
     </main>
   );
 }
 
-/** 悬浮在左侧的面板：图标栏，加上侧栏或设置的分类。 */
+/** 左侧一列：图标栏，加上侧栏或设置的分类。直接在背景上，和主区之间只有一条线。 */
 function LeftPanel() {
   const open = useLeftOpen();
   const settings = useApp((state) => state.page === "settings");
@@ -184,9 +188,9 @@ function LeftPanel() {
   return (
     <div
       className={cn(
-        "relative my-2 ml-2 flex shrink-0 overflow-hidden rounded-xl bg-sidebar shadow-2", open ? "w-[calc(var(--side)-8px)]" : "w-13",
+        "wall-column relative flex shrink-0 overflow-hidden border-r border-line-subtle pb-2", open ? "w-(--side)" : "w-13",
         // 只剩图标栏时从 macOS 的窗口按钮下面开始，图标的位置不变。
-        !open && isMac && "mt-13.5", sliding && "transition-[width,margin] duration-slow",
+        !open && isMac ? "mt-13.5" : "pt-2", sliding && "transition-[width,margin,padding] duration-slow",
       )}
     >
       <Rail />

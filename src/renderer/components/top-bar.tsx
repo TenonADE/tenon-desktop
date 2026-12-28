@@ -9,7 +9,7 @@ export function TopBar({ hostId, children }: { hostId?: string; children?: React
   const open = useLeftOpen();
   return (
     <>
-      <header className={cn("drag @container flex h-16 shrink-0 items-center gap-2 pr-3.5 transition-[padding] duration-slow", open ? "pl-5" : isMac ? "pl-36" : "pl-30")}>
+      <header className={cn("drag @container flex h-16 shrink-0 items-center gap-2 pr-3 transition-[padding] duration-slow", open ? "pl-5" : isMac ? "pl-38" : "pl-32")}>
         {children}
       </header>
       {hostId && <ConnectionBanner hostId={hostId} />}

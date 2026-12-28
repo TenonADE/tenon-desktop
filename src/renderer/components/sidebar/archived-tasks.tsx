@@ -55,7 +55,7 @@ function Archived({ close }: { close(): void }) {
               type="button" title={row.title} onClick={() => { close(); openSession(row.id); }}
               className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
             >
-              <HarnessMark name={row.agent} className="size-icon shrink-0 opacity-50 grayscale" />
+              <HarnessMark name={row.agent} className="size-icon shrink-0 opacity-60 grayscale" />
               <span className="min-w-0">
                 <span className="block truncate text-fg">{row.title}</span>
                 <span className="block truncate text-meta text-fg-subtle">{[row.place, row.time].filter(Boolean).join(" · ")}</span>

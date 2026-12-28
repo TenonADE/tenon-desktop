@@ -40,7 +40,7 @@ function NewButton() {
     <Tooltip content={t("app.newSession")} shortcut={shortcut("N")} side="right">
       <button
         type="button" aria-label={t("app.newSession")} aria-current={active || undefined} onClick={() => newDraft()}
-        className="no-drag flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sunken"
+        className="no-drag flex size-9 shrink-0 items-center justify-center rounded-md bg-accent text-accent-fg shadow-mine outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app"
       >
         <NotePencilIcon className="size-icon-nav" />
       </button>
@@ -110,7 +110,7 @@ function TasksButton() {
       active={!full && (!!selectedId || topic)} onClick={openTasks}
     >
       {badge > 0 && (
-        <span aria-hidden data-badge className="absolute -top-0.5 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-micro leading-none font-semibold text-sidebar tabular-nums ring-2 ring-sunken">
+        <span aria-hidden data-badge className="absolute -top-0.5 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-waiting px-1 text-micro leading-none font-semibold text-sidebar tabular-nums ring-2 ring-app">
           {badge > 99 ? "99+" : badge}
         </span>
       )}
@@ -143,8 +143,8 @@ export function Rail() {
     <div
       role="group" aria-label={t("sidebar.entries")}
       className={cn(
-        "drag quiet-scroll flex w-13 shrink-0 flex-col items-center gap-1 bg-sunken pt-2 pb-2",
-        isMac && open && "mt-11.5 rounded-tr-lg", sliding && "transition-[margin,border-radius] duration-slow",
+        "drag quiet-scroll flex w-13 shrink-0 flex-col items-center gap-1 pt-2 pb-2",
+        isMac && open && "mt-11.5", sliding && "transition-[margin] duration-slow",
       )}
     >
       <NewButton />

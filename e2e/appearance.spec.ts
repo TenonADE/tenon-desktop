@@ -14,7 +14,7 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     const mine = preview.locator(".bg-mine");
     await expect(preview).toContainText("这里是 Agent 的回复");
     await expect(mine).toHaveCSS("max-width", "70%");
-    const reply = preview.locator(".wall > .bg-raised");
+    const reply = preview.locator(".wall .bg-raised");
     await expect(reply).toHaveCSS("max-width", "none");
     const [questionBox, replyBox] = await Promise.all([mine.boundingBox(), reply.boundingBox()]);
     expect(Math.abs(questionBox!.x + questionBox!.width - replyBox!.x - replyBox!.width)).toBeLessThan(1);
@@ -24,18 +24,16 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await expect(reply.getByRole("button", { name: "复制回复" })).toHaveCount(0);
     await expect(preview.getByRole("button", { name: "复制回复" })).toBeVisible();
     await choose("深色");
-    await expect.poll(() => color("--tn-surface-app")).toBe("#131517");
-    await expect(mine).not.toHaveCSS("box-shadow", /2px 7px/);
-    await choose("深蓝");
-    await expect.poll(() => color("--tn-surface-app")).not.toBe("#131517");
+    await expect.poll(() => color("--tn-surface-app")).toBe("#10151b");
+    await choose("浓");
+    await expect.poll(() => color("--tn-surface-app")).toBe("#0a142a");
     await shot(page, "appearance-dark");
     await choose("浅色");
-    await expect(page.getByRole("radio", { name: "深蓝" })).toBeHidden();
-    await expect.poll(() => color("--tn-surface-app")).toBe("#f1f1f3");
-    await expect(mine).toHaveCSS("box-shadow", /0\.15\) 0px 2px 7px/);
-    await expect(reply).not.toHaveCSS("box-shadow", /2px 7px/);
+    await expect.poll(() => color("--tn-surface-app")).toBe("#d7e4fc");
+    await choose("淡");
+    await expect.poll(() => color("--tn-surface-app")).toBe("#e3e9f1");
     await choose("薄荷");
-    await expect.poll(() => color("--tn-accent-default")).not.toBe("#116ab6");
+    await expect.poll(() => color("--tn-accent-default")).not.toBe("#2372bf");
     await choose("紫");
     await expect.poll(() => color("--tn-accent-default")).toBe("#6a55c4");
     const icon = preview.locator("[data-tool]");
@@ -48,7 +46,10 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await shot(page, "appearance-light-purple");
 
     const frame = page.getByRole("main").locator("..");
+    const column = page.locator(".wall-column");
     await expect(frame).toHaveCSS("background-image", /radial-gradient/);
+    await expect(page.getByRole("main")).toHaveCSS("background-image", /svg/);
+    await expect(column).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const picture = join(home, "wall.png");
     writeFileSync(picture, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
     await page.getByLabel("背景图片", { exact: true }).setInputFiles(picture);
@@ -56,10 +57,15 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await expect(page.getByRole("slider", { name: "图片淡化" })).toBeVisible();
     await expect(frame).toHaveCSS("background-image", /blob:/);
     await expect.poll(() => color("--wall-image")).toContain("blob:");
+    // 图片上没有压印，侧栏单独垫底，文字才看得清。
+    await expect(page.getByRole("main")).toHaveCSS("background-image", "none");
+    await expect(column).toHaveCSS("background-color", /rgba\(255, 255, 255, 0\.9/);
     await choose("纯色");
     await expect(page.getByRole("slider", { name: "图片淡化" })).toBeHidden();
-    await expect.poll(() => color("--tn-wall-base")).toBe("#f1f1f3");
+    await expect.poll(() => color("--tn-wall-base")).toBe("#e3ebe7");
     await expect(frame).not.toHaveCSS("background-image", /blob:/);
+    await expect(page.getByRole("main")).toHaveCSS("background-image", "none");
+    await expect(column).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     // 图片留着，切回来直接恢复，不用再选文件。
     await choose("我的图片");
     await expect(page.getByRole("radio", { name: "换一张图…" })).toBeChecked();
@@ -82,6 +88,7 @@ test("模拟 daemon · 外观：深浅、主题、强调色、背景和主题文
     await expect(page.getByText("已启用主题“森林”")).toBeVisible();
     await expect.poll(() => color("--tn-surface-app")).toBe("#101a14");
     await expect(page.getByRole("radio", { name: "浅色" })).toBeDisabled();
+    await expect(page.getByRole("radio", { name: "浓", exact: true })).toBeDisabled();
     await shot(page, "appearance-theme");
 
     const reopened = await start();

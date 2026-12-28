@@ -55,7 +55,9 @@
   --color-selected: var(--tn-surface-selected);
   --color-field: var(--tn-surface-field);
   --color-mine: var(--tn-surface-mine);
+  --color-mine-top: var(--tn-surface-mine-top);
   --color-glass: var(--tn-surface-glass);
+  --color-tray: var(--tn-surface-tray);
   --color-code-surface: var(--tn-surface-code);
   --color-overlay: var(--tn-surface-overlay);
   --color-popover: var(--tn-surface-popover);
@@ -76,6 +78,8 @@
   --color-accent-fg: var(--tn-accent-text);
   /* 强调色的文字和图标。 */
   --color-link: var(--tn-accent-link);
+  /* 强调色的淡底：图标圆底、标签和搜索命中。 */
+  --color-tint: var(--tn-accent-tint);
   --color-vivid: var(--tn-accent-vivid);
   --color-focus: var(--tn-accent-focus);
 
@@ -120,14 +124,18 @@
   --transition-duration-expand: var(--tn-duration-expand);
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* 1 是背景上的消息和输入区，2 是侧栏、菜单、弹窗和悬浮按钮。 */
+  /* card 是背景上的卡片：顶部亮边、细边和阴影。edge 少了外层阴影，给托盘里的卡片用。mine 是我的消息，没有细边。1 是卡片里的小按钮，2 是菜单、弹窗和悬浮按钮。 */
+  --shadow-card: var(--card-shadow);
+  --shadow-edge: var(--card-edge), var(--tn-shadow-1);
+  --shadow-mine: inset 0 1px 0 var(--tn-border-highlight), var(--tn-shadow-1), var(--tn-shadow-lift);
   --shadow-1: var(--tn-shadow-1);
-  --shadow-mine: var(--tn-shadow-mine), var(--tn-shadow-1);
   --shadow-2: var(--tn-shadow-2);
 }
 
 :root {
   color-scheme: light dark;
+  --card-edge: inset 0 1px 0 var(--tn-border-highlight), 0 0 0 1px var(--tn-border-card);
+  --card-shadow: var(--card-edge), var(--tn-shadow-1), var(--tn-shadow-lift);
 }
 
 html,

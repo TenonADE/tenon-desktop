@@ -24,7 +24,7 @@
 }
 
 .tn-message-meta {
-  @apply flex min-h-6 w-fit max-w-full items-center gap-1 text-meta text-fg-muted tabular-nums select-none;
+  @apply flex min-h-6 w-fit max-w-full items-center gap-1 text-meta text-fg-subtle tabular-nums select-none;
 }
 .tn-message-meta:empty {
   display: none;
@@ -33,8 +33,11 @@
   @apply rounded-full bg-glass px-2;
 }
 
-.bg-mine .text-link {
-  color: var(--mine-link, var(--tn-accent-link));
+/* 我的消息比卡片深，里面的链接和次要文字另取看得清的颜色。 */
+.bg-mine {
+  --tn-accent-link: var(--mine-link);
+  --tn-text-secondary: var(--tn-text-mine-secondary);
+  --tn-text-tertiary: var(--tn-text-mine-secondary);
 }
 
 /* 一轮的卡片由几行拼成。每行只画自己这一段阴影：相接的一边先把阴影往外延长，再沿行的边缘裁掉，接缝处才不会变淡或重叠。 */
@@ -56,8 +59,8 @@
   inset: calc(-1 * var(--top)) 0 calc(-1 * var(--bottom));
   z-index: -1;
   border-radius: inherit;
-  box-shadow: var(--tn-shadow-1);
-  clip-path: inset(var(--top) calc(-1 * var(--tn-space-8)) var(--bottom));
+  box-shadow: var(--card-shadow);
+  clip-path: inset(var(--top) calc(-1 * var(--tn-space-24)) var(--bottom));
   pointer-events: none;
 }
 .tn-card[data-first] {
@@ -65,16 +68,16 @@
   border-top-right-radius: var(--tn-radius-lg);
 }
 .tn-card[data-last] {
-  border-bottom-left-radius: var(--tn-radius-lg);
+  border-bottom-left-radius: var(--tn-radius-sm);
   border-bottom-right-radius: var(--tn-radius-lg);
 }
 .tn-card[data-first]::before {
   top: 0;
-  --top: calc(-1 * var(--tn-space-8));
+  --top: calc(-1 * var(--tn-space-24));
 }
 .tn-card[data-last]::before {
   bottom: 0;
-  --bottom: calc(-1 * var(--tn-space-8));
+  --bottom: calc(-1 * var(--tn-space-24));
 }
 
 /* 子卡和代码同底色，里面的代码和标签换成浮起的底才看得出来。 */
@@ -123,9 +126,9 @@
   scrollbar-color: var(--tn-border-strong) transparent;
 }
 
-/* 虚拟列表逐行裁切绘制内容。把裁切边界扩到行间留白，保留气泡和回复卡片的阴影。 */
+/* 虚拟列表逐行裁切绘制内容。把裁切边界往外扩，保留气泡和回复卡片的阴影。 */
 .tn-feed :has(> .tn-lane) {
-  overflow-clip-margin: var(--tn-space-8);
+  overflow-clip-margin: var(--tn-space-24);
 }
 
 /* 跳到某一步时直接展开，不等动画，位置才算得准。 */

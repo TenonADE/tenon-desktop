@@ -51,7 +51,7 @@ export function HandoffTo({ item, sessionId }: { item: HandoffToItem; sessionId:
   const t = useT();
   const { title, open } = useOther(item.toSessionId, sessionId);
   return (
-    <Jump open={title === undefined ? undefined : open} className="glass mx-auto h-button-sm rounded-full px-3 font-medium">
+    <Jump open={title === undefined ? undefined : open} className="bg-raised shadow-card mx-auto h-button-sm rounded-full px-3 font-medium">
       {title === undefined ? t("handoff.toGone") : t("handoff.to", { title })}
     </Jump>
   );

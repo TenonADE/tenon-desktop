@@ -2,7 +2,7 @@
 import { PaletteIcon, PlusIcon, TrashIcon } from "@/components/ui/icons.gen";
 import { useRef, useState, type CSSProperties } from "react";
 import type { Appearance, Background, BuiltinTheme, TextSize, Tone, ToolIcons } from "../../../shared/theme";
-import { themeSample } from "../../../shared/theme";
+import { effectiveTone, themeSample } from "../../../shared/theme";
 import { builtinThemes } from "../../../shared/theme-tokens.gen";
 import { ToolIcon } from "@/components/thread/steps";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import { changeTheme, importTheme, removeTheme, setWallImage, useTheme } from "@
 import { SettingsGroup, SettingsRow } from "./group";
 
 const MODES = ["system", "light", "dark"] as const satisfies readonly Appearance[];
-const TONES = ["graphite", "navy"] as const satisfies readonly Tone[];
+const TONES = ["soft", "strong"] as const satisfies readonly Tone[];
 const SIZES = ["small", "standard", "large"] as const satisfies readonly TextSize[];
 const TOOL_ICONS = ["color", "gray"] as const satisfies readonly ToolIcons[];
 const BACKGROUNDS = ["theme", "plain", "image"] as const satisfies readonly Background[];
@@ -40,24 +40,26 @@ function Preview() {
   const t = useT();
   return (
     <SettingsGroup title={t("theme.preview")} bodyClassName="p-4">
-      <div className="wall flex flex-col rounded-md p-4 text-body">
-        <div className="tn-mine-width self-end rounded-lg bg-mine px-3 py-2 text-fg shadow-mine">{t("theme.previewAsk")}</div>
-        <div className="tn-message-meta tn-mine-meta mt-1 ml-auto">
-          <time>14:21</time>
-          <CopyButton text={t("theme.previewAsk")} className="rounded-full" />
-        </div>
-        <div className="mt-2 rounded-lg bg-raised px-4 py-2 text-fg-body shadow-1">
-          <p className="flex h-row min-w-0 items-center gap-2 text-ui">
-            <ToolIcon kind="edit" />
-            <span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
-            <span className="min-w-0 truncate text-fg-muted">{t("theme.previewFile")}</span>
-            <span className="font-mono text-code"><DiffCount additions={2} deletions={1} /></span>
-          </p>
-          <p className="mt-1">{t("theme.previewReply")}</p>
-        </div>
-        <div className="tn-message-meta mt-1">
-          <CopyButton text={t("theme.previewReply")} label={t("steps.copyReply")} className="rounded-full" />
-          <span><time>14:21</time> · {t("turnStats.elapsed", { time: elapsedText(8000) })}</span>
+      <div className="wall rounded-md text-body">
+        <div className="wall-joint flex flex-col p-4">
+          <div className="tn-mine-width self-end rounded-lg rounded-br-sm bg-mine bg-linear-to-b from-mine-top to-mine px-3.5 py-2 text-fg shadow-mine">{t("theme.previewAsk")}</div>
+          <div className="tn-message-meta tn-mine-meta mt-1 ml-auto">
+            <time>14:21</time>
+            <CopyButton text={t("theme.previewAsk")} className="rounded-full" />
+          </div>
+          <div className="mt-2 rounded-lg rounded-bl-sm bg-raised px-4 py-2 text-fg-body shadow-card">
+            <p className="flex h-row min-w-0 items-center gap-2 text-ui">
+              <ToolIcon kind="edit" />
+              <span className="shrink-0 font-semibold text-fg">{t("steps.did.edit")}</span>
+              <span className="min-w-0 truncate text-fg-muted">{t("theme.previewFile")}</span>
+              <span className="font-mono text-code"><DiffCount additions={2} deletions={1} /></span>
+            </p>
+            <p className="mt-1">{t("theme.previewReply")}</p>
+          </div>
+          <div className="tn-message-meta mt-1">
+            <CopyButton text={t("theme.previewReply")} label={t("steps.copyReply")} className="rounded-full" />
+            <span><time>14:21</time> · {t("turnStats.elapsed", { time: elapsedText(8000) })}</span>
+          </div>
         </div>
       </div>
     </SettingsGroup>
@@ -180,9 +182,10 @@ const run = (action: Promise<unknown>, t: ReturnType<typeof useT>) => void actio
 
 export function AppearanceSettings() {
   const t = useT();
-  const { appearance, tone, size, toolIcons, themeId, themes, theme } = useTheme();
+  const { appearance, tone: picked, size, toolIcons, themeId, themes, theme } = useTheme();
   const range = useShell((state) => state.recentRange);
   const fixed = theme && !(theme.light && theme.dark) ? (theme.light ? "light" : "dark") : undefined;
+  const oneTone = !!theme && !theme.strong;
 
   async function pickFile() {
     const result = await importTheme();
@@ -204,9 +207,9 @@ export function AppearanceSettings() {
             onChange={(mode) => run(changeTheme({ appearance: mode }), t)}
           />
         </SettingsRow>
-        <SettingsRow label={t("theme.tone")} className="hidden dark:flex">
+        <SettingsRow label={t("theme.tone")} hint={oneTone && t("theme.toneFixed")}>
           <Segmented
-            label={t("theme.tone")} options={TONES.map((value) => ({ value, label: t(`theme.${value}`) }))} value={tone}
+            label={t("theme.tone")} options={TONES.map((value) => ({ value, label: t(`theme.${value}`) }))} value={effectiveTone({ tone: picked, theme })} disabled={oneTone}
             onChange={(value) => run(changeTheme({ tone: value }), t)}
           />
         </SettingsRow>
