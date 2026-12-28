@@ -17,7 +17,10 @@ const env = { ...process.env, TENON_HOME: home, TENON_MOCK: "0" };
 const daemon = join(dirname(exe), "resources/daemon");
 const entry = join(daemon, "dist/cli.js");
 const node = { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8", timeout: 70000, windowsHide: true };
-function cli(...args) { return JSON.parse(execFileSync(exe, [entry, ...args], node)); }
+function cli(...args) {
+  console.log("Calling", args.slice(0, 2).join(" "));
+  return JSON.parse(execFileSync(exe, [entry, ...args], node));
+}
 async function launch() {
   console.log("Starting installed desktop");
   const app = await _electron.launch({ executablePath: exe, args: ["--user-data-dir=" + join(home, "profile")], env, timeout: 60000 });
@@ -36,7 +39,18 @@ async function launch() {
     return status;
   } finally {
     console.log("Closing window");
-    await app.close();
+    const pid = await app.evaluate(() => process.pid);
+    const closing = app.close();
+    const result = await Promise.race([closing.then(() => true), delay(15000, false, { ref: false })]);
+    if (!result) {
+      try {
+        process.kill(pid, 0);
+        throw new Error("Window did not exit");
+      } catch (error) {
+        if (error.code !== "ESRCH") throw error;
+      }
+    }
+    console.log("Window closed");
   }
 }
 try {

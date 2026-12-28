@@ -32,7 +32,7 @@ jobs:
             test "$(git -C "$2" rev-parse HEAD)" = "$3"
           }
           checkout tenon-protocol protocol bf616e6a1e11df986b37daa4b3a4c1648f4febf3
-          checkout tenon-daemon daemon 493f917aa46b5e808f7ff2e7ec6cc866a71ecb56
+          checkout tenon-daemon daemon d32ed75b0c9af6317a18dce04a7f74805e95e192
           checkout plugin-files plugins/files d4d5f3bc0e0202a994aed2d2ee74a9710eb20bd0
           checkout plugin-git plugins/git 8e77ff8e7f1e3e1946ca48cb1d906dee5e345974
           checkout plugin-memory plugins/memory 32225cac2030b62a6d8a10a470193cbc2f2280be
@@ -51,6 +51,7 @@ jobs:
             (cd "$dir" && pnpm install --frozen-lockfile)
           done
       - name: Build the Windows installer
+        id: package
         working-directory: desktop
         shell: pwsh
         run: ./scripts/windows-build.ps1 -Version $env:TENON_VERSION
@@ -78,7 +79,8 @@ jobs:
         run: |
           node scripts/windows-smoke.mjs "$env:RUNNER_TEMP/TenonTestInstall/Tenon.exe" $env:TENON_VERSION
           if ($LASTEXITCODE) { throw 'Installed app smoke check failed' }
-      - name: Upload verified installer
+      - name: Keep the installer from this build
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: Tenon-${{ env.TENON_VERSION }}-windows-x64

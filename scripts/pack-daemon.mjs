@@ -10,7 +10,11 @@ const source = resolve(import.meta.dirname, "../../daemon");
 const target = resolve(import.meta.dirname, "../dist/daemon");
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 
-if (!process.argv.includes("--prebuilt")) execFileSync("pnpm", ["build:bundled"], { cwd: source, stdio: "inherit", shell: process.platform === "win32" });
+const windows = process.platform === "win32";
+if (!process.argv.includes("--prebuilt")) {
+  execFileSync(windows ? "cmd.exe" : "pnpm", windows ? ["/d", "/c", "pnpm build:bundled"] : ["build:bundled"],
+    { cwd: source, stdio: "inherit" });
+}
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 for (const name of ["dist", "LICENSE", "NOTICE"]) cpSync(join(source, name), join(target, name), { recursive: true });
@@ -26,7 +30,6 @@ function find(name, from) {
 // Claude SDK 由 daemon 按需安装。遍历前跳过，连同它独有的间接依赖一起排除。
 const sdk = "@anthropic-ai/claude-agent-sdk";
 // node-datachannel 的二进制在按平台区分的可选依赖里，只带目标平台这一个，和 electron-builder.yml 的 arch 一致。其他可选依赖都不带。
-const windows = process.platform === "win32";
 const native = windows ? "@node-datachannel/win32-x64-msvc" : "@node-datachannel/darwin-arm64";
 const copied = new Map();
 function copyDependencies(from, into) {
