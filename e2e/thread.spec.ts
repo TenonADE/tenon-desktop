@@ -83,6 +83,18 @@ test("任务过程 · 贴底展开再收起整组工具时，摘要逐帧留在�
         else expect(await fromEnd(page)).toBe(gap);
       }
     }
+    // 已主动滚回底部时收起，动画末尾回复继续长高也要跟上。
+    await group.click();
+    await page.waitForTimeout(550);
+    await page.getByRole("button", { name: /^回到底部/ }).click();
+    await expect.poll(() => fromEnd(page)).toBe(0);
+    await page.waitForTimeout(300);
+    await group.click();
+    await page.waitForTimeout(360);
+    const reply = feed(page).getByText("p80 改完了，测试通过。");
+    await reply.evaluate(el => el.append(document.createElement("br"), "补充一行测试结果。"));
+    await page.waitForTimeout(300);
+    expect(await fromEnd(page)).toBe(0);
   });
 });
 

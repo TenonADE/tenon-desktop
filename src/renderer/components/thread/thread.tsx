@@ -156,6 +156,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const hold = useCallback((reason: HoldReason) => {
+    // 已经贴底时任由列表随收起而上移，继续跟随正在输出的回复。
+    if (reason === "collapse" && list.current?.getState().isAtEnd) return;
     clearTimeout(timer.current);
     setHolding(reason);
     // 刚打开时列表还在守着“初始停在底部”，主动滚到原位让它放手。位置取自 DOM，列表记的值可能慢一拍。
