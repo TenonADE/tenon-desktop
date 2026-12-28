@@ -1,7 +1,10 @@
 // Domo 单独成组，放在侧栏最上面，两种视图共用。
 import { useEffect } from "react";
 import { DomoAvatar } from "@/components/domo-avatar";
+import { PlusIcon } from "@/components/ui/icons.gen";
 import { LocalMark } from "@/components/ui/place-icons";
+import { Tooltip } from "@/components/ui/tooltip";
+import { useNewAgent } from "@/components/use-super-agent";
 import { useT } from "@/i18n";
 import { moodOf } from "@/lib/avatar";
 import { cn } from "@/lib/cn";
@@ -12,7 +15,7 @@ import { LOCAL_HOST, selectNeed, sessionHost, sessionOnline, titleOf, useApp, us
 import { selectedChat } from "@/state/subagents";
 import { Fold } from "./fold";
 import { useNeeds } from "./needs-you";
-import { indent, rowEnd, TALL_X, X0, yieldToActions } from "./row";
+import { indent, rowAction, rowEnd, TALL_X, X0, yieldToActions } from "./row";
 import { statusLabels, StatusSlot } from "./status-slot";
 import { TaskActions } from "./task-actions";
 import { FoldArrow, MoreRow, TaskItem, Time } from "./task-item";
@@ -128,13 +131,35 @@ function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topi
   );
 }
 
-/** 显示的电脑上的 Domo。notes 是各任务面板里要用户决定的事。没有 Domo 时不显示。 */
+/** 显示的电脑上的 Domo。notes 是各任务面板里要用户决定的事。 */
 export function Agents({ agents, topics, notes }: { agents: TaskNode[]; topics: Record<string, TaskNode[]>; notes: Map<string, string | undefined> }) {
   const t = useT();
-  if (!agents.length) return null;
+  const newAgent = useNewAgent();
+  if (!agents.length && !newAgent) return null;
   return (
     <section aria-label={t("app.superAgent")} className="-mx-1 mb-1.5 border-b border-line-subtle px-1 pb-1.5">
-      <ul>{agents.map((node) => <AgentItem key={node.id} node={node} topics={topics[node.id]} note={notes.get(node.id)} />)}</ul>
+      <div className="flex h-row items-center justify-between pr-1.5 pl-2">
+        <h2 className="text-title font-semibold text-fg">{t("app.superAgent")}</h2>
+        {newAgent && (
+          <Tooltip content={t("app.newSuperAgent")} side="right">
+            <button type="button" aria-label={t("app.newSuperAgent")} onClick={newAgent} className={rowAction}><PlusIcon /></button>
+          </Tooltip>
+        )}
+      </div>
+      {agents.length ? (
+        <ul>{agents.map((node) => <AgentItem key={node.id} node={node} topics={topics[node.id]} note={notes.get(node.id)} />)}</ul>
+      ) : (
+        <button
+          type="button" data-row onClick={newAgent}
+          className="relative flex min-h-row-tall w-full items-center gap-2.5 rounded-md px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+        >
+          <DomoAvatar id="first" mood="idle" size="var(--tn-size-avatar)" />
+          <span className="flex min-w-0 flex-col">
+            <span className="text-ui font-semibold text-fg">{t("app.firstAgent")}</span>
+            <span className="text-meta text-fg-subtle">{t("app.firstAgentHint")}</span>
+          </span>
+        </button>
+      )}
     </section>
   );
 }

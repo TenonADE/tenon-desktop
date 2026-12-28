@@ -1,9 +1,7 @@
 import type { PluginIcon } from "@tenonade/protocol";
-import { CaretDownIcon, ChatsIcon, GearSixIcon, NotePencilIcon, PuzzlePieceIcon, TreeStructureIcon, type Icon as IconType } from "@/components/ui/icons.gen";
+import { ChatsIcon, GearSixIcon, NotePencilIcon, PuzzlePieceIcon, type Icon as IconType } from "@/components/ui/icons.gen";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Kbd } from "@/components/ui/kbd";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -17,7 +15,6 @@ import { PanelIcon } from "./panels/panel-icon";
 import { pageTitle, pageView, pluginPages } from "./panels/plugin-page";
 import { railButton } from "./rail-button";
 import { useNeeds } from "./sidebar/needs-you";
-import { openSuperAgent, superAgentLabel, useSuperAgent } from "./use-super-agent";
 
 /** 只有图标，名称和快捷键悬停显示。 */
 function RailButton({ icon: Icon, label, description, keys, active, onClick, children }: {
@@ -50,34 +47,6 @@ function NewButton() {
 
 /** 在整页上再点一次它的图标，回到刚才的任务或草稿。 */
 const togglePage = (page: NonNullable<AppState["page"]>, active: boolean) => setPage(active ? undefined : page);
-
-/** “新建”下方的小箭头：新任务以外还能新建什么。不能新建总管时不显示。 */
-function NewMenu() {
-  const t = useT();
-  const agent = useSuperAgent();
-  if (!agent) return null;
-  return (
-    <Menu>
-      <Tooltip content={t("app.newMoreHint")} side="right">
-        <MenuTrigger aria-label={t("app.newMore")} className="no-drag flex h-4 w-9 shrink-0 items-center justify-center rounded-md text-fg-subtle outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-popup-open:bg-hover data-popup-open:text-fg">
-          <CaretDownIcon className="size-icon" />
-        </MenuTrigger>
-      </Tooltip>
-      <MenuPopup side="right">
-        <MenuItem onClick={() => newDraft()}>
-          <NotePencilIcon className="size-icon-toolbar text-fg-muted" /><span className="flex-1 pr-4">{t("app.newSession")}</span><Kbd>{shortcut("N")}</Kbd>
-        </MenuItem>
-        <MenuItem
-          disabled={agent.status === "starting"} aria-label={superAgentLabel(agent)} aria-description={t("app.agentHint")} onClick={() => void openSuperAgent(agent)}
-          className="h-auto items-start py-1.5"
-        >
-          <TreeStructureIcon className="mt-0.5 size-icon-toolbar shrink-0 text-fg-muted" />
-          <span>{superAgentLabel(agent)}<span className="block max-w-56 text-meta text-fg-muted">{t("app.agentHint")}</span></span>
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
-  );
-}
 
 function TasksButton() {
   const t = useT();
@@ -148,7 +117,6 @@ export function Rail() {
       )}
     >
       <NewButton />
-      <NewMenu />
       <span className="h-1.5 shrink-0" />
       <TasksButton />
       {pages.map((id) => <PageButton key={id.slice(id.indexOf("/"))} id={id} />)}

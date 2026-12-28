@@ -14,7 +14,6 @@ import { fieldClass, inputClass } from "@/components/ui/field";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { HostIcon, LocalMark, localNote } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
-import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { randomAvatar } from "@/lib/avatar";
 import { imageUrl } from "@/lib/avatar-image";
@@ -22,7 +21,7 @@ import { cn } from "@/lib/cn";
 import { manageProjects } from "@/lib/plugins";
 import { discoveryHint } from "@/lib/runtime-status";
 import { mergeConfig, modesOf } from "@/lib/session-config";
-import { createSuperAgent, errorText, startPlugin } from "@/state/actions";
+import { createSuperAgent, errorText } from "@/state/actions";
 import { ROLE_LIMIT, roleValue } from "@/state/role-drafts";
 import { useShell, useShownHosts } from "@/state/shell";
 import { hostRuntime, remotePlace, supportsAvatar, useApp, type Draft, type HostState } from "@/state/store";
@@ -57,43 +56,28 @@ export function NewAgentDialog() {
   );
 }
 
-/** 放在哪台电脑。没有 Domo 插件或版本较旧的不能选，插件没启用的选中即启用。 */
+/** 放在哪台电脑。只有可新建 Domo 的电脑能选。 */
 function ComputerMenu({ host, onChange }: { host: HostState; onChange(hostId: string): void }) {
   const t = useT();
   const hosts = useApp((state) => state.hosts);
   const shown = useShownHosts();
-  const [enabling, setEnabling] = useState(false);
-  const choose = async (id: string) => {
-    const plugin = agentPlugin(hosts[id]!)!;
-    if (!plugin.enabled) {
-      setEnabling(true);
-      try {
-        await startPlugin(id, plugin.manifest.id);
-      } catch (error) {
-        return toastError(t("plugin.enableFailed"), errorText(error));
-      } finally {
-        setEnabling(false);
-      }
-    }
-    onChange(id);
-  };
   return (
     <Menu>
-      <MenuTrigger disabled={enabling} render={<ToolButton />} aria-label={t("input.computer", { name: host.name })} aria-description={localNote(host.id)}>
-        {enabling ? <Spinner /> : <HostIcon hostId={host.id} />}
+      <MenuTrigger render={<ToolButton />} aria-label={t("input.computer", { name: host.name })} aria-description={localNote(host.id)}>
+        <HostIcon hostId={host.id} />
         <span className="max-w-48 truncate">{host.name}</span>
         <LocalMark hostId={host.id} />
         <CaretDownIcon className="size-icon-sm!" />
       </MenuTrigger>
       <MenuPopup align="end">
-        <MenuRadioGroup value={host.id} onValueChange={(id: string) => { if (id !== host.id) void choose(id); }}>
+        <MenuRadioGroup value={host.id} onValueChange={(id: string) => { if (id !== host.id) onChange(id); }}>
           {shown.map((id) => {
             const item = hosts[id]!;
-            const online = item.connection.status === "open";
             const plugin = agentPlugin(item);
-            const note = !online ? "peer.state.offline" : !plugin ? item.features.topics ? "composer.noAgent" : "remoteProject.unsupported" : plugin.enabled ? undefined : "app.enableAgent";
+            const note = item.connection.status !== "open" ? "peer.state.offline"
+              : !item.features.topics ? "remoteProject.unsupported" : !plugin ? "composer.noAgent" : undefined;
             return (
-              <MenuRadioItem key={id} value={id} disabled={!online || !plugin} closeOnClick className="data-disabled:opacity-45">
+              <MenuRadioItem key={id} value={id} disabled={!plugin} closeOnClick className="data-disabled:opacity-45">
                 <HostIcon hostId={id} />
                 <span className="max-w-56 min-w-0 truncate">{item.name}</span>
                 <LocalMark hostId={id} />
@@ -139,7 +123,7 @@ function NewAgent({ host, busy, setBusy, close, picking, setPicking }: {
   const place = remotePlace(host, runtimeId, remote?.peerId);
   const plugin = agentPlugin(host);
   const count = [...role].length;
-  const ready = name.trim() && runtimeId && plugin && count <= ROLE_LIMIT && host.connection.status === "open";
+  const ready = name.trim() && runtimeId && plugin && count <= ROLE_LIMIT;
   const change = (next: Partial<Choices>) => setChoices((before) => ({ ...before, ...next }));
   const changeConfig = (next: SessionConfig) => change({ config: mergeConfig(config, next) });
   const current = { hostId: host.id, picked: { runtimeId, remote }, runtime, config };

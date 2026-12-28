@@ -7,6 +7,7 @@ import { viewKey } from "@/state/connections";
 import { useShell } from "@/state/shell";
 import { pageId, useApp, type AppState, type HostState } from "@/state/store";
 import { Composer } from "./composer";
+import { Agents } from "./sidebar/agents";
 import { pluginPages, PluginPageView } from "./panels/plugin-page";
 import { SessionPlugins, usePluginBindings } from "./settings/session-controls";
 import { Contributions } from "./plugins/contributions";
@@ -172,6 +173,31 @@ describe("插件页", () => {
 describe("内置插件开关", () => {
   const builtinPlugins = { ...initial.hosts.local.features, plugins: true, builtinPlugins: true };
   const detail = (plugin: PluginInfo, hostId = "local") => renderToStaticMarkup(<PluginDetail plugin={plugin} host={host(hostId)} onBack={() => {}} />);
+
+  it("旧版电脑未启用 Domo 且没有 Domo 对话时隐藏整个侧栏分区", () => {
+    seed({ ...online, features: { ...builtinPlugins, topics: true, sessionCollaboration: true },
+      plugins: [{ ...installed, builtin: true, enabled: false, status: "disabled" }] });
+    expect(renderToStaticMarkup(<Agents agents={[]} topics={{}} notes={new Map()} />)).toBe("");
+  });
+
+  it("内置协调插件在列表和详情没有开关，旧版可启用，失败可重试，独立安装的仍能关闭", () => {
+    const failed: PluginInfo = { ...installed, builtin: true, status: "failed", error: "进程退出" };
+    seed({ ...online, features: builtinPlugins, plugins: [failed] });
+    for (const html of [renderToStaticMarkup(<PluginsPage />), detail(failed)]) {
+      expect(html).toContain("内置");
+      expect(html).toContain("重试");
+      expect(html).not.toContain('aria-label="启用"');
+    }
+    const disabled: PluginInfo = { ...installed, builtin: true, enabled: false, status: "disabled" };
+    seed({ ...online, draft: { hostId: "b-host" }, features: builtinPlugins, plugins: [disabled] });
+    pickPluginsHost("b-host");
+    for (const html of [renderToStaticMarkup(<PluginsPage />), detail(disabled, "b-host")]) {
+      expect(html).toContain(">启用</button>");
+      expect(html).not.toContain('aria-label="启用"');
+      expect(html).not.toContain("重试");
+    }
+    expect(detail(installed)).toContain('aria-label="启用"');
+  });
 
   it("有 autoBind 字段时可以改为对所有对话生效，插件停用时不能改", () => {
     seed({ ...online, features: builtinPlugins });

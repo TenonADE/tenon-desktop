@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { collaboration, createAgent, entries, shot, withDesktop } from "./desktop";
+import { collaboration, createAgent, newAgent, shot, showActivity, withDesktop } from "./desktop";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "消息" });
 const sendButton = (page: Page) => page.getByRole("button", { name: "发送", exact: true });
@@ -90,6 +90,9 @@ test("真实 daemon · 后台服务没能启动时写明，能看原因，重试
     await retry.click();
     await expect(banner).toBeHidden();
     await expect(box(page)).toBeEditable();
+    const nav = page.getByRole("navigation");
+    await expect(nav.getByText("新建你的第一个 Domo").or(nav.getByText("添加项目", { exact: true })))
+      .toHaveText(["新建你的第一个 Domo", "添加项目"]);
   });
 });
 
@@ -108,27 +111,24 @@ test("真实 daemon · 后台服务正在更新时只写正在连接，更新中
   });
 });
 
-test("真实 daemon · 还没有 Domo 时首页说明它做什么，从这里启用并建好，之后不再出现", async () => {
+test("真实 daemon · 从侧栏空状态创建第一个 Domo，切换视图后用加号再建一个", async () => {
   await collaboration(async (page) => {
-    const card = page.getByRole("region", { name: "Domo", exact: true }).filter({ hasText: "交给 Domo" });
-    await expect(card).toContainText("拆任务、派给 Agent、验收结果");
-    await shot(page, "first-run-domo");
-    await box(page).fill("写到一半");
-    await expect(card).toHaveCSS("opacity", "0");
-    await box(page).fill("");
-    await entries(page).getByRole("button", { name: "更多新建方式" }).click();
-    await expect(page.getByRole("menuitem", { name: "启用 Domo", exact: true })).toContainText("拿不准时问你");
-    await shot(page, "first-run-domo-menu");
-    await page.keyboard.press("Escape");
-    await card.getByRole("button", { name: "启用 Domo" }).click();
-    const dialog = page.getByRole("dialog", { name: "新建 Domo" });
-    await expect(page.getByText("Domo 已启用", { exact: true })).toBeVisible();
-    await expect(dialog).toBeVisible();
-    await page.waitForTimeout(400);
-    await shot(page, "first-run-domo-enabled");
-    await createAgent(page, dialog, "发布");
-    await entries(page).getByRole("button", { name: "新对话", exact: true }).click();
-    await expect(box(page)).toBeFocused();
-    await expect(card).toHaveCount(0);
+    const section = page.getByRole("navigation").getByRole("region", { name: "Domo", exact: true });
+    const first = section.getByRole("button", { name: /新建你的第一个 Domo/ });
+    const add = section.getByRole("button", { name: "新建 Domo", exact: true });
+    await expect(section.getByRole("heading", { name: "Domo" })).toBeVisible();
+    await expect(add).toBeVisible();
+    await expect(first.locator("[data-avatar]")).toBeVisible();
+    await expect(first).toContainText("派活给其他 Agent");
+    await expect(page.getByRole("main").getByRole("region", { name: "Domo" })).toHaveCount(0);
+    await first.click();
+    await createAgent(page, page.getByRole("dialog", { name: "新建 Domo" }), "发布");
+    await expect(first).toHaveCount(0);
+    await expect(section.getByRole("listitem")).toHaveCount(1);
+    await showActivity(page);
+    await newAgent(page, "反馈");
+    await expect(section.getByRole("listitem")).toHaveCount(2);
+    await expect(section.getByText("发布", { exact: true })).toBeVisible();
+    await expect(section.getByText("反馈", { exact: true })).toBeVisible();
   });
 });

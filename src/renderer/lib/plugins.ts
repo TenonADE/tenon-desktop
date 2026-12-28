@@ -100,10 +100,10 @@ export function manageProjects(bindings: SessionPlugin[], pluginId: string, ids:
 
 export const isCoordinator = (plugin: PluginInfo) => plugin.manifest.contributes.coordinator === true;
 
-/** 总管用的协调插件：多个时取第一个已启用的，都没启用取第一个。 */
+export const isBuiltinCoordinator = (plugin: PluginInfo) => plugin.builtin && isCoordinator(plugin);
+
 export function coordinatorPlugin(plugins: PluginInfo[]): PluginInfo | undefined {
-  const list = plugins.filter(isCoordinator);
-  return list.find((plugin) => plugin.enabled) ?? list[0];
+  return plugins.find((plugin) => isCoordinator(plugin) && plugin.enabled && plugin.status === "running");
 }
 
 /** 绑定了协调插件的任务就是总管任务。列表里查不到绑定的插件时不算总管，也不报错。 */

@@ -304,7 +304,7 @@ test("真实 daemon · 内置形象和上传的图片，重启 App 后仍在；�
     let page = first;
     const saved = () => sessions(home)[0]!.superAgentSettings?.avatar;
     const title = "列出负责项目";
-    const form = await openNewAgent(page, "启用 Domo");
+    const form = await openNewAgent(page);
     await pickManaged(page, form, "sample");
     await change(form).click();
     await dialog(page).getByRole("tab", { name: "木头" }).click();

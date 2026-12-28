@@ -108,7 +108,7 @@ test("Domo 自己的文件夹点文件名展开本轮补丁，普通项目仍可
       const card = feed(page).getByRole("region", { name: "1 个文件有改动" });
       await card.getByRole("link", { name: "在 Git 中查看 src/main.ts" }).click();
       await expect(web(page).locator('[data-path="main.ts"]')).toBeVisible();
-      await newAgent(page, "桌面界面", ["notes"], "启用 Domo");
+      await newAgent(page, "桌面界面", ["notes"]);
       await send(page, "改一下入口");
       await card.getByText("src/main.ts", { exact: true }).click();
       await expect(card).toContainText('const name = "Tenon";');

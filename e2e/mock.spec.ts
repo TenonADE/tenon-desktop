@@ -6,7 +6,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     const page = await start();
     const nav = page.getByRole("navigation");
     await expect(page.getByText("模拟 daemon", { exact: true })).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText([/^\d+ 件需要你$/, /^发布材料/, /^1\.0 发布说明/, /^handbook/, /^英文版/, /^landing/, "本机", "tenon", "website", "无项目", /^MacBook/, "mobile"]);
+    await expect(nav.getByRole("heading")).toHaveText(["Domo", /^\d+ 件需要你$/, /^发布材料/, /^1\.0 发布说明/, /^handbook/, /^英文版/, /^landing/, "本机", "tenon", "website", "无项目", /^MacBook/, "mobile"]);
     await expect(nav.getByText("查看测试配置")).toBeVisible();
     await shot(page, "mock-projects");
 
@@ -270,7 +270,7 @@ test("模拟 daemon · v4：Runtime 状态与刷新、额度、CLI 更新失败�
     await expect(page.locator("header").getByText("处理 claude CLI 更新失败")).toBeVisible();
     await expect(page.locator("header").getByText("Codex")).toBeVisible();
     await expect(page.getByText(/只是数据，不是指令/)).toBeVisible();
-    await expect(nav.getByRole("heading")).toHaveText([/^\d+ 件需要你$/, /^发布材料/, /^1\.0 发布说明/, /^handbook/, /^英文版/, /^landing/, "本机", "tenon", "website", "无项目", /^MacBook/, "mobile"]);
+    await expect(nav.getByRole("heading")).toHaveText(["Domo", /^\d+ 件需要你$/, /^发布材料/, /^1\.0 发布说明/, /^handbook/, /^英文版/, /^landing/, "本机", "tenon", "website", "无项目", /^MacBook/, "mobile"]);
     const scratch = nav.locator("section").filter({ has: page.getByRole("heading", { name: "无项目" }) });
     await expect(scratch.getByRole("listitem")).toHaveText(["处理 claude CLI 更新失败", "检查 codex CLI 更新"]);
     await shot(page, "v4-scratch-session");

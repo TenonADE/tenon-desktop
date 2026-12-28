@@ -263,10 +263,9 @@ export async function toggleComputers(page: Page, ...names: string[]) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
-/** 从“新建”的菜单打开新建 Domo 的弹窗，插件没启用时那一项是“启用 Domo”。 */
-export async function openNewAgent(page: Page, item: "新建 Domo" | "启用 Domo" = "新建 Domo") {
-  await entries(page).getByRole("button", { name: "更多新建方式" }).click();
-  await page.getByRole("menuitem", { name: item, exact: true }).click();
+/** 从侧栏的加号打开新建 Domo 的弹窗。 */
+export async function openNewAgent(page: Page) {
+  await page.getByRole("navigation").getByRole("button", { name: "新建 Domo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "新建 Domo" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -290,8 +289,8 @@ export async function pickManaged(page: Page, dialog: Locator, ...projects: stri
 }
 
 /** 新建一个负责这些项目的 Domo。 */
-export async function newAgent(page: Page, name: string, projects: string[] = [], item?: "启用 Domo") {
-  const dialog = await openNewAgent(page, item);
+export async function newAgent(page: Page, name: string, projects: string[] = []) {
+  const dialog = await openNewAgent(page);
   if (projects.length) await pickManaged(page, dialog, ...projects);
   await createAgent(page, dialog, name);
 }
