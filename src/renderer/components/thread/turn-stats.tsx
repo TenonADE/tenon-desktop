@@ -1,5 +1,6 @@
 import { ChartBarIcon } from "@/components/ui/icons.gen";
 import { useMemo } from "react";
+import { formatSpeed } from "@/components/composer/usage";
 import { Tooltip } from "@/components/ui/tooltip";
 import { intlLocale, useT } from "@/i18n";
 import { hourMinute } from "@/lib/ago";
@@ -29,20 +30,19 @@ export function useTurnCost(sessionId: string, turnId: string | undefined) {
 export function TurnStats({ sessionId, turnId }: { sessionId: string; turnId: string }) {
   const t = useT();
   const records = useRecords(sessionId);
-  const items = useSlice(sessionId, (slice) => slice.items);
   const time = useSlice(sessionId, (slice) => slice.turnTimes[turnId]);
-  const usage = useMemo(() => items && time && turnUsage(records, items, turnId, time), [records, items, turnId, time]);
+  const usage = useMemo(() => turnUsage(records, turnId, time), [records, turnId, time]);
   const cost = useTurnCost(sessionId, turnId);
   const at = time?.endedAt;
-  const { duration, output, speed } = usage ?? {};
-  if (at === undefined && !cost && output === undefined) return null;
+  const { duration, output, speed } = usage;
+  if (at === undefined && !cost && output === undefined && speed === undefined) return null;
   const stats = [
     duration !== undefined && duration >= 0 && t("turnStats.elapsed", { time: elapsedText(duration) }),
     cost,
   ].filter(Boolean).join(" · ");
   const details = [
     output !== undefined && t("turnStats.output", { tokens: compact(output) }),
-    speed !== undefined && t("turnStats.speed", { speed: speed < 10 ? speed.toFixed(1) : Math.round(speed) }),
+    speed !== undefined && t("turnStats.speed", { speed: formatSpeed(speed) }),
   ].filter(Boolean).join(" · ");
   const line = (
     <span data-turn-stats className="min-w-0 truncate text-meta tabular-nums">

@@ -1,5 +1,7 @@
 import type { ToolItem } from "@tenonade/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { applyLanguage } from "../i18n";
+import { stepText, summarizeSteps } from "./steps";
 import { fixture } from "./mock/fixtures";
 import { diffText, toolSections } from "./tool-output";
 
@@ -34,7 +36,7 @@ describe("toolSections", () => {
     }
   });
 
-  it("读取、非 Tenon 工具、失败和已省略的参数保留原始输出", () => {
+  it("读取结果形状不对、非 Tenon 工具、缺少失败原因或参数时保留原文", () => {
     for (const item of [{ ...memory, rawInput: { ...rawInput, op: "read" } }, { ...memory, title: "other / memory_item" },
       { ...memory, status: "failed" as const }, { ...memory, rawInput: null }]) {
       expect(toolSections(item)).toEqual([{ type: "run", output: receipt.text }]);
@@ -67,5 +69,138 @@ describe("toolSections", () => {
 
   it("没有 hunk 时把新旧全文各当成一段", () => {
     expect(diffText({ type: "diff", path: "a", oldText: "x\n", newText: "y\n", hunks: [], additions: 1, deletions: 1, truncated: false })).toBe("-x\n+y");
+  });
+});
+
+describe("Tenon 工具的标题与展开内容", () => {
+  const call = (name: string, rawInput: ToolItem["rawInput"], result: unknown = { type: "Ok" }): ToolItem => ({
+    type: "tool", id: "m", turnId: "t", kind: "other", status: "completed", title: "tenon / " + name, rawInput, locations: [],
+    content: [{ type: "markdown", text: typeof result === "string" ? result : JSON.stringify(result) }],
+  });
+  const plugin = (result: unknown) => ({ type: "PluginToolResult", text: JSON.stringify(result) });
+
+  it("读取记忆和搜索匹配行，标题补充不带入摘要", () => {
+    const read = call("memory_item", { id: "logs", op: "read" }, plugin({ id: "logs", content: "记录日志" }));
+    expect(stepText(read)).toBe("查看记忆 logs");
+    expect(toolSections(read)).toEqual([{ type: "memory", id: "logs", text: "记录日志" }]);
+    const search = call("memory_search", { keyword: "日志" }, plugin([{ id: "debug", lines: ["记录日志", "查看日志"] }]));
+    expect(stepText(search)).toBe("搜索记忆 “日志” · 1 条");
+    expect(toolSections(search)).toEqual([{ type: "list", rows: [{ title: "debug", text: "记录日志\n查看日志" }] }]);
+    expect(summarizeSteps([read, search]).parts).toEqual([{ text: "查看记忆" }, { text: "搜索记忆" }]);
+    expect(stepText({ ...search, status: "running", content: [] })).toBe("搜索记忆 “日志”");
+  });
+
+  it("空列表只有标题，搜索保留关键词", () => {
+    const search = call("memory_search", { keyword: "日志" }, []);
+    expect(stepText(search)).toBe("搜索记忆 “日志” · 没有找到");
+    const empty = call("list_sessions", {}, { sessions: [] });
+    expect(stepText(empty)).toBe("查看对话列表 没有内容");
+    for (const item of [search, empty, call("task", { op: "list" }, plugin({ versions: [] }))]) expect(toolSections(item)).toEqual([]);
+  });
+
+  it("Agent 统计可用数，列出额度、电脑名、不可用原因和搭档", () => {
+    const codex = { harness: "codex", quota: { windows: [{ label: "5h", usedRatio: 0.42 }] } };
+    const result = { peers: [{ peerId: "a", name: "Mini" }], targets: [
+      { runtime: codex, peerId: "a" }, { runtime: { harness: "pi", discoveryStatus: "not-installed" }, peerId: "a" },
+    ], partners: [{ name: "代码审查", instructions: "不要展示" }] };
+    const item = call("list_runtimes", {}, result);
+    expect(stepText(item)).toBe("查看可用的 Agent 1 个可用");
+    expect(toolSections(item)).toEqual([{ type: "list", rows: [
+      { harness: "codex", text: "Mini · 5h 已用 42%" }, { harness: "pi", text: "Mini · 未安装" }, { title: "代码审查", text: "搭档" },
+    ] }]);
+  });
+
+  it("额度按时长翻译，同一时长保留模型名，只有组间用间隔号", () => {
+    const item = call("list_runtimes", {}, { runtimes: [
+      { harness: "codex", quota: { windows: [
+        { label: "codex · 5 hours", durationMinutes: 300, usedRatio: 0.28 },
+        { label: "codex · Weekly", durationMinutes: 10080, usedRatio: 0.47 },
+        { label: "每日", durationMinutes: 1440, usedRatio: 0.12 },
+      ] } },
+      { harness: "agy", quota: { windows: [
+        { label: "Gemini · 5 hours", durationMinutes: 300, usedRatio: 0.13 },
+        { label: "Claude · 5 hours", durationMinutes: 300, usedRatio: 0.36 },
+        { label: "Gemini · Weekly", durationMinutes: 10080, usedRatio: 0.44 },
+        { label: "Claude · Weekly", durationMinutes: 10080, usedRatio: 0.57 },
+      ] } },
+    ] });
+    expect(toolSections(item)).toMatchObject([{ rows: [
+      { text: "5 小时额度 已用 28% · 每周额度 已用 47% · 每日 已用 12%" },
+      { text: "Gemini 5 小时额度 已用 13% · Claude 5 小时额度 已用 36% · Gemini 每周额度 已用 44% · Claude 每周额度 已用 57%" },
+    ] }]);
+  });
+
+  it("收起的摘要不解析大返回，展开后标题与正文共享解析结果", () => {
+    const item = call("list_runtimes", {}, { runtimes: [{ harness: "codex", models: ["a".repeat(32000)] }] });
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      summarizeSteps([item]);
+      expect(parse).not.toHaveBeenCalled();
+      expect(stepText(item)).toContain("1 个可用");
+      toolSections(item);
+      stepText(item);
+      expect(parse).toHaveBeenCalledTimes(1);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it("项目显示电脑与不可用状态，切换语言时更新缓存中的标题和状态", () => {
+    const item = call("list_projects", {}, [{ id: "p", name: "Tenon", computer: "Mini", unavailable: "offline" }]);
+    expect(stepText(item)).toBe("查看项目 1 条");
+    expect(toolSections(item)).toEqual([{ type: "list", rows: [{ title: "Tenon", text: "Mini · 离线" }] }]);
+    try {
+      applyLanguage({ preference: "en", locale: "en" });
+      expect(stepText(item)).toBe("List projects 1 item");
+      expect(toolSections(item)).toMatchObject([{ rows: [{ text: "Mini · Offline" }] }]);
+    } finally {
+      applyLanguage({ preference: "system", locale: "zh" });
+    }
+  });
+
+  it("提交只显示有值的段落，关闭任务从插件回执取已有标题和要求", () => {
+    const submission = call("submit_result", { outcome: "partial", summary: "通过", openIssues: ["待复核"], decision: "发布吗" });
+    expect(stepText(submission)).toBe("提交结果 只做完一部分");
+    expect(toolSections(submission)).toMatchObject([{ text: "通过" }, { label: "遗留问题", text: "待复核" }, { label: "需要你决定", text: "发布吗" }]);
+    const topic = call("submit_topic", { conclusion: "选甲", evidence: ["更快"], openIssues: [], files: ["a.md", "b.ts"] });
+    expect(toolSections(topic)).toMatchObject([{ text: "选甲" }, { label: "依据", text: "更快" }, { label: "文件", text: "a.md\nb.ts" }]);
+    const task = call("task", { op: "close" }, plugin({ title: "审查", request: "核对发布范围", decision: "确认版本", closed: true }));
+    expect(stepText(task)).toBe("结束任务 审查");
+    expect(toolSections(task)).toMatchObject([{ text: "核对发布范围" }, { text: "确认版本" }]);
+  });
+
+  it("删除、批准和专用卡片只显示一句话", () => {
+    const remove = call("memory_item", { op: "delete", id: "debug" }, plugin({ op: "delete", id: "debug" }));
+    const approve = call("approve", { approvalId: "internal", reason: "只读操作" });
+    expect(stepText(remove)).toBe("删除记忆 debug");
+    expect(stepText(approve)).toBe("批准任务的请求 只读操作");
+    for (const item of [remove, approve, call("propose_topics", {}), call("ask_questions", {}), call("cancel", { sessionId: "s" })]) {
+      expect(toolSections(item)).toEqual([]);
+    }
+  });
+
+  it("失败时只显示错误消息", () => {
+    for (const error of [{ type: "CommandError", code: "Denied" }, { code: "ToolError" }]) {
+      const item = { ...call("send_message", { text: "不能当成功消息展示" }, { ...error, message: "Permission denied" }), status: "failed" as const };
+      expect(stepText(item)).toBe("给对话发消息 没有发出");
+      expect(toolSections(item)).toEqual([{ type: "body", text: "Permission denied" }]);
+    }
+  });
+
+  it("无法解析、返回形状不对、未登记的工具和其他 MCP 保留原文", () => {
+    const list = call("memory_list", {}, plugin([{ id: "test", content: "a" }]));
+    for (const item of [call("list_sessions", {}, "bad JSON"), call("task", { op: "list" }, plugin({ tasks: [42] })),
+      call("list_projects", {}, [{ id: "1" }]), call("memory_list", {}, { type: "PluginToolResult", text: "[" }),
+      call("send_message", { text: "内容" }, "未知回执"), { ...list, title: "tenon / future_tool" }, { ...list, title: "mcp__other__memory_list" }]) {
+      expect(toolSections(item)).toEqual([{ type: "run", output: item.content[0]?.type === "markdown" && item.content[0].text }]);
+    }
+  });
+
+  it("截断时只用输入，用户自己的 MCP 保留原先的预览", () => {
+    const raw = '{"type":';
+    const item = { ...call("send_message", { text: "先测" }, raw), outputTruncated: true };
+    expect(toolSections(item)).toEqual([{ type: "body", text: "先测" }]);
+    for (const title of ["tenon / list_runtimes", "tenon / future_tool"]) expect(toolSections({ ...item, title })).toEqual([]);
+    expect(toolSections({ ...item, title: "other / send_message" })).toEqual([{ type: "run", output: raw }]);
   });
 });

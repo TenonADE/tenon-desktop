@@ -5,15 +5,20 @@ import { cn } from "@/lib/cn";
 import { useT } from "@/i18n";
 
 /** 步骤之外的一行说明：左边一个小图标，右边一句话，下面可选一段弱化的正文。 */
-export function InfoRow({ icon, title, children, className }: {
-  icon: ReactNode; title: ReactNode; children?: ReactNode; className?: string;
+export function InfoRow({ icon, title, children, className, onOpen }: {
+  icon: ReactNode; title: ReactNode; children?: ReactNode; className?: string; onOpen?: () => void;
 }) {
+  const heading = <>
+    <IconChip>{icon}</IconChip>
+    {typeof title === "string" ? <span className="min-w-0 truncate" title={title}>{title}</span> : title}
+  </>;
   return (
     <div className={cn("text-ui text-fg-muted", className)}>
-      <div className="flex min-h-row min-w-0 items-center gap-2">
-        <IconChip>{icon}</IconChip>
-        {typeof title === "string" ? <span className="min-w-0 truncate" title={title}>{title}</span> : title}
-      </div>
+      {onOpen ? (
+        <button type="button" onClick={onOpen} className={cn(openRowClass, "hover:text-fg")}>
+          {heading}<CaretRightIcon aria-hidden className="ml-auto size-icon-sm shrink-0" />
+        </button>
+      ) : <div className="flex min-h-row min-w-0 items-center gap-2">{heading}</div>}
       {children && <div className="selectable ml-after-chip pb-1 text-ui whitespace-pre-wrap text-fg-subtle">{children}</div>}
     </div>
   );

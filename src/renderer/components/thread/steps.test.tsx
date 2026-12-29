@@ -1,0 +1,83 @@
+import type { Session, SessionItem, ToolItem } from "@tenonade/protocol";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, expect, it, vi } from "vitest";
+import { emptySlice } from "@/state/session-reducer";
+import { useApp } from "@/state/store";
+import { ThreadContext } from "./scope";
+import { StepsRow } from "./steps";
+
+vi.mock("@/theme", () => ({}));
+let more = false;
+vi.mock("./scope", async load => ({
+  ...await load<typeof import("./scope")>(), useExpanded: (id: string) => [!id.endsWith("/list") || more, () => {}],
+}));
+
+const initial = { ...useApp.getInitialState() };
+afterEach(() => {
+  Object.assign(useApp.getInitialState(), initial);
+  more = false;
+});
+
+const uuid = "55ec870d-481a-4351-b63f-011feb8bc3de";
+function show(name: string, rawInput: ToolItem["rawInput"], result: unknown, items: SessionItem[] = []) {
+  const tool: ToolItem = {
+    type: "tool", title: name.startsWith("mcp__") ? name : "tenon / " + name, id: "tool", turnId: "t", kind: "other", status: "completed",
+    locations: [], rawInput, content: [{ type: "markdown", text: JSON.stringify(result) }],
+  };
+  const state = useApp.getInitialState();
+  const session: Session = { type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main",
+    canDelegate: true, readOnly: false, config: {}, title: "主对话" };
+  state.hosts = { local: { ...state.hosts.local!, relayTier: "ordinary" } };
+  state.sessions = {
+    s: { ...emptySlice("s"), session, items: [tool, ...items] },
+    child: { ...emptySlice("child"), session: { ...session, id: "child", title: "检查构建" } },
+  };
+  const html = renderToStaticMarkup(
+    <ThreadContext value={{ sessionId: "s", liveTurns: [], hold() {} }}>
+      <StepsRow item={{ type: "steps", id: "steps", steps: [tool] }} />
+    </ThreadContext>,
+  );
+  expect(html).not.toContain(uuid);
+  return html.replace(/<[^>]*>/g, "");
+}
+
+it("基础中继下读对话只显示标题和关键词，找不到对话也不显示编号或原文", () => {
+  const reply = { items: [{ text: "对话原文" }] };
+  expect(show("read_session", { sessionId: "child", query: "编译" }, reply)).toContain("检查构建 · “编译”");
+  expect(show("read_session", { sessionId: uuid }, reply)).not.toContain("对话原文");
+  expect(show("read_history", {}, { sessionId: "s", messages: [{ text: "历史" }] })).toContain("主对话");
+  expect(show("session_reference", { sessionId: "child", text: "通过了" }, { type: "Turn" })).toContain("通过了");
+});
+
+it("对话列表显示本地标题和归档状态，其他 MCP 仍显示基础中继输入与原始输出", () => {
+  expect(show("list_sessions", {}, { sessions: [{ id: "child", archived: true }] })).toContain("检查构建已归档");
+  const other = show("mcp__other__list_sessions", { query: "关键字" }, { sessions: [] });
+  expect(other).toContain("关键字");
+  expect(other).toContain("sessions");
+});
+
+it("按当前对话的委派条目找标题，委派树显示状态，发消息显示正文", () => {
+  const delegation = { type: "Delegation", id: uuid, parentSessionId: "s", childSessionId: "remote", state: "running",
+    rootSessionId: "s", depth: 1, deviceId: uuid, runtimeId: "r", projectId: "p", revision: 0 } as const;
+  const card: SessionItem = { type: "delegation", id: "card", delegation, status: "running", notification: "after_turn", task: "检查日志\n只读" };
+  expect(show("get_delegation_tree", {}, { delegations: [delegation] }, [card])).toContain("检查日志进行中");
+  expect(show("send_message", { delegationId: uuid, text: "先查错误" }, { type: "Ok" }, [card])).toContain("检查日志先查错误");
+});
+
+it("列表先显示五条，展开后显示全部，任务和电脑的 UUID 不显示", () => {
+  const tasks = Array.from({ length: 7 }, (_, i) => ({ taskId: uuid, title: "事项" + i, closed: i > 4 }));
+  const rows = () => show("task", { op: "list" }, { type: "PluginToolResult", text: JSON.stringify({ tasks }) });
+  expect(rows()).toContain("事项4未结束还有 2 条");
+  expect(rows()).not.toContain("事项5");
+  more = true;
+  expect(rows()).toContain("事项6已结束");
+  expect(show("list_runtimes", {}, { targets: [{ deviceId: uuid, peerId: uuid, runtime: { harness: "codex" } }] })).toContain("Codex");
+});
+
+it("本轮已经有话题结论卡时不再展开提交，其他轮的卡片不影响这一步", () => {
+  const card = { type: "topicResult", id: "c", turnId: "t", topicSessionId: "s", mainSessionId: "m",
+    status: "completed", revision: 1, conclusion: "可以合并", recordPath: "notes.md" } as const;
+  const submit = (item: SessionItem) => show("submit_topic", { conclusion: card.conclusion }, { type: "Ok" }, [item]);
+  expect(submit(card)).not.toContain("可以合并");
+  expect(submit({ ...card, turnId: "previous" })).toContain("可以合并");
+});

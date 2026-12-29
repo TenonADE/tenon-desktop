@@ -3,7 +3,8 @@ import type { DiffContent, SessionItem, ToolItem, ToolKind, ToolLocation } from 
 import { joinList, t } from "../i18n";
 import type { StepItem } from "./group-timeline";
 import { mainCommand, unwrapShell } from "./shell";
-import { tenonTool } from "./tenon-tools";
+import { joined, tenonTool } from "./tenon-tools";
+import { tenonView } from "./tool-output";
 import { excerpt, lineCount } from "./text";
 
 const labelOf = (step: StepItem) => (step.type === "tool" ? step.title === "wait_agent" ? t("steps.waitAgent") : tenonTool(step) : undefined);
@@ -76,9 +77,12 @@ export function stepVerb(step: StepItem, waiting = false): string {
 }
 
 /** 一步分成两段：做什么，对什么做。Tenon 工具的说法已经是完整的动作，不再加动词。 */
-export function stepParts(step: StepItem, root?: string, waiting = false): [verb: string, detail: string] {
+export function stepParts(step: StepItem, root?: string, waiting = false, chatTitle?: string): [verb: string, detail: string] {
   const label = labelOf(step);
-  if (label && step.type === "tool" && !waiting && step.status !== "pending") return [label, firstLine(inputText(step) ?? "")];
+  if (label && step.type === "tool" && !waiting && step.status !== "pending") {
+    const view = tenonView(step);
+    return [label, firstLine(view ? joined(chatTitle, view.detail) : inputText(step) ?? "")];
+  }
   return [stepVerb(step, waiting), stepDetail(step, root)];
 }
 

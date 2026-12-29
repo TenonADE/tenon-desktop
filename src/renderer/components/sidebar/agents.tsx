@@ -15,10 +15,10 @@ import { LOCAL_HOST, selectNeed, sessionHost, sessionOnline, titleOf, useApp, us
 import { selectedChat } from "@/state/subagents";
 import { Fold } from "./fold";
 import { useNeeds } from "./needs-you";
-import { indent, rowAction, rowEnd, TALL_X, X0, yieldToActions } from "./row";
+import { Chevron, indent, rowAction, rowEnd, TALL_X, X0, yieldToActions } from "./row";
 import { statusLabels, StatusSlot } from "./status-slot";
 import { TaskActions } from "./task-actions";
-import { FoldArrow, MoreRow, TaskItem, Time } from "./task-item";
+import { MoreRow, TaskItem, Time } from "./task-item";
 import { TaskTrigger } from "./task-trigger";
 import { useUrgent } from "./use-tasks";
 
@@ -92,35 +92,35 @@ function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topi
     <li>
       <TaskActions
         id={id} x={X} organize={false} top={text || count ? "30%" : undefined}
-        className={cn(offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}
+        className={cn("grid h-row-tall grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-2", offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}
       >
-        <TaskTrigger id={id} selected={selected} className="h-row-tall w-full items-center gap-2.5 pr-2" style={{ paddingLeft: X0 }}>
-          <DomoAvatar {...avatar} id={id} mood={mood} size="var(--tn-size-avatar)" />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span
-              className="flex items-center text-fg group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12"
-            >
-              <span className="min-w-12 truncate font-semibold">{title}</span>
-              {/* 折叠箭头不能放在这个按钮里面，这里给它留位置，箭头跟着它走。 */}
-              {topics.length > 0 && <span aria-hidden className="fold-slot ml-0.5 size-4 shrink-0" />}
-              <span className="flex-1" />
-              {hostId !== LOCAL_HOST && <span title={host} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{host}</span>}
-              <span className={cn(rowEnd, yieldToActions, hostId !== LOCAL_HOST && "ml-1.5")}>
-                <LocalMark hostId={hostId} />
-                {status === "idle" ? <Time id={id} clock /> : <span aria-hidden className="flex"><StatusSlot status={status} /></span>}
-              </span>
-              {/* 行尾在悬停和聚焦时让给按钮，读屏另读一份。 */}
-              {statusText && <span role="img" aria-label={inside && topics.length ? t("topic.status", { status: statusText }) : statusText} className="absolute size-px" />}
+        {/* 打开对话的按钮铺满两行，第二行的摘要给独立的话题按钮让出一列。 */}
+        <TaskTrigger id={id} selected={selected} className="col-span-full row-span-full grid grid-cols-subgrid grid-rows-subgrid pr-2" style={{ paddingLeft: X0 }}>
+          <span className="row-span-2 mr-2.5 self-center"><DomoAvatar {...avatar} id={id} mood={mood} size="var(--tn-size-avatar)" /></span>
+          <span className={cn(
+            "col-span-2 flex min-w-0 items-center text-fg group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12",
+            text || count ? "self-end" : "row-span-2",
+          )}>
+            <span className="min-w-12 truncate font-semibold">{title}</span>
+            <span className="flex-1" />
+            {hostId !== LOCAL_HOST && <span title={host} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{host}</span>}
+            <span className={cn(rowEnd, yieldToActions, hostId !== LOCAL_HOST && "ml-1.5")}>
+              <LocalMark hostId={hostId} />
+              {status === "idle" ? <Time id={id} clock /> : <span aria-hidden className="flex"><StatusSlot status={status} /></span>}
             </span>
-            {(text || count) && (
-              <span className="flex items-center text-meta text-fg-subtle">
-                {text && <span title={text} className="min-w-0 flex-1 truncate">{text}</span>}
-                {count && <span className={cn("shrink-0 tabular-nums", text && "ml-2")}>{count}</span>}
-              </span>
-            )}
+            {/* 行尾在悬停和聚焦时让给按钮，读屏另读一份。 */}
+            {statusText && <span role="img" aria-label={inside && topics.length ? t("topic.status", { status: statusText }) : statusText} className="absolute size-px" />}
           </span>
+          {text && <span title={text} className="min-w-0 self-start truncate pt-0.5 text-meta text-fg-subtle">{text}</span>}
         </TaskTrigger>
-        {topics.length > 0 && <FoldArrow open={open} label={t("topic.list", { name: title })} toggle={() => toggleExpanded(key)} className="at-fold-slot size-4" />}
+        {count && (
+          <button
+            type="button" aria-label={t("topic.list", { name: title })} aria-expanded={open} onClick={() => toggleExpanded(key)}
+            className="col-start-3 row-start-2 mx-1 mt-0.5 flex items-center gap-1 self-start rounded-sm px-1 pb-1 text-meta whitespace-nowrap text-fg-subtle tabular-nums outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <span>{count}</span><Chevron open={open} className="size-2.5" />
+          </button>
+        )}
       </TaskActions>
       {topics.length > 0 && (
         <Fold open={open} nodes={topics} renderKept={(node) => <TaskItem node={node} x={X} organize={false} />}>

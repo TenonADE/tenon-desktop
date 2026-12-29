@@ -216,10 +216,11 @@ test("relay · 只经中继配对后交办，交办途中切到直连不重跑�
       const parent = sessions.find((session) => session.title === "请 B 机核对命令")!;
       const delegate = (id: string, task: string) => tenon(home, "delegate", "--from", parent.id, "--id", id, "--peer", peerId,
         "--runtime", runtimes[0]!.id, "--project", project.id, "--task", task);
-      const cards = page.getByRole("button", { name: "委派给 Worker · b-host" });
+      const enter = page.getByRole("button", { name: "委派给 Worker · b-host" });
+      const cards = page.locator("[data-reveal]", { has: enter });
       const tasksB = () => (tenon(homeB, "session", "list") as ListSessionsResult).sessions.map((session) => session.title).sort();
       delegate("only-relay", "核对测试命令");
-      await expect(cards).toContainText("结果：完成：核对测试命令");
+      await expect(cards).toContainText("完成：核对测试命令");
       expect(peerRoutes(home)).toEqual(["connect:relay"]);
       await shot(page, "relay-peers-receipt");
 
@@ -239,12 +240,12 @@ test("relay · 只经中继配对后交办，交办途中切到直连不重跑�
       await expect.poll(() => peerRoutes(home), { timeout: 40_000 }).toEqual(["connect:relay", "switch:direct"]);
       await via("直连");
       await expect(card).toContainText("待审批 1");
-      await card.click();
+      await enter.last().click();
       await approveTask(page);
       const done = page.getByText("完成：需要审批：核对构建命令（已收到口令）", { exact: true });
       await expect(done).toHaveCount(1);
       await page.getByRole("button", { name: "来自 a-host 上“请 B 机核对命令”的委派" }).click();
-      await expect(card).toContainText("结果：完成：需要审批：核对构建命令（已收到口令）");
+      await expect(card).toContainText("完成：需要审批：核对构建命令（已收到口令）");
       expect(tasksB()).toEqual(["核对测试命令", "需要审批：核对构建命令"].sort());
       expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
       await shot(page, "relay-peers-switched");
@@ -253,7 +254,7 @@ test("relay · 只经中继配对后交办，交办途中切到直连不重跑�
       tenon(homeB, "relay", "disable");
       await expect.poll(() => saved().map((host) => host.relay)).toEqual([undefined, undefined]);
       delegate("only-direct", "核对检查命令");
-      await expect(cards.last()).toContainText("结果：完成：核对检查命令");
+      await expect(cards.last()).toContainText("完成：核对检查命令");
 
       // 重新开启 relay 再关掉局域网，对方只剩 relay。
       await enableRelay(homeB, relayPort);
@@ -264,7 +265,7 @@ test("relay · 只经中继配对后交办，交办途中切到直连不重跑�
       await online();
       expect(peerRoutes(home)).toEqual(["connect:relay", "switch:direct", "connect:relay"]);
       delegate("relay-again", "核对发布命令");
-      await expect(cards.last()).toContainText("结果：完成：核对发布命令");
+      await expect(cards.last()).toContainText("完成：核对发布命令");
       expect(tasksB()).toHaveLength(4);
       await shot(page, "relay-peers-back");
     } finally {

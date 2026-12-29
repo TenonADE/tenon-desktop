@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { chooseOption, seedLanguage, withDesktop } from "./desktop";
 
 const shots = "/tmp/tn-w2-usage";
@@ -12,6 +12,21 @@ async function open(page: Page, title: string) {
   await page.getByRole("combobox").last().fill(title);
   await page.getByRole("option", { name: new RegExp(title) }).first().click();
   await expect(page.locator("[data-turn-stats]").last()).toBeVisible();
+}
+/** 模拟 daemon 没有“请求”插件，直接加进它返回的列表。 */
+async function addRequestsPanel(page: Page) {
+  await page.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = (text: string, ...rest) => {
+      const message = parse(text, ...rest);
+      if (message?.result?.type === "PluginList") message.result.plugins.push({ type: "PluginInfo", builtin: true, enabled: true, status: "idle", manifest: {
+        id: "requests", name: "Requests", version: "0.1.0", api: 1, entry: "dist/main.mjs", activation: "onDemand",
+        contributes: { panels: [{ id: "requests", title: "请求", icon: "activity", kind: "web", entry: "ui/index.html", requires: "session" }] },
+      } });
+      return message;
+    };
+  });
+  await page.reload();
 }
 const agent = "Domo：跟进导出功能";
 const stats = (page: Page) => page.locator("[data-turn-stats]").last();
@@ -29,33 +44,43 @@ test("模拟 daemon · 用量明细按 Agent 报告的数据显示，缺的不�
     await open(page, "Claude 用量");
     await expect(stats(page)).toHaveText(/^\d\d:\d\d · 用时 48 秒 · 本对话累计 \$1\.28$/);
     await expect(page.locator("[data-turn-stats]").first()).toHaveText(/^\d\d:\d\d · 用时 1 分 35 秒$/);
-    // 主行只显示时间和累计费用。悬停仍可查扣除 12 秒命令时间后的输出速度。
+    // 主行只显示时间和累计费用。悬停仍可查 4 次请求共生成 30 秒的输出速度。
     await stats(page).hover();
-    const output = page.getByText("输出 3.5K token · 98 token/秒", { exact: true });
+    const output = page.getByText("输出 3.5K token · 118 token/秒", { exact: true });
     await expect(output).toBeVisible();
     await page.mouse.move(0, 0);
     await expect(output).toBeHidden();
     await shot(page, "turn-end");
     let popup = await details(page, /^上下文 37%/);
-    for (const text of ["Messages", "后过期", "本轮", "整个对话", "缓存命中率", "$1.28", "有些请求没有报告输出"]) await expect(popup).toContainText(text);
-    await expect(popup).toContainText("Claude 额度");
+    for (const text of ["73.6K / 200K", "Claude 额度", "更新于", "$1.28", "有些请求没有报告输出"]) await expect(popup).toContainText(text);
+    await expect(popup.getByRole("row")).toHaveText([/^token 用量输入输出缓存命中token\/秒$/, /^本轮.+%118$/, /^整个对话.+%118$/]);
+    // 分类占用、缓存到期和附加内容平时收起。
+    await expect(popup).not.toContainText("对话消息");
+    await popup.getByRole("button", { name: "明细" }).click();
+    for (const text of ["系统提示3.1K", "对话消息48.4K", "后过期", "Tenon 附加的内容"]) await expect(popup).toContainText(text);
+    // 没有“请求”面板时不能打开，仍能逐次查看。
+    await expect(popup.getByRole("button", { name: "全部" })).toHaveCount(0);
+    await expect(popup).toContainText(/ · 180 token\/秒 · 等首字 0\.5 秒 · claude-opus-5-6输入 72\.4K（命中 93%） · 输出 1,350 · 共 8\.0 秒/);
     await expect(popup.locator("[data-request]")).toHaveCount(11);
     await shot(page, "details-light");
     // 悬停和方向键都能逐条看。
     await popup.locator("[data-request]").nth(6).hover();
-    await expect(popup).toContainText("claude-haiku-5-5 · 子 Agent");
+    await expect(popup).toContainText("子 Agent · claude-haiku-5-5输入 7.3K（命中 29%）");
     await shot(page, "details-hover");
-    const chart = popup.getByRole("slider", { name: "最近的请求" });
+    const chart = popup.getByRole("listbox", { name: "最近的请求" });
     await page.mouse.move(0, 0);
     await chart.focus();
     await chart.press("ArrowLeft");
-    await expect(chart).toHaveAttribute("aria-valuenow", "10");
+    await expect(chart.getByRole("option").nth(9)).toHaveAttribute("aria-selected", "true");
+    await chart.press("Enter");
+    await expect(popup).toBeVisible();
     await page.keyboard.press("Escape");
 
     await open(page, "Codex 用量");
     await expect(stats(page)).toHaveText(/^\d\d:\d\d · 用时 48 秒$/);
     popup = await details(page, /^上下文/);
-    await expect(popup).toContainText("缓存命中率");
+    await expect(popup.getByRole("row").first()).toHaveText("token 用量输入输出缓存命中");
+    await expect(popup).not.toContainText("速度");
     await expect(popup).not.toContainText("费用");
     await expect(popup).not.toContainText("过期");
     await page.keyboard.press("Escape");
@@ -75,9 +100,33 @@ test("模拟 daemon · 用量明细按 Agent 报告的数据显示，缺的不�
     await open(page, "Grok 用量");
     await expect(page.getByRole("button", { name: /^上下文/ })).toHaveCount(0);
     popup = await details(page, /^用量$/);
-    await expect(popup).toContainText("grok-5 · 4 次请求合计");
-    await expect(popup).not.toContainText("上下文");
+    await expect(popup).toContainText("4 次请求合计 · grok-5");
+    await expect(popup.getByRole("region", { name: "上下文" })).toHaveText("上下文明细");
     await shot(page, "details-grok");
+  });
+});
+
+test("模拟 daemon · 从用量明细打开请求面板", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await addRequestsPanel(page);
+    await open(page, "Claude 用量");
+    const tab = page.getByRole("tab", { name: "请求" });
+    const chart = page.getByRole("dialog").getByRole("listbox", { name: "最近的请求" });
+    const ways = [
+      (popup: Locator) => popup.getByRole("button", { name: "全部" }).click(),
+      () => chart.getByRole("option").nth(6).click(),
+      () => chart.press("Enter"),
+    ];
+    for (const go of ways) {
+      const popup = await details(page, /^上下文 37%/);
+      await go(popup);
+      await expect(popup).toHaveCount(0);
+      await expect(tab).toBeVisible();
+      await tab.hover();
+      await page.getByRole("button", { name: /^关闭.*请求/ }).click();
+      await expect(tab).toHaveCount(0);
+    }
   });
 });
 
@@ -93,6 +142,9 @@ test("模拟 daemon · Domo 快满时提示，整理后仍是同一个对话", a
     const popup = await details(page, /^上下文 82%/);
     await expect(popup.getByRole("button", { name: "整理上下文" })).toBeEnabled();
     await expect(popup).toContainText("费用（上次整理或换 Agent 后）");
+    await popup.getByRole("button", { name: "整理上下文" }).hover();
+    await expect(page.getByText("要点会带过去")).toBeVisible();
+    await page.mouse.move(0, 0);
     await shot(page, "details-super-agent");
     await page.keyboard.press("Escape");
 

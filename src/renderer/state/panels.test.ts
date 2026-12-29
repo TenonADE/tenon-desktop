@@ -4,7 +4,7 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { commandError } from "../lib/mock/mock-daemon";
 import { RequestError, type PanelStream, type ProtocolClient } from "../lib/client";
 import { connections, type Connection } from "./connections";
-import { closeTab, livePanels, missing, openTarget, panelContext, placeStateOf, switchProject, updatePlace, updateTab, usePanels, type PanelTab, type Place } from "./panels";
+import { canOpenRequests, closeTab, livePanels, missing, openRequests, openTarget, panelContext, placeStateOf, switchProject, updatePlace, updateTab, usePanels, type PanelTab, type Place } from "./panels";
 import { emptySlice } from "./session-reducer";
 import { updateHost, useApp } from "./store";
 
@@ -148,5 +148,49 @@ it("Domo 默认打开它的任务面板，停用插件也留着，关掉后记�
   expect(state("domo").open).toBe(true);
   updatePlace("domo", () => ({ open: false }));
   expect(state("domo")).toMatchObject({ open: false, tabs: [{ viewId: "board" }] });
+  useApp.setState(before, true);
+});
+
+it("请求面板只打开当前任务，直接定位到用量记录，不接收通用链接", () => {
+  const before = useApp.getState();
+  const plugin: PluginInfo = {
+    type: "PluginInfo", builtin: true, enabled: true, status: "idle",
+    manifest: { id: "requests", name: "Requests", version: "1", api: 1, entry: "main.mjs", activation: "onDemand", contributes: {
+      panels: [{ id: "requests", title: "请求", icon: "activity", kind: "web", entry: "index.html", requires: "session" }],
+    } },
+  };
+  const record = { sessionId: "topic", runtimeId: "r", runId: "run", request: { at: 1234, inputTokens: 9 } };
+  const target = { type: "request", sessionId: "topic", runId: "run", at: 1234 } as const;
+  const features = { ...before.hosts.local!.features, pluginPanels: true };
+  useApp.setState({ selectedId: "topic", sessions: { topic: emptySlice("topic"), side: emptySlice("side") } });
+  updateHost("local", { plugins: [plugin], features });
+  const available = () => canOpenRequests(useApp.getState(), "topic");
+  expect(available()).toBe(true);
+  expect(canOpenRequests(useApp.getState(), "side")).toBe(false);
+  expect(openRequests({ ...record, sessionId: "side" })).toBe(false);
+  expect(openTarget(target)).toBe(false);
+  expect(usePanels.getState().places.topic).toBeUndefined();
+
+  expect(openRequests("topic")).toBe(true);
+  const current = usePanels.getState().places.topic!;
+  expect(current).toMatchObject({ open: true, tabs: [{ pluginId: "requests", viewId: "requests" }] });
+  const targets = () => usePanels.getState().targets[current.active!];
+  expect(targets()).toBeUndefined();
+  expect(openRequests(record)).toBe(true);
+  expect(targets()).toEqual([target]);
+
+  online("reconnecting");
+  expect(available()).toBe(false);
+  online("open");
+  updateHost("local", { features: { ...features, pluginPanels: false } });
+  expect(available()).toBe(false);
+  updateHost("local", { features, plugins: [{ ...plugin, manifest: { ...plugin.manifest, contributes: {} } }] });
+  expect(available()).toBe(false);
+  updateHost("local", { plugins: [{ ...plugin, builtin: false }] });
+  expect(available()).toBe(false);
+  updateHost("local", { plugins: [{ ...plugin, enabled: false }] });
+  expect(available()).toBe(false);
+  expect(openRequests(record)).toBe(false);
+  expect(targets()).toEqual([target]);
   useApp.setState(before, true);
 });
