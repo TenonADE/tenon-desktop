@@ -45,6 +45,10 @@ describe("步骤摘要", () => {
     expect(summarizeSteps([think("想"), only, think("再想")])).toEqual({ groups: [], step: only, failed: 1 });
   });
 
+  it("思考类的工具调用算其他，思考内容本身不算", () => {
+    expect(groups(think("想"), tool("think"), tool("think"))).toEqual([["other", 2, "调用了 2 次其他工具"]]);
+  });
+
   it("失败的编辑只计入失败，没有改动内容时不写增减", () => {
     expect(summarizeSteps([edit("a.ts", 1, 1, { status: "failed" }), edit("b.ts", 1, 1, { status: "failed" })])).toEqual({ groups: [], failed: 2 });
     expect(summarizeSteps([tool("edit"), tool("edit")]).groups).toEqual([{ action: "edit", count: 2, text: "编辑了 2 个文件" }]);

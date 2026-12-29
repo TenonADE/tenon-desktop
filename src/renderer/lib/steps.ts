@@ -143,7 +143,7 @@ export function summarizeSteps(steps: readonly StepItem[]): StepsSummary {
   const looks = [["steps.reads", fileCount(of("read"))], ["steps.searches", of("search").length], ["steps.fetches", of("fetch").length]] as const;
   add("read", looks.reduce((sum, [, count]) => sum + count, 0), looks.filter(([, count]) => count > 0).map(([key, count]) => t(key, { count })));
 
-  const others = [...of("other"), ...of("switch_mode")];
+  const others = [...of("other"), ...of("think"), ...of("switch_mode")];
   const named = Map.groupBy(others, labelOf);
   const unnamed = named.get(undefined)?.length ?? 0;
   add("other", others.length, [
