@@ -2,15 +2,19 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { DiffContent } from "@tenonade/protocol";
 import { CaretRightIcon, CheckIcon, CopyIcon } from "@/components/ui/icons.gen";
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastError } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { relativePath } from "@/lib/steps";
+import { firstLine, relativePath } from "@/lib/steps";
 import { diffLines, diffText, type ToolSection } from "@/lib/tool-output";
 import { useT } from "@/i18n";
 import { ImagePreview } from "./image-preview";
-import { Fold, useExpanded } from "./scope";
+import { displayName, joined, type ToolChat, type ToolRow } from "@/lib/tenon-tools";
+import { openDelegation, openSession } from "@/state/actions";
+import { agentName } from "@/state/agent-setup";
+import { peerHostName, selectRowStatus, sessionHost, sessionTitle, useApp, useSlice } from "@/state/store";
+import { Fold, ThreadContext, useExpanded } from "./scope";
 
 export function CopyButton({ text, label, className }: { text: string; label?: string; className?: string }) {
   const t = useT();
@@ -135,17 +139,82 @@ function RunBlock({ id, root, section: { command, cwd, output, exitCode } }: {
   );
 }
 
+/** 委派编号只在发起它的对话内有效。跨机委派即使还没有本地对话，也可以从卡片打开。 */
+export function useToolChat(chat?: ToolChat) {
+  const { sessionId } = useContext(ThreadContext);
+  const card = useSlice(chat?.parentSessionId ?? sessionId, slice => {
+    if (!chat?.delegationId) return;
+    const item = slice.items.find(entry => entry.type === "delegation" && entry.delegation.id === chat.delegationId);
+    return item?.type === "delegation" ? item : undefined;
+  });
+  const main = useSlice(sessionId, slice => chat?.source === "main" ? slice.session?.topicOf : undefined);
+  const id = card?.delegation.childSessionId ?? chat?.sessionId ?? (chat?.source === "current" ? sessionId : main);
+  const title = useApp(state => id && state.sessions[id]?.session ? sessionTitle(state, id) : undefined);
+  const open = card?.delegation.childSessionId ? () => openDelegation(card) : id && title ? () => openSession(id) : undefined;
+  return { title: displayName(title || (card && firstLine(card.task))), open };
+}
+
+function ToolListRow({ row }: { row: ToolRow }) {
+  const t = useT();
+  const { sessionId } = useContext(ThreadContext);
+  const chat = useToolChat(row.chat);
+  const computer = useApp(state => {
+    if (!row.peerId) return;
+    const host = sessionHost(state, sessionId);
+    return displayName(host?.peers.find(p => p.peerId === row.peerId)?.name ??
+      host?.remoteRuntimes.find(r => r.peerId === row.peerId)?.name ?? peerHostName(state, row.peerId));
+  });
+  const status = useApp(state => {
+    const id = row.chat?.sessionId;
+    if (!row.text && id && state.sessions[id]?.session) return selectRowStatus(state, id);
+  });
+  const title = row.harness ? agentName(row.harness) : row.title || chat.title;
+  const text = joined(computer, row.text, status && status !== "idle" ? t(`status.${status}`) : undefined);
+  return (
+    <li className="selectable py-1.5 break-words whitespace-pre-wrap">
+      {chat.open ? (
+        <button type="button" onClick={chat.open} className="inline-flex max-w-full items-center gap-1 rounded text-left text-link hover:underline focus-visible:ring-2 focus-visible:ring-focus">
+          <span className="min-w-0 truncate">{title || t("common.unnamedSession")}</span><CaretRightIcon aria-hidden className="size-icon-sm shrink-0" />
+        </button>
+      ) : title && <span className="font-medium text-fg">{title}</span>}
+      {text && <span className={cn("text-fg-body", (title || chat.open) && "ml-2")}>{text}</span>}
+    </li>
+  );
+}
+
+const FIRST_ROWS = 5;
+
+function ToolList({ id, rows }: { id: string; rows: ToolRow[] }) {
+  const t = useT();
+  const [all, setAll] = useExpanded(`${id}/list`);
+  return (
+    <div>
+      <ul className="divide-y divide-line-subtle">
+        {(all ? rows : rows.slice(0, FIRST_ROWS)).map((row, i) => <ToolListRow key={i} row={row} />)}
+      </ul>
+      {rows.length > FIRST_ROWS && (
+        <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="rounded py-1 text-meta text-link hover:underline focus-visible:ring-2 focus-visible:ring-focus">
+          {all ? t("steps.collapse") : t("toolResult.more", { count: rows.length - FIRST_ROWS })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** id 是这一步的条目 ID，用来记住长命令有没有展开。 */
 export function ToolSections({ id, sections, root, path }: { id: string; sections: ToolSection[]; root: string | undefined; path(path: string): ReactNode }) {
   const t = useT();
   return sections.map((section, at) => {
     switch (section.type) {
+      case "list":
+        return <ToolList key={at} id={id} rows={section.rows} />;
+      case "body":
       case "memory":
         return (
           <Block key={at} copy={section.text}>
-            <p className={cn(noteClass, "pt-2")}>{section.id}</p>
-            <div className="selectable max-h-[220px] overflow-auto px-3 py-1 text-body break-words whitespace-pre-wrap text-fg-body">{section.text}</div>
-            <p className={cn(noteClass, "pb-2 empty:pb-1")}>{section.projectId}</p>
+            {section.type === "body" && section.label && <p className={cn(noteClass, "pt-2")}>{section.label}</p>}
+            <div className="selectable max-h-[220px] overflow-auto py-2 pr-10 pl-3 text-body break-words whitespace-pre-wrap text-fg-body">{section.text}</div>
+            {section.type === "memory" && section.projectId && <p className={cn(noteClass, "pb-2")}>{section.projectId}</p>}
           </Block>
         );
       case "run":
