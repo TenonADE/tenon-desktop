@@ -228,7 +228,8 @@ test("点文件打开文件面板并定位，Git 图标打开 Git 面板，用�
       await expect(selected(page)).toHaveText(/^Git/);
       const edit = steps.getByRole("button", { name: "编辑了 src/main.ts" });
       await expect(edit).toHaveAttribute("aria-expanded", "false");
-      await edit.click();
+      // 行中间可能正好是“在文件面板打开”图标，点行首展开。
+      await edit.click({ position: { x: 12, y: 12 } });
       await expect(edit).toHaveAttribute("aria-expanded", "true");
       await shot(page, "steps");
 
