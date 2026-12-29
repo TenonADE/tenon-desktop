@@ -1,7 +1,7 @@
-import { CloudSlashIcon, HourglassMediumIcon, WarningIcon } from "@/components/ui/icons.gen";
+import { CloudSlashIcon, WarningIcon } from "@/components/ui/icons.gen";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusDot } from "@/components/ui/status-dot";
-import { cn } from "@/lib/cn";
+import { ActivityDots } from "@/components/ui/activity-dots";
 import type { RowStatus } from "@/lib/row-status";
 import { useT } from "@/i18n";
 
@@ -16,18 +16,14 @@ export const statusLabels = {
   unread: "status.unread",
 } as const;
 
-function Hop({ className }: { className: string }) {
-  return <span aria-hidden className={cn("hop flex gap-[2.5px]", className)}><i /><i /><i /></span>;
-}
-
 export function StatusMark({ status }: { status: Exclude<RowStatus, "idle"> }) {
   switch (status) {
     case "waiting": return <StatusDot tone="waiting" className="animate-none" />;
     case "error": return <WarningIcon aria-hidden className="size-icon text-status-error" />;
     case "stale": return <CloudSlashIcon aria-hidden className="size-icon text-fg-muted" />;
-    case "running": return <Hop className="text-status-running" />;
+    case "running": return <ActivityDots running />;
     // 不动，和正在回复的跳动点区分开。
-    case "background": return <HourglassMediumIcon aria-hidden className="size-icon text-status-background" />;
+    case "background": return <ActivityDots />;
     case "starting": return <Spinner className="text-status-starting" />;
     case "unread": return <StatusDot tone="unread" />;
     case "interrupted": return <StatusDot tone="interrupted" />;

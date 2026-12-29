@@ -58,7 +58,9 @@ it("本对话的委派并入计数，排队和等输入不用计时，不含已�
 
 it("旧端只有提示，离线不计时也不能点", () => {
   expect(show([])).toContain("后台还在运行");
-  expect(show([])).not.toMatch(/button|tabular-nums/);
+  expect(show([])).toContain("activity-dots");
+  expect(show([])).toContain("text-fg-muted");
+  expect(show([])).not.toMatch(/button|tabular-nums|hop|text-status-background/);
   const offline = show([task], [], false);
   expect(offline).toContain("上次同步时，跑测试还在运行");
   expect(offline).not.toMatch(/button|tabular-nums/);

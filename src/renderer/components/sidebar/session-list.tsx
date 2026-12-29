@@ -143,7 +143,7 @@ function ProjectGroup({ group, outside = false }: { group: ProjectGroupTasks; ou
   );
 }
 
-/** 电脑行：折叠、连接状态、添加项目和菜单。只有本机一台时写“项目”，不提电脑，也没有菜单。 */
+/** 电脑行：折叠、连接状态、添加项目和菜单。只有本机一台时写“本机”，没有菜单。 */
 function HostRow({ hostId, name, alone, open, online, nodes }: { hostId: string; name: string; alone: boolean; open: boolean; online: boolean; nodes: TaskNode[] }) {
   const t = useT();
   const mock = useApp((state) => state.mock);
@@ -156,7 +156,7 @@ function HostRow({ hostId, name, alone, open, online, nodes }: { hostId: string;
     <div className={cn(!online && "opacity-60")}>
       <HeadRow
         level="host" heading="h2" x={X0} open={open} onToggle={() => toggleFolded(groupKey(hostId, ""))}
-        {...alone ? { name: t("sidebar.projects") }
+        {...alone ? { name: t("common.localHost") }
           : { icon: <HostIcon hostId={hostId} className="size-icon" />, name, title: name, note: localNote(hostId), after: <LocalMark hostId={hostId} className="ml-1.5" /> }}
         end={<>
           {remote && t(route ? tier ? `relay.tier.${tier}` : `host.via.${route}` : connecting ? "peer.state.connecting" : "peer.state.offline")}
@@ -202,7 +202,7 @@ function HostGroups({ hostId, tasks }: { hostId: string; tasks: HostTasks }) {
   const t = useT();
   if (name === undefined) return null;
   return (
-    <div role="group" aria-label={alone ? t("sidebar.projects") : name}>
+    <div role="group" aria-label={alone ? t("common.localHost") : name}>
       <HostRow hostId={hostId} name={name} alone={alone} open={open} online={online} nodes={nodes} />
       <div className={cn(!online && "opacity-50")}>
         <Fold open={open} nodes={nodes} renderKept={(node, top) => <PlacedTask node={node} x={X0} organize={top} />}>
