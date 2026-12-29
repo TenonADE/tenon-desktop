@@ -63,7 +63,7 @@ export function Select<T extends string>({
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner align={align} alignItemWithTrigger={false} sideOffset={4} className="z-50 outline-none">
-          <BaseSelect.Popup finalFocus={finalFocus} className="max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:duration-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <BaseSelect.Popup finalFocus={finalFocus} className="max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl border border-line-strong bg-popover p-1 text-ui shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:duration-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <BaseSelect.List>
               {options.map((option) => (
                 <BaseSelect.Item

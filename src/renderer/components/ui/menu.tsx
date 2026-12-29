@@ -40,7 +40,7 @@ export function MenuPopup({ children, align = "start", side, anchor, finalFocus 
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner anchor={anchor} align={anchor ? "start" : align} side={side} sideOffset={4} className="z-50 outline-none">
-        <BaseMenu.Popup finalFocus={finalFocus} className="max-h-(--available-height) min-w-44 origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-ui shadow-2 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+        <BaseMenu.Popup finalFocus={finalFocus} className="max-h-(--available-height) min-w-44 origin-(--transform-origin) overflow-y-auto rounded-xl border border-line-strong bg-popover p-1 text-ui shadow-popover outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
           {children}
         </BaseMenu.Popup>
       </BaseMenu.Positioner>

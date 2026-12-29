@@ -140,6 +140,17 @@ describe("强调色", () => {
     expect(contrast(theme["surface.mine"], value(picked, "mine-link"))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(looks)("$id $tone $mode 的弹框底色层次与文字对比度达标", ({ id, tone, mode }) => {
+    const own = surfaces({ id, tone, mode });
+    expect(contrast(own["text.primary"], own["surface.popover"])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(own["text.body"], own["surface.popover"])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(own["text.secondary"], own["surface.popover"])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(own["text.tertiary"], own["surface.popover"])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(own["accent.link"], own["surface.popover"])).toBeGreaterThanOrEqual(4.5);
+    // 浅色下弹框与卡片同为纯白，深色下弹框底色必须比底层卡片亮一阶。
+    expect(own["surface.popover"] === own["surface.raised"]).toBe(mode === "light");
+  });
+
   it.each(looks)("$id $tone $mode 的本人气泡里，链接保持可读", ({ id, tone, mode }) => {
     const theme = builtinThemes[id][tone][mode];
     const css = themeCss({ ...DEFAULT_THEME, themeId: id, tone }).split("prefers-color-scheme: dark")[mode === "light" ? 0 : 1]!;
