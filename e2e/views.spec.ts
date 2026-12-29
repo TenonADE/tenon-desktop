@@ -21,9 +21,14 @@ test("模拟 daemon · 按项目：两台电脑分组，工作树合并并标分
 
     const host = local.getByRole("button", { name: "本机", exact: true });
     const folder = local.getByRole("button", { name: "项目 tenon", exact: true });
-    await expect(host.locator("img")).toHaveCSS("width", "22px");
-    await expect(folder.locator("img")).toHaveCSS("width", "16px");
-    expect((await host.getByText("本机", { exact: true }).boundingBox())!.x).toBe((await folder.getByText("tenon", { exact: true }).boundingBox())!.x);
+    // 图标画出来的大小随字号换档，都在同一列里居中，名字左缘对齐。
+    for (const [size, computerSize, projectSize] of [["small", 16, 14], ["large", 20, 18], ["standard", 18, 16]] as const) {
+      await page.evaluate((value) => { document.documentElement.dataset.size = value; }, size);
+      const [hostIcon, folderIcon] = [(await host.locator("img").boundingBox())!, (await folder.locator("img").boundingBox())!];
+      expect([hostIcon.width, folderIcon.width]).toEqual([computerSize, projectSize]);
+      expect(hostIcon.x + hostIcon.width / 2).toBe(folderIcon.x + folderIcon.width / 2);
+      expect((await host.getByText("本机", { exact: true }).boundingBox())!.x).toBe((await folder.getByText("tenon", { exact: true }).boundingBox())!.x);
+    }
     // 附加工作树不单独成文件夹，任务行标出分支；两台电脑相同的仓库 ID 不混在一起。
     await expect(local.getByRole("heading", { level: 3 })).toHaveText(["tenon", "website", "无项目"]);
     await expect(macbook.getByRole("heading", { level: 3 })).toHaveText(["mobile"]);

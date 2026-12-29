@@ -68,7 +68,7 @@ export function TaskLines({ id, status, when, end, pin = false }: {
       </span>
       <span title={text ? text + "\n" + place : place} className="flex h-(--tn-type-meta-line) items-center text-meta text-fg-subtle">
         {hostId !== LOCAL_HOST && host && (
-          <span role="img" aria-label={host} className="mr-1 shrink-0"><HostIcon hostId={hostId} className="size-icon-sm text-meta" /></span>
+          <span role="img" aria-label={host} className="mr-1 shrink-0"><HostIcon hostId={hostId} glyph="size-glyph-small" className="size-icon-sm text-meta" /></span>
         )}
         {need ? (
           <>

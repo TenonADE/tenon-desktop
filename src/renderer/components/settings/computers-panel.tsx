@@ -367,7 +367,7 @@ export function ComputerDetail({
       <SettingsDetailHeader backLabel={t("pages.settings.computers")} onBack={onBack} />
       <SettingsGroup bodyClassName="p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <HostIcon hostId={id} className="size-6" />
+          <HostIcon hostId={id} glyph="size-6" className="size-6" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h4 title={name} className="truncate text-title font-semibold text-fg">{name}</h4>

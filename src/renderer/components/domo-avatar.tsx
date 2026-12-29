@@ -15,6 +15,9 @@ function watchReducedMotion(change: () => void) {
   return () => query.removeEventListener("change", change);
 }
 
+/** 形象四周留出的底色，占边长的比例。 */
+const inset = `${(1 - manifest.scale) * 50}%`;
+
 /** 内置形象。底色不动，身体带着眼睛动，眼睛再叠加自己的动作。 */
 function Figure({ figure, color, id, mood, size }: { figure: AvatarFigure; color?: string; id: string; mood: AvatarMood; size: string }) {
   const root = useRef<HTMLSpanElement>(null);
@@ -54,7 +57,7 @@ function Figure({ figure, color, id, mood, size }: { figure: AvatarFigure; color
       ref={root} aria-hidden data-avatar={figure.name} data-mood={mood} className="relative block shrink-0 overflow-hidden rounded-full"
       style={{ width: size, height: size, background: backgroundOf(figure, color) }}
     >
-      <span className="absolute inset-0" style={{ transformOrigin: originOf(figure.pivot) }}>
+      <span className="absolute" style={{ inset, transformOrigin: originOf(figure.pivot) }}>
         {/* 各状态的图层都先备好，换状态时不会闪一下。 */}
         {manifest.layers.map((layer) => (
           <img

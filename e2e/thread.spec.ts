@@ -234,6 +234,7 @@ test("任务过程 · 步骤两级展开、改动卡、长代码块、轮次刻�
     const text = steps.getByText("1 项失败", { exact: true });
     const caret = steps.locator("> svg");
     const [first, next, label, arrow] = await Promise.all([icons.first(), icons.nth(1), text, caret].map(node => node.boundingBox()));
+    expect([first!.width, first!.height]).toEqual([18, 18]);
     expect(next!.x).toBeGreaterThan(first!.x);
     expect(next!.x).toBeLessThan(first!.x + first!.width);
     expect(label!.x).toBeGreaterThan(next!.x + next!.width);

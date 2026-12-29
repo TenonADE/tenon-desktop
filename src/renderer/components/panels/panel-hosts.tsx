@@ -131,7 +131,7 @@ export function HostChannels({ channels, pluginId, viewId }: { channels: PanelHo
       const row = icons.current!.children[i]!;
       const mark = row.querySelector<HTMLElement>('[role="img"]');
       const localMark = mark ? { icon: iconURL(mark.firstElementChild!), label: mark.title } : undefined;
-      return { id, name: host.name, icon: iconURL(row.firstElementChild!), localMark, status: availability(host, pluginId, viewId) };
+      return { id, name: host.name, icon: iconURL(row.firstElementChild!.firstElementChild!), localMark, status: availability(host, pluginId, viewId) };
     }), pluginId, viewId, locale);
     sync();
     const row = icons.current!;

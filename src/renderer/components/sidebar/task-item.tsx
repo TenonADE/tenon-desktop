@@ -105,7 +105,7 @@ function TaskRow({ id, x, note, end, time = true, organize = false, dim = false,
         )}
       >
         <span className={cn(iconSlot, "text-fg-subtle")}>
-          <HarnessMark name={agent} className={cn("size-icon", dimIcon && "opacity-60 grayscale")} />
+          <HarnessMark name={agent} className={cn("size-glyph shrink-0", dimIcon && "opacity-60 grayscale")} />
         </span>
         <span className="min-w-12 flex-1 truncate">{title}</span>
         {note && <span title={note} className={cn(rowEnd, yieldToActions, "block max-w-24 min-w-0 shrink-[99] truncate")}>{note}</span>}

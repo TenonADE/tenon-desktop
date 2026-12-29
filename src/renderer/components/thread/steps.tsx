@@ -46,7 +46,7 @@ export function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; 
   const Icon = ICONS[kind];
   return (
     <span aria-hidden data-tool={failed ? "failed" : kind} className={cn("grid size-chip shrink-0 place-items-center rounded-full text-white", failed ? "bg-tool-fail" : TONES[kind], className)}>
-      <Icon weight="fill" className="size-icon-sm" />
+      <Icon weight="fill" className="size-[calc(var(--tn-size-icon)-4px)]" />
     </span>
   );
 }
@@ -189,7 +189,7 @@ export function StepsRow({ item: { id, steps } }: { item: StepsItem }) {
     <Collapsible.Root open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen} className="text-ui text-fg-muted">
       <Collapsible.Trigger className={cn(openRowClass, "transition-colors enabled:hover:text-fg")}>
         <span className="flex shrink-0 items-center">
-          {icons.map((kind, at) => <ToolIcon key={kind} kind={kind} className={cn("ring-[1.5px] ring-raised", at > 0 && "-ml-1.25")} />)}
+          {icons.map((kind, at) => <ToolIcon key={kind} kind={kind} className={cn("ring-[1.5px] ring-raised", at > 0 && "-ml-1")} />)}
         </span>
         <span className="flex min-w-0 items-center gap-1.5">
           {parts.map((part, at) => (
