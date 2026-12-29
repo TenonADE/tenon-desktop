@@ -24,6 +24,7 @@ import { AttachButton, AttachmentList, pastedFiles, useAttach, type UploadStatus
 import { useDraftCreating } from "./composer/creating";
 import { PermissionMenu } from "./composer/permission-menu";
 import { Computer, ProjectPicker, TaskProject } from "./composer/place";
+import { BackgroundBar } from "./composer/background-bar";
 import { QueueTray } from "./composer/queue-tray";
 import { NoAssistant, useNoAssistant } from "./composer/no-assistant";
 import { useTarget } from "./composer/target";
@@ -157,6 +158,7 @@ export function Composer() {
         {id && <QueueTray id={id} />}
         {id && <HandoffHint key={`handoff:${id}`} id={id} busy={held} />}
         <div ref={input.box} className="rounded-xl bg-tray p-1 shadow-card">
+          {id && <BackgroundBar key={id} id={id} />}
           {input.popup}
           {missing && <NoAssistant />}
           <div className={cn("rounded-lg bg-raised p-3 shadow-edge", missing && "hidden")}>

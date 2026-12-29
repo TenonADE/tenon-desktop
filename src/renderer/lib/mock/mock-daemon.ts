@@ -430,7 +430,7 @@ export class MockDaemon {
         const { background, ...rest } = this.must(id).session;
         if (!background) continue;
         if (!command.stopBackground) throw commandError("BackgroundRunning", "后台命令还在运行", id);
-        this.update(id, rest);
+        this.update(id, { ...rest, backgroundTasks: undefined });
       }
     }
     if (archived === false) this.unarchive(session.id);

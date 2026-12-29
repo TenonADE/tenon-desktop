@@ -7,6 +7,37 @@ const top = async (target: Locator) => Math.round((await target.boundingBox())!.
 const open = (page: Page, title: string) => page.getByRole("navigation").getByText(title, { exact: true }).click();
 /** 侧栏每个项目先显示 5 条，较早的任务要展开才点得到。 */
 const showOlder = (page: Page) => page.getByRole("navigation").getByRole("button", { name: /^再显示 \d+ 个$/ }).first().click();
+test("后台任务出现、展开、停止单项直到消失", async () => {
+  await withDesktop("mock", async start => {
+    const page = await start();
+    await send(page, "后台构建");
+    const heading = page.getByRole("button", { name: "2 项在后台运行" });
+    await heading.click();
+    await expect(page.getByTitle("pnpm build", { exact: true })).toBeVisible();
+    const stop = page.getByRole("button", { name: "停止 构建桌面端" });
+    await stop.click();
+    await expect(stop).toBeDisabled();
+    await expect(page.getByText("正在停止", { exact: true })).toBeVisible();
+    await expect(heading).toHaveCount(0);
+    await expect(stop).toHaveCount(0);
+    await page.getByRole("button", { name: "停止 等待构建结果" }).click();
+    await expect(page.getByText("等待构建结果", { exact: true })).toHaveCount(0);
+  });
+});
+
+test("后台任务停止失败后显示原因，恢复单项按钮", async () => {
+  await withDesktop("mock", async start => {
+    const page = await start();
+    await send(page, "后台构建停止失败");
+    await page.getByRole("button", { name: "2 项在后台运行" }).click();
+    const stop = page.getByRole("button", { name: "停止 构建桌面端" });
+    await stop.click();
+    await expect(page.getByText(/终端没有确认停止/)).toBeVisible();
+    await expect(stop).toBeEnabled();
+    await expect(page.getByText("正在停止", { exact: true })).toHaveCount(0);
+  });
+});
+
 test("任务过程 · 子 Agent 完成后独立保留，按名称进入子对话", async () => {
   await withDesktop("mock", async start => {
     const page = await start();

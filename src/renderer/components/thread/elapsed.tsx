@@ -4,10 +4,10 @@ import { sessionOnline, useApp } from "@/state/store";
 import { ThreadContext } from "./scope";
 
 /** 从 since 起每秒更新的用时，不到 from 毫秒时不显示。电脑断开后停住。 */
-export function Elapsed({ since, from = 0 }: { since: number; from?: number }) {
+export function Elapsed({ since, from = 0, id }: { since: number; from?: number; id?: string }) {
   const [now, setNow] = useState(() => Date.now());
   const { sessionId } = useContext(ThreadContext);
-  const online = useApp((state) => sessionOnline(state, sessionId));
+  const online = useApp((state) => sessionOnline(state, id ?? sessionId));
   useEffect(() => {
     if (!online) return;
     // 对准满秒的时刻，同时走的几个用时不会互相矛盾。
