@@ -109,7 +109,6 @@
 }
 .tn-scroll-box {
   overflow: auto;
-  overscroll-behavior: contain;
   --tn-scroll-fade-top: 0px;
   --tn-scroll-fade-bottom: 0px;
 }
