@@ -56,6 +56,44 @@ test("模拟 daemon · 搜消息内容：只用键盘跳到很早的消息，折
     await expect(feed(page).getByText("跑一遍 pnpm bench，汇总各用例的耗时。")).toBeInViewport();
     await expect(feed(page).getByRole("button", { name: "来自“并行跑基准”的委派" })).toHaveCount(1);
     expect(await page.evaluate(() => [...CSS.highlights.get("found") ?? []].join())).toBe("pnpm bench");
+    await feed(page).getByText("跑一遍 pnpm bench，汇总各用例的耗时。").click();
+    const source = feed(page).getByRole("button", { name: "来自“并行跑基准”的委派" });
+    await source.locator("svg").first().click();
+    await expect(page.locator("header")).toContainText("并行跑基准");
+  });
+});
+
+test("模拟 daemon · 长气泡只预览十行，搜索末尾自动展开，收起后留在原消息", async () => {
+  await withDesktop("mock", async (start) => {
+    const page = await start();
+    await page.getByRole("button", { name: "新对话", exact: true }).click();
+    // 长代码回复让这条消息能完全滚出虚拟列表的视口。
+    const text = "长代码 firstline\n" + "中间一行\n".repeat(120) + "lastline";
+    await send(page, text);
+    await expect(feed(page).getByText("每一档都有上限，不会越等越久。")).toBeVisible();
+    const bubble = feed(page).locator(".bg-mine");
+    await search(page, "firstline");
+    await hits(page).first().click();
+    const expand = bubble.getByRole("button", { name: "展开全部" });
+    await expect(expand).toBeInViewport();
+    expect(await bubble.locator(".tn-clamp").evaluate(node =>
+      Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)))).toBe(10);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", { value: async (value: string) => { document.body.dataset.copied = value; } });
+    });
+    await feed(page).locator(".tn-mine-meta").getByRole("button", { name: "复制" }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-copied", text);
+
+    await search(page, "lastline");
+    await hits(page).first().click();
+    const collapse = bubble.getByRole("button", { name: "收起", exact: true });
+    await expect(collapse).toBeInViewport();
+    await expect(feed(page)).not.toHaveAttribute("data-jump", /.*/);
+    expect(await page.evaluate(() => [...CSS.highlights.get("found") ?? []].join())).toBe("lastline");
+    await collapse.click();
+    await expect(expand).toBeInViewport();
+    await expect(feed(page)).not.toHaveAttribute("data-jump", /.*/);
+    await expect(bubble).toBeInViewport({ ratio: 1 });
   });
 });
 

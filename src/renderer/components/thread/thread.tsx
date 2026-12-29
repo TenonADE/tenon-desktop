@@ -13,6 +13,7 @@ import { sessionOnline, useApp, useReadAtEnd, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Blank } from "./blank";
 import { DelegatedFrom } from "./delegation-entries";
+import { ReturnToMessage } from "./message-entry";
 import { ThreadRow } from "./registry";
 import { WaitDot, WallNote } from "./row";
 import { useForkedFrom, useRows } from "./rows";
@@ -64,7 +65,8 @@ const positions = new Map<string, { key: string; offset: number; leftAt: readonl
 
 /** 在一条消息里找 text 第一次出现的位置，不分大小写。 */
 function rangeOf(root: Element, text: string): Range | undefined {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  // 消息里引用的对话名和按钮也可能含有搜索词，只在原文里定位。
+  const walker = document.createTreeWalker(root.querySelector("[data-message-text]") ?? root, NodeFilter.SHOW_TEXT);
   const nodes: [node: Node, start: number][] = [];
   let all = "";
   while (walker.nextNode()) {
@@ -83,6 +85,18 @@ function rangeOf(root: Element, text: string): Range | undefined {
 }
 
 const nextFrame = () => new Promise(requestAnimationFrame);
+
+/** 渐隐的正文还在 DOM 里，能搜到也可能已经超出预览。 */
+export function expandForMatch(sessionId: string, step: Element, range?: Range) {
+  if (range) {
+    const folded = range.startContainer.parentElement?.closest<HTMLElement>("[data-folded]");
+    if (!folded || range.getBoundingClientRect().bottom <= folded.getBoundingClientRect().bottom) return false;
+    setExpanded(sessionId, folded.dataset.folded!, true);
+  } else {
+    step.querySelectorAll<HTMLElement>("[data-folded]").forEach(({ dataset }) => setExpanded(sessionId, dataset.folded!, true));
+  }
+  return true;
+}
 
 interface Edges {
   start: boolean;
@@ -194,10 +208,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
     const step = node?.querySelector(selector);
     if (!node || !step) return;
     step.firstElementChild!.animate([{ backgroundColor: "var(--tn-surface-selected)" }, {}], 1600);
-    if (text && !rangeOf(step, text)) {
-      step.querySelectorAll<HTMLElement>("[data-folded]").forEach(({ dataset }) => setExpanded(sessionId, dataset.folded!, true));
-      await nextFrame();
-    }
+    if (text && expandForMatch(sessionId, step, rangeOf(step, text))) await nextFrame();
     // 上方的行量出真实高度后位置还会变，稳定之前逐帧对准。
     for (const end = performance.now() + SETTLE_MS; performance.now() < end; await nextFrame()) {
       const range = text ? rangeOf(step, text) : undefined;
@@ -220,6 +231,13 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const jumpToCard = useCallback((id: string, text?: string) => {
     return jump(cardRowId(latest.current.items, id), revealSelector(id), text);
   }, [jump]);
+  const returnToMessage = useCallback((id: string) => {
+    const node = list.current?.getScrollableNode();
+    const message = node?.querySelector(revealSelector(id));
+    if (!node || !message || message.getBoundingClientRect().top >= node.getBoundingClientRect().top) return;
+    hold("jump");
+    void nextFrame().then(() => list.current?.scrollToKey({ key: id, viewOffset: JUMP_MARGIN, viewPosition: 0, animated: false }));
+  }, [hold]);
   const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
   // 贴底收到一批长问题时，从第一题开始读。翻看历史或恢复旧位置时不抢滚动。
   const previousBatch = useRef(batchId);
@@ -263,7 +281,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const blank = useSlice(sessionId, isBlank);
   const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
   return (
-    <ThreadContext value={scope}>
+    <ThreadContext value={scope}><ReturnToMessage value={returnToMessage}>
       <div data-offline={!online || undefined} className={cn("tn-col relative min-h-0 flex-1 transition-opacity", !online && "opacity-60")}>
         <div className="tn-feed h-full" data-start={edges.start || undefined} data-end={edges.end || undefined} data-jump={holding === "jump" || undefined}>
           <LegendList<ThreadItem>
@@ -323,6 +341,6 @@ export function Thread({ sessionId }: { sessionId: string }) {
           </button>
         )}
       </div>
-    </ThreadContext>
+    </ReturnToMessage></ThreadContext>
   );
 }

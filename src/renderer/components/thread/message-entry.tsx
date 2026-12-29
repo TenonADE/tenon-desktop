@@ -1,26 +1,27 @@
-import type { AgentMessageItem, PartnerRef, UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
 import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
-import { useContext, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { assignerOf, sentAt, spokenText, wakeOf, type MessageSource, type ReplyItem } from "@/lib/group-timeline";
 import { peerName } from "@/lib/remote";
 import { firstLine } from "@/lib/steps";
-import { splitMentions } from "@/lib/text";
+import { lineCount, splitMentions } from "@/lib/text";
 import { formatTokens } from "@/lib/runtime-status";
 import { useSmoothText } from "@/lib/use-smooth-text";
 import { openDelegatedFrom, openPeerSession, openSession } from "@/state/actions";
 import type { PluginTurn } from "@/state/session-reducer";
 import { peerHostId, peerHostName, sessionHost, pluginName, titleOf, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
+import { TextToggle } from "./brief";
 import { LiveContext } from "./code-block";
 import { useDelegatedTitle } from "./delegation-entries";
 import { Markdown } from "./markdown";
 import { MessageAttachments } from "./message-attachments";
 import { InfoRow, WallNote } from "./row";
 import { CopyButton } from "./sections";
-import { ThreadContext } from "./scope";
+import { ThreadContext, useExpanded } from "./scope";
 
 function ReplyText({ message }: { message: AgentMessageItem }) {
   const text = useSmoothText(message.text, message.status === "running");
@@ -100,16 +101,11 @@ function FromChat({ source, hostId, children }: { source: MessageSource; hostId?
     : t(source.remote ? "message.remoteInput" : "message.otherInput"));
   const open = from ? () => openDelegatedFrom(from, hostId)
     : !source.remote ? () => openSession(source.sessionId, hostId) : undefined;
-  const title = open ? (
-    <button
-      type="button" onClick={open}
-      className="flex min-w-0 items-center gap-1.5 rounded-sm text-left outline-none hover:text-fg hover:underline focus-visible:ring-2 focus-visible:ring-focus"
-    >
-      {from && <LocalMark peerId={from.peerId} />}
-      <span className="min-w-0 truncate" title={label}>{label}</span>
-    </button>
-  ) : label;
-  return <InfoRow icon={from ? <ArrowBendUpLeftIcon /> : <GitBranchIcon />} title={title}>{children}</InfoRow>;
+  const title = from ? <>
+    <LocalMark peerId={from.peerId} />
+    <span className="min-w-0 truncate" title={label}>{label}</span>
+  </> : label;
+  return <InfoRow icon={from ? <ArrowBendUpLeftIcon /> : <GitBranchIcon />} title={title} onOpen={open}>{children}</InfoRow>;
 }
 
 /** 其他对话插进来的话，和派出的任务请求批准。查不到对方的名字时只写类别。 */
@@ -125,26 +121,41 @@ function ChatInput({ origin, sessionId, hostId, children }: {
   const label = origin.kind === "delegation"
     ? task ? t("message.approvalFrom", { name: task }) : t("message.approvalFromTask")
     : sender ? t("message.chatInput", { name: titleOf(sender) }) : t(origin.remote ? "message.remoteInput" : "message.otherInput");
-  const title = origin.kind === "session" && sender ? (
-    <button
-      type="button" onClick={() => openSession(sender.id, hostId)}
-      className="min-w-0 truncate rounded-sm text-left outline-none hover:text-fg hover:underline focus-visible:ring-2 focus-visible:ring-focus"
-    >
-      {label}
-    </button>
-  ) : label;
-  return <InfoRow icon={<GitBranchIcon />} title={title}>{children}</InfoRow>;
+  const open = origin.kind === "session" && sender ? () => openSession(sender.id, hostId) : undefined;
+  return <InfoRow icon={<GitBranchIcon />} title={label} onOpen={open}>{children}</InfoRow>;
 }
 
-/** 正文，@ 的搭档标成标签。 */
-function MessageText({ text, partners = [] }: { text: string; partners?: PartnerRef[] | undefined }) {
+/** 正文很长时由虚拟列表按消息 ID 滚回，收起后原来的 DOM 可能已经卸载。 */
+export const ReturnToMessage = createContext<(id: string) => void>(() => {});
+
+function PartnerTag({ name }: { name: string }) {
   const t = useT();
+  return <span data-partner title={t("pages.settings.partners")} className="rounded-sm bg-hover box-decoration-clone px-1 text-link">@{name}</span>;
+}
+
+function MessageText({ item, text, card, columns }: { item: UserMessageItem; text: string; card: boolean; columns: number }) {
+  const { id, partners } = item;
+  const key = `${id}/text`;
+  const [open, setOpen] = useExpanded(key);
+  const returnToMessage = useContext(ReturnToMessage);
+  const long = useMemo(() => lineCount(text, columns, true) > 16, [text, columns]);
+  const folded = long && !open;
   return (
-    <span>
-      {splitMentions(text, partners.map(({ name }) => name)).map((part, at) => at % 2
-        ? <span key={at} data-partner title={t("pages.settings.partners")} className="rounded-sm bg-hover box-decoration-clone px-1 text-link">@{part}</span>
-        : part)}
-    </span>
+    <>
+      <span data-message-text data-folded={folded ? key : undefined} className={cn(long && "block", folded && "tn-clamp")}>
+        {splitMentions(text, partners?.map(({ name }) => name) ?? []).map((part, at) => at % 2 ? <PartnerTag key={at} name={part} /> : part)}
+      </span>
+      {long && (
+        <span className="flex flex-wrap items-center gap-1">
+          <TextToggle open={open} onClick={() => {
+            setOpen(!open);
+            if (open) returnToMessage(id);
+          }} />
+          {folded && partners?.map(partner => <PartnerTag key={partner.id} name={partner.name} />)}
+          {card && <CopyButton text={text} />}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -153,9 +164,23 @@ function MessageBody({ item, text, hostId, at, variant }: {
   item: UserMessageItem; text: string; hostId?: string; at?: number; variant: "bubble" | "card";
 }) {
   const card = variant === "card";
+  // 首次按最宽的消息估算。测可用宽度，避免短气泡因按钮出现和消失反复变宽变窄。
+  const [columns, setColumns] = useState(card ? 52 : 35);
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry!.contentRect.width;
+      if (!width) return;
+      // 气泡最宽为正文栏的七成，两边各有 14px 内边距。
+      const available = card ? width : width * 0.7 - 28;
+      setColumns(Math.max(1, Math.floor(available / parseFloat(getComputedStyle(node).fontSize))));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [card]);
   const hasBody = !!(text || item.references?.length || item.remoteReferences?.length);
   return (
-    <div className={cn("flex flex-col gap-2 whitespace-normal", card ? "items-start" : "items-end")}>
+    <div ref={measure} className={cn("flex flex-col gap-2 whitespace-normal", card ? "items-start" : "items-end")}>
       {!!item.attachments?.length && hostId && (
         <MessageAttachments hostId={hostId} attachments={item.attachments} align={card ? "start" : "end"} />
       )}
@@ -167,7 +192,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
           )}>
             {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
             {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
-            {text && <MessageText text={text} partners={item.partners} />}
+            {text && <MessageText item={item} text={text} card={card} columns={columns} />}
             {card && at !== undefined && (
               <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-subtle tabular-nums select-none">
                 {hourMinute(at)}
