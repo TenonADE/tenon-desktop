@@ -1,6 +1,5 @@
 // 从对话文字里认出项目内的文件，供点击后在面板里打开。认不准的都当普通文字，宁可少认。
 import type { SessionItem } from "@tenonade/protocol";
-import { relativePath } from "./steps";
 
 export interface FileRef {
   /** 相对任务目录。 */
@@ -23,11 +22,40 @@ function split(text: string): FileRef {
   return { path: path!, ...(line > 0 && { line }) };
 }
 
-/** 项目内的路径改成相对写法，项目外的返回 undefined。 */
+/** 第一个是实际工作目录，其余是这台电脑上已知的同仓库目录。 */
+export type FileRoots = string | readonly string[] | undefined;
+
+const slash = (path: string) => path.replaceAll("\\", "/");
+const windows = /^[A-Za-z]:\//;
+const starts = (path: string, prefix: string) => windows.test(path)
+  ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix);
+
+/** Git 和正文链接只认当前目录，不能拿工作树的显示路径在当前目录里定位。 */
 export function projectPath(path: string, root: string | undefined): string | undefined {
-  const relative = relativePath(path, root).replace(/^(\.\/)+/, "");
-  if (!root || !relative || relative === root || relative.startsWith("/") || relative.startsWith("~") || relative.split("/").includes("..")) return;
+  if (!root) return;
+  const prefix = slash(root).replace(/\/$/, "") + "/";
+  const file = slash(path);
+  const relative = (starts(file, prefix) ? file.slice(prefix.length) : file).replace(/^(\.\/)+/, "");
+  if (!relative || relative === "." || /^(?:\/|~|[a-z]:)/i.test(relative) || relative.split("/").includes("..")) return;
   return relative;
+}
+
+/** 桌面端按已知目录和并排工作树的布局识别候选文件，打开时由文件插件核实 Git 登记。 */
+export function workspacePath(path: string, roots: FileRoots): string | undefined {
+  const file = slash(path);
+  if (file.split("/").includes("..")) return;
+  const task = /^(.*-tasks\/[^/]+)\/(.+)$/.exec(file);
+  for (const root of typeof roots === "string" ? [roots] : roots ?? []) {
+    const relative = projectPath(file, root);
+    if (relative) return relative;
+    const dir = slash(root).replace(/\/$/, "");
+    if (task && (starts(dir, task[1] + "/") || starts(file, dir + "-tasks/"))) return projectPath(file, task[1]);
+  }
+}
+
+/** 只用于显示。会话可能在别的电脑上，按路径本身认主目录。 */
+export function displayPath(path: string, roots: FileRoots): string {
+  return workspacePath(path, roots) ?? slash(path).replace(/^(?:\/(?:Users|home)|[a-z]:\/Users)\/[^/]+(?=\/|$)/i, "~");
 }
 
 function isFile(path: string): boolean {

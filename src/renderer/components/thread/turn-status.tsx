@@ -6,7 +6,8 @@ import { hasBackgroundWork } from "@/state/session-reducer";
 import { useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Elapsed } from "./elapsed";
-import { useProjectRoot } from "./scope";
+import { CurrentStep } from "./steps";
+import { useFileRoots } from "./scope";
 import { useTurnCost } from "./turn-stats";
 
 const NineDots = () => (
@@ -19,7 +20,7 @@ const pillClass = "tn-message-meta mt-1 min-w-0 px-1";
 /** 消息流末尾的状态。等你确认时由确认区说明，结束后操作和用时由 TurnEnd 显示。 */
 export function TurnStatus({ sessionId }: { sessionId: string }) {
   const t = useT();
-  const root = useProjectRoot(sessionId);
+  const roots = useFileRoots(sessionId);
   const state = useApp(useShallow((app) => {
     const slice = app.sessions[sessionId];
     if (!slice) return;
@@ -32,7 +33,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
     };
   }));
   const cost = useTurnCost(sessionId, state?.turnId);
-  const activity = useSlice(sessionId, (slice) => slice.activeTurnId && currentActivity(slice.items, slice.activeTurnId, root));
+  const activity = useSlice(sessionId, (slice) => slice.activeTurnId && currentActivity(slice.items, slice.activeTurnId));
   // 后台工作要遍历历史条目，只在这个对话有变化时重新查。
   const quiet = useSlice(sessionId, (slice) => slice.activeTurnId === undefined ? slice : undefined);
   const background = useMemo(() => !!quiet && hasBackgroundWork(quiet), [quiet]);
@@ -44,7 +45,9 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
     <div className={pillClass}>
       <NineDots />
       {!state.starting && state.since !== undefined && <><Elapsed since={state.since} /><span aria-hidden> · </span></>}
-      <span className="tn-shine min-w-0 truncate">{state.starting ? t("turn.starting") : activity}</span>
+      <span className="tn-shine min-w-0 truncate">
+        {state.starting ? t("turn.starting") : typeof activity === "object" ? <CurrentStep step={activity} roots={roots} /> : activity}
+      </span>
       {!state.starting && cost && <span className="shrink-0"> · {cost}</span>}
     </div>
   );

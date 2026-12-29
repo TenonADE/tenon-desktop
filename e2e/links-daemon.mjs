@@ -40,7 +40,7 @@ function session(cwd, nativeSessionId = randomUUID()) {
         yield { type: "TurnEnded", status: "completed" };
         return;
       }
-      const guide = join(cwd, "docs/guide.md"), main = join(cwd, "src/main.ts");
+      const guide = process.env.TENON_TEST_GUIDE || join(cwd, "docs/guide.md"), main = join(cwd, "src/main.ts");
       yield items.put({ ...tool(turn.id + "-read", "read", "Read guide.md", null, "completed"), locations: [{ path: guide, line: 40 }] });
       mkdirSync(join(cwd, "src"), { recursive: true });
       writeFileSync(main, after);
