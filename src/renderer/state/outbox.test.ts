@@ -12,7 +12,7 @@ import { commandError, itemsOf, MockDaemon, MockError, type CommandHandlers } fr
 import { cancelHandoff, changeConfig, decideDelegation, editQueued, openSession, pickHandoff, resumeQueue, selectSession, sendHandoff, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
 import { acceptSuggestion, watchSuggestion } from "./suggestions";
 import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
-import { selectNeed, selectRowStatus, updateHost, updateSlice, uploads, useApp } from "./store";
+import { selectNeed, selectRowStatus, sessionConfig, updateHost, updateSlice, uploads, useApp } from "./store";
 
 vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<typeof toastError>(), toastManager: { add: vi.fn<typeof toastManager.add>() } }));
 
@@ -661,6 +661,36 @@ describe("已有任务改配置", () => {
     selectSession(id);
     expect(input()?.text).toBe("还没发");
     expect(slice().session?.config).toEqual({});
+  });
+
+  it("排队的两句各用提交时的配置，前一句改过的不带进后一句；放回输入框时恢复那一句的", async () => {
+    await setup(false);
+    daemon.update(id, { ...slice().session!, config: { permissionMode: "approval-required" } });
+    await until(() => slice().session?.config.permissionMode === "approval-required");
+    selectSession(id);
+    changeConfig({ modelId: "m", permissionMode: "full-access" });
+    await say("甲");
+    changeConfig({ modelId: undefined, permissionMode: "approval-required" });
+    expect(state().nextConfig).toEqual({});
+    await say("乙");
+    await say("丙");
+    const configs = () => daemon.received.flatMap((m) => m.type === "Request" && m.command.type === "SendTurn" ? [m.command.config] : []).slice(1);
+    finish();
+    await until(() => said().length === 2 && slice().activeTurnId !== undefined && slice().session?.config.modelId === "m");
+    editQueued(id, state().hosts.local.outbox[id]!.items.find((item) => item.text === "丙")!);
+    expect(sessionConfig(state(), id)).toEqual({ permissionMode: "approval-required" });
+    finish();
+    await until(() => said().length === 3);
+    expect(configs()).toEqual([{ modelId: "m", permissionMode: "full-access" }, { permissionMode: "approval-required" }]);
+  });
+
+  it("没改过选择的直接发送不带配置", async () => {
+    await setup();
+    finish();
+    await until(() => slice().activeTurnId === undefined);
+    await say("二");
+    await until(() => said().length === 2);
+    expect(daemon.received.flatMap((m) => m.type === "Request" && m.command.type === "SendTurn" ? [m.command] : []).at(-1)).not.toHaveProperty("config");
   });
 
   it("排队的话离开后仍用提交时选的配置；放回输入框时选择也回来", async () => {

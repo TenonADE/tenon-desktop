@@ -278,6 +278,16 @@ it("模拟配对和移除不经过真实桌面端的连接通道", async () => {
 describe("新话题", () => {
   const main = () => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "Domo：官网改版")!.id;
 
+  it("主对话里选了没发送的权限不带进新话题，在新话题页选过的保留", () => {
+    selectSession(main());
+    changeConfig({ permissionMode: "full-access" });
+    newTopic(main());
+    expect(useApp.getState().draft.config).toEqual({ modelId: "opus", permissionMode: "auto" });
+    newTopic(main(), { runtimeId: "rt-claude", config: { modelId: "opus", permissionMode: "full-access" } });
+    expect(useApp.getState().draft.config).toMatchObject({ permissionMode: "full-access" });
+    newDraft();
+  });
+
   it("先沿用主对话的 Agent 和配置，发出第一句才创建；离开后恢复原来的新任务草稿", async () => {
     newDraft();
     setDraft({ projectId: "p-site", runtimeId: "rt-codex" });
