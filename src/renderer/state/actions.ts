@@ -1667,6 +1667,16 @@ function settleConfig(id: string, before?: Session): void {
   useApp.setState({ nextConfig });
 }
 
+export async function stopBackgroundTask(sessionId: string, taskId: string) {
+  try {
+    await sessionClient(sessionId).request({ type: "StopBackgroundTask", sessionId, taskId });
+    return true;
+  } catch (error) {
+    toastError(t("error.stop"), errorText(error));
+    return false;
+  }
+}
+
 export async function stopTurn(sessionId: string): Promise<void> {
   const turnId = useApp.getState().sessions[sessionId]?.activeTurnId;
   if (!turnId) return;

@@ -56,7 +56,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true,
+  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, backgroundTasks: true, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -85,7 +85,7 @@ const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPa
  */
 const RESENDABLE = new Set<Command["type"]>([
   // 按请求 ID 写回执，重发得到第一次的结果。
-  "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "CancelSession",
+  "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "StopBackgroundTask", "CancelSession",
   "DecideApproval", "AnswerQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
   "SetGlobalDelegationTools", "SetAgentApproval", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
   "SetInstructionSettings", "SetProxySettings", "SavePartner", "RemovePartner", "SetFavoriteModels", "RefreshContext", "UpdateRuntime",
@@ -315,7 +315,8 @@ export class ProtocolClient {
         type: "CommandError", code: "PeerUnsupported", message: t("client.peerOld"),
       }));
     }
-    if ((!this.features.inputCommands && command.type === "ListCommands") ||
+    if ((!this.features.backgroundTasks && command.type === "StopBackgroundTask") ||
+      (!this.features.inputCommands && command.type === "ListCommands") ||
       (!this.features.logManagement && (command.type === "GetLogStatus" || command.type === "SetTestLogging" || command.type === "ClearLogs")) ||
       (!this.features.logExport && command.type === "ReadLogs") ||
       (!this.features.superAgentSettings && command.type === "SetSuperAgentSettings") ||

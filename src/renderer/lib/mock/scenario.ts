@@ -731,7 +731,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, sessionImport: true, builtinPlugins: true,
       lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true },
+      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true },
     files: demoFiles,
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
@@ -784,7 +784,10 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
         d.endTurn(sessionId, turn.id, "completed");
         return;
       }
-      if (turn.text.includes(BACKGROUND)) d.update(sessionId, { ...session, background: true });
+      if (turn.text.includes(BACKGROUND)) d.update(sessionId, { ...session, background: true, backgroundTasks: [
+        { id: turn.text.includes("停止失败") ? "blocked" : "build", kind: "command", name: "构建桌面端", command: "pnpm build", startedAt: Date.now() - 5000, stoppable: true },
+        { id: "watch", kind: "watch", name: "等待构建结果", startedAt: Date.now(), stoppable: true },
+      ] });
       void play(d, sessionId, turn.id, topicOf && !turn.text.includes("按计划") ? topicReply(d, sessionId, turn) : liveReply(turn.text), { signal, ...endOf(turn.text) })
         .then(() => {
           const { runtimeId, remote } = d.sessions.get(sessionId)!.session;
@@ -793,6 +796,14 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
         });
     },
     commands: {
+      StopBackgroundTask: async ({ sessionId, taskId }) => {
+        await sleep(400);
+        if (taskId === "blocked") throw commandError("StopFailed", "终端没有确认停止");
+        const { session } = d.sessions.get(sessionId)!;
+        const tasks = session.backgroundTasks?.filter(task => task.id !== taskId);
+        d.update(sessionId, { ...session, background: tasks?.length ? true : undefined, backgroundTasks: tasks?.length ? tasks : undefined });
+        return { type: "Ok" };
+      },
       ListCommands: (command) => listCommands(d, command),
       ListRemoteProjects: () => ({ type: "RemoteProjects", computers: [{
         peerId: MACBOOK, name: "MacBook", state: macbook.online ? "online" : "offline",

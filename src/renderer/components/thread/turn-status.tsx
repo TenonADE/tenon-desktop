@@ -1,8 +1,5 @@
-import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { StatusMark } from "@/components/sidebar/status-slot";
 import { currentActivity } from "@/lib/steps";
-import { hasBackgroundWork } from "@/state/session-reducer";
 import { useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Elapsed } from "./elapsed";
@@ -33,13 +30,7 @@ export function TurnStatus({ sessionId }: { sessionId: string }) {
   }));
   const cost = useTurnCost(sessionId, state?.turnId);
   const activity = useSlice(sessionId, (slice) => slice.activeTurnId && currentActivity(slice.items, slice.activeTurnId, root));
-  // 后台工作要遍历历史条目，只在这个对话有变化时重新查。
-  const quiet = useSlice(sessionId, (slice) => slice.activeTurnId === undefined ? slice : undefined);
-  const background = useMemo(() => !!quiet && hasBackgroundWork(quiet), [quiet]);
-  if (!state || state.waiting) return null;
-  if (!state.starting && !state.turnId) {
-    return background && <div role="status" className={pillClass}><StatusMark status="background" />{t("turn.background")}</div>;
-  }
+  if (!state || state.waiting || (!state.starting && !state.turnId)) return null;
   return (
     <div className={pillClass}>
       <NineDots />
