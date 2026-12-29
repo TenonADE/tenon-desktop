@@ -5,7 +5,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "@/lib/cn";
-import { sessionProject, useApp, useSlice } from "@/state/store";
+import { sessionHost, sessionProject, useApp, useSlice } from "@/state/store";
 
 interface ThreadScope {
   sessionId: string;
@@ -40,6 +40,19 @@ export const feed: { reveal?(stepId: string): void } = {};
 /** 会话所在项目的目录，用来把文件显示成相对路径。 */
 export const useProjectRoot = (sessionId: string) => useApp((state) =>
   state.sessions[sessionId]?.session?.workspace?.path ?? sessionProject(state, sessionId)?.path);
+
+/** 只在当前电脑上找同仓库的其他工作树，工作目录排第一，供 Git 链接单独判断。 */
+export function useFileRoots(sessionId: string) {
+  const root = useProjectRoot(sessionId);
+  return useApp(useShallow(state => {
+    if (!root) return [];
+    const project = sessionProject(state, sessionId);
+    const repo = project?.repository;
+    if (!repo || repo.root !== project.path) return [root];
+    const projects = sessionHost(state, sessionId)!.projects;
+    return [root, ...projects.filter(p => p.repository?.id === repo.id && p.path !== root).map(p => p.path)];
+  }));
+}
 
 /** 审批所属的工具调用。 */
 export const useParentTool = (sessionId: string, itemId: string): ToolItem | undefined => useSlice(sessionId, (slice) => {

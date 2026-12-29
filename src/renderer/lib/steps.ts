@@ -1,6 +1,7 @@
 // 步骤的说法：一组步骤的摘要、单个步骤在做什么、一轮改了哪些文件。只用协议里的字段，看不出内容的类型用通用说法。
 import type { DiffContent, SessionItem, ToolItem, ToolKind, ToolLocation } from "@tenonade/protocol";
 import { joinList, t } from "../i18n";
+import { displayPath, type FileRoots } from "./file-refs";
 import type { StepItem } from "./group-timeline";
 import { mainCommand, unwrapShell } from "./shell";
 import { joined, tenonTool } from "./tenon-tools";
@@ -11,22 +12,7 @@ const labelOf = (step: StepItem) => (step.type === "tool" ? step.title === "wait
 
 export const kindOf = (step: StepItem): ToolKind => (step.type === "reasoning" ? "think" : labelOf(step) ? "other" : step.kind);
 
-/** 项目内的文件只显示相对路径。 */
-export const relativePath = (path: string, root: string | undefined) =>
-  root && path.startsWith(root + "/") ? path.slice(root.length + 1) : path;
-
-/** 只缩短改动列表的显示文字，文件定位仍使用原路径。 */
-export function changePath(path: string, root: string | undefined): string {
-  const relative = relativePath(path, root);
-  if (!relative.startsWith("/") && !relative.startsWith("~/")) return relative;
-  // 既可从项目根，也可从任务内任一仓库查看并排的工作树。
-  const task = /^(.*-tasks\/[^/]+)\/(.+)$/.exec(path);
-  if (task && root && (root.startsWith(task[1] + "/") || path.startsWith(root + "-tasks/"))) return task[2]!;
-  const tail = path.replace(/^(?:\/(?:Users|home)\/[^/]+|~)?\//, "");
-  return "…/" + tail.split("/").slice(-3).join("/");
-}
-
-const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
+const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1) || path;
 const diffsOf = (tool: ToolItem) => tool.content.filter((content): content is DiffContent => content.type === "diff");
 export const firstLine = (text: string) => text.trim().split("\n", 1)[0] ?? "";
 
@@ -58,13 +44,13 @@ export function thoughtParts(text: string): { title: string; body: string } {
 }
 
 /** 这一步的对象：命令、文件、查询词、Tenon 工具的说法或标题。 */
-export function stepDetail(step: StepItem, root?: string): string {
+export function stepDetail(step: StepItem, root?: FileRoots): string {
   if (step.type === "reasoning") return thoughtParts(step.text).title;
   const label = labelOf(step);
   if (label) return label;
   if (step.kind === "execute") return firstLine(step.command ? mainCommand(unwrapShell(step.command)) : step.title);
   if (step.kind === "search" || step.kind === "fetch") return inputText(step) ?? step.title;
-  return joinList(stepFiles(step).map(({ path }) => relativePath(path, root))) || step.title;
+  return joinList(stepFiles(step).map(({ path }) => displayPath(path, root))) || step.title;
 }
 
 export const stepRunning = (step: StepItem) => step.status === "running" || step.status === "pending";
@@ -77,7 +63,7 @@ export function stepVerb(step: StepItem, waiting = false): string {
 }
 
 /** 一步分成两段：做什么，对什么做。Tenon 工具的说法已经是完整的动作，不再加动词。 */
-export function stepParts(step: StepItem, root?: string, waiting = false, chatTitle?: string): [verb: string, detail: string] {
+export function stepParts(step: StepItem, root?: FileRoots, waiting = false, chatTitle?: string): [verb: string, detail: string] {
   const label = labelOf(step);
   if (label && step.type === "tool" && !waiting && step.status !== "pending") {
     const view = tenonView(step);
@@ -87,7 +73,7 @@ export function stepParts(step: StepItem, root?: string, waiting = false, chatTi
 }
 
 /** 一步的完整说法，例如“正在运行 pnpm test”。 */
-export const stepText = (step: StepItem, root?: string, waiting = false) => stepParts(step, root, waiting).filter(Boolean).join(" ");
+export const stepText = (step: StepItem, root?: FileRoots, waiting = false) => stepParts(step, root, waiting).filter(Boolean).join(" ");
 
 /** 摘要里的一段，改动的增减数单独给出以便着色。 */
 export interface SummaryPart {
@@ -170,10 +156,10 @@ export function stepsSince(steps: readonly StepItem[], decidedAt: Readonly<Recor
 }
 
 /** 当前这一轮正在做什么，取最后一个还没结束的条目。 */
-export function currentActivity(items: readonly SessionItem[], turnId: string, root?: string): string {
+export function currentActivity(items: readonly SessionItem[], turnId: string): string | ToolItem {
   const item = items.findLast((entry) => entry.turnId === turnId && entry.status === "running" && entry.type !== "delegation");
   switch (item?.type) {
-    case "tool": return stepText(item, root);
+    case "tool": return item;
     case "reasoning": return t("steps.doing.think");
     case "agentMessage": return t("steps.replying");
     case "subagent": return t("steps.subagentWorking");

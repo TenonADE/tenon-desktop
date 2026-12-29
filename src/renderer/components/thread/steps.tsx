@@ -1,25 +1,27 @@
 // 步骤：连续的思考和工具合成一行摘要，展开后逐条列出，每条还能再展开看内容。
 import { Collapsible } from "@base-ui/react/collapsible";
-import type { ToolKind, ToolLocation } from "@tenonade/protocol";
+import type { ToolKind } from "@tenonade/protocol";
 import {
-  ArrowsLeftRightIcon, LightbulbIcon, CaretRightIcon, CaretUpIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
+  ArrowsLeftRightIcon, LightbulbIcon, CaretRightIcon, CaretUpIcon, FileArrowRightIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
   PencilSimpleIcon, TerminalWindowIcon, WrenchIcon,
   type Icon as IconType,
 } from "@/components/ui/icons.gen";
-import { Fragment, useContext } from "react";
+import { useContext } from "react";
+import { Tooltip } from "@/components/ui/tooltip";
+import { openTarget } from "@/state/panels";
 import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
-import { projectPath } from "@/lib/file-refs";
-import { elapsedText, kindOf, relativePath, stepFiles, stepParts, stepRunning, stepsSince, stepText, summarizeSteps, thoughtParts } from "@/lib/steps";
+import { projectPath, workspacePath } from "@/lib/file-refs";
+import { elapsedText, kindOf, stepFiles, stepParts, stepRunning, stepsSince, stepText, stepVerb, summarizeSteps, thoughtParts } from "@/lib/steps";
 import { tenonView, toolSections } from "@/lib/tool-output";
 import { tenonToolName } from "@/lib/tenon-tools";
 import { sessionHost, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Elapsed } from "./elapsed";
-import { FileLink, rowLinkClass, useCanOpen } from "./file-link";
+import { StepPaths, useCanOpen } from "./file-link";
 import { Markdown } from "./markdown";
 import { foldRowsClass, OpenCaret, openRowClass, RowTrigger } from "./row";
-import { Fold, ThreadContext, useAwaiting, useExpanded, useProjectRoot } from "./scope";
+import { Fold, ThreadContext, useAwaiting, useExpanded, useFileRoots } from "./scope";
 import { Block, blockPre, DiffCount, ToolSections, useToolChat } from "./sections";
 
 const ICONS: Record<ToolKind, IconType> = {
@@ -76,7 +78,7 @@ const Thought = ({ id, text }: { id: string; text: string }) => (
   <div className="mb-2 ml-after-chip"><Markdown id={id} text={text} className="text-ui text-fg-muted!" /></div>
 );
 
-function Step({ step, root, waiting }: { step: StepItem; root: string | undefined; waiting: boolean }) {
+function Step({ step, roots, waiting }: { step: StepItem; roots: string[]; waiting: boolean }) {
   const t = useT();
   const [open, setOpen] = useExpanded(step.id);
   const kind = kindOf(step);
@@ -93,18 +95,15 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
   const sections = step.type === "tool" && !hasCard ? toolSections(step, images) : [];
   const thought = step.type === "reasoning" ? thoughtParts(step.text).body : "";
   const canOpen = hasInput || sections.length > 0 || thought !== "";
-  const [verb, detail] = stepParts(step, root, waiting, chat.title);
+  const [verb, detail] = stepParts(step, roots, waiting, chat.title);
   const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
   // 改动过的文件看 diff，其余看文件本身。
   const type = diffs.length > 0 || CHANGES.has(kind) ? "diff" : "file";
   const canLink = useCanOpen(type);
   const files = stepFiles(step);
-  const linked = canLink && files.some(({ path }) => projectPath(path, root));
-  const link = ({ path, line }: ToolLocation) => {
-    const text = relativePath(path, root);
-    if (!canLink || !projectPath(path, root)) return text;
-    return <FileLink target={type === "diff" ? { type, path } : { type, path, line }} className={rowLinkClass}>{text}</FileLink>;
-  };
+  const link = canLink && files.some(({ path }) => projectPath(path, roots[0])) ? type : undefined;
+  const canView = useCanOpen("file");
+  const file = canView && kind !== "delete" && files.length === 1 && workspacePath(files[0]!.path, roots) ? files[0] : undefined;
   if (view?.jump && chat.open) return (
     <div data-step={step.id} className="tn-step">
       <button type="button" className={openRowClass} onClick={chat.open}>
@@ -120,14 +119,14 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
     <Collapsible.Root data-step={step.id} open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen}
       className={cn("tn-step", stepRunning(step) && !waiting && "tn-step-live")}>
       <RowTrigger
-        label={linked ? stepText(step, root, waiting) : undefined} open={open && canOpen}
-        title={view ? [verb, detail].filter(Boolean).join(" ") : step.type === "tool" ? step.title : detail}
+        label={link || file ? [verb, detail].join(" ") : undefined} open={open && canOpen}
+        title={files.length ? files.map(f => f.path).join("\n") : view ? [verb, detail].filter(Boolean).join(" ") : step.type === "tool" ? step.title : detail}
         className={openRowClass}
       >
         <ToolIcon kind={kind} failed={step.status === "failed"} />
         <span className="shrink-0 font-semibold text-fg">{verb}</span>
-        <span className={cn("min-w-0 truncate", MONO.has(kind) && "font-mono text-code")}>
-          {linked ? files.map((file, at) => <Fragment key={file.path}>{at > 0 && t("common.listSep")}{link(file)}</Fragment>) : detail}
+        <span className={cn("min-w-0", files.length ? "flex" : "truncate", MONO.has(kind) && "font-mono text-code")}>
+          {files.length ? <StepPaths files={files} roots={roots} link={link} /> : detail}
         </span>
         {diffs.length > 0 && (
           <span className="font-mono text-code">
@@ -138,6 +137,15 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
           <span className="shrink-0 rounded-full bg-status-error-surface px-2 text-meta text-status-error">{t("steps.failedTag")}</span>
         )}
         {step.status === "cancelled" && <span className="shrink-0 text-meta text-fg-subtle">{t("steps.cancelledTag")}</span>}
+        {file && (
+          <Tooltip content={t("steps.openFile")}>
+            <button type="button" aria-label={t("steps.openFile")}
+              className="relative grid size-6 shrink-0 place-items-center rounded-sm text-fg-subtle opacity-0 outline-none transition-opacity group-hover:opacity-100 group-has-focus-visible:opacity-100 hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+              onClick={() => openTarget({ type: "file", path: file.path, line: file.line })}>
+              <FileArrowRightIcon className="size-icon" />
+            </button>
+          </Tooltip>
+        )}
         {canOpen && <OpenCaret />}
         <RowTime steps={[step]} waiting={waiting} />
       </RowTrigger>
@@ -146,7 +154,7 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
           <div className="mt-0.5 mb-2 ml-after-chip space-y-2">
             {input && <Block copy={input}><pre className={blockPre}>{input}</pre></Block>}
             {step.outputTruncated && !name && <p className="text-meta text-fg-subtle">{t("relay.clipped")}</p>}
-            <ToolSections id={step.id} sections={sections} root={root} path={(path) => link({ path })} />
+            <ToolSections id={step.id} sections={sections} roots={roots} link={link} />
           </div>
         ) : <Thought id={step.id} text={thought} />}
       </Fold>
@@ -154,10 +162,22 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
   );
 }
 
+/** 摘要和轮次状态共用。文件名与目录分开截断。 */
+export function CurrentStep({ step, roots, waiting = false }: { step: StepItem; roots: string[]; waiting?: boolean }) {
+  const files = stepFiles(step);
+  if (!files.length) return step.type === "tool" ? stepText(step, roots, waiting) : stepVerb(step);
+  return (
+    <span className="flex min-w-0">
+      <span className="shrink-0 whitespace-pre">{stepVerb(step, waiting)} </span>
+      <StepPaths files={files} roots={roots} />
+    </span>
+  );
+}
+
 export function StepsRow({ item: { id, steps } }: { item: StepsItem }) {
   const t = useT();
   const { sessionId } = useContext(ThreadContext);
-  const root = useProjectRoot(sessionId);
+  const roots = useFileRoots(sessionId);
   const [open, setOpen] = useExpanded(id);
   const awaiting = useAwaiting(sessionId);
   const { parts, icons, current } = summarizeSteps(steps);
@@ -184,7 +204,7 @@ export function StepsRow({ item: { id, steps } }: { item: StepsItem }) {
             <span className="flex min-w-24 shrink-[9999] items-center gap-1.5">
               {parts.length > 0 && <span aria-hidden>·</span>}
               <span className={cn("truncate", current.status === "running" && !waiting && "tn-shine")}>
-                {current.type === "tool" ? stepText(current, root, waiting) : stepParts(current)[0]}
+                <CurrentStep step={current} roots={roots} waiting={waiting} />
               </span>
             </span>
           )}
@@ -195,7 +215,7 @@ export function StepsRow({ item: { id, steps } }: { item: StepsItem }) {
       <Fold className={foldRowsClass}>
         {only ? <Thought id={steps[0]!.id} text={only} /> : (
           <div>
-            {steps.map((step) => <Step key={step.id} step={step} root={root} waiting={awaiting.includes(step.id)} />)}
+            {steps.map((step) => <Step key={step.id} step={step} roots={roots} waiting={awaiting.includes(step.id)} />)}
             <Collapsible.Trigger className="mt-1 flex h-row w-full items-center gap-2 border-t border-line-subtle text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
               <CaretUpIcon className="size-icon" />{t("steps.collapse")}
             </Collapsible.Trigger>
