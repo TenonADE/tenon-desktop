@@ -2,7 +2,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolKind, ToolLocation } from "@tenonade/protocol";
 import {
-  ArrowsLeftRightIcon, LightbulbIcon, CaretUpIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
+  ArrowsLeftRightIcon, LightbulbIcon, CaretRightIcon, CaretUpIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
   PencilSimpleIcon, TerminalWindowIcon, WrenchIcon,
   type Icon as IconType,
 } from "@/components/ui/icons.gen";
@@ -11,8 +11,8 @@ import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
 import { projectPath } from "@/lib/file-refs";
 import { elapsedText, kindOf, relativePath, stepFiles, stepParts, stepRunning, stepsSince, stepText, summarizeSteps, thoughtParts } from "@/lib/steps";
-import { toolSections } from "@/lib/tool-output";
-import { tenonTool } from "@/lib/tenon-tools";
+import { tenonView, toolSections } from "@/lib/tool-output";
+import { tenonToolName } from "@/lib/tenon-tools";
 import { sessionHost, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { Elapsed } from "./elapsed";
@@ -20,7 +20,7 @@ import { FileLink, rowLinkClass, useCanOpen } from "./file-link";
 import { Markdown } from "./markdown";
 import { foldRowsClass, OpenCaret, openRowClass, RowTrigger } from "./row";
 import { Fold, ThreadContext, useAwaiting, useExpanded, useProjectRoot } from "./scope";
-import { Block, blockPre, DiffCount, ToolSections } from "./sections";
+import { Block, blockPre, DiffCount, ToolSections, useToolChat } from "./sections";
 
 const ICONS: Record<ToolKind, IconType> = {
   read: FileTextIcon,
@@ -83,12 +83,17 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
   const { sessionId } = useContext(ThreadContext);
   const images = useApp(state => sessionHost(state, sessionId)?.features.sessionImages);
   const ordinary = useApp(state => sessionHost(state, sessionId)?.relayTier === "ordinary");
-  const hasInput = ordinary && step.type === "tool" && step.rawInput !== null;
+  const name = step.type === "tool" && tenonToolName(step.title);
+  const view = step.type === "tool" ? tenonView(step) : undefined;
+  const chat = useToolChat(view?.chat);
+  const hasCard = useSlice(sessionId, slice => name === "submit_topic" && step.status === "completed" &&
+    slice.items.some(item => item.type === "topicResult" && item.turnId === step.turnId && item.topicSessionId === sessionId));
+  const hasInput = ordinary && !name && step.type === "tool" && step.rawInput !== null;
   const input = open && hasInput ? JSON.stringify(step.rawInput, null, 2) : "";
-  const sections = step.type === "tool" ? toolSections(step, images) : [];
+  const sections = step.type === "tool" && !hasCard ? toolSections(step, images) : [];
   const thought = step.type === "reasoning" ? thoughtParts(step.text).body : "";
   const canOpen = hasInput || sections.length > 0 || thought !== "";
-  const [verb, detail] = stepParts(step, root, waiting);
+  const [verb, detail] = stepParts(step, root, waiting, chat.title);
   const diffs = step.type === "tool" ? step.content.filter((content) => content.type === "diff") : [];
   // 改动过的文件看 diff，其余看文件本身。
   const type = diffs.length > 0 || CHANGES.has(kind) ? "diff" : "file";
@@ -100,12 +105,23 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
     if (!canLink || !projectPath(path, root)) return text;
     return <FileLink target={type === "diff" ? { type, path } : { type, path, line }} className={rowLinkClass}>{text}</FileLink>;
   };
+  if (view?.jump && chat.open) return (
+    <div data-step={step.id} className="tn-step">
+      <button type="button" className={openRowClass} onClick={chat.open}>
+        <ToolIcon kind={kind} />
+        <span className="shrink-0 font-semibold text-fg">{verb}</span>
+        <span className="min-w-0 truncate text-link">{detail}</span>
+        <CaretRightIcon aria-hidden className="size-icon-sm shrink-0" />
+        <RowTime steps={[step]} waiting={waiting} />
+      </button>
+    </div>
+  );
   return (
     <Collapsible.Root data-step={step.id} open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen}
       className={cn("tn-step", stepRunning(step) && !waiting && "tn-step-live")}>
       <RowTrigger
         label={linked ? stepText(step, root, waiting) : undefined} open={open && canOpen}
-        title={step.type === "tool" ? tenonTool(step) ?? step.title : detail}
+        title={view ? [verb, detail].filter(Boolean).join(" ") : step.type === "tool" ? step.title : detail}
         className={openRowClass}
       >
         <ToolIcon kind={kind} failed={step.status === "failed"} />
@@ -118,7 +134,7 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
             <DiffCount additions={diffs.reduce((sum, diff) => sum + diff.additions, 0)} deletions={diffs.reduce((sum, diff) => sum + diff.deletions, 0)} />
           </span>
         )}
-        {step.status === "failed" && (
+        {step.status === "failed" && !view && (
           <span className="shrink-0 rounded-full bg-status-error-surface px-2 text-meta text-status-error">{t("steps.failedTag")}</span>
         )}
         {step.status === "cancelled" && <span className="shrink-0 text-meta text-fg-subtle">{t("steps.cancelledTag")}</span>}
@@ -129,7 +145,7 @@ function Step({ step, root, waiting }: { step: StepItem; root: string | undefine
         {step.type === "tool" ? (
           <div className="mt-0.5 mb-2 ml-after-chip space-y-2">
             {input && <Block copy={input}><pre className={blockPre}>{input}</pre></Block>}
-            {step.outputTruncated && <p className="text-meta text-fg-subtle">{t("relay.clipped")}</p>}
+            {step.outputTruncated && !name && <p className="text-meta text-fg-subtle">{t("relay.clipped")}</p>}
             <ToolSections id={step.id} sections={sections} root={root} path={(path) => link({ path })} />
           </div>
         ) : <Thought id={step.id} text={thought} />}

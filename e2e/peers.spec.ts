@@ -346,14 +346,17 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       tenon(home, "delegate", "--from", parent.id, "--id", "check", "--peer", peerB, "--runtime", runtimes[0]!.id,
         "--project", projectB.id, "--task", "需要审批：核对 B 机测试命令");
 
-      // 父卡片显示目标机、实际权限、授权档和待办数量，基线短号在任务详情里。
-      const card = page.getByRole("button", { name: "委派给 Worker · b-host" });
-      for (const text of ["等待输入", "权限：自动", "授权：协作", "待审批 1", "到 b-host 上处理"]) {
+      // 父卡片直接显示待办，权限、授权和基线在展开区。
+      const enter = page.getByRole("button", { name: "委派给 Worker · b-host" });
+      const card = page.locator("[data-reveal]", { has: enter });
+      for (const text of ["等待输入", "待审批 1", "到 b-host 上处理"]) {
         await expect(card).toContainText(text);
       }
-      const details = page.getByRole("button", { name: "任务详情" });
+      const details = card.getByRole("button", { name: /^(展开|收起)$/ });
       await expect(details).toHaveAttribute("aria-expanded", "false");
       await details.click();
+      await expect(card).toContainText("权限：自动");
+      await expect(card).toContainText("授权：协作");
       await expect(page.getByText(new RegExp(`任务起点.*${head.slice(0, 7)}`))).toBeVisible();
       await details.click();
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toHaveCount(0);
@@ -361,7 +364,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await shot(page, "peers-card-pending");
 
       // A 和 B 同时在线，点卡片直接在 B 的连接上打开，无需第二份邀请。
-      await card.click();
+      await enter.click();
       await expect(page.getByRole("dialog", { name: "连接 b-host" })).toHaveCount(0);
       await expect(nav.getByText("请 B 机核对测试命令")).toBeVisible();
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toBeVisible();
@@ -376,23 +379,23 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       // 来源条回到 A 的发起会话，回执 #1 已到。
       await back.click();
       await expect(page.locator("header")).toContainText("请 B 机核对测试命令");
-      await expect(card).toContainText("结果：完成：需要审批：核对 B 机测试命令（已收到口令）");
+      await expect(card).toContainText("完成：需要审批：核对 B 机测试命令（已收到口令）");
       await expect(card).not.toContainText("待审批");
 
       // 已配对 B：点卡片直接续聊，第二轮回执回到 A。
-      await card.click();
+      await enter.click();
       await expect(page.locator("header")).toContainText("需要审批：核对 B 机测试命令");
       await expect(back).toBeVisible();
       await send(page, "再核对一次构建命令");
       await expect(page.getByText("完成：再核对一次构建命令", { exact: true })).toBeVisible();
       await back.click();
-      await expect(card).toContainText("结果：完成：再核对一次构建命令");
+      await expect(card).toContainText("完成：再核对一次构建命令");
       await shot(page, "peers-card-receipt");
       // 密文只经过 B，A 的 daemon 数据里没有。
       expect(contains(home, SECRET, [homeB, join(home, "profile")])).toBe(false);
 
       // 单侧断线：在 B 上等审批时 B 退出。界面保留内容并置灰，禁止审批和续聊。
-      await card.click();
+      await enter.click();
       await expect(page.locator("header")).toContainText("需要审批：核对 B 机测试命令");
       await send(page, "需要审批：第三轮");
       const approve = page.getByRole("button", { name: /^本次允许/ });
@@ -415,7 +418,8 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(card).toContainText("还不知道结果");
       await expect(card).toContainText("那台电脑离线");
       await shot(page, "peers-card-unknown");
-      await page.getByRole("button", { name: "取消委派" }).click();
+      await details.click();
+      await card.getByRole("button", { name: "取消委派" }).click();
       await expect(card).toContainText("已请求取消");
       await shot(page, "peers-card-cancel-pending");
 
@@ -428,7 +432,9 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       // 桌面端重启后卡片从 daemon 恢复。
       const reopened = await start();
       await reopened.getByRole("navigation").getByText("请 B 机核对测试命令").click();
-      await expect(reopened.getByRole("button", { name: "委派给 Worker · b-host" })).toContainText("结果：");
+      const restored = reopened.locator("[data-reveal]", { has: reopened.getByRole("button", { name: "委派给 Worker · b-host" }) });
+      await restored.getByRole("button", { name: "展开", exact: true }).click();
+      await expect(restored).toContainText(/结果已交给本对话|本对话尚未确认收到结果/);
       expect(contains(home, SECRET, [homeB, join(home, "profile")])).toBe(false);
     } finally {
       await stop(b, "SIGTERM");

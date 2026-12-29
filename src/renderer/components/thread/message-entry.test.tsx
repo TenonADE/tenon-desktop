@@ -1,0 +1,117 @@
+import type { Session, UserMessageItem } from "@tenonade/protocol";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { emptySlice } from "@/state/session-reducer";
+import { useApp } from "@/state/store";
+import { MessageEntry, ReturnToMessage } from "./message-entry";
+import { expandForMatch } from "./thread";
+
+vi.mock("@/theme", () => ({}));
+
+// 静态渲染没有浏览器事件，保存按钮收到的动作，重建消息时仍按 ID 读展开状态。
+const opened = new Map<string, boolean>();
+let toggle: () => void;
+let copy: string;
+vi.mock("./scope", async load => ({
+  ...await load<typeof import("./scope")>(),
+  useExpanded: (id: string) => [opened.get(`s/${id}`) ?? false, (open: boolean) => opened.set(`s/${id}`, open)],
+  setExpanded: (sessionId: string, id: string, open: boolean) => {
+    opened.set(`${sessionId}/${id}`, open);
+  },
+}));
+vi.mock("./brief", async load => {
+  const brief = await load<typeof import("./brief")>();
+  return { ...brief, TextToggle: (props: React.ComponentProps<typeof brief.TextToggle>) => {
+    toggle = props.onClick;
+    return <brief.TextToggle {...props} />;
+  } };
+});
+vi.mock("./sections", async load => {
+  const sections = await load<typeof import("./sections")>();
+  return { ...sections, CopyButton: (props: React.ComponentProps<typeof sections.CopyButton>) => {
+    copy = props.text;
+    return <sections.CopyButton {...props} />;
+  } };
+});
+
+const initial = useApp.getInitialState().sessions;
+const parent: Session = { type: "Session", id: "p", title: "准备发布", projectId: "project", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {} };
+const item: UserMessageItem = { type: "userMessage", id: "u", turnId: "t", status: "completed", text: "第一行 @编辑\n" + "内容\n".repeat(50) + "末尾 @校对" };
+const back = vi.fn<(id: string) => void>();
+const render = (patch: Partial<UserMessageItem>) => renderToStaticMarkup(
+  <ReturnToMessage value={back}><MessageEntry sessionId="s" item={{ ...item, ...patch }} /></ReturnToMessage>,
+);
+
+beforeEach(() => {
+  useApp.getInitialState().sessions = { s: emptySlice("s"), p: { ...emptySlice("p"), session: parent } };
+  copy = "";
+});
+afterEach(() => {
+  useApp.getInitialState().sessions = initial;
+  opened.clear();
+  back.mockClear();
+});
+
+it.each([false, true])("只收正文，展开后重建仍展开，收起时回到原消息（来源卡 %s）", card => {
+  const show = () => render({
+    replyFrom: card ? "p" : undefined,
+    references: ["p"], remoteReferences: [{ peerId: "peer", sessionId: "remote", title: "远端引用" }],
+    attachments: [{ id: "a", name: "说明.txt", mimeType: "text/plain", size: 6 }],
+    startedAt: 1000, partners: [{ id: "edit", name: "编辑" }, { id: "review", name: "校对" }],
+  });
+  const html = show();
+  expect(html.includes("bg-mine")).toBe(!card);
+  expect(html).toMatch(/说明.txt.*@准备发布.*@远端引用.*data-folded="u\/text".*tn-clamp/s);
+  expect(html).toMatch(/展开全部.*@编辑.*@校对.*<time/s);
+  expect(copy).toBe(item.text);
+  toggle();
+  expect(back).not.toHaveBeenCalled();
+  const expanded = show();
+  expect(expanded).not.toContain("tn-clamp");
+  expect(expanded).toMatch(/aria-expanded="true".*收起/);
+  expect(expanded.match(/data-partner/g)).toHaveLength(2);
+  expect(copy).toBe(item.text);
+  toggle();
+  expect(back).toHaveBeenCalledWith("u");
+  expect(show()).toContain("tn-clamp");
+});
+
+it("气泡和来源卡按各自宽度估行，16 行不折叠，保留空行", () => {
+  const text = "字".repeat(600);
+  expect(render({ text })).toContain("展开全部");
+  expect(render({ text, replyFrom: "p" })).not.toContain("展开全部");
+  for (const origin of [undefined, { kind: "plugin", pluginId: "test" }] as const) {
+    expect(render({ text: "行\n".repeat(16), origin })).not.toMatch(/展开全部|tn-clamp/);
+    expect(render({ text: "首行" + "\n".repeat(16) + "末行", origin })).toContain("展开全部");
+  }
+});
+
+it.each([{ replyFrom: "p" }, { origin: { kind: "session" as const, sessionId: "p" } }])("来源图标、标题和箭头同属一个按钮，正文在外面", source => {
+  expect(render({ ...source, text: "正文" })).toMatch(/<button type="button"[^>]*>.*<svg.*来自“准备发布”.*<svg.*<\/button>.*正文/);
+});
+
+it("跨机委派还没连上来源电脑时仍可点整行去连接", () => {
+  useApp.getInitialState().sessions.s = {
+    ...emptySlice("s"), items: [item],
+    session: { ...parent, id: "s", delegatedFrom: { sessionId: "remote", delegationId: "d", peerId: "peer", deviceId: "MacBook" } },
+  };
+  expect(render({ text: "正文" })).toMatch(/<button type="button"[^>]*>.*<svg.*来自 MacBook 的委派，点击回到发起的对话.*<svg.*<\/button>.*正文/);
+});
+
+it("插入消息找不到发送对话时，来源行没有按钮和箭头", () => {
+  const missing = render({ text: "正文", origin: { kind: "session", sessionId: "unknown" } });
+  expect(missing).toContain("来自其他对话");
+  expect(missing).not.toContain("<button");
+  expect(missing.match(/<svg/g)).toHaveLength(1);
+});
+
+it("搜索命中预览以下的文字才展开，命中可见部分保留收起状态", () => {
+  const folded = { dataset: { folded: "u/text" }, getBoundingClientRect: () => ({ bottom: 200 }) };
+  const hit = (bottom: number) => ({
+    startContainer: { parentElement: { closest: () => folded } }, getBoundingClientRect: () => ({ bottom }),
+  }) as unknown as Range;
+  expect(expandForMatch("s", {} as Element, hit(60))).toBe(false);
+  expect(render({})).toContain("tn-clamp");
+  expect(expandForMatch("s", {} as Element, hit(900))).toBe(true);
+  expect(render({})).not.toContain("tn-clamp");
+});

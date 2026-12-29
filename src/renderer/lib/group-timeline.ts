@@ -1,10 +1,12 @@
 // 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件和末行。
-import type { AgentMessageItem, DelegatedFrom, ForkPoint, ReasoningItem, Session, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
+import type { AgentMessageItem, DelegatedFrom, DelegationItem, ForkPoint, ReasoningItem, Session, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
+import { tenonToolName } from "./tenon-tools";
 import type { TurnEnd, TurnTime } from "./usage";
 
 export type StepItem = ToolItem | ReasoningItem;
 export type StepsItem = { type: "steps"; id: string; steps: StepItem[] };
 export type ReplyItem = { type: "reply"; id: string; messages: AgentMessageItem[] };
+export type DelegationsItem = { type: "delegations"; id: string; turnId: string | undefined; cards: DelegationItem[] };
 /** 一轮改动的文件。 */
 export type ChangesItem = { type: "changes"; id: string; edits: ToolItem[] };
 /** 一轮的最后一行：失败原因或“已中断”、复制和分叉、用时。 */
@@ -19,7 +21,7 @@ export type TurnEndItem = {
 };
 /** 这个对话从别的对话分出的地方。inHistory 表示它在展开的前文里，不再往上展开。 */
 export type ForkItem = { type: "fork"; id: string; inHistory: boolean; turnId?: undefined };
-export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem> | StepsItem | ReplyItem | ChangesItem | TurnEndItem | ForkItem;
+export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem | DelegationItem> | StepsItem | ReplyItem | DelegationsItem | ChangesItem | TurnEndItem | ForkItem;
 
 export const hasChanges = (item: SessionItem): item is ToolItem =>
   item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
@@ -55,10 +57,21 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
   const turns = new Map<string, TurnRows>();
   let turn: TurnRows | undefined;
   // 提问由回答卡片显示，不再列出对应的工具。MCP 表单的上级是实际调用的工具，照常列出。
-  const asking = new Set(items.flatMap((item) => (item.type === "question" && !item.elicitation ? [item.parentItemId] : [])));
+  const asking = new Set<string>();
+  const delegated = new Set<string>();
+  for (const item of items) {
+    if (item.type === "question" && !item.elicitation) asking.add(item.parentItemId);
+    if (item.type === "delegation") delegated.add(item.delegation.id);
+  }
 
   for (const item of items) {
     if (asking.has(item.id)) continue;
+    // 委派卡片和调用按对话内的委派 ID 对应，失败的重试仍留在过程行。
+    if (item.type === "tool" && item.status !== "failed" && tenonToolName(item.title) === "delegate") {
+      const input = item.rawInput;
+      const id = input && typeof input === "object" && !Array.isArray(input) && input.delegationId;
+      if (typeof id === "string" && delegated.has(id)) continue;
+    }
     if (item.turnId !== undefined) {
       turn = turns.get(item.turnId);
       if (!turn) {
@@ -76,6 +89,10 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
       const last = out.at(-1);
       if (last?.type === "steps" && last.steps[0]!.turnId === item.turnId) last.steps.push(item);
       else out.push({ type: "steps", id: `steps:${item.id}`, steps: [item] });
+    } else if (item.type === "delegation") {
+      const last = out.at(-1);
+      if (last?.type === "delegations" && last.turnId === item.turnId) last.cards.push(item);
+      else out.push({ type: "delegations", id: item.id, turnId: item.turnId, cards: [item] });
     } else if (item.type === "agentMessage") {
       // 刚开始、还没有文字的回复不占行，也不打断步骤。
       if (!item.text) continue;
@@ -157,12 +174,20 @@ export function cardStarts(items: readonly ThreadItem[], sessionId: string, isWa
   });
 }
 
+/** 连续正文和委派共用第一条的行号，跳转仍定位到组内命中的条目。 */
+export function cardRowId(items: readonly ThreadItem[], id: string) {
+  const row = items.find(item =>
+    (item.type === "reply" && item.messages.some(message => message.id === id)) ||
+    (item.type === "delegations" && item.cards.some(card => card.id === id)));
+  return row?.id ?? id;
+}
+
 const same = (a: unknown, b: unknown) =>
   a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, at) => value === b[at]));
 
 /** 每次整理都会产生新的行对象，用内容判断一行有没有变，没变的行不重新渲染。 */
 export function sameRow(a: ThreadItem, b: ThreadItem): boolean {
   if (a === b) return true;
-  if (a.type !== b.type || !["steps", "reply", "changes", "turnEnd"].includes(a.type)) return false;
+  if (a.type !== b.type || !["steps", "reply", "delegations", "changes", "turnEnd"].includes(a.type)) return false;
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => same(a[key as keyof ThreadItem], b[key as keyof ThreadItem]));
 }

@@ -97,19 +97,23 @@ export function ContextSections({ sections, sessionId }: { sections: readonly Co
 /** 超过这么多行就先收起，收起后露出 6 行，见 .tn-clamp。 */
 const LONG = 9;
 
+export function TextToggle({ open, onClick }: { open: boolean; onClick(): void }) {
+  const t = useT();
+  return (
+    <Button size="sm" variant="ghost" className="mt-1 -ml-3 text-link" aria-expanded={open} onClick={onClick}>
+      {t(open ? "steps.collapse" : "brief.more")}<CaretDownIcon className={cn("transition-transform", open && "rotate-180")} />
+    </Button>
+  );
+}
+
 /** Markdown 正文，长的先收起一部分。 */
 export function LongText({ id, text }: { id: string; text: string }) {
-  const t = useT();
   const [open, setOpen] = useExpanded(`${id}/text`);
   const long = lineCount(text) > LONG;
   return (
     <div>
       <Markdown id={id} text={text} className={cn(long && !open && "tn-clamp")} />
-      {long && (
-        <Button size="sm" variant="ghost" className="mt-1 -ml-3 text-link" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {t(open ? "steps.collapse" : "brief.more")}<CaretDownIcon className={cn("transition-transform", open && "rotate-180")} />
-        </Button>
-      )}
+      {long && <TextToggle open={open} onClick={() => setOpen(!open)} />}
     </div>
   );
 }

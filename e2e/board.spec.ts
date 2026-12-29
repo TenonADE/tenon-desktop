@@ -145,24 +145,29 @@ test("模拟 daemon · 窄窗口：打开右侧边栏先收起侧栏，还放不
   });
 });
 
-test("模拟 daemon · 委派卡片显示交回的摘要，截取的标明，能展开全文；深色、窄边栏和英文都放得下", async () => {
+test("模拟 daemon · 委派卡片直接显示决定，展开看全文和遗留问题，深色、窄边栏和英文都放得下", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();
     await openTask(page, "Domo：准备 1.0 发布");
     const feed = page.getByRole("main");
-    await expect(feed.getByText("只做完一部分")).toBeVisible();
-    await expect(feed.getByText("0.8 升级没有验证")).toBeVisible();
-    await expect(feed.getByText("先发内测版，还是直接发正式版？")).toBeVisible();
-    await expect(feed.getByText("Agent 没有提交结论")).toBeVisible();
-    await expect(feed.getByText("检查过程")).toHaveCount(0);
-    await feed.getByRole("button", { name: "查看完整回复" }).first().click();
-    await expect(feed.getByRole("heading", { name: "检查过程" })).toBeVisible();
+    const upgrade = feed.locator("[data-reveal]", { hasText: "检查从 0.9 升级是否丢数据" });
+    await expect(upgrade).toContainText("需要你决定");
+    await expect(upgrade).toContainText("遗留问题 2");
+    await expect(upgrade).not.toContainText("0.8 升级没有验证");
+    await expect(upgrade).toContainText("先发内测版，还是直接发正式版？");
+    await expect(upgrade.getByText("检查过程")).toHaveCount(0);
+    await upgrade.getByRole("button", { name: "展开", exact: true }).click();
+    await expect(upgrade.getByRole("heading", { name: "检查过程" })).toBeVisible();
+    await expect(upgrade).toContainText("0.8 升级没有验证");
+    const site = feed.locator("[data-reveal]", { hasText: "核对官网下载页" });
+    await expect(site).not.toContainText("Agent 没有提交结论");
+    await site.getByRole("button", { name: "展开", exact: true }).click();
+    await expect(site).toContainText("Agent 没有提交结论");
     await shot(page, "board-summary");
 
-    // 普通任务的委派没有摘要，仍是一行回执。
+    // 普通任务没有单独的结论，直接预览回复。
     await openTask(page, "跨机委派（卡片状态）");
-    await expect(feed.getByText("结果：README 的安装步骤与 package.json 一致。")).toBeVisible();
-    await expect(feed.getByRole("button", { name: "查看完整回复" })).toHaveCount(0);
+    await expect(feed.getByText("README 的安装步骤与 package.json 一致。")).toBeVisible();
 
     await openTask(page, "Domo 协调（唤醒）");
     const grip = side(page).getByRole("separator", { name: "调整右侧边栏宽度" });
@@ -181,7 +186,7 @@ test("模拟 daemon · 委派卡片显示交回的摘要，截取的标明，能
     expect(await panel.getByRole("tabpanel").evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
     await shot(page, "board-dark-en");
     await openTask(page, "Domo：准备 1.0 发布");
-    await expect(feed.getByText("Partly finished")).toBeVisible();
+    await expect(upgrade).toContainText("Needs your decision");
     await shot(page, "board-summary-dark-en");
   });
 });
@@ -208,7 +213,9 @@ test("真实 daemon · Domo 派出的任务结束后，卡片和任务面板自�
       // 没有记账的委派，做完就归到已结束。
       const finished = group(page, "已结束");
       await expect(finished.getByRole("listitem")).toHaveText([/核对 README 中的测试命令。.*完成.*sample·本机/]);
-      await expect(page.getByRole("main").getByText("Agent 没有提交结论")).toBeVisible();
+      const row = page.locator("[data-reveal]", { has: page.getByRole("button", { name: "委派给 Lead" }) });
+      await row.getByRole("button", { name: "展开", exact: true }).click();
+      await expect(row).toContainText("Agent 没有提交结论");
       await openTask(page, "Domo 乙");
       await expect(side(page)).toContainText("还没有委派任务");
       await expect(side(page)).not.toContainText("核对 README");

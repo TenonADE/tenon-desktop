@@ -63,12 +63,12 @@ function Dispatcher({ id }: { id: string }) {
   return <span role="img" aria-label={label} title={label}><Icon aria-hidden className="mx-0.5 size-icon-sm" /></span>;
 }
 
-/** 展开或收起下级的箭头。普通对话的在图标前面，由 style 定位；Domo 的在名字后面。 */
-export function FoldArrow({ open, label, toggle, className, style }: { open: boolean; label: string; toggle(): void; className?: string; style?: CSSProperties }) {
+/** 图标前面展开或收起下级的箭头。 */
+export function FoldArrow({ open, label, toggle, style }: { open: boolean; label: string; toggle(): void; style: CSSProperties }) {
   return (
     <button
       type="button" aria-label={label} aria-expanded={open} onClick={toggle} style={style}
-      className={cn("absolute flex h-4 w-3 items-center justify-center rounded-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus", className)}
+      className="absolute flex h-4 w-3 items-center justify-center rounded-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
     >
       <Chevron open={open} className="size-2.5" />
     </button>

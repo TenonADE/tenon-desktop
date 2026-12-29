@@ -87,6 +87,26 @@ test("任务过程 · 展开记忆更新能查看写入的正文和所属项目"
   });
 });
 
+test("任务过程 · 工具列表能展开，错误只写原因，读对话从标题进入", async () => {
+  await withDesktop("mock", async start => {
+    const page = await start();
+    await send(page, "查看工具结果");
+    const thread = feed(page);
+    await expect(thread.getByText("检查结束，消息没有发出。")).toBeVisible();
+    await thread.getByRole("button", { name: /搜索记忆.*查看对话内容/ }).click();
+    const steps = thread.locator(".tn-step");
+    await steps.getByRole("button", { name: /搜索记忆.*版本.*6 条/ }).click();
+    await expect(steps.getByText("发布前检查版本")).toHaveCount(0);
+    await steps.getByRole("button", { name: "还有 1 条" }).click();
+    await expect(steps.getByText("发布前检查版本")).toBeVisible();
+    await steps.getByRole("button", { name: /给对话发消息.*没有发出/ }).click();
+    await expect(steps.getByText("Access denied")).toBeVisible();
+    await expect(thread).not.toContainText(/PluginToolResult|CommandError|省略对话原文/);
+    await steps.getByRole("button", { name: /查看对话内容.*受托：核对 README 测试命令.*“README”/ }).click();
+    await expect(page.getByRole("heading", { name: "受托：核对 README 测试命令" })).toBeVisible();
+  });
+});
+
 test("任务过程 · 贴底展开再收起整组工具时，摘要逐帧留在原位", async () => {
   await withDesktop("mock", async (start) => {
     const page = await start();

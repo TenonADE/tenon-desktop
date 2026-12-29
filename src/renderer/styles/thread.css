@@ -86,11 +86,14 @@
   --tn-surface-field: var(--tn-surface-raised);
 }
 
-/* 收起的长文：露出 6 行，末尾渐隐。 */
+/* 收起的长文末尾渐隐，消息保留 10 行，其他卡片保留 6 行。 */
 .tn-clamp {
   max-height: 6lh;
   overflow: hidden;
   mask: linear-gradient(#000 60%, transparent);
+}
+.tn-clamp[data-message-text] {
+  max-height: 10lh;
 }
 
 /* 上下边缘渐隐，滚到头的那一边不渐隐。 */

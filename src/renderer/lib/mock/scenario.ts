@@ -430,13 +430,26 @@ function liveReply(text: string): Step[] {
       { say: "已更新左侧栏偏好。" },
     ];
   }
+  if (text.includes("查看工具结果")) {
+    const matches = ["构建", "测试", "审查", "备份", "安装", "发布"].map(id => ({ id, lines: [id + "前检查版本"] }));
+    return [
+      { tool: "other", title: "tenon / memory_search", input: { keyword: "版本" }, ms: 100,
+        output: JSON.stringify({ type: "PluginToolResult", text: JSON.stringify(matches) }) },
+      { tool: "other", title: "tenon__read_session", input: { sessionId: "s-worker", query: "README" }, ms: 100,
+        output: JSON.stringify({ items: [{ excerpt: "省略对话原文" }] }) },
+      { tool: "other", title: "tenon / send_message", input: { sessionId: "s-worker", text: "继续检查" }, fail: true, ms: 100,
+        output: JSON.stringify({ type: "CommandError", code: "PermissionDenied", message: "Access denied" }) },
+      { say: "检查结束，消息没有发出。" },
+    ];
+  }
   // 用来看 Tenon 自己的工具和用户装的 MCP 工具怎么显示。
   if (text.includes("内部工具")) {
     return [
-      { tool: "other", title: "mcp__tenon__delegate", input: { task: "核对测试" }, output: "{}", ms: 100 },
-      { tool: "other", title: "mcp__tenon__task", input: { op: "list" }, output: "{}", ms: 100 },
+      { tool: "other", title: "mcp__tenon__delegate", input: { task: "核对测试" }, output: JSON.stringify({ type: "Delegation", id: "d1" }), ms: 100 },
+      { tool: "other", title: "mcp__tenon__task", input: { op: "list" }, ms: 100,
+        output: JSON.stringify({ type: "PluginToolResult", text: JSON.stringify({ tasks: [{ title: "核对测试", closed: false }] }) }) },
       { say: "任务派出去了，再补一句说明。" },
-      { tool: "other", title: "mcp__tenon__send_message", input: { text: "先跑单测" }, output: "{}", ms: 100 },
+      { tool: "other", title: "mcp__tenon__send_message", input: { sessionId: "s-worker", text: "先跑单测" }, output: JSON.stringify({ type: "Ok" }), ms: 100 },
       { tool: "other", title: "mcp__github__create_issue", input: { title: "补用例" }, output: "#12", ms: 100 },
       { tool: "other", title: "mcp__github__create_issue", input: { repo: "tenon/desktop", title: "补一条断线重连的用例", labels: ["test"] }, output: "#13", ms: 100,
         approval: "在 GitHub 上新建一条 issue" },

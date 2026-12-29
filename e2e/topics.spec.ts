@@ -51,7 +51,7 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的 Agent
     // 按钮在总管设置左边。
     const [left, right] = await Promise.all([openTopicButton(page), header(page).getByRole("button", { name: "Domo 设置" })].map((at) => at.boundingBox()));
     expect(left!.x).toBeLessThan(right!.x);
-    await expect(row(page, AGENT)).toContainText("5 个话题");
+    await expect(topics(page)).toHaveText("5 个话题");
     await openTopicButton(page).click();
     await expect(page.getByRole("heading", { name: "想把哪件事聊清楚？" })).toBeVisible();
     await expect(input(page)).toBeFocused();
@@ -73,7 +73,7 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的 Agent
     await page.setViewportSize({ width: 1280, height: 820 });
     // 没发就离开，不会留下空话题。
     await header(page).getByRole("button", { name: AGENT }).click();
-    await expect(row(page, AGENT)).toContainText("5 个话题");
+    await expect(topics(page)).toHaveText("5 个话题");
 
     await openTopicButton(page).click();
     await main.getByRole("button", { name: /^Opus/ }).click();
@@ -82,7 +82,7 @@ test("模拟 daemon · 开话题：先是新话题页，沿用主对话的 Agent
     await send(page, "域名要不要换？");
     await expect(page.getByText("从主对话开出")).toBeVisible();
     await expect(page.getByText(/先对齐目标/)).toBeVisible();
-    await expect(row(page, AGENT)).toContainText("6 个话题");
+    await expect(topics(page)).toHaveText("6 个话题");
     await expect(header(page).getByText("Codex")).toBeVisible();
     await expect(openTopicButton(page)).toHaveCount(0);
     // 话题里没有分出，也不能整理上下文。
@@ -104,7 +104,7 @@ test("模拟 daemon · 从消息开话题：主对话忙时也可以，普通任
     await page.keyboard.press("Enter");
     await expect(page.getByText("从主对话开出")).toBeInViewport();
     await expect(header(page).getByRole("heading", { name: "新话题" })).toBeVisible();
-    await expect(row(page, AGENT)).toContainText("6 个话题");
+    await expect(topics(page)).toHaveText("6 个话题");
     // 收起话题，剩下的“再显示 n 个”才是任务列表的。
     await topics(page).click();
     // 正打开的话题仍留一行。
@@ -152,7 +152,7 @@ test("模拟 daemon · 侧栏：默认收起，先列 3 个，收起时看得到
     await row(page, "埋点口径").hover();
     await nav(page).getByRole("button", { name: "“埋点口径”的更多操作" }).click();
     await page.getByRole("menuitem", { name: "归档" }).click();
-    await expect(row(page, AGENT)).toContainText("4 个话题");
+    await expect(topics(page)).toHaveText("4 个话题");
     await page.keyboard.press("ControlOrMeta+k");
     await expect(page.getByRole("dialog", { name: "搜索对话、消息、项目和操作" }).getByRole("combobox")).toBeFocused();
     await page.keyboard.type("图标风格");
@@ -187,7 +187,7 @@ test("模拟 daemon · Domo 提议：选 Agent，单项失败不影响其他项�
     await shots(page, "proposal-failed");
     await page.getByRole("button", { name: "开始“旧内容去留”" }).click();
     await expect(item(page, "旧内容去留")).toContainText("已开始");
-    await expect(row(page, AGENT)).toContainText("8 个话题");
+    await expect(topics(page)).toHaveText("8 个话题");
     await first.getByRole("button").click();
     await expect(header(page).getByRole("heading", { name: "定价页怎么写" })).toBeVisible();
     await expect(header(page).getByText("Codex")).toBeVisible();
@@ -286,7 +286,7 @@ test("模拟 daemon · 快满提醒：可以接着开新话题并归档当前，
     await hint.getByRole("button", { name: "开新话题并归档当前" }).click();
     await expect(page.getByText("从主对话开出")).toBeVisible();
     await expect(header(page).getByRole("heading", { name: title })).toHaveCount(0);
-    await expect(row(page, AGENT)).toContainText("5 个话题");
+    await expect(topics(page)).toHaveText("5 个话题");
     await expect(nav(page).getByText(title)).toHaveCount(0);
   });
 });
