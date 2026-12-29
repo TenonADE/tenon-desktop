@@ -99,7 +99,7 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       const before = received(parent.id);
       daemon.send("finish");
       await expect.poll(() => received(next.id).length).toBe(2);
-      expect(received(next.id)[1]).toContain('<tenon-event kind="receipt">');
+      expect(received(next.id)[1]).toContain('<tenon-event kind="receipt" ');
       expect(received(next.id)[1]).toContain("完成：核对构建脚本，等通知再交回。");
       await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
       await carried.getByRole("button", { name: "打开原对话" }).click();

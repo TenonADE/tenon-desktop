@@ -19,7 +19,7 @@ const icons = {
   "approval-required": ShieldIcon, "auto-accept-edits": PencilSimpleIcon, auto: ShieldCheckIcon, "full-access": ShieldWarningIcon, plan: EyeIcon,
 } satisfies Record<Mode, unknown>;
 
-const chosen = (config: SessionConfig): Mode | "" => config.planMode ? "plan" : config.permissionMode ?? "";
+const chosen = (config: SessionConfig): Mode | undefined => config.planMode ? "plan" : config.permissionMode;
 
 /** “完全访问”确认过一次就不再问，记在客户端本地。 */
 const CONFIRMED_KEY = "tenon:full-access-confirmed";
@@ -41,7 +41,7 @@ export function PermissionMenu() {
 /** 选权限。常驻显示当前这一档，完全访问标红。开着自动批准时后面多一个图标，完全访问时一起标红，其他档是绿色。提示和读屏名称里写明。 */
 export function PermissionField({ runtime, config, unset, cycle, note, unattended, onChange }: {
   runtime: Runtime; config: SessionConfig;
-  /** 没选时不跟随 Agent 的默认档，改按这里写明的规则。 */
+  /** 可以不选，不选时按这里写明的规则。 */
   unset?: { label: string; hint: string };
   /** 能用 ⇧Tab 切换。 */
   cycle?: boolean;
@@ -51,11 +51,11 @@ export function PermissionField({ runtime, config, unset, cycle, note, unattende
   const [confirming, setConfirming] = useState(false);
   const modes = modesOf(runtime);
   if (modes.length === 0 && !unattended) return null;
-  const mode = unset ? chosen(config) || undefined : modeOf(config, runtime);
-  const label = unset && !mode ? unset.label : modeLabel(mode);
+  const mode = unset ? chosen(config) : modeOf(config, runtime);
+  // 没有档位的 Agent 只剩自动批准可选。
+  const label = mode ? modeLabel(mode) : unset?.label ?? t("mode.title");
   const full = unattended?.on ? `${label} · ${t("session.unattended")}` : label;
   const Icon = mode ? icons[mode] : SlidersHorizontalIcon;
-  const fallback = runtime.capabilities.defaultPermissionMode;
 
   const pick = (value: Mode | "") => {
     if (value === "full-access" && mode !== value && !localStorage.getItem(CONFIRMED_KEY)) setConfirming(true);
@@ -95,9 +95,8 @@ export function PermissionField({ runtime, config, unset, cycle, note, unattende
           <div className="flex min-w-68 justify-between px-2 pt-1.5 pb-1 text-meta text-fg-subtle">
             <span>{t("mode.title")}</span>{cycle && <span>{t("mode.shortcut")}</span>}
           </div>
-          <MenuRadioGroup value={chosen(config)} onValueChange={pick}>
-            {item("", SlidersHorizontalIcon, unset?.label ?? t(fallback ? "mode.default" : "mode.native"),
-              unset?.hint ?? (fallback ? t("mode.defaultHint", { mode: modeLabel(fallback) }) : t("mode.nativeHint")))}
+          <MenuRadioGroup value={mode ?? ""} onValueChange={pick}>
+            {unset && item("", SlidersHorizontalIcon, unset.label, unset.hint)}
             {modes.map((value) => item(value, icons[value], modeLabel(value), t(`mode.${value}Hint`)))}
           </MenuRadioGroup>
           {note && <p className="px-2 pt-0.5 pb-1 text-meta text-fg-subtle">{note}</p>}

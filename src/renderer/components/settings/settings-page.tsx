@@ -12,17 +12,17 @@ import { useEscape } from "@/components/use-escape";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
-import { loadAgentApproval, loadGlobalDelegationTools, setGlobalDelegationTools, setPage } from "@/state/actions";
+import { setPage } from "@/state/actions";
 import { openFeedback } from "@/state/feedback";
 import { reopenOnboarding } from "@/state/onboarding";
 import { useShell, type SettingsDetail, type SettingsSection } from "@/state/shell";
-import { LOCAL_HOST, type HostState } from "@/state/store";
+import { LOCAL_HOST } from "@/state/store";
 import type { MessageKey } from "../../../shared/i18n";
-import { AgentApprovalSettings } from "./agent-approval-settings";
 import { AppearanceSettings } from "./appearance-settings";
 import { BackgroundSetting } from "./background-setting";
 import { ComputersPanel } from "./computers-panel";
 import { ContextSetting } from "./context-setting";
+import { DelegationSettings } from "./delegation-settings";
 import { ComputerSelect, OfflineBanner, SettingsGroup, SettingsRow, useSettingComputer } from "./group";
 import { InstructionSetting } from "./instruction-setting";
 import { LanguageRow } from "./language-setting";
@@ -99,29 +99,6 @@ function Shortcuts() {
           </li>
         ))}
       </ul>
-    </SettingsGroup>
-  );
-}
-
-function Delegation({ host }: { host: HostState }) {
-  const t = useT();
-  const { id, features: { agentApproval } } = host;
-  const online = host.connection.status === "open";
-  useEffect(() => {
-    if (!online) return;
-    void loadGlobalDelegationTools(id);
-    if (agentApproval) void loadAgentApproval(id);
-  }, [id, online, agentApproval]);
-  return (
-    <SettingsGroup title={t("settings.delegationGroup")}>
-      <Toggle
-        label={t("settings.delegationTools")}
-        description={t("settings.delegationToolsDesc")}
-        checked={host.globalDelegationTools}
-        disabled={!online}
-        onChange={(enabled) => void setGlobalDelegationTools(id, enabled)}
-      />
-      <AgentApprovalSettings host={host} disabled={!online} />
     </SettingsGroup>
   );
 }
@@ -289,7 +266,7 @@ export function SettingsPage() {
     body = (
       <>
         {!online && <OfflineBanner name={host.name} />}
-        <Delegation host={host} />
+        <DelegationSettings host={host} />
         {contextRefresh && <ContextSetting host={host} />}
       </>
     );

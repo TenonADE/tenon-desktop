@@ -86,7 +86,7 @@ it("仅来源电脑（无 host、有 grant、outboundRegistered=false）不显�
     state: "offline", outboundEnabled: false, outboundRegistered: false, features: { peerBinding: true },
   };
   const grant: PeerGrant = {
-    type: "PeerGrant", peerId: "peer-source", enabled: true, access: "collaborate", projectOverrides: [], policyRevision: 1,
+    type: "PeerGrant", peerId: "peer-source", enabled: true, access: "full", projectOverrides: [], policyRevision: 1,
   };
   const html = renderToStaticMarkup(
     <ComputerDetail id="peer-source" peer={peer} grant={grant} onGrantChange={() => {}} onBack={() => {}} />,
@@ -95,6 +95,9 @@ it("仅来源电脑（无 host、有 grant、outboundRegistered=false）不显�
   expect(html).toContain("本机未连接这台电脑");
   expect(html).toContain("添加电脑");
   expect(html).toContain("它向本机委派任务（它 → 我）");
+  expect(html).toContain("允许 B 机 向本机委派任务");
+  expect(html).toContain("不能把它和系统隔开");
+  expect(html).not.toMatch(/radio|combobox/);
   expect(html).not.toContain("向此电脑委派任务");
   expect(html).not.toContain("移除连接");
 });

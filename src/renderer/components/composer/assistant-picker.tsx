@@ -305,9 +305,12 @@ export function AssistantOptions({ hostId, picked, runtime, config, modelOnly, r
   const t = useT();
   const [enabling, setEnabling] = useState<RuntimeChoice>();
   const showRemotes = remotes && !!onPick;
+  const peers = useApp((state) => state.hosts[hostId]!.peers);
+  // 目录只含在线的电脑，peers 变了就重新读。
   useEffect(() => {
     if (showRemotes) void loadRemoteRuntimes(hostId);
-  }, [hostId, showRemotes]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [hostId, showRemotes, peers]);
 
   return (
     <>

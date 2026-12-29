@@ -1,4 +1,4 @@
-import type { ApprovalItem, QuestionBatchItem, Command, DelegationItem, PeerFeatures, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
+import type { ApprovalItem, QuestionBatchItem, Command, DelegationItem, PeerFeatures, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { DesktopBridge, PendingPeer, Route } from "../../shared/bridge";
 import { toastManager } from "../components/ui/toast";
@@ -549,25 +549,21 @@ function pairingBridge(pending?: PendingPeer) {
   return bridge;
 }
 
-it("同一来源的授权串行取最新版本，单次失败不拦住下一次修改", async () => {
+it("同一来源的授权按点击顺序逐个修改，单次失败不拦住下一次", async () => {
   stopClients();
-  let grant: PeerGrant = { type: "PeerGrant", peerId: B, enabled: true, access: "full", projectOverrides: [], policyRevision: 0 };
+  const seen: (boolean | undefined)[] = [];
   local = machine("A", "claude", {
-    GetPeerGrant: () => grant,
-    SetPeerGrant: ({ projectOverrides }) => {
-      if (projectOverrides?.some(item => item.projectId === "gone")) throw commandError("NotFound", "Unknown project");
-      return grant = { ...grant, projectOverrides: projectOverrides!, policyRevision: grant.policyRevision + 1 };
+    SetPeerGrant: ({ enabled }) => {
+      seen.push(enabled);
+      if (seen.length === 2) throw commandError("NotFound", "Unknown delegation source");
+      return { type: "PeerGrant", peerId: B, enabled: enabled!, access: "full", projectOverrides: [], policyRevision: seen.length };
     },
   });
   startClients(true);
   await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("open"));
-  const limit = (projectId: string) => setPeerGrant(B, ({ projectOverrides }) => ({
-    projectOverrides: [...projectOverrides, { projectId, access: "read-only" }],
-  }));
-  const results = await Promise.allSettled([limit("one"), limit("gone"), limit("two")]);
+  const results = await Promise.allSettled([false, true, false].map((enabled) => setPeerGrant(B, enabled)));
   expect(results.map(item => item.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
-  expect(grant.projectOverrides.map(item => item.projectId)).toEqual(["one", "two"]);
-  expect(requests(local, "GetPeerGrant")).toHaveLength(3);
+  expect(seen).toEqual([false, true, false]);
 });
 
 it("登记已生效但回包前断线，补做保留此后手动关闭的出站", async () => {

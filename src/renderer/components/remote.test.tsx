@@ -54,7 +54,7 @@ it("权限按钮同时写明这一档和自动批准，不能选档的 Agent 也
   const config = { permissionMode: "full-access" as const };
   expect(show({ config })).toContain('aria-label="完全访问"');
   expect(show({ config, unattended: true })).toContain('aria-label="完全访问 · 自动批准"');
-  expect(show({ unattended: true }, [{ ...local, capabilities: { ...capabilities, permissionModes: [] } }])).toContain('aria-label="跟随 Agent · 自动批准"');
+  expect(show({ unattended: true }, [{ ...local, capabilities: { ...capabilities, permissionModes: [] } }])).toContain('aria-label="权限 · 自动批准"');
 });
 
 describe("在其他电脑上运行的会话", () => {

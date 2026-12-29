@@ -55,9 +55,7 @@ const daemon = await startDaemon({ builtins, drivers: [{
     nativeRemoteExec: false, permissionRequest: true, subSessions: false, usageReport: false,
     reasoning: false, plan: false, planMode: false, subagents: false, fork: false,
     contextCompaction: false, imageInput: false,
-    // 发起会话的权限必须可判定，目标机受托会话按协作档取 auto。
     permissionModes: role === "lead" ? ["approval-required", "auto", "full-access"] : ["approval-required", "auto"],
-    ...(role === "lead" ? { defaultPermissionMode: "full-access" } : {}),
   },
   async startSession() { return session(); },
   async resumeSession(_, id) { return session(id); },

@@ -5,7 +5,7 @@ import { create } from "zustand";
 import type {
   ImportableSession,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -1077,16 +1077,10 @@ export async function getPeerGrant(peerId: string): Promise<PeerGrant | null> {
   }
 }
 
-export function setPeerGrant(
-  peerId: string, update: (grant: PeerGrant) => Omit<SetPeerGrant, "type" | "peerId">,
-): Promise<PeerGrant> {
+export const setPeerGrant = (peerId: string, enabled: boolean): Promise<PeerGrant> => {
   const local = clientFor(LOCAL_HOST);
-  return writePeer(peerId, async () => {
-    // projectOverrides 整表替换，每次都按后台服务的最新授权计算。
-    const grant = await local.request({ type: "GetPeerGrant", peerId });
-    return local.request({ type: "SetPeerGrant", peerId, ...update(grant) });
-  });
-}
+  return writePeer(peerId, () => local.request({ type: "SetPeerGrant", peerId, enabled }));
+};
 
 export async function forgetPeer(peerId: string): Promise<void> {
   const c = clientFor(LOCAL_HOST);
@@ -1265,7 +1259,7 @@ function handoffConfig(id: string, runtimeId: string, remote?: RemoteTarget): Se
   const runtime = hostRuntime(sessionHost(state, id)!, runtimeId, remote?.peerId);
   if (!runtime) return {};
   const mode = carryMode(runtime, sessionConfig(state, id).permissionMode);
-  return isPlain(state, id) ? { ...mode, ...lastConfig(runtime) } : { ...lastModel(runtime), ...mode };
+  return isPlain(state, id) ? lastConfig(runtime, mode) : { ...lastModel(runtime), ...mode };
 }
 
 /** 记下选好的 Agent 和配置，每次改动都换一个请求 ID。 */
@@ -1769,43 +1763,21 @@ export const setAvatar = (sessionId: string, avatar: AvatarUpdate | null) => set
 
 export async function loadGlobalDelegationTools(hostId: string): Promise<void> {
   try {
-    const { enabled } = await clientFor(hostId).request({ type: "GetGlobalDelegationTools" });
-    updateHost(hostId, { globalDelegationTools: enabled });
+    const { enabled, requireApproval } = await clientFor(hostId).request({ type: "GetGlobalDelegationTools" });
+    updateHost(hostId, { globalDelegationTools: enabled, requireApproval });
   } catch (error) {
     toastError(t("error.readDelegationTools"), errorText(error));
   }
 }
 
-export async function setGlobalDelegationTools(hostId: string, enabled: boolean): Promise<void> {
+export async function setGlobalDelegationTools(hostId: string, change: { enabled: boolean; requireApproval?: boolean }): Promise<void> {
   try {
-    const result = await clientFor(hostId).request({ type: "SetGlobalDelegationTools", enabled });
-    updateHost(hostId, { globalDelegationTools: result.enabled });
+    const { enabled, requireApproval } = await clientFor(hostId).request({ type: "SetGlobalDelegationTools", ...change });
+    updateHost(hostId, { globalDelegationTools: enabled, requireApproval });
   } catch (error) {
     toastError(t("error.setDelegationTools"), errorText(error));
   }
 }
-
-/** 读取或修改上级 agent 审批开关。无权限时开关只读，其他失败弹出提示。 */
-async function agentApprovalRequest(hostId: string, command: { type: "GetAgentApproval" } | { type: "SetAgentApproval"; sessions: boolean; superAgent: boolean }): Promise<void> {
-  const current = useApp.getState().hosts[hostId]?.agentApproval;
-  try {
-    const { sessions, superAgent } = await clientFor(hostId).request(command);
-    updateHost(hostId, { agentApproval: { sessions, superAgent, readOnly: false } });
-  } catch (error) {
-    if (errorCode(error) === "PermissionDenied") {
-      updateHost(hostId, { agentApproval: { sessions: current?.sessions ?? false, superAgent: current?.superAgent ?? true, readOnly: true } });
-    } else {
-      toastError(t(command.type === "GetAgentApproval" ? "error.readAgentApproval" : "error.setAgentApproval"), errorText(error));
-    }
-  }
-}
-
-export const loadAgentApproval = (hostId: string) => agentApprovalRequest(hostId, { type: "GetAgentApproval" });
-
-export const setAgentApproval = (hostId: string, change: Partial<{ sessions: boolean; superAgent: boolean }>) => {
-  const { sessions = false, superAgent = true } = { ...useApp.getState().hosts[hostId]?.agentApproval, ...change };
-  return agentApprovalRequest(hostId, { type: "SetAgentApproval", sessions, superAgent });
-};
 
 /** 打开主区的整页；传 undefined 回到刚才的任务或没发出的草稿。 */
 export function setPage(page: AppState["page"]): void {
