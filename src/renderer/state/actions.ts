@@ -5,7 +5,7 @@ import { create } from "zustand";
 import type {
   ImportableSession,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPeerGrant, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -1074,16 +1074,10 @@ export async function getPeerGrant(peerId: string): Promise<PeerGrant | null> {
   }
 }
 
-export function setPeerGrant(
-  peerId: string, update: (grant: PeerGrant) => Omit<SetPeerGrant, "type" | "peerId">,
-): Promise<PeerGrant> {
+export const setPeerGrant = (peerId: string, enabled: boolean): Promise<PeerGrant> => {
   const local = clientFor(LOCAL_HOST);
-  return writePeer(peerId, async () => {
-    // projectOverrides 整表替换，每次都按后台服务的最新授权计算。
-    const grant = await local.request({ type: "GetPeerGrant", peerId });
-    return local.request({ type: "SetPeerGrant", peerId, ...update(grant) });
-  });
-}
+  return writePeer(peerId, () => local.request({ type: "SetPeerGrant", peerId, enabled }));
+};
 
 export async function forgetPeer(peerId: string): Promise<void> {
   const c = clientFor(LOCAL_HOST);
@@ -1262,7 +1256,7 @@ function handoffConfig(id: string, runtimeId: string, remote?: RemoteTarget): Se
   const runtime = hostRuntime(sessionHost(state, id)!, runtimeId, remote?.peerId);
   if (!runtime) return {};
   const mode = carryMode(runtime, sessionConfig(state, id).permissionMode);
-  return isPlain(state, id) ? { ...mode, ...lastConfig(runtime) } : { ...lastModel(runtime), ...mode };
+  return isPlain(state, id) ? lastConfig(runtime, mode) : { ...lastModel(runtime), ...mode };
 }
 
 /** 记下选好的 Agent 和配置，每次改动都换一个请求 ID。 */

@@ -1,4 +1,4 @@
-import type { Runtime, SessionConfig } from "@tenonade/protocol";
+import type { PermissionMode, Runtime, SessionConfig } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import {
   choiceLabel, completeConfig, listedModels, mergeConfig, modeOf, modesOf, nextMode, optionLabel, sameConfig, startConfig, withMode, withModel, withOption,
@@ -6,7 +6,7 @@ import {
 
 const effort = (...ids: string[]) => ({ type: "select" as const, id: "effort", label: "Reasoning effort", options: ids.map((id) => ({ id, label: id })) as [{ id: string; label: string }] });
 const runtime = {
-  capabilities: { permissionModes: ["approval-required", "auto-accept-edits", "auto", "full-access"], planMode: true, defaultPermissionMode: "auto" },
+  capabilities: { permissionModes: ["approval-required", "auto-accept-edits", "auto", "full-access"], planMode: true, defaultPermissionMode: "full-access" },
   models: [
     { id: "big", label: "Big", optionDescriptors: [effort("low", "high", "max"), { type: "boolean", id: "fast", label: "Fast mode" }] },
     { id: "small", label: "Small", optionDescriptors: [effort("low", "high")] },
@@ -21,6 +21,12 @@ describe("权限", () => {
     expect(seen).toEqual(["auto", "plan", "approval-required", "auto-accept-edits", "auto", "plan", "approval-required"]);
     expect(nextMode(modes, "full-access")).toBe("approval-required");
     expect(nextMode(["full-access"], undefined)).toBeUndefined();
+  });
+
+  it("没选过时显示具体一档：优先自动，其次编辑前询问，只有一档的用那一档，没有档位的不显示", () => {
+    const mode = (...permissionModes: PermissionMode[]) => modeOf({}, { ...runtime, capabilities: { ...runtime.capabilities, permissionModes } });
+    expect([mode("approval-required", "auto", "full-access"), mode("approval-required", "full-access"), mode("full-access"), mode()])
+      .toEqual(["auto", "approval-required", "full-access", undefined]);
   });
 
   it("进计划模式保留原来的权限档，离开时换成新选的", () => {
@@ -45,9 +51,9 @@ describe("模型和选项", () => {
     const saved: SessionConfig = { ...config, permissionMode: "full-access", planMode: true };
     expect(startConfig(runtime, saved)).toEqual(saved);
     expect(startConfig(runtime, { ...saved, modelId: "gone" })).toEqual(saved);
-    expect(startConfig({ ...runtime, defaultModelId: "small" }, { modelId: "gone" })).toEqual({ modelId: "small", options: { effort: "low" } });
+    expect(startConfig({ ...runtime, defaultModelId: "small" }, { modelId: "gone" })).toEqual({ modelId: "small", options: { effort: "low" }, permissionMode: "auto" });
     const limited = { ...runtime, capabilities: { ...runtime.capabilities, permissionModes: ["auto" as const], planMode: false } };
-    expect(startConfig(limited, saved)).toEqual(config);
+    expect(startConfig(limited, saved)).toEqual({ ...config, permissionMode: "auto" });
   });
 
   it("已有对话补全实际会用的模型和深度，不知道默认模型时不猜", () => {

@@ -98,9 +98,9 @@ export function ManagedRow({ form: { host, projectIds, remoteProjects, change } 
 
 export function ModeRow({ form: { assistant: { runtime, config }, changeConfig } }: { form: AgentForm }) {
   const t = useT();
-  return (
+  return runtime && modesOf(runtime).length > 0 && (
     <SettingsRow label={t("mode.title")}>
-      {runtime && modesOf(runtime).length ? <PermissionField runtime={runtime} config={config} onChange={changeConfig} /> : <span className="text-fg-muted">{t("mode.native")}</span>}
+      <PermissionField runtime={runtime} config={config} onChange={changeConfig} />
     </SettingsRow>
   );
 }

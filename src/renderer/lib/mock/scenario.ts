@@ -993,7 +993,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       type: "Delegation", id, rootSessionId: remote, parentSessionId: remote, childSessionId: "remote-" + id, depth: 1,
       deviceId: "b-host", runtimeId: "b-host:codex:work", projectId: "p-remote", state: "running", revision: 0,
       targetPeerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", parentDeviceId: device.id, rootDeviceId: device.id,
-      permissionMode: "auto", effectiveAccess: "collaborate",
+      permissionMode: "auto",
       base: { type: "Branch", value: "main", resolvedCommit: "4f2a9c1e0b7d3a6f5e8c2b1d0a9f8e7d6c5b4a39" },
       ...fields,
     };
@@ -1011,7 +1011,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     { pending: [ref("a1", "approval"), ref("q1", "question"), ref("a2", "approval")] });
   remoteCard("build", "在 b-host 上运行 pnpm build。", { state: "unknown" }, { reason: "Remote connection lost" });
   remoteCard("lint", "在 b-host 上运行 pnpm lint。", { state: "unknown", cancelPending: true });
-  remoteCard("docs", "核对 README 的安装步骤。", { state: "completed", revision: 2, effectiveAccess: "full", permissionMode: "full-access" }, {
+  remoteCard("docs", "核对 README 的安装步骤。", { state: "completed", revision: 2, permissionMode: "full-access" }, {
     receipt: { turnId: "t2", revision: 2, status: "completed", text: "README 的安装步骤与 package.json 一致。" },
   });
   d.endTurn(remote, remoteTurn.id, "completed");

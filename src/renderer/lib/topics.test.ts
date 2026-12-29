@@ -1,7 +1,7 @@
 import type { PermissionMode, Runtime, SessionConfig } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { itemsOf, MockDaemon } from "./mock/mock-daemon";
-import { carryMode, latestRevision, proposalConfig } from "./topics";
+import { carryMode, latestRevision } from "./topics";
 
 const runtime = (id: string, permissionModes: PermissionMode[], defaultPermissionMode?: PermissionMode): Runtime => ({
   type: "Runtime", id, harness: id, deviceId: "d", accountId: "a", status: "ready", models: [],
@@ -12,12 +12,6 @@ describe("话题的配置", () => {
   it("换 Agent 时只带权限，不支持就用它的默认", () => {
     expect(carryMode(runtime("r", ["approval-required", "auto"]), "auto")).toEqual({ permissionMode: "auto" });
     expect(carryMode(runtime("r", ["approval-required"]), "auto")).toEqual({});
-  });
-
-  it("总管提议的话题先用同一档，没有就取不高于主对话的最高一档，都高于就不能选", () => {
-    expect(proposalConfig(runtime("r", ["approval-required", "auto", "full-access"]), "auto")).toEqual({ permissionMode: "auto" });
-    expect(proposalConfig(runtime("r", ["approval-required", "full-access"]), "auto")).toEqual({ permissionMode: "approval-required" });
-    expect(proposalConfig(runtime("r", ["full-access"], "full-access"), "auto")).toBeUndefined();
   });
 });
 
@@ -58,11 +52,8 @@ describe("模拟 daemon 的话题", () => {
     expect(proposed()).toEqual([id, undefined]);
   });
 
-  it("总管提议的话题权限不能高于主对话，用户自己开的可以", () => {
-    const { daemon, main, open } = setup();
-    const full = { runtimeId: "full", config: { permissionMode: "full-access" as const } };
-    expect(() => open("two", full)).toThrow("不能高于主对话");
-    expect(daemon.openTopic({ sessionId: main, ...full }).runtimeId).toBe("full");
+  it("总管提议的话题可以用更高的权限", () => {
+    expect(setup().open("two", { runtimeId: "full", config: { permissionMode: "full-access" } }).runtimeId).toBe("full");
   });
 
   it("接着旧话题开新话题时可以同时归档旧的，旧话题忙时不行", () => {

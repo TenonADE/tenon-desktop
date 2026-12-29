@@ -1,4 +1,4 @@
-import type { ApprovalItem, QuestionBatchItem, Command, DelegationItem, PeerFeatures, PeerGrant, PeerTarget, Project, Runtime } from "@tenonade/protocol";
+import type { ApprovalItem, QuestionBatchItem, Command, DelegationItem, PeerFeatures, PeerTarget, Project, Runtime } from "@tenonade/protocol";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { DesktopBridge, PendingPeer, Route } from "../../shared/bridge";
 import { toastManager } from "../components/ui/toast";
@@ -303,7 +303,7 @@ it("按电脑隔离新任务输入、配置和待发队列，重启恢复后仍�
   const id = state().selectedId!;
   expect(sessionHost(state(), id)?.id).toBe(B);
   expect(requests(local, "CreateSession")).toHaveLength(0);
-  expect(requests(remote, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r" }]);
+  expect(requests(remote, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r", config: { permissionMode: "auto" } }]);
   await vi.waitFor(() => expect(state().sessions[id]?.session?.titleSource).toBe("prompt"));
   setInput(id, { text: "第二句", mentions: [] });
   await sendInput(id, true);
@@ -549,25 +549,21 @@ function pairingBridge(pending?: PendingPeer) {
   return bridge;
 }
 
-it("同一来源的授权串行取最新版本，单次失败不拦住下一次修改", async () => {
+it("同一来源的授权按点击顺序逐个修改，单次失败不拦住下一次", async () => {
   stopClients();
-  let grant: PeerGrant = { type: "PeerGrant", peerId: B, enabled: true, access: "full", projectOverrides: [], policyRevision: 0 };
+  const seen: (boolean | undefined)[] = [];
   local = machine("A", "claude", {
-    GetPeerGrant: () => grant,
-    SetPeerGrant: ({ projectOverrides }) => {
-      if (projectOverrides?.some(item => item.projectId === "gone")) throw commandError("NotFound", "Unknown project");
-      return grant = { ...grant, projectOverrides: projectOverrides!, policyRevision: grant.policyRevision + 1 };
+    SetPeerGrant: ({ enabled }) => {
+      seen.push(enabled);
+      if (seen.length === 2) throw commandError("NotFound", "Unknown delegation source");
+      return { type: "PeerGrant", peerId: B, enabled: enabled!, access: "full", projectOverrides: [], policyRevision: seen.length };
     },
   });
   startClients(true);
   await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("open"));
-  const limit = (projectId: string) => setPeerGrant(B, ({ projectOverrides }) => ({
-    projectOverrides: [...projectOverrides, { projectId, access: "read-only" }],
-  }));
-  const results = await Promise.allSettled([limit("one"), limit("gone"), limit("two")]);
+  const results = await Promise.allSettled([false, true, false].map((enabled) => setPeerGrant(B, enabled)));
   expect(results.map(item => item.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
-  expect(grant.projectOverrides.map(item => item.projectId)).toEqual(["one", "two"]);
-  expect(requests(local, "GetPeerGrant")).toHaveLength(3);
+  expect(seen).toEqual([false, true, false]);
 });
 
 it("登记已生效但回包前断线，补做保留此后手动关闭的出站", async () => {
@@ -1016,7 +1012,7 @@ it("新对话首页开的自动批准随草稿保存，只用一次，基础中�
   await ready();
   expect(state().draft.unattended).toBe(true);
   await sendInput("$draft");
-  expect(requests(local, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r", unattended: true }]);
+  expect(requests(local, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r", config: { permissionMode: "auto" }, unattended: true }]);
   expect(state().sessions[state().selectedId!]?.session?.unattended).toBe(true);
 
   newDraft();
@@ -1025,7 +1021,7 @@ it("新对话首页开的自动批准随草稿保存，只用一次，基础中�
   updateHost(LOCAL_HOST, { relayTier: "ordinary" });
   setInput("$draft", { text: "第二句", mentions: [] });
   await sendInput("$draft");
-  expect(requests(local, "CreateSession").at(-1)).toEqual({ type: "CreateSession", projectId: "p", runtimeId: "r" });
+  expect(requests(local, "CreateSession").at(-1)).toEqual({ type: "CreateSession", projectId: "p", runtimeId: "r", config: { permissionMode: "auto" } });
 
   updateHost(LOCAL_HOST, { relayTier: undefined });
   setDraft({ unattended: true });
@@ -1144,11 +1140,11 @@ it("发出消息才记住整套选择，按 Agent 所在的电脑分开；已有
   await vi.waitFor(() => expect(state().hosts[B]!.runtimes).toHaveLength(2));
   newDraft({ hostId: LOCAL_HOST });
   setDraft({ runtimeId: "r" });
-  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" }, permissionMode: "auto" });
   changeConfig({ modelId: "two", options: { effort: "high" }, permissionMode: "full-access", planMode: true });
   // 选了还没发，换个 Agent 再回来就不算。
   setDraft({ config: undefined });
-  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" }, permissionMode: "auto" });
 
   const picked = { modelId: "two", options: { effort: "high" }, permissionMode: "full-access" as const, planMode: true };
   changeConfig(picked);
@@ -1161,7 +1157,7 @@ it("发出消息才记住整套选择，按 Agent 所在的电脑分开；已有
   expect(draftConfig(state())).toEqual(picked);
   newDraft({ hostId: B });
   setDraft({ runtimeId: "s" });
-  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" }, permissionMode: "auto" });
 
   await vi.waitFor(() => expect(state().sessions[id]!.activeTurnId).toBeDefined());
   local.endTurn(id, state().sessions[id]!.activeTurnId!, "completed");

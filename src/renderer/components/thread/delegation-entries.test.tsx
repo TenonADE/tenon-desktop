@@ -91,13 +91,13 @@ it("普通回执预览回复，截取的摘要在展开后换成全文", () => {
   expect(open).toContain("Agent 没有提交结论");
 });
 
-it("交回情况、授权、独立工作区和起点只在展开后显示", () => {
+it("交回情况、创建授权、独立工作区和起点只在展开后显示", () => {
   const item = { delegation: {
     ...work, base: { type: "Commit", value: "123456789" }, workspace: { path: "/worktrees/run", repositories: ["repo"], notice: "" },
-    effectiveAccess: "collaborate", permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access", decision: "allowOnce" },
+    permissionRequest: { harness: "codex", parentMode: "auto", requestedMode: "full-access", decision: "allowOnce" },
   } } satisfies Partial<DelegationItem>;
   const receipt = { deliveredToTurnId: "t2", permissionMode: "full-access" } as const;
-  const details = ["结果已交给本对话", "任务起点 · 1234567", "独立工作区 · /worktrees/run", "授权：协作", "创建授权 · 本次允许", "权限：完全访问"];
+  const details = ["结果已交给本对话", "任务起点 · 1234567", "独立工作区 · /worktrees/run", "创建授权 · 本次允许", "权限：完全访问"];
   const closed = card(receipt, item);
   for (const text of details) expect(closed).not.toContain(text);
   expect(card({})).not.toContain("尚未确认");

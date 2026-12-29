@@ -10,7 +10,7 @@ function card(fields: Partial<Delegation> = {}, extra: Partial<DelegationItem> =
     delegation: {
       type: "Delegation", id: "d", rootSessionId: "s", parentSessionId: "s", childSessionId: "c", depth: 1,
       deviceId: "b-host", runtimeId: "b-host:codex:work", projectId: "p", state: "running", revision: 0,
-      targetPeerId: "peer-b", effectiveAccess: "collaborate", base: { type: "Commit", value: commit }, ...fields,
+      targetPeerId: "peer-b", base: { type: "Commit", value: commit }, ...fields,
     },
     ...extra,
   };
@@ -24,9 +24,9 @@ const peer = (state: PeerTarget["state"], fields: Partial<PeerTarget> = {}): Pee
 const ref = (kind: string): AttentionRef => ({ deviceId: "b-host", sessionId: "c", itemId: kind, turnId: "t", kind, status: "pending" });
 
 describe("委派卡片", () => {
-  it("跨机卡片显示目标机名、授权档和基线短号，在线时没有额外说明", () => {
+  it("跨机卡片显示目标机名和基线短号，在线时没有额外说明", () => {
     expect(describeDelegation(card(), peer("online"))).toEqual({
-      remote: true, target: "B 机", base: "4f2a9c1", access: "协作", notes: [], pending: [], cancellable: true, unreachable: false,
+      remote: true, target: "B 机", base: "4f2a9c1", notes: [], pending: [], cancellable: true, unreachable: false,
     });
     // 目录里没有这台机器时退回设备 ID。
     expect(describeDelegation(card()).target).toBe("b-host");
@@ -34,9 +34,9 @@ describe("委派卡片", () => {
     expect(shortBase({ type: "Branch", value: "main" })).toBe("main");
   });
 
-  it("本机委派不显示目标机和授权", () => {
-    const view = describeDelegation(card({ targetPeerId: undefined, effectiveAccess: undefined, base: undefined }));
-    expect(view).toMatchObject({ remote: false, target: undefined, access: undefined, base: undefined, unreachable: false });
+  it("本机委派不显示目标机", () => {
+    const view = describeDelegation(card({ targetPeerId: undefined, base: undefined }));
+    expect(view).toMatchObject({ remote: false, target: undefined, base: undefined, unreachable: false });
   });
 
   it("unknown 只说核对不上，离线时才说明断线并置灰", () => {

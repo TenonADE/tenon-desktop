@@ -4,7 +4,6 @@ import {
   applyItemDelta,
   canRespondToItem,
   delegationItemStatus,
-  higherPermission,
   isValidBatchResults,
   PROTOCOL_VERSIONS,
   sessionConfigError,
@@ -691,15 +690,11 @@ export class MockDaemon {
 
     const { runtimeId, remote } = chosen.runtimeId ? { runtimeId: chosen.runtimeId, remote: undefined } : main.session;
     const { permissionMode } = main.session.config;
-    const config = chosen.config ?? (runtimeId === main.session.runtimeId ? main.session.config : permissionMode ? { permissionMode } : {});
+    const config = chosen.config ?? (runtimeId === main.session.runtimeId ? main.session.config : permissionMode && this.runtime(runtimeId).capabilities.permissionModes.includes(permissionMode) ? { permissionMode } : {});
     if (!remote) {
       const runtime = this.runtime(runtimeId);
       const error = sessionConfigError(runtime, config);
       if (error) throw new MockError(error);
-      const parent = permissionMode ?? this.runtimes.find((item) => item.id === main.session.runtimeId)?.capabilities.defaultPermissionMode;
-      if (topic && higherPermission(parent ?? "runtime-default", config.permissionMode ?? runtime.capabilities.defaultPermissionMode ?? "runtime-default")) {
-        throw commandError("PermissionDenied", "话题的权限不能高于主对话");
-      }
     }
     const previous = continueFrom === undefined ? undefined : this.must(continueFrom).session;
     if (previous && previous.topicOf !== sessionId) throw commandError("InvalidArguments", "不是这个 Domo 的话题");
