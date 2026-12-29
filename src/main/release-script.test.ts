@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -20,16 +20,25 @@ function fixture() {
   const gitReal = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
   stub("git", `if [ "$1" = push ]; then
     echo "$PWD $*" >> "$ROOT/calls"
+    if [ -f "$ROOT/change-apk" ]; then printf bad > "$ROOT/output/Tenon-arm64.apk"; fi
     test ! -f "$ROOT/fail-push"
   else exec "${gitReal}" "$@"; fi`);
-  stub("gh", 'echo "$*" >> "$ROOT/calls"');
+  stub("gh", `if [ "$1" = api ]; then
+    case "$2" in
+      */assets/123) cat "$ROOT/previous" ;;
+      *) if [ -f "$ROOT/previous" ]; then
+           printf '2026-12-31T00:00:00Z\\tv0.2.0-beta.1\\t123\\n'
+         fi
+         printf '2026-12-30T00:00:00Z\\tv0.2.0-alpha.20\\t100\\n' ;;
+    esac
+  else echo "$*" >> "$ROOT/calls"; fi`);
   stub("pnpm", 'if [ "$1" = typecheck ] && [ -f "$ROOT/fail-types" ]; then exit 1; fi; if [ "$1" = build ]; then mkdir -p out; if [ -f "$ROOT/leak" ]; then echo "/Users/example/app" > out/main.js; fi; fi');
   stub("codesign", 'test ! -f "$ROOT/fail-sign"');
   stub("ditto", 'if [ "$1" = -c ]; then echo app > "$5"; else mkdir -p "$2"; fi');
   stub("tar", 'echo daemon > "$2"');
   const commits: Record<string, string> = {};
   const source = "v0.2.0-alpha.9";
-  for (const name of ["desktop", "protocol", "daemon", "plugins/sample", "plugins/other"]) {
+  for (const name of ["desktop", "protocol", "daemon", "mobile", "plugins/sample", "plugins/other"]) {
     const cwd = join(root, name);
     const bare = join(root, name + ".git");
     mkdirSync(cwd, { recursive: true });
@@ -63,7 +72,7 @@ function fixture() {
     }
     git(cwd, "add", "package.json", ...(name === "desktop" ? ["scripts", "src", "e2e"] : name === "daemon" ? ["build-plugins.mjs"] : []));
     git(cwd, "commit", "-qm", "alpha");
-    if (name !== "plugins/other") commits[name] = git(cwd, "rev-parse", "HEAD");
+    if (name !== "plugins/other" && name !== "mobile") commits[name] = git(cwd, "rev-parse", "HEAD");
     git(cwd, "tag", source);
     git(cwd, "tag", "v0.2.0-alpha.2");
     writeFileSync(join(cwd, "advanced"), "");
@@ -83,7 +92,16 @@ function fixture() {
   const run = (...args: string[]) => spawnSync(process.execPath, ["scripts/release.mjs", ...args], {
     cwd: desktop, encoding: "utf8", env: { ...process.env, ROOT: root, PATH: bin + ":" + process.env.PATH },
   });
-  return { root, desktop, calls, commits, source, output, verify, run };
+  const signed = (dir: string, versionCode = 8) => {
+    const { version, commits: sources } = JSON.parse(read(join(dir, "manifest.json")));
+    const file = join(root, "signed.apk");
+    writeFileSync(file, "apk");
+    const info = { version, versionCode, protocol: sources.protocol, mobile: git(join(root, "mobile"), "rev-parse", source),
+      size: 3, sha256: createHash("sha256").update("apk").digest("hex") };
+    writeFileSync(file + ".json", JSON.stringify(info));
+    return { file, info };
+  };
+  return { root, desktop, calls, commits, source, output, verify, run, signed };
 }
 
 it("主进程图片拦截表的三个私网段可打包，具体地址、错配前缀及其他文件仍被拦截", () => {
@@ -224,4 +242,70 @@ it("拒绝旧入口、缺验收记录、清单或压缩包被改和未合入 mai
   }
   git(join(root, "plugins/other.git"), "update-ref", "refs/heads/main", "HEAD~");
   reject("origin/main");
+}, 30000);
+
+it("登记核对桌面验收摘要与签名机记录，发布拒绝版本号重用和 APK 篡改", () => {
+  const { root, output, calls, run, signed } = fixture();
+  expect(run("pack", "alpha", "0.2.0", root, output).status).toBe(0);
+  const manifest = join(output, "manifest.json");
+  const record = join(output, "verified.json");
+  const checksum = () => createHash("sha256").update(read(manifest)).digest("hex");
+  const { file, info } = signed(output);
+  const register = () => run("android", output, file);
+  writeFileSync(record, JSON.stringify({ manifestSha256: "wrong" }));
+  expect(register().stderr).toContain("verified.json 与 manifest.json 不一致");
+  writeFileSync(record, JSON.stringify({ manifestSha256: checksum(), tested: true }));
+  const dest = join(output, "Tenon-arm64.apk");
+  for (const change of [{ version: "0.2.0" }, { versionCode: 7 }, { protocol: "f".repeat(40) }, { sha256: "0".repeat(64) }]) {
+    writeFileSync(file + ".json", JSON.stringify({ ...info, ...change }));
+    expect(register().status).toBe(1);
+    expect(existsSync(dest)).toBe(false);
+  }
+  writeFileSync(file + ".json", JSON.stringify(info));
+  expect(register().status).toBe(0);
+  expect(register().stderr).toContain("已登记 APK");
+  expect(JSON.parse(read(record))).toEqual({ manifestSha256: checksum(), tested: true });
+  expect(JSON.parse(read(manifest))).toMatchObject({ commits: { mobile: info.mobile },
+    android: { name: "Tenon-arm64.apk", versionCode: 8, size: 3, sha256: info.sha256 } });
+  for (const bytes of ["ap", "bad"]) {
+    writeFileSync(dest, bytes);
+    expect(run("publish", output).stderr).toContain("Tenon-arm64.apk 与 manifest.json");
+  }
+  writeFileSync(dest, "apk");
+  const previous = join(root, "previous");
+  writeFileSync(previous, JSON.stringify({ version: "0.2.0-beta.1", android: { name: "Tenon-arm64.apk", versionCode: 8 } }));
+  expect(run("android-code").stdout.trim()).toBe("9");
+  expect(run("publish", output).stderr).toContain("versionCode 应为 9");
+  expect(existsSync(calls)).toBe(false);
+  rmSync(previous);
+  const change = join(root, "change-apk");
+  writeFileSync(change, "");
+  expect(run("publish", output).stderr).toContain("Tenon-arm64.apk 与 manifest.json");
+  expect(read(calls)).not.toContain("release create");
+  rmSync(change);
+  writeFileSync(dest, "apk");
+  expect(run("publish", output).status).toBe(0);
+  expect(read(calls)).toContain("mobile push origin " + info.mobile + ":refs/tags/v0.2.0-alpha.10");
+  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*manifest.json Tenon-arm64.zip daemon-arm64.tgz Tenon-arm64.apk\n$/);
+}, 30000);
+
+it.each(["beta", "stable"])("%s 从原 tag 验收后可登记同一提交的 APK 再发布", channel => {
+  const { root, desktop, source, calls, run, signed } = fixture();
+  expect(run(channel, source, "--dry-run").status).toBe(0);
+  const dist = join(desktop, "dist");
+  const output = join(dist, readdirSync(dist)[0]!);
+  const { file } = signed(output);
+  expect(run("android", output, file).status).toBe(0);
+  expect(JSON.parse(read(join(output, "verified.json")))).toMatchObject({ sourceTag: source, tested: false });
+  expect(existsSync(calls)).toBe(false);
+  const mobile = join(root, "mobile.git");
+  git(mobile, "tag", "-d", source);
+  git(mobile, "tag", source, "HEAD");
+  expect(run("publish", output).stderr).toContain("mobile 与晋级来源 tag 不一致");
+  expect(existsSync(calls)).toBe(false);
+  git(mobile, "tag", "-d", source);
+  git(mobile, "tag", source, "HEAD~");
+  expect(run("publish", output).status).toBe(0);
+  expect(read(calls)).toContain(channel === "stable" ? "release create v0.2.0 " : "release create v0.2.0-beta.1 ");
+  expect(read(calls)).toContain("daemon-arm64.tgz Tenon-arm64.apk");
 }, 30000);

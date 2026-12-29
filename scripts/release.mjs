@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseVersion } from "../src/shared/version.ts";
@@ -15,16 +15,20 @@ const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: "inheri
 const core = ["desktop", "protocol", "daemon"];
 const zip = "Tenon-arm64.zip";
 const tgz = "daemon-arm64.tgz";
+const apk = "Tenon-arm64.apk";
+const releases = "TenonADE/tenon-releases";
 const args = process.argv.slice(2);
 const [action, input, base, root, dir] = args;
 const dry = args.at(-1) === "--dry-run";
 const promote = action === "beta" || action === "stable";
 const from = parseVersion(promote ? input?.slice(1) : base);
 if (!(action === "pack" && args.length === 5 && root && dir && !dry && input === "alpha" && from?.channel === "stable" && !from.digest
+  || action === "android" && args.length === 3 && input && base && !dry
+  || action === "android-code" && args.length === 1
   || action === "publish" && args.length === 2 && input && !dry
   || promote && args.length === (dry ? 3 : 2) && input?.startsWith("v") && from && !from.digest
     && (from.channel === "alpha" || action === "stable" && from.channel === "beta"))) {
-  throw new Error("用法：pnpm release pack alpha 0.2.0 <检出根目录> <输出目录> | publish <输出目录> | beta v0.2.0-alpha.1 | stable v0.2.0-beta.1 [--dry-run]");
+  throw new Error("用法：pnpm release pack alpha 0.2.0 <检出根目录> <输出目录> | android-code | android <输出目录> <已签名APK> | publish <输出目录> | beta v0.2.0-alpha.1 | stable v0.2.0-beta.1 [--dry-run]");
 }
 
 const command = "pnpm release " + args.join(" ");
@@ -63,7 +67,7 @@ async function asset(output, name) {
 async function pack(build, output, version, commits) {
   const app = join(output, "Tenon.app");
   mkdirSync(output, { recursive: true });
-  for (const name of ["manifest.json", "verified.json", zip, tgz, "Tenon.app"]) {
+  for (const name of ["manifest.json", "verified.json", zip, tgz, apk, "Tenon.app"]) {
     if (existsSync(join(output, name))) throw new Error("输出目录已有 " + name);
   }
   step = "打包 daemon";
@@ -119,25 +123,94 @@ async function packAlpha() {
   await pack(build, resolve(dir), nextVersion(build, "alpha"), commits);
 }
 
+function validCode(code) {
+  return Number.isInteger(code) && code >= 8 && code <= 2100000000;
+}
+
+// 三个通道共用一条递增序列，按发布时间取最后一次有 APK 的发布，跳过纯 macOS 版。
+function nextAndroidCode() {
+  const api = (...params) => execFileSync("gh", ["api", ...params], { encoding: "utf8" }).trim();
+  const rows = api(`repos/${releases}/releases?per_page=100`, "--paginate", "--jq",
+    `.[] | select(.draft == false and any(.assets[]; .name == "${apk}")) |
+    [.published_at, .tag_name, ([.assets[] | select(.name == "manifest.json") | .id][0] // 0)] | @tsv`);
+  // alpha.20 的 APK 是补传的，清单里还没有 android。
+  const [, tag, id] = rows.split("\n").sort().at(-1).split("\t");
+  if (tag === "v0.2.0-alpha.20") return 8;
+  if (!tag || !/^[1-9]\d*$/.test(id)) throw new Error("无法确定上次 Android 版本");
+  const previous = JSON.parse(api(`repos/${releases}/releases/assets/${id}`, "-H", "Accept: application/octet-stream"));
+  if ("v" + previous.version !== tag || previous.android?.name !== apk || !validCode(previous.android.versionCode)) {
+    throw new Error("上次 Android 清单无效");
+  }
+  return previous.android.versionCode + 1;
+}
+
 async function verified(output) {
   step = "核对验收记录";
   const bytes = readFileSync(join(output, "manifest.json"));
   const sha = createHash("sha256").update(bytes).digest("hex");
-  if (JSON.parse(read(join(output, "verified.json"))).manifestSha256 !== sha) throw new Error("verified.json 与 manifest.json 不一致");
+  const record = JSON.parse(read(join(output, "verified.json")));
+  if (record.manifestSha256 !== sha) throw new Error("verified.json 与 manifest.json 不一致");
   const manifest = JSON.parse(bytes);
   const parsed = parseVersion(manifest.version);
-  if (parsed?.channel !== "alpha" || parsed.digest) throw new Error("只接受内测版清单");
-  for (const [name, expected] of [[zip, manifest.app], [tgz, manifest.daemon]]) {
+  if (!parsed || parsed.digest) throw new Error("版本号无效");
+  if (parsed.channel !== "alpha") {
+    const source = parseVersion(record.sourceTag?.slice(1));
+    if (!record.sourceTag?.startsWith("v") || !source || source.digest || source.base !== parsed.base ||
+        !(source.channel === "alpha" || parsed.channel === "stable" && source.channel === "beta")) {
+      throw new Error("晋级来源 tag 无效");
+    }
+  }
+  const assets = [[zip, manifest.app], [tgz, manifest.daemon]];
+  if ("android" in manifest) {
+    if (!validCode(manifest.android?.versionCode) || !manifest.commits.mobile || manifest.android.size <= 0) {
+      throw new Error("Android 清单无效");
+    }
+    assets.push([apk, manifest.android]);
+  } else if (existsSync(join(output, apk))) throw new Error(apk + " 尚未登记");
+  for (const [name, expected] of assets) {
     const file = await asset(output, name);
     if (expected.name !== name || expected.size !== file.size || expected.sha256 !== file.sha256) {
       throw new Error(name + " 与 manifest.json 的大小或 SHA-256 不一致");
     }
   }
-  return { manifest, sha };
+  return { manifest, sha, record };
+}
+
+async function registerAndroid(output, file) {
+  if (existsSync(pending)) throw new Error("请先完成上一次发布");
+  const { manifest, record } = await verified(output);
+  step = "登记 Android";
+  if (manifest.android) throw new Error("已登记 APK");
+  // 签名机从 aapt 回读版本，Mac mini 不依赖 Android SDK。
+  const info = JSON.parse(read(file + ".json"));
+  if (info.version !== manifest.version || !validCode(info.versionCode) ||
+      info.protocol !== manifest.commits.protocol || !/^[0-9a-f]{40}$/.test(info.mobile)) {
+    throw new Error("APK 版本、versionCode 或仓库提交不匹配");
+  }
+  const next = nextAndroidCode();
+  if (info.versionCode !== next) throw new Error("Android versionCode 应为 " + next);
+  const dest = join(output, apk);
+  copyFileSync(file, dest, constants.COPYFILE_EXCL);
+  try {
+    const actual = await asset(output, apk);
+    if (!actual.size || actual.size !== info.size || actual.sha256 !== info.sha256) {
+      throw new Error("APK 与签名机记录的大小或 SHA-256 不一致");
+    }
+    manifest.commits.mobile = info.mobile;
+    manifest.android = { ...actual, versionCode: info.versionCode };
+    const bytes = JSON.stringify(manifest, null, 2) + "\n";
+    record.manifestSha256 = createHash("sha256").update(bytes).digest("hex");
+    writeFileSync(join(output, "manifest.json"), bytes);
+    writeFileSync(join(output, "verified.json"), JSON.stringify(record) + "\n");
+    console.log(manifest.android);
+  } catch (error) {
+    rmSync(dest);
+    throw error;
+  }
 }
 
 // 在临时仓库核对远端历史和 tag，不改现有工作区的引用。插件名单始终取本次发版的 daemon。
-function prepare(work, manifest, retry) {
+function prepare(work, manifest, retry, sourceTag) {
   const commits = {};
   function checkout(name) {
     step = "检查 " + name;
@@ -149,6 +222,9 @@ function prepare(work, manifest, retry) {
     git(cwd, "fetch", "-q", "origin", "refs/tags/v*:refs/tags/v*");
     const commit = promote ? git(cwd, "rev-parse", "--verify", `refs/tags/${input}^{commit}`) : manifest.commits[name];
     if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("清单提交无效");
+    if (sourceTag && git(cwd, "rev-parse", "--verify", `refs/tags/${sourceTag}^{commit}`) !== commit) {
+      throw new Error(name + " 与晋级来源 tag 不一致");
+    }
     if (retry && retry.commits[name] !== commit) throw new Error("与上次发版提交不一致");
     if (promote && git(local, "tag", "-l", input) && git(local, "rev-parse", `refs/tags/${input}^{commit}`) !== commit) {
       throw new Error(input + " 与远端不一致");
@@ -158,6 +234,7 @@ function prepare(work, manifest, retry) {
     commits[name] = commit;
   }
   for (const name of core) checkout(name);
+  if (manifest?.android) checkout("mobile");
   const plugins = pluginNames(git(join(work, "daemon"), "show", commits.daemon + ":build-plugins.mjs"));
   for (const name of plugins) checkout(name);
   if (manifest && Object.keys(manifest.commits).length !== Object.keys(commits).length) throw new Error("清单仓库名单不一致");
@@ -180,12 +257,17 @@ async function release(work) {
   if (retry && retry.command !== command) throw new Error("请先完成 " + retry.command);
   const checked = promote ? undefined : await verified(resolve(input));
   if (retry && checked && retry.manifestSha256 !== checked.sha) throw new Error("与上次发版清单不一致");
-  const { commits, plugins } = prepare(work, checked?.manifest, retry);
+  if (checked?.manifest.android) {
+    step = "核对 Android versionCode";
+    const next = nextAndroidCode();
+    if (checked.manifest.android.versionCode !== next) throw new Error("Android versionCode 应为 " + next);
+  }
+  const { commits, plugins } = prepare(work, checked?.manifest, retry, checked?.record.sourceTag);
   step = "核对目标 tag";
   const version = checked?.manifest.version ?? retry?.version ?? nextVersion(join(work, "desktop"), action);
   const parsed = parseVersion(version);
   if (promote && (parsed?.channel !== action || parsed.base !== from.base || parsed.digest)) throw new Error("目标版本无效");
-  if (checked && git(join(work, "desktop"), "tag", "-l", "v" + parsed.base)) throw new Error(parsed.base + " 已发正式版");
+  if (checked && parsed.channel !== "stable" && git(join(work, "desktop"), "tag", "-l", "v" + parsed.base)) throw new Error(parsed.base + " 已发正式版");
   const tag = "v" + version;
   const push = [];
   for (const [name, commit] of Object.entries(commits)) {
@@ -201,9 +283,13 @@ async function release(work) {
   mkdirSync(dist, { recursive: true });
   const output = promote ? mkdtempSync(join(dist, version + "-")) : resolve(input);
   if (promote) await promoteBuild(work, plugins, commits, version, output);
-  if (dry) return;
+  if (dry) {
+    const manifestSha256 = (await asset(output, "manifest.json")).sha256;
+    writeFileSync(join(output, "verified.json"), JSON.stringify({ manifestSha256, tested: false, sourceTag: input }) + "\n");
+    return;
+  }
 
-  // 跨仓不能原子推送。中断后固定版本、提交和内测清单，只补缺失的 tag。
+  // 跨仓不能原子推送。中断后固定版本、提交和验收清单，只补缺失的 tag。
   if (!retry) writeFileSync(pending, JSON.stringify({ command, version, commits, manifestSha256: checked?.sha }), { flag: "wx" });
   for (const name of push) {
     step = `推送 ${name} ${tag}`;
@@ -212,15 +298,21 @@ async function release(work) {
   // 跨仓操作耗时较长，上传前再次确认输出目录仍是验收过的那一份。
   if (checked && (await verified(output)).sha !== checked.sha) throw new Error("发布期间清单有变化");
   step = "上传并发布 " + tag;
-  run(output, "gh", "release", "create", tag, "--repo", "TenonADE/tenon-releases", "--title", version,
-    "--notes", "macOS arm64", ...(parsed.channel === "stable" ? ["--latest"] : ["--prerelease", "--latest=false"]),
-    "manifest.json", zip, tgz);
+  const android = checked?.manifest.android;
+  run(output, "gh", "release", "create", tag, "--repo", releases, "--title", version,
+    "--notes", android ? "macOS arm64, Android arm64" : "macOS arm64", ...(parsed.channel === "stable" ? ["--latest"] : ["--prerelease", "--latest=false"]),
+    "manifest.json", zip, tgz, ...(android ? [apk] : []));
   rmSync(pending);
 }
 
-const work = action === "pack" ? undefined : mkdtempSync(join(tmpdir(), "tenon-release-"));
+const work = promote || action === "publish" ? mkdtempSync(join(tmpdir(), "tenon-release-")) : undefined;
 try {
   if (work) await release(work);
+  else if (action === "android-code") {
+    step = "查询上一次 Android 发布";
+    console.log(nextAndroidCode());
+  }
+  else if (action === "android") await registerAndroid(resolve(input), resolve(base));
   else await packAlpha();
 } catch (error) {
   console.error(`${step}失败：${error.message}`);
