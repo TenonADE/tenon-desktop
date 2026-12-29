@@ -133,7 +133,7 @@ function PartnerTag({ name }: { name: string }) {
   return <span data-partner title={t("pages.settings.partners")} className="rounded-sm bg-hover box-decoration-clone px-1 text-link">@{name}</span>;
 }
 
-function MessageText({ item, text, card, columns }: { item: UserMessageItem; text: string; card: boolean; columns: number }) {
+function MessageText({ item, text, columns }: { item: UserMessageItem; text: string; columns: number }) {
   const { id, partners } = item;
   const key = `${id}/text`;
   const [open, setOpen] = useExpanded(key);
@@ -152,14 +152,13 @@ function MessageText({ item, text, card, columns }: { item: UserMessageItem; tex
             if (open) returnToMessage(id);
           }} />
           {folded && partners?.map(partner => <PartnerTag key={partner.id} name={partner.name} />)}
-          {card && <CopyButton text={text} />}
         </span>
       )}
     </>
   );
 }
 
-/** 消息内容：气泡和来源卡共用，保留附件、本机和远端引用、发送时间与定位标记。 */
+/** 消息内容：气泡和来源卡共用，保留附件、本机和远端引用与定位标记。 */
 function MessageBody({ item, text, hostId, at, variant }: {
   item: UserMessageItem; text: string; hostId?: string; at?: number; variant: "bubble" | "card";
 }) {
@@ -184,20 +183,15 @@ function MessageBody({ item, text, hostId, at, variant }: {
       {!!item.attachments?.length && hostId && (
         <MessageAttachments hostId={hostId} attachments={item.attachments} align={card ? "start" : "end"} />
       )}
-      {(hasBody || (card && at !== undefined)) && (
+      {hasBody && (
         <div data-reveal={item.id} className={card ? "w-full" : "tn-mine-width"}>
           <div className={cn(
-            "selectable flow-root break-words whitespace-pre-wrap",
+            "selectable break-words whitespace-pre-wrap",
             card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg rounded-br-sm bg-mine bg-linear-to-b from-mine-top to-mine px-3.5 py-2 text-fg shadow-mine",
           )}>
             {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
             {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
-            {text && <MessageText item={item} text={text} card={card} columns={columns} />}
-            {card && at !== undefined && (
-              <time dateTime={new Date(at).toISOString()} className="float-right mt-1.5 -mb-0.5 ml-3 text-micro text-fg-subtle tabular-nums select-none">
-                {hourMinute(at)}
-              </time>
-            )}
+            {text && <MessageText item={item} text={text} columns={columns} />}
           </div>
         </div>
       )}
@@ -211,7 +205,9 @@ function MessageBody({ item, text, hostId, at, variant }: {
   );
 }
 
-export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessionId: string }) {
+export function MessageEntry({ item, sessionId, wrapCard = node => node }: {
+  item: UserMessageItem; sessionId: string; wrapCard?: (node: ReactNode) => ReactNode;
+}) {
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   const session = useSlice(sessionId, (slice) => slice.session);
   const first = useSlice(sessionId, (slice) => slice.items.find((entry) => entry.type === "userMessage")?.id === item.id);
@@ -224,17 +220,30 @@ export function MessageEntry({ item, sessionId }: { item: UserMessageItem; sessi
   const at = useSlice(sessionId, (slice) => sentAt(item, slice.items, slice.turnTimes));
   const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
-  const body = (variant: "bubble" | "card") => <MessageBody item={item} text={text} hostId={hostId} at={at} variant={variant} />;
-  const entry = pluginWake ? <PluginWake sessionId={sessionId} item={item} wake={pluginWake}>{body("card")}</PluginWake>
-    : origin && !followUp ? <ChatInput origin={origin} sessionId={sessionId} hostId={hostId}>{body("card")}</ChatInput>
-    : item.replyFrom ? <FromChat source={{ sessionId: item.replyFrom, remote: false }} hostId={hostId}>{body("card")}</FromChat>
-    : assigner ? <FromChat source={assigner} hostId={hostId}>{body("card")}</FromChat>
-    : body("bubble");
+  const hasCardBody = !!(text || item.references?.length || item.remoteReferences?.length || (item.attachments?.length && hostId));
+  const cardBody = hasCardBody ? <MessageBody item={item} text={text} hostId={hostId} variant="card" /> : undefined;
+  const incoming = pluginWake ? <PluginWake sessionId={sessionId} item={item} wake={pluginWake}>{cardBody}</PluginWake>
+    : origin && !followUp ? <ChatInput origin={origin} sessionId={sessionId} hostId={hostId}>{cardBody}</ChatInput>
+    : item.replyFrom ? <FromChat source={{ sessionId: item.replyFrom, remote: false }} hostId={hostId}>{cardBody}</FromChat>
+    : assigner ? <FromChat source={assigner} hostId={hostId}>{cardBody}</FromChat>
+    : undefined;
+  // 来源卡的复制与时间放在卡片外部下方靠左，与 Agent 回复卡的 meta 行保持一致。
+  const entry = incoming ? (
+    <>
+      {wrapCard(incoming)}
+      {(text || at !== undefined) && (
+        <div className="tn-message-meta mt-1">
+          {text && <CopyButton text={text} className="rounded-full" />}
+          {at !== undefined && <time dateTime={new Date(at).toISOString()}>{hourMinute(at)}</time>}
+        </div>
+      )}
+    </>
+  ) : <MessageBody item={item} text={text} hostId={hostId} at={at} variant="bubble" />;
   if (place === undefined) return entry;
   return (
     <div className="space-y-2">
       <PlaceChange sessionId={sessionId} peerId={place} />
-      {entry}
+      <div>{entry}</div>
     </div>
   );
 }

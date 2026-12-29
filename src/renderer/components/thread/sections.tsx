@@ -17,6 +17,7 @@ import { openDelegation, openSession } from "@/state/actions";
 import { agentName } from "@/state/agent-setup";
 import { peerHostName, selectRowStatus, sessionHost, sessionTitle, useApp, useSlice } from "@/state/store";
 import { Fold, ThreadContext, useExpanded } from "./scope";
+import { ScrollBox } from "./scroll-box";
 
 export function CopyButton({ text, label, className }: { text: string; label?: string; className?: string }) {
   const t = useT();
@@ -57,7 +58,7 @@ export function Section({ label, copy, children }: { label: ReactNode; copy?: st
 }
 
 export const preClass =
-  "selectable max-h-[220px] overflow-auto font-mono text-code break-words whitespace-pre-wrap text-fg-body";
+  "selectable max-h-[240px] font-mono text-code break-words whitespace-pre-wrap text-fg-body";
 
 const LINE_CLASS = {
   "+": "bg-status-success-surface",
@@ -65,21 +66,23 @@ const LINE_CLASS = {
   "@": "text-fg-subtle",
 };
 
-/** 按增删着色的改动，超过 220px 在内部滚动。 */
+/** 按增删着色的改动，超过 240px 在内部滚动。 */
 export function DiffView({ diff, className }: { diff: DiffContent; className?: string }) {
   const t = useT();
   return (
-    <div className={cn("selectable max-h-[220px] overflow-auto rounded-md in-[.tn-sub]:rounded-sm bg-code-surface py-2 font-mono text-code text-fg-body", className)}>
-      <div className="w-max min-w-full">
-        {diffLines(diff).map((line, at) => (
-          <div key={at} className={cn("flex px-3 whitespace-pre", LINE_CLASS[line.mark])}>
-            <span aria-hidden className="w-[5ch] shrink-0 text-fg-subtle select-none">{line.number}</span>
-            {line.mark !== "@" && <span className="w-[2ch] shrink-0 text-fg-subtle">{line.mark}</span>}
-            <span>{line.text}</span>
-          </div>
-        ))}
-        {diff.truncated && <div className="px-3 text-fg-subtle">{t("steps.truncated")}</div>}
-      </div>
+    <div className={cn("overflow-hidden rounded-md in-[.tn-sub]:rounded-sm bg-code-surface", className)}>
+      <ScrollBox className="selectable py-2 font-mono text-code text-fg-body">
+        <div className="w-max min-w-full">
+          {diffLines(diff).map((line, at) => (
+            <div key={at} className={cn("flex px-3 whitespace-pre", LINE_CLASS[line.mark])}>
+              <span aria-hidden className="w-[5ch] shrink-0 text-fg-subtle select-none">{line.number}</span>
+              {line.mark !== "@" && <span className="w-[2ch] shrink-0 text-fg-subtle">{line.mark}</span>}
+              <span>{line.text}</span>
+            </div>
+          ))}
+          {diff.truncated && <div className="px-3 text-fg-subtle">{t("steps.truncated")}</div>}
+        </div>
+      </ScrollBox>
     </div>
   );
 }
@@ -118,7 +121,7 @@ function RunBlock({ id, roots, section: { command, cwd, output, exitCode } }: {
   const t = useT();
   const [open, setOpen] = useExpanded(`${id}/command`);
   const lines = command?.split("\n").length ?? 0;
-  const text = <pre className={cn(blockPre, "text-fg-muted", lines > LONG_COMMAND && "pt-0")}>{command}</pre>;
+  const text = <ScrollBox as="pre" className={cn(blockPre, "text-fg-muted", lines > LONG_COMMAND && "pt-0")}>{command}</ScrollBox>;
   return (
     <Block copy={[command, output].filter(Boolean).join("\n\n")} label={command && t("steps.copyRun")}>
       {cwd && cwd !== roots[0] && <p title={cwd} className={cn(noteClass, "pt-2")}>{t("steps.cwd", { path: displayPath(cwd, roots) })}</p>}
@@ -133,7 +136,7 @@ function RunBlock({ id, roots, section: { command, cwd, output, exitCode } }: {
       ) : command && text}
       {(output || exitCode !== undefined) && (
         <div className={cn(command && "border-t border-line-subtle")}>
-          {output && <pre className={blockPre}>{output}</pre>}
+          {output && <ScrollBox as="pre" className={blockPre}>{output}</ScrollBox>}
           {exitCode !== undefined && <p className={cn(noteClass, "pb-2", !output && "pt-2")}>{t("tool.exitCode", { code: exitCode })}</p>}
         </div>
       )}
@@ -215,7 +218,7 @@ export function ToolSections({ id, sections, roots, link }: { id: string; sectio
         return (
           <Block key={at} copy={section.text}>
             {section.type === "body" && section.label && <p className={cn(noteClass, "pt-2")}>{section.label}</p>}
-            <div className="selectable max-h-[220px] overflow-auto py-2 pr-10 pl-3 text-body break-words whitespace-pre-wrap text-fg-body">{section.text}</div>
+            <ScrollBox className="selectable py-2 pr-10 pl-3 text-body break-words whitespace-pre-wrap text-fg-body">{section.text}</ScrollBox>
             {section.type === "memory" && section.projectId && <p className={cn(noteClass, "pb-2")}>{section.projectId}</p>}
           </Block>
         );

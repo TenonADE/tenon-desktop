@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { createHost, LOCAL_HOST, useApp } from "@/state/store";
 import { Composer } from "../composer";
+import { ContextSections } from "./brief";
 import { ContextRefreshCard } from "./context-refresh";
 import { DelegationCard } from "./delegation-entries";
 import { HandoffCard, HandoffTo } from "./handoff-entries";
@@ -59,6 +60,18 @@ it("整理卡片没有可看的内容时不能展开，有内容时可以", () =
   expect(card([section])).not.toContain("<button");
   expect(card([section, { ...section, text: "原文" }])).toContain("<button");
   expect(card([{ ...section, error: "没取到" }])).toContain("<button");
+});
+
+it("上下文分段正文包在独立浅底滚动容器里，限高 240px 且保留标题行复制按钮", () => {
+  const sections: ContextSection[] = [
+    { kind: "recentMessages", count: 2, omitted: 0, estimatedTokens: 120, text: "最近两轮对话" },
+  ];
+  const html = renderToStaticMarkup(<ContextSections sections={sections} sessionId="s" />);
+  expect(html).toContain('aria-label="复制"');
+  expect(html).toContain("bg-field");
+  expect(html).toContain("tn-scroll-box");
+  expect(html).toContain("max-h-[240px]");
+  expect(html).toContain("最近两轮对话");
 });
 
 it("新对话开头写明来源，内容默认收起；原对话已删除时没有跳转", () => {

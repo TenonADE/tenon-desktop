@@ -5,6 +5,7 @@ import { emptySlice } from "@/state/session-reducer";
 import { useApp } from "@/state/store";
 import { ThreadContext } from "./scope";
 import { StepsRow } from "./steps";
+import { TurnEnd } from "./turn-end";
 
 vi.mock("@/theme", () => ({}));
 let more = false;
@@ -113,4 +114,31 @@ it("单文件工作树步骤显示打开按钮并保留原路径，删除、多�
   expect(render("read", "/repo/a.ts", "/repo/b.ts")).not.toContain(open);
   expect(render("delete", "/repo/a.ts")).not.toContain(open);
   expect(render("read", "/etc/hosts")).not.toContain(open);
+});
+
+it("命令输出、Diff、正文块、MCP 原始输入和错误详情复用 ScrollBox 滚动容器", () => {
+  const state = useApp.getInitialState();
+  const session: Session = { type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main",
+    canDelegate: true, readOnly: false, config: {}, title: "主对话" };
+  state.hosts = { local: { ...state.hosts.local!, relayTier: "ordinary" } };
+  state.sessions = { s: { ...emptySlice("s"), session } };
+  const steps: ToolItem[] = [
+    { type: "tool", id: "run", turnId: "t", kind: "execute", title: "bash", status: "completed", command: "ls -la", output: "README.md", locations: [], rawInput: null, content: [] },
+    { type: "tool", id: "edit", turnId: "t", kind: "edit", title: "edit", status: "completed", locations: [], rawInput: null, content: [{ type: "diff", path: "a.ts", oldText: "1", newText: "2", hunks: [], additions: 1, deletions: 1, truncated: false }] },
+    { type: "tool", id: "mcp", turnId: "t", kind: "other", title: "mcp__ext__fetch", status: "completed", locations: [], rawInput: { url: "https://example.com" }, content: [{ type: "markdown", text: "正文" }] },
+  ];
+  const html = renderToStaticMarkup(
+    <ThreadContext value={{ sessionId: "s", liveTurns: [], hold() {} }}>
+      <StepsRow item={{ type: "steps", id: "steps", steps }} />
+    </ThreadContext>,
+  );
+  // 命令、输出、Diff、MCP 原始输入、MCP 正文 共 5 处均使用 tn-scroll-box 且限高 240px。
+  expect(html.match(/tn-scroll-box/g)).toHaveLength(5);
+  expect(html.match(/max-h-\[240px\]/g)).toHaveLength(5);
+
+  const errHtml = renderToStaticMarkup(
+    <TurnEnd sessionId="s" item={{ type: "turnEnd", id: "end:t", turnId: "t", end: { status: "failed", reason: "连接超时详情" } }} />,
+  );
+  expect(errHtml).toContain("tn-scroll-box");
+  expect(errHtml).toContain("max-h-40");
 });
