@@ -17,9 +17,9 @@ import { choiceKey, peerName, runtimeChoices, type RuntimeChoice } from "@/lib/r
 import { discoveryHint, discoveryLabel, discoveryOf, runtimeStatusText } from "@/lib/runtime-status";
 import { activeModel, choiceLabel, isEffort, listedModels, optionLabel, optionValue, withModel, withOption } from "@/lib/session-config";
 import { carryMode } from "@/lib/topics";
-import { changeConfig, errorText, handoff as handOver, loadRemoteRuntimes, pickHandoff, refreshRuntime, setDraft } from "@/state/actions";
+import { changeConfig, errorText, loadRemoteRuntimes, pickHandoff, refreshRuntime, setDraft } from "@/state/actions";
 import { lastModel } from "@/state/last-choice";
-import { canHandOff, composerHost, capitalize, isSuperAgent, peerHostId, remotePlace, runtimeLabel, sessionRuntimeLabel, useApp, type Draft } from "@/state/store";
+import { canHandOff, composerHost, capitalize, peerHostId, remotePlace, runtimeLabel, sessionRuntimeLabel, switchesInPlace, useApp, type Draft } from "@/state/store";
 import { EffortSlider } from "./effort-slider";
 import { EnableRemote } from "./enable-remote";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
@@ -259,7 +259,7 @@ function useLabel({ hostId, taskId, picked: { runtimeId, remote }, runtime, conf
 
 type PopoverState = Pick<ComponentProps<typeof Popover>, "open"> & { onOpenChange?(open: boolean): void };
 
-/** 输入框里选 Agent、模型和深度。已有任务改模型和选项随下一轮生效。普通对话换 Agent 等发送时交接，Domo 和话题马上在原对话里换。 */
+/** 输入框里选 Agent、模型和深度。已有任务里选的都等发送时才生效。 */
 export function AssistantPicker(popover: PopoverState) {
   const t = useT();
   const { runtime, config } = useTarget();
@@ -268,20 +268,11 @@ export function AssistantPicker(popover: PopoverState) {
   const draft = useApp((state) => state.draft);
   const session = useApp((state) => taskId ? state.sessions[taskId]?.session : undefined);
   const handoff = useApp((state) => taskId ? state.handoffs[taskId] : undefined);
-  const inPlace = useApp((state) => !!taskId && (!!session?.topicOf || isSuperAgent(state, taskId)));
-  const busy = useApp((state) => !!taskId && (!!state.sessions[taskId]?.activeTurnId || !!state.sessions[taskId]?.sending));
-  const [switching, setSwitching] = useState(false);
-  const blocked = !inPlace ? undefined : session?.readOnly ? t("session.handoffReadOnly") : busy ? t("session.handoffBusy") : undefined;
-  const switchable = useApp((state) => !taskId || (inPlace ? !blocked : canHandOff(state, taskId)));
+  const inPlace = useApp((state) => !!taskId && switchesInPlace(state, taskId));
+  const switchable = useApp((state) => !taskId || canHandOff(state, taskId));
   // 新话题不能指定其他电脑。
   const remotes = useApp((state) => composerHost(state).features.remoteRun) && (!!taskId || !draft.topic);
-  const pick = async ({ runtimeId, remote }: RuntimeChoice) => {
-    if (taskId && inPlace) {
-      if (switching) return;
-      setSwitching(true);
-      await handOver(taskId, runtimeId, remote);
-      return setSwitching(false);
-    }
+  const pick = ({ runtimeId, remote }: RuntimeChoice) => {
     if (taskId) return pickHandoff(taskId, { runtimeId, remote });
     const { sessions } = useApp.getState();
     const next = composerHost(useApp.getState()).runtimes.find(({ id }) => id === runtimeId);
@@ -292,8 +283,8 @@ export function AssistantPicker(popover: PopoverState) {
   return (
     <AssistantField
       hostId={hostId} taskId={handoff ? null : taskId} picked={taskId ? handoff ?? session ?? {} : draft} runtime={runtime} config={config} remotes={remotes}
-      note={switching ? t("session.handoffRunning") : taskId && !handoff ? [t("mode.next"), blocked].filter(Boolean).join(" · ") : undefined}
-      onPick={switchable ? (choice) => void pick(choice) : undefined} onChange={changeConfig} {...popover}
+      note={taskId && (inPlace || !handoff) ? t("mode.next") : undefined}
+      onPick={switchable ? pick : undefined} onChange={changeConfig} {...popover}
     />
   );
 }

@@ -39,7 +39,7 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, titleOf,
+  LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
   updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
@@ -1183,7 +1183,7 @@ export type TopicChoice = Pick<Draft, "runtimeId" | "remote" | "config">;
 /** 离开新话题页时，换回原来的新任务草稿。 */
 export const leaveTopic = () => useApp.setState(({ draft }) => draft.topic ? { draft: draft.topic.before } : {});
 
-/** 打开新话题页，Agent、模型和权限先沿用主对话。picked 是之前在这一页选过的，还能用就保留。 */
+/** 打开新话题页，Agent、模型和权限先沿用主对话已经生效的。picked 是之前在这一页选过的，还能用就保留。 */
 export function newTopic(mainId: string, picked?: TopicChoice): void {
   const state = useApp.getState();
   const { hostId, session } = state.sessions[mainId]!;
@@ -1192,7 +1192,7 @@ export function newTopic(mainId: string, picked?: TopicChoice): void {
   const kept = picked?.runtimeId && picked.remote?.peerId === remote?.peerId && hostRuntime(state.hosts[hostId]!, picked.runtimeId, remote?.peerId) ? picked : undefined;
   useApp.setState({
     draft: {
-      hostId, runtimeId, ...(remote && { remote }), config: sessionConfig(state, mainId), ...kept, autoRuntime: !kept,
+      hostId, runtimeId, ...(remote && { remote }), config: session!.config, ...kept, autoRuntime: !kept,
       topic: { mainId, before: state.draft.topic?.before ?? state.draft },
     },
     focusInput: state.focusInput + 1,
@@ -1265,22 +1265,6 @@ function handoffConfig(id: string, runtimeId: string, remote?: RemoteTarget): Se
   return isPlain(state, id) ? { ...mode, ...lastConfig(runtime) } : { ...lastModel(runtime), ...mode };
 }
 
-/** 给 Domo 或话题换 Agent，留在原对话。省略 remote 时在会话所属电脑上运行。 */
-export async function handoff(sessionId: string, toRuntimeId: string, remote?: RemoteTarget): Promise<boolean> {
-  try {
-    await sessionClient(sessionId).request({ type: "Handoff", sessionId, toRuntimeId, ...(remote ? { remote } : {}), config: handoffConfig(sessionId, toRuntimeId, remote) });
-    // 还没发出的配置是给原 Agent 选的，不能带进下一轮。
-    useApp.setState((state) => {
-      const { [sessionId]: _, ...nextConfig } = state.nextConfig;
-      return { nextConfig };
-    });
-    return true;
-  } catch (error) {
-    toastError(t("error.handoff"), errorText(error, remotePlace(sessionHost(useApp.getState(), sessionId), toRuntimeId, remote?.peerId)));
-    return false;
-  }
-}
-
 /** 记下选好的 Agent 和配置，每次改动都换一个请求 ID。 */
 const setHandoff = (id: string, { runtimeId, remote, config }: Omit<PendingHandoff, "requestId">) =>
   useApp.setState(({ handoffs }) => ({ handoffs: { ...handoffs, [id]: { runtimeId, remote, config, requestId: crypto.randomUUID() } } }));
@@ -1290,6 +1274,20 @@ export const cancelHandoff = (id: string) =>
     const { [id]: _, ...handoffs } = state.handoffs;
     return { handoffs };
   });
+
+/** 清掉还没发出的选择。 */
+const dropChoice = (id: string) =>
+  useApp.setState(({ handoffs: { [id]: _handoff, ...handoffs }, nextConfig: { [id]: _config, ...nextConfig } }) => ({ handoffs, nextConfig }));
+
+/** 正开着的对话。Domo 的设置页也能选 Agent，仍算在这个对话里。 */
+const openedChat = (state: AppState) => isFullPage(state) ? null : state.selectedId;
+
+// 选了没发送就离开，恢复原样。正在交接的留着，没成时还要用。
+useApp.subscribe((state, before) => {
+  const left = openedChat(before);
+  if (!left || left === openedChat(state) || state.handoffs[left]?.sending) return;
+  if (state.handoffs[left] || state.nextConfig[left]) dropChoice(left);
+});
 
 /** 在输入框选了接着做的 Agent，发送时才交接。选回原来的 Agent 就是取消。 */
 export function pickHandoff(id: string, { runtimeId, remote }: Pick<PendingHandoff, "runtimeId" | "remote">): void {
@@ -1302,15 +1300,14 @@ export function pickHandoff(id: string, { runtimeId, remote }: Pick<PendingHando
 
 export const previewHandoff = (sessionId: string) => sessionClient(sessionId).request({ type: "PreviewHandoff", sessionId });
 
-/** 交给选好的 Agent：新对话建好后，把输入框里的话作为第一句发过去。没建成时留在原对话，内容不动。 */
+/** 交给选好的 Agent，再发出输入框里的话。普通对话发到新对话，Domo 和话题仍在原对话。没交接成时内容和选择都不动。 */
 export async function sendHandoff(id: string): Promise<void> {
   const state = useApp.getState();
   const pending = state.handoffs[id];
   const input = sessionHost(state, id)?.inputs[id];
   if (!pending || pending.sending || !input || !sessionOnline(state, id)) return;
-  const text = input.text.trim();
-  const { mentions, attachments } = input;
-  if ((!text && !attachments?.length) || inputHeld(state, id, input) || sendModeOf(state, id, input) !== "send") return;
+  const item = compose(state, id, input);
+  if (!item || inputHeld(state, id, input) || sendModeOf(state, id, input) !== "send") return;
   const { runtimeId, remote, config, requestId } = pending;
   const c = sessionClient(id);
   const update = (next: PendingHandoff) => useApp.setState(({ handoffs }) => ({ handoffs: { ...handoffs, [id]: next } }));
@@ -1319,14 +1316,21 @@ export async function sendHandoff(id: string): Promise<void> {
     const session = await c.request({ type: "Handoff", sessionId: id, toRuntimeId: runtimeId, ...(remote && { remote }), config }, requestId);
     if (!active(c)) return;
     if (isPlain(state, id)) rememberChoice(c.hostId, { runtimeId, remote }, config);
-    cancelHandoff(id);
-    sendFirst(c.hostId, session, id, input, { id: crypto.randomUUID(), text, mentions, ...(attachments && { attachments }) });
+    // 还没发出的配置是给原 Agent 选的，不能带进下一轮。
+    dropChoice(id);
+    if (session.id === id) return sendFirst(c.hostId, session, id, input, item);
+    // 提问卡留在原对话，回答不带过去。
+    const { answers: _answers, skips: _skips, ...first } = item;
+    sendFirst(c.hostId, session, id, input, first);
     const now = useApp.getState();
     if (now.selectedId === id && !now.page) selectSession(session.id);
   } catch (error) {
     if (!active(c)) return;
     if (error instanceof RequestError) setHandoff(id, pending);
-    else update(pending);
+    else {
+      update(pending);
+      settleConfig(id);
+    }
     toastError(t("error.handoff"), errorCode(error) === "SessionBusy" ? t("session.handoffBusy")
       : errorText(error, remotePlace(sessionHost(useApp.getState(), id), runtimeId, remote?.peerId)));
   }
@@ -1365,40 +1369,50 @@ function inputHeld(state: AppState, key: string, { text, attachments }: Input): 
   return true;
 }
 
+/** 输入框里现在能发出的一条，没有内容时返回 undefined。 */
+function compose(state: AppState, key: string, input: Input): Queued | undefined {
+  const text = input.text.trim();
+  const openBatch = state.sessions[key]?.openBatch;
+  const { answers: draft, target: _target, ...message } = input;
+  const answers = draft && inputHost(state, key)?.features.questionBatches && draft.itemId === openBatch && answeredCount(draft.picks) ? draft : undefined;
+  if (!text && !input.attachments?.length && !answers) return;
+  return { ...message, id: crypto.randomUUID(), text, ...(answers ? { answers } : openBatch && { skips: openBatch }) };
+}
+
 /** 发送输入框里的内容。queue 为 true 时进行中也不插话，排到这一轮之后。 */
 export async function sendInput(key: string, queue = false): Promise<void> {
   const state = useApp.getState();
   const host = inputHost(state, key);
   if (host?.connection.status !== "open") return;
+  // 提问卡上的发送也走这里。Domo 和话题选了别的 Agent 时，先换再发。
+  if (state.handoffs[key] && switchesInPlace(state, key)) return sendHandoff(key);
   const input = host.inputs[key];
-  if (!input) return;
-  const text = input.text.trim();
-  const openBatch = state.sessions[key]?.openBatch;
-  const { answers: draft, target: _target, ...message } = input;
-  const answers = draft && host.features.questionBatches && draft.itemId === openBatch && answeredCount(draft.picks) ? draft : undefined;
-  if (!text && !input.attachments?.length && !answers) return;
-  if (inputHeld(state, key, input)) return;
-  const item: Queued = { ...message, id: crypto.randomUUID(), text, ...(answers ? { answers } : openBatch && { skips: openBatch }) };
-  if (isDraftKey(key)) return createTask(key, item);
+  const composed = input && compose(state, key, input);
+  if (!composed || inputHeld(state, key, input)) return;
+  if (isDraftKey(key)) return createTask(key, composed);
+  const mode = sendModeOf(state, key, composed);
+  // 前面排队的会改掉对话的配置，要排队的（插话没成也会转为排队）没改过选择也记下来。
+  const item: Queued = mode !== "send" || state.nextConfig[key]
+    ? { ...composed, next: { runtimeId: state.sessions[key]!.session!.runtimeId, config: sessionConfig(state, key) } } : composed;
   setInput(key, { text: "", mentions: [], attachments: [], answers: undefined });
-  const mode = sendModeOf(state, key, item);
   if (mode === "send") post(key, { ...item, direct: true }, "send");
   else if (mode === "steer" && !queue) post(key, item, "steer");
   // 回答排在其他话前面，本轮结束后先发。
-  else updateOutbox(key, (box) => ({ ...box, items: answers ? placeSent(box.items, item) : [...box.items, item] }));
+  else updateOutbox(key, (box) => ({ ...box, items: item.answers ? placeSent(box.items, item) : [...box.items, item] }));
   flushInputs();
 }
 
-/** 把写在 key 里的话作为第一句发给刚建好的对话。等它建好时仍可增删附件，只从输入框扣除这次发送的内容。before 是开始时的输入。 */
+/** 把写在 key 里的话发给刚建好或刚换了 Agent 的对话。等它建好时仍可增删附件，只从输入框扣除这次发送的内容。before 是开始时的输入。 */
 function sendFirst(hostId: string, session: Session, key: string, before: Input, item: Queued): void {
-  saveSessions(hostId, [session], "add");
+  // 留在原对话的已经在列表里，位置不变。
+  if (session.id !== key) saveSessions(hostId, [session], "add");
   post(session.id, { ...item, direct: true }, "send");
   const current = useApp.getState().hosts[hostId]?.inputs[key];
   if (!current) return;
   const unchanged = current.text === before.text && current.mentions.length === item.mentions.length &&
     current.mentions.every((mention, index) => mention.id === item.mentions[index]!.id);
   const attachments = current.attachments?.filter(file => !item.attachments?.some(sent => sent.id === file.id));
-  setInput(key, { ...(unchanged ? { text: "", mentions: [] } : current), attachments }, hostId);
+  setInput(key, { ...(unchanged ? { text: "", mentions: [] } : current), attachments, ...(item.answers && { answers: undefined }) }, hostId);
   flushInputs();
 }
 
@@ -1439,7 +1453,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
   }
 }
 
-function commandFor(id: string, { text, mentions, attachments, answers }: Input, mode: "send" | "steer"): SendTurn | SteerTurn {
+function commandFor(id: string, { text, mentions, attachments, answers, next }: Queued, mode: "send" | "steer"): SendTurn | SteerTurn {
   const state = useApp.getState();
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
@@ -1453,9 +1467,10 @@ function commandFor(id: string, { text, mentions, attachments, answers }: Input,
     ...(answers && { answers: { itemId: answers.itemId, results: resultsOf(answers.picks) } }),
   };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
+  // 排队期间换了 Agent，给原 Agent 选的就不再适用。
   return {
     type: "SendTurn", ...message,
-    ...(state.nextConfig[id] ? { config: sessionConfig(state, id) } : {}),
+    ...(next && next.runtimeId === state.sessions[id]!.session?.runtimeId ? { config: next.config } : {}),
   };
 }
 
@@ -1477,13 +1492,16 @@ function post(id: string, item: Queued, mode: "send" | "steer"): void {
 
 async function deliver(id: string, item: Queued, sent: SendTurn | SteerTurn): Promise<void> {
   const { client: c, inFlight } = sessionConnection(id);
+  // 排队的总带着配置，和对话现在的一样就是没改过，不用记。
+  const before = useApp.getState().sessions[id]?.session?.config;
+  const changed = sent.type === "SendTurn" && sent.config && !(before && sameConfig(before, sent.config)) ? sent.config : undefined;
   inFlight.add(item.id);
   try {
     const result = await c.request(sent, item.id);
     if (!active(c)) return;
     removeQueued(id, item.id);
     const state = useApp.getState();
-    if (sent.type === "SendTurn" && sent.config && isPlain(state, id)) rememberChoice(c.hostId, state.sessions[id]!.session!, sent.config);
+    if (changed && isPlain(state, id)) rememberChoice(c.hostId, state.sessions[id]!.session!, changed);
     // 重发时这一轮可能早已开始甚至结束，已看到它的条目就不再算发送中。
     if (result.type === "Turn") {
       updateSlice(id, (slice) => ({ ...slice, sending: !slice.items.some((entry) => entry.turnId === result.id) }));
@@ -1520,7 +1538,8 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     updateOutbox(id, ({ items }) => ({ items: items.filter((entry) => entry.id !== item.id), paused: true }));
     // 拒绝可能早于卡片更新，也可能晚于下一张卡。旧卡的文字直接退回正文。
     const written = code === "NotPending" && batchText(item.answers);
-    restoreInput(id, written ? { ...item, answers: undefined, text: [written, item.text].filter(Boolean).join("\n") } : item);
+    // 等结果时又改过选择的，以新的为准。
+    (useApp.getState().nextConfig[id] ? restoreInput : putBack)(id, written ? { ...item, answers: undefined, text: [written, item.text].filter(Boolean).join("\n") } : item);
     settleAnswers(id);
     if (code === "NotPending") toastError(t("batch.taken"), written || item.text || item.attachments ? t("batch.takenKept") : undefined);
     else if (uncertain) toastError(t("error.steerUnconfirmed"), t("error.steerUnconfirmedDesc"), reason);
@@ -1607,10 +1626,20 @@ export function resumeQueue(id: string): void {
   if (next) post(id, next, "send");
 }
 
+/** 把一条连同提交时的选择放回输入框。选择是完整的一套，当时没设的项也不沿用对话之后的。 */
+function putBack(id: string, item: Queued): void {
+  restoreInput(id, item);
+  const { next } = item;
+  if (!next || next.runtimeId !== useApp.getState().sessions[id]?.session?.runtimeId) return;
+  const unset = { modelId: undefined, options: undefined, permissionMode: undefined, planMode: undefined };
+  useApp.setState(({ nextConfig }) => ({ nextConfig: { ...nextConfig, [id]: { ...unset, ...next.config } } }));
+  settleConfig(id);
+}
+
 /** 放回输入框修改。 */
 export function editQueued(id: string, item: Queued): void {
   removeQueued(id, item.id);
-  restoreInput(id, item);
+  putBack(id, item);
 }
 
 /** 改当前任务的模型、选项或权限。新任务和等着交接的直接改选好的配置，已有任务随下一轮发出。 */
@@ -1625,10 +1654,13 @@ export function changeConfig(change: SessionConfig): void {
   settleConfig(id);
 }
 
-/** 改动已随一轮生效，或换了 Agent 后不再适用，就清掉。before 是更新前的会话。 */
+/** 选择已经生效，或换了 Agent 后不再适用，就清掉。before 是更新前的会话。 */
 function settleConfig(id: string, before?: Session): void {
   const state = useApp.getState();
   const session = state.sessions[id]?.session;
+  const pending = state.handoffs[id];
+  // 交接的回执丢了，但其实已经换好。
+  if (session && pending && !pending.sending && choiceKey(pending.runtimeId, pending.remote) === choiceKey(session.runtimeId, session.remote)) cancelHandoff(id);
   if (!state.nextConfig[id] || !session) return;
   if ((before ?? session).runtimeId === session.runtimeId && !sameConfig(session.config, sessionConfig(state, id))) return;
   const { [id]: _, ...nextConfig } = state.nextConfig;

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
 import { setDraft, setUnattended } from "@/state/actions";
-import { draftHost, draftUnattended, sessionHost, useApp } from "@/state/store";
+import { draftHost, draftUnattended, sessionHost, switchesInPlace, useApp } from "@/state/store";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
 
@@ -19,13 +19,13 @@ export interface Unattended {
 
 /**
  * 输入框当前对着的对话的自动批准。新对话记在草稿里，建好时一起带上。
- * 等着交给别的 Agent 的对话不沿用，话题要建好后才能开，这两种没有。说明只在本机看过一次，记在客户端本地。
+ * 等着交接到新对话的不沿用，话题要建好后才能开，这两种没有。说明只在本机看过一次，记在客户端本地。
  */
 export function useUnattended(id: string | null) {
   const t = useT();
   const on = useApp((state) => {
     if (!id) return state.draft.topic ? undefined : draftUnattended(state);
-    const session = state.handoffs[id] ? undefined : state.sessions[id]?.session;
+    const session = state.handoffs[id] && !switchesInPlace(state, id) ? undefined : state.sessions[id]?.session;
     return session && (session.unattended ?? false);
   });
   const restricted = useApp((state) => (id ? sessionHost(state, id) : draftHost(state))?.relayTier === "ordinary") && !on;

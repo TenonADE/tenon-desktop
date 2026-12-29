@@ -134,7 +134,7 @@ export interface PendingHandoff {
   runtimeId: string;
   remote?: RemoteTarget | undefined;
   config: SessionConfig;
-  /** 交接命令的请求 ID。断线后不知道新对话建没建成，用它重发不会多建一个。 */
+  /** 交接命令的请求 ID。断线后不知道交接成没成，用它重发不会再交接一次。 */
   requestId: string;
   sending?: boolean;
 }
@@ -155,7 +155,7 @@ export interface AppState {
   requestId?: string | null;
   draft: Draft;
   nextConfig: Record<string, SessionConfig>;
-  /** 键是原对话的 ID，只留在内存里。 */
+  /** 键是原对话的 ID，只留在内存里，没发送就离开时清掉。 */
   handoffs: Record<string, PendingHandoff>;
   /** 打开会话后要滚到的那一条：一次交回、等待回答的提问卡，或搜到的消息。text 是消息里要露出来的那句。 */
   reveal?: { sessionId: string; find: (item: SessionItem) => boolean; text?: string };
@@ -310,10 +310,13 @@ export function isSuperAgent(state: AppState, id: string): boolean {
   return !session?.topicOf && !!superAgent(session?.plugins, sessionHost(state, id)?.plugins ?? []);
 }
 
-/** 换 Agent 要交接到新对话：说过话的普通对话。Domo 和话题直接换，留在原对话。 */
+/** 换 Agent 时留在原对话的：Domo 和话题。普通对话会交接到新对话。 */
+export const switchesInPlace = (state: AppState, id: string): boolean => !!state.sessions[id]?.session?.topicOf || isSuperAgent(state, id);
+
+/** 能换 Agent 接着做。普通对话要先说过话。 */
 export function canHandOff(state: AppState, id: string): boolean {
   const { session, items } = state.sessions[id] ?? {};
-  return !!session && !session.readOnly && !session.topicOf && !isSuperAgent(state, id) && items!.some((item) => item.type === "userMessage");
+  return !!session && !session.readOnly && (switchesInPlace(state, id) || items!.some((item) => item.type === "userMessage"));
 }
 
 /** 还没有名字的话题叫“新话题”，其他任务叫“未命名”。 */

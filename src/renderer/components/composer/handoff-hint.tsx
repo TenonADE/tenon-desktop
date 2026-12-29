@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { peerName } from "@/lib/remote";
 import { compact } from "@/lib/usage";
 import { cancelHandoff, errorText, previewHandoff } from "@/state/actions";
-import { capitalize, runtimeLabel, sessionHost, useApp } from "@/state/store";
+import { capitalize, runtimeLabel, sessionHost, switchesInPlace, useApp, useSlice } from "@/state/store";
 import { useTarget } from "./target";
 
 /** 会带到新对话的内容，每次打开都重新读。 */
@@ -42,6 +42,9 @@ export function HandoffHint({ id, busy }: { id: string; busy: boolean }) {
     const host = sessionHost(state, id);
     return handoff?.remote && host && peerName(handoff.remote.peerId, host.peers, host.remoteRuntimes);
   });
+  const inPlace = useApp((state) => switchesInPlace(state, id));
+  // 还没说过话的不用整理。更早的消息可能还没读进来。
+  const spoken = useSlice(id, ({ items, before }) => !!before || items.some(({ type }) => type === "userMessage" || type === "agentMessage"));
   const [previewing, setPreviewing] = useState(false);
   if (!handoff) return null;
   const harness = runtime ? capitalize(runtime.harness) : runtimeLabel([], handoff.runtimeId);
@@ -49,8 +52,8 @@ export function HandoffHint({ id, busy }: { id: string; busy: boolean }) {
   return (
     <div role="status" className="mb-2 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-raised py-1 pr-2 pl-4 text-meta shadow-card">
       <ArrowsLeftRightIcon aria-hidden className={cn("size-icon shrink-0", busy ? "text-status-waiting" : "text-fg-subtle")} />
-      <span className={cn("min-w-0 flex-1", busy ? "text-status-waiting" : "text-fg-muted")}>{t(busy ? "handoff.busy" : "handoff.hint", { name })}</span>
-      <Button size="sm" variant="ghost" onClick={() => setPreviewing(true)}>{t("handoff.preview")}</Button>
+      <span className={cn("min-w-0 flex-1", busy ? "text-status-waiting" : "text-fg-muted")}>{t(busy ? "handoff.busy" : !inPlace ? "handoff.hint" : spoken ? "handoff.switch" : "handoff.switchBlank", { name })}</span>
+      {!inPlace && <Button size="sm" variant="ghost" onClick={() => setPreviewing(true)}>{t("handoff.preview")}</Button>}
       <Button size="sm" disabled={handoff.sending} onClick={() => cancelHandoff(id)}>{t("common.cancel")}</Button>
       <Dialog open={previewing} onOpenChange={setPreviewing}><Preview id={id} /></Dialog>
     </div>

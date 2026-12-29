@@ -3,7 +3,7 @@ import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   importSession, listImportableSessions,
-  archiveSessions, createPairingOffer, createSuperAgent, handoff, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setAgentApproval, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
+  archiveSessions, createPairingOffer, createSuperAgent, changeConfig, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setAgentApproval, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { toastManager } from "../components/ui/toast";
 import { isResult } from "../lib/topics";
@@ -74,18 +74,29 @@ describe("远端 Run 的界面动作", () => {
     await stopTurn(id);
   });
 
-  it("Domo 换 Agent 留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
+  it("Domo 换 Agent 后发送，留在原对话，交到其他电脑带 remote，交接回本机不带", async () => {
     const { sessions } = useApp.getState();
     const id = Object.values(sessions).find((slice) => slice.session?.title === "Domo 协调（唤醒 token）")!.id;
     // 给原 Agent 选的模型不带过去，用新 Agent 自己的，权限沿用。
-    useApp.setState({ nextConfig: { [id]: { modelId: "claude-only", permissionMode: "auto" } } });
-    expect(await handoff(id, "MacBook:claude:personal", onMacbook)).toBe(true);
-    await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "MacBook:claude:personal");
+    selectSession(id);
+    await until(() => useApp.getState().sessions[id]?.stream === "live");
+    changeConfig({ modelId: "claude-only", permissionMode: "auto" });
+    const send = async (target: Parameters<typeof pickHandoff>[1], text: string) => {
+      pickHandoff(id, target);
+      expect(useApp.getState().sessions[id]?.session?.runtimeId).not.toBe(target.runtimeId);
+      setInput(id, { text, mentions: [] });
+      await sendHandoff(id);
+      await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);
+      await stopTurn(id);
+      await until(() => useApp.getState().sessions[id]?.activeTurnId === undefined);
+    };
+    await send({ runtimeId: "MacBook:claude:personal", remote: onMacbook }, "换到 MacBook");
+    expect(useApp.getState().selectedId).toBe(id);
     expect(currentPeer(useApp.getState().sessions[id]!)).toBe(MACBOOK);
     expect(useApp.getState().sessions[id]!.session!.config).toEqual({ modelId: "opus", options: { effort: "medium" }, permissionMode: "auto" });
     expect(useApp.getState().nextConfig[id]).toBeUndefined();
-    expect(await handoff(id, "rt-codex")).toBe(true);
-    await until(() => useApp.getState().sessions[id]?.session?.runtimeId === "rt-codex");
+    await send({ runtimeId: "rt-codex", remote: undefined }, "换回本机");
+    expect(useApp.getState().sessions[id]?.session?.runtimeId).toBe("rt-codex");
     expect(currentPeer(useApp.getState().sessions[id]!)).toBeUndefined();
   });
 
@@ -266,6 +277,16 @@ it("模拟配对和移除不经过真实桌面端的连接通道", async () => {
 
 describe("新话题", () => {
   const main = () => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === "Domo：官网改版")!.id;
+
+  it("主对话里选了没发送的权限不带进新话题，在新话题页选过的保留", () => {
+    selectSession(main());
+    changeConfig({ permissionMode: "full-access" });
+    newTopic(main());
+    expect(useApp.getState().draft.config).toEqual({ modelId: "opus", permissionMode: "auto" });
+    newTopic(main(), { runtimeId: "rt-claude", config: { modelId: "opus", permissionMode: "full-access" } });
+    expect(useApp.getState().draft.config).toMatchObject({ permissionMode: "full-access" });
+    newDraft();
+  });
 
   it("先沿用主对话的 Agent 和配置，发出第一句才创建；离开后恢复原来的新任务草稿", async () => {
     newDraft();

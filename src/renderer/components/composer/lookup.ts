@@ -3,7 +3,7 @@ import { tenonCommands, type InputCommand } from "@tenonade/protocol";
 import { useEffect, useMemo, useState } from "react";
 import { hasMessage, t as translate, useT } from "@/i18n";
 import { clientFor } from "@/state/connections";
-import { canHandOff, composerHost, isSuperAgent, useApp } from "@/state/store";
+import { canHandOff, composerHost, useApp } from "@/state/store";
 
 export type TenonCommand = (typeof tenonCommands)[number];
 export type CommandOption = InputCommand & { run?: TenonCommand };
@@ -48,7 +48,7 @@ export function useCommands(open: boolean) {
   const t = useT();
   const { hostId, sessionId, projectId, runtimeId, peerId, handing } = useTargetIds();
   const running = useApp((state) => !!sessionId && state.sessions[sessionId]?.activeTurnId !== undefined);
-  const switchable = useApp((state) => !!sessionId && (canHandOff(state, sessionId) || isSuperAgent(state, sessionId) || !!state.sessions[sessionId]?.session?.topicOf));
+  const switchable = useApp((state) => !!sessionId && canHandOff(state, sessionId));
   const target = useMemo(() => open ? {
     hostId, peerId, command: { ...(sessionId ? { sessionId } : { projectId }), ...((!sessionId || handing) && { runtimeId, remote: peerId ? { peerId } : undefined }) },
   } : undefined, [open, hostId, sessionId, projectId, runtimeId, peerId, handing]);
