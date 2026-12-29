@@ -1,7 +1,7 @@
 // 第 2 步：外观立即生效，功能开关点“下一步”才写入，只写和现在不同的。只管这台电脑。
 import { BellIcon, BrainIcon, ChartBarIcon, EyeIcon, FolderIcon, GitBranchIcon, ListChecksIcon, TerminalWindowIcon, type Icon } from "@/components/ui/icons.gen";
 import { useEffect, useState } from "react";
-import { BuiltinThemes, fixedMode, ModeChoice } from "@/components/settings/appearance-settings";
+import { AppearancePreview, BuiltinThemes, ModeChoice, ReplyCardsToggle } from "@/components/settings/appearance-settings";
 import { SettingsGroup } from "@/components/settings/group";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,7 +11,6 @@ import { useT } from "@/i18n";
 import { errorText, getInstructionSettings, loadPlugins, setInstructionSettings, setPluginEnabled } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { LOCAL_HOST, useApp } from "@/state/store";
-import { useTheme } from "@/theme";
 import { footButton, StepFrame, type StepProps } from "./frame";
 
 const TOOLS = { files: FolderIcon, git: GitBranchIcon, terminal: TerminalWindowIcon, usage: ChartBarIcon, requests: EyeIcon };
@@ -59,7 +58,6 @@ export function FeaturesStep({ active, onBack, onNext, first }: StepProps & {
   const { common, tools } = useFeatures();
   const online = useApp((state) => state.hosts.local.connection.status === "open");
   const instructions = useApp((state) => state.hosts.local.features.instructionSettings);
-  const fixed = useTheme(fixedMode);
   const [loaded, setLoaded] = useState(false);
   const [preset, setPreset] = useState(first);
   /** 在这一页改过、还没写入的。 */
@@ -109,17 +107,23 @@ export function FeaturesStep({ active, onBack, onNext, first }: StepProps & {
   );
   return (
     <StepFrame
-      active={active} title={t("onboarding.features.title")} lead={t("onboarding.features.lead")} busy={saving} error={error} onBack={onBack}
+      active={active} title={t("onboarding.features.title")} lead={t("onboarding.features.lead")} width="max-w-[1088px]"
+      busy={saving} error={error} onBack={onBack}
       action={loaded
         ? <Button variant="primary" className={footButton} disabled={saving} onClick={() => void next()}>{saving && <Spinner />}{t("onboarding.next")}</Button>
         : <Button variant="primary" className={footButton} onClick={onNext}>{t("onboarding.skip")}</Button>}
     >
-      <div className="grid grid-cols-[minmax(0,380fr)_minmax(0,524fr)] items-start gap-4">
-        <SettingsGroup title={t("theme.title")} bodyClassName="p-4">
-          <ModeChoice wide />
-          {fixed && <p className="mt-2 text-meta text-fg-muted">{t("theme.modeFixed")}</p>}
-          <div role="radiogroup" aria-label={t("theme.theme")} className="mt-4 grid grid-cols-3 gap-x-3 gap-y-3.5"><BuiltinThemes /></div>
-        </SettingsGroup>
+      <div className="grid grid-cols-2 items-start gap-4">
+        <div className="@container">
+          <SettingsGroup title={t("theme.title")} bodyClassName="flex flex-col gap-4 pt-4">
+            <AppearancePreview />
+            <ModeChoice wide />
+            <div role="radiogroup" aria-label={t("theme.theme")} className="grid grid-cols-3 gap-3 @min-[488px]:grid-cols-6">
+              <BuiltinThemes />
+            </div>
+            <ReplyCardsToggle />
+          </SettingsGroup>
+        </div>
         <div>
           {loaded ? <>{group(t("onboarding.features.common"), common)}{group(t("onboarding.features.tools"), tools)}</> : (
             <SettingsGroup title={t("onboarding.features.common")}>

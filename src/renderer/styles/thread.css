@@ -29,9 +29,6 @@
 .tn-message-meta:empty {
   display: none;
 }
-[data-wall="image"] .tn-message-meta {
-  @apply rounded-full bg-glass px-2;
-}
 
 /* 我的消息比卡片深，里面的链接和次要文字另取看得清的颜色。 */
 .bg-mine {
@@ -40,11 +37,17 @@
   --tn-text-tertiary: var(--tn-text-mine-secondary);
 }
 
-/* 一轮的卡片由几行拼成。每行只画自己这一段阴影：相接的一边先把阴影往外延长，再沿行的边缘裁掉，接缝处才不会变淡或重叠。 */
+/* 远阴影向下伸出约 40px，虚拟行和拼接处都要留够。 */
+.tn-feed {
+  --shadow-bleed: 48px;
+}
+/* 半透明底只画一次。伪元素与行等宽，外阴影由浏览器扣掉内部；相接的边延长后沿行边缘裁掉。 */
 .tn-card {
   position: relative;
   isolation: isolate;
-  background: var(--tn-surface-raised);
+  /* 虚拟列表把行高四舍五入到整像素。卡片也取整，否则高分屏的接缝会差半个像素。 */
+  height: calc-size(auto, round(nearest, size, 1px));
+  background: var(--tn-surface-card);
 }
 /* 单独成卡的正文按文字收窄。代码块、表格、图片和交互内容仍用整栏。 */
 .tn-reply-only:not(:has(pre, table, button, img, hr)) {
@@ -52,15 +55,15 @@
   max-width: 100%;
 }
 .tn-card::before {
-  --top: var(--tn-space-8);
-  --bottom: var(--tn-space-8);
+  --top: var(--shadow-bleed);
+  --bottom: var(--shadow-bleed);
   content: "";
   position: absolute;
   inset: calc(-1 * var(--top)) 0 calc(-1 * var(--bottom));
   z-index: -1;
   border-radius: inherit;
   box-shadow: var(--card-shadow);
-  clip-path: inset(var(--top) calc(-1 * var(--tn-space-24)) var(--bottom));
+  clip-path: inset(var(--top) calc(-1 * var(--shadow-bleed)) var(--bottom));
   pointer-events: none;
 }
 .tn-card[data-first] {
@@ -73,17 +76,56 @@
 }
 .tn-card[data-first]::before {
   top: 0;
-  --top: calc(-1 * var(--tn-space-24));
+  --top: calc(-1 * var(--shadow-bleed));
 }
 .tn-card[data-last]::before {
   bottom: 0;
-  --bottom: calc(-1 * var(--tn-space-24));
+  --bottom: calc(-1 * var(--shadow-bleed));
 }
 
 /* 子卡和代码同底色，里面的代码和标签换成浮起的底才看得出来。 */
 .tn-sub .prose-tn {
   --tn-surface-code: var(--tn-surface-raised);
   --tn-surface-field: var(--tn-surface-raised);
+}
+
+/* 对话页和外观预览共用。只去掉卡片内边距，保留同一轮各段的间距。 */
+[data-reply-cards="false"] .tn-conversation {
+  background: var(--tn-wall-veil);
+
+  header:has(.tn-heading) {
+    border-bottom: 1px solid var(--tn-border-subtle);
+  }
+  .tn-heading, .tn-reply {
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .tn-reply {
+    --tn-surface-code: var(--tn-surface-block);
+    padding-inline: 0;
+    &[data-first], &:not(.tn-card) { padding-top: 0; }
+    &[data-last], &:not(.tn-card) { padding-bottom: 0; }
+    &::before { content: none; }
+  }
+  /* 抵消按钮两侧的留白和复制图形自身的约 2px 留白，不缩小点按范围。 */
+  .tn-reply-actions:first-child {
+    margin-inline-start: calc((var(--tn-size-icon) - var(--tn-space-24)) / 2 - 2px);
+  }
+  .tn-reply .group\/block {
+    background-color: var(--tn-surface-block);
+  }
+  /* 内描边不占宽度，也不覆盖可点击子卡的键盘焦点环。 */
+  .tn-reply :is(.bg-code-surface, .group\/block):not(.tn-sub *, .tn-pending) {
+    outline: 1px solid var(--tn-border-subtle);
+    outline-offset: -1px;
+  }
+  /* 批量提问在消息流内操作，普通审批和提问在输入区上方已有独立卡片。 */
+  .tn-reply .tn-sub.tn-pending {
+    background-color: var(--tn-surface-card);
+    border-radius: var(--tn-radius-lg);
+    box-shadow: var(--card-shadow);
+  }
 }
 
 /* 收起的长文末尾渐隐，消息保留 10 行，其他卡片保留 6 行。 */
@@ -186,7 +228,7 @@
 
 /* 虚拟列表逐行裁切绘制内容。把裁切边界往外扩，保留气泡和回复卡片的阴影。 */
 .tn-feed :has(> .tn-lane) {
-  overflow-clip-margin: var(--tn-space-24);
+  overflow-clip-margin: var(--shadow-bleed);
 }
 
 /* 跳到某一步时直接展开，不等动画，位置才算得准。 */

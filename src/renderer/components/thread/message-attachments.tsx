@@ -27,7 +27,7 @@ function ImageTile({ hostId, image, single, onOpen }: { hostId: string; image: I
     <button
       ref={ref} type="button" aria-label={t("attach.view", { name: image.name })} title={error ?? image.name} onClick={onOpen}
       className={cn(
-        "grid max-w-full shrink-0 place-items-center overflow-hidden rounded-lg bg-sunken shadow-card text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus",
+        "grid max-w-full shrink-0 place-items-center overflow-hidden rounded-lg bg-sunken shadow-card in-[.tn-card]:shadow-none text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus",
         single ? "h-40 w-56" : "size-28",
       )}
     >
@@ -48,7 +48,7 @@ function FileTile({ hostId, file }: { hostId: string; file: InputAttachment }) {
         setSaving(true);
         void save(hostId, file).finally(() => setSaving(false));
       }}
-      className="flex h-13 w-60 max-w-full items-center gap-2 rounded-lg bg-raised px-3 shadow-card text-left text-meta outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+      className="flex h-13 w-60 max-w-full items-center gap-2 rounded-lg bg-card px-3 shadow-card in-[.tn-card]:bg-raised in-[.tn-card]:shadow-none text-left text-meta outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
     >
       <FileIcon file={file} className="size-icon-nav shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1">

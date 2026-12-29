@@ -17,7 +17,7 @@ import {
   type TransportOpenResult,
 } from "../shared/bridge";
 import type { LanguageState } from "../shared/i18n";
-import type { ImportThemeResult, ThemeState } from "../shared/theme";
+import type { ThemePreference } from "../shared/theme";
 
 // MessagePort 不能经 contextBridge 传递，改由 window.postMessage 转交到页面主世界。
 ipcRenderer.on(Channels.transportPort, (event, requestId: string) => {
@@ -63,13 +63,8 @@ const bridge: DesktopBridge = {
   openDirectory: (path) => ipcRenderer.invoke(Channels.shellOpenDirectory, path) as Promise<boolean>,
   getLanguage: () => ipcRenderer.invoke(Channels.languageGet) as Promise<LanguageState>,
   setLanguage: (preference) => ipcRenderer.invoke(Channels.languageSet, preference) as Promise<LanguageState>,
-  getTheme: () => ipcRenderer.invoke(Channels.themeGet) as Promise<ThemeState>,
-  setTheme: (change) => ipcRenderer.invoke(Channels.themeSet, change) as Promise<ThemeState>,
-  getThemeImage: () => ipcRenderer.invoke(Channels.themeImageGet) as Promise<Uint8Array | null>,
-  setThemeImage: (image) => ipcRenderer.invoke(Channels.themeImageSet, image) as Promise<ThemeState>,
-  importTheme: () => ipcRenderer.invoke(Channels.themeImport) as Promise<ImportThemeResult | null>,
-  exportTheme: () => ipcRenderer.invoke(Channels.themeExport) as Promise<void>,
-  removeTheme: (id) => ipcRenderer.invoke(Channels.themeRemove, id) as Promise<ThemeState>,
+  getTheme: () => ipcRenderer.invoke(Channels.themeGet) as Promise<ThemePreference>,
+  setTheme: (change) => ipcRenderer.invoke(Channels.themeSet, change) as Promise<ThemePreference>,
   updates: async (request, progress) => {
     const receive = (_event: Electron.IpcRendererEvent, percent: number) => progress?.(percent);
     if (progress) ipcRenderer.on(Channels.updates, receive);

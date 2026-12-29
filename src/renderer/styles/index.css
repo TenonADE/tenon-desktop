@@ -54,7 +54,8 @@
   --spacing-button-sm: calc(var(--tn-size-button) - 6px);
 
   --color-app: var(--tn-surface-app);
-  --color-sidebar: var(--tn-surface-sidebar);
+  --color-wall-side: var(--tn-wall-side);
+  --color-wall-panel: var(--tn-wall-panel);
   --color-raised: var(--tn-surface-raised);
   --color-sunken: var(--tn-surface-sunken);
   --color-hover: var(--tn-surface-hover);
@@ -62,7 +63,7 @@
   --color-field: var(--tn-surface-field);
   --color-mine: var(--tn-surface-mine);
   --color-mine-top: var(--tn-surface-mine-top);
-  --color-glass: var(--tn-surface-glass);
+  --color-card: var(--tn-surface-card);
   --color-tray: var(--tn-surface-tray);
   --color-code-surface: var(--tn-surface-code);
   --color-overlay: var(--tn-surface-overlay);
@@ -135,30 +136,27 @@
   --transition-duration-expand: var(--tn-duration-expand);
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* card 是背景上的卡片：顶部亮边、细边和阴影。edge 少了外层阴影，给托盘里的卡片用。mine 是我的消息，没有细边。1 是卡片里的小按钮，2 是悬浮按钮，dialog/popover 是弹框与弹出层。 */
+  /* card 给背景上的卡片，edge 给托盘里的输入框，mine 给我的消息。 */
   --shadow-card: var(--card-shadow);
   --shadow-edge: var(--card-edge), var(--tn-shadow-1);
-  --shadow-mine: inset 0 1px 0 var(--tn-border-highlight), var(--tn-shadow-1), var(--tn-shadow-lift);
+  --shadow-mine: inset 0 1px 0 var(--tn-border-mine-top), inset 0 0 0 1px var(--tn-border-mine), var(--tn-shadow-mine-contact), var(--tn-shadow-mine-far);
+  --shadow-new: inset 0 1px 0 var(--tn-border-highlight), var(--tn-shadow-1), var(--tn-shadow-lift);
   --shadow-1: var(--tn-shadow-1);
   --shadow-2: var(--tn-shadow-2);
   --shadow-dialog: var(--dialog-shadow);
-  --shadow-popover: var(--popover-shadow);
+  --shadow-popover: inset 0 1px 0 var(--tn-border-highlight), var(--tn-shadow-2);
 }
 
 :root {
   color-scheme: light dark;
-  --card-edge: inset 0 1px 0 var(--tn-border-highlight), 0 0 0 1px var(--tn-border-card);
-  --card-shadow: var(--card-edge), var(--tn-shadow-1), var(--tn-shadow-lift);
+  --card-edge: inset 0 1px 0 var(--tn-border-card-top), 0 0 0 1px var(--tn-border-card);
+  --card-shadow: var(--card-edge), var(--tn-shadow-card-contact), var(--tn-shadow-card-near), var(--tn-shadow-lift);
   --dialog-backdrop: light-dark(rgba(15, 23, 42, 0.54), rgba(4, 7, 11, 0.72));
-  /* 弹框与浮层（零模糊）：顶部 1px 内高光 + 近阴影定轮廓 + 远阴影拉起高度。 */
+  /* 弹框：顶部 1px 内高光 + 近阴影定轮廓 + 远阴影拉起高度。 */
   --dialog-shadow:
     inset 0 1px 0 var(--tn-border-highlight),
     0 4px 12px -2px light-dark(rgba(15, 23, 42, 0.16), rgba(0, 0, 0, 0.56)),
     0 24px 56px -12px light-dark(rgba(15, 23, 42, 0.32), rgba(0, 0, 0, 0.78));
-  --popover-shadow:
-    inset 0 1px 0 var(--tn-border-highlight),
-    0 2px 8px -2px light-dark(rgba(15, 23, 42, 0.12), rgba(0, 0, 0, 0.45)),
-    0 12px 28px -6px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.65));
 }
 
 html,

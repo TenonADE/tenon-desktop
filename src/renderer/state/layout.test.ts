@@ -10,16 +10,16 @@ const show = (wanted: Partial<typeof base>) => {
 
 it("够宽时三栏并排，右侧边栏先缩到最窄", () => {
   expect(show({})).toBe("侧栏 docked 360");
-  expect(show({ window: 1144 })).toBe("侧栏 docked 320");
+  expect(show({ window: 1136 })).toBe("侧栏 docked 320");
   expect(show({ maximized: true })).toBe("侧栏 full");
 });
 
 it("三栏放不下时留后打开的，收起侧栏后还放不下就占满", () => {
-  expect(show({ window: 1143 })).toBe("侧栏 hidden");
-  expect(show({ window: 1143, panelFirst: true })).toBe("docked 360");
-  expect(show({ window: 808, panelFirst: true })).toBe("docked 320");
-  expect(show({ window: 807, panelFirst: true })).toBe("full");
-  expect(show({ window: 807 })).toBe("侧栏 hidden");
+  expect(show({ window: 1135 })).toBe("侧栏 hidden");
+  expect(show({ window: 1135, panelFirst: true })).toBe("docked 360");
+  expect(show({ window: 800, panelFirst: true })).toBe("docked 320");
+  expect(show({ window: 799, panelFirst: true })).toBe("full");
+  expect(show({ window: 799 })).toBe("侧栏 hidden");
 });
 
 it("侧栏本来就收起时，放得下就并排，放不下也要用户打开才占满", () => {

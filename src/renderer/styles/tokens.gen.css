@@ -1,33 +1,48 @@
 /* 由 tenon-design 的 tokens/*.json 生成，请勿手改。 */
 :root {
   --tn-accent-default: #2372bf;
-  --tn-accent-link: #2062a4;
+  --tn-accent-link: #1f5f9f;
   --tn-accent-vivid: #2372bf;
-  --tn-accent-tint: #e2f0ff;
+  --tn-accent-tint: #e6eef7;
   --tn-accent-text: #ffffff;
-  --tn-surface-app: #e3e9f1;
-  --tn-surface-sidebar: #ffffff;
-  --tn-surface-sunken: #f4f7fa;
-  --tn-surface-raised: #ffffff;
-  --tn-surface-field: #eef1f5;
-  --tn-surface-code: #f3f5f8;
-  --tn-surface-glass: #fffffff0;
+  --tn-surface-app: #e9e9ec;
+  --tn-surface-sunken: #f6f6f8;
+  --tn-surface-raised: #f8f8f9;
+  --tn-surface-card: #f8f8f9cc;
+  --tn-surface-field: #ededf0;
+  --tn-surface-code: #efeff2;
+  --tn-surface-block: #ffffff;
   --tn-surface-popover: #ffffff;
-  --tn-surface-tray: #ffffff8c;
-  --tn-surface-mine-top: #c1daf7;
-  --tn-surface-mine: #b3d1f3;
+  --tn-surface-tray: #f1f1f3cc;
+  --tn-surface-mine-top: #e3e3e8;
+  --tn-surface-mine: #dbdbe1;
   --tn-surface-selected: #232f3d13; /** 选中底：卡片、面板和菜单里的列表行、标签。中性，不随主题变 */
   --tn-surface-hover: #0000000a; /** 悬停 */
   --tn-surface-tooltip: #26292e;
   --tn-surface-overlay: #00000066;
-  --tn-wall-base: #e3e9f1;
-  --tn-wall-top-left: #eaeff3;
-  --tn-wall-top-right: #d7e7f6;
-  --tn-wall-bottom-right: #e5e4f4;
-  --tn-wall-glow: #e5f5ffcc;
-  --tn-wall-selected: #ffffff9e; /** 选中底：直接在背景上的侧栏和图标栏 */
+  --tn-wall-base: #e9e9ec;
+  --tn-wall-top-left: #eeeef0;
+  --tn-wall-top-right: #eeeef0;
+  --tn-wall-bottom-right: #e3e3e8;
+  --tn-wall-glow: #f7f7f9cc;
+  --tn-wall-side: #1b1b260e;
+  --tn-wall-panel: #dedee1;
+  --tn-wall-selected: #ffffffb8; /** 选中底：直接在背景上的侧栏和图标栏 */
   --tn-wall-field: #ffffff80; /** 直接在背景上的搜索框和胶囊 */
   --tn-wall-line: #1a2f4621; /** 直接在背景上的分割线 */
+  --tn-wall-veil: #ffffff8c; /** 回复不显示成卡片时，对话区背景上叠的一层 */
+  --tn-border-card: #1b1b260d;
+  --tn-border-mine: #1b1b260a;
+  --tn-border-subtle: #00000012; /** 分隔线 */
+  --tn-border-strong: #00000026;
+  --tn-border-highlight: #ffffff26; /** 弹窗、菜单和新对话按钮顶部内侧的亮线 */
+  --tn-border-card-top: #ffffff00; /** 背景上的卡片顶部内侧的亮线 */
+  --tn-border-mine-top: #ffffff73; /** 我的消息顶部内侧的亮线 */
+  --tn-shade-contact: #1b1b260a;
+  --tn-shade-near: #1b1b260a;
+  --tn-shade-far: #1b1b261f;
+  --tn-shade-mine-contact: #1b1b260d;
+  --tn-shade-mine-far: #1b1b2629;
   --tn-space-4: 4px;
   --tn-space-8: 8px;
   --tn-space-12: 12px;
@@ -78,23 +93,19 @@
   --tn-font-mono: 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'PingFang SC', monospace;
   --tn-text-primary: #111214; /** 标题、名称 */
   --tn-text-body: #1f2124; /** 正文、列表名 */
-  --tn-text-secondary: #565c63; /** 次要按钮、步骤摘要 */
-  --tn-text-tertiary: #5c626a; /** 时间、第二行、占位文字 */
+  --tn-text-secondary: #51575e; /** 次要按钮、步骤摘要 */
+  --tn-text-tertiary: #555b62; /** 时间、第二行、占位文字 */
   --tn-text-mine-secondary: #454b53; /** 我的消息里的次要文字 */
   --tn-text-disabled: #b3b7bd;
   --tn-text-tooltip: #f1f2f3;
-  --tn-border-subtle: #00000012; /** 分隔线 */
-  --tn-border-strong: #00000026;
-  --tn-border-card: #1f2f4112; /** 卡片的细边，画在卡片外侧 */
-  --tn-border-highlight: #ffffff26; /** 卡片、我的消息和新对话按钮顶部内侧的亮边 */
-  --tn-status-waiting: #984200; /** 需要你处理：文字 */
+  --tn-status-waiting: #943f00; /** 需要你处理：文字 */
   --tn-status-waiting-dot: #f0862a; /** 需要你处理：圆点 */
   --tn-status-caution: #8c6500; /** 额度偏高提醒（>70%） */
   --tn-status-normal: #2062a4; /** 额度正常（≤70%） */
   --tn-status-running: #2f7ff0; /** 正在跑、未读 */
   --tn-status-tool: #1f9d8a; /** 在等命令或工具的结果 */
   --tn-status-background: #8069dc; /** 后台工作 */
-  --tn-status-error: #b82c26; /** 失败、删除 */
+  --tn-status-error: #ab2620; /** 失败、删除 */
   --tn-status-error-solid: #bd2f28; /** 危险按钮的底，上面放白字 */
   --tn-status-error-surface: #fce1df; /** 失败行、删除行的底 */
   --tn-status-success: #1b7a36; /** 通过、新增 */
@@ -102,12 +113,16 @@
   --tn-status-waiting-surface: #fdeedd;
   --tn-shadow-1: 0px 1px 2px 0px #1020301a;
   --tn-shadow-2: 0px 2px 14px 0px #1020301f;
-  --tn-shadow-lift: 0px 6px 20px -8px #0f2f5038; /** 背景上的卡片，和 shadow.1 叠在一起用 */
   --tn-accent-focus: var(--tn-accent-link);
   --tn-border-default: var(--tn-border-subtle);
   --tn-status-interrupted: var(--tn-text-tertiary);
   --tn-status-starting: var(--tn-text-disabled);
   --tn-status-unread: var(--tn-status-running);
+  --tn-shadow-lift: 0px 12px 28px -12px var(--tn-shade-far); /** 背景上的卡片：远 */
+  --tn-shadow-card-contact: 0px 1px 2px 0px var(--tn-shade-contact); /** 背景上的卡片，三层叠在一起用：贴边 */
+  --tn-shadow-card-near: 0px 3px 8px -2px var(--tn-shade-near); /** 背景上的卡片：近 */
+  --tn-shadow-mine-contact: 0px 1px 2px 0px var(--tn-shade-mine-contact); /** 我的消息，两层叠在一起用：贴边 */
+  --tn-shadow-mine-far: 0px 6px 14px -8px var(--tn-shade-mine-far); /** 我的消息：远 */
 }
 
 :root {
@@ -203,31 +218,46 @@
     --tn-accent-default: #2c77c2;
     --tn-accent-link: #93c2f7;
     --tn-accent-vivid: #2c77c2;
-    --tn-accent-tint: #293f58;
+    --tn-accent-tint: #2b3642;
     --tn-accent-text: #ffffff;
-    --tn-surface-app: #10151b;
-    --tn-surface-sidebar: #20252b;
-    --tn-surface-sunken: #20252b;
-    --tn-surface-raised: #292e35;
-    --tn-surface-field: #353b42;
-    --tn-surface-code: #1d2228;
-    --tn-surface-glass: #10151bf0;
-    --tn-surface-popover: #2f353b;
-    --tn-surface-tray: #1d2228eb;
-    --tn-surface-mine-top: #325e8f;
-    --tn-surface-mine: #26507d;
+    --tn-surface-app: #131315;
+    --tn-surface-sunken: #1f1f22;
+    --tn-surface-raised: #232325;
+    --tn-surface-card: #23232599;
+    --tn-surface-field: #2c2c2f;
+    --tn-surface-code: #19191c;
+    --tn-surface-block: #1f1f22;
+    --tn-surface-popover: #2d2d30;
+    --tn-surface-tray: #1a1a1c99;
+    --tn-surface-mine-top: #47474e;
+    --tn-surface-mine: #3f3f45;
     --tn-surface-selected: #ffffff16;
     --tn-surface-hover: #ffffff0d;
     --tn-surface-tooltip: #363a3f;
     --tn-surface-overlay: #00000080;
-    --tn-wall-base: #10151b;
-    --tn-wall-top-left: #12181c;
-    --tn-wall-top-right: #0b1925;
-    --tn-wall-bottom-right: #161422;
-    --tn-wall-glow: #0a1828cc;
-    --tn-wall-selected: #ffffff1c;
+    --tn-wall-base: #131315;
+    --tn-wall-top-left: #161619;
+    --tn-wall-top-right: #161619;
+    --tn-wall-bottom-right: #101012;
+    --tn-wall-glow: #1c1c20cc;
+    --tn-wall-side: #00000057;
+    --tn-wall-panel: #0d0d0f;
+    --tn-wall-selected: #ffffff1a;
     --tn-wall-field: #ffffff14;
     --tn-wall-line: #ffffff1a;
+    --tn-wall-veil: #00000000;
+    --tn-border-card: #ffffff0a;
+    --tn-border-mine: #ffffff00;
+    --tn-border-subtle: #ffffff14;
+    --tn-border-strong: #ffffff26;
+    --tn-border-highlight: #ffffff14;
+    --tn-border-card-top: #ffffff0d;
+    --tn-border-mine-top: #ffffff1c;
+    --tn-shade-contact: #00000052;
+    --tn-shade-near: #00000000;
+    --tn-shade-far: #0000008c;
+    --tn-shade-mine-contact: #00000052;
+    --tn-shade-mine-far: #0000008c;
     --tn-avatar-blue-tint: #1d3a55;
     --tn-avatar-indigo-tint: #2b2f5c;
     --tn-avatar-pink-tint: #4c2436;
@@ -243,10 +273,6 @@
     --tn-text-mine-secondary: #dfe3e7;
     --tn-text-disabled: #5d636a;
     --tn-text-tooltip: #f1f2f3;
-    --tn-border-subtle: #ffffff14;
-    --tn-border-strong: #ffffff26;
-    --tn-border-card: #ffffff17;
-    --tn-border-highlight: #ffffff14;
     --tn-status-waiting: #ffa04d;
     --tn-status-waiting-dot: #ff9438;
     --tn-status-caution: #e5b83b;
@@ -262,11 +288,15 @@
     --tn-status-waiting-surface: #3b2a18;
     --tn-shadow-1: 0px 1px 2px 0px #00000055;
     --tn-shadow-2: 0px 2px 14px 0px #00000077;
-    --tn-shadow-lift: 0px 10px 28px -10px #000000aa;
     --tn-accent-focus: var(--tn-accent-link);
     --tn-border-default: var(--tn-border-subtle);
     --tn-status-interrupted: var(--tn-text-tertiary);
     --tn-status-starting: var(--tn-text-disabled);
     --tn-status-unread: var(--tn-status-running);
+    --tn-shadow-lift: 0px 12px 28px -12px var(--tn-shade-far);
+    --tn-shadow-card-contact: 0px 1px 2px 0px var(--tn-shade-contact);
+    --tn-shadow-card-near: 0px 3px 8px -2px var(--tn-shade-near);
+    --tn-shadow-mine-contact: 0px 1px 2px 0px var(--tn-shade-mine-contact);
+    --tn-shadow-mine-far: 0px 8px 18px -10px var(--tn-shade-mine-far);
   }
 }

@@ -95,7 +95,7 @@ function Header() {
   const heading = title ?? t(topicOf ? "topic.new" : "app.newSession");
   return (
     <TopBar>
-      <div className={cn("flex min-w-0 flex-1 items-center gap-2", !blank && "-ml-2 h-12 rounded-lg bg-raised pr-2 pl-1.75 shadow-card")}>
+      <div className={cn("flex min-w-0 flex-1 items-center gap-2", !blank && "tn-heading -ml-2 h-12 rounded-lg bg-card pr-2 pl-1.75 shadow-card")}>
         {blank ? <><h1 className="sr-only">{heading}</h1><span className="flex-1" /></> : (
           <div data-head className="flex min-w-0 flex-1 items-center gap-2.5 @max-[320px]:pl-2.5">
             {/* 右侧边栏并排、侧栏收起时最窄，头像让位给标题。 */}
@@ -172,7 +172,7 @@ function Main() {
   const page = useApp((state) => state.page);
   const home = useApp((state) => !state.page && !state.selectedId);
   return (
-    <main className={cn("wall-joint flex min-w-0 flex-1 flex-col", home && "wall-home", page && "wall-page")}>
+    <main className={cn("wall-joint flex min-w-0 flex-1 flex-col", home && "wall-home", !home && !page && "tn-conversation")}>
       {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page && page !== "superAgent" ? <PluginPageView key={page} page={page} /> : <Task />}
     </main>
   );
@@ -186,9 +186,9 @@ function LeftPanel() {
   return (
     <div
       className={cn(
-        "wall-column relative flex shrink-0 overflow-hidden border-r border-line-subtle pb-2", open ? "w-(--side)" : "w-13",
+        "wall-column relative flex shrink-0 overflow-hidden border-r border-line-subtle bg-wall-side pb-2", open ? "w-(--side)" : "w-13",
         // 只剩图标栏时从 macOS 的窗口按钮下面开始，图标的位置不变。
-        !open && isMac ? "mt-13.5" : "pt-2", sliding && "transition-[width,margin,padding] duration-slow",
+        !open && isMac ? "pt-13.5" : "pt-2", sliding && "transition-[width,padding] duration-slow",
       )}
     >
       <Rail />

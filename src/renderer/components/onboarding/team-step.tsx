@@ -246,7 +246,7 @@ export function TeamStep({ active, onBack, onNext }: StepProps) {
     >
       <div className="grid grid-cols-2 items-start gap-10">
         <Intro />
-        <Tabs.Root value={tab} onValueChange={setTab} className="rounded-lg bg-raised p-4 shadow-card">
+        <Tabs.Root value={tab} onValueChange={setTab} className="rounded-lg bg-card p-4 shadow-card">
           <Tabs.List aria-label={t("onboarding.create")} className="mb-4 flex rounded-full bg-field p-0.75 text-ui">
             {tabs.map(([value, label]) => (
               <Tabs.Tab

@@ -69,9 +69,11 @@ export interface RowPlace {
 /** 消息流的一行。一轮的内容各占一行，长对话才能只渲染看得见的部分；底、圆角和阴影由 .tn-card 拼成完整的一张卡。 */
 export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, last, bare, day, live }: RowPlace & { item: ThreadItem; sessionId: string }) {
   useT();
+  // 别处发来的消息和话题交回的结论独立成卡，不跟着回复一起去底。
+  const incoming = item.type === "userMessage" || (item.type === "topicResult" && item.topicSessionId !== sessionId);
   const card = (body: ReactNode) => (
     <div data-first={!previous || undefined} data-last={last || undefined} className={cn(
-      "tn-card px-4", item.type === "reply" && !previous && last && "tn-reply-only",
+      "tn-card px-4", !incoming && "tn-reply", item.type === "reply" && !previous && last && "tn-reply-only",
       previous ? gapClass(item.type, previous) : BLOCK.has(item.type) ? "pt-4" : "pt-3",
       last && (BLOCK.has(item.type) ? "pb-4" : "pb-3"),
     )}>{body}</div>

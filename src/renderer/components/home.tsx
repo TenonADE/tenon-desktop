@@ -39,7 +39,7 @@ function ContinueRow({ id }: { id: string }) {
   );
 }
 
-const cardClass = "mx-auto mt-5 w-[min(660px,calc(100%-56px))] rounded-lg bg-raised p-1 shadow-card transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]";
+const cardClass = "mx-auto mt-5 w-[min(660px,calc(100%-56px))] rounded-lg bg-card p-1 shadow-card transition-[opacity,transform] @max-[560px]:w-[calc(100%-2rem)]";
 const fadedClass = "-translate-y-1.5 opacity-0";
 
 /** 接着做。开始打字就淡出，位置留着，免得页面跳动。 */
@@ -80,9 +80,9 @@ export function Home() {
       <ConnectionBanner />
       <div className="@container min-h-0 flex-1 overflow-y-auto pt-[max(56px,calc(24vh-34px))] pb-8">
         <div className="mb-5 px-8 text-center">
-          <h2 className="on-wall text-page">{t(topic ? "topic.heading" : hello)}</h2>
-          {topic && <p className="on-wall mx-auto mt-2 max-w-md text-fg-muted">{t("topic.hint")}</p>}
-          {group && <p className="on-wall mx-auto mt-2 max-w-md truncate text-fg-muted">{t("group.draft", { name: group })}</p>}
+          <h2 className="text-page">{t(topic ? "topic.heading" : hello)}</h2>
+          {topic && <p className="mx-auto mt-2 max-w-md text-fg-muted">{t("topic.hint")}</p>}
+          {group && <p className="mx-auto mt-2 max-w-md truncate text-fg-muted">{t("group.draft", { name: group })}</p>}
         </div>
         <Composer key={key} />
         {!topic && <Continue hidden={typing} />}

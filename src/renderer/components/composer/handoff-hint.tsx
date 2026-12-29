@@ -50,7 +50,7 @@ export function HandoffHint({ id, busy }: { id: string; busy: boolean }) {
   const harness = runtime ? capitalize(runtime.harness) : runtimeLabel([], handoff.runtimeId);
   const name = computer ? t("handoff.remoteName", { name: harness, computer }) : harness;
   return (
-    <div role="status" className="mb-2 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-raised py-1 pr-2 pl-4 text-meta shadow-card">
+    <div role="status" className="mb-2 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-card py-1 pr-2 pl-4 text-meta shadow-card">
       <ArrowsLeftRightIcon aria-hidden className={cn("size-icon shrink-0", busy ? "text-status-waiting" : "text-fg-subtle")} />
       <span className={cn("min-w-0 flex-1", busy ? "text-status-waiting" : "text-fg-muted")}>{t(busy ? "handoff.busy" : !inPlace ? "handoff.hint" : spoken ? "handoff.switch" : "handoff.switchBlank", { name })}</span>
       {!inPlace && <Button size="sm" variant="ghost" onClick={() => setPreviewing(true)}>{t("handoff.preview")}</Button>}

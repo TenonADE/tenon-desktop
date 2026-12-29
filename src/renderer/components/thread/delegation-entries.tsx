@@ -201,7 +201,7 @@ export function DelegatedFrom({ sessionId }: { sessionId: string }) {
     <button
       type="button"
       onClick={() => openDelegatedFrom(from, hostId)}
-      className="bg-raised shadow-card mx-auto flex h-button-sm max-w-full items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+      className="bg-card shadow-card mx-auto flex h-button-sm max-w-full items-center gap-1.5 rounded-full px-3 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
     >
       <ArrowBendUpLeftIcon className="size-icon shrink-0" />
       <LocalMark peerId={from.peerId} />

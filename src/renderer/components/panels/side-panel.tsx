@@ -11,7 +11,7 @@ import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
 import { openPlugins } from "@/state/actions";
-import { backToChat, MARGIN, togglePanels, useLayout } from "@/state/layout";
+import { backToChat, togglePanels, useLayout } from "@/state/layout";
 import {
   closeTab, openPanel, PANEL_WIDTH, panelContext, panelOf, switchProject, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
   type PanelOption, type PanelTab, type Place,
@@ -43,7 +43,7 @@ function Handle({ place, width, max }: { place: Place; width: number; max: numbe
         usePanels.setState({ dragging: true });
       }}
       onPointerMove={(event: PointerEvent<HTMLElement>) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(window.innerWidth - MARGIN - event.clientX);
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(window.innerWidth - event.clientX);
       }}
       onLostPointerCapture={() => usePanels.setState({ dragging: false })}
       onDoubleClick={() => resize(PANEL_WIDTH.initial)}
@@ -176,11 +176,11 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
 
   return (
     <aside
-      aria-label={t("panels.title")} hidden={hidden} style={full ? { left: `calc(${sidebar ? "var(--side)" : `${RAIL}px`} + ${MARGIN}px)` } : { width }}
+      aria-label={t("panels.title")} hidden={hidden} style={full ? { left: sidebar ? "var(--side)" : RAIL } : { width }}
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl bg-raised shadow-card",
-        // 占满时盖住对话，标题栏还在上面。
-        full ? "absolute top-16 right-2 bottom-2 z-10" : "relative my-2 mr-2 shrink-0",
+        "wall-column flex flex-col overflow-hidden bg-wall-panel",
+        // 占满时沿用左侧栏的分割线，标题栏还在上面。
+        full ? "absolute top-16 right-0 bottom-0 z-10" : "relative shrink-0 border-l border-line-subtle",
         hidden && "hidden",
       )}
     >

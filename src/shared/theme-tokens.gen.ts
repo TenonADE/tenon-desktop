@@ -1,5 +1,5 @@
 // 由 tenon-design 的 tokens/*.json 生成，请勿手改。
-// 主题文件可以改的 token。
+// 随主题变的 token，以及界面共用的颜色、圆角和字体。
 export const themeTokens = {
   "accent.default": {
     "type": "color",
@@ -8,7 +8,7 @@ export const themeTokens = {
   },
   "accent.link": {
     "type": "color",
-    "light": "#2062a4",
+    "light": "#1f5f9f",
     "dark": "#93c2f7"
   },
   "accent.vivid": {
@@ -18,8 +18,8 @@ export const themeTokens = {
   },
   "accent.tint": {
     "type": "color",
-    "light": "#e2f0ff",
-    "dark": "#293f58"
+    "light": "#e6eef7",
+    "dark": "#2b3642"
   },
   "accent.text": {
     "type": "color",
@@ -28,63 +28,63 @@ export const themeTokens = {
   },
   "accent.focus": {
     "type": "color",
-    "light": "#2062a4",
+    "light": "#1f5f9f",
     "dark": "#93c2f7"
   },
   "surface.app": {
     "type": "color",
-    "light": "#e3e9f1",
-    "dark": "#10151b"
-  },
-  "surface.sidebar": {
-    "type": "color",
-    "light": "#ffffff",
-    "dark": "#20252b"
+    "light": "#e9e9ec",
+    "dark": "#131315"
   },
   "surface.sunken": {
     "type": "color",
-    "light": "#f4f7fa",
-    "dark": "#20252b"
+    "light": "#f6f6f8",
+    "dark": "#1f1f22"
   },
   "surface.raised": {
     "type": "color",
-    "light": "#ffffff",
-    "dark": "#292e35"
+    "light": "#f8f8f9",
+    "dark": "#232325"
+  },
+  "surface.card": {
+    "type": "color",
+    "light": "#f8f8f9cc",
+    "dark": "#23232599"
   },
   "surface.field": {
     "type": "color",
-    "light": "#eef1f5",
-    "dark": "#353b42"
+    "light": "#ededf0",
+    "dark": "#2c2c2f"
   },
   "surface.code": {
     "type": "color",
-    "light": "#f3f5f8",
-    "dark": "#1d2228"
+    "light": "#efeff2",
+    "dark": "#19191c"
   },
-  "surface.glass": {
+  "surface.block": {
     "type": "color",
-    "light": "#fffffff0",
-    "dark": "#10151bf0"
+    "light": "#ffffff",
+    "dark": "#1f1f22"
   },
   "surface.popover": {
     "type": "color",
     "light": "#ffffff",
-    "dark": "#2f353b"
+    "dark": "#2d2d30"
   },
   "surface.tray": {
     "type": "color",
-    "light": "#ffffff8c",
-    "dark": "#1d2228eb"
+    "light": "#f1f1f3cc",
+    "dark": "#1a1a1c99"
   },
   "surface.mine-top": {
     "type": "color",
-    "light": "#c1daf7",
-    "dark": "#325e8f"
+    "light": "#e3e3e8",
+    "dark": "#47474e"
   },
   "surface.mine": {
     "type": "color",
-    "light": "#b3d1f3",
-    "dark": "#26507d"
+    "light": "#dbdbe1",
+    "dark": "#3f3f45"
   },
   "surface.selected": {
     "type": "color",
@@ -108,33 +108,43 @@ export const themeTokens = {
   },
   "wall.base": {
     "type": "color",
-    "light": "#e3e9f1",
-    "dark": "#10151b"
+    "light": "#e9e9ec",
+    "dark": "#131315"
   },
   "wall.top-left": {
     "type": "color",
-    "light": "#eaeff3",
-    "dark": "#12181c"
+    "light": "#eeeef0",
+    "dark": "#161619"
   },
   "wall.top-right": {
     "type": "color",
-    "light": "#d7e7f6",
-    "dark": "#0b1925"
+    "light": "#eeeef0",
+    "dark": "#161619"
   },
   "wall.bottom-right": {
     "type": "color",
-    "light": "#e5e4f4",
-    "dark": "#161422"
+    "light": "#e3e3e8",
+    "dark": "#101012"
   },
   "wall.glow": {
     "type": "color",
-    "light": "#e5f5ffcc",
-    "dark": "#0a1828cc"
+    "light": "#f7f7f9cc",
+    "dark": "#1c1c20cc"
+  },
+  "wall.side": {
+    "type": "color",
+    "light": "#1b1b260e",
+    "dark": "#00000057"
+  },
+  "wall.panel": {
+    "type": "color",
+    "light": "#dedee1",
+    "dark": "#0d0d0f"
   },
   "wall.selected": {
     "type": "color",
-    "light": "#ffffff9e",
-    "dark": "#ffffff1c"
+    "light": "#ffffffb8",
+    "dark": "#ffffff1a"
   },
   "wall.field": {
     "type": "color",
@@ -145,6 +155,76 @@ export const themeTokens = {
     "type": "color",
     "light": "#1a2f4621",
     "dark": "#ffffff1a"
+  },
+  "wall.veil": {
+    "type": "color",
+    "light": "#ffffff8c",
+    "dark": "#00000000"
+  },
+  "border.card": {
+    "type": "color",
+    "light": "#1b1b260d",
+    "dark": "#ffffff0a"
+  },
+  "border.mine": {
+    "type": "color",
+    "light": "#1b1b260a",
+    "dark": "#ffffff00"
+  },
+  "border.subtle": {
+    "type": "color",
+    "light": "#00000012",
+    "dark": "#ffffff14"
+  },
+  "border.default": {
+    "type": "color",
+    "light": "#00000012",
+    "dark": "#ffffff14"
+  },
+  "border.strong": {
+    "type": "color",
+    "light": "#00000026",
+    "dark": "#ffffff26"
+  },
+  "border.highlight": {
+    "type": "color",
+    "light": "#ffffff26",
+    "dark": "#ffffff14"
+  },
+  "border.card-top": {
+    "type": "color",
+    "light": "#ffffff00",
+    "dark": "#ffffff0d"
+  },
+  "border.mine-top": {
+    "type": "color",
+    "light": "#ffffff73",
+    "dark": "#ffffff1c"
+  },
+  "shade.contact": {
+    "type": "color",
+    "light": "#1b1b260a",
+    "dark": "#00000052"
+  },
+  "shade.near": {
+    "type": "color",
+    "light": "#1b1b260a",
+    "dark": "#00000000"
+  },
+  "shade.far": {
+    "type": "color",
+    "light": "#1b1b261f",
+    "dark": "#0000008c"
+  },
+  "shade.mine-contact": {
+    "type": "color",
+    "light": "#1b1b260d",
+    "dark": "#00000052"
+  },
+  "shade.mine-far": {
+    "type": "color",
+    "light": "#1b1b2629",
+    "dark": "#0000008c"
   },
   "radius.sm": {
     "type": "dimension",
@@ -188,12 +268,12 @@ export const themeTokens = {
   },
   "text.secondary": {
     "type": "color",
-    "light": "#565c63",
+    "light": "#51575e",
     "dark": "#b9bec4"
   },
   "text.tertiary": {
     "type": "color",
-    "light": "#5c626a",
+    "light": "#555b62",
     "dark": "#a6acb3"
   },
   "text.mine-secondary": {
@@ -210,35 +290,10 @@ export const themeTokens = {
     "type": "color",
     "light": "#f1f2f3",
     "dark": "#f1f2f3"
-  },
-  "border.subtle": {
-    "type": "color",
-    "light": "#00000012",
-    "dark": "#ffffff14"
-  },
-  "border.default": {
-    "type": "color",
-    "light": "#00000012",
-    "dark": "#ffffff14"
-  },
-  "border.strong": {
-    "type": "color",
-    "light": "#00000026",
-    "dark": "#ffffff26"
-  },
-  "border.card": {
-    "type": "color",
-    "light": "#1f2f4112",
-    "dark": "#ffffff17"
-  },
-  "border.highlight": {
-    "type": "color",
-    "light": "#ffffff26",
-    "dark": "#ffffff14"
   }
 } as const;
 
-// 主题改不了的 token：状态、工具和头像颜色，阴影，全圆角。
+// 不随主题变的 token：状态、工具和头像颜色，阴影的形状，全圆角。阴影里的颜色取自主题的 shade。
 export const fixedTokens = {
   "radius.full": {
     "type": "dimension",
@@ -402,7 +457,7 @@ export const fixedTokens = {
   },
   "status.waiting": {
     "type": "color",
-    "light": "#984200",
+    "light": "#943f00",
     "dark": "#ffa04d"
   },
   "status.waiting-dot": {
@@ -437,7 +492,7 @@ export const fixedTokens = {
   },
   "status.error": {
     "type": "color",
-    "light": "#b82c26",
+    "light": "#ab2620",
     "dark": "#ff8d85"
   },
   "status.error-solid": {
@@ -467,7 +522,7 @@ export const fixedTokens = {
   },
   "status.interrupted": {
     "type": "color",
-    "light": "#5c626a",
+    "light": "#555b62",
     "dark": "#a6acb3"
   },
   "status.starting": {
@@ -492,13 +547,163 @@ export const fixedTokens = {
   },
   "shadow.lift": {
     "type": "shadow",
-    "light": "0px 6px 20px -8px #0f2f5038",
-    "dark": "0px 10px 28px -10px #000000aa"
+    "light": "0px 12px 28px -12px #1b1b261f",
+    "dark": "0px 12px 28px -12px #0000008c"
+  },
+  "shadow.card-contact": {
+    "type": "shadow",
+    "light": "0px 1px 2px 0px #1b1b260a",
+    "dark": "0px 1px 2px 0px #00000052"
+  },
+  "shadow.card-near": {
+    "type": "shadow",
+    "light": "0px 3px 8px -2px #1b1b260a",
+    "dark": "0px 3px 8px -2px #00000000"
+  },
+  "shadow.mine-contact": {
+    "type": "shadow",
+    "light": "0px 1px 2px 0px #1b1b260d",
+    "dark": "0px 1px 2px 0px #00000052"
+  },
+  "shadow.mine-far": {
+    "type": "shadow",
+    "light": "0px 6px 14px -8px #1b1b2629",
+    "dark": "0px 8px 18px -10px #0000008c"
   }
 } as const;
 
-// 内置主题，sky 是默认。每套有淡（soft，默认）和浓（strong）。
+// 内置主题，plain 是默认。每套有淡（soft，默认）和浓（strong）。
 export const builtinThemes = {
+  "plain": {
+    "soft": {
+      "light": {
+        "accent.default": "#2372bf",
+        "accent.link": "#1f5f9f",
+        "accent.vivid": "#2372bf",
+        "accent.tint": "#e6eef7",
+        "surface.app": "#e9e9ec",
+        "surface.sunken": "#f6f6f8",
+        "surface.raised": "#f8f8f9",
+        "surface.card": "#f8f8f9cc",
+        "surface.field": "#ededf0",
+        "surface.code": "#efeff2",
+        "surface.block": "#ffffff",
+        "surface.popover": "#ffffff",
+        "surface.tray": "#f1f1f3cc",
+        "surface.mine-top": "#e3e3e8",
+        "surface.mine": "#dbdbe1",
+        "wall.base": "#e9e9ec",
+        "wall.top-left": "#eeeef0",
+        "wall.top-right": "#eeeef0",
+        "wall.bottom-right": "#e3e3e8",
+        "wall.glow": "#f7f7f9cc",
+        "wall.side": "#1b1b260e",
+        "wall.panel": "#dedee1",
+        "border.card": "#1b1b260d",
+        "border.mine": "#1b1b260a",
+        "shade.contact": "#1b1b260a",
+        "shade.near": "#1b1b260a",
+        "shade.far": "#1b1b261f",
+        "shade.mine-contact": "#1b1b260d",
+        "shade.mine-far": "#1b1b2629"
+      },
+      "dark": {
+        "accent.default": "#2c77c2",
+        "accent.link": "#93c2f7",
+        "accent.vivid": "#2c77c2",
+        "accent.tint": "#2b3642",
+        "surface.app": "#131315",
+        "surface.sunken": "#1f1f22",
+        "surface.raised": "#232325",
+        "surface.card": "#23232599",
+        "surface.field": "#2c2c2f",
+        "surface.code": "#19191c",
+        "surface.block": "#1f1f22",
+        "surface.popover": "#2d2d30",
+        "surface.tray": "#1a1a1c99",
+        "surface.mine-top": "#47474e",
+        "surface.mine": "#3f3f45",
+        "wall.base": "#131315",
+        "wall.top-left": "#161619",
+        "wall.top-right": "#161619",
+        "wall.bottom-right": "#101012",
+        "wall.glow": "#1c1c20cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#0d0d0f",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#00000052",
+        "shade.near": "#00000000",
+        "shade.far": "#0000008c",
+        "shade.mine-contact": "#00000052",
+        "shade.mine-far": "#0000008c"
+      }
+    },
+    "strong": {
+      "light": {
+        "accent.default": "#2372bf",
+        "accent.link": "#1d5995",
+        "accent.vivid": "#2372bf",
+        "accent.tint": "#e6eef7",
+        "surface.app": "#e1e1e5",
+        "surface.sunken": "#f6f6f8",
+        "surface.raised": "#f6f6f7",
+        "surface.card": "#f6f6f7cc",
+        "surface.field": "#e8e8ec",
+        "surface.code": "#ebebee",
+        "surface.block": "#ffffff",
+        "surface.popover": "#ffffff",
+        "surface.tray": "#ebebeecc",
+        "surface.mine-top": "#d9d9e0",
+        "surface.mine": "#d0d0d7",
+        "wall.base": "#e1e1e5",
+        "wall.top-left": "#e6e6e9",
+        "wall.top-right": "#e6e6e9",
+        "wall.bottom-right": "#dcdce1",
+        "wall.glow": "#f7f7f9cc",
+        "wall.side": "#1b1b260e",
+        "wall.panel": "#d6d6da",
+        "border.card": "#1b1b260d",
+        "border.mine": "#1b1b260a",
+        "shade.contact": "#1b1b260a",
+        "shade.near": "#1b1b260d",
+        "shade.far": "#1b1b2626",
+        "shade.mine-contact": "#1b1b260d",
+        "shade.mine-far": "#1b1b2633"
+      },
+      "dark": {
+        "accent.default": "#2c77c2",
+        "accent.link": "#93c2f7",
+        "accent.vivid": "#2c77c2",
+        "accent.tint": "#2b3642",
+        "surface.app": "#09090a",
+        "surface.sunken": "#18181b",
+        "surface.raised": "#1a1a1d",
+        "surface.card": "#1a1a1d99",
+        "surface.field": "#252527",
+        "surface.code": "#111113",
+        "surface.block": "#18181b",
+        "surface.popover": "#2a2a2d",
+        "surface.tray": "#11111399",
+        "surface.mine-top": "#3e3e46",
+        "surface.mine": "#37373e",
+        "wall.base": "#09090a",
+        "wall.top-left": "#0c0c0e",
+        "wall.top-right": "#0c0c0e",
+        "wall.bottom-right": "#060607",
+        "wall.glow": "#1c1c20cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#060607",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#00000052",
+        "shade.near": "#00000000",
+        "shade.far": "#0000008c",
+        "shade.mine-contact": "#00000052",
+        "shade.mine-far": "#0000008c"
+      }
+    }
+  },
   "sky": {
     "soft": {
       "light": {
@@ -507,21 +712,30 @@ export const builtinThemes = {
         "accent.vivid": "#2372bf",
         "accent.tint": "#e2f0ff",
         "surface.app": "#e3e9f1",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#f4f7fa",
-        "surface.raised": "#ffffff",
-        "surface.field": "#eef1f5",
-        "surface.code": "#f3f5f8",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#f7f8fb",
+        "surface.card": "#f7f8fbcc",
+        "surface.field": "#eaeef3",
+        "surface.code": "#ecf0f5",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#c1daf7",
-        "surface.mine": "#b3d1f3",
+        "surface.tray": "#f2f5f9cc",
+        "surface.mine-top": "#cde1f9",
+        "surface.mine": "#c2daf5",
         "wall.base": "#e3e9f1",
         "wall.top-left": "#eaeff3",
         "wall.top-right": "#d7e7f6",
         "wall.bottom-right": "#e5e4f4",
-        "wall.glow": "#e5f5ffcc"
+        "wall.glow": "#e5f5ffcc",
+        "wall.side": "#123c660e",
+        "wall.panel": "#d3dded",
+        "border.card": "#123c660d",
+        "border.mine": "#123c660a",
+        "shade.contact": "#123c660a",
+        "shade.near": "#123c660a",
+        "shade.far": "#123c661f",
+        "shade.mine-contact": "#123c660d",
+        "shade.mine-far": "#123c6629"
       },
       "dark": {
         "accent.default": "#2c77c2",
@@ -529,45 +743,63 @@ export const builtinThemes = {
         "accent.vivid": "#2c77c2",
         "accent.tint": "#293f58",
         "surface.app": "#10151b",
-        "surface.sidebar": "#20252b",
         "surface.sunken": "#20252b",
-        "surface.raised": "#292e35",
-        "surface.field": "#353b42",
-        "surface.code": "#1d2228",
-        "surface.glass": "#10151bf0",
+        "surface.raised": "#1f242b",
+        "surface.card": "#1f242b99",
+        "surface.field": "#282d34",
+        "surface.code": "#171c22",
+        "surface.block": "#20252b",
         "surface.popover": "#2f353b",
-        "surface.tray": "#1d2228eb",
-        "surface.mine-top": "#325e8f",
-        "surface.mine": "#26507d",
+        "surface.tray": "#171c2299",
+        "surface.mine-top": "#2c4a6d",
+        "surface.mine": "#244161",
         "wall.base": "#10151b",
         "wall.top-left": "#12181c",
         "wall.top-right": "#0b1925",
         "wall.bottom-right": "#161422",
-        "wall.glow": "#0a1828cc"
+        "wall.glow": "#0a1828cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#0b0f18",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#01060d52",
+        "shade.near": "#01060d00",
+        "shade.far": "#01060d8c",
+        "shade.mine-contact": "#01060d52",
+        "shade.mine-far": "#01060d8c"
       }
     },
     "strong": {
       "light": {
         "accent.default": "#0071cc",
-        "accent.link": "#0361af",
+        "accent.link": "#035eaa",
         "accent.vivid": "#0071cc",
         "accent.tint": "#e1f0ff",
         "surface.app": "#d7e4fc",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#f4f7fa",
-        "surface.raised": "#ffffff",
-        "surface.field": "#eef1f5",
-        "surface.code": "#f3f5f8",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#f3f7fe",
+        "surface.card": "#f3f7fecc",
+        "surface.field": "#e5ecf8",
+        "surface.code": "#e6edfa",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#b3dcff",
-        "surface.mine": "#a2d2ff",
+        "surface.tray": "#edf3fecc",
+        "surface.mine-top": "#bfe2ff",
+        "surface.mine": "#b1d9ff",
         "wall.base": "#d7e4fc",
         "wall.top-left": "#ceefff",
         "wall.top-right": "#d4e7fd",
         "wall.bottom-right": "#dfdefe",
-        "wall.glow": "#d1f8ffcc"
+        "wall.glow": "#d1f8ffcc",
+        "wall.side": "#123c660e",
+        "wall.panel": "#cfdaf6",
+        "border.card": "#123c660d",
+        "border.mine": "#123c660a",
+        "shade.contact": "#123c660a",
+        "shade.near": "#123c660d",
+        "shade.far": "#123c6626",
+        "shade.mine-contact": "#123c660d",
+        "shade.mine-far": "#123c6633"
       },
       "dark": {
         "accent.default": "#1276ce",
@@ -575,21 +807,30 @@ export const builtinThemes = {
         "accent.vivid": "#1276ce",
         "accent.tint": "#253f5c",
         "surface.app": "#0a142a",
-        "surface.sidebar": "#1c2530",
         "surface.sunken": "#1c2530",
-        "surface.raised": "#252f3a",
-        "surface.field": "#323c47",
-        "surface.code": "#19222d",
-        "surface.glass": "#0a142af0",
+        "surface.raised": "#1a2434",
+        "surface.card": "#1a243499",
+        "surface.field": "#242e3d",
+        "surface.code": "#121b2c",
+        "surface.block": "#1c2530",
         "surface.popover": "#2b3540",
-        "surface.tray": "#19222deb",
-        "surface.mine-top": "#1a5ea0",
-        "surface.mine": "#0b4f8d",
+        "surface.tray": "#121c2c99",
+        "surface.mine-top": "#1a4a7b",
+        "surface.mine": "#10406f",
         "wall.base": "#0a142a",
         "wall.top-left": "#001b29",
         "wall.top-right": "#05172a",
         "wall.bottom-right": "#130f2b",
-        "wall.glow": "#001640cc"
+        "wall.glow": "#001640cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#080d1c",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#01060d52",
+        "shade.near": "#01060d00",
+        "shade.far": "#01060d8c",
+        "shade.mine-contact": "#01060d52",
+        "shade.mine-far": "#01060d8c"
       }
     }
   },
@@ -597,25 +838,34 @@ export const builtinThemes = {
     "soft": {
       "light": {
         "accent.default": "#14845e",
-        "accent.link": "#157151",
+        "accent.link": "#136b4d",
         "accent.vivid": "#14845e",
         "accent.tint": "#e3f3eb",
         "surface.app": "#e3ebe7",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#f4f8f6",
-        "surface.raised": "#ffffff",
-        "surface.field": "#eef2f0",
-        "surface.code": "#f2f6f4",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#f7f9f8",
+        "surface.card": "#f7f9f8cc",
+        "surface.field": "#eaefec",
+        "surface.code": "#ebf1ee",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#c2e0d1",
-        "surface.mine": "#b4d7c6",
+        "surface.tray": "#f2f6f4cc",
+        "surface.mine-top": "#cee6da",
+        "surface.mine": "#c3dfd1",
         "wall.base": "#e3ebe7",
         "wall.top-left": "#ecf0ec",
         "wall.top-right": "#dae9df",
         "wall.bottom-right": "#d9eae9",
-        "wall.glow": "#e6f9efcc"
+        "wall.glow": "#e6f9efcc",
+        "wall.side": "#12442f0e",
+        "wall.panel": "#cfe1da",
+        "border.card": "#12442f0d",
+        "border.mine": "#12442f0a",
+        "shade.contact": "#12442f0a",
+        "shade.near": "#12442f0a",
+        "shade.far": "#12442f1f",
+        "shade.mine-contact": "#12442f0d",
+        "shade.mine-far": "#12442f29"
       },
       "dark": {
         "accent.default": "#218662",
@@ -623,45 +873,63 @@ export const builtinThemes = {
         "accent.vivid": "#218662",
         "accent.tint": "#284437",
         "surface.app": "#101613",
-        "surface.sidebar": "#1f2623",
         "surface.sunken": "#1f2623",
-        "surface.raised": "#28302c",
-        "surface.field": "#353d39",
-        "surface.code": "#1c2420",
-        "surface.glass": "#101613f0",
+        "surface.raised": "#1e2622",
+        "surface.card": "#1e262299",
+        "surface.field": "#282f2b",
+        "surface.code": "#161d1a",
+        "surface.block": "#1f2623",
         "surface.popover": "#2f3632",
-        "surface.tray": "#1c2420eb",
-        "surface.mine-top": "#306951",
-        "surface.mine": "#245a44",
+        "surface.tray": "#171e1a99",
+        "surface.mine-top": "#2a5241",
+        "surface.mine": "#224838",
         "wall.base": "#101613",
         "wall.top-left": "#141815",
         "wall.top-right": "#0e1b13",
         "wall.bottom-right": "#091918",
-        "wall.glow": "#0a1c14cc"
+        "wall.glow": "#0a1c14cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#08110f",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#010a0652",
+        "shade.near": "#010a0600",
+        "shade.far": "#010a068c",
+        "shade.mine-contact": "#010a0652",
+        "shade.mine-far": "#010a068c"
       }
     },
     "strong": {
       "light": {
         "accent.default": "#00875b",
-        "accent.link": "#00744f",
+        "accent.link": "#006b49",
         "accent.vivid": "#00875b",
         "accent.tint": "#e1f4ea",
         "surface.app": "#d1eae2",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#f4f8f6",
-        "surface.raised": "#ffffff",
-        "surface.field": "#eef2f0",
-        "surface.code": "#f2f6f4",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#f1f9f6",
+        "surface.card": "#f1f9f6cc",
+        "surface.field": "#e2efea",
+        "surface.code": "#e3f1ec",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#b3e5cd",
-        "surface.mine": "#a2ddc1",
+        "surface.tray": "#eaf6f2cc",
+        "surface.mine-top": "#bfe9d5",
+        "surface.mine": "#b1e2cb",
         "wall.base": "#d1eae2",
         "wall.top-left": "#ddefdb",
         "wall.top-right": "#d4ebdf",
         "wall.bottom-right": "#c9eae6",
-        "wall.glow": "#d1ffe9cc"
+        "wall.glow": "#d1ffe9cc",
+        "wall.side": "#12442f0e",
+        "wall.panel": "#c5e2d9",
+        "border.card": "#12442f0d",
+        "border.mine": "#12442f0a",
+        "shade.contact": "#12442f0a",
+        "shade.near": "#12442f0d",
+        "shade.far": "#12442f26",
+        "shade.mine-contact": "#12442f0d",
+        "shade.mine-far": "#12442f33"
       },
       "dark": {
         "accent.default": "#00865c",
@@ -669,21 +937,30 @@ export const builtinThemes = {
         "accent.vivid": "#00865c",
         "accent.tint": "#244536",
         "surface.app": "#001a14",
-        "surface.sidebar": "#1b2822",
         "surface.sunken": "#1b2822",
-        "surface.raised": "#24312b",
-        "surface.field": "#313e38",
-        "surface.code": "#18251f",
-        "surface.glass": "#001a14f0",
+        "surface.raised": "#162822",
+        "surface.card": "#16282299",
+        "surface.field": "#1f312b",
+        "surface.code": "#0c201a",
+        "surface.block": "#1b2822",
         "surface.popover": "#2b3831",
-        "surface.tray": "#18251feb",
-        "surface.mine-top": "#0c6d4d",
-        "surface.mine": "#005e40",
+        "surface.tray": "#0d201a99",
+        "surface.mine-top": "#0f563e",
+        "surface.mine": "#074c36",
         "wall.base": "#001a14",
         "wall.top-left": "#0b1c0a",
         "wall.top-right": "#031b11",
         "wall.bottom-right": "#001a18",
-        "wall.glow": "#001d0bcc"
+        "wall.glow": "#001d0bcc",
+        "wall.side": "#00000057",
+        "wall.panel": "#01120e",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#010a0652",
+        "shade.near": "#010a0600",
+        "shade.far": "#010a068c",
+        "shade.mine-contact": "#010a0652",
+        "shade.mine-far": "#010a068c"
       }
     }
   },
@@ -695,21 +972,30 @@ export const builtinThemes = {
         "accent.vivid": "#95651c",
         "accent.tint": "#f7ede1",
         "surface.app": "#ece8e2",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#f9f6f3",
-        "surface.raised": "#ffffff",
-        "surface.field": "#f4f0ed",
-        "surface.code": "#f7f5f1",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#f9f8f6",
+        "surface.card": "#f9f8f6cc",
+        "surface.field": "#f1ede9",
+        "surface.code": "#f2efea",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#e7d4be",
-        "surface.mine": "#dfcab0",
+        "surface.tray": "#f6f5f2cc",
+        "surface.mine-top": "#ecddcb",
+        "surface.mine": "#e5d5c0",
         "wall.base": "#ece8e2",
         "wall.top-left": "#f0eeeb",
         "wall.top-right": "#ece3d8",
         "wall.bottom-right": "#efe3dd",
-        "wall.glow": "#fcf2e5cc"
+        "wall.glow": "#fcf2e5cc",
+        "wall.side": "#5a3a100e",
+        "wall.panel": "#e6dad0",
+        "border.card": "#5a3a100d",
+        "border.mine": "#5a3a100a",
+        "shade.contact": "#5a3a100a",
+        "shade.near": "#5a3a100a",
+        "shade.far": "#5a3a101f",
+        "shade.mine-contact": "#5a3a100d",
+        "shade.mine-far": "#5a3a1029"
       },
       "dark": {
         "accent.default": "#996a26",
@@ -717,45 +1003,63 @@ export const builtinThemes = {
         "accent.vivid": "#996a26",
         "accent.tint": "#4a3a26",
         "surface.app": "#171410",
-        "surface.sidebar": "#28241e",
         "surface.sunken": "#28241e",
-        "surface.raised": "#322d28",
-        "surface.field": "#3e3a34",
-        "surface.code": "#25211c",
-        "surface.glass": "#171410f0",
+        "surface.raised": "#27231e",
+        "surface.card": "#27231e99",
+        "surface.field": "#302c27",
+        "surface.code": "#1e1b16",
+        "surface.block": "#28241e",
         "surface.popover": "#38332e",
-        "surface.tray": "#25211ceb",
-        "surface.mine-top": "#74562e",
-        "surface.mine": "#654823",
+        "surface.tray": "#1f1b1799",
+        "surface.mine-top": "#5a4529",
+        "surface.mine": "#503b21",
         "wall.base": "#171410",
         "wall.top-left": "#191713",
         "wall.top-right": "#1e160d",
         "wall.bottom-right": "#1d140e",
-        "wall.glow": "#1f160bcc"
+        "wall.glow": "#1f160bcc",
+        "wall.side": "#00000057",
+        "wall.panel": "#140e09",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#0c060152",
+        "shade.near": "#0c060100",
+        "shade.far": "#0c06018c",
+        "shade.mine-contact": "#0c060152",
+        "shade.mine-far": "#0c06018c"
       }
     },
     "strong": {
       "light": {
         "accent.default": "#9b6200",
-        "accent.link": "#855400",
+        "accent.link": "#815100",
         "accent.vivid": "#9b6200",
         "accent.tint": "#f8ecdf",
         "surface.app": "#eee1d2",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#f9f6f3",
-        "surface.raised": "#ffffff",
-        "surface.field": "#f4f0ed",
-        "surface.code": "#f7f5f1",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#faf6f2",
+        "surface.card": "#faf6f2cc",
+        "surface.field": "#f2eae2",
+        "surface.code": "#f3ece3",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#f0d2ae",
-        "surface.mine": "#eac79d",
+        "surface.tray": "#f7f2ebcc",
+        "surface.mine-top": "#f2d9bb",
+        "surface.mine": "#edd0ad",
         "wall.base": "#eee1d2",
         "wall.top-left": "#f0e9d5",
         "wall.top-right": "#ede3d3",
         "wall.bottom-right": "#f3ddd1",
-        "wall.glow": "#ffefd0cc"
+        "wall.glow": "#ffefd0cc",
+        "wall.side": "#5a3a100e",
+        "wall.panel": "#e8d7c7",
+        "border.card": "#5a3a100d",
+        "border.mine": "#5a3a100a",
+        "shade.contact": "#5a3a100a",
+        "shade.near": "#5a3a100d",
+        "shade.far": "#5a3a1026",
+        "shade.mine-contact": "#5a3a100d",
+        "shade.mine-far": "#5a3a1033"
       },
       "dark": {
         "accent.default": "#9e6705",
@@ -763,21 +1067,30 @@ export const builtinThemes = {
         "accent.vivid": "#9e6705",
         "accent.tint": "#4c3922",
         "surface.app": "#1e1305",
-        "surface.sidebar": "#2a231b",
         "surface.sunken": "#2a231b",
-        "surface.raised": "#342c24",
-        "surface.field": "#413930",
-        "surface.code": "#272018",
-        "surface.glass": "#1e1305f0",
+        "surface.raised": "#2b2218",
+        "surface.card": "#2b221899",
+        "surface.field": "#342b21",
+        "surface.code": "#231a0f",
+        "surface.block": "#2a231b",
         "surface.popover": "#3a332a",
-        "surface.tray": "#272018eb",
-        "surface.mine-top": "#7c5214",
-        "surface.mine": "#6c4504",
+        "surface.tray": "#231a0f99",
+        "surface.mine-top": "#604215",
+        "surface.mine": "#56390b",
         "wall.base": "#1e1305",
         "wall.top-left": "#1d1703",
         "wall.top-right": "#1d1405",
         "wall.bottom-right": "#210f04",
-        "wall.glow": "#291100cc"
+        "wall.glow": "#291100cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#140c03",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#0c060152",
+        "shade.near": "#0c060100",
+        "shade.far": "#0c06018c",
+        "shade.mine-contact": "#0c060152",
+        "shade.mine-far": "#0c06018c"
       }
     }
   },
@@ -789,21 +1102,30 @@ export const builtinThemes = {
         "accent.vivid": "#735eb7",
         "accent.tint": "#eeecfe",
         "surface.app": "#e8e7f0",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#f7f6fa",
-        "surface.raised": "#ffffff",
-        "surface.field": "#f1f0f5",
-        "surface.code": "#f5f4f8",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#f8f8fb",
+        "surface.card": "#f8f8fbcc",
+        "surface.field": "#edecf3",
+        "surface.code": "#efeef4",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#d7d3f4",
-        "surface.mine": "#cec8ef",
+        "surface.tray": "#f5f4f8cc",
+        "surface.mine-top": "#dfdcf6",
+        "surface.mine": "#d8d3f2",
         "wall.base": "#e8e7f0",
         "wall.top-left": "#edeef3",
         "wall.top-right": "#e3e3f4",
         "wall.bottom-right": "#ede2ee",
-        "wall.glow": "#f3f1ffcc"
+        "wall.glow": "#f3f1ffcc",
+        "wall.side": "#34286e0e",
+        "wall.panel": "#ded9ea",
+        "border.card": "#34286e0d",
+        "border.mine": "#34286e0a",
+        "shade.contact": "#34286e0a",
+        "shade.near": "#34286e0a",
+        "shade.far": "#34286e1f",
+        "shade.mine-contact": "#34286e0d",
+        "shade.mine-far": "#34286e29"
       },
       "dark": {
         "accent.default": "#7764ba",
@@ -811,21 +1133,30 @@ export const builtinThemes = {
         "accent.vivid": "#7764ba",
         "accent.tint": "#3d3855",
         "surface.app": "#15141a",
-        "surface.sidebar": "#24232a",
         "surface.sunken": "#24232a",
-        "surface.raised": "#2e2d34",
-        "surface.field": "#3a3941",
-        "surface.code": "#222128",
-        "surface.glass": "#15141af0",
+        "surface.raised": "#24232a",
+        "surface.card": "#24232a99",
+        "surface.field": "#2d2c33",
+        "surface.code": "#1c1b21",
+        "surface.block": "#24232a",
         "surface.popover": "#34333a",
-        "surface.tray": "#222128eb",
-        "surface.mine-top": "#5d5289",
-        "surface.mine": "#504579",
+        "surface.tray": "#1c1b2299",
+        "surface.mine-top": "#4a4269",
+        "surface.mine": "#41395e",
         "wall.base": "#15141a",
         "wall.top-left": "#16161b",
         "wall.top-right": "#171624",
         "wall.bottom-right": "#1c121c",
-        "wall.glow": "#181526cc"
+        "wall.glow": "#181526cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#110d15",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#06030f52",
+        "shade.near": "#06030f00",
+        "shade.far": "#06030f8c",
+        "shade.mine-contact": "#06030f52",
+        "shade.mine-far": "#06030f8c"
       }
     },
     "strong": {
@@ -835,21 +1166,30 @@ export const builtinThemes = {
         "accent.vivid": "#745ac2",
         "accent.tint": "#eeebff",
         "surface.app": "#e8def5",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#f7f6fa",
-        "surface.raised": "#ffffff",
-        "surface.field": "#f1f0f5",
-        "surface.code": "#f5f4f8",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#f8f5fc",
+        "surface.card": "#f8f5fccc",
+        "surface.field": "#ede9f5",
+        "surface.code": "#efeaf7",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#d8cfff",
-        "surface.mine": "#cec4ff",
+        "surface.tray": "#f5f0fbcc",
+        "surface.mine-top": "#ded7ff",
+        "surface.mine": "#d6cdff",
         "wall.base": "#e8def5",
         "wall.top-left": "#dfe9ff",
         "wall.top-right": "#e4e1f9",
         "wall.bottom-right": "#eedaf2",
-        "wall.glow": "#f4ecffcc"
+        "wall.glow": "#f4ecffcc",
+        "wall.side": "#34286e0e",
+        "wall.panel": "#dfd4ef",
+        "border.card": "#34286e0d",
+        "border.mine": "#34286e0a",
+        "shade.contact": "#34286e0a",
+        "shade.near": "#34286e0d",
+        "shade.far": "#34286e26",
+        "shade.mine-contact": "#34286e0d",
+        "shade.mine-far": "#34286e33"
       },
       "dark": {
         "accent.default": "#785fc5",
@@ -857,21 +1197,30 @@ export const builtinThemes = {
         "accent.vivid": "#785fc5",
         "accent.tint": "#3e3759",
         "surface.app": "#191024",
-        "surface.sidebar": "#25232f",
         "surface.sunken": "#25232f",
-        "surface.raised": "#2e2c38",
-        "surface.field": "#3a3945",
-        "surface.code": "#22202c",
-        "surface.glass": "#191024f0",
+        "surface.raised": "#262130",
+        "surface.card": "#26213099",
+        "surface.field": "#2e2a39",
+        "surface.code": "#1e1828",
+        "surface.block": "#25232f",
         "surface.popover": "#34323f",
-        "surface.tray": "#22202ceb",
-        "surface.mine-top": "#5f4d99",
-        "surface.mine": "#514087",
+        "surface.tray": "#1e192899",
+        "surface.mine-top": "#4c3e75",
+        "surface.mine": "#423569",
         "wall.base": "#191024",
         "wall.top-left": "#10162e",
         "wall.top-right": "#171227",
         "wall.bottom-right": "#1e0c22",
-        "wall.glow": "#1a0c3acc"
+        "wall.glow": "#1a0c3acc",
+        "wall.side": "#00000057",
+        "wall.panel": "#120a18",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#06030f52",
+        "shade.near": "#06030f00",
+        "shade.far": "#06030f8c",
+        "shade.mine-contact": "#06030f52",
+        "shade.mine-far": "#06030f8c"
       }
     }
   },
@@ -883,21 +1232,30 @@ export const builtinThemes = {
         "accent.vivid": "#ae4967",
         "accent.tint": "#fee8ec",
         "surface.app": "#eee6e8",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#faf5f6",
-        "surface.raised": "#ffffff",
-        "surface.field": "#f5eff0",
-        "surface.code": "#f8f4f5",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#faf8f8",
+        "surface.card": "#faf8f8cc",
+        "surface.field": "#f2ebed",
+        "surface.code": "#f4eeef",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#f3ccd4",
-        "surface.mine": "#eec0ca",
+        "surface.tray": "#f7f4f5cc",
+        "surface.mine-top": "#f5d6dd",
+        "surface.mine": "#f1cdd5",
         "wall.base": "#eee6e8",
         "wall.top-left": "#f2edef",
         "wall.top-right": "#f0e0e4",
         "wall.bottom-right": "#f1e2df",
-        "wall.glow": "#ffeef2cc"
+        "wall.glow": "#ffeef2cc",
+        "wall.side": "#6a20360e",
+        "wall.panel": "#ead6d9",
+        "border.card": "#6a20360d",
+        "border.mine": "#6a20360a",
+        "shade.contact": "#6a20360a",
+        "shade.near": "#6a20360a",
+        "shade.far": "#6a20361f",
+        "shade.mine-contact": "#6a20360d",
+        "shade.mine-far": "#6a203629"
       },
       "dark": {
         "accent.default": "#b14f6c",
@@ -905,21 +1263,30 @@ export const builtinThemes = {
         "accent.vivid": "#b14f6c",
         "accent.tint": "#53323a",
         "surface.app": "#191314",
-        "surface.sidebar": "#2a2224",
         "surface.sunken": "#2a2224",
-        "surface.raised": "#332b2d",
-        "surface.field": "#40383a",
-        "surface.code": "#271f21",
-        "surface.glass": "#191314f0",
+        "surface.raised": "#292123",
+        "surface.card": "#29212399",
+        "surface.field": "#322b2c",
+        "surface.code": "#20191b",
+        "surface.block": "#2a2224",
         "surface.popover": "#3a3233",
-        "surface.tray": "#271f21eb",
-        "surface.mine-top": "#854656",
-        "surface.mine": "#743949",
+        "surface.tray": "#211a1b99",
+        "surface.mine-top": "#663945",
+        "surface.mine": "#5a313c",
         "wall.base": "#191314",
         "wall.top-left": "#1a1517",
         "wall.top-right": "#201318",
         "wall.bottom-right": "#1e1310",
-        "wall.glow": "#221216cc"
+        "wall.glow": "#221216cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#140d0d",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#0e030652",
+        "shade.near": "#0e030600",
+        "shade.far": "#0e03068c",
+        "shade.mine-contact": "#0e030652",
+        "shade.mine-far": "#0e03068c"
       }
     },
     "strong": {
@@ -929,21 +1296,30 @@ export const builtinThemes = {
         "accent.vivid": "#b63f65",
         "accent.tint": "#ffe7ec",
         "surface.app": "#f4ddde",
-        "surface.sidebar": "#ffffff",
         "surface.sunken": "#faf5f6",
-        "surface.raised": "#ffffff",
-        "surface.field": "#f5eff0",
-        "surface.code": "#f8f4f5",
-        "surface.glass": "#fffffff0",
+        "surface.raised": "#fcf5f5",
+        "surface.card": "#fcf5f5cc",
+        "surface.field": "#f5e8e9",
+        "surface.code": "#f6eaeb",
+        "surface.block": "#ffffff",
         "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#ffc4d2",
-        "surface.mine": "#ffb6c7",
+        "surface.tray": "#faf0f0cc",
+        "surface.mine-top": "#ffcdd9",
+        "surface.mine": "#ffc2d0",
         "wall.base": "#f4ddde",
         "wall.top-left": "#f8e2ef",
         "wall.top-right": "#f5dee2",
         "wall.bottom-right": "#f6dbd6",
-        "wall.glow": "#ffe6efcc"
+        "wall.glow": "#ffe6efcc",
+        "wall.side": "#6a20360e",
+        "wall.panel": "#eed3d3",
+        "border.card": "#6a20360d",
+        "border.mine": "#6a20360a",
+        "shade.contact": "#6a20360a",
+        "shade.near": "#6a20360d",
+        "shade.far": "#6a203626",
+        "shade.mine-contact": "#6a20360d",
+        "shade.mine-far": "#6a203633"
       },
       "dark": {
         "accent.default": "#b9466a",
@@ -951,115 +1327,30 @@ export const builtinThemes = {
         "accent.vivid": "#b9466a",
         "accent.tint": "#56303a",
         "surface.app": "#220f11",
-        "surface.sidebar": "#2d2123",
         "surface.sunken": "#2d2123",
-        "surface.raised": "#372a2d",
-        "surface.field": "#443639",
-        "surface.code": "#2a1e20",
-        "surface.glass": "#220f11f0",
+        "surface.raised": "#2f1f22",
+        "surface.card": "#2f1f2299",
+        "surface.field": "#38282b",
+        "surface.code": "#261719",
+        "surface.block": "#2d2123",
         "surface.popover": "#3d3033",
-        "surface.tray": "#2a1e20eb",
-        "surface.mine-top": "#913b54",
-        "surface.mine": "#7f2e47",
+        "surface.tray": "#26171999",
+        "surface.mine-top": "#703143",
+        "surface.mine": "#64293a",
         "wall.base": "#220f11",
         "wall.top-left": "#24111e",
         "wall.top-right": "#220f14",
         "wall.bottom-right": "#230d09",
-        "wall.glow": "#2f0714cc"
-      }
-    }
-  },
-  "plain": {
-    "soft": {
-      "light": {
-        "accent.default": "#667180",
-        "accent.link": "#58616e",
-        "accent.vivid": "#667180",
-        "accent.tint": "#eceff2",
-        "surface.app": "#e6e9ec",
-        "surface.sidebar": "#ffffff",
-        "surface.sunken": "#f5f7fa",
-        "surface.raised": "#ffffff",
-        "surface.field": "#eef1f5",
-        "surface.code": "#f3f5f8",
-        "surface.glass": "#fffffff0",
-        "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#d2d8e0",
-        "surface.mine": "#c8ced8",
-        "wall.base": "#e6e9ec",
-        "wall.top-left": "#edeff0",
-        "wall.top-right": "#e0e5eb",
-        "wall.bottom-right": "#e6e5eb",
-        "wall.glow": "#eef4fbcc"
-      },
-      "dark": {
-        "accent.default": "#6b7584",
-        "accent.link": "#b7bec9",
-        "accent.vivid": "#6b7584",
-        "accent.tint": "#3a3d42",
-        "surface.app": "#131517",
-        "surface.sidebar": "#212529",
-        "surface.sunken": "#212529",
-        "surface.raised": "#2b2e33",
-        "surface.field": "#373b40",
-        "surface.code": "#1f2226",
-        "surface.glass": "#131517f0",
-        "surface.popover": "#313439",
-        "surface.tray": "#1f2226eb",
-        "surface.mine-top": "#555d68",
-        "surface.mine": "#484f59",
-        "wall.base": "#131517",
-        "wall.top-left": "#151719",
-        "wall.top-right": "#14181d",
-        "wall.bottom-right": "#16151b",
-        "wall.glow": "#13181fcc"
-      }
-    },
-    "strong": {
-      "light": {
-        "accent.default": "#667180",
-        "accent.link": "#58616e",
-        "accent.vivid": "#667180",
-        "accent.tint": "#eceff2",
-        "surface.app": "#e1e3e7",
-        "surface.sidebar": "#ffffff",
-        "surface.sunken": "#f5f7fa",
-        "surface.raised": "#ffffff",
-        "surface.field": "#eef1f5",
-        "surface.code": "#f3f5f8",
-        "surface.glass": "#fffffff0",
-        "surface.popover": "#ffffff",
-        "surface.tray": "#ffffff8c",
-        "surface.mine-top": "#d2d8e0",
-        "surface.mine": "#c8ced8",
-        "wall.base": "#e1e3e7",
-        "wall.top-left": "#e5eaed",
-        "wall.top-right": "#e2e5e8",
-        "wall.bottom-right": "#e2e1e6",
-        "wall.glow": "#eef4fbcc"
-      },
-      "dark": {
-        "accent.default": "#6b7584",
-        "accent.link": "#b7bec9",
-        "accent.vivid": "#6b7584",
-        "accent.tint": "#3a3d42",
-        "surface.app": "#141519",
-        "surface.sidebar": "#212529",
-        "surface.sunken": "#212529",
-        "surface.raised": "#2b2e33",
-        "surface.field": "#373b40",
-        "surface.code": "#1f2226",
-        "surface.glass": "#141519f0",
-        "surface.popover": "#313439",
-        "surface.tray": "#1f2226eb",
-        "surface.mine-top": "#555d68",
-        "surface.mine": "#484f59",
-        "wall.base": "#141519",
-        "wall.top-left": "#14191b",
-        "wall.top-right": "#141619",
-        "wall.bottom-right": "#141418",
-        "wall.glow": "#13181fcc"
+        "wall.glow": "#2f0714cc",
+        "wall.side": "#00000057",
+        "wall.panel": "#17090a",
+        "border.card": "#ffffff0a",
+        "border.mine": "#ffffff00",
+        "shade.contact": "#0e030652",
+        "shade.near": "#0e030600",
+        "shade.far": "#0e03068c",
+        "shade.mine-contact": "#0e030652",
+        "shade.mine-far": "#0e03068c"
       }
     }
   }

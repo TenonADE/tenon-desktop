@@ -55,7 +55,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
   };
 
   return (
-    <section aria-label={t("batch.waiting", { count: questions.length })} className={cardClass}>
+    <section aria-label={t("batch.waiting", { count: questions.length })} className={cn(cardClass, "tn-pending")}>
       <div className="flex items-center gap-2 px-3 pt-3 text-ui font-medium text-status-waiting">
         <WaitDot />{t("batch.waiting", { count: questions.length })}
       </div>

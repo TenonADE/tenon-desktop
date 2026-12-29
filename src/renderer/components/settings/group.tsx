@@ -39,7 +39,7 @@ export function SettingsGroup({
       )}
       {description && <p className="mb-2 px-1 text-meta text-fg-muted">{description}</p>}
       {children !== null && children !== undefined && (
-        <div className={cn("overflow-hidden rounded-lg bg-raised shadow-card", !flush && "px-4 py-1", bodyClassName)}>
+        <div className={cn("overflow-hidden rounded-lg bg-card shadow-card", !flush && "px-4 py-1", bodyClassName)}>
           {children}
         </div>
       )}
