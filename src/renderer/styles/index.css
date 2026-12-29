@@ -38,8 +38,8 @@
   --spacing-icon: var(--tn-size-icon);
   --spacing-icon-sm: calc(var(--tn-size-icon) - 2px);
   /* 步骤和说明行开头的圆图标，以及它和行首图标后面文字的左缘（隔 8）。 */
-  --spacing-chip: calc(var(--tn-size-icon) + 6px);
-  --spacing-after-chip: calc(var(--tn-size-icon) + 14px);
+  --spacing-chip: calc(var(--tn-size-icon) + 2px);
+  --spacing-after-chip: calc(var(--tn-size-icon) + 10px);
   --spacing-after-icon: calc(var(--tn-size-icon) + 8px);
   --spacing-icon-toolbar: var(--tn-size-icon-toolbar);
   --spacing-icon-nav: var(--tn-size-icon-nav);

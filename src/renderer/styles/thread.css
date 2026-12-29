@@ -151,7 +151,7 @@
 .tn-step:not(:last-of-type)::before {
   content: "";
   position: absolute;
-  --chip: calc(var(--tn-size-icon) + 6px);
+  --chip: calc(var(--tn-size-icon) + 2px);
   left: calc(var(--chip) / 2 - 0.75px);
   top: calc((var(--tn-size-row) + var(--chip)) / 2);
   bottom: calc((var(--chip) - var(--tn-size-row)) / 2);
