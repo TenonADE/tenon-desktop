@@ -73,7 +73,7 @@ function Where({ id }: { id: string }) {
       <span className="max-w-full truncate">{project}</span>
       {branch && <span className={item}><Dot /><span className="max-w-40 truncate">{branch}</span></span>}
       <span className={item}>
-        <Dot /><HostIcon hostId={hostId} className="mr-1 size-icon-sm text-meta" /><span className="max-w-40 truncate">{host}</span>
+        <Dot /><HostIcon hostId={hostId} glyph="size-glyph-small" className="mr-1 size-icon-sm text-meta" /><span className="max-w-40 truncate">{host}</span>
         <LocalMark hostId={hostId} className="ml-1" />
       </span>
       {runtime && <span className={item}><Dot />{runtime}</span>}

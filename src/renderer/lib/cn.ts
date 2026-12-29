@@ -6,7 +6,7 @@ const merge = extendTailwindMerge({
   extend: {
     theme: {
       text: ["page", "title", "body", "ui", "meta", "code", "micro"],
-      spacing: ["row", "row-tall", "avatar", "icon", "icon-sm", "icon-host", "icon-toolbar", "icon-nav", "indent", "button", "button-sm"],
+      spacing: ["row", "row-tall", "avatar", "icon", "icon-sm", "icon-toolbar", "icon-nav", "glyph", "glyph-computer", "glyph-small", "indent", "button", "button-sm"],
       shadow: ["1", "2"],
     },
   },

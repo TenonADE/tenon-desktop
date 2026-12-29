@@ -13,17 +13,19 @@ export const objectImage = (name: string) => files[`../../assets/objects/${name}
 /** 还没有电脑类型的数据，本机按笔记本、其他电脑按服务器显示。 */
 export const defaultComputer = (hostId: string | undefined) => hostId === LOCAL_HOST ? "laptop" : "server";
 
-/** 不认识的图标显示 fallback。 */
-function PlaceIcon({ icon, fallback, className }: { icon?: DisplayIcon; fallback: string; className?: string }) {
-  if (icon?.type === "emoji") {
-    return <span aria-hidden className={cn("flex size-icon-toolbar shrink-0 items-center justify-center text-ui leading-none", className)}>{icon.emoji}</span>;
-  }
-  return <img src={(icon && objectImage(icon.name)) ?? objectImage(fallback)} alt="" draggable={false} className={cn("size-icon-toolbar shrink-0 scale-116 object-contain", className)} />;
+/** className 定占位，只管对齐；glyph 定画出来的大小，在占位里居中，可以超出。不认识的图标显示 fallback。 */
+function PlaceIcon({ icon, image, fallback, glyph, className }: { icon?: DisplayIcon; image?: string; fallback: string; glyph: string; className?: string }) {
+  return (
+    <span aria-hidden className={cn("flex size-icon-toolbar shrink-0 items-center justify-center text-ui leading-none", className)}>
+      {icon?.type === "emoji" && !image ? <span>{icon.emoji}</span>
+        : <img src={image ?? (icon?.type === "builtin" ? objectImage(icon.name) : undefined) ?? objectImage(fallback)} alt="" draggable={false} className={cn("max-w-none shrink-0", image ? "rounded-full object-cover" : "object-contain", glyph)} />}
+    </span>
+  );
 }
 
-export function HostIcon({ hostId, className }: { hostId: string | undefined; className?: string }) {
+export function HostIcon({ hostId, glyph = "size-glyph-computer", className }: { hostId: string | undefined; glyph?: string; className?: string }) {
   const icon = useApp((state) => state.hosts[hostId ?? ""]?.icon);
-  return <PlaceIcon icon={icon} fallback={defaultComputer(hostId)} className={className} />;
+  return <PlaceIcon icon={icon} fallback={defaultComputer(hostId)} glyph={glyph} className={className} />;
 }
 
 /** 自带 aria-label 的按钮会盖住里面的标识，用它补上给读屏的说明。 */
@@ -51,6 +53,5 @@ export function ProjectIcon({ project, open, className }: { project?: Pick<Proje
   const { icon, avatar } = project ?? {};
   // 图片 ID 按内容算，哪台电脑上读到的都一样。
   const image = useApp((state) => avatar?.type === "image" ? Object.values(state.hosts).find(({ avatars }) => avatars[avatar.id])?.avatars[avatar.id] : undefined);
-  if (image) return <img src={image} alt="" draggable={false} className={cn("size-icon-toolbar shrink-0 rounded-full object-cover", className)} />;
-  return <PlaceIcon icon={avatar ? undefined : icon} fallback={open ? "folder-open" : "folder"} className={className} />;
+  return <PlaceIcon icon={avatar ? undefined : icon} image={image} fallback={open ? "folder-open" : "folder"} glyph="size-glyph" className={className} />;
 }

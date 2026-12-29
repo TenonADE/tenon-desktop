@@ -41,9 +41,11 @@
   --spacing-chip: calc(var(--tn-size-icon) + 6px);
   --spacing-after-chip: calc(var(--tn-size-icon) + 14px);
   --spacing-after-icon: calc(var(--tn-size-icon) + 8px);
-  --spacing-icon-host: calc(var(--tn-size-icon) + 6px);
   --spacing-icon-toolbar: var(--tn-size-icon-toolbar);
   --spacing-icon-nav: var(--tn-size-icon-nav);
+  --spacing-glyph: var(--tn-size-glyph);
+  --spacing-glyph-computer: var(--tn-size-glyph-computer);
+  --spacing-glyph-small: var(--tn-size-glyph-small);
   --spacing-indent: var(--tn-size-indent);
   --spacing-button: var(--tn-size-button);
   --spacing-button-sm: calc(var(--tn-size-button) - 6px);
