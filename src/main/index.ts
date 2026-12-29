@@ -6,7 +6,7 @@ import type { HostRoutes } from "@tenonade/protocol";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session, shell, type IpcMainInvokeEvent } from "electron";
 import { Channels, type BackgroundChange, type HostResult, type Route, type SessionNotification, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
-import { effectiveAppearance, exportTheme, type ImportThemeResult, type ThemeState } from "../shared/theme";
+import { themePreference } from "../shared/theme";
 import { parseVersion } from "../shared/version";
 import { agentSetup, cancelInstall, installAgent, loginAgent, stopInstalls } from "./agent-setup";
 import { closeLinks, openTransport, pairHost } from "./daemon-link";
@@ -20,7 +20,6 @@ import { cleanStages, isInstalled, showWhenActive, updates } from "./updates";
 import { Logs } from "./logging";
 import { loadExternalImage } from "./remote-image";
 import { readSettings, saveSettings } from "./settings";
-import { ThemeStore } from "./themes";
 
 // Windows 安装器修改的用户 PATH 不会传回正在运行的 App。提前补上目录，后台服务也能立即重新检测。
 if (process.platform === "win32") {
@@ -220,13 +219,9 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     const settingsFile = join(app.getPath("userData"), "settings.json");
     initLanguage(settingsFile, app.getPreferredSystemLanguages());
-    const themes = new ThemeStore(app.getPath("userData"));
+    let theme = themePreference(readSettings(settingsFile).theme);
     // 深浅由 themeSource 统一控制，样式里的 prefers-color-scheme、原生菜单和窗口都跟着走。
-    const applyTheme = (state: ThemeState) => {
-      nativeTheme.themeSource = effectiveAppearance(state);
-      return state;
-    };
-    applyTheme(themes.state());
+    nativeTheme.themeSource = theme.appearance;
     // 仅允许应用资源和开发服务器。网络连接和 userData 下的文件均由主进程管理。
     const dev = process.env.ELECTRON_RENDERER_URL;
     const renderer = pathToFileURL(join(__dirname, "../renderer") + sep).href;
@@ -342,40 +337,16 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle(Channels.themeGet, (event) => {
       checkSender(event);
-      return themes.state();
+      return theme;
     });
     ipcMain.handle(Channels.themeSet, (event, change: unknown) => {
       checkSender(event);
       logs.dailyEvent("Action", { action: "setTheme" });
-      return applyTheme(themes.set(change));
-    });
-    ipcMain.handle(Channels.themeImageGet, (event) => {
-      checkSender(event);
-      return themes.image();
-    });
-    ipcMain.handle(Channels.themeImageSet, (event, image: unknown) => {
-      checkSender(event);
-      return applyTheme(themes.setImage(image));
-    });
-    ipcMain.handle(Channels.themeImport, async (event): Promise<ImportThemeResult | null> => {
-      const filters = [{ name: t("theme.fileType"), extensions: ["json"] }];
-      const { filePaths: [path] } = await dialog.showOpenDialog(checkSender(event), { filters, properties: ["openFile"] });
-      if (!path) return null;
-      try {
-        const ignored = themes.import(path);
-        return { ok: true, state: applyTheme(themes.state()), ignored };
-      } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
-      }
-    });
-    ipcMain.handle(Channels.themeExport, async (event) => {
-      const { filePath } = await dialog.showSaveDialog(checkSender(event), { defaultPath: "tenon-theme.json" });
-      const state = themes.state();
-      if (filePath) writeFileSync(filePath, exportTheme(state, state.theme?.name ?? t("theme.exportName")));
-    });
-    ipcMain.handle(Channels.themeRemove, (event, id: unknown) => {
-      checkSender(event);
-      return applyTheme(themes.remove(id));
+      const next = themePreference(change, theme);
+      saveSettings(settingsFile, { theme: next });
+      theme = next;
+      nativeTheme.themeSource = theme.appearance;
+      return theme;
     });
     ipcMain.handle(Channels.updates, (event, request: UpdateRequest) => {
       checkSender(event);

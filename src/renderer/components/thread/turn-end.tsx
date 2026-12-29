@@ -72,7 +72,7 @@ function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessi
   const label = t(agent ? "topic.fromHere" : "message.forkHere");
   const at = { kind: "item", id: message.id } as const;
   return (
-    <span className="flex items-center">
+    <span className="tn-reply-actions flex items-center">
       <CopyButton text={message.text} label={t("steps.copyReply")} className="rounded-full" />
       {canFork && (
         <Tooltip content={label}>

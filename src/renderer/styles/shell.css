@@ -1,16 +1,14 @@
 /* 外壳：背景、压印、侧栏的滑动高亮、进行中的小点和滚动条。 */
 
-/* 窗口和外观预览共用的背景。用自己的图片时 theme.ts 写入 --wall-image。 */
+/* 整窗和外观预览共用四角渐变。压印只铺在内容区。 */
 .wall {
-  background: var(
-    --wall-image,
-    radial-gradient(75% 85% at 0 0, var(--tn-wall-top-left), transparent), radial-gradient(75% 85% at 100% 0, var(--tn-wall-top-right), transparent),
-    radial-gradient(80% 85% at 100% 100%, var(--tn-wall-bottom-right), transparent), var(--tn-wall-base)
-  );
+  background:
+    radial-gradient(75% 85% at 0 0, var(--tn-wall-top-left), transparent),
+    radial-gradient(75% 85% at 100% 0, var(--tn-wall-top-right), transparent),
+    radial-gradient(80% 85% at 100% 100%, var(--tn-wall-bottom-right), transparent), var(--tn-wall-base);
 }
 
-/* 内容区的榫卯压印，首页中间再加一团光。纯色和图片背景上都没有。 */
-[data-wall="theme"] {
+[data-relief="true"] {
   --joint: url("../assets/wall/joint-soft-light.svg");
   &[data-tone="strong"] {
     --joint: url("../assets/wall/joint-strong-light.svg");
@@ -21,17 +19,14 @@
       --joint: url("../assets/wall/joint-strong-dark.svg");
     }
   }
-  &[data-relief="false"] {
-    --joint: none;
-  }
-  .wall-joint {
-    background: var(--joint) 0 0 / 560px;
-  }
-  .wall-home {
-    background:
-      radial-gradient(48% 46% at 50% 42%, var(--tn-wall-glow), transparent),
-      var(--joint) 0 0 / 560px;
-  }
+}
+.wall-joint {
+  background: var(--joint, none) 0 0 / 560px;
+}
+.wall-home {
+  background:
+    radial-gradient(48% 46% at 50% 42%, var(--tn-wall-glow), transparent),
+    var(--joint, none) 0 0 / 560px;
 }
 
 /* 直接在背景上的一列：选中底、搜索框和分割线用背景上的那一组。 */
@@ -39,25 +34,6 @@
   --tn-surface-selected: var(--tn-wall-selected);
   --tn-surface-field: var(--tn-wall-field);
   --tn-border-subtle: var(--tn-wall-line);
-}
-
-/* 图片背景上，直接写字的地方都垫一层半透明底：侧栏、整页、托盘和标题。 */
-/* 选择器要重过 theme.ts 写的 :root。 */
-:root[data-wall="image"] {
-  --tn-surface-tray: var(--tn-surface-glass);
-  .wall-column,
-  .wall-page {
-    background: var(--tn-surface-glass);
-    backdrop-filter: blur(22px);
-  }
-  .on-wall {
-    width: fit-content;
-    margin-inline: auto;
-    padding: 6px 20px;
-    border-radius: 999px;
-    background: var(--tn-surface-glass);
-    box-shadow: var(--card-shadow);
-  }
 }
 
 /* 开关，套在复选框上。 */

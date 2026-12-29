@@ -4,9 +4,6 @@ import { currentPlace, PANEL_WIDTH, placeStateOf, updatePlace, usePanels } from 
 import { MAIN_SPACE, RAIL, SIDEBAR, useShell } from "./shell";
 import { isFullPage, useApp } from "./store";
 
-/** 右侧边栏和主区、窗口边缘的间距。 */
-export const MARGIN = 8;
-
 interface Wanted {
   window: number;
   /** 用户想要的状态，放不下时才让。 */
@@ -31,7 +28,7 @@ export interface Layout {
 
 /** 三栏放不下时，后打开的留下：先收起侧栏，还不够时右侧边栏占满主区。 */
 export function arrange({ window, sidebar, side, panel, panelWidth, panelFirst, maximized }: Wanted): Layout {
-  const beside = (left: number) => window - left - MAIN_SPACE - MARGIN;
+  const beside = (left: number) => window - left - MAIN_SPACE;
   const left = sidebar ? Math.max(SIDEBAR.min, Math.min(side, window - MAIN_SPACE)) : RAIL;
   const fits = beside(left) >= PANEL_WIDTH.min;
   const max = beside(fits ? left : RAIL);

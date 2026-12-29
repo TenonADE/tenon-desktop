@@ -23,7 +23,7 @@ export function AgentStep({ active, onNext }: StepProps) {
         <Button variant="primary" className={footButton} disabled={stage !== "ready"} onClick={onNext}>{t("onboarding.next")}</Button>
       </>}
     >
-      <div className="rounded-lg bg-raised px-4 shadow-card">
+      <div className="rounded-lg bg-card px-4 shadow-card">
         <AgentList main={main} more={more} installing={t("onboarding.agent.installing")} />
       </div>
       <div className="mt-2 flex justify-end"><RecheckButton hostId={LOCAL_HOST} variant="ghost" /></div>

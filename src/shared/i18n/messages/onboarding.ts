@@ -19,7 +19,7 @@ export const onboarding = messages({
   "onboarding.agent.installing": "正在安装，跳过后会继续",
 
   "onboarding.features.title": "选择外观和功能",
-  "onboarding.features.lead": "之后可以随时修改。",
+  "onboarding.features.lead": "外观立即生效，可在“设置 → 外观”里调整。点“下一步”保存功能选择。",
   "onboarding.features.common": "常用",
   "onboarding.features.tools": "工具",
   "onboarding.features.waiting": "连上后台服务后可以选择功能，也可以先跳过，之后在设置里打开。",
@@ -94,7 +94,7 @@ export const onboarding = messages({
   "onboarding.agent.installing": "Installing. It continues if you skip.",
 
   "onboarding.features.title": "Choose a look and features",
-  "onboarding.features.lead": "You can change these at any time.",
+  "onboarding.features.lead": "Adjust the look later in Settings → Appearance. Next saves your feature choices.",
   "onboarding.features.common": "Everyday",
   "onboarding.features.tools": "Tools",
   "onboarding.features.waiting": "You can choose features once the background service is connected. Or skip this and turn them on later in Settings.",

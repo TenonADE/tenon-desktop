@@ -3,7 +3,7 @@ import type { FeedbackClient, FeedbackSubmission } from "@tenonade/protocol/feed
 import type { RendererLog } from "./logging";
 import type { UpdateChannel } from "./version";
 import type { LanguagePreference, LanguageState } from "./i18n";
-import type { ImportThemeResult, ThemePreference, ThemeState } from "./theme";
+import type { ThemePreference } from "./theme";
 
 // 主进程、preload、渲染层共用的通道名和桥接类型。
 // 系统能力的通道一律按 `desktop:<域>:<动作>` 命名；业务消息不走这里，走 MessagePort。
@@ -35,12 +35,6 @@ export const Channels = {
   languageSet: "desktop:language:set",
   themeGet: "desktop:theme:get",
   themeSet: "desktop:theme:set",
-  themeImageGet: "desktop:theme:image:get",
-  themeImageSet: "desktop:theme:image:set",
-  /** 选一个主题文件，校验后存进 userData 并启用。取消时返回 null。 */
-  themeImport: "desktop:theme:import",
-  themeExport: "desktop:theme:export",
-  themeRemove: "desktop:theme:remove",
   /** 本机后台服务的运行方式和命令行工具，只有安装版可用。 */
   updates: "desktop:updates:run",
   backgroundGet: "desktop:background:get",
@@ -233,16 +227,8 @@ export interface DesktopBridge {
   /** 界面语言偏好，以及它解析出的实际语言。 */
   getLanguage(): Promise<LanguageState>;
   setLanguage(preference: LanguagePreference): Promise<LanguageState>;
-  getTheme(): Promise<ThemeState>;
-  setTheme(change: Partial<ThemePreference>): Promise<ThemeState>;
-  /** 背景图片，没有时是 null。只存在本机。 */
-  getThemeImage(): Promise<Uint8Array | null>;
-  /** 保存并启用背景图片，要先压成 WebP。 */
-  setThemeImage(image: Uint8Array): Promise<ThemeState>;
-  importTheme(): Promise<ImportThemeResult | null>;
-  /** 把默认主题存成可修改的模板文件。 */
-  exportTheme(): Promise<void>;
-  removeTheme(id: string): Promise<ThemeState>;
+  getTheme(): Promise<ThemePreference>;
+  setTheme(change: Partial<ThemePreference>): Promise<ThemePreference>;
   /** 从源码运行时为 null。 */
   getBackground(): Promise<BackgroundState | null>;
   setBackground(change: BackgroundChange): Promise<BackgroundState | null>;

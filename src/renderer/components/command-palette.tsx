@@ -23,7 +23,7 @@ import { openFeedback } from "@/state/feedback";
 import { togglePanels, toggleSidebar } from "@/state/layout";
 import { shownHostIds, toggleOverview, useShell, useShownHosts } from "@/state/shell";
 import { belongsTo, composerHost, canAddProject, isFullPage, isScratch, LOCAL_HOST, selectRowStatus, titleOf, useApp, type AppState } from "@/state/store";
-import { changeTheme, useTheme } from "@/theme";
+import { changeTheme } from "@/theme";
 import { MessageResult, messageTitle, SearchInside, useMessageSearch } from "./message-search";
 import { TaskMark } from "./project-avatar";
 import { StatusSlot } from "./sidebar/status-slot";
@@ -53,7 +53,6 @@ const tasksOf = (state: AppState, shown: string[]): PaletteTask[] => state.sessi
 function useActions(): Action[] {
   const newAgent = useNewAgent();
   const shown = useShownHosts();
-  const theme = useTheme((state) => state.theme);
   const hasTask = useApp((state) => state.selectedId !== null && !state.page);
   const panels = useApp((state) => composerHost(state).features.plugins);
   const plugins = useApp((state) => shown.some((id) => state.hosts[id]?.features.plugins));
@@ -68,11 +67,10 @@ function useActions(): Action[] {
     ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: ListDashesIcon, keys: shortcut("⇧O"), run: toggleOverview }] : []),
     ...(full ? [] : [{ id: "sidebar", title: t("palette.toggleSidebar"), icon: SidebarSimpleIcon, keys: shortcut("B"), run: toggleSidebar }]),
     ...(panels && !onPage ? [{ id: "panels", title: t("panels.title"), icon: SidebarSimpleIcon, keys: shortcut("\\"), run: togglePanels }] : []),
-    // 只有一套深浅的主题不能切换。
-    ...(!theme || (theme.light && theme.dark) ? [{
+    {
       id: "theme", title: t(dark ? "palette.toLight" : "palette.toDark"), icon: CircleHalfIcon,
       run: () => void changeTheme({ appearance: dark ? "light" : "dark" }),
-    }] : []),
+    },
     ...(plugins ? [{ id: "plugins", title: t("pages.plugins"), icon: PuzzlePieceIcon, run: () => setPage("plugins") }] : []),
     { id: "settings", title: t("app.settings"), icon: GearSixIcon, keys: shortcut(","), run: () => setPage("settings") },
     { id: "feedback", title: t("feedback.title"), icon: ChatTextIcon, run: () => openFeedback() },

@@ -197,7 +197,7 @@ test("右侧边栏 · 开合、多标签、按项目记忆、重启恢复、快�
       await side.getByRole("button", { name: "还原" }).click();
       expect(await width()).toBe(saved);
       const resize = (size: number) => electron().evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 760), size);
-      await resize(800);
+      await resize(780);
       await expect.poll(async () => (await page.getByRole("main").boundingBox())!.width).toBeGreaterThan(400);
       await expect(side).toHaveCSS("position", "absolute");
       await shot(page, "panels-narrow");

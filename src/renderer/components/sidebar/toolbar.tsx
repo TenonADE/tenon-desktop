@@ -31,7 +31,7 @@ export function WindowTools() {
   const canGoBack = useApp((state) => neighbor(navigation, state, shown, -1) !== undefined);
   const canGoForward = useApp((state) => neighbor(navigation, state, shown, 1) !== undefined);
   return (
-    <div className={cn("absolute top-4 z-20 flex rounded-full", isMac ? "left-23" : "left-17", !open && "bg-raised shadow-card")}>
+    <div className={cn("absolute top-4 z-20 flex rounded-full", isMac ? "left-23" : "left-17", !open && "bg-card shadow-card")}>
       <Tool icon={SidebarSimpleIcon} label={t(open ? "sidebar.collapse" : "sidebar.expand")} keys="B" expanded={open} onClick={toggleSidebar} />
       <Tool icon={ArrowLeftIcon} label={t("history.back")} keys="[" disabled={!canGoBack} onClick={goBack} />
       <Tool icon={ArrowRightIcon} label={t("history.forward")} keys="]" disabled={!canGoForward} onClick={goForward} />

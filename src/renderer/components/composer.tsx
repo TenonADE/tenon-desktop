@@ -48,7 +48,7 @@ function AssistantHint() {
     : failed && place ? t("composer.remoteNotReady", { ...place, status: discoveryLabel("failed") }) : runtime && discoveryHint(runtime, place);
   if (!hint) return null;
   return (
-    <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-raised px-4 py-2 shadow-card text-meta text-fg-muted">
+    <div role="note" className="mb-2 flex items-center gap-2 rounded-lg bg-card px-4 py-2 shadow-card text-meta text-fg-muted">
       <span className="min-w-0 flex-1">{failed && !place ? t("composer.probeFailed", { hint }) : hint}</span>
       {runtime && !place && <RefreshButton hostId={hostId} runtimeId={runtime.id} />}
     </div>

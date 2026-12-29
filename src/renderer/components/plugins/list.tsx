@@ -39,7 +39,7 @@ function PluginCard({ host, plugin, onOpen }: { host: HostState; plugin: PluginI
   }
 
   return (
-    <li aria-label={t("plugin.itemLabel", { name })} className="flex min-w-0 items-start gap-3 rounded-lg bg-raised p-4 shadow-card">
+    <li aria-label={t("plugin.itemLabel", { name })} className="flex min-w-0 items-start gap-3 rounded-lg bg-card p-4 shadow-card">
       <button
         type="button" onClick={onOpen} aria-label={t("pages.detailOf", { name })}
         className="flex min-w-0 flex-1 flex-col items-start gap-1 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"

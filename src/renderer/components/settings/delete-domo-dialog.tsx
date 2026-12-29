@@ -271,7 +271,7 @@ export function DeleteDomoSection({ id, host, online }: { id: string; host: Host
   return (
     <section aria-label={t("agent.deleteTitle")} className="mt-8">
       <h3 className="mb-2 px-1 text-meta font-medium text-status-error">{t("agent.deleteTitle")}</h3>
-      <div className="rounded-lg border border-status-error/30 bg-raised px-4 py-3.5 shadow-card">
+      <div className="rounded-lg bg-card px-4 py-3.5 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 flex-1 text-meta text-fg-muted">{t("agent.deleteDesc")}</p>
           <Button

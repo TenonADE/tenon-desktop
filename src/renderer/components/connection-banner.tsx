@@ -42,7 +42,7 @@ export function ConnectionBanner({ hostId }: { hostId?: string }) {
       role="status"
       className={cn(
         "flex h-button shrink-0 items-center gap-2 rounded-full px-4 text-meta shadow-card",
-        failed ? "bg-status-error-surface text-status-error" : "bg-raised text-fg-muted",
+        failed ? "bg-status-error-surface text-status-error" : "bg-card text-fg-muted",
       )}
     >
       {!failed && <Spinner />}

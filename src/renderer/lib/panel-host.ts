@@ -36,8 +36,8 @@ const names = [
 export function panelEnvironment(locale: "zh" | "en", embedded: boolean): PanelEnvironment {
   const style = getComputedStyle(document.documentElement);
   const theme = Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name).trim()]));
-  // 整页透出宿主窗口的背景，插件拿不到本机背景图片。嵌入面板和右侧边栏同底。
-  theme["--tn-surface-panel"] = embedded ? theme["--tn-surface-raised"]! : "transparent";
+  // 整页透出宿主背景，嵌入时吸顶的行要能遮住滚过的文字。
+  theme["--tn-surface-panel"] = embedded ? theme["--tn-wall-panel"]! : "transparent";
   return {
     locale,
     appearance: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",

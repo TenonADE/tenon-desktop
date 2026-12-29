@@ -46,7 +46,7 @@ export function Onboarding({ mode }: { mode: "first" | "again" }) {
           </ol>
           <Button variant="ghost" className="no-drag justify-self-end" onClick={closeOnboarding}>{t("onboarding.exit")}</Button>
         </header>
-        <main className="wall-page flex min-h-0 flex-1 flex-col">
+        <main className="flex min-h-0 flex-1 flex-col">
           <ConnectionBanner hostId={LOCAL_HOST} />
           <AgentStep {...props(0)} />
           {reached >= 1 && <FeaturesStep {...props(1)} first={mode === "first"} />}

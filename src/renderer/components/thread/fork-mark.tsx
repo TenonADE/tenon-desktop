@@ -27,7 +27,7 @@ export function ForkMark({ item, sessionId }: { item: ForkItem; sessionId: strin
   const loading = !failed && source?.stream !== "live";
   const method = from.method === "native" ? t("fork.native") : t("fork.replay", { replayed: from.replayedTokens });
   return (
-    <section aria-label={t("fork.label")} className="bg-raised shadow-card mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg px-3 py-2 text-meta text-fg-muted">
+    <section aria-label={t("fork.label")} className="bg-card shadow-card mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg px-3 py-2 text-meta text-fg-muted">
       <GitBranchIcon aria-hidden className="size-icon shrink-0" />
       <div className="min-w-0">
         <div className="flex min-w-0 items-baseline gap-1.5">
