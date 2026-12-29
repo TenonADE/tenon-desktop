@@ -1,7 +1,8 @@
 // Domo 单独成组，放在侧栏最上面，两种视图共用。
-import { useEffect } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DomoAvatar } from "@/components/domo-avatar";
-import { PlusIcon } from "@/components/ui/icons.gen";
+import { ChatPlusIcon, PlusIcon, SlidersIcon } from "@/components/ui/icons.gen";
+import { Menu, MenuItem, MenuPopup, useContextMenu } from "@/components/ui/menu";
 import { LocalMark } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useNewAgent } from "@/components/use-super-agent";
@@ -10,15 +11,16 @@ import { moodOf } from "@/lib/avatar";
 import { cn } from "@/lib/cn";
 import { mostUrgent } from "@/lib/row-status";
 import { idsOf, type TaskNode } from "@/lib/sidebar-groups";
+import { newTopic, openSuperAgentSettings } from "@/state/actions";
 import { toggleExpanded, useShell } from "@/state/shell";
 import { LOCAL_HOST, selectNeed, sessionHost, sessionOnline, titleOf, useApp, useRowStatus, useRowStatuses, useSessionAvatar } from "@/state/store";
 import { selectedChat } from "@/state/subagents";
 import { Fold } from "./fold";
 import { useNeeds } from "./needs-you";
-import { Chevron, indent, rowAction, rowEnd, TALL_X, X0, yieldToActions } from "./row";
+import { Chevron, indent, rowAction, rowActions, rowEnd, TALL_X, X0, yieldToActions } from "./row";
 import { statusLabels, StatusSlot } from "./status-slot";
-import { TaskActions } from "./task-actions";
 import { MoreRow, TaskItem, Time } from "./task-item";
+import { previewHandle } from "./task-preview";
 import { TaskTrigger } from "./task-trigger";
 import { useUrgent } from "./use-tasks";
 
@@ -65,6 +67,55 @@ export function AgentMark({ id, size }: { id: string; size: string }) {
   return <DomoAvatar {...avatar} id={id} mood={mood} size={size} />;
 }
 
+/** Domo 专属的行操作：悬停显示开话题和设置按钮，右键打开同一组操作，不提供改名和归档。 */
+function AgentActions({ id, canOpenTopic, className, top, children }: {
+  id: string;
+  canOpenTopic: boolean;
+  className?: string;
+  /** 按钮的中线，默认居中。 */
+  top?: string;
+  children: ReactNode;
+}) {
+  const t = useT();
+  const menu = useContextMenu();
+  const [fallback, setFallback] = useState<HTMLDivElement>();
+  const { open } = menu;
+  const show = (next: boolean) => {
+    if (next) previewHandle.close();
+    menu.onOpenChange(next);
+  };
+  return (
+    <div
+      data-row data-actions data-open={open || undefined}
+      className={cn("group/row relative mb-px rounded-md data-open:bg-hover", className)}
+      onContextMenu={(event) => {
+        previewHandle.close();
+        // 键盘触发右键菜单时没有坐标，回退到整行作为锚点。
+        setFallback(event.currentTarget);
+        menu.onContextMenu(event);
+      }}
+    >
+      {children}
+      <div className={rowActions} style={{ top }}>
+        {canOpenTopic && (
+          <Tooltip content={t("topic.open")} side="top">
+            <button type="button" aria-label={t("topic.open")} onClick={() => newTopic(id)} className={rowAction}><ChatPlusIcon /></button>
+          </Tooltip>
+        )}
+        <Tooltip content={t("agent.title")} side="top">
+          <button type="button" aria-label={t("agent.title")} onClick={() => openSuperAgentSettings(id)} className={rowAction}><SlidersIcon /></button>
+        </Tooltip>
+      </div>
+      <Menu open={open} onOpenChange={show}>
+        <MenuPopup anchor={menu.anchor ?? fallback}>
+          {canOpenTopic && <MenuItem onClick={() => newTopic(id)}><ChatPlusIcon className="size-icon" />{t("topic.open")}</MenuItem>}
+          <MenuItem onClick={() => openSuperAgentSettings(id)}><SlidersIcon className="size-icon" />{t("agent.title")}</MenuItem>
+        </MenuPopup>
+      </Menu>
+    </div>
+  );
+}
+
 /** 一个 Domo 占两行，下面是它的话题，默认收起。它派出的任务在它的右侧边栏里。 */
 function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topics?: TaskNode[]; note?: string }) {
   const t = useT();
@@ -73,6 +124,10 @@ function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topi
   const hostId = useApp((state) => state.sessions[id]?.hostId);
   const host = useApp((state) => sessionHost(state, id)?.name);
   const offline = useApp((state) => !sessionOnline(state, id));
+  const canOpenTopic = useApp((state) => {
+    const slice = state.sessions[id];
+    return !!slice?.session && !slice.session.readOnly && sessionOnline(state, id) && !!sessionHost(state, id)?.features.topics;
+  });
   const selected = useApp((state) => selectedChat(state) === id);
   const summary = useApp((state) => sessionHost(state, id)?.agentTexts[id]);
   const avatar = useSessionAvatar(id);
@@ -90,15 +145,18 @@ function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topi
   const count = topics.length ? t("topic.count", { count: topics.length }) : undefined;
   return (
     <li>
-      <TaskActions
-        id={id} x={X} organize={false} top={text || count ? "30%" : undefined}
+      <AgentActions
+        id={id} canOpenTopic={canOpenTopic} top={text || count ? "30%" : undefined}
         className={cn("grid h-row-tall grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-2", offline && "opacity-50", selected && "bg-selected data-open:bg-selected")}
       >
         {/* 打开对话的按钮铺满两行，第二行的摘要给独立的话题按钮让出一列。 */}
         <TaskTrigger id={id} selected={selected} className="col-span-full row-span-full grid grid-cols-subgrid grid-rows-subgrid pr-2" style={{ paddingLeft: X0 }}>
           <span className="row-span-2 mr-2.5 self-center"><DomoAvatar {...avatar} id={id} mood={mood} size="var(--tn-size-avatar)" /></span>
           <span className={cn(
-            "col-span-2 flex min-w-0 items-center text-fg group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12",
+            "col-span-2 flex min-w-0 items-center text-fg",
+            canOpenTopic
+              ? "group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12"
+              : "group-data-actions/row:group-hover/row:pr-6 group-data-actions/row:group-has-focus-visible/row:pr-6 group-data-open/row:pr-6",
             text || count ? "self-end" : "row-span-2",
           )}>
             <span className="min-w-12 truncate font-semibold">{title}</span>
@@ -121,7 +179,7 @@ function AgentItem({ node: { id }, topics = NONE, note }: { node: TaskNode; topi
             <span>{count}</span><Chevron open={open} className="size-2.5" />
           </button>
         )}
-      </TaskActions>
+      </AgentActions>
       {topics.length > 0 && (
         <Fold open={open} nodes={topics} renderKept={(node) => <TaskItem node={node} x={X} organize={false} />}>
           <ul><Topics id={id} topics={topics} /></ul>
