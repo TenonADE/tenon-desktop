@@ -1766,43 +1766,21 @@ export const setAvatar = (sessionId: string, avatar: AvatarUpdate | null) => set
 
 export async function loadGlobalDelegationTools(hostId: string): Promise<void> {
   try {
-    const { enabled } = await clientFor(hostId).request({ type: "GetGlobalDelegationTools" });
-    updateHost(hostId, { globalDelegationTools: enabled });
+    const { enabled, requireApproval } = await clientFor(hostId).request({ type: "GetGlobalDelegationTools" });
+    updateHost(hostId, { globalDelegationTools: enabled, requireApproval });
   } catch (error) {
     toastError(t("error.readDelegationTools"), errorText(error));
   }
 }
 
-export async function setGlobalDelegationTools(hostId: string, enabled: boolean): Promise<void> {
+export async function setGlobalDelegationTools(hostId: string, change: { enabled: boolean; requireApproval?: boolean }): Promise<void> {
   try {
-    const result = await clientFor(hostId).request({ type: "SetGlobalDelegationTools", enabled });
-    updateHost(hostId, { globalDelegationTools: result.enabled });
+    const { enabled, requireApproval } = await clientFor(hostId).request({ type: "SetGlobalDelegationTools", ...change });
+    updateHost(hostId, { globalDelegationTools: enabled, requireApproval });
   } catch (error) {
     toastError(t("error.setDelegationTools"), errorText(error));
   }
 }
-
-/** 读取或修改上级 agent 审批开关。无权限时开关只读，其他失败弹出提示。 */
-async function agentApprovalRequest(hostId: string, command: { type: "GetAgentApproval" } | { type: "SetAgentApproval"; sessions: boolean; superAgent: boolean }): Promise<void> {
-  const current = useApp.getState().hosts[hostId]?.agentApproval;
-  try {
-    const { sessions, superAgent } = await clientFor(hostId).request(command);
-    updateHost(hostId, { agentApproval: { sessions, superAgent, readOnly: false } });
-  } catch (error) {
-    if (errorCode(error) === "PermissionDenied") {
-      updateHost(hostId, { agentApproval: { sessions: current?.sessions ?? false, superAgent: current?.superAgent ?? true, readOnly: true } });
-    } else {
-      toastError(t(command.type === "GetAgentApproval" ? "error.readAgentApproval" : "error.setAgentApproval"), errorText(error));
-    }
-  }
-}
-
-export const loadAgentApproval = (hostId: string) => agentApprovalRequest(hostId, { type: "GetAgentApproval" });
-
-export const setAgentApproval = (hostId: string, change: Partial<{ sessions: boolean; superAgent: boolean }>) => {
-  const { sessions = false, superAgent = true } = { ...useApp.getState().hosts[hostId]?.agentApproval, ...change };
-  return agentApprovalRequest(hostId, { type: "SetAgentApproval", sessions, superAgent });
-};
 
 /** 打开主区的整页；传 undefined 回到刚才的任务或没发出的草稿。 */
 export function setPage(page: AppState["page"]): void {

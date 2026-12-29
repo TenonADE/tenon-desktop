@@ -232,7 +232,7 @@ export class MockDaemon {
   private readonly removed: Project[] = [];
   readonly runtimes: Runtime[];
   globalDelegationTools = true;
-  agentApproval = { sessions: false, superAgent: true };
+  requireApproval = false;
   autoRefreshPercent = 65;
   partners: Partner[] = [];
   private baseInstructions = true;
@@ -1413,15 +1413,11 @@ export class MockDaemon {
         return this.injections(command.sessionId);
       }
       case "GetGlobalDelegationTools":
-        return { type: "GlobalDelegationTools", enabled: this.globalDelegationTools };
+        return { type: "GlobalDelegationTools", enabled: this.globalDelegationTools, requireApproval: this.requireApproval };
       case "SetGlobalDelegationTools":
         this.globalDelegationTools = command.enabled;
-        return { type: "GlobalDelegationTools", enabled: command.enabled };
-      case "GetAgentApproval":
-        return { type: "AgentApproval", ...this.agentApproval };
-      case "SetAgentApproval":
-        this.agentApproval = { sessions: command.sessions, superAgent: command.superAgent };
-        return { type: "AgentApproval", ...this.agentApproval };
+        this.requireApproval = command.requireApproval ?? this.requireApproval;
+        return { type: "GlobalDelegationTools", enabled: command.enabled, requireApproval: this.requireApproval };
       case "SetSuperAgentSettings": {
         if (!this.coordinates(this.must(command.sessionId).session.plugins)) throw commandError("Forbidden", "Only users can change settings on Domo sessions");
         if (command.avatar !== undefined) this.setAvatar(command.sessionId, command.avatar);

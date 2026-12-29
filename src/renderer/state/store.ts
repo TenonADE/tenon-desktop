@@ -106,7 +106,8 @@ export interface HostState extends HostInfo {
   relayStatus?: RelayStatus;
   trustedClients?: TrustedClient[];
   globalDelegationTools?: boolean;
-  agentApproval?: { sessions: boolean; superAgent: boolean; readOnly: boolean };
+  /** 协作需要审批。旧版 Tenon 没有这一项。 */
+  requireApproval?: boolean | undefined;
   assistSettings?: AssistSettings;
   /** 总管自动整理对话的阈值，100 为关闭。 */
   autoRefreshPercent?: number;

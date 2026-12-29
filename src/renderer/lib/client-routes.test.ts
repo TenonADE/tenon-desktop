@@ -134,11 +134,11 @@ it("旧连接断开时，插件动作等重复执行会有影响的命令不重�
     client.request({ type: "SetPluginEnabled", pluginId: "p", enabled: true }),
     client.request({ type: "RemoveProject", projectId: "p" }),
   ].map((request) => expect(request).rejects.toThrow("断开"));
-  const read = client.request({ type: "GetAgentApproval" });
+  const read = client.request({ type: "GetGlobalDelegationTools" });
   await last("direct").open();
   relay.drop();
   await Promise.all(lost);
-  await expect(read).resolves.toMatchObject({ type: "AgentApproval" });
+  await expect(read).resolves.toMatchObject({ type: "GlobalDelegationTools" });
   for (const type of ["InvokePluginAction", "SetPluginEnabled", "RemoveProject"] as const) {
     expect(requests(relay, type)).toHaveLength(1);
     expect(requests(last("direct"), type)).toEqual([]);
