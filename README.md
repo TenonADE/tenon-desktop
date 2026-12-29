@@ -355,7 +355,7 @@ A 上的跨电脑交办卡片优先显示任务名、状态、执行 Agent、目
 
 ```sh
 (cd ../daemon && pnpm install && pnpm build)  # 先构建 daemon，缺少入口时依赖它的用例会失败
-pnpm e2e                    # 自动构建 desktop，默认运行模拟、交办、局域网、relay、跨电脑交办、界面过程等用例
+pnpm e2e                    # 自动构建 desktop，默认运行主线、交办、局域网、relay、跨电脑交办、面板隔离、更新及插件集成用例
 pnpm exec playwright test -c e2e remote-projects.spec.ts  # 需完整内置插件构建，两个真实 daemon 之间引用任务、负责和交办项目
 pnpm exec playwright test -c e2e collaboration.spec.ts  # 需完整内置插件构建和已构建的 desktop，模拟模型并连接真实 daemon
 TENON_E2E_REAL=1 pnpm e2e   # 再加真实 Claude 和 Codex，需登录两个 CLI
