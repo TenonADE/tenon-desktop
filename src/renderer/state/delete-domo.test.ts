@@ -1,7 +1,7 @@
 import type { PeerFeatures, PluginInfo } from "@tenonade/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Route } from "../../shared/bridge";
-import { domoDeleteImpact } from "../components/settings/delete-domo-dialog";
+import { domoDeleteImpact, loadHostSessionsWithArchived } from "../components/settings/delete-domo-dialog";
 import { MockDaemon } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
 import { deleteSession, openSession, openSuperAgentSettings, startClients, stopClients } from "./actions";
@@ -200,4 +200,48 @@ it("旧版 daemon 未协商 sessionDeletion 时拒绝发送 DeleteSession", asyn
   const { domo } = await setup({ sessionDeletion: false });
   await expect(deleteSession(domo.id)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
   expect(useApp.getState().sessions[domo.id]).toBeDefined();
+});
+
+it("归档唯一话题后通过 ListSessions(includeArchived) 仍准确统计该话题且不计入运行中", async () => {
+  const saved = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
+  local = makeDaemon("A", {});
+  remote = makeDaemon("B", {});
+
+  const domo = local.createSession("scratch:domo", "r", {
+    title: "归档统计测试",
+    plugins: [{ pluginId: "super-agent", projectIds: ["p"] }],
+  });
+  // 创建唯一话题并直接标为已归档，模拟重连后前端内存列表里没有该已归档话题的场景。
+  const archivedTopic = local.createSession(domo.projectId, "r", {
+    title: "唯一已归档话题",
+    topicOf: domo.id,
+    canDelegate: false,
+    archived: true,
+    background: true,
+  });
+  const hiddenTask = local.createSession("p", "r", {
+    title: "已归档话题下的隐藏任务",
+    delegatedFrom: { sessionId: archivedTopic.id, delegationId: "d-hidden" },
+  });
+
+  startClients(true);
+  await vi.waitFor(() => {
+    expect(useApp.getState().hosts[LOCAL_HOST]?.connection.status).toBe("open");
+    expect(useApp.getState().sessions[domo.id]).toBeDefined();
+  });
+
+  // 前端普通列表不包含已归档话题及其隐藏任务。
+  expect(useApp.getState().sessions[archivedTopic.id]).toBeUndefined();
+  expect(useApp.getState().sessions[hiddenTask.id]).toBeUndefined();
+  expect(domoDeleteImpact(useApp.getState(), domo.id)).toEqual({ topics: 0, localTasks: 0, remoteTasks: 0, runningCount: 0 });
+
+  // 打开弹窗时拉取含归档的会话列表，合并统计应准确识别并按 id 去重，且已归档不计入运行中。
+  const extra = await loadHostSessionsWithArchived(LOCAL_HOST);
+  expect(domoDeleteImpact(useApp.getState(), domo.id, extra)).toEqual({
+    topics: 1,
+    localTasks: 1,
+    remoteTasks: 0,
+    runningCount: 0,
+  });
 });

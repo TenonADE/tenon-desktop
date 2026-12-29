@@ -1,6 +1,7 @@
 // Domo 设置页底部的永久删除危险区与方案 2 二次确认弹窗。
+import type { Session } from "@tenonade/protocol";
 import { WarningIcon } from "@/components/ui/icons.gen";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { DomoAvatar } from "@/components/domo-avatar";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { deleteSession, errorText } from "@/state/actions";
+import { clientFor } from "@/state/connections";
 import { hostPeerId, titleOf, useApp, useSessionAvatar, useSlice, type AppState, type HostState } from "@/state/store";
 
 export interface DomoDeleteImpact {
@@ -18,31 +20,56 @@ export interface DomoDeleteImpact {
   runningCount: number;
 }
 
-/** 统计删除某个 Domo 的本机级联范围、跨机任务数与进行中对话/后台命令数。 */
-export function domoDeleteImpact(state: AppState, domoId: string): DomoDeleteImpact {
+/** 拉取指定电脑的全部会话（含已归档与因上级归档而隐藏的下级），供删除确认框统计使用。 */
+export async function loadHostSessionsWithArchived(hostId: string, signal?: AbortSignal): Promise<Session[]> {
+  const client = clientFor(hostId);
+  if (!client.features.sessionManagement) return [];
+  const { sessions } = await client.request({ type: "ListSessions", includeArchived: true }, undefined, signal);
+  return sessions;
+}
+
+/** 统计删除某个 Domo 的本机级联范围（含已归档）、跨机任务数与进行中对话/后台命令数。 */
+export function domoDeleteImpact(state: AppState, domoId: string, extraSessions: readonly Session[] = []): DomoDeleteImpact {
   const domo = state.sessions[domoId];
   if (!domo) return { topics: 0, localTasks: 0, remoteTasks: 0, runningCount: 0 };
   const { hostId } = domo;
   const host = state.hosts[hostId];
 
-  // 递归收集同机下属会话：Domo 主对话、话题、本机委派任务（含置顶）与原生子 Agent，不含 fork 出的独立对话。
+  // 按会话 ID 去重合并同机内存会话与已归档列表，优先保留内存里更新的会话对象。
+  const byId = new Map<string, Session>();
+  for (const slice of Object.values(state.sessions)) {
+    if (slice.hostId === hostId && slice.session) byId.set(slice.id, slice.session);
+  }
+  for (const session of extraSessions) {
+    if (!byId.has(session.id)) byId.set(session.id, session);
+  }
+
+  const parentOf = (session: Session) =>
+    session.parentSessionId
+    ?? session.topicOf
+    ?? (session.delegatedFrom?.peerId ? undefined : session.delegatedFrom?.sessionId);
+
+  // 递归收集同机下属会话：Domo 主对话、话题、本机委派任务（含置顶和已归档）与原生子 Agent，不含 fork 出的独立对话。
   const localIds = new Set<string>([domoId]);
-  const sameHost = Object.values(state.sessions).filter((slice) => slice.hostId === hostId && slice.session);
   let grew = true;
   while (grew) {
     grew = false;
-    for (const slice of sameHost) {
-      if (localIds.has(slice.id)) continue;
-      const session = slice.session!;
-      const parentId = session.parentSessionId
-        ?? session.topicOf
-        ?? (session.delegatedFrom?.peerId ? undefined : session.delegatedFrom?.sessionId);
+    for (const session of byId.values()) {
+      if (localIds.has(session.id)) continue;
+      const parentId = parentOf(session);
       if (parentId && localIds.has(parentId)) {
-        localIds.add(slice.id);
+        localIds.add(session.id);
         grew = true;
       }
     }
   }
+
+  const isArchived = (session: Session): boolean => {
+    if (session.archived) return true;
+    const parentId = parentOf(session);
+    const parent = parentId ? byId.get(parentId) : undefined;
+    return !!parent && isArchived(parent);
+  };
 
   let topics = 0;
   let localTasks = 0;
@@ -51,24 +78,27 @@ export function domoDeleteImpact(state: AppState, domoId: string): DomoDeleteImp
   const remoteKeys = new Set<string>();
 
   for (const id of localIds) {
-    const slice = state.sessions[id];
-    const session = slice?.session;
-    if (!slice || !session) continue;
+    const session = byId.get(id);
+    if (!session) continue;
     if (session.topicOf === domoId) topics++;
     else if (id !== domoId && session.kind !== "subagent") localTasks++;
 
-    if (session.kind !== "subagent") {
-      const running = slice.activeTurnId !== undefined || slice.sending || host?.relayActivities?.[id]?.status === "running";
+    const slice = state.sessions[id]?.hostId === hostId ? state.sessions[id] : undefined;
+    // 已归档会话不计入进行中数量。
+    if (session.kind !== "subagent" && !isArchived(session)) {
+      const running = slice?.activeTurnId !== undefined || !!slice?.sending || host?.relayActivities?.[id]?.status === "running";
       if (running) runningCount++;
       const backgroundCount = session.backgroundTasks?.length ?? (session.background ? 1 : 0);
       runningCount += backgroundCount;
     }
 
-    for (const item of slice.items) {
-      if (item.type !== "delegation" || !item.delegation.targetPeerId) continue;
-      const { targetPeerId, childSessionId, id: delegationId } = item.delegation;
-      if (childSessionId) remoteChildIds.add(childSessionId);
-      remoteKeys.add(`${targetPeerId}:${childSessionId ?? delegationId}`);
+    if (slice) {
+      for (const item of slice.items) {
+        if (item.type !== "delegation" || !item.delegation.targetPeerId) continue;
+        const { targetPeerId, childSessionId, id: delegationId } = item.delegation;
+        if (childSessionId) remoteChildIds.add(childSessionId);
+        remoteKeys.add(`${targetPeerId}:${childSessionId ?? delegationId}`);
+      }
     }
   }
 
@@ -99,13 +129,28 @@ function DeleteDomoDialog({ id, host, name, open, onOpenChange }: {
 }) {
   const t = useT();
   const avatar = useSessionAvatar(id);
-  const impact = useApp(useShallow((state) => domoDeleteImpact(state, id)));
+  const [extraSessions, setExtraSessions] = useState<Session[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // 打开确认弹窗时按需拉取含已归档会话的完整列表，避免漏算已归档话题或本机任务。
+  useEffect(() => {
+    if (!open || host.connection.status !== "open" || !host.features.sessionManagement) return;
+    const controller = new AbortController();
+    void loadHostSessionsWithArchived(host.id, controller.signal)
+      .then((sessions) => { if (!controller.signal.aborted) setExtraSessions(sessions); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [open, host.id, host.connection.status, host.features.sessionManagement]);
+
+  const impact = useApp(useShallow((state) => domoDeleteImpact(state, id, extraSessions)));
+
   const handleOpenChange = (next: boolean) => {
     if (busy) return;
-    if (!next) setConfirmed(false);
+    if (!next) {
+      setConfirmed(false);
+      setExtraSessions([]);
+    }
     onOpenChange(next);
   };
 
