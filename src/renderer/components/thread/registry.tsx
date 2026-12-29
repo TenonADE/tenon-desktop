@@ -21,8 +21,7 @@ import { ErrorCard, TurnEnd } from "./turn-end";
 
 type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string };
 
-const entryRegistry: { [K in Exclude<ThreadItem["type"], "turnEnd">]: ComponentType<EntryProps<K>> } = {
-  userMessage: MessageEntry,
+const entryRegistry: { [K in Exclude<ThreadItem["type"], "turnEnd" | "userMessage">]: ComponentType<EntryProps<K>> } = {
   reply: ReplyEntry,
   steps: StepsRow,
   changes: ChangesRow,
@@ -79,6 +78,13 @@ export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, la
   if (item.type === "turnEnd") return (
     <div className={cn("tn-lane", !bare && !previous && "pt-2")}>
       <TurnEnd item={item} sessionId={sessionId} wrapFailure={card} />
+    </div>
+  );
+  // 来源卡由 MessageEntry 自行把主体包进 .tn-card，以便将复制与时间放到卡片外部下方。
+  if (item.type === "userMessage") return (
+    <div className={cn("tn-lane", !previous && "pt-2")}>
+      {day !== undefined && <div className="pb-2"><WallNote>{dayText(day)}</WallNote></div>}
+      <MessageEntry item={item} sessionId={sessionId} wrapCard={bare ? undefined : card} />
     </div>
   );
   const Entry = entryRegistry[item.type] as ComponentType<{ item: ThreadItem; sessionId: string }>;

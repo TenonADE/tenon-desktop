@@ -22,6 +22,7 @@ import { Markdown } from "./markdown";
 import { PlainQuestion } from "./question-card";
 import { WaitDot } from "./row";
 import { Fold, useParentTool, useFileRoots } from "./scope";
+import { ScrollBox } from "./scroll-box";
 import { DiffCount, DiffView, preClass, Section } from "./sections";
 
 type Request = ApprovalItem | DelegationItem | QuestionItem;
@@ -127,7 +128,7 @@ function ToolDetails({ tool, roots }: { tool: ToolItem; roots: string[] }) {
     <Fold className="shrink-0">
       <div className="mb-3 rounded-md bg-code-surface px-3 py-2">
         <Section label={<span title={tool.cwd}>{[t("approval.tool"), tool.title, tool.cwd && displayPath(tool.cwd, roots)].filter(Boolean).join(" · ")}</span>} copy={JSON.stringify(tool.rawInput, null, 2)}>
-          <pre className={cn(preClass, "max-h-[18vh]")}>{JSON.stringify(tool.rawInput, null, 2)}</pre>
+          <ScrollBox as="pre" className={cn(preClass, "max-h-[18vh]")}>{JSON.stringify(tool.rawInput, null, 2)}</ScrollBox>
         </Section>
       </div>
     </Fold>
@@ -194,7 +195,11 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
     <Collapsible.Root className="flex min-h-0 flex-col">
       <div className="mt-2 mb-2 min-h-0 space-y-2 overflow-y-auto">
         <Markdown id={item.id} text={item.prompt} className="max-w-full text-body whitespace-pre-line" />
-        {tool?.command && <pre className={cn(preClass, "rounded-md bg-code-surface px-3 py-2 text-fg")}>{tool.command}</pre>}
+        {tool?.command && (
+          <div className="overflow-hidden rounded-md bg-code-surface">
+            <ScrollBox as="pre" className={cn(preClass, "px-3 py-2 text-fg")}>{tool.command}</ScrollBox>
+          </div>
+        )}
         {diffs.map((diff, at) => (
           <div key={at} className="space-y-1">
             <div className="flex items-center gap-2 font-mono text-code">

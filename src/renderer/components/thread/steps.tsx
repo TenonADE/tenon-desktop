@@ -22,6 +22,7 @@ import { StepPaths, useCanOpen } from "./file-link";
 import { Markdown } from "./markdown";
 import { foldRowsClass, OpenCaret, openRowClass, RowTrigger } from "./row";
 import { Fold, ThreadContext, useAwaiting, useExpanded, useFileRoots } from "./scope";
+import { ScrollBox } from "./scroll-box";
 import { Block, blockPre, DiffCount, ToolSections, useToolChat } from "./sections";
 
 const ICONS: Record<ToolKind, IconType> = {
@@ -152,7 +153,7 @@ function Step({ step, roots, waiting }: { step: StepItem; roots: string[]; waiti
       <Fold>
         {step.type === "tool" ? (
           <div className="mt-0.5 mb-2 ml-after-chip space-y-2">
-            {input && <Block copy={input}><pre className={blockPre}>{input}</pre></Block>}
+            {input && <Block copy={input}><ScrollBox as="pre" className={blockPre}>{input}</ScrollBox></Block>}
             {step.outputTruncated && !name && <p className="text-meta text-fg-subtle">{t("relay.clipped")}</p>}
             <ToolSections id={step.id} sections={sections} roots={roots} link={link} />
           </div>

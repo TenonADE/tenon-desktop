@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emptySlice } from "@/state/session-reducer";
 import { useApp } from "@/state/store";
 import { MessageEntry, ReturnToMessage } from "./message-entry";
+import { ThreadRow } from "./registry";
 import { expandForMatch } from "./thread";
 
 vi.mock("@/theme", () => ({}));
@@ -98,11 +99,51 @@ it("跨机委派还没连上来源电脑时仍可点整行去连接", () => {
   expect(render({ text: "正文" })).toMatch(/<button type="button"[^>]*>.*<svg.*来自 MacBook 的委派，点击回到发起的对话.*<svg.*<\/button>.*正文/);
 });
 
-it("插入消息找不到发送对话时，来源行没有按钮和箭头", () => {
-  const missing = render({ text: "正文", origin: { kind: "session", sessionId: "unknown" } });
-  expect(missing).toContain("来自其他对话");
-  expect(missing).not.toContain("<button");
-  expect(missing.match(/<svg/g)).toHaveLength(1);
+it("插入消息找不到发送对话时，来源行没有打开按钮和箭头，卡外仍保留复制按钮", () => {
+  const missing = renderToStaticMarkup(
+    <ThreadRow sessionId="s" item={{ ...item, text: "正文", origin: { kind: "session", sessionId: "unknown" } }} last />,
+  );
+  const [card, meta] = missing.split('<div class="tn-message-meta');
+  expect(card).toContain("来自其他对话");
+  expect(card).not.toContain("<button");
+  expect(card!.match(/<svg/g)).toHaveLength(1);
+  expect(meta).toContain('aria-label="复制"');
+});
+
+it("来源卡的复制按钮和时间放在 .tn-card 外部下方靠左，无正文/无时间时按需隐藏", () => {
+  const at = new Date(2026, 0, 1, 14, 21).getTime();
+  // 长来源卡折叠行不再重复放复制按钮，只在卡外 meta 行放一次复制按钮和时间。
+  const longCard = renderToStaticMarkup(
+    <ThreadRow sessionId="s" item={{ ...item, replyFrom: "p", startedAt: at }} last />,
+  );
+  const [cardHtml, metaHtml] = longCard.split('<div class="tn-message-meta');
+  expect(cardHtml).toContain("tn-card");
+  expect(cardHtml).not.toContain("<time");
+  expect(cardHtml).not.toContain('aria-label="复制"');
+  expect(metaHtml).toMatch(/aria-label="复制".*<time[^>]*>14:21<\/time>/s);
+  expect(longCard.match(/aria-label="复制"/g)).toHaveLength(1);
+
+  // 短来源卡也显示卡外复制与时间。
+  const shortCard = renderToStaticMarkup(
+    <ThreadRow sessionId="s" item={{ ...item, text: "短消息", origin: { kind: "plugin", pluginId: "domo" }, startedAt: at }} last />,
+  );
+  const [shortBody, shortMeta] = shortCard.split('<div class="tn-message-meta');
+  expect(shortBody).not.toContain("<time");
+  expect(shortBody).not.toContain('aria-label="复制"');
+  expect(shortMeta).toMatch(/aria-label="复制".*14:21/s);
+
+  // 无正文只显示时间，无时间只显示复制，都无时不渲染 meta 行。
+  const timeOnly = renderToStaticMarkup(
+    <ThreadRow sessionId="s" item={{ ...item, text: "", replyFrom: "p", startedAt: at }} last />,
+  );
+  expect(timeOnly).toContain("tn-message-meta");
+  expect(timeOnly).not.toContain('aria-label="复制"');
+  expect(timeOnly).toContain("14:21");
+
+  const emptyMeta = renderToStaticMarkup(
+    <ThreadRow sessionId="s" item={{ ...item, text: "", replyFrom: "p" }} last />,
+  );
+  expect(emptyMeta).not.toContain("tn-message-meta");
 });
 
 it("搜索命中预览以下的文字才展开，命中可见部分保留收起状态", () => {

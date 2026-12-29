@@ -12,6 +12,7 @@ import { pluginName, sessionHost, useApp } from "@/state/store";
 import { Markdown } from "./markdown";
 import { blockClass, cardClass } from "./row";
 import { Fold, useExpanded } from "./scope";
+import { ScrollBox } from "./scroll-box";
 import { preClass, Section } from "./sections";
 
 /** 一行说明，各段之间用点隔开，没有内容的段不显示。点在每段前面，折到行首的那个移到框外裁掉。 */
@@ -80,7 +81,15 @@ function Carried({ section, sessionId }: { section: ContextSection; sessionId: s
       omitted > 0 && t("carried.omitted", { count: omitted }),
     ]),
   ];
-  return <Section label={parts.filter(Boolean).join(" · ")} copy={text}>{text && <pre className={cn(preClass, "font-sans")}>{text}</pre>}</Section>;
+  return (
+    <Section label={parts.filter(Boolean).join(" · ")} copy={text}>
+      {text && (
+        <div className="mt-1 overflow-hidden rounded-md bg-field in-[.tn-sub]:rounded-sm">
+          <ScrollBox as="pre" className={cn(preClass, "px-3 py-2 font-sans")}>{text}</ScrollBox>
+        </div>
+      )}
+    </Section>
+  );
 }
 
 /** 这一段有正文，或能说明没取到。 */
@@ -89,7 +98,7 @@ export const hasContent = ({ text, error }: ContextSection) => !!(text || error)
 /** 带给 Agent 的内容，按类别分段。卡片和发送前的预览共用。 */
 export function ContextSections({ sections, sessionId }: { sections: readonly ContextSection[]; sessionId: string }) {
   return (
-    <div className="space-y-2 rounded-md bg-code-surface px-3 py-2 in-[.tn-sub]:p-0">
+    <div className="space-y-3 rounded-md bg-code-surface px-3 py-2 in-[.tn-sub]:p-0">
       {sections.filter(hasContent).map((section, at) => <Carried key={at} section={section} sessionId={sessionId} />)}
     </div>
   );

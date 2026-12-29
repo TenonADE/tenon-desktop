@@ -96,6 +96,61 @@
   max-height: 10lh;
 }
 
+/* 内部滚动内容块：溢出时常显细圆角滚动条，按滚动位置渐隐上下边缘。 */
+@property --tn-scroll-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tn-scroll-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.tn-scroll-box {
+  overflow: auto;
+  --tn-scroll-fade-top: 0px;
+  --tn-scroll-fade-bottom: 0px;
+}
+.tn-scroll-box[data-overflow] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--tn-scroll-fade-top),
+    #000 calc(100% - var(--tn-scroll-fade-bottom)),
+    transparent
+  );
+  transition:
+    --tn-scroll-fade-top var(--tn-duration-base),
+    --tn-scroll-fade-bottom var(--tn-duration-base);
+}
+.tn-scroll-box[data-fade-top] {
+  --tn-scroll-fade-top: 24px;
+}
+.tn-scroll-box[data-fade-bottom] {
+  --tn-scroll-fade-bottom: 28px;
+}
+/* 显式定义 WebKit 滚动条（不设 scrollbar-width），避免 macOS 仅滚动时才显示滚动条。 */
+.tn-scroll-box::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.tn-scroll-box::-webkit-scrollbar-track {
+  background: transparent;
+}
+.tn-scroll-box::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--tn-radius-full);
+  background-clip: padding-box;
+  background-color: var(--tn-border-strong);
+}
+.tn-scroll-box::-webkit-scrollbar-thumb:hover {
+  background-color: var(--tn-text-tertiary);
+}
+.tn-scroll-box::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* 上下边缘渐隐，滚到头的那一边不渐隐。 */
 @property --tn-fade-start {
   syntax: "<length>";

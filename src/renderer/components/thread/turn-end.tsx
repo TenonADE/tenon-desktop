@@ -13,6 +13,7 @@ import { forkSession, openTopicFrom } from "@/state/actions";
 import { openFeedback } from "@/state/feedback";
 import { isSuperAgent, remotePlace, sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
 import { blockClass } from "./row";
+import { ScrollBox } from "./scroll-box";
 import { CopyButton } from "./sections";
 import { TurnStats } from "./turn-stats";
 
@@ -27,7 +28,7 @@ function Failure({ title, detail, raw, role, sessionId, code }: {
       <WarningIcon aria-hidden className="mt-px size-icon-toolbar shrink-0 text-status-error" />
       <div className="selectable min-w-0 flex-1 wrap-break-word whitespace-pre-wrap">
         <p className={detail || raw ? "font-medium text-fg" : "text-fg"}>{title}</p>
-        {detail && <p className="mt-1 max-h-40 overflow-y-auto text-fg-body">{detail}</p>}
+        {detail && <ScrollBox as="p" className="mt-1 max-h-40 text-fg-body">{detail}</ScrollBox>}
         {raw && (
           <div className="mt-1.5">
             <button
@@ -38,9 +39,11 @@ function Failure({ title, detail, raw, role, sessionId, code }: {
               {t("common.details")}
             </button>
             {open && (
-              <pre className="selectable mt-1.5 max-h-40 overflow-auto rounded bg-code-surface p-2 font-mono text-meta whitespace-pre-wrap text-fg-body">
-                {raw}
-              </pre>
+              <div className="mt-1.5 overflow-hidden rounded bg-code-surface">
+                <ScrollBox as="pre" className="selectable max-h-40 p-2 font-mono text-meta whitespace-pre-wrap text-fg-body">
+                  {raw}
+                </ScrollBox>
+              </div>
             )}
           </div>
         )}
