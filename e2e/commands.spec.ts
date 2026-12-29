@@ -201,7 +201,7 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     writeFileSync(join(root, "src", "widget.ts"), "");
     writeFileSync(join(root, "build", "widget.js"), "");
     const added = tenon(home, "project", "list").projects.find((item: { path: string }) => item.path === root);
-    await expect(project(page, "项目", "sample")).toBeVisible();
+    await expect(project(page, "本机", "sample")).toBeVisible();
     await box(page).fill("@widget");
     await expect(lookup(page).getByRole("option")).toHaveText(["widget.tssrc/"]);
     await box(page).press("Enter");
@@ -216,7 +216,7 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     tenon(home, "session", "create", "--project", added.id, "--runtime", runtimes[0].id, "--title", "留着的任务");
     await expect(nav(page).getByText("留着的任务", { exact: true })).toBeVisible();
     tenon(home, "project", "remove", added.id);
-    await expect(project(page, "项目", "sample")).toHaveCount(0);
+    await expect(project(page, "本机", "sample")).toHaveCount(0);
     await expect(nav(page).getByText("留着的任务", { exact: true })).toHaveCount(0);
     tenon(home, "project", "add", root);
     await expect(nav(page).getByText("留着的任务", { exact: true })).toBeVisible();
@@ -229,18 +229,18 @@ test("真实 daemon · 找文件遵守 .gitignore；命令行移除项目后侧�
     tenon(home, "session", "create", "--runtime", runtimes[0].id, "--title", "盯发布",
       "--plugin", "super-agent", "--managed-project", managed.id);
     await expect(nav(page).getByText("盯发布", { exact: true })).toBeVisible();
-    await removeFrom(page, "项目", "other");
+    await removeFrom(page, "本机", "other");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
     await expect(page.getByRole("dialog", { name: "移除项目“other”？" })).toContainText("Domo 盯发布 将不再负责这个项目");
     await expect(page.getByRole("dialog", { name: "移除项目“other”？" })).toHaveCSS("opacity", "1");
     await shot(page, "project-remove-managed");
     await page.getByRole("dialog", { name: "移除项目“other”？" }).getByRole("button", { name: "移除项目" }).click();
-    await expect(project(page, "项目", "other")).toHaveCount(0);
+    await expect(project(page, "本机", "other")).toHaveCount(0);
 
-    await removeFrom(page, "项目", "sample");
+    await removeFrom(page, "本机", "sample");
     await page.getByRole("menuitem", { name: "移除项目" }).click();
     await page.getByRole("dialog", { name: "移除项目“sample”？" }).getByRole("button", { name: "移除项目" }).click();
-    await expect(project(page, "项目", "sample")).toHaveCount(0);
+    await expect(project(page, "本机", "sample")).toHaveCount(0);
     expect(tenon(home, "project", "list").projects.filter((item: { id: string }) => item.id === added.id)).toEqual([]);
   });
 });

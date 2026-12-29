@@ -233,11 +233,11 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
     let app: Awaited<ReturnType<typeof open>> | undefined;
     try {
       const host = await start();
-      // 被连接的那台上只有自己，侧栏写“项目”，不显示电脑名，也没有电脑的菜单，仍能添加项目。
-      await expect(project(host, "项目", "site")).toBeVisible();
+      // 被连接的那台上只有自己，侧栏写“本机”，不显示电脑名，也没有电脑的菜单，仍能添加项目。
+      await expect(project(host, "本机", "site")).toBeVisible();
       await expect(computer(host, computerName)).toHaveCount(0);
       await expect(host.getByRole("button", { name: `${computerName} 的更多操作` })).toHaveCount(0);
-      await computer(host, "项目").getByRole("button", { name: "项目", exact: true }).hover();
+      await computer(host, "本机").getByRole("button", { name: "本机", exact: true }).hover();
       await expect(host.getByRole("button", { name: "添加项目", exact: true })).toBeVisible();
       app = await open();
       let page = await app.firstWindow();
@@ -255,7 +255,7 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
       await edit(page, "site", "project");
       await expect(dialog(page).getByText(site)).toBeVisible();
       await save(page, "官网", "🚀");
-      for (const [at, name] of [[page, "工作站"], [host, "项目"]] as const) {
+      for (const [at, name] of [[page, "工作站"], [host, "本机"]] as const) {
         await expect(project(at, name, "官网")).toBeVisible();
         await expect(project(at, name, "官网")).toHaveText("🚀官网");
       }
@@ -311,7 +311,7 @@ test("真实 daemon · 两个桌面端连同一台电脑，一端改名换图标
         await dialog(page).getByRole("button", { name: kind === "computer" ? "恢复默认" : "恢复默认头像" }).click();
         await save(page, kind === "project" ? "" : undefined);
       }
-      for (const [at, name] of [[page, computerName], [host, "项目"]] as const) {
+      for (const [at, name] of [[page, computerName], [host, "本机"]] as const) {
         await expect(project(at, name, "site")).toBeVisible();
         await expect(project(at, name, "site")).toHaveText("site");
       }

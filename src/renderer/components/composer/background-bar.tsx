@@ -2,8 +2,9 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import type { BackgroundTask, DelegationItem, Session } from "@tenonade/protocol";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { CaretDownIcon, CaretRightIcon, CaretUpIcon, EyeIcon, HourglassMediumIcon, PaperPlaneTiltIcon,
+import { CaretDownIcon, CaretRightIcon, CaretUpIcon, EyeIcon, PaperPlaneTiltIcon,
   RobotIcon, StopIcon, TerminalWindowIcon } from "@/components/ui/icons.gen";
+import { ActivityDots } from "@/components/ui/activity-dots";
 import { useT } from "@/i18n";
 import { openDelegation, openSession, stopBackgroundTask } from "@/state/actions";
 import { sessionHost, sessionLive, useApp, useSlice } from "@/state/store";
@@ -11,8 +12,8 @@ import { Elapsed } from "../thread/elapsed";
 import { Fold } from "../thread/scope";
 
 const icons = {
-  command: TerminalWindowIcon, subagent: RobotIcon, watch: EyeIcon, other: HourglassMediumIcon,
-  delegation: PaperPlaneTiltIcon, legacy: HourglassMediumIcon,
+  command: TerminalWindowIcon, subagent: RobotIcon, watch: EyeIcon, other: ActivityDots,
+  delegation: PaperPlaneTiltIcon, legacy: ActivityDots,
 };
 const icon = "size-icon shrink-0 text-status-background";
 const line = "flex min-h-8 min-w-0 items-center gap-2 px-2 text-meta text-fg-muted";
@@ -54,7 +55,7 @@ function BackgroundList({ session, cards, online, canStop }: {
   const count = rows.length;
   const first = rows[0]!;
   if (!online) {
-    const Icon = count > 1 ? HourglassMediumIcon : icons[first.kind];
+    const Icon = count > 1 ? ActivityDots : icons[first.kind];
     const text = count > 1 ? t("background.staleCount", { count }) : first.kind === "legacy"
       ? t("background.staleUnknown") : t("background.stale", { name: first.name });
     return <div className={line}><Icon className={icon} /><span className="truncate" title={text}>{text}</span></div>;
@@ -92,7 +93,7 @@ function BackgroundList({ session, cards, online, canStop }: {
   if (count === 1) return row(first);
   return <Collapsible.Root>
     <Collapsible.Trigger className={line + " group w-full " + clickable}>
-      <HourglassMediumIcon className={icon} />
+      <ActivityDots className={icon} />
       {t("background.count", { count })}
       <CaretUpIcon className="ml-auto size-icon group-aria-expanded:hidden" />
       <CaretDownIcon className="ml-auto hidden size-icon group-aria-expanded:block" />
