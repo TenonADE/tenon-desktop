@@ -1,6 +1,6 @@
-import type { SessionItem, ToolItem } from "@tenonade/protocol";
+import type { DelegationItem, SessionItem, ToolItem } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { cardStarts, groupTimeline, sameRow, sentAt, throughPoint, wakeOf } from "./group-timeline";
+import { cardRowId, cardStarts, groupTimeline, sameRow, sentAt, throughPoint, wakeOf } from "./group-timeline";
 
 const tool = (id: string, extra: Partial<ToolItem> = {}): ToolItem => ({
   type: "tool", id, turnId: "t1", status: "completed", kind: "read", title: id, rawInput: null, locations: [], content: [], ...extra,
@@ -54,6 +54,48 @@ it("子 Agent 完成后各自占一行，保留结果、顺序和回复末行", 
   const failed = { ...done("f"), status: "failed" as const, reason: "任务失败" };
   expect(types([done("a"), running, done("b"), failed, done("c"), done("d", "t2")]))
     .toEqual(["subagent", "subagent", "subagent", "subagent", "subagent", "subagent"]);
+});
+
+describe("委派卡片", () => {
+  const card = (id: string, turnId = "t1"): DelegationItem => ({
+    type: "delegation", id, turnId, status: "running", task: id, notification: "after_turn",
+    delegation: {
+      type: "Delegation", id: `d-${id}`, rootSessionId: "s", parentSessionId: "s", depth: 1,
+      deviceId: "dev", runtimeId: "r", projectId: "p", state: "running", revision: 0,
+    },
+  });
+  const delegate = (id: string, extra: Partial<ToolItem> = {}) => tool(`call-${id}`, {
+    title: "tenon / delegate", kind: "other", rawInput: { delegationId: `d-${id}` }, ...extra,
+  });
+
+  it("同一对话按委派 ID 去重，卡片前后的调用都不进入步骤", () => {
+    const read = tool("read");
+    for (const title of ["tenon / delegate", "mcp__tenon__delegate", "tenon__delegate"]) {
+      expect(groupTimeline([read, delegate("a", { title }), card("a", "t2")])).toMatchObject([
+        { type: "steps", steps: [read] }, { type: "delegations" },
+      ]);
+    }
+    expect(types([card("a"), delegate("a", { status: "running" })])).toEqual(["delegations"]);
+  });
+
+  it("失败、找不到卡片、没有委派 ID 和其他 MCP 工具的调用照常显示", () => {
+    const kept = [delegate("a", { status: "failed" }), delegate("b"), delegate("c", { rawInput: {} }),
+      delegate("other", { title: "mcp__other__delegate", rawInput: { delegationId: "d-a" } })];
+    expect(groupTimeline([...kept, card("a")])).toMatchObject([{ type: "steps", steps: kept }, { type: "delegations" }]);
+  });
+
+  it("同轮相邻的合组，按组内条目定位，追加和更新回执会刷新行", () => {
+    const a = card("a"), b = card("b");
+    const items = [a, delegate("b"), b, card("c", "t2")];
+    const rows = groupTimeline(items);
+    expect(rows).toMatchObject([{ id: "a", cards: [a, b] }, { id: "c" }]);
+    expect(cardStarts(rows, "s")).toEqual([true, true]);
+    expect(cardRowId(rows, "b")).toBe("a");
+    expect(sameRow(rows[0]!, groupTimeline(items)[0]!)).toBe(true);
+    expect(sameRow(rows[0]!, groupTimeline([a])[0]!)).toBe(false);
+    expect(sameRow(rows[0]!, groupTimeline([a, { ...b, status: "completed" }])[0]!)).toBe(false);
+    expect(types([a, say("m"), b, tool("read"), card("d")], "t1")).toEqual(["delegations", "reply", "delegations", "steps", "delegations"]);
+  });
 });
 
 describe("步骤分组", () => {

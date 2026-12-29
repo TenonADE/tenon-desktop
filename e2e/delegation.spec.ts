@@ -42,12 +42,14 @@ test("真实 daemon · 委派卡片、受托会话来源与交接", async () => 
       expect(delegation).toMatchObject({ type: "Delegation", parentSessionId: parent.id, childSessionId: expect.any(String) });
       const card = page.getByRole("button", { name: "委派给 Worker" });
       await expect(card).toContainText("已完成");
-      await expect(card).toContainText("权限：自动");
-      await expect(card).toContainText("结果：完成：核对 README 中的测试命令。");
-      const details = page.getByRole("button", { name: "任务详情" });
+      const row = page.locator("[data-reveal]", { has: card });
+      await expect(row).toContainText("完成：核对 README 中的测试命令。");
+      await expect(row).not.toContainText("权限：自动");
+      const details = row.getByRole("button", { name: /^(展开|收起)$/ });
       await expect(details).toHaveAttribute("aria-expanded", "false");
       await details.click();
-      await expect(page.getByText("结果已交给本对话", { exact: true })).toBeVisible();
+      await expect(row).toContainText("权限：自动");
+      await expect(row.getByText("结果已交给本对话", { exact: true })).toBeVisible();
       await details.click();
       await shot(page, "delegation-card");
 

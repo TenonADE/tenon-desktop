@@ -81,7 +81,7 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await nav.getByText("请同事核对测试和构建命令").click();
     const card = page.getByRole("button", { name: "委派给 Codex" });
     await expect(card).toContainText("已完成");
-    await expect(card).toContainText("结果：构建命令是 `pnpm build`。");
+    await expect(page.locator("[data-reveal]", { has: card })).toContainText("构建命令是 pnpm build。");
     await shot(page, "mock-delegation");
     await card.click();
     const source = page.getByRole("button", { name: "来自“请同事核对测试和构建命令”的委派" });
@@ -93,11 +93,19 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
     await source.click();
     await expect(card).toBeVisible();
 
-    // 进行中的委派带实际权限档位。
+    // 键盘聚焦可展开无回复的委派，展开和进入对话互不影响。
     await nav.getByText("并行跑基准").click();
     const running = page.getByRole("button", { name: "委派给 Codex" });
     await expect(running).toContainText("进行中");
-    await expect(running).toContainText("权限：完全访问");
+    const row = page.locator("[data-reveal]", { has: running });
+    await expect(row).not.toContainText("权限：完全访问");
+    await running.focus();
+    await page.keyboard.press("Tab");
+    const expand = row.getByRole("button", { name: "展开", exact: true });
+    await expect(expand).toBeFocused();
+    await expect(expand).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Enter");
+    await expect(row).toContainText("权限：完全访问");
     await running.click();
     const runningSource = page.getByRole("button", { name: "来自“并行跑基准”的委派" });
     await expect(runningSource).toHaveCount(1);
@@ -105,21 +113,26 @@ test("模拟 daemon · 新会话、流式消息、工具审批、自由回答、
 
     // 跨机委派卡片：目标机、授权、基线短号和待办数量；结果不明、取消待确认都有说明，A 上不提供代答入口。
     await nav.getByText("跨机委派（卡片状态）").click();
-    const remote = page.getByRole("button", { name: "委派给 Codex · b-host" });
+    const remote = page.locator("[data-reveal]", { has: page.getByRole("button", { name: "委派给 Codex · b-host" }) });
     await expect(remote).toHaveCount(4);
-    for (const text of ["等待输入", "权限：自动", "授权：协作", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
+    for (const text of ["等待输入", "待审批 2", "待回答 1", "到 b-host 上处理"]) {
       await expect(remote.nth(0)).toContainText(text);
     }
-    const details = page.getByRole("button", { name: "任务详情" }).first();
+    await expect(page.getByRole("button", { name: "取消委派" })).toHaveCount(0);
+    const details = remote.first().getByRole("button", { name: /^(展开|收起)$/ });
+    await remote.first().hover();
     await details.click();
+    await expect(remote.first()).toContainText("权限：自动");
+    await expect(remote.first()).toContainText("授权：协作");
+    await expect(remote.first().getByRole("button", { name: "取消委派" })).toBeVisible();
     await expect(page.getByText(/任务起点.*main@4f2a9c1/).first()).toBeVisible();
     await details.click();
     await expect(remote.nth(1)).toContainText("状态未知");
     await expect(remote.nth(1)).toContainText("还不知道结果");
     await expect(remote.nth(2)).toContainText("已请求取消");
     await expect(remote.nth(2)).toContainText("那台电脑还没确认取消");
-    await expect(remote.nth(3)).toContainText("结果：README 的安装步骤与 package.json 一致。");
-    await expect(page.getByRole("button", { name: "取消委派" })).toHaveCount(2);
+    await expect(remote.nth(3)).toContainText("README 的安装步骤与 package.json 一致。");
+    await expect(page.getByRole("button", { name: "取消委派" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^本次允许/ })).toHaveCount(0);
     await shot(page, "mock-remote-delegation");
 
