@@ -7,10 +7,10 @@ import { useShallow } from "zustand/react/shallow";
 import { HarnessMark } from "@/components/harness-mark";
 import { Bar, percent, Ring, tone, useUsage } from "@/components/composer/usage";
 import { NativeView } from "@/components/panels/native-view";
-import { FilePath } from "@/components/thread/changes-card";
+import { FilePath } from "@/components/thread/file-link";
 import { delegationName, delegationStatus } from "@/components/thread/delegation-entries";
 import { PlanSteps, usePlan } from "@/components/thread/plan-steps";
-import { feed, Fold, useAwaiting, useProjectRoot } from "@/components/thread/scope";
+import { feed, Fold, useAwaiting, useFileRoots } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
 import { HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
@@ -20,7 +20,7 @@ import { hasChanges } from "@/lib/group-timeline";
 import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands, subagentSummary } from "@/lib/overview";
 import { quotaLabel, quotaText } from "@/lib/runtime-status";
 import { activeModel } from "@/lib/session-config";
-import { changePath, fileChanges, firstLine, stepDetail, type FileChange } from "@/lib/steps";
+import { fileChanges, firstLine, stepDetail, type FileChange } from "@/lib/steps";
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
@@ -159,7 +159,7 @@ function Plan({ sessionId }: { sessionId: string }) {
 
 function Files({ sessionId }: { sessionId: string }) {
   const t = useT();
-  const root = useProjectRoot(sessionId);
+  const roots = useFileRoots(sessionId);
   const edits = useItems(sessionId, hasChanges);
   const files = useMemo(() => fileChanges(edits), [edits]);
   if (files.length === 0) return null;
@@ -173,7 +173,7 @@ function Files({ sessionId }: { sessionId: string }) {
       leave();
       if (!openTarget({ type: "diff", path: file.path })) feed.reveal?.(lastEdit(edits, file.path)!.id);
     }}>
-      <FilePath path={changePath(file.path, root)} />
+      <FilePath path={file.path} roots={roots} className="font-mono text-code" />
     </Row>
   );
   return (

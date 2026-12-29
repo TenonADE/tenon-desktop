@@ -9,7 +9,8 @@ import { Kbd } from "@/components/ui/kbd";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
-import { relativePath } from "@/lib/steps";
+import { displayPath } from "@/lib/file-refs";
+import { FilePath } from "./file-link";
 import { tenonTool } from "@/lib/tenon-tools";
 import type { SessionSlice } from "@/state/session-reducer";
 import { subagentsOf, subagentName } from "@/state/subagents";
@@ -20,7 +21,7 @@ import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
 import { PlainQuestion } from "./question-card";
 import { WaitDot } from "./row";
-import { Fold, useParentTool, useProjectRoot } from "./scope";
+import { Fold, useParentTool, useFileRoots } from "./scope";
 import { DiffCount, DiffView, preClass, Section } from "./sections";
 
 type Request = ApprovalItem | DelegationItem | QuestionItem;
@@ -120,12 +121,12 @@ function Decisions({ options, active, keys, disabled }: { options: Decision[]; a
 }
 
 /** 工具的原始名称和参数，首屏不显示。 */
-function ToolDetails({ tool }: { tool: ToolItem }) {
+function ToolDetails({ tool, roots }: { tool: ToolItem; roots: string[] }) {
   const t = useT();
   return (
     <Fold className="shrink-0">
       <div className="mb-3 rounded-md bg-code-surface px-3 py-2">
-        <Section label={[t("approval.tool"), tool.title, tool.cwd].filter(Boolean).join(" · ")} copy={JSON.stringify(tool.rawInput, null, 2)}>
+        <Section label={<span title={tool.cwd}>{[t("approval.tool"), tool.title, tool.cwd && displayPath(tool.cwd, roots)].filter(Boolean).join(" · ")}</span>} copy={JSON.stringify(tool.rawInput, null, 2)}>
           <pre className={cn(preClass, "max-h-[18vh]")}>{JSON.stringify(tool.rawInput, null, 2)}</pre>
         </Section>
       </div>
@@ -187,7 +188,7 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
   const tool = useParentTool(rest.sessionId, item.parentItemId);
   const cut = useSlice(rest.sessionId, slice => slice.truncatedItems);
   const incomplete = item.detailsOmitted || cut?.includes(item.id) || cut?.includes(item.parentItemId);
-  const root = useProjectRoot(rest.sessionId);
+  const roots = useFileRoots(rest.sessionId);
   const diffs = item.diffs ?? tool?.content.filter((content) => content.type === "diff") ?? [];
   return (
     <Collapsible.Root className="flex min-h-0 flex-col">
@@ -196,8 +197,8 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
         {tool?.command && <pre className={cn(preClass, "rounded-md bg-code-surface px-3 py-2 text-fg")}>{tool.command}</pre>}
         {diffs.map((diff, at) => (
           <div key={at} className="space-y-1">
-            <div className="font-mono text-code">
-              {relativePath(diff.path, root)} <DiffCount additions={diff.additions} deletions={diff.deletions} />
+            <div className="flex items-center gap-2 font-mono text-code">
+              <FilePath path={diff.path} roots={roots} /> <DiffCount additions={diff.additions} deletions={diff.deletions} />
               {diff.oldText === "" && <span className="ml-2 font-sans text-fg-muted">{t("approval.newFile")}</span>}
             </div>
             <DiffView diff={diff} />
@@ -212,7 +213,7 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
           </Collapsible.Trigger>
         )}
       </div>
-      {tool && <ToolDetails tool={tool} />}
+      {tool && <ToolDetails tool={tool} roots={roots} />}
       {item.grant && <GrantNote grant={item.grant} />}
       {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}
       <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id) && (!incomplete || id === "deny" || id === "cancel")).map((id) => ({

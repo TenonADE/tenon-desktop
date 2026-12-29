@@ -81,3 +81,36 @@ it("本轮已经有话题结论卡时不再展开提交，其他轮的卡片不�
   expect(submit(card)).not.toContain("可以合并");
   expect(submit({ ...card, turnId: "previous" })).toContain("可以合并");
 });
+
+it("单文件工作树步骤显示打开按钮并保留原路径，删除、多文件和项目外不显示", () => {
+  const state = useApp.getInitialState();
+  const session: Session = { type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main",
+    canDelegate: true, readOnly: false, config: {}, workspace: { path: "/repo" } };
+  state.hosts = { local: { ...state.hosts.local!, plugins: [{
+    type: "PluginInfo", enabled: true, status: "idle",
+    manifest: { id: "files", name: "Files", version: "0.1.0", api: 1, entry: "main.mjs", activation: "onDemand",
+      contributes: { panels: [{ id: "files", title: "Files", icon: "folder", kind: "web", entry: "ui/index.html" }],
+        openers: [{ accepts: ["file"], panel: "files" }] } },
+  }] } };
+  state.sessions = { s: { ...emptySlice("s"), hostId: "local", session } };
+  state.selectedId = "s";
+  const render = (kind: ToolItem["kind"], ...paths: string[]) => {
+    const step: ToolItem = { type: "tool", id: "step", turnId: "t", title: kind, kind, status: "completed",
+      rawInput: null, content: [], locations: paths.map(path => ({ path })) };
+    return renderToStaticMarkup(
+      <ThreadContext value={{ sessionId: "s", liveTurns: [], hold() {} }}>
+        <StepsRow item={{ type: "steps", id: "steps", steps: [step] }} />
+      </ThreadContext>,
+    );
+  };
+  const path = "/repo-tasks/fix/desktop/src/a.ts";
+  const open = 'aria-label="在文件面板打开"';
+  const html = render("edit", path);
+  expect(html).toContain(open);
+  expect(html).toContain(`title="${path}"`);
+  expect(html.replace(/<[^>]*>/g, "")).toContain("desktop/src/a.ts");
+  expect(html).not.toContain("<a ");
+  expect(render("read", "/repo/a.ts", "/repo/b.ts")).not.toContain(open);
+  expect(render("delete", "/repo/a.ts")).not.toContain(open);
+  expect(render("read", "/etc/hosts")).not.toContain(open);
+});

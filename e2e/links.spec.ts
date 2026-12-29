@@ -13,8 +13,8 @@ const web = (page: Page) => sidebar(page).getByRole("tabpanel").filter({ visible
 const feed = (page: Page) => page.locator(".tn-feed");
 const selected = (page: Page) => sidebar(page).getByRole("tab", { selected: true });
 
-async function startDaemon(home: string, pictures = false) {
-  const daemon = fork(resolve("e2e/links-daemon.mjs"), [], { env: { ...process.env, TENON_HOME: home, HOME: home, TENON_TEST_IMAGES: pictures ? "1" : "" } });
+async function startDaemon(home: string, pictures = false, guide?: string) {
+  const daemon = fork(resolve("e2e/links-daemon.mjs"), [], { env: { ...process.env, TENON_HOME: home, HOME: home, TENON_TEST_IMAGES: pictures ? "1" : "", TENON_TEST_GUIDE: guide } });
   await once(daemon, "message", { signal: AbortSignal.timeout(15_000) });
   return daemon;
 }
@@ -117,6 +117,66 @@ test("Domo 自己的文件夹点文件名展开本轮补丁，普通项目仍可
       await shot(page, "folder-diff");
       await feed(page).getByRole("button", { name: /^编辑了 main\.ts/ }).click();
       await expect(feed(page).locator(".tn-step").getByRole("link", { name: "src/main.ts" })).toHaveCount(0);
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
+test("悬停或聚焦步骤可在文件面板打开，保留行号且不展开步骤", async () => {
+  await withDesktop("step-files", async (start, home) => {
+    prepare(home, "sample");
+    const tree = join(home, "sample-tasks/fix/desktop");
+    execFileSync("git", ["worktree", "add", "-q", "--detach", tree], { cwd: join(home, "sample") });
+    const directory = join(tree, "long-folder/".repeat(14));
+    mkdirSync(directory, { recursive: true });
+    const guide = join(directory, "guide.md");
+    copyFileSync(join(tree, "docs/guide.md"), guide);
+    const daemon = await startDaemon(home, false, guide);
+    try {
+      const page = await start();
+      const view = feed(page);
+      await expect(page.getByRole("navigation").getByText("sample")).toBeVisible();
+      await send(page, "改一下入口");
+      await expect(view.locator(".prose-tn")).toContainText("官网");
+      await view.getByRole("button", { name: /^编辑了 main\.ts/ }).click();
+      const edit = view.locator("[data-step$='-edit']");
+      const toggle = edit.getByRole("button", { name: "编辑了 src/main.ts" });
+      const button = edit.getByRole("button", { name: "在文件面板打开" });
+      const name = edit.getByRole("link", { name: "src/main.ts" });
+      await page.mouse.move(0, 0);
+      await expect(button).toHaveCSS("opacity", "0");
+      // 等折叠面板展开，比较行内位置，忽略消息流本身的滚动。
+      await expect(edit.locator("xpath=../..")).toHaveCSS("opacity", "1");
+      const position = () => name.evaluate((node: HTMLElement) => [node.offsetLeft, node.offsetTop, node.offsetWidth]);
+      const before = await position();
+      await name.hover();
+      await expect(button).toHaveCSS("opacity", "1");
+      expect(await position()).toEqual(before);
+      await button.click();
+      await expect(selected(page)).toHaveText("文件");
+      await expect(web(page).locator(".preview .name")).toHaveText("main.ts");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await name.click();
+      await expect(selected(page)).toHaveText(/^Git/);
+      const row = view.locator("[data-step$='-read']");
+      const path = row.locator("span").getByTitle(guide, { exact: true });
+      await expect(path).toHaveText("desktop/" + "long-folder/".repeat(14) + "guide.md");
+      const [clipped, visible] = await path.evaluate(node => [
+        node.firstElementChild!.scrollWidth > node.firstElementChild!.clientWidth,
+        node.lastElementChild!.scrollWidth === node.lastElementChild!.clientWidth,
+      ]);
+      expect(clipped && visible).toBe(true);
+      const read = row.getByRole("button", { name: "在文件面板打开" });
+      await page.mouse.move(0, 0);
+      await page.keyboard.press("Tab");
+      await read.focus();
+      await expect(read).toHaveCSS("opacity", "1");
+      await read.press("Enter");
+      await expect(web(page).locator(".preview .name")).toHaveText("guide.md");
+      await expect(web(page).locator(".mark")).toHaveCSS("top", "788px");
+      tenon(home, "plugin", "disable", "files");
+      await expect(button).toHaveCount(0);
     } finally {
       await stop(daemon, "SIGTERM");
     }

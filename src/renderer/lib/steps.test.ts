@@ -1,7 +1,8 @@
 import type { ToolItem, ToolKind } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import type { StepItem } from "./group-timeline";
-import { changePath, currentActivity, elapsedText, fileChanges, relativePath, stepText, summarizeSteps, thoughtParts } from "./steps";
+import { displayPath, projectPath, workspacePath } from "./file-refs";
+import { currentActivity, elapsedText, fileChanges, stepText, summarizeSteps, thoughtParts } from "./steps";
 
 let next = 0;
 const tool = (kind: ToolKind, extra: Partial<ToolItem> = {}): ToolItem => ({
@@ -114,12 +115,13 @@ describe("单个步骤的说法", () => {
     expect(stepText(tool("search", { title: "Grep" }))).toBe("搜索了 Grep");
     expect(stepText(run("rm -rf dist", { status: "pending" }))).toBe("等待执行 rm -rf dist");
     expect(stepText(tool("read", { status: "pending", locations: [{ path: "a.json" }] }))).toBe("等待读取 a.json");
-    expect(relativePath("/repository/a.ts", "/repo")).toBe("/repository/a.ts");
+    expect(displayPath("/repository/a.ts", "/repo")).toBe("/repository/a.ts");
   });
 
   it("当前活动取这一轮最后一个进行中的条目", () => {
     const done = run("a");
-    expect(currentActivity([done, run("pnpm test", { status: "running" })], "t")).toBe("正在运行 pnpm test");
+    const running = run("pnpm test", { status: "running" });
+    expect(currentActivity([done, running], "t")).toBe(running);
     expect(currentActivity([think("", "running")], "t")).toBe("正在思考");
     expect(currentActivity([done], "t")).toBe("正在处理");
     expect(currentActivity([run("x", { status: "running", turnId: "old" })], "t")).toBe("正在处理");
@@ -129,18 +131,35 @@ describe("单个步骤的说法", () => {
 describe("改动文件", () => {
   it("改动列表隐藏工作树上级目录，同时保留多仓前缀和文件名", () => {
     const root = "/Users/me/Developer/app";
-    expect(changePath(root + "/src/a.ts", root)).toBe("src/a.ts");
-    expect(changePath(root + "-tasks/feature/desktop/src/main/a.ts", root)).toBe("desktop/src/main/a.ts");
-    expect(changePath(root + "-tasks/feature/desktop/e2e/a.ts", root)).toBe("desktop/e2e/a.ts");
+    expect(displayPath(root + "/src/a.ts", root)).toBe("src/a.ts");
+    expect(displayPath(root + "-tasks/feature/desktop/src/main/a.ts", root)).toBe("desktop/src/main/a.ts");
+    expect(displayPath(root + "-tasks/feature/desktop/e2e/a.ts", root)).toBe("desktop/e2e/a.ts");
     const task = root + "-tasks/feature";
     for (const repo of ["files", "requests"]) {
       const file = "plugins/" + repo + "/src/ui/panel.ts";
-      expect(changePath(task + "/" + file, task + "/root")).toBe(file);
+      expect(displayPath(task + "/" + file, task + "/root")).toBe(file);
     }
-    expect(changePath("/wt/daemon/src/a.ts", "/wt")).toBe("daemon/src/a.ts");
-    expect(changePath("src/a.ts", undefined)).toBe("src/a.ts");
-    expect(changePath("/Users/me/other/lib/a.ts", root)).toBe("…/other/lib/a.ts");
-    expect(changePath("/Users/me/a.ts", undefined)).toBe("…/a.ts");
+    expect(displayPath("/wt/daemon/src/a.ts", "/wt")).toBe("daemon/src/a.ts");
+    expect(displayPath("src/a.ts", undefined)).toBe("src/a.ts");
+    expect(displayPath("/Users/me/other/lib/a.ts", root)).toBe("~/other/lib/a.ts");
+    expect(displayPath("/Users/me/a.ts", undefined)).toBe("~/a.ts");
+  });
+
+  it("过程行与改动列表共用短路径，打开工作树文件不能借用项目内的同名路径", () => {
+    const path = "/Users/remote/dev/app-tasks/task/desktop/src/main.ts";
+    const root = "/Users/remote/dev/app";
+    expect(stepText(tool("read", { locations: [{ path }] }), root)).toBe("读取了 desktop/src/main.ts");
+    expect(projectPath(path, root)).toBeUndefined();
+    expect(workspacePath(path, root)).toBe("desktop/src/main.ts");
+    expect(workspacePath(root + "-tasks/task/../secret", root)).toBeUndefined();
+    expect(workspacePath("/etc/hosts", root)).toBeUndefined();
+    expect(displayPath("/wt/feature/src/a.ts", [root, "/wt/feature"])).toBe("src/a.ts");
+    expect(displayPath("/Users/other/Developer/repo/lib/a.ts", root)).toBe("~/Developer/repo/lib/a.ts");
+    expect(displayPath("/home/alice/a.ts", root)).toBe("~/a.ts");
+    expect(displayPath("/var/tmp/a/b/c/d.ts", root)).toBe("/var/tmp/a/b/c/d.ts");
+    expect(displayPath("C:\\Users\\Bob\\dev\\a.ts", root)).toBe("~/dev/a.ts");
+    expect(displayPath("C:\\Users\\Bob\\dev\\src\\a.ts", "c:/Users/Bob/dev/")).toBe("src/a.ts");
+    expect(displayPath("D:\\repo-tasks\\t\\desktop\\a.ts", "D:\\repo")).toBe("desktop/a.ts");
   });
 
   it("同一文件合并，按改动行数从多到少", () => {

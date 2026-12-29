@@ -1,12 +1,13 @@
 import type { ApprovalDecision, ApprovalItem } from "@tenonade/protocol";
 import { CheckIcon, XIcon } from "@/components/ui/icons.gen";
 import type { MessageKey } from "../../../shared/i18n";
-import { stepDetail } from "@/lib/steps";
+import { stepDetail, stepFiles } from "@/lib/steps";
 import { openSession } from "@/state/actions";
 import { answeredElsewhere, useApp } from "@/state/store";
 import { useT } from "@/i18n";
+import { StepPaths } from "./file-link";
 import { InfoRow, WaitingRow } from "./row";
-import { useParentTool, useProjectRoot } from "./scope";
+import { useParentTool, useFileRoots } from "./scope";
 
 const DECIDED_LABEL = {
   allowOnce: "approval.decidedAllowOnce",
@@ -23,11 +24,11 @@ export function ApprovalRow({ item, sessionId }: { item: ApprovalItem; sessionId
   const agentTitle = useApp((state) => (byAgent ? state.sessions[byAgent.sessionId]?.session?.title : undefined));
   const device = useApp((state) => answeredElsewhere(state, item.answeredOn));
   const tool = useParentTool(sessionId, item.parentItemId);
-  const root = useProjectRoot(sessionId);
+  const roots = useFileRoots(sessionId);
   if (item.status === "pending") return <WaitingRow />;
 
   const { decision } = item;
-  const subject = tool ? stepDetail(tool, root) : item.prompt;
+  const files = tool && stepFiles(tool);
   return (
     <InfoRow
       icon={decision?.startsWith("allow") ? <CheckIcon className="text-status-success" /> : <XIcon className="text-status-error" />}
@@ -46,8 +47,11 @@ export function ApprovalRow({ item, sessionId }: { item: ApprovalItem; sessionId
               {t("approval.byAgent", { name: agentTitle || t("approval.agentFallback") })}
             </button>
           )}
-          <span className="min-w-0 truncate text-meta text-fg-subtle" title={[byAgent?.reason, item.prompt].filter(Boolean).join("\n")}>
-            {byAgent && `${byAgent.reason} · `}<span className={tool?.kind === "execute" ? "font-mono" : undefined}>{subject}</span>
+          <span className="flex min-w-0 text-meta text-fg-subtle" title={[byAgent?.reason, item.prompt].filter(Boolean).join("\n")}>
+            {byAgent && <span className="truncate">{byAgent.reason} · </span>}
+            {files?.length ? <StepPaths files={files} roots={roots} /> : (
+              <span className={tool?.kind === "execute" ? "truncate font-mono" : "truncate"}>{tool ? stepDetail(tool, roots) : item.prompt}</span>
+            )}
           </span>
         </>
       }

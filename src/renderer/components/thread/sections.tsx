@@ -6,9 +6,11 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastError } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { firstLine, relativePath } from "@/lib/steps";
+import { displayPath } from "@/lib/file-refs";
+import { firstLine } from "@/lib/steps";
 import { diffLines, diffText, type ToolSection } from "@/lib/tool-output";
 import { useT } from "@/i18n";
+import { StepPaths } from "./file-link";
 import { ImagePreview } from "./image-preview";
 import { displayName, joined, type ToolChat, type ToolRow } from "@/lib/tenon-tools";
 import { openDelegation, openSession } from "@/state/actions";
@@ -110,8 +112,8 @@ const noteClass = "selectable pr-10 pl-3 text-meta break-all text-fg-subtle";
 /** 超过这么多行的命令先收起，先看到输出。 */
 const LONG_COMMAND = 4;
 
-function RunBlock({ id, root, section: { command, cwd, output, exitCode } }: {
-  id: string; root: string | undefined; section: Extract<ToolSection, { type: "run" }>;
+function RunBlock({ id, roots, section: { command, cwd, output, exitCode } }: {
+  id: string; roots: string[]; section: Extract<ToolSection, { type: "run" }>;
 }) {
   const t = useT();
   const [open, setOpen] = useExpanded(`${id}/command`);
@@ -119,7 +121,7 @@ function RunBlock({ id, root, section: { command, cwd, output, exitCode } }: {
   const text = <pre className={cn(blockPre, "text-fg-muted", lines > LONG_COMMAND && "pt-0")}>{command}</pre>;
   return (
     <Block copy={[command, output].filter(Boolean).join("\n\n")} label={command && t("steps.copyRun")}>
-      {cwd && cwd !== root && <p className={cn(noteClass, "pt-2")}>{t("steps.cwd", { path: relativePath(cwd, root) })}</p>}
+      {cwd && cwd !== roots[0] && <p title={cwd} className={cn(noteClass, "pt-2")}>{t("steps.cwd", { path: displayPath(cwd, roots) })}</p>}
       {lines > LONG_COMMAND ? (
         <Collapsible.Root open={open} onOpenChange={setOpen}>
           <Collapsible.Trigger className="group flex w-full items-center gap-1 rounded-md py-2 pr-10 pl-3 text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset">
@@ -202,7 +204,7 @@ function ToolList({ id, rows }: { id: string; rows: ToolRow[] }) {
 }
 
 /** id 是这一步的条目 ID，用来记住长命令有没有展开。 */
-export function ToolSections({ id, sections, root, path }: { id: string; sections: ToolSection[]; root: string | undefined; path(path: string): ReactNode }) {
+export function ToolSections({ id, sections, roots, link }: { id: string; sections: ToolSection[]; roots: string[]; link: "file" | "diff" | undefined }) {
   const t = useT();
   return sections.map((section, at) => {
     switch (section.type) {
@@ -218,12 +220,13 @@ export function ToolSections({ id, sections, root, path }: { id: string; section
           </Block>
         );
       case "run":
-        return <RunBlock key={at} id={id} root={root} section={section} />;
+        return <RunBlock key={at} id={id} roots={roots} section={section} />;
       case "diff":
         return (
           <Block key={at} copy={diffText(section.diff)}>
-            <p className={cn(noteClass, "pt-2")}>
-              {path(section.diff.path)} <DiffCount additions={section.diff.additions} deletions={section.diff.deletions} />
+            <p className={cn(noteClass, "flex items-center gap-2 pt-2")}>
+              <StepPaths files={[section.diff]} roots={roots} link={link} />
+              <DiffCount additions={section.diff.additions} deletions={section.diff.deletions} />
             </p>
             <DiffView diff={section.diff} className="bg-transparent" />
           </Block>
