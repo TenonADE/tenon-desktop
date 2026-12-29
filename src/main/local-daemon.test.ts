@@ -171,7 +171,8 @@ it("收到退出信号时不提问，只在空闲时停止 daemon；用户自己
   showMessageBox.mockClear();
   expect(await daemon.stopOnQuit(true)).toBe(true);
   expect(showMessageBox).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(calls().at(-1)).toBe(V2 + " daemon stop --if-idle"));
+  // 准备时已经有过一次同样的调用，要等到退出时由独立进程发出的这一次，否则它会在清理目录时才写入。
+  await vi.waitFor(() => expect(calls().filter(call => call === V2 + " daemon stop --if-idle")).toHaveLength(2));
   expect(await daemon.stopOnQuit()).toBe(false);
   // 提示挂在主窗口上，不卡住主线程。
   expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(mainWindow, expect.objectContaining({ defaultId: 0 }));
