@@ -17,7 +17,7 @@ export function RemotePill({ sessionId }: { sessionId: string }) {
   if (!where) return null;
   return (
     <Pill title={t("remote.tooltip", { where })} className="ml-2 shrink-0 @min-[34em]:-order-1 @min-[34em]:max-w-[16em]">
-      <HostIcon hostId={hostId} className="size-icon-sm" /><LocalMark hostId={hostId} /><span className="truncate">{t("remote.runningOn", { where })}</span>
+      <HostIcon hostId={hostId} glyph="size-glyph-small" className="size-icon-sm" /><LocalMark hostId={hostId} /><span className="truncate">{t("remote.runningOn", { where })}</span>
     </Pill>
   );
 }

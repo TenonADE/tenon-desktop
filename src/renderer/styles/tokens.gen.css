@@ -139,6 +139,9 @@
   --tn-size-icon: 16px;
   --tn-size-icon-toolbar: 18px;
   --tn-size-icon-nav: 20px;
+  --tn-size-glyph: 16px;
+  --tn-size-glyph-computer: 18px;
+  --tn-size-glyph-small: 14px;
   --tn-size-indent: 24px;
   --tn-size-button: 32px;
 }
@@ -159,6 +162,9 @@
   --tn-size-icon: 16px;
   --tn-size-icon-toolbar: 18px;
   --tn-size-icon-nav: 20px;
+  --tn-size-glyph: 14px;
+  --tn-size-glyph-computer: 16px;
+  --tn-size-glyph-small: 12px;
   --tn-size-indent: 24px;
   --tn-size-button: 30px;
 }
@@ -179,6 +185,9 @@
   --tn-size-icon: 18px;
   --tn-size-icon-toolbar: 20px;
   --tn-size-icon-nav: 22px;
+  --tn-size-glyph: 18px;
+  --tn-size-glyph-computer: 20px;
+  --tn-size-glyph-small: 16px;
   --tn-size-indent: 27px;
   --tn-size-button: 36px;
 }

@@ -66,7 +66,7 @@ function Row({ item, group, hostId, sessionId }: { item: PluginViewItem; group: 
             {(project || computer) && item.place && (
               <span className="flex min-w-0 items-center text-meta text-fg-subtle">
                 {project && <><span className="min-w-6 truncate">{project.name}</span><span className="shrink-0 px-1">·</span></>}
-                <HostIcon hostId={where} className="mr-1 size-icon-sm text-meta" /><span className="min-w-6 truncate">{computer}</span>
+                <HostIcon hostId={where} glyph="size-glyph-small" className="mr-1 size-icon-sm text-meta" /><span className="min-w-6 truncate">{computer}</span>
                 <LocalMark hostId={where} className="ml-1" />
               </span>
             )}
