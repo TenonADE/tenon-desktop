@@ -13,59 +13,49 @@ const edit = (path: string, additions: number, deletions: number, extra: Partial
 });
 const run = (command: string, extra: Partial<ToolItem> = {}) => tool("execute", { command, ...extra });
 const think = (text: string, status: StepItem["status"] = "completed"): StepItem => ({ type: "reasoning", id: `i${++next}`, turnId: "t", status, text });
-const texts = (steps: StepItem[]) => summarizeSteps(steps).parts.map((part) => part.text);
+const groups = (...steps: StepItem[]) => summarizeSteps(steps).groups.map(({ action, count, text }) => [action, count, text]);
 
 describe("步骤摘要", () => {
-  it("命令、改动、失败分开说，同一文件只算一次，超过两个文件时合并", () => {
-    const summary = summarizeSteps([
-      think("想一下"), run("pnpm build"), run("pnpm test", { status: "failed" }),
-      edit("src/a.ts", 10, 2), edit("src/b.ts", 5, 1), edit("src/a.ts", 1, 1), edit("src/c.ts", 2, 0), edit("d.ts", 1, 0),
-    ]);
-    expect(summary.parts).toEqual([
-      { text: "运行了 2 条命令" },
-      { text: "编辑了 a.ts、b.ts 及另外 2 个文件", additions: 19, deletions: 4 },
-      { text: "1 项失败" },
-    ]);
-    expect(summary.icons).toEqual(["execute", "edit"]);
-  });
-
-  it("图标每种一个，按首次出现的顺序最多三个，思考不算，除非只有思考", () => {
-    const icons = (...steps: StepItem[]) => summarizeSteps(steps).icons;
-    expect(icons(think("想"), run("ls"), run("pwd"))).toEqual(["execute"]);
-    expect(icons(tool("search"), run("ls"), tool("search"), tool("read"), tool("edit"))).toEqual(["search", "execute", "read"]);
-    expect(icons(think("想"), run("pwd", { status: "running" }))).toEqual(["execute"]);
-    expect(icons(think("想"), think("再想"))).toEqual(["think"]);
-  });
-
-  it("只有一步思考时直接写内容，多步或没有内容时不写", () => {
-    expect(texts([think("**核对测试改动**\n\n先看用例。")])).toEqual(["思考", "核对测试改动"]);
-    expect(texts([think("a"), think("b")])).toEqual(["思考了一下"]);
-    expect(texts([think("")])).toEqual(["思考了一下"]);
-    expect(texts([think("想", "running")])).toEqual([]);
-  });
-
-  it("失败的编辑只计入失败，不算改过文件", () => {
-    const summary = summarizeSteps([edit("a.ts", 1, 1, { status: "failed" })]);
-    expect(summary.parts).toEqual([{ text: "1 项失败" }]);
-  });
-
-  it("读取按文件去重，搜索和网页按次数", () => {
+  it("按改、运行、看、其他合并，同一文件只算一次，失败单独计数", () => {
     const read = (path: string) => tool("read", { locations: [{ path }] });
-    expect(texts([read("a"), read("a"), read("b"), tool("read"), tool("search"), tool("search"), tool("fetch")]))
-      .toEqual(["读取了 3 个文件", "搜索了 2 次", "打开了 1 个网页"]);
+    const summary = summarizeSteps([
+      think("想一下"), read("a"), read("a"), tool("read"), tool("search"), tool("search"), tool("fetch"), tool("other"),
+      run("pnpm build"), run("pnpm test", { status: "failed" }),
+      edit("src/a.ts", 10, 2), edit("src/b.ts", 5, 1), edit("src/a.ts", 1, 1), edit("src/c.ts", 2, 0), tool("delete", { locations: [{ path: "d.ts" }] }),
+    ]);
+    expect(summary).toEqual({
+      failed: 1,
+      groups: [
+        { action: "edit", count: 4, text: "编辑了 a.ts、b.ts 及另外 1 个文件 · 删除了 d.ts", additions: 18, deletions: 4 },
+        { action: "execute", count: 2, text: "运行了 2 条命令" },
+        { action: "read", count: 5, text: "读取了 2 个文件 · 搜索了 2 次 · 打开了 1 个网页" },
+        { action: "other", count: 1, text: "调用了 1 次其他工具" },
+      ],
+    });
   });
 
-  it("看不出内容的工具用标题，多个时只说次数；没有改动内容时不写增减", () => {
-    expect(texts([tool("other", { title: "TodoWrite" })])).toEqual(["调用了 TodoWrite"]);
-    expect(texts([tool("other"), tool("switch_mode")])).toEqual(["调用了 2 次其他工具"]);
-    expect(summarizeSteps([tool("edit")]).parts).toEqual([{ text: "编辑了 1 个文件" }]);
+  it("只有思考时写内容，多步或没有内容时不写", () => {
+    expect(summarizeSteps([think("**核对测试改动**\n\n先看用例。")]).thought).toBe("思考 · 核对测试改动");
+    expect(summarizeSteps([think("a"), think("b")]).thought).toBe("思考了一下");
+    expect(summarizeSteps([think("")]).thought).toBe("思考了一下");
+    expect(summarizeSteps([think("想", "running")]).thought).toBeUndefined();
+  });
+
+  it("只有一次工具调用时直接说这一步，不合并成胶囊", () => {
+    const only = run("pnpm test", { status: "failed" });
+    expect(summarizeSteps([think("想"), only, think("再想")])).toEqual({ groups: [], step: only, failed: 1 });
+  });
+
+  it("失败的编辑只计入失败，没有改动内容时不写增减", () => {
+    expect(summarizeSteps([edit("a.ts", 1, 1, { status: "failed" }), edit("b.ts", 1, 1, { status: "failed" })])).toEqual({ groups: [], failed: 2 });
+    expect(summarizeSteps([tool("edit"), tool("edit")]).groups).toEqual([{ action: "edit", count: 2, text: "编辑了 2 个文件" }]);
   });
 
   it("还没结束的步骤单独给出，不计入已完成", () => {
     const current = run("pnpm test", { status: "running" });
     const summary = summarizeSteps([tool("read", { locations: [{ path: "a" }] }), current]);
-    expect(summary.parts.map((part) => part.text)).toEqual(["读取了 1 个文件"]);
-    expect(summary.current).toBe(current);
+    expect(summary.groups).toEqual([{ action: "read", count: 1, text: "读取了 1 个文件" }]);
+    expect(summary.step).toBe(current);
   });
 });
 
@@ -81,9 +71,9 @@ describe("Tenon 自己的工具", () => {
     expect(stepText(tenon("no_such_tool"))).toBe("调用了 mcp__tenon__no_such_tool");
   });
 
-  it("摘要写出前两种，其余只计数", () => {
-    expect(texts([tenon("delegate"), tenon("delegate"), tenon("task"), tenon("cancel"), tool("other", { title: "TodoWrite" })]))
-      .toEqual(["委派任务 2 次", "查看任务", "调用了 2 次其他工具"]);
+  it("都算进“其他”，说法里分别写出名字", () => {
+    expect(groups(tenon("delegate"), tenon("delegate"), tenon("task"), tool("switch_mode"), tool("other", { title: "TodoWrite" })))
+      .toEqual([["other", 5, "委派任务 2 次 · 查看任务 · 调用了 2 次其他工具"]]);
   });
 
   it("等待批准时不说成正在做", () => {

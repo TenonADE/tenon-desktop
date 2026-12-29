@@ -217,6 +217,9 @@
   background: var(--tn-surface-field);
   color: var(--tn-text-secondary);
 }
+[data-tool-icons="gray"] [data-action] {
+  color: var(--tn-text-secondary);
+}
 .tn-step-live [data-tool] {
   animation: tn-pulse 1.6s ease-in-out infinite;
 }

@@ -2,7 +2,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolKind } from "@tenonade/protocol";
 import {
-  ArrowsLeftRightIcon, LightbulbIcon, CaretRightIcon, CaretUpIcon, FileArrowRightIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
+  ArrowsLeftRightIcon, LightbulbIcon, CaretRightIcon, CaretUpIcon, EyeIcon, FileArrowRightIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
   PencilSimpleIcon, TerminalWindowIcon, WrenchIcon,
   type Icon as IconType,
 } from "@/components/ui/icons.gen";
@@ -12,7 +12,7 @@ import { openTarget } from "@/state/panels";
 import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
 import { projectPath, workspacePath } from "@/lib/file-refs";
-import { elapsedText, kindOf, stepFiles, stepParts, stepRunning, stepsSince, stepText, stepVerb, summarizeSteps, thoughtParts } from "@/lib/steps";
+import { elapsedText, kindOf, lineTotals, stepFiles, stepParts, stepRunning, stepsSince, stepText, stepVerb, summarizeSteps, thoughtParts, type StepAction, type StepGroup } from "@/lib/steps";
 import { tenonView, toolSections } from "@/lib/tool-output";
 import { tenonToolName } from "@/lib/tenon-tools";
 import { sessionHost, useApp, useSlice } from "@/state/store";
@@ -49,6 +49,29 @@ export function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; 
     <span aria-hidden data-tool={failed ? "failed" : kind} className={cn("grid size-chip shrink-0 place-items-center rounded-full text-white", failed ? "bg-tool-fail" : TONES[kind], className)}>
       <Icon weight="fill" className="size-[calc(var(--tn-size-icon)-4px)]" />
     </span>
+  );
+}
+
+/** 收起时四个动作的图标，和展开后每一步的图标各用各的。 */
+const ACTIONS: Record<StepAction, [icon: IconType, tone: string]> = {
+  edit: [PencilSimpleIcon, "text-tool-edit"],
+  execute: [TerminalWindowIcon, "text-tool-exec"],
+  read: [EyeIcon, "text-tool-read"],
+  other: [WrenchIcon, "text-tool-other"],
+};
+
+/** 一个动作的胶囊，只做一次时不写次数。 */
+function ActionPill({ group: { action, count, text, additions, deletions } }: { group: StepGroup }) {
+  const [Icon, tone] = ACTIONS[action];
+  return (
+    <Tooltip content={text}>
+      <span className="flex h-full shrink-0 items-center gap-1 rounded-full bg-field px-2 tabular-nums">
+        <span className="sr-only">{text}</span>
+        <Icon data-action className={cn("size-icon-sm", tone)} />
+        {count > 1 && <span aria-hidden className="text-fg"><span className="text-fg-subtle">×</span>{count}</span>}
+        {additions !== undefined && <DiffCount additions={additions} deletions={deletions!} />}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -181,42 +204,41 @@ export function StepsRow({ item: { id, steps } }: { item: StepsItem }) {
   const roots = useFileRoots(sessionId);
   const [open, setOpen] = useExpanded(id);
   const awaiting = useAwaiting(sessionId);
-  const { parts, icons, current } = summarizeSteps(steps);
-  const waiting = !!current && awaiting.includes(current.id);
+  const { groups, step, failed, thought } = summarizeSteps(steps);
+  const waiting = !!step && awaiting.includes(step.id);
+  const lines = step?.type === "tool" && step.status === "completed" ? lineTotals([step]) : {};
   // 只有一步思考时标题已经写在这一行，点开直接是正文。
   const only = steps.length === 1 && steps[0]!.type === "reasoning" ? thoughtParts(steps[0]!.text).body : undefined;
   const canOpen = only !== "";
   return (
-    <Collapsible.Root open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen} className="text-ui text-fg-muted">
+    <Collapsible.Root open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen} className="text-steps text-fg-muted">
       <Collapsible.Trigger className={cn(openRowClass, "transition-colors enabled:hover:text-fg")}>
-        <span className="flex shrink-0 items-center">
-          {icons.map((kind, at) => <ToolIcon key={kind} kind={kind} className={cn("ring-[1.5px] ring-raised", at > 0 && "-ml-1")} />)}
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5">
-          {parts.map((part, at) => (
-            <span key={at} className="flex min-w-0 items-center gap-1.5">
-              {at > 0 && <span aria-hidden>·</span>}
-              <span className="truncate">{part.text}</span>
-              {part.additions !== undefined && <DiffCount additions={part.additions} deletions={part.deletions!} />}
+        {groups.length === 0 && <ToolIcon kind={kindOf(step ?? steps.findLast((entry) => entry.type === "tool") ?? steps[0]!)} />}
+        {/* 只留一行：放不下的换到下一行被裁掉，所以失败数和靠后的动作先让位。 */}
+        {(groups.length > 0 || (failed > 0 && !step)) && (
+          <span className="flex h-[calc(var(--tn-size-icon)+6px)] min-w-0 flex-wrap items-center gap-x-1 overflow-hidden">
+            {groups.map((group) => <ActionPill key={group.action} group={group} />)}
+            {failed > 0 && <span className="flex h-full shrink-0 items-center px-1">{t("steps.failed", { count: failed })}</span>}
+          </span>
+        )}
+        {thought && <span className="min-w-0 truncate">{thought}</span>}
+        {/* 放不下时先截这一步，前面的胶囊保持完整。 */}
+        {step && (
+          <span className="flex min-w-24 shrink-[9999] items-center gap-1.5">
+            <span className={cn("truncate", step.status === "running" && !waiting && "tn-shine")}>
+              <CurrentStep step={step} roots={roots} waiting={waiting} />
             </span>
-          ))}
-          {/* 放不下时先截当前这一步，前面的摘要保持完整。 */}
-          {current && (
-            <span className="flex min-w-24 shrink-[9999] items-center gap-1.5">
-              {parts.length > 0 && <span aria-hidden>·</span>}
-              <span className={cn("truncate", current.status === "running" && !waiting && "tn-shine")}>
-                <CurrentStep step={current} roots={roots} waiting={waiting} />
-              </span>
-            </span>
-          )}
-        </span>
+            {lines.additions !== undefined && <DiffCount additions={lines.additions} deletions={lines.deletions!} />}
+          </span>
+        )}
+        {step && groups.length === 0 && failed > 0 && <span className="shrink-0">{t("steps.failed", { count: failed })}</span>}
         {canOpen && <OpenCaret />}
         <RowTime steps={steps} waiting={waiting} />
       </Collapsible.Trigger>
       <Fold className={foldRowsClass}>
         {only ? <Thought id={steps[0]!.id} text={only} /> : (
           <div>
-            {steps.map((step) => <Step key={step.id} step={step} roots={roots} waiting={awaiting.includes(step.id)} />)}
+            {steps.map((entry) => <Step key={entry.id} step={entry} roots={roots} waiting={awaiting.includes(entry.id)} />)}
             <Collapsible.Trigger className="mt-1 flex h-row w-full items-center gap-2 border-t border-line-subtle text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
               <CaretUpIcon className="size-icon" />{t("steps.collapse")}
             </Collapsible.Trigger>

@@ -122,6 +122,9 @@
   --tn-type-ui: 13px;
   --tn-type-ui-weight: 400;
   --tn-type-ui-line: 1.4;
+  --tn-type-steps: 13px;
+  --tn-type-steps-weight: 400;
+  --tn-type-steps-line: 1.4;
   --tn-type-meta: 12px;
   --tn-type-meta-weight: 400;
   --tn-type-meta-line: 1.4;
@@ -151,6 +154,7 @@
   --tn-type-title: 14px;
   --tn-type-body: 13px;
   --tn-type-ui: 12px;
+  --tn-type-steps: 12px;
   --tn-type-meta: 11px;
   --tn-type-code: 11px;
   --tn-type-micro: 10px;
@@ -174,6 +178,7 @@
   --tn-type-title: 17px;
   --tn-type-body: 16px;
   --tn-type-ui: 15px;
+  --tn-type-steps: 15px;
   --tn-type-meta: 13px;
   --tn-type-code: 13px;
   --tn-type-micro: 12px;
