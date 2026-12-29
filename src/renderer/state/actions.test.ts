@@ -3,7 +3,7 @@ import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   importSession, listImportableSessions,
-  archiveSessions, createPairingOffer, createSuperAgent, changeConfig, inputKey, listArchived, loadAgentApproval, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setAgentApproval, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
+  archiveSessions, createPairingOffer, createSuperAgent, changeConfig, inputKey, listArchived, loadGlobalDelegationTools, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setGlobalDelegationTools, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { toastManager } from "../components/ui/toast";
 import { isResult } from "../lib/topics";
@@ -152,14 +152,19 @@ describe("用其他电脑上的 Agent", () => {
   });
 });
 
-describe("agent 审批开关", () => {
-  it("读到默认值，修改一项时带上另一项的当前值", async () => {
-    await loadAgentApproval("local");
-    expect(useApp.getState().hosts.local.agentApproval).toEqual({ sessions: false, superAgent: true, readOnly: false });
-    await setAgentApproval("local", { sessions: true });
-    expect(useApp.getState().hosts.local.agentApproval).toEqual({ sessions: true, superAgent: true, readOnly: false });
-    await setAgentApproval("local", { superAgent: false });
-    expect(useApp.getState().hosts.local.agentApproval).toEqual({ sessions: true, superAgent: false, readOnly: false });
+describe("协作开关", () => {
+  const settings = () => {
+    const { globalDelegationTools: enabled, requireApproval } = useApp.getState().hosts.local;
+    return { enabled, requireApproval };
+  };
+
+  it("读到两项默认值，改一项不影响另一项", async () => {
+    await loadGlobalDelegationTools("local");
+    expect(settings()).toEqual({ enabled: true, requireApproval: false });
+    await setGlobalDelegationTools("local", { enabled: true, requireApproval: true });
+    expect(settings()).toEqual({ enabled: true, requireApproval: true });
+    await setGlobalDelegationTools("local", { enabled: false });
+    expect(settings()).toEqual({ enabled: false, requireApproval: true });
   });
 });
 

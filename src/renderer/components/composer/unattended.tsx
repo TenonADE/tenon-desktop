@@ -6,14 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
 import { setDraft, setUnattended } from "@/state/actions";
-import { draftHost, draftUnattended, sessionHost, switchesInPlace, useApp } from "@/state/store";
+import { draftUnattended, switchesInPlace, useApp } from "@/state/store";
 
 const INTRO_KEY = "tenon:unattended-intro-seen";
 
 export interface Unattended {
   on: boolean;
-  /** 不能改的原因。 */
-  locked?: string | undefined;
   onChange(on: boolean): void;
 }
 
@@ -28,7 +26,6 @@ export function useUnattended(id: string | null) {
     const session = state.handoffs[id] && !switchesInPlace(state, id) ? undefined : state.sessions[id]?.session;
     return session && (session.unattended ?? false);
   });
-  const restricted = useApp((state) => (id ? sessionHost(state, id) : draftHost(state))?.relayTier === "ordinary") && !on;
   const [asking, setAsking] = useState(false);
   const change = (next: boolean) => {
     if (id) void setUnattended(id, next);
@@ -36,7 +33,6 @@ export function useUnattended(id: string | null) {
   };
   const value: Unattended | undefined = on === undefined ? undefined : {
     on,
-    locked: restricted ? t("session.unattendedRelay") : undefined,
     onChange: (next) => {
       if (next && !localStorage.getItem(INTRO_KEY)) setAsking(true);
       else change(next);
@@ -48,7 +44,7 @@ export function useUnattended(id: string | null) {
     change(true);
   };
   const intro = (
-    <Dialog open={asking && !!value && !restricted} onOpenChange={setAsking}>
+    <Dialog open={asking && !!value} onOpenChange={setAsking}>
       <DialogPopup title={t("session.introTitle")}>
         <ul className="list-disc space-y-1 pl-5 text-ui">
           <li>{t("session.introAll")}</li>
@@ -68,20 +64,20 @@ export function useUnattended(id: string | null) {
 }
 
 /** 菜单末尾的开关，和上面选哪一档互不影响。 */
-export function UnattendedItem({ on, locked, onChange }: Unattended) {
+export function UnattendedItem({ on, onChange }: Unattended) {
   const t = useT();
   return (
     <BaseMenu.CheckboxItem
-      checked={on} disabled={!!locked} closeOnClick onCheckedChange={onChange}
+      checked={on} closeOnClick onCheckedChange={onChange}
       className="flex min-h-11 cursor-default items-center gap-2.5 rounded-md px-2 py-1 outline-none data-[highlighted]:bg-hover"
     >
       <ShieldChecksIcon className="size-icon-toolbar shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1">
         <span className="block">{t("session.unattended")}</span>
         {/* 说明再长也不撑宽菜单。 */}
-        <span className="block w-0 min-w-full text-meta text-fg-subtle">{locked ?? t("session.unattendedDesc")}</span>
+        <span className="block w-0 min-w-full text-meta text-fg-subtle">{t("session.unattendedDesc")}</span>
       </span>
-      <input type="checkbox" checked={on} readOnly disabled={!!locked} aria-hidden tabIndex={-1} className="switch pointer-events-none" />
+      <input type="checkbox" checked={on} readOnly aria-hidden tabIndex={-1} className="switch pointer-events-none" />
     </BaseMenu.CheckboxItem>
   );
 }

@@ -1,6 +1,6 @@
 // 电脑与连接：固定管本机。本机接入（名称、局域网、Relay、配对邀请）、合并后的电脑列表与单台电脑详情页、能访问本机的设备。
 import { DEFAULT_RELAY_URL } from "@tenonade/protocol/connection";
-import type { PairingOfferResult, PeerAccess, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
+import type { PairingOfferResult, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
 import { CheckIcon, CopyIcon, LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@/components/ui/icons.gen";
 import { memo, useEffect, useState } from "react";
 import { encode } from "uqr";
@@ -9,32 +9,22 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { Pill } from "@/components/ui/pill";
-import { Select } from "@/components/ui/select";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { intlLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { accessLabel, peerProblem } from "@/lib/peers";
+import { peerProblem } from "@/lib/peers";
 import {
   createPairingOffer, errorCode, errorText, forgetPeer, getPeerGrant, listTrustedClients, pairHost, revokeTrustedClient, setLanEnabled, setPeerEnabled, setPeerGrant, setRelay,
 } from "@/state/actions";
 import { useShell } from "@/state/shell";
-import { isScratch, LOCAL_HOST, useApp } from "@/state/store";
-import type { MessageKey } from "../../../shared/i18n";
+import { LOCAL_HOST, useApp } from "@/state/store";
 import { PairLinkForm } from "../pair-link-form";
 import { AutostartHint } from "./background-setting";
 import { DirectAssistSetting } from "./direct-assist-setting";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
 import { RelaySetting } from "./relay-setting";
 import { TailscaleSetting } from "./tailscale-setting";
-
-const ACCESS_DETAIL = {
-  "read-only": "peer.detailReadOnly",
-  collaborate: "peer.detailCollaborate",
-  full: "peer.detailFull",
-} as const satisfies Record<PeerAccess, MessageKey>;
-
-const FOLLOW_MACHINE = "__follow__";
 
 /** 固定白底黑码，四周留 4 格，不随主题变化，深色下也能扫。倒计时每秒重渲染，不重新生成。 */
 const QrCode = memo(function QrCode({ text, label }: { text: string; label: string }) {
@@ -291,7 +281,7 @@ function ComputerListRow({
   } else {
     if (host?.route) parts.push(t(host.relayTier ? `relay.tier.${host.relayTier}` : `host.via.${host.route}`));
     if (problem) parts.push(problem);
-    if (grant) parts.push(grant.enabled ? t("network.sourceAllowed", { access: accessLabel(grant.access) }) : t("network.sourceDenied"));
+    if (grant) parts.push(t(grant.enabled ? "network.sourceAllowed" : "network.sourceDenied"));
   }
 
   return (
@@ -324,7 +314,6 @@ export function ComputerDetail({
 }) {
   const t = useT();
   const host = useApp((state) => state.hosts[id]);
-  const projects = useApp((state) => state.hosts.local.projects).filter((project) => !isScratch(project));
   const [outboundError, setOutboundError] = useState("");
   const [confirmingForget, setConfirmingForget] = useState(false);
 
@@ -342,14 +331,9 @@ export function ComputerDetail({
     }
   };
 
-  const changeGrant = (update: Parameters<typeof setPeerGrant>[1]) => {
-    setPeerGrant(id, update).then(onGrantChange, (error) => toastError(t("peer.changeFailed"), errorText(error)));
+  const changeGrant = (enabled: boolean) => {
+    setPeerGrant(id, enabled).then(onGrantChange, (error) => toastError(t("peer.changeFailed"), errorText(error)));
   };
-
-  const override = (projectId: string, access: PeerAccess | "") => changeGrant(({ projectOverrides }) => {
-    const others = projectOverrides.filter((item) => item.projectId !== projectId);
-    return { projectOverrides: access ? [...others, { projectId, access }] : others };
-  });
 
   const forget = () => {
     setConfirmingForget(false);
@@ -416,54 +400,11 @@ export function ComputerDetail({
       {/* 2. 它向本机交办（它 → 我） */}
       {grant && (
         <SettingsGroup title={t("network.relationInbound")} description={t("network.sourcesDesc")}>
-          <Toggle label={t("peer.inbound", { name })} checked={grant.enabled} className="py-3" onChange={(enabled) => changeGrant(() => ({ enabled }))} />
+          <Toggle label={t("peer.inbound", { name })} checked={grant.enabled} className="py-3" onChange={changeGrant} />
           {grant.enabled && (
-            <div className="border-t border-line-subtle py-3">
-              <div role="radiogroup" aria-label={t("peer.levelGroup")} className="flex flex-col gap-2">
-                {(["full", "collaborate", "read-only"] as const).map((access) => (
-                  <label key={access} className="flex items-start gap-2 text-meta">
-                    <input
-                      type="radio" name={`access-${id}`} className="mt-1 accent-link"
-                      aria-label={accessLabel(access)} checked={grant.access === access} onChange={() => changeGrant(() => ({ access }))}
-                    />
-                    <span>
-                      <span className="text-ui text-fg">{accessLabel(access)}</span>
-                      <span className="block text-fg-muted">{t(ACCESS_DETAIL[access])}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-              {grant.access === "full" && (
-                <p className="mt-3 flex items-start gap-2 rounded-md bg-status-waiting-surface p-3 text-meta text-status-waiting">
-                  <ShieldWarningIcon className="mt-px size-icon shrink-0" />{t("peer.risk")}
-                </p>
-              )}
-              {projects.length > 0 && (
-                <div className="mt-4 border-t border-line-subtle pt-3">
-                  <div className="mb-2 text-meta font-medium text-fg-muted">{t("peer.byProject")}</div>
-                  <div className="flex flex-col gap-2">
-                    {projects.map((project) => {
-                      const current = grant.projectOverrides.find((item) => item.projectId === project.id)?.access ?? "";
-                      return (
-                        <div key={project.id} className="flex items-center gap-3 text-meta">
-                          <span className="min-w-0 flex-1 truncate text-ui text-fg">{project.name}</span>
-                          <Select
-                            label={t("peer.projectGrant", { name: project.name })}
-                            value={current || FOLLOW_MACHINE}
-                            options={[
-                              { value: FOLLOW_MACHINE, label: t("peer.followMachine") },
-                              { value: "collaborate", label: accessLabel("collaborate") },
-                              { value: "read-only", label: accessLabel("read-only") },
-                            ]}
-                            onChange={(next) => override(project.id, next === FOLLOW_MACHINE ? "" : next as PeerAccess)}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
+            <p className="mb-3 flex items-start gap-2 rounded-md bg-status-waiting-surface p-3 text-meta text-status-waiting">
+              <ShieldWarningIcon className="mt-px size-icon shrink-0" />{t("peer.risk")}
+            </p>
           )}
         </SettingsGroup>
       )}

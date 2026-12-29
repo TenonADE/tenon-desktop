@@ -1,7 +1,7 @@
 // 跨机委派的显示规则：错误提示、对端状态和委派卡片要展示的字段。纯函数，不依赖 React。
 import {
   supportsRemoteDelegation, type AttentionRef, type DelegationBase, type DelegationItem, type DelegationState,
-  type PeerAccess, type PeerTarget,
+  type PeerTarget,
 } from "@tenonade/protocol";
 import { hasMessage, t } from "../i18n";
 
@@ -10,8 +10,6 @@ export const peerErrorHint = (code: string | undefined) => {
   const key = `peerError.${code}`;
   return hasMessage(key) ? t(key) : undefined;
 };
-
-export const accessLabel = (access: PeerAccess) => t(`peer.access.${access}`);
 
 /** 对端当前状态的说明。在线且能力齐全时返回 undefined。 */
 export function peerProblem(peer: PeerTarget): string | undefined {
@@ -61,7 +59,6 @@ export interface DelegationView {
   /** 目标机名称，未知时用设备 ID。 */
   target?: string;
   base?: string;
-  access?: string;
   /** 状态说明，例如结果不明、离线、取消待确认。 */
   notes: string[];
   pending: { label: string; count: number }[];
@@ -85,7 +82,6 @@ export function describeDelegation(item: DelegationItem, peer?: PeerTarget): Del
     remote,
     target: remote ? (peer?.name ?? delegation.deviceId) : undefined,
     base: shortBase(delegation.base),
-    access: delegation.effectiveAccess && accessLabel(delegation.effectiveAccess),
     notes,
     pending: pendingSummary(item.pending),
     cancellable: open && !delegation.cancelPending,

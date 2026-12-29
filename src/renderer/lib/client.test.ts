@@ -536,17 +536,6 @@ describe("远端 Run", () => {
     client.stop();
   });
 
-  it("协商 agentApproval 后可读写 agent 审批开关，默认普通会话关、super agent 开", async () => {
-    const daemon = new MockDaemon({ features: { agentApproval: true } });
-    const { client } = await connect(daemon);
-    expect(client.features.agentApproval).toBe(true);
-    expect(await client.request({ type: "GetAgentApproval" })).toEqual({ type: "AgentApproval", sessions: false, superAgent: true });
-    expect(await client.request({ type: "SetAgentApproval", sessions: true, superAgent: false }))
-      .toEqual({ type: "AgentApproval", sessions: true, superAgent: false });
-    expect(await client.request({ type: "GetAgentApproval" })).toMatchObject({ sessions: true, superAgent: false });
-    client.stop();
-  });
-
   it("总管设置只改传了的项，null 恢复默认，都没设置时省略整个字段；普通任务不能改", async () => {
     const daemon = new MockDaemon({ features: { plugins: true, superAgentSettings: true }, runtimes: [{ ...runtime, id: "local" }] });
     const manifest = { id: "super-agent", name: "Domo", version: "0.1.0", api: 1 as const, entry: "main.mjs", contributes: { coordinator: true as const } };

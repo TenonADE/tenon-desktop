@@ -1,5 +1,7 @@
 // 任务配置的纯函数：权限、模型和模型选项。界面和发送动作共用。
-import type { DelegationPermissionMode, ModelOptionDescriptor, PermissionMode, Runtime, RuntimeModel, SessionConfig } from "@tenonade/protocol";
+import {
+  defaultPermission, type DelegationPermissionMode, type ModelOptionDescriptor, type PermissionMode, type Runtime, type RuntimeModel, type SessionConfig,
+} from "@tenonade/protocol";
 import { hasMessage, t } from "../i18n";
 
 type SelectOption = Extract<ModelOptionDescriptor, { type: "select" }>;
@@ -10,9 +12,9 @@ export type Mode = PermissionMode | "plan";
 export const modesOf = ({ capabilities }: Runtime): Mode[] =>
   [...capabilities.permissionModes, ...(capabilities.planMode ? ["plan" as const] : [])];
 
-/** 当前生效的方式。没选过且 Agent 没报默认值时为 undefined。 */
+/** 当前这一档。没选过时是 daemon 会补上的默认档，Agent 没有档位时为 undefined。 */
 export const modeOf = (config: SessionConfig, runtime: Runtime): Mode | undefined =>
-  config.planMode ? "plan" : config.permissionMode ?? runtime.capabilities.defaultPermissionMode;
+  config.planMode ? "plan" : config.permissionMode ?? defaultPermission(runtime.capabilities.permissionModes);
 
 /** 进计划模式时保留原来的权限档，方案通过后 daemon 会恢复它。 */
 export const withMode = (mode: Mode | undefined): SessionConfig =>
@@ -69,7 +71,7 @@ export function completeConfig(runtime: Runtime, config: SessionConfig): Session
   return model ? mergeConfig(config, withModel(runtime, config, model.id)) : config;
 }
 
-/** 新对话开始时的配置：沿用 saved。模型已经没有时用 Agent 的默认模型，Agent 没说明就用第一个。 */
+/** 新对话开始时的配置：沿用 saved。模型已经没有时用 Agent 的默认模型，Agent 没说明就用第一个。权限没选过或不支持时留空，由 daemon 按模型定下具体一档。 */
 export function startConfig(runtime: Runtime, saved: SessionConfig = {}): SessionConfig {
   const model = findModel(runtime, saved) ?? activeModel(runtime, {}) ?? listedModels(runtime)[0];
   const { permissionModes, planMode } = runtime.capabilities;

@@ -34,8 +34,9 @@ export function lastAssistant(host: HostState, remotes = host.features.remoteRun
   return runtimeId === undefined ? {} : { runtimeId };
 }
 
-/** 这个 Agent 上次用的整套配置。没记过时用它的默认模型。 */
-export const lastConfig = (runtime: Runtime): SessionConfig => startConfig(runtime, useLastChoices.getState().configs[runtime.id]);
+/** 这个 Agent 上次用的整套配置。没记过的项用 fallback，再没有就用它的默认模型和默认档。 */
+export const lastConfig = (runtime: Runtime, fallback?: SessionConfig): SessionConfig =>
+  startConfig(runtime, { ...fallback, ...useLastChoices.getState().configs[runtime.id] });
 
 /** 只取上次的模型和选项。权限另有规则的地方用。 */
 export function lastModel(runtime: Runtime): SessionConfig {

@@ -4,8 +4,8 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import type { ListRuntimesResult, ListSessionsResult, PeerGrant, PeerIdentity, PluginList, Project } from "@tenonade/protocol";
-import { chooseOption, delayCommand, entry, freePort, git, launchDesktop, openAddComputer, openNewAgent, peerDaemon, send, shot, stop, tenon, withDesktop } from "./desktop";
+import type { ListRuntimesResult, ListSessionsResult, PeerIdentity, PluginList, Project } from "@tenonade/protocol";
+import { entry, freePort, git, launchDesktop, openAddComputer, openNewAgent, peerDaemon, send, shot, stop, tenon, withDesktop } from "./desktop";
 
 const SECRET = "s3cr3t-7x9Q";
 
@@ -59,7 +59,7 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
   });
 });
 
-test("远程执行 · 授权升降档时刷新已打开的 Agent 设置和新对话选择器", async () => {
+test("远程执行 · 授权开关时刷新已打开的 Agent 设置和新对话选择器", async () => {
   await withDesktop("remote-access", async (start, home) => {
     const homeB = join(home, "b");
     mkdirSync(homeB);
@@ -73,38 +73,30 @@ test("远程执行 · 授权升降档时刷新已打开的 Agent 设置和新对
         env: { ...process.env, TENON_HOME: home }, input: invite.toString(), timeout: 20_000,
       });
       const { peerId }: PeerIdentity = tenon(home, "peer", "identity");
-      const grant = (access: PeerGrant["access"]) => tenon(homeB, "peer", "grant", "--access", access, "--", peerId);
+      const grant = (enabled: boolean) => tenon(homeB, "peer", "grant", "--enabled", String(enabled), "--", peerId);
       const page = await start();
       await page.getByRole("button", { name: "设置", exact: true }).click();
       await page.getByRole("button", { name: "Agent", exact: true }).click();
       const group = page.getByRole("region", { name: "其他电脑上的 Agent" }).getByRole("group", { name: "b-host" });
       const toggle = group.getByRole("checkbox");
       await expect(toggle).toBeEnabled();
-      grant("read-only");
-      await expect(toggle).toBeDisabled({ timeout: 3000 });
-      await expect(group).toContainText("对方只给了只读权限");
-      await shot(page, "remote-access-read-only");
-      grant("collaborate");
-      await expect(group).toContainText("要对方给完全权限才能用", { timeout: 3000 });
-      await expect(toggle).toBeDisabled();
-      await shot(page, "remote-access-collaborate");
-      grant("full");
-      await expect(toggle).toBeEnabled({ timeout: 3000 });
-      await expect(group).not.toContainText("要对方给完全权限才能用");
-      await shot(page, "remote-access-full");
+      grant(false);
+      await expect(toggle).toHaveCount(0);
+      await expect(group).toContainText("那台电脑还没允许这台委派任务");
+      await shot(page, "remote-access-off");
+      grant(true);
+      await expect(toggle).toBeEnabled({ timeout: 40_000 });
+      await shot(page, "remote-access-on");
 
       await page.getByRole("button", { name: "返回", exact: true }).click();
       await page.getByRole("button", { name: "新对话", exact: true }).click();
       await page.getByRole("main").locator("button[data-harness]").click();
       const target = page.getByRole("menuitemradio", { name: /^b-host · worker/ });
       await expect(target).toBeEnabled();
-      grant("read-only");
-      await expect(target).toContainText("对方只给了只读权限", { timeout: 3000 });
-      await expect(target).toBeDisabled();
-      await shot(page, "remote-access-picker-read-only");
-      grant("full");
-      await expect(target).toBeEnabled({ timeout: 3000 });
-      await shot(page, "remote-access-picker-full");
+      grant(false);
+      await expect(target).toHaveCount(0);
+      grant(true);
+      await expect(target).toBeEnabled({ timeout: 40_000 });
     } finally {
       await Promise.all(daemons.map(daemon => stop(daemon, "SIGTERM")));
     }
@@ -203,9 +195,6 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
     git(home, "clone", "-q", "--no-local", repo, clone);
     tenon(home, "project", "add", repo);
     const projectB: Project = tenon(homeB, "project", "add", clone);
-    const other = join(homeB, "other");
-    mkdirSync(other);
-    const otherB: Project = tenon(homeB, "project", "add", other);
     const port = await freePort();
     tenon(homeB, "lan", "enable", "--port", String(port));
     const portA = await freePort();
@@ -298,34 +287,8 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
         await expect(settings.getByRole("alert")).toContainText("那台电脑还没允许这台委派任务");
         await allow.click();
         await expect(allow).toBeChecked();
-        await expect(inboundB.getByRole("radio", { name: "完全" })).toBeChecked();
         await expect(inboundB).toContainText("不能把它和系统隔开");
-        await shot(pageB, "peers-b-risk");
-        await inboundB.getByRole("radio", { name: "协作" }).click();
-        await expect(inboundB.getByRole("radio", { name: "协作" })).toBeChecked();
-        const projectGrant = inboundB.getByRole("combobox", { name: "work 的授权" });
-        await chooseOption(pageB, projectGrant, "只读");
-        await expect.poll(() => (tenon(homeB, "peer", "grant", "--", peerA) as PeerGrant).projectOverrides)
-          .toEqual([{ projectId: projectB.id, access: "read-only" }]);
-        // 前一次还没保存完，切换设置分类再改另一个项目，两次限档都要生效。
-        const otherGrant = inboundB.getByRole("combobox", { name: "other 的授权" });
-        await chooseOption(pageB, projectGrant, "和上面一样");
-        await expect(projectGrant).toHaveAttribute("data-value", "__follow__");
-        await delayCommand(pageB, "SetPeerGrant", 1000);
-        await chooseOption(pageB, projectGrant, "只读");
-        await pageB.getByRole("button", { name: "外观", exact: true }).click();
-        await expect(inboundB).toHaveCount(0);
-        await pageB.getByRole("button", { name: "电脑与连接" }).click();
-        await settingsB.getByRole("region", { name: "已连接的电脑" }).getByRole("listitem", { name: "a-host" }).getByRole("button").click();
-        await chooseOption(pageB, otherGrant, "只读");
-        await expect(otherGrant).toHaveAttribute("data-value", "read-only");
-        await expect(projectGrant).toHaveAttribute("data-value", "read-only");
-        expect((tenon(homeB, "peer", "grant", "--", peerA) as PeerGrant).projectOverrides)
-          .toEqual([{ projectId: projectB.id, access: "read-only" }, { projectId: otherB.id, access: "read-only" }]);
-        await chooseOption(pageB, projectGrant, "和上面一样");
-        await chooseOption(pageB, otherGrant, "和上面一样");
-        await expect.poll(() => tenon(homeB, "peer", "grant", "--", peerA))
-          .toMatchObject({ enabled: true, access: "collaborate", projectOverrides: [] });
+        await expect.poll(() => tenon(homeB, "peer", "grant", "--", peerA)).toMatchObject({ enabled: true, access: "full" });
         await shot(pageB, "peers-b-grant");
       } finally {
         await appB.close();
@@ -346,7 +309,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       tenon(home, "delegate", "--from", parent.id, "--id", "check", "--peer", peerB, "--runtime", runtimes[0]!.id,
         "--project", projectB.id, "--task", "需要审批：核对 B 机测试命令");
 
-      // 父卡片直接显示待办，权限、授权和基线在展开区。
+      // 父卡片直接显示待办，权限和基线在展开区。
       const enter = page.getByRole("button", { name: "委派给 Worker · b-host" });
       const card = page.locator("[data-reveal]", { has: enter });
       for (const text of ["等待输入", "待审批 1", "到 b-host 上处理"]) {
@@ -356,7 +319,6 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(details).toHaveAttribute("aria-expanded", "false");
       await details.click();
       await expect(card).toContainText("权限：自动");
-      await expect(card).toContainText("授权：协作");
       await expect(page.getByText(new RegExp(`任务起点.*${head.slice(0, 7)}`))).toBeVisible();
       await details.click();
       await expect(page.getByText("允许读取 B 机的 README.md 吗？")).toHaveCount(0);

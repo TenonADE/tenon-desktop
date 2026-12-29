@@ -216,7 +216,7 @@ export function ApprovalRequest({ item, ...rest }: RequestProps & { item: Approv
       {tool && <ToolDetails tool={tool} roots={roots} />}
       {item.grant && <GrantNote grant={item.grant} />}
       {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}
-      <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id) && (!incomplete || id === "deny" || id === "cancel")).map((id) => ({
+      <Decisions {...rest} options={APPROVAL_ORDER.filter((id) => item.options.includes(id)).map((id) => ({
         id, label: t(`approval.${id}`), run: () => decideApproval(rest.sessionId, item.id, id),
       }))} />
     </Collapsible.Root>
@@ -236,7 +236,7 @@ export function DelegationRequest({ item, ...rest }: RequestProps & { item: Dele
         <p className="selectable text-ui whitespace-pre-wrap text-fg-muted">{item.task}</p>
       </div>
       {incomplete && <p className="text-meta text-fg-muted">{t("relay.incomplete")}</p>}
-      <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).filter(id => !incomplete || id === "deny").map((id) => ({
+      <Decisions {...rest} disabled={rest.disabled || !supported} options={(["allowOnce", "allowSession", "deny"] as const).map((id) => ({
         id, label: t(`approval.${id}`), run: () => decideDelegation(rest.sessionId, delegation.id, id),
         ...(id === "allowSession" ? { title: t("delegation.sessionHint") } : {}),
       }))} />

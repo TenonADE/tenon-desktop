@@ -21,11 +21,9 @@ async function answer(id, turn) {
   const client = await Client.connect(paths().socket, { sessionId: id, runId: turn.runId });
   try {
     const tool = (name, args) => call(client, id, name, args);
-    if (turn.replyFrom) return "已按回复继续";
     if (turn.references || turn.remoteReferences) {
       const sessionId = turn.references?.[0] ?? turn.remoteReferences[0].sessionId;
       const history = await tool("session_reference", { sessionId });
-      if (turn.text.includes("帮我回复")) await tool("session_reference", { sessionId, text: "按第二个方案继续" });
       return "读到 " + history.messages.at(-1).text;
     }
     if (turn.text.endsWith("列出负责项目")) return (await tool("list_projects", {})).map(p => p.name).join("、");

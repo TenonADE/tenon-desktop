@@ -4,7 +4,6 @@ import {
   applyItemDelta,
   canRespondToItem,
   delegationItemStatus,
-  higherPermission,
   isValidBatchResults,
   PROTOCOL_VERSIONS,
   sessionConfigError,
@@ -232,7 +231,7 @@ export class MockDaemon {
   private readonly removed: Project[] = [];
   readonly runtimes: Runtime[];
   globalDelegationTools = true;
-  agentApproval = { sessions: false, superAgent: true };
+  requireApproval = false;
   autoRefreshPercent = 65;
   partners: Partner[] = [];
   private baseInstructions = true;
@@ -691,15 +690,11 @@ export class MockDaemon {
 
     const { runtimeId, remote } = chosen.runtimeId ? { runtimeId: chosen.runtimeId, remote: undefined } : main.session;
     const { permissionMode } = main.session.config;
-    const config = chosen.config ?? (runtimeId === main.session.runtimeId ? main.session.config : permissionMode ? { permissionMode } : {});
+    const config = chosen.config ?? (runtimeId === main.session.runtimeId ? main.session.config : permissionMode && this.runtime(runtimeId).capabilities.permissionModes.includes(permissionMode) ? { permissionMode } : {});
     if (!remote) {
       const runtime = this.runtime(runtimeId);
       const error = sessionConfigError(runtime, config);
       if (error) throw new MockError(error);
-      const parent = permissionMode ?? this.runtimes.find((item) => item.id === main.session.runtimeId)?.capabilities.defaultPermissionMode;
-      if (topic && higherPermission(parent ?? "runtime-default", config.permissionMode ?? runtime.capabilities.defaultPermissionMode ?? "runtime-default")) {
-        throw commandError("PermissionDenied", "话题的权限不能高于主对话");
-      }
     }
     const previous = continueFrom === undefined ? undefined : this.must(continueFrom).session;
     if (previous && previous.topicOf !== sessionId) throw commandError("InvalidArguments", "不是这个 Domo 的话题");
@@ -1413,15 +1408,11 @@ export class MockDaemon {
         return this.injections(command.sessionId);
       }
       case "GetGlobalDelegationTools":
-        return { type: "GlobalDelegationTools", enabled: this.globalDelegationTools };
+        return { type: "GlobalDelegationTools", enabled: this.globalDelegationTools, requireApproval: this.requireApproval };
       case "SetGlobalDelegationTools":
         this.globalDelegationTools = command.enabled;
-        return { type: "GlobalDelegationTools", enabled: command.enabled };
-      case "GetAgentApproval":
-        return { type: "AgentApproval", ...this.agentApproval };
-      case "SetAgentApproval":
-        this.agentApproval = { sessions: command.sessions, superAgent: command.superAgent };
-        return { type: "AgentApproval", ...this.agentApproval };
+        this.requireApproval = command.requireApproval ?? this.requireApproval;
+        return { type: "GlobalDelegationTools", enabled: command.enabled, requireApproval: this.requireApproval };
       case "SetSuperAgentSettings": {
         if (!this.coordinates(this.must(command.sessionId).session.plugins)) throw commandError("Forbidden", "Only users can change settings on Domo sessions");
         if (command.avatar !== undefined) this.setAvatar(command.sessionId, command.avatar);

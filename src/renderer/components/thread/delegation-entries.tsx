@@ -90,7 +90,6 @@ export function DelegationCard({ item, sessionId }: { item: DelegationItem; sess
   const details = [
     permission && t("delegation.permission", { mode: modeLabel(permission) }),
     ask?.decision && t("delegation.decision", { decision: t(`approval.${ask.decision}`) }),
-    view.access && t("delegation.access", { access: view.access }),
     project && !isScratch(project) && `${t("overview.project")} · ${project.name}`,
     delegation.workspace && `${t("delegation.workspace")} · ${delegation.workspace.path}`,
     view.base && `${t("delegation.base")} · ${view.base}`,
