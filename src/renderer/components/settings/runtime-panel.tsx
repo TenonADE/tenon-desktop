@@ -14,7 +14,7 @@ import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import {
-  discoveryHint, discoveryLabel, discoveryOf, formatTime, isUsable, quotaText, quotaTone, urgentWindow, type DiscoveryStatus,
+  discoveryHint, discoveryLabel, discoveryOf, formatTime, isUsable, quotaLabel, quotaText, quotaTone, urgentWindow, type DiscoveryStatus,
 } from "@/lib/runtime-status";
 import { listedModels } from "@/lib/session-config";
 import {
@@ -103,7 +103,7 @@ function ListRight({ runtime }: { runtime: Runtime }) {
     if (urgent.usedRatio !== undefined) {
       return (
         <span className="flex items-center gap-2 text-meta tabular-nums">
-          <span className="text-fg-muted">{urgent.label}</span>
+          <span className="text-fg-muted">{quotaLabel(urgent.label)}</span>
           <Bar ratio={urgent.usedRatio} className="w-14" />
           <span className={cn("font-medium", quotaTone(urgent.usedRatio))}>
             {percent(urgent.usedRatio)}
@@ -239,7 +239,7 @@ function QuotaWindowRow({ window }: { window: QuotaWindow }) {
   return (
     <div className="border-line-subtle py-3 not-first:border-t">
       <div className="flex items-baseline justify-between gap-3 text-ui tabular-nums">
-        <span className="font-medium text-fg">{window.label}</span>
+        <span className="font-medium text-fg">{quotaLabel(window.label)}</span>
         <span className={cn("text-meta", window.usedRatio !== undefined ? cn("font-medium", quotaTone(window.usedRatio)) : "text-fg-muted")}>{quotaText(window)}</span>
       </div>
       {window.usedRatio !== undefined && <Bar ratio={window.usedRatio} className="mt-2" />}

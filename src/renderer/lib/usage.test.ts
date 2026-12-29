@@ -1,25 +1,26 @@
 import type { SessionItem, UsageRecord, UsageRequest } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { costLabel, modelTime, totalOf, turnUsage } from "./usage";
+import { costLabel, requestSpeed, totalOf, turnUsage } from "./usage";
 
 const record = (request: Partial<UsageRequest>, turnId = "t1"): UsageRecord =>
   ({ sessionId: "s", runtimeId: "r", runId: "run", turnId, request: { at: 1, inputTokens: 0, ...request } });
-const tool = (id: string, startedAt?: number, endedAt?: number): SessionItem =>
-  ({ type: "tool", id, turnId: "t1", status: "completed", kind: "execute", title: id, rawInput: null, locations: [], content: [], startedAt, endedAt });
 
 describe("用量合计", () => {
   it("命中率按输入算，写入缓存的算进输入，整轮合计按实际次数计", () => {
     expect(totalOf([
       record({ inputTokens: 10, cacheWriteTokens: 90, cacheReadTokens: 300, outputTokens: 5 }),
       record({ inputTokens: 100, cacheReadTokens: 500, outputTokens: 7, calls: 3 }),
-    ])).toEqual({ requests: 4, input: 200, cached: 800, output: 12, hitRate: 0.8, partialOutput: false });
+    ])).toEqual({ requests: 4, input: 1000, fresh: 200, cached: 800, output: 12, hitRate: 0.8, partialOutput: false });
   });
 
   it("没有报告的数据不当作 0", () => {
     expect(totalOf([])).toBeUndefined();
-    expect(totalOf([record({ inputTokens: 10 })])).toEqual({ requests: 1, input: 10, partialOutput: true });
+    expect(totalOf([record({ inputTokens: 10 })])).toEqual({ requests: 1, input: 10, fresh: 10, partialOutput: true });
     // 没有报告缓存的请求不拉低命中率。
-    expect(totalOf([record({ inputTokens: 100, cacheReadTokens: 100 }), record({ inputTokens: 900 })])!.hitRate).toBe(0.5);
+    expect(totalOf([record({ inputTokens: 100, cacheReadTokens: 100 }), record({ inputTokens: 800 })]))
+      .toMatchObject({ input: 1000, fresh: 900, cached: 100, hitRate: 0.5 });
+    expect(totalOf([record({ inputTokens: 100, cacheReadTokens: 0 }), record({ inputTokens: 800 })]))
+      .toMatchObject({ input: 900, cached: 0, hitRate: 0 });
   });
 });
 
@@ -33,22 +34,36 @@ it("费用标明从什么时候算起，Pi 只算本次运行", () => {
 });
 
 describe("输出速度", () => {
-  const time = { startedAt: 0, endedAt: 20_000 };
+  const fast = record({ outputTokens: 60, durationMs: 1_500, firstTokenMs: 500 });
+  const slow = record({ outputTokens: 60, durationMs: 3_000, firstTokenMs: 0 });
+  const child = record({ outputTokens: 900, durationMs: 900, firstTokenMs: 400, subagent: true });
 
-  it("减去运行工具和等人确认的时间，重叠的只减一次", () => {
-    const approval: SessionItem = {
-      type: "approval", id: "ap", turnId: "t1", parentItemId: "a", status: "answered", prompt: "", options: ["allowOnce", "deny"], startedAt: 5_000, endedAt: 9_000,
-    };
-    const items = [tool("a", 2_000, 6_000), approval, tool("b", 12_000, 15_000), { ...tool("c", 0, 20_000), turnId: "t2" }];
-    expect(modelTime(items, "t1", time)).toBe(10_000);
-    expect(turnUsage([record({ outputTokens: 300 }), record({ outputTokens: 100 }), record({ outputTokens: 999 }, "t2"),
-      record({ inputTokens: 5, subagent: true })], items, "t1", time)).toEqual({ duration: 20_000, output: 400, speed: 40 });
+  it("扣掉等首字的时间后，生成满半秒才计算速度", () => {
+    expect(requestSpeed(fast.request)).toBe(60);
+    expect(requestSpeed(slow.request)).toBe(20);
+    expect(requestSpeed(child.request)).toBe(1800);
+    expect(requestSpeed({ ...child.request, durationMs: 899 })).toBeUndefined();
   });
 
-  it("缺少时间就没有速度，不用整轮耗时代替", () => {
-    const records = [record({ outputTokens: 400 })];
-    expect(turnUsage(records, [], "t1", { startedAt: 0 })).toEqual({ output: 400 });
-    expect(turnUsage(records, [tool("a", 1_000)], "t1", time)).toEqual({ duration: 20_000, output: 400 });
-    expect(turnUsage([record({ inputTokens: 9 })], [], "t1", time)).toEqual({ duration: 20_000 });
+  it("缺少任一计时或没有输出时不计算速度，也不参与合计", () => {
+    for (const change of [{ durationMs: undefined }, { firstTokenMs: undefined }, { outputTokens: undefined },
+      { outputTokens: 0 }, { durationMs: 501 }]) {
+      const invalid = record({ ...fast.request, ...change });
+      expect(requestSpeed(invalid.request)).toBeUndefined();
+      expect(totalOf([invalid, slow])?.speed).toBe(20);
+    }
+    expect(turnUsage([record({ outputTokens: 400 })], "t1", { startedAt: 0, endedAt: 20_000 }))
+      .toEqual({ duration: 20_000, output: 400 });
+  });
+
+  it("按主线生成时间加权，子 Agent 只计入用量", () => {
+    expect(totalOf([fast, slow, child])).toMatchObject({ output: 1020, speed: 30 });
+    expect(totalOf([child])?.speed).toBeUndefined();
+  });
+
+  it("进行中的一轮按已完成的主线请求计算，排除其他轮和子 Agent", () => {
+    const records = [fast, slow, child, record(fast.request, "t2")];
+    expect(turnUsage(records, "t1", { startedAt: 0 })).toEqual({ output: 120, speed: 30 });
+    expect(turnUsage([...records, record({})], "t1")).toEqual({ speed: 30 });
   });
 });

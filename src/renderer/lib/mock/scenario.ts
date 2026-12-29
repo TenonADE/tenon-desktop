@@ -112,7 +112,7 @@ function demoRuntimes(now: number): Runtime[] {
     runtime("rt-claude", "claude", {
       discoveryStatus: "ready", cliVersion: "2.1.0", models: claudeModels, defaultModelId: "opus",
       capabilities: { ...capabilities, quotaReport: true, refreshQuota: true, checkCliUpdate: true, updateCli: true },
-      quota: { windows: [{ id: "5h", label: "5 小时", durationMinutes: 300, usedRatio: 0.4, resetsAt: now + 3 * HOUR, source: "response", updatedAt: now }] },
+      quota: { windows: [{ id: "5h", label: "5 hours", durationMinutes: 300, usedRatio: 0.4, resetsAt: now + 3 * HOUR, source: "response", updatedAt: now }] },
     }),
     runtime("rt-codex", "codex", {
       discoveryStatus: "ready", cliVersion: "0.177.4", models: codexModels,
@@ -800,7 +800,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
         await sleep(500);
         const latest = d.runtime(runtimeId);
         const weekly: QuotaWindow = {
-          id: "weekly", label: "每周", durationMinutes: 10_080, remaining: 27, unit: "requests",
+          id: "weekly", label: "Weekly", durationMinutes: 10_080, remaining: 27, unit: "requests",
           resetsAt: Date.now() + 96 * HOUR, source: "query", updatedAt: Date.now(),
         };
         const windows = [...(latest.quota?.windows ?? []).filter((window) => window.id !== weekly.id), weekly];

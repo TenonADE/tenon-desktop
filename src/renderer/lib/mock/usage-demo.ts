@@ -62,7 +62,7 @@ export function seedUsage(d: MockDaemon): void {
     ...growing(5, 18_400, 6_200, { model: "claude-opus-5-6", inputTokens: 14, cacheWriteTokens: 6_200 }),
     { model: "claude-haiku-5-5", inputTokens: 5_200, cacheReadTokens: 2_100, cacheWriteTokens: 0, subagent: true },
   ] });
-  playTurn(d, claude, { ...second, requests: growing(4, 52_000, 5_100, { model: "claude-opus-5-6", inputTokens: 14, cacheWriteTokens: 5_100 }), report: {
+  playTurn(d, claude, { ...second, requests: growing(4, 52_000, 5_100, { model: "claude-opus-5-6", inputTokens: 14, cacheWriteTokens: 5_100, durationMs: 8_000, firstTokenMs: 500 }), report: {
     contextUsedTokens: 73_600, contextLimitTokens: 200_000, costUsd: 1.284, cacheTtlSeconds: 3_600, context: [
       { name: "System prompt", tokens: 3_100 }, { name: "System tools", tokens: 14_800 }, { name: "MCP tools", tokens: 2_400 },
       { name: "Memory files", tokens: 4_900 }, { name: "Messages", tokens: 48_400 },

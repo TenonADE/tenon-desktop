@@ -1,7 +1,7 @@
 // Tenon 发给 Agent 的工具和说明占了多少上下文。默认收起，展开时才读取，按用途合并。
 import type { SessionInjections } from "@tenonade/protocol";
 import { CaretRightIcon } from "@/components/ui/icons.gen";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { t as translate, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { compact } from "@/lib/usage";
@@ -13,6 +13,18 @@ function purpose({ source, name, kind }: SessionInjections["items"][number], plu
   if (source.startsWith("plugin:")) return pluginOf(source.slice("plugin:".length));
   if (name === "handoff") return translate("injected.handoff");
   return translate(kind === "mcpTool" ? "injected.tools" : "injected.guide");
+}
+
+/** 收起一段内容的小标题，箭头随展开转向。 */
+export function Disclosure({ open, onToggle, children }: { open: boolean; onToggle(): void; children: ReactNode }) {
+  return (
+    <button
+      type="button" aria-expanded={open} onClick={onToggle}
+      className="-mx-1 flex h-6 items-center gap-1 rounded-sm px-1 text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      <CaretRightIcon aria-hidden className={cn("size-icon-sm transition-transform", open && "rotate-90")} />{children}
+    </button>
+  );
 }
 
 export function Injected({ id, className }: { id: string; className?: string }) {
@@ -43,12 +55,7 @@ export function Injected({ id, className }: { id: string; className?: string }) 
   );
   return (
     <div className={cn("text-meta text-fg-muted", className)}>
-      <button
-        type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="-mx-1 flex h-6 items-center gap-1 rounded-sm px-1 outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <CaretRightIcon aria-hidden className={cn("size-icon-sm transition-transform", open && "rotate-90")} />{t("injected.title")}
-      </button>
+      <Disclosure open={open} onToggle={() => setOpen(!open)}>{t("injected.title")}</Disclosure>
       {open && (
         <div className="pt-1 pl-4">
           {failed ? <p role="alert" className="text-status-error">{failed}</p> : !value ? <p>{t("injected.loading")}</p> : (

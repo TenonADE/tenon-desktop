@@ -57,15 +57,15 @@ describe("每轮用时", () => {
     }
   });
 
-  it("缺少结束时间时不补时刻，仍能查看该轮已经报告的输出", () => {
+  it("缺少结束时间时不补时刻，仍能查看该轮已经报告的输出和速度", () => {
     show({ turnTimes: { t: { startedAt: NOW } } });
     const records = vi.spyOn(usageState, "useRecords").mockReturnValue([{
-      sessionId: "s", runtimeId: "a", runId: "r", turnId: "t", request: { at: NOW, inputTokens: 7, outputTokens: 20 },
+      sessionId: "s", runtimeId: "a", runId: "r", turnId: "t", request: { at: NOW, inputTokens: 7, outputTokens: 20, durationMs: 1500, firstTokenMs: 500 },
     }]);
     const html = renderToStaticMarkup(<TurnStats sessionId="s" turnId="t" />);
     records.mockRestore();
     expect(html).not.toContain("<time");
-    expect(html).toContain('aria-label="输出 20 token"');
+    expect(html).toContain('aria-label="输出 20 token · 20 token/秒"');
   });
 
   it("正在回复沿用九点动画，显示已用时间，不提前写完成时间", () => {

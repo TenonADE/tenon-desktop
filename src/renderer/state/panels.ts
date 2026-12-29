@@ -1,5 +1,5 @@
 // 右侧边栏的状态：每个任务各记住打开的标签和宽度，没有任务时按项目记。存在本机，重启后保留。
-import type { JsonValue, OpenPluginPanel, PluginInfo, PluginLink, PluginPanel, Session } from "@tenonade/protocol";
+import type { JsonValue, OpenPluginPanel, PluginInfo, PluginLink, PluginPanel, Session, UsageRecord } from "@tenonade/protocol";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -51,7 +51,7 @@ interface PanelsState {
   places: Record<string, PlaceState>;
   /** 以下只在本次运行有效，键为标签 ID。 */
   badges: Record<string, string>;
-  /** 等着交给面板打开的文件、改动或网址。 */
+  /** 等着交给面板打开的目标。 */
   targets: Record<string, PluginLink[]>;
   /** 整页存下的内容，键为页面 ID。离开再回来时交还给它。 */
   pages: Record<string, JsonValue>;
@@ -183,6 +183,25 @@ export function openPanel(pluginId: string, viewId: string, { target }: { target
   if (target) usePanels.setState(({ targets }) => ({ targets: { ...targets, [tab.id]: [...targets[tab.id] ?? [], target] } }));
   updatePlace(key, () => ({ open: true, active: tab.id, tabs: existing ? tabs : [...tabs, tab] }));
   usePanels.setState({ panelFirst: true });
+}
+
+export function canOpenRequests(state: AppState, sessionId: string): boolean {
+  // 侧聊也有用量弹层，右侧面板却只跟随选中的任务。
+  if (state.selectedId !== sessionId) return false;
+  const host = sessionHost(state, sessionId);
+  if (host?.connection.status !== "open" || !host.features.pluginPanels) return false;
+  const plugin = host.plugins.find(({ manifest }) => manifest.id === "requests");
+  return !!plugin?.builtin && plugin.enabled && plugin.status !== "failed" && panelOf(plugin, "requests")?.kind === "web";
+}
+
+/** 传会话 ID 只打开面板，传用量记录再定位到那次请求。 */
+export function openRequests(source: string | UsageRecord): boolean {
+  const sessionId = typeof source === "string" ? source : source.sessionId;
+  if (!canOpenRequests(useApp.getState(), sessionId)) return false;
+  openPanel("requests", "requests", {
+    target: typeof source === "string" ? undefined : { type: "request", sessionId, runId: source.runId, at: source.request.at },
+  });
+  return true;
 }
 
 /** 这个任务是总管时，它的任务面板。插件停用或没有面板时返回 undefined。 */

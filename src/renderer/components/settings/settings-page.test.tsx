@@ -93,7 +93,7 @@ describe("Agent 一级列表与二级详情", () => {
     const render = (discoveryStatus: Runtime["discoveryStatus"]) => {
       const runtime = makeRuntime({
         harness: "cursor", discoveryStatus,
-        quota: { windows: [{ id: "monthly", label: "每月", usedRatio: 0.75, source: "response", updatedAt: 1 }] },
+        quota: { windows: [{ id: "weekly", label: "Weekly", usedRatio: 0.75, source: "response", updatedAt: 1 }] },
       });
       const host = { ...initialApp.hosts.local, runtimes: [runtime] };
       return renderToStaticMarkup(<RuntimeDetail host={host} runtime={runtime} onBack={() => {}} />);
@@ -103,7 +103,7 @@ describe("Agent 一级列表与二级详情", () => {
     const ready = render("ready");
     expect(ready).toContain('data-mark="cursor"');
     expect(ready).toContain(">Cursor<");
-    expect(ready).toContain("每月");
+    expect(ready).toContain("每周");
     expect(ready).toContain("已用 75%");
   });
 
@@ -114,7 +114,7 @@ describe("Agent 一级列表与二级详情", () => {
       makeRuntime({ id: "r-login", harness: "codex", accountId: "work", discoveryStatus: "not-logged-in", models: [] }),
       makeRuntime({
         id: "r-ready-ratio", harness: "claude", accountId: "default", discoveryStatus: "ready", cliVersion: "2.1.0",
-        quota: { windows: [{ id: "5h", label: "5 小时", usedRatio: 0.82, source: "response", updatedAt: 1 }] },
+        quota: { windows: [{ id: "5h", label: "5 hours", usedRatio: 0.82, source: "response", updatedAt: 1 }] },
       }),
       makeRuntime({
         id: "r-ready-remaining", harness: "agy", accountId: "default", discoveryStatus: "ready",
@@ -140,6 +140,7 @@ describe("Agent 一级列表与二级详情", () => {
     const html = renderToStaticMarkup(<RuntimePanel host={host} onOpen={() => {}} />);
     expect(html).toContain("已发现的 Agent (7)");
     expect(html).toContain("text-status-caution");
+    expect(html).toContain("5 小时");
     expect(html).toContain("82%");
     expect(html).toContain("剩余 120 credits");
     expect(html).toContain("暂无数据");

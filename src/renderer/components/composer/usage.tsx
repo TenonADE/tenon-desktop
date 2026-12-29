@@ -6,6 +6,7 @@ import { sessionRuntime, useApp } from "@/state/store";
 
 export { quotaTone };
 export const percent = (ratio: number) => Math.round(ratio * 100) + "%";
+export const formatSpeed = (speed: number) => speed < 10 ? speed.toFixed(1) : String(Math.round(speed));
 /** 正常档位保持正文默认色，偏高（>70%）和接近用尽（>95%）才改色。 */
 export const tone = (ratio: number) => (ratio > 0.7 ? quotaTone(ratio) : false);
 
