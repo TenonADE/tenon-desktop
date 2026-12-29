@@ -18,14 +18,14 @@ const card: DelegationItem = {
     deviceId: "m", runtimeId: "r", projectId: "p", state: "queued", revision: 0 },
 };
 
-function show(tasks?: BackgroundTask[], items: DelegationItem[] = [], online = true, canStop = true) {
+function show(tasks?: BackgroundTask[], items: DelegationItem[] = [], online = true, canStop = true, live = online) {
   const state = useApp.getInitialState();
   const session: Session = { type: "Session", id: "s", projectId: "p", runtimeId: "r", kind: "main",
     readOnly: false, canDelegate: true, config: {}, background: tasks !== undefined, backgroundTasks: tasks?.length ? tasks : undefined };
   const host = initial.hosts.local;
   state.hosts = { ...initial.hosts, local: { ...host, features: { ...host.features, backgroundTasks: canStop },
     connection: { status: online ? "open" : "reconnecting" } } };
-  state.sessions = { s: { ...emptySlice("s"), session, items, activeTurnId: "reply" } };
+  state.sessions = { s: { ...emptySlice("s"), session, items, activeTurnId: "reply", stream: live ? "live" : "listed" } };
   return renderToStaticMarkup(<BackgroundBar id="s" />);
 }
 
@@ -63,4 +63,6 @@ it("旧端只有提示，离线不计时也不能点", () => {
   expect(offline).toContain("上次同步时，跑测试还在运行");
   expect(offline).not.toMatch(/button|tabular-nums/);
   expect(show([task], [card], false)).toContain("上次同步时，2 项还在运行");
+  // 已重连，但会话还没追平。
+  expect(show([task], [], true, true, false)).toBe(offline);
 });

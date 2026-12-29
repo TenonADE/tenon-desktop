@@ -6,7 +6,7 @@ import { CaretDownIcon, CaretRightIcon, CaretUpIcon, EyeIcon, HourglassMediumIco
   RobotIcon, StopIcon, TerminalWindowIcon } from "@/components/ui/icons.gen";
 import { useT } from "@/i18n";
 import { openDelegation, openSession, stopBackgroundTask } from "@/state/actions";
-import { sessionHost, sessionOnline, useApp, useSlice } from "@/state/store";
+import { sessionHost, sessionLive, useApp, useSlice } from "@/state/store";
 import { Elapsed } from "../thread/elapsed";
 import { Fold } from "../thread/scope";
 
@@ -23,7 +23,8 @@ export function BackgroundBar({ id }: { id: string }) {
   const cards = useApp(useShallow(state => state.sessions[id]?.items.filter((item): item is DelegationItem =>
     item.type === "delegation" && item.delegation.parentSessionId === id &&
     ["queued", "accepted", "running", "awaiting_input"].includes(item.delegation.state)) ?? []));
-  const online = useApp(state => sessionOnline(state, id));
+  // 重连后要等会话追平，之前的清单可能已经过时。
+  const online = useApp(state => sessionLive(state, id));
   const canStop = useApp(state => sessionHost(state, id)?.features.backgroundTasks);
   return session && (session.background || session.backgroundTasks?.length || cards.length > 0)
     ? <BackgroundList key={String(online)} session={session} cards={cards} online={online} canStop={canStop} /> : null;
