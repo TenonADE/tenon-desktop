@@ -51,6 +51,16 @@ export function formatTime(at: number, now = Date.now()): string {
   return new Intl.DateTimeFormat(intlLocale(), sameDay ? time : { month: "short", day: "numeric", ...time }).format(date);
 }
 
+/** daemon 给的额度名称是英文，前面可能带额度池，例如 `codex · 5 hours`。逐段翻译，不认识的保留原文。 */
+export function quotaLabel(label: string): string {
+  return label.split(" · ").map((part) => {
+    const minutes = /^(\d+) minutes$/.exec(part);
+    if (minutes) return t("quota.minutes", { count: Number(minutes[1]) });
+    const key = `quota.label.${part}`;
+    return hasMessage(key) ? t(key) : part;
+  }).join(" · ");
+}
+
 export function quotaText(window: QuotaWindow, now = Date.now()): string {
   const parts: string[] = [];
   if (window.usedRatio !== undefined) parts.push(t("quota.used", { percent: Math.round(window.usedRatio * 100) }));

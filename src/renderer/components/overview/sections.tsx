@@ -18,7 +18,7 @@ import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { hasChanges } from "@/lib/group-timeline";
 import { isCommand, isTask, keepSame, lastEdit, latestPlan, sameCommand, splitCommands, subagentSummary } from "@/lib/overview";
-import { quotaText } from "@/lib/runtime-status";
+import { quotaLabel, quotaText } from "@/lib/runtime-status";
 import { activeModel } from "@/lib/session-config";
 import { changePath, fileChanges, firstLine, stepDetail, type FileChange } from "@/lib/steps";
 import { openDelegation, openSession } from "@/state/actions";
@@ -138,7 +138,7 @@ function Info({ sessionId }: { sessionId: string }) {
           value={window.usedRatio === undefined ? window.remaining !== undefined && t("quota.remaining", { amount: `${window.remaining} ${window.unit ?? ""}`.trim() })
             : <><Bar ratio={window.usedRatio} className="w-10" /><span className={cn(tone(window.usedRatio))}>{percent(window.usedRatio)}</span></>}
         >
-          {`${t("usage.quota")} · ${window.label}`}
+          {`${t("usage.quota")} · ${quotaLabel(window.label)}`}
         </Row>
       ))}
     </Section>

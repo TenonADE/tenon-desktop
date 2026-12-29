@@ -1,7 +1,7 @@
 import type { McpForm, Runtime } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { fieldError, formContent } from "./mcp-form";
-import { discoveryHint, quotaText, quotaTone, runtimeDetail, turnErrorText, urgentWindow } from "./runtime-status";
+import { discoveryHint, quotaLabel, quotaText, quotaTone, runtimeDetail, turnErrorText, urgentWindow } from "./runtime-status";
 import { updateFailureTask } from "./update-task";
 
 const now = new Date(2026, 11, 20, 9, 0).getTime();
@@ -27,6 +27,11 @@ describe("Runtime 状态", () => {
       .toBe("已用 40% · 14:30 恢复");
     expect(quotaText({ id: "w", label: "每周", remaining: 0, unit: "requests", resetsAt: at(24, 8), source: "query", updatedAt: now }, now))
       .toBe("剩余 0 requests · 12月24日 08:30 恢复");
+  });
+
+  it("额度名称按语言显示，保留模型和额度池，不认识的不动", () => {
+    expect(["5 hours", "Opus weekly", "codex · 5 hours", "GPT-6 · 60 minutes", "Gemini · Daily", "seven_day_new"].map(quotaLabel))
+      .toEqual(["5 小时", "Opus 每周", "codex · 5 小时", "GPT-6 · 60 分钟", "Gemini · Daily", "seven_day_new"]);
   });
 
   it("额度 3 档颜色按 ≤70%、>70% 且 ≤95%、>95% 划分", () => {

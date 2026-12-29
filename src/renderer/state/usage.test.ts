@@ -71,7 +71,7 @@ it("新增后仍只留 daemon 保留的条数，最早一轮按新的边界判�
   });
   unwatch = watchUsage(id);
   await vi.waitFor(() => expect(outputs(id)).toHaveLength(KEPT_REQUESTS));
-  const output = (turnId: string) => turnUsage(useUsageState.getState().records[id]!, [], turnId, {}).output;
+  const output = (turnId: string) => turnUsage(useUsageState.getState().records[id]!, turnId).output;
   expect(output("t1")).toBe(2);
   report(id, 7);
   await vi.waitFor(() => expect(outputs(id)![0]).toBe(7));

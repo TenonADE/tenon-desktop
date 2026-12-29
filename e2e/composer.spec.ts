@@ -233,7 +233,7 @@ test("模拟 daemon · 上下文和额度：百分比常驻，点开看明细", 
     const details = page.getByRole("dialog");
     await expect(details).toContainText("46K / 200K");
     await expect(details).toContainText("Claude 额度");
-    await expect(details).toContainText(/5 小时.*已用 40% · .+ 恢复/);
+    await expect(details).toContainText(/5 小时40%.+ 恢复/);
     await expect(details).toContainText("更新于");
     await page.keyboard.press("Escape");
     // 没有上报过的任务不显示。
