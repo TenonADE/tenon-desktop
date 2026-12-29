@@ -366,7 +366,7 @@ describe("跨机能力协商", () => {
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, logExport: false, superAgentSettings: false,
-      topics: false, questionBatches: false, remoteMessages: false, backgroundTasks: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false, favoriteModels: false, projectPlugins: false, proxySettings: false,
+      topics: false, questionBatches: false, remoteMessages: false, backgroundTasks: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false, favoriteModels: false, projectPlugins: false, proxySettings: false, sessionDeletion: false,
     });
     await expect(client.request({ type: "StopBackgroundTask", sessionId: "s", taskId: "job" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -379,7 +379,7 @@ describe("跨机能力协商", () => {
       { type: "UpdateDevice", name: "a" }, { type: "UpdateProject", projectId: "p", icon: null }, { type: "UpdateProject", projectId: "p", pluginIds: ["memory"] as string[] },
       { type: "ListImportableSessions", projectId: "p" }, { type: "ImportSession", projectId: "p", runtimeId: "r", nativeSessionId: "s" },
       { type: "GetProxySettings" }, { type: "SetProxySettings", system: false },
-      { type: "SearchMessages", query: "a", limit: 1 }, { type: "SetSuperAgentSettings", sessionId: "s", agentApproval: null }] as const) {
+      { type: "SearchMessages", query: "a", limit: 1 }, { type: "SetSuperAgentSettings", sessionId: "s", agentApproval: null }, { type: "DeleteSession", sessionId: "s" }] as const) {
       await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
     }
     expect(old.received.some((m) => m.type === "Request")).toBe(false);
@@ -397,7 +397,7 @@ describe("跨机能力协商", () => {
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, logExport: false, superAgentSettings: false,
-      topics: false, questionBatches: false, remoteMessages: false, backgroundTasks: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false, favoriteModels: false, projectPlugins: false, proxySettings: false,
+      topics: false, questionBatches: false, remoteMessages: false, backgroundTasks: false, sessionActivity: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false, favoriteModels: false, projectPlugins: false, proxySettings: false, sessionDeletion: false,
     });
     const peer: PeerTarget = { type: "PeerTarget", peerId: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", deviceId: "b", name: "b", state: "online", outboundEnabled: true };
     partial.broadcast({ type: "PeerUpdated", peer });

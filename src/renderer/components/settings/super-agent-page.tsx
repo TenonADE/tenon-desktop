@@ -25,6 +25,7 @@ import { leaveRoleDraft, ROLE_LIMIT, roleChanged, roleValue, setRoleDraft, useRo
 import { useShell } from "@/state/shell";
 import { pluginName, sessionPlace, supportsAvatar, useApp, useSessionAvatar, useSlice, type HostState } from "@/state/store";
 import { canRefreshContext, useUsageState } from "@/state/usage";
+import { DeleteDomoSection } from "./delete-domo-dialog";
 import { SettingsGroup, SettingsRow } from "./group";
 
 /** 回车或失焦保存，Esc 还原。空白不保存。 */
@@ -298,6 +299,7 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
           <ManagedProjects id={id} host={host} online={online} bindings={bindings} />
           <RoleInstructions id={id} supported={supported} online={online} />
           <More id={id} host={host} online={online} bindings={bindings} />
+          <DeleteDomoSection id={id} host={host} online={online} />
         </div>
       </div>
     </section>
