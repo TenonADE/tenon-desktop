@@ -308,7 +308,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
                 <DelegatedFrom sessionId={sessionId} />
               </div>
             }
-            ListFooterComponent={<div className="tn-lane">{!blank && <TurnStatus sessionId={sessionId} />}</div>}
+            ListFooterComponent={<div className="tn-lane">{!blank && !places.at(-1)?.live && <TurnStatus sessionId={sessionId} />}</div>}
           />
         </div>
         {blank && !(from && live) && <Blank sessionId={sessionId} />}

@@ -7,7 +7,7 @@ import { useApp } from "@/state/store";
 import * as usageState from "@/state/usage";
 import { hourMinute } from "@/lib/ago";
 import { ThreadContext } from "./scope";
-import { StepTime } from "./steps";
+import { StepsRow, StepTime } from "./steps";
 import type { TurnEndItem } from "@/lib/group-timeline";
 import { TurnEnd } from "./turn-end";
 import { TurnStats } from "./turn-stats";
@@ -68,11 +68,11 @@ describe("每轮用时", () => {
     expect(html).toContain('aria-label="输出 20 token · 20 token/秒"');
   });
 
-  it("正在回复沿用九点动画，显示已用时间，不提前写完成时间", () => {
+  it("正在回复时写明状态和已用时间，不提前写完成时间", () => {
     show({ activeTurnId: "t", items: [{ ...reply, status: "running" } as SessionItem], turnTimes: { t: { startedAt: NOW - 9_420_000 } } });
     const html = renderToStaticMarkup(<TurnStatus sessionId="s" />);
-    expect(html).toContain("tn-nine");
-    expect(html.replace(/<[^>]*>/g, "")).toBe("2 小时 37 分 · 处理中");
+    expect(html).toContain('data-run="thinking"');
+    expect(html.replace(/<[^>]*>/g, "")).toBe("正在回复2 小时 37 分");
     expect(html).not.toContain("<time");
   });
 
@@ -127,5 +127,14 @@ describe("步骤用时", () => {
   it("已结束却没有结束时间，或没有开始时间时不写", () => {
     expect(time({ startedAt: NOW - 5_000 }, "cancelled")).toBe("");
     expect(time({ endedAt: NOW })).toBe("");
+  });
+  it("两步之间还会继续时接着走，过程行只写正在做的事，做完才合并", () => {
+    const step = (id: string, status = "completed") => ({ type: "tool", id, turnId: "t", status, kind: "execute", title: id, command: id, rawInput: null, locations: [], content: [], startedAt: NOW - 9_000, ...(status === "completed" && { endedAt: NOW - 4_000 }) });
+    const row = (live: boolean, ...steps: unknown[]) => renderToStaticMarkup(
+      <ThreadContext value={{ sessionId: "s", hold: () => {}, liveTurns: [] }}><StepsRow item={{ type: "steps", id: "steps:a", steps: steps as never }} live={live} /></ThreadContext>);
+    const plain = (html: string) => html.replace(/<[^>]*>/g, "");
+    expect(plain(row(true, step("ls"), step("pwd", "running")))).toBe("正在运行pwd9 秒");
+    expect(plain(row(true, step("ls"), step("pwd")))).toBe("正在处理9 秒");
+    expect(plain(row(false, step("ls"), step("pwd")))).toBe("运行了 2 条命令×25 秒");
   });
 });

@@ -75,70 +75,82 @@ export function stepParts(step: StepItem, root?: FileRoots, waiting = false, cha
 /** 一步的完整说法，例如“正在运行 pnpm test”。 */
 export const stepText = (step: StepItem, root?: FileRoots, waiting = false) => stepParts(step, root, waiting).filter(Boolean).join(" ");
 
-/** 摘要里的一段，改动的增减数单独给出以便着色。 */
-export interface SummaryPart {
+export type StepAction = "edit" | "execute" | "read" | "other";
+
+/** 摘要里的一个动作。text 是完整说法，悬停和读屏时用。 */
+export interface StepGroup {
+  action: StepAction;
+  count: number;
   text: string;
   additions?: number;
   deletions?: number;
 }
 
 export interface StepsSummary {
-  parts: SummaryPart[];
-  /** 最多三种，不重复，按首次出现的顺序。思考不算，除非只有思考。 */
-  icons: ToolKind[];
-  /** 最近一个还没结束的步骤。 */
-  current?: StepItem;
+  /** 做完的步骤按动作合并，固定按改、运行、看、其他的顺序。 */
+  groups: StepGroup[];
+  /** 写成文字的一步，只有一次工具调用时才有。 */
+  step?: StepItem;
+  failed: number;
+  /** 只有思考时的说法。 */
+  thought?: string;
 }
 
 const FILE_KINDS = ["edit", "delete", "move"] as const;
 
+export const lineTotals = (tools: readonly ToolItem[]) => {
+  const diffs = tools.flatMap(diffsOf);
+  return diffs.length === 0 ? {} : {
+    additions: diffs.reduce((sum, diff) => sum + diff.additions, 0),
+    deletions: diffs.reduce((sum, diff) => sum + diff.deletions, 0),
+  };
+};
+
+/** 同一个文件只算一次，没给路径的每次算一个。 */
+const fileCount = (tools: readonly ToolItem[]) =>
+  new Set(tools.flatMap(pathsOf)).size + tools.filter((tool) => pathsOf(tool).length === 0).length;
+
+/** 做完的一段步骤怎么写成一行。 */
 export function summarizeSteps(steps: readonly StepItem[]): StepsSummary {
-  const tools = steps.filter((step): step is ToolItem => step.type === "tool" && !stepRunning(step));
+  const failed = steps.filter((step) => step.status === "failed").length;
+  const tools = steps.filter((step) => step.type === "tool");
+  if (tools.length === 1) return { groups: [], step: tools[0]!, failed };
+  if (tools.length === 0) {
+    const title = steps.length === 1 && stepDetail(steps[0]!);
+    return { groups: [], failed, thought: title ? `${t("steps.did.think")} · ${title}` : t("steps.thought") };
+  }
+
   const of = (kind: ToolKind) => tools.filter((tool) => kindOf(tool) === kind);
-  const parts: SummaryPart[] = [];
-  const add = (key: "steps.commands" | "steps.searches" | "steps.reads" | "steps.fetches", count: number) => {
-    if (count > 0) parts.push({ text: t(key, { count }) });
+  const groups: StepGroup[] = [];
+  const add = (action: StepAction, count: number, texts: string[], lines = {}) => {
+    if (count > 0) groups.push({ action, count, text: texts.join(" · "), ...lines });
   };
 
-  add("steps.commands", of("execute").length);
-  for (const kind of FILE_KINDS) {
-    // 失败和取消的编辑没有改动文件，只计入失败数。
-    const done = of(kind).filter((tool) => tool.status === "completed");
-    if (done.length === 0) continue;
+  // 失败和取消的编辑没有改动文件，只计入失败数。
+  const edits = FILE_KINDS.map((kind) => ({ kind, done: of(kind).filter((tool) => tool.status === "completed") })).filter(({ done }) => done.length > 0);
+  const edited = edits.flatMap(({ done }) => done);
+  add("edit", fileCount(edited), edits.map(({ kind, done }) => {
     const names = [...new Set(done.flatMap(pathsOf))].map(baseName);
     const shown = joinList(names.slice(0, 2));
-    const files = names.length > 2 ? t("steps.moreFiles", { files: shown, count: names.length - 2 })
-      : shown || t("steps.someFiles", { count: done.length });
-    const diffs = done.flatMap(diffsOf);
-    parts.push({
-      text: t(`steps.files.${kind}`, { files }),
-      ...(diffs.length > 0 ? {
-        additions: diffs.reduce((sum, diff) => sum + diff.additions, 0),
-        deletions: diffs.reduce((sum, diff) => sum + diff.deletions, 0),
-      } : {}),
+    return t(`steps.files.${kind}`, {
+      files: names.length > 2 ? t("steps.moreFiles", { files: shown, count: names.length - 2 }) : shown || t("steps.someFiles", { count: done.length }),
     });
-  }
-  const reads = of("read");
-  add("steps.reads", new Set(reads.flatMap(pathsOf)).size + reads.filter((tool) => pathsOf(tool).length === 0).length);
-  add("steps.searches", of("search").length);
-  add("steps.fetches", of("fetch").length);
-  // Tenon 的工具写出前两种，其余和别的工具一起计数。
-  const named = Map.groupBy(of("other"), labelOf);
-  const shown = [...named].filter(([label]) => label).slice(0, 2);
-  for (const [label, { length: count }] of shown) parts.push({ text: count > 1 ? t("steps.times", { name: label!, count }) : label! });
-  const others = [...of("other").filter((tool) => !shown.some(([label]) => label === labelOf(tool))), ...of("switch_mode")];
-  if (others.length === 1) parts.push({ text: t("steps.otherOne", { title: stepDetail(others[0]!) }) });
-  if (others.length > 1) parts.push({ text: t("steps.others", { count: others.length }) });
+  }), lineTotals(edited));
 
-  const failed = steps.filter((step) => step.status === "failed").length;
-  if (failed > 0) parts.push({ text: t("steps.failed", { count: failed }) });
-  const current = steps.findLast(stepRunning);
-  if (parts.length === 0 && !current) {
-    const title = steps.length === 1 && stepDetail(steps[0]!);
-    parts.push(...(title ? [{ text: t("steps.did.think") }, { text: title }] : [{ text: t("steps.thought") }]));
-  }
-  const kinds = [...new Set(steps.map(kindOf))].filter((kind) => kind !== "think").slice(0, 3);
-  return { parts, icons: kinds.length > 0 ? kinds : ["think"], ...(current ? { current } : {}) };
+  const commands = of("execute").length;
+  add("execute", commands, [t("steps.commands", { count: commands })]);
+
+  const looks = [["steps.reads", fileCount(of("read"))], ["steps.searches", of("search").length], ["steps.fetches", of("fetch").length]] as const;
+  add("read", looks.reduce((sum, [, count]) => sum + count, 0), looks.filter(([, count]) => count > 0).map(([key, count]) => t(key, { count })));
+
+  const others = [...of("other"), ...of("think"), ...of("switch_mode")];
+  const named = Map.groupBy(others, labelOf);
+  const unnamed = named.get(undefined)?.length ?? 0;
+  add("other", others.length, [
+    ...[...named].flatMap(([label, { length: count }]) => label ? [count > 1 ? t("steps.times", { name: label, count }) : label] : []),
+    ...(unnamed > 0 ? [t("steps.others", { count: unnamed })] : []),
+  ]);
+  return { groups, failed };
 }
 
 /** 一段步骤从什么时候算起：第一步开始的时刻，往后推掉等用户批准的时间。同时在等的几步只算一次。 */
@@ -155,16 +167,28 @@ export function stepsSince(steps: readonly StepItem[], decidedAt: Readonly<Recor
   return since;
 }
 
-/** 当前这一轮正在做什么，取最后一个还没结束的条目。 */
-export function currentActivity(items: readonly SessionItem[], turnId: string): string | ToolItem {
-  const item = items.findLast((entry) => entry.turnId === turnId && entry.status === "running" && entry.type !== "delegation");
+/** 进行中的几种状态，各有自己的颜色。 */
+export type RunState = "starting" | "thinking" | "tool" | "agent" | "waiting";
+
+export function runState(step: StepItem | undefined, waiting = false): RunState {
+  if (waiting) return "waiting";
+  if (step?.type !== "tool") return "thinking";
+  return step.title === "wait_agent" ? "agent" : "tool";
+}
+
+/** 这一轮最后一个还没结束的条目。 */
+export const currentItem = (items: readonly SessionItem[], turnId: string) =>
+  items.findLast((entry) => entry.turnId === turnId && entry.status === "running" && entry.type !== "delegation");
+
+/** 没有写在过程行里时，这一轮正在做什么。 */
+export function activityOf(item: SessionItem | undefined): { state: RunState; text: string } {
   switch (item?.type) {
-    case "tool": return item;
-    case "reasoning": return t("steps.doing.think");
-    case "agentMessage": return t("steps.replying");
-    case "subagent": return t("steps.subagentWorking");
-    case "compaction": return t("compaction.running");
-    default: return t("steps.working");
+    case "tool": return { state: runState(item), text: stepText(item) };
+    case "reasoning": return { state: "thinking", text: stepVerb(item) };
+    case "agentMessage": return { state: "thinking", text: t("steps.replying") };
+    case "subagent": return { state: "agent", text: t("steps.subagentWorking") };
+    case "compaction": return { state: "thinking", text: t("compaction.running") };
+    default: return { state: "thinking", text: t("steps.working") };
   }
 }
 

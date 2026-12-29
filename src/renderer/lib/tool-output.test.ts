@@ -86,7 +86,7 @@ describe("Tenon 工具的标题与展开内容", () => {
     const search = call("memory_search", { keyword: "日志" }, plugin([{ id: "debug", lines: ["记录日志", "查看日志"] }]));
     expect(stepText(search)).toBe("搜索记忆 “日志” · 1 条");
     expect(toolSections(search)).toEqual([{ type: "list", rows: [{ title: "debug", text: "记录日志\n查看日志" }] }]);
-    expect(summarizeSteps([read, search]).parts).toEqual([{ text: "查看记忆" }, { text: "搜索记忆" }]);
+    expect(summarizeSteps([read, search]).groups).toEqual([{ action: "other", count: 2, text: "查看记忆 · 搜索记忆" }]);
     expect(stepText({ ...search, status: "running", content: [] })).toBe("搜索记忆 “日志”");
   });
 

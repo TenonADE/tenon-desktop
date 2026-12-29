@@ -19,7 +19,7 @@ import { StepsRow } from "./steps";
 import { TopicProposal, TopicResult } from "./topic-entries";
 import { ErrorCard, TurnEnd } from "./turn-end";
 
-type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string };
+type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string; live?: boolean | undefined };
 
 const entryRegistry: { [K in Exclude<ThreadItem["type"], "turnEnd" | "userMessage">]: ComponentType<EntryProps<K>> } = {
   reply: ReplyEntry,
@@ -62,10 +62,12 @@ export interface RowPlace {
   bare?: boolean;
   /** 这一行前面写日期，值是当天零点。 */
   day?: number;
+  /** 消息流末尾还没做完的一段步骤，由它显示这一轮正在做什么。 */
+  live?: boolean;
 }
 
 /** 消息流的一行。一轮的内容各占一行，长对话才能只渲染看得见的部分；底、圆角和阴影由 .tn-card 拼成完整的一张卡。 */
-export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, last, bare, day }: RowPlace & { item: ThreadItem; sessionId: string }) {
+export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, last, bare, day, live }: RowPlace & { item: ThreadItem; sessionId: string }) {
   useT();
   const card = (body: ReactNode) => (
     <div data-first={!previous || undefined} data-last={last || undefined} className={cn(
@@ -87,12 +89,12 @@ export const ThreadRow = memo(function ThreadRow({ item, sessionId, previous, la
       <MessageEntry item={item} sessionId={sessionId} wrapCard={bare ? undefined : card} />
     </div>
   );
-  const Entry = entryRegistry[item.type] as ComponentType<{ item: ThreadItem; sessionId: string }>;
-  const entry = <Entry item={item} sessionId={sessionId} />;
+  const Entry = entryRegistry[item.type] as ComponentType<{ item: ThreadItem; sessionId: string; live?: boolean | undefined }>;
+  const entry = <Entry item={item} sessionId={sessionId} live={live} />;
   return (
     <div className={cn("tn-lane", !previous && "pt-2")}>
       {day !== undefined && <div className="pb-2"><WallNote>{dayText(day)}</WallNote></div>}
       {bare ? entry : card(entry)}
     </div>
   );
-}, (a, b) => a.sessionId === b.sessionId && a.previous === b.previous && a.last === b.last && a.bare === b.bare && a.day === b.day && sameRow(a.item, b.item));
+}, (a, b) => a.sessionId === b.sessionId && a.previous === b.previous && a.last === b.last && a.bare === b.bare && a.day === b.day && a.live === b.live && sameRow(a.item, b.item));

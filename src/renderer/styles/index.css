@@ -20,6 +20,9 @@
   --text-ui: var(--tn-type-ui);
   --text-ui--line-height: var(--tn-type-ui-line);
   --text-ui--font-weight: var(--tn-type-ui-weight);
+  --text-steps: var(--tn-type-steps);
+  --text-steps--line-height: var(--tn-type-steps-line);
+  --text-steps--font-weight: var(--tn-type-steps-weight);
   --text-meta: var(--tn-type-meta);
   --text-meta--line-height: var(--tn-type-meta-line);
   --text-meta--font-weight: var(--tn-type-meta-weight);
@@ -111,6 +114,7 @@
   --color-status-success: var(--tn-status-success);
   --color-status-success-surface: var(--tn-status-success-surface);
   --color-status-interrupted: var(--tn-status-interrupted);
+  --color-status-tool: var(--tn-status-tool);
   --color-status-background: var(--tn-status-background);
   --color-status-starting: var(--tn-status-starting);
   --color-status-unread: var(--tn-status-unread);

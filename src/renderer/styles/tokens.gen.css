@@ -92,6 +92,7 @@
   --tn-status-caution: #8c6500; /** 额度偏高提醒（>70%） */
   --tn-status-normal: #2062a4; /** 额度正常（≤70%） */
   --tn-status-running: #2f7ff0; /** 正在跑、未读 */
+  --tn-status-tool: #1f9d8a; /** 在等命令或工具的结果 */
   --tn-status-background: #8069dc; /** 后台工作 */
   --tn-status-error: #b82c26; /** 失败、删除 */
   --tn-status-error-solid: #bd2f28; /** 危险按钮的底，上面放白字 */
@@ -122,6 +123,9 @@
   --tn-type-ui: 13px;
   --tn-type-ui-weight: 400;
   --tn-type-ui-line: 1.4;
+  --tn-type-steps: 13px;
+  --tn-type-steps-weight: 400;
+  --tn-type-steps-line: 1.4;
   --tn-type-meta: 12px;
   --tn-type-meta-weight: 400;
   --tn-type-meta-line: 1.4;
@@ -151,6 +155,7 @@
   --tn-type-title: 14px;
   --tn-type-body: 13px;
   --tn-type-ui: 12px;
+  --tn-type-steps: 12px;
   --tn-type-meta: 11px;
   --tn-type-code: 11px;
   --tn-type-micro: 10px;
@@ -174,6 +179,7 @@
   --tn-type-title: 17px;
   --tn-type-body: 16px;
   --tn-type-ui: 15px;
+  --tn-type-steps: 15px;
   --tn-type-meta: 13px;
   --tn-type-code: 13px;
   --tn-type-micro: 12px;
@@ -246,6 +252,7 @@
     --tn-status-caution: #e5b83b;
     --tn-status-normal: #93c2f7;
     --tn-status-running: #5b9dff;
+    --tn-status-tool: #2fb8a3;
     --tn-status-background: #a897f5;
     --tn-status-error: #ff8d85;
     --tn-status-error-solid: #cf3f38;

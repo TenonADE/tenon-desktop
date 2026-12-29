@@ -2,7 +2,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ToolKind } from "@tenonade/protocol";
 import {
-  ArrowsLeftRightIcon, LightbulbIcon, CaretRightIcon, CaretUpIcon, FileArrowRightIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
+  ArrowsLeftRightIcon, LightbulbIcon, CaretRightIcon, CaretUpIcon, EyeIcon, FileArrowRightIcon, FileTextIcon, FileXIcon, FolderOpenIcon, GlobeIcon, MagnifyingGlassIcon,
   PencilSimpleIcon, TerminalWindowIcon, WrenchIcon,
   type Icon as IconType,
 } from "@/components/ui/icons.gen";
@@ -12,7 +12,7 @@ import { openTarget } from "@/state/panels";
 import { cn } from "@/lib/cn";
 import type { StepItem, StepsItem } from "@/lib/group-timeline";
 import { projectPath, workspacePath } from "@/lib/file-refs";
-import { elapsedText, kindOf, stepFiles, stepParts, stepRunning, stepsSince, stepText, stepVerb, summarizeSteps, thoughtParts } from "@/lib/steps";
+import { elapsedText, kindOf, lineTotals, runState, stepFiles, stepParts, stepRunning, stepsSince, stepText, stepVerb, summarizeSteps, thoughtParts, type StepAction, type StepGroup } from "@/lib/steps";
 import { tenonView, toolSections } from "@/lib/tool-output";
 import { tenonToolName } from "@/lib/tenon-tools";
 import { sessionHost, useApp, useSlice } from "@/state/store";
@@ -21,6 +21,7 @@ import { Elapsed } from "./elapsed";
 import { StepPaths, useCanOpen } from "./file-link";
 import { Markdown } from "./markdown";
 import { foldRowsClass, OpenCaret, openRowClass, RowTrigger } from "./row";
+import { RunMark } from "./run-mark";
 import { Fold, ThreadContext, useAwaiting, useExpanded, useFileRoots } from "./scope";
 import { ScrollBox } from "./scroll-box";
 import { Block, blockPre, DiffCount, ToolSections, useToolChat } from "./sections";
@@ -52,26 +53,49 @@ export function ToolIcon({ kind, failed = false, className }: { kind: ToolKind; 
   );
 }
 
+/** 收起时四个动作的图标，和展开后每一步的图标各用各的。 */
+const ACTIONS: Record<StepAction, [icon: IconType, tone: string]> = {
+  edit: [PencilSimpleIcon, "text-tool-edit"],
+  execute: [TerminalWindowIcon, "text-tool-exec"],
+  read: [EyeIcon, "text-tool-read"],
+  other: [WrenchIcon, "text-tool-other"],
+};
+
+/** 一个动作的胶囊，只做一次时不写次数。 */
+function ActionPill({ group: { action, count, text, additions, deletions } }: { group: StepGroup }) {
+  const [Icon, tone] = ACTIONS[action];
+  return (
+    <Tooltip content={text}>
+      <span className="flex h-full shrink-0 items-center gap-1 rounded-full bg-field px-2 tabular-nums">
+        <span className="sr-only">{text}</span>
+        <Icon data-action className={cn("size-icon-sm", tone)} />
+        {count > 1 && <span aria-hidden className="text-fg"><span className="text-fg-subtle">×</span>{count}</span>}
+        {additions !== undefined && <DiffCount additions={additions} deletions={deletions!} />}
+      </span>
+    </Tooltip>
+  );
+}
+
 const MONO: ReadonlySet<ToolKind> = new Set(["read", "edit", "delete", "move", "search", "execute"]);
 const CHANGES: ReadonlySet<ToolKind> = new Set(["edit", "delete", "move"]);
 
 /** 不到这么久不写用时。 */
 const LONG_STEP = 1000;
 
-/** 一步或一段步骤的用时，从第一步开始到最后一步结束，等批准的时间不算。 */
-export function StepTime({ steps }: { steps: readonly StepItem[] }) {
+/** 一步或一段步骤的用时，从第一步开始到最后一步结束，等批准的时间不算。live 表示还会继续，两步之间也接着走。 */
+export function StepTime({ steps, live = false }: { steps: readonly StepItem[]; live?: boolean }) {
   const since = useSlice(useContext(ThreadContext).sessionId, (slice) => stepsSince(steps, slice.decidedAt));
   if (since === undefined) return null;
   const current = steps.findLast(stepRunning);
-  if (current) return current.status === "running" ? <Elapsed since={since} from={LONG_STEP} /> : null;
+  if (current || live) return current?.status !== "pending" ? <Elapsed since={since} from={LONG_STEP} /> : null;
   if (steps.at(-1)!.endedAt === undefined) return null;
   const ms = Math.max(...steps.map(({ endedAt = 0 }) => endedAt)) - since;
   return ms >= LONG_STEP ? elapsedText(ms) : null;
 }
 
 /** 行尾靠右的用时。 */
-const RowTime = ({ steps, waiting }: { steps: readonly StepItem[]; waiting: boolean }) => (
-  <span data-step-time className="ml-auto shrink-0 pl-1 text-meta tabular-nums text-fg-subtle empty:hidden">{!waiting && <StepTime steps={steps} />}</span>
+const RowTime = ({ steps, waiting, live = false }: { steps: readonly StepItem[]; waiting: boolean; live?: boolean }) => (
+  <span data-step-time className="ml-auto shrink-0 pl-1 text-meta tabular-nums text-fg-subtle empty:hidden">{!waiting && <StepTime steps={steps} live={live} />}</span>
 );
 
 /** 思考的正文，直接接在这一行下面。颜色要盖过 .prose-tn 自带的。 */
@@ -163,60 +187,77 @@ function Step({ step, roots, waiting }: { step: StepItem; roots: string[]; waiti
   );
 }
 
-/** 摘要和轮次状态共用。文件名与目录分开截断。 */
-export function CurrentStep({ step, roots, waiting = false }: { step: StepItem; roots: string[]; waiting?: boolean }) {
-  const files = stepFiles(step);
-  if (!files.length) return step.type === "tool" ? stepText(step, roots, waiting) : stepVerb(step);
+/** 正在做的一步，两步之间没有。 */
+function LiveStep({ step, roots, waiting }: { step: StepItem | undefined; roots: string[]; waiting: boolean }) {
+  const t = useT();
+  const files = step ? stepFiles(step) : [];
+  const [verb, detail] = !step ? [t("steps.working")] : step.type === "tool" ? stepParts(step, roots, waiting) : [stepVerb(step)];
   return (
-    <span className="flex min-w-0">
-      <span className="shrink-0 whitespace-pre">{stepVerb(step, waiting)} </span>
-      <StepPaths files={files} roots={roots} />
-    </span>
+    <>
+      <RunMark state={runState(step, waiting)} />
+      <span className={cn("shrink-0 font-semibold", waiting ? "text-status-waiting" : "text-fg")}>{verb}</span>
+      {detail && (
+        <span className={cn("min-w-0", files.length ? "flex" : "truncate", MONO.has(kindOf(step!)) && "font-mono text-code")}>
+          {files.length ? <StepPaths files={files} roots={roots} /> : detail}
+        </span>
+      )}
+    </>
   );
 }
 
-export function StepsRow({ item: { id, steps } }: { item: StepsItem }) {
+/** 做完的一段。放不下时先截文字，前面的胶囊保持完整。 */
+function DoneSteps({ steps, roots }: { steps: readonly StepItem[]; roots: string[] }) {
+  const t = useT();
+  const { groups, step, failed, thought } = summarizeSteps(steps);
+  const files = step ? stepFiles(step) : [];
+  const lines = step?.type === "tool" && step.status === "completed" ? lineTotals([step]) : {};
+  if (groups.length > 0) return (
+    // 只留一行：放不下的换到下一行被裁掉，所以失败数和靠后的动作先让位。
+    <span className="flex h-[calc(var(--tn-size-icon)+6px)] min-w-0 flex-wrap items-center gap-x-1 overflow-hidden">
+      {groups.map((group) => <ActionPill key={group.action} group={group} />)}
+      {failed > 0 && <span className="flex h-full shrink-0 items-center px-1">{t("steps.failed", { count: failed })}</span>}
+    </span>
+  );
+  return (
+    <>
+      <ToolIcon kind={kindOf(step ?? steps.findLast((entry) => entry.type === "tool") ?? steps[0]!)} />
+      {thought && <span className="min-w-0 truncate">{thought}</span>}
+      {step && (
+        <span className="flex min-w-0 items-center gap-1.5">
+          {files.length
+            ? <span className="flex min-w-0"><span className="shrink-0 whitespace-pre">{stepVerb(step)} </span><StepPaths files={files} roots={roots} /></span>
+            : <span className="truncate">{stepText(step, roots)}</span>}
+          {lines.additions !== undefined && <DiffCount additions={lines.additions} deletions={lines.deletions!} />}
+        </span>
+      )}
+      {failed > 0 && <span className="shrink-0">{t("steps.failed", { count: failed })}</span>}
+    </>
+  );
+}
+
+/** 还没做完时只写正在做的一步，做完后合并成动作胶囊。live 表示这一段还会继续。 */
+export function StepsRow({ item: { id, steps }, live = false }: { item: StepsItem; live?: boolean | undefined }) {
   const t = useT();
   const { sessionId } = useContext(ThreadContext);
   const roots = useFileRoots(sessionId);
   const [open, setOpen] = useExpanded(id);
   const awaiting = useAwaiting(sessionId);
-  const { parts, icons, current } = summarizeSteps(steps);
+  const current = steps.findLast(stepRunning);
   const waiting = !!current && awaiting.includes(current.id);
   // 只有一步思考时标题已经写在这一行，点开直接是正文。
   const only = steps.length === 1 && steps[0]!.type === "reasoning" ? thoughtParts(steps[0]!.text).body : undefined;
   const canOpen = only !== "";
   return (
-    <Collapsible.Root open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen} className="text-ui text-fg-muted">
+    <Collapsible.Root open={open && canOpen} onOpenChange={setOpen} disabled={!canOpen} className="text-steps text-fg-muted">
       <Collapsible.Trigger className={cn(openRowClass, "transition-colors enabled:hover:text-fg")}>
-        <span className="flex shrink-0 items-center">
-          {icons.map((kind, at) => <ToolIcon key={kind} kind={kind} className={cn("ring-[1.5px] ring-raised", at > 0 && "-ml-1")} />)}
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5">
-          {parts.map((part, at) => (
-            <span key={at} className="flex min-w-0 items-center gap-1.5">
-              {at > 0 && <span aria-hidden>·</span>}
-              <span className="truncate">{part.text}</span>
-              {part.additions !== undefined && <DiffCount additions={part.additions} deletions={part.deletions!} />}
-            </span>
-          ))}
-          {/* 放不下时先截当前这一步，前面的摘要保持完整。 */}
-          {current && (
-            <span className="flex min-w-24 shrink-[9999] items-center gap-1.5">
-              {parts.length > 0 && <span aria-hidden>·</span>}
-              <span className={cn("truncate", current.status === "running" && !waiting && "tn-shine")}>
-                <CurrentStep step={current} roots={roots} waiting={waiting} />
-              </span>
-            </span>
-          )}
-        </span>
+        {live || current ? <LiveStep step={current} roots={roots} waiting={waiting} /> : <DoneSteps steps={steps} roots={roots} />}
         {canOpen && <OpenCaret />}
-        <RowTime steps={steps} waiting={waiting} />
+        <RowTime steps={steps} waiting={waiting} live={live} />
       </Collapsible.Trigger>
       <Fold className={foldRowsClass}>
         {only ? <Thought id={steps[0]!.id} text={only} /> : (
           <div>
-            {steps.map((step) => <Step key={step.id} step={step} roots={roots} waiting={awaiting.includes(step.id)} />)}
+            {steps.map((entry) => <Step key={entry.id} step={entry} roots={roots} waiting={awaiting.includes(entry.id)} />)}
             <Collapsible.Trigger className="mt-1 flex h-row w-full items-center gap-2 border-t border-line-subtle text-left text-meta text-fg-subtle outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus">
               <CaretUpIcon className="size-icon" />{t("steps.collapse")}
             </Collapsible.Trigger>

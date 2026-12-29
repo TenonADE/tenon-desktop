@@ -425,6 +425,11 @@ export const fixedTokens = {
     "light": "#2f7ff0",
     "dark": "#5b9dff"
   },
+  "status.tool": {
+    "type": "color",
+    "light": "#1f9d8a",
+    "dark": "#2fb8a3"
+  },
   "status.background": {
     "type": "color",
     "light": "#8069dc",
