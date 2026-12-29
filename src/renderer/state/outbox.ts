@@ -1,5 +1,5 @@
 // 输入框草稿和待发队列：放在 store 里，按电脑分开存进 localStorage，重启后恢复。
-import type { SendTurn, SteerTurn } from "@tenonade/protocol";
+import type { SendTurn, SessionConfig, SteerTurn } from "@tenonade/protocol";
 import { pendingBatch } from "../lib/row-status";
 import type { BatchDraft } from "../lib/question-batch";
 import type { InputAttachment } from "./attachments";
@@ -34,6 +34,8 @@ export interface Queued extends Input {
   direct?: boolean;
   /** 写这句话时已在等待的提问卡。不带回答的话发出后会跳过它，之后才出现的卡则要等用户处理。 */
   skips?: string;
+  /** 提交时选的模型、选项和权限，只对当时的 Agent 有效。 */
+  next?: { runtimeId: string; config: SessionConfig };
 }
 
 export interface Outbox {

@@ -87,6 +87,13 @@ test("模拟 daemon · 英文深色：Domo 在 Agent 选择器里原地开启其
     await enable.getByRole("button", { name: "Turn on and use" }).click();
     await expect(enable).toHaveCount(0);
     await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+    // 设置页里选的也等发送才换。
+    await expect(page.getByText(/^Sending switches to Grok on MacBook/)).toBeVisible();
+    await page.getByRole("textbox", { name: "Message" }).fill("Carry on");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await page.locator("header").getByRole("button", { name: "Domo settings" }).click();
     await expect(settings).toContainText("Running on MacBook");
     await page.keyboard.press("Escape");
     await expect(page.locator("header")).toContainText("Domo 协调（唤醒 token）");

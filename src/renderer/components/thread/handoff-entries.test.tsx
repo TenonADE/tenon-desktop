@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emptySlice, type SessionSlice } from "@/state/session-reducer";
 import { createHost, LOCAL_HOST, useApp } from "@/state/store";
 import { Composer } from "../composer";
+import { ContextRefreshCard } from "./context-refresh";
 import { DelegationCard } from "./delegation-entries";
 import { HandoffCard, HandoffTo } from "./handoff-entries";
 
@@ -37,6 +38,27 @@ it("选了别的 Agent 后说明发送会怎样，可以预览和取消；正在
   expect(hint).toContain("取消");
   seed({ activeTurnId: "t" });
   expect(words(<Composer />)).toContain("这一轮还没结束。先停止或等它结束，才能交给 Codex");
+});
+
+it("话题换 Agent 只说明发送后会换；说过话才提整理，都没有预览", () => {
+  const topic = { ...session("s", "话题"), topicOf: "next" };
+  useApp.getInitialState().handoffs = { s: { runtimeId: "b", config: {}, requestId: "q" } };
+  seed({ session: topic });
+  const blank = words(<Composer />);
+  expect(blank).toContain("发送后换成 Codex");
+  expect(blank).not.toMatch(/整理|预览|新对话/);
+  seed({ session: topic, items: [{ type: "userMessage", id: "u", turnId: "t", status: "completed", text: "你好" }] });
+  expect(words(<Composer />)).toContain("发送后换成 Codex，较早的上下文会整理");
+});
+
+it("整理卡片没有可看的内容时不能展开，有内容时可以", () => {
+  const section: ContextSection = { kind: "recentMessages", count: 0, omitted: 0, estimatedTokens: 0, text: "" };
+  const card = (sections: ContextSection[]) => renderToStaticMarkup(
+    <ContextRefreshCard sessionId="s" item={{ type: "contextRefresh", id: "c", status: "completed", trigger: "manual", sections, estimatedTokens: 9 }} />);
+  expect(card([section])).toContain("较早的上下文已整理");
+  expect(card([section])).not.toContain("<button");
+  expect(card([section, { ...section, text: "原文" }])).toContain("<button");
+  expect(card([{ ...section, error: "没取到" }])).toContain("<button");
 });
 
 it("新对话开头写明来源，内容默认收起；原对话已删除时没有跳转", () => {

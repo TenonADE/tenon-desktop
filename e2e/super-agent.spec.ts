@@ -131,14 +131,21 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await expect(view).toHaveCount(0);
     expect(await feed.evaluate((node) => node.scrollTop)).toBe(before);
 
-    // /handoff 打开输入框的 Agent 选择器，换了仍在原对话。
+    // /handoff 打开输入框的 Agent 选择器。选了先不换，发送后才换，仍在原对话。
     await conversation(page).fill("/handoff");
     await conversation(page).press("Enter");
     await page.getByRole("menuitemradio", { name: /^codex\/personal/ }).click();
     await page.keyboard.press("Escape");
+    await expect(page.getByText("发送后换成 Codex，较早的上下文会整理")).toBeVisible();
+    await expect(header).not.toContainText("Codex");
+    const cards = page.getByRole("region", { name: "较早的上下文已整理" });
+    const tidied = await cards.count();
+    await send(page, "接着跟进");
     await expect(header).toContainText("Codex");
     await expect(header).toContainText("Domo：跟进导出功能");
-    await expect(page.getByText("发送后会在新对话里继续")).toHaveCount(0);
+    await expect(cards).toHaveCount(tidied + 1);
+    await page.getByRole("button", { name: "停止", exact: true }).click();
+    await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
     await agentSettings(page);
 
     // 改名：回车保存，Esc 还原且不离开。
@@ -176,9 +183,9 @@ test("模拟 daemon · Domo 设置页：侧栏保留，返回后滚动位置和�
     await expect(view.getByRole("button", { name: "不再负责 tenon" })).toBeDisabled();
     await expect((await agentMore(view)).getByRole("checkbox", { name: "记忆" })).toBeDisabled();
     await view.locator("button[data-harness]").click();
-    await expect(page.getByText("这一轮结束后才能换 Agent 继续")).toBeVisible();
+    await expect(page.getByText("从下一轮开始生效")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByText("这一轮结束后才能换 Agent 继续")).toHaveCount(0);
+    await expect(page.getByText("从下一轮开始生效")).toHaveCount(0);
     // 盖在下面的审批卡不接按键：回车不会批准，Esc 只是返回。
     await view.getByText("负责项目", { exact: true }).click();
     await page.keyboard.press("Enter");

@@ -865,7 +865,7 @@ export class MockDaemon {
     if (topicOf || this.coordinates(plugins)) {
       this.switchRuntime(sessionId, toRuntimeId, remote);
       if (command.config) this.update(sessionId, { ...s.session, config });
-      this.append(sessionId, { type: "ItemAdded", item: this.refreshItem() });
+      if (itemsOf(s.log).some(({ type }) => type === "userMessage" || type === "agentMessage")) this.append(sessionId, { type: "ItemAdded", item: this.refreshItem() });
       return s.session;
     }
     const { type: _, ...preview } = this.previewHandoff(sessionId);

@@ -83,7 +83,8 @@ function Carried({ section, sessionId }: { section: ContextSection; sessionId: s
   return <Section label={parts.filter(Boolean).join(" · ")} copy={text}>{text && <pre className={cn(preClass, "font-sans")}>{text}</pre>}</Section>;
 }
 
-const hasContent = ({ text, error }: ContextSection) => !!(text || error);
+/** 这一段有正文，或能说明没取到。 */
+export const hasContent = ({ text, error }: ContextSection) => !!(text || error);
 
 /** 带给 Agent 的内容，按类别分段。卡片和发送前的预览共用。 */
 export function ContextSections({ sections, sessionId }: { sections: readonly ContextSection[]; sessionId: string }) {

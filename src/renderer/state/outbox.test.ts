@@ -37,6 +37,7 @@ async function until(check: () => boolean) {
 }
 const state = () => useApp.getState();
 const slice = () => state().sessions[id]!;
+const input = () => state().hosts.local.inputs[id];
 const queue = () => state().hosts.local.outbox[id]?.items.map((item) => item.text) ?? [];
 /** daemon 收下的用户消息，按顺序。 */
 const said = () => itemsOf(daemon.sessions.get(id)!.log).flatMap((item) => (item.type === "userMessage" ? [item.text] : []));
@@ -172,11 +173,11 @@ describe("进行中说话", () => {
     await until(() => !slice().activeTurnId);
     commands.SendTurn = () => { throw refuse(); };
     sayTo("让 @审查 看看");
-    const input = { text: "让 @审查 看看", mentions: [{ id: "a", title: "审查", partner: true }] };
+    const expected = { text: "让 @审查 看看", mentions: [{ id: "a", title: "审查", partner: true }] };
     await until(() => !!state().hosts.local.inputs[id]);
     expect(toastError).toHaveBeenLastCalledWith("发送失败", reason);
-    expect(state().hosts.local.inputs[id]).toEqual(input);
-    expect(Object.values(JSON.parse(saved.get("tenon:inputs:local")!))).toContainEqual(input);
+    expect(state().hosts.local.inputs[id]).toEqual(expected);
+    expect(Object.values(JSON.parse(saved.get("tenon:inputs:local")!))).toContainEqual(expected);
     expect(said()).toEqual(["第一句"]);
   });
 
@@ -381,7 +382,6 @@ describe("提问卡", () => {
     { question: "哪种格式？", title: "格式", options: [{ label: "CSV", description: "能直接打开" }, { label: "JSON", description: "方便程序读" }] },
     { question: "谁可以导出？", title: "谁能导出", options: [{ label: "管理员", description: "先收紧" }, { label: "所有人", description: "不用申请" }] },
   ];
-  const input = () => state().hosts.local.inputs[id];
   const ask = async () => {
     const itemId = daemon.askQuestions(id, activeTurn()!, questions);
     await until(() => slice().openBatch === itemId);
@@ -650,6 +650,33 @@ describe("已有任务改配置", () => {
     expect(slice().session?.config).toEqual({ permissionMode: "auto" });
     expect(state().nextConfig).toEqual({});
   });
+
+  it("没发送就离开，回来恢复原样，写的话还在", async () => {
+    await setup();
+    selectSession(id);
+    changeConfig({ permissionMode: "auto" });
+    setInput(id, { text: "还没发", mentions: [] });
+    selectSession(null);
+    expect(state().nextConfig).toEqual({});
+    selectSession(id);
+    expect(input()?.text).toBe("还没发");
+    expect(slice().session?.config).toEqual({});
+  });
+
+  it("排队的话离开后仍用提交时选的配置；放回输入框时选择也回来", async () => {
+    await setup(false);
+    selectSession(id);
+    changeConfig({ permissionMode: "auto" });
+    await say("二");
+    await say("三");
+    selectSession(null);
+    const [, third] = state().hosts.local.outbox[id]!.items;
+    editQueued(id, third!);
+    expect(state().nextConfig[id]).toEqual({ permissionMode: "auto" });
+    finish();
+    await until(() => said().length === 2);
+    expect(daemon.sessions.get(id)!.session.config).toEqual({ permissionMode: "auto" });
+  });
 });
 
 describe("交接到新对话", () => {
@@ -756,7 +783,7 @@ describe("交接到新对话", () => {
     expect(new Set(handoffs().map((m) => m.requestId)).size).toBe(1);
   });
 
-  it("正在跑时不交接；等的时候切到别的对话，选择不会带过去", async () => {
+  it("正在跑时不交接；切到别的对话再回来，选择恢复原样，写的话还在", async () => {
     await ready();
     cancelHandoff(id);
     await sendInput(id);
@@ -769,9 +796,126 @@ describe("交接到新对话", () => {
     const other = daemon.createSession("p", "r").id;
     openSession(other, "local");
     await until(() => state().selectedId === other);
-    expect(Object.keys(state().handoffs)).toEqual([id]);
+    expect(state().handoffs).toEqual({});
     selectSession(id);
+    expect(state().hosts.local.inputs[id]?.text).toBe("再接着做");
+  });
+});
+
+describe("Domo 和话题换 Agent", () => {
+  const commands = () => daemon.received.flatMap((m) => m.type === "Request" && ["Handoff", "SendTurn"].includes(m.command.type) ? [m.command] : []);
+  const main = crypto.randomUUID();
+  const cards = () => itemsOf(daemon.sessions.get(id)!.log).filter((item) => item.type === "contextRefresh").length;
+  /** 话题里选好换成 b，写好下一句。spoken 为 false 时还没说过话。 */
+  const ready = async (spoken = true, handlers?: CommandHandlers) => {
+    await setup(true, handlers);
+    if (spoken) {
+      finish();
+      await until(() => slice().activeTurnId === undefined);
+      daemon.update(id, { ...slice().session!, topicOf: main, canDelegate: false });
+    } else {
+      id = daemon.createSession("p", "r", { topicOf: main, canDelegate: false }).id;
+      daemon.startRun(id);
+      openSession(id, "local");
+    }
+    await until(() => slice().stream === "live" && !!slice().session?.topicOf);
+    selectSession(id);
+    vi.mocked(toastError).mockClear();
+    daemon.received.length = 0;
+    pickHandoff(id, { runtimeId: "b", remote: undefined });
+    setInput(id, { text: "接着做", mentions: [] });
+  };
+
+  it("选了不发送什么都不发生；发送时先换再发，各一次，留在原对话，只有一张整理卡片", async () => {
+    await ready();
+    changeConfig({ permissionMode: "auto" });
+    expect(commands()).toEqual([]);
+    expect(cards()).toBe(0);
+    useApp.setState({ sessionOrder: ["other", id] });
+    await Promise.all([sendInput(id), sendHandoff(id)]);
+    await until(() => said().length === 2);
+    expect(commands()).toEqual([
+      { type: "Handoff", sessionId: id, toRuntimeId: "b", config: { permissionMode: "auto" } }, { type: "SendTurn", sessionId: id, text: "接着做" },
+    ]);
+    expect(cards()).toBe(1);
+    expect(state().sessionOrder).toEqual(["other", id]);
+    expect(state()).toMatchObject({ selectedId: id, handoffs: {}, nextConfig: {} });
+    expect(slice().session).toMatchObject({ runtimeId: "b", config: { permissionMode: "auto" } });
+    expect(input()).toBeUndefined();
+  });
+
+  it("还没说过话时换 Agent 不留整理卡片", async () => {
+    await ready(false);
+    await sendHandoff(id);
+    await until(() => said().length === 1);
+    expect(slice().session?.runtimeId).toBe("b");
+    expect(cards()).toBe(0);
+  });
+
+  it("换不成时留在原 Agent，内容和选择都在，也不发给原 Agent；期间离开也不丢，再发只发一次", async () => {
+    const gate = Promise.withResolvers<void>();
+    const handlers: CommandHandlers = { Handoff: async () => { await gate.promise; throw commandError("InternalError", "Start failed"); } };
+    await ready(true, handlers);
+    const sending = sendHandoff(id);
+    selectSession(null);
+    expect(state().handoffs[id]).toMatchObject({ sending: true });
+    gate.resolve();
+    await sending;
+    expect(toastError).toHaveBeenCalledOnce();
+    expect(commands().map(({ type }) => type)).toEqual(["Handoff"]);
+    selectSession(id);
+    expect(slice().session?.runtimeId).toBe("r");
+    expect(input()?.text).toBe("接着做");
     expect(state().handoffs[id]).toMatchObject({ runtimeId: "b" });
+    delete handlers.Handoff;
+    await sendHandoff(id);
+    await until(() => said().length === 2);
+    expect(said()).toEqual(["第一句", "接着做"]);
+  });
+
+  it("离开后恢复原样，文字还在；去 Domo 的设置页不算离开", async () => {
+    await ready();
+    useApp.setState({ page: "superAgent" });
+    expect(state().handoffs[id]).toMatchObject({ runtimeId: "b" });
+    useApp.setState({ page: "settings" });
+    expect(state().handoffs).toEqual({});
+    useApp.setState({ page: undefined });
+    expect(slice().session?.runtimeId).toBe("r");
+    expect(input()?.text).toBe("接着做");
+    expect(commands()).toEqual([]);
+  });
+
+  it("换好了但回执丢了，重连后直接发出，不再换一次", async () => {
+    await ready();
+    const client = clientFor("local");
+    const request = client.request.bind(client);
+    vi.spyOn(client, "request").mockImplementation((command, requestId) => {
+      const response = request(command, requestId);
+      if (command.type === "Handoff") daemon.dropConnections();
+      return response;
+    });
+    await sendHandoff(id);
+    expect(input()?.text).toBe("接着做");
+    await until(() => state().hosts.local.connection.status === "open" && slice().stream === "live" && slice().session?.runtimeId === "b");
+    await sendInput(id);
+    await until(() => said().length === 2);
+    expect(cards()).toBe(1);
+    expect(new Set(commands().map(({ type }) => type))).toEqual(new Set(["Handoff", "SendTurn"]));
+    expect(state().handoffs).toEqual({});
+  });
+
+  it("从提问卡上发送也先换 Agent，回答一起带上", async () => {
+    await ready();
+    const turn = daemon.startTurn(id, "问", undefined, false).turn.id;
+    const itemId = daemon.askQuestions(id, turn, [{ question: "选哪个？", title: "选择", options: [{ label: "甲", description: "快" }, { label: "乙", description: "稳" }] }]);
+    daemon.endTurn(id, turn, "completed");
+    await until(() => slice().openBatch === itemId && slice().activeTurnId === undefined);
+    setInput(id, { text: "", mentions: [] });
+    setAnswers(id, { itemId, picks: [{ choice: 1 }] });
+    await sendInput(id);
+    await until(() => slice().openBatch === undefined);
+    expect(commands()).toMatchObject([{ type: "Handoff" }, { type: "SendTurn", text: "", answers: { itemId, results: [{ option: 1 }] } }]);
+    expect(input()).toBeUndefined();
   });
 });
 
@@ -1113,7 +1257,6 @@ it("历史附件缓存限制为 32 份，保存启用系统下载并释放地址
 
 describe("长文字", () => {
   const longText = "长".repeat(MAX_TEXT / 3) + "。";
-  const input = () => state().hosts.local.inputs[id];
   const idle = async () => {
     await setup();
     finish();
