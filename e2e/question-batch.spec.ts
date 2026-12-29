@@ -140,7 +140,8 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     const page = await start();
     await page.setViewportSize({ width: 1280, height: 700 });
     // 这个话题已有几轮，卡片能完全滚出画面。
-    await nav(page).getByRole("button", { name: `“${AGENT}”的话题` }).click();
+    const topics = nav(page).getByRole("button", { name: `“${AGENT}”的话题` });
+    await topics.getByText("5 个话题").click();
     await nav(page).locator("[data-session-id]").filter({ hasText: "发版流程" }).click();
     await say(page, "发版前还有几件事，先聊聊。");
     await expect(card(page)).toBeInViewport();
@@ -148,7 +149,9 @@ test("提问卡 · 计入需要你，滚出画面时有提示，直接说话就�
     await expect(nav(page).getByRole("button", { name: "10 件需要你" })).toBeVisible();
     await expect(hint(page)).toHaveCount(0);
     // 收起话题后，总管行上看得到有事等你。
-    await nav(page).getByRole("button", { name: `“${AGENT}”的话题` }).click();
+    await topics.click();
+    await expect(topics).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("header")).toContainText("发版流程");
     await main(page).hover();
     await expect(nav(page).locator("[data-session-id]").filter({ hasText: AGENT }).first().getByRole("img", { name: "话题：等待你" })).toBeVisible();
     const feed = main(page).locator(".tn-feed");

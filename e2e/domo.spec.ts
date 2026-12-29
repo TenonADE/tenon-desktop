@@ -58,7 +58,9 @@ test("模拟 daemon · Domo 两行：状态和头像一致，第二行写要决�
       await expect(avatar(page, title)).toHaveAttribute("data-avatar", figure);
       if (label) await expect(row(page, title).getByRole("img", { name: label })).toBeVisible();
       await expect(row(page, title)).toContainText(text);
-      await expect(row(page, title)).toContainText(count);
+      const topics = agents(page).getByRole("button", { name: `“${title}”的话题` });
+      if (count) await expect(topics).toHaveText(count);
+      else await expect(topics).toHaveCount(0);
     }
     // 其他电脑上的写电脑名；那台是旧版，没有第二行文字，显示默认形象。
     await expect(row(page, "Domo：移动端")).toContainText("MacBook");
@@ -105,30 +107,40 @@ test("模拟 daemon · Domo 在两种视图里的位置和缩进相同，话题�
   });
 });
 
-test("模拟 daemon · 折叠箭头：在名字右边，只有话题的才有，点它只折叠；最窄和悬停时都不和名字、按钮重叠", async () => {
+test("模拟 daemon · 话题数和小箭头在第二行，点击只展开收起，最窄和悬停时都不盖住操作", async () => {
   await withDesktop("mock", async (start) => {
     const page = await ready(start);
-    const arrow = agents(page).getByRole("button", { name: `“${WOOD}”的话题` });
+    const topics = agents(page).getByRole("button", { name: `“${WOOD}”的话题` });
+    const arrow = topics.locator("svg");
+    const count = topics.getByText("5 个话题");
     const group = agents(page).getByRole("listitem").filter({ has: page.getByRole("button", { name: `“${WOOD}”的话题` }) }).getByRole("listitem");
     const title = row(page, WOOD).getByText(WOOD);
     const archive = agents(page).getByRole("button", { name: `归档“${WOOD}”` });
     await expect(agents(page).getByRole("button", { name: /的话题$/ })).toHaveCount(1);
     const apart = async () => {
-      const [name, fold] = [(await title.boundingBox())!, (await arrow.boundingBox())!];
-      expect(fold.x).toBeGreaterThanOrEqual(name.x + name.width);
+      const name = (await title.boundingBox())!;
+      const number = (await count.boundingBox())!;
+      const icon = (await arrow.boundingBox())!;
+      expect(number.y).toBeGreaterThanOrEqual(name.y + name.height);
+      expect(icon.x).toBeGreaterThanOrEqual(number.x + number.width);
+      expect(icon.width).toBe(10);
+      expect(icon.x + icon.width).toBeLessThanOrEqual((await nav(page).boundingBox())!.x + (await nav(page).boundingBox())!.width);
       await row(page, WOOD).hover();
       await expect(archive).toBeVisible();
-      const [moved, button] = [(await arrow.boundingBox())!, (await archive.boundingBox())!];
-      expect(moved.x + moved.width).toBeLessThanOrEqual(button.x);
+      const button = (await archive.boundingBox())!;
+      expect((await topics.boundingBox())!.y).toBeGreaterThanOrEqual(button.y + button.height);
       await page.mouse.move(800, 600);
     };
     await apart();
     const heading = page.locator("header");
-    await arrow.click();
+    await count.click();
+    await expect(topics).toHaveAttribute("aria-expanded", "true");
     await expect(group.first()).toBeVisible();
     await expect(heading).not.toContainText(WOOD);
     await arrow.click();
+    await expect(topics).toHaveAttribute("aria-expanded", "false");
     await expect(group.first()).toBeHidden();
+    await expect(heading).not.toContainText(WOOD);
     await row(page, WOOD).click();
     await expect(heading).toContainText(WOOD);
     await narrow(page);
