@@ -71,13 +71,13 @@ export function completeConfig(runtime: Runtime, config: SessionConfig): Session
   return model ? mergeConfig(config, withModel(runtime, config, model.id)) : config;
 }
 
-/** 新对话开始时的配置：沿用 saved。模型已经没有时用 Agent 的默认模型，Agent 没说明就用第一个。权限没选过或不支持时用默认档。 */
+/** 新对话开始时的配置：沿用 saved。模型已经没有时用 Agent 的默认模型，Agent 没说明就用第一个。权限没选过或不支持时留空，由 daemon 按模型定下具体一档。 */
 export function startConfig(runtime: Runtime, saved: SessionConfig = {}): SessionConfig {
   const model = findModel(runtime, saved) ?? activeModel(runtime, {}) ?? listedModels(runtime)[0];
   const { permissionModes, planMode } = runtime.capabilities;
   return mergeConfig(saved, {
     ...(model && withModel(runtime, saved, model.id)),
-    permissionMode: permissionModes.find((mode) => mode === saved.permissionMode) ?? defaultPermission(permissionModes), planMode: (planMode && saved.planMode) || undefined,
+    permissionMode: permissionModes.find((mode) => mode === saved.permissionMode), planMode: (planMode && saved.planMode) || undefined,
   });
 }
 

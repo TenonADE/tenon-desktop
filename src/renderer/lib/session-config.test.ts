@@ -47,13 +47,13 @@ describe("模型和选项", () => {
     expect(withModel(known, {}, "small")).toEqual({ modelId: "small", options: { effort: "high" } });
   });
 
-  it("新对话沿用上次的整套；模型下架、权限不支持时用默认的", () => {
+  it("新对话沿用上次的整套；模型下架时用默认的，权限没选过或不支持时留给 daemon 定", () => {
     const saved: SessionConfig = { ...config, permissionMode: "full-access", planMode: true };
     expect(startConfig(runtime, saved)).toEqual(saved);
     expect(startConfig(runtime, { ...saved, modelId: "gone" })).toEqual(saved);
-    expect(startConfig({ ...runtime, defaultModelId: "small" }, { modelId: "gone" })).toEqual({ modelId: "small", options: { effort: "low" }, permissionMode: "auto" });
+    expect(startConfig({ ...runtime, defaultModelId: "small" }, { modelId: "gone" })).toEqual({ modelId: "small", options: { effort: "low" } });
     const limited = { ...runtime, capabilities: { ...runtime.capabilities, permissionModes: ["auto" as const], planMode: false } };
-    expect(startConfig(limited, saved)).toEqual({ ...config, permissionMode: "auto" });
+    expect(startConfig(limited, saved)).toEqual(config);
   });
 
   it("已有对话补全实际会用的模型和深度，不知道默认模型时不猜", () => {

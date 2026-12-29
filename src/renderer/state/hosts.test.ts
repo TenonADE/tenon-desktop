@@ -303,7 +303,7 @@ it("按电脑隔离新任务输入、配置和待发队列，重启恢复后仍�
   const id = state().selectedId!;
   expect(sessionHost(state(), id)?.id).toBe(B);
   expect(requests(local, "CreateSession")).toHaveLength(0);
-  expect(requests(remote, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r", config: { permissionMode: "auto" } }]);
+  expect(requests(remote, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r" }]);
   await vi.waitFor(() => expect(state().sessions[id]?.session?.titleSource).toBe("prompt"));
   setInput(id, { text: "第二句", mentions: [] });
   await sendInput(id, true);
@@ -1012,7 +1012,7 @@ it("新对话首页开的自动批准随草稿保存，只用一次，基础中�
   await ready();
   expect(state().draft.unattended).toBe(true);
   await sendInput("$draft");
-  expect(requests(local, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r", config: { permissionMode: "auto" }, unattended: true }]);
+  expect(requests(local, "CreateSession")).toEqual([{ type: "CreateSession", projectId: "p", runtimeId: "r", unattended: true }]);
   expect(state().sessions[state().selectedId!]?.session?.unattended).toBe(true);
 
   newDraft();
@@ -1021,7 +1021,7 @@ it("新对话首页开的自动批准随草稿保存，只用一次，基础中�
   updateHost(LOCAL_HOST, { relayTier: "ordinary" });
   setInput("$draft", { text: "第二句", mentions: [] });
   await sendInput("$draft");
-  expect(requests(local, "CreateSession").at(-1)).toEqual({ type: "CreateSession", projectId: "p", runtimeId: "r", config: { permissionMode: "auto" } });
+  expect(requests(local, "CreateSession").at(-1)).toEqual({ type: "CreateSession", projectId: "p", runtimeId: "r" });
 
   updateHost(LOCAL_HOST, { relayTier: undefined });
   setDraft({ unattended: true });
@@ -1140,11 +1140,11 @@ it("发出消息才记住整套选择，按 Agent 所在的电脑分开；已有
   await vi.waitFor(() => expect(state().hosts[B]!.runtimes).toHaveLength(2));
   newDraft({ hostId: LOCAL_HOST });
   setDraft({ runtimeId: "r" });
-  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" }, permissionMode: "auto" });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
   changeConfig({ modelId: "two", options: { effort: "high" }, permissionMode: "full-access", planMode: true });
   // 选了还没发，换个 Agent 再回来就不算。
   setDraft({ config: undefined });
-  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" }, permissionMode: "auto" });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
 
   const picked = { modelId: "two", options: { effort: "high" }, permissionMode: "full-access" as const, planMode: true };
   changeConfig(picked);
@@ -1157,7 +1157,7 @@ it("发出消息才记住整套选择，按 Agent 所在的电脑分开；已有
   expect(draftConfig(state())).toEqual(picked);
   newDraft({ hostId: B });
   setDraft({ runtimeId: "s" });
-  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" }, permissionMode: "auto" });
+  expect(draftConfig(state())).toEqual({ modelId: "one", options: { effort: "low" } });
 
   await vi.waitFor(() => expect(state().sessions[id]!.activeTurnId).toBeDefined());
   local.endTurn(id, state().sessions[id]!.activeTurnId!, "completed");
