@@ -1,4 +1,4 @@
-import { CaretRightIcon, ChatsIcon, SlidersIcon } from "@/components/ui/icons.gen";
+import { CaretRightIcon, ChatPlusIcon, SlidersIcon } from "@/components/ui/icons.gen";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
@@ -122,7 +122,7 @@ function Header() {
         <div className="no-drag flex shrink-0 items-center gap-0.5 empty:hidden [&_button]:h-8 [&_button]:min-w-8 [&_button>svg]:size-icon-nav">
           {selectedId && canOpen && (
             <Button variant="ghost" size="sm" aria-label={t("topic.open")} title={t("topic.open")} onClick={() => newTopic(selectedId)}>
-              <ChatsIcon /><span className="hidden @min-[680px]:inline">{t("topic.open")}</span>
+              <ChatPlusIcon /><span className="hidden @min-[680px]:inline">{t("topic.open")}</span>
             </Button>
           )}
           {selectedId && agent && (

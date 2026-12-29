@@ -1,6 +1,6 @@
 // 浏览记录：和后退、前进共用一份位置记录，不是任务列表。
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { ChatsIcon, GearSixIcon, NotePencilIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
+import { ChatPlusIcon, GearSixIcon, NotePencilIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { useState } from "react";
 import { Pill } from "@/components/ui/pill";
 import { SearchDialog, SearchEmpty, SearchField, SearchHints, searchItem, searchList } from "@/components/ui/search-dialog";
@@ -58,7 +58,7 @@ function rowsOf(state: AppState): Row[] {
 
 function Mark({ row }: { row: Row }) {
   if (row.agent !== undefined) return <HarnessMark name={row.agent} className="size-icon-toolbar shrink-0 text-fg-muted" />;
-  const Icon = row.page === "plugins" ? PuzzlePieceIcon : row.page === "settings" ? GearSixIcon : row.topic ? ChatsIcon : NotePencilIcon;
+  const Icon = row.page === "plugins" ? PuzzlePieceIcon : row.page === "settings" ? GearSixIcon : row.topic ? ChatPlusIcon : NotePencilIcon;
   return <Icon aria-hidden className="size-icon-toolbar shrink-0 text-fg-muted" />;
 }
 

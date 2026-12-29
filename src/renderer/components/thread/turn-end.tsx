@@ -1,5 +1,5 @@
 // 一轮的末行。失败详情留在卡片中，操作、结束时间、用时和累计费用放到卡片下方。
-import { ArrowsSplitIcon, CaretRightIcon, ChatsIcon, ProhibitIcon, WarningIcon } from "@/components/ui/icons.gen";
+import { ArrowsSplitIcon, CaretRightIcon, ChatPlusIcon, ProhibitIcon, WarningIcon } from "@/components/ui/icons.gen";
 import type { AgentMessageItem, ErrorItem } from "@tenonade/protocol";
 import { useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -77,7 +77,7 @@ function ReplyActions({ message, sessionId }: { message: AgentMessageItem; sessi
             size="icon" variant="ghost" aria-label={label} className="size-6 text-fg-muted"
             onClick={() => void (agent ? openTopicFrom({ sessionId, at }) : forkSession(sessionId, at))}
           >
-            {agent ? <ChatsIcon /> : <ArrowsSplitIcon />}
+            {agent ? <ChatPlusIcon /> : <ArrowsSplitIcon />}
           </Button>
         </Tooltip>
       )}
