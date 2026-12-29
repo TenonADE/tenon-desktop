@@ -85,7 +85,7 @@ pnpm release publish "$out"
 
 1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅主进程外链图片拦截表的三条 RFC 1918 网段常量按完整行匹配，具体主机地址仍会阻止打包。输出 `Tenon.app`、`Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单包含版本、各仓提交、两个压缩包的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
 2. `gallery` 只在用户要求截图时运行：`pnpm gallery "$out/Tenon.app" "$out"`。需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
-3. `publish` 要求 `verified.json` 内容为 `{"manifestSha256":"<manifest.json 的 SHA-256>"}`，按文件原始字节计算。先核对清单和两个压缩包，再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单和两个压缩包，不重新构建，不上传截图和验收记录。
+3. `publish` 要求 `verified.json` 内容为 `{"manifestSha256":"<manifest.json 的 SHA-256>"}`，按文件原始字节计算。先核对清单和两个压缩包，再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单、两个压缩包和已登记的可选 APK，不重新构建，不上传截图和验收记录。
 
 #### 测试版和正式版
 
@@ -94,11 +94,27 @@ pnpm release beta v0.2.0-alpha.1 --dry-run
 pnpm release stable v0.2.0-beta.1 --dry-run
 ```
 
-去掉 `--dry-run` 才推 tag 和发布。也可从内测 tag 直接升正式版。晋级按指定的远端 tag 在临时目录检出，使用原版 daemon 的插件名单，检查提交属于各仓的 `origin/main`，按锁文件安装依赖、检查类型、重新构建、校验签名并扫描。测试版序号按 desktop 远端 tag 递增。产物保存在 `dist/<版本>-<随机后缀>/`。不跑测试套件，上传前启动一次成品 App，确认窗口可见、版本号正确，随后关闭 App 和它启动的 daemon。启动使用临时 `TENON_HOME` 和独立的 user-data-dir。
+`--dry-run` 会在本地输出目录写入含源 tag 的 `verified.json`，可继续登记 APK 并运行 `publish`。直接去掉 `--dry-run` 会重新构建并立即发布纯 macOS 版。也可从内测 tag 直接升正式版。晋级按指定的远端 tag 在临时目录检出，使用原版 daemon 的插件名单，检查提交属于各仓的 `origin/main`，按锁文件安装依赖、检查类型、重新构建、校验签名并扫描。测试版序号按 desktop 远端 tag 递增。产物保存在 `dist/<版本>-<随机后缀>/`。不跑测试套件，上传前启动一次成品 App，确认窗口可见、版本号正确，随后关闭 App 和它启动的 daemon。启动使用临时 `TENON_HOME` 和独立的 user-data-dir。
+
+#### 可选的 Android ARM64 包
+
+1. Mac mini 在上面的内测验收或晋级 `--dry-run` 之后，保留完整输出目录 `$out`。运行 `pnpm release android-code`，查询 GitHub 最近一次带 APK 的发布，跨通道取 versionCode 加一。纯 macOS 发布不占编号。首个带安卓清单的版本从 8 开始。
+2. 把 `manifest.json` 的 `version`、`commits.protocol`、安卓编号及晋级源 tag（如有）交给 MacBook。按 mobile README 生成已签名 APK 和同名 `.apk.json`，一起放在 Mac mini 的暂存目录。晋级时 mobile、protocol 都要有对应的源 tag。
+3. 在 Mac mini 的 `desktop/` 运行以下命令。`$apk` 是暂存 APK 的完整路径，Mac mini 需要并排检出 mobile，无需 Android SDK。
+
+```sh
+pnpm release android "$out" "$apk"
+# 核对验收结果并取得发布授权后
+pnpm release publish "$out"
+```
+
+登记先核对桌面验收记录、压缩包、签名机记录的版本、协议提交和下一编号。复制为 `Tenon-arm64.apk` 并核对大小和 SHA-256 后写入 `commits.mobile` 和 `android`（`name`、`size`、`sha256`、`versionCode`），同步更新 `verified.json` 的 `manifestSha256`，保留测试状态和晋级来源。禁止覆盖已登记的 APK。旧桌面端忽略新增字段。
+
+发布前会复查编号和所有参与仓库的提交，晋级逐仓核对源 tag。推送 tag 前及上传前各校验一次文件。只上传清单、两个压缩包与已登记的 APK，签名机记录和验收记录留在本地。只发 macOS 时跳过登记，输出目录不放 APK。
 
 #### 发布与中断重试
 
-内测版和测试版标为 prerelease，正式版标为 latest。开始推送时，`dist/pending-release.json` 固定版本、提交和内测清单摘要。失败后先核对 GitHub。若已发布且附件齐全，核对清单后移走进度文件。若仅有同名草稿，先清理草稿。未发布时修复错误再运行原发布命令，只补缺失的 tag，遇到冲突立即停止，绝不移动已有 tag。内测版重试仍需原验收记录和产物，晋级重试会从原 tag 重新构建。
+内测版和测试版标为 prerelease，正式版标为 latest。开始推送时，`dist/pending-release.json` 固定版本、提交和经 `publish` 发布的清单摘要。失败后先核对 GitHub。若已发布且附件齐全，核对清单后移走进度文件。若仅有同名草稿，先清理草稿。未发布时修复错误再运行原发布命令，只补缺失的 tag，遇到冲突立即停止，绝不移动已有 tag。`publish` 重试仍需原验收记录和产物。直接运行 `beta` 或 `stable` 发布纯 macOS 版时，重试会从原 tag 重新构建。
 
 ### 更新与回退
 

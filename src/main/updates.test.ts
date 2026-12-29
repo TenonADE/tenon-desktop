@@ -120,6 +120,7 @@ function github(versions: string[]) {
     ]);
     const v = url.split("/").at(-2)!.slice(1);
     return Response.json({
+      android: { name: "Tenon-arm64.apk", versionCode: 8, size: 3, sha256: hash(app) },
       version: v, app: { name: "Tenon-arm64.zip", size: 5, sha256: hash(app) },
       daemon: { version: v + "+123456789abc", name: "daemon-arm64.tgz", sha256: hash(daemon) },
     });
