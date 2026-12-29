@@ -114,6 +114,7 @@
   --color-status-success: var(--tn-status-success);
   --color-status-success-surface: var(--tn-status-success-surface);
   --color-status-interrupted: var(--tn-status-interrupted);
+  --color-status-tool: var(--tn-status-tool);
   --color-status-background: var(--tn-status-background);
   --color-status-starting: var(--tn-status-starting);
   --color-status-unread: var(--tn-status-unread);

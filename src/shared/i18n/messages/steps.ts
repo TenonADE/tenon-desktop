@@ -57,7 +57,7 @@ export const steps = messages({
   "steps.copied": "已复制",
   "steps.copyReply": "复制回复",
   "steps.truncated": "改动太大，只显示一部分",
-  "steps.replying": "处理中",
+  "steps.replying": "正在回复",
   "steps.working": "正在处理",
   "steps.waitAgent": "等待子 Agent",
   "steps.subagentWorking": "子 Agent 正在处理",

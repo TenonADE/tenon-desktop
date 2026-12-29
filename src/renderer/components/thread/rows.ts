@@ -40,7 +40,8 @@ export function useRows(sessionId: string, history?: ForkPoint) {
     });
     const first = items.map((item, at) => bare(item) || bare(items[at - 1]) || starts[at]! || days[at] !== undefined);
     const places = items.map((item, at): RowPlace =>
-      ({ bare: bare(item), previous: first[at] ? undefined : items[at - 1]!.type, last: first[at + 1] ?? true, day: days[at] }));
+      ({ bare: bare(item), previous: first[at] ? undefined : items[at - 1]!.type, last: first[at + 1] ?? true, day: days[at],
+        live: at === items.length - 1 && item.type === "steps" && activeTurnId !== undefined && item.steps[0]!.turnId === activeTurnId }));
     return { entries, items, turns, places };
   }, [session, entries, activeTurnId, turnEnds, turnTimes, pluginTurns, sessionId, forked, history]);
 }

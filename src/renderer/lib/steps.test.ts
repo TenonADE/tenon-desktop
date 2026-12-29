@@ -2,7 +2,7 @@ import type { ToolItem, ToolKind } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import type { StepItem } from "./group-timeline";
 import { displayPath, projectPath, workspacePath } from "./file-refs";
-import { currentActivity, elapsedText, fileChanges, stepText, summarizeSteps, thoughtParts } from "./steps";
+import { activityOf, currentItem, elapsedText, fileChanges, runState, stepText, summarizeSteps, thoughtParts } from "./steps";
 
 let next = 0;
 const tool = (kind: ToolKind, extra: Partial<ToolItem> = {}): ToolItem => ({
@@ -38,7 +38,6 @@ describe("步骤摘要", () => {
     expect(summarizeSteps([think("**核对测试改动**\n\n先看用例。")]).thought).toBe("思考 · 核对测试改动");
     expect(summarizeSteps([think("a"), think("b")]).thought).toBe("思考了一下");
     expect(summarizeSteps([think("")]).thought).toBe("思考了一下");
-    expect(summarizeSteps([think("想", "running")]).thought).toBeUndefined();
   });
 
   it("只有一次工具调用时直接说这一步，不合并成胶囊", () => {
@@ -49,13 +48,6 @@ describe("步骤摘要", () => {
   it("失败的编辑只计入失败，没有改动内容时不写增减", () => {
     expect(summarizeSteps([edit("a.ts", 1, 1, { status: "failed" }), edit("b.ts", 1, 1, { status: "failed" })])).toEqual({ groups: [], failed: 2 });
     expect(summarizeSteps([tool("edit"), tool("edit")]).groups).toEqual([{ action: "edit", count: 2, text: "编辑了 2 个文件" }]);
-  });
-
-  it("还没结束的步骤单独给出，不计入已完成", () => {
-    const current = run("pnpm test", { status: "running" });
-    const summary = summarizeSteps([tool("read", { locations: [{ path: "a" }] }), current]);
-    expect(summary.groups).toEqual([{ action: "read", count: 1, text: "读取了 1 个文件" }]);
-    expect(summary.step).toBe(current);
   });
 });
 
@@ -111,10 +103,13 @@ describe("单个步骤的说法", () => {
   it("当前活动取这一轮最后一个进行中的条目", () => {
     const done = run("a");
     const running = run("pnpm test", { status: "running" });
-    expect(currentActivity([done, running], "t")).toBe(running);
-    expect(currentActivity([think("", "running")], "t")).toBe("正在思考");
-    expect(currentActivity([done], "t")).toBe("正在处理");
-    expect(currentActivity([run("x", { status: "running", turnId: "old" })], "t")).toBe("正在处理");
+    expect(currentItem([done, running], "t")).toBe(running);
+    expect(activityOf(running).state).toBe("tool");
+    expect(activityOf(currentItem([think("", "running")], "t"))).toEqual({ state: "thinking", text: "正在思考" });
+    expect(activityOf(currentItem([done], "t"))).toEqual({ state: "thinking", text: "正在处理" });
+    expect(currentItem([run("x", { status: "running", turnId: "old" })], "t")).toBeUndefined();
+    expect(runState(running, true)).toBe("waiting");
+    expect(runState(tool("other", { title: "wait_agent" }))).toBe("agent");
   });
 });
 
