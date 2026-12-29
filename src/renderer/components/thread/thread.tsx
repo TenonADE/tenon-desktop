@@ -333,7 +333,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
         {batchId && questions > 0 && edges.asked && (
           <button
             type="button" onClick={() => void jumpToCard(batchId)}
-            className="absolute bottom-3 left-1/2 flex h-row -translate-x-1/2 items-center gap-2 rounded-full bg-popover px-3 text-meta whitespace-nowrap text-status-waiting shadow-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
+            className="absolute bottom-3 left-1/2 flex h-row -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong bg-popover px-3 text-meta whitespace-nowrap text-status-waiting shadow-popover outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
           >
             <WaitDot />
             {t("batch.waiting", { count: questions })}

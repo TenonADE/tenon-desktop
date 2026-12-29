@@ -18,8 +18,8 @@ export function DialogPopup({ title, description, leading, children, className, 
   const t = useT();
   return (
     <BaseDialog.Portal>
-      <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-overlay transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-      <BaseDialog.Popup initialFocus={initialFocus} finalFocus={finalFocus} className={cn("fixed top-1/2 left-1/2 z-50 w-[min(480px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-raised px-5 pt-4.5 pb-4 shadow-2 outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className)}>
+      <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-backdrop transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+      <BaseDialog.Popup initialFocus={initialFocus} finalFocus={finalFocus} className={cn("fixed top-1/2 left-1/2 z-50 w-[min(480px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line-strong bg-popover px-5 pt-4.5 pb-4 shadow-dialog outline-none transition-[opacity,transform] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", className)}>
         <div className="mb-3 flex shrink-0 items-start gap-2">
           {leading}
           <div className="min-w-0 flex-1">

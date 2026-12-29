@@ -43,7 +43,7 @@ function ToastList() {
       <Toast.Root
         key={toast.id}
         toast={toast}
-        className="flex w-80 items-start gap-2 rounded-xl border border-transparent bg-popover p-3 shadow-2 transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 data-[type=error]:border-status-error"
+        className="flex w-80 items-start gap-2 rounded-xl border border-line-strong bg-popover p-3 shadow-popover transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 data-[type=error]:border-status-error"
       >
         <div className="min-w-0 flex-1">
           <Toast.Title className="text-ui font-medium" />
