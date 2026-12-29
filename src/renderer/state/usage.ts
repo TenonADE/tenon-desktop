@@ -19,6 +19,24 @@ interface UsageState {
 
 export const useUsageState = create<UsageState>(() => ({ records: {}, context: {}, refreshing: {} }));
 
+/** 会话被永久删除后清理其缓存的用量和上下文状态。 */
+export function dropUsageSessions(ids: Set<string>): void {
+  useUsageState.setState(({ records, context, refreshing }) => {
+    let changed = false;
+    const nextRecords = { ...records };
+    const nextContext = { ...context };
+    const nextRefreshing = { ...refreshing };
+    for (const id of ids) {
+      if (id in nextRecords) { delete nextRecords[id]; changed = true; }
+      if (id in nextContext) { delete nextContext[id]; changed = true; }
+      if (id in nextRefreshing) { delete nextRefreshing[id]; changed = true; }
+      loaders.delete(`records:${id}`);
+      loaders.delete(`context:${id}`);
+    }
+    return changed ? { records: nextRecords, context: nextContext, refreshing: nextRefreshing } : {};
+  });
+}
+
 const same = (a: UsageRecord, b: UsageRecord) => JSON.stringify(a) === JSON.stringify(b);
 
 /** 从最新一页往回读，遇到已有的最新一条就接上。 */

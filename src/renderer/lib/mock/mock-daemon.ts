@@ -51,6 +51,7 @@ import {
   type SearchMessages,
   type Session,
   type SessionConfig,
+  type SessionDeleted,
   type SessionEvent,
   type SessionInjections,
   type SessionPlugin,
@@ -144,6 +145,8 @@ interface Connection {
   greeted: boolean;
   /** 协商了活动摘要，列表带摘要，订阅后推送变化。 */
   activity: boolean;
+  /** 协商了永久删除能力，删除会话时推送 SessionsDeleted。 */
+  deletion: boolean;
   /** 已用 ListRuntimes(subscribe) 订阅目录变更。 */
   runtimes: boolean;
   /** 已订阅变化的项目、任务列表。 */
@@ -280,7 +283,7 @@ export class MockDaemon {
   open: OpenTransport = async (handlers) => {
     if (!this.online) throw new Error("Mock daemon offline");
     const connection: Connection = {
-      handlers, streams: new Map(), open: true, greeted: false, activity: false, runtimes: false, plugins: false, views: new Map(), lists: new Set(),
+      handlers, streams: new Map(), open: true, greeted: false, activity: false, deletion: false, runtimes: false, plugins: false, views: new Map(), lists: new Set(),
     };
     this.connections.add(connection);
     return {
@@ -422,6 +425,9 @@ export class MockDaemon {
     const { session } = this.must(command.sessionId);
     if (session.readOnly) throw commandError("ReadOnlySession", "只读会话不能修改");
     const { title, pinned, pin, snoozedUntil, group, archived } = command;
+    if (archived && !session.topicOf && this.coordinates(session.plugins)) {
+      throw commandError("Forbidden", "Domo sessions cannot be archived");
+    }
     if (archived) {
       const family = this.family(session.id);
       if (family.some((id) => this.busy(id))) throw commandError("SessionBusy", "会话还在进行中");
@@ -444,6 +450,39 @@ export class MockDaemon {
       ...(archived ? { archived } : {}),
     };
     return JSON.stringify(next) === JSON.stringify(current) ? current : this.update(session.id, next);
+  }
+
+  private deleteSession(sessionId: string): SessionDeleted {
+    if (!this.options.features?.sessionDeletion) throw commandError("PeerUnsupported", "daemon 不支持删除 Domo");
+    const { session } = this.must(sessionId);
+    if (session.readOnly || session.topicOf || !this.coordinates(session.plugins)) {
+      throw commandError("Forbidden", "Only Domo sessions can be deleted");
+    }
+    const family = this.family(session.id);
+    const [first, ...rest] = family;
+    const dropped = new Set(family);
+    for (const id of family) {
+      const record = this.sessions.get(id);
+      if (record) {
+        record.activeTurn?.abort.abort();
+        record.activeTurn = undefined;
+        record.waiters.clear();
+      }
+      this.sessions.delete(id);
+      this.avatars.delete(id);
+    }
+    for (const connection of this.connections) {
+      for (const [streamId, stream] of [...connection.streams]) {
+        if (!dropped.has(stream.sessionId)) continue;
+        connection.streams.delete(streamId);
+        this.deliver(connection, { type: "StreamEnd", streamId, reason: "deleted" });
+      }
+      if (connection.deletion && first) {
+        this.deliver(connection, { type: "SessionsDeleted", sessionIds: [first, ...rest] });
+      }
+    }
+    this.listChanged("sessions");
+    return { type: "SessionDeleted", sessionIds: [first!, ...rest] };
   }
 
   /** 替换一个 Runtime，推给已订阅目录的连接。 */
@@ -1009,6 +1048,7 @@ export class MockDaemon {
       if (message.type !== "Hello") return;
       connection.greeted = true;
       connection.activity = !!message.features?.sessionActivity && !!this.options.features?.sessionActivity;
+      connection.deletion = !!message.features?.sessionDeletion && !!this.options.features?.sessionDeletion;
       this.deliver(connection, {
         type: "Welcome",
         versions: PROTOCOL_VERSIONS,
@@ -1306,6 +1346,8 @@ export class MockDaemon {
         return this.searchMessages(command);
       case "UpdateSession":
         return this.updateSession(command);
+      case "DeleteSession":
+        return this.deleteSession(command.sessionId);
       case "ListSessions": {
         if (command.subscribe !== undefined) connection.lists[command.subscribe ? "add" : "delete"]("sessions");
         const sessions = [...this.sessions.values()]

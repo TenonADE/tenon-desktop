@@ -314,3 +314,26 @@ export function switchProject(place: Place, tab: PanelTab, projectId: string | u
   const next = { id: crypto.randomUUID(), pluginId, viewId, projectId };
   updatePlace(place.key, ({ tabs }) => ({ active: next.id, tabs: tabs.toSpliced(at, 1, next) }));
 }
+
+/** 会话被永久删除后清理其已保存的面板标签与徽标状态。 */
+export function dropPanelSessions(ids: Set<string>): void {
+  usePanels.setState(({ places, badges, targets }) => {
+    let changed = false;
+    const nextPlaces = { ...places };
+    const nextBadges = { ...badges };
+    const nextTargets = { ...targets };
+    for (const id of ids) {
+      for (const key of [id, `topic:${id}`]) {
+        const place = nextPlaces[key];
+        if (!place) continue;
+        changed = true;
+        for (const tab of place.tabs) {
+          delete nextBadges[tab.id];
+          delete nextTargets[tab.id];
+        }
+        delete nextPlaces[key];
+      }
+    }
+    return changed ? { places: nextPlaces, badges: nextBadges, targets: nextTargets } : {};
+  });
+}

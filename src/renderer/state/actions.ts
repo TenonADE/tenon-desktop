@@ -32,6 +32,8 @@ import {
 } from "./outbox";
 import { lastAssistant, lastConfig, lastModel, rememberChoice } from "./last-choice";
 import { setRoleDraft } from "./role-drafts";
+import { dropPanelSessions } from "./panels";
+import { dropUsageSessions } from "./usage";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentError, canAttach, clearAttachments, resumeUploads } from "./attachments";
 import { notifyLive } from "./notifications";
@@ -189,6 +191,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onListChanged: (list) => void connection[list]().catch((error) => {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
+    onSessionsDeleted: (sessionIds) => applyDeletedSessions(hostId, sessionIds),
     onActivity: (activity) => {
       const { sessionId, text, waitingCount } = activity;
       if (c.relayTier === "ordinary") {
@@ -1785,6 +1788,98 @@ export function setPage(page: AppState["page"]): void {
 /** 打开一个总管的设置页。 */
 export function openSuperAgentSettings(id: string): void {
   useApp.setState({ selectedId: id, requestId: undefined, page: "superAgent" });
+}
+
+/** 永久删除一个 Domo 及其本机级联会话，成功后清理本地缓存并切离当前页。 */
+export async function deleteSession(sessionId: string): Promise<void> {
+  const c = sessionClient(sessionId);
+  const { hostId } = c;
+  const { sessionIds } = await c.request({ type: "DeleteSession", sessionId });
+  if (!active(c)) return;
+  applyDeletedSessions(hostId, sessionIds);
+}
+
+/** 收到删除响应或 SessionsDeleted 推送后，原子清理被删会话状态并安全切离。 */
+function applyDeletedSessions(hostId: string, sessionIds: string[]): void {
+  const current = useApp.getState();
+  const dropped = new Set(sessionIds.filter((id) => {
+    const owner = current.sessions[id]?.hostId;
+    return !owner || owner === hostId;
+  }));
+  if (!dropped.size) return;
+
+  // 先清长期要求草稿，避免 Domo 设置页卸载时误弹“长期要求还没保存”提示。
+  const client = connections.get(hostId)?.client;
+  for (const id of dropped) {
+    setRoleDraft(id);
+    client?.unsubscribe(id);
+  }
+  dropPanelSessions(dropped);
+  dropUsageSessions(dropped);
+  useShell.setState((shell) => {
+    const expanded = { ...shell.expanded };
+    const quietTopics = { ...shell.quietTopics };
+    let changed = false;
+    for (const id of dropped) {
+      for (const key of [`topics:${id}`, `topics:${id}/all`]) {
+        if (key in expanded) { delete expanded[key]; changed = true; }
+      }
+      if (id in quietTopics) { delete quietTopics[id]; changed = true; }
+    }
+    return changed ? { expanded, quietTopics } : {};
+  });
+
+  useApp.setState((state) => {
+    const sessions = { ...state.sessions };
+    const nextConfig = { ...state.nextConfig };
+    const handoffs = { ...state.handoffs };
+    const reviewing = state.reviewing && dropped.has(state.reviewing) ? undefined : state.reviewing;
+    for (const id of dropped) {
+      delete sessions[id];
+      delete nextConfig[id];
+      delete handoffs[id];
+    }
+    const sessionOrder = state.sessionOrder.filter((id) => !dropped.has(id));
+    const host = state.hosts[hostId];
+    let hosts = state.hosts;
+    if (host) {
+      const agentTexts = { ...host.agentTexts };
+      const relayActivities = host.relayActivities ? { ...host.relayActivities } : undefined;
+      const avatars = { ...host.avatars };
+      const readSeq = { ...host.readSeq };
+      const inputs = { ...host.inputs };
+      const outbox = { ...host.outbox };
+      for (const id of dropped) {
+        delete agentTexts[id];
+        if (relayActivities) delete relayActivities[id];
+        delete avatars[id];
+        delete readSeq[id];
+        delete inputs[id];
+        delete inputs[`$topic:${id}`];
+        delete outbox[id];
+      }
+      hosts = { ...state.hosts, [hostId]: { ...host, agentTexts, ...(relayActivities && { relayActivities }), avatars, readSeq, inputs, outbox } };
+    }
+    const selectedDropped = !!state.selectedId && dropped.has(state.selectedId);
+    const topicDropped = !!state.draft.topic && dropped.has(state.draft.topic.mainId);
+    const reveal = state.reveal && dropped.has(state.reveal.sessionId) ? undefined : state.reveal;
+    const draft = topicDropped ? defaultDraft(hosts[hostId] ?? hosts[LOCAL_HOST]!) : state.draft;
+    return {
+      sessions,
+      sessionOrder,
+      nextConfig,
+      handoffs,
+      reviewing,
+      hosts,
+      reveal,
+      draft,
+      ...(selectedDropped ? {
+        selectedId: null,
+        requestId: undefined,
+        page: state.page === "superAgent" ? undefined : state.page,
+      } : {}),
+    };
+  });
 }
 
 /** 打开某台电脑的插件页。 */

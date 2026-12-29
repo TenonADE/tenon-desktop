@@ -56,7 +56,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, backgroundTasks: true, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true,
+  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, backgroundTasks: true, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -85,7 +85,7 @@ const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPa
  */
 const RESENDABLE = new Set<Command["type"]>([
   // 按请求 ID 写回执，重发得到第一次的结果。
-  "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "StopBackgroundTask", "CancelSession",
+  "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "DeleteSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "StopBackgroundTask", "CancelSession",
   "DecideApproval", "AnswerQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
   "SetGlobalDelegationTools", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
   "SetInstructionSettings", "SetProxySettings", "SavePartner", "RemovePartner", "SetFavoriteModels", "RefreshContext", "UpdateRuntime",
@@ -156,6 +156,8 @@ export interface ClientOptions {
   onPluginView?(change: PluginViewChanged): void;
   /** 已订阅的列表有变化，需要重新读取。 */
   onListChanged?(list: ListChanged["list"]): void;
+  /** 后台服务永久删除了这批会话，应立即移除本地缓存并退出正打开的对应会话。 */
+  onSessionsDeleted?(sessionIds: string[]): void;
   /** 订阅任务列表后，某个会话的活动摘要有变化，整条替换。 */
   onActivity?(activity: ActivitySummary): void;
   /** 电脑推送了最新地址，要立即保存。 */
@@ -324,6 +326,7 @@ export class ProtocolClient {
       (!this.features.messageSearch && command.type === "SearchMessages") ||
       (!this.features.sessionImport && (command.type === "ListImportableSessions" || command.type === "ImportSession")) ||
       (!this.features.projectRemoval && command.type === "RemoveProject") ||
+      (!this.features.sessionDeletion && command.type === "DeleteSession") ||
       (!this.features.lanControl && command.type === "SetLanEnabled") ||
       (!this.features.directAssist && (command.type === "GetDirectAssist" || command.type === "SetDirectAssist")) ||
       (!this.features.relayControl && (command.type === "GetRelayStatus" || command.type === "SetRelay")) ||
@@ -774,6 +777,8 @@ export class ProtocolClient {
         return options.onPluginView?.(message);
       case "ListChanged":
         return options.onListChanged?.(message.list);
+      case "SessionsDeleted":
+        return options.onSessionsDeleted?.(message.sessionIds);
       case "ActivityUpdated":
         return options.onActivity?.(message.activity);
       case "StreamData":
