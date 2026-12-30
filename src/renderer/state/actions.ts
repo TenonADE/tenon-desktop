@@ -1001,7 +1001,8 @@ export async function listArchived(): Promise<Session[]> {
       return [];
     }
   }));
-  return lists.flat();
+  const activity = (session: Session) => session.updatedAt ?? session.createdAt ?? 0;
+  return lists.flat().sort((a, b) => activity(b) - activity(a));
 }
 
 /** 在一台电脑上搜用户和 Agent 说过的话，signal 中止时让它停下。 */

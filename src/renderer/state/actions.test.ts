@@ -210,6 +210,18 @@ describe("总管的记忆", () => {
 describe("任务整理", () => {
   const find = (title: string) => Object.values(useApp.getState().sessions).find((slice) => slice.session?.title === title)!;
 
+  it("已归档的对话跨电脑按最近活动倒序，缺更新时间用创建时间，无时间排最后", async () => {
+    const local = connections.get("local")!.demo!;
+    const remote = connections.get(MACBOOK)!.demo!;
+    const recent = local.createSession("p-tenon", "rt-codex", { archived: true, createdAt: 1, updatedAt: 4 });
+    const older = local.createSession("p-tenon", "rt-codex", { archived: true, updatedAt: 2 });
+    const middle = remote.createSession("p-tenon", "rt-codex", { archived: true, createdAt: 3 });
+    const undated = remote.createSession("p-tenon", "rt-codex", { archived: true });
+    const expected = [recent.id, middle.id, older.id, undated.id];
+    const ids = (await listArchived()).map(({ id }) => id);
+    expect(ids.filter((id) => expected.includes(id))).toEqual(expected);
+  });
+
   it("改名和置顶反映到本地；归档后从列表消失并回首页，打开它不会塞回列表，恢复后回来", async () => {
     const { id } = find("登录改成验证码方式");
     const listed = () => useApp.getState().sessionOrder.includes(id);
