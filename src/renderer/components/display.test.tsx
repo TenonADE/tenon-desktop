@@ -2,10 +2,10 @@ import type { DisplayIcon, Project } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { emptySlice } from "@/state/session-reducer";
-import { displayLocked, useApp } from "@/state/store";
+import { displayLocked, managedEntries, managedName, managedProjects, useApp } from "@/state/store";
 import manifest from "@/assets/objects/manifest.json";
 import { TaskAvatar } from "./project-avatar";
-import { AvatarFace, objectImage, PeerProjectIcon, ProjectIcon } from "./ui/place-icons";
+import { AvatarFace, ManagedProjectIcon, objectImage, ProjectIcon } from "./ui/place-icons";
 
 const html = (icon?: DisplayIcon) => renderToStaticMarkup(<ProjectIcon project={icon && { icon }} />);
 
@@ -45,20 +45,38 @@ it("固定的产品或技术栈来源丢失时单行暂用首字母，跟随推�
   expect(row("auto")).toBe(html());
 });
 
-it("Domo 按电脑和项目 ID 取已连接项目的图标，未配对时不借用同名项目", ({ onTestFinished }) => {
+it("Domo 和话题按绑定电脑和项目取图标，未配对不借用同名项目，面板只收到本机目录", ({ onTestFinished }) => {
   const state = useApp.getInitialState();
-  const { hosts } = state;
-  onTestFinished(() => { state.hosts = hosts; });
+  const { hosts, sessions } = state;
+  onTestFinished(() => { Object.assign(state, { hosts, sessions }); });
   const project = (name: string): Project => ({
     type: "Project", id: "p", deviceId: name, name: "tenon", path: "/tenon", icon: { type: "builtin", name },
   });
   state.hosts = {
-    local: { ...hosts.local, projects: [project("document")] },
+    local: { ...hosts.local, projects: [project("document")], plugins: [{
+      type: "PluginInfo", enabled: true, status: "running",
+      manifest: { id: "super-agent", name: "Domo", version: "1", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
+    }] },
     other: { ...hosts.local, id: "other", projects: [project("cube")] },
   };
-  const peer = (peerId: string) => renderToStaticMarkup(<PeerProjectIcon peerId={peerId} projectId="p" />);
-  expect(peer("other")).toContain('data-object="cube"');
-  expect(peer("missing")).toContain(objectImage("folder")!);
+  const session = {
+    type: "Session", id: "main", projectId: "scratch", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {},
+  } as const;
+  state.sessions = {
+    main: { ...emptySlice("main"), session: { ...session, plugins: [{
+      pluginId: "super-agent", projectIds: ["p"],
+      remoteProjects: [{ peerId: "other", projectId: "p", name: "tenon" }, { peerId: "missing", projectId: "p" }],
+    }] } },
+    topic: { ...emptySlice("topic"), session: { ...session, id: "topic", topicOf: "main" } },
+  };
+  const entries = managedEntries(state, "topic")!;
+  expect(entries).toEqual(managedEntries(state, "main"));
+  expect(entries.map(managedName)).toEqual(["tenon", "tenon", "p"]);
+  expect(managedProjects(state, "topic")).toEqual([state.hosts.local.projects[0]]);
+  const icons = entries.map((item) => renderToStaticMarkup(<ManagedProjectIcon project={item} />));
+  expect(icons[0]).toContain('data-object="document"');
+  expect(icons[1]).toContain('data-object="cube"');
+  expect(icons[2]).toContain(objectImage("folder")!);
 });
 
 it("头像里不认识的图标和没选过一样显示字母", () => {

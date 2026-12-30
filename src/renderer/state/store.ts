@@ -2,7 +2,7 @@
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
   ActivitySummary,
-  AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
+  AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, ManagedRemoteProject, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionWorktreeOptions, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
 import { useEffect, useMemo } from "react";
@@ -395,25 +395,28 @@ export function belongsTo(state: AppState, id: string): string {
 
 const openedId = (state: AppState) => state.selectedId ?? state.draft.topic?.mainId;
 
-/** 总管和它的话题属于哪个总管，其他任务为 undefined。 */
-function agentOf(state: AppState, id: string | undefined) {
+/** 总管和话题共用绑定。其他任务为 undefined。 */
+function managedBy(state: AppState, id: string | undefined) {
   const mainId = id && (state.sessions[id]?.session?.topicOf ?? id);
   const host = mainId ? sessionHost(state, mainId) : undefined;
   const binding = superAgent(mainId ? state.sessions[mainId]?.session?.plugins : undefined, host?.plugins ?? []);
-  return host && binding && { host, binding };
+  if (!host || !binding) return;
+  const local = host.projects.filter((project) => !isScratch(project) && binding.projectIds?.includes(project.id));
+  return { local, remote: binding.remoteProjects ?? [] };
 }
 
-/** 总管负责的本机项目，不含它自己的目录。不给 id 时是打开的那个。 */
+/** 总管负责的全部项目，本机的在前。保留其他电脑的身份，项目 ID 只在各自的电脑上唯一。 */
+export function managedEntries(state: AppState, id = openedId(state)): (Project | ManagedRemoteProject)[] | undefined {
+  const entries = managedBy(state, id);
+  return entries && [...entries.local, ...entries.remote];
+}
+
+/** 文件和面板只能用总管所在电脑上的项目，不含它自己的目录。 */
 export function managedProjects(state: AppState, id = openedId(state)): Project[] | undefined {
-  const agent = agentOf(state, id);
-  return agent?.host.projects.filter((project) => !isScratch(project) && agent.binding.projectIds?.includes(project.id));
+  return managedBy(state, id)?.local;
 }
 
-/** 总管负责的全部项目的名称，本机的在前。不给 id 时是打开的那个。 */
-export function managedNames(state: AppState, id = openedId(state)): string[] | undefined {
-  const local = managedProjects(state, id);
-  return local && [...local.map(({ name }) => name), ...(agentOf(state, id)!.binding.remoteProjects ?? []).map(({ name, projectId }) => name ?? projectId)];
-}
+export const managedName = (project: Project | ManagedRemoteProject) => "id" in project ? project.name : project.name ?? project.projectId;
 
 /** 交办来自哪个对话。跨电脑时只认公钥对应的那台上的，免得写错来源。 */
 export function originOf(state: AppState, { sessionId, peerId }: DelegatedFrom): Session | undefined {

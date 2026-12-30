@@ -1,5 +1,5 @@
 // 电脑和项目的图标：用户选的表情或彩色图标，没选时是电脑和文件夹图标。规则见 ../design/SPEC.md 的“图标”。
-import type { DisplayIcon, Project, ProjectAvatarShape, ProjectLetterColor } from "@tenonade/protocol";
+import type { DisplayIcon, ManagedRemoteProject, Project, ProjectAvatarShape, ProjectLetterColor } from "@tenonade/protocol";
 import type { CSSProperties } from "react";
 import { ChatCircleIcon, MapPinIcon } from "@/components/ui/icons.gen";
 import { t, useT } from "@/i18n";
@@ -126,4 +126,10 @@ export function ProjectIcon({ project, open, className }: { project?: IconProjec
 export function PeerProjectIcon({ peerId, projectId }: { peerId: string; projectId: string }) {
   const project = useApp((state) => state.hosts[peerHostId(state, peerId)]?.projects.find(({ id }) => id === projectId));
   return <ProjectIcon project={project} className="size-icon" />;
+}
+
+export function ManagedProjectIcon({ project }: { project?: Project | ManagedRemoteProject }) {
+  return project && "peerId" in project
+    ? <PeerProjectIcon {...project} />
+    : <ProjectIcon project={project} className="size-icon" />;
 }
