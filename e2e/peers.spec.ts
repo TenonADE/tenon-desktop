@@ -34,7 +34,7 @@ test("跨机委派 · 接受邀请时本机 daemon 不可用，重启桌面端�
       pending.listen(join(home, "run", "daemon.sock"));
       await once(pending, "listening");
       const { peerId: peerB }: PeerIdentity = tenon(homeB, "peer", "identity");
-      const invite = new URL(tenon(homeB, "pair").link);
+      const invite = new URL(tenon(homeB, "pair", "--configured").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
       const page = await start();
       await openAddComputer(page);
@@ -67,7 +67,7 @@ test("远程执行 · 授权开关时刷新已打开的 Agent 设置和新对话
     tenon(homeB, "lan", "enable", "--port", String(port));
     const daemons = await Promise.all([peerDaemon(home, "a-host", "lead"), peerDaemon(homeB, "b-host", "worker")]);
     try {
-      const invite = new URL(tenon(homeB, "pair").link);
+      const invite = new URL(tenon(homeB, "pair", "--configured").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
       execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
         env: { ...process.env, TENON_HOME: home }, input: invite.toString(), timeout: 20_000,
@@ -116,7 +116,7 @@ test("远程执行 · 选另一台电脑的 Agent 时原地开启，随后能在
     tenon(homeB, "lan", "enable", "--port", String(port));
     const daemons = await Promise.all([peerDaemon(home, "a-host", "lead", "--builtins"), peerDaemon(homeB, "b-host", "worker", "--builtins")]);
     try {
-      const invite = new URL(tenon(homeB, "pair").link);
+      const invite = new URL(tenon(homeB, "pair", "--configured").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
       const page = await start();
       await openAddComputer(page);
@@ -203,7 +203,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
     const a = await peerDaemon(home, "a-host", "lead");
     // 邀请只用回环地址，同一时间只有一份有效邀请。
     const invite = () => {
-      const url = new URL(tenon(homeB, "pair").link);
+      const url = new URL(tenon(homeB, "pair", "--configured").link);
       url.searchParams.set("addr", "127.0.0.1:" + port);
       return url.toString();
     };
@@ -244,7 +244,7 @@ test("跨机委派 · 配对授权、卡片跳转、目标机审批与密文、�
       await expect(outbound).toBeChecked();
 
       // B 也能访问 A 时，移除 B 只关掉出站、保留登记；重新接受邀请后恢复交办。
-      const reverse = new URL(tenon(home, "pair").link);
+      const reverse = new URL(tenon(home, "pair", "--configured").link);
       reverse.searchParams.set("addr", "127.0.0.1:" + portA);
       execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
         env: { ...process.env, TENON_HOME: homeB }, input: reverse.toString(), encoding: "utf8", timeout: 20_000,

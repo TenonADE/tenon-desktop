@@ -57,7 +57,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       const { peerId }: PeerIdentity = tenon(homeB, "peer", "identity");
 
       const page = await start();
-      const invite = new URL(tenon(homeB, "pair").link);
+      const invite = new URL(tenon(homeB, "pair", "--configured").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
       await openAddComputer(page);
       await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
@@ -132,7 +132,7 @@ test("真实 daemon · 引用另一台电脑的任务，Domo 负责并派到只�
       tenon(homeC, "lan", "enable", "--port", String(portC));
       const c = await daemon(homeC, "c-host");
       try {
-        const link = new URL(tenon(homeC, "pair").link);
+        const link = new URL(tenon(homeC, "pair", "--configured").link);
         link.searchParams.set("addr", "127.0.0.1:" + portC);
         execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
           env: { ...process.env, TENON_HOME: homeB }, input: link.toString(), timeout: 20_000,
@@ -197,7 +197,7 @@ test("真实 daemon · 另一台电脑离线后重读项目时，设置页的菜
     const a = await daemon(home, "a-host");
     const b = await daemon(homeB, "b-host");
     try {
-      const link = new URL(tenon(homeB, "pair").link);
+      const link = new URL(tenon(homeB, "pair", "--configured").link);
       link.searchParams.set("addr", "127.0.0.1:" + port);
       execFileSync(process.execPath, [entry, "peer", "pair", "--stdin"], {
         env: { ...process.env, TENON_HOME: home }, input: link.toString(), timeout: 20_000,

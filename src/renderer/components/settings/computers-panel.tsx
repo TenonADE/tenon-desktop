@@ -1,9 +1,7 @@
 // 电脑与连接：固定管本机。本机接入（名称、局域网、Relay、配对邀请）、合并后的电脑列表与单台电脑详情页、能访问本机的设备。
-import { DEFAULT_RELAY_URL } from "@tenonade/protocol/connection";
-import type { PairingOfferResult, PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
-import { CheckIcon, CopyIcon, LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@/components/ui/icons.gen";
-import { memo, useEffect, useState } from "react";
-import { encode } from "uqr";
+import type { PeerGrant, PeerTarget, TrustedClient } from "@tenonade/protocol";
+import { LinkSimpleIcon, PlusIcon, ShieldWarningIcon } from "@/components/ui/icons.gen";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
@@ -15,7 +13,7 @@ import { intlLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { peerProblem } from "@/lib/peers";
 import {
-  createPairingOffer, errorCode, errorText, forgetPeer, getPeerGrant, listTrustedClients, pairHost, revokeTrustedClient, setLanEnabled, setPeerEnabled, setPeerGrant, setRelay,
+  errorCode, errorText, forgetPeer, getPeerGrant, listTrustedClients, pairHost, revokeTrustedClient, setLanEnabled, setPeerEnabled, setPeerGrant, setRelay,
 } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { LOCAL_HOST, useApp } from "@/state/store";
@@ -28,60 +26,6 @@ import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from
 import { RelaySetting } from "./relay-setting";
 import { TailscaleSetting } from "./tailscale-setting";
 
-/** 固定白底黑码，四周留 4 格，不随主题变化，深色下也能扫。倒计时每秒重渲染，不重新生成。 */
-const QrCode = memo(function QrCode({ text, label }: { text: string; label: string }) {
-  const { data, size } = encode(text, { border: 4 });
-  const path = data.flatMap((row, y) => row.map((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : "")).join("");
-  return (
-    <svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} width={size * 4} shapeRendering="crispEdges" className="max-w-full self-center rounded-md bg-white">
-      <path d={path} fill="black" />
-    </svg>
-  );
-});
-
-export function Offer({ offer }: { offer: PairingOfferResult }) {
-  const t = useT();
-  const [now, setNow] = useState(Date.now);
-  const [copied, setCopied] = useState(false);
-  const seconds = Math.max(0, Math.ceil((offer.expiresAt - now) / 1000));
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  if (!seconds) return <p role="status" className="mt-3 text-meta text-status-error">{t("host.expired")}</p>;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(offer.link);
-      setCopied(true);
-    } catch {
-      toastError(t("common.copyFailed"), t("host.copyManually"));
-    }
-  };
-  const { searchParams } = new URL(offer.link);
-  const relay = searchParams.has("relay");
-  const route = !relay ? "lan" : searchParams.has("addr") ? "both" : "relay";
-  return (
-    <div className="mt-3 flex flex-col gap-2">
-      <p className="text-meta text-fg-muted">{t("network.bothWays")}</p>
-      <p className="text-meta text-fg-muted">{t(`host.route.${route}`)}</p>
-      {relay && <p className="text-meta text-fg-muted">{t("host.relayUpgrade")}</p>}
-      <QrCode text={offer.link} label={t("host.qrLabel")} />
-      <textarea
-        readOnly spellCheck={false} aria-label={t("host.offerLabel")} value={offer.link} rows={3}
-        className="selectable resize-none rounded-md bg-field p-2 font-mono text-code break-all outline-none focus:inset-ring-2 focus:inset-ring-focus"
-      />
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-meta text-fg-muted tabular-nums">
-          {t("host.expiresIn", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` })}
-        </span>
-        <Button size="sm" variant="primary" onClick={() => void copy()}>
-          {copied ? <CheckIcon /> : <CopyIcon />}{copied ? t("host.copied") : t("host.copyLink")}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 function EditButton({ hostId, name, className }: { hostId: string; name: string; className?: string }) {
   const t = useT();
   return (
@@ -91,7 +35,7 @@ function EditButton({ hostId, name, className }: { hostId: string; name: string;
   );
 }
 
-/** 管理本机邀请和跨网连接。切换接入方式时同时作废旧邀请。 */
+/** 远程连接菜单和设置共用同一个邀请弹窗。 */
 function LocalAccess() {
   const t = useT();
   const name = useApp((state) => state.hosts.local.name);
@@ -100,48 +44,10 @@ function LocalAccess() {
   const relayControl = useApp((state) => state.hosts.local.features.relayControl);
   const relayEnabled = useApp((state) => relayControl && state.hosts.local.relayStatus?.enabled);
   const [busy, setBusy] = useState(false);
-  const [offer, setOffer] = useState<{ ticket: PairingOfferResult; before: TrustedClient[] }>();
-  const [consumed, setConsumed] = useState(false);
-  const newRelay = useApp(state => state.hosts.local.features.relayService && !state.hosts.local.relayStatus?.url);
   const firstAccess = enabled === false && (!relayControl || relayEnabled === false);
 
-  // 手机配对不会发送电脑间的委派事件。仅在展示邀请期间刷新本机受信设备。
-  useEffect(() => {
-    if (!offer) return;
-    let stopped = false;
-    let pending = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      if (stopped || pending || document.hidden) return;
-      clearTimeout(timer);
-      pending = true;
-      const clients = await listTrustedClients().catch(() => undefined);
-      pending = false;
-      if (stopped) return;
-      if (clients?.some(client => !offer.before.some(old => old.clientId === client.clientId && old.pairedAt === client.pairedAt))) {
-        setOffer(undefined);
-        setConsumed(true);
-        return;
-      }
-      // 最小化时不轮询。恢复可见时即使已经过期也补读一次。
-      const remaining = offer.ticket.expiresAt - Date.now();
-      if (remaining > 0) timer = setTimeout(poll, Math.min(3000, remaining));
-      else document.removeEventListener("visibilitychange", poll);
-    };
-    timer = setTimeout(poll, 3000);
-    document.addEventListener("visibilitychange", poll);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", poll);
-    };
-  }, [offer]);
-
-  // 改设置或重新生成都会让旧邀请失效，先清掉。一次只做一件，免得显示改设置之前生成的邀请。
   async function run<T>(work: () => Promise<T>) {
     setBusy(true);
-    setConsumed(false);
-    setOffer(undefined);
     try {
       return await work();
     } finally {
@@ -149,15 +55,6 @@ function LocalAccess() {
     }
   }
   const toggle = (next: boolean) => run(() => setLanEnabled(next)).catch((error) => toastError(t("network.changeFailed"), errorText(error)));
-  const generate = () => run(async () => {
-    if (firstAccess) {
-      if (relayControl && newRelay) await setRelay({ enabled: true, url: DEFAULT_RELAY_URL, full: false });
-      await setLanEnabled(true);
-    }
-    const before = await listTrustedClients();
-    return { before, ticket: await createPairingOffer() };
-  }).then(setOffer, (error) => toastError(t("host.offerFailed"), errorText(error)));
-
   return (
     <>
       <SettingsGroup title={t("network.access")}>
@@ -179,13 +76,11 @@ function LocalAccess() {
         {(firstAccess || enabled || relayEnabled) && (
           <div className="border-t border-line-subtle py-3">
             <div className="flex flex-wrap items-start gap-3">
-              <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t(firstAccess ? relayControl && newRelay ? "relay.firstInvite" : "network.openInviteNote" : "network.offerDesc")}</p>
-              <Button size="sm" disabled={busy} onClick={() => void generate()}>
-                <LinkSimpleIcon />{t(firstAccess ? "network.openInvite" : offer ? "network.regenerate" : "network.generate")}
+              <p className="min-w-0 flex-1 basis-56 text-meta text-fg-muted">{t("invite.summary")}</p>
+              <Button size="sm" disabled={busy} onClick={() => useShell.setState({ invitingHost: true })}>
+                <LinkSimpleIcon />{t("invite.local")}
               </Button>
             </div>
-            {consumed && <p role="status" className="mt-2 text-meta text-fg-muted">{t("network.offerConsumed")}</p>}
-            {offer && <Offer key={offer.ticket.link} offer={offer.ticket} />}
           </div>
         )}
       </SettingsGroup>

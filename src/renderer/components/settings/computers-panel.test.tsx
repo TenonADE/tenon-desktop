@@ -3,7 +3,8 @@ import type { PeerGrant, PeerTarget, RelayStatus } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHost, useApp, type HostState } from "@/state/store";
-import { ComputerDetail, ComputersPanel, Offer } from "./computers-panel";
+import { Offer } from "../computers/invitation";
+import { ComputerDetail, ComputersPanel } from "./computers-panel";
 import { RelayState } from "./relay-setting";
 
 // 主题模块加载时就要 document，这里的测试没有页面。
@@ -41,15 +42,14 @@ it("本机能识别 Tailscale 时只提示接收方验证，不展示地址或�
   expect(html).not.toContain("100.80.1.1");
 });
 
-it("内网和 relay 任一开启就能生成邀请", () => {
+it("加载完本机接入设置后，未开启监听也能进入邀请页", () => {
   const relayStatus: RelayStatus = { type: "RelayStatus", enabled: true, url, state: "online" };
-  expect(panel(false)).toContain("开启并生成邀请");
-  expect(panel(true)).not.toContain("开启并生成邀请");
-  expect(panel(true, { relayStatus: { type: "RelayStatus", enabled: false } })).toContain("开启并生成邀请");
-  expect(panel(true, { lanStatus: { type: "LanStatus", enabled: true, port: 43127 } })).toContain("生成邀请");
+  expect(panel(false)).toContain("邀请连接本机");
+  expect(panel(true)).not.toContain("邀请连接本机");
+  expect(panel(true, { relayStatus: { type: "RelayStatus", enabled: false } })).toContain("邀请连接本机");
+  expect(panel(true, { lanStatus: { type: "LanStatus", enabled: true, port: 43127 } })).toContain("邀请连接本机");
   const html = panel(true, { relayStatus });
-  expect(html).toContain("生成邀请");
-  expect(html).not.toContain("开启并生成邀请");
+  expect(html).toContain("邀请连接本机");
   expect(html).toContain("已连接");
   expect(html).not.toContain("重试");
   expect(panel(true, { relayStatus: { ...relayStatus, state: "stopped", reason: "replaced" } })).toContain("重试");
@@ -71,7 +71,7 @@ it("单台电脑详情页清晰区分本机连接它与移除连接，且无 bg-
   const html = panel(false, {}, { macbook: remote }, "macbook");
   expect(html).toContain("本机连接它（我 → 它）");
   expect(html).toContain("移除连接");
-  expect(html).not.toContain("生成邀请");
+  expect(html).not.toContain("邀请连接本机");
   expect(html).toContain("MacBook");
   expect(html).not.toContain("bg-sunken");
 });
@@ -113,13 +113,14 @@ it("每种停下的原因都说明怎么处理", () => {
 
 it("邀请带二维码，按链接说明能怎么连，过期后都不显示", () => {
   const offer = (query: string, expiresAt = Date.now() + 60_000) =>
-    renderToStaticMarkup(<Offer offer={{ type: "PairingOfferResult", link: "tenon://pair?v=1&id=a&pk=b&secret=c" + query, expiresAt }} />);
+    renderToStaticMarkup(<Offer offer={{ type: "PairingOfferResult", link: "tenon://pair?v=1&id=a&pk=NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc&secret=AAECAwQFBgcICQoLDA0ODw" + query, expiresAt }} />);
   const lan = offer(ADDR);
   expect(lan).toContain("配对二维码");
   expect(lan).toContain("同一网络或 VPN 里的手机和电脑");
-  expect(lan).not.toContain("旧版 Tenon");
-  expect(offer(RELAY)).toMatch(/不必在同一网络.*重连时同时尝试直连和中继.*自动切换.*旧版 Tenon/);
-  expect(offer(ADDR + RELAY)).toMatch(/可以跨网配对.*重连时同时尝试直连和中继.*自动切换.*旧版 Tenon/);
+  for (const html of [offer(RELAY), offer(ADDR + RELAY)]) {
+    expect(html).toContain("无需连接同一 Wi-Fi");
+    expect(html).not.toMatch(/textarea|secret=|tenon:\/\/pair/);
+  }
   const expired = offer(ADDR, Date.now() - 1);
   expect(expired).toContain("链接已过期");
   expect(expired).not.toMatch(/svg|tenon:/);

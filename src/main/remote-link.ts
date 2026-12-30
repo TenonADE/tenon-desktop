@@ -160,13 +160,26 @@ async function nativeDirect(): Promise<DialDirect | undefined> {
 type Routes = { addresses: string[]; relay?: PairingRelay };
 type Connected = { host: HostPeer; link: DaemonLink; address?: string };
 
-/** 首次配对依次走一遍，邀请只能用一次。重连由渲染层把直连（含打洞）和 relay 一起拨。 */
+/** 首次配对同时准备直连和信令，握手严格串行。重连由渲染层把直连（含打洞）和 relay 一起拨。 */
 export async function openRemote(
   { addresses, relay }: Routes, secretKey: Uint8Array, target: Target, signal: AbortSignal,
   route: "auto" | "direct" | "relay" = "auto",
 ): Promise<Connected> {
   signal.throwIfAborted();
-  if (route !== "relay" && addresses.length) {
+  const inviting = route === "auto" && relay && "pairingLink" in target;
+  if (inviting) {
+    try {
+      // 配对只需要电脑身份，信令握手后立即返回。业务连接用新身份协商直连。
+      return await openSockets({ addresses, relay }, secretKey, target, signal, "/signal");
+    } catch (error) {
+      if (error instanceof ConnectionRejected && error.reason === "pairing_used" && "pairingLink" in target) {
+        const { deviceId, publicKey } = parsePairingLink(target.pairingLink);
+        try { return await openSockets({ addresses, relay }, secretKey, { trustedHost: { deviceId, publicKey } }, signal); }
+        catch { signal.throwIfAborted(); throw error; }
+      }
+      if (!(error instanceof DialError) || error.failure === "relayLimited") throw error;
+    }
+  } else if (route !== "relay" && addresses.length) {
     try {
       return await openSockets({ addresses }, secretKey, target, signal);
     } catch (error) {
@@ -174,7 +187,7 @@ export async function openRemote(
     }
   }
   if (!relay) throw new DialError("unreachable");
-  if (route !== "relay") {
+  if (route !== "relay" && !inviting) {
     const dial = await nativeDirect();
     signal.throwIfAborted();
     try {
@@ -217,13 +230,13 @@ export async function openRemote(
   }
 }
 
-/** 多个已知地址并发打开，串行握手。中继始终单独拨号。 */
-async function openSockets({ addresses, relay }: Routes, secretKey: Uint8Array, target: Target, signal: AbortSignal) {
+/** 多个候选并发打开，只有排到的那条连接会使用邀请。 */
+async function openSockets({ addresses, relay }: Routes, secretKey: Uint8Array, target: Target, signal: AbortSignal, path = "/client") {
   signal.throwIfAborted();
   const candidates = [
     ...[...new Set(addresses)].map((address) => ({ address, ...open("ws://" + address, [], 5000, "unreachable") })),
     // relay 最多等电脑 10 秒，之后才给出原因。
-    ...(relay ? [{ address: undefined, ...open(relay.url + "/client", ["tenon-relay.v1", relay.routeId], 15_000, "relayUnreachable") }] : []),
+    ...(relay ? [{ address: undefined, ...open(relay.url + path, ["tenon-relay.v1", relay.routeId], 15_000, "relayUnreachable") }] : []),
   ];
   const done = Promise.withResolvers<Awaited<ReturnType<typeof handshake>> & { address?: string }>();
   let settled = false;
@@ -254,7 +267,7 @@ async function openSockets({ addresses, relay }: Routes, secretKey: Uint8Array, 
   }
   function failed(error: unknown) {
     const next = error instanceof DialError ? error.failure : "handshake";
-    if (FAILURES.indexOf(next) > FAILURES.indexOf(failure)) failure = next;
+    if (failure !== "relayLimited" && (next === "relayLimited" || FAILURES.indexOf(next) > FAILURES.indexOf(failure))) failure = next;
   }
   void Promise.all(candidates.map((candidate) =>
     candidate.opened.then(() => turn = turn.then(() => attempt(candidate)), failed),
