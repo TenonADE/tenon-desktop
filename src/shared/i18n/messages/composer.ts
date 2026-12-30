@@ -202,7 +202,7 @@ export const composer = messages({
   "setup.command": "Show install command",
   "setup.guide": "Official guide",
   "wsl.choose": "Connect to WSL2",
-  "wsl.intro": "Requires Linux Node.js 24 in the distribution. Choosing one installs or starts its own Tenon service without opening a network listener. Reconnect after restarting Tenon."
+  "wsl.intro": "Requires Linux Node.js 24 in the distribution. Choosing one installs or starts its own Tenon service without opening a network listener. Reconnect after restarting Tenon.",
   "wsl.install": "Install and connect",
   "wsl.working": "Connecting…",
   "wsl.title": "Windows Subsystem for Linux",
