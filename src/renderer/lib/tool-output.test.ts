@@ -169,6 +169,18 @@ describe("Tenon 工具的标题与展开内容", () => {
     expect(toolSections(task)).toMatchObject([{ text: "核对发布范围" }, { text: "确认版本" }]);
   });
 
+  it("一次记下几件任务时逐件列出，取消和旧版本的写入照样认得", () => {
+    const tasks: Record<string, string>[] = [{ title: "相册花屏", request: "先查原因" }, { title: "发布", request: "等修完再发", decision: "发测试版还是正式版" }];
+    const add = call("task", { op: "add", tasks }, plugin({ tasks: [] }));
+    expect(stepText(add)).toBe("记下任务 相册花屏，发布");
+    const text = "- 相册花屏 · 先查原因\n- 发布 · 等修完再发 · 需要你决定: 发测试版还是正式版";
+    expect(toolSections(add)).toMatchObject([{ text }]);
+    const topic = call("submit_topic", { conclusion: "选甲", noEvidenceReason: "只是讨论", tasks });
+    expect(toolSections(topic)).toMatchObject([{ text: "选甲" }, { label: "依据", text: "只是讨论" }, { label: "后续任务", text }]);
+    expect(stepText(call("task", { op: "cancel", taskId: "t1" }, plugin({ title: "审查" })))).toBe("取消任务 审查");
+    expect(stepText(call("task", { op: "upsert", title: "审查" }, plugin({ title: "审查" })))).toBe("记录任务 审查");
+  });
+
   it("删除、批准和专用卡片只显示一句话", () => {
     const remove = call("memory_item", { op: "delete", id: "debug" }, plugin({ op: "delete", id: "debug" }));
     const approve = call("approve", { approvalId: "internal", reason: "只读操作" });

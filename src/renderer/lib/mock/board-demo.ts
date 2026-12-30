@@ -13,15 +13,17 @@ const STATUS = {
   cancelled: { status: text("已取消", "Cancelled") },
 } satisfies Record<string, Pick<PluginViewItem, "status" | "tone">>;
 
-const list = (needs: PluginViewItem[], tasks: PluginViewItem[], finished: PluginViewItem[]): PluginViewContent => ({
+const list = (needs: PluginViewItem[], tasks: PluginViewItem[], finished: PluginViewItem[], todo: PluginViewItem[] = []): PluginViewContent => ({
   type: "list",
   groups: [
     { id: "needs", title: text("等你决定", "Needs your decision"), empty: text("没有需要你决定的事", "Nothing needs your decision") },
+    { id: "todo", title: text("未开始", "Not started") },
     { id: "tasks", title: text("进行中", "In progress"), empty: text("没有正在进行的任务", "No tasks in progress") },
     { id: "finished", title: text("已结束", "Finished"), collapsed: true },
   ],
   items: [
     ...needs.map((item) => ({ ...item, group: "needs", tone: "waiting" as const })),
+    ...todo.map((item) => ({ ...item, group: "todo", status: text("未开始", "Not started"), actions: ["cancel"] })),
     ...tasks.map((item) => ({ ...item, group: "tasks" })), ...finished.map((item) => ({ ...item, group: "finished" })),
   ],
   ...(needs.length ? { badge: String(needs.length) } : {}),
@@ -48,6 +50,10 @@ export function seedBoard(d: MockDaemon, agent: string, review: string, device: 
     [
       { id: "changelog", title: text("整理更新日志", "Tidy up the changelog"), detail: text("按版本合并了 14 条。", "Merged 14 entries by version."), ...STATUS.done, place: local, ...at(200), ...session(agent) },
       { id: "compat", title: text("检查旧版兼容", "Check older versions"), ...STATUS.cancelled, ...there, ...at(1500), ...session(agent) },
+    ],
+    [
+      { id: "task/album", title: text("相册选图偶尔花屏", "The photo picker sometimes glitches"), detail: text("先查是哪几款手机，再定怎么修。", "Find out which phones do it before choosing a fix."), ...at(20), ...session(agent) },
+      { id: "task/gap", title: text("对话顶部有一块空白", "Blank space at the top of the chat"), detail: text("没有标题时不留空行。", "Leave no empty row when there is no title."), ...at(20), ...session(agent) },
     ],
   ), agent);
   show(true);

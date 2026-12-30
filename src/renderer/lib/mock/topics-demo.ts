@@ -63,10 +63,10 @@ export function seedTopics(d: MockDaemon, deviceId: string): void {
   const flow = topic("发版流程");
   turn(flow, "官网和安装包要不要一起发？", "建议分开发，官网可以随时撤回，安装包不行。");
   turn(flow, "那就分开发，先交回", "已经交给主对话。", (id) => {
-    d.submitTopic(flow, id, { conclusion: "官网和安装包分开发，官网先上线。", evidence: ["官网支持一键回滚，安装包发出后不能撤回。"], openIssues: ["灰度比例还没定"] });
+    d.submitTopic(flow, id, { conclusion: "官网和安装包分开发，官网先上线。", evidence: ["官网支持一键回滚，安装包发出后不能撤回。"], tasks: [{ title: "灰度比例还没定", request: "灰度比例还没定" }] });
   });
   turn(flow, "灰度先放 5%，再交回一次", "补上了灰度比例，重新交给主对话。", (id) => {
-    d.submitTopic(flow, id, { conclusion: "官网和安装包分开发，官网先上线，观察一天。\n安装包先放 5% 用户，没有新增崩溃再全量。", evidence: ["过去三次发布的崩溃都在首日出现。"], openIssues: ["回滚由谁拍板"] });
+    d.submitTopic(flow, id, { conclusion: "官网和安装包分开发，官网先上线，观察一天。\n安装包先放 5% 用户，没有新增崩溃再全量。", evidence: ["过去三次发布的崩溃都在首日出现。"], tasks: [{ title: "回滚由谁拍板", request: "回滚由谁拍板" }] });
   });
 
   const structure = topic("官网首页要不要保留现在的长页面结构，还是拆成几个独立页面");

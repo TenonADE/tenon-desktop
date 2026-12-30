@@ -7,7 +7,7 @@ import { HarnessMark } from "./harness-mark";
 import { Composer } from "./composer";
 import { ConnectionBanner } from "./connection-banner";
 import { WithOverview } from "./overview/overview-card";
-import { DispatchedDock } from "./thread/dispatched-dock";
+import { DispatchedDock, LedgerLine } from "./thread/dispatched-dock";
 import { RequestDock } from "./thread/request-dock";
 import { Thread } from "./thread/thread";
 import { isSuperAgent, sessionRuntimeLabel, sessionTitle, useApp, useSlice } from "@/state/store";
@@ -44,6 +44,7 @@ export function TaskView({ sessionId }: { sessionId: string }) {
       <ConnectionBanner />
       <Thread key={`thread:${sessionId}`} sessionId={sessionId} />
       {agent && <DispatchedDock key={`dispatched:${sessionId}`} agentId={sessionId} />}
+      {agent && <LedgerLine agentId={sessionId} />}
       <RequestDock key={`dock:${sessionId}`} sessionId={sessionId} composer={composer} />
       <div ref={composer} className="contents">
         {parent ? <SubagentBar id={sessionId} parent={parent} /> : <Composer />}

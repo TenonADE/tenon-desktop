@@ -173,7 +173,7 @@ test("远程执行 · 选另一台电脑的 Agent 时原地开启，随后能在
       tenon(homeB, "session", "create", "--runtime", runtimeId, "--title", "Domo", "--plugin", "super-agent", "--managed-project", projectId);
       await page.getByRole("navigation").getByRole("region", { name: "Domo", exact: true }).getByRole("listitem").getByRole("button", { name: /^Domo/ }).click();
       const side = page.getByRole("complementary", { name: "右侧边栏" });
-      await expect(side.getByText("还没有委派任务")).toBeVisible();
+      await expect(side.getByText("还没有任务")).toBeVisible();
     } finally {
       await Promise.all(daemons.map((daemon) => stop(daemon, "SIGTERM")));
     }
