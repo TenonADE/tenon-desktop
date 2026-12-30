@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { Tooltip } from "@/components/ui/tooltip";
+import { markSessionsRead } from "@/state/actions";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { byActivity, foldTasks, recentSince, type SidebarTasks, type TaskNode } from "@/lib/sidebar-groups";
@@ -11,12 +13,15 @@ import { MoreRow } from "./task-item";
 import { chatActiveAt, selectedChat } from "@/state/subagents";
 import { useShownOrder } from "./use-tasks";
 
-function Section({ name, count, waiting = false, children }: { name: string; count?: number; waiting?: boolean; children: ReactNode }) {
+function Section({ name, count, waiting = false, action, children }: { name: string; count?: number; waiting?: boolean; action?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={name}>
-      <h3 className={cn("flex h-7 items-center gap-1 px-2 text-meta font-semibold", waiting ? "text-status-waiting" : "text-fg-muted")}>
-        {name}{count !== undefined && <span className="tabular-nums">{count}</span>}
-      </h3>
+      <div className="flex h-7 items-center px-2 text-meta">
+        <h3 className={cn("flex items-center gap-1 font-semibold", waiting ? "text-status-waiting" : "text-fg-muted")}>
+          {name}{count !== undefined && <span className="tabular-nums">{count}</span>}
+        </h3>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -70,7 +75,20 @@ export function Activity({ tasks, places }: { tasks: SidebarTasks; places: Retur
         </Section>
       )}
       {pinned.length > 0 && <Section name={t("sidebar.pinned")}><ul>{pinned.map((node) => <TallTask key={node.id} node={node} pin />)}</ul></Section>}
-      {review.length > 0 && <Section name={t("activity.review")}><ul>{review.map((node) => <TallTask key={node.id} node={node} />)}</ul></Section>}
+      {review.length > 0 && (
+        <Section name={t("activity.review")} action={
+          <Tooltip content={t("activity.markAllRead")}>
+            <button
+              type="button" aria-label={t("activity.markAllRead")} onClick={() => void markSessionsRead(review)}
+              className="ml-auto h-6 rounded-sm font-medium text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              {t("activity.readAll")}
+            </button>
+          </Tooltip>
+        }>
+          <ul>{review.map((node) => <TallTask key={node.id} node={node} />)}</ul>
+        </Section>
+      )}
       {running.length > 0 && <Section name={t("activity.running")} count={running.length}><Running tasks={running} /></Section>}
       {recent.length > 0 && <Section name={t(`activity.range.${range}`)}><ul>{recent.map((node) => <TallTask key={node.id} node={node} />)}</ul></Section>}
       {empty && <p className="px-2 pt-1 text-ui text-fg-subtle">{t("sidebar.empty")}</p>}

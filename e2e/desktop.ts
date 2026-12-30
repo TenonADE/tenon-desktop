@@ -232,9 +232,9 @@ export async function openFromSearch(page: Page, title: string) {
 
 /** 换到状态视图，或换回按项目。 */
 export async function showActivity(page: Page, on = true) {
-  const button = page.getByRole("button", { name: on ? "按状态" : "按项目", exact: true });
+  const button = page.getByRole("radio", { name: on ? "按状态" : "按项目", exact: true });
   await button.click();
-  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect(button).toBeChecked();
 }
 
 export const entries = (page: Page) => page.getByRole("group", { name: "主要入口" });

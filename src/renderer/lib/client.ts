@@ -52,7 +52,7 @@ const WELCOME_TIMEOUT = 10_000;
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionImport: true,
-  attachments: true, sessionImages: true, sessionManagement: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
+  attachments: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
@@ -354,6 +354,7 @@ export class ProtocolClient {
       (!this.features.partners && (PARTNER_COMMANDS.has(command.type) ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.partners))) ||
       (!this.features.favoriteModels && command.type === "SetFavoriteModels") ||
+      (!this.features.readSync && command.type === "UpdateSession" && command.readSeq !== undefined) ||
       (!this.features.projectPlugins && command.type === "UpdateProject" && command.pluginIds) ||
       (!this.features.assistSettings && (command.type === "GetAssistSettings" || command.type === "SetAssistSettings"))) {
       return Promise.reject(new RequestError({

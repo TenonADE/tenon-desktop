@@ -6,14 +6,13 @@ import type { TaskNode } from "@/lib/sidebar-groups";
 import { whenText } from "@/lib/snooze";
 import { toggleFoot, useShell } from "@/state/shell";
 import { useApp } from "@/state/store";
-import { ArchivedTasks } from "./archived-tasks";
 import { Fold } from "./fold";
 import { Glide } from "./glide";
 import { TallTask } from "./tall-task";
 
 type Item = Parameters<typeof toggleFoot>[0];
 
-export const footButton =
+const footButton =
   "flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 whitespace-nowrap outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset aria-expanded:text-fg [&_svg]:size-icon [&_svg]:shrink-0";
 
 function FootButton({ item, icon: Icon, name, count }: { item: Item; icon: IconType; name: string; count: number }) {
@@ -49,12 +48,12 @@ function FootList({ item, name, nodes, row: Row }: { item: Item; name: string; n
 /** earlier 只在状态视图里有。没有内容的不显示。 */
 export function Foot({ later, earlier = [] }: { later: TaskNode[]; earlier?: TaskNode[] }) {
   const t = useT();
+  if (!later.length && !earlier.length) return null;
   return (
     <div className="shrink-0 border-t border-line-subtle">
       <div className="flex text-meta text-fg-subtle">
         {later.length > 0 && <FootButton item="later" icon={AlarmIcon} name={t("snooze.title")} count={later.length} />}
         {earlier.length > 0 && <FootButton item="earlier" icon={ClockIcon} name={t("activity.earlier")} count={earlier.length} />}
-        <ArchivedTasks />
       </div>
       {later.length > 0 && <FootList item="later" name={t("snooze.title")} nodes={later} row={LaterTask} />}
       {earlier.length > 0 && <FootList item="earlier" name={t("activity.earlier")} nodes={earlier} row={TallTask} />}
