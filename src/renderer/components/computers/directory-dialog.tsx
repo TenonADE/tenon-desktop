@@ -4,6 +4,7 @@ import { ArrowLeftIcon, ArrowUpIcon, CaretRightIcon, CheckIcon, FolderPlusIcon, 
   HouseIcon, MagnifyingGlassIcon, MonitorIcon, PencilSimpleIcon, XIcon } from "@/components/ui/icons.gen";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
+import { inputClass, inputContent, inputRow } from "@/components/ui/field";
 import { LocalMark, objectImage } from "@/components/ui/place-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
@@ -21,7 +22,7 @@ export function startAddProject(hostId: string): void {
 }
 
 const row = "flex h-button w-full items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset [&_svg]:size-icon-toolbar [&_svg]:shrink-0";
-const input = "selectable h-button min-w-0 flex-1 rounded-md bg-field px-3 text-fg outline-none focus:inset-ring-2 focus:inset-ring-focus";
+const input = `${inputClass} flex-1`;
 
 function Browser({ host, close }: { host: HostState; close(): void }) {
   const t = useT();
@@ -169,9 +170,9 @@ function Browser({ host, close }: { host: HostState; close(): void }) {
             </button>)}
           </nav>
           <div className="flex min-w-0 flex-1 flex-col rounded-lg bg-sunken p-1">
-            <label className="mx-1 mb-1 flex h-button shrink-0 items-center gap-2 px-1 text-fg-subtle">
+            <label className={cn(inputRow, "mb-1 h-button shrink-0 gap-2 px-2 text-fg-subtle")}>
               <MagnifyingGlassIcon className="size-icon" />
-              <input aria-label={t("directory.filter")} placeholder={t("directory.filter")} className="selectable min-w-0 flex-1 bg-transparent text-fg outline-none" value={filter} onChange={e => setFilter(e.target.value)} />
+              <input aria-label={t("directory.filter")} placeholder={t("directory.filter")} className={inputContent} value={filter} onChange={e => setFilter(e.target.value)} />
               {loading && <span role="status" aria-label={t("directory.loading")}><Spinner /></span>}
             </label>
             {editing === "folder" && <div className="mb-1 flex items-center gap-1">

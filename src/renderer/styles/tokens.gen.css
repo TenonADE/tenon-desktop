@@ -16,6 +16,8 @@
   --tn-surface-tray: #f1f1f3cc;
   --tn-surface-mine-top: #e3e3e8;
   --tn-surface-mine: #dbdbe1;
+  --tn-surface-input: #0000001a; /** 卡片内的文本输入底 */
+  --tn-surface-input-popover: #e5e5e8; /** 弹窗、菜单和底部弹层中的文本输入底 */
   --tn-surface-selected: #232f3d13; /** 选中底：卡片、面板和菜单里的列表行、标签。中性，不随主题变 */
   --tn-surface-hover: #0000000a; /** 悬停 */
   --tn-surface-tooltip: #26292e;
@@ -27,6 +29,7 @@
   --tn-wall-glow: #f7f7f9cc;
   --tn-wall-side: #1b1b260e;
   --tn-wall-panel: #dedee1;
+  --tn-wall-input: #ffffffcc; /** 侧栏和内置面板中的文本输入底 */
   --tn-wall-selected: #ffffffb8; /** 选中底：直接在背景上的侧栏和图标栏 */
   --tn-wall-field: #ffffff80; /** 直接在背景上的搜索框和胶囊 */
   --tn-wall-line: #1a2f4621; /** 直接在背景上的分割线 */
@@ -237,6 +240,8 @@
     --tn-surface-tray: #1a1a1c99;
     --tn-surface-mine-top: #47474e;
     --tn-surface-mine: #3f3f45;
+    --tn-surface-input: #ffffff1a;
+    --tn-surface-input-popover: #19191c;
     --tn-surface-selected: #ffffff16;
     --tn-surface-hover: #ffffff0d;
     --tn-surface-tooltip: #363a3f;
@@ -298,6 +303,7 @@
     --tn-shadow-1: 0px 1px 2px 0px #00000055;
     --tn-shadow-2: 0px 2px 14px 0px #00000077;
     --tn-accent-focus: var(--tn-accent-link);
+    --tn-wall-input: var(--tn-surface-input);
     --tn-border-default: var(--tn-border-subtle);
     --tn-status-interrupted: var(--tn-text-tertiary);
     --tn-status-starting: var(--tn-text-disabled);

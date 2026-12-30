@@ -6,6 +6,7 @@ import manifest from "@/assets/objects/manifest.json";
 import { useImagePicker } from "@/components/crop";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogPopup } from "@/components/ui/dialog";
+import { inputContent, inputRow } from "@/components/ui/field";
 import { AvatarFace, objectImage } from "@/components/ui/place-icons";
 import { Segmented } from "@/components/ui/segmented";
 import { Toggle } from "@/components/ui/toggle";
@@ -40,8 +41,7 @@ const labelOf = (item: ProjectAvatarCandidate) => {
   return label ? localized(label) : item.source;
 };
 
-const fieldRow = "flex h-[calc(var(--tn-size-button)+4px)] items-center gap-2.5 rounded-md bg-field px-3 focus-within:inset-ring-2 focus-within:inset-ring-focus";
-const fieldInput = "selectable h-full min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-subtle";
+const fieldRow = `${inputRow} h-[calc(var(--tn-size-button)+4px)] gap-2.5 px-3`;
 
 function Choice({ label, on, onPick, children }: { label: string; on: boolean; onPick(): void; children: ReactNode }) {
   return (
@@ -224,7 +224,7 @@ export function EditProject({ host, project, setup, onDone }: {
                 <label className={fieldRow}>
                   <span className="shrink-0 text-fg-subtle">{t("display.name")}</span>
                   <input
-                    value={name} maxLength={200} placeholder={t("display.nameHintProject")} className={fieldInput}
+                    value={name} maxLength={200} placeholder={t("display.nameHintProject")} className={inputContent}
                     onChange={(event) => setEdits({ ...edits, name: event.target.value })}
                   />
                 </label>
@@ -286,7 +286,7 @@ export function EditProject({ host, project, setup, onDone }: {
                     <label className={fieldRow}>
                       <span className="shrink-0 text-fg-subtle">{t("project.text")}</span>
                       <input
-                        value={look.kind === "text" ? look.text : ""} placeholder={t("project.textHint")} autoComplete="off" spellCheck={false} className={fieldInput}
+                        value={look.kind === "text" ? look.text : ""} placeholder={t("project.textHint")} autoComplete="off" spellCheck={false} className={inputContent}
                         onChange={event => (event.nativeEvent as InputEvent).isComposing ? change({ kind: "text", text: event.target.value }) : clampText(event.target.value)}
                         onCompositionEnd={event => clampText(event.currentTarget.value)}
                       />

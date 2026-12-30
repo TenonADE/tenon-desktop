@@ -10,6 +10,7 @@ import { RefreshAction } from "@/components/composer/usage-details";
 import { RemotePill } from "@/components/remote-pill";
 import { TopBar } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/field";
 import { MenuTrigger } from "@/components/ui/menu";
 import { HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError, toastManager } from "@/components/ui/toast";
@@ -64,7 +65,7 @@ function Name({ id, disabled }: { id: string; disabled: boolean }) {
           change(undefined);
         }
       }}
-      className="selectable -ml-2 h-9 w-full min-w-0 truncate rounded-md bg-transparent px-2 text-page text-fg outline-none placeholder:text-fg-subtle enabled:hover:bg-hover focus:bg-field focus:inset-ring-2 focus:inset-ring-focus"
+      className={cn(fieldClass, "selectable mb-1 h-9 w-full truncate bg-wall-input text-page")}
     />
   );
 }
@@ -131,7 +132,7 @@ function RoleInstructions({ id, supported, online }: { id: string; supported: bo
           setRoleDraft(id, event.target.value);
           if (state.saved) setState({});
         }}
-        className="selectable quiet-scroll block max-h-80 min-h-18 w-full resize-none bg-transparent px-1 text-ui text-fg outline-none [field-sizing:content] placeholder:text-fg-subtle"
+        className={cn(fieldClass, "selectable quiet-scroll block max-h-80 min-h-18 w-full resize-none py-2 [field-sizing:content]")}
       />
       {changed && (
         <div className="mt-2 flex flex-wrap items-center gap-2 px-1 text-meta">

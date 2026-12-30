@@ -5,6 +5,7 @@ import { MagnifyingGlassIcon, PlugsIcon, type Icon as IconType } from "@/compone
 import type { ReactNode, Ref } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { joinList, useT } from "@/i18n";
+import { inputContent, inputRow } from "./field";
 import { useApp } from "@/state/store";
 import { Kbd } from "./kbd";
 import { Spinner } from "./spinner";
@@ -18,15 +19,17 @@ export function SearchField({ label, placeholder, busy, ref, children }: {
   label: string; placeholder: string; busy?: boolean; ref?: Ref<HTMLInputElement>; children?: ReactNode;
 }) {
   return (
-    <div className="flex h-12 items-center gap-2.5 border-b border-line-subtle px-4.5">
-      <span className="grid size-icon-toolbar shrink-0 place-items-center text-fg-muted">
-        {busy ? <Spinner /> : <MagnifyingGlassIcon aria-hidden className="size-icon-toolbar" />}
-      </span>
-      <Autocomplete.Input
-        ref={ref} autoFocus
-        aria-label={label} placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-title font-normal text-fg outline-none placeholder:text-fg-subtle"
-      />
+    <div className="flex items-center gap-2.5 p-2.5 pb-1">
+      <div className={`${inputRow} h-[calc(var(--tn-size-button)+4px)] flex-1 gap-2.5 px-2.5`}>
+        <span className="grid size-icon-toolbar shrink-0 place-items-center text-fg-muted">
+          {busy ? <Spinner /> : <MagnifyingGlassIcon aria-hidden className="size-icon-toolbar" />}
+        </span>
+        <Autocomplete.Input
+          ref={ref} autoFocus
+          aria-label={label} placeholder={placeholder}
+          className={`${inputContent} text-title font-normal`}
+        />
+      </div>
       {children}
     </div>
   );
