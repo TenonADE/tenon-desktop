@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const showMessageBox = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<{ response: number }>>());
 const mainWindow = vi.hoisted(() => ({}));
-vi.mock("electron", () => ({ app: { isPackaged: true }, BrowserWindow: { getAllWindows: () => [mainWindow] }, dialog: { showMessageBox } }));
+vi.mock("electron", () => ({ app: { isPackaged: true, getPath: () => process.env.TENON_HOME }, BrowserWindow: { getAllWindows: () => [mainWindow] }, dialog: { showMessageBox } }));
 const { daemonUpdating, installRuntime } = await import("./local-daemon");
 
 const roots: string[] = [];
@@ -154,14 +154,29 @@ it("后台服务比 App 自带的新时照常使用，不换回旧版，也不�
   expect(showMessageBox).not.toHaveBeenCalled();
 });
 
-it("单独安装的后台服务较新时，用它自己的命令启动", async () => {
-  const { daemon, running } = await open(V0);
+it.each([V0, V1])("单独安装的后台服务不低于 App %s 时，用它自己的命令启动", async bundled => {
+  const { daemon, running } = await open(bundled);
   const home = process.env.TENON_HOME!;
   mkdirSync(join(home, "bin"));
   writeFileSync(join(home, "bin/tenon"), `echo '{"running":true,"version":"${V1}"}'`);
   rmSync(join(home, "runtime", V1, "Contents"), { recursive: true });
+  mkdirSync(join(home, "runtime", V1, "daemon"));
+  writeFileSync(join(home, "runtime", V1, "daemon/package.json"), JSON.stringify({ version: V1 }));
   expect(await daemon.prepareDaemon()).toMatchObject({ command: "/bin/sh", entry: join(home, "bin/tenon") });
   expect(running()).toBe(V1);
+});
+
+it("独立版切换到新版 App 后仍识别自己的命令行入口", async () => {
+  const { daemon } = await upgrade();
+  const home = process.env.TENON_HOME!;
+  vi.stubEnv("HOME", home);
+  mkdirSync(join(home, "bin"));
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  const wrapper = join(home, "bin/tenon");
+  writeFileSync(wrapper, "#!/bin/sh\n# Tenon standalone\n");
+  symlinkSync(wrapper, join(home, ".local/bin/tenon"));
+  expect((await daemon.installTool())?.tool.installed).toBe(true);
+  expect(readlinkSync(join(home, ".local/bin/tenon"))).toBe(wrapper);
 });
 
 it("收到退出信号时不提问，只在空闲时停止 daemon；用户自己退出时照常先问", async () => {

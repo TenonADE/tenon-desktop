@@ -1,7 +1,7 @@
 // 由 install.sh 用刚校验的私有 Node 执行。安装不打开网络接入，也不修改 shell 配置。
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync,
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync,
   renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -37,6 +37,41 @@ function privateDir(path) {
   check(stat.isDirectory() && stat.uid === process.getuid() && !(stat.mode & 0o022), "目录权限不安全 " + path);
 }
 
+// 只接管已退出的独立安装器留下的锁。SSH 和后台更新使用同一目录，不能替它们解锁。
+function acquire(lock, targetVersion) {
+  const record = join(lock, "standalone.json");
+  if (info(lock)) {
+    const busy = "有安装或更新正在进行";
+    check(info(lock).isDirectory() && info(record)?.isFile() && !info(join(lock, "job")), busy);
+    const previous = JSON.parse(read(record));
+    check(Number.isSafeInteger(previous.pid) && previous.pid > 1 && versions.test(previous.version), busy);
+    try { process.kill(previous.pid, 0); throw new Error(busy); }
+    catch (error) { if (error.code !== "ESRCH") throw error; }
+    const target = join(root, previous.version);
+    // 同版本修复有两次原子移动。若中断在两次之间，先把原目录移回，其他阶段重跑即可完成切换。
+    if (info(join(lock, "old")) && !info(target)) renameSync(join(lock, "old"), target);
+    rmSync(lock, { recursive: true });
+  }
+  mkdirSync(lock, { mode: 0o700 });
+  writeFileSync(record, JSON.stringify({ pid: process.pid, version: targetVersion }), { flag: "wx" });
+}
+
+function installNode(lock) {
+  if (!info(nodeDir)) {
+    cpSync(installDir, join(lock, "node"), { recursive: true });
+    renameSync(join(lock, "node"), nodeDir);
+    return;
+  }
+  privateDir(nodeDir);
+  privateDir(dirname(node));
+  const existing = info(node);
+  check(!existing || existing.isFile(), "私有运行环境路径已被占用");
+  if (existing && (existing.mode & 0o100) && digest(node) === digest(process.execPath)) return;
+  // 进程可能仍在使用旧 inode，不能在原文件上写入。
+  copyFileSync(process.execPath, join(lock, "node"));
+  renameSync(join(lock, "node"), node);
+}
+
 async function install() {
   check(process.getuid() !== 0 && process.versions.node.startsWith("24."), "请使用普通用户安装");
   check(!/["$`\\\r\n]/.test(home), "安装路径含有 shell 特殊字符");
@@ -51,8 +86,7 @@ async function install() {
   privateDir(root);
   privateDir(bin);
   const lock = join(home, ".updating");
-  check(!info(lock), "有安装或更新正在进行");
-  mkdirSync(lock);
+  acquire(lock, asset.version);
   let preserveOld = false;
   try {
     const previous = info(current) && readlinkSync(current);
@@ -75,20 +109,19 @@ async function install() {
         JSON.parse(read(join(target, "daemon/package.json"))).version === asset.version &&
         !info(join(target, "Contents")), "版本目录已被占用");
     }
-    const stage = mkdtempSync(join(root, ".install-"));
+    const stage = join(lock, "runtime");
+    mkdirSync(stage);
     try {
       run("tar", "-xzf", file, "-C", stage);
       const pkg = join(stage, "daemon");
       check(JSON.parse(read(join(pkg, "package.json"))).version === asset.version, "压缩包内版本不符");
       execFileSync(process.execPath, ["-e", 'require("node-datachannel")'], { cwd: pkg });
       check(existsSync(join(pkg, "dist/cli.js")), "缺少命令行入口");
-      if (!info(nodeDir)) {
-        cpSync(installDir, join(lock, "node"), { recursive: true });
-        renameSync(join(lock, "node"), nodeDir);
-      } else {
-        check(info(nodeDir).isDirectory() && digest(node) === digest(process.execPath), "私有运行环境校验失败");
-      }
-      const next = '#!/bin/sh\n' + marker + '\nexport TENON_HOME="' + home + '"\nexec "' + node + '" "' + current + '/daemon/dist/cli.js" "$@"\n';
+      installNode(lock);
+      const appCli = current + "/Contents/Resources/daemon/bin/tenon";
+      const next = '#!/bin/sh\n' + marker + '\nexport TENON_HOME="' + home + '"\n' +
+        'if [ -x "' + appCli + '" ]; then exec "' + appCli + '" "$@"; fi\n' +
+        'exec "' + node + '" "' + current + '/daemon/dist/cli.js" "$@"\n';
       const writeCli = contents => {
         const path = join(lock, "tenon");
         writeFileSync(path, contents, { mode: 0o755, flag: "wx" });

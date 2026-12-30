@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { renderInstaller } from "./render-installer.mjs";
 import { scanRelease } from "./scan-release.mjs";
@@ -36,6 +36,15 @@ try {
   const id = read(join(home, "device-id"));
   install();
   assert.equal(tenon("daemon", "status").pid, state.pid);
+  // 模拟同一版修复时中断在两次目录改名之间，且私有 Node 缺失。
+  const lock = join(home, ".updating");
+  mkdirSync(lock);
+  writeFileSync(join(lock, "standalone.json"), JSON.stringify({ pid: 2147483647, version: runtime }));
+  renameSync(join(home, "runtime", runtime), join(lock, "old"));
+  rmSync(join(home, "runtime", node.replace(/\.tar\.gz$/, ""), "bin/node"));
+  install();
+  assert.equal(tenon("daemon", "status").version, runtime);
+  assert.ok(!existsSync(lock));
   assert.equal(read(join(home, "device-id")), id);
   assert.ok(!existsSync(join(home, "keys/relay-route.key")));
   const commits = JSON.parse(read("../sources.json"));
