@@ -59,7 +59,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       const mdns = await mdnsSees(port);
       console.log("LAN", ip, "mDNS", mdns ? "available" : "unavailable, using pairing address");
       // 即使远端正在广播，侧栏不列出未配对的电脑。
-      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["Domo", "项目"]);
+      await expect(nav.getByRole("heading", { level: 2 })).toHaveText(["Domo", "本机"]);
       await openAddComputer(page);
       const input = page.getByLabel("配对链接", { exact: true });
       await input.fill("invalid");
@@ -115,7 +115,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await expect(page.getByRole("button", { name: "停止" })).toBeHidden();
       await shot(page, "lan-reply");
       const before = await page.evaluate(() => window.received);
-      expect(before.at(-1)).toMatchObject({ type: "TurnEnded", status: "completed" });
+      const cursor = await page.evaluate(() => window.snapshotCursor);
+      expect(before.findLast(event => event.type === "TurnEnded")).toMatchObject({ status: "completed" });
       expect(before).toContainEqual(expect.objectContaining({
         type: "ItemUpdated", item: expect.objectContaining({ type: "approval", status: "answered", decision: "allowOnce" }),
       }));
@@ -136,11 +137,10 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await registeredPort(restartPort);
       await online();
       const after = await page.evaluate(() => window.received);
-      expect(after).toHaveLength(before.length + 1);
-      expect(after.at(-1)).toMatchObject({ type: "RunEnded", status: "completed" });
+      expect(after.slice(before.length).filter(event => event.type !== "SessionUpdated")).toMatchObject([{ type: "RunEnded", status: "completed" }]);
       // 重启时对话空闲，不冒出错误卡。
       await expect(page.getByText("Daemon interrupted", { exact: true })).toHaveCount(0);
-      expect(after.map((event) => event.seq)).toEqual(after.map((_, index) => index + 1));
+      expect(after.map((event) => event.seq)).toEqual(after.map((_, index) => cursor + index + 1));
       await expect(page.getByText("已允许（本次）")).toHaveCount(1);
       await shot(page, "lan-reconnected");
 
@@ -156,9 +156,13 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
         expect(tenon(remote, "peer", "list").peers).toEqual([]);
       }
 
+      // 整个应用重启时远端不可达。上次选择和正文只能来自本机磁盘，不能依赖连接速度。
+      await stop(daemon, "SIGTERM");
       const reopened = await start();
       await expect(reopened.getByRole("navigation").getByText(title)).toBeVisible();
-      await reopened.getByRole("navigation").getByText(title).click();
+      await expect(reopened.locator("[data-offline=true]").getByText(/即可启动开发服务器/)).toBeVisible();
+      daemon = await startDaemon(remote);
+      await expect(reopened.getByRole("textbox", { name: "消息" })).toBeEnabled();
       await expect(reopened.getByText(/即可启动开发服务器/)).toHaveCount(1);
       await expect(reopened.getByText("已允许（本次）")).toHaveCount(1);
       expect(tenon(home, "daemon", "status").running).toBe(true);
@@ -169,7 +173,8 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       tenon(remote, "clients", "revoke", clients[0].clientId);
       // 撤销后重试也不会成功，停止重连并说明原因。
       await expect(reopened.getByText(/拒绝了连接.*请重新配对/)).toBeVisible();
-      await expect(reopened.getByRole("navigation").getByText(title)).toBeVisible();
+      await expect(reopened.getByRole("navigation").getByText(title)).toHaveCount(0);
+      await expect(reopened.getByText(/即可启动开发服务器/)).toHaveCount(0);
       // 在那台电脑的卡片上用新的邀请重新配对。
       await reopened.getByRole("button", { name: "设置", exact: true }).click();
       await reopened.getByRole("button", { name: "电脑与连接" }).click();
@@ -196,12 +201,70 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
         await window.tenon!.removeHost(host!.id);
       });
       expect(await reopened.evaluate(() => window.tenon!.listHosts())).toEqual([]);
-      await expect(reopened.getByRole("navigation").getByRole("group", { name: "项目", exact: true }).getByText("tenon-local")).toBeVisible();
+      await expect(reopened.getByRole("navigation").getByRole("group", { name: "本机", exact: true }).getByText("tenon-local")).toBeVisible();
       await expect(reopened.getByRole("navigation").getByText(title)).toHaveCount(0);
       console.log("LAN ports", port, "→", restartPort, "· allow · cursor", before.length, "→", after.length,
         "· reopen · revoke · remove OK");
     } finally {
       await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
+test("局域网 · 用量按电脑保存，远端离线重启时仍计入，恢复后只补差异", async () => {
+  await withDesktop("lan-usage", async (start, home) => {
+    const remote = join(home, "remote");
+    const add = (root: string, id: string) => {
+      const dir = join(root, ".claude/projects/-cache");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, id + ".jsonl"), JSON.stringify({
+        type: "assistant", requestId: id, sessionId: id, timestamp: new Date().toISOString(),
+        message: { model: "demo", usage: { input_tokens: 123 } },
+      }) + "\n");
+    };
+    add(home, "local");
+    add(remote, "remote");
+    const project = join(remote, "remote-project");
+    mkdirSync(project);
+    tenon(remote, "project", "add", project);
+    const port = await freePort();
+    tenon(remote, "lan", "enable", "--port", String(port));
+    const local = await startDaemon(home, home, true);
+    let daemon;
+    try {
+      daemon = await startDaemon(remote, remote, true);
+      const page = await start();
+      await openAddComputer(page);
+      const invite = new URL(tenon(remote, "pair").link);
+      invite.searchParams.set("addr", "127.0.0.1:" + port);
+      await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
+      await page.getByRole("button", { name: "配对并连接" }).click();
+      await expect(page.getByRole("navigation").getByText("remote-project")).toBeVisible();
+      const usage = async (view: Page) => {
+        await view.getByRole("group", { name: "主要入口" }).getByRole("button", { name: "用量", exact: true }).click();
+        const frame = view.locator("main iframe, section iframe").filter({ visible: true }).first().contentFrame();
+        await expect(frame.locator(".updated")).toContainText("已汇总 2/2 台");
+        await expect(frame.locator(".metric.requests .metric-val")).toHaveText("2");
+        return frame;
+      };
+      await usage(page);
+      await stop(daemon, "SIGTERM");
+      const reopened = await start();
+      const frame = await usage(reopened);
+      await expect(frame.getByText(/离线，数据更新于/)).toBeVisible();
+      // 不同日的合并由单测覆盖。这里同一日新增一笔，替换该日时不能重复算原来的用量。
+      add(remote, "extra");
+      daemon = await startDaemon(remote, remote, true);
+      await expect(frame.locator(".metric.requests .metric-val")).toHaveText("3");
+      await expect(frame.getByText(/离线，数据更新于/)).toHaveCount(0);
+      await reopened.evaluate(async () => {
+        const [host] = await window.tenon!.listHosts();
+        await window.tenon!.removeHost(host!.id);
+      });
+      await expect(frame.locator(".metric.requests .metric-val")).toHaveText("1");
+    } finally {
+      if (daemon) await stop(daemon, "SIGTERM");
+      await stop(local, "SIGTERM");
     }
   });
 });

@@ -39,7 +39,7 @@ interface ShellState {
   folded: Record<string, boolean>;
   /** 没勾选显示的电脑。只影响界面列出什么，连接和任务照常。记没勾选的，新添加的电脑就默认显示。 */
   hiddenHosts: string[];
-  /** 点过“再显示 N 个”的分组、点开的“需要你”、展开的话题（topics:总管 ID）、状态视图里展开的父任务，只在本次运行里有效。 */
+  /** 点过“再显示 N 个”的分组、点开的“需要你”、展开的话题（topics:总管 ID）、状态视图里展开的父任务，仅项目行跨重启保留。 */
   expanded: Record<string, boolean>;
   /** 侧栏底部展开的一项，一次只展开一个，只在本次运行里有效。 */
   foot?: "later" | "earlier";
@@ -102,7 +102,10 @@ export const useShell = create<ShellState>()(persist((): ShellState => ({
     const state = saved as ShellState;
     return { ...state, width: state.width + 64 };
   },
-  partialize: ({ width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview }) => ({ width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview }),
+  partialize: ({ width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview, expanded }) => ({
+    width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview,
+    expanded: Object.fromEntries(Object.entries(expanded).filter(([key, value]) => value && /^(local|[\w-]{43})\//.test(key))),
+  }),
 }));
 
 /** 项目 ID 只在一台电脑内唯一，加上电脑 ID。 */

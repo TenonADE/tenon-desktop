@@ -6,14 +6,15 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { compact } from "@/lib/usage";
-import { loadSession, openSession } from "@/state/actions";
+import { watchSession, openSession } from "@/state/actions";
 import { titleOf, useSlice } from "@/state/store";
 import { BriefCard, ContextSections, Note } from "./brief";
 
 /** 交接另一头的对话，和 sessionId 在同一台电脑。归档后不在列表里，要单独读取。已删除时没有 title。 */
 function useOther(id: string, sessionId: string) {
   const hostId = useSlice(sessionId, (slice) => slice.hostId)!;
-  useEffect(() => void loadSession(id, hostId), [id, hostId]);
+  const listed = useSlice(id, slice => !!slice.session);
+  useEffect(() => !listed ? watchSession(id, hostId) : undefined, [id, hostId, listed]);
   const title = useSlice(id, ({ session, stream }) => session || stream !== "failed" ? titleOf(session) : undefined);
   return { title, open: () => openSession(id, hostId) };
 }

@@ -194,6 +194,16 @@ export function itemsOf(log: readonly SessionEvent[]): SessionItem[] {
   return [...items.values()];
 }
 
+function waiting(item?: SessionItem) {
+  switch (item?.type) {
+    case "approval": return item.status === "pending" && !item.reviewingSession;
+    case "question": return item.status === "pending" && !item.submission;
+    case "questionBatch": return item.status === "pending";
+    case "delegation": return item.delegation.state === "queued" && !!item.delegation.permissionRequest && !item.delegation.permissionRequest.decision;
+    default: return false;
+  }
+}
+
 /** 按日志生成快照：条目、会话及历次 Run 和轮次的最新状态、最近一次用量。委派和交接随条目恢复。 */
 export function snapshotOf(sessionId: string, log: readonly SessionEvent[]): Snapshot {
   const entities = new Map<string, Entity>();
@@ -835,7 +845,11 @@ export class MockDaemon {
     if (event.type === "SessionCreated" || event.type === "SessionUpdated") this.listChanged("sessions");
     for (const connection of this.connections) {
       if (connection.activity && connection.lists.has("sessions") && ["TurnStarted", "TurnEnded", "ItemAdded", "ItemUpdated"].includes(event.type)) {
-        this.deliver(connection, { type: "ActivityUpdated", activity: this.activityOf(sessionId) });
+        const notices = event.type === "TurnEnded" && event.status !== "cancelled" ? [{ seq: event.seq }]
+          : (event.type === "ItemAdded" || event.type === "ItemUpdated") && waiting(event.item)
+            && !waiting(itemsOf(s.log.slice(0, -1)).find(item => item.id === event.item.id)) ? [{ seq: event.seq, itemId: event.item.id }] : [];
+        this.deliver(connection, { type: "ActivityUpdated", activity: this.activityOf(sessionId),
+          ...(this.options.features?.sessionOverview && notices.length && { notices }) });
       }
       for (const stream of connection.streams.values()) {
         if (stream.sessionId !== sessionId) continue;
@@ -956,7 +970,7 @@ export class MockDaemon {
   private activityOf(sessionId: string): ActivitySummary {
     const { session, log } = this.must(sessionId);
     const items = itemsOf(log);
-    const pending = items.filter((item) => ["approval", "question", "questionBatch"].includes(item.type) && item.status === "pending");
+    const pending = items.filter(waiting);
     const { status, reason, id, runId } = (snapshotOf(sessionId, log).entities.findLast((entity) => entity.type === "Turn") ?? {}) as Partial<Turn & { reason: string }>;
     const reply = (item: SessionItem) => item.type === "agentMessage" && item.text ? item.text : undefined;
     const tool = (item: SessionItem) => item.type === "tool" ? item.command ?? item.title : undefined;
@@ -1550,6 +1564,7 @@ export class MockDaemon {
       }
       case "Subscribe": {
         const s = this.must(command.sessionId);
+        if (command.cursor > s.log.length) throw commandError("InvalidCursor", "Unknown cursor");
         const stream: Stream = { id: this.id("st"), sessionId: command.sessionId, credit: 0, queue: [] };
         if (command.cursor < s.compactedThrough) {
           stream.queue.push({ type: "SnapshotRequired", sessionId: command.sessionId, seq: s.log.length });
@@ -1573,7 +1588,16 @@ export class MockDaemon {
       case "GetSnapshot": {
         const { log } = this.must(command.sessionId);
         const snapshot = snapshotOf(command.sessionId, log);
-        if (this.options.features?.readSync) snapshot.lastTurnEndedSeq = log.findLast(event => event.type === "TurnEnded")?.seq;
+        if (this.options.features?.readSync || this.options.features?.sessionOverview) snapshot.lastTurnEndedSeq = log.findLast(event => event.type === "TurnEnded")?.seq;
+        if (command.limit) {
+          const end = command.before ? snapshot.items.findIndex(item => item.id === command.before) : snapshot.items.length;
+          if (end < 0) throw commandError("InvalidCursor", "Unknown page");
+          const start = Math.max(0, end - command.limit);
+          const outside = !command.before && snapshot.items.slice(0, start).filter(item => item.status === "pending" || item.status === "running");
+          if (outside && outside.length) snapshot.outsideItems = outside;
+          snapshot.items = snapshot.items.slice(start, end);
+          if (start) snapshot.before = snapshot.items[0]!.id;
+        }
         return snapshot;
       }
       case "InspectPlugin": {

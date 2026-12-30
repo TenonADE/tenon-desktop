@@ -120,7 +120,7 @@ function iconURL(element: Element) {
   return "data:image/svg+xml," + encodeURIComponent(svg.replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" color="${color}" `));
 }
 
-export function HostChannels({ channels, pluginId, viewId }: { channels: PanelHosts; pluginId: string; viewId: string }) {
+export function HostChannels({ channels, pluginId, viewId }: { channels: Pick<PanelHosts, "sync">; pluginId: string; viewId: string }) {
   const shown = useShownHosts();
   const hosts = useApp((state) => state.hosts);
   const { locale } = useLanguage();

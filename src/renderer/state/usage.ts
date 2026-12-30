@@ -7,7 +7,7 @@ import { coalesce } from "../lib/coalesce";
 import { superAgent } from "../lib/plugins";
 import { KEPT_REQUESTS } from "../lib/usage";
 import { errorCode, errorText } from "./actions";
-import { clientFor } from "./connections";
+import { clientFor, connections } from "./connections";
 import { sessionHost, sessionPlace, updateHost, useApp, type AppState } from "./store";
 
 interface UsageState {
@@ -56,7 +56,11 @@ async function loadRecords(sessionId: string): Promise<void> {
     cursor = page.nextCursor;
   } while (cursor);
   // daemon 已删掉更早的记录，接上的旧缓存也要去掉。
+  const current = useApp.getState().sessions[sessionId];
+  if (!current || current.hostId !== client.hostId || connections.get(client.hostId)?.client !== client) return;
+  if (known.length && fresh.length === known.length && fresh[0] === known[0]) return;
   useUsageState.setState(({ records }) => ({ records: { ...records, [sessionId]: fresh.slice(0, KEPT_REQUESTS) } }));
+  connections.get(client.hostId)?.cache.schedule(sessionId);
 }
 
 async function loadContext(sessionId: string): Promise<void> {
@@ -89,7 +93,8 @@ const NO_RECORDS: UsageRecord[] = [];
 export function useRecords(id: string): UsageRecord[] {
   const supported = useApp((state) => hasUsageHistory(state, id));
   const records = useUsageState((state) => state.records[id]);
-  return supported && records ? records : NO_RECORDS;
+  const cached = useApp(state => sessionHost(state, id)?.catalog === "cached");
+  return (supported || cached) && records ? records : NO_RECORDS;
 }
 
 /** 打开任务、重连、有新用量、一轮开始或结束、换过原生会话时重新读取。返回停止监听的函数。 */

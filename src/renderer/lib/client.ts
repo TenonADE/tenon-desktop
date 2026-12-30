@@ -7,6 +7,7 @@ import {
   negotiatePeerFeatures,
   negotiateVersion,
   PROTOCOL_VERSIONS,
+  type ActivityNotice,
   type ActivitySummary,
   type Command,
   type CommandResult,
@@ -56,7 +57,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, backgroundTasks: true, sessionActivity: true, snapshotPaging: false, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true,
+  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, backgroundTasks: true, sessionActivity: true, sessionOverview: true, snapshotPaging: true, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -113,6 +114,7 @@ export interface StreamHandlers {
   onEvent(event: SessionEvent, live: boolean): void;
   /** 收到快照：调用方用它重建该会话的状态，之后的事件从 snapshot.cursor 之后继续。 */
   onSnapshot(snapshot: Snapshot): void;
+  onResync?(): void;
   /** 每次订阅或重连后，补推的事件都处理完了。在这之前看到的状态可能是旧的。 */
   onLive?(): void;
   /** daemon 拒绝了订阅或快照。断线不算，重连后会自动再试。 */
@@ -159,7 +161,7 @@ export interface ClientOptions {
   /** 后台服务永久删除了这批会话，应立即移除本地缓存并退出正打开的对应会话。 */
   onSessionsDeleted?(sessionIds: string[]): void;
   /** 订阅任务列表后，某个会话的活动摘要有变化，整条替换。 */
-  onActivity?(activity: ActivitySummary): void;
+  onActivity?(activity: ActivitySummary, notices?: ActivityNotice[]): void;
   /** 电脑推送了最新地址，要立即保存。 */
   onRoutes?(routes: HostRoutes): void;
   /** 每条流的额度窗口；消费掉一半后补发额度。 */
@@ -246,7 +248,7 @@ export class ProtocolClient {
 
   constructor(private readonly options: ClientOptions) {
     this.hostId = options.hostId ?? LOCAL_HOST;
-    this.offered = { ...DESKTOP_FEATURES, snapshotPaging: this.hostId !== LOCAL_HOST, peerRelay: this.hostId === LOCAL_HOST };
+    this.offered = { ...DESKTOP_FEATURES, peerRelay: this.hostId === LOCAL_HOST };
     this.creditWindow = options.creditWindow ?? 64;
     this.reconnectDelays = options.reconnectDelaysMs ?? [250, 500, 1000, 2000, 5000];
     this.routes = options.routes ?? ["direct"];
@@ -432,13 +434,19 @@ export class ProtocolClient {
     });
   }
 
+  /** 新版直连/完整中继有完整侧栏状态，可以按需订阅。老版本沿用原有回放。 */
+  get onDemand(): boolean {
+    const f = this.features;
+    return f.sessionManagement && f.sessionActivity && f.sessionOverview && f.snapshotPaging;
+  }
+
   /** 订阅一个会话的事件流。重连后会自动按已处理到的 cursor 继续。返回取消订阅的函数。 */
   subscribe(sessionId: string, handlers: StreamHandlers, cursor = 0): () => void {
     this.unsubscribe(sessionId);
     const sub: Subscription = { sessionId, handlers, cursor, highWater: 0, consumed: 0, resyncing: false, active: true };
     this.subscriptions.set(sessionId, sub);
     if (this.link) {
-      if (this.relayTier === "ordinary" && this.features.snapshotPaging && !cursor) void this.resync(sub);
+      if (!cursor && (this.onDemand || this.relayTier === "ordinary" && this.features.snapshotPaging)) void this.resync(sub);
       else void this.openStream(this.link, sub);
     }
     return () => {
@@ -495,6 +503,10 @@ export class ProtocolClient {
     } catch (error) {
       // 换线和断线由新连接接管，单条订阅失败先告诉界面，再只重试这一条。
       if (!sub.active || link !== this.link) return;
+      // 恢复过旧备份时，不能反复提交超出水位的本地游标。
+      if (sub.cursor && error instanceof RequestError && error.error.type === "CommandError" && error.error.code === "InvalidCursor") {
+        return this.resync(sub);
+      }
       if (!attempt) this.loadFailed(sub, error);
       const delays = this.reconnectDelays;
       const delay = delays[Math.min(attempt, delays.length - 1)] ?? 1000;
@@ -534,6 +546,7 @@ export class ProtocolClient {
   private async resync(sub: Subscription): Promise<void> {
     if (sub.resyncing) return;
     sub.resyncing = true;
+    sub.handlers.onResync?.();
     this.closeStream(sub);
     try {
       const page = this.features.snapshotPaging;
@@ -717,7 +730,7 @@ export class ProtocolClient {
     for (const sub of retained) {
       if (!sub.active || sub.resyncing) continue;
       // 基础中继逐连接核对已展示的审批材料。重连先恢复首屏和未决请求。
-      if (this.relayTier === "ordinary" && this.features.snapshotPaging) void this.resync(sub);
+      if (this.relayTier === "ordinary" && this.features.snapshotPaging || this.onDemand && !sub.cursor) void this.resync(sub);
       else void this.openStream(next, sub);
     }
     if (old) this.closeIfDone(old);
@@ -781,7 +794,7 @@ export class ProtocolClient {
       case "SessionsDeleted":
         return options.onSessionsDeleted?.(message.sessionIds);
       case "ActivityUpdated":
-        return options.onActivity?.(message.activity);
+        return options.onActivity?.(message.activity, message.notices);
       case "StreamData":
         return this.onStreamData(link, message.streamId, message.event);
       case "PluginPanelData":

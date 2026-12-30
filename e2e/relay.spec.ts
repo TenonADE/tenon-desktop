@@ -130,7 +130,8 @@ test("relay · 只经中继配对、打开会话和续聊，能直连时切过�
       await approve(page);
       await expect(reply).toHaveCount(3);
       const seqs = await page.evaluate(() => window.received.map((event) => event.seq));
-      expect(seqs).toEqual(seqs.map((_, index) => index + 1));
+      const cursor = await page.evaluate(() => window.snapshotCursor);
+      expect(seqs).toEqual(seqs.map((_, index) => cursor + index + 1));
       await shot(page, "relay-back");
 
       // 连不上时说明原因，恢复后自动连上。
@@ -365,7 +366,7 @@ for (const blocked of [false, true]) {
         if (blocked) {
           await expect(page.getByRole("button", { name: "添加图片或文件" })).toHaveAccessibleDescription(/基础中继不支持附件/);
           await page.getByRole("main").getByRole("button", { name: "编辑前询问", exact: true }).click();
-          await expect(page.getByRole("menuitemcheckbox", { name: /^自动批准/ })).toBeDisabled();
+          await expect(page.getByRole("menuitemcheckbox", { name: /^自动批准/ })).toBeEnabled();
           await shot(page, "relay-service-approval");
           await page.keyboard.press("Escape");
         }

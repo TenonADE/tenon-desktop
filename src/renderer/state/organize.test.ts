@@ -260,7 +260,7 @@ it("当前对话已经自动读过，全部已读立即移走，撤销只恢复�
 it("基础中继尚未打开的对话使用摘要序号，标为已读后不再提示", async () => {
   const [id] = await start([{}]) as [string];
   updateSlice(id, slice => ({ ...slice, stream: "listed" }));
-  updateHost(LOCAL_HOST, { relayTier: "ordinary", relayActivities: {
+  updateHost(LOCAL_HOST, { relayTier: "ordinary", activities: {
     [id]: { sessionId: id, status: "completed", endedSeq: 9, waitingCount: 0 },
   } });
   expect(hasUnreadReply(state(), id)).toBe(true);

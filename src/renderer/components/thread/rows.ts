@@ -18,7 +18,7 @@ export function useRows(sessionId: string, history?: ForkPoint) {
   const slice = useApp((state) => state.sessions[sessionId]) ?? NOTHING;
   const { session, activeTurnId, turnEnds, turnTimes, pluginTurns } = slice;
   const entries = useMemo(() => history ? throughPoint(slice.items, history) : slice.items, [slice.items, history]);
-  const forked = !!useForkedFrom(sessionId);
+  const forked = !!useForkedFrom(sessionId) && !("before" in slice && slice.before);
   return useMemo(() => {
     const isWake = (item: ThreadItem) => item.type === "userMessage" && isIncoming(session, entries, pluginTurns, item);
     const fork: ForkItem[] = forked ? [{ type: "fork", id: `fork:${sessionId}`, inHistory: !!history }] : [];

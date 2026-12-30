@@ -8,7 +8,7 @@ import type { TransportHandlers } from "../lib/transport";
 import { rememberChoice, useLastChoices } from "./last-choice";
 import {
   addProject, changeConfig, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, loadRemoteRuntimes, newDraft,
-  openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
+  loadEarlier, openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
   removePartner, savePartner, selectSession, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
 } from "./actions";
 import { selectedChat } from "./subagents";
@@ -127,6 +127,104 @@ it("多层子 Agent 只给最近的独立委派显示后台和待办，卡片还
   local.endTurn(nested, turn.id, "completed");
   await vi.waitFor(() => expect(selectRowStatus(state(), worker)).toBe("idle"));
   expect(pendingCount(state(), worker)).toBe(0);
+});
+
+const overview = { sessionActivity: true, sessionOverview: true, readSync: true, snapshotPaging: true };
+
+it("直连只读摘要，100 个空闲任务不订阅。追平前就结束的任务只通知一次，历史不补弹", async () => {
+  stopClients();
+  remote = machine("B", "codex", {}, overview);
+  const ids = Array.from({ length: 100 }, (_, i) => remote.createSession("p", "r", { title: "任务" + i }).id);
+  const [a, b, c] = ids as [string, string, string];
+  for (const id of [a, b, c]) remote.startRun(id);
+  remote.endTurn(a, remote.startTurn(a, "历史").turn.id, "completed");
+  const notify = vi.fn<DesktopBridge["notify"]>();
+  vi.stubGlobal("window", { tenon: { notify } });
+  vi.stubGlobal("document", { hasFocus: () => true });
+  useShell.setState({ notifications: true });
+  onTestFinished(() => { useShell.setState({ notifications: false }); });
+  startClients(true);
+  await vi.waitFor(() => expect(state().sessions[a]?.session).toBeDefined());
+  expect(selectRowStatus(state(), a)).toBe("unread");
+  expect(requests(remote, "Subscribe")).toEqual([]);
+  expect(requests(remote, "GetSnapshot")).toEqual([]);
+  openSession(a);
+  await vi.waitFor(() => expect(state().sessions[a]?.stream).toBe("live"));
+  expect(requests(remote, "GetSnapshot")).toMatchObject([{ sessionId: a, limit: 50 }]);
+  expect(requests(remote, "Subscribe")).toMatchObject([{ sessionId: a, cursor: remote.sessions.get(a)!.log.length }]);
+  expect(notify).not.toHaveBeenCalled();
+  remote.endTurn(b, remote.startTurn(b, "瞬间完成").turn.id, "completed");
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ sessionId: b })));
+  expect(notify).toHaveBeenCalledTimes(1);
+  expect(state().sessions[b]?.stream).toBe("listed");
+  remote.startTurn(c, "长任务");
+  await vi.waitFor(() => expect(state().sessions[c]?.stream).toBe("live"));
+  expect(selectRowStatus(state(), c)).toBe("running");
+  openSession(first);
+  await vi.waitFor(() => expect(state().sessions[a]?.stream).toBe("listed"));
+  expect(requests(remote, "Subscribe")).toHaveLength(3);
+});
+
+function diskBridge() {
+  const files = new Map<string, string>();
+  const cache: DesktopBridge["cache"] = async request => {
+    if (!("entry" in request)) return;
+    const key = JSON.stringify([request.hostId, request.entry]);
+    if (request.write === undefined) return files.get(key);
+    files.set(key, request.write);
+  };
+  const bridge = { ...pairingBridge(), cache, listHosts: async () => [{ id: B, name: "B" }] };
+  vi.stubGlobal("window", { tenon: bridge });
+  return files;
+}
+
+it("重启离线先恢复项目、选择、正文和翻页位置；连上后只从已保存的游标补新内容", async () => {
+  stopClients();
+  remote = machine("B", "codex", {}, overview);
+  const id = remote.createSession("p", "r", { title: "长对话" }).id;
+  remote.startRun(id);
+  const add = (n: number) => remote.append(id, { type: "ItemAdded", item: { type: "notice", id: "n" + n, text: "消息" + n, status: "completed" } });
+  for (let i = 0; i < 125; i++) add(i);
+  const cursor = remote.sessions.get(id)!.log.length;
+  const files = diskBridge();
+  startClients(false);
+  await vi.waitFor(() => expect(state().sessions[id]?.session).toBeDefined());
+  openSession(id);
+  await vi.waitFor(() => expect(state().sessions[id]?.stream).toBe("live"));
+  expect(state().sessions[id]!.items).toHaveLength(50);
+  await Promise.all([loadEarlier(id), loadEarlier(id)]);
+  expect(state().sessions[id]).toMatchObject({ before: "n25", cursor });
+  expect(requests(remote, "GetSnapshot")).toHaveLength(2);
+  stopClients();
+  expect(files.has(JSON.stringify([B, "list"]))).toBe(true);
+  const delayed = Promise.withResolvers<void>();
+  dialing = { direct: delayed.promise, relay: delayed.promise };
+  remote.received.length = 0;
+  add(125);
+  startClients(false);
+  await vi.waitFor(() => expect(state().sessions[id]?.items.length).toBe(100));
+  expect(state().selectedId).toBe(id);
+  expect(state().hosts[B]?.projects[0]?.name).toBe("B");
+  expect(state().sessions[id]).toMatchObject({ stream: "listed", cursor, before: "n25" });
+  expect(requests(remote, "Subscribe")).toHaveLength(0);
+  delayed.resolve();
+  await vi.waitFor(() => expect(state().sessions[id]?.stream).toBe("live"));
+  expect(requests(remote, "Subscribe")).toMatchObject([{ sessionId: id, cursor }]);
+  expect(requests(remote, "GetSnapshot")).toEqual([]);
+  expect(state().sessions[id]?.items).toHaveLength(101);
+  await loadEarlier(id);
+  expect(state().sessions[id]?.items.map(item => item.id)).toEqual(Array.from({ length: 126 }, (_, n) => "n" + n));
+  expect(state().sessions[id]?.before).toBeUndefined();
+  expect(state().sessions[id]?.cursor).toBe(cursor + 1);
+  // 对方回到较老的备份，不能沿用超出水位的游标。
+  stopClients();
+  remote.sessions.get(id)!.log.pop();
+  remote.received.length = 0;
+  startClients(false);
+  await vi.waitFor(() => expect(state().sessions[id]?.stream).toBe("live"));
+  expect(requests(remote, "Subscribe")).toMatchObject([{ cursor: cursor + 1 }, { cursor }]);
+  expect(requests(remote, "GetSnapshot")).toMatchObject([{ limit: 50 }]);
+  expect(state().sessions[id]?.items).toHaveLength(50);
 });
 
 it("基础中继不加载所有历史，切走的活动对话和从没打开的对话仍能提示审批", async () => {

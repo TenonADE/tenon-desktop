@@ -36,12 +36,13 @@ import { dropPanelSessions } from "./panels";
 import { dropUsageSessions } from "./usage";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentError, canAttach, clearAttachments, resumeUploads } from "./attachments";
-import { notifyLive } from "./notifications";
+import { notifyCaughtUp, notifyLive } from "./notifications";
+import { ChatCache } from "./chat-cache";
 import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
+  LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionLive, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
   readSlice, reminderOf, setLocalRead, syncsRead, updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
@@ -75,6 +76,15 @@ export const errorCode = (error: unknown) =>
   error instanceof RequestError && error.error.type === "CommandError" ? error.error.code : undefined;
 
 let unwatchHosts: (() => void) | undefined;
+let unwatchSelection: (() => void) | undefined;
+let lastChat: string | null = null;
+
+function restoreSelection(hostId: string) {
+  const state = useApp.getState();
+  if (!lastChat || state.selectedId || state.page || state.focusInput) return;
+  const id = state.sessionOrder.find(key => state.sessions[key]?.hostId === hostId && lastChat === JSON.stringify([hostId, key]));
+  if (id) selectSession(id, undefined, true);
+}
 
 function sessionConnection(id: string): Connection {
   const slice = useApp.getState().sessions[id];
@@ -90,8 +100,11 @@ const active = (client: ProtocolClient) => connections.get(client.hostId)?.clien
 export function stopClients(): void {
   unwatchHosts?.();
   unwatchHosts = undefined;
+  unwatchSelection?.();
+  unwatchSelection = undefined;
   flushInputs();
-  for (const { client } of connections.values()) {
+  for (const { client, cache } of connections.values()) {
+    cache.stop();
     client.stop();
     clearAttachments(client.hostId);
   }
@@ -103,6 +116,13 @@ export function startClients(mock: boolean): void {
   stopClients();
   const local = createHost({ id: LOCAL_HOST, name: t("common.localHost") });
   useApp.setState({ ...useApp.getInitialState(), mock, hosts: { local }, draft: defaultDraft(local) }, true);
+  lastChat = !mock ? localStorage.getItem("tenon:last-chat") : null;
+  if (!mock) unwatchSelection = useApp.subscribe(({ selectedId, sessions }, before) => {
+    if (selectedId === before.selectedId) return;
+    lastChat = null;
+    const slice = selectedId && sessions[selectedId];
+    localStorage.setItem("tenon:last-chat", slice ? JSON.stringify([slice.hostId, slice.id]) : "");
+  });
   const savedHost = localStorage.getItem(DRAFT_HOST);
   const restoreHost = () => {
     const state = useApp.getState();
@@ -135,12 +155,21 @@ function syncHosts(hosts: HostInfo[]): void {
 
 function detachHost(hostId: string): void {
   flushInputs();
+  connections.get(hostId)?.cache.stop(true);
   connections.get(hostId)?.client.stop();
   clearAttachments(hostId);
   connections.delete(hostId);
+  clearHostSessions(hostId, true);
+  forgetHost(hostId);
+}
+
+function clearHostSessions(hostId: string, remove: boolean) {
+  const dropped = new Set(Object.values(useApp.getState().sessions).filter(slice => slice.hostId === hostId).map(slice => slice.id));
+  dropUsageSessions(dropped);
   useApp.setState((state) => {
     const hosts = { ...state.hosts };
-    delete hosts[hostId];
+    if (remove) delete hosts[hostId];
+    else hosts[hostId] = { ...hosts[hostId]!, projects: [], activities: {}, catalog: undefined, agentTexts: {}, avatars: {}, cachedAgents: [] };
     const sessions = { ...state.sessions };
     const nextConfig = { ...state.nextConfig };
     const handoffs = { ...state.handoffs };
@@ -157,7 +186,6 @@ function detachHost(hostId: string): void {
       ...(state.draft.hostId === hostId ? { draft: defaultDraft(hosts.local) } : {}),
     };
   });
-  forgetHost(hostId);
 }
 
 function connectHost(info: HostInfo, demo?: MockDaemon): void {
@@ -182,21 +210,34 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
             ? host.runtimes.map((runtime) => runtime.id === update.runtime.id ? update.runtime : runtime)
             : [...host.runtimes, update.runtime],
       }));
+      connection.cache.schedule();
       checkDraft(hostId);
     },
     onPartners: (partners) => updateHost(hostId, { partners }),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
-    onPlugins: (update) => updateHost(hostId, (host) => ({ plugins: applyPlugins(host.plugins, update) })),
+    onPlugins: (update) => {
+      updateHost(hostId, host => ({ plugins: applyPlugins(host.plugins, update), cachedAgents: undefined }));
+      connection.cache.schedule();
+    },
     onPluginView: (change) => void loadPluginView(hostId, change),
     onListChanged: (list) => void connection[list]().catch((error) => {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
     }),
     onSessionsDeleted: (sessionIds) => applyDeletedSessions(hostId, sessionIds),
-    onActivity: (activity) => {
+    onActivity: (activity, notices) => {
       const { sessionId, text, waitingCount } = activity;
-      if (c.relayTier === "ordinary") {
-        updateHost(hostId, host => ({ relayActivities: { ...host.relayActivities, [sessionId]: activity } }));
-        if (waitingCount && useApp.getState().sessions[sessionId]?.hostId === hostId) follow(sessionId);
+      const state = useApp.getState();
+      const slice = state.sessions[sessionId];
+      if (c.onDemand || c.relayTier === "ordinary") {
+        if (slice?.hostId !== hostId || !state.sessionOrder.includes(sessionId)) return;
+        updateHost(hostId, host => ({ activities: { ...host.activities, [sessionId]: activity } }));
+        connection.cache.schedule();
+        // 可能在收到 running 和订阅成功之间就结束了，追平后按提示核对，历史不补弹。
+        if (slice.stream !== "live" && notices?.length && useShell.getState().notifications) {
+          const fresh = notices.filter(n => n.seq > slice.cursor);
+          if (fresh.length) connection.notices.set(sessionId, [...connection.notices.get(sessionId) ?? [], ...fresh]);
+        }
+        if (waitingCount || c.onDemand && (activity.status === "running" || connection.notices.has(sessionId))) follow(sessionId);
       }
       // 每个会话的状态变化都会推送，只有 Domo 带文字。
       const texts = useApp.getState().hosts[hostId]!.agentTexts;
@@ -220,10 +261,27 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         for (const slice of Object.values(sessions)) {
           if (slice.hostId === hostId) sessions[slice.id] = { ...emptySlice(slice.id, hostId), session: slice.session, stream: "listed" };
         }
+        connection.notices.clear();
+        dropUsageSessions(new Set(Object.keys(sessions).filter(id => sessions[id]!.hostId === hostId)));
         useApp.setState({ sessions });
+      } else if (switched) {
+        for (const slice of Object.values(useApp.getState().sessions)) {
+          if (slice.hostId === hostId && slice.stream === "live") updateSlice(slice.id, s => ({ ...s, stream: "listed" }));
+        }
       }
       updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
       if (status !== "open") {
+        connection.notices.clear();
+        if (c.revoked) {
+          const title = t("connection.rejected", { name: useApp.getState().hosts[hostId]!.name });
+          toastError(detail ? `${title} · ${detail}` : title);
+          connection.cache.stop(true);
+          connection.cache = new ChatCache(hostId);
+          connection.readers.clear();
+          for (const slice of Object.values(useApp.getState().sessions)) if (slice.hostId === hostId) c.unsubscribe(slice.id);
+          clearHostSessions(hostId, false);
+          return;
+        }
         const sessions = { ...useApp.getState().sessions };
         for (const slice of Object.values(sessions)) {
           if (slice.hostId === hostId && slice.stream) sessions[slice.id] = { ...slice, stream: undefined };
@@ -256,12 +314,29 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     },
   });
   const connection: Connection = {
-    client: c, demo, inFlight: new Set(), views: new Map(),
+    client: c, demo, inFlight: new Set(), views: new Map(), cache: new ChatCache(hostId), notices: new Map(), readers: new Map(),
     projects: coalesce(() => loadProjects(c)), sessions: coalesce(() => loadSessions(c)),
     remoteRuntimes: coalesce(() => readRemoteRuntimes(c)),
     syncPeer: coalesce(() => syncPeer(c)),
   };
   connections.set(hostId, connection);
+  void connection.cache.catalog().then(saved => {
+    if (!saved || !active(c) || c.revoked) return;
+    const host = useApp.getState().hosts[hostId]!;
+    // 网络可能先返回。迟到的缓存不能覆盖新目录、也不能触发项目清理或改动草稿。
+    if (host.catalog || host.connection.status === "open" && saved.ordinary !== (host.relayTier === "ordinary")) return;
+    const current = useApp.getState().sessions;
+    if (saved.sessions.some(s => current[s.id])) return;
+    updateHost(hostId, {
+      catalog: "cached", activities: saved.activities, cachedAgents: host.plugins.length ? undefined : saved.agents,
+      agentTexts: Object.fromEntries(Object.values(saved.activities ?? {}).flatMap(a => a.text ? [[a.sessionId, a.text]] : [])),
+      ...(!host.projectsLoaded && { projects: saved.projects }),
+      ...(!host.runtimesLoaded && { runtimes: saved.runtimes }),
+      ...(host.connection.status !== "open" && saved.ordinary && { relayTier: "ordinary" as const }),
+    });
+    saveSessions(hostId, saved.sessions, "list");
+    restoreSelection(hostId);
+  });
   c.start();
 }
 
@@ -363,9 +438,27 @@ export function setMockOnline(hostId: string, online: boolean): void {
   connections.get(hostId)?.demo?.setOnline(online);
 }
 
+/** 只有真实在线的摘要才决定后台要开的流。旧端仍保留全部订阅。 */
+function needsStream(state: AppState, connection: Connection, id: string) {
+  const { client, readers, notices } = connection;
+  const host = state.hosts[client.hostId]!;
+  const activity = host.activities?.[id];
+  return (!client.onDemand && host.relayTier !== "ordinary") || state.selectedId === id || readers.has(id) ||
+    notices.has(id) || !!host.outbox[id]?.items.length || !!activity?.waitingCount || (client.onDemand && activity?.status === "running");
+}
+
 function follow(id: string, again = false): void {
-  const c = sessionClient(id);
+  const connection = sessionConnection(id);
+  const { client: c, cache } = connection;
   if (!again && c.cursorOf(id) !== undefined) return;
+  const state = useApp.getState();
+  const initial = state.sessions[id]!;
+  const host = state.hosts[c.hostId]!;
+  if (!initial.cursor && initial.session && !initial.session.archived && cache.restore(id, () => {
+    if (active(c) && needsStream(useApp.getState(), connection, id)) follow(id, again);
+  })) return;
+  if (host.catalog === "cached" || c.revoked) return;
+  let changed = false;
   c.subscribe(
     id,
     {
@@ -379,43 +472,61 @@ function follow(id: string, again = false): void {
         }
         updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
         if (isLive && before) notifyLive(before, event);
+        changed = true;
+        if (isLive) cache.schedule(id, event.type === "TurnEnded");
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
         const batch = isLive && event.type === "ItemUpdated" && event.item.type === "questionBatch" ? event.item : undefined;
         if (batch) settleAnswers(id, before?.items[before.index[batch.id]!]);
         const confirmed = !!before?.pendingRequests.length && !useApp.getState().sessions[id]!.pendingRequests.length;
         if (event.type === "TurnEnded" || confirmed || batch) {
           pump(id);
-          unfollowIdle(id);
+          if (isLive) unfollowIdle(id);
         }
       },
+      onResync: () => updateSlice(id, slice => ({ ...slice, stream: "listed", loadingHistory: false })),
       onSnapshot: (snapshot) => {
+        changed = true;
         const before = useApp.getState().sessions[id]?.session;
         updateSlice(id, (slice) => sliceFromSnapshot(snapshot, slice));
         settleConfig(id, before);
       },
       onLive: () => {
-        updateSlice(id, (slice) => ({ ...slice, stream: "live" }));
+        updateSlice(id, (slice) => ({ ...slice, stream: "live", loadError: undefined }));
+        const notices = connection.notices.get(id);
+        connection.notices.delete(id);
+        if (notices?.length) notifyCaughtUp(id, notices);
+        if (changed) cache.schedule(id, true);
+        changed = false;
         settleAnswers(id);
         pump(id);
+        if (c.onDemand) unfollowIdle(id);
       },
       onError: (error) => updateSlice(id, (slice) => ({ ...slice, stream: "failed", loadError: errorText(error) })),
     },
-    useApp.getState().sessions[id]?.cursor ?? 0,
+    again ? 0 : initial.cursor,
   );
 }
 
 export async function loadEarlier(id: string) {
   const slice = useApp.getState().sessions[id];
   const before = slice?.before;
-  if (!before || slice.loadingHistory) return;
+  if (!before || slice.loadingHistory || !sessionLive(useApp.getState(), id)) return;
   const client = sessionClient(id);
-  updateSlice(id, current => ({ ...current, loadingHistory: true }));
+  updateSlice(id, current => ({ ...current, loadingHistory: true, historyFailed: false }));
   try {
     const page = await client.request({ type: "GetSnapshot", sessionId: id, limit: 50, before });
-    if (active(client)) updateSlice(id, current => current.before === before ? prependHistory(current, page) : current);
-  } catch (error) {
+    if (page.before === before || page.sessionId !== id) throw new Error(t("client.badResponse"));
     if (!active(client)) return;
-    updateSlice(id, current => ({ ...current, loadingHistory: false }));
+    const current = useApp.getState().sessions[id];
+    if (!current?.loadingHistory || current.before !== before) return;
+    updateSlice(id, value => prependHistory(value, page));
+    connections.get(client.hostId)?.cache.schedule(id, true);
+  } catch (error) {
+    const current = useApp.getState().sessions[id];
+    if (!active(client) || !current?.loadingHistory || current.before !== before) return;
+    updateSlice(id, value => ({ ...value, loadingHistory: false, historyFailed: true }));
+    if (errorCode(error) === "InvalidCursor") return retryLoad(id);
+    if (!sessionOnline(useApp.getState(), id)) return;
     toastError(t("error.listSessions"), errorText(error));
   }
 }
@@ -454,11 +565,7 @@ function saveSessions(hostId: string, list: Session[], mode: "list" | "add" | "a
     sessionOrder.splice(at < 0 ? sessionOrder.length : at, 0, ...ids);
     return { sessions, sessionOrder };
   });
-  const { hosts, selectedId } = useApp.getState();
-  if (mode !== "archived") for (const session of list) {
-    if (hosts[hostId]?.relayTier !== "ordinary" || mode === "add" || session.id === selectedId ||
-        hosts[hostId]?.outbox[session.id]?.items.length) follow(session.id);
-  }
+  if (mode === "add") for (const session of list) follow(session.id);
 }
 
 /** 新对话默认放在第一个项目里，一个都没有时不放进项目。 */
@@ -501,6 +608,7 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
   const { projects } = await c.request({ type: "ListProjects", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
   if (!active(c)) return;
   updateHost(c.hostId, { projects, projectsLoaded: true });
+  connections.get(c.hostId)!.cache.schedule();
   alignGroups("projects");
   void loadAvatars(c);
   checkDraft(c.hostId);
@@ -509,15 +617,35 @@ async function loadProjects(c: ProtocolClient): Promise<void> {
 async function loadSessions(c: ProtocolClient): Promise<void> {
   const { sessions, activities = [] } = await c.request({ type: "ListSessions", ...(c.features.sessionManagement ? { subscribe: true } : {}) });
   if (!active(c)) return;
+  const connection = connections.get(c.hostId)!;
+  const prior = useApp.getState();
+  const listed = new Set(sessions.map(s => s.id));
+  const removed = prior.sessionOrder.filter(id => prior.sessions[id]?.hostId === c.hostId && !listed.has(id));
   saveSessions(c.hostId, sessions, "list");
+  const summaries = c.onDemand || c.relayTier === "ordinary" ? Object.fromEntries(activities.map(a => [a.sessionId, a])) : undefined;
   updateHost(c.hostId, {
+    catalog: "current", activities: summaries,
     agentTexts: Object.fromEntries(activities.flatMap(({ sessionId, text }) => text === undefined ? [] : [[sessionId, text]])),
-    relayActivities: c.relayTier === "ordinary" ? Object.fromEntries(activities.map(a => [a.sessionId, a])) : undefined,
   });
-  if (c.relayTier === "ordinary") {
-    for (const { sessionId, waitingCount } of activities) {
-      if (waitingCount && useApp.getState().sessions[sessionId]?.hostId === c.hostId) follow(sessionId);
-    }
+  if (prior.hosts[c.hostId]?.catalog === "cached" && removed.length) {
+    // 离线期间归档或删除的对话不能靠旧目录重新订阅。
+    if (prior.selectedId && removed.includes(prior.selectedId)) selectSession(null);
+    useApp.setState(state => {
+      const remaining = { ...state.sessions };
+      for (const id of removed) delete remaining[id];
+      return { sessions: remaining };
+    });
+    dropUsageSessions(new Set(removed));
+  }
+  for (const id of removed) {
+    connection.notices.delete(id);
+    if (id !== useApp.getState().selectedId && !connection.readers.has(id)) c.unsubscribe(id);
+  }
+  connection.cache.reconcile([...listed]);
+  restoreSelection(c.hostId);
+  const state = useApp.getState();
+  for (const id of listed) {
+    if (needsStream(state, connection, id)) follow(id);
   }
   alignGroups("sessions");
   void loadAvatars(c);
@@ -566,21 +694,28 @@ function unfollowIdle(id: string) {
   const slice = sessions[id];
   if (!slice || selectedId === id || slice.activeTurnId || slice.sending || slice.pendingRequests.length || slice.openBatch) return;
   const host = hosts[slice.hostId];
-  if (host?.relayTier !== "ordinary" || host.outbox[id]?.items.length) return;
-  sessionClient(id).unsubscribe(id);
+  const connection = connections.get(slice.hostId);
+  if (!host || !connection || (host.relayTier !== "ordinary" && !connection.client.onDemand) ||
+      host.outbox[id]?.items.length || connection.readers.has(id) || connection.notices.has(id)) return;
+  if (slice.stream !== "live" && needsStream(useApp.getState(), connection, id)) return;
+  connection.client.unsubscribe(id);
   updateSlice(id, current => ({ ...current, stream: "listed" }));
 }
 
 export function selectSession(id: string | null, requestId?: string, keepPosition = false): void {
   const slice = id ? useApp.getState().sessions[id] : undefined;
   if (id && !slice) return toastError(t("error.noClient"));
-  const { selectedId, hosts } = useApp.getState();
-  if (slice && hosts[slice.hostId]?.relayTier === "ordinary") follow(slice.id);
+  const { selectedId } = useApp.getState();
+  if (slice) follow(slice.id);
   // 从详情返回时让消息流恢复离开前的位置。直接点侧栏仍定位到待答的提问卡。
   const batch = id && !keepPosition && askedBatch(useApp.getState(), id);
   const reveal = id && batch ? { sessionId: id, find: (item: SessionItem) => item.id === batch } : undefined;
   useApp.setState({ selectedId: id, requestId, page: undefined, reveal });
-  if (selectedId && selectedId !== id) unfollowIdle(selectedId);
+  if (selectedId && selectedId !== id) {
+    const previous = useApp.getState().sessions[selectedId];
+    if (previous) connections.get(previous.hostId)?.cache.flush();
+    unfollowIdle(selectedId);
+  }
 }
 
 /** 跳到指定会话。 */
@@ -608,6 +743,21 @@ export function loadSession(id: string, hostId?: string): boolean {
   }
   follow(id);
   return true;
+}
+
+/** 分叉和悬停预览只在组件可见时保留订阅。 */
+export function watchSession(id: string, hostId: string) {
+  const connection = connections.get(hostId);
+  if (!connection) return;
+  const { readers } = connection;
+  readers.set(id, (readers.get(id) ?? 0) + 1);
+  loadSession(id, hostId);
+  return () => {
+    const left = (readers.get(id) ?? 1) - 1;
+    if (left) readers.set(id, left);
+    else readers.delete(id);
+    if (active(connection.client)) unfollowIdle(id);
+  };
 }
 
 // —— 任务整理和项目 ——
@@ -755,7 +905,7 @@ export const updateGroup = (list: UpdateGroup["list"], groupId: string, name: st
 /** 改名时离线的电脑还是旧名字，读到后改正。没改成时下次读取列表再试。 */
 function alignGroups(list: UpdateGroup["list"]): void {
   const state = useApp.getState();
-  for (const { id, name, outdated } of savedGroups(state, list)) {
+  for (const { id, name, outdated } of savedGroups(state, list, true)) {
     for (const hostId of outdated) {
       const host = state.hosts[hostId]!;
       if (host.connection.status !== "open" || !host.features.sessionOrganization) continue;
@@ -1422,6 +1572,26 @@ export async function sendInput(key: string, queue = false): Promise<void> {
   const state = useApp.getState();
   const host = inputHost(state, key);
   if (host?.connection.status !== "open") return;
+  if (!isDraftKey(key) && !sessionLive(state, key)) {
+    const input = host.inputs[key];
+    if (!input || !sessionOnline(state, key) || state.sessions[key]?.stream === "failed") return;
+    const release = watchSession(key, host.id);
+    try {
+      await new Promise<void>(resolve => {
+        const stop = useApp.subscribe(now => {
+          if (sessionOnline(now, key) && now.hosts[host.id]?.inputs[key] === input &&
+              !sessionLive(now, key) && now.sessions[key]?.stream !== "failed") return;
+          stop();
+          resolve();
+        });
+      });
+      const now = useApp.getState();
+      if (sessionLive(now, key) && now.hosts[host.id]?.inputs[key] === input) return sendInput(key, queue);
+    } finally {
+      release?.();
+    }
+    return;
+  }
   // 提问卡上的发送也走这里。Domo 和话题选了别的 Agent 时，先换再发。
   if (state.handoffs[key] && switchesInPlace(state, key)) return sendHandoff(key);
   const input = host.inputs[key];
@@ -1646,6 +1816,7 @@ const isBusy = (slice: SessionSlice) => slice.activeTurnId !== undefined || slic
 
 /** 不再等：进行中就插话，空闲就作为下一轮发出。 */
 export function sendQueuedNow(id: string, itemId: string): void {
+  if (!sessionLive(useApp.getState(), id)) return;
   const state = useApp.getState();
   const item = sessionHost(state, id)?.outbox[id]?.items.find((entry) => entry.id === itemId);
   if (!item || item.sent) return;
@@ -1655,6 +1826,7 @@ export function sendQueuedNow(id: string, itemId: string): void {
 
 /** 停住的队列接着发。 */
 export function resumeQueue(id: string): void {
+  if (!sessionLive(useApp.getState(), id)) return;
   updateOutbox(id, ({ items }) => ({ items }));
   const state = useApp.getState();
   const { sessions } = state;
@@ -1726,6 +1898,7 @@ export async function stopTurn(sessionId: string): Promise<void> {
 }
 
 export async function decideDelegation(sessionId: string, delegationId: string, decision: DelegationDecision) {
+  if (!sessionLive(useApp.getState(), sessionId)) return;
   try {
     await sessionClient(sessionId).request({ type: "DecideDelegation", sessionId, delegationId, decision });
   } catch (error) {
@@ -1734,6 +1907,7 @@ export async function decideDelegation(sessionId: string, delegationId: string, 
 }
 
 export async function decideApproval(sessionId: string, approvalId: string, decision: ApprovalDecision): Promise<void> {
+  if (!sessionLive(useApp.getState(), sessionId)) return;
   try {
     await sessionClient(sessionId).request({ type: "DecideApproval", sessionId, approvalId, decision });
   } catch (error) {
@@ -1742,6 +1916,7 @@ export async function decideApproval(sessionId: string, approvalId: string, deci
 }
 
 export async function answerQuestion(sessionId: string, questionId: string, answer: QuestionAnswer): Promise<boolean> {
+  if (!sessionLive(useApp.getState(), sessionId)) return false;
   try {
     await sessionClient(sessionId).request({ type: "AnswerQuestion", sessionId, questionId, answer });
     return true;
@@ -1828,7 +2003,8 @@ export function setPage(page: AppState["page"]): void {
 
 /** 打开一个总管的设置页。 */
 export function openSuperAgentSettings(id: string): void {
-  useApp.setState({ selectedId: id, requestId: undefined, page: "superAgent" });
+  selectSession(id, undefined, true);
+  useApp.setState({ page: "superAgent" });
 }
 
 /** 永久删除一个 Domo 及其本机级联会话，成功后清理本地缓存并切离当前页。 */
@@ -1850,10 +2026,12 @@ function applyDeletedSessions(hostId: string, sessionIds: string[]): void {
   if (!dropped.size) return;
 
   // 先清长期要求草稿，避免 Domo 设置页卸载时误弹“长期要求还没保存”提示。
-  const client = connections.get(hostId)?.client;
+  const connection = connections.get(hostId);
   for (const id of dropped) {
     setRoleDraft(id);
-    client?.unsubscribe(id);
+    connection?.client.unsubscribe(id);
+    connection?.notices.delete(id);
+    connection?.readers.delete(id);
   }
   dropPanelSessions(dropped);
   dropUsageSessions(dropped);
@@ -1885,21 +2063,21 @@ function applyDeletedSessions(hostId: string, sessionIds: string[]): void {
     let hosts = state.hosts;
     if (host) {
       const agentTexts = { ...host.agentTexts };
-      const relayActivities = host.relayActivities ? { ...host.relayActivities } : undefined;
+      const activities = host.activities ? { ...host.activities } : undefined;
       const avatars = { ...host.avatars };
       const readSeq = { ...host.readSeq };
       const inputs = { ...host.inputs };
       const outbox = { ...host.outbox };
       for (const id of dropped) {
         delete agentTexts[id];
-        if (relayActivities) delete relayActivities[id];
+        if (activities) delete activities[id];
         delete avatars[id];
         delete readSeq[id];
         delete inputs[id];
         delete inputs[`$topic:${id}`];
         delete outbox[id];
       }
-      hosts = { ...state.hosts, [hostId]: { ...host, agentTexts, ...(relayActivities && { relayActivities }), avatars, readSeq, inputs, outbox } };
+      hosts = { ...state.hosts, [hostId]: { ...host, agentTexts, ...(activities && { activities }), avatars, readSeq, inputs, outbox } };
     }
     const selectedDropped = !!state.selectedId && dropped.has(state.selectedId);
     const topicDropped = !!state.draft.topic && dropped.has(state.draft.topic.mainId);
@@ -1921,6 +2099,12 @@ function applyDeletedSessions(hostId: string, sessionIds: string[]): void {
       } : {}),
     };
   });
+  const state = useApp.getState();
+  const cache = connections.get(hostId)?.cache;
+  if (state.hosts[hostId]?.catalog === "current") {
+    cache?.reconcile(state.sessionOrder.filter(id => state.sessions[id]?.hostId === hostId));
+    cache?.flush();
+  }
 }
 
 /** 打开某台电脑的插件页。 */

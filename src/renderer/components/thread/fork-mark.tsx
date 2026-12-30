@@ -6,7 +6,7 @@ import { useT } from "@/i18n";
 import { throughPoint, type ForkItem } from "@/lib/group-timeline";
 import { firstLine } from "@/lib/steps";
 import { excerpt } from "@/lib/text";
-import { loadSession, openForkedFrom, retryLoad } from "@/state/actions";
+import { loadEarlier, watchSession, openForkedFrom, retryLoad } from "@/state/actions";
 import { useApp } from "@/state/store";
 import { useForkedFrom } from "./rows";
 import { useExpanded } from "./scope";
@@ -19,12 +19,16 @@ export function ForkMark({ item, sessionId }: { item: ForkItem; sessionId: strin
   const source = useApp((state) => state.sessions[from.sessionId]);
   const [open, setOpen] = useExpanded(item.id);
   // 原对话归档后不在列表里，要单独读取。
-  useEffect(() => void loadSession(from.sessionId, hostId), [from.sessionId, hostId]);
+  useEffect(() => watchSession(from.sessionId, hostId), [from.sessionId, hostId]);
   const history = throughPoint(source?.items ?? [], from.at);
   const reply = history.findLast((entry) => entry.type === "agentMessage" && !!entry.text);
   const after = reply?.type === "agentMessage" && t("fork.after", { text: firstLine(excerpt(reply.text)) });
-  const failed = source?.stream === "failed";
-  const loading = !failed && source?.stream !== "live";
+  const missing = !!source?.before && !history.length;
+  useEffect(() => {
+    if (missing && source?.stream === "live" && !source.loadingHistory && !source.historyFailed) void loadEarlier(from.sessionId);
+  }, [missing, source, from.sessionId]);
+  const failed = source?.stream === "failed" || (missing && source?.historyFailed);
+  const loading = !failed && (source?.stream !== "live" || missing);
   const method = from.method === "native" ? t("fork.native") : t("fork.replay", { replayed: from.replayedTokens });
   return (
     <section aria-label={t("fork.label")} className="bg-card shadow-card mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg px-3 py-2 text-meta text-fg-muted">
@@ -42,7 +46,7 @@ export function ForkMark({ item, sessionId }: { item: ForkItem; sessionId: strin
         {after && <p className="truncate" title={after}>{after}</p>}
         {failed && <p className="wrap-break-word text-status-error">{t("fork.failed", { reason: source.loadError ?? "" })}</p>}
       </div>
-      {failed && <Button size="sm" variant="raised" onClick={() => retryLoad(from.sessionId)}>{t("blank.retry")}</Button>}
+      {failed && <Button size="sm" variant="raised" onClick={() => source?.historyFailed ? void loadEarlier(from.sessionId) : retryLoad(from.sessionId)}>{t("blank.retry")}</Button>}
       {loading && <Spinner />}
       {!item.inHistory && history.length > 0 && (
         <Button size="sm" variant="raised" aria-expanded={open} onClick={() => setOpen(!open)}>

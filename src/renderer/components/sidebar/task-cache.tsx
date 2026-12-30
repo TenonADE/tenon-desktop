@@ -11,8 +11,8 @@ function useCache(id: string, preview = false) {
   const cache = useApp(useShallow((state) => {
     const slice = state.sessions[id];
     if (!slice?.session) return "unknown";
-    const activity = state.hosts[slice.hostId]?.relayActivities?.[id];
-    return promptCache(slice, sessionRuntime(state, slice.session), activity?.updatedAt);
+    const activity = state.hosts[slice.hostId]?.activities?.[id];
+    return promptCache(slice, sessionRuntime(state, slice.session), activity?.updatedAt, state.hosts[slice.hostId]?.features.sessionOverview ? activity : undefined);
   }));
   const [now, setNow] = useState(() => Date.now());
   const expiresAt = typeof cache === "object" ? cache.expiresAt : undefined;
