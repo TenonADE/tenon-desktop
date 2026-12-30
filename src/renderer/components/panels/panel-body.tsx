@@ -56,7 +56,8 @@ function ArtifactPanel({ place, tab }: { place: Place; tab: ArtifactTab }) {
         <span className="min-w-0 flex-1 truncate text-ui text-fg" title={root ? `${root}/${tab.entryPath}` : tab.entryPath}>{tab.title}</span>
         <Button variant="ghost" size="icon-sm" title={t("common.refresh")} aria-label={t("common.refresh")}
           disabled={!!note} onClick={() => setAttempt(value => value + 1)}><ArrowClockwiseIcon /></Button>
-        <Button variant="ghost" size="sm" onClick={() => { if (!openArtifactSource(tab)) toastError(t("panels.artifactNoSource")); }}>
+        <Button variant="ghost" size="sm" disabled={!host?.features.pluginPanels}
+          onClick={() => { if (!openArtifactSource(tab)) toastError(t("panels.artifactNoSource")); }}>
           <CodeIcon />{t("panels.artifactSource")}
         </Button>
       </div>
