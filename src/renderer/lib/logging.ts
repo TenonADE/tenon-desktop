@@ -32,7 +32,7 @@ export function logProtocol(hostId: string, direction: "send" | "receive", messa
     streamId: "streamId" in message ? message.streamId : undefined,
     commandType: command?.type, resultType: type === "Response" ? message.result.type : undefined,
     sessionId: command && "sessionId" in command ? command.sessionId : undefined,
-    projectId: command && "projectId" in command ? command.projectId : undefined,
+    projectId: command && "projectId" in command ? command.projectId ?? undefined : undefined,
     code: error?.type === "CommandError" ? error.code : error?.type,
     durationMs: started === undefined ? undefined : Math.round(performance.now() - started),
   });

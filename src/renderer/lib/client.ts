@@ -24,6 +24,7 @@ import {
   type PluginContext,
   type PluginList,
   type ArtifactList,
+  type TodoUpdated,
   type ArtifactUpdated,
   type PluginUpdated,
   type PluginViewChanged,
@@ -56,7 +57,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   sessionWorktree: true,
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionImport: true,
-  attachments: true, artifactFiles: true, artifacts: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true,
+  attachments: true, artifactFiles: true, artifacts: true, workbench: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
@@ -96,7 +97,7 @@ const RESENDABLE = new Set<Command["type"]>([
   // 没有回执，只读取或重新探测。
   "ListWorktreeBranches",
   "ListProjects", "ListSessions", "ListImportableSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "PreviewProject", "ListRemoteProjects", "ListRemoteRuntimes",
-  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadSessionImage", "ReadArtifactFile", "ListArtifacts", "GetArtifact", "ReadAvatar", "ReadProjectAvatar",
+  "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadSessionImage", "ReadArtifactFile", "ListArtifacts", "GetArtifact", "ListTodos", "CreateTodo", "ReadAvatar", "ReadProjectAvatar",
   "GetSnapshot", "PreviewHandoff", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAssistSettings",
   "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetProxySettings", "ListPartners", "GetLogStatus", "GetPluginView", "GetPluginAsset",
   "GetUpdateStatus", "RefreshRuntime", "RefreshQuota", "CheckRuntimeUpdate",
@@ -156,6 +157,7 @@ export interface ClientOptions {
   onPartners?(partners: Partner[]): void;
   /** 已订阅 ListPeers 时，对端状态和授权摘要的变化。 */
   onPeer?(peer: PeerTarget): void;
+  onTodo?(update: TodoUpdated): void;
   onArtifact?(update: ArtifactUpdated | ArtifactList): void;
   /** 插件列表和单项更新，按收帧顺序交付（含命令返回的 PluginInfo）。 */
   onPlugins?(update: PluginList | PluginUpdated): void;
@@ -195,6 +197,7 @@ interface Pending {
   started: number;
   expected: CommandResult["type"];
   allArtifacts?: boolean;
+  deletedTodo?: string;
   resolve(result: CommandResult): void;
   reject(error: Error): void;
 }
@@ -349,6 +352,8 @@ export class ProtocolClient {
       (!this.features.builtinPlugins && command.type === "SetPluginEnabled" && (this.hostId !== LOCAL_HOST || command.autoBind !== undefined)) ||
       (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
       ((!this.features.artifactFiles || this.relayTier === "ordinary") && command.type === "ReadArtifactFile") ||
+      ((!this.features.workbench || this.relayTier === "ordinary") &&
+        (command.type === "ListTodos" || command.type === "CreateTodo" || command.type === "UpdateTodo" || command.type === "DeleteTodo")) ||
       ((!this.features.artifacts || this.relayTier === "ordinary") && (
         command.type === "ListArtifacts" || command.type === "GetArtifact" || command.type === "DeleteArtifact" ||
         command.type === "ReadArtifactFile" && command.source === "artifact" ||
@@ -430,6 +435,7 @@ export class ProtocolClient {
       link.pending.set(requestId, {
         started: performance.now(),
         expected: commandResultTypes[command.type],
+        deletedTodo: command.type === "DeleteTodo" ? command.todoId : undefined,
         allArtifacts: command.type === "ListArtifacts" && Object.keys(command).length === 1,
         resolve: resolve as (result: CommandResult) => void,
         reject,
@@ -789,6 +795,8 @@ export class ProtocolClient {
           if (message.result.type === "PartnerList") options.onPartners?.(message.result.partners);
           if (message.result.type === "ListRuntimesResult") options.onRuntimes?.(message.result);
           if (message.result.type === "Runtime") options.onRuntimes?.({ type: "RuntimeUpdated", runtime: message.result });
+          if (message.result.type === "TodoResult") options.onTodo?.({ type: "TodoUpdated", todoId: message.result.todo.id, todo: message.result.todo });
+          if (request.deletedTodo) options.onTodo?.({ type: "TodoUpdated", todoId: request.deletedTodo });
           if (request.allArtifacts && message.result.type === "ArtifactList") options.onArtifact?.(message.result);
           if (message.result.type === "PluginList") options.onPlugins?.(message.result);
           if (message.result.type === "PluginInfo") {
@@ -815,6 +823,9 @@ export class ProtocolClient {
         return options.onRuntimes?.(message);
       case "PeerUpdated":
         return options.onPeer?.(message.peer);
+      case "TodoUpdated":
+        if (this.features.workbench && this.relayTier !== "ordinary") options.onTodo?.(message);
+        return;
       case "ArtifactUpdated":
         if (this.features.artifacts && this.relayTier !== "ordinary") options.onArtifact?.(message);
         return;

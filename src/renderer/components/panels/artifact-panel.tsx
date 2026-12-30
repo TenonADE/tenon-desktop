@@ -96,7 +96,7 @@ export function ArtifactPanel({ hostId, artifactId, title, version, globalPage }
         {globalPage ? source && <Button variant="ghost" size="sm" onClick={() => openSession(source, hostId)}>
           <ChatsIcon />{t("artifacts.source")}
         </Button> : <Button variant="ghost" size="icon-sm" title={t("artifacts.open")} aria-label={t("artifacts.open")}
-          onClick={() => useApp.setState({ page: "artifacts", artifactSelection: { hostId, artifactId, version } })}>
+          onClick={() => useApp.setState({ page: "workbench", artifactSelection: { hostId, artifactId, version } })}>
           <ArrowSquareOutIcon />
         </Button>}
       </div>

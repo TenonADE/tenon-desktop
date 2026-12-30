@@ -409,7 +409,7 @@ describe("Domo 委派的任务等你处理", () => {
 });
 
 it("产物卡片展示版本、时间和只读预览占位，旧版本和基础中继不挂载预览", () => {
-  const plugin = { ...memory, autoBind: true, manifest: { ...memory.manifest, id: "artifacts" } };
+  const plugin = { ...memory, autoBind: true, manifest: { ...memory.manifest, id: "workbench" } };
   seed({ connection: { status: "open" }, features: { ...host("local").features, artifacts: true, artifactFiles: true },
     plugins: [plugin], sessions: { s: emptySlice("s") } });
   const card = (preview: boolean) => renderToStaticMarkup(<ThreadRow sessionId="s" item={{

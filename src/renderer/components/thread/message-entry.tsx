@@ -191,7 +191,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
             card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg rounded-br-sm bg-mine bg-linear-to-b from-mine-top to-mine px-3.5 py-2 text-fg shadow-mine",
           )}>
             {item.resourceReferences?.map(({ pluginId, kind, id, title }) => (
-              pluginId === "artifacts" && kind === "artifact" && hostId
+              pluginId === "workbench" && kind === "artifact" && hostId
                 ? <button type="button" key={id} onClick={() => openSnapshot(hostId, id, title)}
                     className="mr-1 inline-flex max-w-full items-center gap-1 rounded-full bg-card px-2 py-1 align-middle text-meta text-fg hover:bg-hover">
                     <StackIcon className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>

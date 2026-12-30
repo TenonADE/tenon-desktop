@@ -21,7 +21,7 @@ export function pageView(state: AppState, page: AppState["page"]) {
 
 /** page 不是插件整页时返回 undefined。 */
 export function pageTitle(state: AppState, page: AppState["page"]): string | undefined {
-  if (page === "artifacts") return t("artifacts.title");
+  if (page === "workbench") return t("workbench.title");
   if (!parsePage(page)) return;
   const view = pageView(state, page);
   return view ? localized(view.title) : t("panels.missing");

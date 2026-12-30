@@ -1,5 +1,6 @@
 // 条目注册表：消息流的行类型 → 渲染组件。新增行类型时在这里登记。
 import { memo, type ComponentType, type ReactNode } from "react";
+import { CheckCircleIcon, ListChecksIcon, NotePencilIcon } from "@/components/ui/icons.gen";
 import { useT } from "@/i18n";
 import { dayText } from "@/lib/ago";
 import { cn } from "@/lib/cn";
@@ -15,15 +16,27 @@ import { MessageEntry, ReplyEntry } from "./message-entry";
 import { CompactionRow, NoticeRow, PlanBlock, PluginActivityRow, SubagentRow } from "./misc-entries";
 import { QuestionBatchCard } from "./question-batch";
 import { QuestionCard } from "./question-card";
-import { WallNote } from "./row";
+import { InfoRow, WallNote } from "./row";
 import { StepsRow } from "./steps";
 import { TopicProposal, TopicResult } from "./topic-entries";
 import { ErrorCard, TurnEnd } from "./turn-end";
 
 type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string; live?: boolean | undefined };
 
+function WorkbenchEvent({ item }: EntryProps<"todosCreated"> | EntryProps<"todoCompleted"> | EntryProps<"noteSaved">) {
+  const t = useT();
+  if (item.type === "todosCreated") return <InfoRow icon={<ListChecksIcon />} title={t("workbench.created")}>
+    {item.todos.map(todo => todo.title).join("\n")}
+  </InfoRow>;
+  if (item.type === "todoCompleted") return <InfoRow icon={<CheckCircleIcon />} title={t("workbench.completed")}>{item.todo.title}</InfoRow>;
+  return <InfoRow icon={<NotePencilIcon />} title={t("workbench.savedNote")}>{item.title}</InfoRow>;
+}
+
 const entryRegistry: { [K in Exclude<ThreadItem["type"], "turnEnd" | "userMessage">]: ComponentType<EntryProps<K>> } = {
   artifact: ArtifactCard,
+  todosCreated: WorkbenchEvent,
+  todoCompleted: WorkbenchEvent,
+  noteSaved: WorkbenchEvent,
   reply: ReplyEntry,
   steps: StepsRow,
   changes: ChangesRow,

@@ -10,6 +10,7 @@ import {
   sessionConfigError,
   unattendedDecision,
   type ArtifactDetail,
+  type TodoSummary,
   type ActivitySummary,
   type AnswerQuestion,
   type SkipQuestion,
@@ -147,6 +148,7 @@ function artifactSummary(detail: ArtifactDetail) {
 }
 
 interface Connection {
+  workbench?: boolean;
   artifacts?: boolean;
   handlers: TransportHandlers;
   streams: Map<string, Stream>;
@@ -269,6 +271,7 @@ export class MockDaemon {
   private trustedClients: TrustedClient[] = [{
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
+  readonly todos = new Map<string, TodoSummary>();
   readonly artifacts = new Map<string, ArtifactDetail>();
   readonly artifactFiles = new Map<string, Uint8Array>();
   readonly plugins = new Map<string, PluginInfo>();
@@ -517,6 +520,14 @@ export class MockDaemon {
       if (connection.runtimes) this.deliver(connection, { type: "RuntimeUpdated", runtime });
     }
     return runtime;
+  }
+
+  setTodo(todoId: string, todo?: TodoSummary) {
+    if (todo) this.todos.set(todoId, todo);
+    else this.todos.delete(todoId);
+    for (const connection of this.connections) {
+      if (connection.workbench) this.deliver(connection, { type: "TodoUpdated", todoId, todo });
+    }
   }
 
   setArtifact(artifactId: string, artifact?: ArtifactDetail) {
@@ -1095,6 +1106,7 @@ export class MockDaemon {
     if (!connection.greeted) {
       if (message.type !== "Hello") return;
       connection.greeted = true;
+      connection.workbench = !!message.features?.workbench && !!this.options.features?.workbench && this.options.relayTier !== "ordinary";
       connection.artifacts = !!message.features?.artifacts && !!this.options.features?.artifacts && this.options.relayTier !== "ordinary";
       connection.activity = !!message.features?.sessionActivity && !!this.options.features?.sessionActivity;
       connection.deletion = !!message.features?.sessionDeletion && !!this.options.features?.sessionDeletion;
@@ -1601,6 +1613,41 @@ export class MockDaemon {
         this.files.set(id, file);
         return { type: "AttachmentUpload", received: file.received, attachment: file.attachment };
       }
+      case "ListTodos": {
+        const start = Number(command.cursor ?? 0);
+        const end = start + 5;
+        return { type: "TodoList", todos: [...this.todos.values()].slice(start, end),
+          ...(end < this.todos.size && { nextCursor: String(end) }) };
+      }
+      case "CreateTodo": {
+        const { todoId, title, description, projectId, quadrant, dueDate } = command;
+        const existing = this.todos.get(todoId);
+        if (existing) return { type: "TodoResult", todo: existing };
+        const now = Date.now();
+        const todo: TodoSummary = { id: todoId, title, description, projectId, quadrant, dueDate, status: "pending",
+          sessions: [], createdAt: now, updatedAt: now };
+        this.setTodo(todoId, todo);
+        return { type: "TodoResult", todo };
+      }
+      case "UpdateTodo": {
+        const old = this.todos.get(command.todoId);
+        if (!old) throw commandError("NotFound", "待办不存在");
+        const todo = { ...old, updatedAt: Date.now() };
+        for (const key of ["description", "projectId", "dueDate"] as const) {
+          if (command[key] !== undefined) todo[key] = command[key] ?? undefined;
+        }
+        if (command.title !== undefined) todo.title = command.title;
+        if (command.quadrant !== undefined) todo.quadrant = command.quadrant ?? undefined;
+        if (command.status) {
+          todo.status = command.status;
+          todo.completedAt = todo.status === "completed" ? todo.updatedAt : undefined;
+        }
+        this.setTodo(todo.id, todo);
+        return { type: "TodoResult", todo };
+      }
+      case "DeleteTodo":
+        this.setTodo(command.todoId);
+        return { type: "Ok" };
       case "ListArtifacts": {
         const artifacts = [...this.artifacts.values()].filter(a => (!command.projectId || command.projectId === a.projectId) &&
           (!command.sessionId || command.sessionId === a.sourceSessionId) && (!command.query || a.title.includes(command.query)));

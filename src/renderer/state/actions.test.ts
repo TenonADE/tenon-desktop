@@ -190,11 +190,12 @@ describe("插件页和设置页", () => {
 
 describe("内置工具全局开关", () => {
   it("按电脑缓存全局产物列表，响应推送更新和删除", async () => {
-    await setPluginEnabled("local", "artifacts", true);
+    await setPluginEnabled("local", "workbench", true);
     const { demo, client } = connections.get("local")!;
     const version = { entry: "index.html", version: 1, fileCount: 1, totalBytes: 12, createdAt: 1 };
     const artifact = { id: "a", title: "首页", latestVersion: 1, kind: "html" as const, entry: version.entry,
       fileCount: 1, totalBytes: 12, createdAt: 1, updatedAt: 1, versions: [version] };
+    demo!.artifacts.clear();
     demo!.artifacts.set("a", artifact);
     await loadArtifacts("local");
     const local = () => useApp.getState().hosts.local;
@@ -206,7 +207,7 @@ describe("内置工具全局开关", () => {
     await deleteArtifact("local", "a");
     expect(local().artifacts).toEqual([]);
     expect(local().removedArtifacts?.has("a")).toBe(true);
-    await setPluginEnabled("local", "artifacts", false);
+    await setPluginEnabled("local", "workbench", false);
     expect(local().artifacts).toBeUndefined();
   });
 
@@ -341,8 +342,8 @@ describe("新话题", () => {
   });
 
   it("新话题和跨项目新对话仅发送一次产物引用，不混入会话 ID", async () => {
-    await setPluginEnabled("local", "artifacts", true);
-    const resource = { pluginId: "artifacts", kind: "artifact", id: "a1", title: "首页" };
+    await setPluginEnabled("local", "workbench", true);
+    const resource = { pluginId: "workbench", kind: "artifact", id: "a1", title: "首页" };
     for (const topic of [true, false]) {
       if (topic) newTopic(main());
       else { newDraft(); setDraft({ projectId: "p-site", runtimeId: "rt-codex" }); }
@@ -362,7 +363,7 @@ describe("新话题", () => {
         : [{ type: "SendTurn", resourceReferences: [resource] }]);
       expect(sent.some(command => command.type === "OpenTopic" && command.message !== undefined)).toBe(false);
     }
-    await setPluginEnabled("local", "artifacts", false);
+    await setPluginEnabled("local", "workbench", false);
   });
 
   it("新话题和新任务的第一句都带上 @ 的搭档", async () => {

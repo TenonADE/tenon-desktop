@@ -7,7 +7,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isMac, shortcut } from "@/lib/shortcuts";
 import { newDraft, selectSession, setPage } from "@/state/actions";
-import { useArtifactHosts } from "@/state/artifacts";
+import { useWorkbenchHosts } from "@/state/workbench";
 import { toggleSidebar, useLeftOpen, useSidebarOpen } from "@/state/layout";
 import { shownHostIds, useShell, useShownHosts } from "@/state/shell";
 import { isFullPage, parsePage, useApp, type AppState } from "@/state/store";
@@ -107,7 +107,7 @@ export function Rail() {
   const page = useApp((state) => state.page);
   const shown = useShownHosts();
   const picked = useShell((state) => state.pageHosts);
-  const artifactHosts = useArtifactHosts();
+  const workbenchHosts = useWorkbenchHosts();
   const pages = useApp(useShallow((state) => pluginPages(state, shown, picked)));
   const plugins = useApp((state) => shown.some((id) => state.hosts[id]?.features.plugins));
   return (
@@ -122,9 +122,9 @@ export function Rail() {
       <span className="h-1.5 shrink-0" />
       <TasksButton />
       {pages.filter(id => parsePage(id)?.pluginId === "usage").map(id => <PageButton key={id} id={id} />)}
-      {artifactHosts.length > 0 && <RailButton icon={StackIcon} label={t("artifacts.title")} active={page === "artifacts"}
-        onClick={() => togglePage("artifacts", page === "artifacts")} />}
-      {pages.filter(id => !["usage", "artifacts"].includes(parsePage(id)!.pluginId)).map(id => <PageButton key={id} id={id} />)}
+      {workbenchHosts.length > 0 && <RailButton icon={StackIcon} label={t("workbench.title")} active={page === "workbench"}
+        onClick={() => togglePage("workbench", page === "workbench")} />}
+      {pages.filter(id => !["usage", "workbench"].includes(parsePage(id)!.pluginId)).map(id => <PageButton key={id} id={id} />)}
       {plugins && <RailButton icon={PuzzlePieceIcon} label={t("pages.plugins")} active={page === "plugins"} onClick={() => togglePage("plugins", page === "plugins")} />}
       <span className="flex-1" />
       <HostsMenu />

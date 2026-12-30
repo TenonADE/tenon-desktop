@@ -1,28 +1,20 @@
 import type { ArtifactList, ArtifactUpdated } from "@tenonade/protocol";
 import { useEffect } from "react";
-import { useShallow } from "zustand/react/shallow";
 import { t } from "../i18n";
-import { pluginEnabled } from "../lib/plugins";
+import { workbenchEnabled } from "./workbench";
 import { clientFor, connections } from "./connections";
-import { useShownHosts } from "./shell";
 import { updateHost, useApp, type HostState } from "./store";
 
 export function artifactsEnabled(host?: HostState): host is HostState {
-  return host?.connection.status === "open" && host.relayTier !== "ordinary" && host.features.artifacts &&
-    host.plugins.some(p => p.manifest.id === "artifacts" && p.builtin && pluginEnabled(p) && p.status !== "failed");
+  return host?.connection.status === "open" && host.features.artifacts && workbenchEnabled(host);
 }
 
 export function artifactNote(host: HostState | undefined, id: string) {
   if (host?.connection.status !== "open") return t("panels.offline");
   if (host.relayTier === "ordinary") return t("panels.artifactRelay");
   if (!host.features.artifacts || !host.features.artifactFiles) return t("panels.artifactOld");
-  if (!artifactsEnabled(host)) return t("panels.disabled", { name: t("artifacts.title") });
+  if (!artifactsEnabled(host)) return t("panels.disabled", { name: t("workbench.title") });
   if (host.removedArtifacts?.has(id)) return t("artifacts.deleted");
-}
-
-export function useArtifactHosts() {
-  const shown = useShownHosts();
-  return useApp(useShallow(state => shown.filter(id => artifactsEnabled(state.hosts[id]))));
 }
 
 /** 列表和推送按收帧顺序写入。在首次完整列表到达前，也要让打开的面板跟随新版本。 */

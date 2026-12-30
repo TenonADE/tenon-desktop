@@ -384,11 +384,13 @@ describe("跨机能力协商", () => {
     client.stop();
   });
 
-  it.each([{}, { relayTier: "ordinary" as const, features: { artifacts: true, artifactFiles: true } }])("未协商或基础中继拦截产物及引用 %o", async options => {
+  it.each([{}, { relayTier: "ordinary" as const, features: { artifacts: true, artifactFiles: true, workbench: true } }])("未协商或基础中继拦截工作台命令及引用 %o", async options => {
     const daemon = new MockDaemon(options);
     const { client } = await connect(daemon);
-    const message: TopicMessage = { text: "@A", resourceReferences: [{ pluginId: "artifacts", kind: "artifact", id: "a", title: "A" }] };
+    const message: TopicMessage = { text: "@A", resourceReferences: [{ pluginId: "workbench", kind: "artifact", id: "a", title: "A" }] };
     for (const command of [
+      { type: "ListTodos" }, { type: "CreateTodo", todoId: "t", title: "T" },
+      { type: "UpdateTodo", todoId: "t", status: "completed" }, { type: "DeleteTodo", todoId: "t" },
       { type: "ListArtifacts" }, { type: "GetArtifact", artifactId: "a" }, { type: "DeleteArtifact", artifactId: "a" },
       { type: "ReadArtifactFile", source: "artifact", artifactId: "a", artifactVersion: 1, path: "index.html" },
       { type: "SendTurn", sessionId: "s", ...message }, { type: "OpenTopic", sessionId: "s", message },
@@ -407,7 +409,7 @@ describe("跨机能力协商", () => {
       sessionWorktree: false,
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
-      attachments: false, artifactFiles: false, artifacts: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, artifactFiles: false, artifacts: false, workbench: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, logExport: false, superAgentSettings: false,
@@ -450,7 +452,7 @@ describe("跨机能力协商", () => {
       sessionWorktree: false,
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
-      attachments: false, artifactFiles: false, artifacts: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, artifactFiles: false, artifacts: false, workbench: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, logExport: false, superAgentSettings: false,

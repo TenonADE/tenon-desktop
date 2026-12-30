@@ -1,4 +1,5 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
+import { applyTodoUpdate, restoreWorkbench, syncTodos, todosOnline } from "./workbench";
 import { applyArtifactUpdate, artifactsEnabled } from "./artifacts";
 import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
@@ -117,6 +118,7 @@ export function startClients(mock: boolean): void {
   stopClients();
   const local = createHost({ id: LOCAL_HOST, name: t("common.localHost") });
   useApp.setState({ ...useApp.getInitialState(), mock, hosts: { local }, draft: defaultDraft(local) }, true);
+  restoreWorkbench();
   lastChat = !mock ? localStorage.getItem("tenon:last-chat") : null;
   if (!mock) unwatchSelection = useApp.subscribe(({ selectedId, sessions }, before) => {
     if (selectedId === before.selectedId) return;
@@ -216,13 +218,17 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     },
     onPartners: (partners) => updateHost(hostId, { partners }),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
+    onTodo: update => applyTodoUpdate(hostId, update),
     onArtifact: update => applyArtifactUpdate(hostId, update),
     onPlugins: (update) => {
       updateHost(hostId, host => {
         const plugins = applyPlugins(host.plugins, update);
-        return { plugins, cachedAgents: undefined, pluginsLoaded: update.type === "PluginList" || host.pluginsLoaded,
+        const pluginsLoaded = update.type === "PluginList" || host.pluginsLoaded;
+        return { plugins, cachedAgents: undefined, pluginsLoaded,
+          ...(pluginsLoaded && !todosOnline({ ...host, plugins, pluginsLoaded }) && { todos: undefined, todoStatus: undefined, todoUpdates: undefined }),
           ...(!artifactsEnabled({ ...host, plugins }) && { artifacts: undefined, artifactStatus: undefined, removedArtifacts: undefined }) };
       });
+      syncTodos(hostId);
       connection.cache.schedule();
     },
     onPluginView: (change) => void loadPluginView(hostId, change),
@@ -275,7 +281,15 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
           if (slice.hostId === hostId && slice.stream === "live") updateSlice(slice.id, s => ({ ...s, stream: "listed" }));
         }
       }
-      updateHost(hostId, { artifacts: undefined, artifactStatus: undefined, removedArtifacts: undefined, ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
+      // 断线保留只读摘要。撤销配对或切到没有插件的连接时清空。
+      updateHost(hostId, {
+        route: c.route, daemon: status === "open" ? c.daemon : undefined,
+        artifactStatus: undefined, todoStatus: undefined, todoUpdates: undefined,
+        ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }),
+        ...(status === "open" && { pluginsLoaded: false, features: c.features, relayTier: c.relayTier, ...(ordinary && { remoteRuntimes: [] }) }),
+        ...((c.revoked || status === "open" && (ordinary || !c.features.plugins)) &&
+          { artifacts: undefined, removedArtifacts: undefined, todos: undefined, plugins: [] }),
+      });
       if (status !== "open") {
         connection.notices.clear();
         if (c.revoked) {
@@ -1731,7 +1745,7 @@ function turnMessage({ text, mentions, attachments }: Input): TopicMessage {
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
   const [partner, ...partners] = mentions.flatMap(({ id: partnerId, title: name, partner: picked }) => picked ? [{ id: partnerId, name }] : []);
   const [resource, ...resources] = mentions.flatMap(({ id, title, artifact }) =>
-    artifact ? [{ pluginId: "artifacts", kind: "artifact", id, title }] : []);
+    artifact ? [{ pluginId: "workbench", kind: "artifact", id, title }] : []);
   return {
     ...(resource && { resourceReferences: [resource, ...resources] }),
     text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),

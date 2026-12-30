@@ -1,3 +1,4 @@
+import { seedWorkbench } from "./workbench-demo";
 // 模拟模式的演示数据：直接装入 protocol 的 fixtures/events 样例，另有几个按脚本播放的会话，
 // 以及收到消息后播放的一轮回复。
 import type {
@@ -576,8 +577,8 @@ const checks: PluginManifest = {
   contributes: { turnHooks: ["starting", "ending"] },
 };
 
-const artifacts: PluginManifest = {
-  id: "artifacts", name: { zh: "产物", en: "Artifacts" }, api: 1, entry: "dist/main.mjs", version: "0.1.0",
+const workbench: PluginManifest = {
+  id: "workbench", name: { zh: "工作台", en: "Workbench" }, api: 1, entry: "dist/main.mjs", version: "0.1.0",
   contributes: { session: { tools: [pluginTool("publish_artifact", "Publish a page.", { path: nonEmpty }, ["path"])] } },
 };
 
@@ -740,7 +741,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       { runtimeId: "rt-cursor", nativeSessionId: "theme", title: "修复深色主题", updatedAt: now - 2 * HOUR, cwd: "/Users/demo/Developer/website", worktree: false },
     ],
     runStartDelayMs: 900,
-    features: { artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
+    features: { workbench: true, artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
       lanControl: true, relayControl: true, relayService: true, relayEnrollment: true, directAssist: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, questionSkipping: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true },
     files: demoFiles,
@@ -870,7 +871,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
 
   // 插件：Domo 运行中，记忆停用。
   d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
-  d.setPlugin(artifacts.id, installed(artifacts, { ...off, autoBind: false }));
+  d.setPlugin(workbench.id, installed(workbench, { ...off, autoBind: false }));
   d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   // 放在最前面，排在列表最后。
   seedGroups(d, macbook);
@@ -1201,6 +1202,7 @@ export function createDemoHosts() {
   const tree = local.createSession("p-tenon-ui", "rt-claude", { title: "调整侧栏间距" });
   local.startRun(tree.id);
   local.endTurn(tree.id, local.startTurn(tree.id, "侧栏行距再紧一点", undefined, false).turn.id, "completed");
+  seedWorkbench(local, macbook);
   date(local);
   date(macbook);
   return [
@@ -1237,7 +1239,7 @@ export function demoRemote(name: string) {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
     // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization、messageSearch 和 proxySettings，只有全局置顶，搜不了消息内容，不显示系统代理开关。都没有 sessionActivity，Domo 那一行没有文字。
-    features: { artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, builtinPlugins: true,
+    features: { workbench: true, artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, builtinPlugins: true,
       projectDirectories: true, projectSetup: !old, projectAvatars: !old, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, logExport: name !== "studio", remoteUpdate: !old, sessionOrganization: name !== "studio", proxySettings: name !== "studio", sessionDeletion: name !== "studio" },
     commands: {
@@ -1256,7 +1258,7 @@ export function demoRemote(name: string) {
     onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal, ...endOf(turn.text) }); },
   });
   remote.setPlugin(superAgent.id, installed(superAgent, off));
-  remote.setPlugin(artifacts.id, installed(artifacts, { ...off, autoBind: false }));
+  remote.setPlugin(workbench.id, installed(workbench, { ...off, autoBind: false }));
   remote.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   addUsage(remote, [["GPT 6.2 Sol", "1.1M"]]);
   const session = remote.createSession("p-tenon", "rt-codex", {

@@ -14,7 +14,7 @@ import { useShell } from "@/state/shell";
 import { LOCAL_HOST, useApp } from "@/state/store";
 import { footButton, StepFrame, type StepProps } from "./frame";
 
-const TOOLS = { artifacts: StackIcon, files: FolderIcon, git: GitBranchIcon, terminal: TerminalWindowIcon, usage: ChartBarIcon, requests: EyeIcon };
+const TOOLS = { workbench: StackIcon, files: FolderIcon, git: GitBranchIcon, terminal: TerminalWindowIcon, usage: ChartBarIcon, requests: EyeIcon };
 type Tool = keyof typeof TOOLS;
 
 interface Feature {
@@ -44,7 +44,7 @@ function useFeatures(): { common: Feature[]; tools: Feature[] } {
       { key: "notifications", icon: BellIcon, on: notifications, save: async (on) => useShell.setState({ notifications: on }) },
     ],
     tools: (Object.keys(TOOLS) as Tool[]).flatMap((key) => {
-      if (key === "artifacts" && !features.artifacts) return [];
+      if (key === "workbench" && !features.artifacts && !features.workbench) return [];
       const plugin = find(key);
       return plugin ? [{ key, icon: TOOLS[key], on: pluginEnabled(plugin), save: (on: boolean) => setPluginEnabled(LOCAL_HOST, key, on) }] : [];
     }),
@@ -77,7 +77,7 @@ export function FeaturesStep({ active, onBack, onNext, first }: StepProps & {
     };
   }, [online, instructions, t]);
 
-  const valueOf = ({ key, on }: Feature) => picked[key] ?? ((preset && key !== "artifacts") || on);
+  const valueOf = ({ key, on }: Feature) => picked[key] ?? ((preset && key !== "workbench") || on);
   const next = async () => {
     setSaving(true);
     setError(undefined);

@@ -9,7 +9,10 @@ import { artifactNote } from "@/state/artifacts";
 import { openSnapshot } from "@/state/panels";
 import { useApp, useSlice } from "@/state/store";
 
-function Thumbnail({ hostId, item }: { hostId: string; item: ArtifactItem }) {
+export function Thumbnail({ hostId, item, compact }: {
+  hostId: string; item: Pick<ArtifactItem, "artifactId" | "version" | "entry" | "title">; compact?: boolean;
+}) {
+  const height = compact ? 180 : 268;
   const box = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(false);
   const [scale, setScale] = useState(0);
@@ -26,8 +29,8 @@ function Thumbnail({ hostId, item }: { hostId: string; item: ArtifactItem }) {
     };
   }, []);
   return (
-    <div inert ref={box} className="pointer-events-none h-[268px] overflow-hidden border-t border-line-subtle bg-field">
-      {active && scale > 0 && <div className="origin-top-left" style={{ width: 1024, height: 268 / scale, transform: "scale(" + scale + ")" }}>
+    <div inert ref={box} className="pointer-events-none overflow-hidden bg-field" style={{ height }}>
+      {active && scale > 0 && <div className="origin-top-left" style={{ width: 1024, height: height / scale, transform: "scale(" + scale + ")" }}>
         <ArtifactFrame source="artifact" preview hostId={hostId} artifactId={item.artifactId} artifactVersion={item.version} entryPath={item.entry} title={item.title} />
       </div>}
     </div>

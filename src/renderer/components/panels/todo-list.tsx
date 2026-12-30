@@ -1,0 +1,224 @@
+import type { TodoQuadrant, TodoStatus, TodoSummary } from "@tenonade/protocol";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
+import { fieldClass, inputClass } from "@/components/ui/field";
+import { CaretDownIcon, CaretRightIcon, CheckCircleIcon, CircleIcon, PencilSimpleIcon, TrashIcon } from "@/components/ui/icons.gen";
+import { LocalMark, ProjectIcon } from "@/components/ui/place-icons";
+import { Select } from "@/components/ui/select";
+import { toastError } from "@/components/ui/toast";
+import { intlLocale, useT } from "@/i18n";
+import { cn } from "@/lib/cn";
+import { errorText, newDraft } from "@/state/actions";
+import { clientFor } from "@/state/connections";
+import { LOCAL_HOST, type HostState } from "@/state/store";
+import { changeDestination, deliverTodo, discardQueuedTodo, todosOnline, updateTodo, useDeliveries, type QueuedTodo } from "@/state/workbench";
+import { hostOptions, ProjectPicker, QuadrantMark, QuadrantPicker, quadrants } from "./todo-input";
+
+export interface TodoRow {
+  host?: HostState;
+  todo: TodoSummary;
+  queued?: QueuedTodo;
+}
+
+const rowKey = ({ host, queued, todo }: TodoRow) => JSON.stringify([host?.id ?? queued?.hostId, todo.id]);
+
+function Links({ text }: { text: string }) {
+  return text.split(/(https?:\/\/[^\s<>"，。；！？、（）]+|(?<![\w@.])(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s<>"，。；！？、（）]*)?)/gi).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const link = part.replace(/[.,;:!?)\]]+$/, "");
+    return <span key={i}><a className="relative z-10 text-link hover:underline" href={/^https?:/i.test(link) ? link : "https://" + link}
+      target="_blank" rel="noreferrer">{link}</a>{part.slice(link.length)}</span>;
+  });
+}
+
+function startTodo(host: HostState, todo: TodoSummary) {
+  const project = host.projects.find(p => p.id === todo.projectId);
+  newDraft({ hostId: host.id, projectId: project?.id ?? null });
+}
+
+function DeleteTodo({ row, disabled }: { row: TodoRow; disabled: boolean }) {
+  const t = useT();
+  const { host, todo, queued } = row;
+  async function remove() {
+    try {
+      if (queued) discardQueuedTodo(todo.id);
+      else await clientFor(host!.id).request({ type: "DeleteTodo", todoId: todo.id });
+    } catch (error) {
+      toastError(t("workbench.deleteFailed"), errorText(error));
+    }
+  }
+  return <Dialog>
+    <DialogTrigger render={<Button variant="ghost" size="icon" disabled={disabled} aria-label={t("artifacts.delete")} />}><TrashIcon /></DialogTrigger>
+    <DialogPopup title={t("artifacts.confirm", { title: todo.title })}>
+      <div className="flex justify-end gap-2">
+        <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
+        <DialogClose render={<Button variant="danger" disabled={disabled} onClick={() => void remove()} />}>{t("artifacts.delete")}</DialogClose>
+      </div>
+    </DialogPopup>
+  </Dialog>;
+}
+
+function Delivery({ row, targets }: { row: TodoRow; targets: HostState[] }) {
+  const t = useT();
+  const { host, todo } = row;
+  const delivery = useDeliveries(state => state[todo.id]);
+  const others = targets.filter(h => h.id !== host?.id);
+  return <div className="flex flex-wrap items-center gap-2">
+    {delivery && <p className="w-full wrap-anywhere text-status-error">{delivery}</p>}
+    {todosOnline(host) && <Button size="sm" disabled={delivery === null} onClick={() => void deliverTodo(todo.id)}>{t("common.retry")}</Button>}
+    {!!others.length && <Select options={hostOptions(others)} value={undefined} placeholder={t("workbench.move")}
+      label={t("workbench.move")} disabled={delivery === null} className="h-button-sm text-meta"
+      onChange={id => changeDestination(todo.id, others.find(h => h.id === id)!)} />}
+    <DeleteTodo row={row} disabled={delivery === null} />
+  </div>;
+}
+
+function EditText({ todo, host, close }: { todo: TodoSummary; host: HostState; close(): void }) {
+  const t = useT();
+  const [title, setTitle] = useState(todo.title);
+  const [description, setDescription] = useState(todo.description ?? "");
+  async function save() {
+    try {
+      if (Array.from(title.trim()).length > 200 || Array.from(description).length > 4000) throw new Error(t("workbench.tooLong"));
+      await updateTodo(host.id, todo.id, { title: title.trim(), description: description || null });
+      close();
+    } catch (error) {
+      toastError(t("workbench.saveFailed"), errorText(error));
+    }
+  }
+  return <div className="flex flex-col gap-2">
+    <input autoFocus className={inputClass} aria-label={t("workbench.todoTitle")} value={title} onChange={e => setTitle(e.target.value)} />
+    <textarea className={cn(fieldClass, "selectable min-h-20 py-2")} placeholder={t("workbench.description")}
+      aria-label={t("workbench.description")} value={description} onChange={e => setDescription(e.target.value)} />
+    <div className="flex gap-2">
+      <Button size="sm" variant="primary" onClick={() => void save()} disabled={!title.trim()}>{t("workbench.save")}</Button>
+      <Button size="sm" onClick={close}>{t("common.cancel")}</Button>
+    </div>
+  </div>;
+}
+
+function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostState[]; grid: boolean; cell?: boolean }) {
+  const t = useT();
+  const { todo, host, queued } = row;
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const editable = !!host && !queued && todosOnline(host);
+  const done = todo.status === "completed";
+  const project = host?.projects.find(p => p.id === todo.projectId);
+  const start = editable && !done && <Button size="sm" variant="primary" onClick={() => startTodo(host!, todo)}>{t("workbench.start")}</Button>;
+  const due = todo.dueDate && t("workbench.before", { date: new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric" })
+    .format(new Date(todo.dueDate + "T00:00:00")) });
+  const status = queued ? t("workbench.unsent") : !editable ? t("workbench.offline") : undefined;
+  const meta = [status, !host && t("workbench.removed"), grid && todo.status === "inProgress" && t("workbench.inProgress"),
+    !open && todo.note?.title, due].filter(Boolean).join(" · ");
+  function change(patch: Parameters<typeof updateTodo>[2]) {
+    void updateTodo(host!.id, todo.id, patch).catch(error => toastError(t("workbench.saveFailed"), errorText(error)));
+  }
+  return <li className={cn("group rounded-md text-ui text-fg", cell ? "bg-card shadow-card" : "hover:bg-hover", open && "bg-field")}
+    draggable={!!(grid && editable && !open)} onDragStart={e => {
+      e.dataTransfer.setData("application/x-tenon-todo", rowKey(row));
+      e.dataTransfer.effectAllowed = "move";
+    }}>
+    <div className="flex min-h-10 items-start gap-2 px-2.5 py-2">
+      <button type="button" className="mt-0.5 shrink-0 text-fg-muted enabled:hover:text-link disabled:opacity-50"
+        aria-label={t(done ? "workbench.reopen" : "workbench.complete")} disabled={!editable}
+        onClick={() => change({ status: done ? "pending" : "completed" })}>
+        {done ? <CheckCircleIcon className="size-icon-toolbar text-link" weight="fill" /> : <CircleIcon className="size-icon-toolbar" />}
+      </button>
+      <div className="relative min-w-0 flex-1">
+        <button type="button" aria-expanded={open} aria-label={todo.title} className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-focus"
+          onClick={() => { setOpen(!open); setEditing(false); }} />
+        <p className={cn("wrap-anywhere whitespace-pre-wrap", done && "text-fg-muted line-through", open && "font-semibold")}><Links text={todo.title} /></p>
+        {(meta || queued || host?.id !== LOCAL_HOST) && <div className="mt-0.5 flex flex-wrap items-center gap-1 text-meta text-fg-muted">
+          {meta && <span>{meta}</span>}
+          {(queued || host?.id !== LOCAL_HOST) && <><span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={host?.id} /></>}
+        </div>}
+      </div>
+      {!open && <>
+        {start && <div className="hidden group-focus-within:block group-hover:block">{start}</div>}
+        <div className={cn("mt-1 flex items-center gap-2 empty:hidden", start && "group-focus-within:hidden group-hover:hidden")}>
+          {!cell && todo.quadrant && <QuadrantMark value={todo.quadrant} />}
+          {project && <span title={project.name}><ProjectIcon project={project} /></span>}
+        </div>
+      </>}
+    </div>
+    {open && <div className="flex flex-col gap-2 px-3 pb-3 pl-9 text-meta text-fg-muted">
+      {editable && editing ? <EditText host={host!} todo={todo} close={() => setEditing(false)} />
+        : todo.description && <p className="selectable text-ui wrap-anywhere whitespace-pre-wrap"><Links text={todo.description} /></p>}
+      {todo.note && <span>{todo.note.title}</span>}
+      {queued && <Delivery row={row} targets={targets} />}
+      {!editable && <span>{[project?.name ?? todo.projectId, todo.quadrant && t(`workbench.${todo.quadrant}`)].filter(Boolean).join(" · ")}</span>}
+      {editable && !editing && <>
+        <div className="flex flex-wrap items-center gap-1">
+          <ProjectPicker hosts={[host!]} place={{ hostId: host!.id, projectId: todo.projectId }}
+            onChange={place => change({ projectId: place.projectId ?? null })} />
+          <QuadrantPicker value={todo.quadrant} onChange={value => change({ quadrant: value ?? null })} />
+          <label className="flex max-w-full items-center gap-1">{t("workbench.due")}
+            <input type="date" className={cn(inputClass, "h-button-sm px-1 text-meta")} value={todo.dueDate ?? ""}
+              onChange={e => change({ dueDate: e.target.value || null })} />
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">{start}
+          <Button variant="ghost" className="ml-auto" size="icon" aria-label={t("workbench.edit")} onClick={() => setEditing(true)}><PencilSimpleIcon /></Button>
+          <DeleteTodo row={row} disabled={false} />
+        </div>
+      </>}
+    </div>}
+  </li>;
+}
+
+interface ListProps { rows: TodoRow[]; targets: HostState[] }
+
+export function TodoList({ rows, targets, grid }: ListProps & { grid: boolean }) {
+  const t = useT();
+  const [completed, setCompleted] = useState(false);
+  const groups: (TodoStatus | "unassigned")[] = grid ? ["unassigned"] : ["inProgress", "pending", "completed"];
+  return <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-1">
+    {!grid && !rows.length && <p className="p-3 text-meta text-fg-muted">{t("workbench.empty")}</p>}
+    {groups.map(group => {
+      const items = rows.filter(({ todo }) => group === "unassigned" ? !todo.quadrant && todo.status !== "completed" : todo.status === group);
+      if (!items.length && !grid) return null;
+      const label = <>{t(`workbench.${group}`)} <span className="text-meta font-normal text-fg-muted">{items.length}</span></>;
+      return <section className="mb-3.5" key={group}>
+        <h3 className="px-3 pb-1.5 text-ui font-medium text-fg-muted">
+          {group === "completed" ? <button type="button" className="flex items-center gap-1.5" aria-expanded={completed}
+            onClick={() => setCompleted(!completed)}>{completed ? <CaretDownIcon className="size-icon" /> : <CaretRightIcon className="size-icon" />}{label}</button> : label}
+        </h3>
+        {!!items.length && (group !== "completed" || completed) && <ul className="rounded-lg bg-card p-1 shadow-card">
+          {items.map(row => <TodoItem key={rowKey(row)} row={row} targets={targets} grid={grid} />)}
+        </ul>}
+      </section>;
+    })}
+  </div>;
+}
+
+export function Quadrants({ rows, targets }: ListProps) {
+  const t = useT();
+  const [over, setOver] = useState<TodoQuadrant>();
+  return <div className="mb-5 grid grid-cols-2 gap-3 min-[1401px]:grid-cols-4 min-[1401px]:gap-4">
+    {quadrants.map(q => {
+      const items = rows.filter(({ todo }) => todo.quadrant === q);
+      return <section key={q} className={cn("min-h-44 min-w-0 rounded-lg bg-wall-side p-3 min-[1401px]:min-h-58", over === q && "bg-tint ring-2 ring-focus")}
+        onDragOver={e => {
+          if (!e.dataTransfer.types.includes("application/x-tenon-todo")) return;
+          e.preventDefault();
+          setOver(q);
+        }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(undefined); }}
+        onDrop={e => {
+          e.preventDefault();
+          setOver(undefined);
+          const key = e.dataTransfer.getData("application/x-tenon-todo");
+          const row = rows.find(item => rowKey(item) === key);
+          if (row?.host && !row.queued && todosOnline(row.host) && row.todo.quadrant !== q) {
+            void updateTodo(row.host.id, row.todo.id, { quadrant: q }).catch(error => toastError(t("workbench.saveFailed"), errorText(error)));
+          }
+        }}>
+        <h3 className="mb-3 flex items-center gap-2 text-ui font-medium text-fg-muted">
+          <QuadrantMark value={q} />{t(`workbench.${q}`)}<span className="text-meta">{items.length}</span>
+        </h3>
+        <ul className="space-y-2">{items.map(row => <TodoItem key={rowKey(row)} row={row} targets={targets} grid cell />)}</ul>
+      </section>;
+    })}
+  </div>;
+}

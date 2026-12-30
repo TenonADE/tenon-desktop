@@ -158,6 +158,6 @@ it("搜索命中预览以下的文字才展开，命中可见部分保留收起�
 });
 
 it("产物引用在气泡中显示可点击的胶囊", () => {
-  const html = render({ text: "请打开", resourceReferences: [{ pluginId: "artifacts", kind: "artifact", id: "a", title: "首页" }] });
+  const html = render({ text: "请打开", resourceReferences: [{ pluginId: "workbench", kind: "artifact", id: "a", title: "首页" }] });
   expect(html).toMatch(/<button[^>]*>[^]*@首页<\/span><\/button>/);
 });
