@@ -81,13 +81,13 @@ function ReplyImage({ src = "", alt = "", link = false }: { src?: string; alt?: 
   if (!replyId) return <span>{alt}</span>;
   const remote = /^https?:\/\//i.test(src) ? URL.parse(src) : null;
   if (remote && !remote.username && !remote.password) {
-    return <ImagePreview key={src} name={alt || remote.pathname.split("/").at(-1) || remote.hostname} remote={remote.href} />;
+    return <ImagePreview key={src} link={link} name={alt || remote.pathname.split("/").at(-1) || remote.hostname} remote={remote.href} />;
   }
   const file = linkedFile(src, root);
   const path = absoluteImagePath(src) ?? file?.path;
   const name = alt || path?.split("/").at(-1) || src;
   if (supported && path && imagePath(path)) {
-    return <ImagePreview key={src} name={name} path={path} replyId={replyId} filePath={canOpen ? file?.path : undefined} />;
+    return <ImagePreview key={src} link={link} name={name} path={path} replyId={replyId} filePath={canOpen ? file?.path : undefined} />;
   }
   if (file && canOpen) return <FileLink target={{ type: "file", ...file }}>{name}</FileLink>;
   return <span title={src}>{alt || (link ? src : "")}</span>;
