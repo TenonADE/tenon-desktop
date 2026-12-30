@@ -44,8 +44,8 @@ export function useImagePicker({ disabled, onImage }: { disabled: boolean; onIma
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] };
 
 /** 移动和缩放图片，圆里就是成品，圆外压暗。 */
-export function CropArea({ image, view, width, height, autoFocus, onChange }: {
-  image: ImageBitmap; view: CropView; width: number; height: number; autoFocus?: boolean; onChange(view: CropView): void;
+export function CropArea({ image, view, width, height, background, autoFocus, onChange }: {
+  image: ImageBitmap; view: CropView; width: number; height: number; background?: string; autoFocus?: boolean; onChange(view: CropView): void;
 }) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -74,7 +74,7 @@ export function CropArea({ image, view, width, height, autoFocus, onChange }: {
   const release = () => { last.current = undefined; };
   return (
     <canvas
-      ref={canvas} role="img" aria-label={t("avatar.crop")} tabIndex={0} width={pixelWidth} height={pixelHeight} style={{ width, height }}
+      ref={canvas} role="img" aria-label={t("avatar.crop")} tabIndex={0} width={pixelWidth} height={pixelHeight} style={{ width, height, background }}
       className="shrink-0 cursor-grab touch-none rounded-md bg-code-surface inset-ring inset-ring-line-subtle outline-offset-3 outline-focus focus-visible:outline-2 active:cursor-grabbing"
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -90,7 +90,7 @@ export function ZoomSlider({ image, view, className, onChange }: { image: ImageB
   const t = useT();
   return (
     <input
-      type="range" aria-label={t("avatar.zoom")} min={1} max={MAX_ZOOM} step={0.01} value={view.zoom} className={`accent-link ${className}`}
+      type="range" aria-label={t("avatar.zoom")} min={view.minZoom ?? 1} max={MAX_ZOOM} step={0.01} value={view.zoom} className={`accent-link ${className}`}
       onChange={(event) => onChange(fitView(image, { ...view, zoom: event.target.valueAsNumber }))}
     />
   );

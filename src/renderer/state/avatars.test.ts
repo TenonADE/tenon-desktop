@@ -225,3 +225,32 @@ it("旧 daemon 没有短文字，也不报错", async () => {
   expect(host().agentTexts).toEqual({});
   expect(useApp.getState().sessions[boss]?.session).toBeDefined();
 });
+
+it("换项目图片衬底复用原图，切回首字母保留文字渐变", async () => {
+  await start(undefined, { displaySettings: true, projectAvatars: true, projectSetup: true, projectDirectories: true });
+  await updateDisplay(LOCAL_HOST, "p", { avatar: { type: "image", data: PNG }, imageBackground: "dark", letterColor: "teal" });
+  const { avatar } = project();
+  expect(project().imageBackground).toBe("dark");
+  if (avatar?.type !== "image") throw new Error("Expected uploaded image");
+  await expect(updateDisplay(LOCAL_HOST, "p", { imageBackground: "light", expectedAvatarId: "f".repeat(64) })).rejects.toThrow("Project image has changed");
+  expect(project().imageBackground).toBe("dark");
+  await updateDisplay(LOCAL_HOST, "p", { imageBackground: "light", expectedAvatarId: avatar.id });
+  expect(project()).toMatchObject({ avatar, imageBackground: "light" });
+  expect(projectReads()).toEqual([]);
+  await updateDisplay(LOCAL_HOST, "p", { avatarSource: "initials" });
+  expect(project()).toMatchObject({ avatarSource: "initials", letterColor: "teal" });
+  expect(project().imageBackground).toBeUndefined();
+  await updateDisplay(LOCAL_HOST, "p", { letterColor: null });
+  expect(project().letterColor).toBeUndefined();
+});
+
+it("只换项目形状时不改变图标，切到图片再切回文字时保留形状", async () => {
+  await start(undefined, { displaySettings: true, projectAvatars: true, projectSetup: true, projectDirectories: true });
+  const icon = { type: "builtin", name: "folder" } as const;
+  await updateDisplay(LOCAL_HOST, "p", { icon });
+  await updateDisplay(LOCAL_HOST, "p", { avatarShape: "octagon" });
+  expect(project()).toMatchObject({ icon, avatarShape: "octagon" });
+  await updateDisplay(LOCAL_HOST, "p", { avatar: { type: "image", data: PNG } });
+  await updateDisplay(LOCAL_HOST, "p", { avatarSource: "initials" });
+  expect(project()).toMatchObject({ avatarSource: "initials", avatarShape: "octagon" });
+});

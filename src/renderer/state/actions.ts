@@ -3,7 +3,7 @@ import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
-  ImportableSession,
+  ImportableSession, ProjectSettings,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
@@ -1021,13 +1021,19 @@ export async function importSession(hostId: string, projectId: string, { runtime
   return session;
 }
 
+export const createDirectory = (hostId: string, parent: string, name: string) =>
+  clientFor(hostId).request({ type: "CreateDirectory", parent, name });
+
+export const previewProject = (hostId: string, path: string, signal?: AbortSignal) =>
+  clientFor(hostId).request({ type: "PreviewProject", path }, undefined, signal);
+
 export const listDirectory = (hostId: string, path?: string) =>
   clientFor(hostId).request({ type: "ListDirectory", path });
 
 /** 目录由目标电脑解析，远端绝不打开本机文件选择器。 */
-export async function addProject(hostId: string, path: string) {
+export async function addProject(hostId: string, path: string, settings?: ProjectSettings) {
   const c = clientFor(hostId);
-  const project = await c.request({ type: "AddProject", path });
+  const project = await c.request({ type: "AddProject", path, ...(settings && { settings }) });
   if (!active(c)) throw new Error(t("client.notConnected"));
   updateHost(hostId, (host) => ({
     projects: host.projects.some((item) => item.id === project.id) ? host.projects : [...host.projects, project],
@@ -1059,15 +1065,6 @@ export async function removeProject(hostId: string, projectId: string): Promise<
   const { selectedId, sessions } = useApp.getState();
   const slice = selectedId ? sessions[selectedId] : undefined;
   if (slice?.hostId === hostId && slice.session?.projectId === projectId) newDraft();
-}
-
-export async function pickProject(): Promise<void> {
-  try {
-    const path = await window.tenon!.pickDirectory(t("project.pickTitle"));
-    if (path) await addProject(LOCAL_HOST, path);
-  } catch (error) {
-    toastError(t("project.addFailed"), errorText(error));
-  }
 }
 
 // —— 电脑配对与跨机跳转 ——

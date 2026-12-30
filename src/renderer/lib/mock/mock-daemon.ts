@@ -1,5 +1,6 @@
 // 渲染层内的模拟 daemon：按协议收发 NDJSON 行，实现握手、请求、带 cursor 的事件流、
 // Credit 背压和快照。界面开发（TENON_MOCK=1）和协议客户端测试都用它。
+import { sameFolder } from "../sidebar-groups";
 import {
   applyItemDelta,
   canRespondToItem,
@@ -241,6 +242,7 @@ export class MockDaemon {
   readonly received: Message[] = [];
   readonly sessions = new Map<string, MockSession>();
   projects: Project[];
+  private createdFolders: string[] = [];
   /** 已移除的项目：任务保留但不列出，重新添加同一目录时恢复。 */
   private readonly removed: Project[] = [];
   readonly runtimes: Runtime[];
@@ -1020,6 +1022,9 @@ export class MockDaemon {
     const at = this.projects.findIndex((project) => project.id === change.projectId);
     const project = this.projects[at]!;
     const { group, icon, avatar, color, pluginIds } = change;
+    if (change.expectedAvatarId && (project.avatar?.type !== "image" || project.avatar.id !== change.expectedAvatarId)) {
+      throw commandError("ProjectAvatarChanged", "Project image has changed");
+    }
     // 旧版本不认识这两项，回答成功但不保存。
     const look: Partial<Project> = {};
     if (this.options.features?.projectAvatars) {
@@ -1027,6 +1032,22 @@ export class MockDaemon {
       if (avatar !== undefined || icon) look.avatar = this.storeImage<ProjectAvatarUpdate>(project.id, avatar ?? null);
       if (avatar) look.icon = undefined;
       if (color !== undefined) look.color = color ?? undefined;
+    }
+    if (this.options.features?.projectSetup) {
+      if (change.avatarShape) look.avatarShape = change.avatarShape;
+      if (change.letterColor !== undefined) look.letterColor = change.letterColor ?? undefined;
+      if (change.imageBackground !== undefined || icon || avatar !== undefined || change.avatarSource) {
+        look.imageBackground = change.imageBackground ?? undefined;
+      }
+    }
+    if (icon || avatar) look.avatarSource = undefined;
+    if (change.avatarSource) {
+      look.avatarSource = change.avatarSource;
+      look.avatar = undefined;
+      const source = change.avatarSource === "auto" ?
+        project.path.endsWith("/tenon") ? "stack-electron" : project.path.endsWith("/website") ? "stack-nextjs" : undefined : change.avatarSource;
+      look.icon = source?.startsWith("stack-") ? { type: "builtin", name: source } : undefined;
+      this.avatars.delete(project.id);
     }
     this.projects[at] = { ...display(project, project.path.split("/").pop()!, change), ...look, ...(pluginIds && { pluginIds: pluginIds.length ? pluginIds : undefined }), ...(group === undefined ? {} : { group: group ? this.projects.find((item) => item.group?.id === group.id)?.group ?? { ...group, updatedAt: Date.now() } : undefined }) };
     this.listChanged("projects");
@@ -1096,7 +1117,7 @@ export class MockDaemon {
     if (receipt) return this.deliver(connection, { type: "Response", requestId, result: receipt });
     try {
       const result = this.handle(connection, message.command);
-      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff", "ImportSession"].includes(message.command.type) ||
+      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff", "ImportSession", "CreateDirectory"].includes(message.command.type) ||
         message.command.type === "CreateSession" && message.command.worktree) this.receipts.set(requestId, result as CommandResult);
       if (result instanceof Promise) {
         result.then((value) => this.deliver(connection, { type: "Response", requestId, result: value }), fail);
@@ -1262,16 +1283,31 @@ export class MockDaemon {
         if (!this.trustedClients.some((item) => item.clientId === command.clientId)) throw commandError("UnknownClient", "Unknown client");
         this.trustedClients = this.trustedClients.filter((item) => item.clientId !== command.clientId);
         return { type: "Ok" };
+      case "PreviewProject": {
+        const { path } = command;
+        const project = this.projects.find(item => item.path === path);
+        const stacks = path.endsWith("/tenon") ? ["electron", "flutter", "typescript", "nodejs"] : path.endsWith("/website") ? ["nextjs", "react"] : [];
+        return { type: "ProjectPreview", existing: !!project,
+          project: project ?? { type: "Project", id: path, path, name: path.split("/").pop() || path, deviceId: this.options.device?.id ?? "dev-local" },
+          candidates: stacks.map(id => ({ source: "stack-" + id, icon: { type: "builtin", name: "stack-" + id } })) };
+      }
+      case "CreateDirectory":
       case "ListDirectory": {
         const home = "/Users/demo";
-        const path = command.path ?? home;
-        const folders = ["/", "/Users", home, home + "/Developer", home + "/Documents", home + "/Developer/tenon", home + "/Developer/website"];
+        const path = command.type === "CreateDirectory" ? command.parent.replace(/\/$/, "") + "/" + command.name : command.path ?? home;
+        const folders = ["/", "/Users", home, home + "/Developer", home + "/Documents", home + "/Developer/tenon", home + "/Developer/tenon-ui", home + "/Developer/website", ...this.createdFolders];
+        if (command.type === "CreateDirectory") {
+          if (folders.includes(path)) throw commandError("AlreadyExists", "Directory already exists");
+          if (!command.name.trim() || /[\\/]/.test(command.name)) throw commandError("InvalidArguments", "Invalid folder name");
+          folders.push(path);
+          this.createdFolders.push(path);
+        }
         if (!folders.includes(path)) throw commandError("NotFound", "Directory not found");
         const parentPath = (dir: string) => dir.slice(0, dir.lastIndexOf("/")) || "/";
         const directories = folders.filter((dir) => dir !== "/" && parentPath(dir) === path).map((dir) => ({
           name: dir.slice(dir.lastIndexOf("/") + 1), path: dir, isGitRepository: dir.startsWith(home + "/Developer/"),
         }));
-        return { type: "ListDirectoryResult", path, ...(path === "/" ? {} : { parent: parentPath(path) }), directories };
+        return { type: "ListDirectoryResult", home, path, ...(path === "/" ? {} : { parent: parentPath(path) }), directories };
       }
       case "GetAssistSettings":
         return this.assistSettings;
@@ -1340,17 +1376,18 @@ export class MockDaemon {
         return { type: "ListRuntimesResult", runtimes: [...this.runtimes] };
       case "AddProject": {
         const path = command.path.replace(/\/+$/, "") || "/";
+        const existing = this.projects.find(item => item.path === path);
+        if (existing) return existing;
         const restored = this.removed.findIndex((project) => project.path === path);
-        if (restored >= 0) {
-          const [project] = this.removed.splice(restored, 1);
-          this.listChanged("sessions");
-          return this.addProject(project!);
-        }
-        return this.projects.find((project) => project.path === path) ?? this.addProject({
+        if (restored >= 0) this.listChanged("sessions");
+        const item = this.addProject(restored >= 0 ? this.removed.splice(restored, 1)[0]! : {
           type: "Project", id: this.id("project"), deviceId: this.options.device?.id ?? "dev-local",
           name: path.split("/").pop() || path, path,
           ...(path.startsWith("/Users/demo/Developer/") && { repository: { id: path, root: path, branch: "main", worktree: false } }),
         });
+        if (!command.settings) return item;
+        const auto = restored < 0 && !command.settings.icon && !command.settings.avatar;
+        return this.updateProject({ projectId: item.id, ...(auto && { avatarSource: "auto" }), ...command.settings });
       }
       case "UpdateDevice": {
         const device = display(this.device!, this.options.device!.name, command);
@@ -1394,8 +1431,8 @@ export class MockDaemon {
         const project = this.projects.find(({ id }) => id === command.projectId);
         if (!project || project.kind === "scratch") throw commandError("NotFound", "Unknown project");
         const candidates = (this.options.importable ?? []).flatMap((row) => {
-          const target = this.projects.find((p) => (p.repository?.root ?? p.path) === row.cwd);
-          if (!target || target !== project && (!project.repository || project.repository.id !== target.repository?.id)) return [];
+          const target = this.projects.find((p) => p.path === row.cwd);
+          if (!target || !sameFolder(project, target)) return [];
           const runId = `import:${row.runtimeId}:${row.nativeSessionId}`;
           const prior = [...this.sessions.values()].find((s) => s.session.importedRunId === runId);
           return prior && !prior.session.archived ? [] : [{ row, target, runId, prior }];

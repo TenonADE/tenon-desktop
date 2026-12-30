@@ -102,11 +102,18 @@ export function taskTree(order: string[], sessions: Sessions, detached: (session
 export const agentsIn = (order: string[], sessions: Sessions, isAgent: (id: string) => boolean): Set<string> =>
   new Set(order.flatMap((id) => sessions[id]?.topicOf ?? (isAgent(id) ? id : [])));
 
+/** 同一仓库里，只有相对工作树根目录的路径也相同才合到一行。 */
+export function sameFolder(a: Project, b: Project): boolean {
+  if (!a.repository || !b.repository) return a.id === b.id;
+  return a.repository.id === b.repository.id &&
+    a.path.slice(a.repository.root.length) === b.path.slice(b.repository.root.length);
+}
+
 /** 代表项目所在文件夹的项目：同一仓库的几个工作树归到主工作树，没登记主工作树时归到第一个。 */
 export function folderOf(projects: Project[], project: Project): Project {
   const { repository } = project;
   if (!repository) return project;
-  const same = projects.filter((item) => item.repository?.id === repository.id);
+  const same = projects.filter((item) => sameFolder(project, item));
   return same.find((item) => !item.repository!.worktree) ?? same[0] ?? project;
 }
 

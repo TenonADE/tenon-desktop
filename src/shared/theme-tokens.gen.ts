@@ -335,6 +335,21 @@ export const fixedTokens = {
     "light": "#e5534b",
     "dark": "#e5534b"
   },
+  "avatar-image.light": {
+    "type": "color",
+    "light": "#ffffff",
+    "dark": "#ffffff"
+  },
+  "avatar-image.dark": {
+    "type": "color",
+    "light": "#1e2736",
+    "dark": "#1e2736"
+  },
+  "avatar-image.tile": {
+    "type": "color",
+    "light": "#c7cfd9",
+    "dark": "#c7cfd9"
+  },
   "avatar.blue.from": {
     "type": "color",
     "light": "#52a4e3",
@@ -454,6 +469,21 @@ export const fixedTokens = {
     "type": "color",
     "light": "#e8ebef",
     "dark": "#333b44"
+  },
+  "avatar.outline": {
+    "type": "color",
+    "light": "#142335",
+    "dark": "#ffffff"
+  },
+  "avatar.outline-width": {
+    "type": "dimension",
+    "light": "0.25px",
+    "dark": "0.5px"
+  },
+  "avatar.outline-opacity": {
+    "type": "number",
+    "light": 0.05,
+    "dark": 0.1
   },
   "status.waiting": {
     "type": "color",

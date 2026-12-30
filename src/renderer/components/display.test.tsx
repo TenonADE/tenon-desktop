@@ -1,10 +1,11 @@
-import type { DisplayIcon } from "@tenonade/protocol";
+import type { DisplayIcon, Project } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { emptySlice } from "@/state/session-reducer";
 import { displayLocked, useApp } from "@/state/store";
 import manifest from "@/assets/objects/manifest.json";
-import { AvatarFace } from "./project-avatar";
-import { objectImage, ProjectIcon } from "./ui/place-icons";
+import { TaskAvatar } from "./project-avatar";
+import { AvatarFace, objectImage, ProjectIcon } from "./ui/place-icons";
 
 const html = (icon?: DisplayIcon) => renderToStaticMarkup(<ProjectIcon project={icon && { icon }} />);
 
@@ -12,7 +13,10 @@ it("以前能选的图标都还能显示，存过颜色的照常显示，可选�
   const old = ["code", "terminal", "globe", "phone", "desktop", "server", "database", "cube", "cloud", "chart", "shield", "wrench", "book", "document",
     "palette", "camera", "music", "game", "shop", "flask", "lightbulb", "rocket", "heart", "house", "laptop", "mini-pc"];
   const listed = [...manifest.computers, ...manifest.projects.flatMap(({ items }) => items)].map(({ name }) => name);
-  expect([manifest.computers.length, listed.length, new Set(listed).size]).toEqual([23, 113, 113]);
+  expect(manifest.computers).toHaveLength(23);
+  expect(listed.filter(name => name.startsWith("stack-"))).toHaveLength(33);
+  expect(listed.filter(name => !name.startsWith("stack-"))).toHaveLength(113);
+  expect(new Set(listed).size).toBe(listed.length);
   expect(listed).toEqual(expect.arrayContaining(old));
   for (const name of listed) {
     expect(html({ type: "builtin", name, color: "blue" })).toContain(`src="${objectImage(name)!}"`);
@@ -20,13 +24,16 @@ it("以前能选的图标都还能显示，存过颜色的照常显示，可选�
   }
 });
 
-it("不认识的图标显示默认图标，文字头像显示文件夹", () => {
+it("不认识的图标显示默认图标，文字和首字母使用小圆图", () => {
   const folder = renderToStaticMarkup(<ProjectIcon />);
   expect(html()).toBe(folder);
+  expect(renderToStaticMarkup(<ProjectIcon project={{ name: "tenon-app", path: "/tenon", avatarSource: "initials" }} />)).toContain("Ap");
   for (const name of ["spaceship", "constructor"]) expect(html({ type: "builtin", name })).toBe(folder);
   expect(html({ type: "builtin", name: "code" })).not.toBe(folder);
   expect(html({ type: "emoji", emoji: "🦊" })).toContain("🦊");
-  expect(renderToStaticMarkup(<ProjectIcon project={{ icon: { type: "emoji", emoji: "🦊" }, avatar: { type: "text", text: "天" } }} />)).toBe(folder);
+  const letters = renderToStaticMarkup(<ProjectIcon project={{ avatar: { type: "text", text: "天" }, letterColor: "violet" }} />);
+  expect(letters).toContain("天");
+  expect(letters).toContain("--tn-avatar-violet-from");
 });
 
 it("头像里不认识的图标和没选过一样显示字母", () => {
@@ -40,4 +47,48 @@ it("旧版电脑在线也不能改", () => {
   expect(displayLocked({ ...local, connection: { status: "open" } })).toBe("display.unsupported");
   expect(displayLocked({ ...local, connection: { status: "open" }, features: { ...local.features, displaySettings: true } })).toBeUndefined();
   expect(displayLocked({ ...local, connection: { status: "reconnecting" }, features: { ...local.features, displaySettings: true } })).toBe("display.offline");
+});
+
+it("图片衬底只在上传的头像上生效，自动识别的产品图标保留原图", () => {
+  const face = (product: boolean) => renderToStaticMarkup(<AvatarFace color="teal" size="30px" image="data:image/png;base64,AA=="
+    avatar={{ type: "image", id: "img" }} product={product} imageBackground="dark" />);
+  expect(face(false)).toContain("--tn-avatar-image-dark");
+  expect(face(true)).not.toContain("--tn-avatar-image-dark");
+  expect(face(true)).toContain("28%");
+});
+
+it("形状只改变文字和内置图标的底，上传图片、产品图标和旧表情沿用自己的外观", () => {
+  const props = { name: "Tenon", color: "teal", size: "30px", avatarShape: "octagon" } as const;
+  const icon = { type: "builtin", name: "folder" } as const;
+  expect(renderToStaticMarkup(<AvatarFace {...props} icon={icon} />)).toContain("<polygon");
+  expect(renderToStaticMarkup(<AvatarFace {...props} />)).toContain("clip-path:polygon");
+  expect(renderToStaticMarkup(<AvatarFace {...props} avatar={{ type: "text", text: "田" }} />)).toContain("clip-path:polygon");
+  for (const face of [
+    { icon: { type: "emoji", emoji: "🦊" } },
+    { avatar: { type: "image", id: "a" }, image: "data:image/png;base64,AA==" },
+    { avatar: { type: "image", id: "a" }, image: "data:image/png;base64,AA==", product: true },
+  ] as const) {
+    expect(renderToStaticMarkup(<AvatarFace {...props} {...face} />))
+      .toBe(renderToStaticMarkup(<AvatarFace {...props} {...face} avatarShape="circle" />));
+  }
+});
+
+it("工作树合在一行时，对话头像仍用自己项目的形状", ({ onTestFinished }) => {
+  const state = useApp.getInitialState();
+  const { hosts, sessions } = state;
+  onTestFinished(() => { Object.assign(state, { hosts, sessions }); });
+  const projects: Project[] = ["main", "tree"].map((id) => ({
+    type: "Project", id, deviceId: "d", name: id, path: `/${id}/app`,
+    repository: { id: "repo", root: `/${id}`, worktree: id === "tree" },
+    icon: { type: "builtin", name: "stack-python" }, avatarShape: id === "tree" ? "octagon" : "circle",
+  }));
+  state.hosts = { local: { ...hosts.local, projects } };
+  const face = (projectId: string) => {
+    state.sessions = { s: { ...emptySlice("s"), session: {
+      type: "Session", id: "s", projectId, runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {},
+    } } };
+    return renderToStaticMarkup(<TaskAvatar id="s" />);
+  };
+  expect(face("main")).toContain("<circle");
+  expect(face("tree")).toContain("<polygon");
 });

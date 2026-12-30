@@ -53,7 +53,7 @@ const projects: Project[] = [
     repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon", branch: "main", worktree: false } },
   { type: "Project", id: "p-tenon-ui", deviceId: device.id, name: "tenon-ui", path: "/Users/demo/Developer/tenon-ui",
     repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon-ui", branch: "feat/ui", worktree: true } },
-  { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "~/Developer/website" },
+  { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "/Users/demo/Developer/website" },
   handbook,
   { type: "Project", kind: "scratch", id: "p-scratch-demo", deviceId: device.id, name: "临时工作区", path: "~/.tenon/scratch/demo" },
 ];
@@ -353,11 +353,11 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
 /** 发“改配置”时演示：批准前先看改动，并说明“总是允许”会记住什么。 */
 const EDIT_REPLY: Step[] = [
   {
-    tool: "edit", title: "Edit", path: "~/Developer/tenon/config.json", output: "已保存", approval: "修改超时，并补一份说明",
+    tool: "edit", title: "Edit", path: "/Users/demo/Developer/tenon/config.json", output: "已保存", approval: "修改超时，并补一份说明",
     diffs: [
-      { type: "diff", path: "~/Developer/tenon/config.json", additions: 1, deletions: 1, truncated: false,
+      { type: "diff", path: "/Users/demo/Developer/tenon/config.json", additions: 1, deletions: 1, truncated: false,
         hunks: [{ oldStart: 3, newStart: 3, oldText: '  "timeout": 10,\n', newText: '  "timeout": 30,\n' }] },
-      { type: "diff", path: "~/Developer/tenon/docs/timeout.md", oldText: "", additions: 2, deletions: 0, truncated: false,
+      { type: "diff", path: "/Users/demo/Developer/tenon/docs/timeout.md", oldText: "", additions: 2, deletions: 0, truncated: false,
         hunks: [{ oldStart: 1, newStart: 1, oldText: "", newText: "# 超时\n默认 30 秒。\n" }] },
     ],
     grant: { decision: "allowSession", scope: "session", rules: [], acceptEdits: true },
@@ -424,7 +424,7 @@ function liveReply(text: string): Step[] {
     ];
   }
   if (text.includes("记住左侧栏宽度")) {
-    const input = { id: "desktop-sidebar-preference", op: "update", projectId: "~/Developer/tenon",
+    const input = { id: "desktop-sidebar-preference", op: "update", projectId: "/Users/demo/Developer/tenon",
       content: "左侧栏默认和双击复位时都用 308 px，保留已保存的宽度，仍可拖宽到 544 px。" };
     return [
       { tool: "other", title: "tenon / memory_item", input, ms: 100,
@@ -472,7 +472,7 @@ function liveReply(text: string): Step[] {
         "接下来跑一遍测试确认。\n",
     },
     {
-      edit: "~/Developer/tenon/src/renderer/lib/client.ts",
+      edit: "/Users/demo/Developer/tenon/src/renderer/lib/client.ts",
       before: "  // 补发额度\n", after: "  // 事件处理完才补发额度，消费跟不上时 daemon 自然暂停发送。\n",
     },
     {
@@ -649,12 +649,12 @@ function loadPaused(d: MockDaemon, events: SessionEvent[], pauseAt: number, patc
 type Seed = (sessionId: string, text: string, steps: Step[]) => Promise<void>;
 
 async function seedShowcase(id: string, seed: Seed) {
-  const auth = "~/Developer/tenon/src/auth";
+  const auth = "/Users/demo/Developer/tenon/src/auth";
   await seed(id, "看一下登录这块现在是怎么做的，有没有历史包袱", [
     { think: "先找出所有读写登录状态的地方。" },
     { tool: "search", title: "password | session", output: "src/auth/session.ts\nsrc/pages/Login.tsx" },
     { tool: "read", title: "Read", path: `${auth}/session.ts`, output: "export const session = createSession();" },
-    { tool: "read", title: "Read", path: "~/Developer/tenon/src/pages/Login.tsx", output: "export function Login() {}" },
+    { tool: "read", title: "Read", path: "/Users/demo/Developer/tenon/src/pages/Login.tsx", output: "export function Login() {}" },
     { say: "现在是账号加密码登录，会话保存在 `session.ts`。主要包袱有两处：\n\n- 老版本的“记住我”还在写一份明文标记，没有任何地方读它。\n- 登录失败的提示分散在三个页面里，文案各不相同。\n\n> 已有会话的有效期是 30 天。" },
   ]);
   await seed(id, "改成手机验证码登录，老用户不要被踢下线", [
@@ -673,9 +673,9 @@ async function seedShowcase(id: string, seed: Seed) {
     { edit: `${auth}/session.ts`, before: "const TTL = 7;\nwrite(\"remember_plain\", \"1\");\n", after: "const TTL = 30;\n" },
     { tool: "execute", title: "运行验证码测试", command: "pnpm vitest run code-login", output: "✗ 验证码过期后应提示重新获取\n  expected 'expired' to be 'resend'\n", fail: true },
     { edit: `${auth}/code-login.ts`, before: "return \"expired\";\n", after: "return \"resend\";\n" },
-    { edit: "~/Developer/tenon/src/pages/Login.tsx", before: "<Password />\n<Remember />\n", after: "<Phone />\n<Code />\n<Resend after={60} />\n" },
-    { edit: "~/Developer/tenon/src/api/sms.ts", before: "", after: "export const send = (phone: string) => post(\"/sms/send\", { phone });\nexport const verify = (phone: string, code: string) => post(\"/sms/verify\", { phone, code });\n" },
-    { edit: "~/Developer/tenon/src/i18n/login.ts", before: "failed: \"登录失败\",\n", after: "failed: \"验证码不对，请重新输入\",\n" },
+    { edit: "/Users/demo/Developer/tenon/src/pages/Login.tsx", before: "<Password />\n<Remember />\n", after: "<Phone />\n<Code />\n<Resend after={60} />\n" },
+    { edit: "/Users/demo/Developer/tenon/src/api/sms.ts", before: "", after: "export const send = (phone: string) => post(\"/sms/send\", { phone });\nexport const verify = (phone: string, code: string) => post(\"/sms/verify\", { phone, code });\n" },
+    { edit: "/Users/demo/Developer/tenon/src/i18n/login.ts", before: "failed: \"登录失败\",\n", after: "failed: \"验证码不对，请重新输入\",\n" },
     { tool: "execute", title: "运行全部测试", command: "pnpm test", output: "Test Files  32 passed (32)\nTests  214 passed (214)\n" },
     {
       say: "### 改好了\n\n1. 登录页改为手机号加验证码，60 秒内不能重复获取。\n2. 已登录的老用户不受影响，会话到期后才需要重新登录。\n3. 删掉了没人读的明文标记 `remember_plain`。\n\n214 项测试通过。短信发送用的是测试通道，**还没有用真实手机号试过**。\n\n"
@@ -687,7 +687,7 @@ async function seedShowcase(id: string, seed: Seed) {
 
 async function seedLong(id: string, seed: Seed) {
   for (let i = 1; i <= 80; i++) {
-    const file = `~/Developer/tenon/packages/p${i}/package.json`;
+    const file = `/Users/demo/Developer/tenon/packages/p${i}/package.json`;
     await seed(id, `第 ${i} 个包：升级依赖并跑测试`, [
       { think: `看 p${i} 用到了哪些依赖。` },
       { tool: "read", title: "Read", path: file, output: `{ "name": "p${i}" }` },
@@ -728,12 +728,12 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       { runtimeId: "rt-claude", nativeSessionId: "cache", title: "优化图片缓存", updatedAt: now - 5 * 60_000, cwd: "/Users/demo/Developer/tenon", worktree: false },
       { runtimeId: "rt-codex", nativeSessionId: "sidebar", title: "调整侧栏间距", updatedAt: now - HOUR, cwd: "/Users/demo/Developer/tenon-ui", worktree: true, branch: "feat/ui" },
       { runtimeId: "rt-claude", nativeSessionId: "retry", title: "补上断线重连测试", updatedAt: now - 3 * HOUR, cwd: "/Users/demo/Developer/tenon", worktree: false },
-      { runtimeId: "rt-claude", nativeSessionId: "home", title: "调整首页布局", updatedAt: now - HOUR, cwd: "~/Developer/website", worktree: false },
-      { runtimeId: "rt-cursor", nativeSessionId: "theme", title: "修复深色主题", updatedAt: now - 2 * HOUR, cwd: "~/Developer/website", worktree: false },
+      { runtimeId: "rt-claude", nativeSessionId: "home", title: "调整首页布局", updatedAt: now - HOUR, cwd: "/Users/demo/Developer/website", worktree: false },
+      { runtimeId: "rt-cursor", nativeSessionId: "theme", title: "修复深色主题", updatedAt: now - 2 * HOUR, cwd: "/Users/demo/Developer/website", worktree: false },
     ],
     runStartDelayMs: 900,
     features: { sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
-      lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
+      lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, questionSkipping: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true },
     files: demoFiles,
     remoteRuntimes,
@@ -1229,7 +1229,7 @@ export function demoRemote(name: string) {
     })],
     // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization、messageSearch 和 proxySettings，只有全局置顶，搜不了消息内容，不显示系统代理开关。都没有 sessionActivity，Domo 那一行没有文字。
     features: { sessionWorktree: true, plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, builtinPlugins: true,
-      projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
+      projectDirectories: true, projectSetup: !old, projectAvatars: !old, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, logExport: name !== "studio", remoteUpdate: !old, sessionOrganization: name !== "studio", proxySettings: name !== "studio", sessionDeletion: name !== "studio" },
     commands: {
       ...updates.commands,

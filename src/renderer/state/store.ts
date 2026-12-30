@@ -523,7 +523,7 @@ export function placeOf(state: AppState, hostId: string, place: PluginItemPlace)
 export function canAddProject(state: AppState, hostId: string = LOCAL_HOST): boolean {
   const host = state.hosts[hostId];
   return host?.connection.status === "open" && host.features.sessionManagement &&
-    (hostId === LOCAL_HOST || host.features.projectDirectories);
+    host.features.projectDirectories;
 }
 
 export const canImportSession = (host: HostState, project?: Project) =>
