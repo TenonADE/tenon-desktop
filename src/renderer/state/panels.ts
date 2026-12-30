@@ -1,9 +1,10 @@
 // 右侧边栏的状态：每个任务各记住打开的标签和宽度，没有任务时按项目记。存在本机，重启后保留。
-import type { JsonValue, OpenPluginPanel, PluginInfo, PluginLink, PluginPanel, Session, UsageRecord } from "@tenonade/protocol";
+import type { JsonValue, OpenPluginPanel, PluginArtifactFileLink, PluginFileLink, PluginInfo, PluginLink, PluginPanel, Session, UsageRecord } from "@tenonade/protocol";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
+import { validArtifactPath } from "../lib/artifact-host";
 import { RequestError, type PanelStream } from "../lib/client";
 import { isCoordinator, superAgent } from "../lib/plugins";
 import { openPeerSession } from "./actions";
@@ -26,10 +27,8 @@ export interface Place {
   agent?: boolean;
 }
 
-export interface PanelTab {
+interface TabState {
   id: string;
-  pluginId: string;
-  viewId: string;
   /** 总管里打开的是哪个负责的项目，省略时是总管自己的文件夹。 */
   projectId?: string;
   /** 面板自己改过的标题。 */
@@ -39,6 +38,10 @@ export interface PanelTab {
   /** 有没完成的工作，关闭前先确认。 */
   confirmClose?: boolean;
 }
+
+export type PluginTab = TabState & { pluginId: string; viewId: string; entryPath?: never };
+export type ArtifactTab = TabState & { entryPath: string; title: string; pluginId?: never; viewId?: never };
+export type PanelTab = PluginTab | ArtifactTab;
 
 interface PlaceState {
   open: boolean;
@@ -120,8 +123,8 @@ export function updatePlace(key: string, change: (place: PlaceState) => Partial<
   });
 }
 
-export function updateTab(key: string, id: string, change: Partial<PanelTab>): void {
-  updatePlace(key, ({ tabs }) => ({ tabs: tabs.map((tab) => tab.id === id ? { ...tab, ...change } : tab) }));
+export function updateTab(key: string, id: string, change: Partial<TabState>): void {
+  updatePlace(key, ({ tabs }) => ({ tabs: tabs.map((tab) => tab.id === id && tab.entryPath === undefined ? { ...tab, ...change } : tab) }));
 }
 
 export const panelOf = (plugin: PluginInfo | undefined, viewId: string) =>
@@ -170,18 +173,22 @@ export function usePanelOptions(place: Place): { options: PanelOption[]; hidden:
 }
 
 /** 在右侧边栏打开一个面板。已经打开的切过去，允许多个的面板另开一个。target 交给已打开的面板。 */
-export function openPanel(pluginId: string, viewId: string, { target }: { target?: PluginLink } = {}): void {
+export function openPanel(pluginId: string, viewId: string, { target, projectId: sourceProject }: { target?: PluginLink; projectId?: string } = {}): void {
   const place = currentPlace();
   const { key, hostId } = place;
   const panel = panelOf(useApp.getState().hosts[hostId]?.plugins.find((plugin) => plugin.manifest.id === pluginId), viewId);
   if (!panel) return;
   const { tabs, active } = placeStateOf(useApp.getState(), usePanels.getState().places, key);
-  const projectId = projectFor(place, panel, target);
+  const projectId = place.agent && sourceProject ? sourceProject : projectFor(place, panel, target);
   const same = tabs.filter((tab) => tab.pluginId === pluginId && tab.viewId === viewId && (!target || tab.projectId === projectId));
   const existing = panel.multiple && !target ? undefined : same.find((tab) => tab.id === active) ?? same.at(-1);
   const tab = existing ?? { id: crypto.randomUUID(), pluginId, viewId, projectId };
   if (target) usePanels.setState(({ targets }) => ({ targets: { ...targets, [tab.id]: [...targets[tab.id] ?? [], target] } }));
-  updatePlace(key, () => ({ open: true, active: tab.id, tabs: existing ? tabs : [...tabs, tab] }));
+  showTab(key, tab);
+}
+
+function showTab(key: string, tab: PanelTab): void {
+  updatePlace(key, ({ tabs }) => ({ open: true, active: tab.id, tabs: tabs.some(item => item.id === tab.id) ? tabs : [...tabs, tab] }));
   usePanels.setState({ panelFirst: true });
 }
 
@@ -220,7 +227,7 @@ export function listContent(state: AppState, hostId: string, view: ViewRef) {
 }
 
 /** 原生视图给自己标的角标。 */
-export const useViewBadge = (hostId: string, view: ViewRef) => useApp((state) => listContent(state, hostId, view)?.badge);
+export const useViewBadge = (hostId: string, view?: ViewRef) => useApp((state) => view && listContent(state, hostId, view)?.badge);
 
 /** 能打开这类内容的面板，没有时返回 undefined。 */
 export function openerFor(state: AppState, type: PluginLink["type"]): PanelOption | undefined {
@@ -230,8 +237,38 @@ export function openerFor(state: AppState, type: PluginLink["type"]): PanelOptio
     plugin.manifest.contributes.openers?.some((opener) => opener.panel === panel.id && opener.accepts.some((kind) => kind === type)));
 }
 
+/** 只有回复里的 HTML 文件链接直达运行视图，带行号的链接和过程行仍打开源码。 */
+export function replyFileTarget(state: AppState, sessionId: string, file: PluginFileLink): PluginFileLink | PluginArtifactFileLink {
+  const host = sessionHost(state, sessionId);
+  if (state.selectedId === sessionId && file.line === undefined && /\.html?$/i.test(file.path) &&
+      (host?.features.artifactFiles || host?.relayTier === "ordinary")) {
+    return { type: "artifactFile", path: file.path };
+  }
+  return file;
+}
+
+function openArtifact({ path, projectId }: PluginArtifactFileLink, hostId: string): boolean {
+  const place = currentPlace();
+  if (hostId !== place.hostId || !validArtifactPath(path) || !/\.html?$/i.test(path)) return false;
+  if (projectId !== undefined && place.sessionId && !managedProjects(useApp.getState())?.some(project => project.id === projectId)) return false;
+  const { key } = place;
+  const { tabs } = placeStateOf(useApp.getState(), usePanels.getState().places, key);
+  const existing = tabs.find(tab => tab.entryPath === path && tab.projectId === projectId);
+  showTab(key, existing ?? { id: crypto.randomUUID(), entryPath: path, title: path.split("/").at(-1)!, projectId });
+  return true;
+}
+
+/** 定位第一行让文件面板直接显示 HTML 源码，保留 Domo 选中的项目。 */
+export function openArtifactSource({ entryPath, projectId }: ArtifactTab): boolean {
+  const opener = openerFor(useApp.getState(), "file");
+  if (!opener) return false;
+  openPanel(opener.plugin.manifest.id, opener.panel.id, { projectId, target: { type: "file", path: entryPath, line: 1 } });
+  return true;
+}
+
 /** 打开任务、文件、改动或网址，任务按 hostId 所在的电脑找。没有面板能打开文件或改动时返回 false。 */
 export function openTarget(target: PluginLink, hostId = currentPlace().hostId): boolean {
+  if (target.type === "artifactFile") return openArtifact(target, hostId);
   if (target.type === "session") {
     // 已经在这个任务里，要做的就是在输入框答复。
     if (!target.itemId && target.sessionId === currentPlace().sessionId && !useApp.getState().page) {
@@ -283,6 +320,7 @@ async function sendClosed(closing: Closing, opened?: Promise<PanelStream>): Prom
 }
 
 function releaseTab(place: Place, tab: PanelTab): void {
+  if (tab.entryPath !== undefined) return;
   const live = livePanels.get(tab.id);
   const { pluginId, viewId, state } = tab;
   const { hostId } = place;
@@ -307,6 +345,7 @@ export function closeTab(place: Place, tab: PanelTab): void {
 
 /** 把总管里的一个面板换到另一个项目：原来的关掉，在同一位置重新打开。 */
 export function switchProject(place: Place, tab: PanelTab, projectId: string | undefined): void {
+  if (tab.entryPath !== undefined) return;
   const at = usePanels.getState().places[place.key]!.tabs.findIndex(item => item.id === tab.id);
   if (at < 0) return;
   const { pluginId, viewId } = tab;

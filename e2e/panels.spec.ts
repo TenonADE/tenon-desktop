@@ -6,7 +6,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import type {} from "@tenonade/protocol/panel";
 import { expect, test, type Frame, type Page } from "@playwright/test";
-import { computerName, freePort, openAddComputer, shot, startDaemon, stop, tenon, withDesktop } from "./desktop";
+import { computerName, freePort, openAddComputer, peerDaemon, shot, startDaemon, stop, taskById, tenon, withDesktop } from "./desktop";
 
 const fixture = resolve("../daemon/test/fixtures/plugins/panels");
 const key = process.platform === "darwin" ? "Meta" : "Control";
@@ -446,6 +446,103 @@ test("远端面板 · 从已配对的电脑读取网页，断线后自动恢复�
       await expect.poll(() => calls(remote, "panel.close").at(-1)?.params.reason, { timeout: 30_000 }).toBe("closed");
       expect(calls(remote, "panel.open").at(-1)!.params.state).toEqual({ log: "远端\n" });
     } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
+
+test("tenon-artifact · 回复和面板打开离线 HTML，允许内联脚本和相对资源，隔离宿主与网络", async () => {
+  await withDesktop("artifact-sandbox", async (start, home) => {
+    const project = prepare(home);
+    const dir = join(project, "web");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "index.html"), `<!doctype html><body>
+      <script>document.body.textContent = "inline";</script>
+      <script src="./app.js"></script>`);
+    const script = join(dir, "app.js");
+    writeFileSync(script, 'document.body.append(" relative");');
+    const daemon = await peerDaemon(home, "artifact", "lead", "--builtins");
+    let reached = 0;
+    const tcp = createServer(socket => { reached++; socket.destroy(); });
+    const udp = createSocket("udp4", () => { reached++; });
+    try {
+      tcp.listen(0, "127.0.0.1");
+      udp.bind(0, "127.0.0.1");
+      await Promise.all([once(tcp, "listening"), once(udp, "listening")]);
+      const ports = { tcp: (tcp.address() as AddressInfo).port, udp: udp.address().port };
+      const { id } = tenon(home, "session", "create", "--project", project, "--runtime", tenon(home, "runtimes").runtimes[0].id);
+      tenon(home, "send", id, "[示例](web/index.html) [第三行](web/index.html:3)");
+      const page = await start();
+      await taskById(page, id).click();
+      const reply = page.locator(".tn-feed .prose-tn");
+      await reply.getByRole("link", { name: "示例" }).click();
+      const side = sidebar(page);
+      const body = web(page).locator("body");
+      await expect(body).toContainText("inline relative");
+      const iframe = side.getByRole("tabpanel").locator("iframe");
+      await expect(iframe).toHaveAttribute("sandbox", "allow-scripts");
+      await expect(iframe).toHaveAttribute("referrerpolicy", "no-referrer");
+      expect(await iframe.getAttribute("allow")).toBeNull();
+      const inner = await frame(page);
+      const original = inner.url();
+      expect(original).toMatch(/^tenon-artifact:\/\/local\/[^/]+\/web\/index\.html$/);
+      const result = await inner.evaluate(async port => {
+        const failed = async (run: () => unknown) => {
+          try { await run(); return false; } catch { return true; }
+        };
+        const url = `http://127.0.0.1:${port.tcp}/`;
+        const pc = new RTCPeerConnection({ iceServers: [
+          { urls: `stun:127.0.0.1:${port.udp}` },
+          { urls: [`turn:127.0.0.1:${port.udp}?transport=udp`, `turn:127.0.0.1:${port.tcp}?transport=tcp`], username: "a", credential: "b" },
+        ] });
+        pc.createDataChannel("x");
+        await pc.setLocalDescription();
+        const preconnect = document.createElement("link");
+        preconnect.rel = "preconnect";
+        preconnect.href = url;
+        document.head.append(preconnect);
+        const blocked = new Set<string>();
+        document.addEventListener("securitypolicyviolation", event => blocked.add(event.blockedURI));
+        const response = await fetch("./app.js");
+        const checks = {
+          relative: response.ok && (await response.text()).includes("relative"),
+          cache: response.headers.get("Cache-Control") === "no-store",
+          outside: !(await fetch("/app.js")).ok,
+          external: await failed(() => fetch("https://example.invalid/", { mode: "no-cors" })),
+          local: await failed(() => fetch(url, { mode: "no-cors" })),
+          socket: await failed(() => new Promise((done, fail) => {
+            const socket = new WebSocket(`ws://127.0.0.1:${port.tcp}/`);
+            socket.onopen = done;
+            socket.onerror = fail;
+          })),
+          storage: await failed(() => localStorage.length),
+          parent: await failed(() => window.parent.document.title),
+          bridge: !("tenon" in window) && !("tenonPanel" in window),
+          opaque: window.origin === "null" && !document.referrer,
+        };
+        await new Promise(done => setTimeout(done, 3000));
+        pc.close();
+        return { ...checks, externalCsp: blocked.has("https://example.invalid/"), loopbackCsp: blocked.has(url) };
+      }, ports);
+      for (const [name, passed] of Object.entries(result)) expect(passed, name).toBe(true);
+      expect(reached).toBe(0);
+
+      writeFileSync(script, 'document.body.append(" refreshed");');
+      await side.getByRole("button", { name: "刷新" }).click();
+      await expect(body).toContainText("inline refreshed");
+      expect((await frame(page)).url()).not.toBe(original);
+      await side.getByRole("button", { name: "查看源码" }).click();
+      await expect(web(page).locator(".code")).toContainText("document.body.textContent");
+      const markedLineTop = () => web(page).locator(".mark").evaluate((mark: HTMLElement) => mark.offsetTop);
+      const first = await markedLineTop();
+      await web(page).getByRole("button", { name: "运行", exact: true }).click();
+      await expect(body).toContainText("inline refreshed");
+      await reply.getByRole("link", { name: "第三行" }).click();
+      await expect.poll(markedLineTop).toBeGreaterThan(first);
+      await expect(side.getByRole("tab")).toHaveCount(2);
+    } finally {
+      tcp.close();
+      udp.close();
       await stop(daemon, "SIGTERM");
     }
   });

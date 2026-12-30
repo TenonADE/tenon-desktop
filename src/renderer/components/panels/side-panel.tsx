@@ -1,4 +1,4 @@
-// 右侧边栏：标签、开合、宽度和最大化。内容全部来自插件。
+// 右侧边栏：插件和 HTML 运行标签共用开合、宽度和最大化。
 import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -14,7 +14,7 @@ import { openPlugins } from "@/state/actions";
 import { backToChat, togglePanels, useLayout } from "@/state/layout";
 import {
   closeTab, openPanel, PANEL_WIDTH, panelContext, panelOf, switchProject, updatePlace, updateTab, usePanelOptions, usePanels, usePlace, usePlaceState, useViewBadge,
-  type PanelOption, type PanelTab, type Place,
+  type PanelOption, type PanelTab, type Place, type PluginTab,
 } from "@/state/panels";
 import { RAIL } from "@/state/shell";
 import { managedProjects, useApp } from "@/state/store";
@@ -59,9 +59,10 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
   const t = useT();
   const plugin = useApp((state) => state.hosts[place.hostId]?.plugins.find((item) => item.manifest.id === tab.pluginId));
   const own = usePanels((state) => state.badges[tab.id]);
-  const badge = useViewBadge(place.hostId, { pluginId: tab.pluginId, viewId: tab.viewId, ...panelContext(place, tab) }) ?? own;
-  const panel = panelOf(plugin, tab.viewId);
-  const title = tab.title || (panel ? localized(panel.title) : tab.viewId);
+  const artifact = tab.entryPath !== undefined;
+  const badge = useViewBadge(place.hostId, artifact ? undefined : { pluginId: tab.pluginId, viewId: tab.viewId, ...panelContext(place, tab) }) ?? own;
+  const panel = artifact ? undefined : panelOf(plugin, tab.viewId);
+  const title = artifact ? tab.title : tab.title || (panel ? localized(panel.title) : tab.viewId);
   const element = useRef<HTMLDivElement>(null);
   // 标题和角标会让标签变宽，变化后也要保证当前标签完整可见。
   useEffect(() => {
@@ -78,6 +79,7 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
         onAuxClick={(event) => { if (event.button === 1) onClose(title); }}
         className="flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
+        {artifact && <PanelIcon name="play" className="size-icon shrink-0" />}
         {panel && <PanelIcon name={panel.icon} className="size-icon shrink-0" />}
         <span className="truncate">{title}</span>
         {badge && <span className="shrink-0 rounded-full bg-hover px-1.5 text-meta text-fg-muted tabular-nums">{badge}</span>}
@@ -122,7 +124,7 @@ function Empty({ hostId, options, hidden }: { hostId: string; options: PanelOpti
 }
 
 /** 总管可以负责多个项目，在这里选面板打开哪一个。 */
-function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PanelTab; onSwitch(projectId: string | undefined): void }) {
+function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PluginTab; onSwitch(projectId: string | undefined): void }) {
   const t = useT();
   const host = useApp((state) => state.hosts[place.hostId]);
   const plugin = host?.plugins.find((item) => item.manifest.id === tab.pluginId);
@@ -227,7 +229,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
             key={tab.id} role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
             className={cn("absolute inset-0 flex flex-col", tab.id !== active && "hidden")}
           >
-            <ProjectBar place={place} tab={tab} onSwitch={(projectId) => close(tab, tab.title ?? tab.viewId, () => switchProject(place, tab, projectId))} />
+            {tab.entryPath === undefined && <ProjectBar place={place} tab={tab} onSwitch={(projectId) => close(tab, tab.title ?? tab.viewId, () => switchProject(place, tab, projectId))} />}
             <div className="relative min-h-0 flex-1"><PanelBody
               tab={tab} place={place} find="panels" hidden={hidden || tab.id !== active}
               onUpdate={({ badge, ...change }) => {

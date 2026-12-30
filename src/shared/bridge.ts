@@ -60,10 +60,17 @@ export const Channels = {
   feedbackProgress: "desktop:feedback:progress",
   /** 主进程向渲染层要面板网页的一个文件，渲染层用同一通道送回。 */
   panelAsset: "desktop:panel:asset",
+  artifactAsset: "desktop:artifact:asset",
 } as const;
 
 /** 面板网页的地址是 tenon-panel://<每次打开随机的 ID>/<插件目录内的路径>。 */
 export const PANEL_SCHEME = "tenon-panel";
+export const ARTIFACT_SCHEME = "tenon-artifact";
+
+export interface ArtifactAsset {
+  body: Uint8Array<ArrayBuffer>;
+  mimeType: string;
+}
 
 /** preload 把 MessagePort 转交给页面主世界时用的 window.postMessage 标记。 */
 export const TRANSPORT_PORT_MESSAGE = "tenon:transport-port";
@@ -272,6 +279,7 @@ export interface DesktopBridge {
   sendFeedbackFile(id: string, fileId: string, data: Uint8Array, progress: (percent: number) => void): Promise<FeedbackResult>;
   /** 主进程加载面板网页时，由 load 取文件内容。远端插件的文件也经同一条加密连接读取。 */
   servePanels(load: (mount: string, path: string) => Promise<Uint8Array<ArrayBuffer>>): void;
+  serveArtifacts(load: (openId: string, path: string) => Promise<ArtifactAsset | null>): void;
 }
 
 declare global {

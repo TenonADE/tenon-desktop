@@ -1,10 +1,11 @@
-// 对话里的文件名：点开文件面板或 Git 面板。
-import type { PluginLink, ToolLocation } from "@tenonade/protocol";
+// 对话里的文件名：打开文件、运行 HTML 或查看 Git 改动。
+import type { PluginArtifactFileLink, PluginLink, ToolLocation } from "@tenonade/protocol";
 import { Fragment, useContext, type ReactNode } from "react";
-import { projectPath, displayPath, type FileRoots } from "@/lib/file-refs";
+import { useShallow } from "zustand/react/shallow";
+import { projectPath, displayPath, type FileRef, type FileRoots } from "@/lib/file-refs";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { openerFor, openTarget } from "@/state/panels";
+import { openerFor, openTarget, replyFileTarget } from "@/state/panels";
 import { isScratch, sessionProject, useApp, useSlice } from "@/state/store";
 import { ThreadContext } from "./scope";
 
@@ -21,7 +22,18 @@ export function useCanOpen(type: FileTarget["type"]): boolean {
   });
 }
 
-export function FileLink({ target, className, children, label, title }: { target: FileTarget; title?: string; className?: string; children: ReactNode; label?: string }) {
+export function useMarkdownTarget(file: FileRef | undefined, reply: boolean) {
+  const { sessionId } = useContext(ThreadContext);
+  const target = useApp(useShallow(state => {
+    if (!file) return;
+    const link = { type: "file" as const, path: file.path, line: file.line };
+    return reply ? replyFileTarget(state, sessionId, link) : link;
+  }));
+  const canOpen = useCanOpen("file");
+  return target?.type === "artifactFile" || canOpen ? target : undefined;
+}
+
+export function FileLink({ target, className, children, label, title }: { target: FileTarget | PluginArtifactFileLink; title?: string; className?: string; children: ReactNode; label?: string }) {
   const { sessionId } = useContext(ThreadContext);
   const hostId = useSlice(sessionId, (slice) => slice.hostId);
   return (

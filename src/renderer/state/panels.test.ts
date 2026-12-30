@@ -4,7 +4,8 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { commandError } from "../lib/mock/mock-daemon";
 import { RequestError, type PanelStream, type ProtocolClient } from "../lib/client";
 import { connections, type Connection } from "./connections";
-import { canOpenRequests, closeTab, livePanels, missing, openRequests, openTarget, panelContext, placeStateOf, switchProject, updatePlace, updateTab, usePanels, type PanelTab, type Place } from "./panels";
+import { canOpenRequests, closeTab, livePanels, missing, openArtifactSource, openRequests, openTarget, panelContext, placeStateOf, replyFileTarget, switchProject, updatePlace, updateTab, usePanels, type PanelTab, type Place } from "./panels";
+import { linkedFile } from "../lib/file-refs";
 import { emptySlice } from "./session-reducer";
 import { updateHost, useApp } from "./store";
 
@@ -23,6 +24,35 @@ beforeEach(() => {
   online("open");
 });
 afterAll(() => connections.clear());
+
+it("回复的 HTML 和 HTM 可独立运行，行号、普通文件和旧电脑走文件面板", () => {
+  const before = useApp.getState();
+  const features = { ...before.hosts.local!.features, artifactFiles: true };
+  useApp.setState({ selectedId: "s", sessions: { s: emptySlice("s") } });
+  updateHost("local", { plugins: [], features });
+  const target = (href: string) => replyFileTarget(useApp.getState(), "s", { type: "file", ...linkedFile(href, "/work")! });
+  expect(target("foo.html:12")).toEqual({ type: "file", path: "foo.html", line: 12 });
+  expect(target("foo.HTM#L2").type).toBe("file");
+  expect(target("foo.md").type).toBe("file");
+  expect(target("/work/docs/foo.HTM")).toEqual({ type: "artifactFile", path: "docs/foo.HTM" });
+  expect(openTarget(target("foo.html"))).toBe(true);
+  const current = () => usePanels.getState().places.s!;
+  const run = current().tabs[0]!;
+  expect(current()).toMatchObject({ open: true, active: run.id, tabs: [{ title: "foo.html", entryPath: "foo.html" }] });
+  expect(openTarget({ type: "artifactFile", path: "foo.html" })).toBe(true);
+  expect(openTarget({ type: "artifactFile", path: "../foo.html" })).toBe(false);
+  expect(openTarget({ type: "artifactFile", path: "foo.js" })).toBe(false);
+  expect(openTarget({ type: "artifactFile", path: "foo.html" }, "other")).toBe(false);
+  expect(current().tabs).toHaveLength(1);
+  closeTab({ key: "s", sessionId: "s", hostId: "local" }, run);
+  expect(current().open).toBe(false);
+  expect(openPanel).not.toHaveBeenCalled();
+  updateHost("local", { features: { ...features, artifactFiles: false } });
+  expect(target("foo.html").type).toBe("file");
+  updateHost("local", { relayTier: "ordinary" });
+  expect(target("foo.html").type).toBe("artifactFile");
+  useApp.setState(before, true);
+});
 
 it("关闭右侧最后一页时收起，保留其他标签和切换项目时的打开状态", () => {
   const second = { ...tab, id: "other", state: undefined };
@@ -111,6 +141,17 @@ it("总管里按项目工作的面板打开负责的项目：文件在哪个项�
   // 总管自己文件夹里的记录仍按会话打开。
   openTarget({ type: "file", path: "/agents/main/spec.md" }, "local");
   expect(contexts()).toEqual([{ projectId: "b" }, { projectId: "a" }, { sessionId: "main" }]);
+
+  // 文件面板传来的相对路径按所选项目运行，查看源码时回到同一个文件标签。
+  expect(openTarget({ type: "artifactFile", projectId: "unknown", path: "index.html" })).toBe(false);
+  expect(openTarget({ type: "artifactFile", projectId: "b", path: "index.html" })).toBe(true);
+  const html = tabs().at(-1)!;
+  expect(html).toMatchObject({ projectId: "b", entryPath: "index.html" });
+  if (html.entryPath === undefined) throw new Error("Expected an HTML tab");
+  expect(openArtifactSource(html)).toBe(true);
+  expect(usePanels.getState().places.main!.active).toBe(tabs()[0]!.id);
+  expect(usePanels.getState().targets[tabs()[0]!.id]?.at(-1)).toEqual({ type: "file", path: "index.html", line: 1 });
+  closeTab(at, html);
 
   openPanel.mockResolvedValue(stream());
   updateTab("main", tabs()[0]!.id, { state: 1 });

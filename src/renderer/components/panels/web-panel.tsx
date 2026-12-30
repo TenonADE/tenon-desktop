@@ -129,6 +129,12 @@ export function WebPanel(props: WebPanelProps) {
             return;
           case "update": return latest.current.onUpdate(validUpdate(data.change));
           case "open":
+            if (data.link?.type === "artifactFile") {
+              if (embedded && !latest.current.hidden && (!projectId || data.link.projectId === undefined || data.link.projectId === projectId)) {
+                openTarget({ type: "artifactFile", path: data.link.path, projectId: projectId ?? data.link.projectId }, hostId);
+              }
+              return;
+            }
             if (validLink(data.link, !latest.current.hidden && document.activeElement === frame.current)) openTarget(data.link, hostId);
             return;
           case "shortcut":

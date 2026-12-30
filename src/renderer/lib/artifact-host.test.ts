@@ -1,0 +1,74 @@
+import type { ArtifactFileData, ReadArtifactFile } from "@tenonade/protocol";
+import { afterEach, expect, it, vi } from "vitest";
+import { connections, type Connection } from "../state/connections";
+import { loadArtifactFile, mountArtifact, unmountArtifact } from "./artifact-host";
+import { CHUNK } from "./attachments";
+import { RequestError } from "./client";
+
+const request = vi.fn<(command: ReadArtifactFile, id?: string, signal?: AbortSignal) => Promise<ArtifactFileData>>();
+const entryPath = "web/页面 #1.html";
+const ids: string[] = [];
+function mount() {
+  connections.set("remote", { client: { request } } as unknown as Connection);
+  const result = mountArtifact({ hostId: "remote", sessionId: "s", projectId: "p", entryPath });
+  ids.push(result.openId);
+  return result;
+}
+const chunk = (text: string, size = text.length, offset = 0, version = "v1"): ArtifactFileData => ({
+  type: "ArtifactFileData", version, mimeType: "text/html", data: btoa(text), offset, size,
+});
+const changed = new RequestError({ type: "CommandError", code: "FileChanged", message: "changed" });
+
+afterEach(() => {
+  ids.splice(0).forEach(unmountArtifact);
+  connections.delete("remote");
+  request.mockReset();
+});
+
+it("按实际字节数拼接，首段不发 offset；并发和后续请求共用一份结果", async () => {
+  const { openId, url } = mount();
+  expect(url).toBe(`tenon-artifact://local/${openId}/web/%E9%A1%B5%E9%9D%A2%20%231.html`);
+  request.mockResolvedValueOnce(chunk("A".repeat(CHUNK), CHUNK + 1)).mockResolvedValueOnce(chunk("ÿ", CHUNK + 1, CHUNK));
+  const load = () => loadArtifactFile(openId, entryPath);
+  const [file, other] = await Promise.all([load(), load()]);
+  expect(file).toBe(other);
+  expect(await load()).toBe(file);
+  expect(file?.mimeType).toBe("text/html");
+  expect(file?.body.length).toBe(CHUNK + 1);
+  expect(file?.body.slice(-2)).toEqual(new Uint8Array([65, 255]));
+  const command = { type: "ReadArtifactFile", source: "file", sessionId: "s", projectId: "p", path: entryPath };
+  expect(request.mock.calls.map(([input]) => input)).toStrictEqual([command, { ...command, offset: CHUNK, version: "v1" }]);
+});
+
+it("FileChanged 丢弃旧内容重读，连续变化只重试一次，失败不占缓存", async () => {
+  const { openId } = mount();
+  request.mockResolvedValueOnce(chunk("a", 2)).mockRejectedValueOnce(changed).mockResolvedValueOnce(chunk("b", 1, 0, "v2"));
+  expect((await loadArtifactFile(openId, "a"))?.body).toEqual(new Uint8Array([98]));
+  expect(request.mock.calls[2]![0]).not.toHaveProperty("version");
+  request.mockRejectedValueOnce(changed).mockRejectedValueOnce(changed).mockResolvedValueOnce(chunk(""));
+  expect(await loadArtifactFile(openId, "b")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(5);
+  expect((await loadArtifactFile(openId, "b"))?.body).toHaveLength(0);
+});
+
+it("刷新隔离缓存，卸载时终止读取，旧 ID 和越界路径不读文件", async () => {
+  const { openId } = mount();
+  for (const path of ["/x", "../x", "a/../x", "a\\b", "D:/a", ""]) expect(await loadArtifactFile(openId, path)).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce(chunk("a", 2)).mockResolvedValueOnce(chunk("b"));
+  const pending = loadArtifactFile(openId, entryPath);
+  unmountArtifact(openId);
+  expect(request.mock.calls[0]![2]?.aborted).toBe(true);
+  expect(await pending).toBeNull();
+  expect(await loadArtifactFile(openId, entryPath)).toBeNull();
+  expect((await loadArtifactFile(mount().openId, entryPath))?.body).toEqual(new Uint8Array([98]));
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("分片版本或位置不符时不返回拼错的文件", async () => {
+  const { openId } = mount();
+  for (const second of [chunk("b", 2, 1, "v2"), chunk("b", 2, 0)]) {
+    request.mockResolvedValueOnce(chunk("a", 2)).mockResolvedValueOnce(second);
+    expect(await loadArtifactFile(openId, entryPath)).toBeNull();
+  }
+});
