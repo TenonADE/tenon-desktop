@@ -9,10 +9,10 @@ import { attachFiles, attachInput, attachText, attachmentBlob, canAttach, remove
 import { clientFor } from "./connections";
 import type { Pick } from "../lib/question-batch";
 import { commandError, itemsOf, MockDaemon, MockError, type CommandHandlers } from "../lib/mock/mock-daemon";
-import { cancelHandoff, changeConfig, decideDelegation, editQueued, openSession, pickHandoff, resumeQueue, selectSession, sendHandoff, sendInput, sendQueuedNow, startClients, stopClients } from "./actions";
+import { cancelHandoff, changeConfig, decideDelegation, editQueued, openSession, pickHandoff, resumeQueue, selectSession, sendHandoff, sendInput, sendQueuedNow, skipQuestion, startClients, stopClients } from "./actions";
 import { acceptSuggestion, watchSuggestion } from "./suggestions";
 import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
-import { selectNeed, selectRowStatus, sessionConfig, updateHost, updateSlice, uploads, useApp } from "./store";
+import { requestKey, selectNeed, selectRowStatus, sessionConfig, updateHost, updateSlice, uploads, useApp } from "./store";
 
 vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<typeof toastError>(), toastManager: { add: vi.fn<typeof toastManager.add>() } }));
 
@@ -60,7 +60,7 @@ const connect = async () => {
 };
 
 async function setup(steer = true, commands?: CommandHandlers, steerReferences = true, questionBatches = true) {
-  daemon = new MockDaemon({ commands, features: { steerReferences, questionBatches, partners: true, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer), runtime("b", steer)] });
+  daemon = new MockDaemon({ commands, features: { steerReferences, questionBatches, questionSkipping: true, partners: true, sessionCollaboration: true, attachments: true, inputSuggestions: true, remoteProjects: true }, runtimes: [runtime("r", steer), runtime("b", steer)] });
   id = daemon.createSession("p", "r").id;
   daemon.startRun(id);
   await connect();
@@ -448,6 +448,77 @@ describe("提问卡", () => {
     });
     await until(() => queue().length === 0 && !slice().openBatch);
     expect(input()).toBeUndefined();
+  });
+
+  it("直接插话结束原生问题，只发用户原话，不误跳过旧消息之后的新问题", async () => {
+    await setup();
+    const turnId = activeTurn()!;
+    const pending = (questionId: string) => {
+      void daemon.request(id, { type: "question", parentItemId: "ask", turnId, id: questionId, status: "pending",
+        canSkip: true, prompt: "怎么选？", options: [], multiSelect: false, allowFreeText: true, secret: false });
+    };
+    await say("之前排队的话", true);
+    pending("q");
+    await until(() => slice().pendingRequests.includes("q"));
+    sendQueuedNow(id, state().hosts.local.outbox[id]!.items[0]!.id);
+    await until(() => said().length === 2);
+    expect(card("q")?.status).toBe("pending");
+    await say("两个都不选");
+    await until(() => !slice().pendingRequests.length);
+    expect(card("q")).toMatchObject({ status: "expired", skipped: true });
+    expect(selectNeed(state(), id)).toBeUndefined();
+    expect(said()).toEqual(["第一句", "之前排队的话", "两个都不选"]);
+  });
+
+  it("切到子 Agent 提问时不代跳，处理后发消息会结束重新显示的主问题", async () => {
+    await setup();
+    const child = daemon.createSession("p", "r", {
+      kind: "subagent", readOnly: true, canDelegate: false, parentSessionId: id, parentItemId: "card",
+    }).id;
+    const { turn } = daemon.startTurn(child, "核对结果", undefined, false);
+    for (const [source, turnId] of [[id, activeTurn()!], [child, turn.id]] as const) {
+      void daemon.request(source, { type: "question", parentItemId: "ask", turnId, id: "q", status: "pending",
+        canSkip: true, prompt: "怎么选？", options: [], multiSelect: false, allowFreeText: true, secret: false });
+    }
+    await connect();
+    await until(() => slice().pendingRequests.includes("q") && !!state().sessions[child]?.pendingRequests.includes("q"));
+    selectSession(id, requestKey(child, "q"));
+    await say("只发给主对话");
+    await until(() => said().length === 2);
+    expect(card("q")?.status).toBe("pending");
+    expect(state().sessions[child]?.pendingRequests).toEqual(["q"]);
+    await skipQuestion(child, "q");
+    await until(() => !state().sessions[child]?.pendingRequests.length);
+    await say("主问题也不用选了");
+    await until(() => said().length === 3);
+    expect(card("q")).toMatchObject({ status: "expired", skipped: true });
+  });
+
+  it("恢复的提问卡等本次连接追平后才能跳过", async () => {
+    await setup();
+    const questionId = await ask();
+    await idle();
+    updateSlice(id, current => ({ ...current, stream: "listed" }));
+    await skipQuestion(id, questionId);
+    expect(daemon.received.some(m => m.type === "Request" && m.command.type === "SkipQuestion")).toBe(false);
+    expect(slice().openBatch).toBe(questionId);
+    updateSlice(id, current => ({ ...current, stream: "live" }));
+    await skipQuestion(id, questionId);
+    await until(() => !slice().openBatch);
+    expect(card(questionId)).toMatchObject({ status: "skipped" });
+  });
+
+  it("点跳过不连带发出输入框的草稿，也不会选择推荐项", async () => {
+    await setup();
+    const questionId = await ask();
+    await idle();
+    setInput(id, { text: "还没写完", mentions: [] });
+    await skipQuestion(id, questionId);
+    await until(() => !slice().openBatch);
+    expect(input()?.text).toBe("还没写完");
+    expect(card(questionId)).toMatchObject({ status: "skipped" });
+    expect(card(questionId)).not.toHaveProperty("results");
+    expect(said()).toEqual(["第一句"]);
   });
 
   it("一题没答时按普通消息发送，卡片变为已跳过；没写话时不发", async () => {
@@ -865,7 +936,7 @@ describe("Domo 和话题换 Agent", () => {
     await Promise.all([sendInput(id), sendHandoff(id)]);
     await until(() => said().length === 2);
     expect(commands()).toEqual([
-      { type: "Handoff", sessionId: id, toRuntimeId: "b", config: { permissionMode: "auto" } }, { type: "SendTurn", sessionId: id, text: "接着做" },
+      { type: "Handoff", sessionId: id, toRuntimeId: "b", config: { permissionMode: "auto" } }, { type: "SendTurn", sessionId: id, text: "接着做", skipQuestions: [] },
     ]);
     expect(cards()).toBe(1);
     expect(state().sessionOrder).toEqual(["other", id]);

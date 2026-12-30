@@ -57,7 +57,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
-  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, remoteMessages: false, backgroundTasks: true, sessionActivity: true, sessionOverview: true, snapshotPaging: true, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true,
+  displaySettings: true, logManagement: true, logExport: true, superAgentSettings: true, topics: true, questionBatches: true, questionSkipping: true, remoteMessages: false, backgroundTasks: true, sessionActivity: true, sessionOverview: true, snapshotPaging: true, heartbeat: true, relayControl: true, relayService: true, hostRoutes: true, directAssist: true, directChannel: false, remoteUpdate: true, peerRelay: true, sessionOrganization: true, delegationGroups: false, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true,
 };
 
 // 配对管理命令要求双方都支持 peerBinding。旧 daemon 可能忽略整条命令，不能试发。
@@ -87,7 +87,7 @@ const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPa
 const RESENDABLE = new Set<Command["type"]>([
   // 按请求 ID 写回执，重发得到第一次的结果。
   "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "DeleteSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "StopBackgroundTask", "CancelSession",
-  "DecideApproval", "AnswerQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
+  "DecideApproval", "AnswerQuestion", "SkipQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
   "SetGlobalDelegationTools", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
   "SetInstructionSettings", "SetProxySettings", "SavePartner", "RemovePartner", "SetFavoriteModels", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
@@ -344,6 +344,8 @@ export class ProtocolClient {
       (!this.features.pluginPanels && PANEL_COMMANDS.has(command.type)) ||
       (!this.features.usageHistory && command.type === "ListUsageRequests") ||
       (!this.features.steerReferences && command.type === "SteerTurn" && (command.references || command.remoteReferences)) ||
+      (!this.features.questionSkipping && (command.type === "SkipQuestion" ||
+        (command.type === "SendTurn" || command.type === "SteerTurn") && command.skipQuestions)) ||
       (!this.features.questionBatches && (command.type === "SendTurn" || command.type === "SteerTurn") && command.answers) ||
       (!this.features.displaySettings && (command.type === "UpdateDevice" || command.type === "UpdateProject")) ||
       (!this.features.questionCards && command.type === "SetInstructionSettings" && command.questionCards !== undefined) ||
