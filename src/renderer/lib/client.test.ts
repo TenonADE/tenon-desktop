@@ -362,7 +362,7 @@ describe("跨机能力协商", () => {
     expect(client.features).toEqual({
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
-      attachments: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, logExport: false, superAgentSettings: false,
@@ -393,7 +393,7 @@ describe("跨机能力协商", () => {
     expect(second.features).toEqual({
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
-      attachments: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, logExport: false, superAgentSettings: false,
@@ -737,6 +737,8 @@ it("旧 daemon 缺多机能力时不试发新命令，远端添加项目额外�
     for (const command of [
       { type: "SetLanEnabled", enabled: true }, { type: "GetRelayStatus" }, { type: "SetRelay", enabled: true },
       { type: "ListDirectory" }, { type: "AddProject", path: "/app" },
+      { type: "PreviewProject", path: "/app" }, { type: "CreateDirectory", parent: "/", name: "app" },
+      { type: "AddProject", path: "/app", settings: { avatarSource: "auto" } },
       { type: "GetAssistSettings" }, { type: "SetAssistSettings", title: { mode: "off" } },
     ] as const) {
       await expect(remote.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });

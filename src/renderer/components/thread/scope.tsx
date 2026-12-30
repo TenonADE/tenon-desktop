@@ -50,7 +50,7 @@ export function useFileRoots(sessionId: string) {
     const repo = project?.repository;
     if (!repo || repo.root !== project.path) return [root];
     const projects = sessionHost(state, sessionId)!.projects;
-    return [root, ...projects.filter(p => p.repository?.id === repo.id && p.path !== root).map(p => p.path)];
+    return [root, ...projects.filter(p => p.repository?.id === repo.id && p.path === p.repository.root && p.path !== root).map(p => p.path)];
   }));
 }
 

@@ -12,7 +12,10 @@ it("以前能选的图标都还能显示，存过颜色的照常显示，可选�
   const old = ["code", "terminal", "globe", "phone", "desktop", "server", "database", "cube", "cloud", "chart", "shield", "wrench", "book", "document",
     "palette", "camera", "music", "game", "shop", "flask", "lightbulb", "rocket", "heart", "house", "laptop", "mini-pc"];
   const listed = [...manifest.computers, ...manifest.projects.flatMap(({ items }) => items)].map(({ name }) => name);
-  expect([manifest.computers.length, listed.length, new Set(listed).size]).toEqual([23, 113, 113]);
+  expect(manifest.computers).toHaveLength(23);
+  expect(listed.filter(name => name.startsWith("stack-"))).toHaveLength(33);
+  expect(listed.filter(name => !name.startsWith("stack-"))).toHaveLength(113);
+  expect(new Set(listed).size).toBe(listed.length);
   expect(listed).toEqual(expect.arrayContaining(old));
   for (const name of listed) {
     expect(html({ type: "builtin", name, color: "blue" })).toContain(`src="${objectImage(name)!}"`);
@@ -23,6 +26,7 @@ it("以前能选的图标都还能显示，存过颜色的照常显示，可选�
 it("不认识的图标显示默认图标，文字头像显示文件夹", () => {
   const folder = renderToStaticMarkup(<ProjectIcon />);
   expect(html()).toBe(folder);
+  expect(renderToStaticMarkup(<ProjectIcon project={{ name: "tenon-app", path: "/tenon", avatarSource: "initials" }} />)).toContain("Ap");
   for (const name of ["spaceship", "constructor"]) expect(html({ type: "builtin", name })).toBe(folder);
   expect(html({ type: "builtin", name: "code" })).not.toBe(folder);
   expect(html({ type: "emoji", emoji: "🦊" })).toContain("🦊");

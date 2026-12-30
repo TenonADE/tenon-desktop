@@ -1,3 +1,4 @@
+import { startAddProject } from "@/components/computers/directory-dialog";
 // ⌘K 命令面板：找对话、项目、已归档的对话和说过的话，或者执行一个操作。
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import {
@@ -18,7 +19,7 @@ import {
   type InsideRow, type MessageRow, type MoreRow, type PaletteProject, type PaletteTask, type ResultGroup,
 } from "@/lib/palette";
 import { shortcut } from "@/lib/shortcuts";
-import { listArchived, pickProject, newDraft, openMessage, openSession, selectSession, setPage } from "@/state/actions";
+import { listArchived, newDraft, openMessage, openSession, selectSession, setPage } from "@/state/actions";
 import { openFeedback } from "@/state/feedback";
 import { togglePanels, toggleSidebar } from "@/state/layout";
 import { shownHostIds, toggleOverview, useShell, useShownHosts } from "@/state/shell";
@@ -62,7 +63,7 @@ function useActions(): Action[] {
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return [
     { id: "new", title: t("app.newSession"), icon: NotePencilIcon, keys: shortcut("N"), run: () => newDraft() },
-    ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlusIcon, run: () => void pickProject() }] : []),
+    ...(canAdd ? [{ id: "project", title: t("project.add"), icon: FolderPlusIcon, run: () => startAddProject(LOCAL_HOST) }] : []),
     ...(newAgent ? [{ id: "agent", title: t("app.newSuperAgent"), icon: TreeStructureIcon, run: newAgent }] : []),
     ...(hasTask ? [{ id: "overview", title: t("overview.title"), icon: ListDashesIcon, keys: shortcut("⇧O"), run: toggleOverview }] : []),
     ...(full ? [] : [{ id: "sidebar", title: t("palette.toggleSidebar"), icon: SidebarSimpleIcon, keys: shortcut("B"), run: toggleSidebar }]),

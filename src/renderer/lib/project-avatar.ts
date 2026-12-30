@@ -20,3 +20,6 @@ export function initials(name: string): string {
   const [first = "", second = ""] = last;
   return /[a-z\d]/i.test(first) ? first.toUpperCase() + (/[a-z\d]/i.test(second) ? second.toLowerCase() : "") : first;
 }
+
+export const avatarGradient = (color: AvatarColor) =>
+  `linear-gradient(var(--tn-avatar-${color}-from), var(--tn-avatar-${color}-to))`;

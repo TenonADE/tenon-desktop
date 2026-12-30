@@ -1,3 +1,4 @@
+import { startAddProject } from "@/components/computers/directory-dialog";
 import { FolderPlusIcon, PlugsIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { SidebarTasks } from "@/lib/sidebar-groups";
-import { pickProject, simulateDisconnect } from "@/state/actions";
+import { simulateDisconnect } from "@/state/actions";
 import { useSidebarOpen } from "@/state/layout";
 import { useShell, useShownHosts } from "@/state/shell";
 import { canAddProject, isScratch, LOCAL_HOST, useApp } from "@/state/store";
@@ -41,7 +42,7 @@ function FirstProject() {
   return (
     <div className="mb-3 flex flex-col gap-2 px-2 pt-1">
       <p className="text-ui text-fg-muted">{t("sidebar.noProjects")}</p>
-      <Button variant="primary" onClick={() => void pickProject()}><FolderPlusIcon />{t("project.add")}</Button>
+      <Button variant="primary" onClick={() => startAddProject(LOCAL_HOST)}><FolderPlusIcon />{t("project.add")}</Button>
     </div>
   );
 }

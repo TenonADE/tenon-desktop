@@ -6,7 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import { objectImage } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { folderOf } from "@/lib/sidebar-groups";
-import { avatarColor, initials, type AvatarColor } from "@/lib/project-avatar";
+import { avatarColor, avatarGradient, initials, type AvatarColor } from "@/lib/project-avatar";
 import { isScratch, isSuperAgent, sessionHost, sessionProject, sessionRuntimeLabel, useApp, useSessionAvatar } from "@/state/store";
 import { DomoAvatar } from "./domo-avatar";
 import { HarnessMark } from "./harness-mark";
@@ -34,7 +34,7 @@ export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
       aria-hidden data-color={color} className="flex shrink-0 items-center justify-center overflow-hidden rounded-full leading-none font-semibold whitespace-nowrap text-white"
       style={{
         width: size, height: size, fontSize: `calc(${size} * ${emoji ? 0.55 : 0.38})`,
-        background: object ? "var(--tn-surface-field)" : emoji ? `var(--tn-avatar-${color}-tint)` : `linear-gradient(var(--tn-avatar-${color}-from), var(--tn-avatar-${color}-to))`, ...style,
+        background: avatar?.type === "image" && image ? "transparent" : object ? "var(--tn-surface-field)" : emoji ? `var(--tn-avatar-${color}-tint)` : avatarGradient(color), ...style,
       }}
     >
       {content}

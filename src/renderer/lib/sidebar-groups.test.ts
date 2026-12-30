@@ -135,6 +135,14 @@ describe("groupTasks", () => {
     expect(folders.map(({ id, moved }) => [id, moved])).toEqual([["a", true], ["b", true], ["c", true], ["d", false]]);
   });
 
+  it("同一仓库的子目录独立，其他工作树下同一相对路径仍然合并", () => {
+    const app = (root: string, dir: string): Project => ({
+      ...project(root + dir), repository: { id: "repo", root: "/" + root, worktree: root !== "main" },
+    });
+    const projects = [app("feat", "/apps/web"), app("main", ""), app("main", "/apps/admin"), app("main", "/apps/web")];
+    expect(projects.map(p => folderOf(projects, p).id)).toEqual(["main/apps/web", "main", "main/apps/admin", "main/apps/web"]);
+  });
+
   it("同一仓库的工作树合并到主工作树的文件夹，没登记主工作树时用第一个；任一工作树的项目分组都算", () => {
     const tree = (id: string, repo: string, worktree: boolean): Project =>
       ({ ...project(id), repository: { id: repo, root: "/" + id, worktree } });

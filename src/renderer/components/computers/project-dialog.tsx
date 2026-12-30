@@ -1,6 +1,6 @@
-// 项目设置：名称、头像和对它生效的插件。点头像才展开选择。头像有文字、图标、表情、图片四种，规则见 ../design/SPEC.md 的“项目头像”。
-import type { Project, UpdateProject } from "@tenonade/protocol";
-import { ImageIcon, PencilSimpleIcon } from "@/components/ui/icons.gen";
+// 添加项目和后续编辑共用表单。浏览头像分类本身不改变已保存的选择。
+import type { Project, ProjectAvatarCandidate, ProjectPreview, ProjectSettings } from "@tenonade/protocol";
+import { ArrowLeftIcon, ImageIcon, PencilSimpleIcon } from "@/components/ui/icons.gen";
 import { useEffect, useState, type ReactNode } from "react";
 import manifest from "@/assets/objects/manifest.json";
 import { CropArea, useImagePicker, ZoomSlider } from "@/components/crop";
@@ -14,31 +14,28 @@ import { localized, useT } from "@/i18n";
 import { centerOf, encodeAvatar, imageUrl, type CropView } from "@/lib/avatar-image";
 import { isCoordinator, pluginPurpose } from "@/lib/plugins";
 import { avatarColor, folderName, initials } from "@/lib/project-avatar";
-import { firstEmoji, graphemes } from "@/lib/text";
-import { errorText, setPluginEnabled, updateDisplay } from "@/state/actions";
+import { graphemes } from "@/lib/text";
+import { addProject, errorText, previewProject, setPluginEnabled, updateDisplay } from "@/state/actions";
 import { displayLocked, LOCAL_HOST, type HostState } from "@/state/store";
 
-const EMOJI = [..."📊📝📚💰🛒📷🎨🎮🎵🌐📱🤖🧪🔧🚀🏠🔒🌱💡⭐🐳🍀🔥🎯"];
-const KINDS = ["text", "icon", "emoji", "image"] as const;
+const KINDS = ["auto", "icon", "custom"] as const;
+type Panel = typeof KINDS[number];
+type Look = { kind: "auto"; source: string } | { kind: "icon"; name: string } | { kind: "text"; text: string }
+  | { kind: "image" } | { kind: "legacy"; emoji: string };
 
-/** 四种头像各自选了什么，切换种类时都留着。 */
-interface Look {
-  kind: (typeof KINDS)[number];
-  text: string;
-  icon: string;
-  emoji: string;
+function lookOf({ avatarSource, avatar, icon }: Project): Look {
+  if (avatarSource) return { kind: "auto", source: avatarSource };
+  if (avatar?.type === "image") return { kind: "image" };
+  if (avatar?.type === "text") return { kind: "text", text: avatar.text };
+  if (icon?.type === "emoji") return { kind: "legacy", emoji: icon.emoji };
+  if (icon?.type === "builtin") return { kind: "icon", name: icon.name };
+  return { kind: "auto", source: "auto" };
 }
 
-/** 两个都有时用 avatar。 */
-function lookOf({ avatar, icon }: Project): Look {
-  const builtin = icon?.type === "builtin";
-  return {
-    kind: avatar?.type ?? (!icon ? "text" : builtin ? "icon" : "emoji"),
-    text: avatar?.type === "text" ? avatar.text : "",
-    icon: builtin ? icon.name : manifest.projects[0]!.items[0]!.name,
-    emoji: icon?.type === "emoji" ? icon.emoji : EMOJI[0]!,
-  };
-}
+const labelOf = (item: ProjectAvatarCandidate) => {
+  const label = manifest.projects.flatMap(group => group.items).find(icon => icon.name === item.icon?.name);
+  return label ? localized(label) : item.source;
+};
 
 const fieldRow = "flex h-[calc(var(--tn-size-button)+4px)] items-center gap-2.5 rounded-md bg-field px-3 focus-within:inset-ring-2 focus-within:inset-ring-focus";
 const fieldInput = "selectable h-full min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-subtle";
@@ -81,14 +78,18 @@ export function ProjectPlugins({ host, value, onChange }: { host: HostState; val
   );
 }
 
-export function EditProject({ host, project, onDone }: { host: HostState; project: Project; onDone(): void }) {
+export function EditProject({ host, project, setup, onDone }: {
+  host: HostState; project: Project; setup?: { preview: ProjectPreview; back(): void }; onDone(): void;
+}) {
   const t = useT();
   // 只记改过的项，没改的随其他端的修改更新。
   const [edits, setEdits] = useState<{ name?: string; look?: Look; pluginIds?: string[] }>({});
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(true);
+  const [tab, setTab] = useState<Panel>();
+  const [candidates, setCandidates] = useState(setup?.preview.candidates);
+  const [unavailable, setUnavailable] = useState(false);
   const [photo, setPhoto] = useState<{ image: ImageBitmap; view: CropView }>();
   const [result, setResult] = useState<Awaited<ReturnType<typeof encodeAvatar>>>();
-  const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const locked = displayLocked(host);
@@ -100,20 +101,43 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
   const pluginIds = edits.pluginIds ?? project.pluginIds?.filter((id) => plugins.some((plugin) => plugin.manifest.id === id)) ?? [];
 
   const look = edits.look ?? lookOf(project);
-  const change = (next: Partial<Look>) => setEdits((before) => ({ ...before, look: { ...before.look ?? lookOf(project), ...next } }));
+  const change = (look: Look) => setEdits(before => ({ ...before, look }));
   const saved = project.avatar?.type === "image" ? host.avatars[project.avatar.id] : undefined;
   const name = edits.name ?? project.name;
   const shownName = name.trim() || folderName(project.path);
-  // 对方不支持文字头像时，没选图标就是默认头像，仍列出图标供选择。
-  const panel = rich || look.kind !== "text" ? look.kind : "icon";
+  const panel = tab ?? (look.kind === "text" || look.kind === "image" ? "custom" : look.kind === "icon" ? "icon" : "auto");
+  const automatic = look.kind === "auto";
+  const source = automatic ? look.source : undefined;
+  const selected = source === "auto" ? candidates?.[0] : candidates?.find(item => item.source === source);
+  const initialsLabel = t("project.initials", { text: initials(shownName) });
   const encoded = photo && result;
-  const noImage = look.kind === "image" && !photo && project.avatar?.type !== "image";
+  const invalidText = look.kind === "text" && !look.text.trim();
+  const canInspect = host.features.projectSetup && rich && host.features.projectDirectories;
+  useEffect(() => {
+    if (setup || !canInspect || locked) return;
+    const controller = new AbortController();
+    previewProject(host.id, project.path, controller.signal).then(result => {
+      if (!controller.signal.aborted) { setCandidates(result.candidates); setUnavailable(false); }
+    }, () => { if (!controller.signal.aborted) setUnavailable(true); });
+    return () => controller.abort();
+  }, [setup, host.id, project.path, locked, canInspect]);
+
+  const face = () => {
+    if (look.kind === "legacy") return { icon: { type: "emoji", emoji: look.emoji } } as const;
+    if (look.kind === "icon") return { icon: { type: "builtin", name: look.name } } as const;
+    if (look.kind === "image") return { avatar: { type: "image", id: "" }, image: encoded ? imageUrl(encoded.data) : saved } as const;
+    if (look.kind === "text") return look.text.trim() ? { avatar: { type: "text", text: look.text.trim() } } as const : {};
+    if (!candidates && !edits.look) return { icon: project.icon, avatar: project.avatar, image: saved };
+    if (selected?.image) return { avatar: { type: "image", id: selected.image.id }, image: imageUrl(selected.image.data) } as const;
+    return { icon: selected?.icon };
+  };
 
   const picker = useImagePicker({
     disabled: disabled || !rich,
     onImage: (image) => {
       setPhoto({ image, view: centerOf(image) });
       change({ kind: "image" });
+      setTab("custom");
       setChoosing(true);
     },
   });
@@ -124,13 +148,15 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
     return () => { current = false; };
   }, [photo]);
 
-  const avatarChange = async (): Promise<Pick<UpdateProject, "icon" | "avatar">> => {
+  const avatarChange = async (): Promise<ProjectSettings> => {
     if (!edits.look) return {};
-    if (look.kind === "icon") return { icon: { type: "builtin", name: look.icon } };
-    if (look.kind === "emoji") return { icon: { type: "emoji", emoji: look.emoji } };
-    if (look.kind === "image") return photo ? { avatar: { type: "image", data: (await encodeAvatar(photo.image, photo.view)).data } } : {};
-    const text = look.text.trim();
-    return text ? { avatar: { type: "text", text } } : { icon: null, ...(rich && { avatar: null }) };
+    switch (look.kind) {
+      case "auto": return canInspect ? { avatarSource: look.source } : { icon: null, ...(rich && { avatar: null }) };
+      case "icon": return { icon: { type: "builtin", name: look.name } };
+      case "text": return { avatar: { type: "text", text: look.text.trim() } };
+      case "image": return photo ? { avatar: { type: "image", data: (await encodeAvatar(photo.image, photo.view)).data } } : {};
+      case "legacy": return {};
+    }
   };
   const save = async () => {
     setBusy(true);
@@ -144,22 +170,21 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
       // 给项目打开就是要用，还停用着的一起启用。
       const stopped = edits.pluginIds ? plugins.filter((plugin) => !plugin.enabled && pluginIds.includes(plugin.manifest.id)) : [];
       for (const plugin of stopped) await setPluginEnabled(host.id, plugin.manifest.id, true);
-      if (Object.keys(update).length) await updateDisplay(host.id, project.id, update);
+      if (setup) await addProject(host.id, project.path, update);
+      else if (Object.keys(update).length) await updateDisplay(host.id, project.id, update);
       onDone();
     } catch (error) {
-      setEdits({});
-      setPhoto(undefined);
-      setTyped("");
       setFailed(t("display.failed", { reason: errorText(error) }));
       setBusy(false);
     }
   };
-  const clampText = (value: string) => change({ text: graphemes(value.trimStart()).slice(0, 2).join("") });
+  const clampText = (value: string) => change({ kind: "text", text: graphemes(value.trimStart()).slice(0, 2).join("") });
 
   return (
     <div className="contents" {...picker.drop}>
-      <DialogPopup title={t("project.edit")}>
-        <form className="text-ui" onSubmit={(event) => { event.preventDefault(); if (!noImage) void save(); }}>
+      <DialogPopup title={t("project.edit")} className="quiet-scroll max-h-[calc(100vh-40px)] overflow-y-auto"
+        leading={setup && <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={t("directory.back")} onClick={setup.back}><ArrowLeftIcon /></Button>}>
+        <form className="text-ui" onSubmit={(event) => { event.preventDefault(); if (!invalidText && !disabled) void save(); }}>
           {locked && <p role="status" className="mb-3 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">{t(locked)}</p>}
           <fieldset disabled={disabled} className="min-w-0">
             <div className="flex items-center gap-4.5">
@@ -169,10 +194,7 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
               >
                 <AvatarFace
                   name={shownName} color={avatarColor(project.path)} size="64px"
-                  {...look.kind === "icon" ? { icon: { type: "builtin", name: look.icon } } as const
-                    : look.kind === "emoji" ? { icon: { type: "emoji", emoji: look.emoji } } as const
-                      : look.kind === "image" ? { avatar: { type: "image", id: "" }, image: encoded ? imageUrl(encoded.data) : saved } as const
-                        : look.text.trim() ? { avatar: { type: "text", text: look.text.trim() } } as const : {}}
+                  {...face()}
                 />
                 <span aria-hidden className="absolute -right-1 -bottom-1 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted group-enabled:group-hover:text-fg">
                   <PencilSimpleIcon className="size-2.5" />
@@ -186,38 +208,51 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
                     onChange={(event) => setEdits({ ...edits, name: event.target.value })}
                   />
                 </label>
-                <p title={project.path} className="selectable truncate px-3 pt-1.75 font-mono text-code text-fg-subtle">{project.path}</p>
+                <p title={project.path} dir="rtl" className="selectable truncate px-3 pt-1.75 text-left font-mono text-code text-fg-subtle"><bdi>{project.path}</bdi></p>
               </div>
             </div>
             {choosing && (
               <div className="mt-4">
-                <Segmented
+                <Segmented<Panel>
                   wide label={t("project.avatarKind")} value={panel} disabled={disabled}
-                  options={KINDS.filter((kind) => rich || kind === "icon" || kind === "emoji").map((kind) => ({ value: kind, label: t(`project.kind.${kind}`) }))}
-                  onChange={(kind) => change({ kind })}
+                  options={KINDS.filter(kind => rich || kind !== "custom").map(kind => ({ value: kind, label: t(`project.kind.${kind}`) }))}
+                  onChange={setTab}
                 />
-                <div className="mb-3 h-52 pt-3">
-                  {panel === "text" && (
+                <div className="pt-3">
+                  {panel === "auto" && (
                     <>
-                      <label className={fieldRow}>
-                        <span className="shrink-0 text-fg-subtle">{t("project.text")}</span>
-                        <input
-                          value={look.text} placeholder={initials(shownName)} autoComplete="off" spellCheck={false} className={fieldInput}
-                          onChange={(event) => (event.nativeEvent as InputEvent).isComposing ? change({ text: event.target.value }) : clampText(event.target.value)}
-                          onCompositionEnd={(event) => clampText(event.currentTarget.value)}
-                        />
-                      </label>
-                      <p className="mt-2 px-0.5 text-meta text-fg-subtle">{t("project.textHint", { text: initials(shownName) })}</p>
+                      <div role="group" aria-label={t("project.kind.auto")} className="grid grid-cols-9 gap-1">
+                        {candidates?.filter(item => item.icon || item.image).map(item => (
+                          <Choice key={item.source} label={labelOf(item)} on={item === selected} onPick={() => change({ kind: "auto", source: item.source })}>
+                            <img src={item.image ? imageUrl(item.image.data) : objectImage(item.icon!.name)} alt="" draggable={false} className={item.image ? "size-8 rounded-full" : "size-7 object-contain"} />
+                          </Choice>
+                        ))}
+                        <Choice label={initialsLabel} on={automatic && (source === "initials" || !selected && !candidates?.length)}
+                          onPick={() => change({ kind: "auto", source: "initials" })}>
+                          <AvatarFace name={shownName} color={avatarColor(project.path)} size="32px" />
+                        </Choice>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2 text-meta text-fg-subtle">
+                        <span className="min-w-0 flex-1 truncate" title={selected && labelOf(selected)}>
+                          {look.kind === "legacy" ? t("project.legacy") : unavailable ? t("project.autoFailed") :
+                            canInspect && !candidates ? t("project.autoLoading") :
+                            source && source !== "auto" ? source === "initials" ? initialsLabel :
+                              selected ? t("project.lockedSource", { name: labelOf(selected) }) : t("project.missingSource") :
+                            selected ? t("project.follow") + " · " + labelOf(selected) : t("project.autoHint")}
+                        </span>
+                        {source !== "auto" && <Button size="sm" variant="ghost" className="text-link"
+                          onClick={() => change({ kind: "auto", source: "auto" })}>{t("project.follow")}</Button>}
+                      </div>
                     </>
                   )}
                   {panel === "icon" && (
-                    <div className="quiet-scroll -mr-3 flex h-full flex-col gap-3 overflow-y-auto pr-3">
+                    <div className="quiet-scroll -mr-3 flex h-52 flex-col gap-3 overflow-y-auto pr-3">
                       {manifest.projects.map(({ items, ...group }) => (
                         <div key={group.en} role="group" aria-label={localized(group)}>
                           <p aria-hidden className="mb-1 text-meta font-semibold text-fg-subtle">{localized(group)}</p>
                           <div className="grid grid-cols-12 gap-0.5">
                             {items.map(({ name: icon, ...label }) => (
-                              <Choice key={icon} label={localized(label)} on={look.kind === "icon" && look.icon === icon} onPick={() => change({ kind: "icon", icon })}>
+                              <Choice key={icon} label={localized(label)} on={look.kind === "icon" && look.name === icon} onPick={() => change({ kind: "icon", name: icon })}>
                                 <img src={objectImage(icon)} alt="" draggable={false} className="size-6" />
                               </Choice>
                             ))}
@@ -226,25 +261,16 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
                       ))}
                     </div>
                   )}
-                  {panel === "emoji" && (
-                    <>
-                      <div role="group" aria-label={t("project.kind.emoji")} className="mb-2 grid grid-cols-12 gap-0.5">
-                        {EMOJI.map((emoji) => <Choice key={emoji} label={emoji} on={look.emoji === emoji} onPick={() => { setTyped(""); change({ emoji }); }}>{emoji}</Choice>)}
-                      </div>
-                      <label className={fieldRow}>
-                        <span className="shrink-0 text-fg-subtle">{t("project.otherEmoji")}</span>
-                        <input
-                          value={typed} placeholder={t("project.otherEmojiHint")} autoComplete="off" className={fieldInput}
-                          onChange={({ target: { value } }) => {
-                            setTyped(value);
-                            const emoji = firstEmoji(value);
-                            if (emoji) change({ emoji });
-                          }}
-                        />
-                      </label>
-                    </>
-                  )}
-                  {panel === "image" && (photo ? (
+                  {panel === "custom" && <div className="flex flex-col gap-3">
+                    <label className={fieldRow}>
+                      <span className="shrink-0 text-fg-subtle">{t("project.text")}</span>
+                      <input
+                        value={look.kind === "text" ? look.text : ""} placeholder={t("project.textHint")} autoComplete="off" spellCheck={false} className={fieldInput}
+                        onChange={event => (event.nativeEvent as InputEvent).isComposing ? change({ kind: "text", text: event.target.value }) : clampText(event.target.value)}
+                        onCompositionEnd={event => clampText(event.currentTarget.value)}
+                      />
+                    </label>
+                    {look.kind === "image" && photo ? (
                     <div className="flex items-center gap-5">
                       <CropArea {...photo} width={190} height={116} onChange={(view) => setPhoto({ ...photo, view })} />
                       <div className="min-w-0 flex-1">
@@ -267,17 +293,16 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
                       className="grid h-28 w-full place-content-center place-items-center gap-1 rounded-lg border-[1.5px] border-dashed border-fg-subtle text-fg-muted outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus"
                     >
                       <ImageIcon aria-hidden className="size-6" />
-                      <b className="font-semibold text-link">{t(saved ? "project.changeImage" : "project.pickImage")}</b>
+                      <b className="font-semibold text-link">{t(saved && !automatic ? "project.changeImage" : "project.pickImage")}</b>
                       <small className="text-meta text-fg-subtle">{t("project.dropHint")}</small>
                     </button>
-                  ))}
+                    )}
+                  </div>}
                 </div>
-                <Button
-                  variant="ghost" size="sm" className="-ml-2"
-                  onClick={() => { setPhoto(undefined); setTyped(""); picker.clearError(); setEdits({ ...edits, look: { ...lookOf(project), kind: "text", text: "" } }); }}
-                >
+                {panel !== "auto" && <Button variant="ghost" size="sm" className="-ml-2 mt-2"
+                  onClick={() => { setPhoto(undefined); picker.clearError(); change({ kind: "auto", source: "auto" }); setTab("auto"); }}>
                   {t("project.resetAvatar")}
-                </Button>
+                </Button>}
               </div>
             )}
             {picker.input}
@@ -289,7 +314,7 @@ export function EditProject({ host, project, onDone }: { host: HostState; projec
           <div className="mt-5 flex items-center gap-2">
             <span className="flex-1" />
             <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
-            <Button type="submit" variant="primary" disabled={disabled || noImage}>{t("display.save")}</Button>
+            <Button type="submit" variant="primary" disabled={disabled || invalidText}>{t(setup ? "project.add" : "display.save")}</Button>
           </div>
         </form>
       </DialogPopup>

@@ -2,6 +2,7 @@
 import type { DisplayIcon, Project } from "@tenonade/protocol";
 import { MapPinIcon } from "@/components/ui/icons.gen";
 import { t, useT } from "@/i18n";
+import { avatarColor, avatarGradient, initials } from "@/lib/project-avatar";
 import { cn } from "@/lib/cn";
 import { LOCAL_HOST, peerHostId, useApp } from "@/state/store";
 
@@ -48,10 +49,18 @@ export function HostPlace({ hostId, name, rest, className }: { hostId: string | 
   );
 }
 
-/** 单行列表里的项目：表情和图标直接显示，图片显示成小圆图，文字头像和没改过的显示文件夹。 */
-export function ProjectIcon({ project, open, className }: { project?: Pick<Project, "icon" | "avatar">; open?: boolean; className?: string }) {
+/** 单行列表里的项目：表情和图标直接显示，图片、固定首字母显示成小圆图，文字头像和未识别到图标时显示文件夹。 */
+export function ProjectIcon({ project, open, className }: { project?: Pick<Project, "icon" | "avatar" | "avatarSource"> & Partial<Pick<Project, "path" | "name">>; open?: boolean; className?: string }) {
   const { icon, avatar } = project ?? {};
   // 图片 ID 按内容算，哪台电脑上读到的都一样。
   const image = useApp((state) => avatar?.type === "image" ? Object.values(state.hosts).find(({ avatars }) => avatars[avatar.id])?.avatars[avatar.id] : undefined);
+  if (project?.avatarSource === "initials" && project.path && project.name) {
+    return <span aria-hidden className={cn("grid size-icon-toolbar shrink-0 place-items-center", className)}>
+      <span className="grid size-glyph place-items-center rounded-full leading-none font-semibold text-white"
+        style={{ background: avatarGradient(avatarColor(project.path)), fontSize: "calc(var(--tn-size-glyph) * .44)" }}>
+        {initials(project.name)}
+      </span>
+    </span>;
+  }
   return <PlaceIcon icon={avatar ? undefined : icon} image={image} fallback={open ? "folder-open" : "folder"} glyph="size-glyph" className={className} />;
 }

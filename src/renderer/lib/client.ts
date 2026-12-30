@@ -52,7 +52,7 @@ const WELCOME_TIMEOUT = 10_000;
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionImport: true,
-  attachments: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
+  attachments: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
@@ -90,7 +90,7 @@ const RESENDABLE = new Set<Command["type"]>([
   "SetGlobalDelegationTools", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
   "SetInstructionSettings", "SetProxySettings", "SavePartner", "RemovePartner", "SetFavoriteModels", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
-  "ListProjects", "ListSessions", "ListImportableSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
+  "ListProjects", "ListSessions", "ListImportableSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "PreviewProject", "ListRemoteProjects", "ListRemoteRuntimes",
   "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadSessionImage", "ReadAvatar", "ReadProjectAvatar",
   "GetSnapshot", "PreviewHandoff", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAssistSettings",
   "GetContextSettings", "GetContextStatus", "GetInstructionSettings", "GetProxySettings", "ListPartners", "GetLogStatus", "GetPluginView", "GetPluginAsset",
@@ -338,6 +338,9 @@ export class ProtocolClient {
       (!this.features.sessionImages && command.type === "ReadSessionImage") ||
       (!this.features.attachments && (command.type === "UploadAttachment" || command.type === "ReadAttachment" ||
         ((command.type === "SendTurn" || command.type === "SteerTurn") && command.attachments))) ||
+      ((!this.features.projectSetup || !this.features.projectDirectories || !this.features.projectAvatars || !this.features.displaySettings) &&
+        (command.type === "PreviewProject" || command.type === "CreateDirectory" ||
+         command.type === "AddProject" && command.settings || command.type === "UpdateProject" && command.avatarSource)) ||
       (!this.features.projectDirectories && (command.type === "ListDirectory" || (this.hostId !== LOCAL_HOST && command.type === "AddProject"))) ||
       (!this.features.pluginPanels && PANEL_COMMANDS.has(command.type)) ||
       (!this.features.usageHistory && command.type === "ListUsageRequests") ||

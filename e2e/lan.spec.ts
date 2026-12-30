@@ -271,13 +271,16 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         const add = async (name: string) => {
           await remote.getByRole("button", { name: computerName, exact: true }).hover();
           await page.getByRole("button", { name: `在 ${computerName} 上添加项目` }).click();
-          await expect(path).toHaveText(user);
-          await browse.getByRole("button", { name: "code" }).click();
+          if (name === "site") {
+            await expect(path).toHaveText(user);
+            await browse.getByRole("button", { name: "code" }).click();
+          } else await expect(path).toHaveText(join(user, "code"));
           await expect(browse.getByRole("listitem").filter({ hasText: "Git 仓库" })).toHaveCount(2);
           await shot(page, "lan-directory");
           await browse.getByRole("button", { name: new RegExp(`^${name}(?!-)`) }).click();
           await expect(path).toHaveText(join(user, "code", name));
-          await browse.getByRole("button", { name: "添加这个文件夹" }).click();
+          await browse.getByRole("button", { name: "下一步" }).click();
+          await page.getByRole("dialog").getByRole("button", { name: "添加项目", exact: true }).click();
           await expect(browse).toBeHidden();
           await expect(page.getByRole("main").getByRole("button", { name, exact: true })).toBeVisible();
         };
