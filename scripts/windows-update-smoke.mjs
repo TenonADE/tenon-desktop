@@ -2,7 +2,7 @@
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
 import { hash } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron } from "@playwright/test";
@@ -28,12 +28,16 @@ const files = () => {
 const shell = (script) => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
   "$p = Get-Process -Name Tenon -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:TENON_TEST_EXE }; " + script],
   { encoding: "utf8", env: { ...env, TENON_TEST_EXE: exe } }).trim();
-async function attempt(rollback) {
+async function attempt(mode) {
+  const rollback = mode !== "success";
   assert.ok(!stage());
   console.log("NSIS registration", shell("Get-ItemProperty -LiteralPath 'HKCU:\\Software\\3c58bdb6-2db8-5382-aa57-fb7410a07167' | Select-Object -ExpandProperty InstallLocation"));
   assert.ok(existsSync(join(dirname(exe), "Uninstall Tenon.exe")));
   writeFileSync(pkg, JSON.stringify({ ...data, version: original }));
-  const runtime = rollback ? version + "+000000000000" : data.version;
+  const runtime = mode === "mismatch" ? version + "+000000000000" : data.version;
+  const candidate = join(home, "runtime", data.version);
+  // 模拟新版本后台运行时损坏，窗口本身仍然能打开。
+  if (mode === "broken") mkdirSync(candidate, { recursive: true });
   const app = await _electron.launch({ executablePath: exe, args: ["--user-data-dir=" + join(home, "profile")], env, timeout: 60000 });
   const page = await app.firstWindow({ timeout: 45000 });
   await page.waitForFunction(() => !!window.tenon);
@@ -56,10 +60,24 @@ async function attempt(rollback) {
   // Windows 下 Playwright 通过 cmd 启动 Electron，子进程持有管道时 close 会晚于主进程退出。
   // 核对真正的 Electron PID 和换包事务，不等待整个进程树关闭。
   const pid = await app.evaluate(() => process.pid);
-  console.log("Starting Windows update from PID", pid, rollback ? "(rollback)" : "(success)");
-  const result = await page.evaluate(v => window.tenon.updates({ action: "app", version: v }), version).catch(error => {
+  console.log("Starting Windows update from PID", pid, mode);
+  const update = () => page.evaluate(v => window.tenon.updates({ action: "app", version: v }), version).catch(error => {
     if (!/closed|destroyed/i.test(error.message)) throw error;
   });
+  if (mode === "mismatch") {
+    for (const relative of ["用户笔记.txt", "resources/daemon/notes.txt"]) {
+      const extra = join(dirname(exe), relative);
+      writeFileSync(extra, "keep me", { flag: "wx" });
+      const blocked = await update();
+      assert.ok(blocked?.error, "An installation with user files must never be replaced");
+      assert.equal(readFileSync(extra, "utf8"), "keep me");
+      assert.ok(!stage());
+      assert.equal(await app.evaluate(() => process.pid), pid);
+      rmSync(extra);
+    }
+    console.log("Refused to replace user files at the root and inside the installation");
+  }
+  const result = await update();
   assert.equal(result?.error, undefined);
   console.log("Update handed off", files());
   for (let i = 0; i < 300; i++) {
@@ -81,7 +99,15 @@ async function attempt(rollback) {
   assert.equal(JSON.parse(readFileSync(pkg)).version, rollback ? original : data.version);
   assert.ok(shell("$p.Id"), "The application did not restart");
   assert.ok(existsSync(join(home, "data/tenon.db")));
-  console.log(rollback ? "Windows installer version mismatch rolled back" : "Windows update restarted and acknowledged the verified version");
+  if (mode === "broken") {
+    assert.equal(readFileSync(join(home, "runtime/current"), "utf8"), original);
+    rmSync(candidate, { recursive: true });
+    console.log("Windows rolled back after the new daemon failed to start");
+  } else if (rollback) console.log("Windows installer version mismatch rolled back");
+  else {
+    assert.equal(readFileSync(join(home, "runtime/current"), "utf8"), data.version);
+    console.log("Windows update restarted and acknowledged the verified version");
+  }
   shell("$p | Stop-Process -Force");
   await delay(2000);
 }
@@ -99,8 +125,9 @@ async function interrupted() {
   console.log("Windows recovery restored the installation after interrupted replacement");
 }
 try {
-  await attempt(true);
-  await attempt(false);
+  await attempt("mismatch");
+  await attempt("broken");
+  await attempt("success");
   await interrupted();
 } finally {
   shell("$p | Stop-Process -Force -ErrorAction SilentlyContinue");
