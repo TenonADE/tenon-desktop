@@ -58,13 +58,13 @@ function Row({ item, group, scope: { hostId, sessionId, view, actions } }: { ite
           className="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left outline-none enabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
         >
           <ProjectMark project={project} image={avatar} harness={harness} size="var(--tn-size-avatar-medium)" />
-          <span className={cn("flex min-w-0 flex-1 flex-col gap-px", own.length > 0 && "group-focus-within/item:pr-20 group-hover/item:pr-20")}>
-            <span className="flex items-center group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12">
+          <span className="flex min-w-0 flex-1 flex-col gap-px">
+            <span className={cn("flex items-center group-data-actions/row:group-hover/row:pr-12 group-data-actions/row:group-has-focus-visible/row:pr-12 group-data-open/row:pr-12", own.length > 0 && "group-focus-within/item:pr-24 group-hover/item:pr-24")}>
               <span title={title} className={cn("min-w-0 flex-1 truncate font-semibold", group === "finished" ? "text-fg-body" : "text-fg")}>{title}</span>
               {updatedAt !== undefined && <time dateTime={new Date(updatedAt).toISOString()} className={cn(rowEnd, yieldToActions, own.length > 0 && "group-focus-within/item:hidden group-hover/item:hidden")}>{clock(updatedAt, now)}</time>}
             </span>
             {(state || text) && (
-              <span className={cn("line-clamp-2 text-meta wrap-break-word", needs ? "text-status-waiting" : "text-fg-muted")}>
+              <span className={cn("line-clamp-2 text-meta wrap-break-word", own.length > 0 && "pr-24", needs ? "text-status-waiting" : "text-fg-muted")}>
                 {state && <span className={tone && TONE[tone]}>{state}</span>}{state && text && " · "}{text}
               </span>
             )}
@@ -78,9 +78,10 @@ function Row({ item, group, scope: { hostId, sessionId, view, actions } }: { ite
           </span>
         </button>
       </TaskActions>
+      {/* 第二行一直给按钮留位置，悬停时不会换行把这一行顶高。 */}
       {own.length > 0 && (
         <div className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1 opacity-0 group-focus-within/item:opacity-100 group-hover/item:opacity-100">
-          {own.map((action) => <ActionButton key={action.id} hostId={hostId} target={{ ...view, itemId: item.id }} action={action} />)}
+          {own.map((action) => <ActionButton key={action.id} hostId={hostId} subject={title} target={{ ...view, itemId: item.id }} action={action} />)}
         </div>
       )}
     </li>

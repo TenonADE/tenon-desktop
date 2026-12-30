@@ -16,8 +16,9 @@ const icons = {
   delegation: PaperPlaneTiltIcon, legacy: ActivityDots,
 };
 const icon = "size-icon shrink-0 text-status-background";
-const line = "flex min-h-8 min-w-0 items-center gap-2 px-2 text-meta text-fg-muted";
-const clickable = "rounded-lg hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus";
+/** 托盘顶上的一行：后台任务和没开始的任务。 */
+export const line = "flex min-h-7 min-w-0 items-center gap-2 px-2 text-meta text-fg-muted";
+export const clickable = "rounded-lg hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus";
 
 export function BackgroundBar({ id }: { id: string }) {
   const session = useSlice(id, slice => slice.session);

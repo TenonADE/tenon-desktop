@@ -562,8 +562,8 @@ const superAgent: PluginManifest = {
         { id: "note", title: "备注", type: "text" },
       ],
     }, {
-      id: "cancel", title: { zh: "不做了", en: "Drop task" }, item: true, fields: [],
-      confirm: { zh: "Domo 不再处理这件事，记录留在“已结束”里。", en: "Domo stops working on this. It stays under Finished." },
+      id: "cancel", title: { zh: "取消任务", en: "Cancel task" }, item: true, fields: [],
+      confirm: { zh: "Domo 将不再处理，记录移至“已结束”。", en: "Domo will stop working on it. The record moves to Finished." },
     }],
     panels: [{ id: "board", title: { zh: "任务面板", en: "Task board" }, icon: "list", kind: "native", requires: "session" }],
   },

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { openSession } from "@/state/actions";
-import { boardOf, listContent, openPanel, openTarget } from "@/state/panels";
+import { boardOf, listContent, openTarget } from "@/state/panels";
 import { agentBehind, needText, pendingItem, selectNeed, sessionLive, sessionTitle, useApp, type AppState } from "@/state/store";
 import { ApprovalRequest, DelegationRequest, Where } from "./request-dock";
 import { WaitDot } from "./row";
@@ -18,23 +18,6 @@ function boardContent(state: AppState, agentId: string) {
   const hostId = state.sessions[agentId]?.hostId;
   const board = boardOf(state, agentId);
   return hostId && board && listContent(state, hostId, { pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: agentId }) || undefined;
-}
-
-/** 输入框上方的一行：记下但没开始的有几件，等用户决定的有几件。点开任务面板。 */
-export function LedgerLine({ agentId }: { agentId: string }) {
-  const t = useT();
-  const board = useApp(useShallow((state) => boardOf(state, agentId)));
-  const count = (group: string) => (state: AppState) => boardContent(state, agentId)?.items.filter((item) => item.group === group).length ?? 0;
-  const todo = useApp(count("todo")), needs = useApp(count("needs"));
-  if (!board || !todo) return null;
-  const text = [t("domo.unstarted", { count: todo }), needs && t("domo.waiting", { count: needs })].filter(Boolean).join(t("domo.sep"));
-  return (
-    <div className="tn-col shrink-0">
-      <div className="tn-lane pb-1">
-        <Button size="sm" variant="ghost" className="text-meta text-fg-muted" onClick={() => openPanel(board.plugin.manifest.id, board.panel.id)}>{text}<CaretRightIcon /></Button>
-      </div>
-    </div>
-  );
 }
 
 /** 任务面板上等用户的事里，所在的电脑还没连上、本机读不到那个任务的。 */
