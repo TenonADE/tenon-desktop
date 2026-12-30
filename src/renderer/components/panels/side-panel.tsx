@@ -141,8 +141,10 @@ function ProjectBar({ place, tab, onSwitch }: { place: Place; tab: PluginTab; on
         </MenuTrigger>
         <MenuPopup>
           <MenuRadioGroup value={tab.projectId ?? ""} onValueChange={(id: string) => onSwitch(id || undefined)}>
-            {managed.map((item) => <MenuRadioItem key={item.id} value={item.id} closeOnClick>{item.name}</MenuRadioItem>)}
-            {own && <MenuRadioItem value="" closeOnClick>{t("panels.ownFolder")}</MenuRadioItem>}
+            {managed.map((item) => <MenuRadioItem key={item.id} value={item.id} closeOnClick>
+              <ProjectIcon project={item} className="size-icon" /><span className="truncate">{item.name}</span>
+            </MenuRadioItem>)}
+            {own && <MenuRadioItem value="" closeOnClick><ProjectIcon className="size-icon" />{t("panels.ownFolder")}</MenuRadioItem>}
           </MenuRadioGroup>
         </MenuPopup>
       </Menu>

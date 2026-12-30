@@ -2,10 +2,10 @@ import type { DisplayIcon, Project } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { emptySlice } from "@/state/session-reducer";
-import { displayLocked, useApp } from "@/state/store";
+import { displayLocked, managedEntries, managedName, managedProjects, useApp } from "@/state/store";
 import manifest from "@/assets/objects/manifest.json";
 import { TaskAvatar } from "./project-avatar";
-import { AvatarFace, objectImage, ProjectIcon } from "./ui/place-icons";
+import { AvatarFace, ManagedProjectIcon, objectImage, ProjectIcon } from "./ui/place-icons";
 
 const html = (icon?: DisplayIcon) => renderToStaticMarkup(<ProjectIcon project={icon && { icon }} />);
 
@@ -34,6 +34,49 @@ it("不认识的图标显示默认图标，文字和首字母使用小圆图", (
   const letters = renderToStaticMarkup(<ProjectIcon project={{ avatar: { type: "text", text: "天" }, letterColor: "violet" }} />);
   expect(letters).toContain("天");
   expect(letters).toContain("--tn-avatar-violet-from");
+});
+
+it("固定的产品或技术栈来源丢失时单行暂用首字母，跟随推荐没有候选仍用文件夹", () => {
+  const row = (avatarSource: string, icon?: DisplayIcon) =>
+    renderToStaticMarkup(<ProjectIcon project={{ name: "tenon", avatarSource, icon }} />);
+  expect(row("desktop/icon.png")).toContain(">Te<");
+  expect(row("stack-python")).toContain(">Te<");
+  expect(row("stack-python", { type: "builtin", name: "stack-python" })).toContain('data-object="stack-python"');
+  expect(row("auto")).toBe(html());
+});
+
+it("Domo 和话题按绑定电脑和项目取图标，未配对不借用同名项目，面板只收到本机目录", ({ onTestFinished }) => {
+  const state = useApp.getInitialState();
+  const { hosts, sessions } = state;
+  onTestFinished(() => { Object.assign(state, { hosts, sessions }); });
+  const project = (name: string): Project => ({
+    type: "Project", id: "p", deviceId: name, name: "tenon", path: "/tenon", icon: { type: "builtin", name },
+  });
+  state.hosts = {
+    local: { ...hosts.local, projects: [project("document")], plugins: [{
+      type: "PluginInfo", enabled: true, status: "running",
+      manifest: { id: "super-agent", name: "Domo", version: "1", api: 1, entry: "main.mjs", contributes: { coordinator: true } },
+    }] },
+    other: { ...hosts.local, id: "other", projects: [project("cube")] },
+  };
+  const session = {
+    type: "Session", id: "main", projectId: "scratch", runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {},
+  } as const;
+  state.sessions = {
+    main: { ...emptySlice("main"), session: { ...session, plugins: [{
+      pluginId: "super-agent", projectIds: ["p"],
+      remoteProjects: [{ peerId: "other", projectId: "p", name: "tenon" }, { peerId: "missing", projectId: "p" }],
+    }] } },
+    topic: { ...emptySlice("topic"), session: { ...session, id: "topic", topicOf: "main" } },
+  };
+  const entries = managedEntries(state, "topic")!;
+  expect(entries).toEqual(managedEntries(state, "main"));
+  expect(entries.map(managedName)).toEqual(["tenon", "tenon", "p"]);
+  expect(managedProjects(state, "topic")).toEqual([state.hosts.local.projects[0]]);
+  const icons = entries.map((item) => renderToStaticMarkup(<ManagedProjectIcon project={item} />));
+  expect(icons[0]).toContain('data-object="document"');
+  expect(icons[1]).toContain('data-object="cube"');
+  expect(icons[2]).toContain(objectImage("folder")!);
 });
 
 it("头像里不认识的图标和没选过一样显示字母", () => {

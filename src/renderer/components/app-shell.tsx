@@ -100,7 +100,7 @@ function Header() {
           <div data-head className="flex min-w-0 flex-1 items-center gap-2.5 @max-[320px]:pl-2.5">
             {/* 右侧边栏并排、侧栏收起时最窄，头像让位给标题。 */}
             <span className="flex shrink-0 @max-[320px]:hidden">
-              {selectedId ? agent ? <AgentMark id={selectedId} size="34px" /> : <TaskAvatar id={selectedId} size="34px" /> : <TaskAvatar id={topicOf!} size="34px" />}
+              {selectedId && agent ? <AgentMark id={selectedId} size="var(--tn-size-avatar)" /> : <TaskAvatar id={selectedId ?? topicOf!} />}
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="flex min-w-0 items-center gap-2">

@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import { startAddProject } from "@/components/computers/directory-dialog";
 import { useComputers } from "@/components/computers/use-computers";
 import { Menu, MenuCheckboxItem, MenuLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
-import { HostIcon, LocalMark, localNote, ProjectIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark, localNote, ManagedProjectIcon, PeerProjectIcon, ProjectIcon } from "@/components/ui/place-icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { toastManager } from "@/components/ui/toast";
 import { t as translate, useT } from "@/i18n";
@@ -13,7 +13,7 @@ import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote }
 import { inputKey, newDraft, setDraft } from "@/state/actions";
 import { DRAFT, setInput } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { composerHost, managedNames, sessionHost, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
+import { composerHost, managedEntries, managedName, sessionHost, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
 import { useDraftCreating } from "./creating";
 import { Popover, PopoverPopup, PopoverTrigger } from "./popover";
 import { SearchList } from "./search-list";
@@ -106,13 +106,14 @@ const managedLabel = (names: string[]) => names.length > 1 ? translate("composer
 export function TaskProject() {
   const t = useT();
   const project = useApp((state) => state.selectedId ? sessionProject(state, state.selectedId) : undefined);
-  const managed = useApp(useShallow((state) => managedNames(state)));
+  const managed = useApp(useShallow((state) => managedEntries(state)));
   if (managed) {
     if (!managed.length) return null;
+    const names = managed.map(managedName);
     return (
-      <span aria-label={t("composer.managed")} role="group" title={managed.join(t("common.listSep"))} className={stripClass}>
-        <ProjectIcon className="size-icon" />
-        <span className="truncate">{managedLabel(managed)}</span>
+      <span aria-label={t("composer.managed")} role="group" title={names.join(t("common.listSep"))} className={stripClass}>
+        <ManagedProjectIcon project={managed[0]} />
+        <span className="truncate">{managedLabel(names)}</span>
       </span>
     );
   }
@@ -126,10 +127,10 @@ export function TaskProject() {
   );
 }
 
-function ProjectButton({ label, project, none }: { label: string; project?: Project; none?: boolean }) {
+function ProjectButton({ label, project, none }: { label: string; project?: Project | ManagedRemoteProject; none?: boolean }) {
   return (
     <>
-      {none ? <ChatCircleIcon /> : <ProjectIcon project={project} className="size-icon" />}
+      {none ? <ChatCircleIcon /> : <ManagedProjectIcon project={project} />}
       <span className="max-w-48 truncate">{label}</span>
       <CaretDownIcon className="size-icon-sm!" />
     </>
@@ -153,7 +154,10 @@ export function ProjectPicker() {
       <PopoverPopup aria-label={t("composer.project")} className="flex max-h-[min(18rem,var(--available-height))] w-70 flex-col overflow-hidden">
         <SearchList
           label={t("composer.project")} placeholder={t("input.searchProject")} empty={t("input.noProjectMatches")} value={draft.projectId ?? (none ? "" : undefined)}
-          items={[{ id: "", name: t("sessions.noProject"), detail: t("composer.noProjectHint") }, ...projects.map(({ id, name, path }) => ({ id, name, detail: path }))]}
+          items={[
+            { id: "", name: t("sessions.noProject"), detail: t("composer.noProjectHint"), icon: <ChatCircleIcon className="size-icon shrink-0" /> },
+            ...projects.map(project => ({ id: project.id, name: project.name, detail: project.path, icon: <ProjectIcon project={project} className="size-icon" /> })),
+          ]}
           onPick={(projectId) => {
             setDraft({ projectId: projectId || null });
             setOpen(false);
@@ -185,11 +189,12 @@ export function ManagedProjectPicker(props: Managed) {
   const t = useT();
   const { hostId, projectIds, remoteProjects } = props;
   const projects = useApp((state) => state.hosts[hostId]!.projects).filter(({ id }) => projectIds.includes(id));
-  const names = [...projects.map(({ name }) => name), ...remoteProjects.map(({ name, projectId }) => name ?? projectId)];
+  const managed = [...projects, ...remoteProjects];
+  const names = managed.map(managedName);
   return (
     <ManagedProjectMenu {...props} align="end">
       <MenuTrigger render={<ToolButton />} aria-description={t("composer.managed")} title={names.join(t("common.listSep")) || undefined}>
-        <ProjectButton label={managedLabel(names) ?? t("common.unselected")} />
+        <ProjectButton label={managedLabel(names) ?? t("common.unselected")} project={managed[0]} />
       </MenuTrigger>
     </ManagedProjectMenu>
   );
@@ -211,7 +216,7 @@ export function ManagedProjectMenu({ hostId, sessionId, projectIds, remoteProjec
         {projects.map((project) => (
           <MenuCheckboxItem key={project.id} title={project.path} checked={projectIds.includes(project.id)} closeOnClick={false} disabled={disabled}
             onCheckedChange={(checked) => onChange(checked ? [...projectIds, project.id] : projectIds.filter((id) => id !== project.id), remoteProjects)}>
-            {project.name}
+            <ProjectIcon project={project} className="size-icon" /><span className="truncate">{project.name}</span>
           </MenuCheckboxItem>
         ))}
         {!projects.length && <p className="px-2 pb-1.5 text-fg-muted">{t("agent.noProjects")}</p>}
@@ -226,7 +231,7 @@ export function ManagedProjectMenu({ hostId, sessionId, projectIds, remoteProjec
                 return (
                   <MenuCheckboxItem key={project.id} title={project.id} checked={checked} closeOnClick={false} disabled={disabled || (!checked && !!project.unavailable)}
                     onCheckedChange={(on) => onChange(projectIds, toggleRemote(remoteProjects, { peerId, projectId: project.id, name: project.name, computer: name }, on))}>
-                    {project.name}
+                    <PeerProjectIcon peerId={peerId} projectId={project.id} /><span className="truncate">{project.name}</span>
                     {!note && project.unavailable && <span className="text-meta text-fg-subtle">{projectNote(project)}</span>}
                   </MenuCheckboxItem>
                 );

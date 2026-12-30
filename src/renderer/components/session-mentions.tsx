@@ -19,7 +19,7 @@ import { removeMention, splitMentions } from "@/lib/text";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
 import { setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedNames, peerHostName, titleOf, useApp, type AppState } from "@/state/store";
+import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostName, titleOf, useApp, type AppState } from "@/state/store";
 import { joinList, useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
@@ -47,7 +47,7 @@ export function mentionable(sessions: Session[], projectId?: string | null): Ses
 function whereIs(state: AppState, id: string): string {
   const from = agentBehind(state, id) ?? dispatcherOf(state, id)?.id;
   const more = from ? dispatchedBy(state, id, from)
-    : !state.sessions[id]?.session?.topicOf && joinList(managedNames(state, id) ?? []);
+    : !state.sessions[id]?.session?.topicOf && joinList(managedEntries(state, id)?.map(managedName) ?? []);
   return [belongsTo(state, id), more].filter(Boolean).join(" · ");
 }
 

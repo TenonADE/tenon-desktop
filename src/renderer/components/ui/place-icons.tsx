@@ -1,5 +1,5 @@
 // 电脑和项目的图标：用户选的表情或彩色图标，没选时是电脑和文件夹图标。规则见 ../design/SPEC.md 的“图标”。
-import type { DisplayIcon, Project, ProjectAvatarShape, ProjectLetterColor } from "@tenonade/protocol";
+import type { DisplayIcon, ManagedRemoteProject, Project, ProjectAvatarShape, ProjectLetterColor } from "@tenonade/protocol";
 import type { CSSProperties } from "react";
 import { ChatCircleIcon, MapPinIcon } from "@/components/ui/icons.gen";
 import { t, useT } from "@/i18n";
@@ -111,11 +111,25 @@ export function ProjectIcon({ project, open, className }: { project?: IconProjec
   const { icon, avatar } = project ?? {};
   // 图片 ID 按内容算，哪台电脑上读到的都一样。
   const image = useApp((state) => avatar?.type === "image" ? Object.values(state.hosts).find(({ avatars }) => avatars[avatar.id])?.avatars[avatar.id] : undefined);
-  if (project && (image || avatar?.type === "text" || project.avatarSource === "initials")) {
+  // 跟随推荐未命中时仍画文件夹。用户固定的来源暂时失效时，用项目名首字母。
+  const initialsOnly = project?.avatarSource && project.avatarSource !== "auto" && !avatar && !icon;
+  if (project && (image || avatar?.type === "text" || initialsOnly)) {
     return <span aria-hidden className={cn("grid size-icon-toolbar shrink-0 place-items-center", className)}>
       <AvatarFace name={project.name ?? ""} color={project.letterColor ?? avatarColor(project.path ?? "")} size="var(--tn-size-glyph)"
         avatar={avatar} image={image} product={!!project.avatarSource} imageBackground={project.imageBackground} />
     </span>;
   }
   return <PlaceIcon icon={avatar ? undefined : icon} fallback={open ? "folder-open" : "folder"} glyph="size-glyph" className={className} />;
+}
+
+/** 仅用已连接电脑的项目缓存。Domo 认识、当前客户端没有配对的电脑仍显示文件夹。 */
+export function PeerProjectIcon({ peerId, projectId }: { peerId: string; projectId: string }) {
+  const project = useApp((state) => state.hosts[peerHostId(state, peerId)]?.projects.find(({ id }) => id === projectId));
+  return <ProjectIcon project={project} className="size-icon" />;
+}
+
+export function ManagedProjectIcon({ project }: { project?: Project | ManagedRemoteProject }) {
+  return project && "peerId" in project
+    ? <PeerProjectIcon {...project} />
+    : <ProjectIcon project={project} className="size-icon" />;
 }

@@ -12,7 +12,7 @@ import { delegationName, delegationStatus } from "@/components/thread/delegation
 import { PlanSteps, usePlan } from "@/components/thread/plan-steps";
 import { feed, Fold, useAwaiting, useFileRoots } from "@/components/thread/scope";
 import { DiffCount } from "@/components/thread/sections";
-import { HostIcon, LocalMark, ProjectIcon } from "@/components/ui/place-icons";
+import { HostIcon, LocalMark, ManagedProjectIcon, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -24,7 +24,7 @@ import { fileChanges, firstLine, stepDetail, type FileChange } from "@/lib/steps
 import { openDelegation, openSession } from "@/state/actions";
 import { openTarget } from "@/state/panels";
 import { toggleFolded, useShell } from "@/state/shell";
-import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, managedNames, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useSlice } from "@/state/store";
+import { delegationRuntimeLabel, LOCAL_HOST, peerHostId, managedEntries, managedName, sessionHost, sessionProject, isScratch, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useSlice } from "@/state/store";
 
 const PREVIEW = 5;
 const NO_ITEMS: never[] = [];
@@ -105,17 +105,24 @@ function Info({ sessionId }: { sessionId: string }) {
   const workspace = session?.workspace ?? project?.repository;
   const directory = session?.workspace?.path ?? project?.path;
   const scratch = isScratch(project);
-  const managed = useApp((state) => managedNames(state)?.join(t("common.listSep"))) || undefined;
+  const managed = useApp(useShallow((state) => managedEntries(state, sessionId)));
   return (
     <Section id="info" title={t("overview.info")}>
-      {project && directory && (
+      {managed?.map((entry) => (
+        <Row key={"id" in entry ? entry.id : `${entry.peerId}/${entry.projectId}`}
+          icon={<ManagedProjectIcon project={entry} />} label={t("composer.managed")}
+          title={"id" in entry ? entry.path : entry.computer}>
+          {managedName(entry)}
+        </Row>
+      ))}
+      {project && directory && (!managed?.length || local) && (
         <Row
           icon={<ProjectIcon project={project} className="size-icon" />}
-          label={t(local ? "overview.openFolder" : managed ? "composer.managed" : "overview.project")} title={directory}
+          label={t(local ? "overview.openFolder" : "overview.project")} title={directory}
           onClick={local ? () => void openFolder(directory) : undefined}
           value={local && <ArrowSquareOutIcon aria-hidden className="size-icon-sm" />}
         >
-          {managed ?? (scratch ? t("sessions.noProject") : project.name)}
+          {managed?.length ? t("app.superAgent") : scratch ? t("sessions.noProject") : project.name}
         </Row>
       )}
       {workspace?.worktree && workspace.branch && (
