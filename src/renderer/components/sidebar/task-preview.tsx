@@ -1,11 +1,13 @@
 // 指针在任务行上停留后出现的预览卡。整个列表共用一张，换行时只换内容。
 import { PreviewCard } from "@base-ui/react/preview-card";
+import { useEffect } from "react";
 import { CheckCircleIcon, CircleDashedIcon } from "@/components/ui/icons.gen";
 import { HarnessMark } from "@/components/harness-mark";
 import { HostIcon, HostPlace } from "@/components/ui/place-icons";
 import { useT } from "@/i18n";
 import { excerpt } from "@/lib/text";
-import { belongsTo, sessionHost, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useRowStatus, useSlice } from "@/state/store";
+import { watchSession } from "@/state/actions";
+import { belongsTo, readSlice, sessionHost, sessionRuntime, sessionRuntimeLabel, titleOf, useApp, useRowStatus, useSlice } from "@/state/store";
 import { CacheInfo } from "./task-cache";
 import { StatusMark, statusLabels } from "./status-slot";
 
@@ -14,7 +16,7 @@ export const previewHandle = PreviewCard.createHandle<string>();
 function Status({ id }: { id: string }) {
   const t = useT();
   const status = useRowStatus(id);
-  const done = useSlice(id, (slice) => slice.lastTurn !== undefined);
+  const done = useApp(state => !!readSlice(state, id)?.lastTurn);
   if (status !== "idle") {
     return <><span className="flex w-4 justify-center"><StatusMark status={status} /></span>{t(statusLabels[status])}</>;
   }
@@ -24,6 +26,7 @@ function Status({ id }: { id: string }) {
 function Preview({ id }: { id: string }) {
   const session = useSlice(id, (slice) => slice.session);
   const hostId = useApp((state) => sessionHost(state, id)?.id);
+  useEffect(() => hostId ? watchSession(id, hostId) : undefined, [hostId, id]);
   const computer = useApp((state) => sessionHost(state, id)?.name);
   const place = useApp((state) => belongsTo(state, id));
   const agent = useApp((state) => sessionRuntimeLabel(state, id));

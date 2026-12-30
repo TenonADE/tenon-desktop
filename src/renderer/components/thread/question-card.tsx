@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cardFieldClass, inputClass } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { answerQuestion, skipQuestion } from "@/state/actions";
-import { answeredElsewhere, sessionHost, sessionOnline, useApp } from "@/state/store";
+import { answeredElsewhere, sessionHost, sessionLive, useApp } from "@/state/store";
 import { useT } from "@/i18n";
 import { elicitationAnswer } from "./elicitation-card";
 import { cardClass, IconChip, OpenCaret, openRowClass, WaitingRow } from "./row";
@@ -26,7 +26,7 @@ export function SkipQuestionButton({ sessionId, id }: { sessionId: string; id: s
   const t = useT();
   const [busy, setBusy] = useState(false);
   const supported = useApp(state => sessionHost(state, sessionId)?.features.questionSkipping);
-  const online = useApp(state => sessionOnline(state, sessionId));
+  const online = useApp(state => sessionLive(state, sessionId));
   if (!supported) return null;
   return (
     <Button size="sm" variant="ghost" className="-my-1 ml-auto text-fg-muted" disabled={busy || !online} onClick={async () => {

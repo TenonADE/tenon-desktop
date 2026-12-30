@@ -29,6 +29,7 @@ export const Channels = {
   hostsSaveRoutes: "desktop:hosts:save-routes",
   hostsRemove: "desktop:hosts:remove",
   hostsChanged: "desktop:hosts:changed",
+  cache: "desktop:cache:access",
   /** 选本地目录，例如安装插件。取消时返回 null。 */
   dialogPickDirectory: "desktop:dialog:pick-directory",
   /** 在访达或资源管理器里打开本机的文件夹。 */
@@ -100,6 +101,13 @@ export type TransportOpenResult = { ok: true } | { ok: false; error: string; fai
 export const LOCAL_HOST = "local";
 // WSL 环境按发行版和 Linux 数据目录的设备 ID 区分，和配对电脑的公钥分开。
 export const isWsl = (id: string) => id.startsWith("wsl:");
+
+/** 缓存文件名只由主进程生成。正文与续传位置共用一份快照。 */
+export type CacheEntry = "list" | "usage" | { sessionId: string };
+export type CacheRequest =
+  | { hostId: string; entry: CacheEntry; write?: string }
+  | { hostId: string; keep: string[] }
+  | { hostId: string; forget: true };
 
 export interface HostInfo {
   id: string;
@@ -206,6 +214,7 @@ export interface SessionNotification {
 }
 
 export interface DesktopBridge {
+  cache(request: CacheRequest): Promise<string | undefined>;
   notify(notice: SessionNotification): void;
   onNotificationClick(listener: (sessionId: string, hostId: string) => void): void;
   /** null 关闭通知，0 只清空角标，仍然接收通知。 */

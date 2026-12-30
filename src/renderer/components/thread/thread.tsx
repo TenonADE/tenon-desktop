@@ -6,7 +6,9 @@ import { cn } from "@/lib/cn";
 import { cardRowId, type ThreadItem } from "@/lib/group-timeline";
 import { escapeRegExp } from "@/lib/text";
 import { Button } from "@/components/ui/button";
-import { loadEarlier, revealed } from "@/state/actions";
+import { loadEarlier, revealed, watchSession } from "@/state/actions";
+import { connections } from "@/state/connections";
+import type { ReadingPosition } from "@/state/chat-cache";
 import { askedBatch } from "@/state/outbox";
 import { isBlank } from "@/state/session-reducer";
 import { sessionOnline, useApp, useReadAtEnd, useSlice } from "@/state/store";
@@ -60,8 +62,8 @@ function markFound(range: Range): void {
   }, FOUND_MS);
 }
 
-/** 每个对话上次看到哪里：视口里第一行，和它已经滚出顶边多少。停在末尾的不记。只在本次运行有效。 */
-const positions = new Map<string, { key: string; offset: number; leftAt: readonly SessionItem[] }>();
+/** 仅用来判断离开底部后有没有新消息，翻出旧页不算新消息。 */
+const tails = new WeakMap<ReadingPosition, SessionItem>();
 
 /** 在一条消息里找 text 第一次出现的位置，不分大小写。 */
 function rangeOf(root: Element, text: string): Range | undefined {
@@ -102,7 +104,7 @@ interface Edges {
   start: boolean;
   end: boolean;
   /** 离开底部时消息流的内容，之后有变化就提示有新内容。 */
-  leftAt?: readonly SessionItem[];
+  leftAt?: SessionItem;
   /** 视口里正在看的是第几轮。 */
   turn: number;
   /** 等待回答的提问卡不在视口里时，它在哪一边。 */
@@ -111,17 +113,33 @@ interface Edges {
 
 /** 消息流：虚拟列表，默认贴底，再打开时回到上次看到的地方；往上翻后不再跟随，出现“回到底部”。断线时内容置灰，仍可翻看和复制。 */
 export function Thread({ sessionId }: { sessionId: string }) {
+  // 等磁盘或首屏到达再挂载列表，让起始滚动位置和首批行同时生效。
+  const ready = useSlice(sessionId, slice => !!slice.cursor || slice.stream === "live");
+  if (!ready) return <div className="relative min-h-0 flex-1"><Blank sessionId={sessionId} /></div>;
+  return <Timeline sessionId={sessionId} />;
+}
+
+function Timeline({ sessionId }: { sessionId: string }) {
   const t = useT();
+  const hostId = useSlice(sessionId, slice => slice.hostId)!;
+  const cache = connections.get(hostId)?.cache;
+  const live = useSlice(sessionId, slice => slice.stream === "live");
+  const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
   const { entries, items, turns, places } = useRows(sessionId);
   const activeTurnId = useSlice(sessionId, (slice) => slice.activeTurnId);
   const earlier = useSlice(sessionId, (slice) => slice.before);
   const loading = useSlice(sessionId, (slice) => slice.loadingHistory);
+  const failed = useSlice(sessionId, slice => slice.historyFailed);
   const topic = useSlice(sessionId, (slice) => !!slice.session?.topicOf);
   const online = useApp((state) => sessionOnline(state, sessionId));
   // 从别的对话分出时，展开的前文接在自己的内容上面。
   const from = useForkedFrom(sessionId);
   const forkKey = `fork:${sessionId}`;
   const showHistory = useOpenedRow(sessionId, forkKey) && !!from;
+  const source = showHistory ? from.sessionId : undefined;
+  useEffect(() => source ? watchSession(source, hostId) : undefined, [hostId, source]);
+  const pageId = source ?? sessionId;
+  const canLoad = useSlice(pageId, slice => slice.stream === "live" && !!slice.before && !slice.loadingHistory && !slice.historyFailed);
   const history = useRows(showHistory ? from.sessionId : "", from?.at);
   const before = history.items.length;
   const rows = useMemo(() => before > 0 ? [...history.items, ...items] : items, [before, history.items, items]);
@@ -133,10 +151,13 @@ export function Thread({ sessionId }: { sessionId: string }) {
 
   const list = useRef<LegendListRef>(null);
   const [saved] = useState(() => {
-    const position = positions.get(sessionId);
-    const index = rows.findIndex(({ id }) => id === position?.key);
-    return position && index >= 0 ? { index, ...position } : undefined;
+    const position = cache?.positions[sessionId];
+    if (!position || target) return;
+    const index = rows.findIndex(({ id }) => id === position.key);
+    return { index, leftAt: tails.get(position) ?? entries.at(-1), ...position };
   });
+  const [restoring, setRestoring] = useState(!!saved && saved.index < 0);
+  if (restoring && (target || (!earlier && !rows.some(row => row.id === saved?.key)))) setRestoring(false);
   const [edges, setEdges] = useState<Edges>({ start: !saved, end: !saved, turn: 0, ...(saved && { leftAt: saved.leftAt }) });
   const latest = useRef({ entries, items, turns, batchId });
   useEffect(() => {
@@ -152,8 +173,16 @@ export function Thread({ sessionId }: { sessionId: string }) {
     const { entries: now, turns: marks, batchId: waiting } = latest.current;
     const start = state.scroll <= 1;
     const end = state.distanceFromEnd <= AWAY;
-    if (end) positions.delete(sessionId);
-    else positions.set(sessionId, { ...anchor, leftAt: positions.get(sessionId)?.leftAt ?? now });
+    if (cache && !target && !restoring) {
+      const previous = cache.positions[sessionId];
+      if (end && previous) {
+        cache.setPosition(sessionId);
+      } else if (!end && (previous?.key !== anchor.key || previous.offset !== anchor.offset)) {
+        const tail = (previous && tails.get(previous)) ?? now.at(-1);
+        if (tail) tails.set(anchor, tail);
+        cache.setPosition(sessionId, anchor);
+      }
+    }
     // 贴着底部时当前轮就是最后一轮，否则取顶边附近往上最近的一句。
     const at = state.distanceFromEnd <= 4 ? marks.length - 1
       : marks.findLastIndex(({ id }) => (state.positionByKey(id) ?? Infinity) <= state.scroll + 90);
@@ -161,8 +190,8 @@ export function Thread({ sessionId }: { sessionId: string }) {
     const node = list.current!.getScrollableNode();
     const asked = waiting && node ? cardSide(node, waiting, (state.positionByKey(waiting) ?? 0) - state.scroll) : undefined;
     setEdges((last) => last.start === start && last.end === end && last.turn === turn && last.asked === asked ? last
-      : { start, end, turn, asked, ...(end ? {} : { leftAt: last.leftAt ?? now }) });
-  }, [sessionId]);
+      : { start, end, turn, asked, ...(end ? {} : { leftAt: last.leftAt ?? now.at(-1) }) });
+  }, [sessionId, cache, target, restoring]);
   useEffect(() => list.current?.getState().listen("totalSize", () => requestAnimationFrame(measure)), [measure]);
   useEffect(measure, [measure, turns.length, batchId]);
 
@@ -238,7 +267,6 @@ export function Thread({ sessionId }: { sessionId: string }) {
     hold("jump");
     void nextFrame().then(() => list.current?.scrollToKey({ key: id, viewOffset: JUMP_MARGIN, viewPosition: 0, animated: false }));
   }, [hold]);
-  const target = useApp(({ reveal: to }) => to?.sessionId === sessionId ? to : undefined);
   // 贴底收到一批长问题时，从第一题开始读。翻看历史或恢复旧位置时不抢滚动。
   const previousBatch = useRef(batchId);
   useEffect(() => {
@@ -255,18 +283,62 @@ export function Thread({ sessionId }: { sessionId: string }) {
   }, [batchId, edges.end, target, jumpToCard]);
   const text = target?.text;
   // 搜到的消息可能很早，等后面的都载入再跳，否则刚跳到就算在末尾，会一路跟到底。
-  const live = useSlice(sessionId, (slice) => slice.stream === "live");
   const targetId = target && (live || !text) ? entries.find(target.find)?.id : undefined;
-  useReadAtEnd(sessionId, edges.end && !targetId && !text && holding !== "jump");
+  useReadAtEnd(sessionId, edges.end && !target && !restoring && holding !== "jump");
+  // 搜索、回执或已淘汰的旧位置都可能在更早的页。每次只拉一页，切走或失败就停。
+  useEffect(() => {
+    if (!live || loading || failed || targetId || (!target && !restoring)) return;
+    if (restoring && saved && rows.some(item => item.id === saved.key)) {
+      hold("jump");
+      let cancelled = false;
+      void nextFrame().then(async () => {
+        if (cancelled) return;
+        await list.current?.scrollToKey({ key: saved.key, viewOffset: -saved.offset, animated: false });
+        if (!cancelled) setRestoring(false);
+      });
+      return () => { cancelled = true; };
+    }
+    if (earlier) void loadEarlier(sessionId);
+    else if (target) revealed();
+  }, [earlier, failed, hold, live, loading, restoring, rows, saved, sessionId, target, targetId]);
+
+  // 首屏落在一串工具调用中间时，补到这一段的起点。新页开头是另一段就停。
+  const filling = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!live || loading || failed || target || restoring || !earlier || filling.current === null) return;
+    const leading = items[0];
+    if (leading?.type !== "steps" || leading.steps[0]?.id !== earlier ||
+        (filling.current && !leading.steps.some(step => step.id === filling.current))) {
+      filling.current = null;
+      return;
+    }
+    filling.current = leading.steps[0]!.id;
+    void loadEarlier(sessionId);
+  }, [earlier, failed, items, live, loading, restoring, sessionId, target]);
+  const older = () => {
+    filling.current = undefined;
+    void loadEarlier(pageId);
+  };
+  const previousScroll = useRef(0);
+  const onScroll = () => {
+    measure();
+    const scroll = list.current?.getState().scroll;
+    if (scroll === undefined) return;
+    if (canLoad && !holding && !target && !restoring && scroll < previousScroll.current && scroll <= 240) older();
+    previousScroll.current = scroll;
+  };
   useEffect(() => {
     if (!targetId) return;
+    let cancelled = false;
     void nextFrame().then(async () => {
+      if (cancelled) return;
       void jumpToCard(targetId, text);
       // 等 holding 生效再清掉目标，中间空一帧会把停在末尾的旧位置算成已读。
       await nextFrame();
-      revealed();
+      if (!cancelled && useApp.getState().reveal === target) revealed();
     });
-  }, [jumpToCard, targetId, text]);
+    return () => { cancelled = true; };
+  }, [jumpToCard, target, targetId, text]);
   useEffect(() => {
     feed.reveal = (stepId) => void reveal(stepId);
     return () => {
@@ -279,7 +351,9 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const historyScope = useMemo(() => ({ sessionId: from?.sessionId ?? "", hold, liveTurns: [] }), [from?.sessionId, hold]);
 
   const blank = useSlice(sessionId, isBlank);
-  const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries;
+  const hasNew = !edges.end && edges.leftAt !== undefined && edges.leftAt !== entries.at(-1);
+  const showEarlier = useSlice(pageId, slice => !!slice.before);
+  const enabled = useSlice(pageId, slice => slice.stream === "live" && !slice.loadingHistory);
   return (
     <ThreadContext value={scope}><ReturnToMessage value={returnToMessage}>
       <div data-offline={!online || undefined} className={cn("tn-col relative min-h-0 flex-1 transition-opacity", !online && "opacity-60")}>
@@ -294,16 +368,16 @@ export function Thread({ sessionId }: { sessionId: string }) {
               : <ThreadRow item={item} sessionId={sessionId} {...rowPlaces[index]} />}
             extraData={rowPlaces}
             estimatedItemSize={72}
-            {...(saved ? { initialScrollIndex: { index: saved.index, viewOffset: -saved.offset } } : { initialScrollAtEnd: true })}
+            {...(saved && saved.index >= 0 ? { initialScrollIndex: { index: saved.index, viewOffset: -saved.offset } } : { initialScrollAtEnd: true })}
             maintainScrollAtEnd={returning ? { animated: true } : !holding}
             maintainScrollAtEndThreshold={0.02}
             maintainVisibleContentPosition={{ data: true, size: true, anchor: "start" }}
-            onScroll={measure}
+            onScroll={onScroll}
             style={{ height: "100%" }}
             contentContainerStyle={{ paddingTop: 8, paddingBottom: 12 }}
             ListHeaderComponent={
               <div className="tn-lane space-y-2 not-empty:pt-2">
-                {earlier && <Button size="sm" disabled={!online || loading} onClick={() => void loadEarlier(sessionId)}>{t("relay.earlier")}</Button>}
+                {showEarlier && <Button size="sm" disabled={!enabled} onClick={older}>{t("relay.earlier")}</Button>}
                 {topic && <WallNote icon={<ChatTextIcon />}>{t("topic.opened")}</WallNote>}
                 <DelegatedFrom sessionId={sessionId} />
               </div>

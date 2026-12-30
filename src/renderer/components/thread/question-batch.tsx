@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { isAnswered, resultOf, type Pick } from "@/lib/question-batch";
 import { sendInput } from "@/state/actions";
 import { setAnswers } from "@/state/outbox";
-import { sessionHost, sessionOnline, uploads, useApp } from "@/state/store";
+import { sessionHost, sessionLive, uploads, useApp } from "@/state/store";
 import { AnsweredRow, SkipQuestionButton } from "./question-card";
 import { cardClass, WaitDot } from "./row";
 
@@ -23,7 +23,7 @@ const radioClass = "mt-[calc((1lh-var(--tn-size-icon))/2)] size-icon appearance-
 function Waiting({ item: { id, questions }, sessionId }: Props) {
   const t = useT();
   const host = useApp((state) => sessionHost(state, sessionId));
-  const online = useApp((state) => sessionOnline(state, sessionId));
+  const online = useApp((state) => sessionLive(state, sessionId));
   const input = host?.inputs[sessionId];
   // 交出去还没确认的回答仍显示在卡上，不能再改。
   const posted = host?.outbox[sessionId]?.items.find((entry) => entry.answers?.itemId === id);

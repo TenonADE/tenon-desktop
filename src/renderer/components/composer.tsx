@@ -15,7 +15,7 @@ import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
 import { changeConfig, inputKey, nativeQuestionToSkip, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { attachInput, attachText } from "@/state/attachments";
 import { askedBatch } from "@/state/outbox";
-import { capitalize, composerHost, isSuperAgent, remotePlace, useApp } from "@/state/store";
+import { capitalize, composerHost, isSuperAgent, remotePlace, sessionLive, useApp } from "@/state/store";
 import { isBlank } from "@/state/session-reducer";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
 import { useT } from "@/i18n";
@@ -67,7 +67,7 @@ export function Composer() {
   const t = useT();
   const id = useApp((state) => state.selectedId);
   const key = useApp(inputKey);
-  const opening = useApp((state) => !!id && !state.sessions[id]?.session);
+  const opening = useApp((state) => !!id && (!state.sessions[id]?.session || !sessionLive(state, id)));
   const connected = useApp((state) => composerHost(state).connection.status === "open");
   const running = useApp((state) => !!id && state.sessions[id]?.activeTurnId !== undefined);
   // harness 子 agent 的会话只读，由 harness 驱动。

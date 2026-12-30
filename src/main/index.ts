@@ -4,7 +4,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { HostRoutes } from "@tenonade/protocol";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, type BackgroundChange, type HostResult, type Route, type SessionNotification, type UpdateRequest } from "../shared/bridge";
+import { Channels, LOCAL_HOST, type BackgroundChange, type CacheRequest, type HostResult, type Route, type SessionNotification, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { themePreference } from "../shared/theme";
 import { parseVersion } from "../shared/version";
@@ -13,6 +13,7 @@ import { closeLinks, openTransport, pairHost } from "./daemon-link";
 import { cancelCompress, compressVideo, feedbackClient, sendFeedback, sendFeedbackFile, stopCompress } from "./feedback";
 import { localLogs } from "./feedback-logs";
 import { HostDirectory } from "./hosts";
+import { ContentCache } from "./content-cache";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
 import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
@@ -272,6 +273,19 @@ if (!app.requestSingleInstanceLock()) {
       return logs.status(action);
     });
     const listHosts = () => [...hosts().list(), ...wslHosts()];
+    const cache = new ContentCache(join(app.getPath("userData"), "content-cache", "v1"),
+      resolve(process.env.TENON_HOME || join(homedir(), ".tenon")));
+    // pagehide 在 before-quit 之后。窗口全部关闭时，最后一批缓存可能还在写入。
+    app.once("will-quit", event => {
+      if (!cache.draining) return;
+      event.preventDefault();
+      void cache.draining.then(() => app.quit());
+    });
+    ipcMain.handle(Channels.cache, (event, request: CacheRequest) => {
+      checkSender(event);
+      if (mockMode || (request.hostId !== LOCAL_HOST && !listHosts().some(host => host.id === request.hostId))) return;
+      return cache.access(request);
+    });
     ipcMain.handle(Channels.wslList, (event) => {
       checkSender(event);
       return listWsl();
@@ -322,6 +336,7 @@ if (!app.requestSingleInstanceLock()) {
       checkSender(event);
       logs.dailyEvent("Action", { action: "removeHost" });
       if (!removeWsl(id)) hosts().remove(id);
+      void cache.access({ hostId: id, forget: true });
       closeLinks(t("main.pairFirst"), id);
       event.sender.send(Channels.hostsChanged, listHosts());
     });

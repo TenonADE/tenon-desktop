@@ -97,6 +97,7 @@ export async function chooseOption(page: Page, trigger: Locator, option: string 
 declare global {
   interface Window {
     received: SessionEvent[];
+    snapshotCursor: number;
   }
 }
 
@@ -105,11 +106,13 @@ export async function observe(page: Page, project = "sample") {
   await expect(page.getByRole("navigation").getByText(project)).toBeVisible();
   await page.addInitScript((tag) => {
     window.received = [];
+    window.snapshotCursor = 0;
     window.addEventListener("message", ({ data: marker, ports }) => {
       if (marker?.type !== tag) return;
       ports[0]?.addEventListener("message", ({ data }) => {
         if (typeof data !== "string") return;
         const frame: Message = JSON.parse(data);
+        if (frame.type === "Response" && frame.result.type === "Snapshot") window.snapshotCursor = frame.result.cursor;
         if (frame.type === "StreamData") window.received.push(frame.event);
       });
     });

@@ -1,4 +1,4 @@
-import type { Runtime } from "@tenonade/protocol";
+import type { ActivitySummary, Runtime } from "@tenonade/protocol";
 import type { SessionSlice } from "../state/session-reducer";
 
 export type PromptCache = "none" | "unknown" | { expiresAt: number; estimated: boolean };
@@ -21,19 +21,20 @@ function retentionSeconds(harness: string, model: string): number | undefined {
   return major > 5 || (major === 5 && Number(version[2]) >= 5) ? 1800 : 300;
 }
 
-export function promptCache(slice: SessionSlice, runtime?: Pick<Runtime, "harness" | "defaultModelId">, activityAt?: number): PromptCache {
+export function promptCache(slice: SessionSlice, runtime?: Pick<Runtime, "harness" | "defaultModelId">, activityAt?: number, overview?: ActivitySummary): PromptCache {
   const { session, usage, latestTurn } = slice;
   if (!session) return "unknown";
-  // 基础中继切走后只订阅活动摘要。其他设备续聊后，旧时间不能再用。
-  if (slice.stream !== "live") {
+  const summary = slice.stream !== "live" ? overview : undefined;
+  if (slice.stream !== "live" && !summary) {
     const syncedAt = latestTurn ? slice.turnTimes[latestTurn.id]?.endedAt : session.createdAt;
     if (slice.stream !== "listed" || !slice.runStarted || (activityAt ?? session.updatedAt ?? 0) > (syncedAt ?? 0)) return "unknown";
   }
   // 原生分叉在自己开始对话前沿用截点的时间，回放与新话题没有这份记录。
-  const inherited = !latestTurn ? session.forkedFrom?.cache : undefined;
-  const timing = usage?.lastRequestAt !== undefined ? usage : inherited;
+  const inherited = !(summary ? summary.status : latestTurn) ? session.forkedFrom?.cache : undefined;
+  const latest = summary ?? usage;
+  const timing = latest?.lastRequestAt !== undefined ? latest : inherited;
   if (timing?.lastRequestAt === undefined) return "none";
-  const model = session.config.modelId ?? usage?.requestModel ?? runtime?.defaultModelId ?? "";
+  const model = session.config.modelId ?? latest?.requestModel ?? runtime?.defaultModelId ?? "";
   const ttl = timing.cacheTtlSeconds ?? retentionSeconds(runtime?.harness ?? "", model.toLowerCase());
   if (ttl === undefined) return "unknown";
   return { expiresAt: timing.lastRequestAt + ttl * 1000, estimated: timing === inherited || timing.cacheTtlSeconds === undefined };

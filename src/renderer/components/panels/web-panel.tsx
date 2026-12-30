@@ -10,6 +10,8 @@ import { errorText } from "@/state/actions";
 import { clientFor } from "@/state/connections";
 import { livePanels, openTarget, usePanels, type LivePanel } from "@/state/panels";
 import { HostChannels, PanelHosts } from "./panel-hosts";
+import { usageChannels, type UsageChannels } from "./usage-channels";
+import { LOCAL_HOST } from "@/state/store";
 import { useTheme } from "@/theme";
 
 /** 网页最多有这么多条没处理完的消息，处理掉一半再要新的。 */
@@ -56,7 +58,7 @@ function validUpdate({ title, badge, confirmClose, state }: PanelUpdate): PanelU
 
 export function WebPanel(props: WebPanelProps) {
   const { id, hostId, pluginId, viewId, entry, sessionId, projectId, title, hidden, embedded, multiHost } = props;
-  const [channels, setChannels] = useState<PanelHosts>();
+  const [channels, setChannels] = useState<PanelHosts | UsageChannels>();
   const frame = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState<string>();
   const { locale } = useLanguage();
@@ -69,7 +71,7 @@ export function WebPanel(props: WebPanelProps) {
     const shortcuts = panelShortcuts(embedded);
     const mount = mountPanel({ multiHost, hostId, pluginId, entry, shortcuts, environment: () => panelEnvironment(latest.current.locale, embedded) });
     let stream: PanelStream | undefined;
-    let extra: PanelHosts | undefined;
+    let extra: PanelHosts | UsageChannels | undefined;
     let port: MessagePort | undefined;
     let done = false;
     const live: LivePanel = {};
@@ -88,7 +90,8 @@ export function WebPanel(props: WebPanelProps) {
       port = next;
       const send = (message: PanelToPage) => next.postMessage(message);
       if (multiHost) {
-        extra = new PanelHosts(send);
+        extra = pluginId === "usage" && viewId === "usage" && hostId === LOCAL_HOST
+          ? usageChannels.attach(send) : new PanelHosts(send);
         setChannels(extra);
       }
       let consumed = 0;

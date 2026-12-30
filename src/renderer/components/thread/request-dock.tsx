@@ -14,7 +14,7 @@ import { FilePath } from "./file-link";
 import { tenonTool } from "@/lib/tenon-tools";
 import { subagentName } from "@/state/subagents";
 import { decideApproval, decideDelegation, openSession } from "@/state/actions";
-import { currentRequest, grantText, requestsOf, requestSources, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
+import { currentRequest, grantText, requestsOf, requestSources, sessionHost, sessionLive, sessionProject, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -282,7 +282,7 @@ export function RequestDock({ sessionId, composer }: { sessionId: string; compos
   const { at, located, entry } = currentRequest(shown, selected);
   const current = entry?.item;
   const source = entry?.source ?? sessionId;
-  const online = useApp((state) => sessionOnline(state, source));
+  const online = useApp((state) => sessionLive(state, source));
   const name = useApp((state) => source !== sessionId && subagentName(state, source));
   const frame = useRef<HTMLDivElement>(null);
   const opened = useRef(false);

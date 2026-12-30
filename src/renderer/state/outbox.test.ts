@@ -494,6 +494,20 @@ describe("提问卡", () => {
     expect(card("q")).toMatchObject({ status: "expired", skipped: true });
   });
 
+  it("恢复的提问卡等本次连接追平后才能跳过", async () => {
+    await setup();
+    const questionId = await ask();
+    await idle();
+    updateSlice(id, current => ({ ...current, stream: "listed" }));
+    await skipQuestion(id, questionId);
+    expect(daemon.received.some(m => m.type === "Request" && m.command.type === "SkipQuestion")).toBe(false);
+    expect(slice().openBatch).toBe(questionId);
+    updateSlice(id, current => ({ ...current, stream: "live" }));
+    await skipQuestion(id, questionId);
+    await until(() => !slice().openBatch);
+    expect(card(questionId)).toMatchObject({ status: "skipped" });
+  });
+
   it("点跳过不连带发出输入框的草稿，也不会选择推荐项", async () => {
     await setup();
     const questionId = await ask();

@@ -9,7 +9,7 @@ import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { openSession } from "@/state/actions";
 import { boardOf, listContent, openTarget } from "@/state/panels";
-import { agentBehind, needText, pendingItem, selectNeed, sessionOnline, sessionTitle, useApp, type AppState } from "@/state/store";
+import { agentBehind, needText, pendingItem, selectNeed, sessionLive, sessionTitle, useApp, type AppState } from "@/state/store";
 import { ApprovalRequest, DelegationRequest, Where } from "./request-dock";
 import { WaitDot } from "./row";
 
@@ -25,7 +25,7 @@ function farItems(state: AppState, agentId: string): PluginViewItem[] {
 /** 批准和授权直接处理，提问、表单和出错去那个任务里处理。 */
 function TaskNeed({ id, item }: { id: string; item: SessionItem | undefined }) {
   const t = useT();
-  const online = useApp((state) => sessionOnline(state, id));
+  const online = useApp((state) => sessionLive(state, id));
   const text = useApp((state) => needText(state, id));
   const request = { sessionId: id, active: false, disabled: !online };
   if (item?.type === "approval") return <ApprovalRequest key={item.id} item={item} {...request} />;
