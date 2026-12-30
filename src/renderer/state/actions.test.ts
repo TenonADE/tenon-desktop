@@ -357,7 +357,10 @@ describe("新话题", () => {
       expect(messages()).toMatchObject([{ resourceReferences: [resource] }]);
       expect(messages()![0]).not.toHaveProperty("references");
       const sent = received.slice(start).flatMap(m => m.type === "Request" && (m.command.type === "OpenTopic" || m.command.type === "SendTurn") ? [m.command] : []);
-      expect(sent).toMatchObject([topic ? { type: "OpenTopic", message: { resourceReferences: [resource] } } : { type: "SendTurn", resourceReferences: [resource] }]);
+      expect(sent).toMatchObject(topic
+        ? [{ type: "OpenTopic" }, { type: "SendTurn", resourceReferences: [resource] }]
+        : [{ type: "SendTurn", resourceReferences: [resource] }]);
+      if (topic) expect(sent[0]).not.toHaveProperty("message");
     }
     await setPluginEnabled("local", "artifacts", false);
   });

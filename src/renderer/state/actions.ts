@@ -1653,10 +1653,10 @@ export async function sendInput(key: string, queue = false): Promise<void> {
 }
 
 /** 把写在 key 里的话发给刚建好或刚换了 Agent 的对话。等它建好时仍可增删附件，只从输入框扣除这次发送的内容。before 是开始时的输入。 */
-function sendFirst(hostId: string, session: Session, key: string, before: Input, item: Queued, alreadySent = false): void {
+function sendFirst(hostId: string, session: Session, key: string, before: Input, item: Queued): void {
   // 留在原对话的已经在列表里，位置不变。
   if (session.id !== key) saveSessions(hostId, [session], "add");
-  if (!alreadySent) post(session.id, { ...item, direct: true }, "send");
+  post(session.id, { ...item, direct: true }, "send");
   const current = useApp.getState().hosts[hostId]?.inputs[key];
   if (!current) return;
   const unchanged = current.text === before.text && current.mentions.length === item.mentions.length &&
@@ -1682,9 +1682,8 @@ async function createTask(key: string, item: Queued): Promise<void> {
     const branchName = worktree?.branchName?.trim();
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     // 话题只能沿用主对话的 remote，这时不能写 Runtime。
-    const message = topic && item.mentions.some(m => m.artifact) ? turnMessage(item) : undefined;
     const session = await c.request(topic ? {
-      type: "OpenTopic", sessionId: topic.mainId, ...(!remote && { runtimeId }), config, ...(message && { message }),
+      type: "OpenTopic", sessionId: topic.mainId, ...(!remote && { runtimeId }), config,
     } : {
       type: "CreateSession", runtimeId,
       ...(projectId ? { projectId } : {}),
@@ -1695,7 +1694,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     });
     if (!active(c)) return;
     if (!topic) rememberChoice(c.hostId, { runtimeId, remote }, config);
-    sendFirst(c.hostId, session, key, draftHost(state).inputs[key]!, item, !!message);
+    sendFirst(c.hostId, session, key, draftHost(state).inputs[key]!, item);
     if (group) void setChatGroup(session.id, group);
     const now = useApp.getState();
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
