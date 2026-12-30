@@ -30,3 +30,10 @@ it("主线按请求对齐首字和速度，子 Agent 不占测速位置", () => 
   expect(text(html)).toContain("首字延迟 · 中位数");
   expect(html.match(/data-request/g)).toHaveLength(1);
 });
+
+it("只测到首字的短回复保留等待读数，不把生成速度当作零", () => {
+  const html = show({ at: 3, inputTokens: 12, outputTokens: 40, firstTokenMs: 85, durationMs: 201 });
+  expect(text(html)).toContain("仅首字可测 · 等首字 85 ms");
+  expect(html).not.toContain("0 token/秒");
+  expect(html.match(/data-request/g)).toHaveLength(1);
+});

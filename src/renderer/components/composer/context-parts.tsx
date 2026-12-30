@@ -23,21 +23,32 @@ const tones: Record<string, string> = {
 const reservePattern = "repeating-linear-gradient(135deg,currentColor 0 2px,transparent 2px 4px)";
 
 export function ContextBar({ usage, expanded }: { usage: UsageUpdated; expanded: boolean }) {
+  const t = useT();
   const used = usage.contextUsedTokens!, limit = usage.contextLimitTokens!;
-  if (!expanded || !usage.context?.length) return <Bar ratio={used / limit} className="mt-1" />;
-  const total = usage.context.reduce((n, row) => n + row.tokens, 0);
+  if (!expanded) return <Bar ratio={used / limit} className="mt-1" />;
+  const categories = usage.context ?? [];
+  const total = categories.reduce((n, row) => n + row.tokens, 0);
+  const threshold = usage.contextAutoCompactTokens;
   // 分类有舍入差，展开前后已用条的宽度始终按 Agent 报告的总量。
   return (
-    <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-field">
-      <div className="flex bg-fg-disabled" style={{ width: percentWidth(used, limit) }}>
-        {usage.context.map(({ name, tokens }) => (
-          <span key={name} title={partName(name) + " · " + compact(tokens)} className={tones[name] ?? "bg-fg-disabled"}
-            style={{ width: percentWidth(tokens, Math.max(total, used)) }} />
-        ))}
-      </div>
-      {!!usage.contextReserveTokens && <span className="text-fg-subtle" style={{
-        width: percentWidth(Math.min(usage.contextReserveTokens, Math.max(0, limit - used)), limit), backgroundImage: reservePattern,
-      }} />}
+    <div className="relative mt-1">
+      {categories.length || usage.contextReserveTokens ? (
+        <div className="flex h-1.5 overflow-hidden rounded-full bg-field">
+          <div className={cn("flex", categories.length ? "bg-fg-disabled" : "bg-status-running")} style={{ width: percentWidth(used, limit) }}>
+            {categories.map(({ name, tokens }) => (
+              <span key={name} title={partName(name) + " · " + compact(tokens)} className={tones[name] ?? "bg-fg-disabled"}
+                style={{ width: percentWidth(tokens, Math.max(total, used)) }} />
+            ))}
+          </div>
+          {!!usage.contextReserveTokens && <span className="text-fg-subtle" style={{
+            width: percentWidth(Math.min(usage.contextReserveTokens, Math.max(0, limit - used)), limit), backgroundImage: reservePattern,
+          }} />}
+        </div>
+      ) : <Bar ratio={used / limit} />}
+      {threshold !== undefined && threshold > 0 && threshold <= limit && (
+        <span className="absolute -inset-y-0.5 w-px -translate-x-1/2 bg-fg-muted"
+          style={{ left: percentWidth(threshold, limit) }} title={t("usage.compactAt", { tokens: compact(threshold) })} />
+      )}
     </div>
   );
 }
@@ -112,9 +123,9 @@ export function ContextParts({ id, usage, harness }: { id: string; usage?: Usage
   return (
     <div className="mt-1 space-y-1.5">
       {!!usage?.contextAutoCompactTokens && <p className="text-fg-muted">{t("usage.compactAt", { tokens: compact(usage.contextAutoCompactTokens) })}</p>}
-      {!!usage?.context?.length && (
+      {(!!usage?.context?.length || !!usage?.contextReserveTokens) && (
         <div>
-          {usage.context.filter(row => row.tokens > 0).map(({ name, tokens }) => (
+          {usage.context?.filter(row => row.tokens > 0).map(({ name, tokens }) => (
             <Category key={name} label={partName(name)} color={tones[name] ?? "bg-fg-disabled"} value={compact(tokens)}
               share={limit ? tokens / limit < 0.01 ? "<1%" : percent(tokens / limit) : undefined}
               items={parts?.find(part => part.name.toLowerCase() === name.toLowerCase())?.items} translateItems={name === "Messages"} />

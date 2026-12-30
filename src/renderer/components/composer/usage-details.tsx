@@ -143,7 +143,7 @@ function Tokens({ id, records }: { id: string; records: UsageRecord[] }) {
   const costKey = useSlice(id, (slice) => costLabel(harness, slice.items)) ?? "usage.cost";
   const total = totalOf(records);
   if (!total && cost === undefined) return null;
-  const turn = totalOf(records.filter((record) => turnOf(record) === turnId));
+  const turn = turnId ? totalOf(records.filter((record) => turnOf(record) === turnId)) : undefined;
   const columns = ([["input", "usage.input", compact], ["output", "usage.output", compact], ["hitRate", "usage.cached", percent]] as const)
     .filter(([key]) => total?.[key] !== undefined);
   return (
@@ -191,7 +191,7 @@ function describe(record: UsageRecord): [timing: string, tokens: string] {
   return [
     line(
       formatTime(request.at),
-      speed !== undefined && translate("turnStats.speed", { speed: formatSpeed(speed) }),
+      speed !== undefined ? translate("turnStats.speed", { speed: formatSpeed(speed) }) : translate("usage.notMeasured"),
       request.firstTokenMs !== undefined && translate("usage.firstToken", { time: seconds(request.firstTokenMs) }),
       request.subagent && translate("usage.subagent"),
       !!request.calls && translate("usage.calls", { count: request.calls }),
@@ -217,7 +217,7 @@ function Requests({ id, records, onClose }: { id: string; records: UsageRecord[]
   const at = found < 0 ? shown.length - 1 : found;
   const current = shown[at];
   if (!records.length) return null;
-  const turn = totalOf(records.filter(record => turnOf(record) === turnId));
+  const turn = turnId ? totalOf(records.filter(record => turnOf(record) === turnId)) : undefined;
   const fastest = Math.max(0, ...shown.map(({ request }) => requestSpeed(request) ?? 0));
   const longest = Math.max(1, ...shown.map(({ request }) => waitMs(request) ?? 0));
   const open = (source: string | UsageRecord) => {
@@ -237,6 +237,7 @@ function Requests({ id, records, onClose }: { id: string; records: UsageRecord[]
     <div className="flex items-center gap-1.5 tabular-nums">
       <span className={cn("size-2 rounded-xs", color)} />{label}
       {value && measured !== count && <span className="ml-auto text-fg-subtle" title={t("usage.coverage", { n: measured ?? 0, count })}>{t("usage.measured", { n: measured ?? 0 })}</span>}
+      {!value && <span className="ml-auto text-fg-subtle">{t("usage.unavailable")}</span>}
       {value && <span className={cn("min-w-16 text-right font-medium", measured === count && "ml-auto")}>{value}</span>}
     </div>
   );
