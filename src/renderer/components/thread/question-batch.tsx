@@ -77,7 +77,7 @@ function Waiting({ item: { id, questions }, sessionId }: Props) {
               type="text" aria-label={t("batch.ownOf", { question })} placeholder={t("batch.own")} maxLength={2000} value={picks[at]!.text ?? ""}
               onClick={() => set(at, { choice: "own" })}
               onChange={(event) => set(at, { choice: "own", text: event.target.value })}
-              className={cn(fieldClass, "selectable h-button-sm w-full placeholder:text-fg-muted")}
+              className={cn(fieldClass, "selectable h-button-sm w-full placeholder:text-fg-body")}
             />
           </div>
         </fieldset>
