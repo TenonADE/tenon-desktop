@@ -99,9 +99,9 @@ pnpm release pack alpha 0.2.0 "$root" "$out"
 pnpm release publish "$out"
 ```
 
-1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅主进程外链图片拦截表的三条 RFC 1918 网段常量按完整行匹配，具体主机地址仍会阻止打包。输出 `Tenon.app`、`Tenon-arm64.dmg`、`Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单包含版本、各仓提交、各文件的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
+1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅主进程外链图片拦截表的三条 RFC 1918 网段常量按完整行匹配，具体主机地址仍会阻止打包。输出 `Tenon.app`、`Tenon-arm64.dmg`、`Tenon-arm64.zip`、`daemon-arm64.tgz`、固定当前版本的 `install.sh` 和 `manifest.json`。清单包含版本、各仓提交、各文件的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
 2. `gallery` 只在用户要求截图时运行：`pnpm gallery "$out/Tenon.app" "$out"`。需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
-3. `publish` 按文件原始字节核对 `verified.json` 的 `manifestSha256`，逐个复核清单中的安装包。再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单、DMG、更新 ZIP、独立 daemon 和已登记的 Windows EXE、Android APK，不重建、不上传截图和验收记录。
+3. `publish` 按文件原始字节核对 `verified.json` 的 `manifestSha256`，逐个复核清单中的安装包。再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单、DMG、更新 ZIP、独立 daemon、安装脚本和已登记的 Linux daemon、Windows EXE、Android APK，不重建、不上传截图和验收记录。
 
 #### 测试版和正式版
 
@@ -110,7 +110,7 @@ pnpm release beta v0.2.0-alpha.1 --dry-run
 pnpm release stable v0.2.0-beta.1 --dry-run
 ```
 
-`--dry-run` 会在本地输出目录写入含源 tag 的 `verified.json`，可继续登记 Windows 和 Android 包 并运行 `publish`。直接去掉 `--dry-run` 会重新构建并立即发布纯 macOS 版。也可从内测 tag 直接升正式版。晋级按指定的远端 tag 在临时目录检出，使用原版 daemon 的插件名单，检查提交属于各仓的 `origin/main`，按锁文件安装依赖、检查类型、重新构建、校验签名并扫描。测试版序号按 desktop 远端 tag 递增。产物保存在 `dist/<版本>-<随机后缀>/`。不跑测试套件，上传前启动一次成品 App，确认窗口可见、版本号正确，随后关闭 App 和它启动的 daemon。启动使用临时 `TENON_HOME` 和独立的 user-data-dir。
+`--dry-run` 会在本地输出目录写入含源 tag 的 `verified.json`，可继续登记 Linux、Windows 和 Android 包并运行 `publish`。直接去掉 `--dry-run` 会重新构建并立即发布纯 macOS 版。也可从内测 tag 直接升正式版。晋级按指定的远端 tag 在临时目录检出，使用原版 daemon 的插件名单，检查提交属于各仓的 `origin/main`，按锁文件安装依赖、检查类型、重新构建、校验签名并扫描。测试版序号按 desktop 远端 tag 递增。产物保存在 `dist/<版本>-<随机后缀>/`。不跑测试套件，上传前启动一次成品 App，确认窗口可见、版本号正确，随后关闭 App 和它启动的 daemon。启动使用临时 `TENON_HOME` 和独立的 user-data-dir。
 
 #### 可选的 Windows x64 包
 
@@ -132,7 +132,7 @@ pnpm release publish "$out"
 
 登记先核对桌面验收记录、压缩包、签名机记录的版本、协议提交和下一编号。复制为 `Tenon-arm64.apk` 并核对大小和 SHA-256 后写入 `commits.mobile` 和 `android`（`name`、`size`、`sha256`、`versionCode`），同步更新 `verified.json` 的 `manifestSha256`，保留测试状态和晋级来源。禁止覆盖已登记的 APK。旧桌面端忽略新增字段。
 
-发布前会复查编号和所有参与仓库的提交，晋级逐仓核对源 tag。推送 tag 前及上传前各校验一次文件。只上传清单、Mac 安装和更新包、独立 daemon 与已登记的 EXE、APK，签名机记录和验收记录留在本地。只发 macOS 时跳过登记，输出目录不放 APK。
+发布前会复查编号和所有参与仓库的提交，晋级逐仓核对源 tag。推送 tag 前及上传前各校验一次文件。只上传清单、Mac 安装和更新包、独立 daemon、安装脚本与已登记的 Linux daemon、EXE、APK，签名机记录和验收记录留在本地。只发 macOS 时跳过登记，输出目录不放 APK。
 
 #### 发布与中断重试
 
@@ -148,24 +148,22 @@ pnpm release publish "$out"
 - “其他电脑”每台一组，后台服务和桌面 App 各一行，分开显示版本、分开更新，没装 App 的不显示 App 那一行。更新经已配对的连接进行（协议的 `remoteUpdate`），与怎样连上无关，不需要 SSH。有没有新版由这台电脑按所选通道查询，安装包由对方自己下载和校验。更新后台服务会断开几秒再自动连上，不打开也不替换 App；更新 App 时开着会在后台重启，窗口等那台电脑上的人切到 Tenon 时才显示，不盖住正在看的内容；没开不弹窗口。
 - 进度和结果显示在各自那一行，代码在 `src/renderer/state/peer-updates.ts`。更新的 `updateId` 和最近结果存在 localStorage，断线重连、离开设置页或重开 App 后凭它接着查，不重复发起。断线前没收到回应的，本次运行内用原参数重发，重开 App 后只查询。更新中换了连接途径（如从 relay 切到直连）不算断线，在途的查询和发起由 `client.ts` 在新连接上重发，对方按 `updateId` 去重。对方更新后协议不兼容时提示更新这台的 App，恢复连接后接着查结果。别的设备发起的更新也显示进度。不同电脑可以同时更新，同一台一次只进行一项。对方有任务在跑时先问，默认“稍后”。重新检查更新后清掉之前的结果。
 - 对方的版本较旧、不支持 `remoteUpdate` 时，装了完整 App 的提示先在那台电脑上更新一次，只装后台服务的（或判断不了安装方式的）仍经 SSH 更新。只装后台服务的电脑离线时也保留 SSH，用于修复。更新引起的断线超过一分钟才出现。
-- 经 SSH 更新前，只装 daemon 的 Mac 先按下文安装并配对。先在终端运行 `ssh <登录地址>`，核对主机密钥，配置好免密登录。在该行的“连接设置”里填写 SSH 别名或 `user@host`，只存入本机桌面设置，第一次点“更新”时会自动展开。目标机会安装 App 本次查到的版本，拒绝降级。目标机须能访问 GitHub 并已登录图形会话。SSH 使用 BatchMode 和严格主机密钥校验，核对设备 ID 后由目标机直接下载、校验、切换服务。忙时默认不动，确认后才强制。两端均无需 gh 或 GitHub 账号。
+- 经 SSH 更新前，只装 daemon 的电脑先按下文安装并配对。先在终端运行 `ssh <登录地址>`，核对主机密钥，配置好免密登录。在该行的“连接设置”里填写 SSH 别名或 `user@host`，只存入本机桌面设置，第一次点“更新”时会自动展开。目标机会安装 App 本次查到的版本，拒绝降级。目标机须能访问 GitHub，Mac 需要已登录图形会话，Linux 需要用户级 systemd 服务和该版本的 Linux 包。SSH 使用 BatchMode 和严格主机密钥校验，核对设备 ID 后由目标机直接下载、校验、切换服务。忙时默认不动，确认后才强制。两端均无需 gh 或 GitHub 账号。
 - SSH 更新的进度、结果和报错也显示在对应电脑那一行。SSH 报错按 OpenSSH 的退出码和英文报错归类，认不出的显示为原因不明。更新在目标机独立运行，SSH 中断后 App 最多用 5 分钟重连，按这次更新的 ID 读取 `~/.tenon/update.json` 里的结果。启动失败会切回旧版并重装旧版服务。手动退回时在目标机执行 `node update-daemon.mjs rollback`，忙时不切换。更新及回退只换运行时，不回滚数据。
 
-### 首次安装独立 daemon
+### 独立 daemon 的安装与 Linux 包
 
-目标机需要 Node 24 和全新的 `~/.tenon`。将本仓 `scripts/update-daemon.mjs` 放到目标机，执行下面的命令。安装命令会注册当前用户的 LaunchAgent。包装脚本固定使用这次安装的 Node 绝对路径，后续保留这份 Node。
+Release 提供的 `install.sh` 由同版本的 `scripts/install.sh` 和 `scripts/install-service.mjs` 组成，固定到该版的清单和平台文件。脚本准备私有 Node 24，安装用户服务，保留已配对设备，空闲时可重跑修复或升级。Apple Silicon Mac 需要已登录图形会话，Linux x64 需要 glibc。只在接入设备时执行 `tenon pair`。桌面 App 沿用原有自启偏好。
 
 ```sh
-base=https://github.com/TenonADE/tenon-releases/releases
-curl -fLsS "$base/latest/download/manifest.json" -o manifest.json
-version=$(node -p 'require("./manifest.json").version')
-sum=$(node -p 'require("./manifest.json").daemon.sha256')
-curl -fLsS "$base/download/v$version/daemon-arm64.tgz" -o daemon-arm64.tgz
-node update-daemon.mjs install daemon-arm64.tgz "$sum"
+curl -q -fsSL --proto '=https' https://github.com/TenonADE/tenon-releases/releases/latest/download/install.sh | sh
 ~/.tenon/bin/tenon service status
 ~/.tenon/bin/tenon daemon status
-~/.tenon/bin/tenon lan enable
 ```
+
+以上地址用于带安装器的最新正式版。预发布版用对应 Release 的安装脚本地址，将 `latest/download` 换成 `download/v<具体版本>`。校验失败、架构不支持或本版没有对应平台包时停止，不更换现有服务。
+
+Linux 独立包需在发布前运行 `pnpm release linux "$out"`。手动工作流按桌面清单锁定各仓提交，在 Ubuntu x64 构建、扫描并试装两次，验证身份和进程，再回传 `daemon-linux-x64.tgz`。本地核对版本、来源、提交、大小和 SHA-256，登记 `manifest.linuxDaemon` 和 `verified.json` 的 `linuxRun`。中断后可在七天内用 `pnpm release linux "$out" <运行编号>` 继续。可与 Windows 和 Android 先后登记。新版 Linux 服务和 SSH 更新都只接受这个包，缺包时不能使用 Mac 包代替。WSL2 的打包和启动方式保持不变。
 
 ### 首次打开未签名的包
 

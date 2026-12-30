@@ -177,7 +177,8 @@ async function prepareCli(): Promise<Cli> {
   const previous = lstatSync(current, { throwIfNoEntry: false }) &&
     (windows ? readFileSync(current, "utf8") : readlinkSync(current));
   if (windows && previous && !/^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta)\.[0-9]+)?\+[a-f0-9]{12}$/.test(previous)) throw new Error("Invalid runtime version");
-  if (previous && newerThan(previous, version)) {
+  if (previous && (newerThan(previous, version) ||
+    previous === version && !windows && existsSync(join(current, "daemon/package.json")))) {
     const newer = installedCli(root, previous);
     await ensureRunning(newer);
     return newer;
@@ -269,11 +270,17 @@ export async function stopOnQuit(unattended = false): Promise<boolean> {
 const autostart = async (cli: Cli) => (await tenon(cli, "service", "status") as { installed: boolean }).installed;
 
 const toolLink = () => join(homedir(), ".local/bin/tenon");
-const toolTarget = () => join(tenonHome(), "runtime/current/Contents/Resources/daemon/bin/tenon");
+const standaloneTool = () => join(tenonHome(), "bin/tenon");
+const toolTarget = () => existsSync(join(tenonHome(), "runtime/current/daemon/package.json"))
+  ? standaloneTool() : join(tenonHome(), "runtime/current/Contents/Resources/daemon/bin/tenon");
 
 function toolInstalled(): boolean {
   const link = toolLink();
-  return !!lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() && readlinkSync(link) === toolTarget();
+  if (!lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+  const target = readlinkSync(link);
+  // 独立安装器的入口会跟随 current 转交给 App，保留这个链接即可。
+  return target === toolTarget() || target === standaloneTool() && !!lstatSync(target, { throwIfNoEntry: false })?.isFile()
+    && readFileSync(target, "utf8").startsWith("#!/bin/sh\n# Tenon standalone\n");
 }
 
 /** 开发时返回 null，设置页不显示这一段。 */
