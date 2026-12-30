@@ -5,8 +5,6 @@ import { clientFor } from "./connections";
 
 export type ImageTarget = Pick<ReadSessionImage, "path" | "replyId" | "itemId" | "contentIndex">;
 
-export const imagePath = (value: string) => /\.(?:webp|png|jpe?g|gif)(?:[?#]|$)/i.test(value);
-
 function check(data: SessionImageData, offset: number) {
   const bytes = decodeBytes(data.data);
   if (data.offset !== offset || !bytes.length || bytes.length > CHUNK || offset + bytes.length > data.size ||
@@ -21,9 +19,7 @@ export async function readThumbnail(hostId: string, sessionId: string, target: I
   return { blob: new Blob([bytes], { type: data.mimeType }), version: data.version };
 }
 
-export async function readOriginal(hostId: string, sessionId: string, target: ImageTarget, previewVersion?: string) {
-  // 文字链接没有预载缩略图，点开时再取版本。已显示的插图始终沿用原版本。
-  const version = previewVersion ?? (await readThumbnail(hostId, sessionId, target)).version;
+export async function readOriginal(hostId: string, sessionId: string, target: ImageTarget, version: string) {
   const client = clientFor(hostId);
   const parts: BlobPart[] = [];
   let offset = 0, size: number | undefined, type: string | undefined;

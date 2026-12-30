@@ -2,7 +2,7 @@ import type { ReadSessionImage, SessionImageData } from "@tenonade/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import { t } from "../i18n";
 import { connections, type Connection } from "./connections";
-import { readOriginal } from "./session-images";
+import { readOriginal, readThumbnail } from "./session-images";
 
 type Request = (command: ReadSessionImage) => Promise<SessionImageData>;
 const target = { path: "/tmp/preview.png", replyId: "reply" };
@@ -11,13 +11,16 @@ const thumb: SessionImageData = { type: "SessionImageData", mimeType: "image/png
 
 afterEach(() => { connections.delete("local"); });
 
-it("文字链接点击后才取版本，再按同一回复分段读取原图", async () => {
+it("回复图片先取缩略图，点开后按同一回复和版本分段读取原图", async () => {
   const request = vi.fn<Request>(async ({ version, offset }) => {
     if (!version) return thumb;
     return offset ? { ...thumb, offset, size: 10, data: "AQI=" } : { ...thumb, size: 10 };
   });
   connections.set("local", { client: { request } } as unknown as Connection);
-  const image = await readOriginal("local", "s", target);
+  const preview = await readThumbnail("local", "s", target);
+  expect(preview.blob.size).toBe(thumb.size);
+  expect(request).toHaveBeenCalledExactlyOnceWith(base);
+  const image = await readOriginal("local", "s", target, preview.version);
   expect(image.size).toBe(10);
   expect(request.mock.calls.map(([command]) => command)).toEqual([
     base, { ...base, version: "v1", offset: 0 }, { ...base, version: "v1", offset: 8 },

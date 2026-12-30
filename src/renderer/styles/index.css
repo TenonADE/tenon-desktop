@@ -259,15 +259,13 @@ body {
   vertical-align: -1px;
   accent-color: var(--tn-accent-link);
 }
-.prose-tn a,
-.prose-tn .tn-image-link > button {
+.prose-tn a {
   color: var(--tn-accent-link);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 3px;
 }
-.prose-tn a:hover,
-.prose-tn .tn-image-link > button:enabled:hover {
+.prose-tn a:hover {
   text-decoration-color: currentColor;
 }
 .prose-tn code {

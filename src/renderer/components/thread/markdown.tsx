@@ -10,9 +10,8 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { cn } from "@/lib/cn";
 import { absoluteImagePath, linkedFile, mentionedFile, resolveMention, usedFiles } from "@/lib/file-refs";
-import { splitMarkdownBlocks } from "@/lib/markdown-blocks";
+import { imagePath, placeImageLinks, splitMarkdownBlocks } from "@/lib/markdown-blocks";
 import { sessionHost, useApp, useSlice } from "@/state/store";
-import { imagePath } from "@/state/session-images";
 import { ImagePreview } from "./image-preview";
 import { ChatLink, parseChatLink } from "./chat-link";
 import { CodeBlock } from "./code-block";
@@ -72,7 +71,9 @@ const InLink = createContext(false);
 
 const ReplyId = createContext<string | undefined>(undefined);
 
-function ReplyImage({ src = "", alt = "", link = false }: { src?: string; alt?: string; link?: boolean }) {
+function ReplyImage({ src = "", alt = "", kind = "image" }: {
+  src?: string; alt?: string; kind?: "image" | "link" | "preview";
+}) {
   const { sessionId } = useContext(ThreadContext);
   const root = useProjectRoot(sessionId);
   const supported = useApp(state => sessionHost(state, sessionId)?.features.sessionImages);
@@ -81,16 +82,17 @@ function ReplyImage({ src = "", alt = "", link = false }: { src?: string; alt?: 
   if (!replyId) return <span>{alt}</span>;
   const remote = /^https?:\/\//i.test(src) ? URL.parse(src) : null;
   if (remote && !remote.username && !remote.password) {
-    return <ImagePreview key={src} link={link} name={alt || remote.pathname.split("/").at(-1) || remote.hostname} remote={remote.href} />;
+    return <ImagePreview key={src} name={alt || remote.pathname.split("/").at(-1) || remote.hostname} remote={remote.href} />;
   }
   const file = linkedFile(src, root);
   const path = absoluteImagePath(src) ?? file?.path;
   const name = alt || path?.split("/").at(-1) || src;
   if (supported && path && imagePath(path)) {
-    return <ImagePreview key={src} link={link} name={name} path={path} replyId={replyId} filePath={canOpen ? file?.path : undefined} />;
+    return <ImagePreview key={src} name={name} path={path} replyId={replyId} filePath={canOpen ? file?.path : undefined} />;
   }
+  if (kind === "preview") return null;
   if (file && canOpen) return <FileLink target={{ type: "file", ...file }}>{name}</FileLink>;
-  return <span title={src}>{alt || (link ? src : "")}</span>;
+  return <span title={src}>{alt || (kind === "link" ? src : "")}</span>;
 }
 
 function Anchor({ node, href = "", children }: { node?: Element; href?: string; children?: ReactNode }) {
@@ -104,9 +106,9 @@ function Anchor({ node, href = "", children }: { node?: Element; href?: string; 
     const src = imagePath(href) ? href : String(image.properties.src ?? "");
     return <ReplyImage src={src} alt={String(image.properties.alt ?? "")} />;
   }
-  if (images && imagePath(href)) {
-    const label = node!.children.map(textOf).join("");
-    return <ReplyImage src={href} alt={label === href ? "" : label} link />;
+  if (images && node && imagePath(href) && node.properties.imagePart !== "label") {
+    const label = node.children.map(textOf).join("");
+    return <ReplyImage src={href} alt={label === href ? "" : label} kind={node.properties.imagePart === "preview" ? "preview" : "link"} />;
   }
   const content = <InLink value>{children}</InLink>;
   const chat = parseChatLink(href);
@@ -145,6 +147,8 @@ const components: Partial<Components> = {
 
 const Block = memo(function Block({ source, keepLines }: { source: string; keepLines: boolean }) {
   const tree = processor.runSync(processor.parse(source));
+  const replyId = useContext(ReplyId);
+  if (replyId && source.includes("[")) placeImageLinks(tree);
   if (!keepLines) joinCjkLines(tree);
   return toJsxRuntime(tree, { Fragment, jsx, jsxs, components, passNode: true });
 });
