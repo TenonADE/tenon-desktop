@@ -6,7 +6,7 @@ import { useT } from "@/i18n";
 import { RequestError } from "@/lib/client";
 import { loadWebImage, readOriginal, readThumbnail, type ImageTarget } from "@/state/session-images";
 import { useSlice } from "@/state/store";
-import { FileLink, useCanOpen } from "./file-link";
+import { FileLink } from "./file-link";
 import { ThreadContext } from "./scope";
 
 function imageError(reason: unknown) {
@@ -19,11 +19,12 @@ function imageError(reason: unknown) {
 
 type Preview = { blob: Blob; url: string; version?: string };
 
-export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote }: ImageTarget & { name: string; remote?: string }) {
+export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote, filePath }: ImageTarget & {
+  name: string; remote?: string; filePath?: string;
+}) {
   const t = useT();
   const { sessionId } = useContext(ThreadContext);
   const hostId = useSlice(sessionId, slice => slice.hostId);
-  const canOpen = useCanOpen("file");
   const button = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState<ReturnType<typeof imageError>>();
@@ -93,7 +94,7 @@ export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote
         {opening && <span className="absolute inset-0 grid place-items-center bg-overlay"><Spinner /></span>}
       </button>
       <span className="max-w-48 truncate" title={remote ?? path ?? name}>
-        {path && !replyId && canOpen ? <FileLink target={{ type: "file", path }}>{name}</FileLink> :
+        {filePath ? <FileLink target={{ type: "file", path: filePath }}>{name}</FileLink> :
           external ? <a href={external.href} target="_blank" rel="noreferrer">{name}</a> : name}
       </span>
     </span>
