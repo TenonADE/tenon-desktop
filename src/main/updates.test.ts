@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { downloadApp, latest, stageApp } from "./release";
 import { newerThan } from "../shared/version";
 import type { HostDirectory } from "./hosts";
+import { setLanguage } from "./language";
 import type { Logs } from "./logging";
 import { cleanStages, replace, showWhenActive, ssh, updateDaemon, updates } from "./updates";
 
@@ -90,6 +91,7 @@ beforeEach(async () => {
   base = "http://127.0.0.1:" + (server.address() as { port: number }).port;
 });
 afterEach(() => {
+  setLanguage("zh");
   server.close();
   rmSync(dir, { recursive: true, force: true });
   vi.unstubAllEnvs();
@@ -253,10 +255,11 @@ function descendants(pid: number): number[] {
 }
 
 it.each(["ready", "crash"])("旧 App 退出、系统结束它的全部子进程后，更新照常完成或还原：%s", async mode => {
+  setLanguage(mode === "ready" ? "zh" : "en");
   const source = join(dir, "source");
   fakeApp(source, "new", mode === "ready" ? 'touch "$TENON_UPDATE_DIR/ready"\nsleep 1' : "exit 1");
   app = execFileSync("ditto", ["-c", "-k", "--keepParent", join(source, "Tenon.app"), "-"], { maxBuffer: 1 << 24 });
-  const root = join(dir, "apps");
+  const root = join(dir, "apps & tools");
   fakeApp(root, "old");
   const result = () => readFileSync(join(root, "result"), "utf8").split("\n").map(line => line.trim()).filter(Boolean);
   const parent = spawn("sleep", ["60"]);
@@ -264,6 +267,8 @@ it.each(["ready", "crash"])("旧 App 退出、系统结束它的全部子进程�
   expect(await replace(await localRelease(), join(root, "Tenon.app"), vi.fn())).toBe(true);
   vi.restoreAllMocks();
   const stage = join(root, readdirSync(root).find(name => name.startsWith(".tenon-"))!);
+  const warning = execFileSync("/usr/bin/plutil", ["-extract", "ProgramArguments.4", "raw", join(stage, "job.plist")], { encoding: "utf8" });
+  expect(warning).toContain(mode === "ready" ? "更新已取消" : "update was canceled");
   // 替换任务还在运行，这时打开的 App 不能清掉它的目录。
   await cleanStages(join(root, "Tenon.app"));
   expect(existsSync(join(stage, "Tenon.app"))).toBe(true);
@@ -276,6 +281,28 @@ it.each(["ready", "crash"])("旧 App 退出、系统结束它的全部子进程�
   expect(readFileSync(join(root, "Tenon.app/Contents/MacOS/Tenon"), "utf8")).toContain(mode === "ready" ? "new" : "old");
   expect(readdirSync(root).toSorted()).toEqual(["Tenon.app", "result"]);
 }, 20000);
+
+it("旧进程 30 秒未退出，清掉暂存包，独立提示更新取消，不移动旧包", () => {
+  const installed = join(dir, "Tenon.app");
+  mkdirSync(installed);
+  write(join(installed, "version"), old);
+  const stage = mkdtempSync(join(dir, ".tenon-"));
+  mkdirSync(join(stage, "Tenon.app"));
+  const script = join(stage, "replace.sh");
+  write(script, readFileSync(resolve("scripts/replace-app.sh"), "utf8"));
+  const message = "Update cancelled. Please reopen Tenon & try again.";
+  // 使用还活着的测试进程，推进 Bash 时钟，截下系统弹窗和注销命令。
+  const output = execFileSync("/bin/bash", ["-c", `
+    sleep() { SECONDS=30; }
+    function /usr/bin/osascript { printf '%s\\n' "$@"; }
+    exec() { echo "$*"; exit 0; }
+    source "$0" "$@"
+  `, script, String(process.pid), installed, message], { encoding: "utf8", timeout: 3000 });
+  expect(output).toContain('display alert "Tenon"');
+  expect(output.trim().split("\n").slice(-2)).toEqual([message, `launchctl bootout ${job(stage)}`]);
+  expect(readdirSync(dir)).toEqual(["Tenon.app"]);
+  expect(readFileSync(join(installed, "version"), "utf8")).toBe(old);
+});
 
 it("启动时只清理本更新器留下的目录，保留来历不明和正由旧版脚本更新的目录", async () => {
   const make = (name: string, ...files: string[]) => {
