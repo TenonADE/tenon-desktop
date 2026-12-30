@@ -3,7 +3,6 @@ import type { Project } from "@tenonade/protocol";
 import { useShallow } from "zustand/react/shallow";
 import { AvatarFace } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
-import { folderOf } from "@/lib/sidebar-groups";
 import { avatarColor } from "@/lib/project-avatar";
 import { isScratch, isSuperAgent, sessionHost, sessionProject, sessionRuntimeLabel, useApp, useSessionAvatar } from "@/state/store";
 import { DomoAvatar } from "./domo-avatar";
@@ -36,9 +35,8 @@ export function TaskAvatar({ id, size = "var(--tn-size-avatar)", dimAgent }: { i
   const [project, image] = useApp(useShallow((state) => {
     const own = sessionProject(state, id);
     if (!own || isScratch(own)) return [];
-    const host = sessionHost(state, id)!;
-    const folder = folderOf(host.projects, own);
-    return [folder, folder.avatar?.type === "image" ? host.avatars[folder.avatar.id] : undefined] as const;
+    // 不同工作树共用项目行，对话仍显示各自的头像。
+    return [own, own.avatar?.type === "image" ? sessionHost(state, id)?.avatars[own.avatar.id] : undefined] as const;
   }));
   const harness = useApp((state) => sessionRuntimeLabel(state, id));
   if (agentId) return <DomoAvatar {...domo} id={agentId} mood="idle" size={size} />;

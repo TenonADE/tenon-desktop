@@ -1,8 +1,10 @@
-import type { DisplayIcon } from "@tenonade/protocol";
+import type { DisplayIcon, Project } from "@tenonade/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { emptySlice } from "@/state/session-reducer";
 import { displayLocked, useApp } from "@/state/store";
 import manifest from "@/assets/objects/manifest.json";
+import { TaskAvatar } from "./project-avatar";
 import { AvatarFace, objectImage, ProjectIcon } from "./ui/place-icons";
 
 const html = (icon?: DisplayIcon) => renderToStaticMarkup(<ProjectIcon project={icon && { icon }} />);
@@ -69,4 +71,24 @@ it("形状只改变文字和内置图标的底，上传图片、产品图标和�
     expect(renderToStaticMarkup(<AvatarFace {...props} {...face} />))
       .toBe(renderToStaticMarkup(<AvatarFace {...props} {...face} avatarShape="circle" />));
   }
+});
+
+it("工作树合在一行时，对话头像仍用自己项目的形状", ({ onTestFinished }) => {
+  const state = useApp.getInitialState();
+  const { hosts, sessions } = state;
+  onTestFinished(() => { Object.assign(state, { hosts, sessions }); });
+  const projects: Project[] = ["main", "tree"].map((id) => ({
+    type: "Project", id, deviceId: "d", name: id, path: `/${id}/app`,
+    repository: { id: "repo", root: `/${id}`, worktree: id === "tree" },
+    icon: { type: "builtin", name: "stack-python" }, avatarShape: id === "tree" ? "hexagon" : "circle",
+  }));
+  state.hosts = { local: { ...hosts.local, projects } };
+  const face = (projectId: string) => {
+    state.sessions = { s: { ...emptySlice("s"), session: {
+      type: "Session", id: "s", projectId, runtimeId: "r", kind: "main", readOnly: false, canDelegate: true, config: {},
+    } } };
+    return renderToStaticMarkup(<TaskAvatar id="s" />);
+  };
+  expect(face("main")).toContain("<circle");
+  expect(face("tree")).toContain("<polygon");
 });
