@@ -171,7 +171,14 @@ export function attachText(key: string, text: string): boolean {
 export function attachInput(key: string): void {
   const input = inputHost(useApp.getState(), key)?.inputs[key];
   if (!input || !attachText(key, input.text)) return;
-  setInput(key, { text: input.mentions.filter(m => !m.card).map(({ title }) => `@${title} `).join(""), mentions: input.mentions });
+  let text = "";
+  const mentions = input.mentions.map(mention => {
+    if (mention.card) return mention;
+    const start = text.length;
+    text += `@${mention.title} `;
+    return { ...mention, start };
+  });
+  setInput(key, { text, mentions });
 }
 
 let preparing = Promise.resolve();

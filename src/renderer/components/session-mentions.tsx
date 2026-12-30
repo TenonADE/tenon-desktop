@@ -1,6 +1,6 @@
 import type { Partner, Session } from "@tenonade/protocol";
-import { AtIcon, HandshakeIcon, XIcon } from "@/components/ui/icons.gen";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { AtIcon, XIcon } from "@/components/ui/icons.gen";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useAssistantSummary } from "@/components/composer/assistant-picker";
 import { Popover, PopoverPopup } from "@/components/composer/popover";
@@ -15,14 +15,14 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { LocalMark } from "@/components/ui/place-icons";
 import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { removeMention, splitMentions } from "@/lib/text";
-import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
+import { mentionRanges } from "@/lib/text";
+import { refreshReferences } from "@/state/actions";
 import { artifactsEnabled, loadArtifacts } from "@/state/artifacts";
 import { WorkbenchLink, resourceIcons } from "./workbench-link";
 import { todosOnline } from "@/state/workbench";
-import { inputHost, setInput, type Input } from "@/state/outbox";
+import { inputHost, setInput, type Input, type Mention } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostName, titleOf, useApp, type AppState, type HostState } from "@/state/store";
+import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, titleOf, useApp, type AppState, type HostState } from "@/state/store";
 import { joinList, useT } from "@/i18n";
 
 export function mentionHosts(state: AppState, hostId: string, shown: string[]) {
@@ -43,6 +43,44 @@ export function mentionAt(text: string, caret: number) {
   const query = prefix.slice(start + 1);
   // 紧跟空格或写完一句就是正文。标题里可以有空格，点后面接着写的是文件名。
   if (!/^\s|[\r\n。！？!?]|\.(\s|$)/.test(query) && query.length <= 120) return { start, caret, query };
+}
+
+/** 只标出从候选里选中的那一处。旧草稿才需要按标题定位。卡片不在正文里。 */
+export function inputMarks(text: string, selected: Mention[]) {
+  const mentions = selected.filter(m => !m.card);
+  const marks = mentions.flatMap(({ title, start }) =>
+    start !== undefined && text.startsWith("@" + title, start) ? [{ title, start, end: start + title.length + 1 }] : []);
+  const legacy = mentions.filter(m => m.start === undefined);
+  if (legacy.length) {
+    const hits = mentionRanges(text, mentions.map(m => m.title));
+    marks.push(...hits.filter(hit => legacy.some(m => m.title === hit.title) && !marks.some(m => m.start === hit.start)));
+  }
+  return marks;
+}
+
+/** 编辑后，光标后方的原文随长度差移动。被改掉的引用不能转给别处手打的同名文字。 */
+export function editMentions(before: string, selected: Mention[], text: string, caret: number) {
+  const delta = text.length - before.length;
+  const moved = (start: number, title: string) => {
+    if (start >= caret - delta) start += delta;
+    else if (start + title.length + 1 > caret) return;
+    return text.startsWith("@" + title, start) ? start : undefined;
+  };
+  const marks = selected.some(m => m.start === undefined) ? inputMarks(before, selected) : [];
+  return selected.flatMap(ref => {
+    if (ref.card) return [ref];
+    let start = ref.start;
+    if (start === undefined) {
+      const hits = marks.filter(m => m.title === ref.title);
+      // 旧版只记选择顺序。同名引用被删时无法确定留下的是哪个，保留文字供重新选择。
+      if (hits.length !== 1 || selected.some(m => m !== ref && m.title === ref.title)) {
+        return hits.length && hits.every(m => moved(m.start, m.title) !== undefined) ? [ref] : [];
+      }
+      start = hits[0]!.start;
+    }
+    const at = moved(start, ref.title);
+    return at === undefined ? [] : [{ ...ref, start: at }];
+  });
 }
 
 /** 能引用的对话：不含 Agent 自己的子代理和还没说过话的（开口后才有标题），当前项目的在前，再按最近活动排。 */
@@ -104,10 +142,12 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const enabled = !!sources.length || sessionCollaboration || fileSearch || !!partners?.length;
   const { text, mentions, attachments } = useApp(state => state.hosts[hostId]?.inputs[key]) ?? empty;
   const card = mentions.find(m => m.card);
-  const inline = mentions.filter(m => !m.card);
   const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
   const [chosen, setChosen] = useState<string>();
-  const ref = useRef<HTMLTextAreaElement>(null);
+  // Electron 的 Chromium 已支持文本控件范围，TypeScript 的 DOM 类型还未收录。
+  const ref = useRef<HTMLTextAreaElement & {
+    createValueRange(start: number, end: number): AbstractRange & { disconnect(): void };
+  }>(null);
   const box = useRef<HTMLDivElement>(null);
   // 上次判断查找范围时的光标位置。
   const checked = useRef<number>(undefined);
@@ -149,17 +189,33 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   }, []);
   useEffect(() => { if (kind === "mention") void refreshReferences(); }, [kind]);
 
-  const change = (value: string, selected = mentions) => {
-    const named = splitMentions(value, selected.filter(m => !m.card).map((m) => m.title)).filter((_, at) => at % 2);
-    setInput(key, { text: value, mentions: selected.filter((m) => m.card || named.includes(m.title)), ...(attachments && { attachments }) });
+  // 在原生文本上着色，换行、滚动、选区和输入法都交给输入框。
+  useLayoutEffect(() => {
+    const field = ref.current;
+    if (!field || !text || !mentions.length) return;
+    const ranges = inputMarks(field.value, mentions)
+      .map(({ start, end }) => field.createValueRange(start, end));
+    const highlight = new Highlight(...ranges);
+    CSS.highlights.set("mention", highlight);
+    return () => {
+      if (CSS.highlights.get("mention") === highlight) CSS.highlights.delete("mention");
+      for (const range of ranges) range.disconnect();
+    };
+  }, [text, mentions]);
+
+  const change = (value: string, caret: number, picked?: Mention) => {
+    const next = editMentions(text, mentions, value, caret);
+    if (picked) next.push({ ...picked, start: lookup!.start });
+    setInput(key, { text: value, mentions: next, ...(attachments && { attachments }) });
+    return next;
   };
-  function search(value: string, caret: number) {
+  function search(value: string, caret: number, refs = mentions) {
     checked.current = caret;
     const command = inputCommands ? commandAt(value, caret) : undefined;
     const mention = enabled && !command ? mentionAt(value, caret) : undefined;
     // 刚打出 @ 是新的一次查找。
     if (!mention?.query || dismissed.current?.key !== key || dismissed.current.start !== mention.start) dismissed.current = undefined;
-    const selected = mention && inline.some((m) => value.slice(mention.start).startsWith("@" + m.title));
+    const selected = mention && inputMarks(value, refs).some(m => m.start === mention.start);
     setLookup(command ? { ...command, kind: "command", key } : mention && !selected && !dismissed.current ? { ...mention, kind: "mention", key } : undefined);
     setChosen(undefined);
   }
@@ -173,9 +229,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     });
   }
   /** 把正在查找的那一段换成选中的内容。 */
-  function fill(value: string, selected = mentions) {
+  function fill(value: string, picked?: Mention) {
     const before = text.slice(0, lookup!.start) + value + " ";
-    change(before + text.slice(lookup!.caret).replace(/^ /, ""), selected);
+    change(before + text.slice(lookup!.caret).replace(/^ /, ""), before.length, picked);
     setLookup(undefined);
     focus(before.length);
   }
@@ -206,7 +262,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         </>,
         pick() {
           if (!command.run) return fill(command.text!);
-          change(text.slice(lookup!.caret).trimStart());
+          change(text.slice(lookup!.caret).trimStart(), 0);
           setLookup(undefined);
           onCommand(command.run);
         },
@@ -235,7 +291,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
             <span className="min-w-0 flex-1 truncate">{title}</span>
             <span className="text-meta text-fg-muted">{latestVersion && "v" + latestVersion + " · "}{ago(updatedAt)}</span>
           </>,
-          pick: () => fill("@" + title, [...mentions, { id, title, resource, deviceId: host.deviceId }]),
+          pick: () => fill("@" + title, { id, title, resource, deviceId: host.deviceId }),
         }));
     };
     const local = matched(sessions);
@@ -256,14 +312,14 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       </>,
       pick() {
         const title = titleOf(s).replace(/\s+/g, " ").trim();
-        fill("@" + title, [...mentions, { id: s.id, title, ...(peerId && { peerId }) }]);
+        fill("@" + title, { id: s.id, title, ...(peerId && { peerId }) });
       },
     });
     return [
       ...(partners ?? []).filter(({ id, name }) => name.toLowerCase().includes(needle) && !mentions.some((m) => !m.resource && m.id === id)).map((partner): Option => ({
         key: partner.id, group: t("pages.settings.partners"), title: [partner.name, partner.description].filter(Boolean).join("\n"),
         content: () => <PartnerLine partner={partner} />,
-        pick: () => fill("@" + partner.name, [...mentions, { id: partner.id, title: partner.name, partner: true }]),
+        pick: () => fill("@" + partner.name, { id: partner.id, title: partner.name, partner: true }),
       })),
       ...local.map((s) => task(s, t("composer.mentionTasks"))),
       ...sources.flatMap(host => [
@@ -354,48 +410,32 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       </PopoverPopup>
     </Popover>
   );
-  const links = <>
-    {card?.resource && <div className="mb-2.5 flex items-center gap-2 rounded-md bg-selected px-3 py-2">
+  const cardView = card?.resource && (
+    <div className="mb-2.5 flex items-center gap-2 rounded-md bg-selected px-3 py-2">
       <WorkbenchLink hostId={hostId} kind={card.resource} {...card} card draft />
       <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title: card.title })}
-        onClick={() => change(text, inline)}><XIcon /></Button>
-    </div>}
-    {!!inline.length && <div className="flex flex-wrap gap-1 px-1 pb-2">
-      {inline.map(m => {
-        const { id, title, peerId, partner, resource } = m;
-        const computer = peerId && peerHostName(useApp.getState(), peerId);
-        return <span key={JSON.stringify([resource, m.deviceId, id])} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
-          {resource ? <WorkbenchLink hostId={hostId} deviceId={m.deviceId} kind={resource} id={id} title={title} /> : partner ?
-            <span title={t("composer.partnerMention", { name: title })} className="flex min-w-0 items-center gap-1">
-              <HandshakeIcon aria-hidden className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
-            </span> : <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, hostId, peerId) : openSession(id)}
-              aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>}
-          <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
-            onClick={() => change(inline.some(other => other !== m && other.title === title) ? text :
-              removeMention(text, inline.map(item => item.title), title), mentions.filter(item => item !== m))}><XIcon /></Button>
-        </span>;
-      })}
-    </div>}
-  </>;
+        onClick={() => setInput(key, { text, mentions: mentions.filter(m => m !== card), ...(attachments && { attachments }) })}><XIcon /></Button>
+    </div>
+  );
   const trigger = enabled && (
     <Tooltip content={t("composer.mention")}>
       <ToolButton aria-label={t("composer.mention")} className="px-1.5" onClick={() => {
         const caret = ref.current?.selectionStart ?? text.length;
         const start = text.slice(0, caret) + (caret && !/\s$/.test(text.slice(0, caret)) ? " @" : "@");
         const value = start + text.slice(ref.current?.selectionEnd ?? caret);
-        change(value);
-        search(value, start.length);
+        const next = change(value, start.length);
+        search(value, start.length, next);
         focus(start.length);
       }}><AtIcon /></ToolButton>
     </Tooltip>
   );
-  return { text, mentions, attachments, card, fillPrompt(value: string) { change(value); focus(); }, focus, box, popup, links, trigger, field: {
+  return { text, mentions, attachments, card, cardView, fillPrompt(value: string) { change(value, value.length); focus(); }, focus, box, popup, trigger, field: {
     ref, value: text, onKeyDown, onBlur: () => setLookup(undefined),
     "aria-controls": open ? "lookup" : undefined,
     "aria-activedescendant": open && options.length ? "lookup-" + current : undefined,
     onChange: ({ currentTarget: el }: React.ChangeEvent<HTMLTextAreaElement>) => {
-      change(el.value);
-      search(el.value, el.selectionStart);
+      const next = change(el.value, el.selectionStart);
+      search(el.value, el.selectionStart, next);
     },
     onKeyUp: ({ currentTarget: el }: KeyboardEvent<HTMLTextAreaElement>) => {
       if (el.selectionStart !== checked.current) search(el.value, el.selectionStart);

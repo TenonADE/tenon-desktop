@@ -7,16 +7,19 @@ export const isLongText = (text: string) => exceedsBytes(text, MAX_TEXT);
 
 export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** 在正文里的 @名字 处拆开，奇数位是名字。一个名字是另一个的开头时按长的算。 */
-export const splitMentions = (text: string, names: string[]): string[] =>
-  names.length ? text.split(new RegExp(`@(${names.toSorted((a, b) => b.length - a.length).map(escapeRegExp).join("|")})`)) : [text];
+/** 标题有相同开头时按最长的匹配，输入框和已发送的消息共用。 */
+const mentionPattern = (names: string[]) =>
+  new RegExp(`@(${names.toSorted((a, b) => b.length - a.length).map(escapeRegExp).join("|")})`, "g");
 
-/** 删掉正文里第一处 @name。names 是全部已选的名字，用来避开以它开头的更长名字。 */
-export const removeMention = (text: string, names: string[], name: string): string => {
-  const parts = splitMentions(text, names);
-  const at = parts.findIndex((part, index) => index % 2 && part === name);
-  return parts.map((part, index) => index === at ? "" : index % 2 ? "@" + part : part).join("");
-};
+/** 奇数位是名字，不含 @。 */
+export const splitMentions = (text: string, names: string[]): string[] =>
+  names.length ? text.split(mentionPattern(names)) : [text];
+
+/** 在原生输入框里的范围，包含 @，用和光标相同的 UTF-16 偏移。 */
+export const mentionRanges = (text: string, names: string[]) =>
+  names.length ? Array.from(text.matchAll(mentionPattern(names)), match => ({
+    title: match[1]!, start: match.index, end: match.index + match[0].length,
+  })) : [];
 
 /** 回复摘要：去掉代码块和常见 Markdown 标记，压成一段。 */
 export const excerpt = (markdown: string) =>

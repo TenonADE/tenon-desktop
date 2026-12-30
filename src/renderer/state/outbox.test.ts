@@ -613,7 +613,7 @@ describe("提问卡", () => {
     const first = await ask();
     const attachment = await attach("one.txt");
     pick(first, { choice: "own", text: "原答案" }, {});
-    setInput(id, { text: "旧话 @旧任务", mentions: [{ id: "old", title: "旧任务" }] });
+    setInput(id, { text: "  旧话 @旧任务 ", mentions: [{ id: "old", title: "旧任务", start: 5 }] });
     void sendInput(id);
     expect(queue()).toEqual(["旧话 @旧任务"]);
 
@@ -627,12 +627,14 @@ describe("提问卡", () => {
     expect(askedBatch(state(), id)).toBe(second);
     const picks = [{ choice: 1 }, { choice: "own" as const, text: "财务" }];
     pick(second, ...picks);
-    setInput(id, { text: "新写的", mentions: [] });
+    setInput(id, { text: "新写的 @远", mentions: [{ id: "far", title: "远", peerId: "other", start: 4 }] });
 
     finish();
     await until(() => queue().length === 0);
     expect(input()).toEqual({
-      text: "原答案\n旧话 @旧任务\n新写的", mentions: [{ id: "old", title: "旧任务" }], attachments: [attachment], answers: { itemId: second, picks },
+      text: "原答案\n旧话 @旧任务\n新写的 @远",
+      mentions: [{ id: "old", title: "旧任务", start: 7 }, { id: "far", title: "远", peerId: "other", start: 16 }],
+      attachments: [attachment], answers: { itemId: second, picks },
     });
     expect(said()).toEqual(["第一句"]);
   });
@@ -1381,7 +1383,7 @@ describe("长文字", () => {
     expect(said()).toHaveLength(2);
 
     attachInput(id);
-    expect(input()).toMatchObject({ text: "@旧任务 ", mentions: [{ id: other }], attachments: [{ name: "长文字.txt", mimeType: "text/plain" }] });
+    expect(input()).toMatchObject({ text: "@旧任务 ", mentions: [{ id: other, start: 0 }], attachments: [{ name: "长文字.txt", mimeType: "text/plain" }] });
     await until(() => !Object.keys(uploads.getState()).length);
     const file = files()[0]!;
     expect(await (await attachmentBlob("local", file)).text()).toBe(text);

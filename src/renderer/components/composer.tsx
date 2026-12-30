@@ -176,7 +176,7 @@ export function Composer() {
           {input.popup}
           {missing && <NoAssistant />}
           <div className={cn("rounded-lg bg-raised p-3 shadow-edge", missing && "hidden")}>
-            {input.links}
+            {input.cardView}
             {attachments.length > 0 && <AttachmentList inputKey={key} attachments={attachments} onStatus={onStatus} onRemoved={input.focus} />}
             {/* 一直留着这个节点，建议出现时读屏才会念出来。 */}
             <p id="input-suggestion" aria-live="polite" className="sr-only">{suggestion && t("suggest.hint", { text: suggestion })}</p>

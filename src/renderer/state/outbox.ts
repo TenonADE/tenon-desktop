@@ -8,6 +8,8 @@ import { draftHost, sessionHost, updateHost, uploads, useApp, writeStored, type 
 export interface Mention {
   id: string;
   title: string;
+  /** 草稿里选中的 @ 在正文中的起点。旧草稿没有位置。 */
+  start?: number;
   /** 在另一台电脑上的任务，只能读取。 */
   peerId?: string;
   /** 是搭档，id 和 title 是它的 ID 和名字。 */
@@ -18,6 +20,12 @@ export interface Mention {
   /** 从工作台打开的卡片独立于正文，只有待办卡片会启动任务。 */
   card?: true;
 }
+
+/** 排队时去掉开头空白、放回草稿时在前面插入文字，都要移动引用。 */
+export function shiftMentions(mentions: Mention[], offset: number) {
+  return offset ? mentions.map(m => m.start === undefined ? m : { ...m, start: m.start + offset }) : mentions;
+}
+
 export interface Input {
   text: string;
   mentions: Mention[];
@@ -114,7 +122,8 @@ export function restoreInput(key: string, { text, mentions, attachments, answers
   const current = inputHost(useApp.getState(), key)?.inputs[key];
   setInput(key, current ? {
     text: [text, current.text].filter(Boolean).join("\n"),
-    mentions: [...mentions, ...current.mentions.filter((mention) => !mentions.some((item) => item.resource === mention.resource && item.deviceId === mention.deviceId && item.id === mention.id))],
+    mentions: [...mentions, ...shiftMentions(current.mentions, text ? text.length + 1 : 0)
+      .filter(mention => !mentions.some(item => item.resource === mention.resource && item.deviceId === mention.deviceId && item.id === mention.id))],
     attachments: [...(attachments ?? []), ...(current.attachments ?? [])],
     answers: current.answers ?? answers,
   } : { text, mentions, attachments, answers });
