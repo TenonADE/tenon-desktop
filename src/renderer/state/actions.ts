@@ -42,7 +42,7 @@ import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } fro
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
   LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
-  readSlice, reminderOf, setLocalRead, syncsRead, updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
+  currentRequest, readSlice, reminderOf, requestsOf, requestSources, setLocalRead, syncsRead, updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
 import { joinList, t } from "../i18n";
@@ -1407,6 +1407,16 @@ function inputHeld(state: AppState, key: string, { text, attachments }: Input): 
   return true;
 }
 
+/** 和底部待办区一样，默认显示本对话的第一件。切到子会话的卡片时，插话仍发给主对话。 */
+export function nativeQuestionToSkip(state: AppState, key: string) {
+  const slice = state.sessions[key];
+  if (!slice?.pendingRequests.length || !sessionHost(state, key)?.features.questionSkipping) return;
+  const selected = key === state.selectedId ? state.requestId : undefined;
+  const { entry } = currentRequest(requestsOf(requestSources(state, key)), selected);
+  if (entry?.source !== key) return;
+  return entry.item.type === "question" && entry.item.canSkip ? entry.item.id : undefined;
+}
+
 /** 输入框里现在能发出的一条，没有内容时返回 undefined。 */
 function compose(state: AppState, key: string, input: Input): Queued | undefined {
   const text = input.text.trim();
@@ -1414,7 +1424,9 @@ function compose(state: AppState, key: string, input: Input): Queued | undefined
   const { answers: draft, target: _target, ...message } = input;
   const answers = draft && inputHost(state, key)?.features.questionBatches && draft.itemId === openBatch && answeredCount(draft.picks) ? draft : undefined;
   if (!text && !input.attachments?.length && !answers) return;
-  return { ...message, id: crypto.randomUUID(), text, ...(answers ? { answers } : openBatch && { skips: openBatch }) };
+  // 提交时锁定问题 ID，排队期间出现的其他问题不受影响。
+  const skips = openBatch ?? nativeQuestionToSkip(state, key);
+  return { ...message, id: crypto.randomUUID(), text, ...(answers ? { answers } : skips && { skips }) };
 }
 
 /** 发送输入框里的内容。queue 为 true 时进行中也不插话，排到这一轮之后。 */
@@ -1491,7 +1503,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
   }
 }
 
-function commandFor(id: string, { text, mentions, attachments, answers, next }: Queued, mode: "send" | "steer"): SendTurn | SteerTurn {
+function commandFor(id: string, { text, mentions, attachments, answers, skips, next }: Queued, mode: "send" | "steer"): SendTurn | SteerTurn {
   const state = useApp.getState();
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
@@ -1503,6 +1515,7 @@ function commandFor(id: string, { text, mentions, attachments, answers, next }: 
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
     ...(partner && { partners: [partner, ...partners] as NonNullable<SendTurn["partners"]> }),
     ...(answers && { answers: { itemId: answers.itemId, results: resultsOf(answers.picks) } }),
+    ...(!answers && sessionHost(state, id)?.features.questionSkipping && { skipQuestions: skips ? [skips] : [] }),
   };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   // 排队期间换了 Agent，给原 Agent 选的就不再适用。
@@ -1738,6 +1751,14 @@ export async function decideApproval(sessionId: string, approvalId: string, deci
     await sessionClient(sessionId).request({ type: "DecideApproval", sessionId, approvalId, decision });
   } catch (error) {
     toastError(t("error.approval"), errorText(error));
+  }
+}
+
+export async function skipQuestion(sessionId: string, questionId: string): Promise<void> {
+  try {
+    await sessionClient(sessionId).request({ type: "SkipQuestion", sessionId, questionId });
+  } catch (error) {
+    toastError(t("error.skipQuestion"), errorText(error));
   }
 }
 

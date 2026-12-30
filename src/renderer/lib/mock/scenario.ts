@@ -277,14 +277,16 @@ async function play(d: MockDaemon, sessionId: string, turnId: string, steps: Ste
         parentItemId: toolId,
         status: "pending",
         prompt: step.ask,
+        canSkip: true,
         options: step.options ?? [],
         multiSelect: false,
         allowFreeText: true,
         secret: false,
       });
       instant = false;
-      if (aborted() || reply.type !== "AnswerQuestion") return;
+      if (aborted() || reply.type === "DecideApproval") return;
       d.append(sessionId, { type: "ItemUpdated", item: { ...tool, status: "completed" } });
+      if (reply.type === "SkipQuestion") continue;
       const picked = reply.answer.selected.map((id) => step.options?.find((option) => option.id === id)?.label ?? id);
       await say(`好的：${[...picked, reply.answer.text].filter(Boolean).join("，")}。这一轮先到这里。`);
       continue;
@@ -635,9 +637,10 @@ const off = { builtin: true, enabled: false, status: "disabled" } as const;
 function loadPaused(d: MockDaemon, events: SessionEvent[], pauseAt: number, patch: Partial<Session>) {
   const request = events[pauseAt - 1];
   if (request?.type !== "ItemAdded") throw new Error(`mock: 第 ${pauseAt} 条不是请求`);
+  if (request.item.type === "question" && !request.item.secret && !request.item.elicitation) request.item.canSkip = true;
   const sessionId = d.load(events.slice(0, pauseAt), patch);
   d.onReply(sessionId, request.item.id, (reply: Reply) => {
-    const allowed = reply.type === "AnswerQuestion" || reply.decision.startsWith("allow");
+    const allowed = reply.type === "AnswerQuestion" || reply.type === "DecideApproval" && reply.decision.startsWith("allow");
     if (allowed) d.replay(events.slice(pauseAt + 1));
     else d.endTurn(sessionId, request.item.turnId!, "completed");
   });
@@ -731,7 +734,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     runStartDelayMs: 900,
     features: { plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
       lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, assistSettings: true, inputSuggestions: true, attachments: true,
-      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true },
+      inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, questionSkipping: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true },
     files: demoFiles,
     remoteRuntimes,
     // 任选一个目录都预览为 Probe。
