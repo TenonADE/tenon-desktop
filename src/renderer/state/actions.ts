@@ -28,7 +28,7 @@ import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import {
-  DRAFT, DRAFT_HOST, askedBatch, flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, updateOutbox, type Input, type Outbox, type Queued,
+  DRAFT, DRAFT_HOST, askedBatch, flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, shiftMentions, updateOutbox, type Input, type Outbox, type Queued,
 } from "./outbox";
 import { lastAssistant, lastConfig, lastModel, rememberChoice } from "./last-choice";
 import { setRoleDraft } from "./role-drafts";
@@ -1599,7 +1599,8 @@ function compose(state: AppState, key: string, input: Input): Queued | undefined
   if (!text && !input.attachments?.length && !answers) return;
   // 提交时锁定问题 ID，排队期间出现的其他问题不受影响。
   const skips = openBatch ?? nativeQuestionToSkip(state, key);
-  return { ...message, id: crypto.randomUUID(), text, ...(answers ? { answers } : skips && { skips }) };
+  const mentions = shiftMentions(input.mentions, input.text.trimStart().length - input.text.length);
+  return { ...message, id: crypto.randomUUID(), text, mentions, ...(answers ? { answers } : skips && { skips }) };
 }
 
 /** 发送输入框里的内容。queue 为 true 时进行中也不插话，排到这一轮之后。 */
@@ -1802,7 +1803,11 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     // 拒绝可能早于卡片更新，也可能晚于下一张卡。旧卡的文字直接退回正文。
     const written = code === "NotPending" && batchText(item.answers);
     // 等结果时又改过选择的，以新的为准。
-    (useApp.getState().nextConfig[id] ? restoreInput : putBack)(id, written ? { ...item, answers: undefined, text: [written, item.text].filter(Boolean).join("\n") } : item);
+    const restore = useApp.getState().nextConfig[id] ? restoreInput : putBack;
+    restore(id, written ? {
+      ...item, answers: undefined, text: [written, item.text].filter(Boolean).join("\n"),
+      mentions: shiftMentions(item.mentions, written.length + 1),
+    } : item);
     settleAnswers(id);
     if (code === "NotPending") toastError(t("batch.taken"), written || item.text || item.attachments ? t("batch.takenKept") : undefined);
     else if (uncertain) toastError(t("error.steerUnconfirmed"), t("error.steerUnconfirmedDesc"), reason);

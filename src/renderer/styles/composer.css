@@ -4,3 +4,7 @@
     transform: translateY(5px);
   }
 }
+
+textarea::highlight(mention) {
+  color: var(--tn-accent-link);
+}
