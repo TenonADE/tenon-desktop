@@ -84,7 +84,7 @@ export async function wslAgent(id: string, harness: unknown, action: unknown) {
   if ((harness !== "codex" && harness !== "claude") || (action !== "install" && action !== "login")) throw new Error("Invalid WSL agent action");
   const command = action === "login" ? (harness === "codex" ? "codex login" : "claude auth login")
     : harness === "codex" ? "curl -fsSL https://chatgpt.com/codex/install.sh | sh" : "curl -fsSL https://claude.ai/install.sh | bash";
-  const params = '--distribution "' + distro + '" --cd ~ --exec /bin/bash -ilc "set -o pipefail; ' +
+  const params = '--distribution "' + distro + '" --cd ~ --exec /bin/bash -ilc "set -o pipefail; export PATH=$HOME/.local/bin:$PATH; ' +
     command + '; read -rp Enter"';
   await exec(join(process.env.SystemRoot!, "System32/WindowsPowerShell/v1.0/powershell.exe"),
     ["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:TENON_WSL -ArgumentList $env:TENON_WSL_ARGS"],

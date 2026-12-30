@@ -101,6 +101,7 @@ jobs:
           npm install --prefix "$env:RUNNER_TEMP/tenon-cli" --no-audit --no-fund --ignore-scripts @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358
           if ($LASTEXITCODE) { throw 'CLI download failed' }
       - name: Install the NSIS package
+        id: install
         timeout-minutes: 3
         working-directory: desktop
         shell: pwsh
@@ -120,6 +121,7 @@ jobs:
           node scripts/windows-smoke.mjs "$env:RUNNER_TEMP/Tenon 验证/Tenon.exe" $env:TENON_VERSION
           if ($LASTEXITCODE) { throw 'Installed app smoke check failed' }
       - name: Check in-app update and rollback
+        if: "!cancelled() && steps.install.outcome == 'success'"
         working-directory: desktop
         timeout-minutes: 8
         shell: pwsh

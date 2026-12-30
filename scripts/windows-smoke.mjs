@@ -112,8 +112,7 @@ try {
     const { runtimes } = await local.request({ type: "ListRuntimes" });
     for (const harness of ["codex", "claude"]) {
       const runtimeId = runtimes.find(item => item.harness === harness).id;
-      const refreshed = await local.request({ type: "RefreshRuntime", runtimeId }, undefined, AbortSignal.timeout(65000));
-      const result = refreshed.runtime ?? refreshed;
+      const result = await local.request({ type: "RefreshRuntime", runtimeId }, undefined, AbortSignal.timeout(65000));
       console.log("Native Windows runtime", harness, result.discoveryStatus, result.cliVersion, result.discoveryError ?? "");
       assert.ok(["ready", "not-logged-in"].includes(result.discoveryStatus));
       assert.ok(result.cliVersion);

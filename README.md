@@ -41,18 +41,31 @@ pnpm dev
 
 设置了其他 `TENON_HOME` 时照设置的来，桌面端设置改用安装版那一份。要用开发版打开原来的数据，先退出安装版，再运行 `TENON_HOME=~/.tenon pnpm dev`。此时用的是正式数据，之后打开安装版会把源码启动的 daemon 换成包里的。`pnpm dev:mock` 不连接 daemon，仍用原来的 userData。
 
-## Windows x64 预览包
+## Windows x64 与 WSL2
 
-在 Windows x64 上安装 Node.js 24 和 pnpm 12，并排检出 protocol、daemon、desktop 和 daemon 指定的全部内置插件。构建 protocol 后在其余各仓安装锁定依赖。用 PowerShell 在 desktop 目录运行 `./scripts/windows-build.ps1 -Version 0.2.0-alpha.16`，生成按用户安装的 NSIS 安装程序及其 SHA-256 文件。
+从 Release 下载 `Tenon-windows-x64.exe`，按当前用户安装。App 使用独立的 `TenonDaemon.exe` 运行后台服务，用户无需单独安装 Node。目前没有代码签名，暂不支持开机自启和命令行快捷方式。
 
-在本仓库的 GitHub Actions 中选 **Windows x64 preview → Run workflow**，选择 `main` 并输入版本号。也可以在终端运行 `gh workflow run windows.yml -R TenonADE/tenon-desktop --ref main -f version=0.2.0-alpha.17`。构建从各公开子仓的 `main` 取代码，各仓提交号见运行摘要。通过安装和启动检查后，安装程序及 SHA-256 校验文件上传到这次运行的 Artifacts，保留一天。下载的文件没有使用期限。构建不会创建标签或发布 Release。
+首次引导在 Windows 本机探测 Codex 和 Claude Code。选择安装才运行官方 PowerShell 脚本或已有的 `npm.cmd`，不请求管理员权限。探测和登录均查找实际的 `.exe`，覆盖 PATH、官方用户目录、npm 全局目录和 WinGet 链接。登录在独立终端里进行。其他 Agent 提供官方说明。可以在“设置 → 通用”重新打开引导。
 
-Windows 使用独立的 Electron 运行时副本，首次启动自动启动本机 daemon。首次打开可在引导里选择用官方 PowerShell 脚本或已有的 npm 安装 Codex 和 Claude Code，点击登录后在独立的 Windows 终端完成授权。其他 Agent 提供官方安装说明。升级用户可在“设置 → 通用”重新打开引导。预览包未签名，升级请运行新安装包，暂不提供开机启动和安装命令行快捷方式。
+点“检查更新”只选有 `Tenon-windows-x64.exe` 的版本，点“更新”后核对文件大小和 SHA-256。忙时先确认。PowerShell 核对当前用户的 NSIS 安装路径，等旧窗口退出后保留原目录并运行安装程序。安装失败、运行时版本不匹配或 60 秒内没有收到窗口就绪信号时，恢复并重开旧版。旧预览版首次升级请手动运行新安装程序。没有从其他电脑远程更新 Windows 的入口。
+
+### 在 WSL2 中使用 Agent
+
+1. 在 Windows 中准备好一个 x64 Linux 发行版，使用普通用户。运行环境需要 glibc、`/bin/sh`、tar 和 coreutils，安装 Agent 还需要 bash 和 curl。可使用 Ubuntu 24.04。Tenon 不安装发行版本身。
+2. 在首次引导的 Agent 页面或“设置 → 电脑与连接”点“连接 WSL2”，选择发行版。Tenon 随 Windows 安装包提供 Linux x64 的 Node 24、后台服务和内置插件，首次连接时解包到发行版内的 `~/.tenon-wsl/`，核对 SHA-256。同一份运行时可复用。
+3. 该发行版作为独立电脑显示。选择它的 Linux 项目和 Agent。Codex 和 Claude Code 可从发行版卡片打开 Linux 终端安装、登录。Windows 原生与 Linux 的项目、登录和历史分开。
+4. 连接只通过 `wsl.exe` 的标准流转发 Linux 用户的 Unix socket，不配置局域网监听、中继、跨机委派或防火墙。断开连接保留数据和运行中的任务。退出 Windows App 后下次需要主动重连。更新 Windows App 后重新连接时使用新版 Linux 后台，旧版有任务时会提示稍后再试。
+
+### 单独构建 Windows 预览包
+
+在本仓库 GitHub Actions 选择 **Windows x64 → Run workflow**，选择 `main` 并输入版本号，留空 commits。也可以运行 `gh workflow run windows.yml -R TenonADE/tenon-desktop --ref main -f version=0.2.0-alpha.22`。Linux 和 Windows 使用相同提交。通过安装、启动、更新和回退检查后，可从该次 Artifacts 下载含安装程序、SHA-256 和构建记录的压缩包，保留一天。预览不会创建 tag 或 Release。
+
+在 Windows x64 本地构建需要 Node.js 24 和 pnpm 12，按下文安装依赖。将工作流 Linux 阶段生成的 `tenon-wsl-x64.tgz` 放入 `dist/`，在 desktop 目录用 PowerShell 运行 `./scripts/windows-build.ps1 -Version 0.2.0-alpha.22`。
 
 ## 打包成 Tenon.app
 
 ```sh
-pnpm dist   # 产物 dist/Tenon-<版本>-arm64.dmg，不发布
+pnpm dist   # 本地构建 arm64 DMG 和 ZIP，不发布
 ```
 
 `pnpm dist` 先构建桌面端，再由 `scripts/pack-daemon.mjs` 在同级 daemon 仓执行 `pnpm build:bundled`，把构建结果、内置插件和生产依赖整理到 `dist/daemon`，最后由 electron-builder 放进 `Resources/daemon`。需要先检出内置插件的仓库并装好依赖。`node-datachannel` 的二进制在它的可选依赖里，只带 darwin-arm64 一个，本机没装就报错；整理完会用 Electron 的 Node 试加载一次。增加打包架构时要同步改脚本里的包名。包里不带 Claude Code 和 Claude SDK，Agent 都用用户自己装的。
@@ -83,9 +96,9 @@ pnpm release pack alpha 0.2.0 "$root" "$out"
 pnpm release publish "$out"
 ```
 
-1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅主进程外链图片拦截表的三条 RFC 1918 网段常量按完整行匹配，具体主机地址仍会阻止打包。输出 `Tenon.app`、`Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单包含版本、各仓提交、两个压缩包的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
+1. `pack` 只查询 desktop 远端 tag，取同一基础版本下的最大内测序号加一。记录检出目录各仓的 HEAD，使用已有的 `desktop/out` 和 `daemon/dist` 打包，不检出代码、不推送。校验 ad-hoc 签名，扫描自有产物中的常见令牌、私钥、用户目录和内网地址。仅主进程外链图片拦截表的三条 RFC 1918 网段常量按完整行匹配，具体主机地址仍会阻止打包。输出 `Tenon.app`、`Tenon-arm64.dmg`、`Tenon-arm64.zip`、`daemon-arm64.tgz` 和 `manifest.json`。清单包含版本、各仓提交、各文件的文件名、大小和 SHA-256。daemon 版本另带内容摘要。最后用临时目录启动一次 `Tenon.app`，核对版本号。
 2. `gallery` 只在用户要求截图时运行：`pnpm gallery "$out/Tenon.app" "$out"`。需要 PATH 中有 `cwebp`（`brew install webp`）。从运行中的 App 读取版本号。成品 App 组直接启动指定的包，其余组使用当前 desktop 的构建结果、模拟数据或隔离的真实后台。单独的 Playwright 配置在 `e2e/gallery/`，常规 e2e 不跑这组。32 个界面各拍深浅两张，WebP 全部内嵌在 `$out/gallery/index.html`。缺任一张或网页超过 20 MB 都会失败。截图脚本不写验收记录。
-3. `publish` 要求 `verified.json` 内容为 `{"manifestSha256":"<manifest.json 的 SHA-256>"}`，按文件原始字节计算。先核对清单和两个压缩包，再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单、两个压缩包和已登记的可选 APK，不重新构建，不上传截图和验收记录。
+3. `publish` 按文件原始字节核对 `verified.json` 的 `manifestSha256`，逐个复核清单中的安装包。再确认每个提交都在各自的 `origin/main` 历史中，插件名单取清单对应提交的 daemon。允许 main 已有更新。通过后推同名 tag，原样上传清单、DMG、更新 ZIP、独立 daemon 和已登记的 Windows EXE、Android APK，不重建、不上传截图和验收记录。
 
 #### 测试版和正式版
 
@@ -94,7 +107,13 @@ pnpm release beta v0.2.0-alpha.1 --dry-run
 pnpm release stable v0.2.0-beta.1 --dry-run
 ```
 
-`--dry-run` 会在本地输出目录写入含源 tag 的 `verified.json`，可继续登记 APK 并运行 `publish`。直接去掉 `--dry-run` 会重新构建并立即发布纯 macOS 版。也可从内测 tag 直接升正式版。晋级按指定的远端 tag 在临时目录检出，使用原版 daemon 的插件名单，检查提交属于各仓的 `origin/main`，按锁文件安装依赖、检查类型、重新构建、校验签名并扫描。测试版序号按 desktop 远端 tag 递增。产物保存在 `dist/<版本>-<随机后缀>/`。不跑测试套件，上传前启动一次成品 App，确认窗口可见、版本号正确，随后关闭 App 和它启动的 daemon。启动使用临时 `TENON_HOME` 和独立的 user-data-dir。
+`--dry-run` 会在本地输出目录写入含源 tag 的 `verified.json`，可继续登记 Windows 和 Android 包 并运行 `publish`。直接去掉 `--dry-run` 会重新构建并立即发布纯 macOS 版。也可从内测 tag 直接升正式版。晋级按指定的远端 tag 在临时目录检出，使用原版 daemon 的插件名单，检查提交属于各仓的 `origin/main`，按锁文件安装依赖、检查类型、重新构建、校验签名并扫描。测试版序号按 desktop 远端 tag 递增。产物保存在 `dist/<版本>-<随机后缀>/`。不跑测试套件，上传前启动一次成品 App，确认窗口可见、版本号正确，随后关闭 App 和它启动的 daemon。启动使用临时 `TENON_HOME` 和独立的 user-data-dir。
+
+#### 可选的 Windows x64 包
+
+1. 保留内测版的验收目录或晋级 `--dry-run` 的输出目录。在 Mac mini 的 `desktop/` 运行 `pnpm release windows "$out"`，使用已登录且能触发 Actions 的 GitHub CLI。该命令按清单的版本和各仓完整提交号触发主线手动构建，不推 tag、不发布。
+2. 验证通过后，脚本按运行编号下载附件，核对提交、版本、运行时摘要格式、EXE 大小和 SHA-256，登记 `manifest.windows`，保留原验收结果，在 `verified.json` 记录 `windowsRun` 和新的清单摘要。可与安卓先后登记。若本地中断，在一天内运行 `pnpm release windows "$out" <运行编号>` 继续。只有 desktop 主线的成功手动运行可登记。
+3. 核对全部产物并取得发布同意后再运行 `pnpm release publish "$out"`。不登记 Windows 时可单独发 Mac 或 Mac 与 Android。
 
 #### 可选的 Android ARM64 包
 
@@ -118,7 +137,7 @@ pnpm release publish "$out"
 
 ### 更新与回退
 
-- 首次安装或还没有更新入口时，从对应 Release 下载 zip，用 `shasum -a 256 Tenon-arm64.zip` 对照同版清单。解压后运行 `codesign --verify --deep --strict Tenon.app`，退出旧版，把 App 放进可写的 `/Applications/Tenon.app`。ad-hoc 签名可检查完整性，不能证明发布者身份。
+- 首次安装可下载 `Tenon-arm64.dmg`，对照清单核验 `shasum -a 256 Tenon-arm64.dmg`，打开后将 Tenon 拖入“应用程序”。更新仍用 `Tenon-arm64.zip`，可解压后运行 `codesign --verify --deep --strict Tenon.app`。ad-hoc 签名可检查完整性，不能证明发布者身份。
 - 三种安装包共用 `~/.tenon`。在“设置 → 更新与日志 → Tenon 更新”选择更新通道，选择只保存在本机桌面设置中。默认正式版只收正式版，测试版也收正式版，内测版三种都收。按 SemVer 取最高版本，同一基础版本下内测版 < 测试版 < 正式版，序号按数字比较。切换通道会清除上次检查结果，提示点“检查更新”查看新通道的版本，不会降级。悬停在版本文字上可看完整版本号。
 - 点“检查更新”才匿名查询 GitHub Release 列表和所选版本的清单，点“更新”才下载。版本列表、清单和本机 App 安装包使用独立的 Electron 会话，跟随 macOS 系统代理，不改变插件面板的联网限制。下载时显示百分比，连续 30 秒没有收到数据才中止，不限总时长。忙时可取消。App 校验摘要和签名后退出，由 launchd 的一次性任务换包并重开，任务结束后自动注销，不留登录项。新窗口 30 秒内没有就绪，或换包、启动失败时，自动还原并重开旧版。换包期间的文件放在 `/Applications/.tenon-XXXXXX`，更新中断时会留下，下次从 `/Applications/Tenon.app` 打开时清理。需要手动退回时，按首次安装步骤换成上一版 zip，但后台服务不会随 App 切回旧版。仅当前和上一版运行时会保留。“这台电脑”一行显示 App 的版本，后台服务版本不同时一并写出。
 - “其他电脑”每台一组，后台服务和桌面 App 各一行，分开显示版本、分开更新，没装 App 的不显示 App 那一行。更新经已配对的连接进行（协议的 `remoteUpdate`），与怎样连上无关，不需要 SSH。有没有新版由这台电脑按所选通道查询，安装包由对方自己下载和校验。更新后台服务会断开几秒再自动连上，不打开也不替换 App；更新 App 时开着会在后台重启，窗口等那台电脑上的人切到 Tenon 时才显示，不盖住正在看的内容；没开不弹窗口。
