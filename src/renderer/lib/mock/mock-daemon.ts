@@ -710,6 +710,8 @@ export class MockDaemon {
   endTurn(sessionId: string, turnId: string, status: EndStatus, reason?: string, error?: TurnError): void {
     const s = this.must(sessionId);
     const timed = s.activeTurn?.id === turnId && s.activeTurn.startedAt !== undefined;
+    // 停掉还在播放的回复，免得继续写进已经结束的条目。
+    if (s.activeTurn?.id === turnId) s.activeTurn.abort.abort();
     for (const item of itemsOf(s.log)) {
       // 委派卡片的状态跟随受托会话，提问卡等用户的下一句话，都不随发起轮结束。
       if (item.turnId !== turnId || item.type === "delegation" || item.type === "questionBatch") continue;
@@ -1848,7 +1850,6 @@ export class MockDaemon {
       case "CancelTurn": {
         const s = this.must(command.sessionId);
         if (s.activeTurn?.id !== command.turnId) throw new Error("这一轮已经结束");
-        s.activeTurn.abort.abort();
         this.endTurn(command.sessionId, command.turnId, "cancelled", "用户停止");
         return { type: "Ok" };
       }
