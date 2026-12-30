@@ -79,12 +79,12 @@ export function WallNote({ icon, children }: { icon?: ReactNode; children: strin
 }
 
 /** 待处理的内容固定在输入框上方，消息流里对应的位置只留一行。 */
-export function WaitingRow() {
+export function WaitingRow({ question = false }: { question?: boolean }) {
   const t = useT();
   return (
     <div className="flex h-row items-center gap-2 text-ui font-semibold text-status-waiting">
       <span className="grid size-chip shrink-0 place-items-center"><WaitDot /></span>
-      {t("steps.waiting")}
+      {t(question ? "steps.waitingAnswer" : "steps.waiting")}
     </div>
   );
 }

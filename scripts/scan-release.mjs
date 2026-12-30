@@ -24,10 +24,10 @@ function scan(file, main = false) {
   }
 }
 
-export function scanRelease(manifest, cwd = ".") {
+export function scanRelease(manifest, cwd = ".", roots = ["out", "dist/daemon"]) {
   scan(manifest);
   scan(join(cwd, "package.json"));
-  for (const root of ["out", "dist/daemon"]) {
+  for (const root of roots) {
     for (const file of readdirSync(join(cwd, root), { recursive: true, withFileTypes: true })) {
       if (!file.isFile()) continue;
       // 终端插件直接从 node-pty 复制的第三方预构建二进制。

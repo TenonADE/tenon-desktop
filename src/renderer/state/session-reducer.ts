@@ -26,6 +26,7 @@ export interface SessionSlice {
   cursor: number;
   before?: string;
   loadingHistory?: boolean;
+  historyFailed?: boolean;
   truncatedItems?: string[];
   /** 按条目首次出现的顺序排列，每个条目 ID 只占一个位置。 */
   items: SessionItem[];
@@ -193,7 +194,9 @@ function applyEvent(slice: SessionSlice, event: SessionEvent): SessionSlice {
       // 不是每次上报都带上下文占用，同一 Run 内沿用上次的。
       const previous = slice.usage?.runId === event.runId ? slice.usage : undefined;
       const { type: _type, sessionId: _session, seq: _seq, request, ...reported } = event;
-      const usage = { ...previous, ...reported, ...(request && !request.subagent && { requestModel: request.model }) };
+      const usage = { ...previous,
+        ...(reported.contextUsedTokens !== undefined && { context: undefined, contextReserveTokens: undefined, contextAutoCompactTokens: undefined }),
+        ...reported, ...(request && !request.subagent && { requestModel: request.model }) };
       const id = slice.latestTurn?.id;
       const wake = id ? slice.pluginTurns[id] : undefined;
       if (!id || !wake?.base || wake.runId !== event.runId) return { ...slice, usage };
@@ -303,11 +306,21 @@ export function prependHistory(slice: SessionSlice, page: Snapshot): SessionSlic
   const older = sliceFromSnapshot(page);
   const entries = [...page.outsideItems ?? [], ...page.items];
   const visible = new Set(entries.map(item => item.id));
+  const boundary = slice.before ? slice.index[slice.before] ?? 0 : 0;
+  const retained = (item: SessionItem) => !visible.has(item.id);
+  const truncated = new Set(slice.truncatedItems);
   const items = [
-    ...entries.map(item => slice.items[slice.index[item.id]!] ?? item),
-    ...slice.items.filter(item => !visible.has(item.id)),
+    ...slice.items.slice(0, boundary).filter(retained),
+    ...entries.map(item => {
+      const previous = slice.items[slice.index[item.id]!];
+      if (previous && !truncated.has(item.id)) return previous;
+      if (page.truncatedItems?.includes(item.id)) truncated.add(item.id);
+      else truncated.delete(item.id);
+      return item;
+    }),
+    ...slice.items.slice(boundary).filter(retained),
   ];
-  return { ...slice, items, before: page.before, loadingHistory: false,
+  return { ...slice, items, before: page.before, loadingHistory: false, truncatedItems: [...truncated],
     index: Object.fromEntries(items.map((item, index) => [item.id, index])),
     turnTimes: { ...older.turnTimes, ...slice.turnTimes }, turnEnds: { ...older.turnEnds, ...slice.turnEnds },
     runPeers: { ...older.runPeers, ...slice.runPeers }, pluginTurns: { ...older.pluginTurns, ...slice.pluginTurns },

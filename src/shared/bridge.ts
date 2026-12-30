@@ -20,12 +20,16 @@ export const Channels = {
   transportPort: "desktop:transport:port",
   hostsList: "desktop:hosts:list",
   hostsPair: "desktop:hosts:pair",
+  wslList: "desktop:wsl:list",
+  wslConnect: "desktop:wsl:connect",
+  wslAgent: "desktop:wsl:agent",
   hostsPendingPeer: "desktop:hosts:pending-peer",
   hostsFinishPeer: "desktop:hosts:finish-peer",
   /** 电脑推送了最新地址。 */
   hostsSaveRoutes: "desktop:hosts:save-routes",
   hostsRemove: "desktop:hosts:remove",
   hostsChanged: "desktop:hosts:changed",
+  cache: "desktop:cache:access",
   /** 选本地目录，例如安装插件。取消时返回 null。 */
   dialogPickDirectory: "desktop:dialog:pick-directory",
   /** 在访达或资源管理器里打开本机的文件夹。 */
@@ -95,6 +99,15 @@ export type TransportOpenResult = { ok: true } | { ok: false; error: string; fai
 
 /** 远端 ID 是配对时核验的公钥，本机 Unix socket 单独保留一个键。 */
 export const LOCAL_HOST = "local";
+// WSL 环境按发行版和 Linux 数据目录的设备 ID 区分，和配对电脑的公钥分开。
+export const isWsl = (id: string) => id.startsWith("wsl:");
+
+/** 缓存文件名只由主进程生成。正文与续传位置共用一份快照。 */
+export type CacheEntry = "list" | "usage" | { sessionId: string };
+export type CacheRequest =
+  | { hostId: string; entry: CacheEntry; write?: string }
+  | { hostId: string; keep: string[] }
+  | { hostId: string; forget: true };
 
 export interface HostInfo {
   id: string;
@@ -113,7 +126,7 @@ export interface PendingPeer extends HostInfo {
   pairedClientId?: string;
 }
 
-export type HostResult = { ok: true; host: HostInfo } | { ok: false; error: string };
+export type HostResult = { ok: true; host: HostInfo; warning?: string } | { ok: false; error: string };
 
 /**
  * MessagePort 上主进程发往渲染层的帧：
@@ -201,6 +214,7 @@ export interface SessionNotification {
 }
 
 export interface DesktopBridge {
+  cache(request: CacheRequest): Promise<string | undefined>;
   notify(notice: SessionNotification): void;
   onNotificationClick(listener: (sessionId: string, hostId: string) => void): void;
   /** null 关闭通知，0 只清空角标，仍然接收通知。 */
@@ -215,6 +229,9 @@ export interface DesktopBridge {
   onHostsChanged(listener: (hosts: HostInfo[]) => void): () => void;
   removeHost(hostId: string): Promise<void>;
   pairHost(link: string): Promise<HostResult>;
+  listWsl(): Promise<string[]>;
+  connectWsl(distro: string): Promise<HostResult>;
+  wslAgent(hostId: string, harness: "codex" | "claude", action: "install" | "login"): Promise<void>;
   /** peerRelay 表示本机 daemon 能保存其他电脑的 relay，第一次支持时会补一次登记。 */
   takePendingPeer(hostId: string, peerRelay: boolean): Promise<PendingPeer | undefined>;
   finishPeer(hostId: string, updateId: string, peerRelay: boolean): Promise<void>;

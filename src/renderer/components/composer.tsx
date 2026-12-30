@@ -12,10 +12,10 @@ import { shortcut } from "@/lib/shortcuts";
 import { isLongText } from "@/lib/text";
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
-import { changeConfig, inputKey, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
+import { changeConfig, inputKey, nativeQuestionToSkip, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { attachInput, attachText } from "@/state/attachments";
 import { askedBatch } from "@/state/outbox";
-import { capitalize, composerHost, isSuperAgent, remotePlace, useApp } from "@/state/store";
+import { capitalize, composerHost, isSuperAgent, remotePlace, sessionLive, useApp } from "@/state/store";
 import { isBlank } from "@/state/session-reducer";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
 import { useT } from "@/i18n";
@@ -67,7 +67,7 @@ export function Composer() {
   const t = useT();
   const id = useApp((state) => state.selectedId);
   const key = useApp(inputKey);
-  const opening = useApp((state) => !!id && !state.sessions[id]?.session);
+  const opening = useApp((state) => !!id && (!state.sessions[id]?.session || !sessionLive(state, id)));
   const connected = useApp((state) => composerHost(state).connection.status === "open");
   const running = useApp((state) => !!id && state.sessions[id]?.activeTurnId !== undefined);
   // harness 子 agent 的会话只读，由 harness 驱动。
@@ -78,6 +78,7 @@ export function Composer() {
   });
   const topic = useApp((state) => !id && !!state.draft.topic);
   const asked = useApp((state) => !!id && !!askedBatch(state, id));
+  const question = useApp((state) => !!id && !!nativeQuestionToSkip(state, id));
   const agent = useApp((state) => !!id && isSuperAgent(state, id));
   const empty = useApp((state) => {
     const slice = id ? state.sessions[id] : undefined;
@@ -140,7 +141,7 @@ export function Composer() {
     if (topic) return t("topic.placeholderNew");
     if (!id) return t(lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
     if (asked && !handoff) return t("batch.placeholder");
-    if (mode === "steer") return t("input.placeholderSteer", { key: shortcut("↵") });
+    if (mode === "steer") return t(question ? "input.placeholderQuestion" : "input.placeholderSteer", { key: shortcut("↵") });
     if (mode === "queue") return t("input.placeholderQueue");
     if (agent) return t("topic.agentPlaceholder");
     if (topicTitle) return t("topic.placeholder", { title: topicTitle });

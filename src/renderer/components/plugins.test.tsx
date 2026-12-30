@@ -306,14 +306,16 @@ describe("审批", () => {
     expect(renderToStaticMarkup(<QuestionCard item={question} />)).toContain("已在 jasontan 上回答");
   });
 
-  it("多件待处理时显示第几件，断线时整块禁用", () => {
+  it("多件待处理时显示第几件，断线或正文还没追平时整块禁用", () => {
     const second = { ...approval, id: "a2", prompt: "第二件" };
-    const sessions = { s: slice({ items: [read, approval, second], index: { tool1: 0, a1: 1, a2: 2 }, pendingRequests: ["a1", "a2"] }) };
+    const sessions = { s: slice({ stream: "live", items: [read, approval, second], index: { tool1: 0, a1: 1, a2: 2 }, pendingRequests: ["a1", "a2"] }) };
     seed({ ...online, sessions });
     const html = renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />);
     for (const text of ["第 1 件，共 2 件", "上一件", "下一件"]) expect(html).toContain(text);
     expect(html).toMatch(/<div hidden=""[^>]*>.*第二件/);
     expect(html).not.toContain("<fieldset disabled");
+    seed({ ...online, sessions: { s: { ...sessions.s, stream: "listed" } } });
+    expect(renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />)).toContain('<fieldset disabled=""');
     seed({ ...online, sessions, connection: { status: "reconnecting" } as never });
     expect(renderToStaticMarkup(<RequestDock sessionId="s" composer={composer} />)).toContain('<fieldset disabled=""');
   });

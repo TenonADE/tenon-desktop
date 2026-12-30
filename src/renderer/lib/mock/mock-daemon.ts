@@ -11,6 +11,7 @@ import {
   unattendedDecision,
   type ActivitySummary,
   type AnswerQuestion,
+  type SkipQuestion,
   type ApprovalItem,
   type AssistSettings,
   type Attachment,
@@ -79,7 +80,7 @@ import { carried, handedOff, totalTokens } from "./usage-demo";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EventInput = DistributiveOmit<Exclude<SessionEvent, UnknownEvent>, "sessionId" | "seq">;
-export type Reply = DecideApproval | AnswerQuestion;
+export type Reply = DecideApproval | AnswerQuestion | SkipQuestion;
 type Handler<T extends Command["type"]> = (command: Extract<Command, { type: T }>) => CommandResult | Promise<CommandResult>;
 export type CommandHandlers = { [T in Command["type"]]?: Handler<T> };
 
@@ -193,6 +194,16 @@ export function itemsOf(log: readonly SessionEvent[]): SessionItem[] {
     if (event.type === "ItemDelta") items.set(event.itemId, applyItemDelta(items.get(event.itemId)!, event));
   }
   return [...items.values()];
+}
+
+function waiting(item?: SessionItem) {
+  switch (item?.type) {
+    case "approval": return item.status === "pending" && !item.reviewingSession;
+    case "question": return item.status === "pending" && !item.submission;
+    case "questionBatch": return item.status === "pending";
+    case "delegation": return item.delegation.state === "queued" && !!item.delegation.permissionRequest && !item.delegation.permissionRequest.decision;
+    default: return false;
+  }
 }
 
 /** 按日志生成快照：条目、会话及历次 Run 和轮次的最新状态、最近一次用量。委派和交接随条目恢复。 */
@@ -837,7 +848,11 @@ export class MockDaemon {
     if (event.type === "SessionCreated" || event.type === "SessionUpdated") this.listChanged("sessions");
     for (const connection of this.connections) {
       if (connection.activity && connection.lists.has("sessions") && ["TurnStarted", "TurnEnded", "ItemAdded", "ItemUpdated"].includes(event.type)) {
-        this.deliver(connection, { type: "ActivityUpdated", activity: this.activityOf(sessionId) });
+        const notices = event.type === "TurnEnded" && event.status !== "cancelled" ? [{ seq: event.seq }]
+          : (event.type === "ItemAdded" || event.type === "ItemUpdated") && waiting(event.item)
+            && !waiting(itemsOf(s.log.slice(0, -1)).find(item => item.id === event.item.id)) ? [{ seq: event.seq, itemId: event.item.id }] : [];
+        this.deliver(connection, { type: "ActivityUpdated", activity: this.activityOf(sessionId),
+          ...(this.options.features?.sessionOverview && notices.length && { notices }) });
       }
       for (const stream of connection.streams.values()) {
         if (stream.sessionId !== sessionId) continue;
@@ -958,7 +973,7 @@ export class MockDaemon {
   private activityOf(sessionId: string): ActivitySummary {
     const { session, log } = this.must(sessionId);
     const items = itemsOf(log);
-    const pending = items.filter((item) => ["approval", "question", "questionBatch"].includes(item.type) && item.status === "pending");
+    const pending = items.filter(waiting);
     const { status, reason, id, runId } = (snapshotOf(sessionId, log).entities.findLast((entity) => entity.type === "Turn") ?? {}) as Partial<Turn & { reason: string }>;
     const reply = (item: SessionItem) => item.type === "agentMessage" && item.text ? item.text : undefined;
     const tool = (item: SessionItem) => item.type === "tool" ? item.command ?? item.title : undefined;
@@ -1108,11 +1123,19 @@ export class MockDaemon {
   }
 
   /** 用户的一句话对提问卡的影响：带回答的记成已回答，没带的跳过等待中的卡。返回发给 Agent 的全文。 */
-  private takeAnswers(sessionId: string, text: string, answers?: QuestionBatchAnswers): { text: string; answersTo?: UserMessageItem["answersTo"] } {
-    const cards = itemsOf(this.must(sessionId).log).filter((item) => item.type === "questionBatch");
+  private takeAnswers(sessionId: string, text: string, answers?: QuestionBatchAnswers, skipQuestions?: string[]): { text: string; answersTo?: UserMessageItem["answersTo"] } {
+    const items = itemsOf(this.must(sessionId).log);
+    const cards = items.filter((item) => item.type === "questionBatch");
     if (!answers) {
       const open = cards.find((item) => item.status === "pending");
-      if (open) this.append(sessionId, { type: "ItemUpdated", item: { ...open, status: "skipped" } });
+      if (open && (!skipQuestions || skipQuestions.includes(open.id))) {
+        this.append(sessionId, { type: "ItemUpdated", item: { ...open, status: "skipped" } });
+      }
+      for (const item of items) {
+        if (item.type === "question" && item.status === "pending" && item.canSkip && !item.submission && skipQuestions?.includes(item.id)) {
+          this.answer({ type: "SkipQuestion", sessionId, questionId: item.id });
+        }
+      }
       return { text };
     }
     const card = cards.find((item) => item.id === answers.itemId);
@@ -1133,7 +1156,13 @@ export class MockDaemon {
     const s = this.must(command.sessionId);
     const id = command.type === "DecideApproval" ? command.approvalId : command.questionId;
     const item = itemsOf(s.log).find((entry) => entry.id === id);
-    if (!item || (item.type !== "approval" && item.type !== "question") || !canRespondToItem(item, command)) {
+    if (command.type === "SkipQuestion") {
+      if (item?.status !== "pending") throw commandError("NotPending", "Question already settled");
+      if (item.type === "questionBatch") this.append(command.sessionId, { type: "ItemUpdated", item: { ...item, status: "skipped" } });
+      else if (item.type === "question" && item.canSkip && !item.submission && !item.secret && !item.elicitation) {
+        this.append(command.sessionId, { type: "ItemUpdated", item: { ...item, status: "expired", skipped: true } });
+      } else throw commandError("InvalidAnswer", "Cannot skip this request");
+    } else if (!item || (item.type !== "approval" && item.type !== "question") || !canRespondToItem(item, command)) {
       throw new Error("请求不存在、已处理或回答无效");
     }
     if (item.type === "approval" && command.type === "DecideApproval") {
@@ -1473,8 +1502,20 @@ export class MockDaemon {
         }
         return s.session;
       }
-      case "GetSessionInjections":
-        return this.injections(command.sessionId);
+      case "GetSessionInjections": {
+        const reply = this.injections(command.sessionId);
+        if (command.includeContext) {
+          const runtimeId = this.must(command.sessionId).session.runtimeId;
+          if (runtimeId === "rt-codex") reply.contextDetails = { definitions: [
+            { name: "skills", items: [{ name: "review", tokens: 230 }, { name: "design", tokens: 140 }] },
+            { name: "mcp", items: [{ name: "workspace", tokens: 2100 }, { name: "tenon", tokens: 1080 }] },
+          ] };
+          if (runtimeId === "rt-claude") reply.contextDetails = { usedTokens: 73_600, categories: [
+            { name: "Memory files", items: [{ name: "CLAUDE.md", tokens: 3000 }, { name: "~/.claude/CLAUDE.md", tokens: 1900 }] },
+          ] };
+        }
+        return reply;
+      }
       case "SetDelegationTools": {
         const s = this.must(command.sessionId);
         if (command.enabled && (!s.session.canDelegate || s.session.readOnly)) {
@@ -1540,7 +1581,7 @@ export class MockDaemon {
         if (s.activeTurn) throw commandError("TurnBusy", "会话正在运行");
         const partners = this.mentioned(command.partners);
         const attachments = this.attached(s.session, command.attachments);
-        const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers);
+        const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers, command.skipQuestions);
         if (command.config || s.session.snoozedUntil) this.update(command.sessionId, { ...s.session, ...(command.config ? { config: command.config } : {}), snoozedUntil: undefined });
         return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo, partners).turn;
       }
@@ -1568,13 +1609,14 @@ export class MockDaemon {
       }
       case "DecideApproval":
       case "AnswerQuestion":
+      case "SkipQuestion":
         return this.answer(command);
       case "SteerTurn": {
         const { sessionId, turnId, references, remoteReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
         const partners = this.mentioned(command.partners);
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
-        const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers);
+        const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers, command.skipQuestions);
         this.append(sessionId, { type: "ItemAdded", item: {
           type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
           ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
@@ -1583,6 +1625,7 @@ export class MockDaemon {
       }
       case "Subscribe": {
         const s = this.must(command.sessionId);
+        if (command.cursor > s.log.length) throw commandError("InvalidCursor", "Unknown cursor");
         const stream: Stream = { id: this.id("st"), sessionId: command.sessionId, credit: 0, queue: [] };
         if (command.cursor < s.compactedThrough) {
           stream.queue.push({ type: "SnapshotRequired", sessionId: command.sessionId, seq: s.log.length });
@@ -1606,7 +1649,16 @@ export class MockDaemon {
       case "GetSnapshot": {
         const { log } = this.must(command.sessionId);
         const snapshot = snapshotOf(command.sessionId, log);
-        if (this.options.features?.readSync) snapshot.lastTurnEndedSeq = log.findLast(event => event.type === "TurnEnded")?.seq;
+        if (this.options.features?.readSync || this.options.features?.sessionOverview) snapshot.lastTurnEndedSeq = log.findLast(event => event.type === "TurnEnded")?.seq;
+        if (command.limit) {
+          const end = command.before ? snapshot.items.findIndex(item => item.id === command.before) : snapshot.items.length;
+          if (end < 0) throw commandError("InvalidCursor", "Unknown page");
+          const start = Math.max(0, end - command.limit);
+          const outside = !command.before && snapshot.items.slice(0, start).filter(item => item.status === "pending" || item.status === "running");
+          if (outside && outside.length) snapshot.outsideItems = outside;
+          snapshot.items = snapshot.items.slice(start, end);
+          if (start) snapshot.before = snapshot.items[0]!.id;
+        }
         return snapshot;
       }
       case "InspectPlugin": {

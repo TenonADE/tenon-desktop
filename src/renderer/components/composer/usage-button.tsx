@@ -21,7 +21,7 @@ function UsagePopover({ id, label, ratio, className, children }: {
           {children}
         </PopoverTrigger>
       </Tooltip>
-      <PopoverPopup align="end" className="quiet-scroll w-80 overflow-y-auto p-3 text-meta">
+      <PopoverPopup align="end" className="quiet-scroll w-88 max-w-[calc(100vw-1rem)] overflow-y-auto p-3 text-meta">
         <UsageDetails id={id} onClose={() => setOpen(false)} />
       </PopoverPopup>
     </Popover>

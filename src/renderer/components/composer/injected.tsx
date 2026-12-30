@@ -27,23 +27,24 @@ export function Disclosure({ open, onToggle, children }: { open: boolean; onTogg
   );
 }
 
-export function Injected({ id, className }: { id: string; className?: string }) {
+export function Injected({ id, className, snapshot }: { id: string; className?: string; snapshot?: SessionInjections }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState<SessionInjections>();
+  const [fetched, setValue] = useState<SessionInjections>();
+  const value = snapshot ?? fetched;
   const [failed, setFailed] = useState<string>();
   const plugins = useApp((state) => sessionHost(state, id)?.plugins) ?? [];
   // 插件和长期要求改了要重读，它们都记在会话里。
   const session = useSlice(id, (slice) => slice.session);
   useEffect(() => {
-    if (!open || !session) return;
+    if (!open || !session || snapshot) return;
     let live = true;
     getSessionInjections(id).then(
       (next) => { if (live) { setValue(next); setFailed(undefined); } },
       (error) => { if (live) setFailed(t("injected.failed", { reason: errorText(error) })); },
     );
     return () => { live = false; };
-  }, [open, id, session, t]);
+  }, [open, id, session, t, snapshot]);
 
   const sums = new Map<string, number>();
   for (const item of value?.items ?? []) {

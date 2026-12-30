@@ -3,6 +3,7 @@ import { execFile, spawn } from "node:child_process";
 import { accessSync, constants, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { delimiter, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify, stripVTControlCharacters } from "node:util";
 import type { AgentSetup, InstallMethod, InstallResult } from "../shared/bridge";
 import { languageState, t } from "./language";
@@ -63,6 +64,14 @@ const agents: Record<string, Agent> = {
 const windows = process.platform === "win32";
 const system32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
 const powershell = join(system32, "WindowsPowerShell", "v1.0", "powershell.exe");
+
+// 与 daemon 共用 Windows 二进制定位，避免登录时由 cmd.exe 选中另外一份同名 shim。
+async function windowsPrograms() {
+  const entry = process.versions.electron && !process.defaultApp
+    ? pathToFileURL(join(process.resourcesPath, "daemon/dist/runtime/stdio.js"))
+    : new URL("../../../daemon/dist/runtime/stdio.js", import.meta.url);
+  return import(/* @vite-ignore */ entry.href);
+}
 
 const SHELL_TIMEOUT_MS = 10_000;
 const INSTALL_TIMEOUT_MS = 20 * 60_000;
@@ -126,7 +135,10 @@ const skipped = /^(?:PWD|OLDPWD|SHLVL|_|SUDO_ASKPASS|ELECTRON_.*|TENON_.*)$/;
 
 /** 从访达打开的 App 没有终端里的 PATH 和代理，每次从登录 shell 取。取不到时用现有环境加 Homebrew 的目录。 */
 async function loginEnv(): Promise<NodeJS.ProcessEnv> {
-  if (windows) return Object.fromEntries(Object.entries(process.env).filter(([name]) => !skipped.test(name)));
+  if (windows) {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !skipped.test(name) && name.toUpperCase() !== "PATH"));
+    return { ...env, PATH: (await windowsPrograms()).windowsPath(), NoDefaultCurrentDirectoryInExePath: "1" };
+  }
   const shell = process.env.SHELL || userInfo().shell || "/bin/sh";
   const command = `printf '%s' '${mark}'; /usr/bin/env -0; printf '%s' '${mark}'`;
   const result = await run(shell, ["-ilc", command], process.env, AbortSignal.timeout(SHELL_TIMEOUT_MS)).catch(() => undefined);
@@ -251,10 +263,14 @@ export async function loginAgent(harness: unknown, resolveProxy: ResolveProxy, d
   if (windows) {
     const env = await loginEnv();
     Object.assign(env, await proxyEnv(env, guide, resolveProxy));
-    // 固定的登录命令在独立的交互终端运行。代理仅通过子进程环境传递。
-    const command = `Start-Process -FilePath $env:ComSpec -ArgumentList '/d /k ${login}'`;
+    const [name, ...args] = login.split(" ");
+    const binary = (await windowsPrograms()).executable(name, env.PATH);
+    if (!binary) throw new Error(t("setup.missing", { name: name! }));
+    // 二进制的绝对路径通过环境变量传递，参数只来自上面的固定命令。
+    const command = "$ErrorActionPreference = 'Stop'; Start-Process -FilePath $env:TENON_LOGIN" +
+      (args.length ? " -ArgumentList '" + args.join(" ") + "'" : "");
     await promisify(execFile)(powershell, ["-NoProfile", "-NonInteractive", "-Command", command], {
-      cwd: homedir(), windowsHide: true, env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" },
+      cwd: homedir(), windowsHide: true, env: { ...env, TENON_LOGIN: binary },
     });
     return;
   }

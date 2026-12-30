@@ -86,7 +86,7 @@ export function domoDeleteImpact(state: AppState, domoId: string, extraSessions:
     const slice = state.sessions[id]?.hostId === hostId ? state.sessions[id] : undefined;
     // 已归档会话不计入进行中数量。
     if (session.kind !== "subagent" && !isArchived(session)) {
-      const running = slice?.activeTurnId !== undefined || !!slice?.sending || host?.relayActivities?.[id]?.status === "running";
+      const running = slice?.activeTurnId !== undefined || !!slice?.sending || host?.activities?.[id]?.status === "running";
       if (running) runningCount++;
       const backgroundCount = session.backgroundTasks?.length ?? (session.background ? 1 : 0);
       runningCount += backgroundCount;

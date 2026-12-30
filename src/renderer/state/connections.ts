@@ -1,4 +1,5 @@
-import type { GetPluginView } from "@tenonade/protocol";
+import type { ActivityNotice, GetPluginView } from "@tenonade/protocol";
+import type { ChatCache } from "./chat-cache";
 import { t } from "../i18n";
 import type { ProtocolClient } from "../lib/client";
 import type { MockDaemon } from "../lib/mock/mock-daemon";
@@ -10,6 +11,9 @@ export const viewKey = ({ pluginId, viewId, sessionId, projectId }: ViewRef) => 
 
 export interface Connection {
   client: ProtocolClient;
+  cache: ChatCache;
+  notices: Map<string, ActivityNotice[]>;
+  readers: Map<string, number>;
   /** 正在等结果的发送和头像读取，用消息或图片的 ID。 */
   inFlight: Set<string>;
   /** 正在显示的视图和显示它的地方有几处。 */

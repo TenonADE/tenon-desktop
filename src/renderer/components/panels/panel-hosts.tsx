@@ -10,9 +10,12 @@ import { useLanguage } from "@/i18n";
 import { useTheme } from "@/theme";
 
 export function availability(host: HostState, pluginId: string, viewId: string): PanelHost["status"] {
+  if (host.connection.revoked) return "failed";
   if (host.connection.status !== "open") return "offline";
   if (!host.features.pluginPanels) return "outdated";
   const plugin = host.plugins.find((item) => item.builtin && item.manifest.id === pluginId);
+  // 启动时主机先连上，插件目录还没返回。此时不能把已显示的离线用量当作停用而清空。
+  if (!plugin && pluginId === "usage" && !host.pluginsLoaded && host.features.plugins) return "offline";
   if (!plugin?.enabled) return "disabled";
   const view = plugin.manifest.contributes.pages?.find((item) => item.id === viewId);
   return panelCapabilities(view?.entry).multiHost ? "opening" : "outdated";
@@ -120,7 +123,7 @@ function iconURL(element: Element) {
   return "data:image/svg+xml," + encodeURIComponent(svg.replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" color="${color}" `));
 }
 
-export function HostChannels({ channels, pluginId, viewId }: { channels: PanelHosts; pluginId: string; viewId: string }) {
+export function HostChannels({ channels, pluginId, viewId }: { channels: Pick<PanelHosts, "sync">; pluginId: string; viewId: string }) {
   const shown = useShownHosts();
   const hosts = useApp((state) => state.hosts);
   const { locale } = useLanguage();

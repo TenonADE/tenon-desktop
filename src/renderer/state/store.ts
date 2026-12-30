@@ -91,6 +91,7 @@ export interface HostState extends HostInfo {
   peerNeedsUpgrade?: boolean;
   /** 目录尚未读到时不能把草稿目标当成已删除。 */
   projectsLoaded?: boolean;
+  pluginsLoaded?: boolean;
   runtimesLoaded?: boolean;
   remoteRuntimesLoaded?: boolean;
   projects: Project[];
@@ -121,8 +122,10 @@ export interface HostState extends HostInfo {
   updates: PeerUpdates;
   /** Domo 的会话 ID → 那一行显示的短文字，来自活动摘要。 */
   agentTexts: Record<string, string>;
-  /** 基础中继未订阅的对话只收目录摘要。 */
-  relayActivities?: Record<string, ActivitySummary>;
+  /** 尚未订阅正文时，侧栏只使用当前电脑的活动摘要。 */
+  activities?: Record<string, ActivitySummary>;
+  catalog?: "cached" | "current";
+  cachedAgents?: string[];
   /** 上传的头像，图片 ID → data URL。 */
   avatars: Record<string, string>;
   /** 旧版电脑的本机已读记录。 */
@@ -228,11 +231,11 @@ export const syncsRead = (host: HostState) => host.features.sessionManagement &&
 
 const readSeqOf = (slice: SessionSlice, host?: HostState) => slice.session?.readSeq ?? host?.readSeq[slice.id] ?? 0;
 
-/** 基础中继只订阅打开的对话，其他对话的最新结果取自活动摘要。 */
+/** 尚未订阅正文时用摘要判断已读，不能据此推进消息游标。 */
 export function readSlice(state: AppState, id: string): SessionSlice | undefined {
   const slice = state.sessions[id];
   if (!slice || slice.stream === "live") return slice;
-  const activity = state.hosts[slice.hostId]?.relayActivities?.[id];
+  const activity = state.hosts[slice.hostId]?.activities?.[id];
   if (!activity?.status) return slice;
   if (activity.status === "running") return { ...slice, lastTurn: undefined };
   if (!activity.endedSeq || activity.endedSeq === slice.lastTurn?.seq) return slice;
@@ -317,7 +320,10 @@ export function sessionBranch(state: AppState, id: string): string | undefined {
   return workspace ? workspace.branch : sessionProject(state, id)?.repository?.branch;
 }
 
-export const sessionOnline = (state: AppState, id: string) => sessionHost(state, id)?.connection.status === "open";
+export const sessionOnline = (state: AppState, id: string) => {
+  const host = sessionHost(state, id);
+  return host?.connection.status === "open" && host.catalog !== "cached";
+};
 /** 电脑的固定身份。其他电脑的 ID 就是它的公钥，本机的从 daemon 读取。 */
 export const hostPeerId = (state: AppState, hostId: string) => hostId === LOCAL_HOST ? state.hosts.local.peerIdentity?.peerId : hostId;
 /** 某台电脑记录里的 peerId 对应哪台已添加的电脑。 */
@@ -353,7 +359,8 @@ export function peerHostName(state: AppState, peerId: string): string {
 
 export function isSuperAgent(state: AppState, id: string): boolean {
   const session = state.sessions[id]?.session;
-  return !session?.topicOf && !!superAgent(session?.plugins, sessionHost(state, id)?.plugins ?? []);
+  const host = sessionHost(state, id);
+  return !session?.topicOf && (!!superAgent(session?.plugins, host?.plugins ?? []) || !!host?.cachedAgents?.includes(id));
 }
 
 /** 换 Agent 时留在原对话的：Domo 和话题。普通对话会交接到新对话。 */
@@ -460,9 +467,11 @@ export const groupedChats = (state: AppState): GroupedChat[] => state.sessionOrd
 });
 
 /** 各台电脑上的对话分组或项目分组。 */
-export const savedGroups = (state: AppState, list: UpdateGroup["list"]): GroupName[] => groupNames(list === "projects"
-  ? Object.values(state.hosts).flatMap(({ id: hostId, projects }) => projects.map(({ group }) => ({ hostId, group })))
-  : groupedChats(state).map(({ id, hostId }) => ({ hostId, group: state.sessions[id]!.session!.group })));
+export const savedGroups = (state: AppState, list: UpdateGroup["list"], syncedOnly = false): GroupName[] => groupNames(list === "projects"
+  ? Object.values(state.hosts).filter(host => !syncedOnly || host.projectsLoaded)
+    .flatMap(({ id: hostId, projects }) => projects.map(({ group }) => ({ hostId, group })))
+  : groupedChats(state).filter(({ hostId }) => !syncedOnly || state.hosts[hostId]?.catalog === "current")
+    .map(({ id, hostId }) => ({ hostId, group: state.sessions[id]!.session!.group })));
 
 const fits = (state: AppState, hostId: string, projectId: string | undefined, groupId: string) =>
   canJoin(chatPlace(hostId, state.hosts[hostId]?.projects ?? [], projectId), groupedChats(state).filter((chat) => chat.groupId === groupId));
@@ -531,11 +540,12 @@ function ownForeground(state: AppState, id: string): RowStatus {
   const slice = state.sessions[id];
   if (!slice) return "starting";
   const host = state.hosts[slice.hostId];
-  const activity = host?.relayTier === "ordinary" && slice.stream !== "live" && host.relayActivities?.[id];
-  if (activity && host?.connection.status === "open") {
+  const activity = slice.stream !== "live" && host?.activities?.[id];
+  if (activity) {
     if (activity.waitingCount) return "waiting";
-    if (activity.status === "running") return "running";
+    if (activity.status === "running") return sessionOnline(state, id) ? "running" : "stale";
     if (activity.status === "failed") return "error";
+    if ((slice.session?.background || activity.delegating) && reminderOf(state, id) !== "due") return sessionOnline(state, id) ? "background" : "stale";
     if (activity.status === "cancelled") return "interrupted";
     if (!slice.runStarted || activity.endedSeq) return reminderOf(state, id) === "due" || hasUnreadReply(state, id) ? "unread" : "idle";
   }
@@ -557,7 +567,9 @@ function selectForeground(state: AppState, id: string): RowStatus {
 
 /** 要靠后台工作决定状态的会话才返回，其余为 undefined。 */
 const selectQuiet = (state: AppState, id: string) =>
-  belowBackground(selectForeground(state, id)) && reminderOf(state, id) !== "due" ? state.sessions[id] : undefined;
+  belowBackground(selectForeground(state, id)) && reminderOf(state, id) !== "due" &&
+    (state.sessions[id]?.stream === "live" || !sessionHost(state, id)?.features.sessionOverview ||
+      !sessionHost(state, id)?.activities?.[id]) ? state.sessions[id] : undefined;
 
 const backgroundStatus = (slice: SessionSlice | undefined): RowStatus | undefined =>
   slice && hasBackgroundWork(slice) ? slice.stream === "live" ? "background" : "stale" : undefined;
@@ -586,7 +598,10 @@ export const useRowStatus = (id: string) => useRowStatuses([id])[0]!;
 export function selectNeed(state: AppState, id: string) {
   const slice = readSlice(state, id);
   const host = sessionHost(state, id);
+  const summary = slice?.stream !== "live" && host?.activities?.[id];
+  if (summary && summary.waitingCount) return "waiting";
   const need = slice && needOf(slice, readSeqOf(slice, host), host?.outbox[id]);
+  if (summary && need === "waiting") return;
   return need === "error" && slice?.session?.parentSessionId ? undefined : need;
 }
 
@@ -603,6 +618,29 @@ export function needSource(state: AppState, id: string): string {
 /** 不同子 Agent 的条目 ID 可以相同。 */
 export const requestKey = (sessionId: string, itemId: string) => sessionId + "/" + itemId;
 
+/** 子 Agent 可能还没有父卡片，直接按会话归属找待办。 */
+export function requestSources(state: AppState, sessionId: string) {
+  return [sessionId, ...subagentsOf(state, sessionId)].flatMap(id => {
+    const slice = state.sessions[id];
+    return slice?.pendingRequests.length ? [slice] : [];
+  });
+}
+
+export function requestsOf(sources: SessionSlice[]) {
+  return sources.flatMap(slice => slice.pendingRequests.map(id => {
+    const item = slice.items[slice.index[id]!] as Extract<SessionItem, { type: "approval" | "delegation" | "question" }>;
+    return { item, source: slice.id, key: requestKey(slice.id, id) };
+  }));
+}
+
+/** 面板可传条目或委派 ID。选中的待办消失后，显示和发消息都以剩下的第一件为准。 */
+export function currentRequest(entries: ReturnType<typeof requestsOf>, selected?: string | null) {
+  const found = selected ? entries.findIndex(({ item, key }) => key === selected || item.id === selected ||
+    (item.type === "delegation" && item.delegation.id === selected)) : -1;
+  const at = Math.max(0, found);
+  return { at, located: found >= 0, entry: entries[at] };
+}
+
 export function childRequestKey(state: AppState, id: string): string | undefined {
   const source = needSource(state, id);
   const item = source !== id && pendingItem(state.sessions[source]!);
@@ -614,6 +652,8 @@ export function pendingCount(state: AppState, id: string): number {
   return needSources(state, id).reduce((count, key) => {
     const slice = state.sessions[key];
     if (!slice) return count;
+    const summary = slice.stream !== "live" && state.hosts[slice.hostId]?.activities?.[key];
+    if (summary) return count + summary.waitingCount;
     const batch = pendingBatch(slice, state.hosts[slice.hostId]?.outbox[key]);
     return count + (batch ? 1 : 0) + slice.pendingRequests.filter(item => waitsForUser(slice, item)).length;
   }, 0);

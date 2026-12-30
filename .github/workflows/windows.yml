@@ -1,4 +1,4 @@
-name: Windows x64 preview
+name: Windows x64
 on:
   workflow_dispatch:
     inputs:
@@ -6,11 +6,63 @@ on:
         description: "版本号，例如 0.2.0-alpha.17"
         type: string
         required: true
+      commits:
+        description: "桌面清单的 commits JSON，留空单独预览"
+        type: string
+        required: false
+      verify_wsl:
+        description: "在一次性 Windows runner 内实测 WSL2，需要嵌套虚拟化"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  wsl:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feat/') || startsWith(github.ref, 'refs/heads/fix/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      commits: ${{ steps.sources.outputs.commits }}
+    env:
+      TENON_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: desktop
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Resolve Tenon revisions once
+        id: sources
+        env:
+          TENON_COMMITS: ${{ inputs.commits }}
+        run: |
+          node desktop/scripts/windows-sources.mjs
+          echo "commits=$(cat sources.json)" >> "$GITHUB_OUTPUT"
+      - name: Build and exercise the Linux x64 daemon for WSL2
+        run: |
+          set -euo pipefail
+          npm install --global pnpm@12.23.0 --no-audit --no-fund
+          (cd protocol && pnpm install --frozen-lockfile && pnpm build)
+          for dir in plugins/* daemon; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
+          cd desktop
+          node scripts/pack-daemon.mjs "$TENON_VERSION"
+          node --input-type=module -e "import { scanRelease } from './scripts/scan-release.mjs'; scanRelease('dist/daemon/package.json', '.', ['dist/daemon'])"
+          tar -czf dist/tenon-wsl-x64.tgz -C dist/daemon .
+          node scripts/wsl-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wsl-x64
+          path: desktop/dist/tenon-wsl-x64.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
   installer:
-    if: github.ref == 'refs/heads/main'
+    needs: wsl
     runs-on: windows-2025
     timeout-minutes: 25
     env:
@@ -25,25 +77,14 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check out Tenon main branches
-        shell: bash
-        run: |
-          set -euo pipefail
-          checkout() {
-            git -c core.autocrlf=false clone --quiet --depth=1 --no-tags --branch main "https://github.com/TenonADE/$1.git" "$2"
-          }
-          checkout tenon-protocol protocol
-          checkout tenon-daemon daemon
-          for id in files git memory requests super-agent terminal usage; do
-            checkout "plugin-$id" "plugins/$id"
-          done
-          {
-            echo '| Repository | Commit |'
-            echo '| --- | --- |'
-            for dir in desktop protocol daemon plugins/*; do
-              echo "| $dir | $(git -C "$dir" rev-parse HEAD) |"
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check out exact Tenon revisions
+        env:
+          TENON_COMMITS: ${{ needs.wsl.outputs.commits }}
+        run: node desktop/scripts/windows-sources.mjs
+      - uses: actions/download-artifact@v8
+        with:
+          name: wsl-x64
+          path: desktop/dist
       - name: Install pinned dependencies
         shell: bash
         run: |
@@ -64,24 +105,40 @@ jobs:
           npm install --prefix "$env:RUNNER_TEMP/tenon-cli" --no-audit --no-fund --ignore-scripts @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358
           if ($LASTEXITCODE) { throw 'CLI download failed' }
       - name: Install the NSIS package
+        id: install
         timeout-minutes: 3
         working-directory: desktop
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $installer = Resolve-Path "dist/Tenon-$env:TENON_VERSION-windows-x64.exe"
-          $install = Join-Path $env:RUNNER_TEMP 'TenonTestInstall'
+          $install = Join-Path $env:RUNNER_TEMP 'Tenon 验证'
           $p = Start-Process -FilePath $installer -ArgumentList "/S /D=$install" -PassThru
           if (!$p.WaitForExit(90000)) { throw "NSIS installation timed out" }
           if ($p.ExitCode -ne 0) { throw "Installation failed ($($p.ExitCode))" }
           Get-Item "$install/Tenon.exe"
-      - name: Check installed Windows app and IPC
-        working-directory: desktop
+      - name: Prepare a disposable WSL2 distribution
+        if: inputs.verify_wsl
         timeout-minutes: 5
+        working-directory: desktop
+        shell: pwsh
+        run: ./scripts/windows-wsl-test.ps1
+      - name: Check installed Windows app and IPC
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        working-directory: desktop
+        timeout-minutes: 7
         shell: pwsh
         run: |
-          node scripts/windows-smoke.mjs "$env:RUNNER_TEMP/TenonTestInstall/Tenon.exe" $env:TENON_VERSION
+          node scripts/windows-smoke.mjs "$env:RUNNER_TEMP/Tenon 验证/Tenon.exe" $env:TENON_VERSION
           if ($LASTEXITCODE) { throw 'Installed app smoke check failed' }
+      - name: Check in-app update and rollback
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        working-directory: desktop
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          node scripts/windows-update-smoke.mjs "$env:RUNNER_TEMP/Tenon 验证/Tenon.exe" $env:TENON_VERSION
+          if ($LASTEXITCODE) { throw 'Windows update smoke check failed' }
       - name: Keep the installer from this build
         uses: actions/upload-artifact@v7
         with:
@@ -89,6 +146,7 @@ jobs:
           path: |
             desktop/dist/Tenon-*-windows-x64.exe
             desktop/dist/Tenon-*-windows-x64.exe.sha256
+            desktop/dist/windows.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 1

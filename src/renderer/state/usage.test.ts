@@ -80,6 +80,16 @@ it("新增后仍只留 daemon 保留的条数，最早一轮按新的边界判�
   expect(output("t1")).toBeUndefined();
 });
 
+it("本次已读到最后一页时不复活 daemon 已裁剪的早期请求", async () => {
+  const id = await open();
+  for (let i = 1; i <= 3; i++) report(id, i);
+  unwatch = watchUsage(id);
+  await vi.waitFor(() => expect(outputs(id)).toEqual([3, 2, 1]));
+  daemon.sessions.get(id)!.requests.splice(0, 2);
+  report(id, 4);
+  await vi.waitFor(() => expect(outputs(id)).toEqual([4, 3]));
+});
+
 it("旧版本的电脑不读取用量", async () => {
   const id = await open([{ pluginId: "super-agent" }], { usageHistory: false, contextRefresh: false });
   unwatch = watchUsage(id);

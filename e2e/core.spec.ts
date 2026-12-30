@@ -1,7 +1,49 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { observe, send, sessions, startDaemon, stop, taskById, tenon, withDesktop } from "./desktop";
+import { observe, openFromSearch, peerDaemon, send, sessions, startDaemon, stop, taskById, tenon, withDesktop } from "./desktop";
+
+test("本机对话 · 跨页上滚、重启恢复阅读位置和搜索更早的消息", async () => {
+  await withDesktop("history", async (start, home) => {
+    const project = join(home, "sample");
+    mkdirSync(project);
+    tenon(home, "project", "add", project);
+    const daemon = await peerDaemon(home, "history", "lead");
+    try {
+      const { id } = tenon(home, "session", "create", "--project", project, "--runtime", tenon(home, "runtimes").runtimes[0].id, "--title", "历史");
+      for (let i = 0; i < 56; i++) tenon(home, "send", id, "message-" + String(i).padStart(3, "0"));
+      const page = await start();
+      await taskById(page, id).click();
+      const feed = page.locator(".tn-feed");
+      await expect(feed.getByText("完成：message-055", { exact: true })).toBeInViewport();
+      const size = () => page.evaluate(async sessionId => {
+        const saved = await window.tenon!.cache({ hostId: "local", entry: { sessionId } });
+        return saved && JSON.parse(saved).slice.items.length;
+      }, id);
+      await expect.poll(size).toBe(50);
+      // 从底部直接滚到第一屏顶部，等待前一页到达，原位置仍应在视口内。
+      await feed.evaluate(node => {
+        const list = [...node.querySelectorAll<HTMLElement>("*")].find(el =>
+          el.scrollHeight > el.clientHeight && ["scroll", "auto"].includes(getComputedStyle(el).overflowY));
+        if (!list) throw new Error("没有可翻页的消息列表");
+        list.scrollTop = 80;
+      });
+      await expect.poll(size).toBe(100);
+      const anchor = (p: Page) => p.locator(".tn-feed").getByText("message-032", { exact: true });
+      await expect(anchor(page)).toBeInViewport();
+      await expect.poll(() => page.evaluate(async sessionId => {
+        const saved = await window.tenon!.cache({ hostId: "local", entry: "list" });
+        return saved && JSON.parse(saved).positions[sessionId]?.key;
+      }, id)).toBeTruthy();
+      const reopened = await start();
+      await expect(anchor(reopened)).toBeInViewport();
+      await openFromSearch(reopened, "完成：message-001");
+      await expect(reopened.locator(".tn-feed").getByText("完成：message-001", { exact: true })).toBeInViewport();
+    } finally {
+      await stop(daemon, "SIGTERM");
+    }
+  });
+});
 
 test("本机对话 · 拒绝和允许读取，强杀恢复后重开 App 续聊", async () => {
   await withDesktop("core", async (start, home) => {

@@ -1,10 +1,10 @@
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { HostRoutes } from "@tenonade/protocol";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, session, shell, type IpcMainInvokeEvent } from "electron";
-import { Channels, type BackgroundChange, type HostResult, type Route, type SessionNotification, type UpdateRequest } from "../shared/bridge";
+import { Channels, LOCAL_HOST, type BackgroundChange, type CacheRequest, type HostResult, type Route, type SessionNotification, type UpdateRequest } from "../shared/bridge";
 import { isLanguagePreference } from "../shared/i18n";
 import { themePreference } from "../shared/theme";
 import { parseVersion } from "../shared/version";
@@ -13,22 +13,15 @@ import { closeLinks, openTransport, pairHost } from "./daemon-link";
 import { cancelCompress, compressVideo, feedbackClient, sendFeedback, sendFeedbackFile, stopCompress } from "./feedback";
 import { localLogs } from "./feedback-logs";
 import { HostDirectory } from "./hosts";
+import { ContentCache } from "./content-cache";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
 import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
-import { cleanStages, isInstalled, showWhenActive, updates } from "./updates";
+import { cleanStages, isInstalled, reportReady, showWhenActive, updates } from "./updates";
 import { Logs } from "./logging";
 import { loadExternalImage } from "./remote-image";
 import { readSettings, saveSettings } from "./settings";
-
-// Windows 安装器修改的用户 PATH 不会传回正在运行的 App。提前补上目录，后台服务也能立即重新检测。
-if (process.platform === "win32") {
-  const { PATH, LOCALAPPDATA, APPDATA, CODEX_INSTALL_DIR } = process.env;
-  process.env.PATH = [
-    PATH, CODEX_INSTALL_DIR, LOCALAPPDATA && join(LOCALAPPDATA, "Programs/OpenAI/Codex/bin"),
-    join(homedir(), ".local/bin"), APPDATA && join(APPDATA, "npm"),
-  ].filter(Boolean).join(";");
-}
+import { connectWsl, listWsl, removeWsl, wslAgent, wslHosts } from "./wsl";
 
 const background = process.argv.includes("--background");
 if (background && process.platform === "darwin") app.setActivationPolicy("accessory");
@@ -102,16 +95,19 @@ if (!app.requestSingleInstanceLock()) {
     window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
       logs.dailyEvent("Renderer gone", { reason, exitCode });
     });
-    window.once("ready-to-show", () => {
-      const stage = process.env.TENON_UPDATE_DIR;
-      const updated = app.isPackaged && stage && /^\/Applications\/\.tenon-[a-zA-Z0-9]{6}$/.test(stage);
-      if (updated) {
-        delete process.env.TENON_UPDATE_DIR;
-        writeFileSync(join(stage, "ready"), "", { flag: "wx" });
-        logs.dailyEvent("Update", { action: "app", result: "success" });
+    window.once("ready-to-show", async () => {
+      let updated: boolean;
+      try { updated = await reportReady(); }
+      catch {
+        logs.dailyEvent("Update", { action: "app", result: "failed" });
+        // 没有写入就绪信号，独立更新程序会恢复旧版。
+        app.exit(1);
+        return;
       }
+      if (updated) logs.dailyEvent("Update", { action: "app", result: "success" });
+      if (window.isDestroyed()) return;
       if (background) window.showInactive();
-      else if (updated) showWhenActive(window);
+      else if (updated && process.platform === "darwin") showWhenActive(window);
       else window.show();
     });
     // 外部链接交给系统浏览器，页面本身不跳转。
@@ -276,16 +272,49 @@ if (!app.requestSingleInstanceLock()) {
       if (action !== undefined && action !== "clear" && typeof action !== "boolean") throw new Error("Invalid log action");
       return logs.status(action);
     });
+    const listHosts = () => [...hosts().list(), ...wslHosts()];
+    const cache = new ContentCache(join(app.getPath("userData"), "content-cache", "v1"),
+      resolve(process.env.TENON_HOME || join(homedir(), ".tenon")));
+    // pagehide 在 before-quit 之后。窗口全部关闭时，最后一批缓存可能还在写入。
+    app.once("will-quit", event => {
+      if (!cache.draining) return;
+      event.preventDefault();
+      void cache.draining.then(() => app.quit());
+    });
+    ipcMain.handle(Channels.cache, (event, request: CacheRequest) => {
+      checkSender(event);
+      if (mockMode || (request.hostId !== LOCAL_HOST && !listHosts().some(host => host.id === request.hostId))) return;
+      return cache.access(request);
+    });
+    ipcMain.handle(Channels.wslList, (event) => {
+      checkSender(event);
+      return listWsl();
+    });
+    ipcMain.handle(Channels.wslConnect, async (event, distro: string): Promise<HostResult> => {
+      checkSender(event);
+      try {
+        const result = await connectWsl(distro);
+        event.sender.send(Channels.hostsChanged, listHosts());
+        return { ok: true, ...result };
+      } catch (error) {
+        const known = [t("wsl.busy"), t("wsl.node"), t("wsl.unavailable"), t("wsl.clone")];
+        return { ok: false, error: error instanceof Error && known.includes(error.message) ? error.message : t("wsl.failed") };
+      }
+    });
+    ipcMain.handle(Channels.wslAgent, (event, id: string, harness: unknown, action: unknown) => {
+      checkSender(event);
+      return wslAgent(id, harness, action);
+    });
     ipcMain.handle(Channels.hostsList, (event) => {
       checkSender(event);
-      return hosts().list();
+      return listHosts();
     });
     ipcMain.handle(Channels.hostsPair, async (event, link: string): Promise<HostResult> => {
       checkSender(event);
       try {
         logs.dailyEvent("Action", { action: "pairHost" });
         const host = await pairHost(event.sender, hosts(), link);
-        event.sender.send(Channels.hostsChanged, hosts().list());
+        event.sender.send(Channels.hostsChanged, listHosts());
         return { ok: true, host };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : t("main.connectFailed") };
@@ -306,9 +335,10 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(Channels.hostsRemove, (event, id: string) => {
       checkSender(event);
       logs.dailyEvent("Action", { action: "removeHost" });
-      hosts().remove(id);
+      if (!removeWsl(id)) hosts().remove(id);
+      void cache.access({ hostId: id, forget: true });
       closeLinks(t("main.pairFirst"), id);
-      event.sender.send(Channels.hostsChanged, hosts().list());
+      event.sender.send(Channels.hostsChanged, listHosts());
     });
     ipcMain.handle(Channels.loadExternalImage, (event, url: unknown) => {
       checkSender(event);

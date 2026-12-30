@@ -15,7 +15,7 @@ const releases = "https://github.com/TenonADE/tenon-releases/releases";
 const api = "https://api.github.com/repos/TenonADE/tenon-releases/releases";
 interface Asset { url: string; sha256: string }
 interface ManifestAsset { name: string; sha256: string; size: number }
-export interface Release { version: string; app: Asset & { size: number }; daemon: Asset & { version: string } }
+export interface Release { version: string; app: Asset & { size: number }; daemon: Asset & { version: string }; windowsRuntime?: string }
 
 async function download(url: string, signal: AbortSignal) {
   // 默认会话为隔离插件禁用了联网。更新使用跟随系统代理的独立内存会话。
@@ -25,9 +25,10 @@ async function download(url: string, signal: AbortSignal) {
   return response;
 }
 
-interface Entry { tag_name: string; draft: boolean; prerelease: boolean }
+interface Entry { tag_name: string; draft: boolean; prerelease: boolean; assets?: { name: string }[] }
+const windowsInstaller = "Tenon-windows-x64.exe";
 
-export async function latest(channel: UpdateChannel, base = releases, index = api): Promise<Release | undefined> {
+export async function latest(channel: UpdateChannel, base = releases, index = api, windows = process.platform === "win32"): Promise<Release | undefined> {
   const signal = AbortSignal.timeout(15_000);
   let version: string | undefined;
   // GitHub 按发布时间分页，旧分支的正式版也可能比新分支的内测版发布得晚。
@@ -35,8 +36,9 @@ export async function latest(channel: UpdateChannel, base = releases, index = ap
     const response = await download(index + "?per_page=100&page=" + page, signal);
     const entries = await response.json() as Entry[];
     if (!Array.isArray(entries)) throw new Error(t("update.invalid"));
-    for (const { tag_name, draft, prerelease } of entries) {
+    for (const { tag_name, draft, prerelease, assets } of entries) {
       if (draft || !tag_name.startsWith("v")) continue;
+      if (windows && !assets?.some(file => file.name === windowsInstaller)) continue;
       const candidate = tag_name.slice(1);
       const parsed = parseVersion(candidate);
       if (!parsed || parsed.digest || prerelease !== (parsed.channel !== "stable")) continue;
@@ -49,10 +51,13 @@ export async function latest(channel: UpdateChannel, base = releases, index = ap
   const prefix = base + "/download/v" + version + "/";
   const response = await download(prefix + "manifest.json", signal);
   const manifest = await response.json() as {
-    version: string; app: ManifestAsset; daemon: ManifestAsset & { version: string };
+    version: string; app: ManifestAsset; daemon: ManifestAsset & { version: string }; windows?: ManifestAsset & { runtime: string };
   };
-  const { app, daemon } = manifest;
-  if (manifest.version !== version || !Number.isSafeInteger(app?.size) || app.size <= 0 ||
+  const { daemon } = manifest;
+  const app = windows ? manifest.windows : manifest.app;
+  const runtime = manifest.windows?.runtime;
+  if (windows && (!runtime || !parseVersion(runtime)?.digest || !runtime.startsWith(version + "+"))) throw new Error(t("update.invalid"));
+  if (manifest.version !== version || !app || !Number.isSafeInteger(app.size) || app.size <= 0 ||
     !parseVersion(daemon?.version)?.digest || !daemon.version.startsWith(version + "+")) throw new Error(t("update.invalid"));
   // 地址只由固定仓库、版本和已知文件名生成，清单不能指定其他下载主机。
   function asset(pkg: ManifestAsset, name: string) {
@@ -60,13 +65,14 @@ export async function latest(channel: UpdateChannel, base = releases, index = ap
     return { url: prefix + name, sha256: pkg.sha256 };
   }
   return {
-    version, app: { ...asset(app, "Tenon-arm64.zip"), size: app.size },
+    version, app: { ...asset(app, windows ? windowsInstaller : "Tenon-arm64.zip"), size: app.size },
+    ...(windows && runtime && { windowsRuntime: runtime }),
     daemon: { ...asset(daemon, "daemon-arm64.tgz"), version: daemon.version },
   };
 }
 
 /** 只限制连续无数据的时间，慢速连接每收到一块就重新计时。 */
-export async function downloadApp(asset: Release["app"], zip: string, progress: (percent: number) => void, idleMs = 30_000) {
+export async function downloadApp(asset: Release["app"], file: string, progress: (percent: number) => void, idleMs = 30_000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), idleMs);
   const hash = createHash("sha256");
@@ -81,18 +87,19 @@ export async function downloadApp(asset: Release["app"], zip: string, progress: 
       timer.refresh();
       hash.update(chunk);
       received += chunk.length;
+      if (received > asset.size) return source.destroy(new Error(t("update.checksum")));
       const next = Math.min(100, Math.floor(received * 100 / asset.size));
       if (next !== percent) progress(next);
       percent = next;
     });
-    await pipeline(source, createWriteStream(zip));
+    await pipeline(source, createWriteStream(file));
   } catch (error) {
     if (controller.signal.aborted) throw new Error(t("update.stalled"), { cause: error });
     throw error;
   } finally {
     clearTimeout(timer);
   }
-  if (hash.digest("hex") !== asset.sha256) throw new Error(t("update.checksum"));
+  if (received !== asset.size || hash.digest("hex") !== asset.sha256) throw new Error(t("update.checksum"));
 }
 
 export async function stageApp(release: Release, dir: string, progress: (percent: number) => void, idleMs?: number) {

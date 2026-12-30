@@ -7,10 +7,12 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { windowsPipe } from "@tenonade/protocol/connection";
 import { connect, type Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import { MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
 import { failureOf, type HostDirectory } from "./hosts";
 import type { DaemonLink } from "./remote-link";
-import { Channels, LOCAL_HOST, MAX_LINE_BYTES, type LinkClosed, type Route, type TransportOpenResult } from "../shared/bridge";
+import { Channels, isWsl, LOCAL_HOST, MAX_LINE_BYTES, type LinkClosed, type Route, type TransportOpenResult } from "../shared/bridge";
+import { openWsl } from "./wsl";
 import { t } from "./language";
 import { daemonUpdating, prepareDaemon, startDaemon, tenonHome } from "./local-daemon";
 
@@ -68,7 +70,7 @@ export async function connectDaemon(): Promise<Socket> {
   throw lastError;
 }
 
-function localLink(socket: Socket): DaemonLink {
+function localLink(socket: Duplex): DaemonLink {
   return {
     start(receive, closed) {
       let pending: Buffer[] = [];
@@ -155,7 +157,7 @@ export async function openTransport(
   try {
     link = hostId === LOCAL_HOST
       ? localLink(await connectDaemon())
-      : await hosts().connect(hostId, route, abort.signal);
+      : isWsl(hostId) ? localLink(await openWsl(hostId)) : await hosts().connect(hostId, route, abort.signal);
     if (!link) {
       close(t("main.connectFailed"));
       return { ok: false, error: t("main.connectFailed"), failure: "unavailable" };
