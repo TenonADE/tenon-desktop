@@ -63,14 +63,25 @@ function isFile(path: string): boolean {
   return NAMES.has(name) || EXTENSIONS.has(/.\.(\w+)$/.exec(name)?.[1]?.toLowerCase() ?? "");
 }
 
-/** Markdown 链接指向的文件。网址、锚点、目录和项目外的路径返回 undefined。 */
-export function linkedFile(href: string, root: string | undefined): FileRef | undefined {
-  let text: string;
+function decodeFilePath(href: string) {
   try {
-    text = decodeURIComponent(href.replace(/^file:\/\/(localhost)?(?=\/)/, ""));
+    return decodeURIComponent(href.replace(/^file:\/\/(localhost)?(?=\/)/, ""));
   } catch {
     return;
   }
+}
+
+/** 仅作回复中读图记录的查找键，不把它当成能打开的项目文件。 */
+export function absoluteImagePath(href: string) {
+  const path = decodeFilePath(href);
+  if (!path || !/^(?:\/(?!\/)|[a-z]:[\\/])/i.test(path) || /[\0?#]/.test(path) || slash(path).split("/").includes("..")) return;
+  return path;
+}
+
+/** Markdown 链接指向的文件。网址、锚点、目录和项目外的路径返回 undefined。 */
+export function linkedFile(href: string, root: string | undefined): FileRef | undefined {
+  const text = decodeFilePath(href);
+  if (!text) return;
   const { path, line } = split(text);
   if (/[:?#]/.test(path) || HOST.test(path.split("/")[0]!)) return;
   const relative = projectPath(path, root);

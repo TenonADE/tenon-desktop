@@ -1,6 +1,6 @@
 import type { ToolItem } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
-import { linkedFile, mentionedFile, projectPath, resolveMention, usedFiles } from "./file-refs";
+import { absoluteImagePath, linkedFile, mentionedFile, projectPath, resolveMention, usedFiles } from "./file-refs";
 
 const root = "/work/app";
 
@@ -20,6 +20,16 @@ describe("Markdown 链接", () => {
     "https://example.com/a.ts", "example.com", "github.com/a/b.ts", "localhost:3000", "localhost:3000/a.js", "//cdn.com/a.js", "mailto:a@b.md",
     "#usage", "a.ts?raw", "src/", "src", "../other/a.ts", "/work/app", "/work/app-2/a.ts", "/etc/hosts.conf", "~/a.md", "%E0%A4%A.ts", "",
   ])("%s 不是", (href) => expect(linkedFile(href, root)).toBeUndefined());
+
+  it("目录外图片只能按完整路径匹配读图记录，不能当项目文件打开", () => {
+    const src = "file:///private/tmp/%E5%9B%BE%201.png";
+    expect(absoluteImagePath(src)).toBe("/private/tmp/图 1.png");
+    expect(absoluteImagePath("/tmp/result.png")).toBe("/tmp/result.png");
+    expect(linkedFile(src, root)).toBeUndefined();
+    for (const invalid of ["//server/a.png", "file://remote/tmp/x.png", "../outside.png", "/x/../tmp/a.png", "https://example.org/a.png", "%zz.png"]) {
+      expect(absoluteImagePath(invalid)).toBeUndefined();
+    }
+  });
 
   it("不知道项目目录时不认", () => expect(linkedFile("src/a.ts", undefined)).toBeUndefined());
 });
