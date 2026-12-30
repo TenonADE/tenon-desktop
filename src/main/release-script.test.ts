@@ -36,8 +36,10 @@ function fixture() {
     echo "$*" > "$ROOT/dispatch"
     echo "https://github.com/TenonADE/tenon-desktop/actions/runs/42"
   elif [ "$1 $2" = "run download" ]; then
-    cp "$ROOT/windows.json" .
-    printf 'exe' > "$7.exe"
+    case "$7" in
+      *-linux-x64) cp "$ROOT/linux.json" .; printf 'tgz' > daemon-linux-x64.tgz ;;
+      *) cp "$ROOT/windows.json" .; printf 'exe' > "$7.exe" ;;
+    esac
   else echo "$*" >> "$ROOT/calls"; fi`);
   stub("pnpm", 'if [ "$1" = typecheck ] && [ -f "$ROOT/fail-types" ]; then exit 1; fi; if [ "$1" = build ]; then mkdir -p out; if [ -f "$ROOT/leak" ]; then echo "/Users/example/app" > out/main.js; fi; fi; if [ "$1" = exec ]; then case "$*" in *"--mac dmg"*) echo dmg > dist/Tenon-arm64.dmg ;; esac; fi');
   stub("codesign", 'test ! -f "$ROOT/fail-sign"');
@@ -67,7 +69,8 @@ function fixture() {
         }
       `);
       mkdirSync(join(cwd, "src/shared"), { recursive: true });
-      for (const path of ["scripts/release.mjs", "scripts/scan-release.mjs", "src/shared/version.ts"]) {
+      for (const path of ["scripts/release.mjs", "scripts/scan-release.mjs", "scripts/render-installer.mjs",
+        "scripts/install.sh", "scripts/install-service.mjs", "src/shared/version.ts"]) {
         copyFileSync(path, join(cwd, path));
       }
       writeFileSync(join(cwd, "scripts/pack-daemon.mjs"), `
@@ -293,7 +296,48 @@ it("登记核对桌面验收摘要与签名机记录，发布拒绝版本号重�
   writeFileSync(dest, "apk");
   expect(run("publish", output).status).toBe(0);
   expect(read(calls)).toContain("mobile push origin " + info.mobile + ":refs/tags/v0.2.0-alpha.10");
-  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*manifest.json Tenon-arm64.dmg Tenon-arm64.zip daemon-arm64.tgz Tenon-arm64.apk\n$/);
+  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*manifest.json Tenon-arm64.dmg Tenon-arm64.zip daemon-arm64.tgz Tenon-arm64.apk install.sh\n$/);
+}, 30000);
+
+it("安装器固定版本并校验 Linux 来源、压缩包和验收后的脚本", () => {
+  const { root, output, calls, run, verify } = fixture();
+  expect(run("pack", "alpha", "0.2.0", root, output).status).toBe(0);
+  verify();
+  const manifest = join(output, "manifest.json");
+  const { version, commits, installer } = JSON.parse(read(manifest));
+  const entry = join(output, "install.sh");
+  const script = read(entry);
+  expect(script).toContain("version='" + version + "'");
+  expect(script).toContain(read("scripts/install-service.mjs"));
+  expect(installer.sha256).toBe(createHash("sha256").update(script).digest("hex"));
+  const workflow = { event: "workflow_dispatch", head_branch: "main", path: ".github/workflows/daemon-linux.yml",
+    status: "completed", conclusion: "success", head_repository: { full_name: "TenonADE/tenon-desktop" } };
+  const job = join(root, "workflow.json");
+  const register = () => run("linux", output, "42");
+  const file = join(output, "daemon-linux-x64.tgz");
+  const info = { version, commits, runtime: version + "+abcdef123456", size: 3, sha256: createHash("sha256").update("tgz").digest("hex") };
+  writeFileSync(job, JSON.stringify({ ...workflow, path: ".github/workflows/windows.yml" }));
+  expect(register().stderr).toContain("只接受 desktop 主线手动构建的 Linux 产物");
+  writeFileSync(job, JSON.stringify(workflow));
+  for (const change of [{ commits: { ...commits, daemon: "f".repeat(40) } }, { sha256: "0".repeat(64) }]) {
+    writeFileSync(join(root, "linux.json"), JSON.stringify({ ...info, ...change }));
+    expect(register().status).toBe(1);
+    expect(existsSync(file)).toBe(false);
+  }
+  writeFileSync(join(root, "linux.json"), JSON.stringify(info));
+  expect(run("linux", output).status).toBe(0);
+  expect(read(join(root, "dispatch"))).toContain("workflow run daemon-linux.yml");
+  expect(JSON.parse(read(manifest)).linuxDaemon).toEqual({ name: "daemon-linux-x64.tgz", size: 3, sha256: info.sha256, version: info.runtime });
+  expect(JSON.parse(read(join(output, "verified.json"))).linuxRun).toBe("42");
+  writeFileSync(entry, script + "exit 1");
+  expect(run("publish", output).stderr).toContain("install.sh 与 manifest.json");
+  writeFileSync(entry, script);
+  writeFileSync(file, "bad");
+  expect(run("publish", output).stderr).toContain("daemon-linux-x64.tgz 与 manifest.json");
+  expect(existsSync(calls)).toBe(false);
+  writeFileSync(file, "tgz");
+  expect(run("publish", output).status).toBe(0);
+  expect(read(calls)).toContain("daemon-arm64.tgz install.sh daemon-linux-x64.tgz");
 }, 30000);
 
 it("Windows 锁定桌面各仓提交，拒绝分支构建和不同源码，登记后和安卓一起复核上传", () => {

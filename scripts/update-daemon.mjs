@@ -58,7 +58,13 @@ async function start(version) {
   throw new Error("timeout");
 }
 
-async function update({ file, url, sha256, version, force, rollback }) {
+async function update({ file, url, sha256, version, force, rollback, linuxDaemon }) {
+  if (!file && !rollback) {
+    if (process.platform === "linux" && process.arch === "x64") {
+      if (!linuxDaemon?.url?.endsWith("/daemon-linux-x64.tgz")) return { state: "invalid" };
+      ({ url, sha256, version } = linuxDaemon);
+    } else if (process.platform !== "darwin" || process.arch !== "arm64") return { state: "invalid" };
+  }
   const previous = file ? undefined : readlinkSync(current);
   if (previous && !order(previous)) return { state: "invalid" };
   const tmp = mkdtempSync(join(root, ".new-"));

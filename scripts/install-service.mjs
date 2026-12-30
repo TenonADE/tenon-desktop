@@ -1,0 +1,191 @@
+// 由 install.sh 用刚校验的私有 Node 执行。安装不打开网络接入，也不修改 shell 配置。
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync,
+  renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const [version, name] = process.argv.slice(2);
+const home = resolve(process.env.TENON_HOME || join(homedir(), ".tenon"));
+const root = join(home, "runtime"), current = join(root, "current");
+const bin = join(home, "bin"), cli = join(bin, "tenon");
+const installDir = dirname(dirname(process.execPath));
+const nodeDir = join(root, basename(installDir));
+const node = join(nodeDir, "bin/node");
+const marker = "# Tenon standalone";
+const read = file => readFileSync(file, "utf8");
+const info = file => lstatSync(file, { throwIfNoEntry: false });
+const run = (app, ...args) => execFileSync(app, args, { encoding: "utf8", timeout: 45_000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+const tenon = (...args) => JSON.parse(run(cli, ...args));
+const check = (ok, message) => { if (!ok) throw new Error(message); };
+const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex");
+const versions = /^([0-9]+)\.([0-9]+)\.([0-9]+)(?:-(alpha|beta)\.([0-9]+))?\+[a-f0-9]{12}$/;
+function rank(v) {
+  const [, a, b, c, channel, n] = versions.exec(v);
+  return [+a, +b, +c, channel === "alpha" ? 0 : channel === "beta" ? 1 : 2, Number(n || 0)];
+}
+function setCurrent(id) {
+  const tmp = join(root, ".current-" + process.pid);
+  symlinkSync(id, tmp);
+  renameSync(tmp, current);
+}
+function privateDir(path) {
+  if (!info(path)) mkdirSync(path, { recursive: true, mode: 0o700 });
+  const stat = info(path);
+  check(stat.isDirectory() && stat.uid === process.getuid() && !(stat.mode & 0o022), "目录权限不安全 " + path);
+}
+
+async function install() {
+  check(process.getuid() !== 0 && process.versions.node.startsWith("24."), "请使用普通用户安装");
+  check(!/["$`\\\r\n]/.test(home), "安装路径含有 shell 特殊字符");
+  process.env.TENON_HOME = home;
+  const file = join(import.meta.dirname, "daemon.tgz");
+  const manifest = JSON.parse(read(join(import.meta.dirname, "manifest.json")));
+  const asset = process.platform === "linux" ? manifest.linuxDaemon : manifest.daemon;
+  check(manifest.version === version && asset?.name === name && versions.test(asset.version) &&
+    asset.version.startsWith(version + "+") && info(file).size === asset.size && digest(file) === asset.sha256,
+    "后台服务的文件、版本或 SHA-256 与清单不符");
+  privateDir(home);
+  privateDir(root);
+  privateDir(bin);
+  const lock = join(home, ".updating");
+  check(!info(lock), "有安装或更新正在进行");
+  mkdirSync(lock);
+  let preserveOld = false;
+  try {
+    const previous = info(current) && readlinkSync(current);
+    const target = join(root, asset.version);
+    if (previous) {
+      check(versions.test(previous) && !existsSync(join(current, "Contents")) && existsSync(join(current, "daemon/package.json")),
+        "已有桌面 App 或其他运行环境，请在原安装方式中更新");
+      const a = rank(previous), b = rank(asset.version);
+      const index = a.findIndex((value, i) => value !== b[i]);
+      check(index === -1 || a[index] < b[index], "已安装更高版本，保留原安装");
+    }
+    const existing = info(cli);
+    const wrapper = existing?.isFile() && read(cli);
+    check(!existing || wrapper && (wrapper.startsWith("#!/bin/sh\n" + marker + "\n") ||
+      previous && wrapper.startsWith('#!/bin/sh\nexec "') && wrapper.includes('"' + current + '/daemon/dist/cli.js"')),
+      "已有同名命令，未覆盖 " + cli);
+    check(previous || !info(join(home, "run/daemon.sock")), "已有后台服务在使用此目录");
+    if (info(target)) {
+      check(info(target).isDirectory() && existsSync(join(target, "daemon/package.json")) &&
+        JSON.parse(read(join(target, "daemon/package.json"))).version === asset.version &&
+        !info(join(target, "Contents")), "版本目录已被占用");
+    }
+    const stage = mkdtempSync(join(root, ".install-"));
+    try {
+      run("tar", "-xzf", file, "-C", stage);
+      const pkg = join(stage, "daemon");
+      check(JSON.parse(read(join(pkg, "package.json"))).version === asset.version, "压缩包内版本不符");
+      execFileSync(process.execPath, ["-e", 'require("node-datachannel")'], { cwd: pkg });
+      check(existsSync(join(pkg, "dist/cli.js")), "缺少命令行入口");
+      if (!info(nodeDir)) {
+        cpSync(installDir, join(lock, "node"), { recursive: true });
+        renameSync(join(lock, "node"), nodeDir);
+      } else {
+        check(info(nodeDir).isDirectory() && digest(node) === digest(process.execPath), "私有运行环境校验失败");
+      }
+      const next = '#!/bin/sh\n' + marker + '\nexport TENON_HOME="' + home + '"\nexec "' + node + '" "' + current + '/daemon/dist/cli.js" "$@"\n';
+      const writeCli = contents => {
+        const path = join(lock, "tenon");
+        writeFileSync(path, contents, { mode: 0o755, flag: "wx" });
+        renameSync(path, cli);
+      };
+      const managed = process.platform === "darwin" || (() => {
+        try { run("systemctl", "--user", "show", "--property=Version"); return true; }
+        catch { return false; }
+      })();
+      const start = async id => {
+        if (managed) tenon("service", "install");
+        else tenon("daemon", "start", "--detach", "--shell-env", "--updating");
+        for (let n = 0; n < 40; n++) {
+          try {
+            const state = tenon("daemon", "status");
+            if (state.running && state.version === id) return;
+          } catch { /* 等待用户服务启动 */ }
+          await delay(500);
+        }
+        throw new Error("后台服务启动超时");
+      };
+      // 兼容旧命令已损坏的情况。切换前用新包查询和停止，不能借重装打断正在执行的任务。
+      const probe = (...args) => JSON.parse(run(process.execPath, join(pkg, "dist/cli.js"), ...args));
+      const service = managed && probe("service", "status");
+      check(previous || !service.installed, "已有自启动服务，请从原安装方式更新");
+      const state = probe("daemon", "status");
+      if (state.running && state.version === asset.version && previous === asset.version && wrapper === next &&
+          existsSync(join(current, "daemon/dist/cli.js")) && (!managed || service.running)) return;
+      if (state.running) check(previous && !probe("daemon", "stop", "--if-idle").running, "还有任务运行，稍后再安装");
+      let starting = false;
+      try {
+        if (info(target)) {
+          renameSync(target, join(lock, "old"));
+          preserveOld = true;
+        }
+        renameSync(stage, target);
+        setCurrent(asset.version);
+        writeCli(next);
+        starting = true;
+        await start(asset.version);
+        preserveOld = false;
+      } catch (error) {
+        try {
+          if (starting && managed) tenon("service", "uninstall");
+          else if (starting) tenon("daemon", "stop", "--if-idle");
+        } catch { /* 服务可能尚未注册 */ }
+        if (!info(stage)) rmSync(target, { recursive: true, force: true });
+        if (preserveOld) renameSync(join(lock, "old"), target);
+        preserveOld = false;
+        if (previous) setCurrent(previous);
+        else if (info(current)?.isSymbolicLink()) rmSync(current);
+        if (wrapper) writeCli(wrapper);
+        else if (info(cli)?.isFile() && read(cli) === next) rmSync(cli);
+        if (previous && wrapper && (state.running || service.installed)) await start(previous);
+        throw error;
+      }
+    } finally { rmSync(stage, { recursive: true, force: true }); }
+  } finally {
+    if (preserveOld) console.error("恢复未完成，旧版本保留在 " + join(lock, "old"));
+    else rmSync(lock, { recursive: true, force: true });
+  }
+}
+
+async function report() {
+  const local = join(homedir(), ".local/bin");
+  let command = cli;
+  if (home === join(homedir(), ".tenon")) {
+    try {
+      const shortcut = join(local, "tenon");
+      mkdirSync(local, { recursive: true });
+      if (!info(shortcut)) symlinkSync(cli, shortcut);
+      if (info(shortcut).isSymbolicLink() && readlinkSync(shortcut) === cli && process.env.PATH.split(":").includes(local)) command = "tenon";
+    } catch { /* 同名命令或 PATH 不可写时显示实际入口 */ }
+  }
+  const status = tenon("daemon", "status");
+  check(status.running, "后台服务没有运行");
+  console.log("Tenon 已安装 · " + tenon("peer", "identity").name + " · " + status.version);
+  if (process.platform === "darwin") console.log("后台服务已启动，将随用户登录自动启动。");
+  else {
+    let linger = false;
+    try { linger = run("loginctl", "show-user", String(process.getuid()), "--property=Linger", "--value") === "yes"; }
+    catch { /* 未启用 systemd 的环境 */ }
+    try {
+      if (!tenon("service", "status").installed) throw new Error();
+      console.log(linger ? "已设置开机自启。" : "已注册用户服务。开机和退出 SSH 后仍需运行时，执行 loginctl enable-linger \"$USER\"");
+    } catch { console.log("未找到用户级 systemd，已临时启动。重新启动请执行 " + command + " daemon start --detach"); }
+  }
+  const labels = { ready: "可用", "not-logged-in": "未登录", failed: "检测失败", discovering: "检测中", "not-installed": "未安装" };
+  let agents = tenon("runtime", "list").runtimes;
+  const deadline = Date.now() + 5_000;
+  while (agents.some(agent => agent.discoveryStatus === "discovering") && Date.now() < deadline) {
+    await delay(500);
+    agents = tenon("runtime", "list").runtimes;
+  }
+  console.log("Agent · " + agents.map(r => r.harness + " " + (labels[r.discoveryStatus] ?? "")).join("、"));
+  console.log("邀请设备请执行 " + (command.includes(" ") ? '"' + command + '"' : command) + " pair");
+}
+
+try { await install(); await report(); }
+catch (error) { console.error(error.message); process.exitCode = 1; }
