@@ -666,11 +666,17 @@ export async function markSessionsRead(rows: readonly { id: string }[]): Promise
     if (useApp.getState().reviewing === id) useApp.setState({ reviewing: undefined });
 
     return { id, undo: async () => {
-      if ((remote || due) && !await changeSessions([id], {
-        ...(remote && { readSeq: before ?? null }), ...(due && { snoozedUntil: session.snoozedUntil }),
+      const latest = useApp.getState();
+      const chat = latest.sessions[id]?.session;
+      if (!chat || !latest.sessionOrder.includes(id)) return;
+      // 只撤销这次写入且之后没变的字段，保留其他设备的新进度和提醒。
+      const resetRead = remote && chat.readSeq === seq;
+      const remind = due && chat.snoozedUntil === undefined;
+      if ((resetRead || remind) && !await changeSessions([id], {
+        ...(resetRead && { readSeq: before ?? null }), ...(remind && { snoozedUntil: session.snoozedUntil }),
       })) return;
-      if (!sync && advance) setLocalRead(host.id, id, before);
       const current = useApp.getState();
+      if (!sync && advance && current.hosts[host.id]?.readSeq[id] === seq) setLocalRead(host.id, id, before);
       if (reviewing && current.selectedId === id && !current.page) useApp.setState({ reviewing: id });
     } };
   }));

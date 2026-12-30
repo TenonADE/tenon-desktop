@@ -205,6 +205,43 @@ it("全部已读只取待查看顶层，清掉到期提醒和正在查看的行�
   toast.mockRestore();
 });
 
+it("撤销已读逐项保留后来的已读位置和新提醒，跳过已移出列表的对话", async () => {
+  const due = Date.now() - 60_000;
+  const later = Date.now() + 60_000;
+  const ids = await start(Array(4).fill({ snoozedUntil: due }), [{}]);
+  const [both, read, reminder, removed, legacy] = ids as [string, string, string, string, string];
+  await Promise.all(ids.map(id => finish(id === legacy ? remote : local, id)));
+  const toast = vi.spyOn(toastManager, "add");
+  await markSessionsRead(ids.map(id => ({ id })));
+  const undo = toast.mock.lastCall![0].actionProps!.onClick!;
+  toast.mockRestore();
+
+  const [nextBoth, nextRead, nextLocal] = await Promise.all([finish(local, both), finish(local, read), finish(remote, legacy)]);
+  local.update(both, { ...sessionOf(both)!, readSeq: nextBoth, snoozedUntil: later });
+  local.update(read, { ...sessionOf(read)!, readSeq: nextRead });
+  local.update(reminder, { ...sessionOf(reminder)!, snoozedUntil: later });
+  local.update(removed, { ...sessionOf(removed)!, archived: true });
+  updateHost(B, { readSeq: { [legacy]: nextLocal } });
+  await vi.waitFor(() => {
+    expect(sessionOf(both)?.readSeq).toBe(nextBoth);
+    expect(sessionOf(read)?.readSeq).toBe(nextRead);
+    expect(sessionOf(reminder)?.snoozedUntil).toBe(later);
+    expect(state().sessionOrder).not.toContain(removed);
+  });
+
+  undo({} as never);
+  await vi.waitFor(() => expect(sessionOf(read)?.snoozedUntil).toBe(due));
+  expect(requests(local, "UpdateSession").slice(4)).toEqual([
+    { type: "UpdateSession", sessionId: read, snoozedUntil: due },
+    { type: "UpdateSession", sessionId: reminder, readSeq: null },
+  ]);
+  expect(sessionOf(both)).toMatchObject({ readSeq: nextBoth, snoozedUntil: later });
+  expect(sessionOf(read)?.readSeq).toBe(nextRead);
+  expect(sessionOf(reminder)?.snoozedUntil).toBe(later);
+  expect(sessionOf(reminder)?.readSeq).toBeUndefined();
+  expect(state().hosts[B]!.readSeq[legacy]).toBe(nextLocal);
+});
+
 it("当前对话已经自动读过，全部已读立即移走，撤销只恢复待查看，不重复写入", async () => {
   const [id] = await start([{}]) as [string];
   const seq = await finish(local, id);
