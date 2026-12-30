@@ -1,6 +1,7 @@
 // 侧栏顶部。折叠、后退、前进固定在窗口左上角，收起侧栏后仍在；其余随侧栏收起。
-import { ArrowLeftIcon, ArrowRightIcon, ClockCounterClockwiseIcon, MagnifyingGlassIcon, SidebarSimpleIcon, type Icon as IconType } from "@/components/ui/icons.gen";
+import { ArrowLeftIcon, ArrowRightIcon, ClockCounterClockwiseIcon, FolderIcon, MagnifyingGlassIcon, PulseIcon, SidebarSimpleIcon, type Icon as IconType } from "@/components/ui/icons.gen";
 import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -9,6 +10,7 @@ import { toggleSidebar, useSidebarOpen } from "@/state/layout";
 import { goBack, goForward, neighbor, useNavigation } from "@/state/navigation";
 import { showActivity, useShell, useShownHosts } from "@/state/shell";
 import { useApp } from "@/state/store";
+import { ArchivedTasks } from "./archived-tasks";
 
 function Tool({ icon: Icon, label, keys, expanded, disabled, onClick }: {
   icon: IconType; label: string; keys: string; expanded?: boolean; disabled?: boolean; onClick(): void;
@@ -39,8 +41,6 @@ export function WindowTools() {
   );
 }
 
-const views = [[false, "sidebar.byFolder"], [true, "activity.short"]] as const;
-
 /** 浏览记录、标题和视图切换、搜索。 */
 export function SidebarTools() {
   const t = useT();
@@ -50,16 +50,16 @@ export function SidebarTools() {
       <div className="drag flex h-12 shrink-0 items-center justify-end pr-2.5">
         <Tool icon={ClockCounterClockwiseIcon} label={t("history.title")} keys="⇧H" onClick={() => useShell.setState({ history: true })} />
       </div>
-      <div className="@container flex shrink-0 items-center gap-1.5 px-3 pb-2">
-        <h2 className="mr-auto min-w-0 truncate text-page">{t("sidebar.tasks")}</h2>
-        {views.map(([on, label]) => (
-          <button
-            key={label} type="button" aria-pressed={activity === on} onClick={() => showActivity(on)}
-            className="h-7 shrink-0 rounded-full px-2 text-ui @min-[240px]:px-3 font-medium text-fg-muted outline-none transition-colors hover:text-fg focus-visible:ring-2 focus-visible:ring-focus aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-fg"
-          >
-            {t(label)}
-          </button>
-        ))}
+      <div className="flex shrink-0 items-center gap-1.5 pr-2.5 pb-2 pl-3">
+        <h2 className="mr-auto text-page">{t("sidebar.tasks")}</h2>
+        <Segmented
+          label={t("sidebar.view")} value={activity ? "status" : "project"} onChange={(view) => showActivity(view === "status")}
+          options={[
+            { value: "project", label: t("sidebar.byFolder"), icon: FolderIcon },
+            { value: "status", label: t("activity.short"), icon: PulseIcon },
+          ]}
+        />
+        <ArchivedTasks />
       </div>
       <button
         type="button" aria-label={t("sidebar.search")} onClick={() => useShell.setState({ palette: true })}

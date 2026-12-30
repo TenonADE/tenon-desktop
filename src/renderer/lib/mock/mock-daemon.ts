@@ -424,7 +424,7 @@ export class MockDaemon {
   private updateSession(command: UpdateSession): Session {
     const { session } = this.must(command.sessionId);
     if (session.readOnly) throw commandError("ReadOnlySession", "只读会话不能修改");
-    const { title, pinned, pin, snoozedUntil, group, archived } = command;
+    const { title, pinned, pin, snoozedUntil, readSeq, group, archived } = command;
     if (archived && !session.topicOf && this.coordinates(session.plugins)) {
       throw commandError("Forbidden", "Domo sessions cannot be archived");
     }
@@ -445,6 +445,7 @@ export class MockDaemon {
       ...current,
       ...(title === undefined ? {} : { title, titleSource: "user" as const }),
       ...(scope === undefined ? {} : { pinned: scope === "global", pin: scope ? { scope, at: Date.now() } : undefined }),
+      ...(readSeq === undefined ? {} : { readSeq: readSeq ?? undefined }),
       ...(snoozedUntil === undefined ? {} : { snoozedUntil: snoozedUntil ?? undefined }),
       ...(group === undefined ? {} : { group: group ? this.groupMembers(group.id)[0]?.group ?? { ...group, updatedAt: Date.now() } : undefined }),
       ...(archived ? { archived } : {}),
@@ -956,7 +957,7 @@ export class MockDaemon {
     const { session, log } = this.must(sessionId);
     const items = itemsOf(log);
     const pending = items.filter((item) => ["approval", "question", "questionBatch"].includes(item.type) && item.status === "pending");
-    const { status, reason, id } = (snapshotOf(sessionId, log).entities.findLast((entity) => entity.type === "Turn") ?? {}) as Partial<Turn & { reason: string }>;
+    const { status, reason, id, runId } = (snapshotOf(sessionId, log).entities.findLast((entity) => entity.type === "Turn") ?? {}) as Partial<Turn & { reason: string }>;
     const reply = (item: SessionItem) => item.type === "agentMessage" && item.text ? item.text : undefined;
     const tool = (item: SessionItem) => item.type === "tool" ? item.command ?? item.title : undefined;
     const last = (list: SessionItem[], pick: typeof reply) => list.map(pick).findLast((text) => text);
@@ -972,6 +973,7 @@ export class MockDaemon {
     const line = this.coordinates(session.plugins) ? [...(text() ?? "").replace(/[`*\s]+/g, " ").trim()] : [];
     return {
       sessionId, waitingCount: pending.length, updatedAt: session.updatedAt, ...(status && { status }),
+      ...(status && status !== "running" && runId !== session.importedRunId && { endedSeq: log.findLast(event => event.type === "TurnEnded")?.seq }),
       ...(line.length > 0 && { text: line.length > 120 ? line.slice(0, 119).join("") + "…" : line.join("") }),
     };
   }
@@ -1568,8 +1570,12 @@ export class MockDaemon {
         connection.streams.delete(command.streamId);
         return { type: "Ok" };
       }
-      case "GetSnapshot":
-        return snapshotOf(command.sessionId, this.must(command.sessionId).log);
+      case "GetSnapshot": {
+        const { log } = this.must(command.sessionId);
+        const snapshot = snapshotOf(command.sessionId, log);
+        if (this.options.features?.readSync) snapshot.lastTurnEndedSeq = log.findLast(event => event.type === "TurnEnded")?.seq;
+        return snapshot;
+      }
       case "InspectPlugin": {
         const manifest = this.pluginSource(command.path);
         const estimatedTokens = pluginInjections(manifest).reduce((sum, item) => sum + item.estimatedTokens, 0);

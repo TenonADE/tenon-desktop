@@ -1,14 +1,14 @@
 import type { Group } from "@tenonade/protocol";
-import { AlarmIcon, AlarmSlashIcon, ArchiveIcon, DotsThreeIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, PushPinSlashIcon } from "@/components/ui/icons.gen";
+import { AlarmIcon, AlarmSlashIcon, ArchiveIcon, CheckIcon, DotsThreeIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, PushPinSlashIcon } from "@/components/ui/icons.gen";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, Submenu, useContextMenu } from "@/components/ui/menu";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { folderOf, pinOf } from "@/lib/sidebar-groups";
 import { snoozeChoices, whenText } from "@/lib/snooze";
-import { archiveSessions, renameSession, setChatGroup, setPin, snooze, snoozeWithUndo } from "@/state/actions";
+import { archiveSessions, markSessionsRead, renameSession, setChatGroup, setPin, snooze, snoozeWithUndo } from "@/state/actions";
 import { useShell } from "@/state/shell";
-import { agentBehind, isScratch, isSuperAgent, joinableGroups, oneComputer, reminderOf, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
+import { agentBehind, hasUnreadReply, isScratch, isSuperAgent, joinableGroups, oneComputer, reminderOf, selectNeed, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { rowAction, rowActions } from "./row";
 import { previewHandle } from "./task-preview";
 
@@ -171,6 +171,11 @@ export function TaskActions({ id, x, organize, className, top, children }: {
   const available = useApp((state) => sessionOnline(state, id) && sessionHost(state, id)?.features.sessionManagement) && session !== undefined && !session.readOnly;
   const menu = useContextMenu();
   const { open } = menu;
+  const markable = useApp((state) => {
+    if (!open || agent) return false;
+    const need = selectNeed(state, id);
+    return need !== "waiting" && (need === "error" || hasUnreadReply(state, id) || reminderOf(state, id) === "due");
+  });
   const [renaming, setRenaming] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -197,6 +202,7 @@ export function TaskActions({ id, x, organize, className, top, children }: {
             {/* 改名时焦点交给输入框，不回到按钮。 */}
             <MenuPopup anchor={menu.anchor} finalFocus={() => input.current ?? true}>
               <MenuItem onClick={() => setRenaming(true)}><PencilSimpleIcon className="size-icon" />{t("task.rename")}</MenuItem>
+              {markable && <MenuItem onClick={() => void markSessionsRead([{ id }])}><CheckIcon className="size-icon" />{t("task.markRead")}</MenuItem>}
               {organize && !agent && !session.topicOf && <Organize id={id} />}
               <MenuSeparator />
               <MenuItem onClick={() => void archiveSessions([id])}><ArchiveIcon className="size-icon" />{t("task.archive")}</MenuItem>
