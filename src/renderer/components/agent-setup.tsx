@@ -161,7 +161,7 @@ function Row({ row, installing, onChoose }: { row: AgentRow; installing: string;
         {detail && <Details text={detail} />}
       </div>
       {/* 不在桌面端内时不能安装和登录。 */}
-      {(window.tenon || status === "ready") && side && <div className="flex shrink-0 items-center gap-1.5">{side}</div>}
+      {(globalThis.window?.tenon || status === "ready") && side && <div className="flex shrink-0 items-center gap-1.5">{side}</div>}
     </li>
   );
 }
@@ -170,11 +170,12 @@ function Row({ row, installing, onChoose }: { row: AgentRow; installing: string;
 export function AgentList({ main, more, installing }: { main: AgentRow[]; more: AgentRow[]; installing: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const windows = globalThis.window?.tenon?.platform === "win32";
   const [choosing, setChoosing] = useState<{ harness: string; failed?: InstallMethod | undefined }>();
   const row = (item: AgentRow) => <Row key={item.key} row={item} installing={installing} onChoose={(failed) => setChoosing({ harness: item.harness, failed })} />;
   return (
     <>
-      {window.tenon?.platform === "win32" && <h4 className="pt-3 text-meta text-fg-muted">{t("wsl.windows")}</h4>}
+      {windows && <h4 className="pt-3 text-meta text-fg-muted">{t("wsl.windows")}</h4>}
       <ul>
         {main.map(row)}
         {more.length > 0 && (
@@ -191,7 +192,7 @@ export function AgentList({ main, more, installing }: { main: AgentRow[]; more: 
         )}
         {open && more.map(row)}
       </ul>
-      {window.tenon?.platform === "win32" && <WslSetup />}
+      {windows && <WslSetup />}
       {choosing && <InstallDialog {...choosing} onClose={() => setChoosing(undefined)} />}
     </>
   );

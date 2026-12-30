@@ -488,7 +488,7 @@ function Local({ detailId, onOpenDetail, onCloseDetail }: {
   return (
     <div>
       <LocalAccess />
-      {window.tenon?.platform === "win32" && <SettingsGroup><WslSetup /></SettingsGroup>}
+      {globalThis.window?.tenon?.platform === "win32" && <SettingsGroup><WslSetup /></SettingsGroup>}
       <SettingsGroup
         title={t("network.connected")}
         flush
