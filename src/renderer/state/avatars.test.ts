@@ -225,3 +225,18 @@ it("旧 daemon 没有短文字，也不报错", async () => {
   expect(host().agentTexts).toEqual({});
   expect(useApp.getState().sessions[boss]?.session).toBeDefined();
 });
+
+it("换项目图片衬底复用原图，切回首字母保留文字渐变", async () => {
+  await start(undefined, { displaySettings: true, projectAvatars: true, projectSetup: true, projectDirectories: true });
+  await updateDisplay(LOCAL_HOST, "p", { avatar: { type: "image", data: PNG }, imageBackground: "dark", letterColor: "teal" });
+  const { avatar } = project();
+  expect(project().imageBackground).toBe("dark");
+  await updateDisplay(LOCAL_HOST, "p", { imageBackground: "light" });
+  expect(project()).toMatchObject({ avatar, imageBackground: "light" });
+  expect(projectReads()).toEqual([]);
+  await updateDisplay(LOCAL_HOST, "p", { avatarSource: "initials" });
+  expect(project()).toMatchObject({ avatarSource: "initials", letterColor: "teal" });
+  expect(project().imageBackground).toBeUndefined();
+  await updateDisplay(LOCAL_HOST, "p", { letterColor: null });
+  expect(project().letterColor).toBeUndefined();
+});

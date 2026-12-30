@@ -1,55 +1,23 @@
-// 两行列表和任务页顶栏的圆形头像，规则见 ../design/SPEC.md 的“项目头像”。
-import type { DisplayIcon, Project, ProjectAvatar } from "@tenonade/protocol";
-import { ChatCircleIcon } from "@/components/ui/icons.gen";
-import type { CSSProperties, ReactNode } from "react";
+// 两行列表和任务页顶栏的项目头像，规则见 ../design/SPEC.md 的“项目头像”。
+import type { Project } from "@tenonade/protocol";
 import { useShallow } from "zustand/react/shallow";
-import { objectImage } from "@/components/ui/place-icons";
+import { AvatarFace } from "@/components/ui/place-icons";
 import { cn } from "@/lib/cn";
 import { folderOf } from "@/lib/sidebar-groups";
-import { avatarColor, avatarGradient, initials, type AvatarColor } from "@/lib/project-avatar";
+import { avatarColor } from "@/lib/project-avatar";
 import { isScratch, isSuperAgent, sessionHost, sessionProject, sessionRuntimeLabel, useApp, useSessionAvatar } from "@/state/store";
 import { DomoAvatar } from "./domo-avatar";
 import { HarnessMark } from "./harness-mark";
-
-/** 头像本身。图片没读到、图标不认识时显示字母。 */
-export function AvatarFace({ name, color, icon, avatar, image, size, style }: {
-  /** 项目名，省略时是没有项目的对话。 */
-  name?: string;
-  color: AvatarColor; icon?: DisplayIcon; avatar?: ProjectAvatar;
-  /** 图片头像的 data URL。 */
-  image?: string;
-  /** 边长，CSS 长度。 */
-  size: string; style?: CSSProperties;
-}) {
-  // 两个都有时用 avatar。
-  const shown = avatar ? undefined : icon;
-  const emoji = shown?.type === "emoji" ? shown.emoji : undefined;
-  const object = shown?.type === "builtin" ? objectImage(shown.name) : undefined;
-  const content: ReactNode = avatar?.type === "image" && image ? <img src={image} alt="" draggable={false} className="size-full object-cover" />
-    : name === undefined ? <ChatCircleIcon weight="fill" className="size-1/2" />
-      : object ? <img src={object} alt="" draggable={false} className="size-[62%] object-contain" />
-        : emoji ?? (avatar?.type === "text" ? avatar.text : initials(name));
-  return (
-    <span
-      aria-hidden data-color={color} className="flex shrink-0 items-center justify-center overflow-hidden rounded-full leading-none font-semibold whitespace-nowrap text-white"
-      style={{
-        width: size, height: size, fontSize: `calc(${size} * ${emoji ? 0.55 : 0.38})`,
-        background: avatar?.type === "image" && image ? "transparent" : object ? "var(--tn-surface-field)" : emoji ? `var(--tn-avatar-${color}-tint)` : avatarGradient(color), ...style,
-      }}
-    >
-      {content}
-    </span>
-  );
-}
 
 /** 项目的头像，右下角嵌 Agent 图标，图标外面挖掉一圈露出底色。 */
 export function ProjectMark({ project, image, harness = "", size, dimAgent }: { project?: Project; image?: string; harness?: string; size: string; dimAgent?: boolean }) {
   const own = isScratch(project) ? undefined : project;
   const center = `calc(${size} * 0.78 + 3px) calc(${size} * 0.78 + 2px)`;
   return (
-    <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size }}>
+    <span aria-hidden data-badged={!!harness} className="relative block shrink-0" style={{ width: size, height: size }}>
       <AvatarFace
-        name={own?.name} color={own ? avatarColor(own.path) : "slate"} icon={own?.icon} avatar={own?.avatar} image={image} size={size}
+        name={own?.name} color={own ? own.letterColor ?? avatarColor(own.path) : "slate"} icon={own?.icon} avatar={own?.avatar}
+        image={image} product={!!own?.avatarSource} imageBackground={own?.imageBackground} size={size}
         style={harness ? { maskImage: `radial-gradient(circle at ${center}, transparent calc(${size} * 0.22), black calc(${size} * 0.22 + 0.5px))` } : undefined}
       />
       {harness && (

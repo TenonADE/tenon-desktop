@@ -123,3 +123,33 @@
 .quiet-scroll:hover {
   scrollbar-color: var(--tn-border-strong) transparent;
 }
+
+/* 保留品牌原色，仅为浅底上的细线和深底上的黑色标志补足对比度。 */
+:is([data-object="stack-react"], [data-object="stack-reactnative"]) {
+  filter: brightness(.66) saturate(1.22);
+}
+[data-object="stack-electron"] {
+  filter: brightness(.76);
+}
+@media (prefers-color-scheme: dark) {
+  :is([data-object="stack-react"], [data-object="stack-reactnative"]) {
+    filter: none;
+  }
+  [data-object="stack-electron"] {
+    filter: brightness(2.05) saturate(.87);
+  }
+  [data-object="stack-astro"] {
+    filter: contrast(.5) brightness(2.2);
+  }
+  [data-object="stack-dotnetcore"] {
+    filter: brightness(1.75);
+  }
+  :is([data-object="stack-rust"], [data-object="stack-nextjs"], [data-object="stack-expo"]) {
+    filter: invert(1) brightness(.94);
+  }
+}
+
+/* TS 的字母正好落在右下角，给 Agent 徽标留出一点空间。 */
+[data-badged="true"] [data-object="stack-typescript"] {
+  transform: translate(-5%, -5%) scale(.96);
+}

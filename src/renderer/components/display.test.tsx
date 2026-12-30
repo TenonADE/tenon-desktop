@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { displayLocked, useApp } from "@/state/store";
 import manifest from "@/assets/objects/manifest.json";
-import { AvatarFace } from "./project-avatar";
-import { objectImage, ProjectIcon } from "./ui/place-icons";
+import { AvatarFace, objectImage, ProjectIcon } from "./ui/place-icons";
 
 const html = (icon?: DisplayIcon) => renderToStaticMarkup(<ProjectIcon project={icon && { icon }} />);
 
@@ -23,14 +22,16 @@ it("以前能选的图标都还能显示，存过颜色的照常显示，可选�
   }
 });
 
-it("不认识的图标显示默认图标，文字头像显示文件夹", () => {
+it("不认识的图标显示默认图标，文字和首字母使用小圆图", () => {
   const folder = renderToStaticMarkup(<ProjectIcon />);
   expect(html()).toBe(folder);
   expect(renderToStaticMarkup(<ProjectIcon project={{ name: "tenon-app", path: "/tenon", avatarSource: "initials" }} />)).toContain("Ap");
   for (const name of ["spaceship", "constructor"]) expect(html({ type: "builtin", name })).toBe(folder);
   expect(html({ type: "builtin", name: "code" })).not.toBe(folder);
   expect(html({ type: "emoji", emoji: "🦊" })).toContain("🦊");
-  expect(renderToStaticMarkup(<ProjectIcon project={{ icon: { type: "emoji", emoji: "🦊" }, avatar: { type: "text", text: "天" } }} />)).toBe(folder);
+  const letters = renderToStaticMarkup(<ProjectIcon project={{ avatar: { type: "text", text: "天" }, letterColor: "violet" }} />);
+  expect(letters).toContain("天");
+  expect(letters).toContain("--tn-avatar-violet-from");
 });
 
 it("头像里不认识的图标和没选过一样显示字母", () => {
@@ -44,4 +45,12 @@ it("旧版电脑在线也不能改", () => {
   expect(displayLocked({ ...local, connection: { status: "open" } })).toBe("display.unsupported");
   expect(displayLocked({ ...local, connection: { status: "open" }, features: { ...local.features, displaySettings: true } })).toBeUndefined();
   expect(displayLocked({ ...local, connection: { status: "reconnecting" }, features: { ...local.features, displaySettings: true } })).toBe("display.offline");
+});
+
+it("图片衬底只在上传的头像上生效，自动识别的产品图标保留原图", () => {
+  const face = (product: boolean) => renderToStaticMarkup(<AvatarFace color="teal" size="30px" image="data:image/png;base64,AA=="
+    avatar={{ type: "image", id: "img" }} product={product} imageBackground="dark" />);
+  expect(face(false)).toContain("--tn-avatar-image-dark");
+  expect(face(true)).not.toContain("--tn-avatar-image-dark");
+  expect(face(true)).toContain("28%");
 });

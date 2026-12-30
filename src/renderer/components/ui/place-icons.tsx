@@ -1,8 +1,10 @@
 // 电脑和项目的图标：用户选的表情或彩色图标，没选时是电脑和文件夹图标。规则见 ../design/SPEC.md 的“图标”。
-import type { DisplayIcon, Project } from "@tenonade/protocol";
-import { MapPinIcon } from "@/components/ui/icons.gen";
+import type { DisplayIcon, Project, ProjectLetterColor } from "@tenonade/protocol";
+import type { CSSProperties } from "react";
+import { ChatCircleIcon, MapPinIcon } from "@/components/ui/icons.gen";
 import { t, useT } from "@/i18n";
-import { avatarColor, avatarGradient, initials } from "@/lib/project-avatar";
+import { avatarColor, avatarGradient, imageFill, initials } from "@/lib/project-avatar";
+import { graphemes } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { LOCAL_HOST, peerHostId, useApp } from "@/state/store";
 
@@ -15,11 +17,13 @@ export const objectImage = (name: string) => files[`../../assets/objects/${name}
 export const defaultComputer = (hostId: string | undefined) => hostId === LOCAL_HOST ? "laptop" : "server";
 
 /** className 定占位，只管对齐；glyph 定画出来的大小，在占位里居中，可以超出。不认识的图标显示 fallback。 */
-function PlaceIcon({ icon, image, fallback, glyph, className }: { icon?: DisplayIcon; image?: string; fallback: string; glyph: string; className?: string }) {
+function PlaceIcon({ icon, fallback, glyph, className }: { icon?: DisplayIcon; fallback: string; glyph: string; className?: string }) {
+  const image = icon?.type === "builtin" ? objectImage(icon.name) : undefined;
   return (
     <span aria-hidden className={cn("flex size-icon-toolbar shrink-0 items-center justify-center text-ui leading-none", className)}>
-      {icon?.type === "emoji" && !image ? <span>{icon.emoji}</span>
-        : <img src={image ?? (icon?.type === "builtin" ? objectImage(icon.name) : undefined) ?? objectImage(fallback)} alt="" draggable={false} className={cn("max-w-none shrink-0", image ? "rounded-full object-cover" : "object-contain", glyph)} />}
+      {icon?.type === "emoji" ? <span>{icon.emoji}</span>
+        : <img src={image ?? objectImage(fallback)} data-object={image ? icon?.name : undefined}
+            alt="" draggable={false} className={cn("max-w-none shrink-0 object-contain", glyph)} />}
     </span>
   );
 }
@@ -49,18 +53,47 @@ export function HostPlace({ hostId, name, rest, className }: { hostId: string | 
   );
 }
 
-/** 单行列表里的项目：表情和图标直接显示，图片、固定首字母显示成小圆图，文字头像和未识别到图标时显示文件夹。 */
-export function ProjectIcon({ project, open, className }: { project?: Pick<Project, "icon" | "avatar" | "avatarSource"> & Partial<Pick<Project, "path" | "name">>; open?: boolean; className?: string }) {
+/** 项目设置、单行图标和带角标的头像共用。识别出的产品图保留圆角方形，不套圆底。 */
+export function AvatarFace({ name, color, icon, avatar, image, imageBackground, product, size, style }:
+  Pick<Project, "icon" | "avatar" | "imageBackground"> & {
+    name?: string; color: ProjectLetterColor; image?: string; product?: boolean; size: string; style?: CSSProperties;
+  }) {
+  const picture = avatar?.type === "image" && image;
+  const shown = avatar ? undefined : icon;
+  const emoji = shown?.type === "emoji" ? shown.emoji : undefined;
+  const object = shown?.type === "builtin" ? objectImage(shown.name) : undefined;
+  const text = avatar?.type === "text" ? avatar.text : picture || object || emoji ? "" : initials(name ?? "");
+  const scale = emoji ? 0.55 : avatar?.type === "text" && /\P{ASCII}/u.test(text) && graphemes(text).length > 1 ? 0.32 : 0.38;
+  return (
+    <span
+      aria-hidden data-color={color}
+      className={cn("flex shrink-0 items-center justify-center overflow-hidden leading-none font-semibold whitespace-nowrap text-white",
+        picture && product ? "rounded-[28%]" : "rounded-full")}
+      style={{
+        width: size, height: size, fontSize: `calc(${size} * ${scale})`,
+        background: picture ? imageFill(product ? undefined : imageBackground) : object ? "var(--tn-surface-field)"
+          : emoji ? `var(--tn-avatar-${color}-tint)` : avatarGradient(color), ...style,
+      }}
+    >
+      {picture ? <img src={picture} alt="" draggable={false} className="size-full object-cover" />
+        : object ? <img src={object} data-object={shown?.type === "builtin" ? shown.name : undefined} alt="" draggable={false} className="size-[62%] object-contain" />
+        : emoji ?? (name === undefined ? <ChatCircleIcon weight="fill" className="size-1/2" /> : text)}
+    </span>
+  );
+}
+
+type IconProject = Pick<Project, "icon" | "avatar" | "avatarSource" | "letterColor" | "imageBackground"> & Partial<Pick<Project, "path" | "name">>;
+
+/** 单行列表直接画图标，固定首字母、自定义文字和上传的图片显示小圆图。 */
+export function ProjectIcon({ project, open, className }: { project?: IconProject; open?: boolean; className?: string }) {
   const { icon, avatar } = project ?? {};
   // 图片 ID 按内容算，哪台电脑上读到的都一样。
   const image = useApp((state) => avatar?.type === "image" ? Object.values(state.hosts).find(({ avatars }) => avatars[avatar.id])?.avatars[avatar.id] : undefined);
-  if (project?.avatarSource === "initials" && project.path && project.name) {
+  if (project && (image || avatar?.type === "text" || project.avatarSource === "initials")) {
     return <span aria-hidden className={cn("grid size-icon-toolbar shrink-0 place-items-center", className)}>
-      <span className="grid size-glyph place-items-center rounded-full leading-none font-semibold text-white"
-        style={{ background: avatarGradient(avatarColor(project.path)), fontSize: "calc(var(--tn-size-glyph) * .44)" }}>
-        {initials(project.name)}
-      </span>
+      <AvatarFace name={project.name ?? ""} color={project.letterColor ?? avatarColor(project.path ?? "")} size="var(--tn-size-glyph)"
+        avatar={avatar} image={image} product={!!project.avatarSource} imageBackground={project.imageBackground} />
     </span>;
   }
-  return <PlaceIcon icon={avatar ? undefined : icon} image={image} fallback={open ? "folder-open" : "folder"} glyph="size-glyph" className={className} />;
+  return <PlaceIcon icon={avatar ? undefined : icon} fallback={open ? "folder-open" : "folder"} glyph="size-glyph" className={className} />;
 }

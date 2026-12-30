@@ -10,28 +10,51 @@ const SIZE = 256;
 interface Size { width: number; height: number }
 
 /** 选取范围：放大倍数，1 为短边占满；x、y 是中心在原图上的像素位置。 */
-export interface CropView { zoom: number; x: number; y: number }
+export interface CropView { zoom: number; x: number; y: number; minZoom?: number }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export const centerOf = ({ width, height }: Size): CropView => ({ zoom: 1, x: width / 2, y: height / 2 });
 
+/** 只检测实际像素，带 alpha 通道的照片也可能完全不透明。 */
+export function imageTransparency(image: ImageBitmap): boolean {
+  const context = new OffscreenCanvas(SIZE, SIZE).getContext("2d")!;
+  context.drawImage(image, 0, 0, SIZE, SIZE);
+  const { data } = context.getImageData(0, 0, SIZE, SIZE);
+  let transparent = false, visible = false;
+  for (let i = 3; i < data.length; i += 4) {
+    transparent ||= data[i]! < 255;
+    visible ||= data[i]! > 0;
+    if (visible && transparent) return true;
+  }
+  if (!visible) throw new Error("Empty avatar image");
+  return false;
+}
+
+/** 透明标志按长边居中留白，重开时保留已裁好的构图。 */
+export function projectCrop(image: Size, transparent: boolean, saved = false): CropView {
+  if (!transparent) return centerOf(image);
+  const ratio = Math.min(image.width, image.height) / Math.max(image.width, image.height);
+  return { ...centerOf(image), minZoom: 0.5 * ratio, zoom: saved ? 1 : 0.74 * ratio };
+}
+
 /** 选取的边长，原图的像素。 */
 export const sideOf = ({ width, height }: Size, { zoom }: CropView) => Math.min(width, height) / zoom;
 
-/** 限制在图片以内。 */
+/** 图片大于裁剪框时铺满，小于裁剪框时允许在留白内移动。 */
 export function fitView(image: Size, view: CropView): CropView {
-  const zoom = clamp(view.zoom, 1, MAX_ZOOM);
+  const zoom = clamp(view.zoom, view.minZoom ?? 1, MAX_ZOOM);
   const half = sideOf(image, { ...view, zoom }) / 2;
-  return { zoom, x: clamp(view.x, half, image.width - half), y: clamp(view.y, half, image.height - half) };
+  const fit = (x: number, length: number) => clamp(x, Math.min(half, length - half), Math.max(half, length - half));
+  return { ...view, zoom, x: fit(view.x, image.width), y: fit(view.y, image.height) };
 }
 
 /** 把选取的范围画满 size 见方的画布。 */
 export function drawCrop(context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, image: ImageBitmap, view: CropView, size: number): void {
-  const side = sideOf(image, view);
+  const scale = size / sideOf(image, view);
   context.clearRect(0, 0, size, size);
   context.imageSmoothingQuality = "high";
-  context.drawImage(image, view.x - side / 2, view.y - side / 2, side, side, 0, 0, size, size);
+  context.drawImage(image, size / 2 - view.x * scale, size / 2 - view.y * scale, image.width * scale, image.height * scale);
 }
 
 /** 裁剪框：以选取的范围为中心画出整张图，圆外压暗，能看到会裁掉什么。 */

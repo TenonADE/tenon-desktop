@@ -61,6 +61,9 @@
   --tn-tool-think: #b5860f; /** 思考 */
   --tn-tool-other: #c75f9b; /** 其他、切换模式 */
   --tn-tool-fail: #e5534b; /** 失败 */
+  --tn-avatar-image-light: #ffffff; /** 上传的透明图片可选的浅色衬底 */
+  --tn-avatar-image-dark: #1e2736; /** 上传的透明图片可选的深色衬底 */
+  --tn-avatar-image-tile: #c7cfd9; /** 裁剪透明图片时的方格，与浅色衬底交替，只用于预览 */
   --tn-avatar-blue-from: #52a4e3;
   --tn-avatar-blue-to: #2c7cc8;
   --tn-avatar-blue-tint: #e1effb;
