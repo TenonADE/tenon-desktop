@@ -65,7 +65,7 @@ function Name({ id, disabled }: { id: string; disabled: boolean }) {
           change(undefined);
         }
       }}
-      className={cn(fieldClass, "selectable mb-1 h-9 w-full truncate bg-wall-input text-page")}
+      className={cn(fieldClass, "selectable mb-1 h-9 w-full truncate text-page placeholder:text-fg-body")}
     />
   );
 }
