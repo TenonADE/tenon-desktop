@@ -91,6 +91,7 @@ export interface HostState extends HostInfo {
   peerNeedsUpgrade?: boolean;
   /** 目录尚未读到时不能把草稿目标当成已删除。 */
   projectsLoaded?: boolean;
+  pluginsLoaded?: boolean;
   runtimesLoaded?: boolean;
   remoteRuntimesLoaded?: boolean;
   projects: Project[];
@@ -567,7 +568,8 @@ function selectForeground(state: AppState, id: string): RowStatus {
 /** 要靠后台工作决定状态的会话才返回，其余为 undefined。 */
 const selectQuiet = (state: AppState, id: string) =>
   belowBackground(selectForeground(state, id)) && reminderOf(state, id) !== "due" &&
-    (state.sessions[id]?.stream === "live" || !sessionHost(state, id)?.activities?.[id]) ? state.sessions[id] : undefined;
+    (state.sessions[id]?.stream === "live" || !sessionHost(state, id)?.features.sessionOverview ||
+      !sessionHost(state, id)?.activities?.[id]) ? state.sessions[id] : undefined;
 
 const backgroundStatus = (slice: SessionSlice | undefined): RowStatus | undefined =>
   slice && hasBackgroundWork(slice) ? slice.stream === "live" ? "background" : "stale" : undefined;

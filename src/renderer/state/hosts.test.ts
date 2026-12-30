@@ -8,15 +8,15 @@ import type { TransportHandlers } from "../lib/transport";
 import { rememberChoice, useLastChoices } from "./last-choice";
 import {
   addProject, changeConfig, createPairingOffer, getAssistSettings, getLanStatus, getRelayStatus, listDirectory, listTrustedClients, loadRemoteRuntimes, newDraft,
-  loadEarlier, openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
-  removePartner, savePartner, selectSession, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView,
+  decideApproval, loadEarlier, openDelegatedFrom, openDelegation, openPeerSession, openSession, pairHost, removeHost, renameSession, revokeTrustedClient, sendInput,
+  removePartner, savePartner, selectSession, setAssistSettings, setDraft, setLanEnabled, setMockOnline, setPeerEnabled, setPeerGrant, setRelay, setUnattended, startClients, stopClients, updateDisplay, watchPluginView, watchSession,
 } from "./actions";
 import { selectedChat } from "./subagents";
 import { useShell } from "./shell";
 import { viewKey } from "./connections";
 import { flushInputs, setInput } from "./outbox";
 import { attachFiles, attachmentBlob, canAttach, removeAttachment } from "./attachments";
-import { canAddProject, displayLocked, draftConfig, LOCAL_HOST, needSource, pendingCount, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, updateHost, uploads, useApp } from "./store";
+import { canAddProject, displayLocked, draftConfig, LOCAL_HOST, markRead, needSource, pendingCount, selectRowStatus, sessionBranch, sessionHost, sessionProject, sessionRuntimeLabel, updateHost, uploads, useApp } from "./store";
 
 const A = "2J47rXlDfb7Z-ENBgwT0YP8Fx_6B_kqVd6gEy5Nn_2Y";
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
@@ -163,6 +163,12 @@ it("直连只读摘要，100 个空闲任务不订阅。追平前就结束的任
   openSession(first);
   await vi.waitFor(() => expect(state().sessions[a]?.stream).toBe("listed"));
   expect(requests(remote, "Subscribe")).toHaveLength(3);
+  // 对方刚新建的对话，活动通知可能在刷新后的列表之前到。
+  const instant = remote.createSession("p", "r", { title: "新对话" }).id;
+  remote.startRun(instant);
+  remote.endTurn(instant, remote.startTurn(instant, "完成").turn.id, "completed");
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ sessionId: instant })));
+  expect(notify).toHaveBeenCalledTimes(2);
 });
 
 function diskBridge() {
@@ -225,6 +231,125 @@ it("重启离线先恢复项目、选择、正文和翻页位置；连上后只�
   expect(requests(remote, "Subscribe")).toMatchObject([{ cursor: cursor + 1 }, { cursor }]);
   expect(requests(remote, "GetSnapshot")).toMatchObject([{ limit: 50 }]);
   expect(state().sessions[id]?.items).toHaveLength(50);
+});
+
+it("缓存里仍在等的审批不能操作，排队的消息在重连追平之后只发一次", async () => {
+  stopClients();
+  remote = machine("B", "codex", {}, overview);
+  const id = remote.createSession("p", "r", { title: "待审" }).id;
+  remote.startRun(id);
+  const { turn } = remote.startTurn(id, "取得权限", undefined, false);
+  remote.append(id, { type: "ItemAdded", item: { type: "tool", id: "tool", turnId: turn.id, title: "读取",
+    kind: "read", rawInput: {}, status: "pending", locations: [],
+    content: [{ type: "ref", title: "图像", uri: "data:image/png;base64,AA==", mimeType: "image/png" }] } });
+  remote.append(id, { type: "ItemAdded", item: { type: "approval", id: "ask", turnId: turn.id,
+    parentItemId: "tool", prompt: "批准读取", status: "pending", options: ["allowOnce", "deny"] } });
+  for (let i = 0; i < 55; i++) remote.append(id, { type: "ItemAdded", item: {
+    type: "notice", id: "n" + i, text: String(i), status: "completed",
+  } });
+  const files = diskBridge();
+  startClients(false);
+  await vi.waitFor(() => expect(state().sessions[id]?.stream).toBe("live"));
+  expect(state().selectedId).toBeNull();
+  expect(state().sessions[id]?.pendingRequests).toEqual(["ask"]);
+  openSession(id);
+  setInput(id, { text: "下一步", mentions: [] });
+  await sendInput(id, true);
+  setInput(id, { text: "未发送草稿", mentions: [] });
+  stopClients();
+  const body = files.get(JSON.stringify([B, { sessionId: id }]))!;
+  expect(body).not.toContain("data:image");
+  expect(body).not.toContain("未发送草稿");
+  expect(JSON.parse(body).slice).not.toHaveProperty("stream");
+  remote.endTurn(id, turn.id, "completed");
+  const delayed = Promise.withResolvers<void>();
+  dialing = { direct: delayed.promise, relay: delayed.promise };
+  remote.received.length = 0;
+  startClients(false);
+  await vi.waitFor(() => expect(state().sessions[id]?.pendingRequests).toEqual(["ask"]));
+  expect(state().hosts[B]?.outbox[id]?.items).toHaveLength(1);
+  expect(state().hosts[B]?.inputs[id]?.text).toBe("未发送草稿");
+  await decideApproval(id, "ask", "allowOnce");
+  await markRead(id);
+  expect(requests(remote, "DecideApproval")).toHaveLength(0);
+  expect(requests(remote, "SendTurn")).toHaveLength(0);
+  expect(requests(remote, "UpdateSession")).toHaveLength(0);
+  delayed.resolve();
+  await vi.waitFor(() => expect(requests(remote, "SendTurn")).toMatchObject([{ sessionId: id, text: "下一步" }]));
+  expect(requests(remote, "DecideApproval")).toHaveLength(0);
+  expect(state().sessions[id]?.pendingRequests).toEqual([]);
+  expect(state().hosts[B]?.inputs[id]?.text).toBe("未发送草稿");
+});
+
+it("本地时间线已损坏时不用孤立的游标，重新获取首屏", async () => {
+  stopClients();
+  remote = machine("B", "codex", {}, overview);
+  const id = remote.createSession("p", "r", { title: "损坏" }).id;
+  remote.startRun(id);
+  remote.endTurn(id, remote.startTurn(id, "不能丢的内容").turn.id, "completed");
+  const files = diskBridge();
+  startClients(false);
+  await vi.waitFor(() => expect(state().sessions[id]?.session).toBeDefined());
+  openSession(id);
+  await vi.waitFor(() => expect(state().sessions[id]?.stream).toBe("live"));
+  stopClients();
+  const key = JSON.stringify([B, { sessionId: id }]);
+  const broken = JSON.parse(files.get(key)!);
+  broken.slice.items = [{ id: "broken" }];
+  files.set(key, JSON.stringify(broken));
+  remote.received.length = 0;
+  startClients(false);
+  await vi.waitFor(() => expect(state().sessions[id]?.stream).toBe("live"));
+  expect(requests(remote, "GetSnapshot")).toMatchObject([{ sessionId: id, limit: 50 }]);
+  expect(state().sessions[id]!.items).toMatchObject([{ text: "不能丢的内容" }]);
+});
+
+it("离线打开分叉原文，重连后补订目录外的已归档会话，预览退出时释放", async () => {
+  stopClients();
+  remote = machine("B", "codex", {}, overview);
+  const original = remote.createSession("p", "r", { title: "原文" }).id;
+  remote.startRun(original);
+  remote.endTurn(original, remote.startTurn(original, "历史内容").turn.id, "completed");
+  remote.update(original, { ...remote.sessions.get(original)!.session, archived: true });
+  remote.createSession("p", "r", { title: "分叉" });
+  diskBridge();
+  startClients(false);
+  await vi.waitFor(() => expect(state().hosts[B]?.catalog).toBe("current"));
+  stopClients();
+  const delayed = Promise.withResolvers<void>();
+  dialing = { direct: delayed.promise, relay: delayed.promise };
+  startClients(false);
+  await vi.waitFor(() => expect(state().hosts[B]?.catalog).toBe("cached"));
+  const close = watchSession(original, B);
+  expect(state().sessionOrder).not.toContain(original);
+  delayed.resolve();
+  await vi.waitFor(() => expect(state().sessions[original]?.stream).toBe("live"));
+  expect(state().sessions[original]?.items).toMatchObject([{ text: "历史内容" }]);
+  close?.();
+  expect(state().sessions[original]?.stream).toBe("listed");
+});
+
+it("基础中继没有完整摘要时，切走仍能看到已派出任务的后台状态，完成才退订", async () => {
+  stopClients();
+  remote = machine("B", "codex", {}, { sessionActivity: true, snapshotPaging: true, relayService: true }, true);
+  const id = remote.createSession("p", "r", { title: "已委派" }).id;
+  remote.startRun(id);
+  const card: DelegationItem = {
+    type: "delegation", id: "card", status: "running", task: "check", notification: "none",
+    delegation: { type: "Delegation", id: "d", rootSessionId: id, parentSessionId: id, childSessionId: "child",
+      depth: 1, state: "running", revision: 0, deviceId: "B", projectId: "p", runtimeId: "r" },
+  };
+  remote.append(id, { type: "ItemAdded", item: card });
+  startClients(true);
+  await vi.waitFor(() => expect(state().sessions[id]?.session).toBeDefined());
+  openSession(id);
+  await vi.waitFor(() => expect(selectRowStatus(state(), id)).toBe("background"));
+  openSession(first);
+  expect(selectRowStatus(state(), id)).toBe("background");
+  remote.append(id, { type: "ItemUpdated", item: { ...card, status: "cancelled",
+    delegation: { ...card.delegation, state: "cancelled", revision: 1 } } });
+  await vi.waitFor(() => expect(state().sessions[id]?.stream).toBe("listed"));
+  expect(selectRowStatus(state(), id)).toBe("idle");
 });
 
 it("基础中继不加载所有历史，切走的活动对话和从没打开的对话仍能提示审批", async () => {

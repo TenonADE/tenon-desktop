@@ -307,7 +307,8 @@ function Timeline({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (!live || loading || failed || target || restoring || !earlier || filling.current === null) return;
     const leading = items[0];
-    if (leading?.type !== "steps" || (filling.current && !leading.steps.some(step => step.id === filling.current))) {
+    if (leading?.type !== "steps" || leading.steps[0]?.id !== earlier ||
+        (filling.current && !leading.steps.some(step => step.id === filling.current))) {
       filling.current = null;
       return;
     }

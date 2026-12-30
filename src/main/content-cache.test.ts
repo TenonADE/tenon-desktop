@@ -16,7 +16,9 @@ it("各机独立，重启后能读，归档与移除不会被在途写入复活"
   const a = { hostId: "a", entry: { sessionId: "../s" } };
   const b = { ...a, hostId: "b" };
   await cache.access({ ...a, write: "first" });
-  await cache.access({ ...b, write: "other" });
+  void cache.access({ ...b, write: "other" });
+  await cache.draining;
+  expect(cache.draining).toBeUndefined();
   const reopened = new ContentCache(root, "/dev");
   expect(await reopened.access(a)).toBe("first");
   await reopened.access({ hostId: "a", keep: [] });

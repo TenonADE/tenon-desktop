@@ -48,7 +48,8 @@ async function loadRecords(sessionId: string): Promise<void> {
   do {
     const page = await client.request({ type: "ListUsageRequests", sessionId, limit: known.length ? 50 : 500, ...(cursor && { cursor }) });
     const at = known.length ? page.requests.findIndex((record) => same(record, known[0]!)) : -1;
-    if (at >= 0) {
+    // 命中缓存头时若这一页已经到底，就能直接核实全库裁剪后的实际长度。
+    if (at >= 0 && (page.nextCursor || page.requests.length - at === known.length)) {
       fresh.push(...page.requests.slice(0, at), ...known);
       break;
     }
@@ -58,13 +59,15 @@ async function loadRecords(sessionId: string): Promise<void> {
   // daemon 已删掉更早的记录，接上的旧缓存也要去掉。
   const current = useApp.getState().sessions[sessionId];
   if (!current || current.hostId !== client.hostId || connections.get(client.hostId)?.client !== client) return;
-  if (known.length && fresh.length === known.length && fresh[0] === known[0]) return;
+  if (fresh.length === known.length && fresh[0] === known[0]) return;
   useUsageState.setState(({ records }) => ({ records: { ...records, [sessionId]: fresh.slice(0, KEPT_REQUESTS) } }));
   connections.get(client.hostId)?.cache.schedule(sessionId);
 }
 
 async function loadContext(sessionId: string): Promise<void> {
-  const status = await clientFor(useApp.getState().sessions[sessionId]!.hostId).request({ type: "GetContextStatus", sessionId });
+  const client = clientFor(useApp.getState().sessions[sessionId]!.hostId);
+  const status = await client.request({ type: "GetContextStatus", sessionId });
+  if (useApp.getState().sessions[sessionId]?.hostId !== client.hostId || connections.get(client.hostId)?.client !== client) return;
   useUsageState.setState(({ context }) => ({ context: { ...context, [sessionId]: status } }));
 }
 

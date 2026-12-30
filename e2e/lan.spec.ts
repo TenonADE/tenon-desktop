@@ -252,11 +252,17 @@ test("局域网 · 用量按电脑保存，远端离线重启时仍计入，恢�
       const reopened = await start();
       const frame = await usage(reopened);
       await expect(frame.getByText(/离线，数据更新于/)).toBeVisible();
+      await frame.locator("#top").evaluate(top => {
+        new MutationObserver(() => {
+          if (!top.querySelector(".updated")?.textContent?.includes("2/2")) top.dataset.dropped = "true";
+        }).observe(top, { subtree: true, childList: true, characterData: true });
+      });
       // 不同日的合并由单测覆盖。这里同一日新增一笔，替换该日时不能重复算原来的用量。
       add(remote, "extra");
       daemon = await startDaemon(remote, remote, true);
       await expect(frame.locator(".metric.requests .metric-val")).toHaveText("3");
       await expect(frame.getByText(/离线，数据更新于/)).toHaveCount(0);
+      await expect(frame.locator("#top")).not.toHaveAttribute("data-dropped", "true");
       await reopened.evaluate(async () => {
         const [host] = await window.tenon!.listHosts();
         await window.tenon!.removeHost(host!.id);

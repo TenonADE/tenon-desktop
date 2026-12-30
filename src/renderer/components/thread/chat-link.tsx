@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { needsGrant } from "@/lib/peers";
 import type { RowStatus } from "@/lib/row-status";
 import { openDelegation, openSession } from "@/state/actions";
-import { sessionOnline, useApp, useRowStatus, useSlice } from "@/state/store";
+import { readSlice, sessionOnline, useApp, useRowStatus, useSlice } from "@/state/store";
 import { ThreadContext } from "./scope";
 
 const LINK = /^tenon:\/\/(delegation|session)\/([\w:.~!'()*%-]+)$/;
@@ -67,7 +67,7 @@ function DelegationLink({ id, title, children }: { id: string; title: string; ch
 
 function OpenSessionLink({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   const row = useRowStatus(id);
-  const ended = useSlice(id, (slice) => !!slice.lastTurn);
+  const ended = useApp(state => !!readSlice(state, id)?.lastTurn);
   const online = useApp((state) => sessionOnline(state, id));
   const status = row === "unread" || row === "idle" ? (ended ? "done" : undefined) : row;
   return <Tag status={status} offline={!online} title={title} onOpen={() => openSession(id)}>{children}</Tag>;

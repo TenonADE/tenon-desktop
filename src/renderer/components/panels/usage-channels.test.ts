@@ -50,7 +50,7 @@ async function open(initial?: object) {
   };
   const receive = (payload: Record<string, JsonValue>) =>
     handlers.at(-1)!.onMessage({ id: sent.at(-1)!.id!, ...payload });
-  return { sent, handlers, messages, sync, query, receive, channels, post, stream, stored: () => disk && JSON.parse(disk) };
+  return { sent, handlers, messages, sync, query, receive, channels, post, stream, channel: () => latest?.channel, stored: () => disk && JSON.parse(disk) };
 }
 
 it("重启先读缓存，补写旧日、删除整日，只在收到完整清单后替换", async () => {
@@ -76,17 +76,27 @@ it("重启先读缓存，补写旧日、删除整日，只在收到完整清单�
 });
 
 it("半批断线、迟到的旧结果、清单缺块都不破坏上次结果，重连不沿用版本", async () => {
-  const { messages, sent, query, receive, stored, channels, sync, handlers } = await open(saved);
+  const { messages, sent, query, receive, stored, channels, sync, handlers, channel } = await open(saved);
+  const shown = channel();
   await query(1, true);
   receive({ type: "scan", at: 200 });
   receive({ type: "done", days: saved.days, revision: 7 });
   await query(2, true);
   receive({ type: "blocks", blocks: [{ day: 1, data: "partial" }] });
   await sync("offline");
+  expect(channel()).toBe(shown);
   handlers[0]!.onMessage({ type: "done", id: sent.at(-1)!.id!, days: { 1: "partial" } });
   await query(3, undefined, 0);
-  expect(messages[0]).toMatchObject({ type: "scan", at: 100, since: 10 });
+  expect(messages[0]).toMatchObject({ type: "scan", at: 200, since: 10 });
   expect(messages[1]).toMatchObject({ data: "A" });
+  await sync("opening");
+  expect(channel()).toBe(shown);
+  await query(31, true);
+  expect(sent.at(-1)).not.toHaveProperty("revision");
+  receive({ type: "scan", at: 250 });
+  receive({ type: "done", days: saved.days, revision: 1 });
+  expect(messages.at(-1)).toEqual({ type: "done", id: 31, replaceDays: [] });
+  expect(messages).not.toContainEqual(expect.objectContaining({ type: "batch" }));
   await sync();
   await sync("opening");
   await query(4, true);

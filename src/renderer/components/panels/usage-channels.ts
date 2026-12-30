@@ -51,6 +51,20 @@ class UsageSource {
     this.owner.publish();
   }
 
+  /** 重连只换插件连接。页面还在显示上次收齐的记录，保留它的通道和基准。 */
+  rebind(host: PanelHost) {
+    this.host = { ...host };
+    this.load = undefined;
+    this.revision = undefined;
+    this.scan = undefined;
+    if (this.viewer !== undefined && this.saved) {
+      const id = this.viewer;
+      this.viewer = undefined;
+      this.queue = [];
+      this.show(id, this.saved, this.shown === this.saved ? [] : undefined, true);
+    }
+  }
+
   detach() {
     this.viewer = undefined;
     this.shown = undefined;
@@ -181,13 +195,17 @@ export class UsageChannels {
       const sources = new Map<string, UsageSource>();
       for (const host of message.hosts) {
         const old = this.sources.get(host.id);
+        const available = host.status === "ready" || host.status === "offline" || host.status === "opening";
         if (old && old.host.channel === host.channel && old.host.status === host.status) {
           old.host = { ...host };
+          sources.set(host.id, old);
+        } else if (available && old?.saved) {
+          old.rebind(host);
           sources.set(host.id, old);
         } else {
           const source = new UsageSource({ ...host }, this);
           sources.set(host.id, source);
-          if (host.status === "ready" || host.status === "offline" || host.status === "opening") void source.start();
+          if (available) void source.start();
         }
       }
       this.sources = sources;

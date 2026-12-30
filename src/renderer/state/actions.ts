@@ -40,7 +40,7 @@ import { notifyCaughtUp, notifyLive } from "./notifications";
 import { ChatCache } from "./chat-cache";
 import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
-import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
+import { emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
   LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionLive, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
   readSlice, reminderOf, setLocalRead, syncsRead, updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
@@ -216,7 +216,8 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     onPartners: (partners) => updateHost(hostId, { partners }),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
     onPlugins: (update) => {
-      updateHost(hostId, host => ({ plugins: applyPlugins(host.plugins, update), cachedAgents: undefined }));
+      updateHost(hostId, host => ({ plugins: applyPlugins(host.plugins, update), cachedAgents: undefined,
+        pluginsLoaded: update.type === "PluginList" || host.pluginsLoaded }));
       connection.cache.schedule();
     },
     onPluginView: (change) => void loadPluginView(hostId, change),
@@ -229,14 +230,14 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       const state = useApp.getState();
       const slice = state.sessions[sessionId];
       if (c.onDemand || c.relayTier === "ordinary") {
+        // 新会话的提示可能早于目录返回，先按主机保留，拿到目录、追平正文后再核对。
+        if (notices?.length && useShell.getState().notifications && !slice?.session?.archived) {
+          const fresh = notices.filter(n => n.seq > (slice?.cursor ?? 0));
+          if (fresh.length) connection.notices.set(sessionId, [...connection.notices.get(sessionId) ?? [], ...fresh]);
+        }
         if (slice?.hostId !== hostId || !state.sessionOrder.includes(sessionId)) return;
         updateHost(hostId, host => ({ activities: { ...host.activities, [sessionId]: activity } }));
         connection.cache.schedule();
-        // 可能在收到 running 和订阅成功之间就结束了，追平后按提示核对，历史不补弹。
-        if (slice.stream !== "live" && notices?.length && useShell.getState().notifications) {
-          const fresh = notices.filter(n => n.seq > slice.cursor);
-          if (fresh.length) connection.notices.set(sessionId, [...connection.notices.get(sessionId) ?? [], ...fresh]);
-        }
         if (waitingCount || c.onDemand && (activity.status === "running" || connection.notices.has(sessionId))) follow(sessionId);
       }
       // 每个会话的状态变化都会推送，只有 Domo 带文字。
@@ -471,8 +472,12 @@ function follow(id: string, again = false): void {
           event = { ...event, session: { ...event.session, workspace, updatedAt } };
         }
         updateSlice(id, (slice) => (isLive ? receiveLive(slice, event, Date.now()) : reduceSession(slice, event)));
-        if (isLive && before) notifyLive(before, event);
-        changed = true;
+        if (isLive && before) {
+          notifyLive(before, event);
+          const pending = connection.notices.get(id);
+          if (pending && pending.every(notice => notice.seq <= event.seq)) connection.notices.delete(id);
+        }
+        changed = !isLive;
         if (isLive) cache.schedule(id, event.type === "TurnEnded");
         if (event.type === "SessionUpdated") settleConfig(id, before?.session);
         const batch = isLive && event.type === "ItemUpdated" && event.item.type === "questionBatch" ? event.item : undefined;
@@ -480,8 +485,9 @@ function follow(id: string, again = false): void {
         const confirmed = !!before?.pendingRequests.length && !useApp.getState().sessions[id]!.pendingRequests.length;
         if (event.type === "TurnEnded" || confirmed || batch) {
           pump(id);
-          if (isLive) unfollowIdle(id);
         }
+        if (isLive && (event.type === "TurnEnded" || confirmed || batch || event.type === "SessionUpdated" ||
+            event.type === "ItemUpdated" && event.item.type === "delegation")) unfollowIdle(id);
       },
       onResync: () => updateSlice(id, slice => ({ ...slice, stream: "listed", loadingHistory: false })),
       onSnapshot: (snapshot) => {
@@ -493,8 +499,13 @@ function follow(id: string, again = false): void {
       onLive: () => {
         updateSlice(id, (slice) => ({ ...slice, stream: "live", loadError: undefined }));
         const notices = connection.notices.get(id);
-        connection.notices.delete(id);
-        if (notices?.length) notifyCaughtUp(id, notices);
+        if (notices?.length) {
+          const cursor = useApp.getState().sessions[id]!.cursor;
+          const pending = notices.filter(notice => notice.seq > cursor);
+          if (pending.length) connection.notices.set(id, pending);
+          else connection.notices.delete(id);
+          notifyCaughtUp(id, notices);
+        }
         if (changed) cache.schedule(id, true);
         changed = false;
         settleAnswers(id);
@@ -647,6 +658,9 @@ async function loadSessions(c: ProtocolClient): Promise<void> {
   for (const id of listed) {
     if (needsStream(state, connection, id)) follow(id);
   }
+  // 已归档的分叉原文不在目录内。离线时登记的读者和换档后仍在查看的读者也要恢复。
+  for (const id of connection.readers.keys()) if (!listed.has(id)) loadSession(id, c.hostId);
+  if (state.selectedId && state.sessions[state.selectedId]?.hostId === c.hostId && !listed.has(state.selectedId)) follow(state.selectedId);
   alignGroups("sessions");
   void loadAvatars(c);
 }
@@ -697,6 +711,7 @@ function unfollowIdle(id: string) {
   const connection = connections.get(slice.hostId);
   if (!host || !connection || (host.relayTier !== "ordinary" && !connection.client.onDemand) ||
       host.outbox[id]?.items.length || connection.readers.has(id) || connection.notices.has(id)) return;
+  if (host.relayTier === "ordinary" && hasBackgroundWork(slice)) return;
   if (slice.stream !== "live" && needsStream(useApp.getState(), connection, id)) return;
   connection.client.unsubscribe(id);
   updateSlice(id, current => ({ ...current, stream: "listed" }));
@@ -1493,7 +1508,7 @@ export async function sendHandoff(id: string): Promise<void> {
   const state = useApp.getState();
   const pending = state.handoffs[id];
   const input = sessionHost(state, id)?.inputs[id];
-  if (!pending || pending.sending || !input || !sessionOnline(state, id)) return;
+  if (!pending || pending.sending || !input || !sessionLive(state, id)) return;
   const item = compose(state, id, input);
   if (!item || inputHeld(state, id, input) || sendModeOf(state, id, input) !== "send") return;
   const { runtimeId, remote, config, requestId } = pending;
@@ -1888,6 +1903,7 @@ export async function stopBackgroundTask(sessionId: string, taskId: string) {
 }
 
 export async function stopTurn(sessionId: string): Promise<void> {
+  if (!sessionLive(useApp.getState(), sessionId)) return;
   const turnId = useApp.getState().sessions[sessionId]?.activeTurnId;
   if (!turnId) return;
   try {

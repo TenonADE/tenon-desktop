@@ -8,18 +8,25 @@ const body = (id: string) => key(id) + ".chat";
 
 /** 应用私有、可随时丢弃。所有操作串行，移除电脑和裁剪一定在已提交的写入之后。 */
 export class ContentCache {
-  private pending = Promise.resolve();
+  private pending?: Promise<string | undefined>;
   private bodies?: Map<string, number>;
 
   constructor(private readonly root: string, private readonly home: string, private readonly limit = 1024 ** 3) {}
 
-  access(request: CacheRequest) {
-    const run = this.pending.then(() => this.apply(request)).catch((error: NodeJS.ErrnoException) => {
+  /** 窗口卸载后等最后一次原子替换完成。 */
+  get draining() {
+    return this.pending;
+  }
+
+  async access(request: CacheRequest) {
+    const run = (this.pending ?? Promise.resolve()).then(() => this.apply(request)).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") console.warn("Content cache unavailable", error.code);
       return undefined;
     });
-    this.pending = run.then(() => {});
-    return run;
+    this.pending = run;
+    const value = await run;
+    if (this.pending === run) this.pending = undefined;
+    return value;
   }
 
   private async index() {

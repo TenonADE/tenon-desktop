@@ -275,6 +275,12 @@ if (!app.requestSingleInstanceLock()) {
     const listHosts = () => [...hosts().list(), ...wslHosts()];
     const cache = new ContentCache(join(app.getPath("userData"), "content-cache", "v1"),
       resolve(process.env.TENON_HOME || join(homedir(), ".tenon")));
+    // pagehide 在 before-quit 之后。窗口全部关闭时，最后一批缓存可能还在写入。
+    app.once("will-quit", event => {
+      if (!cache.draining) return;
+      event.preventDefault();
+      void cache.draining.then(() => app.quit());
+    });
     ipcMain.handle(Channels.cache, (event, request: CacheRequest) => {
       checkSender(event);
       if (mockMode || (request.hostId !== LOCAL_HOST && !listHosts().some(host => host.id === request.hostId))) return;
