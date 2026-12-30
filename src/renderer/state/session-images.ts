@@ -5,8 +5,6 @@ import { clientFor } from "./connections";
 
 export type ImageTarget = Pick<ReadSessionImage, "path" | "replyId" | "itemId" | "contentIndex">;
 
-export const imagePath = (value: string) => /\.(?:webp|png|jpe?g|gif)(?:[?#]|$)/i.test(value);
-
 function check(data: SessionImageData, offset: number) {
   const bytes = decodeBytes(data.data);
   if (data.offset !== offset || !bytes.length || bytes.length > CHUNK || offset + bytes.length > data.size ||

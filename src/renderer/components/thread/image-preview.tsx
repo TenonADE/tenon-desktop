@@ -4,6 +4,7 @@ import { openImage } from "@/components/lightbox";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
 import { RequestError } from "@/lib/client";
+import { cn } from "@/lib/cn";
 import { loadWebImage, readOriginal, readThumbnail, type ImageTarget } from "@/state/session-images";
 import { useSlice } from "@/state/store";
 import { FileLink } from "./file-link";
@@ -83,7 +84,8 @@ export function ImagePreview({ name, path, replyId, itemId, contentIndex, remote
   const caption = ask ? t("attach.loadExternal", { host: external.hostname }) :
     error ? t(error) + (denied ? "" : " · " + t("common.retry")) : undefined;
   return (
-    <span className="my-1 mr-2 inline-flex max-w-full flex-col gap-1 align-top text-meta text-fg-muted">
+    <span className={cn("max-w-full flex-col gap-1 text-meta text-fg-muted",
+      itemId ? "my-1 mr-2 inline-flex align-top" : "my-2 flex w-48")}>
       <button type="button" ref={button} aria-label={caption ?? t("attach.view", { name })}
         title={caption ?? name} onClick={() => void show()} disabled={denied || opening || (!caption && !preview)}
         className="relative flex h-32 w-48 max-w-full items-center justify-center overflow-hidden rounded-lg border border-line-subtle bg-sunken text-fg-muted outline-none transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-focus enabled:cursor-zoom-in">
