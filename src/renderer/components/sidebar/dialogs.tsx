@@ -3,14 +3,13 @@ import type { ReactNode } from "react";
 import { TaskAvatar } from "@/components/project-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog";
+import { inputClass } from "@/components/ui/field";
 import { joinList, useT } from "@/i18n";
 import { withinTask } from "@/lib/sidebar-groups";
 import { inputTime } from "@/lib/snooze";
 import { chatsLeaving, confirmArchiveSessions, moveProjects, setChatGroup, snoozeWithUndo, updateGroup } from "@/state/actions";
 import { useShell, type ProjectMove } from "@/state/shell";
 import { savedGroups, titleOf, useApp } from "@/state/store";
-
-const inputClass = "h-button w-full rounded-md border border-line bg-sunken px-2 outline-none focus:border-focus";
 
 /** 只有一个输入框的弹窗，回车或点“保存”提交。 */
 function Ask({ title, onClose, onSubmit, children }: { title: string; onClose(): void; onSubmit(value: string): void; children: ReactNode }) {
@@ -123,7 +122,7 @@ export function SidebarDialogs() {
           else if (name !== naming.group.name) void updateGroup(naming.list, naming.group.id, name);
         }}
       >
-        <input name="value" autoFocus aria-label={t("group.name")} placeholder={t("group.name")} defaultValue={known?.name} onFocus={(event) => event.target.select()} className={inputClass} />
+        <input name="value" autoFocus aria-label={t("group.name")} placeholder={t("group.name")} defaultValue={known?.name} onFocus={(event) => event.target.select()} className={`${inputClass} w-full`} />
       </Ask>
     );
   }
@@ -137,7 +136,7 @@ export function SidebarDialogs() {
       >
         <input
           name="value" type="datetime-local" required autoFocus aria-label={t("snooze.customTitle")}
-          min={inputTime(now + 120_000)} defaultValue={inputTime(now + 3_600_000)} className={inputClass}
+          min={inputTime(now + 120_000)} defaultValue={inputTime(now + 3_600_000)} className={`${inputClass} w-full`}
         />
       </Ask>
     );

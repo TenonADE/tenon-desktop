@@ -61,6 +61,7 @@
   --color-hover: var(--tn-surface-hover);
   --color-selected: var(--tn-surface-selected);
   --color-field: var(--tn-surface-field);
+  --color-input: var(--input-fill, var(--tn-surface-input));
   --color-mine: var(--tn-surface-mine);
   --color-mine-top: var(--tn-surface-mine-top);
   --color-card: var(--tn-surface-card);

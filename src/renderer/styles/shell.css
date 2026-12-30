@@ -31,8 +31,17 @@
     var(--wall-overlay);
 }
 
+/* 输入底取最近一层容器的颜色。弹窗里的目录列表等内层卡片仍用卡片上的输入底。 */
+.bg-popover {
+  --input-fill: var(--tn-surface-input-popover);
+}
+.bg-sunken, .bg-raised, .bg-card, .bg-code-surface {
+  --input-fill: var(--tn-surface-input);
+}
+
 /* 直接在背景上的一列：选中底、搜索框和分割线用背景上的那一组。 */
 .wall-column {
+  --input-fill: var(--tn-wall-input);
   --tn-surface-selected: var(--tn-wall-selected);
   --tn-surface-field: var(--tn-wall-field);
   --tn-border-subtle: var(--tn-wall-line);

@@ -86,6 +86,16 @@ export const themeTokens = {
     "light": "#dbdbe1",
     "dark": "#3f3f45"
   },
+  "surface.input": {
+    "type": "color",
+    "light": "#0000001a",
+    "dark": "#ffffff1a"
+  },
+  "surface.input-popover": {
+    "type": "color",
+    "light": "#e5e5e8",
+    "dark": "#19191c"
+  },
   "surface.selected": {
     "type": "color",
     "light": "#232f3d13",
@@ -140,6 +150,11 @@ export const themeTokens = {
     "type": "color",
     "light": "#dedee1",
     "dark": "#0d0d0f"
+  },
+  "wall.input": {
+    "type": "color",
+    "light": "#ffffffcc",
+    "dark": "#ffffff1a"
   },
   "wall.selected": {
     "type": "color",

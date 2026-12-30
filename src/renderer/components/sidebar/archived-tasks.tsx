@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Session } from "@tenonade/protocol";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
+import { inputClass } from "@/components/ui/field";
 import { toastError } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
@@ -46,7 +47,7 @@ function Archived({ close }: { close(): void }) {
     <>
       <input
         aria-label={t("archived.search")} placeholder={t("archived.search")} value={query} onChange={(event) => setQuery(event.target.value)}
-        className="mb-2 h-button w-full rounded-md bg-sunken px-2.5 outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus"
+        className={`${inputClass} mb-2 w-full`}
       />
       <ul className="quiet-scroll h-[min(20rem,50vh)] overflow-y-auto">
         {shown.map((row) => (

@@ -1,6 +1,7 @@
 import { CaretRightIcon, CheckIcon, MagnifyingGlassIcon } from "@/components/ui/icons.gen";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { inputContent, inputRow } from "@/components/ui/field";
 
 export interface SearchItem {
   id: string;
@@ -64,7 +65,7 @@ export function SearchList({ items, value, label, placeholder, empty, foldLabel,
 
   return (
     <div className="group/search-list flex min-h-0 flex-1 flex-col">
-      <div className="mx-2 mt-1 mb-1 flex h-button shrink-0 items-center gap-2 rounded-md bg-field px-2 focus-within:ring-2 focus-within:ring-focus">
+      <div className={cn(inputRow, "mx-2 my-1 h-button shrink-0 gap-2 px-2")}>
         <MagnifyingGlassIcon className="size-icon text-fg-subtle" />
         <input
           role="combobox" aria-label={placeholder} aria-expanded aria-controls={listId}
@@ -74,7 +75,7 @@ export function SearchList({ items, value, label, placeholder, empty, foldLabel,
             setQuery(event.target.value);
             setIndex(0);
           }}
-          className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-subtle"
+          className={inputContent}
         />
       </div>
       <div ref={list} id={listId} role="listbox" aria-label={label} className="min-h-0 flex-1 overflow-y-auto p-1">
