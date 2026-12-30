@@ -62,11 +62,11 @@ export async function installRuntime(contents: string, root: string, version: st
     const temporary = `${target}.tmp`;
     rmSync(temporary, { recursive: true, force: true });
     if (windows) {
-      // 保留独立运行所需的 Electron 文件。App 本身、卸载器和安装器不进运行时。
+      // NSIS 在无法查询进程路径时按文件名关闭 Tenon.exe，后台服务使用独立的名字。
       mkdirSync(join(temporary, "resources"), { recursive: true });
       for (const name of readdirSync(contents)) {
         if (name === basename(process.execPath) || /\.(dll|bin|dat|pak)$/i.test(name) || name === "locales") {
-          await cp(join(contents, name), join(temporary, name), { recursive: true });
+          await cp(join(contents, name), join(temporary, name === basename(process.execPath) ? "TenonDaemon.exe" : name), { recursive: true });
         }
       }
       await cp(join(contents, "resources/daemon"), join(temporary, "resources/daemon"), { recursive: true });
@@ -125,7 +125,8 @@ async function confirmInterrupt(message: MessageKey, detail: MessageKey, cancel:
 }
 
 const runtimeCli = (contents: string): Cli => ({
-  command: join(contents, windows ? "" : "MacOS", basename(process.execPath)),
+  command: windows && existsSync(join(contents, "TenonDaemon.exe"))
+    ? join(contents, "TenonDaemon.exe") : join(contents, windows ? "" : "MacOS", basename(process.execPath)),
   entry: join(contents, windows ? "resources" : "Resources", "daemon/dist/cli.js"),
   env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
 });
@@ -232,7 +233,9 @@ export async function prepareAppUpdate() {
   const busy = status.running && status.busy !== false;
   if (busy && !await confirmInterrupt("update.busy", "update.interrupt", "main.replaceLater", "main.replaceNow")) return;
   return async () => {
-    if (busy && (await daemonStatus(cli)).pid === status.pid) await tenon(cli, "daemon", "stop", "--force");
+    if (busy && (await daemonStatus(cli)).pid === status.pid) {
+      await tenon(cli, "daemon", "stop", "--force", ...(windows ? ["--expected-pid", String(status.pid)] : []));
+    }
   };
 }
 

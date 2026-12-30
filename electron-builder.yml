@@ -15,11 +15,16 @@ extraResources:
     to: daemon/node_modules
 win:
   icon: build/icon.ico
+  extraResources:
+    - from: dist/tenon-wsl-x64.tgz
+      to: tenon-wsl-x64.tgz
   target:
     - target: nsis
       arch: [x64]
   artifactName: Tenon-${version}-windows-${arch}.${ext}
 nsis:
+  # 固定原有 appId 对应的 GUID，更新前核对当前用户的安装位置。
+  guid: 3c58bdb6-2db8-5382-aa57-fb7410a07167
   perMachine: false
   runAfterFinish: false
 mac:
@@ -29,4 +34,6 @@ mac:
   category: public.app-category.developer-tools
   target:
     - target: dmg
+      arch: [arm64]
+    - target: zip
       arch: [arm64]

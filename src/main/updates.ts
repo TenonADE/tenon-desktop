@@ -1,12 +1,13 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { constants, readFileSync } from "node:fs";
-import { access, lstat, mkdtemp, readdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { constants, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { access, lstat, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { app, dialog, type BrowserWindow } from "electron";
 import replaceScript from "../../scripts/replace-app.sh?raw";
+import windowsScript from "../../scripts/replace-windows.ps1?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
 import type { UpdateOutcome, UpdateRequest, UpdateState } from "../shared/bridge";
 import { channels, newerThan, type UpdateChannel } from "../shared/version";
@@ -14,7 +15,7 @@ import type { Logs } from "./logging";
 import type { HostDirectory } from "./hosts";
 import { t } from "./language";
 import { prepareAppUpdate } from "./local-daemon";
-import { latest, stageApp, type Release } from "./release";
+import { downloadApp, latest, stageApp, type Release } from "./release";
 import { readSettings, saveSettings } from "./settings";
 
 const version = () => app.isPackaged
@@ -22,9 +23,58 @@ const version = () => app.isPackaged
   : app.getVersion();
 const exec = promisify(execFile);
 const installedApp = "/Applications/Tenon.app";
+const windows = process.platform === "win32";
 export const isInstalled = () => process.platform === "darwin" && app.isPackaged && process.execPath === join(installedApp, "Contents/MacOS/Tenon");
 let release: Release | undefined;
 let updating = false;
+
+/** 只给相邻的本次换包目录写就绪信号。Windows 还要核对新进程实际加载的版本。 */
+export function reportReady() {
+  const stage = process.env.TENON_UPDATE_DIR;
+  if (!stage || !app.isPackaged) return false;
+  delete process.env.TENON_UPDATE_DIR;
+  if (windows) {
+    if (dirname(stage) !== dirname(dirname(process.execPath)) || !/^\.tenon-win-[a-zA-Z0-9]{6}$/.test(basename(stage)) ||
+        !existsSync(join(stage, "go")) || version().split("+")[0] !== app.getVersion()) return false;
+  } else if (!/^\/Applications\/\.tenon-[a-zA-Z0-9]{6}$/.test(stage)) return false;
+  writeFileSync(join(stage, "ready"), windows ? version() : "", { flag: "wx" });
+  return true;
+}
+
+async function replaceWindows(next: Release, progress: (percent: number) => void) {
+  const installed = dirname(process.execPath);
+  if (!app.isPackaged || !next.windowsRuntime || !existsSync(join(installed, "Uninstall Tenon.exe"))) {
+    throw new Error(t("update.windowsLocation"));
+  }
+  const stop = await prepareAppUpdate();
+  if (!stop) return;
+  const root = dirname(installed);
+  const stage = await mkdtemp(join(root, ".tenon-win-")).catch(() => { throw new Error(t("update.windowsLocation")); });
+  let handedOff = false;
+  try {
+    await downloadApp(next.app, join(stage, "installer.exe"), progress);
+    const shell = join(process.env.SystemRoot!, "System32/WindowsPowerShell/v1.0/powershell.exe");
+    const helper = spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", windowsScript], {
+      cwd: root, detached: true, windowsHide: true, stdio: "ignore",
+      env: { ...process.env, TENON_UPDATE_DIR: stage, TENON_UPDATE_APP: installed, TENON_UPDATE_PID: String(process.pid),
+        TENON_UPDATE_RUNTIME: next.windowsRuntime, TENON_UPDATE_SHA: next.app.sha256 },
+    });
+    let failed = false;
+    helper.once("error", () => { failed = true; });
+    helper.unref();
+    const deadline = Date.now() + 30_000;
+    while (!existsSync(join(stage, "armed"))) {
+      if (failed || helper.exitCode !== null || Date.now() > deadline) throw new Error(t("update.windowsLocation"));
+      await delay(100);
+    }
+    await stop();
+    await writeFile(join(stage, "go"), "", { flag: "wx" });
+    handedOff = true;
+    return true;
+  } finally {
+    if (!handedOff) await rm(stage, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
 
 // Electron 的 fs 把 app.asar 当成目录，删不掉含 App 的目录。
 const remove = (dir: string) => exec("/bin/rm", ["-rf", dir]);
@@ -203,15 +253,14 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
       channel = request.channel;
       release = undefined;
     } else if (request.action === "check") {
-      if (process.platform === "win32") return { ...state(), message: t("update.windowsManual") };
       release = undefined;
       release = await latest(channel);
       record(state().newer ? "available" : "current");
       if (!release) return { ...state(), message: t("update.empty") };
     } else if (request.action === "app") {
       if (!release || release.version !== request.version || !state().newer) throw new Error(t("update.invalid"));
-      if (!isInstalled()) throw new Error(t("update.location"));
-      if (await replace(release, installedApp, progress)) {
+      if (!windows && !isInstalled()) throw new Error(t("update.location"));
+      if (await (windows ? replaceWindows(release, progress) : replace(release, installedApp, progress))) {
         record("restarting");
         logs.dailyEvent("Desktop stopped");
         await logs.close();

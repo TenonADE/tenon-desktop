@@ -149,6 +149,37 @@ it("测试版和内测版通道也能选中更高的正式版，无匹配版本�
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+it("Windows 跳过只有 Mac 的新版，只从固定附件下载 EXE，拒绝文件名和运行时版本错配", async () => {
+  const name = "Tenon-windows-x64.exe";
+  const windows = { name, size: app.length, sha256: hash(app), runtime: "1.0.0+abcdef123456" };
+  const entries = [
+    { tag_name: "v3.0.0", draft: false, prerelease: false, assets: [{ name: "Tenon-arm64.zip" }] },
+    { tag_name: "v2.0.0-beta.1", draft: false, prerelease: true, assets: [{ name }] },
+    { tag_name: "v1.0.0", draft: false, prerelease: false, assets: [{ name }] },
+  ];
+  const check = (info: unknown) => {
+    updateFetch.mockImplementation(async url => String(url).includes("per_page") ? Response.json(entries) :
+      Response.json({ version: "1.0.0", windows: info, daemon: { name: "daemon-arm64.tgz", version: "1.0.0+000000000000", sha256: hash(daemon) } }));
+    return latest("stable", base, base, true);
+  };
+  const next = await check({ ...windows, url: "https://example.org/other.exe" });
+  expect(next).toMatchObject({ version: "1.0.0", windowsRuntime: windows.runtime,
+    app: { url: base + "/download/v1.0.0/" + name, size: app.length, sha256: hash(app) } });
+  for (const invalid of [undefined, { ...windows, runtime: "0.9.0+abcdef123456" }, { ...windows, size: 0 },
+    { ...windows, name: "Tenon-arm64.zip" }, { ...windows, sha256: "bad" }]) {
+    await expect(check(invalid)).rejects.toThrow("更新信息");
+  }
+  entries.pop();
+  expect(await check(windows)).toBeUndefined();
+});
+
+it("更新下载即便摘要相同，文件长度和清单不一致也不得交给安装器", async () => {
+  const next = await localRelease();
+  for (const size of [app.length - 1, app.length + 1]) {
+    await expect(downloadApp({ ...next.app, size }, join(dir, "installer.exe"), vi.fn())).rejects.toThrow("完整性检查");
+  }
+});
+
 it("旧开发包可升内测；换稳定通道清空结果，不联网、不允许应用旧结果或降级", async () => {
   const fetch = github([tagVersion, "0.1.1"]);
   const run = (request: Parameters<typeof updates>[0]) => updates(request, vi.fn(), { dailyEvent: vi.fn<Logs["dailyEvent"]>() } as unknown as Logs, vi.fn());

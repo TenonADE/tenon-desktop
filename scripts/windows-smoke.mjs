@@ -87,6 +87,7 @@ async function closeWindow(app) {
 }
 try {
   console.log("Checking bundled plugins and native WebRTC");
+  assert.ok(existsSync(join(dirname(exe), "resources/tenon-wsl-x64.tgz")));
   assert.equal(readdirSync(join(daemon, "dist/builtins")).length, 7);
   assert.ok(!existsSync(join(daemon, "node_modules/@anthropic-ai/claude-agent-sdk")));
   execFileSync(exe, ["-e", 'require("node-datachannel")'], { ...node, cwd: daemon });
@@ -103,11 +104,20 @@ try {
   for (const key of Object.keys(env)) if (key.toUpperCase() === "PATH") delete env[key];
   env.PATH = home + ";" + process.env.PATH;
   env.npm_config_offline = "true";
-  env.npm_config_prefix = join(home, "npm-output");
+  env.npm_config_prefix = cliRoot;
   const first = await launch(true);
   const { Client } = await import(pathToFileURL(join(daemon, "dist/api/client.js")).href);
   const local = await Client.connect(windowsPipe(home));
   try {
+    const { runtimes } = await local.request({ type: "ListRuntimes" });
+    for (const harness of ["codex", "claude"]) {
+      const runtimeId = runtimes.find(item => item.harness === harness).id;
+      const refreshed = await local.request({ type: "RefreshRuntime", runtimeId }, undefined, AbortSignal.timeout(65000));
+      const result = refreshed.runtime ?? refreshed;
+      console.log("Native Windows runtime", harness, result.discoveryStatus, result.cliVersion, result.discoveryError ?? "");
+      assert.ok(["ready", "not-logged-in"].includes(result.discoveryStatus));
+      assert.ok(result.cliVersion);
+    }
     const logs = await local.request({ type: "ReadLogs" }, undefined, AbortSignal.timeout(20000));
     assert.ok(gunzipSync(Buffer.from(logs.data, "base64")).length > 0, "Missing daemon feedback logs");
     console.log("Windows feedback metadata and local log export verified without submitting");

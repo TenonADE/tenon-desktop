@@ -1,0 +1,50 @@
+// 用与 Windows 相同的安装脚本和压缩包，验证干净 Linux 用户可离线安装、启动、握手和断开。
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { hash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const home = mkdtempSync(join(tmpdir(), "tenon wsl-"));
+const env = { ...process.env, HOME: home, WSL_DISTRO_NAME: "Test-Linux", TENON_HOME: join(home, ".tenon-wsl") };
+const bundle = readFileSync("dist/tenon-wsl-x64.tgz");
+const sha = hash("sha256", bundle);
+const app = join(env.TENON_HOME, sha);
+const node = join(app, "node");
+const options = { cwd: app, env, encoding: "utf8", timeout: 45000 };
+const prepare = (action, input) => execFileSync("/bin/sh", ["scripts/wsl-install.sh", sha, action],
+  { env, input, encoding: "utf8", timeout: 60000 }).trim();
+const cli = (...args) => JSON.parse(execFileSync(node, ["dist/cli.js", ...args], options));
+let bridge;
+try {
+  assert.throws(() => prepare("prepare"), { status: 42 });
+  assert.throws(() => prepare("install", "bad archive"));
+  const id = prepare("install", bundle);
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  const pid = cli("daemon", "status").pid;
+  assert.equal(prepare("prepare"), id);
+  assert.equal(cli("daemon", "status").pid, pid);
+  assert.equal(cli("lan", "status").enabled, false);
+  assert.equal(cli("relay", "status").enabled, false);
+  execFileSync(node, ["-e", 'require("./dist/builtins/terminal/prebuilds/linux-x64/pty.node");require("node-datachannel")'], options);
+  const { Client } = await import(pathToFileURL(join(app, "dist/api/client.js")));
+  const { decodeMessage } = await import(pathToFileURL(join(app, "node_modules/@tenonade/protocol/dist/ts/src/index.js")));
+  const { clientFeatures } = await import(pathToFileURL(join(app, "dist/peers/features.js")));
+  bridge = spawn(node, ["wsl.mjs", "connect", id], { cwd: home, env, stdio: ["pipe", "pipe", "inherit"] });
+  const client = new Client(message => bridge.stdin.write(JSON.stringify(message) + "\n"), () => bridge.stdin.end(), clientFeatures);
+  bridge.on("exit", () => client.disconnected());
+  createInterface({ input: bridge.stdout }).on("line", line => client.receive(decodeMessage(JSON.parse(line))));
+  await client.hello();
+  assert.equal(client.device.id, id);
+  const project = await client.request({ type: "AddProject", path: home });
+  assert.equal(project.path, home);
+  assert.ok((await client.request({ type: "ListRuntimes" })).runtimes.some(item => item.harness === "codex"));
+  client.close();
+  console.log("WSL offline install, native modules, local IPC and projects verified");
+} finally {
+  bridge?.kill();
+  try { cli("daemon", "stop", "--if-idle"); } finally { rmSync(home, { recursive: true, force: true }); }
+}

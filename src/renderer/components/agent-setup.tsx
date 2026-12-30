@@ -14,6 +14,7 @@ import {
   agentName, agentRows, agentStage, cancelInstall, failureReason, installAgent, loginAgent, recheckAgents, useInstalls, type AgentRow,
 } from "@/state/agent-setup";
 import { LOCAL_HOST, useApp } from "@/state/store";
+import { WslSetup } from "./wsl-setup";
 
 /** 本机的 Agent。重新检测期间沿用上一次的结果，界面不来回跳。切回窗口时检测还不能用的，多半是刚去登录了。 */
 export function useLocalAgents() {
@@ -173,6 +174,7 @@ export function AgentList({ main, more, installing }: { main: AgentRow[]; more: 
   const row = (item: AgentRow) => <Row key={item.key} row={item} installing={installing} onChoose={(failed) => setChoosing({ harness: item.harness, failed })} />;
   return (
     <>
+      {window.tenon?.platform === "win32" && <h4 className="pt-3 text-meta text-fg-muted">{t("wsl.windows")}</h4>}
       <ul>
         {main.map(row)}
         {more.length > 0 && (
@@ -189,6 +191,7 @@ export function AgentList({ main, more, installing }: { main: AgentRow[]; more: 
         )}
         {open && more.map(row)}
       </ul>
+      {window.tenon?.platform === "win32" && <WslSetup />}
       {choosing && <InstallDialog {...choosing} onClose={() => setChoosing(undefined)} />}
     </>
   );

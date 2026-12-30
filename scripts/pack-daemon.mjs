@@ -4,13 +4,14 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import electron from "electron";
 
 const source = resolve(import.meta.dirname, "../../daemon");
 const target = resolve(import.meta.dirname, "../dist/daemon");
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 const windows = process.platform === "win32";
+const linux = process.platform === "linux";
+const runtime = linux ? process.execPath : (await import("electron")).default;
 if (!process.argv.includes("--prebuilt")) {
   execFileSync(windows ? "cmd.exe" : "pnpm", windows ? ["/d", "/c", "pnpm build:bundled"] : ["build:bundled"],
     { cwd: source, stdio: "inherit" });
@@ -30,7 +31,7 @@ function find(name, from) {
 // Claude SDK 由 daemon 按需安装。遍历前跳过，连同它独有的间接依赖一起排除。
 const sdk = "@anthropic-ai/claude-agent-sdk";
 // node-datachannel 的二进制在按平台区分的可选依赖里，只带目标平台这一个，和 electron-builder.yml 的 arch 一致。其他可选依赖都不带。
-const native = windows ? "@node-datachannel/win32-x64-msvc" : "@node-datachannel/darwin-arm64";
+const native = windows ? "@node-datachannel/win32-x64-msvc" : linux ? "@node-datachannel/linux-x64-gnu" : "@node-datachannel/darwin-arm64";
 const copied = new Map();
 function copyDependencies(from, into) {
   const manifest = json(join(from, "package.json"));
@@ -57,11 +58,16 @@ const natives = paths.filter(path => path.startsWith("node_modules/") && path.en
 if (natives.join() !== `node_modules/${native}/node_datachannel.node`) throw new Error("原生库不符：" + natives);
 if (!paths.includes("node_modules/node-datachannel/LICENSE")) throw new Error("缺少 node-datachannel 的许可证");
 // 用 Electron 的 Node 实际加载一次，和安装后的 daemon 一致。
-execFileSync(electron, ["-e", 'require("node-datachannel")'], {
+execFileSync(runtime, ["-e", 'require("node-datachannel")'], {
   cwd: target, stdio: "inherit", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
 });
 
-if (!windows) {
+if (linux) {
+  if (process.arch !== "x64" || !process.version.startsWith("v24.")) throw new Error("WSL needs Linux x64 and Node 24");
+  cpSync(process.execPath, join(target, "node"));
+  cpSync(join(dirname(process.execPath), "../LICENSE"), join(target, "NODE-LICENSE"));
+  cpSync(join(import.meta.dirname, "wsl.mjs"), join(target, "wsl.mjs"));
+} else if (!windows) {
   mkdirSync(join(target, "bin"));
   writeFileSync(join(target, "bin/tenon"), `#!/bin/sh
 here=$(dirname "$(realpath "$0")")
@@ -70,7 +76,7 @@ ELECTRON_RUN_AS_NODE=1 exec "$here/../../../MacOS/Tenon" "$here/../dist/cli.js" 
 }
 
 // 版本带上内容摘要，同一版本号重新打包后，App 也能认出后台需要更换。
-const hash = createHash("sha256").update(json(join(import.meta.dirname, "../node_modules/electron/package.json")).version);
+const hash = createHash("sha256").update(linux ? process.version : json(join(import.meta.dirname, "../node_modules/electron/package.json")).version);
 for (const entry of readdirSync(target, { recursive: true, withFileTypes: true }).filter((item) => item.isFile())
   .map((item) => join(item.parentPath, item.name)).sort()) {
   hash.update(entry.slice(target.length)).update(readFileSync(entry));

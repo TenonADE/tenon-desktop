@@ -24,12 +24,14 @@ function scan(file, main = false) {
   }
 }
 
-export function scanRelease(manifest, cwd = ".") {
+export function scanRelease(manifest, cwd = ".", roots = ["out", "dist/daemon"]) {
   scan(manifest);
   scan(join(cwd, "package.json"));
-  for (const root of ["out", "dist/daemon"]) {
+  for (const root of roots) {
     for (const file of readdirSync(join(cwd, root), { recursive: true, withFileTypes: true })) {
       if (!file.isFile()) continue;
+      // WSL 使用 setup-node 提供的 Linux Node 可执行文件，不属于自有源码。
+      if (join(file.parentPath, file.name) === join(cwd, "dist/daemon/node")) continue;
       // 终端插件直接从 node-pty 复制的第三方预构建二进制。
       if (file.parentPath.split(sep).join("/").includes("/builtins/terminal/prebuilds/")) continue;
       const path = join(file.parentPath, file.name);

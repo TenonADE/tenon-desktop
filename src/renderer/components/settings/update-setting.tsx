@@ -10,7 +10,7 @@ import { useT } from "@/i18n";
 import { activeComponent, startUpdate, stopAsking, syncUpdates, type Attempt } from "@/state/peer-updates";
 import { LOCAL_HOST, useApp, type HostState } from "@/state/store";
 import { loadUpdates, runSshUpdate, runUpdate, setTarget, useUpdates } from "@/state/updates";
-import type { UpdateState } from "../../../shared/bridge";
+import { isWsl, type UpdateState } from "../../../shared/bridge";
 import type { MessageKey } from "../../../shared/i18n";
 import { channels, newerThan, parseVersion, type UpdateChannel } from "../../../shared/version";
 import { SettingsGroup } from "./group";
@@ -268,7 +268,7 @@ export function UpdateSetting() {
   if (!state) return null;
   // 换通道会清掉上次的结果，在重新查询前说明怎么看这个通道的版本。
   const unchecked = !busy && !state.latest && !state.message && !state.error;
-  const others = Object.values(hosts).filter((host) => host.id !== LOCAL_HOST);
+  const others = Object.values(hosts).filter((host) => host.id !== LOCAL_HOST && !isWsl(host.id));
   return (
     <SettingsGroup
       title={t("update.title")}

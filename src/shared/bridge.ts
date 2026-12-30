@@ -20,6 +20,9 @@ export const Channels = {
   transportPort: "desktop:transport:port",
   hostsList: "desktop:hosts:list",
   hostsPair: "desktop:hosts:pair",
+  wslList: "desktop:wsl:list",
+  wslConnect: "desktop:wsl:connect",
+  wslAgent: "desktop:wsl:agent",
   hostsPendingPeer: "desktop:hosts:pending-peer",
   hostsFinishPeer: "desktop:hosts:finish-peer",
   /** 电脑推送了最新地址。 */
@@ -95,6 +98,8 @@ export type TransportOpenResult = { ok: true } | { ok: false; error: string; fai
 
 /** 远端 ID 是配对时核验的公钥，本机 Unix socket 单独保留一个键。 */
 export const LOCAL_HOST = "local";
+// WSL 环境使用 Linux 数据目录的设备 ID，和配对电脑的公钥分开。
+export const isWsl = (id: string) => id.startsWith("wsl:");
 
 export interface HostInfo {
   id: string;
@@ -215,6 +220,9 @@ export interface DesktopBridge {
   onHostsChanged(listener: (hosts: HostInfo[]) => void): () => void;
   removeHost(hostId: string): Promise<void>;
   pairHost(link: string): Promise<HostResult>;
+  listWsl(): Promise<string[]>;
+  connectWsl(distro: string): Promise<HostResult>;
+  wslAgent(hostId: string, harness: "codex" | "claude", action: "install" | "login"): Promise<void>;
   /** peerRelay 表示本机 daemon 能保存其他电脑的 relay，第一次支持时会补一次登记。 */
   takePendingPeer(hostId: string, peerRelay: boolean): Promise<PendingPeer | undefined>;
   finishPeer(hostId: string, updateId: string, peerRelay: boolean): Promise<void>;
