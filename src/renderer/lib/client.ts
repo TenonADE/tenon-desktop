@@ -51,6 +51,7 @@ const WELCOME_TIMEOUT = 10_000;
 
 /** 桌面端支持的全部跨机能力。实际可用的取与 daemon 协商后的交集。peerRelay 只向本机声明。 */
 export const DESKTOP_FEATURES: Required<PeerFeatures> = {
+  sessionWorktree: true,
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionImport: true,
   attachments: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, assistSettings: true, inputSuggestions: true,
@@ -91,6 +92,7 @@ const RESENDABLE = new Set<Command["type"]>([
   "SetGlobalDelegationTools", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
   "SetInstructionSettings", "SetProxySettings", "SavePartner", "RemovePartner", "SetFavoriteModels", "RefreshContext", "UpdateRuntime",
   // 没有回执，只读取或重新探测。
+  "ListWorktreeBranches",
   "ListProjects", "ListSessions", "ListImportableSessions", "ListRuntimes", "ListPlugins", "ListCommands", "ListDirectory", "ListRemoteProjects", "ListRemoteRuntimes",
   "ListDelegationTargets", "ListUsageRequests", "SummarizeUsage", "SearchFiles", "SearchMessages", "SuggestInput", "ReadHistory", "ReadAttachment", "ReadSessionImage", "ReadAvatar", "ReadProjectAvatar",
   "GetSnapshot", "PreviewHandoff", "GetDelegationTree", "GetSessionInjections", "GetGlobalDelegationTools", "GetAssistSettings",
@@ -241,6 +243,7 @@ export class ProtocolClient {
   /** 所有没关的连接，包括正在拨号的，和被取代后等在途请求结束的。 */
   private readonly links = new Set<Link>();
   private everOpened = false;
+  private worktreeReconnect?: PromiseWithResolvers<void>;
   private stopped = false;
   /** 对方不再信任这台电脑，重新配对前不会再连。 */
   revoked = false;
@@ -329,6 +332,7 @@ export class ProtocolClient {
       (!this.features.sessionImport && (command.type === "ListImportableSessions" || command.type === "ImportSession")) ||
       (!this.features.projectRemoval && command.type === "RemoveProject") ||
       (!this.features.sessionDeletion && command.type === "DeleteSession") ||
+      (!this.features.sessionWorktree && (command.type === "ListWorktreeBranches" || command.type === "CreateSession" && command.worktree)) ||
       (!this.features.lanControl && command.type === "SetLanEnabled") ||
       (!this.features.directAssist && (command.type === "GetDirectAssist" || command.type === "SetDirectAssist")) ||
       (!this.features.relayControl && (command.type === "GetRelayStatus" || command.type === "SetRelay")) ||
@@ -389,9 +393,14 @@ export class ProtocolClient {
         type: "CommandError", code: "RemoteRunUnsupported", message: t("client.remoteRunOld"),
       }));
     }
-    return this.requestOn(link, command, requestId, signal).catch((error) => {
+    return this.requestOn(link, command, requestId, signal).catch(async (error) => {
       // 换了途径，旧连接没等到结果就断了：能重发的用同一个 ID 在新连接上重发。
-      if (!(error instanceof LinkLost) || !RESENDABLE.has(command.type) || !this.link || this.link === link) throw error;
+      if (!(error instanceof LinkLost) || !RESENDABLE.has(command.type)) throw error;
+      // 工作树可能已经建成。唯一连接断开时也保留创建中的草稿，等握手后核对同一请求。
+      if (!this.link && command.type === "CreateSession" && command.worktree && !this.stopped && this.failure !== "incompatible") {
+        await (this.worktreeReconnect ??= Promise.withResolvers<void>()).promise;
+      }
+      if (!this.link || this.link === link) throw error;
       return this.request(command, requestId, signal);
     });
   }
@@ -847,6 +856,10 @@ export class ProtocolClient {
   }
 
   private setStatus(status: ConnectionStatus, detail?: string): void {
+    if (status === "open" || status === "closed" || status === "rejected") {
+      this.worktreeReconnect?.resolve();
+      this.worktreeReconnect = undefined;
+    }
     globalThis.window?.tenon?.log?.({ kind: "connection", hostId: this.hostId, status });
     this.options.onStatus?.(status, detail);
   }

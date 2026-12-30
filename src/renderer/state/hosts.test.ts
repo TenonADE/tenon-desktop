@@ -1246,6 +1246,45 @@ it("重启恢复最后编辑的电脑和目标，切回本机仍用本机草稿�
   expect(requests(local, "CreateSession")).toHaveLength(0);
 });
 
+it("工作树选项只跟当前项目和未发送的草稿，空白名称发送为游离，成功后清空", async () => {
+  local = machine("A", "claude", {}, { sessionWorktree: true });
+  first = local.createSession("p", "r").id;
+  local.startRun(first);
+  startClients(true);
+  await ready();
+  setDraft({ worktree: { baseBranch: "main", branchName: "feat/login" } });
+  setInput("$draft", { text: "登录", mentions: [] });
+  expect(state().hosts.local.inputs.$draft?.target?.worktree).toEqual(state().draft.worktree);
+  await sendInput("$draft");
+  expect(requests(local, "CreateSession").at(-1)).toMatchObject({ worktree: { baseBranch: "main", branchName: "feat/login" } });
+  expect(state().sessions[state().selectedId!]?.session?.workspace?.branch).toBe("feat/login");
+  newDraft();
+  expect(state().draft.worktree).toBeUndefined();
+  setDraft({ worktree: { branchName: "   " } });
+  setInput("$draft", { text: "另一个", mentions: [] });
+  await sendInput("$draft");
+  expect(requests(local, "CreateSession").at(-1)).toMatchObject({ worktree: {} });
+  expect(requests(local, "CreateSession").at(-1)).not.toHaveProperty("worktree.branchName");
+  newDraft();
+  setDraft({ worktree: {} });
+  newDraft();
+  expect(state().draft.worktree).toBeUndefined();
+  setDraft({ worktree: {} });
+  setDraft({ projectId: null });
+  expect(state().draft.worktree).toBeUndefined();
+});
+
+it("旧后台不会把工作树草稿发往原目录", async () => {
+  startClients(true);
+  await ready();
+  setDraft({ worktree: { branchName: "keep" } });
+  setInput("$draft", { text: "先隔离", mentions: [] });
+  await sendInput("$draft");
+  expect(requests(local, "CreateSession")).toHaveLength(0);
+  expect(state().draft.worktree).toEqual({ branchName: "keep" });
+  expect(state().hosts.local.inputs.$draft?.text).toBe("先隔离");
+});
+
 it("新对话首页开的自动批准随草稿保存，只用一次，基础中继时不带", async () => {
   setDraft({ unattended: true });
   setInput("$draft", { text: "第一句", mentions: [] });

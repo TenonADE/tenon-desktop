@@ -24,6 +24,7 @@ import { AttachButton, AttachmentList, pastedFiles, useAttach, type UploadStatus
 import { useDraftCreating } from "./composer/creating";
 import { PermissionMenu } from "./composer/permission-menu";
 import { Computer, ProjectPicker, TaskProject } from "./composer/place";
+import { WorktreePicker } from "./composer/worktree";
 import { BackgroundBar } from "./composer/background-bar";
 import { QueueTray } from "./composer/queue-tray";
 import { NoAssistant, useNoAssistant } from "./composer/no-assistant";
@@ -230,6 +231,7 @@ export function Composer() {
           <div className="mt-1 flex items-center gap-0.5 px-1.5 text-meta">
             <Computer />
             {id || topic ? <TaskProject /> : <ProjectPicker />}
+            {!id && !topic && <WorktreePicker />}
             <span className="flex-1" />
             {id && <Usage id={id} />}
           </div>

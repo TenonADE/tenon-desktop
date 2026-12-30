@@ -33,6 +33,26 @@ function setup(options: { creditWindow?: number } = {}) {
 }
 
 describe("ProtocolClient", () => {
+  it("工作树建好后唯一连接断开，重连用同一请求取回原会话", async () => {
+    const daemon: MockDaemon = new MockDaemon({ features: { sessionWorktree: true }, commands: {
+      CreateSession: () => {
+        const session = daemon.createSession("p", "rt");
+        if (daemon.sessions.size === 1) daemon.dropConnections();
+        return session;
+      },
+    } });
+    const client = new ProtocolClient({ open: daemon.open, reconnectDelaysMs: [0] });
+    client.start();
+    await settle();
+    try {
+      const session = await client.request({ type: "CreateSession", projectId: "p", runtimeId: "rt", worktree: {} });
+      const sent = daemon.received.filter((m): m is Request => m.type === "Request" && m.command.type === "CreateSession");
+      expect(sent).toHaveLength(2);
+      expect(sent[1]?.requestId).toBe(sent[0]?.requestId);
+      expect([...daemon.sessions.keys()]).toEqual([session.id]);
+    } finally { client.stop(); }
+  });
+
   it("握手后才发请求，并按 requestId 关联响应", async () => {
     const { client, daemon, statuses } = setup();
     client.start();
@@ -360,6 +380,7 @@ describe("跨机能力协商", () => {
     const { client } = await connect(old);
     expect(old.received[0]).toMatchObject({ type: "Hello", features: DESKTOP_FEATURES });
     expect(client.features).toEqual({
+      sessionWorktree: false,
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
       attachments: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
@@ -367,6 +388,12 @@ describe("跨机能力协商", () => {
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, logExport: false, superAgentSettings: false,
       topics: false, questionBatches: false, questionSkipping: false, remoteMessages: false, backgroundTasks: false, sessionActivity: false, sessionOverview: false, snapshotPaging: false, heartbeat: false, relayControl: false, relayService: false, hostRoutes: false, directAssist: false, directChannel: false, remoteUpdate: false, peerRelay: false, projectAvatars: false, partners: false, favoriteModels: false, projectPlugins: false, proxySettings: false, sessionDeletion: false,
+    });
+    await expect(client.request({ type: "ListWorktreeBranches", projectId: "p" })).rejects.toMatchObject({
+      error: { code: "PeerUnsupported" },
+    });
+    await expect(client.request({ type: "CreateSession", runtimeId: "r", projectId: "p", worktree: {} })).rejects.toMatchObject({
+      error: { code: "PeerUnsupported" },
     });
     await expect(client.request({ type: "SkipQuestion", sessionId: "s", questionId: "q" })).rejects.toMatchObject({
       error: { type: "CommandError", code: "PeerUnsupported" },
@@ -396,6 +423,7 @@ describe("跨机能力协商", () => {
     second.start();
     await settle();
     expect(second.features).toEqual({
+      sessionWorktree: false,
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
       attachments: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, assistSettings: false, inputSuggestions: false,
