@@ -601,7 +601,8 @@ function checkDraft(hostId: string): void {
   const change: Partial<Draft> = {};
   if (host.projectsLoaded && draft.projectId !== null && !host.projects.some((project) => project.id === draft.projectId)) {
     if (draft.projectId && host.inputs[DRAFT]) toastError(t("composer.draftProjectGone"));
-    change.projectId = firstProject(host);
+    // 工作树草稿须等用户重新选项目，不能在别的目录启动。
+    if (!draft.worktree) change.projectId = firstProject(host);
   }
   const ready = host.runtimesLoaded && (!draft.remote || !host.features.remoteRun || host.remoteRuntimesLoaded);
   if (ready && draft.autoRuntime) {
@@ -1377,6 +1378,7 @@ export function setDraft(change: Partial<Draft>): void {
   const base = switched ? { ...defaultDraft(host), group: draft.group } : draft;
   const autoRuntime = change.autoRuntime ?? (base.autoRuntime && !("runtimeId" in change || "remote" in change || change.config));
   const next = { ...base, ...change, hostId: host.id, autoRuntime };
+  if (base.projectId !== next.projectId) next.worktree = undefined;
   useApp.setState({ draft: next });
   const input = host.inputs[DRAFT];
   if (input && !next.topic) setInput(DRAFT, input);
@@ -1410,7 +1412,8 @@ export function newDraft(options: { hostId?: string; projectId?: string | null; 
   leaveTopic();
   const state = useApp.getState();
   const { hostId = startHostId(state), projectId, group } = options;
-  setDraft({ hostId, ...(projectId !== undefined && { projectId }), group });
+  setDraft({ hostId, ...(projectId !== undefined && { projectId }), group,
+    ...(!state.hosts[hostId]?.inputs[DRAFT] && { worktree: undefined }) });
   // 上次用的 Agent 可能刚在已有对话里变过。
   checkDraft(hostId);
   selectSession(null);
@@ -1660,10 +1663,14 @@ async function createTask(key: string, item: Queued): Promise<void> {
   const { draft } = state;
   const c = clientFor(draft.hostId);
   const group = draftGroup(state);
-  const { projectId, runtimeId, remote, topic } = draft;
+  const { projectId, runtimeId, remote, topic, worktree } = draft;
   const config = draftConfig(state);
   try {
     if ((projectId === undefined && !topic) || !runtimeId) throw new Error(t("error.pickFirst"));
+    if (worktree && (!projectId || !draftHost(state).projects.some(p => p.id === projectId && p.repository?.root === p.path))) {
+      throw new Error(t("worktree.unavailable"));
+    }
+    const branchName = worktree?.branchName?.trim();
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     // 话题只能沿用主对话的 remote，这时不能写 Runtime。
     const session = await c.request(topic ? {
@@ -1671,6 +1678,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     } : {
       type: "CreateSession", runtimeId,
       ...(projectId ? { projectId } : {}),
+      ...(worktree && { worktree: { ...(worktree.baseBranch && { baseBranch: worktree.baseBranch }), ...(branchName && { branchName }) } }),
       ...(remote ? { remote } : {}),
       ...(Object.keys(config).length ? { config } : {}),
       ...(draftUnattended(state) ? { unattended: true } : {}),
@@ -1683,11 +1691,25 @@ async function createTask(key: string, item: Queued): Promise<void> {
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
     if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
     if (now.draft === draft && topic) leaveTopic();
-    else if (now.draft === draft) setDraft({ config: undefined, unattended: undefined, group: undefined, autoRuntime: true });
+    else if (now.draft === draft) setDraft({ config: undefined, unattended: undefined, worktree: undefined, group: undefined, autoRuntime: true });
     // 等它建好时又点了“新对话”，自动批准已经用掉，不留给下一个。
-    else if (!topic && !now.draft.topic && now.draft.hostId === draft.hostId) setDraft({ unattended: undefined });
+    else if (!topic && !now.draft.topic && now.draft.hostId === draft.hostId) {
+      setDraft({ unattended: undefined, ...(now.draft.worktree === worktree && { worktree: undefined }) });
+    }
   } catch (error) {
-    if (active(c)) toastError(t("error.send"), errorText(error, remotePlace(useApp.getState().hosts[c.hostId], runtimeId, remote?.peerId)));
+    if (!active(c)) return;
+    const message = worktree && worktreeError(error);
+    toastError(t("error.send"), message || errorText(error, remotePlace(useApp.getState().hosts[c.hostId], runtimeId, remote?.peerId)));
+  }
+}
+
+export function worktreeError(error: unknown) {
+  switch (errorCode(error)) {
+    case "BranchExists": return t("worktree.exists");
+    case "InvalidBranchName": return t("worktree.invalid");
+    case "InvalidBaseRef": case "RemoteBranchMissing": return t("worktree.missing");
+    case "WorktreeEmpty": return t("worktree.empty");
+    case "PeerUnsupported": case "WorkspaceUnavailable": return t("worktree.unavailable");
   }
 }
 

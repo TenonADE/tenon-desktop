@@ -19,7 +19,7 @@ export interface Input {
   attachments?: InputAttachment[];
   answers?: BatchDraft;
   /** 仅新任务。归属电脑由 inputs 的存储键确定。 */
-  target?: Pick<Draft, "projectId" | "runtimeId" | "remote" | "config" | "unattended">;
+  target?: Pick<Draft, "projectId" | "runtimeId" | "remote" | "config" | "unattended" | "worktree">;
 }
 
 export const DRAFT = "$draft";
@@ -86,8 +86,8 @@ export function setInput(key: string, input: Input, hostId?: string): void {
   if (key === DRAFT) {
     // 异步上传收尾时用户可能已经切到了另一台电脑或新话题。
     const draft = state.draft.topic?.before ?? state.draft;
-    const { projectId, runtimeId, remote, config, unattended } = draft;
-    next.target = host.id === draft.hostId ? { projectId, runtimeId, remote, config, unattended } : host.inputs[key]?.target;
+    const { projectId, runtimeId, remote, config, unattended, worktree } = draft;
+    next.target = host.id === draft.hostId ? { projectId, runtimeId, remote, config, unattended, worktree } : host.inputs[key]?.target;
   }
   updateHost(host.id, { inputs: next.text || next.attachments || answers ? { ...rest, [key]: next } : rest });
   dirty.add(host.id);
