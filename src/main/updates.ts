@@ -11,6 +11,7 @@ import replaceScript from "../../scripts/replace-app.sh?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
 import type { UpdateOutcome, UpdateRequest, UpdateState } from "../shared/bridge";
 import { channels, newerThan, type UpdateChannel } from "../shared/version";
+import { closeLinks } from "./daemon-link";
 import type { Logs } from "./logging";
 import type { HostDirectory } from "./hosts";
 import { t } from "./language";
@@ -93,9 +94,11 @@ const remove = (dir: string) => exec("/bin/rm", ["-rf", dir]);
 // 每个更新目录对应一个 launchd 任务，标签取目录名末尾的随机串，与 replace-app.sh 一致。
 const jobDomain = () => `gui/${process.getuid!()}`;
 const jobLabel = (dir: string) => `ade.tenon.desktop.update.${dir.slice(-6)}`;
+const plistString = (value: string) =>
+  `<string>${value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</string>`;
 const jobPlist = (dir: string, args: string[]) => `<plist version="1.0"><dict>
   <key>Label</key><string>${jobLabel(dir)}</string>
-  <key>ProgramArguments</key><array>${args.map((arg) => `<string>${arg}</string>`).join("")}</array>
+  <key>ProgramArguments</key><array>${args.map(plistString).join("")}</array>
   <key>RunAtLoad</key><true/>
 </dict></plist>
 `;
@@ -114,7 +117,7 @@ export async function replace(next: Release, installed: string, progress: (perce
     const script = join(dir, "replace.sh");
     await writeFile(script, replaceScript);
     const plist = join(dir, "job.plist");
-    await writeFile(plist, jobPlist(dir, ["/bin/bash", script, String(process.pid), installed]));
+    await writeFile(plist, jobPlist(dir, ["/bin/bash", script, String(process.pid), installed, t("update.exitTimeout")]));
     await stop();
     // 子进程可能在 App 退出后被 macOS 一起结束，所以交给 launchd。
     await exec("/bin/launchctl", ["bootstrap", jobDomain(), plist]);
@@ -275,7 +278,8 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
         record("restarting");
         logs.dailyEvent("Desktop stopped");
         await logs.close();
-        // 更新是重启，保留空闲 daemon，交给新 App 的 prepareDaemon 切换。
+        // app.exit() 跳过 before-quit。先取消本端拨号和连接，空闲 daemon 留给新版切换。
+        closeLinks(t("main.appQuit"));
         app.exit();
       } else record("cancelled");
     } else {

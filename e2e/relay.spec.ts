@@ -284,6 +284,7 @@ async function relayNetwork(port: number) {
   const sockets = new Set<Socket>();
   const clients = new Set<Socket>();
   let signal = true;
+  let holdSignal: (() => void) | undefined;
   server.on("upgrade", (req, socket, head) => {
     paths.push(req.url!);
     socket.on("error", () => socket.destroy());
@@ -302,22 +303,27 @@ async function relayNetwork(port: number) {
     for (let i = 0; i < req.rawHeaders.length; i += 2) raw += req.rawHeaders[i] + ": " + req.rawHeaders[i + 1] + "\r\n";
     upstream.write(raw + "\r\n");
     if (head.length) upstream.write(head);
-    socket.pipe(upstream).pipe(socket);
+    if (req.url === "/signal" && holdSignal) {
+      socket.once("data", holdSignal);
+      holdSignal = undefined;
+    } else socket.pipe(upstream);
+    upstream.pipe(socket);
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return {
     port: (server.address() as AddressInfo).port, paths,
     blockSignal() { signal = false; },
+    holdSignal() { return new Promise<void>(resolve => { holdSignal = resolve; }); },
     dropClients() { for (const ws of clients) ws.destroy(); },
     close() { for (const ws of sockets) ws.destroy(); server.close(); },
   };
 }
 
 for (const blocked of [false, true]) {
-  test("新中继 · " + (blocked ? "信令不通只走基础中继，配对后文字收发和审批可用" : "无已知地址时先用信令配对，重连同时拨中继，打通后用直连"), async () => {
+  test("新中继 · " + (blocked ? "信令不通只走基础中继，配对后文字收发和审批可用" : "无已知地址时先用信令配对，重连同时拨中继，打通后用直连，协商中可更新退出"), async () => {
     test.skip(!existsSync(relayMain), "需要并排构建中继");
-    await withDesktop("relay-service", async (start, home) => {
+    await withDesktop("relay-service", async (start, home, electron) => {
       const remote = join(home, "host");
       const project = join(remote, "tenon-remote");
       const local = join(home, "tenon-local");
@@ -369,6 +375,20 @@ for (const blocked of [false, true]) {
           await expect(page.getByRole("menuitemcheckbox", { name: /^自动批准/ })).toBeEnabled();
           await shot(page, "relay-service-approval");
           await page.keyboard.press("Escape");
+        } else {
+          // 保留现有直连，拦住另一次拨号的第一帧，让更新退出时还有正在协商的 DataChannel。
+          const pending = network.holdSignal();
+          await page.evaluate(link => { void window.tenon!.pairHost(link); }, tenon(remote, "pair").link);
+          await pending;
+          // 更新直接 app.exit()，以旧进程真的退出为准。
+          const child = electron().process();
+          const exited = once(child, "exit", { signal: AbortSignal.timeout(15_000) });
+          try {
+            await electron().evaluate(({ app }) => { setImmediate(() => app.exit()); });
+            expect(await exited).toEqual([0, null]);
+          } finally {
+            await stop(child, "SIGKILL");
+          }
         }
       } finally {
         await stop(daemon, "SIGTERM");
