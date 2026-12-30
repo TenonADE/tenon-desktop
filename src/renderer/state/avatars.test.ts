@@ -243,3 +243,14 @@ it("换项目图片衬底复用原图，切回首字母保留文字渐变", asyn
   await updateDisplay(LOCAL_HOST, "p", { letterColor: null });
   expect(project().letterColor).toBeUndefined();
 });
+
+it("只换项目形状时不改变图标，切到图片再切回文字时保留形状", async () => {
+  await start(undefined, { displaySettings: true, projectAvatars: true, projectSetup: true, projectDirectories: true });
+  const icon = { type: "builtin", name: "folder" } as const;
+  await updateDisplay(LOCAL_HOST, "p", { icon });
+  await updateDisplay(LOCAL_HOST, "p", { avatarShape: "hexagon" });
+  expect(project()).toMatchObject({ icon, avatarShape: "hexagon" });
+  await updateDisplay(LOCAL_HOST, "p", { avatar: { type: "image", data: PNG } });
+  await updateDisplay(LOCAL_HOST, "p", { avatarSource: "initials" });
+  expect(project()).toMatchObject({ avatarSource: "initials", avatarShape: "hexagon" });
+});

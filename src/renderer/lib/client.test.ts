@@ -745,6 +745,7 @@ it("旧 daemon 缺多机能力时不试发新命令，远端添加项目额外�
       { type: "PreviewProject", path: "/app" }, { type: "CreateDirectory", parent: "/", name: "app" },
       { type: "AddProject", path: "/app", settings: { avatarSource: "auto" } },
       { type: "UpdateProject", projectId: "p", expectedAvatarId: "f".repeat(64) },
+      { type: "UpdateProject", projectId: "p", avatarShape: "hexagon" },
       { type: "UpdateProject", projectId: "p", letterColor: null },
       { type: "UpdateProject", projectId: "p", imageBackground: "dark" },
       { type: "GetAssistSettings" }, { type: "SetAssistSettings", title: { mode: "off" } },

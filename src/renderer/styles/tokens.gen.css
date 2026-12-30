@@ -88,6 +88,9 @@
   --tn-avatar-slate-from: #94a1ae;
   --tn-avatar-slate-to: #616e7c;
   --tn-avatar-slate-tint: #e8ebef;
+  --tn-avatar-outline: #142335;
+  --tn-avatar-outline-width: 0.25px;
+  --tn-avatar-outline-opacity: 0.05;
   --tn-duration-fast: 120ms;
   --tn-duration-base: 180ms;
   --tn-duration-slow: 260ms;
@@ -269,6 +272,9 @@
     --tn-avatar-green-tint: #1e3f29;
     --tn-avatar-olive-tint: #3b3c19;
     --tn-avatar-slate-tint: #333b44;
+    --tn-avatar-outline: #ffffff;
+    --tn-avatar-outline-width: 0.5px;
+    --tn-avatar-outline-opacity: 0.1;
     --tn-text-primary: #f1f2f3;
     --tn-text-body: #e3e5e7;
     --tn-text-secondary: #b9bec4;

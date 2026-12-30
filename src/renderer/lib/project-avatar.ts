@@ -1,7 +1,11 @@
-// 项目头像的字母和背景色，规则见 ../design/SPEC.md 的“项目头像”，各端算出的要一致。
+// 项目头像的字母、形状和背景色，规则见 ../design/SPEC.md 的“项目头像”，各端算出的要一致。
 
 import type { ProjectImageBackground, ProjectLetterColor } from "@tenonade/protocol";
 import { graphemes } from "./text";
+
+// 100 × 100 视框内的正六边形，上下为顶点。图标和文字共用同一组坐标。
+const dx = 25 * Math.sqrt(3);
+export const HEXAGON = [[50, 0], [50 + dx, 25], [50 + dx, 75], [50, 100], [50 - dx, 75], [50 - dx, 25]] as const;
 
 /** 顺序不能改，自动分配按序号取。 */
 export const AVATAR_COLORS: readonly ProjectLetterColor[] = ["blue", "indigo", "pink", "violet", "teal", "green", "olive", "slate"];

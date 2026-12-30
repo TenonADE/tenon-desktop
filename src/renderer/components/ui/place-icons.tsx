@@ -1,9 +1,9 @@
 // 电脑和项目的图标：用户选的表情或彩色图标，没选时是电脑和文件夹图标。规则见 ../design/SPEC.md 的“图标”。
-import type { DisplayIcon, Project, ProjectLetterColor } from "@tenonade/protocol";
+import type { DisplayIcon, Project, ProjectAvatarShape, ProjectLetterColor } from "@tenonade/protocol";
 import type { CSSProperties } from "react";
 import { ChatCircleIcon, MapPinIcon } from "@/components/ui/icons.gen";
 import { t, useT } from "@/i18n";
-import { avatarColor, avatarGradient, imageFill, initials } from "@/lib/project-avatar";
+import { avatarColor, avatarGradient, HEXAGON, imageFill, initials } from "@/lib/project-avatar";
 import { graphemes } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { LOCAL_HOST, peerHostId, useApp } from "@/state/store";
@@ -53,30 +53,52 @@ export function HostPlace({ hostId, name, rest, className }: { hostId: string | 
   );
 }
 
+const hexPoints = HEXAGON.join(" ");
+const hexClip = `polygon(${HEXAGON.map(([x, y]) => `${x}% ${y}%`).join(", ")})`;
+
+// SVG 保留小于一个像素的描边。缩进半个线宽，正六边形按顶点处的外扩量缩进。
+function IconBackground({ shape }: { shape: ProjectAvatarShape }) {
+  const side = `calc(100% - var(--tn-avatar-outline-width) * ${shape === "hexagon" ? 2 / Math.sqrt(3) : 1})`;
+  return (
+    <svg className="absolute" viewBox="0 0 100 100" style={{ width: side, height: side }} fill="var(--tn-surface-field)"
+      stroke="var(--tn-avatar-outline)" strokeWidth="var(--tn-avatar-outline-width)" strokeOpacity="var(--tn-avatar-outline-opacity)">
+      {shape === "hexagon" ? <polygon points={hexPoints} vectorEffect="non-scaling-stroke" />
+        : shape === "roundedSquare" ? <rect width="100" height="100" rx="20.5" vectorEffect="non-scaling-stroke" />
+        : <circle cx="50" cy="50" r="50" vectorEffect="non-scaling-stroke" />}
+    </svg>
+  );
+}
+
 /** 项目设置、单行图标和带角标的头像共用。识别出的产品图保留圆角方形，不套圆底。 */
-export function AvatarFace({ name, color, icon, avatar, image, imageBackground, product, size, style }:
-  Pick<Project, "icon" | "avatar" | "imageBackground"> & {
+export function AvatarFace({ name, color, icon, avatar, avatarShape, image, imageBackground, product, size, style }:
+  Pick<Project, "icon" | "avatar" | "avatarShape" | "imageBackground"> & {
     name?: string; color: ProjectLetterColor; image?: string; product?: boolean; size: string; style?: CSSProperties;
   }) {
   const picture = avatar?.type === "image" && image;
   const shown = avatar ? undefined : icon;
   const emoji = shown?.type === "emoji" ? shown.emoji : undefined;
   const object = shown?.type === "builtin" ? objectImage(shown.name) : undefined;
+  const shape = avatar?.type === "image" || emoji ? "circle" : avatarShape ?? "circle";
   const text = avatar?.type === "text" ? avatar.text : picture || object || emoji ? "" : initials(name ?? "");
   const scale = emoji ? 0.55 : avatar?.type === "text" && /\P{ASCII}/u.test(text) && graphemes(text).length > 1 ? 0.32 : 0.38;
   return (
     <span
       aria-hidden data-color={color}
-      className={cn("flex shrink-0 items-center justify-center overflow-hidden leading-none font-semibold whitespace-nowrap text-white",
-        picture && product ? "rounded-[28%]" : "rounded-full")}
+      className={cn("relative flex shrink-0 items-center justify-center overflow-hidden leading-none font-semibold whitespace-nowrap text-white",
+        !object && (picture && product ? "rounded-[28%]" : shape === "roundedSquare" ? "rounded-[20.5%]" : shape === "circle" && "rounded-full"))}
       style={{
         width: size, height: size, fontSize: `calc(${size} * ${scale})`,
-        background: picture ? imageFill(product ? undefined : imageBackground) : object ? "var(--tn-surface-field)"
+        clipPath: !object && shape === "hexagon" ? hexClip : undefined,
+        background: picture ? imageFill(product ? undefined : imageBackground) : object ? undefined
           : emoji ? `var(--tn-avatar-${color}-tint)` : avatarGradient(color), ...style,
       }}
     >
       {picture ? <img src={picture} alt="" draggable={false} className="size-full object-cover" />
-        : object ? <img src={object} data-object={shown?.type === "builtin" ? shown.name : undefined} alt="" draggable={false} className="size-[62%] object-contain" />
+        : object ? <>
+          <IconBackground shape={shape} />
+          <img src={object} data-object={shown?.type === "builtin" ? shown.name : undefined}
+            alt="" draggable={false} className="relative size-[62%] object-contain" />
+        </>
         : emoji ?? (name === undefined ? <ChatCircleIcon weight="fill" className="size-1/2" /> : text)}
     </span>
   );

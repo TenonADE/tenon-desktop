@@ -470,6 +470,21 @@ export const fixedTokens = {
     "light": "#e8ebef",
     "dark": "#333b44"
   },
+  "avatar.outline": {
+    "type": "color",
+    "light": "#142335",
+    "dark": "#ffffff"
+  },
+  "avatar.outline-width": {
+    "type": "dimension",
+    "light": "0.25px",
+    "dark": "0.5px"
+  },
+  "avatar.outline-opacity": {
+    "type": "number",
+    "light": 0.05,
+    "dark": 0.1
+  },
   "status.waiting": {
     "type": "color",
     "light": "#943f00",

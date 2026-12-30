@@ -17,7 +17,7 @@ import { avatarColor, folderName, initials } from "@/lib/project-avatar";
 import { graphemes } from "@/lib/text";
 import { addProject, errorText, previewProject, setPluginEnabled, updateDisplay } from "@/state/actions";
 import { displayLocked, LOCAL_HOST, type HostState } from "@/state/store";
-import { ImageBackground, LetterBackground } from "./project-background";
+import { ImageBackground, LetterBackground, ShapePicker } from "./project-background";
 import { preparePhoto, ProjectCrop, usePhotoPreview, useSavedPhoto, type ProjectPhoto } from "./project-photo";
 
 const KINDS = ["auto", "icon", "custom"] as const;
@@ -86,7 +86,7 @@ export function EditProject({ host, project, setup, onDone }: {
 }) {
   const t = useT();
   // 只记改过的项，没改的随其他端的修改更新。
-  const [edits, setEdits] = useState<{ name?: string; look?: Look; pluginIds?: string[] } & Pick<ProjectSettings, "letterColor">>({});
+  const [edits, setEdits] = useState<{ name?: string; look?: Look; pluginIds?: string[] } & Pick<ProjectSettings, "avatarShape" | "letterColor">>({});
   const [choosing, setChoosing] = useState(true);
   const [tab, setTab] = useState<Panel>();
   const [candidates, setCandidates] = useState(setup?.preview.candidates);
@@ -110,6 +110,8 @@ export function EditProject({ host, project, setup, onDone }: {
   const stored = useSavedPhoto(original?.url);
   const photo = upload ?? stored;
   const preview = usePhotoPreview(upload);
+  const savedShape = project.avatarShape ?? "circle";
+  const shape = edits.avatarShape ?? savedShape;
   const automaticColor = avatarColor(project.path);
   const letterColor = edits.letterColor === undefined ? project.letterColor : edits.letterColor ?? undefined;
   const color = letterColor ?? automaticColor;
@@ -132,15 +134,19 @@ export function EditProject({ host, project, setup, onDone }: {
     return () => controller.abort();
   }, [setup, host.id, project.path, locked, canInspect]);
 
-  const face = () => {
-    if (look.kind === "legacy") return { icon: { type: "emoji", emoji: look.emoji } } as const;
-    if (look.kind === "icon") return { icon: { type: "builtin", name: look.name } } as const;
-    if (look.kind === "image") return { avatar: { type: "image", id: "" }, image: preview ?? original?.url, imageBackground: background } as const;
-    if (look.kind === "text") return look.text.trim() ? { avatar: { type: "text", text: look.text.trim() } } as const : {};
+  const face = (): Pick<Project, "icon" | "avatar" | "imageBackground"> & { image?: string } => {
+    if (look.kind === "legacy") return { icon: { type: "emoji", emoji: look.emoji } };
+    if (look.kind === "icon") return { icon: { type: "builtin", name: look.name } };
+    if (look.kind === "image") return { avatar: { type: "image", id: "" }, image: preview ?? original?.url, imageBackground: background };
+    if (look.kind === "text") return look.text.trim() ? { avatar: { type: "text", text: look.text.trim() } } : {};
     if (!candidates && !edits.look) return { icon: project.icon, avatar: project.avatar, image: saved };
-    if (selected?.image) return { avatar: { type: "image", id: selected.image.id }, image: imageUrl(selected.image.data) } as const;
+    if (selected?.image) return { avatar: { type: "image", id: selected.image.id }, image: imageUrl(selected.image.data) };
     return { icon: selected?.icon };
   };
+
+  const current = face();
+  const showColors = panel === "auto" && showingLetters || panel === "custom" && look.kind === "text" && !!look.text.trim();
+  const showShape = showColors || panel === look.kind && current.icon?.type === "builtin";
 
   const picker = useImagePicker({
     disabled: disabled || !rich,
@@ -178,6 +184,7 @@ export function EditProject({ host, project, setup, onDone }: {
       const update = {
         ...(edits.name !== undefined && name.trim() !== project.name && { name: name.trim() || null }),
         ...await avatarChange(),
+        ...(shape !== savedShape && { avatarShape: shape }),
         ...(edits.letterColor !== undefined && letterColor !== project.letterColor && { letterColor: edits.letterColor }),
         ...(!setup && edits.look && original && canInspect && { expectedAvatarId: original.id }),
         ...(edits.pluginIds && { pluginIds }),
@@ -208,10 +215,7 @@ export function EditProject({ host, project, setup, onDone }: {
                 type="button" aria-label={t("project.avatar")} title={t("project.avatar")} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}
                 className="group relative shrink-0 rounded-lg outline-offset-2 outline-focus focus-visible:outline-2"
               >
-                <AvatarFace
-                  name={shownName} color={color} product={automatic} size="64px"
-                  {...face()}
-                />
+                <AvatarFace name={shownName} color={color} product={automatic} avatarShape={shape} size="64px" {...current} />
                 <span aria-hidden className="absolute -right-1 -bottom-1 grid size-icon-nav place-items-center rounded-full border border-line-strong bg-raised text-fg-muted group-enabled:group-hover:text-fg">
                   <PencilSimpleIcon className="size-2.5" />
                 </span>
@@ -246,7 +250,7 @@ export function EditProject({ host, project, setup, onDone }: {
                         ))}
                         <Choice label={initialsLabel} on={showingLetters || automatic && !canInspect}
                           onPick={() => change({ kind: "auto", source: "initials" })}>
-                          <AvatarFace name={shownName} color={color} size="32px" />
+                          <AvatarFace name={shownName} color={color} avatarShape={shape} size="32px" />
                         </Choice>
                       </div>
                       <div className="mt-2 flex items-center gap-2 text-meta text-fg-subtle">
@@ -302,7 +306,12 @@ export function EditProject({ host, project, setup, onDone }: {
                     )}
                   </div>}
                 </div>
-                {canInspect && (panel === "auto" && showingLetters || panel === "custom" && look.kind === "text" && !!look.text.trim()) && (
+                {canInspect && showShape && (
+                  <ShapePicker value={shape} onChange={next => setEdits(before => ({ ...before, avatarShape: next === savedShape ? undefined : next }))}>
+                    {option => <AvatarFace name={shownName} color={color} size="30px" avatarShape={option} {...current} />}
+                  </ShapePicker>
+                )}
+                {canInspect && showColors && (
                   <LetterBackground value={letterColor} automatic={automaticColor}
                     onChange={next => setEdits(before => ({ ...before, letterColor: next }))} />
                 )}

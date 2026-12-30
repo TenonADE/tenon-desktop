@@ -54,3 +54,19 @@ it("图片衬底只在上传的头像上生效，自动识别的产品图标保�
   expect(face(true)).not.toContain("--tn-avatar-image-dark");
   expect(face(true)).toContain("28%");
 });
+
+it("形状只改变文字和内置图标的底，上传图片、产品图标和旧表情沿用自己的外观", () => {
+  const props = { name: "Tenon", color: "teal", size: "30px", avatarShape: "hexagon" } as const;
+  const icon = { type: "builtin", name: "folder" } as const;
+  expect(renderToStaticMarkup(<AvatarFace {...props} icon={icon} />)).toContain("<polygon");
+  expect(renderToStaticMarkup(<AvatarFace {...props} />)).toContain("clip-path:polygon");
+  expect(renderToStaticMarkup(<AvatarFace {...props} avatar={{ type: "text", text: "田" }} />)).toContain("clip-path:polygon");
+  for (const face of [
+    { icon: { type: "emoji", emoji: "🦊" } },
+    { avatar: { type: "image", id: "a" }, image: "data:image/png;base64,AA==" },
+    { avatar: { type: "image", id: "a" }, image: "data:image/png;base64,AA==", product: true },
+  ] as const) {
+    expect(renderToStaticMarkup(<AvatarFace {...props} {...face} />))
+      .toBe(renderToStaticMarkup(<AvatarFace {...props} {...face} avatarShape="circle" />));
+  }
+});
