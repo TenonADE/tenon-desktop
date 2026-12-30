@@ -8,14 +8,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { app, dialog, type BrowserWindow } from "electron";
 import replaceScript from "../../scripts/replace-app.sh?raw";
-import windowsScript from "../../scripts/replace-windows.ps1?raw";
 import daemonScript from "../../scripts/update-daemon.mjs?raw";
 import type { UpdateOutcome, UpdateRequest, UpdateState } from "../shared/bridge";
 import { channels, newerThan, type UpdateChannel } from "../shared/version";
 import type { Logs } from "./logging";
 import type { HostDirectory } from "./hosts";
 import { t } from "./language";
-import { prepareAppUpdate, tenonHome } from "./local-daemon";
+import { prepareAppUpdate, prepareDaemon, tenonHome } from "./local-daemon";
 import { downloadApp, latest, stageApp, type Release } from "./release";
 import { readSettings, saveSettings } from "./settings";
 
@@ -63,18 +62,18 @@ async function replaceWindows(next: Release, progress: (percent: number) => void
   let handedOff = false;
   try {
     await downloadApp(next.app, join(stage, "installer.exe"), progress);
-    const shell = join(process.env.SystemRoot!, "System32/WindowsPowerShell/v1.0/powershell.exe");
-    const helper = spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", windowsScript], {
+    const updater = join(dirname((await prepareDaemon()).entry), "windows-update.exe");
+    const helper = spawn(updater, [String(process.pid), stage, next.windowsRuntime, next.app.sha256], {
       cwd: root, detached: true, windowsHide: true, stdio: "ignore",
-      env: { ...process.env, TENON_UPDATE_DIR: stage, TENON_UPDATE_APP: installed, TENON_UPDATE_PID: String(process.pid),
-        TENON_UPDATE_RUNTIME: next.windowsRuntime, TENON_UPDATE_SHA: next.app.sha256 },
     });
     let failed = false;
     helper.once("error", () => { failed = true; });
     helper.unref();
     const deadline = Date.now() + 30_000;
     while (!existsSync(join(stage, "armed"))) {
-      if (failed || helper.exitCode !== null || Date.now() > deadline) throw new Error(t("update.windowsLocation"));
+      if (failed || helper.exitCode !== null || Date.now() > deadline) {
+        throw new Error(t("update.windowsLocation") + (helper.exitCode !== null ? " (" + helper.exitCode + ")" : ""));
+      }
       await delay(100);
     }
     await stop();

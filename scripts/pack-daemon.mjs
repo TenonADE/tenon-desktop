@@ -65,7 +65,12 @@ execFileSync(runtime, ["-e", 'require("node-datachannel")'], {
 if (linux) {
   if (process.arch !== "x64" || !process.version.startsWith("v24.")) throw new Error("WSL needs Linux x64 and Node 24");
   cpSync(join(import.meta.dirname, "wsl.mjs"), join(target, "wsl.mjs"));
-} else if (!windows) {
+} else if (windows) {
+  const csc = join(process.env.SystemRoot, "Microsoft.NET/Framework64/v4.0.30319/csc.exe");
+  execFileSync(csc, ["/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",
+    "/reference:System.Web.Extensions.dll", "/out:" + join(target, "dist/windows-update.exe"), join(import.meta.dirname, "windows-update.cs")],
+    { stdio: "inherit" });
+} else {
   mkdirSync(join(target, "bin"));
   writeFileSync(join(target, "bin/tenon"), `#!/bin/sh
 here=$(dirname "$(realpath "$0")")

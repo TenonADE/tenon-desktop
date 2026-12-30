@@ -2,7 +2,7 @@
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
 import { hash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron } from "@playwright/test";
@@ -34,17 +34,6 @@ async function attempt(rollback) {
   const page = await app.firstWindow({ timeout: 45000 });
   await page.waitForFunction(() => !!window.tenon);
   await app.evaluate(({ session }, payload) => {
-    // 只在 runner 里采集交接前的 PowerShell 诊断，不写入成品或用户日志。
-    const cp = process.getBuiltinModule("node:child_process");
-    const spawn = cp.spawn;
-    cp.spawn = function(command, args, options) {
-      if (!options?.env?.TENON_UPDATE_APP) return spawn(command, args, options);
-      const child = spawn(command, args, { ...options, stdio: ["ignore", "ignore", "pipe"] });
-      globalThis.helperCheck = { stderr: "" };
-      child.stderr.on("data", chunk => { globalThis.helperCheck.stderr += chunk.toString().slice(0, 2000); });
-      child.on("exit", code => { globalThis.helperCheck.code = code; });
-      return child;
-    };
     const updates = session.fromPartition("tenon-updates", { cache: false });
     const { version: v, installer: path, asset } = payload;
     updates.fetch = async url => {
@@ -62,11 +51,14 @@ async function attempt(rollback) {
   assert.ok(state.newer && state.latest === version, JSON.stringify(state));
   const closed = app.waitForEvent("close", { timeout: 90000 });
   const result = await page.evaluate(v => window.tenon.updates({ action: "app", version: v }), version).catch(() => undefined);
-  if (result?.error) console.error("Update helper diagnostics", await app.evaluate(() => globalThis.helperCheck));
   assert.equal(result?.error, undefined);
   await closed;
+  const recovery = "(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -ErrorAction SilentlyContinue).TenonUpdateRecovery";
+  for (let i = 0; i < 100 && stage() && !existsSync(join(root, stage() ?? "", "previous")); i++) await delay(100);
+  assert.match(shell(recovery), /windows-update\.exe" --recover "/i);
   for (let i = 0; i < 600 && stage(); i++) await delay(500);
   assert.ok(!stage(), "The updater did not finish");
+  assert.equal(shell(recovery), "");
   assert.equal(JSON.parse(readFileSync(pkg)).version, rollback ? original : data.version);
   assert.ok(shell("$p.Id"), "The application did not restart");
   assert.ok(existsSync(join(home, "data/tenon.db")));
@@ -74,9 +66,23 @@ async function attempt(rollback) {
   shell("$p | Stop-Process -Force");
   await delay(2000);
 }
+
+// 模拟移动旧目录后突然重启，安装目录和 Tenon.exe 均已不在原处。
+async function interrupted() {
+  const dir = mkdtempSync(join(root, ".tenon-win-"));
+  const recover = join(home, "windows-update.exe");
+  copyFileSync(join(dirname(pkg), "dist/windows-update.exe"), recover);
+  writeFileSync(join(dir, "go"), "");
+  writeFileSync(join(dir, "transaction"), [dirname(exe), "Tenon " + version, version, data.version].join("\r\n"));
+  renameSync(dirname(exe), join(dir, "previous"));
+  execFileSync(recover, ["--recover", dir], { env, timeout: 30000, stdio: "inherit" });
+  assert.ok(existsSync(exe) && !existsSync(dir));
+  console.log("Windows recovery restored the installation after interrupted replacement");
+}
 try {
   await attempt(true);
   await attempt(false);
+  await interrupted();
 } finally {
   shell("$p | Stop-Process -Force -ErrorAction SilentlyContinue");
   if (existsSync(exe)) execFileSync(exe, [join(dirname(pkg), "dist/cli.js"), "daemon", "stop", "--if-idle"],

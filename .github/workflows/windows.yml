@@ -10,6 +10,10 @@ on:
         description: "桌面清单的 commits JSON，留空单独预览"
         type: string
         required: false
+      verify_wsl:
+        description: "在一次性 Windows runner 内实测 WSL2，需要嵌套虚拟化"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -98,11 +102,6 @@ jobs:
       - name: Prepare local CLI probes outside the installer
         shell: pwsh
         run: |
-          # 确认 Windows runner 的虚拟化能力。系统自带 wsl.exe 不一定能启动 Linux 内核。
-          Get-CimInstance Win32_Processor | Select-Object Name,VirtualizationFirmwareEnabled,SecondLevelAddressTranslationExtensions
-          wsl.exe --list --verbose
-          wsl.exe --system --exec uname -r
-          Write-Host "WSL kernel probe exit code: $LASTEXITCODE"
           npm install --prefix "$env:RUNNER_TEMP/tenon-cli" --no-audit --no-fund --ignore-scripts @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358
           if ($LASTEXITCODE) { throw 'CLI download failed' }
       - name: Install the NSIS package
@@ -118,9 +117,16 @@ jobs:
           if (!$p.WaitForExit(90000)) { throw "NSIS installation timed out" }
           if ($p.ExitCode -ne 0) { throw "Installation failed ($($p.ExitCode))" }
           Get-Item "$install/Tenon.exe"
-      - name: Check installed Windows app and IPC
-        working-directory: desktop
+      - name: Prepare a disposable WSL2 distribution
+        if: inputs.verify_wsl
         timeout-minutes: 5
+        working-directory: desktop
+        shell: pwsh
+        run: ./scripts/windows-wsl-test.ps1
+      - name: Check installed Windows app and IPC
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        working-directory: desktop
+        timeout-minutes: 7
         shell: pwsh
         run: |
           node scripts/windows-smoke.mjs "$env:RUNNER_TEMP/Tenon 验证/Tenon.exe" $env:TENON_VERSION

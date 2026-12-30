@@ -86,6 +86,18 @@ async function launch(firstOpen = false) {
     console.log("Installed Tenon", version, "daemon", status.version, "pid", status.pid);
     if (firstOpen) {
       await onboarding(page);
+      if (process.env.TENON_WSL_TEST) {
+        const distro = process.env.TENON_WSL_TEST;
+        const before = await page.evaluate(() => window.tenon.listHosts());
+        assert.ok(!before.some(host => host.id.startsWith("wsl:")));
+        const names = await page.evaluate(() => window.tenon.listWsl());
+        assert.ok(names.includes(distro), JSON.stringify(names));
+        const result = await page.evaluate(name => window.tenon.connectWsl(name), distro);
+        assert.ok(result.ok, JSON.stringify(result));
+        await page.getByText("WSL · " + distro, { exact: true }).first().waitFor({ timeout: 30000 });
+        await page.evaluate(id => window.tenon.removeHost(id), result.host.id);
+        console.log("Installed desktop connected to the selected WSL2 distribution");
+      }
       const client = await page.evaluate(() => window.tenon.feedbackClient());
       assert.equal(client.platform, "windows");
       assert.equal(client.version, version);
