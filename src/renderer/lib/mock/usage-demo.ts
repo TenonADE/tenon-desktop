@@ -63,7 +63,7 @@ export function seedUsage(d: MockDaemon): void {
     { model: "claude-haiku-5-5", inputTokens: 5_200, cacheReadTokens: 2_100, cacheWriteTokens: 0, subagent: true },
   ] });
   playTurn(d, claude, { ...second, requests: growing(4, 52_000, 5_100, { model: "claude-opus-5-6", inputTokens: 14, cacheWriteTokens: 5_100, durationMs: 8_000, firstTokenMs: 500 }), report: {
-    contextUsedTokens: 73_600, contextLimitTokens: 200_000, costUsd: 1.284, cacheTtlSeconds: 3_600, context: [
+    contextUsedTokens: 73_600, contextLimitTokens: 200_000, contextReserveTokens: 12_000, contextAutoCompactTokens: 180_000, costUsd: 1.284, cacheTtlSeconds: 3_600, context: [
       { name: "System prompt", tokens: 3_100 }, { name: "System tools", tokens: 14_800 }, { name: "MCP tools", tokens: 2_400 },
       { name: "Memory files", tokens: 4_900 }, { name: "Messages", tokens: 48_400 },
     ],
@@ -72,8 +72,8 @@ export function seedUsage(d: MockDaemon): void {
   // Codex：没有费用和缓存时长。
   const codex = task("rt-codex", "补导出功能的测试（Codex 用量）");
   const codexReport = { contextUsedTokens: 61_000, contextLimitTokens: 272_000 };
-  playTurn(d, codex, { ...first, requests: growing(6, 14_000, 7_000, { model: "gpt-6.3-astra" }), report: codexReport });
-  playTurn(d, codex, { ...second, requests: growing(3, 49_000, 4_000, { model: "gpt-6.3-astra" }), report: codexReport });
+  playTurn(d, codex, { ...first, requests: growing(6, 14_000, 7_000, { model: "gpt-6.3-astra", durationMs: 10_500, firstTokenMs: 2400 }), report: codexReport });
+  playTurn(d, codex, { ...second, requests: growing(6, 49_000, 4_000, { model: "gpt-6.3-astra", durationMs: 8000, firstTokenMs: 1600 }), report: codexReport });
 
   // Pi：有费用，没有占用分类。
   const pi = task("rt-pi", "补导出功能的测试（Pi 用量）");
