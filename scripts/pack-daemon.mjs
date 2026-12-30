@@ -63,8 +63,8 @@ execFileSync(runtime, ["-e", 'require("node-datachannel")'], {
 });
 
 if (linux) {
-  if (process.arch !== "x64" || !process.version.startsWith("v24.")) throw new Error("WSL needs Linux x64 and Node 24");
-  cpSync(join(import.meta.dirname, "wsl.mjs"), join(target, "wsl.mjs"));
+  if (process.arch !== "x64" || !process.version.startsWith("v24.")) throw new Error("Expected Linux x64 and Node 24");
+  if (!process.argv.includes("--standalone")) cpSync(join(import.meta.dirname, "wsl.mjs"), join(target, "wsl.mjs"));
 } else if (windows) {
   const csc = join(process.env.SystemRoot, "Microsoft.NET/Framework64/v4.0.30319/csc.exe");
   execFileSync(csc, ["/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",

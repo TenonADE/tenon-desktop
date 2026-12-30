@@ -13,13 +13,16 @@ import { agentBehind, needText, pendingItem, selectNeed, sessionLive, sessionTit
 import { ApprovalRequest, DelegationRequest, Where } from "./request-dock";
 import { WaitDot } from "./row";
 
-/** 任务面板上等用户的事里，所在的电脑还没连上、本机读不到那个任务的。 */
-function farItems(state: AppState, agentId: string): PluginViewItem[] {
+/** Domo 的任务面板当前的内容。 */
+function boardContent(state: AppState, agentId: string) {
   const hostId = state.sessions[agentId]?.hostId;
   const board = boardOf(state, agentId);
-  if (!hostId || !board) return [];
-  const content = listContent(state, hostId, { pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: agentId });
-  return content?.items.filter(({ group, link }) => group === "needs" && link?.type === "session" && !state.sessions[link.sessionId]) ?? [];
+  return hostId && board && listContent(state, hostId, { pluginId: board.plugin.manifest.id, viewId: board.panel.id, sessionId: agentId }) || undefined;
+}
+
+/** 任务面板上等用户的事里，所在的电脑还没连上、本机读不到那个任务的。 */
+function farItems(state: AppState, agentId: string): PluginViewItem[] {
+  return boardContent(state, agentId)?.items.filter(({ group, link }) => group === "needs" && link?.type === "session" && !state.sessions[link.sessionId]) ?? [];
 }
 
 /** 批准和授权直接处理，提问、表单和出错去那个任务里处理。 */

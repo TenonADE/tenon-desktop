@@ -15,7 +15,8 @@ const releases = "https://github.com/TenonADE/tenon-releases/releases";
 const api = "https://api.github.com/repos/TenonADE/tenon-releases/releases";
 interface Asset { url: string; sha256: string }
 interface ManifestAsset { name: string; sha256: string; size: number }
-export interface Release { version: string; app: Asset & { size: number }; daemon: Asset & { version: string }; windowsRuntime?: string }
+interface DaemonAsset extends Asset { version: string }
+export interface Release { version: string; app: Asset & { size: number }; daemon: DaemonAsset; linuxDaemon?: DaemonAsset; windowsRuntime?: string }
 
 async function download(url: string, signal: AbortSignal) {
   // 默认会话为隔离插件禁用了联网。更新使用跟随系统代理的独立内存会话。
@@ -51,9 +52,11 @@ export async function latest(channel: UpdateChannel, base = releases, index = ap
   const prefix = base + "/download/v" + version + "/";
   const response = await download(prefix + "manifest.json", signal);
   const manifest = await response.json() as {
-    version: string; app: ManifestAsset; daemon: ManifestAsset & { version: string }; windows?: ManifestAsset & { runtime: string };
+    version: string; app: ManifestAsset; daemon: ManifestAsset & { version: string }; linuxDaemon?: ManifestAsset & { version: string };
+    windows?: ManifestAsset & { runtime: string };
   };
-  const { daemon } = manifest;
+  const { daemon, linuxDaemon } = manifest;
+  if (linuxDaemon && (!parseVersion(linuxDaemon.version)?.digest || !linuxDaemon.version.startsWith(version + "+"))) throw new Error(t("update.invalid"));
   const app = windows ? manifest.windows : manifest.app;
   const runtime = manifest.windows?.runtime;
   if (windows && (!runtime || !parseVersion(runtime)?.digest || !runtime.startsWith(version + "+"))) throw new Error(t("update.invalid"));
@@ -68,6 +71,7 @@ export async function latest(channel: UpdateChannel, base = releases, index = ap
     version, app: { ...asset(app, windows ? windowsInstaller : "Tenon-arm64.zip"), size: app.size },
     ...(windows && runtime && { windowsRuntime: runtime }),
     daemon: { ...asset(daemon, "daemon-arm64.tgz"), version: daemon.version },
+    ...(linuxDaemon && { linuxDaemon: { ...asset(linuxDaemon, "daemon-linux-x64.tgz"), version: linuxDaemon.version } }),
   };
 }
 

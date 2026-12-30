@@ -57,12 +57,14 @@ function Field({ hostId, field, value, onChange }: {
 interface ActionProps {
   action: PluginAction;
   hostId: string;
+  /** 动作针对的条目名，写在确认框里。 */
+  subject?: string;
   /** 动作作用的插件、视图、条目和任务。 */
   target: Pick<InvokePluginAction, "pluginId" | "viewId" | "itemId" | "sessionId" | "projectId">;
 }
 
 /** 执行一个动作。写了 confirm 的先问用户，返回的 dialog 要放进界面。 */
-function useAction({ action, hostId, target }: ActionProps) {
+function useAction({ action, hostId, subject, target }: ActionProps) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string>();
@@ -86,9 +88,9 @@ function useAction({ action, hostId, target }: ActionProps) {
     run: (values: PluginActionValues) => action.confirm ? setAsking(values) : void invoke(values),
     dialog: action.confirm && (
       <Dialog open={!!asking} onOpenChange={(open) => { if (!open) setAsking(undefined); }}>
-        <DialogPopup title={title} description={localized(action.confirm)}>
+        <DialogPopup title={title} description={<>{subject && <span className="mb-0.5 block font-semibold text-fg">{subject}</span>}{localized(action.confirm)}</>}>
           <div className="flex justify-end gap-2">
-            <DialogClose render={<Button variant="secondary" />}>{t("common.cancel")}</DialogClose>
+            <DialogClose render={<Button variant="secondary" />}>{t("pages.back")}</DialogClose>
             <Button variant="primary" onClick={() => { setAsking(undefined); void invoke(asking!); }}>{title}</Button>
           </div>
         </DialogPopup>

@@ -514,10 +514,10 @@ function topicReply(d: MockDaemon, sessionId: string, { id, text }: Turn): Step[
   if (text.startsWith("Q: ")) return [{ say: "都定了，我整理一下就交给主对话。" }];
   if (!text.includes("交回")) return [{ say: "先对齐目标，再列几种做法比较。你更看重省事，还是更看重能随时撤回？" }];
   if (text.includes("长结论")) {
-    d.submitTopic(sessionId, id, { conclusion: LONG_CONCLUSION, noEvidenceReason: "演示", openIssues: ["灰度期间由谁盯崩溃率", "旧版本保留多久，用户能不能自己退回去"] }, !text.includes("先不送达"));
+    d.submitTopic(sessionId, id, { conclusion: LONG_CONCLUSION, noEvidenceReason: "演示", tasks: [{ title: "灰度期间由谁盯崩溃率", request: "灰度期间由谁盯崩溃率" }, { title: "旧版本保留多久，用户能不能自己退回去", request: "旧版本保留多久，用户能不能自己退回去" }] }, !text.includes("先不送达"));
     return [{ say: "已经交给主对话。" }];
   }
-  d.submitTopic(sessionId, id, { conclusion: "先放一小部分用户试，没问题再全量。", noEvidenceReason: "演示", openIssues: ["试用名单还没定"] });
+  d.submitTopic(sessionId, id, { conclusion: "先放一小部分用户试，没问题再全量。", noEvidenceReason: "演示", tasks: [{ title: "试用名单还没定", request: "试用名单还没定" }] });
   return [{ say: "已经交给主对话。" }];
 }
 
@@ -549,8 +549,8 @@ const superAgent: PluginManifest = {
     session: {
       instructions: "【协调】你在用户交代的范围内用 delegate 派活，用 task 记录任务和版本，不扩大范围。范围不清、额度用完或要换 harness 时先问用户。\n",
       tools: [
-        pluginTool("task", "维护任务账本。upsert 新建或修订任务，修订须带 expectedVersion；list 查看任务、委派与待处理事项；close 结束任务。",
-          { op: { type: "string", enum: ["list", "upsert", "close"] }, taskId: nonEmpty }, ["op"]),
+        pluginTool("task", "维护任务账本。add 新增任务，update 修订，close 完成，cancel 取消，list 查看。",
+          { op: { type: "string", enum: ["add", "update", "close", "cancel", "list"] }, taskId: nonEmpty }, ["op"]),
       ],
     },
     actions: [{
@@ -561,6 +561,9 @@ const superAgent: PluginManifest = {
         { id: "session", title: "协调会话", type: "selector", source: "session" },
         { id: "note", title: "备注", type: "text" },
       ],
+    }, {
+      id: "cancel", title: { zh: "取消任务", en: "Cancel task" }, item: true, fields: [],
+      confirm: { zh: "Domo 将不再处理，记录移至“已结束”。", en: "Domo will stop working on it. The record moves to Finished." },
     }],
     panels: [{ id: "board", title: { zh: "任务面板", en: "Task board" }, icon: "list", kind: "native", requires: "session" }],
   },
@@ -738,7 +741,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     ],
     runStartDelayMs: 900,
     features: { artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
-      lanControl: true, relayControl: true, relayService: true, directAssist: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true, attachments: true,
+      lanControl: true, relayControl: true, relayService: true, relayEnrollment: true, directAssist: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, questionSkipping: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true },
     files: demoFiles,
     remoteRuntimes,

@@ -68,7 +68,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await expect(page.locator("nav").getByText("tenon-local")).toBeVisible();
 
       // 只保留真实网卡地址，避免回环地址或其他虚拟网卡让测试误通过。
-      const url = new URL(tenon(remote, "pair").link);
+      const url = new URL(tenon(remote, "pair", "--configured").link);
       const address = ip + ":" + port;
       expect(url.searchParams.getAll("addr")).toContain(address);
       url.searchParams.set("addr", address);
@@ -185,7 +185,7 @@ test("局域网 · 配对、远端会话与审批、断线补推、重启和单�
       await again.click();
       const repair = reopened.getByRole("dialog", { name: /^重新配对/ });
       const field = repair.getByLabel("配对链接");
-      await field.fill(tenon(remote, "pair").link);
+      await field.fill(tenon(remote, "pair", "--configured").link);
       await expect(field).toHaveAttribute("type", "password");
       await repair.getByRole("button", { name: "显示内容" }).click();
       await expect(field).toHaveAttribute("type", "text");
@@ -235,7 +235,7 @@ test("局域网 · 用量按电脑保存，远端离线重启时仍计入，恢�
       daemon = await startDaemon(remote, remote, true);
       const page = await start();
       await openAddComputer(page);
-      const invite = new URL(tenon(remote, "pair").link);
+      const invite = new URL(tenon(remote, "pair", "--configured").link);
       invite.searchParams.set("addr", "127.0.0.1:" + port);
       await page.getByLabel("配对链接", { exact: true }).fill(invite.toString());
       await page.getByRole("button", { name: "配对并连接" }).click();
@@ -298,17 +298,20 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
       const allow = await openNetwork(host);
       await expect(allow).toBeEnabled();
       await expect(allow).not.toBeChecked();
-      await expect(host.getByRole("button", { name: "生成邀请", exact: true })).toHaveCount(0);
+      await expect(host.getByRole("button", { name: "邀请连接本机", exact: true })).toBeEnabled();
       await allow.click();
       await expect(allow).toBeChecked();
-      await host.getByRole("button", { name: "生成邀请", exact: true }).click();
-      const offer = host.getByLabel("生成的配对链接");
-      await expect(offer).toHaveValue(/^tenon:\/\/pair\?/);
-      await expect(host.getByRole("button", { name: "复制链接" })).toBeEnabled();
+      await host.getByRole("button", { name: "邀请连接本机", exact: true }).click();
+      await host.getByRole("button", { name: "仅限局域网", exact: true }).click();
+      const offer = host.getByLabel("配对二维码");
+      await expect(offer).toBeVisible();
+      // 让复制降级到手动选择，测试用的邀请不写入系统剪贴板。
+      await host.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }));
+      await host.getByRole("button", { name: "复制链接" }).click();
       const countdown = host.getByText(/\d:\d\d 后过期/);
       await expect(countdown).not.toHaveText(await countdown.innerText());
       await shot(host, "lan-offer");
-      const invite = new URL(await offer.inputValue());
+      const invite = new URL(await host.getByLabel("生成的配对链接").inputValue());
       // 主窗口不可见时暂停读取，回来时本地显示已过期，但配对在有效期内完成了。
       await host.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, value: true }));
       invite.searchParams.set("addr", "127.0.0.1:" + port);
@@ -331,6 +334,7 @@ test("局域网 · 在设置里开关内网，另一台粘贴邀请后浏览目�
         });
         await expect(offer).toHaveCount(0, { timeout: 10_000 });
         await expect(host.getByText(/这份邀请已被使用/)).toBeVisible();
+        await host.keyboard.press("Escape");
         const remote = nav.getByRole("group", { name: computerName, exact: true });
         await expect(remote.getByText("直连", { exact: true })).toBeVisible();
 

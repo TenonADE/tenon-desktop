@@ -1,6 +1,6 @@
 // 话题、交办、交接这几种卡片共用的部分：圆图标加标题和一行说明，带过来的内容默认收起，长文先收起，遗留问题单独一块。
 import { Collapsible } from "@base-ui/react/collapsible";
-import type { ContextSection } from "@tenonade/protocol";
+import type { ContextSection, TopicTask } from "@tenonade/protocol";
 import { CaretDownIcon, ClockIcon, WarningCircleIcon } from "@/components/ui/icons.gen";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -125,6 +125,25 @@ export function LongText({ id, text }: { id: string; text: string }) {
       <Markdown id={id} text={text} className={cn(long && !open && "tn-clamp")} />
       {long && <TextToggle open={open} onClick={() => setOpen(!open)} />}
     </div>
+  );
+}
+
+/** 话题交回后还要做的事，已经记进 Domo 的任务。 */
+export function NextTasks({ tasks }: { tasks?: readonly TopicTask[] | undefined }) {
+  const t = useT();
+  if (!tasks?.length) return null;
+  return (
+    <section aria-label={t("result.tasks")} className={cn(blockClass, "selectable bg-hover text-ui")}>
+      <p className="font-medium text-fg">{t("result.tasks")} <span className="text-meta text-fg-subtle tabular-nums">{tasks.length}</span></p>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-fg-body marker:text-fg-subtle">
+        {tasks.map(({ title, request, decision }, at) => (
+          <li key={at} className="wrap-break-word">
+            <span className="font-medium text-fg">{title}</span> {request}
+            {decision && <span className="block text-status-waiting">{t("result.decision")}: {decision}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

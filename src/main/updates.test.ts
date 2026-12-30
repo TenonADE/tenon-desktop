@@ -125,6 +125,7 @@ function github(versions: string[]) {
       android: { name: "Tenon-arm64.apk", versionCode: 8, size: 3, sha256: hash(app) },
       version: v, app: { name: "Tenon-arm64.zip", size: 5, sha256: hash(app) },
       daemon: { version: v + "+123456789abc", name: "daemon-arm64.tgz", sha256: hash(daemon) },
+      linuxDaemon: { version: v + "+abcdef123456", name: "daemon-linux-x64.tgz", sha256: hash(daemon) },
     });
   });
   updateFetch.mockImplementation(url => fetch(String(url)));
@@ -138,6 +139,8 @@ it.each([["stable", "0.2.0"], ["beta", "0.3.0-beta.1"], ["alpha", "0.4.0-alpha.1
     expect(next?.version).toBe(selected);
     expect(next?.daemon.version).toBe(selected + "+123456789abc");
     expect(next?.daemon.url).toContain("/download/v" + selected + "/daemon-arm64.tgz");
+    expect(next?.linuxDaemon?.version).toBe(selected + "+abcdef123456");
+    expect(next?.linuxDaemon?.url).toContain("/download/v" + selected + "/daemon-linux-x64.tgz");
     expect(fetch).toHaveBeenCalledTimes(2);
   },
 );

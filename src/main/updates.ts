@@ -207,7 +207,7 @@ export function ssh(target: string, request: object, command = "/usr/bin/ssh"): 
 }
 
 /** 更新在对方独立运行，SSH 断开后重连，直到读到同一次更新的最终结果。 */
-export async function updateDaemon(target: string, request: Release["daemon"] & { deviceId: string; force?: boolean }, command?: string, waitMs = 5000): Promise<UpdateOutcome> {
+export async function updateDaemon(target: string, request: Release["daemon"] & { deviceId: string; force?: boolean; linuxDaemon?: Release["linuxDaemon"] }, command?: string, waitMs = 5000): Promise<UpdateOutcome> {
   let id: string | undefined = randomUUID();
   let reply = await ssh(target, { ...request, id }, command);
   // 已有另一次更新在进行时，等它的结果。
@@ -224,7 +224,7 @@ export async function updateDaemon(target: string, request: Release["daemon"] & 
 }
 
 async function remote(target: string, deviceId: string, next: Release): Promise<UpdateOutcome> {
-  const send = (force: boolean) => updateDaemon(target, { deviceId, ...next.daemon, force });
+  const send = (force: boolean) => updateDaemon(target, { deviceId, ...next.daemon, linuxDaemon: next.linuxDaemon, force });
   const outcome = await send(false);
   if (outcome.state !== "busy") return outcome;
   const { response } = await dialog.showMessageBox({

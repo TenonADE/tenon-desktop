@@ -132,8 +132,8 @@ function Content({ content, title, scope, board }: { content: PluginViewContent;
   switch (content.type) {
     case "list": {
       const { items, groups = [] } = content;
-      const { hostId, view: { sessionId } } = scope;
-      if (board && sessionId && isTaskBoard(content)) return <DomoTasks content={content} hostId={hostId} sessionId={sessionId} />;
+      const { view: { sessionId } } = scope;
+      if (board && sessionId && isTaskBoard(content)) return <DomoTasks content={content} scope={{ ...scope, sessionId }} />;
       const loose = items.filter((item) => !groups.some((group) => group.id === item.group));
       return (
         <>

@@ -22,12 +22,12 @@ async function listen(server: Server) {
 }
 
 /** 起一个 WebSocket 服务，电脑和 relay 都用它。ready 完成后才回应升级请求。 */
-async function serve(accept: (ws: WebSocket) => void, ready: Promise<void> = Promise.resolve()) {
+async function serve(accept: (ws: WebSocket) => void, ready: Promise<void> = Promise.resolve(), signal = false) {
   const server = createServer();
   const wss = new WebSocketServer({ noServer: true });
   const protocols: (string | undefined)[] = [];
   server.on("upgrade", (request, socket, head) => {
-    if (request.url === "/signal") {
+    if (request.url === "/signal" && !signal) {
       socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       return;
     }
@@ -70,7 +70,7 @@ const open = (target: Parameters<typeof openRemote>[0], as: Parameters<typeof op
   openRemote(target, secretKey, as, new AbortController().signal);
 const relayAt = (address: string) => ({ url: "ws://" + address, routeId });
 
-it("已知地址能配对时不拨 relay", async () => {
+it("旧中继不支持信令时，直连可用就不打开中继业务通道", async () => {
   const offer = new PairingOffer({ deviceId: "mac", publicKey: host.publicKey, addresses: ["127.0.0.1:1"] });
   const mac = computer(offer);
   const direct = await serve(mac.accept);
@@ -83,6 +83,17 @@ it("已知地址能配对时不拨 relay", async () => {
   // 邀请已经用掉，再配对时说明原因，不当成网络故障。
   await expect(open({ addresses: [direct.address] }, { pairingLink: offer.link })).rejects.toEqual(new ConnectionRejected("pairing_used"));
 });
+
+it("配对时局域网地址无响应，中继信令先握手，整份邀请只提交一次", async () => {
+  const offer = new PairingOffer({ deviceId: "mac", publicKey: host.publicKey, addresses: ["127.0.0.1:1"] });
+  const mac = computer(offer);
+  const pending = await serve(mac.accept, new Promise<void>(() => {}));
+  const relay = await serve(mac.accept, Promise.resolve(), true);
+  const { link, host: peer } = await open({ addresses: [pending.address], relay: relayAt(relay.address) }, { pairingLink: offer.link });
+  link.close();
+  expect(peer.deviceId).toBe("mac");
+  expect(mac.handshakes()).toBe(1);
+}, 3000);
 
 it("auto 模式等已知地址超时后再试中继，多个已知地址按打开顺序握手", async () => {
   const never = new Promise<void>(() => {});
