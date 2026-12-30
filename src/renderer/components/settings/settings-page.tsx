@@ -1,6 +1,6 @@
 // 设置页：左侧两段导航（此客户端 / 后台服务 + 电脑选择器），右侧一级列表与二级详情。⌘, 打开，Esc 先退回一级列表，再退出设置页。
 import {
-  ArrowLeftIcon, ArrowsClockwiseIcon, ChatTextIcon, DevicesIcon, FileTextIcon, HandshakeIcon, KeyboardIcon, PaletteIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
+  ArrowLeftIcon, ArrowsClockwiseIcon, ChatTextIcon, DevicesIcon, FileTextIcon, HandshakeIcon, KeyboardIcon, PaletteIcon, PuzzlePieceIcon, RobotIcon, ShieldCheckIcon, SlidersHorizontalIcon,
   type Icon as IconType,
 } from "@/components/ui/icons.gen";
 import { useEffect, useRef } from "react";
@@ -12,7 +12,7 @@ import { useEscape } from "@/components/use-escape";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { shortcut } from "@/lib/shortcuts";
-import { setPage } from "@/state/actions";
+import { openPlugins, setPage } from "@/state/actions";
 import { openFeedback } from "@/state/feedback";
 import { reopenOnboarding } from "@/state/onboarding";
 import { useShell, type SettingsDetail, type SettingsSection } from "@/state/shell";
@@ -142,6 +142,8 @@ export function SettingsNav() {
         <div className="px-2 pt-1 pb-1 text-meta font-medium text-fg-subtle">{t("pages.settings.groupService")}</div>
         <NavButton item={LOCAL_SERVICE_SECTION} active={section === LOCAL_SERVICE_SECTION.id} onSelect={() => select(LOCAL_SERVICE_SECTION.id)} />
         <ComputerSelect hosts={hosts} value={host.id} onChange={setPicked} />
+        {host.features.plugins && <NavButton item={{ icon: PuzzlePieceIcon, label: "pages.plugins" }}
+          active={false} onSelect={() => openPlugins(host.id)} />}
         {HOST_SECTIONS.map((item) => (
           <NavButton key={item.id} item={item} active={item.id === section} onSelect={() => select(item.id)} />
         ))}

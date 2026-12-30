@@ -40,8 +40,10 @@ interface TabState {
 }
 
 export type PluginTab = TabState & { pluginId: string; viewId: string; entryPath?: never };
+type SnapshotTab = TabState & { hostId: string; artifactId: string; version?: number; title: string; entryPath?: never; pluginId?: never; viewId?: never };
 export type ArtifactTab = TabState & { entryPath: string; title: string; pluginId?: never; viewId?: never };
-export type PanelTab = PluginTab | ArtifactTab;
+type NoteTab = TabState & { hostId: string; noteId: string; title: string; entryPath?: never; pluginId?: never; viewId?: never };
+export type PanelTab = PluginTab | ArtifactTab | SnapshotTab | NoteTab;
 
 interface PlaceState {
   open: boolean;
@@ -87,7 +89,8 @@ function placeOf(state: AppState): Place {
   if (state.selectedId) return { key: state.selectedId, hostId, sessionId: state.selectedId, ...agent };
   const { projectId, topic } = state.draft;
   if (topic) return { key: `topic:${topic.mainId}`, hostId, ...agent };
-  return { key: `${hostId}/${projectId ?? ""}`, hostId, ...(projectId && { projectId }) };
+  // 聊笔记时切换项目仍看同一篇，普通新对话的标签不受影响。
+  return { key: `${hostId}/${state.draft.workbenchKey ?? projectId ?? ""}`, hostId, ...(projectId && { projectId }) };
 }
 
 export const usePlace = () => useApp(useShallow(placeOf));
@@ -124,7 +127,7 @@ export function updatePlace(key: string, change: (place: PlaceState) => Partial<
 }
 
 export function updateTab(key: string, id: string, change: Partial<TabState>): void {
-  updatePlace(key, ({ tabs }) => ({ tabs: tabs.map((tab) => tab.id === id && tab.entryPath === undefined ? { ...tab, ...change } : tab) }));
+  updatePlace(key, ({ tabs }) => ({ tabs: tabs.map((tab) => tab.id === id && tab.pluginId !== undefined ? { ...tab, ...change } : tab) }));
 }
 
 export const panelOf = (plugin: PluginInfo | undefined, viewId: string) =>
@@ -247,6 +250,23 @@ export function replyFileTarget(state: AppState, sessionId: string, file: Plugin
   return file;
 }
 
+/** 面板跟随对话，笔记和快照按各自所在电脑读取。 */
+export function openNotePanel(hostId: string, noteId: string, title: string) {
+  const place = currentPlace();
+  const existing = usePanels.getState().places[place.key]?.tabs.find(tab => "noteId" in tab && tab.hostId === hostId && tab.noteId === noteId);
+  showTab(place.key, existing ?? { id: crypto.randomUUID(), hostId, noteId, title });
+}
+
+export function openSnapshot(hostId: string, artifactId: string, title: string, version?: number) {
+  const place = currentPlace();
+  updatePlace(place.key, ({ tabs }) => {
+    const tab = tabs.find(t => "artifactId" in t && t.hostId === hostId && t.artifactId === artifactId);
+    const next = { id: tab?.id ?? crypto.randomUUID(), hostId, artifactId, version, title };
+    return { open: true, active: next.id, tabs: tab ? tabs.map(t => t === tab ? next : t) : [...tabs, next] };
+  });
+  usePanels.setState({ panelFirst: true });
+}
+
 function openArtifact({ path, projectId }: PluginArtifactFileLink, hostId: string): boolean {
   const place = currentPlace();
   if (hostId !== place.hostId || !validArtifactPath(path) || !/\.html?$/i.test(path)) return false;
@@ -320,7 +340,7 @@ async function sendClosed(closing: Closing, opened?: Promise<PanelStream>): Prom
 }
 
 function releaseTab(place: Place, tab: PanelTab): void {
-  if (tab.entryPath !== undefined) return;
+  if (tab.pluginId === undefined) return;
   const live = livePanels.get(tab.id);
   const { pluginId, viewId, state } = tab;
   const { hostId } = place;
@@ -345,7 +365,7 @@ export function closeTab(place: Place, tab: PanelTab): void {
 
 /** 把总管里的一个面板换到另一个项目：原来的关掉，在同一位置重新打开。 */
 export function switchProject(place: Place, tab: PanelTab, projectId: string | undefined): void {
-  if (tab.entryPath !== undefined) return;
+  if (tab.pluginId === undefined) return;
   const at = usePanels.getState().places[place.key]!.tabs.findIndex(item => item.id === tab.id);
   if (at < 0) return;
   const { pluginId, viewId } = tab;

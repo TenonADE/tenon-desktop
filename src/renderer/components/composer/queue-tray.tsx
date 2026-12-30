@@ -14,7 +14,7 @@ function Row({ id, item }: { id: string; item: Queued }) {
   const online = useApp((state) => sessionOnline(state, id));
   const mode = useApp((state) => sendModeOf(state, id, item));
   const answers = item.answers && t("batch.count", { count: answeredCount(item.answers.picks) });
-  const text = [answers, item.text || attachmentLabel(item.attachments)].filter(Boolean).join(" · ");
+  const text = [answers, item.text || item.mentions.find(m => m.card)?.title || attachmentLabel(item.attachments)].filter(Boolean).join(" · ");
   const count = item.attachments?.length ?? 0;
   const steering = item.sent?.type === "SteerTurn";
   return (

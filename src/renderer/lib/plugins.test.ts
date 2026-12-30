@@ -1,7 +1,7 @@
 import type { PluginInfo, PluginManifest } from "@tenonade/protocol";
 import { describe, expect, it } from "vitest";
 import { emptySlice } from "../state/session-reducer";
-import { applyPlugins, bindableIds, bindingBlocked, contributionRows, coordinatorPlugin, fieldDefault, manageProjects, superAgent, toggleBinding } from "./plugins";
+import { applyPlugins, bindingBlocked, contributionRows, coordinatorPlugin, fieldDefault, manageProjects, superAgent } from "./plugins";
 
 /** 声明了全部贡献种类的清单。 */
 const FULL: PluginManifest = {
@@ -85,12 +85,6 @@ describe("会话绑定", () => {
     expect(bindingBlocked(emptySlice("s"))).toBeDefined();
   });
 
-  it("绑定只增减对应插件", () => {
-    const bound = toggleBinding(toggleBinding([], "a", true), "b", true);
-    expect(bound).toEqual([{ pluginId: "a" }, { pluginId: "b" }]);
-    expect(toggleBinding(bound, "a", false)).toEqual([{ pluginId: "b" }]);
-  });
-
   it("总管增减负责的项目时保留记忆绑定，都取消后不留空列表", () => {
     const bound = [{ pluginId: "super-agent" }, { pluginId: "memory" }];
     const remote = { peerId: "b", projectId: "p" };
@@ -98,24 +92,6 @@ describe("会话绑定", () => {
     expect(both).toEqual([{ pluginId: "super-agent", projectIds: ["p", "q"], remoteProjects: [remote] }, { pluginId: "memory" }]);
     expect(manageProjects(both, "super-agent", [], [remote])).toEqual([{ pluginId: "super-agent", remoteProjects: [remote] }, { pluginId: "memory" }]);
     expect(manageProjects(both, "super-agent", [], [])).toEqual(bound);
-  });
-});
-
-describe("bindableIds", () => {
-  const plugin = (id: string): PluginInfo => ({
-    type: "PluginInfo", enabled: true, status: "running",
-    manifest: { ...FULL, id, contributes: {} },
-  });
-
-  it("保留已绑定但本机没有的插件", () => {
-    const plugins = [plugin("a"), plugin("b")];
-    expect(bindableIds(plugins, [{ pluginId: "b" }, { pluginId: "gone" }])).toEqual(["a", "b", "gone"]);
-  });
-
-  it("支持对所有任务生效的插件，只在关着时单独打开", () => {
-    const memory: PluginInfo = { ...plugin("memory"), builtin: true };
-    expect(bindableIds([{ ...memory, autoBind: true }], [])).toEqual([]);
-    expect(bindableIds([{ ...memory, autoBind: false }], [])).toEqual(["memory"]);
   });
 });
 

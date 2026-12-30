@@ -30,6 +30,7 @@ import { OverviewButton } from "./overview/overview-button";
 import { PlanButton } from "./overview/plan-button";
 import { BoardButton } from "./panels/board-button";
 import { PanelButton } from "./panels/panel-button";
+import { WorkbenchPage } from "./panels/workbench-page";
 import { PluginPageView } from "./panels/plugin-page";
 import { SidePanel } from "./panels/side-panel";
 import { PluginsPage } from "./plugins/list";
@@ -174,7 +175,7 @@ function Main() {
   const home = useApp((state) => !state.page && !state.selectedId);
   return (
     <main className={cn("wall-joint flex min-w-0 flex-1 flex-col", home && "wall-home", !home && !page && "tn-conversation")}>
-      {page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page && page !== "superAgent" ? <PluginPageView key={page} page={page} /> : <Task />}
+      {page === "workbench" ? <WorkbenchPage /> : page === "plugins" ? <PluginsPage /> : page === "settings" ? <SettingsPage /> : page && page !== "superAgent" ? <PluginPageView key={page} page={page} /> : <Task />}
     </main>
   );
 }

@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  ActivitySummary,
+  ArtifactSummary, NoteSummary, NoteDetail, TodoSummary, ActivitySummary,
   AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, ManagedRemoteProject, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionWorktreeOptions, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
@@ -75,6 +75,8 @@ export interface Draft {
   worktree?: SessionWorktreeOptions;
   /** 建好后加入的对话分组。 */
   group?: Group;
+  /** 工作台入口按条目保存，保留普通新对话里没发出的内容。 */
+  workbenchKey?: string;
   /** 正在给哪个总管开新话题。before 是在这之前的新任务草稿，离开时恢复。 */
   topic?: { mainId: string; before: Draft };
 }
@@ -100,6 +102,17 @@ export interface HostState extends HostInfo {
   runtimes: Runtime[];
   remoteRuntimes: RemoteRuntime[];
   plugins: PluginInfo[];
+  deviceId?: string;
+  notes?: NoteSummary[];
+  noteStatus?: "loading" | "ready" | "failed";
+  noteUpdates?: Map<string, NoteSummary | undefined>;
+  noteDetails?: Map<string, NoteDetail>;
+  todos?: TodoSummary[];
+  todoStatus?: "loading" | "ready" | "failed";
+  todoUpdates?: Map<string, TodoSummary | undefined>;
+  artifacts?: ArtifactSummary[];
+  artifactStatus?: "loading" | "ready" | "failed";
+  removedArtifacts?: Set<string>;
   /** 键见 viewKey。读取失败时保留上次的内容。 */
   pluginViews: Record<string, { content?: PluginViewContent; error?: string }>;
   peers: PeerTarget[];
@@ -170,7 +183,10 @@ export interface AppState {
   /** 每加一次，输入框就取得焦点。 */
   focusInput: number;
   /** superAgent 是当前总管的设置，侧栏照常显示。plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
-  page?: "plugins" | "settings" | "superAgent" | `plugin:${string}/${string}/${string}`;
+  todoSelection?: { hostId: string; todoId: string };
+  noteSelection?: { hostId: string; noteId: string };
+  artifactSelection?: { hostId: string; artifactId: string; version?: number };
+  page?: "workbench" | "plugins" | "settings" | "superAgent" | `plugin:${string}/${string}/${string}`;
 }
 
 /** 带上电脑 ID，后退回来时仍在原来那台电脑上打开。 */

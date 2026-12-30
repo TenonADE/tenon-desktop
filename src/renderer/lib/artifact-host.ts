@@ -1,37 +1,60 @@
-// 挂载只在本次打开期间有效。刷新和关闭会终止分片读取，并释放整个缓存。
+// 每次打开都使用独立的 ID。实时文件只在本次挂载中缓存。
 import type { ReadArtifactFile } from "@tenonade/protocol";
 import { ARTIFACT_SCHEME, type ArtifactAsset } from "../../shared/bridge";
 import { clientFor } from "../state/connections";
 import { decodeBytes } from "./attachments";
 import { RequestError } from "./client";
 
-interface Artifact extends Pick<ReadArtifactFile, "sessionId" | "projectId"> {
-  hostId: string;
-  entryPath: string;
-}
+export type Artifact = { hostId: string; entryPath: string } & (
+  | { source?: "file"; sessionId: string; projectId?: string }
+  | { source: "artifact"; artifactId: string; artifactVersion: number }
+);
 
-interface Mount extends Artifact {
+interface Cache {
   files: Map<string, Promise<ArtifactAsset | null>>;
   controller: AbortController;
+  users: number;
 }
 
+type Mount = Artifact & { cache: Cache; key?: string };
+
+// 同台电脑的同一不可变版本在缩略图和右栏间共享。最后一个视图关闭时释放。
+const snapshots = new Map<string, Cache>();
 const mounts = new Map<string, Mount>();
 
 export function mountArtifact(artifact: Artifact) {
   const openId = crypto.randomUUID();
-  mounts.set(openId, { ...artifact, files: new Map(), controller: new AbortController() });
+  const key = artifact.source === "artifact" ? JSON.stringify([artifact.hostId, artifact.artifactId, artifact.artifactVersion]) : undefined;
+  const cache = (key && snapshots.get(key)) || { files: new Map(), controller: new AbortController(), users: 0 };
+  cache.users++;
+  if (key) snapshots.set(key, cache);
+  mounts.set(openId, { ...artifact, key, cache });
   const path = artifact.entryPath.split("/").map(encodeURIComponent).join("/");
   return { openId, url: `${ARTIFACT_SCHEME}://local/${openId}/${path}` };
 }
 
 export function unmountArtifact(openId: string): void {
-  mounts.get(openId)?.controller.abort();
+  const mount = mounts.get(openId);
+  if (mount && --mount.cache.users === 0) {
+    mount.cache.controller.abort();
+    if (mount.key) snapshots.delete(mount.key);
+  }
   mounts.delete(openId);
 }
 
-async function readFile({ hostId, sessionId, projectId, controller: { signal } }: Mount, path: string): Promise<ArtifactAsset> {
+export async function readChunks(hostId: string, command: ReadArtifactFile, signal: AbortSignal) {
+  try {
+    return await readFile(hostId, command, signal);
+  } catch (error) {
+    if (!signal.aborted && error instanceof RequestError && error.error.type === "CommandError" && error.error.code === "FileChanged") {
+      return readFile(hostId, command, signal);
+    }
+    throw error;
+  }
+}
+
+async function readFile(hostId: string, command: ReadArtifactFile, signal: AbortSignal): Promise<ArtifactAsset> {
   const client = clientFor(hostId);
-  const command: ReadArtifactFile = { type: "ReadArtifactFile", source: "file", sessionId, projectId, path };
   // 首段不带 offset。后续每段最多 512 KiB，按实际收到的字节数推进。
   const first = await client.request(command, undefined, signal);
   const { version, size, mimeType } = first;
@@ -55,20 +78,24 @@ export function validArtifactPath(path: string): boolean {
     path.split("/").every(part => part && part !== "." && part !== "..");
 }
 
-export async function loadArtifactFile(openId: string, path: string): Promise<ArtifactAsset | null> {
+/** 首次打开时保留错误原因，供卡片和面板提示。 */
+export async function readArtifactEntry(openId: string, path: string): Promise<ArtifactAsset | null> {
   const mount = mounts.get(openId);
   if (!mount || !validArtifactPath(path)) return null;
-  const cached = mount.files.get(path);
+  const cached = mount.cache.files.get(path);
   if (cached) return cached;
-  const pending = readFile(mount, path).catch(error => {
-    if (!mount.controller.signal.aborted && error instanceof RequestError && error.error.type === "CommandError" && error.error.code === "FileChanged") {
-      return readFile(mount, path);
-    }
+  const command: ReadArtifactFile = mount.source === "artifact"
+    ? { type: "ReadArtifactFile", source: "artifact", artifactId: mount.artifactId, artifactVersion: mount.artifactVersion, path }
+    : { type: "ReadArtifactFile", source: "file", sessionId: mount.sessionId, projectId: mount.projectId, path };
+  const pending = readChunks(mount.hostId, command, mount.cache.controller.signal).catch(error => {
+    mount.cache.files.delete(path);
     throw error;
-  }).catch(() => {
-    mount.files.delete(path);
-    return null;
   });
-  mount.files.set(path, pending);
+  mount.cache.files.set(path, pending);
   return pending;
+}
+
+/** 沙箱内请求对所有失败统一返回 404。 */
+export function loadArtifactFile(openId: string, path: string) {
+  return readArtifactEntry(openId, path).catch(() => null);
 }

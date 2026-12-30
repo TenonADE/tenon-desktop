@@ -19,3 +19,15 @@ it("中英文之间、英文、代码和分段不受影响", () => {
   expect(html("第一段\n\n第二段")).toMatch(/<p>第一段<\/p>.*<p>第二段<\/p>/s);
   expect(html("第一行\n第二行", "whitespace-pre-line")).toContain("第一行\n第二行");
 });
+
+it("外部笔记只允许网页链接，不生成原始 HTML、文件链接或外网图片请求", () => {
+  const text = [
+    '<img src="https://bad.example/raw" onerror="bad()">',
+    '![外图](https://bad.example/image) ![相对](//bad.example/pic) ![内嵌](data:image/png;base64,AA)',
+    '[网页](https://example.com) [文件](file:///tmp/readme) [脚本](javascript:alert) [对话](tenon://session/s)',
+  ].join("\n\n");
+  const result = renderToStaticMarkup(<Markdown id="n" text={text} note={{ hostId: "local", noteId: "n" }} />);
+  expect(result).toContain('href="https://example.com"');
+  expect(result.match(/href=/g)).toHaveLength(1);
+  expect(result).not.toMatch(/<img|src=|onerror=|bad\.example/);
+});

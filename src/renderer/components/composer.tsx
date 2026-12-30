@@ -12,9 +12,9 @@ import { shortcut } from "@/lib/shortcuts";
 import { isLongText } from "@/lib/text";
 import { discoveryHint, discoveryLabel, discoveryOf } from "@/lib/runtime-status";
 import { modeOf, modesOf, nextMode, withMode } from "@/lib/session-config";
-import { changeConfig, inputKey, nativeQuestionToSkip, newDraft, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
+import { changeConfig, inputKey, nativeQuestionToSkip, newDraft, referenceProblem, sendHandoff, sendInput, sendModeOf, stopTurn } from "@/state/actions";
 import { attachInput, attachText } from "@/state/attachments";
-import { askedBatch } from "@/state/outbox";
+import { askedBatch, hasInput, inputHost } from "@/state/outbox";
 import { capitalize, composerHost, isSuperAgent, remotePlace, sessionLive, useApp } from "@/state/store";
 import { isBlank } from "@/state/session-reducer";
 import { acceptSuggestion, useSuggestion } from "@/state/suggestions";
@@ -97,7 +97,16 @@ export function Composer() {
   const [uploads, setUploads] = useState<Record<string, UploadStatus>>({});
   const onStatus = useCallback((item: string, status: UploadStatus) => setUploads((before) => ({ ...before, [item]: status })), []);
   const states = Object.values(uploads);
-  const text = useApp((state) => composerHost(state).inputs[key]?.text ?? "");
+  const draft = useApp(state => inputHost(state, key)?.inputs[key]);
+  const text = draft?.text ?? "";
+  const problem = useApp(state => draft && referenceProblem(state, key, draft));
+  const available = !problem;
+  const project = useApp(state => id ? state.sessions[id]?.session?.projectId : state.draft.projectId);
+  const global = useApp(state => {
+    const todo = draft?.mentions.find(m => m.card && m.resource === "todo");
+    const host = inputHost(state, key);
+    return todo && (!todo.deviceId || todo.deviceId === host?.deviceId) && host?.todos?.some(row => row.id === todo.id && !row.projectId);
+  });
   const long = isLongText(text);
   const pending = long ? "long.hint" : states.includes("failed") ? "attach.failed" : states.includes("uploading") ? "attach.wait" : undefined;
   const attach = useAttach();
@@ -110,7 +119,7 @@ export function Composer() {
   const writable = connected && !opening && !readOnly && !locked;
   const missing = useNoAssistant();
   const ready = useDraftReady();
-  const canSend = writable && !pending && !held && (!!id || (ready && !missing));
+  const canSend = available && writable && !pending && !held && (!!id || (ready && !missing));
   const submit = (queue = false) => {
     if (!canSend || !hasContent) return;
     if (id) return void (handoff ? sendHandoff(id) : sendInput(key, queue));
@@ -132,14 +141,15 @@ export function Composer() {
   const attachments = input.attachments ?? [];
   // 长文字转不成附件的原因。
   const stuck = attach.reason ?? (attachments.length >= MAX_ATTACHMENTS ? t("file.count") : undefined);
-  const hasContent = !!input.text.trim() || attachments.length > 0;
+  const hasContent = hasInput(input);
   // 附件没传完或失败、等着交接时草稿发不出去，仍要能停止这一轮。
-  const stop = running && (!hasContent || !!pending || held);
+  const stop = running && (!hasContent || !!pending || held || !available);
   const byPath = runtime?.capabilities.imageInput === false && attachments.some(isImage);
 
   const placeholder = () => {
     if (readOnly) return t("composer.placeholderReadOnly");
     if (!connected) return t(id ? "composer.placeholderOffline" : "composer.placeholderWaiting");
+    if (input.card) return t(input.card.resource === "todo" ? "workbench.placeholder" : "notes.placeholder");
     if (topic) return t("topic.placeholderNew");
     if (!id) return t(lookups ? "input.placeholderNew" : "input.placeholderNewPlain");
     if (asked && !handoff) return t("batch.placeholder");
@@ -166,6 +176,7 @@ export function Composer() {
           {input.popup}
           {missing && <NoAssistant />}
           <div className={cn("rounded-lg bg-raised p-3 shadow-edge", missing && "hidden")}>
+            {input.cardView}
             {attachments.length > 0 && <AttachmentList inputKey={key} attachments={attachments} onStatus={onStatus} onRemoved={input.focus} />}
             {/* 一直留着这个节点，建议出现时读屏才会念出来。 */}
             <p id="input-suggestion" aria-live="polite" className="sr-only">{suggestion && t("suggest.hint", { text: suggestion })}</p>
@@ -199,6 +210,11 @@ export function Composer() {
                 </div>
               )}
             </div>
+            {input.card?.resource === "note" && !locked && <div className="mt-2 flex flex-wrap gap-1.5">
+              <Button size="sm" className="rounded-full bg-selected" onClick={() => input.fillPrompt(t("notes.summaryPrompt"))}>{t("notes.summarize")}</Button>
+              {project && <Button size="sm" className="rounded-full bg-selected" onClick={() => input.fillPrompt(t("notes.applyPrompt"))}>{t("notes.apply")}</Button>}
+              <Button size="sm" className="rounded-full bg-selected" onClick={() => input.fillPrompt(t("notes.extractPrompt"))}>{t("notes.extract")}</Button>
+            </div>}
             {byPath && (
               <p role="note" className="mt-2 flex items-start gap-1.5 px-1 text-meta text-fg-muted">
                 <InfoIcon aria-hidden className="mt-0.5 size-icon shrink-0" />{t("attach.noImages", { name: capitalize(runtime.harness) })}
@@ -238,6 +254,8 @@ export function Composer() {
             {id && <Usage id={id} />}
           </div>
         </div>
+        {problem ? <p role="status" className="mt-2 text-center text-meta text-fg-muted">{problem}</p>
+          : global && !id && <p className="mt-2 text-center text-meta text-fg-muted">{t("workbench.assign")}</p>}
       </div>
     </div>
   );

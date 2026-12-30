@@ -6,12 +6,19 @@ import { errorText } from "@/state/actions";
 import { clientFor } from "@/state/connections";
 import { LOCAL_HOST, peerHostId, useApp } from "@/state/store";
 
-/** 一台电脑能连到的其他电脑和它们的项目，打开时读取。没读到或不支持时为 undefined。带 sessionId 时还有这个总管已选但不可用的项目。 */
-export function useComputers(hostId: string | undefined, open: boolean, sessionId?: string): RemoteComputer[] | undefined {
+type Query = { sessionId?: string; mentions?: boolean };
+
+/** 只有 @ 会话需要入站连接，选项目仍查出站目录。 */
+export function listComputers(hostId: string, { sessionId, mentions }: Query = {}) {
+  const client = clientFor(hostId);
+  return client.request({ type: "ListRemoteProjects", ...(sessionId && { sessionId }), ...(mentions && client.features.resourceAccess && { linked: true }) });
+}
+
+export function useComputers(hostId: string | undefined, open: boolean, { sessionId, mentions }: Query = {}): RemoteComputer[] | undefined {
   const [result, setResult] = useState<{ scope: string; computers: RemoteComputer[] }>();
   const host = useApp((state) => hostId ? state.hosts[hostId] : undefined);
   const supported = host?.connection.status === "open" && host.features.remoteProjects;
-  const scope = JSON.stringify([hostId, sessionId]);
+  const scope = JSON.stringify([hostId, sessionId, mentions && host?.features.resourceAccess]);
   // 本机连接的电脑上下线时重读，读到新的之前保留原来的列表。
   const peers = JSON.stringify(host?.peers.map((peer) => [peer.peerId, peer.state]));
   if (result && (!open || !supported || result.scope !== scope)) setResult(undefined);
@@ -22,7 +29,7 @@ export function useComputers(hostId: string | undefined, open: boolean, sessionI
     let failed = false;
     const refresh = async () => {
       try {
-        const { computers } = await clientFor(hostId).request({ type: "ListRemoteProjects", ...(sessionId && { sessionId }) });
+        const { computers } = await listComputers(hostId, { sessionId, mentions });
         const state = useApp.getState();
         // 登记里的名称可能还没更新，已添加的电脑以它自己的为准。
         if (live) setResult({ scope, computers: computers.map((item) => ({ ...item, name: state.hosts[peerHostId(state, item.peerId)]?.name ?? item.name })) });
@@ -39,6 +46,6 @@ export function useComputers(hostId: string | undefined, open: boolean, sessionI
     void refresh();
     return () => { live = false; clearTimeout(timer); };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [open, hostId, supported, sessionId, scope, peers]);
+  }, [open, hostId, supported, sessionId, mentions, scope, peers]);
   return supported && result?.scope === scope ? result.computers : undefined;
 }

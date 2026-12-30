@@ -1,3 +1,4 @@
+import { playWorkbench, seedWorkbench } from "./workbench-demo";
 // 模拟模式的演示数据：直接装入 protocol 的 fixtures/events 样例，另有几个按脚本播放的会话，
 // 以及收到消息后播放的一轮回复。
 import type {
@@ -50,9 +51,9 @@ const device: Device = { type: "Device", id: "dev-local", name: "本机" };
 
 const projects: Project[] = [
   { type: "Project", id: "p-tenon", deviceId: device.id, name: "tenon", path: "/Users/demo/Developer/tenon",
-    repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon", branch: "main", worktree: false } },
+    repository: { id: "repo-tenon", repositoryKey: "tenon", root: "/Users/demo/Developer/tenon", branch: "main", worktree: false } },
   { type: "Project", id: "p-tenon-ui", deviceId: device.id, name: "tenon-ui", path: "/Users/demo/Developer/tenon-ui",
-    repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon-ui", branch: "feat/ui", worktree: true } },
+    repository: { id: "repo-tenon", repositoryKey: "tenon", root: "/Users/demo/Developer/tenon-ui", branch: "feat/ui", worktree: true } },
   { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "/Users/demo/Developer/website" },
   handbook,
   { type: "Project", kind: "scratch", id: "p-scratch-demo", deviceId: device.id, name: "临时工作区", path: "~/.tenon/scratch/demo" },
@@ -576,6 +577,11 @@ const checks: PluginManifest = {
   contributes: { turnHooks: ["starting", "ending"] },
 };
 
+const workbench: PluginManifest = {
+  id: "workbench", name: { zh: "工作台", en: "Workbench" }, api: 1, entry: "dist/main.mjs", version: "0.1.0",
+  contributes: { session: { tools: [pluginTool("publish_artifact", "Publish a page.", { path: nonEmpty }, ["path"])] } },
+};
+
 const memory: PluginManifest = {
   id: "memory", name: { zh: "记忆", en: "Memory" }, api: 1, entry: "dist/main.mjs", version: "0.1.0",
   contributes: { session: { tools: [
@@ -735,7 +741,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       { runtimeId: "rt-cursor", nativeSessionId: "theme", title: "修复深色主题", updatedAt: now - 2 * HOUR, cwd: "/Users/demo/Developer/website", worktree: false },
     ],
     runStartDelayMs: 900,
-    features: { sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
+    features: { resourceAccess: true, workbench: true, artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
       lanControl: true, relayControl: true, relayService: true, relayEnrollment: true, directAssist: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, questionSkipping: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true },
     files: demoFiles,
@@ -743,6 +749,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
     // 任选一个目录都预览为 Probe。
     pluginSource: () => probe,
     onTurn: (sessionId, turn, signal) => {
+      if (playWorkbench(d, sessionId, turn)) return;
       if (playChatDemo(d, sessionId, turn, macbook, MACBOOK)) return;
       reportUsage(sessionId, turn.runId);
       const { session } = d.sessions.get(sessionId)!;
@@ -811,9 +818,9 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
         return { type: "Ok" };
       },
       ListCommands: (command) => listCommands(d, command),
-      ListRemoteProjects: () => ({ type: "RemoteProjects", computers: [{
+      ListRemoteProjects: ({ linked }) => ({ type: "RemoteProjects", computers: linked && !macbook.online ? [] : [{
         peerId: MACBOOK, name: "MacBook", state: macbook.online ? "online" : "offline",
-        projects: macbook.online ? macbook.projects.filter(({ kind }) => kind !== "scratch").map(({ id, name }) => ({ id, name })) : [],
+        projects: !linked && macbook.online ? macbook.projects.filter(({ kind }) => kind !== "scratch").map(({ id, name }) => ({ id, name })) : [],
       }] }),
       // 先推“探测中”，再推结果。用户没去安装或登录时，结果保持原状态。
       RefreshRuntime: async ({ runtimeId }) => {
@@ -865,6 +872,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
 
   // 插件：Domo 运行中，记忆停用。
   d.setPlugin(superAgent.id, installed(superAgent, { builtin: true }));
+  d.setPlugin(workbench.id, installed(workbench, { ...off, autoBind: false }));
   d.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   // 放在最前面，排在列表最后。
   seedGroups(d, macbook);
@@ -1195,6 +1203,9 @@ export function createDemoHosts() {
   const tree = local.createSession("p-tenon-ui", "rt-claude", { title: "调整侧栏间距" });
   local.startRun(tree.id);
   local.endTurn(tree.id, local.startTurn(tree.id, "侧栏行距再紧一点", undefined, false).turn.id, "completed");
+  local.resourcePeers.set("MacBook", macbook);
+  macbook.resourcePeers.set(device.id, local);
+  seedWorkbench(local, macbook);
   date(local);
   date(macbook);
   return [
@@ -1225,13 +1236,13 @@ export function demoRemote(name: string) {
     },
     projects: [{
       type: "Project", deviceId: name, id: "p-tenon", name: "mobile", path: "/Users/demo/mobile",
-      repository: { id: "repo-tenon", root: "/Users/demo/mobile", branch: "develop", worktree: false },
+      repository: { id: "repo-tenon", repositoryKey: "tenon", root: "/Users/demo/mobile", branch: "develop", worktree: false },
     }, ...(name === "MacBook" ? [landing] : [])],
     runtimes: [runtime("rt-codex", "codex", {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
     // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization、messageSearch 和 proxySettings，只有全局置顶，搜不了消息内容，不显示系统代理开关。都没有 sessionActivity，Domo 那一行没有文字。
-    features: { sessionWorktree: true, plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, builtinPlugins: true,
+    features: { resourceAccess: true, workbench: true, artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, builtinPlugins: true,
       projectDirectories: true, projectSetup: !old, projectAvatars: !old, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, logExport: name !== "studio", remoteUpdate: !old, sessionOrganization: name !== "studio", proxySettings: name !== "studio", sessionDeletion: name !== "studio" },
     commands: {
@@ -1247,9 +1258,10 @@ export function demoRemote(name: string) {
       SearchFiles: ({ sessionId, query }) => ({ type: "FileMatches",
         paths: [...demoFiles, ...(sessionId ? ["ci/mobile.yml"] : [])].filter((path) => path.includes(query.toLowerCase())) }),
     },
-    onTurn: (sessionId, turn, signal) => { void play(remote, sessionId, turn.id, liveReply(turn.text), { signal, ...endOf(turn.text) }); },
+    onTurn: (sessionId, turn, signal) => { if (!playWorkbench(remote, sessionId, turn)) void play(remote, sessionId, turn.id, liveReply(turn.text), { signal, ...endOf(turn.text) }); },
   });
   remote.setPlugin(superAgent.id, installed(superAgent, off));
+  remote.setPlugin(workbench.id, installed(workbench, { ...off, autoBind: false }));
   remote.setPlugin(memory.id, installed(memory, { ...off, autoBind: false }));
   addUsage(remote, [["GPT 6.2 Sol", "1.1M"]]);
   const session = remote.createSession("p-tenon", "rt-codex", {

@@ -1,5 +1,5 @@
-import type { Partner, Session } from "@tenonade/protocol";
-import { AtIcon } from "@/components/ui/icons.gen";
+import type { Partner, RemoteComputer, Session } from "@tenonade/protocol";
+import { AtIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useAssistantSummary } from "@/components/composer/assistant-picker";
@@ -10,16 +10,27 @@ import { useTarget } from "@/components/composer/target";
 import { ToolButton } from "@/components/composer/tool-button";
 import { HarnessMark } from "@/components/harness-mark";
 import { TaskMark } from "@/components/project-avatar";
+import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { LocalMark } from "@/components/ui/place-icons";
 import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { mentionRanges } from "@/lib/text";
 import { refreshReferences } from "@/state/actions";
-import { setInput, type Input, type Mention } from "@/state/outbox";
+import { artifactsEnabled, loadArtifacts } from "@/state/artifacts";
+import { WorkbenchLink, resourceIcons } from "./workbench-link";
+import { todosOnline } from "@/state/workbench";
+import { inputHost, setInput, type Input, type Mention } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, titleOf, useApp, type AppState } from "@/state/store";
+import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostId, titleOf, useApp, type AppState, type HostState } from "@/state/store";
 import { joinList, useT } from "@/i18n";
+
+export function mentionHosts(state: AppState, hostId: string, shown: string[]) {
+  return shown.flatMap(id => {
+    const h = state.hosts[id];
+    return h?.deviceId && (todosOnline(h) || artifactsEnabled(h)) ? [h] : [];
+  }).sort((a, b) => Number(b.id === hostId) - Number(a.id === hostId));
+}
 
 const empty: Input = { text: "", mentions: [] };
 /** 候选列表不盖住顶栏，顶栏高 64 px。 */
@@ -34,8 +45,9 @@ export function mentionAt(text: string, caret: number) {
   if (!/^\s|[\r\n。！？!?]|\.(\s|$)/.test(query) && query.length <= 120) return { start, caret, query };
 }
 
-/** 只标出从候选里选中的那一处。旧草稿才需要按标题定位。 */
-export function inputMarks(text: string, mentions: Mention[]) {
+/** 只标出从候选里选中的那一处。旧草稿才需要按标题定位。卡片不在正文里。 */
+export function inputMarks(text: string, selected: Mention[]) {
+  const mentions = selected.filter(m => !m.card);
   const marks = mentions.flatMap(({ title, start }) =>
     start !== undefined && text.startsWith("@" + title, start) ? [{ title, start, end: start + title.length + 1 }] : []);
   const legacy = mentions.filter(m => m.start === undefined);
@@ -56,6 +68,7 @@ export function editMentions(before: string, selected: Mention[], text: string, 
   };
   const marks = selected.some(m => m.start === undefined) ? inputMarks(before, selected) : [];
   return selected.flatMap(ref => {
+    if (ref.card) return [ref];
     let start = ref.start;
     if (start === undefined) {
       const hits = marks.filter(m => m.title === ref.title);
@@ -76,6 +89,19 @@ export function mentionable(sessions: Session[], projectId?: string | null): Ses
   const here = (session: Session) => Number(!!projectId && session.projectId === projectId);
   return sessions.filter((session) => session.kind !== "subagent" && session.title)
     .sort((a, b) => here(b) - here(a) || active(b) - active(a));
+}
+
+export function remoteMentions(state: AppState, computers: RemoteComputer[] | undefined, shown: string[], mentions: Mention[]) {
+  if (!computers?.length) return [];
+  const online = new Set(computers.filter(c => c.state === "online" && !c.error).map(c => peerHostId(state, c.peerId)));
+  return mentionable(state.sessionOrder.flatMap(id => {
+    const { session, hostId = "" } = state.sessions[id] ?? {};
+    const host = state.hosts[hostId];
+    if (!session || host?.connection.status !== "open" || host === composerHost(state) || !shown.includes(hostId) ||
+        !online.has(hostId) || mentions.some(m => !m.resource && m.id === id)) return [];
+    // 旧版只能回看已登记项目里的会话。
+    return host.features.resourceAccess || host.projects.some(p => p.id === session.projectId && p.kind !== "scratch") ? [session] : [];
+  }));
 }
 
 /** 对话在哪个项目，和谁有关：Domo 写它负责的项目，派出的写是哪个 Domo 或对话派的。 */
@@ -123,8 +149,12 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const t = useT();
   const { sessionCollaboration, fileSearch, inputCommands, remoteProjects } = useApp((state) => composerHost(state).features);
   const partners = useApp((state) => composerHost(state).features.partners ? composerHost(state).partners : undefined);
-  const enabled = sessionCollaboration || fileSearch || !!partners?.length;
-  const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
+  const hostId = useApp(state => inputHost(state, key)?.id ?? composerHost(state).id);
+  const shown = useShownHosts();
+  const sources = useApp(useShallow(state => mentionHosts(state, hostId, shown)));
+  const enabled = !!sources.length || sessionCollaboration || fileSearch || !!partners?.length;
+  const { text, mentions, attachments } = useApp(state => state.hosts[hostId]?.inputs[key]) ?? empty;
+  const card = mentions.find(m => m.card);
   const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
   const [chosen, setChosen] = useState<string>();
   // Electron 的 Chromium 已支持文本控件范围，TypeScript 的 DOM 类型还未收录。
@@ -140,20 +170,16 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const [missed, setMissed] = useState<string>();
   const kind = lookup?.key === key ? lookup.kind : undefined;
   const query = lookup?.query.trim() ?? "";
+  useEffect(() => {
+    if (kind !== "mention") return;
+    for (const host of sources) if (artifactsEnabled(host) && !host.artifactStatus) void loadArtifacts(host.id);
+  }, [kind, sources]);
   const sessions = useApp(useShallow((state) => kind === "mention" && sessionCollaboration ? mentionable(state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.session;
-    return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => m.id === id) ? [session] : [];
+    return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => !m.resource && m.id === id) ? [session] : [];
   }), state.selectedId ? state.sessions[state.selectedId]?.session?.projectId : state.draft.projectId) : []));
-  // 其他电脑由任务所在的电脑去读，它连得上的才列出。
-  const computers = useComputers(useApp((state) => composerHost(state).id), kind === "mention")?.filter(({ state, error }) => state === "online" && !error);
-  const shown = useShownHosts();
-  const elsewhere = useApp(useShallow((state) => computers?.length ? mentionable(state.sessionOrder.flatMap((id) => {
-    const { session, hostId = "" } = state.sessions[id] ?? {};
-    // 对方只允许读已登记项目的任务，无项目任务不能引用。
-    const project = state.hosts[hostId]?.projects.find((item) => item.id === session?.projectId);
-    return session && shown.includes(hostId) && project && project.kind !== "scratch" && state.hosts[hostId]?.connection.status === "open" && hostId !== composerHost(state).id && !mentions.some((m) => m.id === id) &&
-      computers.some(({ peerId }) => peerId === hostPeerId(state, hostId)) ? [session] : [];
-  })) : []));
+  const computers = useComputers(useApp(state => composerHost(state).id), kind === "mention", { mentions: true });
+  const elsewhere = useApp(useShallow(state => remoteMentions(state, computers, shown, mentions)));
   const harness = useTarget().runtime?.harness;
   const { commands, loading, incomplete } = useCommands(kind === "command");
   // 带空格的多半已经在写正文，不再当文件名找。
@@ -257,6 +283,23 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       return fileSearch ? found.slice(0, 5) : found;
     };
     const state = useApp.getState();
+    const resources = (host: HostState, resource: keyof typeof resourceIcons, items: { id: string; title: string; updatedAt: number; latestVersion?: number }[] = []): Option[] => {
+      if (mentions.filter(m => m.resource).length >= 20) return [];
+      const label = t(resource === "artifact" ? "artifacts.title" : resource === "note" ? "notes.title" : "workbench.todos");
+      const group = host.id === hostId ? label : label + " · " + host.name;
+      const Icon = resourceIcons[resource];
+      return items.filter(a => (a.title.toLowerCase().includes(needle) || group.toLowerCase().includes(needle)) &&
+        !mentions.some(m => m.resource === resource && m.id === a.id && (m.deviceId ?? state.hosts[hostId]?.deviceId) === host.deviceId))
+        .map(({ id, title, latestVersion, updatedAt }) => ({
+          key: JSON.stringify([host.id, resource, id]), group, title, peerId: host.id === hostId ? undefined : hostPeerId(state, host.id),
+          content: () => <>
+            <Icon className="size-icon shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <span className="text-meta text-fg-muted">{latestVersion && "v" + latestVersion + " · "}{ago(updatedAt)}</span>
+          </>,
+          pick: () => fill("@" + title, { id, title, resource, deviceId: host.deviceId }),
+        }));
+    };
     const local = matched(sessions);
     const remote = Object.values(state.hosts).map((host) => ({ host, list: matched(elsewhere.filter((s) => state.sessions[s.id]?.hostId === host.id)) }));
     const label = (s: Session) => `${titleOf(s)}\n${whereIs(state, s.id)}`;
@@ -279,12 +322,17 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       },
     });
     return [
-      ...(partners ?? []).filter(({ id, name }) => name.toLowerCase().includes(needle) && !mentions.some((m) => m.id === id)).map((partner): Option => ({
+      ...(partners ?? []).filter(({ id, name }) => name.toLowerCase().includes(needle) && !mentions.some((m) => !m.resource && m.id === id)).map((partner): Option => ({
         key: partner.id, group: t("pages.settings.partners"), title: [partner.name, partner.description].filter(Boolean).join("\n"),
         content: () => <PartnerLine partner={partner} />,
         pick: () => fill("@" + partner.name, { id: partner.id, title: partner.name, partner: true }),
       })),
       ...local.map((s) => task(s, t("composer.mentionTasks"))),
+      ...sources.flatMap(host => [
+        ...resources(host, "todo", todosOnline(host) ? host.todos : []),
+        ...resources(host, "note", todosOnline(host) ? host.notes : []),
+        ...resources(host, "artifact", artifactsEnabled(host) ? host.artifacts : []),
+      ]),
       ...remote.flatMap(({ host, list }) => list.map((s) => task(s, t("composer.mentionRemote", { name: host.name }), hostPeerId(state, host.id)))),
       ...files.map((path): Option => {
         const at = path.lastIndexOf("/") + 1;
@@ -303,7 +351,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   // 按候选本身记住选中的是哪一个，列表刷新后不会换成别的。
   const kept = options.findIndex((option) => option.key === chosen);
   const current = kept < 0 ? best : kept;
-  const waiting = kind === "command" ? loading : searching || (remoteProjects && computers === undefined);
+  const waiting = kind === "command" ? loading : searching || sources.some(h => h.todoStatus === "loading" || h.noteStatus === "loading" ||
+    (artifactsEnabled(h) && (!h.artifactStatus || h.artifactStatus === "loading"))) || (remoteProjects && computers === undefined);
   const none = kind === "mention" && !!query && !waiting && options.length === 0;
   if (none && missed !== query) setMissed(query);
   const stillMissed = kind === "mention" && !!missed && query.startsWith(missed);
@@ -367,6 +416,13 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       </PopoverPopup>
     </Popover>
   );
+  const cardView = card?.resource && (
+    <div className="mb-2.5 flex items-center gap-2 rounded-md bg-selected px-3 py-2">
+      <WorkbenchLink hostId={hostId} kind={card.resource} {...card} card draft />
+      <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title: card.title })}
+        onClick={() => setInput(key, { text, mentions: mentions.filter(m => m !== card), ...(attachments && { attachments }) })}><XIcon /></Button>
+    </div>
+  );
   const trigger = enabled && (
     <Tooltip content={t("composer.mention")}>
       <ToolButton aria-label={t("composer.mention")} className="px-1.5" onClick={() => {
@@ -379,7 +435,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       }}><AtIcon /></ToolButton>
     </Tooltip>
   );
-  return { text, mentions, attachments, focus, box, popup, trigger, field: {
+  return { text, mentions, attachments, card, cardView, fillPrompt(value: string) { change(value, value.length); focus(); }, focus, box, popup, trigger, field: {
     ref, value: text, onKeyDown, onBlur: () => setLookup(undefined),
     "aria-controls": open ? "lookup" : undefined,
     "aria-activedescendant": open && options.length ? "lookup-" + current : undefined,

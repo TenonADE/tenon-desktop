@@ -14,6 +14,11 @@ export interface Mention {
   peerId?: string;
   /** 是搭档，id 和 title 是它的 ID 和名字。 */
   partner?: true;
+  /** 工作台条目所在的电脑，旧草稿省略时与输入框同机。 */
+  deviceId?: string;
+  resource?: "todo" | "note" | "artifact";
+  /** 从工作台打开的卡片独立于正文，只有待办卡片会启动任务。 */
+  card?: true;
 }
 
 /** 排队时去掉开头空白、放回草稿时在前面插入文字，都要移动引用。 */
@@ -58,6 +63,14 @@ export const isDraftKey = (key: string) => key.startsWith("$");
 export const inputHost = (state: AppState, key: string) =>
   isDraftKey(key) ? draftHost(state) : sessionHost(state, key);
 
+export const startsTodo = (m: Mention) => m.card && m.resource === "todo";
+
+export function hasInput({ text, mentions, attachments }: Input) {
+  if (text.trim()) return true;
+  if (mentions.some(m => m.card && m.resource === "note")) return false;
+  return !!attachments?.length || mentions.some(startsTodo);
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 const dirty = new Set<string>();
 
@@ -73,7 +86,7 @@ export function flushInputs(): void {
       if (!attachments) continue;
       const uploaded = attachments.filter((file) => !uploads.getState()[file.id]);
       if (uploaded.length) inputs[key] = { ...input, attachments: uploaded };
-      else if (input.text || input.answers) inputs[key] = input;
+      else if (input.text || input.mentions.length || input.answers) inputs[key] = input;
       else delete inputs[key];
     }
     writeStored("inputs", id, inputs);
@@ -97,7 +110,7 @@ export function setInput(key: string, input: Input, hostId?: string): void {
     const { projectId, runtimeId, remote, config, unattended, worktree } = draft;
     next.target = host.id === draft.hostId ? { projectId, runtimeId, remote, config, unattended, worktree } : host.inputs[key]?.target;
   }
-  updateHost(host.id, { inputs: next.text || next.attachments || answers ? { ...rest, [key]: next } : rest });
+  updateHost(host.id, { inputs: next.text || next.mentions.length || next.attachments || answers ? { ...rest, [key]: next } : rest });
   dirty.add(host.id);
   timer ??= setTimeout(flushInputs, 400);
 }
@@ -108,7 +121,7 @@ export function restoreInput(key: string, { text, mentions, attachments, answers
   setInput(key, current ? {
     text: [text, current.text].filter(Boolean).join("\n"),
     mentions: [...mentions, ...shiftMentions(current.mentions, text ? text.length + 1 : 0)
-      .filter(mention => !mentions.some(item => item.id === mention.id))],
+      .filter(mention => !mentions.some(item => item.resource === mention.resource && item.deviceId === mention.deviceId && item.id === mention.id))],
     attachments: [...(attachments ?? []), ...(current.attachments ?? [])],
     answers: current.answers ?? answers,
   } : { text, mentions, attachments, answers });

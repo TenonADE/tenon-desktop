@@ -1,11 +1,13 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
+import { applyNoteUpdate, applyTodoUpdate, deviceHost, deviceName, restoreWorkbench, syncWorkbench, todosOnline } from "./workbench";
+import { applyArtifactUpdate, artifactsEnabled } from "./artifacts";
 import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
   ImportableSession, ProjectSettings,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, WorkbenchSession, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { isWsl, ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -28,11 +30,11 @@ import type { MockDaemon } from "../lib/mock/mock-daemon";
 import { createDemoHosts, demoRemote, pairDemoHost } from "../lib/mock/scenario";
 import { openPortTransport } from "../lib/port-transport";
 import {
-  DRAFT, DRAFT_HOST, askedBatch, flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, shiftMentions, updateOutbox, type Input, type Outbox, type Queued,
+  DRAFT, DRAFT_HOST, hasInput, startsTodo, askedBatch, flushInputs, inputHost, isDraftKey, placeSent, removeQueued, restoreInput, setAnswers, setInput, shiftMentions, updateOutbox, type Input, type Outbox, type Queued,
 } from "./outbox";
 import { lastAssistant, lastConfig, lastModel, rememberChoice } from "./last-choice";
 import { setRoleDraft } from "./role-drafts";
-import { dropPanelSessions } from "./panels";
+import { dropPanelSessions, openNotePanel } from "./panels";
 import { dropUsageSessions } from "./usage";
 import { clientFor, connections, viewKey, type Connection, type ViewRef } from "./connections";
 import { attachmentError, canAttach, clearAttachments, resumeUploads } from "./attachments";
@@ -42,7 +44,7 @@ import { syncUpdates } from "./peer-updates";
 import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } from "./shell";
 import { emptySlice, hasBackgroundWork, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
-  LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionLive, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
+  LOCAL_HOST, oneComputer, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionLive, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
   currentRequest, readSlice, reminderOf, requestsOf, requestSources, setLocalRead, syncsRead, updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
@@ -116,6 +118,7 @@ export function startClients(mock: boolean): void {
   stopClients();
   const local = createHost({ id: LOCAL_HOST, name: t("common.localHost") });
   useApp.setState({ ...useApp.getInitialState(), mock, hosts: { local }, draft: defaultDraft(local) }, true);
+  restoreWorkbench();
   lastChat = !mock ? localStorage.getItem("tenon:last-chat") : null;
   if (!mock) unwatchSelection = useApp.subscribe(({ selectedId, sessions }, before) => {
     if (selectedId === before.selectedId) return;
@@ -198,9 +201,9 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     hostId,
     routes: demo || hostId === LOCAL_HOST || isWsl(hostId) ? undefined : ROUTES,
     open: demo ? demo.open : (handlers, route) => openPortTransport(hostId, handlers, route),
-    onDevice: ({ name, icon }) => {
-      writeStored("device", hostId, { name, icon });
-      updateHost(hostId, { name, icon });
+    onDevice: ({ id, name, icon }) => {
+      writeStored("device", hostId, { deviceId: id, name, icon });
+      updateHost(hostId, { deviceId: id, name, icon });
     },
     onRuntimes: (update) => {
       updateHost(hostId, (host) => ({
@@ -215,9 +218,23 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     },
     onPartners: (partners) => updateHost(hostId, { partners }),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
+    onNote: update => applyNoteUpdate(hostId, update),
+    onTodo: update => applyTodoUpdate(hostId, update),
+    onArtifact: update => applyArtifactUpdate(hostId, update),
     onPlugins: (update) => {
-      updateHost(hostId, host => ({ plugins: applyPlugins(host.plugins, update), cachedAgents: undefined,
-        pluginsLoaded: update.type === "PluginList" || host.pluginsLoaded }));
+      updateHost(hostId, host => {
+        const plugins = applyPlugins(host.plugins, update);
+        const pluginsLoaded = update.type === "PluginList" || host.pluginsLoaded;
+        return { plugins, cachedAgents: undefined, pluginsLoaded,
+          ...(pluginsLoaded && !todosOnline({ ...host, plugins, pluginsLoaded }) && { todos: undefined, notes: undefined, noteDetails: undefined,
+            todoStatus: undefined, todoUpdates: undefined, noteStatus: undefined, noteUpdates: undefined }),
+          ...(!artifactsEnabled({ ...host, plugins }) && { artifacts: undefined, artifactStatus: undefined, removedArtifacts: undefined }) };
+      });
+      syncWorkbench(hostId);
+      // 重连时订阅可能比插件目录先就绪。
+      for (const [id, box] of Object.entries(useApp.getState().hosts[hostId]!.outbox)) {
+        if (box.items.some(item => item.mentions.some(m => m.resource))) pump(id);
+      }
       connection.cache.schedule();
     },
     onPluginView: (change) => void loadPluginView(hostId, change),
@@ -270,7 +287,15 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
           if (slice.hostId === hostId && slice.stream === "live") updateSlice(slice.id, s => ({ ...s, stream: "listed" }));
         }
       }
-      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
+      // 断线保留只读摘要。撤销配对或切到没有插件的连接时清空。
+      updateHost(hostId, {
+        route: c.route, daemon: status === "open" ? c.daemon : undefined,
+        artifactStatus: undefined, todoStatus: undefined, todoUpdates: undefined, noteStatus: undefined, noteUpdates: undefined,
+        ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }),
+        ...(status === "open" && { pluginsLoaded: false, features: c.features, relayTier: c.relayTier, ...(ordinary && { remoteRuntimes: [] }) }),
+        ...((c.revoked || status === "open" && (ordinary || !c.features.plugins)) &&
+          { artifacts: undefined, removedArtifacts: undefined, todos: undefined, notes: undefined, noteDetails: undefined, plugins: [] }),
+      });
       if (status !== "open") {
         connection.notices.clear();
         if (c.revoked) {
@@ -604,7 +629,7 @@ function checkDraft(hostId: string): void {
   if (host.projectsLoaded && draft.projectId !== null && !host.projects.some((project) => project.id === draft.projectId)) {
     if (draft.projectId && host.inputs[DRAFT]) toastError(t("composer.draftProjectGone"));
     // 工作树草稿须等用户重新选项目，不能在别的目录启动。
-    if (!draft.worktree) change.projectId = firstProject(host);
+    if (!draft.worktree) change.projectId = draft.workbenchKey ? null : firstProject(host);
   }
   const ready = host.runtimesLoaded && (!draft.remote || !host.features.remoteRun || host.remoteRuntimesLoaded);
   if (ready && draft.autoRuntime) {
@@ -739,6 +764,15 @@ function selectView(id: string | null, { requestId, reveal, page }: Pick<AppStat
     if (previous) connections.get(previous.hostId)?.cache.flush();
     unfollowIdle(selectedId);
   }
+}
+
+export function openWorkbenchChat(chat: WorkbenchSession) {
+  const host = deviceHost(useApp.getState().hosts, chat.deviceId);
+  if (host?.connection.status !== "open") {
+    toastError(t("workbench.connect", { name: deviceName(useApp.getState().hosts, chat.deviceId) }));
+    return;
+  }
+  openSession(chat.sessionId, host.id);
 }
 
 /** 跳到指定会话。 */
@@ -990,15 +1024,20 @@ async function archive(ids: string[], stopBackground: boolean): Promise<string[]
 }
 
 /** 按需汇总已连接电脑的归档任务。 */
+export async function loadArchived(hostId: string) {
+  const c = clientFor(hostId);
+  const { sessions } = await c.request({ type: "ListSessions", includeArchived: true });
+  if (!active(c)) return [];
+  const archived = sessions.filter(session => session.archived);
+  saveSessions(hostId, archived, "archived");
+  return archived.filter(session => session.kind !== "subagent");
+}
+
 export async function listArchived(): Promise<Session[]> {
   const lists = await Promise.all([...connections.values()].map(async ({ client: c }) => {
     if (!c.features.sessionManagement) return [];
     try {
-      const { sessions } = await c.request({ type: "ListSessions", includeArchived: true });
-      if (!active(c)) return [];
-      const archived = sessions.filter((session) => session.archived);
-      saveSessions(c.hostId, archived, "archived");
-      return archived.filter(session => session.kind !== "subagent");
+      return await loadArchived(c.hostId);
     } catch (error) {
       if (active(c)) toastError(t("error.listSessions"), errorText(error));
       return [];
@@ -1317,8 +1356,12 @@ export async function loadPlugins(hostId: string): Promise<void> {
 /** 只读清单和目录内容，不运行插件代码。 */
 export const inspectPlugin = (path: string) => clientFor(LOCAL_HOST).request({ type: "InspectPlugin", path });
 export const installPlugin = (path: string, digest: string) => clientFor(LOCAL_HOST).request({ type: "InstallPlugin", path, digest });
-export const setPluginEnabled = (hostId: string, pluginId: string, enabled: boolean, change: Pick<SetPluginEnabled, "autoBind"> = {}) =>
-  clientFor(hostId).request({ type: "SetPluginEnabled", pluginId, enabled, ...change });
+export function setPluginEnabled(hostId: string, pluginId: string, enabled: boolean) {
+  const host = useApp.getState().hosts[hostId];
+  const plugin = host?.plugins.find(({ manifest }) => manifest.id === pluginId);
+  const bind = host?.features.builtinPlugins && plugin?.builtin && plugin.autoBind !== undefined;
+  return clientFor(hostId).request({ type: "SetPluginEnabled", pluginId, enabled, ...(bind && { autoBind: enabled }) });
+}
 
 export async function removePlugin(pluginId: string): Promise<void> {
   const c = clientFor(LOCAL_HOST);
@@ -1377,13 +1420,14 @@ export function setDraft(change: Partial<Draft>): void {
   if (!host) throw new Error(t("error.noClient"));
   // 换电脑时恢复它自己的草稿，不把同名 ID 带过去。只有对话分组可以跨电脑。
   const switched = host.id !== draft.hostId;
-  const base = switched ? { ...defaultDraft(host), group: draft.group } : draft;
+  const leavingWorkbench = draft.workbenchKey && "workbenchKey" in change && !change.workbenchKey;
+  const base = switched || leavingWorkbench ? { ...defaultDraft(host), group: draft.group } : draft;
   const autoRuntime = change.autoRuntime ?? (base.autoRuntime && !("runtimeId" in change || "remote" in change || change.config));
   const next = { ...base, ...change, hostId: host.id, autoRuntime };
   if (base.projectId !== next.projectId) next.worktree = undefined;
   useApp.setState({ draft: next });
   const input = host.inputs[DRAFT];
-  if (input && !next.topic) setInput(DRAFT, input);
+  if (input && !next.topic && !next.workbenchKey) setInput(DRAFT, input);
   if (switched) checkDraft(host.id);
 }
 
@@ -1410,16 +1454,29 @@ export function newTopic(mainId: string, picked?: TopicChoice): void {
   selectSession(null);
 }
 
-export function newDraft(options: { hostId?: string; projectId?: string | null; group?: Group } = {}) {
+export function newDraft(options: { hostId?: string; projectId?: string | null; group?: Group; workbenchKey?: string } = {}) {
   leaveTopic();
   const state = useApp.getState();
   const { hostId = startHostId(state), projectId, group } = options;
-  setDraft({ hostId, ...(projectId !== undefined && { projectId }), group,
-    ...(!state.hosts[hostId]?.inputs[DRAFT] && { worktree: undefined }) });
+  setDraft({ hostId, workbenchKey: options.workbenchKey, ...(projectId !== undefined && { projectId }), group,
+    ...((options.workbenchKey || !state.hosts[hostId]?.inputs[DRAFT]) && { worktree: undefined }) });
   // 上次用的 Agent 可能刚在已有对话里变过。
   checkDraft(hostId);
   selectSession(null);
   useApp.setState({ focusInput: state.focusInput + 1 });
+}
+
+export function workbenchDraft(hostId: string, projectId: string | null, resource: "todo" | "note", item: { id: string; title: string }, text = "", ownerId = hostId) {
+  const { id, title } = item;
+  const deviceId = useApp.getState().hosts[ownerId]!.deviceId;
+  const key = "$workbench:" + JSON.stringify([deviceId, resource, id]);
+  newDraft({ hostId, projectId, workbenchKey: key });
+  const before = useApp.getState().hosts[hostId]!.inputs[key];
+  const message = [before?.text, text && !before?.text.endsWith(text) && text].filter(Boolean).join("\n");
+  setInput(key, { text: message, mentions: [{ resource, deviceId, id, title, card: true },
+    ...(before?.mentions.filter(m => !m.card && !(m.resource === resource && m.id === id && m.deviceId === deviceId)) ?? [])] });
+  flushInputs();
+  if (resource === "note") openNotePanel(ownerId, id, title);
 }
 
 export async function refreshReferences() {
@@ -1550,7 +1607,7 @@ export async function sendHandoff(id: string): Promise<void> {
 // —— 发送、插话和排队 ——
 
 /** 当前输入框对应的草稿键。 */
-export const inputKey = (state: AppState) => state.selectedId ?? (state.draft.topic ? `$topic:${state.draft.topic.mainId}` : DRAFT);
+export const inputKey = (state: AppState) => state.selectedId ?? (state.draft.topic ? `$topic:${state.draft.topic.mainId}` : state.draft.workbenchKey ?? DRAFT);
 
 export type SendMode = "send" | "steer" | "queue";
 
@@ -1558,12 +1615,12 @@ export type SendMode = "send" | "steer" | "queue";
 export function sendModeOf(state: AppState, id: string, { text, mentions }: Pick<Input, "text" | "mentions">): SendMode {
   const slice = state.sessions[id];
   if (!slice?.activeTurnId) {
-    const waiting = slice?.sending || sessionHost(state, id)?.outbox[id]?.items.some((item) => item.sent);
+    const waiting = slice?.sending || sessionHost(state, id)?.outbox[id]?.items.some(item => item.sent);
     return waiting ? "queue" : "send";
   }
   const steer = slice.session && sessionRuntime(state, slice.session)?.capabilities.steer;
   // Agent 只在一轮开头执行 / 命令，插话时会当成普通文字。
-  const mentionable = !mentions.length || sessionHost(state, id)?.features.steerReferences;
+  const mentionable = !mentions.some(startsTodo) && (mentions.every(m => m.resource) || sessionHost(state, id)?.features.steerReferences);
   return steer && mentionable && !/^\/[^\s/]+(\s|$)/.test(text.trim()) ? "steer" : "queue";
 }
 
@@ -1596,7 +1653,7 @@ function compose(state: AppState, key: string, input: Input): Queued | undefined
   const openBatch = state.sessions[key]?.openBatch;
   const { answers: draft, target: _target, ...message } = input;
   const answers = draft && inputHost(state, key)?.features.questionBatches && draft.itemId === openBatch && answeredCount(draft.picks) ? draft : undefined;
-  if (!text && !input.attachments?.length && !answers) return;
+  if ((!hasInput(input) && !answers) || referenceProblem(state, key, input)) return;
   // 提交时锁定问题 ID，排队期间出现的其他问题不受影响。
   const skips = openBatch ?? nativeQuestionToSkip(state, key);
   const mentions = shiftMentions(input.mentions, input.text.trimStart().length - input.text.length);
@@ -1654,7 +1711,10 @@ function sendFirst(hostId: string, session: Session, key: string, before: Input,
   const current = useApp.getState().hosts[hostId]?.inputs[key];
   if (!current) return;
   const unchanged = current.text === before.text && current.mentions.length === item.mentions.length &&
-    current.mentions.every((mention, index) => mention.id === item.mentions[index]!.id);
+    current.mentions.every((mention, index) => {
+      const sent = item.mentions[index]!;
+      return mention.id === sent.id && mention.resource === sent.resource && mention.deviceId === sent.deviceId && mention.card === sent.card;
+    });
   const attachments = current.attachments?.filter(file => !item.attachments?.some(sent => sent.id === file.id));
   setInput(key, { ...(unchanged ? { text: "", mentions: [] } : current), attachments, ...(item.answers && { answers: undefined }) }, hostId);
   flushInputs();
@@ -1692,8 +1752,14 @@ async function createTask(key: string, item: Queued): Promise<void> {
     if (group) void setChatGroup(session.id, group);
     const now = useApp.getState();
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
-    if (now.draft === draft && !now.selectedId && !now.page) selectSession(session.id);
+    if (now.draft === draft && !now.selectedId && !now.page) {
+      selectSession(session.id);
+      const note = item.mentions.find(m => m.card && m.resource === "note");
+      const owner = note?.deviceId ? deviceHost(now.hosts, note.deviceId) : now.hosts[c.hostId];
+      if (note && owner) openNotePanel(owner.id, note.id, note.title);
+    }
     if (now.draft === draft && topic) leaveTopic();
+    else if (now.draft === draft && draft.workbenchKey) useApp.setState({ draft: defaultDraft(now.hosts[c.hostId]!) });
     else if (now.draft === draft) setDraft({ config: undefined, unattended: undefined, worktree: undefined, group: undefined, autoRuntime: true });
     // 等它建好时又点了“新对话”，自动批准已经用掉，不留给下一个。
     else if (!topic && !now.draft.topic && now.draft.hostId === draft.hostId) {
@@ -1718,17 +1784,24 @@ export function worktreeError(error: unknown) {
 
 function commandFor(id: string, { text, mentions, attachments, answers, skips, next }: Queued, mode: "send" | "steer"): SendTurn | SteerTurn {
   const state = useApp.getState();
+  const host = sessionHost(state, id)!;
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
-  const [first, ...rest] = mentions.filter((mention) => !mention.peerId && !mention.partner).map((mention) => mention.id);
+  const [first, ...rest] = mentions.filter((mention) => !mention.peerId && !mention.partner && !mention.resource).map((mention) => mention.id);
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
   const [partner, ...partners] = mentions.flatMap(({ id: partnerId, title: name, partner: picked }) => picked ? [{ id: partnerId, name }] : []);
+  const [resource, ...resources] = mentions.flatMap(m => m.resource ? [{
+    pluginId: "workbench", kind: m.resource, id: m.id, title: m.title, ...(startsTodo(m) && { start: true }),
+    ...(m.deviceId && m.deviceId !== host.deviceId && { source: { deviceId: m.deviceId, name: deviceName(state.hosts, m.deviceId) } }),
+  }] : []);
   const message = {
-    sessionId: id, text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
+    sessionId: id,
+    ...(resource && { resourceReferences: [resource, ...resources] as NonNullable<SendTurn["resourceReferences"]> }),
+    text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
     ...(partner && { partners: [partner, ...partners] as NonNullable<SendTurn["partners"]> }),
     ...(answers && { answers: { itemId: answers.itemId, results: resultsOf(answers.picks) } }),
-    ...(!answers && sessionHost(state, id)?.features.questionSkipping && { skipQuestions: skips ? [skips] : [] }),
+    ...(!answers && host.features.questionSkipping && { skipQuestions: skips ? [skips] : [] }),
   };
   if (mode === "steer") return { type: "SteerTurn", ...message, turnId: state.sessions[id]!.activeTurnId! };
   // 排队期间换了 Agent，给原 Agent 选的就不再适用。
@@ -1738,19 +1811,48 @@ function commandFor(id: string, { text, mentions, attachments, answers, skips, n
   };
 }
 
+/** 跨机引用由对话电脑核对，App 不必连着存放条目的电脑。 */
+export function referenceProblem(state: AppState, key: string, input: Input) {
+  const host = inputHost(state, key);
+  if (!host) return;
+  for (const m of input.mentions) {
+    if (!m.resource) continue;
+    const name = oneComputer(state) ? t("update.local") : host.name;
+    if (host.connection.status !== "open") return t("workbench.connect", { name });
+    if (m.deviceId && m.deviceId !== host.deviceId) {
+      if (host.relayTier === "ordinary") return t("workbench.direct", { name });
+      if (!host.features.resourceAccess) return t("workbench.upgrade", { name });
+      continue;
+    }
+    if (!(m.resource === "artifact" ? host.features.artifacts : host.features.workbench)) return t("workbench.upgrade", { name });
+    if (!(m.resource === "artifact" ? artifactsEnabled(host) : todosOnline(host))) return t("workbench.enable", { name });
+    const deleted = m.resource === "todo" ? host.todoStatus === "ready" && !host.todos?.some(row => row.id === m.id)
+      : m.resource === "note" ? host.noteStatus === "ready" && !host.notes?.some(row => row.id === m.id)
+      : host.removedArtifacts?.has(m.id) || (host.artifactStatus === "ready" && !host.artifacts?.some(row => row.id === m.id));
+    if (deleted) return t("workbench.gone", { title: m.title });
+  }
+}
+
+function resourceError(error: unknown, target: HostState, owner: string, title: string) {
+  switch (errorCode(error)) {
+    case "PeerNotLinked": return t("workbench.link", { a: owner, b: target.name });
+    case "TargetOffline": return t("workbench.unreachable", { a: owner, b: target.name });
+    case "PluginUnavailable": return t("workbench.enable", { name: owner });
+    case "NotFound": return t("workbench.gone", { title });
+    case "PeerUnsupported": return t("workbench.upgrade", { name: owner });
+  }
+}
+
 /** 先记下要发的命令再发出，中途退出或断线后可以接着确认。 */
 function post(id: string, item: Queued, mode: "send" | "steer"): void {
-  if (item.attachments?.length && sessionHost(useApp.getState(), id)?.relayTier === "ordinary") {
-    // 创建对话的请求返回时也可能刚好降档。附件随原消息一起保留。
-    updateOutbox(id, box => ({ ...box, items: placeSent(box.items, item), paused: true }));
-    toastError(t("attach.ordinary"));
-    return;
-  }
+  const state = useApp.getState();
+  const host = sessionHost(state, id)!;
   const sent = commandFor(id, item, mode);
-  // 旧版本排队的长文字也不发，退回输入框让用户转成附件。
   if (isLongText(item.text)) return refused(id, item, sent, new RequestError({ type: "CommandError", code: "TooLarge", message: t("long.hint") }));
-  updateOutbox(id, (box) => ({ ...box, items: placeSent(box.items, { ...item, sent }) }));
-  if (mode === "send") updateSlice(id, (slice) => ({ ...slice, sending: true }));
+  const problem = item.attachments?.length && host.relayTier === "ordinary" ? t("attach.ordinary") : referenceProblem(state, id, item);
+  if (problem) return refused(id, item, sent, new Error(problem), problem);
+  updateOutbox(id, box => ({ ...box, items: placeSent(box.items, { ...item, sent }) }));
+  if (mode === "send") updateSlice(id, slice => ({ ...slice, sending: true }));
   void deliver(id, { ...item, sent }, sent);
 }
 
@@ -1789,12 +1891,20 @@ function partnerProblem(error: unknown): string | undefined {
 }
 
 /** 只有明确没收下的插话才能转为排队。送达不明时让用户核对后决定。 */
-function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: unknown): void {
+function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: unknown, problem?: string): void {
   const code = errorCode(error);
-  const reason = (sent.partners && partnerProblem(error)) ?? (sent.type === "SteerTurn" && code === "TurnBusy" ? t("queue.steerBusy")
+  const target = sessionHost(useApp.getState(), id)!;
+  const refs = sent.resourceReferences;
+  if (!problem && refs?.length) {
+    const state = useApp.getState();
+    const names = new Set(refs.flatMap(r => r.source ? [r.source.name] : []));
+    const name = names.size ? joinList([...names]) : oneComputer(state) ? t("update.local") : target.name;
+    problem = referenceProblem(state, id, item) ?? resourceError(error, target, name, joinList(refs.map(r => r.title)));
+  }
+  const reason = problem ?? (sent.partners && partnerProblem(error)) ?? (sent.type === "SteerTurn" && code === "TurnBusy" ? t("queue.steerBusy")
     : errorText(error, sessionPlace(useApp.getState(), id)));
   const busy = sent.type === "SendTurn" && (code === "TurnBusy" || code === "SessionBusy");
-  const uncertain = sent.type === "SteerTurn" &&
+  const uncertain = !problem && sent.type === "SteerTurn" &&
     (!(error instanceof RequestError) || code === "SteerUnconfirmed" || code === "InternalError");
   // 回答没被收下时再发也一样，退回去让用户重填。
   const unanswered = !!item.answers && ["NotPending", "NotFound", "InvalidArguments"].includes(code ?? "");
@@ -1815,13 +1925,13 @@ function refused(id: string, item: Queued, sent: SendTurn | SteerTurn, error: un
     return;
   }
   const { sent: _, direct: _direct, ...queued } = item;
-  const stop = sent.type === "SendTurn" && !busy;
+  const stop = !!problem || sent.type === "SendTurn" && !busy;
   updateOutbox(id, (box) => ({
     items: box.items.map((entry) => entry.id === item.id ? queued : entry),
     ...(box.paused || stop ? { paused: true } : {}),
   }));
   // 插话时这一轮刚好结束，接着当新的一轮发出，不必打扰用户。
-  if (sent.type === "SteerTurn" && code !== "TurnNotActive") toastError(t("queue.steerFailed"), reason);
+  if (!stop && sent.type === "SteerTurn" && code !== "TurnNotActive") toastError(t("queue.steerFailed"), reason);
   if (stop) toastError(t("queue.sendFailed"), reason);
   // 别的操作占着会话时不一定有轮次事件，稍后再试。
   if (busy) setTimeout(() => pump(id), 1000);
@@ -1863,9 +1973,13 @@ function pump(id: string): void {
   const ordinary = sessionHost(state, id)?.relayTier === "ordinary";
   // 降档时保留原请求和附件，等完整连接恢复再用同一个 ID 核对，不能改为只发文字。
   for (const item of box.items) {
-    if (item.sent && !inFlight.has(item.id) && !(ordinary && item.sent.attachments)) void deliver(id, item, item.sent);
+    const sent = item.sent;
+    if (!sent || inFlight.has(item.id) || ordinary && (sent.attachments || sent.resourceReferences)) continue;
+    const features = sessionHost(state, id)!.features;
+    if (sent.resourceReferences?.some(ref => !(ref.source ? features.resourceAccess : ref.kind === "artifact" ? features.artifacts : features.workbench))) continue;
+    void deliver(id, item, sent);
   }
-  if (box.paused || isBusy(slice) || box.items.some((item) => item.sent)) return;
+  if (box.paused || isBusy(slice) || box.items.some(item => item.sent)) return;
   const next = nextQueued(box, slice);
   if (!next || (ordinary && next.attachments?.length) || (slice.pendingRequests.length && !next.answers)) return;
   if (slice.lastTurn?.status === "completed") post(id, next, "send");

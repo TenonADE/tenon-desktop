@@ -1,5 +1,5 @@
 // 把会话条目整理成消息流要显示的行：连续的思考和工具合成一行步骤，轮次结束后附上改动文件和末行。
-import type { AgentMessageItem, DelegatedFrom, DelegationItem, ForkPoint, ReasoningItem, Session, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
+import type { ArtifactItem, AgentMessageItem, DelegatedFrom, DelegationItem, ForkPoint, ReasoningItem, Session, SessionItem, ToolItem, UserMessageItem } from "@tenonade/protocol";
 import { tenonToolName } from "./tenon-tools";
 import type { TurnEnd, TurnTime } from "./usage";
 
@@ -21,7 +21,7 @@ export type TurnEndItem = {
 };
 /** 这个对话从别的对话分出的地方。inHistory 表示它在展开的前文里，不再往上展开。 */
 export type ForkItem = { type: "fork"; id: string; inHistory: boolean; turnId?: undefined };
-export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem | DelegationItem> | StepsItem | ReplyItem | DelegationsItem | ChangesItem | TurnEndItem | ForkItem;
+export type ThreadItem = Exclude<SessionItem, StepItem | AgentMessageItem | DelegationItem | ArtifactItem> | (ArtifactItem & { preview: boolean }) | StepsItem | ReplyItem | DelegationsItem | ChangesItem | TurnEndItem | ForkItem;
 
 export const hasChanges = (item: SessionItem): item is ToolItem =>
   item.type === "tool" && item.status === "completed" && item.content.some((content) => content.type === "diff");
@@ -59,13 +59,32 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
   // 提问由回答卡片显示，不再列出对应的工具。MCP 表单的上级是实际调用的工具，照常列出。
   const asking = new Set<string>();
   const delegated = new Set<string>();
+  const artifactKey = (item: ArtifactItem) => JSON.stringify([item.deviceId, item.artifactId]);
+  const latest = new Map<string, ArtifactItem>();
+  const published = new Set<string>();
+  const unmatched = new Map<string, number>();
   for (const item of items) {
     if (item.type === "question" && !item.elicitation) asking.add(item.parentItemId);
     if (item.type === "delegation") delegated.add(item.delegation.id);
+    if (item.type === "artifact") {
+      if ((latest.get(artifactKey(item))?.version ?? 0) <= item.version) latest.set(artifactKey(item), item);
+      if (item.parentItemId) published.add(item.parentItemId);
+      else if (item.turnId) unmatched.set(item.turnId, (unmatched.get(item.turnId) ?? 0) + 1);
+    }
   }
 
   for (const item of items) {
     if (asking.has(item.id)) continue;
+    // 有些 Agent 没有回传父调用 ID，每张这样的卡片最多抵消同轮一次成功发布。
+    if (item.type === "tool" && item.status === "completed" &&
+        (item.title === "publish_artifact" || tenonToolName(item.title) === "publish_artifact")) {
+      if (published.has(item.id)) continue;
+      const count = item.turnId && unmatched.get(item.turnId);
+      if (item.turnId && count) {
+        unmatched.set(item.turnId, count - 1);
+        continue;
+      }
+    }
     // 委派卡片和调用按对话内的委派 ID 对应，失败的重试仍留在过程行。
     if (item.type === "tool" && item.status !== "failed" && tenonToolName(item.title) === "delegate") {
       const input = item.rawInput;
@@ -101,7 +120,9 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
       const last = out.at(-1);
       if (last?.type === "reply" && last.messages[0]!.turnId === item.turnId) last.messages.push(item);
       else out.push({ type: "reply", id: item.id, messages: [item] });
-    } else if (item.type !== "userMessage" || spokenText(item) || item.attachments) out.push(item);
+    } else if (item.type === "artifact") {
+      out.push({ ...item, preview: latest.get(artifactKey(item)) === item });
+    } else if (item.type !== "userMessage" || spokenText(item) || item.attachments || item.resourceReferences) out.push(item);
     else continue;
     // 不属于任何一轮的条目紧接在后面时，也算在这张卡里。
     if (turn && (item.turnId !== undefined || (turn.until === out.length - 1 && !APART.has(item.type)))) turn.until = out.length;
@@ -188,6 +209,6 @@ const same = (a: unknown, b: unknown) =>
 /** 每次整理都会产生新的行对象，用内容判断一行有没有变，没变的行不重新渲染。 */
 export function sameRow(a: ThreadItem, b: ThreadItem): boolean {
   if (a === b) return true;
-  if (a.type !== b.type || !["steps", "reply", "delegations", "changes", "turnEnd"].includes(a.type)) return false;
+  if (a.type !== b.type || !["artifact", "steps", "reply", "delegations", "changes", "turnEnd"].includes(a.type)) return false;
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => same(a[key as keyof ThreadItem], b[key as keyof ThreadItem]));
 }

@@ -14,17 +14,16 @@ import { fieldClass } from "@/components/ui/field";
 import { MenuTrigger } from "@/components/ui/menu";
 import { HostIcon, LocalMark, PeerProjectIcon, ProjectIcon } from "@/components/ui/place-icons";
 import { toastError, toastManager } from "@/components/ui/toast";
-import { Toggle } from "@/components/ui/toggle";
 import { useEscape } from "@/components/use-escape";
 import { t as translate, useT } from "@/i18n";
 import { imageUrl } from "@/lib/avatar-image";
 import { cn } from "@/lib/cn";
-import { bindableIds, bindingBlocked, manageProjects, pluginPurpose, pluginStatusLabel, superAgent, toggleBinding } from "@/lib/plugins";
+import { bindingBlocked, manageProjects, superAgent } from "@/lib/plugins";
 import { toggleRemote } from "@/lib/remote-projects";
 import { errorText, openSuperAgentSettings, renameSession, setAvatar, setPage, setSessionPlugins, setSuperAgentSettings } from "@/state/actions";
 import { leaveRoleDraft, ROLE_LIMIT, roleChanged, roleValue, setRoleDraft, useRoleDrafts } from "@/state/role-drafts";
 import { useShell } from "@/state/shell";
-import { pluginName, sessionPlace, supportsAvatar, useApp, useSessionAvatar, useSlice, type HostState } from "@/state/store";
+import { sessionPlace, supportsAvatar, useApp, useSessionAvatar, useSlice, type HostState } from "@/state/store";
 import { canRefreshContext, useUsageState } from "@/state/usage";
 import { DeleteDomoSection } from "./delete-domo-dialog";
 import { SettingsGroup, SettingsRow } from "./group";
@@ -225,13 +224,10 @@ function ManagedProjects({ id, host, online, bindings: { bound, blocked, disable
   );
 }
 
-/** 平时用不到的：记忆等插件、自动整理对话，和附加内容明细。 */
-function More({ id, host, online, bindings: { bound, blocked, disabled, change } }: { id: string; host: HostState; online: boolean; bindings: Bindings }) {
+/** 平时用不到的：自动整理对话，和附加内容明细。 */
+function More({ id, host, online }: { id: string; host: HostState; online: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const { plugins } = host;
-  const infos = new Map(plugins.map((plugin) => [plugin.manifest.id, plugin]));
-  const ids = bindableIds(plugins, bound).filter((item) => !infos.get(item)?.manifest.contributes.coordinator);
   const openTidy = () => {
     useShell.setState({ settings: "delegation", settingsHost: host.id, settingsDetail: undefined, tidyHost: host.id });
     setPage("settings");
@@ -245,18 +241,7 @@ function More({ id, host, online, bindings: { bound, blocked, disabled, change }
         <CaretRightIcon aria-hidden className={cn("size-icon-sm transition-transform", open && "rotate-90")} />{t("agent.more")}
       </button>
       {open && (
-        <SettingsGroup note={online ? blocked : undefined}>
-          {ids.map((item) => {
-            const info = infos.get(item);
-            return (
-              <Toggle
-                key={item} label={pluginName(plugins, item)}
-                description={!info ? t("agent.pluginMissing") : info.enabled ? pluginPurpose(info.manifest) : t("agent.pluginInactive", { status: pluginStatusLabel(info.status) })}
-                checked={bound.some(({ pluginId }) => pluginId === item)} disabled={disabled || !online}
-                onChange={(on) => void change(toggleBinding(bound, item, on))}
-              />
-            );
-          })}
+        <SettingsGroup>
           {host.features.contextRefresh && (
             <SettingsRow label={t("agent.tidy")} hint={t("agent.tidyDesc")}>
               <Button size="sm" onClick={openTidy}>{t("agent.tidyOpen")}<CaretRightIcon /></Button>
@@ -300,7 +285,7 @@ export function SuperAgentPage({ id, host }: { id: string; host: HostState }) {
           {avatarLocked && <p role="note" className="-mt-4 mb-6 px-1 text-meta text-fg-muted">{avatarLocked}</p>}
           <ManagedProjects id={id} host={host} online={online} bindings={bindings} />
           <RoleInstructions id={id} supported={supported} online={online} />
-          <More id={id} host={host} online={online} bindings={bindings} />
+          <More id={id} host={host} online={online} />
           <DeleteDomoSection id={id} host={host} online={online} />
         </div>
       </div>

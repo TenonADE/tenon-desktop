@@ -1,4 +1,5 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
+import { WorkbenchLink } from "../workbench-link";
 import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
@@ -183,6 +184,13 @@ function MessageBody({ item, text, hostId, at, variant }: {
       {!!item.attachments?.length && hostId && (
         <MessageAttachments hostId={hostId} attachments={item.attachments} align={card ? "start" : "end"} />
       )}
+      {item.resourceReferences?.map(({ pluginId, kind, id, title, source }) => (
+        <div key={JSON.stringify([pluginId, kind, source?.deviceId, id])} className={cn("flex min-w-0 rounded-md bg-card px-3 py-2 text-fg", card ? "max-w-full" : "tn-mine-width shadow-card")}>
+          {pluginId === "workbench" && hostId && (kind === "todo" || kind === "note" || kind === "artifact")
+            ? <WorkbenchLink hostId={hostId} deviceId={source?.deviceId} name={source?.name} kind={kind} id={id} title={title} card={kind !== "artifact"} />
+            : <span className="truncate text-meta">@{title}</span>}
+        </div>
+      ))}
       {hasBody && (
         <div data-reveal={item.id} className={card ? "w-full" : "tn-mine-width"}>
           <div className={cn(
@@ -220,7 +228,7 @@ export function MessageEntry({ item, sessionId, wrapCard = node => node }: {
   const at = useSlice(sessionId, (slice) => sentAt(item, slice.items, slice.turnTimes));
   const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
-  const hasCardBody = !!(text || item.references?.length || item.remoteReferences?.length || (item.attachments?.length && hostId));
+  const hasCardBody = !!(text || item.references?.length || item.remoteReferences?.length || item.resourceReferences?.length || (item.attachments?.length && hostId));
   const cardBody = hasCardBody ? <MessageBody item={item} text={text} hostId={hostId} variant="card" /> : undefined;
   const incoming = pluginWake ? <PluginWake sessionId={sessionId} item={item} wake={pluginWake}>{cardBody}</PluginWake>
     : origin && !followUp ? <ChatInput origin={origin} sessionId={sessionId} hostId={hostId}>{cardBody}</ChatInput>

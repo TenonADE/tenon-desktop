@@ -1,9 +1,11 @@
 // 条目注册表：消息流的行类型 → 渲染组件。新增行类型时在这里登记。
 import { memo, type ComponentType, type ReactNode } from "react";
+import { WorkbenchEvent } from "./workbench-event";
 import { useT } from "@/i18n";
 import { dayText } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { sameRow, type ThreadItem } from "@/lib/group-timeline";
+import { ArtifactCard } from "./artifact-card";
 import { ApprovalRow } from "./approval-card";
 import { ChangesRow } from "./changes-card";
 import { ContextRefreshCard } from "./context-refresh";
@@ -22,6 +24,10 @@ import { ErrorCard, TurnEnd } from "./turn-end";
 type EntryProps<K extends ThreadItem["type"]> = { item: Extract<ThreadItem, { type: K }>; sessionId: string; live?: boolean | undefined };
 
 const entryRegistry: { [K in Exclude<ThreadItem["type"], "turnEnd" | "userMessage">]: ComponentType<EntryProps<K>> } = {
+  artifact: ArtifactCard,
+  todosCreated: WorkbenchEvent,
+  todoCompleted: WorkbenchEvent,
+  noteSaved: WorkbenchEvent,
   reply: ReplyEntry,
   steps: StepsRow,
   changes: ChangesRow,
@@ -51,7 +57,7 @@ function gapClass(type: ThreadItem["type"], previous: ThreadItem["type"]): strin
 }
 
 /** 自带底色的块贴着卡片边缘时，与四边等距；文字行自带行高，少留一些。 */
-const BLOCK: ReadonlySet<ThreadItem["type"]> = new Set(["changes", "subagent", "delegations", "error", "topicProposal", "topicResult", "contextRefresh", "handoff"]);
+const BLOCK: ReadonlySet<ThreadItem["type"]> = new Set(["artifact", "changes", "subagent", "delegations", "error", "topicProposal", "topicResult", "contextRefresh", "handoff"]);
 
 export interface RowPlace {
   /** 卡片里的上一行，undefined 表示它是卡片的第一行。 */

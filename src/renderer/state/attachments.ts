@@ -173,6 +173,7 @@ export function attachInput(key: string): void {
   if (!input || !attachText(key, input.text)) return;
   let text = "";
   const mentions = input.mentions.map(mention => {
+    if (mention.card) return mention;
     const start = text.length;
     text += `@${mention.title} `;
     return { ...mention, start };

@@ -9,15 +9,13 @@ import { DialogClose, DialogPopup } from "@/components/ui/dialog";
 import { inputContent, inputRow } from "@/components/ui/field";
 import { AvatarFace, objectImage } from "@/components/ui/place-icons";
 import { Segmented } from "@/components/ui/segmented";
-import { Toggle } from "@/components/ui/toggle";
 import { localized, useT } from "@/i18n";
 import { encodeAvatar, imageUrl } from "@/lib/avatar-image";
 import { RequestError } from "@/lib/client";
-import { isCoordinator, pluginPurpose } from "@/lib/plugins";
 import { avatarColor, folderName, initials } from "@/lib/project-avatar";
 import { graphemes } from "@/lib/text";
-import { addProject, errorText, previewProject, setPluginEnabled, updateDisplay } from "@/state/actions";
-import { displayLocked, LOCAL_HOST, type HostState } from "@/state/store";
+import { addProject, errorText, previewProject, updateDisplay } from "@/state/actions";
+import { displayLocked, type HostState } from "@/state/store";
 import { ImageBackground, LetterBackground, ShapePicker } from "./project-background";
 import { preparePhoto, ProjectCrop, usePhotoPreview, useSavedPhoto, type ProjectPhoto } from "./project-photo";
 
@@ -54,39 +52,12 @@ function Choice({ label, on, onPick, children }: { label: string; on: boolean; o
   );
 }
 
-/** 能对一个项目生效的插件：给对话提供工具或说明的，Domo 除外。 */
-const projectPlugins = ({ features, plugins }: HostState) => !features.projectPlugins || !features.plugins ? []
-  : plugins.filter((plugin) => !plugin.manifest.activation && !isCoordinator(plugin));
-
-/** 记忆等插件，打开后对这个项目的所有对话生效。 */
-export function ProjectPlugins({ host, value, onChange }: { host: HostState; value: string[]; onChange(pluginIds: string[]): void }) {
-  const t = useT();
-  const plugins = projectPlugins(host);
-  if (!plugins.length) return null;
-  return (
-    <div className="mt-4 rounded-lg bg-sunken px-3 py-0.5">
-      {plugins.map(({ manifest: plugin, enabled, builtin, autoBind }) => {
-        // 其他电脑上只能启用内置插件。
-        const startable = enabled || builtin || host.id === LOCAL_HOST;
-        return (
-          <Toggle
-            key={plugin.id} label={localized(plugin.name)}
-            description={autoBind ? t("project.pluginEverywhere") : startable ? pluginPurpose(plugin) : t("project.pluginOff")}
-            checked={autoBind || value.includes(plugin.id)} disabled={autoBind || !startable}
-            onChange={(on) => onChange(on ? [...value, plugin.id] : value.filter((id) => id !== plugin.id))}
-          />
-        );
-      })}
-    </div>
-  );
-}
-
 export function EditProject({ host, project, setup, onDone }: {
   host: HostState; project: Project; setup?: { preview: ProjectPreview; back(): void }; onDone(): void;
 }) {
   const t = useT();
   // 只记改过的项，没改的随其他端的修改更新。
-  const [edits, setEdits] = useState<{ name?: string; look?: Look; pluginIds?: string[] } & Pick<ProjectSettings, "avatarShape" | "letterColor">>({});
+  const [edits, setEdits] = useState<{ name?: string; look?: Look } & Pick<ProjectSettings, "avatarShape" | "letterColor">>({});
   const [choosing, setChoosing] = useState(true);
   const [tab, setTab] = useState<Panel>();
   const [candidates, setCandidates] = useState(setup?.preview.candidates);
@@ -98,8 +69,6 @@ export function EditProject({ host, project, setup, onDone }: {
   // 旧版本会忽略 avatar 却回答成功，不能发。
   const rich = !!host.features.projectAvatars;
 
-  const plugins = projectPlugins(host);
-  const pluginIds = edits.pluginIds ?? project.pluginIds?.filter((id) => plugins.some((plugin) => plugin.manifest.id === id)) ?? [];
 
   const saved = project.avatar?.type === "image" ? host.avatars[project.avatar.id] : undefined;
   const look = edits.look ?? lookOf(project, saved);
@@ -187,11 +156,7 @@ export function EditProject({ host, project, setup, onDone }: {
         ...(shape !== savedShape && { avatarShape: shape }),
         ...(edits.letterColor !== undefined && letterColor !== project.letterColor && { letterColor: edits.letterColor }),
         ...(!setup && edits.look && original && canInspect && { expectedAvatarId: original.id }),
-        ...(edits.pluginIds && { pluginIds }),
       };
-      // 给项目打开就是要用，还停用着的一起启用。
-      const stopped = edits.pluginIds ? plugins.filter((plugin) => !plugin.enabled && pluginIds.includes(plugin.manifest.id)) : [];
-      for (const plugin of stopped) await setPluginEnabled(host.id, plugin.manifest.id, true);
       if (setup) await addProject(host.id, project.path, update);
       else if (Object.keys(update).length) await updateDisplay(host.id, project.id, update);
       onDone();
@@ -323,7 +288,6 @@ export function EditProject({ host, project, setup, onDone }: {
             {picker.input}
             {picker.error && <p role="alert" className="mb-2 text-meta text-status-error">{picker.error}</p>}
             {choosing && !rich && !locked && <p role="note" className="text-meta text-fg-muted">{t("project.outdated")}</p>}
-            <ProjectPlugins host={host} value={pluginIds} onChange={(next) => setEdits({ ...edits, pluginIds: next })} />
           </fieldset>
           {(imageChanged || failed) && <p role="alert" className="mt-3 text-meta text-status-error">{imageChanged ? t("project.imageChanged") : failed}</p>}
           <div className="mt-5 flex items-center gap-2">

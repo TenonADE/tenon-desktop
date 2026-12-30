@@ -1,5 +1,5 @@
 // 右侧边栏：插件和 HTML 运行标签共用开合、宽度和最大化。
-import { ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
+import { NotePencilIcon, ArrowLeftIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, CaretDownIcon, PlusIcon, SidebarSimpleIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,7 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
   const t = useT();
   const plugin = useApp((state) => state.hosts[place.hostId]?.plugins.find((item) => item.manifest.id === tab.pluginId));
   const own = usePanels((state) => state.badges[tab.id]);
-  const artifact = tab.entryPath !== undefined;
+  const artifact = tab.pluginId === undefined;
   const badge = useViewBadge(place.hostId, artifact ? undefined : { pluginId: tab.pluginId, viewId: tab.viewId, ...panelContext(place, tab) }) ?? own;
   const panel = artifact ? undefined : panelOf(plugin, tab.viewId);
   const title = artifact ? tab.title : tab.title || (panel ? localized(panel.title) : tab.viewId);
@@ -79,7 +79,7 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
         onAuxClick={(event) => { if (event.button === 1) onClose(title); }}
         className="flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {artifact && <PanelIcon name="play" className="size-icon shrink-0" />}
+        {"noteId" in tab ? <NotePencilIcon className="size-icon shrink-0" /> : artifact && <PanelIcon name="play" className="size-icon shrink-0" />}
         {panel && <PanelIcon name={panel.icon} className="size-icon shrink-0" />}
         <span className="truncate">{title}</span>
         {badge && <span className="shrink-0 rounded-full bg-hover px-1.5 text-meta text-fg-muted tabular-nums">{badge}</span>}
@@ -231,7 +231,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
             key={tab.id} role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
             className={cn("absolute inset-0 flex flex-col", tab.id !== active && "hidden")}
           >
-            {tab.entryPath === undefined && <ProjectBar place={place} tab={tab} onSwitch={(projectId) => close(tab, tab.title ?? tab.viewId, () => switchProject(place, tab, projectId))} />}
+            {tab.pluginId !== undefined && <ProjectBar place={place} tab={tab} onSwitch={(projectId) => close(tab, tab.title ?? tab.viewId, () => switchProject(place, tab, projectId))} />}
             <div className="relative min-h-0 flex-1"><PanelBody
               tab={tab} place={place} find="panels" hidden={hidden || tab.id !== active}
               onUpdate={({ badge, ...change }) => {

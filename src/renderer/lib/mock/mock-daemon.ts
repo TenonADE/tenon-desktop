@@ -1,5 +1,6 @@
 // 渲染层内的模拟 daemon：按协议收发 NDJSON 行，实现握手、请求、带 cursor 的事件流、
 // Credit 背压和快照。界面开发（TENON_MOCK=1）和协议客户端测试都用它。
+import { demoArticle, notePhoto, noteSummary } from "./workbench-demo";
 import { sameFolder } from "../sidebar-groups";
 import {
   applyItemDelta,
@@ -9,6 +10,8 @@ import {
   PROTOCOL_VERSIONS,
   sessionConfigError,
   unattendedDecision,
+  type ArtifactDetail, type ResourceReference,
+  type TodoSummary, type NoteSummary, type NoteDetail, type NotePreview,
   type ActivitySummary,
   type AnswerQuestion,
   type SkipQuestion,
@@ -140,7 +143,14 @@ interface Stream {
   queue: SessionEvent[];
 }
 
+function artifactSummary(detail: ArtifactDetail) {
+  const { versions: _, ...summary } = detail;
+  return summary;
+}
+
 interface Connection {
+  workbench?: boolean;
+  artifacts?: boolean;
   handlers: TransportHandlers;
   streams: Map<string, Stream>;
   open: boolean;
@@ -262,6 +272,12 @@ export class MockDaemon {
   private trustedClients: TrustedClient[] = [{
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
+  readonly notes = new Map<string, NoteDetail>();
+  private readonly drafts = new Map<string, NoteDetail>();
+  readonly resourcePeers = new Map<string, MockDaemon>();
+  readonly todos = new Map<string, TodoSummary>();
+  readonly artifacts = new Map<string, ArtifactDetail>();
+  readonly artifactFiles = new Map<string, Uint8Array>();
   readonly plugins = new Map<string, PluginInfo>();
   /** 开始这些标题的提议时先失败一次，值为原因。 */
   readonly topicFailures = new Map<string, string>();
@@ -510,6 +526,43 @@ export class MockDaemon {
     return runtime;
   }
 
+  setNote(noteId: string, detail?: NoteDetail) {
+    if (detail) this.notes.set(noteId, detail);
+    else this.notes.delete(noteId);
+    const note = detail && noteSummary(detail);
+    for (const connection of this.connections) {
+      if (connection.workbench) this.deliver(connection, { type: "NoteUpdated", noteId, note });
+    }
+    for (const todo of this.todos.values()) {
+      if (todo.note?.id === noteId && !todo.note.deviceId && todo.note.title !== note?.title) {
+        this.setTodo(todo.id, { ...todo, note: note && { id: noteId, title: note.title } });
+      }
+    }
+  }
+
+  private linkedNote(id: string): Pick<NoteSummary, "id" | "title"> {
+    const note = this.notes.get(id);
+    if (!note) throw commandError("NotFound", "笔记不存在");
+    return { id, title: note.title };
+  }
+
+  setTodo(todoId: string, todo?: TodoSummary) {
+    if (todo) this.todos.set(todoId, todo);
+    else this.todos.delete(todoId);
+    for (const connection of this.connections) {
+      if (connection.workbench) this.deliver(connection, { type: "TodoUpdated", todoId, todo });
+    }
+  }
+
+  setArtifact(artifactId: string, artifact?: ArtifactDetail) {
+    if (artifact) this.artifacts.set(artifactId, artifact);
+    else this.artifacts.delete(artifactId);
+    for (const connection of this.connections) {
+      if (connection.artifacts) this.deliver(connection, { type: "ArtifactUpdated", artifactId,
+        ...(artifact && { artifact: artifactSummary(artifact) }) });
+    }
+  }
+
   /** 替换或移除（plugin 省略）一个插件，推给已订阅插件列表的连接。 */
   setPlugin(pluginId: string, plugin?: PluginInfo): PluginInfo | undefined {
     if (plugin) this.plugins.set(pluginId, plugin);
@@ -532,14 +585,6 @@ export class MockDaemon {
 
   private coordinates(bindings: SessionPlugin[] = []): boolean {
     return bindings.some(({ pluginId }) => this.plugins.get(pluginId)?.manifest.contributes.coordinator);
-  }
-
-  /** 任务成为总管时为它打开内置记忆，不改“对所有任务生效”。 */
-  private withMemory(bindings: SessionPlugin[]): SessionPlugin[] {
-    const memory = this.plugins.get("memory");
-    if (!memory?.builtin || !this.coordinates(bindings)) return bindings;
-    if (!memory.enabled) this.setPlugin("memory", { ...memory, enabled: true, status: "running" });
-    return bindings.some(({ pluginId }) => pluginId === "memory") ? bindings : [...bindings, { pluginId: "memory" }];
   }
 
   plugin(id: string): PluginInfo {
@@ -586,17 +631,58 @@ export class MockDaemon {
     this.append(sessionId, { type: "RunStarted", run: s.run });
   }
 
+  resourceOwner({ kind, id, source }: ResourceReference): MockDaemon {
+    if (!source) return this;
+    const owner = this.resourcePeers.get(source.deviceId);
+    if (!owner) throw commandError("PeerNotLinked", "还没添加电脑");
+    if (!owner.online) throw commandError("TargetOffline", "电脑之间连不上");
+    if (!owner.plugins.get("workbench")?.enabled) throw commandError("PluginUnavailable", "工作台已关闭");
+    if (!(kind === "todo" ? owner.todos : kind === "note" ? owner.notes : owner.artifacts).has(id)) throw commandError("NotFound", "引用不存在");
+    return owner;
+  }
+
+  private checkReferences(refs: Turn["resourceReferences"]) {
+    for (const ref of refs ?? []) {
+      if (ref.pluginId !== "workbench") continue;
+      const owner = this.resourceOwner(ref);
+      if (ref.kind === "todo" && !owner.todos.has(ref.id) || ref.kind === "note" && !owner.notes.has(ref.id)) throw commandError("NotFound", "引用不存在");
+      if (ref.start && owner.todos.get(ref.id)?.status === "completed") throw commandError("InvalidArguments", "待办已完成");
+    }
+  }
+
+  private useResources(session: Session, refs: Turn["resourceReferences"]) {
+    const project = this.projects.find(p => p.id === session.projectId && p.kind !== "scratch");
+    const deviceId = this.device?.id ?? "dev-local";
+    const usedAt = Date.now();
+    for (const ref of refs ?? []) {
+      if (ref.pluginId !== "workbench") continue;
+      const recent = { deviceId, sessionId: session.id, title: session.title ?? ref.title, usedAt };
+      const sessions = (item: TodoSummary | NoteSummary) => [recent, ...item.sessions.filter(s => s.sessionId !== session.id || s.deviceId !== deviceId)].slice(0, 128);
+      const owner = this.resourceOwner(ref);
+      const todo = ref.kind === "todo" && owner.todos.get(ref.id);
+      if (todo && ref.start) owner.setTodo(ref.id, { ...todo, sessions: sessions(todo), updatedAt: usedAt,
+        status: "inProgress", projectId: ref.source ? todo.projectId : todo.projectId ?? project?.id });
+      const note = ref.kind === "note" && owner.notes.get(ref.id);
+      if (note) {
+        const projects = !project || note.projects.some(p => p.projectId === project.id && p.deviceId === deviceId) ?
+          note.projects : [...note.projects, { deviceId, projectId: project.id, name: project.name }];
+        owner.setNote(ref.id, { ...note, sessions: sessions(note), projects, updatedAt: usedAt });
+      }
+    }
+  }
+
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
   startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
     attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string,
-    answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"]): { turn: Turn; signal: AbortSignal } {
+    answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"], resourceReferences?: Turn["resourceReferences"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
+    this.checkReferences(resourceReferences);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
     this.unarchive(sessionId);
     if (!s.session.title && !s.session.titleSource) {
       // 和真实 daemon 一样，取第一行的前 40 个字。
-      this.update(sessionId, { ...s.session, title: text.trimStart().match(/^.{1,40}/u)?.[0].trimEnd() ?? attachments?.[0].name, titleSource: "prompt" });
+      this.update(sessionId, { ...s.session, title: text.trimStart().match(/^.{1,40}/u)?.[0].trimEnd() ?? attachments?.[0].name ?? resourceReferences?.[0].title, titleSource: "prompt" });
     }
     const turn: Turn = {
       type: "Turn",
@@ -604,7 +690,7 @@ export class MockDaemon {
       runId: s.run!.id,
       text,
       config: config ?? s.session.config,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(replyFrom && { replyFrom }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(replyFrom && { replyFrom }),
       status: "running",
       // 预先写好的历史瞬间播完，不记时间。
       ...(autoplay && { startedAt: Date.now() }),
@@ -612,8 +698,9 @@ export class MockDaemon {
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
       type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
     } });
+    if (resourceReferences) this.useResources(s.session, resourceReferences);
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
     return { turn, signal };
@@ -623,6 +710,8 @@ export class MockDaemon {
   endTurn(sessionId: string, turnId: string, status: EndStatus, reason?: string, error?: TurnError): void {
     const s = this.must(sessionId);
     const timed = s.activeTurn?.id === turnId && s.activeTurn.startedAt !== undefined;
+    // 停掉还在播放的回复，免得继续写进已经结束的条目。
+    if (s.activeTurn?.id === turnId) s.activeTurn.abort.abort();
     for (const item of itemsOf(s.log)) {
       // 委派卡片的状态跟随受托会话，提问卡等用户的下一句话，都不随发起轮结束。
       if (item.turnId !== turnId || item.type === "delegation" || item.type === "questionBatch") continue;
@@ -776,7 +865,7 @@ export class MockDaemon {
       this.append(sessionId, { type: "ItemUpdated", item: { ...card, topics } });
       this.startTurn(session.id, topic.message, undefined, true, undefined, undefined, undefined, sessionId);
     } else if (message) {
-      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences, undefined, undefined, partners);
+      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences, undefined, undefined, partners, message.resourceReferences);
     }
     return this.must(session.id).session;
   }
@@ -1085,6 +1174,8 @@ export class MockDaemon {
     if (!connection.greeted) {
       if (message.type !== "Hello") return;
       connection.greeted = true;
+      connection.workbench = !!message.features?.workbench && !!this.options.features?.workbench && this.options.relayTier !== "ordinary";
+      connection.artifacts = !!message.features?.artifacts && !!this.options.features?.artifacts && this.options.relayTier !== "ordinary";
       connection.activity = !!message.features?.sessionActivity && !!this.options.features?.sessionActivity;
       connection.deletion = !!message.features?.sessionDeletion && !!this.options.features?.sessionDeletion;
       this.deliver(connection, {
@@ -1485,7 +1576,7 @@ export class MockDaemon {
           canDelegate: command.canDelegate ?? true,
           ...(command.unattended ? { unattended: true } : {}),
           ...(command.title ? { title: command.title, titleSource: "user" as const } : {}),
-          ...(command.plugins ? { plugins: this.managed(projectId, this.withMemory(command.plugins)) } : {}),
+          ...(command.plugins ? { plugins: this.managed(projectId, command.plugins) } : {}),
           ...(command.remote ? { remote: command.remote } : {}),
           config: command.config ?? {},
         }, command.delegationTools ?? true);
@@ -1590,6 +1681,141 @@ export class MockDaemon {
         this.files.set(id, file);
         return { type: "AttachmentUpload", received: file.received, attachment: file.attachment };
       }
+      case "ListNotes": {
+        const start = Number(command.cursor ?? 0);
+        const end = start + 3;
+        return { type: "NoteList", notes: [...this.notes.values()].slice(start, end).map(noteSummary),
+          ...(end < this.notes.size && { nextCursor: String(end) }) };
+      }
+      case "FetchNote": {
+        const { url } = command;
+        const method = command.method ?? (/^https?:\/\/(x|twitter)\.com\//i.test(url) ? "firecrawl" : "local");
+        return new Promise<NotePreview>((resolve, reject) => setTimeout(() => {
+          const path = new URL(url).pathname;
+          if (path.startsWith("/members") || path === "/login") return reject(commandError("NoteLoginRequired", "需要登录"));
+          if (path === "/empty" && method === "local") return reject(commandError("NoteNoContent", "没有正文"));
+          if (path === "/unreachable") return reject(commandError("NoteUnreachable", "打不开"));
+          if (path === "/firecrawl" && command.method !== "local") return reject(commandError("FirecrawlNotConfigured", "Firecrawl 未设置"));
+          const draftId = this.id("draft");
+          const article = demoArticle(draftId, url, Date.now());
+          this.drafts.set(draftId, article);
+          const { title, summary, site, author, publishedDate, imageCount, coverPath } = article;
+          resolve({ type: "NotePreview", draftId, method, title, summary, site, author, publishedDate, imageCount, coverPath });
+        }, 450));
+      }
+      case "GetNote": {
+        const note = this.notes.get(command.noteId);
+        if (!note) throw commandError("NotFound", "笔记不存在");
+        return { type: "NoteDetailResult", note };
+      }
+      case "SaveNote": {
+        const { noteId, draftId, projects = [], url, markdown = "" } = command;
+        const existing = this.notes.get(noteId);
+        if (existing) return { type: "NoteResult", note: noteSummary(existing) };
+        const draft = draftId ? this.drafts.get(draftId) : undefined;
+        if (draftId && !draft) throw commandError("NotFound", "抓取结果已过期");
+        const now = Date.now();
+        const title = command.title ?? draft?.title ?? Array.from(markdown.trim().split("\n")[0] || url!).slice(0, 200).join("");
+        const note: NoteDetail = { kind: markdown ? "markdown" : "url", markdown, url, imageCount: 0,
+          totalBytes: new TextEncoder().encode(markdown).length, sessions: [], ...draft, id: noteId, title, projects,
+          createdAt: now, updatedAt: now };
+        if (draftId) this.drafts.delete(draftId);
+        this.setNote(noteId, note);
+        return { type: "NoteResult", note: noteSummary(note) };
+      }
+      case "UpdateNote": {
+        const { noteId, title, projects, markdown } = command;
+        const old = this.notes.get(noteId);
+        if (!old) throw commandError("NotFound", "笔记不存在");
+        const note = { ...old, title: title ?? old.title, projects: projects ?? old.projects, updatedAt: Date.now() };
+        if (markdown !== undefined) {
+          if (note.kind === "url") note.kind = "markdown";
+          note.markdown = markdown;
+          note.summary = undefined;
+          note.totalBytes = new TextEncoder().encode(markdown).length + note.imageCount * notePhoto.length;
+        }
+        this.setNote(noteId, note);
+        return { type: "NoteResult", note: noteSummary(note) };
+      }
+      case "DeleteNote":
+        this.setNote(command.noteId);
+        return { type: "Ok" };
+      case "GetTodo": {
+        const todo = this.todos.get(command.todoId);
+        if (!todo) throw commandError("NotFound", "待办不存在");
+        return { type: "TodoResult", todo };
+      }
+      case "ImportTodo": {
+        const { todo } = command;
+        const previous = this.todos.get(todo.id);
+        if (previous) return { type: "TodoResult", todo: previous };
+        if (!this.projects.some(p => p.id === todo.projectId)) throw commandError("NotFound", "项目不存在");
+        this.setTodo(todo.id, todo);
+        return { type: "TodoResult", todo };
+      }
+      case "ListTodos": {
+        const start = Number(command.cursor ?? 0);
+        const end = start + 5;
+        return { type: "TodoList", todos: [...this.todos.values()].slice(start, end),
+          ...(end < this.todos.size && { nextCursor: String(end) }) };
+      }
+      case "CreateTodo": {
+        const { todoId, title, description, projectId, quadrant, dueDate } = command;
+        const existing = this.todos.get(todoId);
+        if (existing) return { type: "TodoResult", todo: existing };
+        const now = Date.now();
+        const todo: TodoSummary = { id: todoId, title, note: command.noteId ? this.linkedNote(command.noteId) : undefined, description, projectId, quadrant, dueDate, status: "pending",
+          sessions: [], createdAt: now, updatedAt: now };
+        this.setTodo(todoId, todo);
+        return { type: "TodoResult", todo };
+      }
+      case "UpdateTodo": {
+        const old = this.todos.get(command.todoId);
+        if (!old) throw commandError("NotFound", "待办不存在");
+        const todo = { ...old, updatedAt: Date.now() };
+        for (const key of ["description", "projectId", "dueDate"] as const) {
+          if (command[key] !== undefined) todo[key] = command[key] ?? undefined;
+        }
+        if (command.title !== undefined) todo.title = command.title;
+        if (command.noteId !== undefined) todo.note = command.noteId ? this.linkedNote(command.noteId) : undefined;
+        if (command.quadrant !== undefined) todo.quadrant = command.quadrant ?? undefined;
+        if (command.status) {
+          todo.status = command.status;
+          todo.completedAt = todo.status === "completed" ? todo.updatedAt : undefined;
+        }
+        this.setTodo(todo.id, todo);
+        return { type: "TodoResult", todo };
+      }
+      case "DeleteTodo":
+        this.setTodo(command.todoId);
+        return { type: "Ok" };
+      case "ListArtifacts": {
+        const artifacts = [...this.artifacts.values()].filter(a => (!command.projectId || command.projectId === a.projectId) &&
+          (!command.sessionId || command.sessionId === a.sourceSessionId) && (!command.query || a.title.includes(command.query)));
+        return { type: "ArtifactList", artifacts: artifacts.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, command.limit).map(artifactSummary) };
+      }
+      case "GetArtifact": {
+        const artifact = this.artifacts.get(command.artifactId);
+        if (!artifact) throw commandError("NotFound", "产物不存在");
+        return { type: "ArtifactDetailResult", artifact };
+      }
+      case "DeleteArtifact":
+        this.setArtifact(command.artifactId);
+        return { type: "Ok" };
+      case "ReadArtifactFile": {
+        const { artifactId, artifactVersion, path, offset = 0 } = command;
+        if (command.source === "note") {
+          const note = command.noteId ? this.notes.get(command.noteId) : this.drafts.get(command.draftId!);
+          if (!note || path !== note.coverPath) throw commandError("NotFound", "图片不存在");
+          return { type: "ArtifactFileData", version: digestOf(path), mimeType: "image/jpeg", size: notePhoto.length, offset,
+            data: encodeBytes(notePhoto.subarray(offset, offset + CHUNK)) };
+        }
+        const key = [artifactId, artifactVersion, path].join("/");
+        const bytes = artifactId && this.artifacts.has(artifactId) && this.artifactFiles.get(key);
+        if (!bytes) throw commandError("NotFound", "文件不存在");
+        return { type: "ArtifactFileData", version: digestOf(key), mimeType: path.endsWith(".html") ? "text/html" : "application/octet-stream",
+          size: bytes.length, offset, data: encodeBytes(bytes.subarray(offset, offset + CHUNK)) };
+      }
       case "ReadAttachment": {
         const { bytes, attachment } = this.file(command.attachmentId);
         const offset = command.offset ?? 0;
@@ -1604,7 +1830,7 @@ export class MockDaemon {
         const attachments = this.attached(s.session, command.attachments);
         const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers, command.skipQuestions);
         if (command.config || s.session.snoozedUntil) this.update(command.sessionId, { ...s.session, ...(command.config ? { config: command.config } : {}), snoozedUntil: undefined });
-        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo, partners).turn;
+        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo, partners, command.resourceReferences).turn;
       }
       case "DecideDelegation": {
         const { sessionId, delegationId, decision } = command;
@@ -1624,7 +1850,6 @@ export class MockDaemon {
       case "CancelTurn": {
         const s = this.must(command.sessionId);
         if (s.activeTurn?.id !== command.turnId) throw new Error("这一轮已经结束");
-        s.activeTurn.abort.abort();
         this.endTurn(command.sessionId, command.turnId, "cancelled", "用户停止");
         return { type: "Ok" };
       }
@@ -1633,15 +1858,17 @@ export class MockDaemon {
       case "SkipQuestion":
         return this.answer(command);
       case "SteerTurn": {
-        const { sessionId, turnId, references, remoteReferences } = command;
+        const { sessionId, turnId, references, remoteReferences, resourceReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
+        this.checkReferences(resourceReferences);
         const partners = this.mentioned(command.partners);
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
         const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers, command.skipQuestions);
         this.append(sessionId, { type: "ItemAdded", item: {
           type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
-          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
+          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
         } });
+        if (resourceReferences) this.useResources(this.must(sessionId).session, resourceReferences);
         return { type: "Ok" };
       }
       case "Subscribe": {
