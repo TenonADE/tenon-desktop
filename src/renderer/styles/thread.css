@@ -91,7 +91,7 @@
 
 /* 对话页和外观预览共用。只去掉卡片内边距，保留同一轮各段的间距。 */
 [data-reply-cards="false"] .tn-conversation {
-  background: var(--tn-wall-veil);
+  --wall-overlay: linear-gradient(var(--tn-wall-veil) 0 0);
 
   header:has(.tn-heading) {
     border-bottom: 1px solid var(--tn-border-subtle);
@@ -193,32 +193,41 @@
   background: transparent;
 }
 
-/* 上下边缘渐隐，滚到头的那一边不渐隐。 */
-@property --tn-fade-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 28px;
-}
-@property --tn-fade-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 28px;
+/* 渐隐条与对话区的压印都按窗口对齐，侧栏伸缩时图案连续。 */
+main.tn-conversation {
+  background-attachment: fixed;
 }
 .tn-feed {
-  mask: linear-gradient(transparent, #000 var(--tn-fade-start) calc(100% - var(--tn-fade-end)), transparent);
-  transition:
-    --tn-fade-start var(--tn-duration-base),
-    --tn-fade-end var(--tn-duration-base);
-}
-.tn-feed[data-start] {
-  --tn-fade-start: 0px;
-}
-.tn-feed[data-end] {
-  --tn-fade-end: 0px;
-}
-/* 旁边有概览时，消息流铺到概览下面，滚动条仍在主区右边缘。 */
-.tn-feed {
+  position: relative;
+  /* 让渐隐条留在消息流内，右侧概览和回到底部按钮仍在上层。 */
+  z-index: 0;
+  /* 消息流铺到概览下面，滚动条仍在主区右边缘。 */
   margin-right: calc(-1 * var(--tn-aside, 0px));
+}
+/* 只在上下边缘绘制背景，避免给整块滚动列表做遮罩。 */
+.tn-feed::before,
+.tn-feed::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  height: min(28px, 50%);
+  pointer-events: none;
+  background: var(--wall-overlay), var(--wall-background);
+  background-attachment: fixed;
+  transition: height var(--tn-duration-base);
+}
+.tn-feed::before {
+  top: 0;
+  mask: linear-gradient(#000, transparent);
+}
+.tn-feed::after {
+  bottom: 0;
+  mask: linear-gradient(transparent, #000);
+}
+.tn-feed[data-start]::before,
+.tn-feed[data-end]::after {
+  height: 0;
 }
 .tn-feed > * {
   padding-right: var(--tn-aside, 0px);
