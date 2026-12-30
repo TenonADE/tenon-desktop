@@ -22,17 +22,23 @@ export function placeImageLinks(node: Nodes) {
     links.length = 0;
     continued = false;
   }
-  for (const child of node.children) {
+  function scan(child: ElementContent) {
+    if (child.type === "element" && ["strong", "em", "del"].includes(child.tagName)) {
+      child.children.forEach(scan);
+      return;
+    }
     const anchor = child.type === "element" && child.tagName === "a";
     const nested = anchor && child.children.some(part => part.type === "element" && part.tagName === "img");
     if (anchor && !nested && imagePath(String(child.properties.href))) {
       links.push(child);
-    } else if (nested || (child.type === "element" && ["br", "img", "ol", "ul", "p"].includes(child.tagName)) ||
-        (child.type === "text" && child.value.startsWith("\n"))) {
+    } else if (nested || (child.type === "element" && ["br", "img", "ol", "ul", "p"].includes(child.tagName))) {
       flush();
     } else if (links.length && (child.type !== "text" || child.value.trim())) {
       continued = true;
     }
+  }
+  for (const child of node.children) {
+    scan(child);
     children.push(child);
   }
   flush();

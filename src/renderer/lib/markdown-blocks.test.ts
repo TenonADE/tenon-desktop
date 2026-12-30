@@ -23,6 +23,18 @@ describe("句中的图片链接", () => {
     ]);
   });
 
+  it("加粗和软换行不中断句子，硬换行另起一行", () => {
+    expect(parts("请看 **[截图](a.png)** 再核对。")).toEqual([
+      "请看 ", ["strong", undefined, undefined], " 再核对。", ["a", "a.png", "preview"],
+    ]);
+    expect(parts("可在[截图](a.png)\n里看到。")).toEqual([
+      "可在", ["a", "a.png", "label"], "\n里看到。", ["a", "a.png", "preview"],
+    ]);
+    expect(parts("图[截图](a.png)  \n下一段")).toEqual([
+      "图", ["a", "a.png", undefined], ["br", undefined, undefined], "\n", "下一段",
+    ]);
+  });
+
   it("句尾链接、独立插图和其他文件不重复显示", () => {
     expect(parts("[图](a.png) [![嵌套](b.jpg)](c.png)")).toEqual([
       ["a", "a.png", undefined], " ", ["a", "c.png", undefined],

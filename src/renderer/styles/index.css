@@ -254,9 +254,18 @@ body {
   list-style: none;
   padding-left: 0;
 }
-.prose-tn .task-list-item > input {
-  margin-right: 8px;
-  vertical-align: -1px;
+.prose-tn .task-list-item {
+  position: relative;
+  padding-left: 1.6em;
+}
+.prose-tn .task-list-item > input,
+.prose-tn .task-list-item > p:first-child > input {
+  position: absolute;
+  left: 0;
+  top: calc((1lh - 1em) / 2);
+  width: 1em;
+  height: 1em;
+  font: inherit;
   accent-color: var(--tn-accent-link);
 }
 .prose-tn a {
