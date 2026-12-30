@@ -1092,7 +1092,7 @@ export class MockDaemon {
     if (receipt) return this.deliver(connection, { type: "Response", requestId, result: receipt });
     try {
       const result = this.handle(connection, message.command);
-      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff", "ImportSession"].includes(message.command.type)) this.receipts.set(requestId, result as CommandResult);
+      if (["SendTurn", "SteerTurn", "OpenTopic", "Handoff", "ImportSession", "CreateDirectory"].includes(message.command.type)) this.receipts.set(requestId, result as CommandResult);
       if (result instanceof Promise) {
         result.then((value) => this.deliver(connection, { type: "Response", requestId, result: value }), fail);
       } else this.deliver(connection, { type: "Response", requestId, result });
@@ -1255,7 +1255,7 @@ export class MockDaemon {
       case "ListDirectory": {
         const home = "/Users/demo";
         const path = command.type === "CreateDirectory" ? command.parent.replace(/\/$/, "") + "/" + command.name : command.path ?? home;
-        const folders = ["/", "/Users", home, home + "/Developer", home + "/Documents", home + "/Developer/tenon", home + "/Developer/website", ...this.createdFolders];
+        const folders = ["/", "/Users", home, home + "/Developer", home + "/Documents", home + "/Developer/tenon", home + "/Developer/tenon-ui", home + "/Developer/website", ...this.createdFolders];
         if (command.type === "CreateDirectory") {
           if (folders.includes(path)) throw commandError("AlreadyExists", "Directory already exists");
           if (!command.name.trim() || /[\\/]/.test(command.name)) throw commandError("InvalidArguments", "Invalid folder name");
