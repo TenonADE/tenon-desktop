@@ -44,6 +44,8 @@ it("工作树和两台电脑的同仓项目合并，子目录和不同电脑的�
   const key = projectKey("local", p);
   expect(projects.get(key)).toHaveLength(2);
   expect(projectKey("local", { ...p, path: p.path + "/src" })).not.toBe(key);
+  expect(projectKey("other", { ...p, repository: { ...p.repository!, id: "other-clone" } })).toBe(key);
+  expect(projectKey("other", { ...p, repository: { ...p.repository!, repositoryKey: "other" } })).not.toBe(key);
   const plain = { ...p, repository: undefined };
   expect(projectKey("local", plain)).not.toBe(projectKey("other", plain));
 });

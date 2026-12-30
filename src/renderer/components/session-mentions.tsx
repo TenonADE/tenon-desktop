@@ -17,13 +17,20 @@ import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { removeMention, splitMentions } from "@/lib/text";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
-import { artifactsEnabled, useArtifactList } from "@/state/artifacts";
+import { artifactsEnabled, loadArtifacts } from "@/state/artifacts";
 import { WorkbenchLink, resourceIcons } from "./workbench-link";
 import { todosOnline } from "@/state/workbench";
 import { inputHost, setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostName, titleOf, useApp, type AppState } from "@/state/store";
+import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostName, titleOf, useApp, type AppState, type HostState } from "@/state/store";
 import { joinList, useT } from "@/i18n";
+
+export function mentionHosts(state: AppState, hostId: string, shown: string[]) {
+  return shown.flatMap(id => {
+    const h = state.hosts[id];
+    return h?.deviceId && (todosOnline(h) || artifactsEnabled(h)) ? [h] : [];
+  }).sort((a, b) => Number(b.id === hostId) - Number(a.id === hostId));
+}
 
 const empty: Input = { text: "", mentions: [] };
 /** 候选列表不盖住顶栏，顶栏高 64 px。 */
@@ -91,11 +98,10 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const t = useT();
   const { sessionCollaboration, fileSearch, inputCommands, remoteProjects } = useApp((state) => composerHost(state).features);
   const partners = useApp((state) => composerHost(state).features.partners ? composerHost(state).partners : undefined);
-  const artifactHost = useApp(state => artifactsEnabled(composerHost(state)) ? composerHost(state).id : undefined);
-  const online = useApp(state => todosOnline(composerHost(state)));
-  const enabled = online || !!artifactHost || sessionCollaboration || fileSearch || !!partners?.length;
   const hostId = useApp(state => inputHost(state, key)?.id ?? composerHost(state).id);
-  const away = useApp(state => hostId !== composerHost(state).id);
+  const shown = useShownHosts();
+  const sources = useApp(useShallow(state => mentionHosts(state, hostId, shown)));
+  const enabled = !!sources.length || sessionCollaboration || fileSearch || !!partners?.length;
   const { text, mentions, attachments } = useApp(state => state.hosts[hostId]?.inputs[key]) ?? empty;
   const card = mentions.find(m => m.card);
   const inline = mentions.filter(m => !m.card);
@@ -109,20 +115,18 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const dismissed = useRef<{ key: string; start: number }>(undefined);
   // 已确认没有相符内容的查找词，接着往下写时不再闪出“查找中”。
   const [missed, setMissed] = useState<string>();
-  const kind = !away && lookup?.key === key ? lookup.kind : undefined;
+  const kind = lookup?.key === key ? lookup.kind : undefined;
   const query = lookup?.query.trim() ?? "";
-  const searchingArtifacts = kind === "mention" ? artifactHost : undefined;
-  const artifactStatus = useArtifactList(searchingArtifacts);
-  const artifacts = useApp(state => searchingArtifacts ? state.hosts[searchingArtifacts]?.artifacts : undefined);
-  const todos = useApp(state => kind === "mention" && online ? state.hosts[hostId]?.todos : undefined);
-  const notes = useApp(state => kind === "mention" && online ? state.hosts[hostId]?.notes : undefined);
+  useEffect(() => {
+    if (kind !== "mention") return;
+    for (const host of sources) if (artifactsEnabled(host) && !host.artifactStatus) void loadArtifacts(host.id);
+  }, [kind, sources]);
   const sessions = useApp(useShallow((state) => kind === "mention" && sessionCollaboration ? mentionable(state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.session;
     return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => !m.resource && m.id === id) ? [session] : [];
   }), state.selectedId ? state.sessions[state.selectedId]?.session?.projectId : state.draft.projectId) : []));
   // 其他电脑由任务所在的电脑去读，它连得上的才列出。
   const computers = useComputers(useApp((state) => composerHost(state).id), kind === "mention")?.filter(({ state, error }) => state === "online" && !error);
-  const shown = useShownHosts();
   const elsewhere = useApp(useShallow((state) => computers?.length ? mentionable(state.sessionOrder.flatMap((id) => {
     const { session, hostId: otherId = "" } = state.sessions[id] ?? {};
     // 对方只允许读已登记项目的任务，无项目任务不能引用。
@@ -217,20 +221,21 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       return fileSearch ? found.slice(0, 5) : found;
     };
     const state = useApp.getState();
-    const resources = (resource: keyof typeof resourceIcons, items: { id: string; title: string; updatedAt: number; latestVersion?: number }[] = []): Option[] => {
+    const resources = (host: HostState, resource: keyof typeof resourceIcons, items: { id: string; title: string; updatedAt: number; latestVersion?: number }[] = []): Option[] => {
       if (mentions.filter(m => m.resource).length >= 20) return [];
-      const group = t(resource === "artifact" ? "artifacts.title" : resource === "note" ? "notes.title" : "workbench.todos");
+      const label = t(resource === "artifact" ? "artifacts.title" : resource === "note" ? "notes.title" : "workbench.todos");
+      const group = host.id === hostId ? label : label + " · " + host.name;
       const Icon = resourceIcons[resource];
       return items.filter(a => (a.title.toLowerCase().includes(needle) || group.toLowerCase().includes(needle)) &&
-        !mentions.some(m => m.resource === resource && m.id === a.id))
+        !mentions.some(m => m.resource === resource && m.id === a.id && (m.deviceId ?? state.hosts[hostId]?.deviceId) === host.deviceId))
         .map(({ id, title, latestVersion, updatedAt }) => ({
-          key: resource + ":" + id, group, title,
+          key: JSON.stringify([host.id, resource, id]), group, title, peerId: host.id === hostId ? undefined : hostPeerId(state, host.id),
           content: () => <>
             <Icon className="size-icon shrink-0" />
             <span className="min-w-0 flex-1 truncate">{title}</span>
             <span className="text-meta text-fg-muted">{latestVersion && "v" + latestVersion + " · "}{ago(updatedAt)}</span>
           </>,
-          pick: () => fill("@" + title, [...mentions, { id, title, resource }]),
+          pick: () => fill("@" + title, [...mentions, { id, title, resource, deviceId: host.deviceId }]),
         }));
     };
     const local = matched(sessions);
@@ -261,9 +266,11 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         pick: () => fill("@" + partner.name, [...mentions, { id: partner.id, title: partner.name, partner: true }]),
       })),
       ...local.map((s) => task(s, t("composer.mentionTasks"))),
-      ...resources("todo", todos?.filter(todo => todo.status !== "completed")),
-      ...resources("note", notes),
-      ...resources("artifact", artifacts),
+      ...sources.flatMap(host => [
+        ...resources(host, "todo", todosOnline(host) ? host.todos : []),
+        ...resources(host, "note", todosOnline(host) ? host.notes : []),
+        ...resources(host, "artifact", artifactsEnabled(host) ? host.artifacts : []),
+      ]),
       ...remote.flatMap(({ host, list }) => list.map((s) => task(s, t("composer.mentionRemote", { name: host.name }), hostPeerId(state, host.id)))),
       ...files.map((path): Option => {
         const at = path.lastIndexOf("/") + 1;
@@ -282,9 +289,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   // 按候选本身记住选中的是哪一个，列表刷新后不会换成别的。
   const kept = options.findIndex((option) => option.key === chosen);
   const current = kept < 0 ? best : kept;
-  const pendingWorkbench = useApp(state => kind === "mention" && online &&
-    (state.hosts[hostId]?.todoStatus === "loading" || state.hosts[hostId]?.noteStatus === "loading"));
-  const waiting = kind === "command" ? loading : searching || pendingWorkbench || (!!searchingArtifacts && (!artifactStatus || artifactStatus === "loading")) || (remoteProjects && computers === undefined);
+  const waiting = kind === "command" ? loading : searching || sources.some(h => h.todoStatus === "loading" || h.noteStatus === "loading" ||
+    (artifactsEnabled(h) && (!h.artifactStatus || h.artifactStatus === "loading"))) || (remoteProjects && computers === undefined);
   const none = kind === "mention" && !!query && !waiting && options.length === 0;
   if (none && missed !== query) setMissed(query);
   const stillMissed = kind === "mention" && !!missed && query.startsWith(missed);
@@ -351,22 +357,22 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const links = <>
     {card?.resource && <div className="mb-2.5 flex items-center gap-2 rounded-md bg-selected px-3 py-2">
       <WorkbenchLink hostId={hostId} kind={card.resource} {...card} card draft />
-      {!away && <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title: card.title })}
-        onClick={() => change(text, inline)}><XIcon /></Button>}
+      <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title: card.title })}
+        onClick={() => change(text, inline)}><XIcon /></Button>
     </div>}
     {!!inline.length && <div className="flex flex-wrap gap-1 px-1 pb-2">
       {inline.map(m => {
         const { id, title, peerId, partner, resource } = m;
         const computer = peerId && peerHostName(useApp.getState(), peerId);
-        return <span key={(resource ?? "chat") + ":" + id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
-          {resource ? <WorkbenchLink hostId={hostId} kind={resource} id={id} title={title} /> : partner ?
+        return <span key={JSON.stringify([resource, m.deviceId, id])} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
+          {resource ? <WorkbenchLink hostId={hostId} deviceId={m.deviceId} kind={resource} id={id} title={title} /> : partner ?
             <span title={t("composer.partnerMention", { name: title })} className="flex min-w-0 items-center gap-1">
               <HandshakeIcon aria-hidden className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
             </span> : <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, hostId, peerId) : openSession(id)}
               aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>}
-          {!away && <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
+          <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
             onClick={() => change(inline.some(other => other !== m && other.title === title) ? text :
-              removeMention(text, inline.map(item => item.title), title), mentions.filter(item => item !== m))}><XIcon /></Button>}
+              removeMention(text, inline.map(item => item.title), title), mentions.filter(item => item !== m))}><XIcon /></Button>
         </span>;
       })}
     </div>}

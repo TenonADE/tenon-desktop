@@ -57,7 +57,7 @@ export const DESKTOP_FEATURES: Required<PeerFeatures> = {
   sessionWorktree: true,
   peerBinding: true, remoteDelegation: true, delegationSync: true, remoteAttention: true, plugins: true,
   remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionImport: true,
-  attachments: true, artifactFiles: true, artifacts: true, workbench: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true,
+  attachments: true, artifactFiles: true, artifacts: true, workbench: true, resourceAccess: true, sessionImages: true, sessionManagement: true, readSync: true, lanControl: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true,
   builtinPlugins: true, resultSubmission: false,
   inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, daemonControl: false, pluginPanels: true,
   usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, questionCards: true, steerReferences: true,
@@ -334,7 +334,7 @@ export class ProtocolClient {
     const resources = command.type === "SendTurn" || command.type === "SteerTurn" ? command.resourceReferences
       : command.type === "OpenTopic" ? command.message?.resourceReferences : undefined;
     if (resources?.some(ref => this.relayTier === "ordinary" ||
-        !(ref.pluginId === "workbench" && (ref.kind === "todo" || ref.kind === "note") ? this.features.workbench : this.features.artifacts)) ||
+        !(ref.source ? this.features.resourceAccess : ref.pluginId === "workbench" && (ref.kind === "todo" || ref.kind === "note") ? this.features.workbench : this.features.artifacts)) ||
       (!this.features.backgroundTasks && command.type === "StopBackgroundTask") ||
       (!this.features.inputCommands && command.type === "ListCommands") ||
       (!this.features.logManagement && (command.type === "GetLogStatus" || command.type === "SetTestLogging" || command.type === "ClearLogs")) ||
@@ -358,8 +358,10 @@ export class ProtocolClient {
       (!this.features.builtinPlugins && command.type === "SetPluginEnabled" && (this.hostId !== LOCAL_HOST || command.autoBind !== undefined)) ||
       (!this.features.inputSuggestions && (command.type === "SuggestInput" || (command.type === "SetAssistSettings" && command.suggestion))) ||
       ((!this.features.artifactFiles || this.relayTier === "ordinary") && command.type === "ReadArtifactFile") ||
+      ((!this.features.resourceAccess || this.relayTier === "ordinary") &&
+        (command.type === "GrantResource" || command.type === "GetTodo" || command.type === "ImportTodo")) ||
       ((!this.features.workbench || this.relayTier === "ordinary") &&
-        (command.type === "ListTodos" || command.type === "CreateTodo" || command.type === "UpdateTodo" || command.type === "DeleteTodo" ||
+        (command.type === "GetTodo" || command.type === "ImportTodo" || command.type === "ListTodos" || command.type === "CreateTodo" || command.type === "UpdateTodo" || command.type === "DeleteTodo" ||
           command.type === "ListNotes" || command.type === "GetNote" || command.type === "FetchNote" || command.type === "SaveNote" ||
           command.type === "UpdateNote" || command.type === "DeleteNote" || command.type === "ReadArtifactFile" && command.source === "note")) ||
       ((!this.features.artifacts || this.relayTier === "ordinary") && (

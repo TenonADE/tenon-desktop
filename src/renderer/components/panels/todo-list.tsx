@@ -9,10 +9,10 @@ import { Select } from "@/components/ui/select";
 import { toastError } from "@/components/ui/toast";
 import { intlLocale, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { errorText, openSession, workbenchDraft } from "@/state/actions";
+import { errorText, openWorkbenchChat, workbenchDraft } from "@/state/actions";
 import { clientFor } from "@/state/connections";
-import { LOCAL_HOST, useApp, type HostState } from "@/state/store";
-import { changeDestination, deliver, discardQueued, openNote, recentTodoChat, todoParts, todosOnline, updateTodo, useDeliveries, type QueuedItem } from "@/state/workbench";
+import { LOCAL_HOST, oneComputer, useApp, type HostState } from "@/state/store";
+import { changeDestination, changeTodoProject, deliver, deviceHost, deviceName, discardQueued, openNote, recentTodoChat, todoParts, todosOnline, updateTodo, useDeliveries, type QueuedItem } from "@/state/workbench";
 import { hostOptions, ProjectPicker, QuadrantMark, QuadrantPicker, quadrants } from "./todo-input";
 
 export interface TodoRow {
@@ -118,16 +118,29 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
   const editable = !!host && !queued && todosOnline(host);
   const done = todo.status === "completed";
   const project = host?.projects.find(p => p.id === todo.projectId);
-  const chat = useApp(s => host && recentTodoChat(host, todo, s.sessions));
-  const start = editable && !done && <Button size="sm" variant="primary"
-    onClick={() => chat ? openSession(chat, host!.id) : startTodo(host!, todo)}>{t(chat ? "workbench.back" : "workbench.start")}</Button>;
+  const single = useApp(oneComputer);
+  const chat = recentTodoChat(todo);
+  const chatHost = useApp(s => chat && deviceHost(s.hosts, chat.deviceId));
+  const chatName = useApp(s => chat && deviceName(s.hosts, chat.deviceId));
+  const start = (chat || editable) && !done && <Button size="sm" variant="primary"
+    onClick={() => chat ? openWorkbenchChat(chat) : startTodo(host!, todo)}>{t(chat ? "workbench.back" : "workbench.start")}
+    {chat && !single && chatHost?.id !== host?.id && <>{chatName}<LocalMark hostId={chatHost?.id} /></>}
+  </Button>;
   const due = todo.dueDate && t("workbench.before", { date: new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric" })
     .format(new Date(todo.dueDate + "T00:00:00")) });
   const status = queued ? t("workbench.unsent") : !editable ? t("workbench.offline") : undefined;
   const meta = [status, !host && t("workbench.removed"), grid && todo.status === "inProgress" && t("workbench.inProgress"),
     due].filter(Boolean).join(" · ");
+  const noteHost = useApp(s => todo.note?.deviceId ? deviceHost(s.hosts, todo.note.deviceId) : host);
+  const noteName = useApp(s => todo.note?.deviceId ? deviceName(s.hosts, todo.note.deviceId) : host?.name);
   const noteLink = todo.note && host && <button type="button" className="relative z-10 max-w-full truncate text-left text-meta text-link hover:underline"
-    onClick={() => openNote(host.id, todo.note!.id)}>{todo.note.title}</button>;
+    onClick={() => {
+      if (noteHost?.connection.status !== "open") return toastError(t("workbench.connect", { name: noteName! }));
+      if (!todosOnline(noteHost)) return toastError(t("workbench.enable", { name: noteName! }));
+      openNote(noteHost.id, todo.note!.id);
+    }}>{todo.note.title}
+    {!single && noteHost !== host && <> · {noteName}<LocalMark hostId={noteHost?.id} /></>}
+  </button>;
   const linkRow = open && editable && !editing ? row : undefined;
   function change(patch: Parameters<typeof updateTodo>[2]) {
     void updateTodo(host!.id, todo.id, patch).catch(error => toastError(t("workbench.saveFailed"), errorText(error)));
@@ -150,7 +163,7 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
         {(meta || (!open && noteLink) || queued || host?.id !== LOCAL_HOST) && <div className="mt-0.5 flex flex-wrap items-center gap-1 text-meta text-fg-muted">
           {!open && noteLink}
           {meta && <span>{meta}</span>}
-          {(queued || host?.id !== LOCAL_HOST) && <><span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={host?.id} /></>}
+          {!single && (queued || host?.id !== LOCAL_HOST) && <><span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={host?.id} /></>}
         </div>}
       </div>
       {!open && <>
@@ -169,8 +182,8 @@ function TodoItem({ row, targets, grid, cell }: { row: TodoRow; targets: HostSta
       {!editable && <span>{[project?.name ?? todo.projectId, todo.quadrant && t(`workbench.${todo.quadrant}`)].filter(Boolean).join(" · ")}</span>}
       {editable && !editing && <>
         <div className="flex flex-wrap items-center gap-1">
-          <ProjectPicker hosts={[host!]} place={{ hostId: host!.id, projectId: todo.projectId }}
-            onChange={place => change({ projectId: place.projectId ?? null })} />
+          <ProjectPicker moving hosts={targets} place={{ hostId: host!.id, projectId: todo.projectId }}
+            onChange={place => void changeTodoProject(host!.id, todo.id, place).catch(error => toastError(t("workbench.saveFailed"), errorText(error)))} />
           <QuadrantPicker value={todo.quadrant} onChange={value => change({ quadrant: value ?? null })} />
           <label className="flex max-w-full items-center gap-1">{t("workbench.due")}
             <input type="date" className={cn(inputClass, "h-button-sm px-1 text-meta")} value={todo.dueDate ?? ""}
@@ -192,7 +205,9 @@ export function TodoList({ rows, targets, grid, reading }: ListProps & { grid: b
   const t = useT();
   const selected = useApp(s => s.todoSelection);
   const [completed, setCompleted] = useState(() => rows.some(r => r.host?.id === selected?.hostId && r.todo.id === selected?.todoId && r.todo.status === "completed"));
-  const related = ({ todo, host }: TodoRow) => !!reading && host?.id === reading.hostId && todo.note?.id === reading.noteId;
+  const readingDevice = useApp(s => reading && s.hosts[reading.hostId]?.deviceId);
+  const related = ({ todo, host }: TodoRow) => !!reading && todo.note?.id === reading.noteId &&
+    (todo.note.deviceId ? todo.note.deviceId === readingDevice : host?.id === reading.hostId);
   const groups: (TodoStatus | "unassigned" | "related")[] = grid ? ["unassigned"] : ["related", "inProgress", "pending", "completed"];
   return <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-1">
     {!grid && !rows.length && <p className="p-3 text-meta text-fg-muted">{t("workbench.empty")}</p>}

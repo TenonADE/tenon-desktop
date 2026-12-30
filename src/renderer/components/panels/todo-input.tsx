@@ -11,7 +11,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { errorText } from "@/state/actions";
 import type { HostState } from "@/state/store";
-import { addTodo, lastTodoPlace, projectKey, todosOnline, useWorkbench, workbenchProjects, type TodoPlace } from "@/state/workbench";
+import { addTodo, lastTodoPlace, moveProblem, projectKey, todosOnline, useWorkbench, workbenchProjects, type TodoPlace } from "@/state/workbench";
 
 export const quadrants: TodoQuadrant[] = ["importantUrgent", "importantNotUrgent", "notImportantUrgent", "notImportantNotUrgent"];
 
@@ -44,19 +44,24 @@ export function hostOptions(hosts: HostState[]) {
   </> }));
 }
 
-export function ProjectPicker({ hosts, place, onChange }: {
-  hosts: HostState[]; place: TodoPlace; onChange(place: TodoPlace): void;
+export function ProjectPicker({ hosts, place, onChange, moving }: {
+  hosts: HostState[]; place: TodoPlace; moving?: boolean; onChange(place: TodoPlace): void;
 }) {
   const t = useT();
   const projectHosts = useWorkbench(state => state.projectHosts);
-  const project = hosts.find(h => h.id === place.hostId)?.projects.find(p => p.id === place.projectId);
+  const current = hosts.find(h => h.id === place.hostId);
+  const project = current?.projects.find(p => p.id === place.projectId);
   const projects = workbenchProjects(hosts);
   const options = Array.from(projects, ([value, group]) => {
-    const target = group.find(item => item.hostId === projectHosts[value]) ?? group.find(item => item.hostId === place.hostId) ?? group[0]!;
+    const same = group.find(item => item.hostId === place.hostId);
+    const last = group.find(item => item.hostId === projectHosts[value]);
+    const target = (moving ? same ?? last : last ?? same) ?? group[0]!;
     const host = hosts.find(h => h.id === target.hostId)!;
     const { name } = target.project;
-    return { value, label: name, target, render: <>
+    const reason = moving && current && host !== current && moveProblem(current, host);
+    return { value, label: name, target, disabled: !!reason, render: <>
       <ProjectIcon project={target.project} /><span className="truncate">{name}</span>
+      {reason && <span className="text-meta text-fg-muted">{reason}</span>}
       {hosts.length > 1 && <span className="ml-auto flex gap-1 text-meta text-fg-muted">{host.name}<LocalMark hostId={host.id} /></span>}
     </> };
   });

@@ -11,6 +11,8 @@ import { toastManager } from "@/components/ui/toast";
 import { t as translate, useT } from "@/i18n";
 import { computerNote, managesRemote, projectGroups, projectNote, toggleRemote } from "@/lib/remote-projects";
 import { inputKey, newDraft, setDraft } from "@/state/actions";
+import { deviceHost, sameProject } from "@/state/workbench";
+import { openNotePanel } from "@/state/panels";
 import { DRAFT, setInput } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
 import { composerHost, managedEntries, managedName, sessionHost, sessionProject, canAddProject, isScratch, useApp } from "@/state/store";
@@ -22,28 +24,30 @@ import { stripClass, ToolButton } from "./tool-button";
 /** 上次换走时把话带走、只留下附件的电脑。换回去时话还和这些附件放在一起。 */
 let parted: string | undefined;
 
-/** 换一台电脑做新任务：项目和 Agent 跟着换。带工作台引用时保留原草稿；普通草稿只带文字和“无项目”。
- *  那台电脑上已经写着别的话或放了附件时，用它自己的草稿。 */
+/** 换电脑只带走文字和工作台引用。普通会话引用和附件仍按电脑隔开。 */
 export function moveDraft(hostId: string) {
   const state = useApp.getState();
   const { draft, hosts } = state;
   const from = hosts[draft.hostId]!;
   const key = inputKey(state);
-  const origin = draft.awayFrom ?? draft;
-  const input = hosts[origin.hostId]?.inputs[key];
-  // 带工作台引用时，原文、附件和卡片始终留在原电脑，换回去继续编辑。
-  if (input?.mentions.some(m => m.resource)) {
-    if (hostId === origin.hostId) setDraft({ ...origin, awayFrom: undefined });
-    else setDraft({ hostId, awayFrom: origin });
-    return;
-  }
-  const next = hosts[hostId]!.inputs[DRAFT];
-  if (next?.text || (next?.attachments?.length && parted !== hostId)) return newDraft({ hostId });
+  const input = from.inputs[key];
+  const mentions = input?.mentions.filter(m => m.resource).map(m => ({ ...m, deviceId: m.deviceId ?? from.deviceId })) ?? [];
+  const next = hosts[hostId]!.inputs[key];
+  const occupied = next?.text || next?.mentions.length || (next?.attachments?.length && parted !== hostId);
+  if (occupied && !mentions.length && !draft.workbenchKey) return newDraft({ hostId });
+  // 目标电脑已有普通草稿时单独存，避免把两份内容一起发出去。
+  const workbenchKey = draft.workbenchKey ?? (occupied ? "$workbench:" + crypto.randomUUID() : undefined);
   const { text = "", attachments } = input ?? {};
   if (text) parted = attachments?.length ? from.id : undefined;
-  if (input) setInput(key, { text: "", mentions: [], ...(attachments && { attachments }) }, from.id);
-  newDraft({ hostId, ...(draft.projectId === null && { projectId: null }) });
-  if (text) setInput(DRAFT, { ...next, text, mentions: [] }, hostId);
+  if (input) setInput(key, { text: "", mentions: [] }, from.id);
+  // 带着待办或笔记时只认同一个仓库的项目，避免改到那台电脑上次用的项目。
+  const projectId = mentions.some(m => m.card) ? sameProject(from, draft.projectId ?? null, hosts[hostId]!)
+    : draft.projectId === null ? null : undefined;
+  newDraft({ hostId, workbenchKey, ...(projectId !== undefined && { projectId }) });
+  if (text || mentions.length) setInput(workbenchKey ?? DRAFT, { text, mentions }, hostId);
+  const note = mentions.find(m => m.card && m.resource === "note");
+  const owner = note?.deviceId && deviceHost(hosts, note.deviceId);
+  if (note && owner) openNotePanel(owner.id, note.id, note.title);
   if (attachments?.length) {
     toastManager.add({ title: translate("attach.stayed"), description: translate("attach.stayedHint", { name: from.name }) });
   }

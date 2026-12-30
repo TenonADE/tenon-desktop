@@ -6,7 +6,7 @@ import { connections } from "./connections";
 import { hasInput, inputHost, setInput } from "./outbox";
 import { currentPlace, usePanels } from "./panels";
 import { createHost, useApp } from "./store";
-import { noteProjectId, recentTodoChat, resultRows, undoResult, updateTodo } from "./workbench";
+import { noteChatPlace, recentTodoChat, resultRows, undoResult, updateTodo } from "./workbench";
 
 const state = useApp.getState;
 const local = () => state().hosts.local;
@@ -31,15 +31,15 @@ beforeAll(async () => {
 });
 afterAll(() => { stopClients(); vi.unstubAllGlobals(); });
 
-it("笔记取筛选项目，其次取同机最近聊过的关联项目，没聊过不猜", () => {
+it("笔记取筛选项目，其次取最近聊过的关联项目，没聊过不猜", () => {
   const article = note("long");
-  expect(noteProjectId(local(), article, state().sessions, "p-site")).toBe("p-site");
-  expect(noteProjectId(local(), article, state().sessions)).toBe("p-tenon");
-  expect(noteProjectId(local(), { ...article, projects: [] }, state().sessions)).toBeNull();
-  expect(noteProjectId(local(), note("release"), state().sessions)).toBeNull();
+  expect(noteChatPlace("local", article, state(), { hostId: "local", projectId: "p-site" }).projectId).toBe("p-site");
+  expect(noteChatPlace("local", article, state()).projectId).toBe("p-tenon");
+  expect(noteChatPlace("local", { ...article, projects: [] }, state())).toEqual({ hostId: "local" });
+  expect(noteChatPlace("local", note("release"), state())).toEqual({ hostId: "local" });
 });
 
-it("全局待办空文可发，换电脑保留原卡片、阻止创建；换回选项目开始，勾掉后撤销", async () => {
+it("全局待办空文可发，换电脑保留原卡片；换回选项目开始，勾掉后撤销", async () => {
   setInput("$draft", { text: "原来的草稿", mentions: [] });
   const original = local().inputs.$draft;
   const item = todo("todo-1");
@@ -50,12 +50,10 @@ it("全局待办空文可发，换电脑保留原卡片、阻止创建；换回�
   expect(hasInput(input)).toBe(true);
   expect(hasInput({ text: "", mentions: [{ id: item.id, title: item.title, resource: "todo" }] })).toBe(false);
   expect(createHost(local()).inputs[key()]?.mentions).toEqual(input.mentions);
-  const count = state().sessionOrder.length;
   moveDraft(Object.keys(state().hosts).find(id => id !== "local")!);
   expect(inputHost(state(), key())?.inputs[key()]).toEqual(input);
-  await sendInput(key());
-  expect(state().sessionOrder).toHaveLength(count);
   moveDraft("local");
+  assistant();
   setDraft({ projectId: "p-site" });
   await sendInput(key());
   await ready();
@@ -64,8 +62,7 @@ it("全局待办空文可发，换电脑保留原卡片、阻止创建；换回�
   ] });
   expect(local().inputs.$draft).toEqual(original);
   expect(todo(item.id)).toMatchObject({ status: "inProgress", projectId: "p-site" });
-  expect(recentTodoChat(local(), todo(item.id), state().sessions)).toBe(key());
-  expect(recentTodoChat(local(), todo(item.id), {})).toBeUndefined();
+  expect(recentTodoChat(todo(item.id))).toMatchObject({ sessionId: key(), deviceId: local().deviceId });
   setInput(key(), { text: "勾掉", mentions: [] });
   await sendInput(key());
   await ready();

@@ -8,6 +8,14 @@ import { clientFor } from "./connections";
 import { useShownHosts } from "./shell";
 import { LOCAL_HOST, updateHost, useApp, type AppState, type HostState } from "./store";
 
+export function deviceHost(hosts: AppState["hosts"], deviceId: string) {
+  return Object.values(hosts).find(host => host.deviceId === deviceId);
+}
+
+export function deviceName(hosts: AppState["hosts"], deviceId: string) {
+  return deviceHost(hosts, deviceId)?.name ?? hosts.local.peers.find(p => p.deviceId === deviceId)?.name ?? t("panels.otherComputer");
+}
+
 export function workbenchEnabled(host: HostState) {
   return host.relayTier !== "ordinary" && !host.connection.revoked &&
     host.plugins.some(p => p.manifest.id === "workbench" && p.builtin && pluginEnabled(p) && p.status !== "failed");
@@ -76,6 +84,9 @@ export function useWorkbenchHosts() {
 }
 
 export function projectKey(hostId: string, project: Project) {
+  if (project.repository?.repositoryKey) {
+    return JSON.stringify(["repository", project.repository.repositoryKey, repositoryFolder(project)?.replaceAll("\\", "/")]);
+  }
   return project.repository ? JSON.stringify([project.repository.id, repositoryFolder(project)]) : JSON.stringify(["project", hostId, project.id]);
 }
 
@@ -91,6 +102,13 @@ export function workbenchProjects(hosts: HostState[]) {
   return groups;
 }
 
+/** 另一台电脑上的同一个项目。没有就返回 null，不拿别的项目顶替。 */
+export function sameProject(from: HostState, projectId: string | null, to: HostState) {
+  const project = from.projects.find(p => p.id === projectId);
+  const key = project && projectKey(from.id, project);
+  return to.projects.find(p => p.kind !== "scratch" && projectKey(to.id, p) === key)?.id ?? null;
+}
+
 function defaultHost(hosts: HostState[], last?: { hostId: string }) {
   return hosts.find(h => h.id === last?.hostId) ?? hosts.find(h => h.id === LOCAL_HOST) ?? hosts[0];
 }
@@ -100,7 +118,7 @@ export function lastNotePlace(hosts: HostState[]): NotePlace {
   const host = defaultHost(hosts, lastNote)!;
   if (lastNote?.hostId !== host.id) return { hostId: host.id };
   const project = lastNote.project;
-  const owner = project && Object.values(useApp.getState().hosts).find(h => h.deviceId === project.deviceId);
+  const owner = project && deviceHost(useApp.getState().hosts, project.deviceId);
   return owner?.projectsLoaded && !owner.projects.some(p => p.id === project?.projectId) ? { hostId: host.id } : lastNote;
 }
 
@@ -143,22 +161,20 @@ export function noteSource(note: NoteSummary) {
   return note.site || (note.url && URL.canParse(note.url) ? new URL(note.url).hostname : undefined);
 }
 
-export function noteProjectId(host: HostState, note: NoteSummary, sessions: AppState["sessions"], filter?: string) {
+export function noteChatPlace(hostId: string, note: NoteSummary, state: AppState, filter?: TodoPlace): TodoPlace {
   if (filter) return filter;
   for (const ref of note.sessions.toSorted((a, b) => b.usedAt - a.usedAt)) {
-    if (ref.deviceId !== host.deviceId) continue;
-    const chat = sessions[ref.sessionId];
+    const host = deviceHost(state.hosts, ref.deviceId);
+    const chat = state.sessions[ref.sessionId];
     const projectId = chat?.session?.projectId;
-    if (chat?.hostId === host.id && projectId && host.projects.some(p => p.id === projectId) &&
-        note.projects.some(p => p.deviceId === ref.deviceId && p.projectId === projectId)) return projectId;
+    if (host && chat?.hostId === host.id && projectId && host.projects.some(p => p.id === projectId) &&
+        note.projects.some(p => p.deviceId === ref.deviceId && p.projectId === projectId)) return { hostId: host.id, projectId };
   }
-  return null;
+  return { hostId };
 }
 
-export function recentTodoChat(host: HostState, todo: TodoSummary, sessions: AppState["sessions"]) {
-  if (todo.status !== "inProgress") return;
-  const last = todo.sessions.filter(s => s.deviceId === host.deviceId).sort((a, b) => b.usedAt - a.usedAt)[0];
-  return last && sessions[last.sessionId]?.hostId === host.id ? last.sessionId : undefined;
+export function recentTodoChat(todo: TodoSummary) {
+  if (todo.status === "inProgress") return todo.sessions.toSorted((a, b) => b.usedAt - a.usedAt)[0];
 }
 
 export function openTodo(hostId: string, todoId: string) {
@@ -335,16 +351,62 @@ export function updateTodo(hostId: string, todoId: string, patch: Omit<UpdateTod
   return clientFor(hostId).request({ type: "UpdateTodo", todoId, ...patch });
 }
 
+export function moveProblem(from: HostState, to: HostState) {
+  if (!todosOnline(from) || !todosOnline(to)) return t("workbench.moveOffline");
+  const old = [from, to].find(host => !host.features.resourceAccess || !host.deviceId);
+  if (old) return t("workbench.upgrade", { name: old.name });
+}
+
+export async function changeTodoProject(hostId: string, todoId: string, place: TodoPlace) {
+  if (place.hostId === hostId) return updateTodo(hostId, todoId, { projectId: place.projectId ?? null });
+  const { hosts } = useApp.getState();
+  const from = hosts[hostId];
+  const to = hosts[place.hostId];
+  if (!from || !to || !place.projectId) throw new Error(t("workbench.moveOffline"));
+  const problem = moveProblem(from, to);
+  if (problem) throw new Error(problem);
+  const client = clientFor(hostId);
+  const { todo } = await client.request({ type: "GetTodo", todoId });
+  if (todo.id !== todoId) throw new Error(t("workbench.moveConflict"));
+  const noteDevice = todo.note?.deviceId ?? from.deviceId;
+  const moved = { ...todo, projectId: place.projectId,
+    note: todo.note && { ...todo.note, deviceId: noteDevice === to.deviceId ? undefined : noteDevice } };
+  const { todo: saved } = await clientFor(to.id).request({ type: "ImportTodo", todo: moved });
+  // 按 ID 去重时返回的是目标已有的内容。两边有一边改过，就不能删除原条目。
+  const current = useApp.getState().hosts[hostId]?.todos?.find(row => row.id === todoId);
+  if (current?.updatedAt !== todo.updatedAt || saved.id !== todoId || saved.projectId !== moved.projectId ||
+      saved.updatedAt !== todo.updatedAt || saved.createdAt !== todo.createdAt || saved.status !== todo.status ||
+      saved.title !== todo.title || saved.description !== todo.description || saved.dueDate !== todo.dueDate ||
+      saved.completedAt !== todo.completedAt || saved.quadrant !== todo.quadrant || saved.note?.id !== todo.note?.id ||
+      saved.note?.deviceId !== moved.note?.deviceId || saved.sessions.length !== todo.sessions.length ||
+      saved.sessions.some((s, i) => s.deviceId !== todo.sessions[i]!.deviceId || s.sessionId !== todo.sessions[i]!.sessionId ||
+        s.title !== todo.sessions[i]!.title || s.usedAt !== todo.sessions[i]!.usedAt)) {
+    throw new Error(t("workbench.moveConflict"));
+  }
+  try {
+    await client.request({ type: "DeleteTodo", todoId });
+  } catch {
+    throw new Error(t("workbench.moveAgain", { name: to.name }));
+  }
+  const project = to.projects.find(p => p.id === place.projectId);
+  if (project) save({ projectHosts: { ...useWorkbench.getState().projectHosts, [projectKey(to.id, project)]: to.id } });
+}
+
 export type WorkbenchResult = TodosCreatedItem | TodoCompletedItem | NoteSavedItem;
+
+export function resultHost(state: AppState, hostId: string, item: WorkbenchResult) {
+  const deviceId = item.type === "todoCompleted" && item.todo.deviceId;
+  return deviceId ? deviceHost(state.hosts, deviceId) : state.hosts[hostId];
+}
 
 export const resultKey = (hostId: string, sessionId: string, item: WorkbenchResult) =>
   JSON.stringify([hostId, sessionId, item.id]);
 
 /** 回放时只把本机确认撤销过的标为已撤销。其他变动按当前摘要展示。 */
-export function resultRows(host: HostState, item: WorkbenchResult, undone: string[] = [], turnEnd?: number) {
-  const ready = todosOnline(host) && (item.type === "noteSaved" ? host.noteStatus : host.todoStatus) === "ready";
+export function resultRows(host: HostState | undefined, item: WorkbenchResult, undone: string[] = [], turnEnd?: number) {
+  const ready = !!host && !!todosOnline(host) && (item.type === "noteSaved" ? host.noteStatus : host.todoStatus) === "ready";
   if (item.type === "noteSaved") {
-    const note = host.notes?.find(n => n.id === item.noteId);
+    const note = ready ? host.notes?.find(n => n.id === item.noteId) : undefined;
     const status = undone.includes(item.noteId) ? "undone" : !ready ? undefined : !note ? "deleted"
       : note.updatedAt !== note.createdAt || note.title !== item.title ? "changed" : undefined;
     return [{ id: item.noteId, title: note?.title ?? item.title, note, projects: note?.projects ?? item.projects,
@@ -352,8 +414,8 @@ export function resultRows(host: HostState, item: WorkbenchResult, undone: strin
   }
   return (item.type === "todosCreated" ? item.todos : [item.todo]).map(card => {
     const id = card.todoId;
-    const todo = host.todos?.find(candidate => candidate.id === id);
-    const project = todo && host.projects.find(p => p.id === todo.projectId);
+    const todo = ready ? host.todos?.find(candidate => candidate.id === id) : undefined;
+    const project = todo && host?.projects.find(p => p.id === todo.projectId);
     const end = item.endedAt ?? turnEnd;
     const status = (() => {
       if (undone.includes(id)) return "undone";
@@ -378,9 +440,10 @@ export function resultRows(host: HostState, item: WorkbenchResult, undone: strin
 
 export async function undoResult(sessionId: string, item: WorkbenchResult) {
   const slice = useApp.getState().sessions[sessionId]!;
-  const hostId = slice.hostId;
-  const key = resultKey(hostId, sessionId, item);
-  const rows = () => resultRows(useApp.getState().hosts[hostId]!, item, useWorkbench.getState().undone?.[key],
+  const hostId = resultHost(useApp.getState(), slice.hostId, item)?.id;
+  if (!hostId) return;
+  const key = resultKey(slice.hostId, sessionId, item);
+  const rows = () => resultRows(useApp.getState().hosts[hostId], item, useWorkbench.getState().undone?.[key],
     item.turnId ? slice.turnTimes[item.turnId]?.endedAt : undefined);
   for (const { id } of rows()) {
     // 上一条请求期间可能收到别处的修改。逐条核对，失败后可只重试余下的。

@@ -12,6 +12,8 @@ export interface Mention {
   peerId?: string;
   /** 是搭档，id 和 title 是它的 ID 和名字。 */
   partner?: true;
+  /** 工作台条目所在的电脑，旧草稿省略时与输入框同机。 */
+  deviceId?: string;
   resource?: "todo" | "note" | "artifact";
   /** 从工作台打开的卡片独立于正文，只有待办卡片会启动任务。 */
   card?: true;
@@ -33,6 +35,8 @@ export interface Queued extends Input {
   id: string;
   /** 已发出、还没确认结果的命令。 */
   sent?: SendTurn | SteerTurn;
+  /** 已明确拒收的跨机消息，继续队列时沿用同一命令。 */
+  retry?: SendTurn;
   /** 直接发送的一条，被拒绝时退回输入框。 */
   direct?: boolean;
   /** 写这句话时看到的原生问题或统一提问卡。不带回答的话发出后会跳过它，之后才出现的卡则要等用户处理。 */
@@ -51,7 +55,7 @@ export interface Outbox {
 export const isDraftKey = (key: string) => key.startsWith("$");
 
 export const inputHost = (state: AppState, key: string) =>
-  isDraftKey(key) ? (state.draft.awayFrom ? state.hosts[state.draft.awayFrom.hostId] : draftHost(state)) : sessionHost(state, key);
+  isDraftKey(key) ? draftHost(state) : sessionHost(state, key);
 
 export const startsTodo = (m: Mention) => m.card && m.resource === "todo";
 
@@ -96,7 +100,7 @@ export function setInput(key: string, input: Input, hostId?: string): void {
   const next: Input = { text: input.text, mentions: input.mentions, ...(attachments?.length && { attachments }), ...(answers && { answers }) };
   if (key === DRAFT) {
     // 异步上传收尾时用户可能已经切到了另一台电脑或新话题。
-    const draft = state.draft.awayFrom ?? state.draft.topic?.before ?? state.draft;
+    const draft = state.draft.topic?.before ?? state.draft;
     const { projectId, runtimeId, remote, config, unattended, worktree } = draft;
     next.target = host.id === draft.hostId ? { projectId, runtimeId, remote, config, unattended, worktree } : host.inputs[key]?.target;
   }
@@ -110,7 +114,7 @@ export function restoreInput(key: string, { text, mentions, attachments, answers
   const current = inputHost(useApp.getState(), key)?.inputs[key];
   setInput(key, current ? {
     text: [text, current.text].filter(Boolean).join("\n"),
-    mentions: [...mentions, ...current.mentions.filter((mention) => !mentions.some((item) => item.resource === mention.resource && item.id === mention.id))],
+    mentions: [...mentions, ...current.mentions.filter((mention) => !mentions.some((item) => item.resource === mention.resource && item.deviceId === mention.deviceId && item.id === mention.id))],
     attachments: [...(attachments ?? []), ...(current.attachments ?? [])],
     answers: current.answers ?? answers,
   } : { text, mentions, attachments, answers });

@@ -16,26 +16,33 @@ import { cn } from "@/lib/cn";
 import { errorText, loadArchived } from "@/state/actions";
 import { artifactNote, artifactsEnabled, deleteArtifact, loadArtifacts, useArtifactList } from "@/state/artifacts";
 import { useShownHosts } from "@/state/shell";
-import { useApp, type HostState } from "@/state/store";
-import { canAddTodo, lastNotePlace, loadNotes, loadTodos, projectKey, setTodoView, useWorkbench, useWorkbenchHosts, workbenchProjects } from "@/state/workbench";
+import { oneComputer, useApp, type HostState } from "@/state/store";
+import { canAddTodo, deviceHost, lastNotePlace, loadNotes, loadTodos, projectKey, setTodoView, useWorkbench, useWorkbenchHosts, workbenchProjects } from "@/state/workbench";
 import { ArtifactPanel } from "./artifact-panel";
 import { NoteInput, noteProject, resolveProject, type NoteStart } from "./note-input";
 import { NoteCard, NoteReader, type NoteRow } from "./note-reader";
 import { TodoInput } from "./todo-input";
 import { Quadrants, SaveTodoLink, TodoList, type TodoRow } from "./todo-list";
 
+/** 对话可能归档在没开工作台的电脑上，按对话所在电脑补读项目。 */
+function ArchivedChats({ host, owners }: { host: HostState; owners: HostState[] }) {
+  const t = useT();
+  const missing = useApp(s => host.connection.status === "open" && host.catalog === "current" && host.features.sessionManagement &&
+    owners.some(owner => owner.notes?.some(note => note.sessions.some(ref => ref.deviceId === host.deviceId && !s.sessions[ref.sessionId]))));
+  useEffect(() => {
+    if (missing) void loadArchived(host.id).catch(error => toastError(t("error.listSessions"), errorText(error)));
+  }, [host.id, missing, t]);
+  return null;
+}
+
 function HostStatus({ host }: { host: HostState }) {
   const t = useT();
+  const single = useApp(oneComputer);
   const status = useArtifactList(artifactsEnabled(host) ? host.id : undefined);
   const offline = host.connection.status !== "open";
-  const missing = useApp(s => host.catalog === "current" && host.features.sessionManagement &&
-    [...host.todos ?? [], ...host.notes ?? []].some(row => row.sessions.some(ref => ref.deviceId === host.deviceId && !s.sessions[ref.sessionId])));
-  useEffect(() => {
-    if (missing && !offline) void loadArchived(host.id).catch(error => toastError(t("error.listSessions"), errorText(error)));
-  }, [host.id, offline, missing, t]);
   if (!offline && status !== "failed" && host.todoStatus !== "failed" && host.noteStatus !== "failed") return null;
   return <div role="status" className="flex items-center gap-1 text-meta text-fg-muted">
-    <span className="truncate">{host.name}</span><LocalMark hostId={host.id} />
+    {!single && <><span className="truncate">{host.name}</span><LocalMark hostId={host.id} /></>}
     {offline && t("workbench.offline")}
     {status === "failed" && <Button size="sm" onClick={() => void loadArtifacts(host.id)}>{t("artifacts.failed")} · {t("common.retry")}</Button>}
     {host.noteStatus === "failed" && <Button size="sm" onClick={() => void loadNotes(host.id)}>{t("notes.failed")} · {t("common.retry")}</Button>}
@@ -95,7 +102,9 @@ export function WorkbenchPage() {
   const todos = rows.filter(row => matches(row.host, row.todo)).sort((a, b) => b.todo.createdAt - a.todo.createdAt);
   const counts = new Map<string, number>();
   for (const { host, todo } of rows) if (host && todo.note) {
-    const key = JSON.stringify([host.id, todo.note.id]);
+    const owner = todo.note.deviceId ? deviceHost(hosts, todo.note.deviceId) : host;
+    if (!owner) continue;
+    const key = JSON.stringify([owner.id, todo.note.id]);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const active = todos.filter(row => row.todo.status !== "completed");
@@ -116,6 +125,8 @@ export function WorkbenchPage() {
     .sort((a, b) => ("note" in b ? b.note : b.artifact).updatedAt - ("note" in a ? a.note : a.artifact).updatedAt);
   const single = !grid && !start && !filter && !needle && kind === "all" && cards.length === 1 && !artifacts.length;
   const article = reading ? notes.find(r => r.hostId === reading.hostId && r.note.id === reading.noteId) : single ? visible[0] : undefined;
+  const filtered = projects.get(filter);
+  const target = filtered?.find(p => p.hostId === article?.hostId) ?? filtered?.[0];
   const close = () => useApp.setState({ noteSelection: undefined });
   function begin(input: NoteStart) {
     close();
@@ -158,6 +169,7 @@ export function WorkbenchPage() {
       </div>
     </TopBar>
     <div className="flex flex-wrap gap-3 px-5 empty:hidden">
+      {projectHosts.map(host => <ArchivedChats key={"chats:" + host.id} host={host} owners={computers} />)}
       {computers.map(host => <HostStatus key={host.id} host={host} />)}
     </div>
     <div className="flex min-h-0 flex-1 gap-4 px-4 pb-4 text-fg min-[1401px]:gap-5">
@@ -195,7 +207,7 @@ export function WorkbenchPage() {
         {start && <Activity mode={reading ? "hidden" : "visible"}>
           <NoteInput key={JSON.stringify(start)} start={start} targets={targets} hosts={projectHosts} close={() => setStart(undefined)} />
         </Activity>}
-        {article ? <NoteReader key={JSON.stringify([article.hostId, article.note.id])} row={article} hosts={projectHosts} filter={projects.get(filter)?.find(p => p.hostId === article.hostId)?.project.id} close={close} /> :
+        {article ? <NoteReader key={JSON.stringify([article.hostId, article.note.id])} row={article} hosts={projectHosts} filter={target && { hostId: target.hostId, projectId: target.project.id }} close={close} /> :
           reading ? <p className="text-ui text-fg-muted">{t(hosts[reading.hostId]?.noteStatus === "loading" ? "common.loading" : "notes.missing")}</p> : <>
         {!cards.length && <p className="text-meta text-fg-muted">{t(!ids.length ? "workbench.noHost" : loading ? "panels.starting" : "notes.empty")}</p>}
         <div className="columns-1 gap-4 min-[960px]:columns-2 min-[1401px]:columns-3 min-[1701px]:columns-4">
@@ -215,8 +227,8 @@ export function WorkbenchPage() {
                 <h3 className="flex items-center gap-2 pr-6 text-ui font-semibold"><StackIcon className="size-icon shrink-0 text-fg-muted" />
                   <span className="truncate">{title}</span></h3>
                 <div className="flex items-center gap-1 text-meta text-fg-muted">
-                  <span className="truncate">{t("workbench.version", { version: latestVersion })} · {ago(updatedAt)} · {host.name}</span>
-                  <LocalMark hostId={hostId} />
+                  <span className="truncate">{t("workbench.version", { version: latestVersion })} · {ago(updatedAt)}{projectHosts.length > 1 && " · " + host.name}</span>
+                  {projectHosts.length > 1 && <LocalMark hostId={hostId} />}
                   {p && <span className="ml-auto" title={p.name}><ProjectIcon project={p} /></span>}
                 </div>
                 {note && <p className="text-meta text-fg-muted">{note}</p>}

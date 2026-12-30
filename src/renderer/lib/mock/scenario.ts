@@ -51,9 +51,9 @@ const device: Device = { type: "Device", id: "dev-local", name: "本机" };
 
 const projects: Project[] = [
   { type: "Project", id: "p-tenon", deviceId: device.id, name: "tenon", path: "/Users/demo/Developer/tenon",
-    repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon", branch: "main", worktree: false } },
+    repository: { id: "repo-tenon", repositoryKey: "tenon", root: "/Users/demo/Developer/tenon", branch: "main", worktree: false } },
   { type: "Project", id: "p-tenon-ui", deviceId: device.id, name: "tenon-ui", path: "/Users/demo/Developer/tenon-ui",
-    repository: { id: "repo-tenon", root: "/Users/demo/Developer/tenon-ui", branch: "feat/ui", worktree: true } },
+    repository: { id: "repo-tenon", repositoryKey: "tenon", root: "/Users/demo/Developer/tenon-ui", branch: "feat/ui", worktree: true } },
   { type: "Project", id: "p-site", deviceId: device.id, name: "website", path: "/Users/demo/Developer/website" },
   handbook,
   { type: "Project", kind: "scratch", id: "p-scratch-demo", deviceId: device.id, name: "临时工作区", path: "~/.tenon/scratch/demo" },
@@ -741,7 +741,7 @@ export function createDemoDaemon(macbook: MockDaemon): MockDaemon {
       { runtimeId: "rt-cursor", nativeSessionId: "theme", title: "修复深色主题", updatedAt: now - 2 * HOUR, cwd: "/Users/demo/Developer/website", worktree: false },
     ],
     runStartDelayMs: 900,
-    features: { workbench: true, artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
+    features: { resourceAccess: true, workbench: true, artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, remoteRun: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, sessionImport: true, builtinPlugins: true,
       lanControl: true, relayControl: true, relayService: true, relayEnrollment: true, directAssist: true, projectDirectories: true, projectSetup: true, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: true, projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, backgroundTasks: true, sessionActivity: true, sessionOrganization: true, superAgentSettings: true, topics: true, questionBatches: true, questionCards: true, questionSkipping: true, projectAvatars: true, partners: true, favoriteModels: true, projectPlugins: true, proxySettings: true, sessionDeletion: true },
     files: demoFiles,
@@ -1203,6 +1203,8 @@ export function createDemoHosts() {
   const tree = local.createSession("p-tenon-ui", "rt-claude", { title: "调整侧栏间距" });
   local.startRun(tree.id);
   local.endTurn(tree.id, local.startTurn(tree.id, "侧栏行距再紧一点", undefined, false).turn.id, "completed");
+  local.resourcePeers.set("MacBook", macbook);
+  macbook.resourcePeers.set(device.id, local);
   seedWorkbench(local, macbook);
   date(local);
   date(macbook);
@@ -1234,13 +1236,13 @@ export function demoRemote(name: string) {
     },
     projects: [{
       type: "Project", deviceId: name, id: "p-tenon", name: "mobile", path: "/Users/demo/mobile",
-      repository: { id: "repo-tenon", root: "/Users/demo/mobile", branch: "develop", worktree: false },
+      repository: { id: "repo-tenon", repositoryKey: "tenon", root: "/Users/demo/mobile", branch: "develop", worktree: false },
     }, ...(name === "MacBook" ? [landing] : [])],
     runtimes: [runtime("rt-codex", "codex", {
       deviceId: name, discoveryStatus: "ready", accountId: "work", models: codexModels, capabilities,
     })],
     // 没有 superAgentSettings 和 topics，用来看旧版电脑上的提示。studio 也没有 sessionOrganization、messageSearch 和 proxySettings，只有全局置顶，搜不了消息内容，不显示系统代理开关。都没有 sessionActivity，Domo 那一行没有文字。
-    features: { workbench: true, artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, builtinPlugins: true,
+    features: { resourceAccess: true, workbench: true, artifacts: true, artifactFiles: true, sessionWorktree: true, plugins: true, pluginPanels: true, agentApproval: true, sessionCollaboration: true, sessionManagement: true, readSync: true, builtinPlugins: true,
       projectDirectories: true, projectSetup: !old, projectAvatars: !old, assistSettings: true, inputSuggestions: true, attachments: true,
       inputCommands: true, fileSearch: true, messageSearch: name !== "studio", projectRemoval: true, usageHistory: true, contextRefresh: true, remoteProjects: true, instructionSettings: true, steerReferences: true, displaySettings: true, logExport: name !== "studio", remoteUpdate: !old, sessionOrganization: name !== "studio", proxySettings: name !== "studio", sessionDeletion: name !== "studio" },
     commands: {

@@ -237,10 +237,10 @@ it("每件产物仅最高版本的最后一张卡片预览，成功发布去重�
   const title = "mcp__tenon__publish_artifact";
   const rows = groupTimeline([tool("pub", { title }), artifact, tool("failed", { title, status: "failed" }),
     tool("other", { title }), { ...artifact, id: "a2", version: 2 }, { ...artifact, id: "b", artifactId: "b" },
-    { ...artifact, id: "a3", version: 2 }, tool("anonymous", { title: "tenon / publish_artifact", turnId: "t2" }),
+    { ...artifact, id: "a3", version: 2 }, { ...artifact, id: "remote", deviceId: "B" }, tool("anonymous", { title: "tenon / publish_artifact", turnId: "t2" }),
     { ...artifact, id: "old", turnId: "t2", parentItemId: undefined }]);
   expect(rows.filter(r => r.type === "artifact").map(r => [r.id, r.preview])).toEqual([
-    ["a1", false], ["a2", false], ["b", true], ["a3", true], ["old", false],
+    ["a1", false], ["a2", false], ["b", true], ["a3", true], ["remote", true], ["old", false],
   ]);
   expect(rows.flatMap(r => r.type === "steps" ? r.steps.map(step => step.id) : [])).toEqual(["failed", "other"]);
 });

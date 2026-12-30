@@ -59,6 +59,7 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
   // 提问由回答卡片显示，不再列出对应的工具。MCP 表单的上级是实际调用的工具，照常列出。
   const asking = new Set<string>();
   const delegated = new Set<string>();
+  const artifactKey = (item: ArtifactItem) => JSON.stringify([item.deviceId, item.artifactId]);
   const latest = new Map<string, ArtifactItem>();
   const published = new Set<string>();
   const unmatched = new Map<string, number>();
@@ -66,7 +67,7 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
     if (item.type === "question" && !item.elicitation) asking.add(item.parentItemId);
     if (item.type === "delegation") delegated.add(item.delegation.id);
     if (item.type === "artifact") {
-      if ((latest.get(item.artifactId)?.version ?? 0) <= item.version) latest.set(item.artifactId, item);
+      if ((latest.get(artifactKey(item))?.version ?? 0) <= item.version) latest.set(artifactKey(item), item);
       if (item.parentItemId) published.add(item.parentItemId);
       else if (item.turnId) unmatched.set(item.turnId, (unmatched.get(item.turnId) ?? 0) + 1);
     }
@@ -120,7 +121,7 @@ export function groupTimeline(items: readonly SessionItem[], activeTurnId?: stri
       if (last?.type === "reply" && last.messages[0]!.turnId === item.turnId) last.messages.push(item);
       else out.push({ type: "reply", id: item.id, messages: [item] });
     } else if (item.type === "artifact") {
-      out.push({ ...item, preview: latest.get(item.artifactId) === item });
+      out.push({ ...item, preview: latest.get(artifactKey(item)) === item });
     } else if (item.type !== "userMessage" || spokenText(item) || item.attachments || item.resourceReferences) out.push(item);
     else continue;
     // 不属于任何一轮的条目紧接在后面时，也算在这张卡里。

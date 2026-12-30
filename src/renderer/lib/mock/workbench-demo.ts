@@ -66,8 +66,10 @@ export function seedWorkbench(local: MockDaemon, macbook: MockDaemon) {
   macbook.setTodo("git", { id: "git", title: "Git 面板支持按作者筛选", status: "pending", ...tenon,
     quadrant: "notImportantNotUrgent", sessions: [], createdAt: now - 500_000, updatedAt: now - 500_000 });
 
-  const titles = ["用量页：按项目看一周", "连接状态的四种样子", "反馈从提交到处理的流程", "图标对照表", "新版首页"];
+  macbook.setNote("mobile", demoArticle("mobile", "https://example.com/startup", now));
+  const titles = ["用量页：按项目看一周", "连接状态的四种样子", "反馈从提交到处理的流程", "图标对照表", "新版首页", "移动端预览"];
   titles.forEach((title, i) => {
+    const owner = i === 5 ? macbook : local;
     const id = "page-" + i;
     const entry = "index.html";
     const versions = Array.from({ length: i ? 1 : 3 }, (_, j) => {
@@ -76,34 +78,36 @@ export function seedWorkbench(local: MockDaemon, macbook: MockDaemon) {
         title + ' · v' + version + '</b><main>' + Array.from({ length: 7 }, (_day, k) =>
           '<i style="height:' + (20 + ((i + 3) * (k + version) * 13) % 80) + '%"></i>').join("") + '</main>';
       const bytes = new TextEncoder().encode(html);
-      local.artifactFiles.set([id, version, entry].join("/"), bytes);
+      owner.artifactFiles.set([id, version, entry].join("/"), bytes);
       return { version, entry, fileCount: 1, totalBytes: bytes.length, createdAt: now - (i * 10 + 3 - version) * 60_000 };
     });
     const latest = versions.at(-1)!;
-    local.setArtifact(id, { id, title, kind: i === 1 ? "canvas" : "html", entry, versions, latestVersion: versions.length,
+    owner.setArtifact(id, { id, title, kind: i === 1 ? "canvas" : "html", entry, versions, latestVersion: versions.length,
       fileCount: 1, totalBytes: latest.totalBytes, projectId: i === 4 ? "p-site" : "p-tenon", createdAt: versions[0]!.createdAt, updatedAt: latest.createdAt });
   });
 }
 
 /** 演示工作台工具的结果。只响应明确的记下、完成和保存请求。 */
 export function playWorkbench(d: MockDaemon, sessionId: string, turn: Turn) {
-  if (!d.plugins.get("workbench")?.enabled) return false;
-  const { session } = d.sessions.get(sessionId)!;
+  const { session, log } = d.sessions.get(sessionId)!;
+  const enabled = d.plugins.get("workbench")?.enabled;
+  const previous = log.flatMap(e => e.type === "ItemAdded" && e.item.type === "userMessage" ? e.item.resourceReferences ?? [] : []);
+  if (!enabled && !previous.some(ref => ref.source)) return false;
   const p = d.projects.find(item => item.id === session.projectId && item.kind !== "scratch");
   const project = p && { deviceId: p.deviceId, name: p.name, projectId: p.id };
   const refs = turn.resourceReferences ?? [];
   const at = Date.now();
   const base = { turnId: turn.id, status: "completed" as const, endedAt: at };
-  const todoRef = refs.find(r => r.kind === "todo");
+  const todoRef = refs.find(r => r.kind === "todo") ?? previous.findLast(r => r.kind === "todo" && r.start);
   const noteRef = refs.find(r => r.kind === "note");
-  const note = noteRef ? d.notes.get(noteRef.id) : [...d.notes.values()].find(n => n.sessions.some(s => s.sessionId === sessionId));
+  const note = noteRef ? d.resourceOwner(noteRef).notes.get(noteRef.id) : [...d.notes.values()].find(n => n.sessions.some(s => s.sessionId === sessionId));
   let reply = "";
-  if (/整理成待办|记成待办|记一条待办|turn .*into to-dos/i.test(turn.text)) {
+  if (enabled && /整理成待办|记成待办|记一条待办|turn .*into to-dos/i.test(turn.text)) {
     const create = (title: string): TodoCard => {
       const todoId = d.id("todo");
       const quadrant = "importantNotUrgent";
       d.setTodo(todoId, { id: todoId, title, status: "pending", projectId: project?.projectId, quadrant,
-        note: note && { id: note.id, title: note.title }, sessions: [], createdAt: at, updatedAt: at });
+        note: note && { id: note.id, title: note.title, deviceId: noteRef?.source?.deviceId }, sessions: [], createdAt: at, updatedAt: at });
       return { todoId, title, project, quadrant };
     };
     const todos: [TodoCard, ...TodoCard[]] = note ? [create("整理上下文时保留每一步的结论"), create("恢复任务前先核对仓库有没有变")]
@@ -111,7 +115,7 @@ export function playWorkbench(d: MockDaemon, sessionId: string, turn: Turn) {
     d.append(sessionId, { type: "ItemAdded", item: { ...base, id: d.id("created"), type: "todosCreated", todos } });
     reply = "已记下待办。";
   }
-  if (/存成笔记|保存笔记/.test(turn.text)) {
+  if (enabled && /存成笔记|保存笔记/.test(turn.text)) {
     const noteId = d.id("note");
     const article = demoArticle(noteId, "https://example.com/startup", at);
     const projects = project ? [project] : [];
@@ -120,17 +124,18 @@ export function playWorkbench(d: MockDaemon, sessionId: string, turn: Turn) {
     reply += "已保存笔记。";
   }
   if (/勾掉|勾完成|标记.*完成|mark .*complete/i.test(turn.text)) {
-    const todo = todoRef ? d.todos.get(todoRef.id) : [...d.todos.values()].find(t => t.status === "inProgress" && t.sessions.some(s => s.sessionId === sessionId));
+    const computer = todoRef ? d.resourceOwner(todoRef) : d;
+    const todo = todoRef ? computer.todos.get(todoRef.id) : [...d.todos.values()].find(t => t.status === "inProgress" && t.sessions.some(s => s.sessionId === sessionId));
     if (todo && todo.status !== "completed") {
-      const owner = d.projects.find(item => item.id === todo.projectId);
-      d.setTodo(todo.id, { ...todo, status: "completed", completedAt: at, updatedAt: at });
+      const owner = computer.projects.find(item => item.id === todo.projectId);
+      computer.setTodo(todo.id, { ...todo, status: "completed", completedAt: at, updatedAt: at });
       d.append(sessionId, { type: "ItemAdded", item: { ...base, id: d.id("completed"), type: "todoCompleted", previousStatus: todo.status,
-        todo: { todoId: todo.id, title: todo.title, quadrant: todo.quadrant,
+        todo: { deviceId: todoRef?.source?.deviceId, todoId: todo.id, title: todo.title, quadrant: todo.quadrant,
           project: owner && { deviceId: owner.deviceId, name: owner.name, projectId: owner.id } } } });
       reply += "已完成待办。";
     }
   }
-  if (!reply && todoRef?.start) reply = "开始做了。";
+  if (!reply && refs.some(r => r.start)) reply = "开始做了。";
   if (!reply && noteRef && note) reply = note.summary ?? note.title;
   if (!reply) return false;
   d.append(sessionId, { type: "ItemAdded", item: { ...base, id: d.id("reply"), type: "agentMessage", text: reply } });

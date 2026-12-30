@@ -10,7 +10,7 @@ import {
   PROTOCOL_VERSIONS,
   sessionConfigError,
   unattendedDecision,
-  type ArtifactDetail,
+  type ArtifactDetail, type ResourceReference,
   type TodoSummary, type NoteSummary, type NoteDetail, type NotePreview,
   type ActivitySummary,
   type AnswerQuestion,
@@ -274,6 +274,7 @@ export class MockDaemon {
   }];
   readonly notes = new Map<string, NoteDetail>();
   private readonly drafts = new Map<string, NoteDetail>();
+  readonly resourcePeers = new Map<string, MockDaemon>();
   readonly todos = new Map<string, TodoSummary>();
   readonly artifacts = new Map<string, ArtifactDetail>();
   readonly artifactFiles = new Map<string, Uint8Array>();
@@ -533,7 +534,7 @@ export class MockDaemon {
       if (connection.workbench) this.deliver(connection, { type: "NoteUpdated", noteId, note });
     }
     for (const todo of this.todos.values()) {
-      if (todo.note?.id === noteId && todo.note.title !== note?.title) {
+      if (todo.note?.id === noteId && !todo.note.deviceId && todo.note.title !== note?.title) {
         this.setTodo(todo.id, { ...todo, note: note && { id: noteId, title: note.title } });
       }
     }
@@ -630,6 +631,29 @@ export class MockDaemon {
     this.append(sessionId, { type: "RunStarted", run: s.run });
   }
 
+  private checkResource(kind: string, id: string) {
+    if (!this.plugins.get("workbench")?.enabled) throw commandError("PluginUnavailable", "工作台已关闭");
+    if (!(kind === "todo" ? this.todos : kind === "note" ? this.notes : this.artifacts).has(id)) throw commandError("NotFound", "引用不存在");
+  }
+
+  resourceOwner({ kind, id, source }: ResourceReference): MockDaemon {
+    if (!source) return this;
+    const owner = this.resourcePeers.get(source.deviceId);
+    if (!owner?.online) throw commandError("TargetOffline", "电脑之间连不上");
+    if (source.grant !== JSON.stringify([this.device?.id, kind, id])) throw commandError("PermissionDenied", "引用已失效");
+    owner.checkResource(kind, id);
+    return owner;
+  }
+
+  private checkReferences(refs: Turn["resourceReferences"]) {
+    for (const ref of refs ?? []) {
+      if (ref.pluginId !== "workbench") continue;
+      const owner = this.resourceOwner(ref);
+      if (ref.kind === "todo" && !owner.todos.has(ref.id) || ref.kind === "note" && !owner.notes.has(ref.id)) throw commandError("NotFound", "引用不存在");
+      if (ref.start && owner.todos.get(ref.id)?.status === "completed") throw commandError("InvalidArguments", "待办已完成");
+    }
+  }
+
   private useResources(session: Session, refs: Turn["resourceReferences"]) {
     const project = this.projects.find(p => p.id === session.projectId && p.kind !== "scratch");
     const deviceId = this.device?.id ?? "dev-local";
@@ -638,14 +662,15 @@ export class MockDaemon {
       if (ref.pluginId !== "workbench") continue;
       const recent = { deviceId, sessionId: session.id, title: session.title ?? ref.title, usedAt };
       const sessions = (item: TodoSummary | NoteSummary) => [recent, ...item.sessions.filter(s => s.sessionId !== session.id || s.deviceId !== deviceId)].slice(0, 128);
-      const todo = ref.kind === "todo" && this.todos.get(ref.id);
-      if (todo) this.setTodo(ref.id, { ...todo, sessions: sessions(todo), updatedAt: usedAt,
-        ...(ref.start && { status: "inProgress", projectId: todo.projectId ?? project?.id }) });
-      const note = ref.kind === "note" && this.notes.get(ref.id);
+      const owner = this.resourceOwner(ref);
+      const todo = ref.kind === "todo" && owner.todos.get(ref.id);
+      if (todo && ref.start) owner.setTodo(ref.id, { ...todo, sessions: sessions(todo), updatedAt: usedAt,
+        status: "inProgress", projectId: ref.source ? todo.projectId : todo.projectId ?? project?.id });
+      const note = ref.kind === "note" && owner.notes.get(ref.id);
       if (note) {
         const projects = !project || note.projects.some(p => p.projectId === project.id && p.deviceId === deviceId) ?
           note.projects : [...note.projects, { deviceId, projectId: project.id, name: project.name }];
-        this.setNote(ref.id, { ...note, sessions: sessions(note), projects, updatedAt: usedAt });
+        owner.setNote(ref.id, { ...note, sessions: sessions(note), projects, updatedAt: usedAt });
       }
     }
   }
@@ -655,11 +680,7 @@ export class MockDaemon {
     attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string,
     answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"], resourceReferences?: Turn["resourceReferences"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
-    for (const ref of resourceReferences ?? []) {
-      if (ref.pluginId !== "workbench") continue;
-      if (ref.kind === "todo" && !this.todos.has(ref.id) || ref.kind === "note" && !this.notes.has(ref.id)) throw commandError("NotFound", "引用不存在");
-      if (ref.start && this.todos.get(ref.id)?.status === "completed") throw commandError("InvalidArguments", "待办已完成");
-    }
+    this.checkReferences(resourceReferences);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
     this.unarchive(sessionId);
@@ -1721,6 +1742,25 @@ export class MockDaemon {
       case "DeleteNote":
         this.setNote(command.noteId);
         return { type: "Ok" };
+      case "GrantResource": {
+        const { deviceId, kind, id } = command;
+        this.checkResource(kind, id);
+        if (!this.resourcePeers.has(deviceId)) throw commandError("PeerNotLinked", "还没添加电脑");
+        return { type: "ResourceGranted", source: { deviceId: this.device!.id, name: this.device!.name, grant: JSON.stringify([deviceId, kind, id]) } };
+      }
+      case "GetTodo": {
+        const todo = this.todos.get(command.todoId);
+        if (!todo) throw commandError("NotFound", "待办不存在");
+        return { type: "TodoResult", todo };
+      }
+      case "ImportTodo": {
+        const { todo } = command;
+        const previous = this.todos.get(todo.id);
+        if (previous) return { type: "TodoResult", todo: previous };
+        if (!this.projects.some(p => p.id === todo.projectId)) throw commandError("NotFound", "项目不存在");
+        this.setTodo(todo.id, todo);
+        return { type: "TodoResult", todo };
+      }
       case "ListTodos": {
         const start = Number(command.cursor ?? 0);
         const end = start + 5;
@@ -1829,6 +1869,7 @@ export class MockDaemon {
       case "SteerTurn": {
         const { sessionId, turnId, references, remoteReferences, resourceReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
+        this.checkReferences(resourceReferences);
         const partners = this.mentioned(command.partners);
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
         const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers, command.skipQuestions);

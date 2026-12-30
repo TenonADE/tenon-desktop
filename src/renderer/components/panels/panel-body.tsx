@@ -55,8 +55,8 @@ interface PanelProps {
 }
 
 export function PanelBody({ tab, ...props }: PanelProps & { tab: PanelTab }) {
-  if ("noteId" in tab) return <NotePanel hostId={props.place.hostId} noteId={tab.noteId} />;
-  if ("artifactId" in tab) return <ArtifactPanel hostId={props.place.hostId} artifactId={tab.artifactId}
+  if ("noteId" in tab) return <NotePanel hostId={tab.hostId} noteId={tab.noteId} />;
+  if ("artifactId" in tab) return <ArtifactPanel hostId={tab.hostId} artifactId={tab.artifactId}
     title={tab.title} version={tab.version} />;
   return tab.entryPath !== undefined ? <FilePanel tab={tab} place={props.place} /> : <PluginBody tab={tab} {...props} />;
 }

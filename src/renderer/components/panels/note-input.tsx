@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { errorCode, errorText } from "@/state/actions";
 import { fetchFailure, fetchPreview } from "@/state/note-fetch";
 import type { HostState } from "@/state/store";
-import { addNote, todosOnline, workbenchProjects, type NotePlace, type TodoLink } from "@/state/workbench";
+import { addNote, todosOnline, useWorkbench, workbenchProjects, type NotePlace, type TodoLink } from "@/state/workbench";
 import { hostOptions } from "./todo-input";
 
 export type NoteStart = { place: NotePlace; link?: TodoLink };
@@ -27,9 +27,12 @@ export function NoteProjectPicker({ hosts, selected, choose, single, disabled }:
 }) {
   const t = useT();
   const current = single && selected[0];
-  const options = [...workbenchProjects(hosts).values()].flat().flatMap(({ project, hostId }) => {
+  const last = useWorkbench(s => s.projectHosts);
+  const options = [...workbenchProjects(hosts)].flatMap(([key, group]) => {
+    const linked = group.find(({ project }) => selected.some(p => p.deviceId === project.deviceId && p.projectId === project.id));
+    if (!single && linked) return [];
+    const { project, hostId } = linked ?? group.find(item => item.hostId === last[key]) ?? group[0]!;
     const { id, deviceId, name } = project;
-    if (!single && selected.some(p => p.deviceId === deviceId && p.projectId === id)) return [];
     return [{ value: JSON.stringify([deviceId, id]), label: name, project, render: <>
       <ProjectIcon project={project} /><span className="truncate">{name}</span>
       {hosts.length > 1 && <span className="ml-auto flex items-center gap-1 text-meta text-fg-muted">

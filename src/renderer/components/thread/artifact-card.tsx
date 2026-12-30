@@ -7,6 +7,8 @@ import { hourMinute } from "@/lib/ago";
 import { previews } from "@/lib/preview-pool";
 import { artifactNote } from "@/state/artifacts";
 import { openSnapshot } from "@/state/panels";
+import { WorkbenchComputer } from "../workbench-link";
+import { deviceHost } from "@/state/workbench";
 import { useApp, useSlice } from "@/state/store";
 
 export function Thumbnail({ hostId, item, compact }: {
@@ -39,8 +41,10 @@ export function Thumbnail({ hostId, item, compact }: {
 
 export function ArtifactCard({ item, sessionId }: { item: ArtifactItem & { preview: boolean }; sessionId: string }) {
   const t = useT();
-  const hostId = useSlice(sessionId, slice => slice.hostId);
-  const note = useApp(state => artifactNote(hostId ? state.hosts[hostId] : undefined, item.artifactId));
+  const chat = useSlice(sessionId, slice => slice.hostId);
+  const host = useApp(s => item.deviceId ? deviceHost(s.hosts, item.deviceId) : chat ? s.hosts[chat] : undefined);
+  const hostId = host?.id;
+  const note = artifactNote(host, item.artifactId);
   const at = item.endedAt ?? item.startedAt;
   return (
     <div className="relative overflow-hidden rounded-lg border border-line-subtle bg-card shadow-card">
@@ -50,6 +54,7 @@ export function ArtifactCard({ item, sessionId }: { item: ArtifactItem & { previ
           <p className="truncate text-ui font-medium text-fg">{item.title}</p>
           <p className="text-meta text-fg-muted">
             {t(`artifacts.${item.kind}`)} · {t(`artifacts.${item.action}`)} · v{item.version}
+            {" "}<WorkbenchComputer chat={chat} hostId={hostId} deviceId={item.deviceId} />
             {at !== undefined && <time className="ml-2">{hourMinute(at)}</time>}
           </p>
           {note && <p className="text-meta text-fg-muted">{note}</p>}

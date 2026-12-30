@@ -11,10 +11,10 @@ import { toastError } from "@/components/ui/toast";
 import { useT } from "@/i18n";
 import { dayText } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { errorText, openSession, workbenchDraft } from "@/state/actions";
+import { errorText, openWorkbenchChat, workbenchDraft } from "@/state/actions";
 import { clientFor } from "@/state/connections";
-import { useApp, updateHost, type HostState } from "@/state/store";
-import { deliver, discardQueued, noteSource, noteProjectId, openNote, todosOnline, useDeliveries, type QueuedItem } from "@/state/workbench";
+import { oneComputer, useApp, updateHost, type HostState } from "@/state/store";
+import { deliver, deviceHost, deviceName, discardQueued, noteSource, noteChatPlace, type TodoPlace, openNote, todosOnline, useDeliveries, type QueuedItem } from "@/state/workbench";
 import { NoteProjectPicker, resolveProject } from "./note-input";
 
 export interface NoteRow {
@@ -48,6 +48,7 @@ function Delivery({ row, close }: { row: NoteRow; close(): void }) {
 export function NoteCard({ row, hosts, count }: { row: NoteRow; hosts: HostState[]; count: number }) {
   const t = useT();
   const { host, hostId, note, queued } = row;
+  const single = useApp(oneComputer);
   const summary = note.summary?.startsWith(note.title + "\n") ? note.summary.slice(note.title.length + 1) : note.summary;
   return <button type="button" className="mb-4 block w-full break-inside-avoid overflow-hidden rounded-lg bg-card text-left shadow-card hover:ring-1 hover:ring-focus"
     onClick={() => openNote(hostId, note.id)}>
@@ -64,7 +65,7 @@ export function NoteCard({ row, hosts, count }: { row: NoteRow; hosts: HostState
       </span>
       {(queued || !todosOnline(host)) && <span className="mt-1 flex items-center gap-1 text-meta text-fg-muted">
         {t(queued ? host?.notes?.includes(note) ? "notes.pending" : "workbench.unsent" : "workbench.offline")}
-        <span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={hostId} />
+        {!single && <><span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={hostId} /></>}
       </span>}
     </span>
   </button>;
@@ -82,10 +83,12 @@ export function NotePanel({ hostId, noteId }: { hostId: string; noteId: string }
 }
 
 export function NoteReader({ row, hosts, close, panel, filter }: {
-  row: NoteRow; hosts: HostState[]; close(): void; panel?: boolean; filter?: string;
+  row: NoteRow; hosts: HostState[]; close(): void; panel?: boolean; filter?: TodoPlace;
 }) {
   const t = useT();
   const { host, hostId, note, queued } = row;
+  const single = useApp(oneComputer);
+  const allHosts = useApp(state => state.hosts);
   const { id: noteId, updatedAt, projects, sessions, url } = note;
   const [editing, setEditing] = useState<{ title: string; markdown: string }>();
   const [busy, setBusy] = useState(false);
@@ -144,21 +147,24 @@ export function NoteReader({ row, hosts, close, panel, filter }: {
       <h3 className="mb-2 font-semibold">{t("notes.talks")}</h3>
       {!sessions.length && <span className="text-meta text-fg-muted">{t("notes.none")}</span>}
       {sessions.map(s => {
-        const target = hosts.find(h => h.deviceId === s.deviceId && h.connection.status === "open");
-        return <button type="button" key={JSON.stringify([s.deviceId, s.sessionId])} disabled={!target} onClick={() => openSession(s.sessionId, target!.id)}
+        const target = deviceHost(allHosts, s.deviceId);
+        return <button type="button" key={JSON.stringify([s.deviceId, s.sessionId])} onClick={() => openWorkbenchChat(s)}
           className="flex min-h-row w-full items-center gap-2 text-left enabled:hover:text-link disabled:text-fg-muted">
-          <span className="flex-1 truncate">{s.title}</span><span className="text-meta text-fg-muted">{dayText(s.usedAt)}</span>
+          <span className="flex-1 truncate">{s.title}</span>
+          {!single && target !== host && <>{deviceName(allHosts, s.deviceId)}<LocalMark hostId={target?.id} /></>}
+          {target?.connection.status !== "open" && t("peer.state.offline")}
+          <span className="text-meta text-fg-muted">{dayText(s.usedAt)}</span>
         </button>;
       })}
     </section>
     <div className="flex flex-wrap items-center gap-1 text-meta text-fg-muted">
       {note.kind === "url" ? t("notes.url") : t("notes.images", { count: note.imageCount })}
-      {t("notes.stored")}<span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={hostId} />
+      {!single && <>{t("notes.stored")}<span className="truncate">{host?.name ?? queued?.name}</span><LocalMark hostId={hostId} /></>}
     </div>
   </div>;
   function chat(text?: string) {
-    const project = noteProjectId(host!, note, useApp.getState().sessions, filter);
-    workbenchDraft(hostId, project, "note", note, text);
+    const place = noteChatPlace(hostId, note, useApp.getState(), filter);
+    workbenchDraft(place.hostId, place.projectId ?? null, "note", note, text, hostId);
   }
   const actions = editable && !editing && !panel && <div className="flex flex-wrap items-center gap-2">
     <Button onClick={() => chat(t("notes.extractPrompt"))}>{t("notes.extract")}</Button>
