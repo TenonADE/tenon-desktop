@@ -230,3 +230,17 @@ describe("分叉处之前的内容", () => {
   });
   it("找不到分叉处时为空", () => expect(ids({ kind: "item", id: "gone" })).toEqual([]));
 });
+
+it("每件产物仅最高版本的最后一张卡片预览，成功发布去重，失败和没有卡片的调用保留", () => {
+  const artifact = { type: "artifact", id: "a1", turnId: "t1", parentItemId: "pub", status: "completed", artifactId: "a",
+    version: 1, action: "created", title: "首页", kind: "html", entry: "index.html", fileCount: 1, totalBytes: 1 } as const;
+  const title = "mcp__tenon__publish_artifact";
+  const rows = groupTimeline([tool("pub", { title }), artifact, tool("failed", { title, status: "failed" }),
+    tool("other", { title }), { ...artifact, id: "a2", version: 2 }, { ...artifact, id: "b", artifactId: "b" },
+    { ...artifact, id: "a3", version: 2 }, tool("anonymous", { title: "tenon / publish_artifact", turnId: "t2" }),
+    { ...artifact, id: "old", turnId: "t2", parentItemId: undefined }]);
+  expect(rows.filter(r => r.type === "artifact").map(r => [r.id, r.preview])).toEqual([
+    ["a1", false], ["a2", false], ["b", true], ["a3", true], ["old", false],
+  ]);
+  expect(rows.flatMap(r => r.type === "steps" ? r.steps.map(step => step.id) : [])).toEqual(["failed", "other"]);
+});

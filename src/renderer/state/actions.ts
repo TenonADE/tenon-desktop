@@ -1,11 +1,12 @@
 // 界面动作：通过协议客户端发命令，把事件流接进 store。
+import { applyArtifactUpdate, artifactsEnabled } from "./artifacts";
 import { prependHistory } from "./session-reducer";
 import { decodeCommand } from "@tenonade/protocol";
 import { create } from "zustand";
 import type {
   ImportableSession, ProjectSettings,
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
-  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
+  QuestionAnswer, RemoteTarget, Runtime, OpenTopic, TopicMessage, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
 import { isWsl, ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
@@ -215,9 +216,13 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
     },
     onPartners: (partners) => updateHost(hostId, { partners }),
     onPeer: (peer) => updateHost(hostId, (host) => ({ peers: putPeer(host.peers, peer) })),
+    onArtifact: update => applyArtifactUpdate(hostId, update),
     onPlugins: (update) => {
-      updateHost(hostId, host => ({ plugins: applyPlugins(host.plugins, update), cachedAgents: undefined,
-        pluginsLoaded: update.type === "PluginList" || host.pluginsLoaded }));
+      updateHost(hostId, host => {
+        const plugins = applyPlugins(host.plugins, update);
+        return { plugins, cachedAgents: undefined, pluginsLoaded: update.type === "PluginList" || host.pluginsLoaded,
+          ...(!artifactsEnabled({ ...host, plugins }) && { artifacts: undefined, artifactStatus: undefined, removedArtifacts: undefined }) };
+      });
       connection.cache.schedule();
     },
     onPluginView: (change) => void loadPluginView(hostId, change),
@@ -270,7 +275,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
           if (slice.hostId === hostId && slice.stream === "live") updateSlice(slice.id, s => ({ ...s, stream: "listed" }));
         }
       }
-      updateHost(hostId, { ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
+      updateHost(hostId, { artifacts: undefined, artifactStatus: undefined, removedArtifacts: undefined, ...(!switched && { connection: { status, detail, revoked: c.revoked, failed: c.failed, failure: c.failure } }), route: c.route, daemon: status === "open" ? c.daemon : undefined, ...(status === "open" && { features: c.features, relayTier: c.relayTier, ...(ordinary && { plugins: [], remoteRuntimes: [] }) }) });
       if (status !== "open") {
         connection.notices.clear();
         if (c.revoked) {
@@ -1315,8 +1320,12 @@ export async function loadPlugins(hostId: string): Promise<void> {
 /** 只读清单和目录内容，不运行插件代码。 */
 export const inspectPlugin = (path: string) => clientFor(LOCAL_HOST).request({ type: "InspectPlugin", path });
 export const installPlugin = (path: string, digest: string) => clientFor(LOCAL_HOST).request({ type: "InstallPlugin", path, digest });
-export const setPluginEnabled = (hostId: string, pluginId: string, enabled: boolean, change: Pick<SetPluginEnabled, "autoBind"> = {}) =>
-  clientFor(hostId).request({ type: "SetPluginEnabled", pluginId, enabled, ...change });
+export function setPluginEnabled(hostId: string, pluginId: string, enabled: boolean) {
+  const host = useApp.getState().hosts[hostId];
+  const plugin = host?.plugins.find(({ manifest }) => manifest.id === pluginId);
+  const bind = host?.features.builtinPlugins && plugin?.builtin && plugin.autoBind !== undefined;
+  return clientFor(hostId).request({ type: "SetPluginEnabled", pluginId, enabled, ...(bind && { autoBind: enabled }) });
+}
 
 export async function removePlugin(pluginId: string): Promise<void> {
   const c = clientFor(LOCAL_HOST);
@@ -1644,10 +1653,10 @@ export async function sendInput(key: string, queue = false): Promise<void> {
 }
 
 /** 把写在 key 里的话发给刚建好或刚换了 Agent 的对话。等它建好时仍可增删附件，只从输入框扣除这次发送的内容。before 是开始时的输入。 */
-function sendFirst(hostId: string, session: Session, key: string, before: Input, item: Queued): void {
+function sendFirst(hostId: string, session: Session, key: string, before: Input, item: Queued, alreadySent = false): void {
   // 留在原对话的已经在列表里，位置不变。
   if (session.id !== key) saveSessions(hostId, [session], "add");
-  post(session.id, { ...item, direct: true }, "send");
+  if (!alreadySent) post(session.id, { ...item, direct: true }, "send");
   const current = useApp.getState().hosts[hostId]?.inputs[key];
   if (!current) return;
   const unchanged = current.text === before.text && current.mentions.length === item.mentions.length &&
@@ -1673,8 +1682,9 @@ async function createTask(key: string, item: Queued): Promise<void> {
     const branchName = worktree?.branchName?.trim();
     // 选了其他电脑上的 Runtime 时一律带 remote；主机不支持时由客户端拒绝，不退回本机。
     // 话题只能沿用主对话的 remote，这时不能写 Runtime。
+    const message = topic && item.mentions.some(m => m.artifact) ? turnMessage(item) : undefined;
     const session = await c.request(topic ? {
-      type: "OpenTopic", sessionId: topic.mainId, ...(!remote && { runtimeId }), config,
+      type: "OpenTopic", sessionId: topic.mainId, ...(!remote && { runtimeId }), config, ...(message && { message }),
     } : {
       type: "CreateSession", runtimeId,
       ...(projectId ? { projectId } : {}),
@@ -1685,7 +1695,7 @@ async function createTask(key: string, item: Queued): Promise<void> {
     });
     if (!active(c)) return;
     if (!topic) rememberChoice(c.hostId, { runtimeId, remote }, config);
-    sendFirst(c.hostId, session, key, draftHost(state).inputs[key]!, item);
+    sendFirst(c.hostId, session, key, draftHost(state).inputs[key]!, item, !!message);
     if (group) void setChatGroup(session.id, group);
     const now = useApp.getState();
     // 先打开建好的再清草稿，浏览记录里不会多出一次首页。
@@ -1713,17 +1723,27 @@ export function worktreeError(error: unknown) {
   }
 }
 
-function commandFor(id: string, { text, mentions, attachments, answers, skips, next }: Queued, mode: "send" | "steer"): SendTurn | SteerTurn {
-  const state = useApp.getState();
+function turnMessage({ text, mentions, attachments }: Input): TopicMessage {
   const [file, ...others] = attachments ?? [];
   const files: SendTurn["attachments"] = file && [file.id, ...others.map((a) => a.id)];
-  const [first, ...rest] = mentions.filter((mention) => !mention.peerId && !mention.partner).map((mention) => mention.id);
+  const [first, ...rest] = mentions.filter((mention) => !mention.peerId && !mention.partner && !mention.artifact).map((mention) => mention.id);
   const [remote, ...remotes] = mentions.flatMap(({ id: sessionId, title, peerId }) => peerId ? [{ peerId, sessionId, title }] : []);
   const [partner, ...partners] = mentions.flatMap(({ id: partnerId, title: name, partner: picked }) => picked ? [{ id: partnerId, name }] : []);
-  const message = {
-    sessionId: id, text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
+  const [resource, ...resources] = mentions.flatMap(({ id, title, artifact }) =>
+    artifact ? [{ pluginId: "artifacts", kind: "artifact", id, title }] : []);
+  return {
+    ...(resource && { resourceReferences: [resource, ...resources] }),
+    text, ...(files && { attachments: files }), ...(first && { references: [first, ...rest] as [string, ...string[]] }),
     ...(remote && { remoteReferences: [remote, ...remotes] as NonNullable<SendTurn["remoteReferences"]> }),
     ...(partner && { partners: [partner, ...partners] as NonNullable<SendTurn["partners"]> }),
+  };
+}
+
+function commandFor(id: string, item: Queued, mode: "send" | "steer"): SendTurn | SteerTurn {
+  const state = useApp.getState();
+  const { answers, skips, next } = item;
+  const message = {
+    sessionId: id, ...turnMessage(item),
     ...(answers && { answers: { itemId: answers.itemId, results: resultsOf(answers.picks) } }),
     ...(!answers && sessionHost(state, id)?.features.questionSkipping && { skipQuestions: skips ? [skips] : [] }),
   };

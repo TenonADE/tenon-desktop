@@ -12,10 +12,10 @@ import { Contributions } from "./plugins/contributions";
 import { PluginDetail } from "./plugins/detail";
 import { PluginsPage } from "./plugins/list";
 import { ApprovalRow } from "./thread/approval-card";
+import { ThreadRow } from "./thread/registry";
 import { TurnEnd } from "@/components/thread/turn-end";
 import { TurnStatus } from "./thread/turn-status";
 import { MessageEntry, ReplyEntry } from "./thread/message-entry";
-import { ProjectPlugins } from "./computers/project-dialog";
 import { PluginActivityRow } from "./thread/misc-entries";
 import { QuestionCard } from "./thread/question-card";
 import { DispatchedDock } from "./thread/dispatched-dock";
@@ -187,13 +187,13 @@ describe("内置插件开关", () => {
     expect(detail(installed)).toContain('aria-label="启用"');
   });
 
-  it("有 autoBind 字段时可以改为对所有对话生效，插件停用时不能改", () => {
+  it("内置工具只显示全局开关，旧版仅单独绑定时仍可开启全局", () => {
     seed({ ...online, features: builtinPlugins });
-    expect(detail(memory)).toContain("新建 Domo 时会自动打开");
-    expect(detail(memory)).not.toMatch(/aria-label="对所有对话生效"[^>]*(checked|disabled)/);
-    expect(detail({ ...memory, autoBind: true })).toMatch(/aria-label="对所有对话生效"[^>]*checked/);
-    expect(detail({ ...memory, enabled: false })).toMatch(/aria-label="对所有对话生效"[^>]*disabled/);
-    expect(detail(installed)).not.toContain("对所有对话生效");
+    expect(detail(memory)).not.toMatch(/aria-label="启用"[^>]*checked/);
+    const html = detail({ ...memory, autoBind: true });
+    expect(html.match(/role="checkbox"|type="checkbox"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-label="启用"[^>]*checked/);
+    expect(html).not.toContain("对所有对话生效");
   });
 
   it("连远端主机时只能启停内置插件，不能安装、移除和启停其他插件", () => {
@@ -208,22 +208,7 @@ describe("内置插件开关", () => {
     expect(detail(installed, "b-host")).not.toContain('aria-label="启用"');
   });
 
-  it("项目设置里，记忆可以给项目打开；对所有对话生效时只说明，其他电脑上没启用的第三方插件不能打开", () => {
-    const features = { ...initial.hosts.local.features, plugins: true, projectPlugins: true };
-    const show = (patch: Partial<HostState>, value: string[] = []) => {
-      seed({ ...online, features, plugins: [installed, memory], ...patch });
-      return renderToStaticMarkup(<ProjectPlugins host={host("local")} value={value} onChange={() => {}} />);
-    };
-    expect(show({})).toMatch(/aria-label="记忆"/);
-    expect(show({})).not.toMatch(/checked|aria-label="Domo"/);
-    expect(show({}, ["memory"])).toMatch(/aria-label="记忆"[^>]*checked/);
-    expect(show({ plugins: [{ ...memory, autoBind: true }] })).toMatch(/已对所有对话生效.*disabled/);
-    expect(show({ features: { ...features, projectPlugins: false } })).toBe("");
-    const probe: PluginInfo = { ...memory, builtin: undefined, autoBind: undefined, enabled: false, manifest: { ...memory.manifest, id: "probe", name: "Probe" } };
-    expect(show({ plugins: [probe] })).not.toContain("disabled");
-    seed({ ...online, features, plugins: [probe] });
-    expect(renderToStaticMarkup(<ProjectPlugins host={{ ...host("local"), id: "b-host" }} value={[]} onChange={() => {}} />)).toContain("要到那台电脑上启用");
-  });
+
 });
 
 describe("审批", () => {
@@ -421,4 +406,21 @@ describe("Domo 委派的任务等你处理", () => {
     expect(show({ a: from("boss"), b: { slice: ask(approval) }, topic: { topicOf: "boss", slice: ask(approval) } })).toBe("");
     expect(show({ a: { ...from("boss"), slice: ask({ ...approval, reviewingSession: "boss" }) } })).toBe("");
   });
+});
+
+it("产物卡片展示版本、时间和只读预览占位，旧版本和基础中继不挂载预览", () => {
+  const plugin = { ...memory, autoBind: true, manifest: { ...memory.manifest, id: "artifacts" } };
+  seed({ connection: { status: "open" }, features: { ...host("local").features, artifacts: true, artifactFiles: true },
+    plugins: [plugin], sessions: { s: emptySlice("s") } });
+  const card = (preview: boolean) => renderToStaticMarkup(<ThreadRow sessionId="s" item={{
+    type: "artifact", preview, id: "card", artifactId: "a", version: 2, title: "首页", turnId: "t",
+    status: "completed", kind: "html", entry: "index.html", fileCount: 1, totalBytes: 10, action: "updated", startedAt: 100,
+  }} />);
+  expect(card(true)).toContain("页面 · 已更新 · v2");
+  expect(card(true)).toContain("<time");
+  expect(card(true)).toContain("inert");
+  expect(card(false)).not.toContain("inert");
+  seed({ relayTier: "ordinary" });
+  expect(card(true)).toContain("完整中继");
+  expect(card(true)).not.toContain("inert");
 });

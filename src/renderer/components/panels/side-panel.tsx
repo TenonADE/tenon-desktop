@@ -59,7 +59,7 @@ function Tab({ place, tab, active, onClose }: { place: Place; tab: PanelTab; act
   const t = useT();
   const plugin = useApp((state) => state.hosts[place.hostId]?.plugins.find((item) => item.manifest.id === tab.pluginId));
   const own = usePanels((state) => state.badges[tab.id]);
-  const artifact = tab.entryPath !== undefined;
+  const artifact = tab.pluginId === undefined;
   const badge = useViewBadge(place.hostId, artifact ? undefined : { pluginId: tab.pluginId, viewId: tab.viewId, ...panelContext(place, tab) }) ?? own;
   const panel = artifact ? undefined : panelOf(plugin, tab.viewId);
   const title = artifact ? tab.title : tab.title || (panel ? localized(panel.title) : tab.viewId);
@@ -231,7 +231,7 @@ function Panels({ place, hidden }: { place: Place; hidden: boolean }) {
             key={tab.id} role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`}
             className={cn("absolute inset-0 flex flex-col", tab.id !== active && "hidden")}
           >
-            {tab.entryPath === undefined && <ProjectBar place={place} tab={tab} onSwitch={(projectId) => close(tab, tab.title ?? tab.viewId, () => switchProject(place, tab, projectId))} />}
+            {tab.pluginId !== undefined && <ProjectBar place={place} tab={tab} onSwitch={(projectId) => close(tab, tab.title ?? tab.viewId, () => switchProject(place, tab, projectId))} />}
             <div className="relative min-h-0 flex-1"><PanelBody
               tab={tab} place={place} find="panels" hidden={hidden || tab.id !== active}
               onUpdate={({ badge, ...change }) => {

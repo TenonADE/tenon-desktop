@@ -1,5 +1,5 @@
 // 第 2 步：外观立即生效，功能开关点“下一步”才写入，只写和现在不同的。只管这台电脑。
-import { BellIcon, BrainIcon, ChartBarIcon, EyeIcon, FolderIcon, GitBranchIcon, ListChecksIcon, TerminalWindowIcon, type Icon } from "@/components/ui/icons.gen";
+import { BellIcon, BrainIcon, ChartBarIcon, EyeIcon, FolderIcon, GitBranchIcon, ListChecksIcon, StackIcon, TerminalWindowIcon, type Icon } from "@/components/ui/icons.gen";
 import { useEffect, useState } from "react";
 import { AppearancePreview, BuiltinThemes, ModeChoice, ReplyCardsToggle } from "@/components/settings/appearance-settings";
 import { SettingsGroup } from "@/components/settings/group";
@@ -8,12 +8,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { useT } from "@/i18n";
+import { pluginEnabled } from "@/lib/plugins";
 import { errorText, getInstructionSettings, loadPlugins, setInstructionSettings, setPluginEnabled } from "@/state/actions";
 import { useShell } from "@/state/shell";
 import { LOCAL_HOST, useApp } from "@/state/store";
 import { footButton, StepFrame, type StepProps } from "./frame";
 
-const TOOLS = { files: FolderIcon, git: GitBranchIcon, terminal: TerminalWindowIcon, usage: ChartBarIcon, requests: EyeIcon };
+const TOOLS = { artifacts: StackIcon, files: FolderIcon, git: GitBranchIcon, terminal: TerminalWindowIcon, usage: ChartBarIcon, requests: EyeIcon };
 type Tool = keyof typeof TOOLS;
 
 interface Feature {
@@ -33,10 +34,9 @@ function useFeatures(): { common: Feature[]; tools: Feature[] } {
   const cards = features.questionCards && features.questionBatches ? instructionSettings?.questionCards : undefined;
   return {
     common: [
-      // 关闭时只取消对所有对话生效，插件继续运行，单独打开了它的 Domo 和项目照常用。
-      ...(features.builtinPlugins && memory?.autoBind !== undefined ? [{
-        key: "memory" as const, icon: BrainIcon, on: memory.enabled && memory.autoBind,
-        save: (autoBind: boolean) => setPluginEnabled(LOCAL_HOST, "memory", true, { autoBind }),
+      ...(features.builtinPlugins && memory?.builtin ? [{
+        key: "memory" as const, icon: BrainIcon, on: pluginEnabled(memory),
+        save: (on: boolean) => setPluginEnabled(LOCAL_HOST, "memory", on),
       }] : []),
       ...(cards !== undefined ? [{
         key: "cards" as const, icon: ListChecksIcon, on: cards, save: (questionCards: boolean) => setInstructionSettings(LOCAL_HOST, { questionCards }),
@@ -44,8 +44,9 @@ function useFeatures(): { common: Feature[]; tools: Feature[] } {
       { key: "notifications", icon: BellIcon, on: notifications, save: async (on) => useShell.setState({ notifications: on }) },
     ],
     tools: (Object.keys(TOOLS) as Tool[]).flatMap((key) => {
+      if (key === "artifacts" && !features.artifacts) return [];
       const plugin = find(key);
-      return plugin ? [{ key, icon: TOOLS[key], on: plugin.enabled, save: (on: boolean) => setPluginEnabled(LOCAL_HOST, key, on) }] : [];
+      return plugin ? [{ key, icon: TOOLS[key], on: pluginEnabled(plugin), save: (on: boolean) => setPluginEnabled(LOCAL_HOST, key, on) }] : [];
     }),
   };
 }
@@ -76,7 +77,7 @@ export function FeaturesStep({ active, onBack, onNext, first }: StepProps & {
     };
   }, [online, instructions, t]);
 
-  const valueOf = ({ key, on }: Feature) => picked[key] ?? (preset || on);
+  const valueOf = ({ key, on }: Feature) => picked[key] ?? ((preset && key !== "artifacts") || on);
   const next = async () => {
     setSaving(true);
     setError(undefined);

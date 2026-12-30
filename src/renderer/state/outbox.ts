@@ -12,6 +12,7 @@ export interface Mention {
   peerId?: string;
   /** 是搭档，id 和 title 是它的 ID 和名字。 */
   partner?: true;
+  artifact?: true;
 }
 export interface Input {
   text: string;

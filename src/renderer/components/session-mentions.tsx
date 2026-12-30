@@ -1,5 +1,5 @@
 import type { Partner, Session } from "@tenonade/protocol";
-import { AtIcon, HandshakeIcon, XIcon } from "@/components/ui/icons.gen";
+import { StackIcon, AtIcon, HandshakeIcon, XIcon } from "@/components/ui/icons.gen";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useAssistantSummary } from "@/components/composer/assistant-picker";
@@ -17,6 +17,8 @@ import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
 import { removeMention, splitMentions } from "@/lib/text";
 import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
+import { artifactsEnabled, useArtifactList } from "@/state/artifacts";
+import { openSnapshot } from "@/state/panels";
 import { setInput, type Input } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
 import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostName, titleOf, useApp, type AppState } from "@/state/store";
@@ -88,7 +90,8 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const t = useT();
   const { sessionCollaboration, fileSearch, inputCommands, remoteProjects } = useApp((state) => composerHost(state).features);
   const partners = useApp((state) => composerHost(state).features.partners ? composerHost(state).partners : undefined);
-  const enabled = sessionCollaboration || fileSearch || !!partners?.length;
+  const artifactHost = useApp(state => artifactsEnabled(composerHost(state)) ? composerHost(state).id : undefined);
+  const enabled = !!artifactHost || sessionCollaboration || fileSearch || !!partners?.length;
   const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
   const [chosen, setChosen] = useState<string>();
@@ -102,6 +105,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const [missed, setMissed] = useState<string>();
   const kind = lookup?.key === key ? lookup.kind : undefined;
   const query = lookup?.query.trim() ?? "";
+  const searchingArtifacts = kind === "mention" ? artifactHost : undefined;
+  const artifactStatus = useArtifactList(searchingArtifacts);
+  const artifacts = useApp(state => searchingArtifacts ? state.hosts[searchingArtifacts]?.artifacts : undefined);
   const sessions = useApp(useShallow((state) => kind === "mention" && sessionCollaboration ? mentionable(state.sessionOrder.flatMap((id) => {
     const session = state.sessions[id]?.session;
     return session && state.sessions[id]?.hostId === composerHost(state).id && id !== state.selectedId && !mentions.some((m) => m.id === id) ? [session] : [];
@@ -231,6 +237,18 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         pick: () => fill("@" + partner.name, [...mentions, { id: partner.id, title: partner.name, partner: true }]),
       })),
       ...local.map((s) => task(s, t("composer.mentionTasks"))),
+      ...(mentions.filter(m => m.artifact).length >= 20 ? [] : artifacts ?? [])
+        .filter(a => (a.title.toLowerCase().includes(needle) || t("artifacts.title").toLowerCase().includes(needle)) &&
+          !mentions.some(m => m.artifact && m.id === a.id))
+        .map(({ id, title, latestVersion, updatedAt }): Option => ({
+          key: "artifact:" + id, group: t("artifacts.title"), title,
+          content: () => <>
+            <StackIcon className="size-icon shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <span className="text-meta text-fg-muted">v{latestVersion} · {ago(updatedAt)}</span>
+          </>,
+          pick: () => fill("@" + title, [...mentions, { id, title, artifact: true }]),
+        })),
       ...remote.flatMap(({ host, list }) => list.map((s) => task(s, t("composer.mentionRemote", { name: host.name }), hostPeerId(state, host.id)))),
       ...files.map((path): Option => {
         const at = path.lastIndexOf("/") + 1;
@@ -249,7 +267,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   // 按候选本身记住选中的是哪一个，列表刷新后不会换成别的。
   const kept = options.findIndex((option) => option.key === chosen);
   const current = kept < 0 ? best : kept;
-  const waiting = kind === "command" ? loading : searching || (remoteProjects && computers === undefined);
+  const waiting = kind === "command" ? loading : searching || (!!searchingArtifacts && (!artifactStatus || artifactStatus === "loading")) || (remoteProjects && computers === undefined);
   const none = kind === "mention" && !!query && !waiting && options.length === 0;
   if (none && missed !== query) setMissed(query);
   const stillMissed = kind === "mention" && !!missed && query.startsWith(missed);
@@ -315,10 +333,13 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   );
   const links = mentions.length > 0 && (
     <div className="flex flex-wrap gap-1 px-1 pb-2">
-      {mentions.map(({ id, title, peerId, partner }) => {
+      {mentions.map(({ id, title, peerId, partner, artifact }) => {
         const computer = peerId && peerHostName(useApp.getState(), peerId);
         return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
-          {partner ? <span title={t("composer.partnerMention", { name: title })} className="flex min-w-0 items-center gap-1">
+          {artifact ? <button type="button" className="flex min-w-0 items-center gap-1 hover:underline"
+            onClick={() => openSnapshot(composerHost(useApp.getState()).id, id, title)}>
+            <StackIcon className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
+          </button> : partner ? <span title={t("composer.partnerMention", { name: title })} className="flex min-w-0 items-center gap-1">
             <HandshakeIcon aria-hidden className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
           </span> : <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
             aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>}

@@ -1,45 +1,21 @@
 // 一个面板的内容和它的各种状态：断线、插件停用、启动、失败、结束。右侧边栏和整页共用。
 import type { PluginPage, PluginPanel } from "@tenonade/protocol";
 import type { PanelUpdate } from "@tenonade/protocol/panel";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ArrowClockwiseIcon, CodeIcon } from "@/components/ui/icons.gen";
 import { Spinner } from "@/components/ui/spinner";
 import { toastError } from "@/components/ui/toast";
 import { localized, useT } from "@/i18n";
-import { loadArtifactFile, mountArtifact, unmountArtifact } from "@/lib/artifact-host";
-import { cn } from "@/lib/cn";
 import { errorText, openPlugins, setPluginEnabled } from "@/state/actions";
-import { missing, openArtifactSource, panelContext, placeSession, usePanels, type ArtifactTab, type PanelTab, type Place, type PluginTab } from "@/state/panels";
+import { missing, openArtifactSource, panelContext, placeSession, type ArtifactTab, type PanelTab, type Place, type PluginTab } from "@/state/panels";
 import { canTogglePlugin, sessionProject, useApp } from "@/state/store";
+import { ArtifactFrame, ArtifactPanel } from "./artifact-panel";
 import { NativeView } from "./native-view";
 import { PanelNote } from "./panel-note";
 import { WebPanel } from "./web-panel";
 
-function ArtifactFrame({ hostId, sessionId, tab }: { hostId: string; sessionId: string; tab: ArtifactTab }) {
-  const t = useT();
-  const { entryPath, projectId } = tab;
-  const [src, setSrc] = useState<string | null>();
-  const dragging = usePanels(state => state.dragging);
-  useEffect(() => {
-    const { openId, url } = mountArtifact({ hostId, sessionId, projectId, entryPath });
-    // 先读入口，失败时显示可操作的提示。iframe 直接命中本次挂载的缓存。
-    let closed = false;
-    void loadArtifactFile(openId, entryPath).then(file => {
-      if (!closed) setSrc(file ? url : null);
-    });
-    return () => {
-      closed = true;
-      unmountArtifact(openId);
-    };
-  }, [hostId, sessionId, projectId, entryPath]);
-  if (src === undefined) return <PanelNote title={t("panels.starting")} icon={<Spinner />} />;
-  if (src === null) return <PanelNote title={t("panels.artifactFailed")} />;
-  return <iframe title={tab.title} src={src} sandbox="allow-scripts" referrerPolicy="no-referrer"
-    className={cn("size-full border-0", dragging && "pointer-events-none")} />;
-}
-
-function ArtifactPanel({ place, tab }: { place: Place; tab: ArtifactTab }) {
+function FilePanel({ place, tab }: { place: Place; tab: ArtifactTab }) {
   const t = useT();
   const { hostId, sessionId } = place;
   const host = useApp(state => state.hosts[hostId]);
@@ -62,7 +38,7 @@ function ArtifactPanel({ place, tab }: { place: Place; tab: ArtifactTab }) {
         </Button>
       </div>
       <div className="min-h-0 flex-1">
-        {note ? <PanelNote title={note} /> : <ArtifactFrame key={attempt} hostId={hostId} sessionId={sessionId!} tab={tab} />}
+        {note ? <PanelNote title={note} /> : <ArtifactFrame key={attempt} hostId={hostId} source="file" sessionId={sessionId!} projectId={tab.projectId} title={tab.title} entryPath={tab.entryPath} />}
       </div>
     </div>
   );
@@ -78,7 +54,9 @@ interface PanelProps {
 }
 
 export function PanelBody({ tab, ...props }: PanelProps & { tab: PanelTab }) {
-  return tab.entryPath !== undefined ? <ArtifactPanel tab={tab} place={props.place} /> : <PluginBody tab={tab} {...props} />;
+  if ("artifactId" in tab) return <ArtifactPanel hostId={props.place.hostId} artifactId={tab.artifactId}
+    title={tab.title} version={tab.version} />;
+  return tab.entryPath !== undefined ? <FilePanel tab={tab} place={props.place} /> : <PluginBody tab={tab} {...props} />;
 }
 
 function PluginBody({ tab, place, find, hidden, multiHost, onUpdate }: PanelProps & { tab: PluginTab }) {

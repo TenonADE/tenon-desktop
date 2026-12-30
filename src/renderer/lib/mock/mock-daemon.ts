@@ -9,6 +9,7 @@ import {
   PROTOCOL_VERSIONS,
   sessionConfigError,
   unattendedDecision,
+  type ArtifactDetail,
   type ActivitySummary,
   type AnswerQuestion,
   type SkipQuestion,
@@ -140,7 +141,13 @@ interface Stream {
   queue: SessionEvent[];
 }
 
+function artifactSummary(detail: ArtifactDetail) {
+  const { versions: _, ...summary } = detail;
+  return summary;
+}
+
 interface Connection {
+  artifacts?: boolean;
   handlers: TransportHandlers;
   streams: Map<string, Stream>;
   open: boolean;
@@ -262,6 +269,8 @@ export class MockDaemon {
   private trustedClients: TrustedClient[] = [{
     clientId: "demo-client", name: "Demo tablet", publicKey: "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc", pairedAt: Date.now(),
   }];
+  readonly artifacts = new Map<string, ArtifactDetail>();
+  readonly artifactFiles = new Map<string, Uint8Array>();
   readonly plugins = new Map<string, PluginInfo>();
   /** 开始这些标题的提议时先失败一次，值为原因。 */
   readonly topicFailures = new Map<string, string>();
@@ -510,6 +519,15 @@ export class MockDaemon {
     return runtime;
   }
 
+  setArtifact(artifactId: string, artifact?: ArtifactDetail) {
+    if (artifact) this.artifacts.set(artifactId, artifact);
+    else this.artifacts.delete(artifactId);
+    for (const connection of this.connections) {
+      if (connection.artifacts) this.deliver(connection, { type: "ArtifactUpdated", artifactId,
+        ...(artifact && { artifact: artifactSummary(artifact) }) });
+    }
+  }
+
   /** 替换或移除（plugin 省略）一个插件，推给已订阅插件列表的连接。 */
   setPlugin(pluginId: string, plugin?: PluginInfo): PluginInfo | undefined {
     if (plugin) this.plugins.set(pluginId, plugin);
@@ -532,14 +550,6 @@ export class MockDaemon {
 
   private coordinates(bindings: SessionPlugin[] = []): boolean {
     return bindings.some(({ pluginId }) => this.plugins.get(pluginId)?.manifest.contributes.coordinator);
-  }
-
-  /** 任务成为总管时为它打开内置记忆，不改“对所有任务生效”。 */
-  private withMemory(bindings: SessionPlugin[]): SessionPlugin[] {
-    const memory = this.plugins.get("memory");
-    if (!memory?.builtin || !this.coordinates(bindings)) return bindings;
-    if (!memory.enabled) this.setPlugin("memory", { ...memory, enabled: true, status: "running" });
-    return bindings.some(({ pluginId }) => pluginId === "memory") ? bindings : [...bindings, { pluginId: "memory" }];
   }
 
   plugin(id: string): PluginInfo {
@@ -589,7 +599,7 @@ export class MockDaemon {
   /** 开始一轮并写入用户消息；autoplay 为 true 时交给 onTurn 播放回复。 */
   startTurn(sessionId: string, text: string, config?: SessionConfig, autoplay = true, references?: Turn["references"],
     attachments?: UserMessageItem["attachments"], remoteReferences?: Turn["remoteReferences"], replyFrom?: string,
-    answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"]): { turn: Turn; signal: AbortSignal } {
+    answersTo?: UserMessageItem["answersTo"], partners?: Turn["partners"], resourceReferences?: Turn["resourceReferences"]): { turn: Turn; signal: AbortSignal } {
     const s = this.must(sessionId);
     s.activeTurn?.abort.abort();
     if (!s.run || s.run.status !== "running") this.startRun(sessionId);
@@ -604,7 +614,7 @@ export class MockDaemon {
       runId: s.run!.id,
       text,
       config: config ?? s.session.config,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(replyFrom && { replyFrom }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(replyFrom && { replyFrom }),
       status: "running",
       // 预先写好的历史瞬间播完，不记时间。
       ...(autoplay && { startedAt: Date.now() }),
@@ -612,7 +622,7 @@ export class MockDaemon {
     this.append(sessionId, { type: "TurnStarted", turn });
     this.append(sessionId, { type: "ItemAdded", item: {
       type: "userMessage", id: this.id("u"), turnId: turn.id, status: "completed", text,
-      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
+      ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(replyFrom && { replyFrom }), ...(answersTo && { answersTo }),
     } });
     const signal = s.activeTurn!.abort.signal;
     if (autoplay) this.options.onTurn?.(sessionId, turn, signal);
@@ -776,7 +786,7 @@ export class MockDaemon {
       this.append(sessionId, { type: "ItemUpdated", item: { ...card, topics } });
       this.startTurn(session.id, topic.message, undefined, true, undefined, undefined, undefined, sessionId);
     } else if (message) {
-      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences, undefined, undefined, partners);
+      this.startTurn(session.id, message.text, undefined, true, message.references, attachments, message.remoteReferences, undefined, undefined, partners, message.resourceReferences);
     }
     return this.must(session.id).session;
   }
@@ -1085,6 +1095,7 @@ export class MockDaemon {
     if (!connection.greeted) {
       if (message.type !== "Hello") return;
       connection.greeted = true;
+      connection.artifacts = !!message.features?.artifacts && !!this.options.features?.artifacts && this.options.relayTier !== "ordinary";
       connection.activity = !!message.features?.sessionActivity && !!this.options.features?.sessionActivity;
       connection.deletion = !!message.features?.sessionDeletion && !!this.options.features?.sessionDeletion;
       this.deliver(connection, {
@@ -1476,7 +1487,7 @@ export class MockDaemon {
           canDelegate: command.canDelegate ?? true,
           ...(command.unattended ? { unattended: true } : {}),
           ...(command.title ? { title: command.title, titleSource: "user" as const } : {}),
-          ...(command.plugins ? { plugins: this.managed(projectId, this.withMemory(command.plugins)) } : {}),
+          ...(command.plugins ? { plugins: this.managed(projectId, command.plugins) } : {}),
           ...(command.remote ? { remote: command.remote } : {}),
           config: command.config ?? {},
         }, command.delegationTools ?? true);
@@ -1581,6 +1592,27 @@ export class MockDaemon {
         this.files.set(id, file);
         return { type: "AttachmentUpload", received: file.received, attachment: file.attachment };
       }
+      case "ListArtifacts": {
+        const artifacts = [...this.artifacts.values()].filter(a => (!command.projectId || command.projectId === a.projectId) &&
+          (!command.sessionId || command.sessionId === a.sourceSessionId) && (!command.query || a.title.includes(command.query)));
+        return { type: "ArtifactList", artifacts: artifacts.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, command.limit).map(artifactSummary) };
+      }
+      case "GetArtifact": {
+        const artifact = this.artifacts.get(command.artifactId);
+        if (!artifact) throw commandError("NotFound", "产物不存在");
+        return { type: "ArtifactDetailResult", artifact };
+      }
+      case "DeleteArtifact":
+        this.setArtifact(command.artifactId);
+        return { type: "Ok" };
+      case "ReadArtifactFile": {
+        const { artifactId, artifactVersion, path, offset = 0 } = command;
+        const key = [artifactId, artifactVersion, path].join("/");
+        const bytes = artifactId && this.artifacts.has(artifactId) && this.artifactFiles.get(key);
+        if (!bytes) throw commandError("NotFound", "文件不存在");
+        return { type: "ArtifactFileData", version: digestOf(key), mimeType: path.endsWith(".html") ? "text/html" : "application/octet-stream",
+          size: bytes.length, offset, data: encodeBytes(bytes.subarray(offset, offset + CHUNK)) };
+      }
       case "ReadAttachment": {
         const { bytes, attachment } = this.file(command.attachmentId);
         const offset = command.offset ?? 0;
@@ -1595,7 +1627,7 @@ export class MockDaemon {
         const attachments = this.attached(s.session, command.attachments);
         const { text, answersTo } = this.takeAnswers(command.sessionId, command.text, command.answers, command.skipQuestions);
         if (command.config || s.session.snoozedUntil) this.update(command.sessionId, { ...s.session, ...(command.config ? { config: command.config } : {}), snoozedUntil: undefined });
-        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo, partners).turn;
+        return this.startTurn(command.sessionId, text, command.config, true, command.references, attachments, command.remoteReferences, undefined, answersTo, partners, command.resourceReferences).turn;
       }
       case "DecideDelegation": {
         const { sessionId, delegationId, decision } = command;
@@ -1624,14 +1656,14 @@ export class MockDaemon {
       case "SkipQuestion":
         return this.answer(command);
       case "SteerTurn": {
-        const { sessionId, turnId, references, remoteReferences } = command;
+        const { sessionId, turnId, references, remoteReferences, resourceReferences } = command;
         if (this.must(sessionId).activeTurn?.id !== turnId) throw commandError("TurnNotActive", "这一轮已经结束");
         const partners = this.mentioned(command.partners);
         const attachments = this.attached(this.must(sessionId).session, command.attachments);
         const { text, answersTo } = this.takeAnswers(sessionId, command.text, command.answers, command.skipQuestions);
         this.append(sessionId, { type: "ItemAdded", item: {
           type: "userMessage", id: this.id("u"), turnId, status: "completed", text,
-          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
+          ...(references && { references }), ...(remoteReferences && { remoteReferences }), ...(resourceReferences && { resourceReferences }), ...(partners && { partners }), ...(attachments && { attachments }), ...(answersTo && { answersTo }),
         } });
         return { type: "Ok" };
       }

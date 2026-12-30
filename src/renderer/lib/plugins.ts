@@ -73,21 +73,8 @@ export function bindingBlocked(slice: SessionSlice | undefined): string | undefi
   return undefined;
 }
 
-/** 可以给单个任务打开的插件。对所有任务生效的不用再打开；平时不启动的没有可提供给任务的内容。 */
-export const isBindable = (plugin: PluginInfo) => !plugin.autoBind && !plugin.manifest.activation;
-
-/** 会话设置里列出的插件 ID。已绑定但本机没有的也列出，方便解绑。 */
-export function bindableIds(plugins: PluginInfo[], bound: SessionPlugin[]): string[] {
-  const local = plugins.filter(isBindable).map((plugin) => plugin.manifest.id);
-  const missing = bound.map((item) => item.pluginId).filter((id) => !plugins.some((plugin) => plugin.manifest.id === id));
-  return [...local, ...missing];
-}
-
-/** 绑定或解绑一个插件。 */
-export function toggleBinding(plugins: SessionPlugin[], pluginId: string, bound: boolean): SessionPlugin[] {
-  const others = plugins.filter((plugin) => plugin.pluginId !== pluginId);
-  return bound ? [...others, { pluginId }] : others;
-}
+/** 旧版支持单独绑定的内置工具，只有全局绑定后才算开启。 */
+export const pluginEnabled = (plugin: PluginInfo) => plugin.enabled && (!plugin.builtin || plugin.autoBind !== false);
 
 /** 总管负责的项目，不分主次，可以只有其他电脑上的。 */
 export function manageProjects(bindings: SessionPlugin[], pluginId: string, ids: string[], remote: ManagedRemoteProject[]): SessionPlugin[] {

@@ -3,10 +3,11 @@ import type { DesktopBridge } from "../../shared/bridge";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   importSession, listImportableSessions,
-  archiveSessions, createPairingOffer, createSuperAgent, changeConfig, inputKey, listArchived, loadGlobalDelegationTools, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setGlobalDelegationTools, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setSessionPlugins, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
+  archiveSessions, createPairingOffer, createSuperAgent, changeConfig, inputKey, listArchived, loadGlobalDelegationTools, loadRemoteRuntimes, newDraft, newTopic, openSession, openTopicResult, pairHost, pickHandoff, removeHost, renameSession, restoreSession, sendHandoff, sendInput, setGlobalDelegationTools, setRemoteExecution, setDraft, setLanEnabled, setPage, setPin, setPluginEnabled, startClients, stopClients, stopTurn, addProject, removeProject, sendModeOf, proposalKey, selectSession, startProposal, useProposals,
 } from "./actions";
 import { toastManager } from "../components/ui/toast";
 import { isResult } from "../lib/topics";
+import { deleteArtifact, loadArtifacts } from "./artifacts";
 import { connections } from "./connections";
 import { setInput } from "./outbox";
 import { snapshotOf } from "../lib/mock/mock-daemon";
@@ -187,23 +188,36 @@ describe("插件页和设置页", () => {
   });
 });
 
-describe("总管的记忆", () => {
-  it("新建时自动打开，不影响其他任务；之后可以单独关掉", async () => {
+describe("内置工具全局开关", () => {
+  it("按电脑缓存全局产物列表，响应推送更新和删除", async () => {
+    await setPluginEnabled("local", "artifacts", true);
+    const { demo, client } = connections.get("local")!;
+    const version = { entry: "index.html", version: 1, fileCount: 1, totalBytes: 12, createdAt: 1 };
+    const artifact = { id: "a", title: "首页", latestVersion: 1, kind: "html" as const, entry: version.entry,
+      fileCount: 1, totalBytes: 12, createdAt: 1, updatedAt: 1, versions: [version] };
+    demo!.artifacts.set("a", artifact);
+    await loadArtifacts("local");
+    const local = () => useApp.getState().hosts.local;
+    expect(local().artifacts).toMatchObject([{ title: "首页" }]);
+    demo!.setArtifact("a", { ...artifact, title: "更新", updatedAt: 2 });
+    await until(() => local().artifacts?.[0]?.title === "更新");
+    expect((await client.request({ type: "GetArtifact", artifactId: "a" })).artifact.versions).toEqual([version]);
+    expect(useApp.getState().hosts[MACBOOK]?.artifacts).toBeUndefined();
+    await deleteArtifact("local", "a");
+    expect(local().artifacts).toEqual([]);
+    expect(local().removedArtifacts?.has("a")).toBe(true);
+    await setPluginEnabled("local", "artifacts", false);
+    expect(local().artifacts).toBeUndefined();
+  });
+
+  it("创建 Domo 不启用记忆，开关同步改变全局绑定", async () => {
     const memory = () => useApp.getState().hosts.local.plugins.find((plugin) => plugin.manifest.id === "memory");
-    expect(memory()).toMatchObject({ enabled: false, autoBind: false });
     await createSuperAgent("local", { runtimeId: "rt-codex", title: "发布", plugins: [{ pluginId: "super-agent" }] }, {});
-    const id = useApp.getState().selectedId!;
-    setInput(id, { text: "盯着发布", mentions: [] });
-    await sendInput(id);
-    const plugins = () => useApp.getState().sessions[id]?.session?.plugins?.map((plugin) => plugin.pluginId);
-    expect(plugins()).toEqual(["super-agent", "memory"]);
-    await until(() => memory()?.enabled === true);
-    expect(memory()?.autoBind).toBe(false);
-    await until(() => useApp.getState().sessions[id]?.activeTurnId !== undefined);
-    await stopTurn(id);
-    await until(() => useApp.getState().sessions[id]?.activeTurnId === undefined);
-    await setSessionPlugins(id, [{ pluginId: "super-agent" }]);
-    expect(plugins()).toEqual(["super-agent"]);
+    expect(memory()).toMatchObject({ enabled: false, autoBind: false });
+    for (const enabled of [true, false]) {
+      await setPluginEnabled("local", "memory", enabled);
+      expect(memory()).toMatchObject({ enabled, autoBind: enabled });
+    }
   });
 });
 
@@ -324,6 +338,28 @@ describe("新话题", () => {
     expect(sessionOrder).toHaveLength(count + 1);
     expect(draft.topic).toBeUndefined();
     expect(isSuperAgent(useApp.getState(), selectedId!)).toBe(false);
+  });
+
+  it("新话题和跨项目新对话仅发送一次产物引用，不混入会话 ID", async () => {
+    await setPluginEnabled("local", "artifacts", true);
+    const resource = { pluginId: "artifacts", kind: "artifact", id: "a1", title: "首页" };
+    for (const topic of [true, false]) {
+      if (topic) newTopic(main());
+      else { newDraft(); setDraft({ projectId: "p-site", runtimeId: "rt-codex" }); }
+      const key = inputKey(useApp.getState());
+      setInput(key, { text: "更新 @首页", mentions: [{ id: resource.id, title: resource.title, artifact: true }] });
+      const received = connections.get("local")!.demo!.received;
+      const start = received.length;
+      await sendInput(key);
+      const id = useApp.getState().selectedId!;
+      const messages = () => useApp.getState().sessions[id]?.items.filter(item => item.type === "userMessage");
+      await until(() => !!messages()?.length);
+      expect(messages()).toMatchObject([{ resourceReferences: [resource] }]);
+      expect(messages()![0]).not.toHaveProperty("references");
+      const sent = received.slice(start).flatMap(m => m.type === "Request" && (m.command.type === "OpenTopic" || m.command.type === "SendTurn") ? [m.command] : []);
+      expect(sent).toMatchObject([topic ? { type: "OpenTopic", message: { resourceReferences: [resource] } } : { type: "SendTurn", resourceReferences: [resource] }]);
+    }
+    await setPluginEnabled("local", "artifacts", false);
   });
 
   it("新话题和新任务的第一句都带上 @ 的搭档", async () => {

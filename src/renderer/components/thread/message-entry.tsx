@@ -1,5 +1,6 @@
 import type { AgentMessageItem, UserMessageItem } from "@tenonade/protocol";
-import { ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
+import { openSnapshot } from "@/state/panels";
+import { StackIcon, ArrowBendUpLeftIcon, GitBranchIcon, PuzzlePieceIcon } from "@/components/ui/icons.gen";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { HostIcon, LocalMark } from "@/components/ui/place-icons";
 import { hourMinute } from "@/lib/ago";
@@ -177,7 +178,7 @@ function MessageBody({ item, text, hostId, at, variant }: {
     observer.observe(node);
     return () => observer.disconnect();
   }, [card]);
-  const hasBody = !!(text || item.references?.length || item.remoteReferences?.length);
+  const hasBody = !!(text || item.references?.length || item.remoteReferences?.length || item.resourceReferences?.length);
   return (
     <div ref={measure} className={cn("flex flex-col gap-2 whitespace-normal", card ? "items-start" : "items-end")}>
       {!!item.attachments?.length && hostId && (
@@ -189,6 +190,14 @@ function MessageBody({ item, text, hostId, at, variant }: {
             "selectable break-words whitespace-pre-wrap",
             card ? "rounded-sm text-ui text-fg-subtle" : "rounded-lg rounded-br-sm bg-mine bg-linear-to-b from-mine-top to-mine px-3.5 py-2 text-fg shadow-mine",
           )}>
+            {item.resourceReferences?.map(({ pluginId, kind, id, title }) => (
+              pluginId === "artifacts" && kind === "artifact" && hostId
+                ? <button type="button" key={id} onClick={() => openSnapshot(hostId, id, title)}
+                    className="mr-1 inline-flex max-w-full items-center gap-1 rounded-full bg-card px-2 py-1 align-middle text-meta text-fg hover:bg-hover">
+                    <StackIcon className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
+                  </button>
+                : <span key={id} className="mr-1 text-meta">@{title}</span>
+            ))}
             {item.references?.map((id) => <SessionLink hostId={hostId} key={id} id={id} />)}
             {item.remoteReferences?.map(({ peerId, sessionId: id, title }) => <RemoteLink hostId={hostId} key={peerId + id} peerId={peerId} id={id} title={title} />)}
             {text && <MessageText item={item} text={text} columns={columns} />}
@@ -220,7 +229,7 @@ export function MessageEntry({ item, sessionId, wrapCard = node => node }: {
   const at = useSlice(sessionId, (slice) => sentAt(item, slice.items, slice.turnTimes));
   const pluginWake = origin?.kind === "plugin" ? { pluginId: origin.pluginId! } : origin ? undefined : wake;
   const text = spokenText(item);
-  const hasCardBody = !!(text || item.references?.length || item.remoteReferences?.length || (item.attachments?.length && hostId));
+  const hasCardBody = !!(text || item.references?.length || item.remoteReferences?.length || item.resourceReferences?.length || (item.attachments?.length && hostId));
   const cardBody = hasCardBody ? <MessageBody item={item} text={text} hostId={hostId} variant="card" /> : undefined;
   const incoming = pluginWake ? <PluginWake sessionId={sessionId} item={item} wake={pluginWake}>{cardBody}</PluginWake>
     : origin && !followUp ? <ChatInput origin={origin} sessionId={sessionId} hostId={hostId}>{cardBody}</ChatInput>

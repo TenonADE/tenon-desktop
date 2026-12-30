@@ -1,7 +1,7 @@
 // 插件详情：用途、开关、贡献（即权限）、面板、动作表单、失败原因和重试、移除。
 // 只渲染清单和 daemon 返回的数据，渲染层不执行任何插件代码。移除只限本机，
 // 其他电脑的内置插件在协商到 builtinPlugins 后可以启停、重试和改跨电脑开关，其余只读，面板和动作照常。
-import type { PluginInfo, SetPluginEnabled } from "@tenonade/protocol";
+import type { PluginInfo } from "@tenonade/protocol";
 import { useState, type ReactNode } from "react";
 import { SettingsGroup } from "@/components/settings/group";
 import { PageHeading, pageColumn } from "@/components/top-bar";
@@ -13,7 +13,7 @@ import { Toggle } from "@/components/ui/toggle";
 import { PanelIcon } from "@/components/panels/panel-icon";
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { isBuiltinCoordinator, pluginPurpose } from "@/lib/plugins";
+import { isBuiltinCoordinator, pluginEnabled, pluginPurpose } from "@/lib/plugins";
 import { errorText, removePlugin, setPage, setPluginEnabled } from "@/state/actions";
 import { openPanel, usePanelOptions, usePlace } from "@/state/panels";
 import { canTogglePlugin, LOCAL_HOST, type HostState } from "@/state/store";
@@ -31,7 +31,7 @@ export function PluginDetail({ plugin, host, computer, onBack }: {
   const local = hostId === LOCAL_HOST;
   const canToggle = canTogglePlugin(host, plugin);
   const coordinator = isBuiltinCoordinator(plugin);
-  const canAutoBind = host.features.builtinPlugins && plugin.autoBind !== undefined;
+
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const name = localized(manifest.name);
@@ -51,8 +51,8 @@ export function PluginDetail({ plugin, host, computer, onBack }: {
       setBusy(false);
     }
   }
-  const enable = (enabled: boolean, change?: Pick<SetPluginEnabled, "autoBind">) =>
-    run(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), () => setPluginEnabled(hostId, manifest.id, enabled, change));
+  const enable = (enabled: boolean) =>
+    run(t(enabled ? "plugin.enableFailed" : "plugin.disableFailed"), () => setPluginEnabled(hostId, manifest.id, enabled));
 
   return (
     <>
@@ -86,21 +86,12 @@ export function PluginDetail({ plugin, host, computer, onBack }: {
             <SettingsGroup>
               <Toggle
                 label={t("plugin.enable")}
-                description={t(plugin.autoBind !== undefined ? "plugin.memoryDesc"
+                description={t(manifest.id === "memory" ? "plugin.memoryDesc"
                   : manifest.activation ? "plugin.onDemandDesc" : "plugin.enableDesc")}
-                checked={plugin.enabled}
+                checked={pluginEnabled(plugin)}
                 disabled={busy}
                 onChange={(enabled) => void enable(enabled)}
               />
-              {canAutoBind && (
-                <Toggle
-                  label={t("plugin.autoBind")}
-                  description={t("plugin.autoBindDesc")}
-                  checked={!!plugin.autoBind}
-                  disabled={busy || !plugin.enabled}
-                  onChange={(autoBind) => void enable(true, { autoBind })}
-                />
-              )}
             </SettingsGroup>
           )}
 

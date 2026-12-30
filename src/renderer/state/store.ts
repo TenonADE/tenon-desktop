@@ -1,7 +1,7 @@
 // 每台电脑独立维护连接、目录和用户设置。会话用 daemon 分配的 UUID 平铺，归属保存在 SessionSlice.hostId。
 import { negotiatePeerFeatures } from "@tenonade/protocol";
 import type {
-  ActivitySummary,
+  ArtifactSummary, ActivitySummary,
   AnswerDevice, AssistSettings, InstructionSettings, DelegatedFrom, Delegation, DisplayIcon, Group, LanStatus, ManagedRemoteProject, Partner, PeerFeatures, PeerIdentity, PeerTarget, PluginInfo, PluginItemPlace, PluginViewContent, Project, RelayStatus, RemoteRuntime,
   RemoteTarget, Runtime, Session, SessionConfig, SessionItem, SessionWorktreeOptions, TrustedClient, UpdateGroup, Welcome,
 } from "@tenonade/protocol";
@@ -100,6 +100,9 @@ export interface HostState extends HostInfo {
   runtimes: Runtime[];
   remoteRuntimes: RemoteRuntime[];
   plugins: PluginInfo[];
+  artifacts?: ArtifactSummary[];
+  artifactStatus?: "loading" | "ready" | "failed";
+  removedArtifacts?: Set<string>;
   /** 键见 viewKey。读取失败时保留上次的内容。 */
   pluginViews: Record<string, { content?: PluginViewContent; error?: string }>;
   peers: PeerTarget[];
@@ -170,7 +173,8 @@ export interface AppState {
   /** 每加一次，输入框就取得焦点。 */
   focusInput: number;
   /** superAgent 是当前总管的设置，侧栏照常显示。plugin: 后面是电脑 ID、插件 ID 和整页的视图 ID。 */
-  page?: "plugins" | "settings" | "superAgent" | `plugin:${string}/${string}/${string}`;
+  artifactSelection?: { hostId: string; artifactId: string; version?: number };
+  page?: "artifacts" | "plugins" | "settings" | "superAgent" | `plugin:${string}/${string}/${string}`;
 }
 
 /** 带上电脑 ID，后退回来时仍在原来那台电脑上打开。 */

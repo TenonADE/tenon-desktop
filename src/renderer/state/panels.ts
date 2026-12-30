@@ -40,8 +40,9 @@ interface TabState {
 }
 
 export type PluginTab = TabState & { pluginId: string; viewId: string; entryPath?: never };
+type SnapshotTab = TabState & { artifactId: string; version?: number; title: string; entryPath?: never; pluginId?: never; viewId?: never };
 export type ArtifactTab = TabState & { entryPath: string; title: string; pluginId?: never; viewId?: never };
-export type PanelTab = PluginTab | ArtifactTab;
+export type PanelTab = PluginTab | ArtifactTab | SnapshotTab;
 
 interface PlaceState {
   open: boolean;
@@ -124,7 +125,7 @@ export function updatePlace(key: string, change: (place: PlaceState) => Partial<
 }
 
 export function updateTab(key: string, id: string, change: Partial<TabState>): void {
-  updatePlace(key, ({ tabs }) => ({ tabs: tabs.map((tab) => tab.id === id && tab.entryPath === undefined ? { ...tab, ...change } : tab) }));
+  updatePlace(key, ({ tabs }) => ({ tabs: tabs.map((tab) => tab.id === id && tab.pluginId !== undefined ? { ...tab, ...change } : tab) }));
 }
 
 export const panelOf = (plugin: PluginInfo | undefined, viewId: string) =>
@@ -247,6 +248,18 @@ export function replyFileTarget(state: AppState, sessionId: string, file: Plugin
   return file;
 }
 
+/** 快照只按当前电脑和产物定位，跨项目打开也不借用会话工作目录。 */
+export function openSnapshot(hostId: string, artifactId: string, title: string, version?: number) {
+  const place = currentPlace();
+  if (hostId !== place.hostId) return;
+  updatePlace(place.key, ({ tabs }) => {
+    const tab = tabs.find(t => "artifactId" in t && t.artifactId === artifactId);
+    const next = { id: tab?.id ?? crypto.randomUUID(), artifactId, version, title };
+    return { open: true, active: next.id, tabs: tab ? tabs.map(t => t === tab ? next : t) : [...tabs, next] };
+  });
+  usePanels.setState({ panelFirst: true });
+}
+
 function openArtifact({ path, projectId }: PluginArtifactFileLink, hostId: string): boolean {
   const place = currentPlace();
   if (hostId !== place.hostId || !validArtifactPath(path) || !/\.html?$/i.test(path)) return false;
@@ -320,7 +333,7 @@ async function sendClosed(closing: Closing, opened?: Promise<PanelStream>): Prom
 }
 
 function releaseTab(place: Place, tab: PanelTab): void {
-  if (tab.entryPath !== undefined) return;
+  if (tab.pluginId === undefined) return;
   const live = livePanels.get(tab.id);
   const { pluginId, viewId, state } = tab;
   const { hostId } = place;
@@ -345,7 +358,7 @@ export function closeTab(place: Place, tab: PanelTab): void {
 
 /** 把总管里的一个面板换到另一个项目：原来的关掉，在同一位置重新打开。 */
 export function switchProject(place: Place, tab: PanelTab, projectId: string | undefined): void {
-  if (tab.entryPath !== undefined) return;
+  if (tab.pluginId === undefined) return;
   const at = usePanels.getState().places[place.key]!.tabs.findIndex(item => item.id === tab.id);
   if (at < 0) return;
   const { pluginId, viewId } = tab;

@@ -1,6 +1,6 @@
 import {
   PROTOCOL_VERSIONS, type Command, type Credit, type ListRuntimesResult, type Request, type Runtime, type RuntimeUpdated, type SessionEvent,
-  type Partner, type PeerTarget, type SetSuperAgentSettings, type Snapshot, type Subscribe,
+  type Partner, type PeerTarget, type SetSuperAgentSettings, type TopicMessage, type Snapshot, type Subscribe,
 } from "@tenonade/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { DESKTOP_FEATURES, ProtocolClient, type ConnectionStatus } from "./client";
@@ -376,11 +376,26 @@ describe("协议 v4", () => {
 
 describe("跨机能力协商", () => {
   it("基础中继即使声明 artifactFiles 也不发文件请求", async () => {
-    const daemon = new MockDaemon({ relayTier: "ordinary", features: { artifactFiles: true } });
+    const daemon = new MockDaemon({ relayTier: "ordinary", features: { artifactFiles: true, artifacts: true } });
     const { client } = await connect(daemon);
     await expect(client.request({ type: "ReadArtifactFile", sessionId: "s", source: "file", path: "index.html" }))
       .rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
-    expect(daemon.received.some(message => message.type === "Request")).toBe(false);
+    expect(daemon.received.some(frame => frame.type === "Request")).toBe(false);
+    client.stop();
+  });
+
+  it.each([{}, { relayTier: "ordinary" as const, features: { artifacts: true, artifactFiles: true } }])("未协商或基础中继拦截产物及引用 %o", async options => {
+    const daemon = new MockDaemon(options);
+    const { client } = await connect(daemon);
+    const message: TopicMessage = { text: "@A", resourceReferences: [{ pluginId: "artifacts", kind: "artifact", id: "a", title: "A" }] };
+    for (const command of [
+      { type: "ListArtifacts" }, { type: "GetArtifact", artifactId: "a" }, { type: "DeleteArtifact", artifactId: "a" },
+      { type: "ReadArtifactFile", source: "artifact", artifactId: "a", artifactVersion: 1, path: "index.html" },
+      { type: "SendTurn", sessionId: "s", ...message }, { type: "OpenTopic", sessionId: "s", message },
+    ] as const) {
+      await expect(client.request(command)).rejects.toMatchObject({ error: { code: "PeerUnsupported" } });
+    }
+    expect(daemon.received.some(frame => frame.type === "Request")).toBe(false);
     client.stop();
   });
 
@@ -392,7 +407,7 @@ describe("跨机能力协商", () => {
       sessionWorktree: false,
       peerBinding: false, remoteDelegation: false, delegationSync: false, remoteAttention: false, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
-      attachments: false, artifactFiles: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, artifactFiles: false, artifacts: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: false, logManagement: false, logExport: false, superAgentSettings: false,
@@ -435,7 +450,7 @@ describe("跨机能力协商", () => {
       sessionWorktree: false,
       peerBinding: true, remoteDelegation: true, delegationSync: false, remoteAttention: true, plugins: false,
       remoteRun: false, agentApproval: false, sessionCollaboration: false, sessionImport: false,
-      attachments: false, artifactFiles: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
+      attachments: false, artifactFiles: false, artifacts: false, sessionImages: false, sessionManagement: false, readSync: false, sessionOrganization: false, delegationGroups: false, lanControl: false, projectDirectories: false, projectSetup: false, assistSettings: false, inputSuggestions: false,
       builtinPlugins: false, resultSubmission: false,
       inputCommands: false, fileSearch: false, messageSearch: false, projectRemoval: false, daemonControl: false, pluginPanels: false,
       usageHistory: false, contextRefresh: false, remoteProjects: false, instructionSettings: false, questionCards: false, steerReferences: false, displaySettings: true, logManagement: true, logExport: false, superAgentSettings: false,

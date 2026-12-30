@@ -72,3 +72,26 @@ it("分片版本或位置不符时不返回拼错的文件", async () => {
     expect(await loadArtifactFile(openId, entryPath)).toBeNull();
   }
 });
+
+it("快照读取携带产物版本，文件指纹只用于续读，同版本跨挂载共用缓存", async () => {
+  connections.set("remote", { client: { request } } as unknown as Connection);
+  const snapshot = (artifactVersion: number) => {
+    const { openId } = mountArtifact({ hostId: "remote", source: "artifact", artifactId: "a", artifactVersion, entryPath });
+    ids.push(openId);
+    return openId;
+  };
+  const a = snapshot(2);
+  const b = snapshot(2);
+  request.mockResolvedValueOnce(chunk("a", 2)).mockResolvedValueOnce(chunk("b", 2, 1)).mockResolvedValueOnce(chunk("c"));
+  const pending = loadArtifactFile(a, entryPath);
+  unmountArtifact(a);
+  expect(request.mock.calls[0]![2]?.aborted).toBe(false);
+  const result = await loadArtifactFile(b, entryPath);
+  expect(result).toBe(await pending);
+  expect(result?.body).toEqual(new Uint8Array([97, 98]));
+  expect((await loadArtifactFile(snapshot(3), entryPath))?.body).toEqual(new Uint8Array([99]));
+  const command = { type: "ReadArtifactFile", source: "artifact", artifactId: "a", artifactVersion: 2, path: entryPath };
+  expect(request.mock.calls.map(([input]) => input)).toStrictEqual([command, { ...command, offset: 1, version: "v1" }, { ...command, artifactVersion: 3 }]);
+  unmountArtifact(b);
+  expect(request.mock.calls[0]![2]?.aborted).toBe(true);
+});
