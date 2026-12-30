@@ -45,8 +45,9 @@ describe("reduceSession", () => {
     const turn = (id: string, runId: string): SessionEvent =>
       ({ type: "TurnStarted", ...at, turn: { type: "Turn", id, runId, text: "", config: {}, status: "running" } });
     const usage = (runId: string, extra = {}): SessionEvent => ({ type: "UsageUpdated", ...at, runId, inputTokens: 1, outputTokens: 1, ...extra });
-    const first = fold([turn("t1", "run1"), usage("run1", { contextUsedTokens: 50, contextLimitTokens: 200 }), usage("run1", { contextUsedTokens: 80 }), usage("run1")]);
+    const first = fold([turn("t1", "run1"), usage("run1", { contextUsedTokens: 50, contextLimitTokens: 200, context: [{ name: "Messages", tokens: 50 }] }), usage("run1", { contextUsedTokens: 80 }), usage("run1")]);
     expect(contextOf(first)).toEqual({ used: 80, limit: 200 });
+    expect(first.usage?.context).toBeUndefined();
     const moved = reduceSession(first, turn("t2", "run2"));
     expect(contextOf(moved)).toBeUndefined();
     expect(contextOf(reduceSession(moved, usage("run2")))).toBeUndefined();

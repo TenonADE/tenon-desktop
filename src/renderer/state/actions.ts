@@ -1718,8 +1718,8 @@ export async function setUnattended(sessionId: string, enabled: boolean): Promis
   }
 }
 
-export function getSessionInjections(sessionId: string) {
-  return sessionClient(sessionId).request({ type: "GetSessionInjections", sessionId });
+export function getSessionInjections(sessionId: string, includeContext?: boolean) {
+  return sessionClient(sessionId).request({ type: "GetSessionInjections", sessionId, includeContext });
 }
 
 /** 只传要改的项，null 恢复默认。失败由调用方提示。 */

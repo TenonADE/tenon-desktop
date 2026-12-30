@@ -1438,8 +1438,20 @@ export class MockDaemon {
         }
         return s.session;
       }
-      case "GetSessionInjections":
-        return this.injections(command.sessionId);
+      case "GetSessionInjections": {
+        const reply = this.injections(command.sessionId);
+        if (command.includeContext) {
+          const runtimeId = this.must(command.sessionId).session.runtimeId;
+          if (runtimeId === "rt-codex") reply.contextDetails = { definitions: [
+            { name: "skills", items: [{ name: "review", tokens: 230 }, { name: "design", tokens: 140 }] },
+            { name: "mcp", items: [{ name: "workspace", tokens: 2100 }, { name: "tenon", tokens: 1080 }] },
+          ] };
+          if (runtimeId === "rt-claude") reply.contextDetails = { usedTokens: 73_600, categories: [
+            { name: "Memory files", items: [{ name: "CLAUDE.md", tokens: 3000 }, { name: "~/.claude/CLAUDE.md", tokens: 1900 }] },
+          ] };
+        }
+        return reply;
+      }
       case "SetDelegationTools": {
         const s = this.must(command.sessionId);
         if (command.enabled && (!s.session.canDelegate || s.session.readOnly)) {

@@ -5,19 +5,18 @@ import { Button, type ButtonProps } from "@/components/ui/button";
 import { CaretRightIcon } from "@/components/ui/icons.gen";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";
-import { hasMessage, intlLocale, t as translate, useT } from "@/i18n";
+import { intlLocale, t as translate, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatTime, quotaLabel, quotaText, quotaTone } from "@/lib/runtime-status";
 import { elapsedText } from "@/lib/steps";
-import { compact, costLabel, formatCost, freshInput, KEPT_REQUESTS, requestSpeed, totalOf } from "@/lib/usage";
+import { compact, costLabel, formatCost, KEPT_REQUESTS, requestSpeed, totalOf } from "@/lib/usage";
 import { canOpenRequests, openRequests } from "@/state/panels";
 import { capitalize, useApp, useSlice } from "@/state/store";
 import { canRefreshContext, refreshBlocked, refreshContext, useRecords, useUsageState } from "@/state/usage";
-import { Disclosure, Injected } from "./injected";
+import { recentSamples, turnOf, waitMs } from "@tenonade/protocol/usage";
+import { ContextBar, ContextParts } from "./context-parts";
+import { Disclosure } from "./injected";
 import { Bar, formatSpeed, percent, tone, useUsage } from "./usage";
-
-/** 图里最多画这么多次请求。 */
-const SHOWN = 24;
 
 /** aside 放在标题右侧。inline 表示标题写在内容里，不另占一行。 */
 function Section({ title, aside, inline, children }: { title: string; aside?: ReactNode; inline?: boolean; children: ReactNode }) {
@@ -66,23 +65,18 @@ function CacheExpiry({ at }: { at: number }) {
   return <Line label={t("usage.cache")}>{at > now ? t("usage.cacheLeft", { time: elapsedText(at - now) }) : t("usage.cacheExpired")}</Line>;
 }
 
-/** Claude 返回的分类名是英文，不认识的保留原文。 */
-function partName(name: string): string {
-  const key = `usage.part.${name}`;
-  return hasMessage(key) ? translate(key) : name;
-}
-
 function Context({ id }: { id: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const { context, full } = useUsage(id);
+  const { context, full, harness } = useUsage(id);
+  const model = useSlice(id, slice => slice.usage?.requestModel ?? slice.session?.config.modelId);
   const usage = useSlice(id, (slice) => slice.usage);
   const superAgent = useApp((state) => canRefreshContext(state, id));
   const allowed = useUsageState((state) => state.context[id]?.canRefresh);
   const { cacheTtlSeconds: ttl, lastRequestAt: last } = usage ?? {};
   const refresh = superAgent && allowed;
   return (
-    <Section title={t("usage.context")}>
+    <Section title={t("usage.context")} aside={model && <span className="truncate text-fg-muted">{model}</span>}>
       <div className="flex items-center justify-between gap-3">
         {context && full !== undefined && (
           <div className="flex items-baseline gap-2 tabular-nums">
@@ -92,15 +86,14 @@ function Context({ id }: { id: string }) {
         )}
         {refresh && <Tooltip content={t("context.hint")}><RefreshButton id={id} aria-description={t("context.hint")} /></Tooltip>}
       </div>
-      {full !== undefined && <Bar ratio={full} className="mt-1" />}
+      {full !== undefined && usage && <ContextBar usage={usage} expanded={open} />}
       {refresh && <RefreshBlocked id={id} className="mt-2 block" />}
       <div className="mt-2">
         <Disclosure open={open} onToggle={() => setOpen(!open)}>{t("usage.details")}</Disclosure>
         {open && (
           <div className="pl-4">
-            {usage?.context?.map(({ name, tokens }) => <Line key={name} label={partName(name)}>{compact(tokens)}</Line>)}
             {ttl !== undefined && last !== undefined && <CacheExpiry at={last + ttl * 1000} />}
-            <Injected id={id} className="mt-1" />
+            <ContextParts id={id} usage={usage} harness={harness} />
           </div>
         )}
       </div>
@@ -150,8 +143,8 @@ function Tokens({ id, records }: { id: string; records: UsageRecord[] }) {
   const costKey = useSlice(id, (slice) => costLabel(harness, slice.items)) ?? "usage.cost";
   const total = totalOf(records);
   if (!total && cost === undefined) return null;
-  const turn = totalOf(records.filter((record) => record.turnId === turnId));
-  const columns = ([["input", "usage.input", compact], ["output", "usage.output", compact], ["hitRate", "usage.cached", percent], ["speed", "usage.speedUnit", formatSpeed]] as const)
+  const turn = totalOf(records.filter((record) => turnOf(record) === turnId));
+  const columns = ([["input", "usage.input", compact], ["output", "usage.output", compact], ["hitRate", "usage.cached", percent]] as const)
     .filter(([key]) => total?.[key] !== undefined);
   return (
     <Section title={t("usage.tokens")} inline>
@@ -160,11 +153,11 @@ function Tokens({ id, records }: { id: string; records: UsageRecord[] }) {
           <thead>
             <tr className="text-fg-subtle">
               <td className="text-left! font-medium">{t("usage.tokens")}</td>
-              {columns.map(([key, label]) => <th key={key} scope="col" title={key === "speed" ? t("turnStats.speedHint") : undefined}>{t(label)}</th>)}
+              {columns.map(([key, label]) => <th key={key} scope="col">{t(label)}</th>)}
             </tr>
           </thead>
           <tbody>
-            {([["usage.turn", turn], ["usage.task", total]] as const).map(([label, sum]) => (
+            {([["usage.turn", turn], ["usage.task", total]] as const).filter(([key]) => key === "usage.turn" ? !!turn : turn?.requests !== total.requests).map(([label, sum]) => (
               <tr key={label}>
                 <th scope="row" className="text-left text-fg-muted">{t(label)}</th>
                 {columns.map(([key, , format]) => {
@@ -176,6 +169,8 @@ function Tokens({ id, records }: { id: string; records: UsageRecord[] }) {
           </tbody>
         </table>
       )}
+      {turn && <div className="mt-1 text-fg-muted">{t("usage.turnCalls", { count: turn.requests })}
+        {!!turn.subagentRequests && <> · {t("usage.childCalls", { count: turn.subagentRequests })}</>}</div>}
       {cost !== undefined && <Line label={t(costKey)}>{formatCost(cost)}</Line>}
       {total?.partialOutput && total.output !== undefined && <p className="mt-1 text-fg-subtle">{t("usage.partialOutput")}</p>}
       {records.length >= KEPT_REQUESTS && <p className="mt-1 text-fg-subtle">{t("usage.kept", { count: KEPT_REQUESTS })}</p>}
@@ -183,12 +178,15 @@ function Tokens({ id, records }: { id: string; records: UsageRecord[] }) {
   );
 }
 
+const timingText = (ms: number) => ms < 100 ? `${Math.round(ms)} ms` :
+  ms < 60_000 ? translate("steps.elapsedSeconds", { s: (ms / 1000).toFixed(1) }) : elapsedText(ms);
+
 /** 一次请求的两行说明，缺的项不写。 */
 function describe(record: UsageRecord): [timing: string, tokens: string] {
   const { request } = record;
   const { input, hitRate } = totalOf([record])!;
   const speed = requestSpeed(request);
-  const seconds = (ms: number) => ms < 60_000 ? translate("steps.elapsedSeconds", { s: (ms / 1000).toFixed(1) }) : elapsedText(ms);
+  const seconds = timingText;
   const line = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ");
   return [
     line(
@@ -202,78 +200,87 @@ function describe(record: UsageRecord): [timing: string, tokens: string] {
     line(
       hitRate === undefined ? translate("usage.inputOnly", { tokens: compact(input) }) : translate("usage.inputHit", { tokens: compact(input), percent: percent(hitRate) }),
       request.outputTokens !== undefined && translate("usage.outputOnly", { tokens: request.outputTokens.toLocaleString(intlLocale()) }),
-      request.durationMs !== undefined && translate("usage.took", { time: seconds(request.durationMs) }),
+      request.durationMs !== undefined && request.durationMs >= 50 && translate("usage.took", { time: seconds(request.durationMs) }),
     ),
   ];
 }
 
-/** 最近的请求，从旧到新，每列上面是速度，下面是输入。悬停或用方向键逐次看，默认是最新一次。 */
+/** 每一列都是同一条主线请求。生成速度向上，首字等待向下，各自归一化。 */
 function Requests({ id, records, onClose }: { id: string; records: UsageRecord[]; onClose(): void }) {
   const t = useT();
   const optionId = useId();
   const canOpen = useApp((state) => canOpenRequests(state, id));
-  const [picked, setPicked] = useState<number>();
-  const shown = records.slice(0, SHOWN).toReversed();
-  const at = Math.min(picked ?? Infinity, shown.length - 1);
+  const turnId = useSlice(id, slice => slice.latestTurn?.id);
+  const [picked, setPicked] = useState<UsageRecord>();
+  const shown = recentSamples(records).toReversed();
+  const found = picked ? shown.indexOf(picked) : -1;
+  const at = found < 0 ? shown.length - 1 : found;
   const current = shown[at];
-  if (!current) return null;
-  const input = ({ request }: UsageRecord) => freshInput(request) + (request.cacheReadTokens ?? 0);
-  const highest = Math.max(...shown.map(input));
-  const fastest = Math.max(...shown.map(({ request }) => requestSpeed(request) ?? 0));
-  const [timing, tokens] = describe(current);
+  if (!records.length) return null;
+  const turn = totalOf(records.filter(record => turnOf(record) === turnId));
+  const fastest = Math.max(0, ...shown.map(({ request }) => requestSpeed(request) ?? 0));
+  const longest = Math.max(1, ...shown.map(({ request }) => waitMs(request) ?? 0));
   const open = (source: string | UsageRecord) => {
     if (openRequests(source)) onClose();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (step) setPicked(Math.max(0, Math.min(shown.length - 1, at + step)));
-    else if (event.key === "Enter") open(current);
+    if (step) setPicked(shown[Math.max(0, Math.min(shown.length - 1, at + step))]);
+    else if (event.key === "Enter" && current) open(current);
     else return;
     event.preventDefault();
   };
-  const height = (value: number, most: number) => ({ height: `${value / most * 100}%` });
+  const [timing, tokens] = current ? describe(current) : [];
+  const height = (value: number, most: number) => ({ height: `${Math.max(5, value / most * 100)}%` });
+  const count = turn ? turn.requests - (turn.subagentRequests ?? 0) : 0;
+  const stat = (color: string, label: string, value?: string, measured?: number) => (
+    <div className="flex items-center gap-1.5 tabular-nums">
+      <span className={cn("size-2 rounded-xs", color)} />{label}
+      {value && measured !== count && <span className="ml-auto text-fg-subtle" title={t("usage.coverage", { n: measured ?? 0, count })}>{t("usage.measured", { n: measured ?? 0 })}</span>}
+      {value && <span className={cn("min-w-16 text-right font-medium", measured === count && "ml-auto")}>{value}</span>}
+    </div>
+  );
   return (
-    <Section title={t("usage.requests")} aside={canOpen && (
+    <Section title={t("usage.performance")} aside={canOpen && (
       <button type="button" onClick={() => open(id)}
         className="-mr-1 flex items-center rounded-sm pl-1 text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus">
-        {t("usage.all")}<CaretRightIcon aria-hidden className="size-icon-sm" />
+        {t("usage.analysis")}<CaretRightIcon aria-hidden className="size-icon-sm" />
       </button>
     )}>
-      <div onMouseLeave={() => setPicked(undefined)}>
-        <div className="flex gap-2">
-          <div className="flex shrink-0 flex-col justify-end gap-1 text-fg-subtle">
-            {fastest > 0 && <span className="flex h-8 items-end">{t("usage.speed")}</span>}
-            <span title={t("usage.inputHint")} className="flex h-10 items-end">{t("usage.input")}</span>
-          </div>
-          <div
-            role="listbox" tabIndex={0} aria-label={t("usage.requests")} aria-orientation="horizontal" aria-activedescendant={`${optionId}${at}`}
-            aria-description={canOpen ? t("usage.openHint") : undefined} onKeyDown={onKeyDown}
-            className="flex min-w-0 flex-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            {shown.map((record, index) => (
-              <div
-                key={index} id={`${optionId}${index}`} role="option" aria-selected={index === at} aria-label={describe(record).join(" · ")} data-request
-                onMouseEnter={() => setPicked(index)} onClick={() => open(record)}
-                className={cn("flex max-w-5 flex-1 flex-col gap-1 rounded-sm px-0.5 pt-1", index === at && "bg-selected", canOpen && "cursor-pointer")}
-              >
-                {fastest > 0 && (
-                  <span className="flex h-8 items-end">
-                    <span className="flex-1 rounded-t-sm bg-fg-subtle" style={height(requestSpeed(record.request) ?? 0, fastest)} />
-                  </span>
-                )}
-                <span className="flex h-10 items-end">
-                  <span className="flex flex-1 flex-col overflow-hidden rounded-t-sm" style={height(input(record), highest)}>
-                    <span className="min-h-0.5 bg-status-running" style={{ flexGrow: freshInput(record.request) }} />
-                    <span className="bg-fg-disabled" style={{ flexGrow: record.request.cacheReadTokens ?? 0 }} />
-                  </span>
+      {current ? <div onMouseLeave={() => setPicked(undefined)}>
+        <div title={t("turnStats.speedHint")}>
+          {stat("bg-status-running", t("usage.speed"), turn?.speed === undefined ? undefined : t("turnStats.speed", { speed: formatSpeed(turn.speed) }), turn?.timedRequests)}
+        </div>
+        <div
+          role="listbox" tabIndex={0} aria-label={t("usage.requests")} aria-orientation="horizontal" aria-activedescendant={`${optionId}${at}`}
+          aria-description={canOpen ? t("usage.openHint") : undefined} onKeyDown={onKeyDown}
+          className="relative my-1 flex min-w-0 rounded-sm outline-none after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-line-subtle focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          {shown.map((record, index) => {
+            const speed = requestSpeed(record.request);
+            const wait = waitMs(record.request)!;
+            return (
+              <div key={index} id={`${optionId}${index}`} role="option" aria-selected={index === at} aria-label={describe(record).join(" · ")} data-request
+                onMouseEnter={() => setPicked(record)} onClick={() => open(record)}
+                className={cn("flex max-w-8 flex-1 flex-col rounded-sm px-0.5 py-1", index === at ? "bg-selected" : "opacity-65", canOpen && "cursor-pointer")}>
+                <span className="flex h-9 items-end pb-px">
+                  {speed === undefined
+                    ? <span className="mx-auto mb-1 size-1.5 rounded-full border border-fg-disabled" />
+                    : <span className="flex-1 rounded-t-sm bg-status-running" style={height(speed, fastest)} />}
+                </span>
+                <span className="flex h-9 items-start pt-0.5">
+                  <span className="flex-1 rounded-b-sm bg-fg-subtle" style={height(wait, longest)} />
                 </span>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
+        {stat("bg-fg-subtle", t("usage.latency"), turn?.firstTokenMs === undefined ? undefined :
+          timingText(turn.firstTokenMs), turn?.waitRequests)}
+        <p className="mt-1 text-fg-subtle">{t("usage.recentMain", { n: shown.length })}</p>
         <div className="mt-2 truncate text-fg-muted tabular-nums" title={timing}>{timing}</div>
         <div className="truncate tabular-nums" title={tokens}>{tokens}</div>
-      </div>
+      </div> : <p className="text-fg-subtle">{t("usage.noTiming")}</p>}
     </Section>
   );
 }
@@ -284,8 +291,8 @@ export function UsageDetails({ id, onClose }: { id: string; onClose(): void }) {
     <>
       <Context id={id} />
       <Quota id={id} />
-      <Tokens id={id} records={records} />
       <Requests id={id} records={records} onClose={onClose} />
+      <Tokens id={id} records={records} />
     </>
   );
 }
