@@ -59,6 +59,13 @@ function body(text: unknown, label?: string): ToolSection[] {
   return content ? [{ type: "body", text: content, label }] : [];
 }
 
+/** 每件一行：标题、要求和要用户决定的事。 */
+function taskLines(tasks: unknown): string[] | undefined {
+  if (!Array.isArray(tasks) || !tasks.length) return;
+  return tasks.filter(object).map(({ title, request, decision }) =>
+    "- " + [string(title), string(request), string(decision) && `${t("result.decision")}: ${string(decision)}`].filter(Boolean).join(" · "));
+}
+
 function present(item: ToolItem, name: string): ToolView {
   const input = toolInput(item.rawInput);
   const { op } = input;
@@ -127,6 +134,7 @@ function present(item: ToolItem, name: string): ToolView {
         ...body(conclusion),
         ...body(strings(input.evidence) && input.evidence.length ? input.evidence : input.noEvidenceReason, t("toolResult.evidence")),
         ...body(input.openIssues, t("result.openIssues")),
+        ...body(taskLines(input.tasks), t("result.tasks")),
         ...body(input.decision, t("result.decision")),
         ...body(input.files, t("composer.mentionFiles")),
       ];
@@ -134,7 +142,14 @@ function present(item: ToolItem, name: string): ToolView {
     }
     case "task":
       if (op === "list") break;
-      if (op !== "close" && op !== "upsert") return fallback;
+      if (op === "add") {
+        const titles = Array.isArray(input.tasks) ? input.tasks.filter(object).map((task) => displayName(task.title) || displayName(task.request)) : [];
+        summary.detail = titles.filter(Boolean).join(t("domo.sep")) || undefined;
+        if (done) summary.sections = body(taskLines(input.tasks));
+        return summary;
+      }
+      // upsert 是旧版本的操作，历史记录里还有。
+      if (op !== "update" && op !== "close" && op !== "cancel" && op !== "upsert") return fallback;
       summary.detail = displayName(data.title) || displayName(input.title) || displayName(input.request);
       if (done && (clipped || !raw || string(data.title))) summary.sections = [
         ...body(data.request ?? input.request), ...body(data.decision ?? input.decision, t("result.decision")),

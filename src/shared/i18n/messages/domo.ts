@@ -3,6 +3,8 @@ import { messages } from "../define";
 /** Domo 委派的任务：右侧边栏和主对话里的卡片。 */
 export const domo = messages({
   "domo.needs": "等你决定",
+  "domo.todo": "未开始",
+  "domo.unstarted": "{count} 件未开始",
   "domo.tasks": "进行中",
   "domo.finished": "已结束",
   "domo.doing": "{count} 个在做",
@@ -10,8 +12,8 @@ export const domo = messages({
   "domo.waiting": "{count} 个等你",
   "domo.sep": "，",
   "domo.quiet": "没有进行中的任务",
-  "domo.empty": "还没有委派任务",
-  "domo.emptyHint": "把一件事交给它，它会委派给合适的 Agent。进展和结果都列在这里。",
+  "domo.empty": "还没有任务",
+  "domo.emptyHint": "你交代的事都会记在这里，它会委派给合适的 Agent。进展和结果也在这里看。",
   "domo.asks": "委派的任务等你处理",
   "domo.askApproval": "等你批准",
   "domo.askAnswer": "等你回答",
@@ -20,6 +22,8 @@ export const domo = messages({
   "domo.openChat": "打开“{name}”",
 }, {
   "domo.needs": "Needs your decision",
+  "domo.todo": "Not started",
+  "domo.unstarted": "{count} not started",
   "domo.tasks": "In progress",
   "domo.finished": "Finished",
   "domo.doing": "{count} in progress",
@@ -28,7 +32,7 @@ export const domo = messages({
   "domo.sep": ", ",
   "domo.quiet": "No tasks in progress",
   "domo.empty": "No tasks yet",
-  "domo.emptyHint": "Hand it something to do and it will send the work to the right agent. Progress and results show up here.",
+  "domo.emptyHint": "Everything you ask for is listed here, and it sends the work to the right agent. Progress and results show up here too.",
   "domo.asks": "Tasks waiting for you",
   "domo.askApproval": "Needs your approval",
   "domo.askAnswer": "Needs your answer",

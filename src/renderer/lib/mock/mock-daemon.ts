@@ -782,7 +782,7 @@ export class MockDaemon {
   }
 
   /** 话题交回结论：两边各写一条，空闲的主对话随后开新一轮收下。delivered 为 false 时停在还没送达。 */
-  submitTopic(sessionId: string, turnId: string, content: Pick<TopicResultItem, "conclusion" | "evidence" | "noEvidenceReason" | "openIssues" | "files">, delivered = true): TopicResultItem {
+  submitTopic(sessionId: string, turnId: string, content: Pick<TopicResultItem, "conclusion" | "evidence" | "noEvidenceReason" | "tasks" | "files">, delivered = true): TopicResultItem {
     const { session, log } = this.must(sessionId);
     const mainSessionId = session.topicOf!;
     const base: Omit<TopicResultItem, "id"> = {
@@ -1719,15 +1719,20 @@ export class MockDaemon {
           ?? this.pluginViews.get(`${pluginId}/${viewId}`) ?? { type: "list", items: [] } };
       }
       case "InvokePluginAction": {
-        // 通用回显：把填写的值写成结果和一条视图记录。
-        const { actions, panels } = this.plugin(command.pluginId).manifest.contributes;
-        const action = actions?.find((item) => item.id === command.actionId);
-        if (!action) throw commandError("NotFound", `没有动作 ${command.actionId}`);
+        // 条目上的动作把那一条移到已结束；其余的回显：把填写的值写成结果和一条视图记录。
+        const { pluginId, actionId, itemId, sessionId } = command;
+        const { actions, panels } = this.plugin(pluginId).manifest.contributes;
+        const action = actions?.find((item) => item.id === actionId);
+        if (!action) throw commandError("NotFound", `没有动作 ${actionId}`);
         const text = Object.values(command.values).map(String).filter(Boolean).join(" · ") || `${localized(action.title)}完成`;
-        const viewId = panels?.[0]?.id;
-        const content = viewId && this.pluginViews.get(`${command.pluginId}/${viewId}`);
-        if (content && content.type === "list") {
-          this.setPluginView(command.pluginId, viewId, { ...content, items: [{ id: this.id("v"), title: action.title, detail: text }, ...content.items] });
+        const viewId = command.viewId ?? panels?.[0]?.id;
+        const own = this.pluginViews.get(`${pluginId}/${viewId}/${sessionId}`);
+        const content = own ?? this.pluginViews.get(`${pluginId}/${viewId}`);
+        if (viewId && content?.type === "list") {
+          const items = itemId
+            ? content.items.map((item) => item.id === itemId ? { ...item, group: "finished", status: { zh: "已取消", en: "Cancelled" }, actions: [] } : item)
+            : [{ id: this.id("v"), title: action.title, detail: text }, ...content.items];
+          this.setPluginView(pluginId, viewId, { ...content, items }, own && sessionId);
         }
         return { type: "PluginActionResult", text };
       }

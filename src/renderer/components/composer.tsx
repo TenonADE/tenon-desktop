@@ -27,6 +27,7 @@ import { Computer, ProjectPicker, TaskProject } from "./composer/place";
 import { WorktreePicker } from "./composer/worktree";
 import { BackgroundBar } from "./composer/background-bar";
 import { QueueTray } from "./composer/queue-tray";
+import { UnstartedBar } from "./panels/board-button";
 import { NoAssistant, useNoAssistant } from "./composer/no-assistant";
 import { useTarget } from "./composer/target";
 import { ContextHint, TopicHint } from "./composer/context-hint";
@@ -161,6 +162,7 @@ export function Composer() {
         {id && <HandoffHint key={`handoff:${id}`} id={id} busy={held} />}
         <div ref={input.box} className="rounded-xl bg-tray p-1 shadow-card">
           {id && <BackgroundBar key={id} id={id} />}
+          {id && <UnstartedBar sessionId={id} />}
           {input.popup}
           {missing && <NoAssistant />}
           <div className={cn("rounded-lg bg-raised p-3 shadow-edge", missing && "hidden")}>

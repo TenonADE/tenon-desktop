@@ -13,7 +13,7 @@ import { carryMode, latestRevision } from "@/lib/topics";
 import { openSession, openTopicResult, proposalKey, setProposal, startProposal, useProposals } from "@/state/actions";
 import { lastModel } from "@/state/last-choice";
 import { capitalize, runtimeLabel, sessionOnline, sessionRuntime, titleOf, useApp, useSlice } from "@/state/store";
-import { BriefCard, BriefHead, LongText, Note, OpenIssues, PendingTag } from "./brief";
+import { BriefCard, BriefHead, LongText, NextTasks, Note, OpenIssues, PendingTag } from "./brief";
 import { Quoted } from "./chat-link";
 import { cardClass } from "./row";
 
@@ -124,7 +124,7 @@ export function TopicProposal({ item, sessionId }: { item: TopicProposalItem; se
 /** 一次交回：主对话里是一张独立的卡片，话题里嵌在那一轮中。被新的一次取代后变淡。 */
 export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessionId: string }) {
   const t = useT();
-  const { topicSessionId, revision, conclusion, openIssues, deliveredToTurnId } = item;
+  const { topicSessionId, revision, conclusion, openIssues, tasks, deliveredToTurnId } = item;
   const inTopic = sessionId === topicSessionId;
   const title = useApp((state) => titleOf(state.sessions[topicSessionId]?.session));
   const latest = useSlice(sessionId, (slice) => latestRevision(slice.items, topicSessionId)) ?? revision;
@@ -145,6 +145,7 @@ export function TopicResult({ item, sessionId }: { item: TopicResultItem; sessio
     >
       <Quoted value={!inTopic}><LongText id={item.id} text={conclusion} /></Quoted>
       <OpenIssues issues={openIssues} />
+      <NextTasks tasks={tasks} />
     </BriefCard>
   );
 }
