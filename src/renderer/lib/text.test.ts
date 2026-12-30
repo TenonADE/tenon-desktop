@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { excerpt, firstEmoji, removeMention, splitMentions } from "./text";
+import { excerpt, firstEmoji, mentionRanges, splitMentions } from "./text";
 
 it("excerpt 去掉标记和代码块", () => {
   expect(excerpt("## 结论\n\n- 用 `pnpm build`，见 [说明](https://x.y)\n\n```ts\nlet a = 1\n```\n**完成**")).toBe("结论 用 pnpm build，见 说明 完成");
@@ -20,9 +20,9 @@ it("splitMentions 拆出 @ 的名字，名字有相同开头时按长的算", ()
   expect(splitMentions("没有 @", [])).toEqual(["没有 @"]);
 });
 
-it("removeMention 只删这个名字的第一处，不动以它开头的更长名字", () => {
-  const names = ["审查二号", "审查"];
-  expect(removeMention("让 @审查二号 改，@审查 看，@审查 再看", names, "审查")).toBe("让 @审查二号 改， 看，@审查 再看");
-  expect(removeMention("让 @审查 看，@审查二号 改", names, "审查二号")).toBe("让 @审查 看， 改");
-  expect(removeMention("正文没有它", names, "审查")).toBe("正文没有它");
+it("输入框只标记已选名字的完整范围，兼容表情、空格和正则字符", () => {
+  const text = "🗂️看 @登录 重构，@登录\n@审查(c++)，@未选";
+  const marks = mentionRanges(text, ["登录", "登录 重构", "审查(c++)"]);
+  expect(marks.map(({ start, end }) => text.slice(start, end))).toEqual(["@登录 重构", "@登录", "@审查(c++)"]);
+  expect(mentionRanges(text, [])).toEqual([]);
 });

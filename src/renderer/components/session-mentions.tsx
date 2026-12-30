@@ -1,6 +1,6 @@
 import type { Partner, Session } from "@tenonade/protocol";
-import { AtIcon, HandshakeIcon, XIcon } from "@/components/ui/icons.gen";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { AtIcon } from "@/components/ui/icons.gen";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useAssistantSummary } from "@/components/composer/assistant-picker";
 import { Popover, PopoverPopup } from "@/components/composer/popover";
@@ -10,16 +10,15 @@ import { useTarget } from "@/components/composer/target";
 import { ToolButton } from "@/components/composer/tool-button";
 import { HarnessMark } from "@/components/harness-mark";
 import { TaskMark } from "@/components/project-avatar";
-import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { LocalMark } from "@/components/ui/place-icons";
 import { ago, dayText, hourMinute } from "@/lib/ago";
 import { cn } from "@/lib/cn";
-import { removeMention, splitMentions } from "@/lib/text";
-import { openPeerSession, openSession, refreshReferences } from "@/state/actions";
-import { setInput, type Input } from "@/state/outbox";
+import { mentionRanges } from "@/lib/text";
+import { refreshReferences } from "@/state/actions";
+import { setInput, type Input, type Mention } from "@/state/outbox";
 import { useShownHosts } from "@/state/shell";
-import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, peerHostName, titleOf, useApp, type AppState } from "@/state/store";
+import { agentBehind, belongsTo, capitalize, composerHost, dispatchedBy, dispatcherOf, hostPeerId, managedEntries, managedName, titleOf, useApp, type AppState } from "@/state/store";
 import { joinList, useT } from "@/i18n";
 
 const empty: Input = { text: "", mentions: [] };
@@ -33,6 +32,21 @@ export function mentionAt(text: string, caret: number) {
   const query = prefix.slice(start + 1);
   // 紧跟空格或写完一句就是正文。标题里可以有空格，点后面接着写的是文件名。
   if (!/^\s|[\r\n。！？!?]|\.(\s|$)/.test(query) && query.length <= 120) return { start, caret, query };
+}
+
+/** 同名引用按正文顺序记。新增时按插入位置排，删除时从光标所在处移除对应的 ID。 */
+export function editMentions(text: string, selected: Mention[], caret: number, picked?: Mention) {
+  const names = new Set(selected.map(m => m.title));
+  if (picked) names.add(picked.title);
+  const marks = mentionRanges(text, [...names]);
+  return [...names].flatMap(title => {
+    const hits = marks.filter(mark => mark.title === title);
+    const refs = selected.filter(m => m.title === title);
+    const before = hits.filter(mark => mark.start < caret).length;
+    if (picked?.title === title) refs.splice(before, 0, picked);
+    if (refs.length > hits.length) refs.splice(before, refs.length - hits.length);
+    return refs;
+  });
 }
 
 /** 能引用的对话：不含 Agent 自己的子代理和还没说过话的（开口后才有标题），当前项目的在前，再按最近活动排。 */
@@ -92,7 +106,10 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   const { text, mentions, attachments } = useApp((state) => composerHost(state).inputs[key]) ?? empty;
   const [lookup, setLookup] = useState<{ kind: "command" | "mention"; key: string; start: number; caret: number; query: string }>();
   const [chosen, setChosen] = useState<string>();
-  const ref = useRef<HTMLTextAreaElement>(null);
+  // Electron 的 Chromium 已支持文本控件范围，TypeScript 的 DOM 类型还未收录。
+  const ref = useRef<HTMLTextAreaElement & {
+    createValueRange(start: number, end: number): AbstractRange & { disconnect(): void };
+  }>(null);
   const box = useRef<HTMLDivElement>(null);
   // 上次判断查找范围时的光标位置。
   const checked = useRef<number>(undefined);
@@ -131,9 +148,22 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
   }, []);
   useEffect(() => { if (kind === "mention") void refreshReferences(); }, [kind]);
 
-  const change = (value: string, selected = mentions) => {
-    const named = splitMentions(value, selected.map((m) => m.title)).filter((_, at) => at % 2);
-    setInput(key, { text: value, mentions: selected.filter((m) => named.includes(m.title)), ...(attachments && { attachments }) });
+  // 在原生文本上着色，换行、滚动、选区和输入法都交给输入框。
+  useLayoutEffect(() => {
+    const field = ref.current;
+    if (!field || !text || !mentions.length) return;
+    const ranges = mentionRanges(field.value, mentions.map(m => m.title))
+      .map(({ start, end }) => field.createValueRange(start, end));
+    const highlight = new Highlight(...ranges);
+    CSS.highlights.set("mention", highlight);
+    return () => {
+      if (CSS.highlights.get("mention") === highlight) CSS.highlights.delete("mention");
+      for (const range of ranges) range.disconnect();
+    };
+  }, [text, mentions]);
+
+  const change = (value: string, caret: number, picked?: Mention) => {
+    setInput(key, { text: value, mentions: editMentions(value, mentions, caret, picked), ...(attachments && { attachments }) });
   };
   function search(value: string, caret: number) {
     checked.current = caret;
@@ -155,9 +185,9 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
     });
   }
   /** 把正在查找的那一段换成选中的内容。 */
-  function fill(value: string, selected = mentions) {
+  function fill(value: string, picked?: Mention) {
     const before = text.slice(0, lookup!.start) + value + " ";
-    change(before + text.slice(lookup!.caret).replace(/^ /, ""), selected);
+    change(before + text.slice(lookup!.caret).replace(/^ /, ""), lookup!.start, picked);
     setLookup(undefined);
     focus(before.length);
   }
@@ -188,7 +218,7 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
         </>,
         pick() {
           if (!command.run) return fill(command.text!);
-          change(text.slice(lookup!.caret).trimStart());
+          change(text.slice(lookup!.caret).trimStart(), 0);
           setLookup(undefined);
           onCommand(command.run);
         },
@@ -221,14 +251,14 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       </>,
       pick() {
         const title = titleOf(s).replace(/\s+/g, " ").trim();
-        fill("@" + title, [...mentions, { id: s.id, title, ...(peerId && { peerId }) }]);
+        fill("@" + title, { id: s.id, title, ...(peerId && { peerId }) });
       },
     });
     return [
       ...(partners ?? []).filter(({ id, name }) => name.toLowerCase().includes(needle) && !mentions.some((m) => m.id === id)).map((partner): Option => ({
         key: partner.id, group: t("pages.settings.partners"), title: [partner.name, partner.description].filter(Boolean).join("\n"),
         content: () => <PartnerLine partner={partner} />,
-        pick: () => fill("@" + partner.name, [...mentions, { id: partner.id, title: partner.name, partner: true }]),
+        pick: () => fill("@" + partner.name, { id: partner.id, title: partner.name, partner: true }),
       })),
       ...local.map((s) => task(s, t("composer.mentionTasks"))),
       ...remote.flatMap(({ host, list }) => list.map((s) => task(s, t("composer.mentionRemote", { name: host.name }), hostPeerId(state, host.id)))),
@@ -313,39 +343,24 @@ export function useMessageInput(key: string, { onEnter, onCycle, onTab, onComman
       </PopoverPopup>
     </Popover>
   );
-  const links = mentions.length > 0 && (
-    <div className="flex flex-wrap gap-1 px-1 pb-2">
-      {mentions.map(({ id, title, peerId, partner }) => {
-        const computer = peerId && peerHostName(useApp.getState(), peerId);
-        return <span key={id} className="flex max-w-72 items-center gap-1 rounded-md bg-hover pl-2 text-meta text-fg-muted">
-          {partner ? <span title={t("composer.partnerMention", { name: title })} className="flex min-w-0 items-center gap-1">
-            <HandshakeIcon aria-hidden className="size-icon-sm shrink-0" /><span className="truncate">@{title}</span>
-          </span> : <button type="button" title={computer ? t("composer.remoteMention", { name: computer }) : title} className="truncate hover:underline" onClick={() => peerId ? openPeerSession(id, composerHost(useApp.getState()).id, peerId) : openSession(id)}
-            aria-label={t("composer.sessionLink", { title })}>@{title}{computer && ` · ${computer}`}</button>}
-          <Button size="icon-sm" variant="ghost" aria-label={t("composer.forgetLink", { title })}
-            onClick={() => change(removeMention(text, mentions.map((m) => m.title), title), mentions.filter((m) => m.id !== id))}><XIcon /></Button>
-        </span>;
-      })}
-    </div>
-  );
   const trigger = enabled && (
     <Tooltip content={t("composer.mention")}>
       <ToolButton aria-label={t("composer.mention")} className="px-1.5" onClick={() => {
         const caret = ref.current?.selectionStart ?? text.length;
         const start = text.slice(0, caret) + (caret && !/\s$/.test(text.slice(0, caret)) ? " @" : "@");
         const value = start + text.slice(ref.current?.selectionEnd ?? caret);
-        change(value);
+        change(value, start.length);
         search(value, start.length);
         focus(start.length);
       }}><AtIcon /></ToolButton>
     </Tooltip>
   );
-  return { text, mentions, attachments, focus, box, popup, links, trigger, field: {
+  return { text, mentions, attachments, focus, box, popup, trigger, field: {
     ref, value: text, onKeyDown, onBlur: () => setLookup(undefined),
     "aria-controls": open ? "lookup" : undefined,
     "aria-activedescendant": open && options.length ? "lookup-" + current : undefined,
     onChange: ({ currentTarget: el }: React.ChangeEvent<HTMLTextAreaElement>) => {
-      change(el.value);
+      change(el.value, el.selectionStart);
       search(el.value, el.selectionStart);
     },
     onKeyUp: ({ currentTarget: el }: KeyboardEvent<HTMLTextAreaElement>) => {

@@ -1,6 +1,6 @@
 import type { Session } from "@tenonade/protocol";
 import { expect, it } from "vitest";
-import { mentionAt, mentionable } from "./session-mentions";
+import { editMentions, mentionAt, mentionable } from "./session-mentions";
 
 const query = (text: string) => mentionAt(text, text.length)?.query;
 
@@ -20,4 +20,14 @@ it("候选去掉子代理和没说过话的，当前项目在前，再按最近�
   ];
   expect(mentionable(list, "a").map(({ id }) => id)).toEqual(["here-new", "here-old", "other-new", "topic"]);
   expect(mentionable(list).map(({ id }) => id)).toEqual(["other-new", "here-new", "topic", "here-old"]);
+});
+
+it("删掉同名对话中的一个，只保留光标另一侧的引用", () => {
+  const local = { id: "a", title: "同名" };
+  const remote = { id: "b", title: "同名", peerId: "other" };
+  expect(editMentions("@同名", [local, remote], 0)).toEqual([remote]);
+  expect(editMentions("@同名", [local, remote], 3)).toEqual([local]);
+  expect(editMentions("@同名 和 @同名 ", [remote], 0, local)).toEqual([local, remote]);
+  expect(editMentions("@同名 和 @同名 ", [local], 6, remote)).toEqual([local, remote]);
+  expect(editMentions("都取消", [local, remote], 3)).toEqual([]);
 });
