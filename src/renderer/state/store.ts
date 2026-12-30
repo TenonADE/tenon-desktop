@@ -16,6 +16,7 @@ import { peerName, type RemotePlace } from "../lib/remote";
 import { failureText } from "../lib/runtime-status";
 import { completeConfig, mergeConfig, modeLabel } from "../lib/session-config";
 import { canJoin, chatPlace, groupNames, type ChatPlace, type GroupName } from "../lib/sidebar-groups";
+import { connections } from "./connections";
 import { lastConfig } from "./last-choice";
 import type { Input, Outbox } from "./outbox";
 import type { PeerUpdates } from "./peer-updates";
@@ -124,6 +125,7 @@ export interface HostState extends HostInfo {
   relayActivities?: Record<string, ActivitySummary>;
   /** 上传的头像，图片 ID → data URL。 */
   avatars: Record<string, string>;
+  /** 旧版电脑的本机已读记录。 */
   readSeq: Record<string, number>;
   /** 会话键为 UUID，新任务草稿用 $draft，新话题用 $topic:总管 ID。 */
   inputs: Record<string, Input>;
@@ -222,14 +224,39 @@ export function updateSlice(id: string, change: (slice: SessionSlice) => Session
   });
 }
 
-/** 只在可见的消息流末尾记已读。总管设置页会盖住消息流，但不会卸载它。 */
+export const syncsRead = (host: HostState) => host.features.sessionManagement && host.features.readSync;
+
+const readSeqOf = (slice: SessionSlice, host?: HostState) => slice.session?.readSeq ?? host?.readSeq[slice.id] ?? 0;
+
+/** 基础中继只订阅打开的对话，其他对话的最新结果取自活动摘要。 */
+export function readSlice(state: AppState, id: string): SessionSlice | undefined {
+  const slice = state.sessions[id];
+  if (!slice || slice.stream === "live") return slice;
+  const activity = state.hosts[slice.hostId]?.relayActivities?.[id];
+  if (!activity?.status) return slice;
+  if (activity.status === "running") return { ...slice, lastTurn: undefined };
+  if (!activity.endedSeq || activity.endedSeq === slice.lastTurn?.seq) return slice;
+  return { ...slice, activeTurnId: undefined, latestTurn: undefined, lastTurn: { status: activity.status, seq: activity.endedSeq } };
+}
+
+export function setLocalRead(hostId: string, id: string, seq: number | undefined): void {
+  updateHost(hostId, (host) => {
+    const readSeq = { ...host.readSeq };
+    if (seq === undefined) delete readSeq[id];
+    else readSeq[id] = seq;
+    writeStored("read-seq", hostId, readSeq);
+    return { readSeq };
+  });
+}
+
+/** 只在可见的消息流末尾记已读。重连追平后再试，撤销改变已读位置本身不触发重发。 */
 export function useReadAtEnd(id: string, atEnd: boolean) {
-  const seq = useApp(({ sessions, selectedId, page }) =>
-    selectedId === id && !page ? sessions[id]?.lastTurn?.seq : undefined);
+  const seq = useApp((state) => state.selectedId === id && !state.page && sessionLive(state, id)
+    ? state.sessions[id]?.lastTurn?.seq : undefined);
   useEffect(() => {
     if (!atEnd || seq === undefined) return;
     const read = () => {
-      if (document.hasFocus()) markRead(id);
+      if (document.hasFocus()) void markRead(id);
     };
     read();
     window.addEventListener("focus", read);
@@ -237,15 +264,33 @@ export function useReadAtEnd(id: string, atEnd: boolean) {
   }, [id, atEnd, seq]);
 }
 
-function markRead(id: string): void {
+export async function markRead(id: string): Promise<void> {
   const state = useApp.getState();
   const host = sessionHost(state, id);
-  const cursor = state.sessions[id]?.cursor ?? 0;
-  if (!host || (host.readSeq[id] ?? -1) >= cursor) return;
-  if (rowFacts(state.sessions[id]!, host.readSeq[id] ?? 0, false).unread) useApp.setState({ reviewing: id });
-  const readSeq = { ...host.readSeq, [id]: cursor };
-  writeStored("read-seq", host.id, readSeq);
-  updateHost(host.id, { readSeq });
+  const slice = state.sessions[id];
+  const seq = slice?.lastTurn?.seq;
+  if (state.selectedId !== id || state.page || !host || !slice || !seq || !sessionLive(state, id)) return;
+  const sync = syncsRead(host);
+  // 即使旧的本机记录已读，也要把第一次看到的结果同步给其他设备。
+  if (sync ? seq <= (slice.session?.readSeq ?? 0) : slice.cursor <= readSeqOf(slice, host)) return;
+  const unread = hasUnreadReply(state, id);
+  if (unread) useApp.setState({ reviewing: id });
+  if (!sync) return setLocalRead(host.id, id, slice.cursor);
+
+  const connection = connections.get(host.id)!;
+  const key = `read:${id}:${seq}`;
+  if (connection.inFlight.has(key)) return;
+  connection.inFlight.add(key);
+  try {
+    // 消息流已追平，已读位置随 SessionUpdated 更新。
+    await connection.client.request({ type: "UpdateSession", sessionId: id, readSeq: seq });
+  } catch {
+    // 保留未读，下次回到窗口或末尾时再试。
+    const current = useApp.getState();
+    if (unread && current.reviewing === id && current.sessions[id]?.lastTurn?.seq === seq) useApp.setState({ reviewing: undefined });
+  } finally {
+    connection.inFlight.delete(key);
+  }
 }
 
 // —— 选择器 ——
@@ -492,9 +537,9 @@ function ownForeground(state: AppState, id: string): RowStatus {
     if (activity.status === "running") return "running";
     if (activity.status === "failed") return "error";
     if (activity.status === "cancelled") return "interrupted";
-    if (!slice.runStarted) return reminderOf(state, id) === "due" ? "unread" : "idle";
+    if (!slice.runStarted || activity.endedSeq) return reminderOf(state, id) === "due" || hasUnreadReply(state, id) ? "unread" : "idle";
   }
-  const status = deriveRowStatus({ ...rowFacts(slice, host?.readSeq[id] ?? 0, false, host?.outbox[id]), due: reminderOf(state, id) === "due" });
+  const status = deriveRowStatus({ ...rowFacts(slice, readSeqOf(slice, host), false, host?.outbox[id]), due: reminderOf(state, id) === "due" });
   if (!sessionLive(state, id) && (status === "running" || status === "starting")) return "stale";
   return status;
 }
@@ -519,8 +564,8 @@ const backgroundStatus = (slice: SessionSlice | undefined): RowStatus | undefine
 
 /** 后台工作可能占用行尾图标，回复是否未读要单独判断。 */
 export function hasUnreadReply(state: AppState, id: string): boolean {
-  const slice = state.sessions[id];
-  return !!slice && !slice.sending && rowFacts(slice, state.hosts[slice.hostId]?.readSeq[id] ?? 0, false).unread;
+  const slice = readSlice(state, id);
+  return !!slice && !slice.sending && rowFacts(slice, readSeqOf(slice, state.hosts[slice.hostId]), false).unread;
 }
 
 export function selectRowStatus(state: AppState, id: string): RowStatus {
@@ -539,9 +584,9 @@ export const useRowStatus = (id: string) => useRowStatuses([id])[0]!;
 
 /** 任务为什么需要用户。子 Agent 出错由上级处理。 */
 export function selectNeed(state: AppState, id: string) {
-  const slice = state.sessions[id];
+  const slice = readSlice(state, id);
   const host = sessionHost(state, id);
-  const need = slice && needOf(slice, host?.readSeq[id] ?? 0, host?.outbox[id]);
+  const need = slice && needOf(slice, readSeqOf(slice, host), host?.outbox[id]);
   return need === "error" && slice?.session?.parentSessionId ? undefined : need;
 }
 
@@ -583,7 +628,7 @@ export function pendingItem(slice: SessionSlice): SessionItem | undefined {
 
 /** 要用户决定什么：要批准的操作、提问内容，或出错原因。 */
 export function needText(state: AppState, id: string): string {
-  const slice = state.sessions[id];
+  const slice = readSlice(state, id);
   const host = sessionHost(state, id);
   if (!slice) return "";
   const line = (text: string) => text.replace(/[`\s]+/g, " ").trim();

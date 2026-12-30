@@ -5,6 +5,7 @@ import type { Session } from "@tenonade/protocol";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { toastError } from "@/components/ui/toast";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { HarnessMark } from "@/components/harness-mark";
 import { ago } from "@/lib/ago";
@@ -12,7 +13,6 @@ import { matches } from "@/lib/palette";
 import { errorText, listArchived, openSession, restoreSession } from "@/state/actions";
 import { useShownHosts } from "@/state/shell";
 import { belongsTo, sessionRuntimeLabel, titleOf, useApp } from "@/state/store";
-import { footButton } from "./foot";
 
 function Archived({ close }: { close(): void }) {
   const t = useT();
@@ -74,7 +74,7 @@ function Archived({ close }: { close(): void }) {
   );
 }
 
-/** 侧栏底部的入口，点开是弹窗。 */
+/** 侧栏标题行的入口，点开是弹窗。 */
 export function ArchivedTasks() {
   const t = useT();
   const shown = useShownHosts();
@@ -83,12 +83,14 @@ export function ArchivedTasks() {
   if (!supported) return null;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={<button type="button" />}
-        className={footButton}
-      >
-        <ArchiveIcon aria-hidden /><span className="truncate">{t("archived.title")}</span>
-      </DialogTrigger>
+      <Tooltip content={t("archived.title")} side="bottom">
+        <DialogTrigger
+          aria-label={t("archived.title")}
+          render={<Button variant="ghost" size="icon" className="size-8 [&_svg]:size-icon-toolbar" />}
+        >
+          <ArchiveIcon aria-hidden />
+        </DialogTrigger>
+      </Tooltip>
       <DialogPopup title={t("archived.title")} className="w-[440px]">
         <Archived close={() => setOpen(false)} />
       </DialogPopup>

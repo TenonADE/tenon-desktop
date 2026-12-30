@@ -42,7 +42,7 @@ import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } fro
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
   LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
-  updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
+  readSlice, reminderOf, setLocalRead, syncsRead, updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
 import { joinList, t } from "../i18n";
@@ -641,6 +641,41 @@ function toastUndo(title: string, ids: string[], undo: () => void): void {
     title, description: titlesOf(ids),
     actionProps: { children: t("task.undo"), onClick: () => { toastManager.close(toast); undo(); } },
   });
+}
+
+/** 单条和“全部已读”共用。只处理传入的行，不展开子对话。 */
+export async function markSessionsRead(rows: readonly { id: string }[]): Promise<void> {
+  const state = useApp.getState();
+  const results = await Promise.all(rows.map(async ({ id }) => {
+    const host = sessionHost(state, id);
+    const slice = readSlice(state, id);
+    if (!host || !slice?.session || !sessionOnline(state, id)) return;
+    const { session, lastTurn } = slice;
+    const sync = syncsRead(host);
+    const due = reminderOf(state, id) === "due";
+    const reviewing = state.reviewing === id;
+    const before = sync ? session.readSeq : host.readSeq[id];
+    const seq = lastTurn?.seq ?? 0;
+    const advance = seq > (before ?? 0);
+    if (!advance && !due && !reviewing) return;
+    const remote = sync && advance;
+    if ((remote || due) && !await changeSessions([id], {
+      ...(remote && { readSeq: seq }), ...(due && { snoozedUntil: null }),
+    })) return;
+    if (!sync && advance) setLocalRead(host.id, id, seq);
+    if (useApp.getState().reviewing === id) useApp.setState({ reviewing: undefined });
+
+    return { id, undo: async () => {
+      if ((remote || due) && !await changeSessions([id], {
+        ...(remote && { readSeq: before ?? null }), ...(due && { snoozedUntil: session.snoozedUntil }),
+      })) return;
+      if (!sync && advance) setLocalRead(host.id, id, before);
+      const current = useApp.getState();
+      if (reviewing && current.selectedId === id && !current.page) useApp.setState({ reviewing: id });
+    } };
+  }));
+  const done = results.filter(item => item !== undefined);
+  if (done.length) toastUndo(t("task.markedRead", { count: done.length }), done.map(item => item.id), () => done.forEach(item => void item.undo()));
 }
 
 export const renameSession = (id: string, title: string) => changeSessions([id], { title });

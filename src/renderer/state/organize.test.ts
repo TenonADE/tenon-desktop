@@ -4,13 +4,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Route } from "../../shared/bridge";
 import { continueIds } from "../components/home";
 import { toastManager } from "../components/ui/toast";
+import { byActivity } from "../lib/sidebar-groups";
 import { commandError, MockDaemon, type CommandHandlers } from "../lib/mock/mock-daemon";
 import type { TransportHandlers } from "../lib/transport";
-import { archiveSessions, restoreSession, confirmArchiveSessions, tryArchiveSessions, chatsLeaving, groupMembers, moveProjects, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, snooze, startClients, stopClients, updateGroup } from "./actions";
+import { archiveSessions, restoreSession, confirmArchiveSessions, tryArchiveSessions, chatsLeaving, groupMembers, markSessionsRead, moveProjects, newDraft, openSession, sendInput, setChatGroup, setDraft, setPage, setPin, snooze, startClients, stopClients, updateGroup } from "./actions";
 import { setInput } from "./outbox";
 import { startClock } from "./reminders";
 import { useShell } from "./shell";
-import { agentBehind, dispatchedBy, dispatcherOf, draftGroup, joinableGroups, LOCAL_HOST, reminderOf, selectRowStatus, updateHost, useApp } from "./store";
+import { agentBehind, dispatchedBy, dispatcherOf, draftGroup, hasUnreadReply, joinableGroups, LOCAL_HOST, markRead, reminderOf, selectNeed, selectRowStatus, updateHost, updateSlice, useApp } from "./store";
 
 const B = "NOQtSvXvlKB6OoQgG4idTNGnQ8snsRtqEEOKj-uOWEc";
 let local: MockDaemon;
@@ -49,7 +50,7 @@ const sessionOf = (id: string) => state().sessions[id]?.session;
 async function start(mine: Partial<Session>[], theirs: Partial<Session>[] = [], features: PeerFeatures = { sessionOrganization: true }, commands?: CommandHandlers) {
   const saved = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
-  local = machine("A", { sessionOrganization: true }, commands);
+  local = machine("A", { sessionOrganization: true, readSync: true }, commands);
   remote = machine("B", features);
   const ids = [...mine.map((extra) => local.createSession("p", "r", extra).id), ...theirs.map((extra) => remote.createSession("p", "r", extra).id)];
   startClients(true);
@@ -66,6 +67,185 @@ afterEach(() => {
   useApp.setState({ now: Date.now(), selectedId: null, page: undefined });
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+async function finish(daemon: MockDaemon, id: string, status: "completed" | "failed" = "completed") {
+  daemon.startRun(id);
+  daemon.endTurn(id, daemon.startTurn(id, "测试", undefined, false).turn.id, status);
+  const seq = daemon.sessions.get(id)!.log.at(-1)!.seq;
+  await vi.waitFor(() => expect(state().sessions[id]).toMatchObject({ stream: "live", lastTurn: { seq } }));
+  return seq;
+}
+
+it("共享已读位置优先，缺省回落到本机；其他设备读过后回复和出错都不再待看", async () => {
+  const [reply, failed] = await start([{}, {}]) as [string, string];
+  const seq = await finish(local, reply);
+  const errorSeq = await finish(local, failed, "failed");
+  updateHost(LOCAL_HOST, { readSeq: { [reply]: seq } });
+  expect(hasUnreadReply(state(), reply)).toBe(false);
+  local.update(reply, { ...sessionOf(reply)!, readSeq: seq - 1 });
+  await vi.waitFor(() => expect(hasUnreadReply(state(), reply)).toBe(true));
+  expect(selectRowStatus(state(), reply)).toBe("unread");
+  expect(selectNeed(state(), failed)).toBe("error");
+  local.update(reply, { ...sessionOf(reply)!, readSeq: seq });
+  local.update(failed, { ...sessionOf(failed)!, readSeq: errorSeq });
+  await vi.waitFor(() => {
+    expect(hasUnreadReply(state(), reply)).toBe(false);
+    expect(selectRowStatus(state(), reply)).toBe("idle");
+    expect(selectNeed(state(), failed)).toBeUndefined();
+  });
+  expect(state().reviewing).toBeUndefined();
+});
+
+it("自动已读用轮次结束序号，在途不重复，切走才离开待查看，也不覆盖较新记录", async () => {
+  const [id, old] = await start([{}], [{}]) as [string, string];
+  const seq = await finish(local, id);
+  local.update(id, { ...sessionOf(id)!, title: "已改名" });
+  await vi.waitFor(() => expect(state().sessions[id]!.cursor).toBeGreaterThan(seq));
+  openSession(id);
+  await Promise.all([markRead(id), markRead(id)]);
+  await vi.waitFor(() => expect(sessionOf(id)?.readSeq).toBe(seq));
+  expect(state().hosts.local.readSeq).toEqual({});
+  expect(state().reviewing).toBe(id);
+  await markRead(id);
+  local.update(id, { ...sessionOf(id)!, readSeq: seq + 1 });
+  await vi.waitFor(() => expect(sessionOf(id)?.readSeq).toBe(seq + 1));
+  await markRead(id);
+  expect(requests(local, "UpdateSession")).toEqual([{ type: "UpdateSession", sessionId: id, readSeq: seq }]);
+
+  openSession(old);
+  expect(state().reviewing).toBeUndefined();
+  await finish(remote, old);
+  await markRead(old);
+  expect(state().hosts[B]!.readSeq[old]).toBe(state().sessions[old]!.cursor);
+  expect(requests(remote, "UpdateSession")).toEqual([]);
+});
+
+it("断线和补推期间不标已读，追平同一轮后补发，即使本机有旧记录", async () => {
+  const [id] = await start([{}]) as [string];
+  const seq = await finish(local, id);
+  openSession(id);
+  updateHost(LOCAL_HOST, { readSeq: { [id]: seq } });
+  local.setOnline(false);
+  await vi.waitFor(() => expect(state().hosts.local.connection.status).toBe("reconnecting"));
+  await markRead(id);
+  local.setOnline(true);
+  await vi.waitFor(() => expect(state().sessions[id]?.stream).toBe("live"));
+  updateSlice(id, slice => ({ ...slice, stream: "listed" }));
+  await markRead(id);
+  expect(requests(local, "UpdateSession")).toEqual([]);
+  updateSlice(id, slice => ({ ...slice, stream: "live" }));
+  await markRead(id);
+  expect(requests(local, "UpdateSession")).toMatchObject([{ sessionId: id, readSeq: seq }]);
+  expect(state().reviewing).toBeUndefined();
+});
+
+it("自动写入失败静默保留未读，再看时重试", async () => {
+  const [id] = await start([{}], [], {}, {
+    UpdateSession: () => { throw commandError("Internal", "失败"); },
+  }) as [string];
+  await finish(local, id);
+  openSession(id);
+  const toast = vi.spyOn(toastManager, "add");
+  await markRead(id);
+  expect(hasUnreadReply(state(), id)).toBe(true);
+  expect(state().reviewing).toBeUndefined();
+  await markRead(id);
+  expect(requests(local, "UpdateSession")).toHaveLength(2);
+  expect(toast).not.toHaveBeenCalled();
+  toast.mockRestore();
+});
+
+it("全部已读只取待查看顶层，清掉到期提醒和正在查看的行；跳过离线，部分失败只撤销成功项", async () => {
+  const due = Date.now() - 60_000;
+  const [opened, reminder, failed, pinned, waiting, child, offline] = await start([
+    { readSeq: 1 }, { snoozedUntil: due }, {}, {}, {}, {},
+  ], [{}]) as [string, string, string, string, string, string, string];
+  const seq = await finish(local, opened);
+  const next = await finish(local, reminder);
+  await Promise.all([failed, pinned, waiting, child].map(id => finish(local, id)));
+  await finish(remote, offline);
+  remote.setOnline(false);
+  await vi.waitFor(() => expect(state().hosts[B]?.connection.status).toBe("reconnecting"));
+  openSession(opened);
+  useApp.setState({ reviewing: opened });
+  const node = (id: string) => ({ id, children: [] });
+  const { review } = byActivity({
+    pinned: [node(pinned)], tasks: [{ id: opened, children: [node(child)] }, ...[reminder, failed, waiting, offline].map(node)],
+  }, {
+    needs: [waiting], due: new Set([reminder]), unread: new Set([opened, pinned, failed, waiting, child, offline]),
+    busy: new Set(), since: 0, activeAt: () => 0,
+  });
+  expect(review.map(row => row.id)).toEqual([opened, reminder, failed, offline]);
+  const toast = vi.spyOn(toastManager, "add");
+  const update = local.update.bind(local);
+  vi.spyOn(local, "update").mockImplementation((id, session) => {
+    if (id === failed) throw commandError("Internal", "写入失败");
+    return update(id, session);
+  });
+  await markSessionsRead(review);
+  expect(requests(local, "UpdateSession")).toMatchObject([
+    { sessionId: opened, readSeq: seq }, { sessionId: reminder, readSeq: next, snoozedUntil: null }, { sessionId: failed },
+  ]);
+  expect(requests(remote, "UpdateSession")).toEqual([]);
+  expect(state().reviewing).toBeUndefined();
+  expect(sessionOf(reminder)?.snoozedUntil).toBeUndefined();
+  expect(hasUnreadReply(state(), failed)).toBe(true);
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error", title: "修改对话失败" }));
+  const done = toast.mock.lastCall![0];
+  expect(done.title).toBe("已将 2 个对话标为已读");
+  done.actionProps!.onClick!({} as never);
+  await vi.waitFor(() => expect(sessionOf(reminder)?.snoozedUntil).toBe(due));
+  expect(requests(local, "UpdateSession").slice(3)).toMatchObject([
+    { sessionId: opened, readSeq: 1 }, { sessionId: reminder, readSeq: null, snoozedUntil: due },
+  ]);
+  expect(sessionOf(opened)?.readSeq).toBe(1);
+  expect(sessionOf(reminder)?.readSeq).toBeUndefined();
+  expect(hasUnreadReply(state(), opened)).toBe(true);
+  toast.mockRestore();
+});
+
+it("当前对话已经自动读过，全部已读立即移走，撤销只恢复待查看，不重复写入", async () => {
+  const [id] = await start([{}]) as [string];
+  const seq = await finish(local, id);
+  openSession(id);
+  await markRead(id);
+  await vi.waitFor(() => expect(sessionOf(id)?.readSeq).toBe(seq));
+  const toast = vi.spyOn(toastManager, "add");
+  await markSessionsRead([{ id }]);
+  expect(state().reviewing).toBeUndefined();
+  toast.mock.lastCall![0].actionProps!.onClick!({} as never);
+  expect(state().reviewing).toBe(id);
+  expect(requests(local, "UpdateSession")).toHaveLength(1);
+  toast.mockRestore();
+});
+
+it("基础中继尚未打开的对话使用摘要序号，标为已读后不再提示", async () => {
+  const [id] = await start([{}]) as [string];
+  updateSlice(id, slice => ({ ...slice, stream: "listed" }));
+  updateHost(LOCAL_HOST, { relayTier: "ordinary", relayActivities: {
+    [id]: { sessionId: id, status: "completed", endedSeq: 9, waitingCount: 0 },
+  } });
+  expect(hasUnreadReply(state(), id)).toBe(true);
+  expect(selectRowStatus(state(), id)).toBe("unread");
+  await markSessionsRead([{ id }]);
+  expect(requests(local, "UpdateSession")).toMatchObject([{ sessionId: id, readSeq: 9 }]);
+  expect(hasUnreadReply(state(), id)).toBe(false);
+});
+
+it("旧电脑手动已读只同步提醒，撤销恢复本机位置和提醒时间", async () => {
+  const due = Date.now() - 60_000;
+  const [id] = await start([], [{ snoozedUntil: due }]) as [string];
+  const seq = await finish(remote, id);
+  updateHost(B, { readSeq: { [id]: 1 } });
+  const toast = vi.spyOn(toastManager, "add");
+  await markSessionsRead([{ id }]);
+  expect(state().hosts[B]!.readSeq[id]).toBe(seq);
+  expect(toast.mock.lastCall![0].title).toBe("已将 1 个对话标为已读");
+  toast.mock.lastCall![0].actionProps!.onClick!({} as never);
+  await vi.waitFor(() => expect(state().hosts[B]!.readSeq[id]).toBe(1));
+  expect(requests(remote, "UpdateSession")).toEqual([null, due].map(snoozedUntil => ({ type: "UpdateSession", sessionId: id, snoozedUntil })));
+  toast.mockRestore();
 });
 
 it("三种置顶互斥；旧 daemon 用 pinned 读写，不发 pin", async () => {
