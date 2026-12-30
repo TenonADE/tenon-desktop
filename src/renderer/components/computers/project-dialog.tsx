@@ -111,7 +111,7 @@ export function EditProject({ host, project, setup, onDone }: {
   const selected = source === "auto" ? candidates?.[0] : candidates?.find(item => item.source === source);
   const initialsLabel = t("project.initials", { text: initials(shownName) });
   const encoded = photo && result;
-  const invalidText = look.kind === "text" && !look.text.trim();
+  const invalidText = look.kind === "text" && (!look.text.trim() || [...look.text.trim()].length > 32);
   const canInspect = host.features.projectSetup && rich && host.features.projectDirectories;
   useEffect(() => {
     if (setup || !canInspect || locked) return;

@@ -85,7 +85,7 @@ const PANEL_COMMANDS = new Set<Command["type"]>(["GetPluginAsset", "OpenPluginPa
  */
 const RESENDABLE = new Set<Command["type"]>([
   // 按请求 ID 写回执，重发得到第一次的结果。
-  "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "DeleteSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "StopBackgroundTask", "CancelSession",
+  "CreateDirectory", "CreateSession", "ImportSession", "ForkSession", "OpenTopic", "UpdateSession", "DeleteSession", "UpdateGroup", "SetUnattended", "SendTurn", "SteerTurn", "CancelTurn", "StopBackgroundTask", "CancelSession",
   "DecideApproval", "AnswerQuestion", "DecideDelegation", "CancelDelegation", "Handoff", "SetSessionPlugins", "SetDelegationTools",
   "SetGlobalDelegationTools", "SetSuperAgentSettings", "SetAssistSettings", "SetContextSettings",
   "SetInstructionSettings", "SetProxySettings", "SavePartner", "RemovePartner", "SetFavoriteModels", "RefreshContext", "UpdateRuntime",

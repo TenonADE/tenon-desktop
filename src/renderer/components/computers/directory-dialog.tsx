@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/i18n";
 import { RequestError } from "@/lib/client";
 import { cn } from "@/lib/cn";
-import { expandHome, pathCrumbs } from "@/lib/directory-path";
+import { directoryInputError, expandHome, pathCrumbs } from "@/lib/directory-path";
 import { folderName } from "@/lib/project-avatar";
 import { addProject, createDirectory, errorText, listDirectory, previewProject } from "@/state/actions";
 import { useShell } from "@/state/shell";
@@ -87,8 +87,10 @@ function Browser({ host, close }: { host: HostState; close(): void }) {
     } finally { setLoading(false); }
   };
   const applyInput = () => {
-    if (editing === "path") void go(expandHome(value, listing?.home));
-    else if (!value.trim() || /[\\/]/.test(value) || [".", ".."].includes(value.trim())) setError(t("directory.badName"));
+    if (!editing) return;
+    const issue = directoryInputError(editing, value);
+    if (issue) setError(t(issue));
+    else if (editing === "path") void go(expandHome(value, listing?.home));
     else void go(undefined, false, value.trim());
   };
   const done = () => {
