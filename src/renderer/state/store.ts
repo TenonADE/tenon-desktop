@@ -603,6 +603,29 @@ export function needSource(state: AppState, id: string): string {
 /** 不同子 Agent 的条目 ID 可以相同。 */
 export const requestKey = (sessionId: string, itemId: string) => sessionId + "/" + itemId;
 
+/** 子 Agent 可能还没有父卡片，直接按会话归属找待办。 */
+export function requestSources(state: AppState, sessionId: string) {
+  return [sessionId, ...subagentsOf(state, sessionId)].flatMap(id => {
+    const slice = state.sessions[id];
+    return slice?.pendingRequests.length ? [slice] : [];
+  });
+}
+
+export function requestsOf(sources: SessionSlice[]) {
+  return sources.flatMap(slice => slice.pendingRequests.map(id => {
+    const item = slice.items[slice.index[id]!] as Extract<SessionItem, { type: "approval" | "delegation" | "question" }>;
+    return { item, source: slice.id, key: requestKey(slice.id, id) };
+  }));
+}
+
+/** 面板可传条目或委派 ID。选中的待办消失后，显示和发消息都以剩下的第一件为准。 */
+export function currentRequest(entries: ReturnType<typeof requestsOf>, selected?: string | null) {
+  const found = selected ? entries.findIndex(({ item, key }) => key === selected || item.id === selected ||
+    (item.type === "delegation" && item.delegation.id === selected)) : -1;
+  const at = Math.max(0, found);
+  return { at, located: found >= 0, entry: entries[at] };
+}
+
 export function childRequestKey(state: AppState, id: string): string | undefined {
   const source = needSource(state, id);
   const item = source !== id && pendingItem(state.sessions[source]!);

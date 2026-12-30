@@ -42,7 +42,7 @@ import { forgetHost, pickPageHost, startHostId, useShell, type ProjectMove } fro
 import { emptySlice, receiveLive, reduceSession, sliceFromSnapshot, type SessionSlice } from "./session-reducer";
 import {
   LOCAL_HOST, composerHost, createHost, draftConfig, draftGroup, draftHost, draftUnattended, groupedChats, hostRuntime, isFullPage, isScratch, isSuperAgent, peerHostId, remotePlace, savedGroups, sessionConfig, sessionHost, sessionOnline, sessionPlace, sessionProject, sessionRuntime, switchesInPlace, titleOf,
-  readSlice, reminderOf, requestKey, setLocalRead, syncsRead, updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
+  currentRequest, readSlice, reminderOf, requestsOf, requestSources, setLocalRead, syncsRead, updateHost, updateSlice, uploads, useApp, writeStored, type HostState,
   type AppState, type ConnectHostRequest, type Draft, type GroupedChat, type PendingHandoff,
 } from "./store";
 import { joinList, t } from "../i18n";
@@ -1411,11 +1411,10 @@ function inputHeld(state: AppState, key: string, { text, attachments }: Input): 
 export function nativeQuestionToSkip(state: AppState, key: string) {
   const slice = state.sessions[key];
   if (!slice?.pendingRequests.length || !sessionHost(state, key)?.features.questionSkipping) return;
-  const selected = key === state.selectedId && state.requestId;
-  const current = selected && slice.pendingRequests.find(id => id === selected || requestKey(key, id) === selected);
-  if (selected && !current && !selected.startsWith(key + "/") && slice.index[selected] === undefined) return;
-  const item = slice.items[slice.index[current || slice.pendingRequests[0]!]!];
-  return item?.type === "question" && item.canSkip ? item.id : undefined;
+  const selected = key === state.selectedId ? state.requestId : undefined;
+  const { entry } = currentRequest(requestsOf(requestSources(state, key)), selected);
+  if (entry?.source !== key) return;
+  return entry.item.type === "question" && entry.item.canSkip ? entry.item.id : undefined;
 }
 
 /** 输入框里现在能发出的一条，没有内容时返回 undefined。 */

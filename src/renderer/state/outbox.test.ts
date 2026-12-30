@@ -12,7 +12,7 @@ import { commandError, itemsOf, MockDaemon, MockError, type CommandHandlers } fr
 import { cancelHandoff, changeConfig, decideDelegation, editQueued, openSession, pickHandoff, resumeQueue, selectSession, sendHandoff, sendInput, sendQueuedNow, skipQuestion, startClients, stopClients } from "./actions";
 import { acceptSuggestion, watchSuggestion } from "./suggestions";
 import { askedBatch, flushInputs, setAnswers, setInput, updateOutbox } from "./outbox";
-import { selectNeed, selectRowStatus, sessionConfig, updateHost, updateSlice, uploads, useApp } from "./store";
+import { requestKey, selectNeed, selectRowStatus, sessionConfig, updateHost, updateSlice, uploads, useApp } from "./store";
 
 vi.mock("../components/ui/toast", () => ({ toastError: vi.fn<typeof toastError>(), toastManager: { add: vi.fn<typeof toastManager.add>() } }));
 
@@ -468,6 +468,30 @@ describe("提问卡", () => {
     expect(card("q")).toMatchObject({ status: "expired", skipped: true });
     expect(selectNeed(state(), id)).toBeUndefined();
     expect(said()).toEqual(["第一句", "之前排队的话", "两个都不选"]);
+  });
+
+  it("切到子 Agent 提问时不代跳，处理后发消息会结束重新显示的主问题", async () => {
+    await setup();
+    const child = daemon.createSession("p", "r", {
+      kind: "subagent", readOnly: true, canDelegate: false, parentSessionId: id, parentItemId: "card",
+    }).id;
+    const { turn } = daemon.startTurn(child, "核对结果", undefined, false);
+    for (const [source, turnId] of [[id, activeTurn()!], [child, turn.id]] as const) {
+      void daemon.request(source, { type: "question", parentItemId: "ask", turnId, id: "q", status: "pending",
+        canSkip: true, prompt: "怎么选？", options: [], multiSelect: false, allowFreeText: true, secret: false });
+    }
+    await connect();
+    await until(() => slice().pendingRequests.includes("q") && !!state().sessions[child]?.pendingRequests.includes("q"));
+    selectSession(id, requestKey(child, "q"));
+    await say("只发给主对话");
+    await until(() => said().length === 2);
+    expect(card("q")?.status).toBe("pending");
+    expect(state().sessions[child]?.pendingRequests).toEqual(["q"]);
+    await skipQuestion(child, "q");
+    await until(() => !state().sessions[child]?.pendingRequests.length);
+    await say("主问题也不用选了");
+    await until(() => said().length === 3);
+    expect(card("q")).toMatchObject({ status: "expired", skipped: true });
   });
 
   it("点跳过不连带发出输入框的草稿，也不会选择推荐项", async () => {

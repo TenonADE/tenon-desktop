@@ -12,10 +12,9 @@ import { cn } from "@/lib/cn";
 import { displayPath } from "@/lib/file-refs";
 import { FilePath } from "./file-link";
 import { tenonTool } from "@/lib/tenon-tools";
-import type { SessionSlice } from "@/state/session-reducer";
-import { subagentsOf, subagentName } from "@/state/subagents";
+import { subagentName } from "@/state/subagents";
 import { decideApproval, decideDelegation, openSession } from "@/state/actions";
-import { grantText, requestKey, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
+import { currentRequest, grantText, requestsOf, requestSources, sessionHost, sessionOnline, sessionProject, useApp, useSlice } from "@/state/store";
 import { useT } from "@/i18n";
 import { ElicitationForm } from "./elicitation-card";
 import { Markdown } from "./markdown";
@@ -27,10 +26,7 @@ import { DiffCount, DiffView, preClass, Section } from "./sections";
 
 type Request = ApprovalItem | DelegationItem | QuestionItem;
 
-/** 面板给的可以是条目 ID，也可以是委派 ID。 */
-const matches = (request: Request, id: string) => request.id === id || (request.type === "delegation" && request.delegation.id === id);
 const isQuestion = (request: Request) => request.type === "question";
-const pendingOf = (slice: SessionSlice) => slice.pendingRequests.map((id) => slice.items[slice.index[id]!] as Request);
 
 /** 新出现的一件在这段时间内不接受按键，避免处理上一件或发送消息时的连按落到它上面。 */
 const KEY_DELAY_MS = 300;
@@ -275,24 +271,15 @@ function RequestTitle({ item }: { item: Request }) {
 
 export function RequestDock({ sessionId, composer }: { sessionId: string; composer: RefObject<HTMLElement | null> }) {
   const t = useT();
-  // 原生子 Agent 可能还没有父卡片，直接用会话归属找到它发出的审批和提问。
-  const sources = useApp(useShallow((state) => [sessionId, ...subagentsOf(state, sessionId)].flatMap(id => {
-    const slice = state.sessions[id];
-    return slice?.pendingRequests.length ? [slice] : [];
-  })));
-  const pending = useMemo(() => sources.flatMap(slice => pendingOf(slice).map(item => ({
-    item, source: slice.id, key: requestKey(slice.id, item.id),
-  }))), [sources]);
+  const sources = useApp(useShallow((state) => requestSources(state, sessionId)));
+  const pending = useMemo(() => requestsOf(sources), [sources]);
   // 全部处理完后，收起动画期间仍显示最后的内容。
   const [shown, setShown] = useState(pending);
   if (pending.length > 0 && pending !== shown) setShown(pending);
   const open = pending.length > 0;
 
   const selected = useApp((state) => state.requestId);
-  const found = selected ? shown.findIndex(({ item, key }) => key === selected || matches(item, selected)) : -1;
-  const located = found >= 0;
-  const at = Math.max(0, found);
-  const entry = shown[at];
+  const { at, located, entry } = currentRequest(shown, selected);
   const current = entry?.item;
   const source = entry?.source ?? sessionId;
   const online = useApp((state) => sessionOnline(state, source));
