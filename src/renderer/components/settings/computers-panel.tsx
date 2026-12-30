@@ -20,6 +20,8 @@ import {
 import { useShell } from "@/state/shell";
 import { LOCAL_HOST, useApp } from "@/state/store";
 import { PairLinkForm } from "../pair-link-form";
+import { WslSetup } from "../wsl-setup";
+import { isWsl } from "../../../shared/bridge";
 import { AutostartHint } from "./background-setting";
 import { DirectAssistSetting } from "./direct-assist-setting";
 import { SettingsDetailHeader, SettingsGroup, SettingsNavRow, SettingsRow } from "./group";
@@ -447,7 +449,7 @@ function Local({ detailId, onOpenDetail, onCloseDetail }: {
   const t = useT();
   const clients = useApp((state) => state.hosts.local.trustedClients);
   const peers = useApp((state) => state.hosts.local.peers);
-  const remotes = useApp(useShallow((state) => Object.keys(state.hosts).filter((id) => id !== LOCAL_HOST)));
+  const remotes = useApp(useShallow((state) => Object.keys(state.hosts).filter((id) => id !== LOCAL_HOST && !isWsl(id))));
   // null 表示这台电脑没有向本机配对过，不是来源。
   const [grants, setGrants] = useState<Record<string, PeerGrant | null>>({});
 
@@ -486,6 +488,7 @@ function Local({ detailId, onOpenDetail, onCloseDetail }: {
   return (
     <div>
       <LocalAccess />
+      {globalThis.window?.tenon?.platform === "win32" && <SettingsGroup><WslSetup /></SettingsGroup>}
       <SettingsGroup
         title={t("network.connected")}
         flush

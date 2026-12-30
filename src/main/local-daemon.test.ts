@@ -187,6 +187,18 @@ it("新版启动失败时重新启动旧版并说明原因，旧运行时和登�
   expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(mainWindow, expect.objectContaining({ type: "error", detail: expect.stringContaining("boom") }));
 });
 
+it("更新确认要等后台握手，回退到旧后台时不能误报成功，单独升级过的后台可以继续用", async () => {
+  const broken = await upgrade("broken");
+  await expect(broken.daemon.requireUpdatedDaemon(V2)).rejects.toThrow("后台服务连接已断开");
+  expect(broken.running()).toBe(V1);
+  const healthy = await upgrade();
+  await healthy.daemon.requireUpdatedDaemon(V2);
+  expect(healthy.running()).toBe(V2);
+  const newer = await open(V0);
+  await newer.daemon.requireUpdatedDaemon(V0);
+  expect(newer.running()).toBe(V1);
+});
+
 it("App 更新取消或尚未校验完成时，不打断正在运行的任务", async () => {
   const { daemon, calls } = await upgrade("busy");
   showMessageBox.mockResolvedValue({ response: 0 });

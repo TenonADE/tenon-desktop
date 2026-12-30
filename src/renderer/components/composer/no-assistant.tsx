@@ -8,6 +8,8 @@ import { intlLocale, useT } from "@/i18n";
 import { cursorGuide, discoveryHint, discoveryLabel, discoveryOf, isUsable } from "@/lib/runtime-status";
 import { capitalize, draftHost, LOCAL_HOST, useApp } from "@/state/store";
 import { AssistantPicker } from "./assistant-picker";
+import { WslAgents } from "../wsl-setup";
+import { isWsl } from "../../../shared/bridge";
 
 /** 各 Agent 官方的安装说明，以及在终端里登录要运行的命令。then 是运行后还要输入的。 */
 const GUIDES: Record<string, { install: string; login: string; then?: string }> = {
@@ -88,7 +90,7 @@ export function NoAssistant() {
         {/* 放在上面，窗口矮、列表长时也看得见。 */}
         <RecheckButton hostId={host.id} variant="primary" />
       </div>
-      {local ? <LocalSetup /> : (
+      {local ? <LocalSetup /> : isWsl(host.id) ? <WslAgents id={host.id} /> : (
         <>
           <p className="mt-1 text-fg-muted">{t("setup.hint")}</p>
           <RemoteGuide runtimes={host.runtimes} />

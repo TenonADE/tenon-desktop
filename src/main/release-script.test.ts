@@ -25,14 +25,21 @@ function fixture() {
   else exec "${gitReal}" "$@"; fi`);
   stub("gh", `if [ "$1" = api ]; then
     case "$2" in
+      */actions/runs/42) cat "$ROOT/workflow.json" ;;
       */assets/123) cat "$ROOT/previous" ;;
       *) if [ -f "$ROOT/previous" ]; then
            printf '2026-12-31T00:00:00Z\\tv0.2.0-beta.1\\t123\\n'
          fi
          printf '2026-12-30T00:00:00Z\\tv0.2.0-alpha.20\\t100\\n' ;;
     esac
+  elif [ "$1" = workflow ]; then
+    echo "$*" > "$ROOT/dispatch"
+    echo "https://github.com/TenonADE/tenon-desktop/actions/runs/42"
+  elif [ "$1 $2" = "run download" ]; then
+    cp "$ROOT/windows.json" .
+    printf 'exe' > "$7.exe"
   else echo "$*" >> "$ROOT/calls"; fi`);
-  stub("pnpm", 'if [ "$1" = typecheck ] && [ -f "$ROOT/fail-types" ]; then exit 1; fi; if [ "$1" = build ]; then mkdir -p out; if [ -f "$ROOT/leak" ]; then echo "/Users/example/app" > out/main.js; fi; fi');
+  stub("pnpm", 'if [ "$1" = typecheck ] && [ -f "$ROOT/fail-types" ]; then exit 1; fi; if [ "$1" = build ]; then mkdir -p out; if [ -f "$ROOT/leak" ]; then echo "/Users/example/app" > out/main.js; fi; fi; if [ "$1" = exec ]; then case "$*" in *"--mac dmg"*) echo dmg > dist/Tenon-arm64.dmg ;; esac; fi');
   stub("codesign", 'test ! -f "$ROOT/fail-sign"');
   stub("ditto", 'if [ "$1" = -c ]; then echo app > "$5"; else mkdir -p "$2"; fi');
   stub("tar", 'echo daemon > "$2"');
@@ -213,7 +220,7 @@ it("内测版只打包一次，中断后复用清单并跳过已推的 tag", () 
   verify();
   expect(run("publish", output).status).toBe(0);
   expect(read(calls).match(/desktop push/g)).toHaveLength(1);
-  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*--prerelease.*manifest.json Tenon-arm64.zip daemon-arm64.tgz/);
+  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*--prerelease.*manifest.json Tenon-arm64.dmg Tenon-arm64.zip daemon-arm64.tgz/);
 }, 30000);
 
 it("拒绝旧入口、缺验收记录、清单或压缩包被改和未合入 main 的提交", () => {
@@ -233,7 +240,7 @@ it("拒绝旧入口、缺验收记录、清单或压缩包被改和未合入 mai
   writeFileSync(manifest, read(manifest) + "\n");
   reject("verified.json 与 manifest.json 不一致");
   verify();
-  for (const name of ["Tenon-arm64.zip", "daemon-arm64.tgz"]) {
+  for (const name of ["Tenon-arm64.dmg", "Tenon-arm64.zip", "daemon-arm64.tgz"]) {
     const path = join(output, name);
     const original = read(path);
     writeFileSync(path, "X" + original.slice(1));
@@ -286,7 +293,48 @@ it("登记核对桌面验收摘要与签名机记录，发布拒绝版本号重�
   writeFileSync(dest, "apk");
   expect(run("publish", output).status).toBe(0);
   expect(read(calls)).toContain("mobile push origin " + info.mobile + ":refs/tags/v0.2.0-alpha.10");
-  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*manifest.json Tenon-arm64.zip daemon-arm64.tgz Tenon-arm64.apk\n$/);
+  expect(read(calls)).toMatch(/release create v0.2.0-alpha.10 .*manifest.json Tenon-arm64.dmg Tenon-arm64.zip daemon-arm64.tgz Tenon-arm64.apk\n$/);
+}, 30000);
+
+it("Windows 锁定桌面各仓提交，拒绝分支构建和不同源码，登记后和安卓一起复核上传", () => {
+  const { root, output, calls, run, signed, verify } = fixture();
+  expect(run("pack", "alpha", "0.2.0", root, output).status).toBe(0);
+  verify();
+  const manifest = join(output, "manifest.json");
+  const { version, commits } = JSON.parse(read(manifest));
+  const { file } = signed(output);
+  expect(run("android", output, file).status).toBe(0);
+  const workflow = { event: "workflow_dispatch", head_branch: "main", path: ".github/workflows/windows.yml",
+    status: "completed", conclusion: "success", head_repository: { full_name: "TenonADE/tenon-desktop" } };
+  const job = join(root, "workflow.json");
+  const register = () => run("windows", output, "42");
+  const exe = join(output, "Tenon-windows-x64.exe");
+  const info = { version, commits, runtime: version + "+0123456789ab", size: 3, sha256: createHash("sha256").update("exe").digest("hex") };
+  for (const bad of [{ event: "pull_request" }, { head_branch: "feat/test" }, { conclusion: "failure" }]) {
+    writeFileSync(job, JSON.stringify({ ...workflow, ...bad }));
+    expect(register().status).toBe(1);
+  }
+  writeFileSync(job, JSON.stringify(workflow));
+  for (const change of [{ version: "0.1.0" }, { commits: { ...commits, daemon: "f".repeat(40) } }, { runtime: "0.1.0+0123456789ab" },
+    { size: 1 }, { sha256: "0".repeat(64) }]) {
+    writeFileSync(join(root, "windows.json"), JSON.stringify({ ...info, ...change }));
+    expect(register().status).toBe(1);
+    expect(existsSync(exe)).toBe(false);
+  }
+  writeFileSync(join(root, "windows.json"), JSON.stringify(info));
+  const added = run("windows", output);
+  expect(added).toMatchObject({ status: 0 });
+  expect(read(join(root, "dispatch"))).toContain("--ref main -f version=" + version + " -f commits=" + JSON.stringify(commits));
+  expect(register().stderr).toContain("已登记 Windows");
+  expect(JSON.parse(read(manifest)).windows).toEqual({ name: "Tenon-windows-x64.exe", size: 3, sha256: info.sha256, runtime: info.runtime });
+  expect(JSON.parse(read(join(output, "verified.json"))).windowsRun).toBe("42");
+  writeFileSync(exe, "bad");
+  expect(run("publish", output).stderr).toContain("Tenon-windows-x64.exe 与 manifest.json");
+  expect(existsSync(calls)).toBe(false);
+  writeFileSync(exe, "exe");
+  expect(run("publish", output).status).toBe(0);
+  expect(read(calls)).toContain("macOS arm64, Windows x64, Android arm64");
+  expect(read(calls)).toContain("Tenon-arm64.dmg Tenon-arm64.zip daemon-arm64.tgz Tenon-windows-x64.exe Tenon-arm64.apk");
 }, 30000);
 
 it.each(["beta", "stable"])("%s 从原 tag 验收后可登记同一提交的 APK 再发布", channel => {
