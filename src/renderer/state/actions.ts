@@ -7,7 +7,7 @@ import type {
   Avatar, AvatarUpdate, ProjectAvatar, ProjectAvatarUpdate, ReadAvatar, ReadProjectAvatar, Group, PinScope, UpdateGroup, UpdateProject, UpdateSession, SetAssistSettings, SetInstructionSettings, ApprovalDecision, CreateSession, DelegatedFrom, DelegationDecision, DelegationItem, ForkPoint, MessageMatch, Partner, PeerGrant, PeerIdentity, PeerTarget, InvokePluginAction,
   QuestionAnswer, RemoteTarget, Runtime, OpenTopic, SearchMessages, SendTurn, Session, SessionConfig, SessionItem, SessionPlugin, SetPluginEnabled, SetRelay, SetSuperAgentSettings, SteerTurn, TopicResultItem,
 } from "@tenonade/protocol";
-import { ROUTES, type HostInfo } from "../../shared/bridge";
+import { isWsl, ROUTES, type HostInfo } from "../../shared/bridge";
 import { toastError, toastManager } from "../components/ui/toast";
 import { ProtocolClient, RequestError } from "../lib/client";
 import { MAX_ATTACHMENTS } from "../lib/attachments";
@@ -196,7 +196,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
   }
   const c: ProtocolClient = new ProtocolClient({
     hostId,
-    routes: demo || hostId === LOCAL_HOST ? undefined : ROUTES,
+    routes: demo || hostId === LOCAL_HOST || isWsl(hostId) ? undefined : ROUTES,
     open: demo ? demo.open : (handlers, route) => openPortTransport(hostId, handlers, route),
     onDevice: ({ name, icon }) => {
       writeStored("device", hostId, { name, icon });
@@ -245,7 +245,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
       const { [sessionId]: _, ...others } = texts;
       updateHost(hostId, { agentTexts: text === undefined ? others : { ...others, [sessionId]: text } });
     },
-    onRoutes: (routes) => void window.tenon!.saveRoutes(hostId, routes, c.route === "direct").then((moved) => {
+    onRoutes: isWsl(hostId) ? undefined : (routes) => void window.tenon!.saveRoutes(hostId, routes, c.route === "direct").then((moved) => {
       if (!moved || !active(c)) return;
       c.retry(true);
       void connection.syncPeer();
@@ -294,7 +294,7 @@ function connectHost(info: HostInfo, demo?: MockDaemon): void {
         if (selectedId && sessions[selectedId]?.hostId === hostId) follow(selectedId);
       }
       if ((!switched || changed) && c.features.attachments) resumeUploads(hostId);
-      if (hostId !== LOCAL_HOST) void syncUpdates(hostId);
+      if (hostId !== LOCAL_HOST && !isWsl(hostId)) void syncUpdates(hostId);
       void refresh(connection);
       if (hostId === LOCAL_HOST) {
         void getLanStatus().catch((error) => {
@@ -1100,7 +1100,7 @@ async function outboundTarget(local: ProtocolClient, id: string) {
 async function syncPeer(remote: ProtocolClient) {
   const id = remote.hostId;
   const { hosts, mock } = useApp.getState();
-  if (mock || id === LOCAL_HOST || !active(remote) ||
+  if (mock || id === LOCAL_HOST || isWsl(id) || !active(remote) ||
       hosts.local.connection.status !== "open" || hosts[id]?.connection.status !== "open") return;
   const local = clientFor(LOCAL_HOST);
   const { peerRelay } = local.features;
@@ -1162,7 +1162,7 @@ export async function removeHost(hostId: string): Promise<void> {
     if (!active(remote)) return;
     if (!useApp.getState().mock) {
       const local = clientFor(LOCAL_HOST);
-      const peer = local.features.peerBinding && await outboundTarget(local, hostId);
+      const peer = !isWsl(hostId) && local.features.peerBinding && await outboundTarget(local, hostId);
       if (peer) {
         if (!await getPeerGrant(hostId)) await forgetPeer(hostId);
         else if (peer.outboundEnabled) await setPeerEnabled(hostId, false);

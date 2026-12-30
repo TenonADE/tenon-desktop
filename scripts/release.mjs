@@ -14,6 +14,8 @@ const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" 
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
 const core = ["desktop", "protocol", "daemon"];
 const zip = "Tenon-arm64.zip";
+const dmg = "Tenon-arm64.dmg";
+const exe = "Tenon-windows-x64.exe";
 const tgz = "daemon-arm64.tgz";
 const apk = "Tenon-arm64.apk";
 const releases = "TenonADE/tenon-releases";
@@ -24,11 +26,12 @@ const promote = action === "beta" || action === "stable";
 const from = parseVersion(promote ? input?.slice(1) : base);
 if (!(action === "pack" && args.length === 5 && root && dir && !dry && input === "alpha" && from?.channel === "stable" && !from.digest
   || action === "android" && args.length === 3 && input && base && !dry
+  || action === "windows" && input && !dry && (args.length === 2 || args.length === 3 && /^[1-9]\d*$/.test(base))
   || action === "android-code" && args.length === 1
   || action === "publish" && args.length === 2 && input && !dry
   || promote && args.length === (dry ? 3 : 2) && input?.startsWith("v") && from && !from.digest
     && (from.channel === "alpha" || action === "stable" && from.channel === "beta"))) {
-  throw new Error("用法：pnpm release pack alpha 0.2.0 <检出根目录> <输出目录> | android-code | android <输出目录> <已签名APK> | publish <输出目录> | beta v0.2.0-alpha.1 | stable v0.2.0-beta.1 [--dry-run]");
+  throw new Error("用法：pnpm release pack alpha 0.2.0 <检出根目录> <输出目录> | windows <输出目录> [运行编号] | android-code | android <输出目录> <已签名APK> | publish <输出目录> | beta v0.2.0-alpha.1 | stable v0.2.0-beta.1 [--dry-run]");
 }
 
 const command = "pnpm release " + args.join(" ");
@@ -67,7 +70,7 @@ async function asset(output, name) {
 async function pack(build, output, version, commits) {
   const app = join(output, "Tenon.app");
   mkdirSync(output, { recursive: true });
-  for (const name of ["manifest.json", "verified.json", zip, tgz, apk, "Tenon.app"]) {
+  for (const name of ["manifest.json", "verified.json", zip, dmg, exe, tgz, apk, "Tenon.app"]) {
     if (existsSync(join(output, name))) throw new Error("输出目录已有 " + name);
   }
   step = "打包 daemon";
@@ -76,15 +79,17 @@ async function pack(build, output, version, commits) {
   if (!parseVersion(runtime)?.digest || !runtime.startsWith(version + "+")) throw new Error("daemon 版本不匹配");
   step = "打包 App";
   if (promote) run(build, "pnpm", "build");
-  run(build, "pnpm", "exec", "electron-builder", "--config", "electron-builder.yml", "--mac", "dir", "--arm64",
-    "--publish", "never", "-c.extraMetadata.version=" + version);
+  // DMG 和更新 ZIP 都来自这一次构建的同一个 .app。
+  run(build, "pnpm", "exec", "electron-builder", "--config", "electron-builder.yml", "--mac", "dmg", "--arm64",
+    "--publish", "never", "-c.dmg.artifactName=" + dmg, "-c.extraMetadata.version=" + version);
+  copyFileSync(join(build, "dist", dmg), join(output, dmg), constants.COPYFILE_EXCL);
   run(build, "ditto", "dist/mac-arm64/Tenon.app", app);
   step = "校验签名";
   run(build, "codesign", "--verify", "--deep", "--strict", app);
   step = "压缩和扫描产物";
   run(output, "ditto", "-c", "-k", "--keepParent", "Tenon.app", zip);
   run(build, "tar", "-czf", join(output, tgz), "-C", "dist", "daemon");
-  const manifest = { version, commits, app: await asset(output, zip),
+  const manifest = { version, commits, app: await asset(output, zip), dmg: await asset(output, dmg),
     daemon: { ...await asset(output, tgz), version: runtime } };
   writeFileSync(join(output, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   scanRelease(join(output, "manifest.json"), build);
@@ -160,7 +165,12 @@ async function verified(output) {
       throw new Error("晋级来源 tag 无效");
     }
   }
-  const assets = [[zip, manifest.app], [tgz, manifest.daemon]];
+  const assets = [[zip, manifest.app], [dmg, manifest.dmg], [tgz, manifest.daemon]];
+  if ("windows" in manifest) {
+    const runtime = manifest.windows?.runtime;
+    if (!parseVersion(runtime)?.digest || !runtime.startsWith(manifest.version + "+")) throw new Error("Windows 清单无效");
+    assets.push([exe, manifest.windows]);
+  } else if (existsSync(join(output, exe))) throw new Error(exe + " 尚未登记");
   if ("android" in manifest) {
     if (!validCode(manifest.android?.versionCode) || !manifest.commits.mobile || manifest.android.size <= 0) {
       throw new Error("Android 清单无效");
@@ -169,11 +179,77 @@ async function verified(output) {
   } else if (existsSync(join(output, apk))) throw new Error(apk + " 尚未登记");
   for (const [name, expected] of assets) {
     const file = await asset(output, name);
-    if (expected.name !== name || expected.size !== file.size || expected.sha256 !== file.sha256) {
+    if (!file.size || expected?.name !== name || expected.size !== file.size || expected.sha256 !== file.sha256) {
       throw new Error(name + " 与 manifest.json 的大小或 SHA-256 不一致");
     }
   }
   return { manifest, sha, record };
+}
+
+function saveManifest(output, manifest, record) {
+  const bytes = JSON.stringify(manifest, null, 2) + "\n";
+  record.manifestSha256 = createHash("sha256").update(bytes).digest("hex");
+  writeFileSync(join(output, "manifest.json"), bytes);
+  writeFileSync(join(output, "verified.json"), JSON.stringify(record) + "\n");
+}
+
+// Windows 和 Mac 使用同一组提交，Android 登记的 mobile 不参与 Windows 构建。
+async function registerWindows(output, runId) {
+  if (existsSync(pending)) throw new Error("请先完成上一次发布");
+  const checked = await verified(output);
+  const { version, commits, windows } = checked.manifest;
+  if (windows) throw new Error("已登记 Windows");
+  const sources = Object.fromEntries(Object.entries(commits).filter(([name]) => name !== "mobile"));
+  const repo = "TenonADE/tenon-desktop";
+  const gh = (...params) => execFileSync("gh", params, { encoding: "utf8" }).trim();
+  if (!runId) {
+    step = "启动 Windows 构建";
+    const url = gh("workflow", "run", "windows.yml", "-R", repo, "--ref", "main",
+      "-f", "version=" + version, "-f", "commits=" + JSON.stringify(sources));
+    console.log(url);
+    runId = url.match(/\/actions\/runs\/([1-9]\d*)/)?.[1];
+    if (!runId) throw new Error("到 Actions 确认运行编号，再用 windows <输出目录> <运行编号> 继续");
+  }
+  step = "验收 Windows 构建 " + runId;
+  console.log("可用以下命令继续：pnpm release windows", JSON.stringify(output), runId);
+  const info = () => JSON.parse(gh("api", "repos/" + repo + "/actions/runs/" + runId));
+  const job = info();
+  if (job.event !== "workflow_dispatch" || job.head_branch !== "main" || job.path !== ".github/workflows/windows.yml" ||
+      job.head_repository?.full_name !== repo) throw new Error("只接受 desktop 主线手动构建的 Windows 产物");
+  if (job.status !== "completed") {
+    execFileSync("gh", ["run", "watch", runId, "-R", repo, "--exit-status", "--compact", "--interval", "10"],
+      { stdio: "inherit", timeout: 50 * 60_000 });
+  } else if (job.conclusion !== "success") throw new Error("Windows 构建或安装验证失败");
+  const staging = mkdtempSync(join(tmpdir(), "tenon-windows-"));
+  try {
+    const name = "Tenon-" + version + "-windows-x64";
+    run(staging, "gh", "run", "download", runId, "-R", repo, "-n", name);
+    const build = JSON.parse(read(join(staging, "windows.json")));
+    if (build.version !== version || !parseVersion(build.runtime)?.digest || !build.runtime.startsWith(version + "+") ||
+        Object.keys(build.commits).length !== Object.keys(sources).length ||
+        Object.entries(sources).some(([key, commit]) => build.commits[key] !== commit)) {
+      throw new Error("Windows 版本或仓库提交与桌面清单不一致");
+    }
+    // 等待构建期间可能有人登记了安卓或开始发布，不能覆盖对方的验收记录。
+    const { manifest, record, sha } = await verified(output);
+    if (existsSync(pending) || sha !== checked.sha) throw new Error("构建期间验收记录发生变化");
+    const dest = join(output, exe);
+    copyFileSync(join(staging, name + ".exe"), dest, constants.COPYFILE_EXCL);
+    try {
+      const actual = await asset(output, exe);
+      if (!actual.size || actual.size !== build.size || actual.sha256 !== build.sha256) {
+        throw new Error("EXE 与 Windows 构建记录的大小或 SHA-256 不一致");
+      }
+      manifest.windows = { ...actual, runtime: build.runtime };
+      saveManifest(output, manifest, { ...record, windowsRun: runId });
+      console.log(manifest.windows);
+    } catch (error) {
+      rmSync(dest);
+      throw error;
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 async function registerAndroid(output, file) {
@@ -198,10 +274,7 @@ async function registerAndroid(output, file) {
     }
     manifest.commits.mobile = info.mobile;
     manifest.android = { ...actual, versionCode: info.versionCode };
-    const bytes = JSON.stringify(manifest, null, 2) + "\n";
-    record.manifestSha256 = createHash("sha256").update(bytes).digest("hex");
-    writeFileSync(join(output, "manifest.json"), bytes);
-    writeFileSync(join(output, "verified.json"), JSON.stringify(record) + "\n");
+    saveManifest(output, manifest, record);
     console.log(manifest.android);
   } catch (error) {
     rmSync(dest);
@@ -298,10 +371,11 @@ async function release(work) {
   // 跨仓操作耗时较长，上传前再次确认输出目录仍是验收过的那一份。
   if (checked && (await verified(output)).sha !== checked.sha) throw new Error("发布期间清单有变化");
   step = "上传并发布 " + tag;
-  const android = checked?.manifest.android;
+  const { android, windows } = checked?.manifest ?? {};
+  const platforms = ["macOS arm64", ...(windows ? ["Windows x64"] : []), ...(android ? ["Android arm64"] : [])];
   run(output, "gh", "release", "create", tag, "--repo", releases, "--title", version,
-    "--notes", android ? "macOS arm64, Android arm64" : "macOS arm64", ...(parsed.channel === "stable" ? ["--latest"] : ["--prerelease", "--latest=false"]),
-    "manifest.json", zip, tgz, ...(android ? [apk] : []));
+    "--notes", platforms.join(", "), ...(parsed.channel === "stable" ? ["--latest"] : ["--prerelease", "--latest=false"]),
+    "manifest.json", dmg, zip, tgz, ...(windows ? [exe] : []), ...(android ? [apk] : []));
   rmSync(pending);
 }
 
@@ -312,6 +386,7 @@ try {
     step = "查询上一次 Android 发布";
     console.log(nextAndroidCode());
   }
+  else if (action === "windows") await registerWindows(resolve(input), base);
   else if (action === "android") await registerAndroid(resolve(input), resolve(base));
   else await packAlpha();
 } catch (error) {

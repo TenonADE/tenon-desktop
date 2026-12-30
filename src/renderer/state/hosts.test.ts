@@ -647,6 +647,25 @@ function pairingBridge(pending?: PendingPeer) {
   return bridge;
 }
 
+it("WSL 的项目和 Agent 通过本机管道加载，不建立网络配对或授权，断开不影响 Windows", async () => {
+  stopClients();
+  const id = "wsl:3f75f7b4-a605-413a-9da7-e3a3df968563";
+  const bridge = pairingBridge();
+  bridge.listHosts = async () => [{ id, name: "WSL · Ubuntu" }];
+  local = machine("Windows", "claude");
+  remote = machine("Ubuntu", "codex");
+  startClients(false);
+  await vi.waitFor(() => expect(state().hosts[id]?.projects[0]?.path).toBe("/Ubuntu"));
+  expect(state().hosts[id]?.runtimes[0]?.harness).toBe("codex");
+  expect(state().hosts.local.runtimes[0]?.harness).toBe("claude");
+  expect(bridge.takePendingPeer).not.toHaveBeenCalled();
+  expect(requests(local, "RegisterPeerTarget")).toHaveLength(0);
+  expect(requests(remote, "BindDelegationPeer")).toHaveLength(0);
+  await removeHost(id);
+  expect(state().hosts[id]).toBeUndefined();
+  expect(state().hosts.local.connection.status).toBe("open");
+});
+
 it("同一来源的授权按点击顺序逐个修改，单次失败不拦住下一次", async () => {
   stopClients();
   const seen: (boolean | undefined)[] = [];

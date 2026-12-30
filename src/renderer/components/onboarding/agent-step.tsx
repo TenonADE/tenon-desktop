@@ -2,7 +2,9 @@
 import { AgentList, RecheckButton, useLocalAgents } from "@/components/agent-setup";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
-import { LOCAL_HOST } from "@/state/store";
+import { LOCAL_HOST, useApp } from "@/state/store";
+import { isWsl } from "../../../shared/bridge";
+import { isUsable } from "@/lib/runtime-status";
 import { footButton, StepFrame, type StepProps } from "./frame";
 
 const TEXT = {
@@ -14,13 +16,15 @@ const TEXT = {
 export function AgentStep({ active, onNext }: StepProps) {
   const t = useT();
   const { main, more, stage } = useLocalAgents();
-  const [title, lead] = TEXT[stage ?? "ready"];
+  const wslReady = useApp(state => Object.values(state.hosts).some(host => isWsl(host.id) && host.connection.status === "open" && host.runtimes.some(isUsable)));
+  const ready = stage === "ready" || wslReady;
+  const [title, lead] = TEXT[ready ? "ready" : stage ?? "ready"];
   return (
     <StepFrame
       active={active} title={t(title)} lead={t(lead)} width="max-w-[648px]"
       action={<>
-        {stage !== "ready" && <Button variant="raised" className={footButton} onClick={onNext}>{t("onboarding.skip")}</Button>}
-        <Button variant="primary" className={footButton} disabled={stage !== "ready"} onClick={onNext}>{t("onboarding.next")}</Button>
+        {!ready && <Button variant="raised" className={footButton} onClick={onNext}>{t("onboarding.skip")}</Button>}
+        <Button variant="primary" className={footButton} disabled={!ready} onClick={onNext}>{t("onboarding.next")}</Button>
       </>}
     >
       <div className="rounded-lg bg-card px-4 shadow-card">

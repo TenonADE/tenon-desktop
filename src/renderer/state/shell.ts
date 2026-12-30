@@ -104,7 +104,7 @@ export const useShell = create<ShellState>()(persist((): ShellState => ({
   },
   partialize: ({ width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview, expanded }) => ({
     width, open, activity, notifications, recentRange, folded, hiddenHosts, quietTopics, overview,
-    expanded: Object.fromEntries(Object.entries(expanded).filter(([key, value]) => value && /^(local|[\w-]{43})\//.test(key))),
+    expanded: Object.fromEntries(Object.entries(expanded).filter(([key, value]) => value && key.includes("/"))),
   }),
 }));
 
