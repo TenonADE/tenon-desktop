@@ -7,16 +7,17 @@ $installer = Join-Path $stage 'installer.exe'
 $old = Join-Path $stage 'previous'
 $exe = Join-Path $app 'Tenon.exe'
 $key = '3c58bdb6-2db8-5382-aa57-fb7410a07167'
-$install = "HKCU:\Software\$key"
-$uninstall = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$key"
+$install = 'HKCU:\Software\' + $key
+$uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\' + $key
 $dir = Get-Item -LiteralPath $stage
 $parent = Get-Process -Id ([int]$env:TENON_UPDATE_PID)
 if ($dir.Name -cnotmatch '^\.tenon-win-[a-zA-Z0-9]{6}$' -or $dir.Parent.FullName -ne (Split-Path -Parent $app) -or
     ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-    ((Get-Item -LiteralPath $app).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-    $parent.Path -ne $exe -or (Get-ItemProperty $install).InstallLocation -ne $app -or
-    !(Test-Path -LiteralPath (Join-Path $app 'Uninstall Tenon.exe')) -or
-    (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $env:TENON_UPDATE_SHA) { exit 2 }
+    ((Get-Item -LiteralPath $app).Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 2 }
+if ($parent.Path -ne $exe) { exit 3 }
+if ((Get-ItemProperty -LiteralPath $install).InstallLocation -ne $app) { exit 4 }
+if (!(Test-Path -LiteralPath (Join-Path $app 'Uninstall Tenon.exe'))) { exit 5 }
+if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $env:TENON_UPDATE_SHA) { exit 6 }
 $previous = Get-ItemProperty $uninstall
 # 没有收到主进程的交接信号，即使它意外退出也不替换。
 [IO.File]::WriteAllText((Join-Path $stage 'armed'), '')

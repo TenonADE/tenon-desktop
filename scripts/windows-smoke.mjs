@@ -33,15 +33,41 @@ async function onboarding(page) {
     assert.equal(setup.options[1].available, true);
   }
   // 临时 npm.cmd 只记录参数。安装入口从桌面进程实际经由 PowerShell 调用它。
-  const request = await page.evaluate(() => window.tenon.installAgent("codex", "npm", false));
-  assert.ok(request.ok, JSON.stringify(request));
-  assert.equal(readFileSync(join(home, "requested.txt"), "utf8").trim(), "install -g @openai/codex");
+  for (const [name, command] of [["codex", "install -g @openai/codex"],
+    ["claude", "install -g @anthropic-ai/claude-code@latest --allow-scripts=@anthropic-ai/claude-code"]]) {
+    const request = await page.evaluate(agent => window.tenon.installAgent(agent, "npm", false), name);
+    assert.ok(request.ok, JSON.stringify(request));
+    assert.equal(readFileSync(join(home, "requested.txt"), "utf8").trim(), command);
+  }
   await page.locator("section:visible footer button:enabled").last().click({ timeout: 20000 });
   await page.getByRole("button", { name: /^(下一步|Next)$/ }).click({ timeout: 30000 });
   await page.getByRole("button", { name: /^(进入 Tenon|Enter Tenon)$/ }).click({ timeout: 30000 });
   await steps.waitFor({ state: "hidden", timeout: 10000 });
   await page.waitForFunction(() => window.tenon.getOnboarded(), undefined, { timeout: 10000 });
   console.log("Three-step onboarding and Windows agent install command verified");
+}
+
+// 只验证登录终端拿到的程序和参数，绝不触发真实登录。
+async function checkLogin(page) {
+  const src = join(home, "login.cs");
+  writeFileSync(src, `using System;
+using System.IO;
+class Login {
+  static void Main(string[] args) {
+    var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+    File.WriteAllText(exe + ".txt", String.Join(" ", args));
+  }
+}`);
+  const csc = join(process.env.SystemRoot, "Microsoft.NET/Framework64/v4.0.30319/csc.exe");
+  for (const [name, expected] of [["codex", "login"], ["claude", "auth login"]]) {
+    const program = join(home, name + ".exe");
+    execFileSync(csc, ["/nologo", "/out:" + program, src]);
+    await page.evaluate(agent => window.tenon.loginAgent(agent, false), name);
+    for (let i = 0; i < 100 && !existsSync(program + ".txt"); i++) await delay(100);
+    assert.equal(readFileSync(program + ".txt", "utf8"), expected);
+    rmSync(program, { maxRetries: 5, recursive: true });
+  }
+  console.log("Windows login executables and arguments verified");
 }
 async function launch(firstOpen = false) {
   console.log("Starting installed desktop");
@@ -64,7 +90,10 @@ async function launch(firstOpen = false) {
       assert.equal(client.platform, "windows");
       assert.equal(client.version, version);
       assert.ok(await page.evaluate(async () => (await window.tenon.feedbackLogs(true)).daemon?.length > 0));
-    } else assert.equal(await page.evaluate(() => window.tenon.getOnboarded()), true);
+    } else {
+      assert.equal(await page.evaluate(() => window.tenon.getOnboarded()), true);
+      await checkLogin(page);
+    }
     return status;
   } finally {
     await closeWindow(app);

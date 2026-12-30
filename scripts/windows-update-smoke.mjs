@@ -26,12 +26,25 @@ const shell = (script) => execFileSync("powershell.exe", ["-NoProfile", "-NonInt
   { encoding: "utf8", env: { ...env, TENON_TEST_EXE: exe } }).trim();
 async function attempt(rollback) {
   assert.ok(!stage());
+  console.log("NSIS registration", shell("Get-ItemProperty -LiteralPath 'HKCU:\\Software\\3c58bdb6-2db8-5382-aa57-fb7410a07167' | Select-Object -ExpandProperty InstallLocation"));
+  assert.ok(existsSync(join(dirname(exe), "Uninstall Tenon.exe")));
   writeFileSync(pkg, JSON.stringify({ ...data, version: original }));
   const runtime = rollback ? version + "+000000000000" : data.version;
   const app = await _electron.launch({ executablePath: exe, args: ["--user-data-dir=" + join(home, "profile")], env, timeout: 60000 });
   const page = await app.firstWindow({ timeout: 45000 });
   await page.waitForFunction(() => !!window.tenon);
   await app.evaluate(({ session }, payload) => {
+    // 只在 runner 里采集交接前的 PowerShell 诊断，不写入成品或用户日志。
+    const cp = process.getBuiltinModule("node:child_process");
+    const spawn = cp.spawn;
+    cp.spawn = function(command, args, options) {
+      if (!options?.env?.TENON_UPDATE_APP) return spawn(command, args, options);
+      const child = spawn(command, args, { ...options, stdio: ["ignore", "ignore", "pipe"] });
+      globalThis.helperCheck = { stderr: "" };
+      child.stderr.on("data", chunk => { globalThis.helperCheck.stderr += chunk.toString().slice(0, 2000); });
+      child.on("exit", code => { globalThis.helperCheck.code = code; });
+      return child;
+    };
     const updates = session.fromPartition("tenon-updates", { cache: false });
     const { version: v, installer: path, asset } = payload;
     updates.fetch = async url => {
@@ -49,6 +62,7 @@ async function attempt(rollback) {
   assert.ok(state.newer && state.latest === version, JSON.stringify(state));
   const closed = app.waitForEvent("close", { timeout: 90000 });
   const result = await page.evaluate(v => window.tenon.updates({ action: "app", version: v }), version).catch(() => undefined);
+  if (result?.error) console.error("Update helper diagnostics", await app.evaluate(() => globalThis.helperCheck));
   assert.equal(result?.error, undefined);
   await closed;
   for (let i = 0; i < 600 && stage(); i++) await delay(500);

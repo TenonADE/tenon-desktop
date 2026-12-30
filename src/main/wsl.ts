@@ -16,6 +16,8 @@ const exec = promisify(execFile);
 const active = new Map<string, { distro: string; digest: string }>();
 const label = (distro: string) => "WSL · " + distro;
 const args = (distro: string) => ["--distribution", distro, "--cd", "~", "--exec"];
+const launch = (distro: string, digest: string, ...params: string[]) =>
+  [...args(distro), "/bin/sh", "-c", installScript.replaceAll("\r\n", "\n"), "tenon", digest, ...params];
 
 /** wsl.exe 的列表通常是 UTF-16LE，状态列随 Windows 语言变化。 */
 export function distributions(output: Buffer): string[] {
@@ -43,14 +45,17 @@ export async function connectWsl(distro: string): Promise<HostInfo> {
   for await (const chunk of createReadStream(bundle)) hash.update(chunk);
   const digest = hash.digest("hex");
   const prepare = async (install: boolean) => {
-    const run = exec(exe, [...args(distro), "/bin/sh", "-c", installScript.replaceAll("\r\n", "\n"), "tenon", digest, install ? "install" : "prepare"],
+    const run = exec(exe, launch(distro, digest, install ? "install" : "prepare"),
       { windowsHide: true, timeout: 120_000 });
     if (install) await Promise.all([run, pipeline(createReadStream(bundle), run.child.stdin!)]);
     else run.child.stdin!.end();
     return (await run).stdout.trim();
   };
-  const device = await prepare(false).catch((error) => {
+  const device = await prepare(false).catch(error => {
     if (error.code === 42) return prepare(true);
+    throw error;
+  }).catch(error => {
+    if (error.code === 44) throw new Error(t("wsl.node"));
     if (error.code === 43) throw new Error(t("wsl.busy"));
     throw new Error(t("wsl.failed"));
   });
@@ -68,8 +73,7 @@ function selected(id: string) {
 
 export async function openWsl(id: string) {
   const { distro, digest } = selected(id);
-  const command = 'app="$HOME/.tenon-wsl/$1"; exec "$app/node" "$app/wsl.mjs" connect "$2"';
-  const child = spawn(exe, [...args(distro), "/bin/sh", "-c", command, "tenon", digest, id.slice(4)],
+  const child = spawn(exe, launch(distro, digest, "connect", id.slice(4)),
     { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   await once(child, "spawn");
   const stream = Duplex.from({ readable: child.stdout, writable: child.stdin });

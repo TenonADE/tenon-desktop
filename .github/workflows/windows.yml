@@ -98,6 +98,11 @@ jobs:
       - name: Prepare local CLI probes outside the installer
         shell: pwsh
         run: |
+          # 确认 Windows runner 的虚拟化能力。系统自带 wsl.exe 不一定能启动 Linux 内核。
+          Get-CimInstance Win32_Processor | Select-Object Name,VirtualizationFirmwareEnabled,SecondLevelAddressTranslationExtensions
+          wsl.exe --list --verbose
+          wsl.exe --system --exec uname -r
+          Write-Host "WSL kernel probe exit code: $LASTEXITCODE"
           npm install --prefix "$env:RUNNER_TEMP/tenon-cli" --no-audit --no-fund --ignore-scripts @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358
           if ($LASTEXITCODE) { throw 'CLI download failed' }
       - name: Install the NSIS package

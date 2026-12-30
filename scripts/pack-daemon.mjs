@@ -64,8 +64,6 @@ execFileSync(runtime, ["-e", 'require("node-datachannel")'], {
 
 if (linux) {
   if (process.arch !== "x64" || !process.version.startsWith("v24.")) throw new Error("WSL needs Linux x64 and Node 24");
-  cpSync(process.execPath, join(target, "node"));
-  cpSync(join(dirname(process.execPath), "../LICENSE"), join(target, "NODE-LICENSE"));
   cpSync(join(import.meta.dirname, "wsl.mjs"), join(target, "wsl.mjs"));
 } else if (!windows) {
   mkdirSync(join(target, "bin"));

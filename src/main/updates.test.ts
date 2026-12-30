@@ -12,7 +12,7 @@ import { downloadApp, latest, stageApp } from "./release";
 import { newerThan } from "../shared/version";
 import type { HostDirectory } from "./hosts";
 import type { Logs } from "./logging";
-import { cleanStages, replace, showWhenActive, ssh, updateDaemon, updates } from "./updates";
+import { cleanStages, containsUserData, replace, showWhenActive, ssh, updateDaemon, updates } from "./updates";
 
 const electron = vi.hoisted(() => ({ active: true, activated: [] as (() => void)[] }));
 const updateFetch = vi.hoisted(() => vi.fn<typeof fetch>(globalThis.fetch));
@@ -147,6 +147,12 @@ it("测试版和内测版通道也能选中更高的正式版，无匹配版本�
   const fetch = github([tagVersion]);
   expect(await latest("stable")).toBeUndefined();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("安装目录与用户数据目录重合或包含数据时不能整体换包", () => {
+  expect(containsUserData(dir, [dir])).toBe(true);
+  expect(containsUserData(dir, [home])).toBe(true);
+  expect(containsUserData(join(dir, "App"), [dir, home, join(dir, "AppData")])).toBe(false);
 });
 
 it("Windows 跳过只有 Mac 的新版，只从固定附件下载 EXE，拒绝文件名和运行时版本错配", async () => {

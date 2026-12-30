@@ -51,8 +51,8 @@ pnpm dev
 
 ### 在 WSL2 中使用 Agent
 
-1. 在 Windows 中准备好一个 x64 Linux 发行版，使用普通用户。运行环境需要 glibc、`/bin/sh`、tar 和 coreutils，安装 Agent 还需要 bash 和 curl。可使用 Ubuntu 24.04。Tenon 不安装发行版本身。
-2. 在首次引导的 Agent 页面或“设置 → 电脑与连接”点“连接 WSL2”，选择发行版。Tenon 随 Windows 安装包提供 Linux x64 的 Node 24、后台服务和内置插件，首次连接时解包到发行版内的 `~/.tenon-wsl/`，核对 SHA-256。同一份运行时可复用。
+1. 在 Windows 中准备好一个 x64 Linux 发行版，使用普通用户。在发行版内先安装并启用 Linux x64 版 Node.js 24，运行 `node -v` 确认。Tenon 也会检查登录 shell 中的 Node，缺少或版本不符会提示，不会自行安装。运行环境需要 glibc、`/bin/sh`、tar 和 coreutils，安装 Agent 还需要 bash 和 curl。可使用 Ubuntu 24.04。Tenon 不安装发行版本身。
+2. 在首次引导的 Agent 页面或“设置 → 电脑与连接”点“连接 WSL2”，选择发行版。Tenon 随 Windows 安装包提供 Linux x64 的后台服务和内置插件，首次连接时解包到发行版内的 `~/.tenon-wsl/`，核对 SHA-256。同一份运行时可复用，安装包不另带 Node。
 3. 该发行版作为独立电脑显示。选择它的 Linux 项目和 Agent。Codex 和 Claude Code 可从发行版卡片打开 Linux 终端安装、登录。Windows 原生与 Linux 的项目、登录和历史分开。
 4. 连接只通过 `wsl.exe` 的标准流转发 Linux 用户的 Unix socket，不配置局域网监听、中继、跨机委派或防火墙。断开连接保留数据和运行中的任务。退出 Windows App 后下次需要主动重连。更新 Windows App 后重新连接时使用新版 Linux 后台，旧版有任务时会提示稍后再试。
 
@@ -129,7 +129,7 @@ pnpm release publish "$out"
 
 登记先核对桌面验收记录、压缩包、签名机记录的版本、协议提交和下一编号。复制为 `Tenon-arm64.apk` 并核对大小和 SHA-256 后写入 `commits.mobile` 和 `android`（`name`、`size`、`sha256`、`versionCode`），同步更新 `verified.json` 的 `manifestSha256`，保留测试状态和晋级来源。禁止覆盖已登记的 APK。旧桌面端忽略新增字段。
 
-发布前会复查编号和所有参与仓库的提交，晋级逐仓核对源 tag。推送 tag 前及上传前各校验一次文件。只上传清单、两个压缩包与已登记的 APK，签名机记录和验收记录留在本地。只发 macOS 时跳过登记，输出目录不放 APK。
+发布前会复查编号和所有参与仓库的提交，晋级逐仓核对源 tag。推送 tag 前及上传前各校验一次文件。只上传清单、Mac 安装和更新包、独立 daemon 与已登记的 EXE、APK，签名机记录和验收记录留在本地。只发 macOS 时跳过登记，输出目录不放 APK。
 
 #### 发布与中断重试
 

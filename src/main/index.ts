@@ -277,7 +277,8 @@ if (!app.requestSingleInstanceLock()) {
         event.sender.send(Channels.hostsChanged, listHosts());
         return { ok: true, host };
       } catch (error) {
-        return { ok: false, error: error instanceof Error && error.message === t("wsl.busy") ? error.message : t("wsl.failed") };
+        const known = [t("wsl.busy"), t("wsl.node"), t("wsl.unavailable")];
+        return { ok: false, error: error instanceof Error && known.includes(error.message) ? error.message : t("wsl.failed") };
       }
     });
     ipcMain.handle(Channels.wslAgent, (event, id: string, harness: unknown, action: unknown) => {

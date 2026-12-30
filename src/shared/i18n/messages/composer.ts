@@ -76,7 +76,7 @@ export const composer = messages({
   "setup.command": "查看安装命令",
   "setup.guide": "官方说明",
   "wsl.choose": "连接 WSL2",
-  "wsl.intro": "Windows 和 WSL 的 Agent、登录与项目各自独立。选择后，Tenon 会在发行版内安装或启动后台，不开启网络监听。重开 Tenon 需重新连接。",
+  "wsl.intro": "需要发行版内已有 Linux Node.js 24。选择后，Tenon 会在其中安装或启动独立后台，不开启网络监听。重开 Tenon 需重新连接。",
   "wsl.install": "安装并连接",
   "wsl.working": "正在连接…",
   "wsl.title": "Windows 的 Linux 子系统",
@@ -202,7 +202,7 @@ export const composer = messages({
   "setup.command": "Show install command",
   "setup.guide": "Official guide",
   "wsl.choose": "Connect to WSL2",
-  "wsl.intro": "Windows and WSL have separate agents, sign-ins and projects. Choosing a distribution installs or starts Tenon inside it without opening a network listener. Reconnect after restarting Tenon.",
+  "wsl.intro": "Requires Linux Node.js 24 in the distribution. Choosing one installs or starts its own Tenon service without opening a network listener. Reconnect after restarting Tenon."
   "wsl.install": "Install and connect",
   "wsl.working": "Connecting…",
   "wsl.title": "Windows Subsystem for Linux",

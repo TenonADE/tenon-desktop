@@ -2,7 +2,8 @@ import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { access, lstat, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { app, dialog, type BrowserWindow } from "electron";
@@ -14,7 +15,7 @@ import { channels, newerThan, type UpdateChannel } from "../shared/version";
 import type { Logs } from "./logging";
 import type { HostDirectory } from "./hosts";
 import { t } from "./language";
-import { prepareAppUpdate } from "./local-daemon";
+import { prepareAppUpdate, tenonHome } from "./local-daemon";
 import { downloadApp, latest, stageApp, type Release } from "./release";
 import { readSettings, saveSettings } from "./settings";
 
@@ -41,9 +42,18 @@ export function reportReady() {
   return true;
 }
 
+// 自定义安装目录可能包含用户主目录或 Tenon 的数据，不能将它作为程序目录整体换掉。
+export function containsUserData(installed: string, locations: string[]) {
+  return locations.some(location => {
+    const path = relative(installed, location);
+    return !isAbsolute(path) && path !== ".." && !path.startsWith(".." + sep);
+  });
+}
+
 async function replaceWindows(next: Release, progress: (percent: number) => void) {
   const installed = dirname(process.execPath);
-  if (!app.isPackaged || !next.windowsRuntime || !existsSync(join(installed, "Uninstall Tenon.exe"))) {
+  if (!app.isPackaged || !next.windowsRuntime || !existsSync(join(installed, "Uninstall Tenon.exe")) ||
+      containsUserData(installed, [homedir(), tenonHome(), app.getPath("userData")])) {
     throw new Error(t("update.windowsLocation"));
   }
   const stop = await prepareAppUpdate();
@@ -284,7 +294,7 @@ export async function updates(request: UpdateRequest, hosts: () => HostDirectory
     return state();
   } catch (error) {
     const message = (error as Error).message;
-    const codes = ["target", "location", "download", "signature", "stalled", "checksum", "invalid"] as const;
+    const codes = ["target", "location", "windowsLocation", "download", "signature", "stalled", "checksum", "invalid"] as const;
     record("failed", codes.find(code => t(`update.${code}`) === message) ?? "unknown");
     return { ...state(), error: message };
   } finally {

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { hash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,16 +13,21 @@ const env = { ...process.env, HOME: home, WSL_DISTRO_NAME: "Test-Linux", TENON_H
 const bundle = readFileSync("dist/tenon-wsl-x64.tgz");
 const sha = hash("sha256", bundle);
 const app = join(env.TENON_HOME, sha);
-const node = join(app, "node");
+const node = process.execPath;
 const options = { cwd: app, env, encoding: "utf8", timeout: 45000 };
 const prepare = (action, input) => execFileSync("/bin/sh", ["scripts/wsl-install.sh", sha, action],
   { env, input, encoding: "utf8", timeout: 60000 }).trim();
 const cli = (...args) => JSON.parse(execFileSync(node, ["dist/cli.js", ...args], options));
 let bridge;
 try {
+  symlinkSync("/bin/false", join(home, "node"));
+  assert.throws(() => execFileSync("/bin/sh", ["scripts/wsl-install.sh", sha, "install"],
+    { env: { ...env, PATH: home + ":" + env.PATH, SHELL: "/bin/false" }, input: "" }), { status: 44 });
+  assert.ok(!existsSync(env.TENON_HOME));
   assert.throws(() => prepare("prepare"), { status: 42 });
   assert.throws(() => prepare("install", "bad archive"));
   const id = prepare("install", bundle);
+  assert.ok(!existsSync(join(app, "node")));
   assert.match(id, /^[0-9a-f-]{36}$/);
   const pid = cli("daemon", "status").pid;
   assert.equal(prepare("prepare"), id);
@@ -33,7 +38,8 @@ try {
   const { Client } = await import(pathToFileURL(join(app, "dist/api/client.js")));
   const { decodeMessage } = await import(pathToFileURL(join(app, "node_modules/@tenonade/protocol/dist/ts/src/index.js")));
   const { clientFeatures } = await import(pathToFileURL(join(app, "dist/peers/features.js")));
-  bridge = spawn(node, [join(app, "wsl.mjs"), "connect", id], { cwd: home, env, stdio: ["pipe", "pipe", "inherit"] });
+  bridge = spawn("/bin/sh", ["-c", readFileSync("scripts/wsl-install.sh", "utf8"), "tenon", sha, "connect", id],
+    { cwd: home, env, stdio: ["pipe", "pipe", "inherit"] });
   const client = new Client(message => bridge.stdin.write(JSON.stringify(message) + "\n"), () => bridge.stdin.end(), clientFeatures);
   bridge.on("exit", () => client.disconnected());
   createInterface({ input: bridge.stdout }).on("line", line => client.receive(decodeMessage(JSON.parse(line))));
