@@ -100,6 +100,11 @@ const bridge: DesktopBridge = {
       void load(mount, path).catch(() => null).then((data) => ipcRenderer.send(Channels.panelAsset, requestId, data));
     });
   },
+  serveArtifacts: (load) => {
+    ipcRenderer.on(Channels.artifactAsset, (_event, requestId: number, openId: string, path: string) => {
+      void load(openId, path).catch(() => null).then((data) => ipcRenderer.send(Channels.artifactAsset, requestId, data));
+    });
+  },
 };
 
 contextBridge.exposeInMainWorld("tenon", bridge);

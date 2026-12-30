@@ -16,7 +16,7 @@ import { HostDirectory } from "./hosts";
 import { ContentCache } from "./content-cache";
 import { backgroundState, changeBackground, installTool, stopOnQuit, stopsOnQuit } from "./local-daemon";
 import { initLanguage, languageState, setLanguage, t } from "./language";
-import { blockPanelNetwork, registerPanelScheme, servePanels } from "./panels";
+import { blockPanelNetwork, registerPanelScheme, serveArtifacts, servePanels } from "./panels";
 import { cleanStages, isInstalled, reportReady, showWhenActive, updates } from "./updates";
 import { Logs } from "./logging";
 import { loadExternalImage } from "./remote-image";
@@ -231,6 +231,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     await blockPanelNetwork(dev);
     servePanels(() => mainWindow?.webContents);
+    serveArtifacts(() => mainWindow?.webContents);
     const fromWindow = (event: Electron.IpcMainEvent | IpcMainInvokeEvent) =>
       event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame;
     function checkSender(event: IpcMainInvokeEvent): BrowserWindow {

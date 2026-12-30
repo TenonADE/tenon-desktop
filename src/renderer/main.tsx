@@ -9,6 +9,7 @@ import { useApp, type AppState } from "./state/store";
 import { loadOnboarding } from "./state/onboarding";
 import { useShell } from "./state/shell";
 import { loadPanelFile } from "./lib/panel-host";
+import { loadArtifactFile } from "./lib/artifact-host";
 import { openSession, retryClients, startClients } from "./state/actions";
 import { connections } from "./state/connections";
 import { flushInputs } from "./state/outbox";
@@ -30,6 +31,7 @@ window.addEventListener("blur", flushChats);
 window.addEventListener("focus", retryClients);
 window.addEventListener("online", retryClients);
 window.tenon?.servePanels(loadPanelFile);
+window.tenon?.serveArtifacts(loadArtifactFile);
 window.tenon?.onNotificationClick((id, hostId) => {
   if (connections.has(hostId)) return openSession(id, hostId);
   // 关闭窗口后点旧通知，等新窗口载入对应电脑的对话。

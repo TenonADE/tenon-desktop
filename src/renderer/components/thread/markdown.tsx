@@ -15,7 +15,7 @@ import { sessionHost, useApp, useSlice } from "@/state/store";
 import { ImagePreview } from "./image-preview";
 import { ChatLink, parseChatLink } from "./chat-link";
 import { CodeBlock } from "./code-block";
-import { FileLink, useCanOpen } from "./file-link";
+import { FileLink, useCanOpen, useMarkdownTarget } from "./file-link";
 import { ThreadContext, useProjectRoot } from "./scope";
 
 const processor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype);
@@ -97,12 +97,12 @@ function ReplyImage({ src = "", alt = "", kind = "image" }: {
 
 function Anchor({ node, href = "", children }: { node?: Element; href?: string; children?: ReactNode }) {
   const root = useProjectRoot(useContext(ThreadContext).sessionId);
-  const canOpen = useCanOpen("file");
   const images = useContext(ReplyId);
-  const file = canOpen && linkedFile(href, root);
+  const target = useMarkdownTarget(linkedFile(href, root), !!images);
   // 图片链接可能包着 Markdown 插图，避免嵌套按钮和链接。
   const image = node?.children.find(child => child.type === "element" && child.tagName === "img");
   if (images && image?.type === "element") {
+    if (target?.type === "artifactFile") return <FileLink target={target}>{String(image.properties.alt || target.path)}</FileLink>;
     const src = imagePath(href) ? href : String(image.properties.src ?? "");
     return <ReplyImage src={src} alt={String(image.properties.alt ?? "")} />;
   }
@@ -113,7 +113,7 @@ function Anchor({ node, href = "", children }: { node?: Element; href?: string; 
   const content = <InLink value>{children}</InLink>;
   const chat = parseChatLink(href);
   if (chat) return <ChatLink {...chat} title={node!.children.map(textOf).join("")}>{content}</ChatLink>;
-  if (file) return <FileLink target={{ type: "file", ...file }}>{content}</FileLink>;
+  if (target) return <FileLink target={target}>{content}</FileLink>;
   // 桌面端只打开网址，其余的点了没有反应，按文字显示。
   if (!/^https?:/i.test(href)) return <span title={href}>{content}</span>;
   return <a href={href} target="_blank" rel="noreferrer">{content}</a>;
@@ -123,12 +123,12 @@ function InlineCode({ node }: { node?: Element }) {
   const text = node!.children.map(textOf).join("");
   const { sessionId } = useContext(ThreadContext);
   const root = useProjectRoot(sessionId);
-  const canOpen = useCanOpen("file");
   const inLink = useContext(InLink);
-  const file = canOpen && !inLink ? mentionedFile(text, root) : undefined;
+  const file = !inLink ? mentionedFile(text, root) : undefined;
   const path = useSlice(sessionId, (slice) => file && resolveMention(file, usedFiles(slice.items, root!)));
+  const target = useMarkdownTarget(path ? { path, line: file!.line } : undefined, !!useContext(ReplyId));
   const code = <code>{text}</code>;
-  return path ? <FileLink target={{ type: "file", path, line: file!.line }}>{code}</FileLink> : code;
+  return target ? <FileLink target={target}>{code}</FileLink> : code;
 }
 
 const components: Partial<Components> = {
