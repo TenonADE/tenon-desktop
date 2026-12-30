@@ -11,6 +11,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Toggle } from "@/components/ui/toggle";
 import { localized, useT } from "@/i18n";
 import { encodeAvatar, imageUrl } from "@/lib/avatar-image";
+import { RequestError } from "@/lib/client";
 import { isCoordinator, pluginPurpose } from "@/lib/plugins";
 import { avatarColor, folderName, initials } from "@/lib/project-avatar";
 import { graphemes } from "@/lib/text";
@@ -22,11 +23,12 @@ import { preparePhoto, ProjectCrop, usePhotoPreview, useSavedPhoto, type Project
 const KINDS = ["auto", "icon", "custom"] as const;
 type Panel = typeof KINDS[number];
 type Look = { kind: "auto"; source: string } | { kind: "icon"; name: string } | { kind: "text"; text: string }
-  | { kind: "image" } | { kind: "legacy"; emoji: string };
+  | { kind: "image"; original?: { id: string; url: string }; upload?: ProjectPhoto; background?: Project["imageBackground"] }
+  | { kind: "legacy"; emoji: string };
 
-function lookOf({ avatarSource, avatar, icon }: Project): Look {
+function lookOf({ avatarSource, avatar, icon, imageBackground }: Project, url?: string): Look {
   if (avatarSource) return { kind: "auto", source: avatarSource };
-  if (avatar?.type === "image") return { kind: "image" };
+  if (avatar?.type === "image") return { kind: "image", original: url ? { id: avatar.id, url } : undefined, background: imageBackground };
   if (avatar?.type === "text") return { kind: "text", text: avatar.text };
   if (icon?.type === "emoji") return { kind: "legacy", emoji: icon.emoji };
   if (icon?.type === "builtin") return { kind: "icon", name: icon.name };
@@ -84,12 +86,11 @@ export function EditProject({ host, project, setup, onDone }: {
 }) {
   const t = useT();
   // 只记改过的项，没改的随其他端的修改更新。
-  const [edits, setEdits] = useState<{ name?: string; look?: Look; pluginIds?: string[] } & Pick<ProjectSettings, "letterColor" | "imageBackground">>({});
+  const [edits, setEdits] = useState<{ name?: string; look?: Look; pluginIds?: string[] } & Pick<ProjectSettings, "letterColor">>({});
   const [choosing, setChoosing] = useState(true);
   const [tab, setTab] = useState<Panel>();
   const [candidates, setCandidates] = useState(setup?.preview.candidates);
   const [unavailable, setUnavailable] = useState(false);
-  const [upload, setUpload] = useState<ProjectPhoto>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const locked = displayLocked(host);
@@ -100,16 +101,18 @@ export function EditProject({ host, project, setup, onDone }: {
   const plugins = projectPlugins(host);
   const pluginIds = edits.pluginIds ?? project.pluginIds?.filter((id) => plugins.some((plugin) => plugin.manifest.id === id)) ?? [];
 
-  const look = edits.look ?? lookOf(project);
-  const change = (next: Look) => setEdits(before => ({ ...before, look: next }));
   const saved = project.avatar?.type === "image" ? host.avatars[project.avatar.id] : undefined;
-  const stored = useSavedPhoto(!project.avatarSource ? saved : undefined);
+  const look = edits.look ?? lookOf(project, saved);
+  const change = (next: Look) => setEdits(before => ({ ...before, look: next }));
+  // 第一次修改时留住原图，其他设备换图后仍能显示草稿，但不能写到新图上。
+  const { original, upload, background } = look.kind === "image" ? look : {};
+  const imageChanged = !!original && (!!project.avatarSource || project.avatar?.type !== "image" || original.id !== project.avatar.id);
+  const stored = useSavedPhoto(original?.url);
   const photo = upload ?? stored;
   const preview = usePhotoPreview(upload);
   const automaticColor = avatarColor(project.path);
   const letterColor = edits.letterColor === undefined ? project.letterColor : edits.letterColor ?? undefined;
   const color = letterColor ?? automaticColor;
-  const background = edits.imageBackground === undefined ? project.imageBackground : edits.imageBackground;
   const name = edits.name ?? project.name;
   const shownName = name.trim() || folderName(project.path);
   const panel = tab ?? (look.kind === "text" || look.kind === "image" ? "custom" : look.kind === "icon" ? "icon" : "auto");
@@ -132,7 +135,7 @@ export function EditProject({ host, project, setup, onDone }: {
   const face = () => {
     if (look.kind === "legacy") return { icon: { type: "emoji", emoji: look.emoji } } as const;
     if (look.kind === "icon") return { icon: { type: "builtin", name: look.name } } as const;
-    if (look.kind === "image") return { avatar: { type: "image", id: "" }, image: preview ?? saved, imageBackground: background ?? undefined } as const;
+    if (look.kind === "image") return { avatar: { type: "image", id: "" }, image: preview ?? original?.url, imageBackground: background } as const;
     if (look.kind === "text") return look.text.trim() ? { avatar: { type: "text", text: look.text.trim() } } as const : {};
     if (!candidates && !edits.look) return { icon: project.icon, avatar: project.avatar, image: saved };
     if (selected?.image) return { avatar: { type: "image", id: selected.image.id }, image: imageUrl(selected.image.data) } as const;
@@ -142,16 +145,14 @@ export function EditProject({ host, project, setup, onDone }: {
   const picker = useImagePicker({
     disabled: disabled || !rich,
     onImage: (image) => {
-      setUpload(preparePhoto(image));
-      setEdits(before => ({ ...before, look: { kind: "image" }, imageBackground: null }));
+      change({ kind: "image", upload: preparePhoto(image) });
       setTab("custom");
       setChoosing(true);
     },
   });
-  const bitmap = upload?.image === stored?.image ? undefined : upload?.image;
+  const bitmap = original ? undefined : upload?.image;
   useEffect(() => () => bitmap?.close(), [bitmap]);
   const reset = (next: "initials" | "auto") => {
-    setUpload(undefined);
     picker.clearError();
     change({ kind: "auto", source: next });
     setTab("auto");
@@ -163,7 +164,10 @@ export function EditProject({ host, project, setup, onDone }: {
       case "auto": return canInspect ? { avatarSource: look.source } : { icon: null, ...(rich && { avatar: null }) };
       case "icon": return { icon: { type: "builtin", name: look.name } };
       case "text": return { avatar: { type: "text", text: look.text.trim() } };
-      case "image": return upload ? { avatar: { type: "image", data: (await encodeAvatar(upload.image, upload.view)).data } } : {};
+      case "image": return {
+        ...(upload && { avatar: { type: "image", data: (await encodeAvatar(upload.image, upload.view)).data } }),
+        ...(canInspect && photo?.transparent && { imageBackground: background ?? null }),
+      };
       case "legacy": return {};
     }
   };
@@ -175,8 +179,7 @@ export function EditProject({ host, project, setup, onDone }: {
         ...(edits.name !== undefined && name.trim() !== project.name && { name: name.trim() || null }),
         ...await avatarChange(),
         ...(edits.letterColor !== undefined && letterColor !== project.letterColor && { letterColor: edits.letterColor }),
-        ...(look.kind === "image" && canInspect && photo?.transparent &&
-          (upload || edits.imageBackground !== undefined) && { imageBackground: background ?? null }),
+        ...(!setup && edits.look && original && canInspect && { expectedAvatarId: original.id }),
         ...(edits.pluginIds && { pluginIds }),
       };
       // 给项目打开就是要用，还停用着的一起启用。
@@ -186,7 +189,8 @@ export function EditProject({ host, project, setup, onDone }: {
       else if (Object.keys(update).length) await updateDisplay(host.id, project.id, update);
       onDone();
     } catch (error) {
-      setFailed(t("display.failed", { reason: errorText(error) }));
+      setFailed(error instanceof RequestError && error.error.type === "CommandError" && error.error.code === "ProjectAvatarChanged"
+        ? t("project.imageChanged") : t("display.failed", { reason: errorText(error) }));
       setBusy(false);
     }
   };
@@ -196,7 +200,7 @@ export function EditProject({ host, project, setup, onDone }: {
     <div className="contents" {...picker.drop}>
       <DialogPopup title={t("project.edit")} className="quiet-scroll max-h-[calc(100vh-40px)] overflow-y-auto"
         leading={setup && <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={t("directory.back")} onClick={setup.back}><ArrowLeftIcon /></Button>}>
-        <form className="text-ui" onSubmit={(event) => { event.preventDefault(); if (!invalidText && !disabled) void save(); }}>
+        <form className="text-ui" onSubmit={(event) => { event.preventDefault(); if (!invalidText && !imageChanged && !disabled) void save(); }}>
           {locked && <p role="status" className="mb-3 rounded-md bg-status-waiting-surface p-2 text-meta text-status-waiting">{t(locked)}</p>}
           <fieldset disabled={disabled} className="min-w-0">
             <div className="flex items-center gap-4.5">
@@ -285,7 +289,7 @@ export function EditProject({ host, project, setup, onDone }: {
                     </label>
                     {look.kind === "image" && photo ? (
                       <ProjectCrop photo={photo} background={background} onPick={picker.open} onRemove={() => reset("initials")}
-                        onView={view => { setUpload({ ...photo, view }); change({ kind: "image" }); }} />
+                        onView={view => change({ ...look, upload: { ...photo, view } })} />
                     ) : (
                       <button
                         type="button" onClick={picker.open}
@@ -303,7 +307,7 @@ export function EditProject({ host, project, setup, onDone }: {
                     onChange={next => setEdits(before => ({ ...before, letterColor: next }))} />
                 )}
                 {canInspect && panel === "custom" && look.kind === "image" && photo?.transparent && (
-                  <ImageBackground value={background} onChange={imageBackground => setEdits(before => ({ ...before, imageBackground }))} />
+                  <ImageBackground value={background} onChange={next => change({ ...look, background: next ?? undefined })} />
                 )}
               </div>
             )}
@@ -312,14 +316,14 @@ export function EditProject({ host, project, setup, onDone }: {
             {choosing && !rich && !locked && <p role="note" className="text-meta text-fg-muted">{t("project.outdated")}</p>}
             <ProjectPlugins host={host} value={pluginIds} onChange={(next) => setEdits({ ...edits, pluginIds: next })} />
           </fieldset>
-          {failed && <p role="alert" className="mt-3 text-meta text-status-error">{failed}</p>}
+          {(imageChanged || failed) && <p role="alert" className="mt-3 text-meta text-status-error">{imageChanged ? t("project.imageChanged") : failed}</p>}
           <div className="mt-5 flex items-center gap-2">
             {source !== "auto" && <Button disabled={disabled} variant="ghost" className="-ml-3" onClick={() => reset("auto")}>
               {t("project.resetAvatar")}
             </Button>}
             <span className="flex-1" />
             <DialogClose render={<Button />}>{t("common.cancel")}</DialogClose>
-            <Button type="submit" variant="primary" disabled={disabled || invalidText}>{t(setup ? "project.add" : "display.save")}</Button>
+            <Button type="submit" variant="primary" disabled={disabled || invalidText || imageChanged}>{t(setup ? "project.add" : "display.save")}</Button>
           </div>
         </form>
       </DialogPopup>

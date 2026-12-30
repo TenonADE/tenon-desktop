@@ -231,7 +231,10 @@ it("换项目图片衬底复用原图，切回首字母保留文字渐变", asyn
   await updateDisplay(LOCAL_HOST, "p", { avatar: { type: "image", data: PNG }, imageBackground: "dark", letterColor: "teal" });
   const { avatar } = project();
   expect(project().imageBackground).toBe("dark");
-  await updateDisplay(LOCAL_HOST, "p", { imageBackground: "light" });
+  if (avatar?.type !== "image") throw new Error("Expected uploaded image");
+  await expect(updateDisplay(LOCAL_HOST, "p", { imageBackground: "light", expectedAvatarId: "f".repeat(64) })).rejects.toThrow("Project image has changed");
+  expect(project().imageBackground).toBe("dark");
+  await updateDisplay(LOCAL_HOST, "p", { imageBackground: "light", expectedAvatarId: avatar.id });
   expect(project()).toMatchObject({ avatar, imageBackground: "light" });
   expect(projectReads()).toEqual([]);
   await updateDisplay(LOCAL_HOST, "p", { avatarSource: "initials" });

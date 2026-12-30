@@ -343,7 +343,7 @@ export class ProtocolClient {
       ((!this.features.projectSetup || !this.features.projectDirectories || !this.features.projectAvatars || !this.features.displaySettings) &&
         (command.type === "PreviewProject" || command.type === "CreateDirectory" ||
          command.type === "AddProject" && command.settings || command.type === "UpdateProject" &&
-         (command.avatarSource || command.letterColor !== undefined || command.imageBackground !== undefined))) ||
+         (command.avatarSource || command.expectedAvatarId || command.letterColor !== undefined || command.imageBackground !== undefined))) ||
       (!this.features.projectDirectories && (command.type === "ListDirectory" || (this.hostId !== LOCAL_HOST && command.type === "AddProject"))) ||
       (!this.features.pluginPanels && PANEL_COMMANDS.has(command.type)) ||
       (!this.features.usageHistory && command.type === "ListUsageRequests") ||

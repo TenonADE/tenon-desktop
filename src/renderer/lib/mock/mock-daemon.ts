@@ -1022,6 +1022,9 @@ export class MockDaemon {
     const at = this.projects.findIndex((project) => project.id === change.projectId);
     const project = this.projects[at]!;
     const { group, icon, avatar, color, pluginIds } = change;
+    if (change.expectedAvatarId && (project.avatar?.type !== "image" || project.avatar.id !== change.expectedAvatarId)) {
+      throw commandError("ProjectAvatarChanged", "Project image has changed");
+    }
     // 旧版本不认识这两项，回答成功但不保存。
     const look: Partial<Project> = {};
     if (this.options.features?.projectAvatars) {
